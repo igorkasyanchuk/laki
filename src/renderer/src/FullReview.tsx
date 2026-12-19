@@ -18,7 +18,7 @@ import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyn
 import { createPortal } from 'react-dom'
 import { still } from './motion'
 import { haptic } from './haptic'
-import type { Blame, PR, TabView } from '../../shared/types'
+import type { AgentNote, Blame, PR, TabView } from '../../shared/types'
 import { Glyph } from './Glyph'
 import { forGitHub, type ReviewNote } from '../../shared/reviewNotes'
 import { hunkKey, REST, risksOf, startOf, type Walk, walkDoc, walkSpoken } from '../../shared/walk'
@@ -30,7 +30,7 @@ import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Folded, Markdown } from './MarkdownView'
 import { LockCard, type PanelApi, type TextFound, type Thread } from './SidePanel'
 import { type SymbolAsk, SymbolPop, symbolUnder } from './SymbolPop'
-import { Ghosts, Edge, Icon, IconButton, keep as store, load, type MenuItem, Num, useMenu, act, ScrollEdge } from './ui'
+import { Ghosts, Edge, Icon, IconButton, keep as store, load, type MenuItem, Num, useMenu, act, askText, ScrollEdge } from './ui'
 import { fileTree, findHits, hunkNext, prName, prNo, reviewList, reviewMap, said as sayFail } from './text'
 import './review.css'
 import { NARROW } from './AppParts'
@@ -515,6 +515,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
   }
   // P6: extensions' notes on lines, each added as a comment of yours (its words, its fix) to send with the rest
   const annotsAll = useAnnots(wsApi)
+  const agentNotes = useAgentNotes(wsApi, all) // F47
   const cov = useCoverage(wsApi, d?.files, !all)
   const annots = all ? NO_ANNOTS : annotsAll // the worktree's lines: not a PR's diff
   const noteOf = (path: string, a: Annot, l: DiffLine): ReviewNote => ({ id: Math.random().toString(36).slice(2), path, line: a.line, side: 'RIGHT', body: `${a.name}: ${a.text}${a.fix ? `\nFix: ${a.fix}` : ''}`, quote: l.text })
@@ -1214,6 +1215,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                           )}
                           {rv.blameBox(f.path, l)}
                           <AnnotRows as={annotsOn(annots, f.path, l)} add={a => addAnnot(f.path, a, l)} />
+                          <AgentNoteRows notes={l.new !== undefined && !l.text.startsWith('@@') ? agentNotes.filter(n => n.path === f.path && n.line === l.new) : []} api={wsApi} />
                           {threadsAt(f.path, l).map(t => (
                             <div key={threadKey(t)} className="fr-thread">
                               <ThreadCard t={t} api={api} noHead {...props(t)} />
@@ -1540,6 +1542,49 @@ function AgentPane({ agents, send, answer }: { agents: TabView[]; send: (tab: st
       <button type="button" className="primary" disabled={!text.trim() || !a} onClick={go}>
         Send to {a?.name ?? 'the agent'}
       </button>
+    </div>
+  )
+}
+
+// F47: the agents' notes on this workspace's lines (laki_review_note): why, a risk, a question; read again as annotAt
+// moves (a PR's diff: none, the worktree's lines only). One whose lines changed since is stale: folded, said so
+function useAgentNotes(api: Pick<PanelApi, 'agentNotes' | 'annotAt'>, pr: boolean) {
+  const [notes, setNotes] = useState<AgentNote[]>([])
+  useEffect(() => {
+    let live = true
+    if (!api.agentNotes || pr) return setNotes([])
+    api.agentNotes().then(r => live && setNotes(r.notes), () => live && setNotes([])) // an older daemon, a workspace gone: none
+    return () => void (live = false)
+  }, [api.annotAt, pr])
+  return notes
+}
+const KIND_WORD = { why: 'Why', risk: 'Risk', question: 'Question' } as const
+function AgentNoteRows({ notes, api }: { notes: AgentNote[]; api: Pick<PanelApi, 'noteHide' | 'noteReply'> }) {
+  const [gone, setGone] = useState<string[]>([])
+  const [err, setErr] = useState('')
+  const shown = notes.filter(n => !gone.includes(n.id))
+  if (!shown.length) return null
+  const reply = (n: AgentNote) =>
+    void askText(`Reply to ${n.agent ?? 'the agent'} about ${n.path}:${n.line}`, { ok: 'Send', multi: true }).then(t => void (t?.trim() && api.noteReply?.(n.tab!, `About your note on ${n.path}:${n.line} ("${n.text.slice(0, 120)}"): ${t.trim()}`).then(() => setErr(''), e => setErr((e as Error).message))))
+  const row = (n: AgentNote) => (
+    <div key={n.id} className={`dl-annot-row fr-agent-note ${n.kind}`}>
+      <Icon name={n.kind === 'question' ? 'help' : n.kind === 'risk' ? 'alertCircle' : 'agent'} size={11} />
+      <b>{KIND_WORD[n.kind]}</b>
+      <span className="dl-annot-text">{n.text}{n.agent && <span className="muted"> · {n.agent}</span>}</span>
+      {n.tab && api.noteReply && <button type="button" className="link small" onClick={() => reply(n)}>Reply</button>}
+      {api.noteHide && <button type="button" className="link small" onClick={() => api.noteHide!(n.id).then(() => setGone(g => [...g, n.id]), e => setErr((e as Error).message))}>Got it</button>}
+    </div>
+  )
+  return (
+    <div className="dl-annots fr-agent-notes">
+      {shown.filter(n => !n.stale).map(row)}
+      {shown.some(n => n.stale) && (
+        <details className="fr-agent-stale">
+          <summary className="muted small">{shown.filter(n => n.stale).length} from before its lines changed</summary>
+          {shown.filter(n => n.stale).map(row)}
+        </details>
+      )}
+      {err && <div className="ai-err small">{err}</div>}
     </div>
   )
 }

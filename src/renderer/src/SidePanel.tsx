@@ -17,7 +17,7 @@ import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Markdown, outlineItems } from './MarkdownView'
 import { PrArtifacts } from './PrArtifacts'
 import { GenTag, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, Fold, Near, SplitToggle, useSplit, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, CommentBox, DiffFind, diffByFile, useExpand, type DiffLine, DiffRows, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, sameLine, type Scope, ScopeSeg, turnNext, sizeText, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems } from './Diff'
-import type { Annotations, ChatHit, MergeMethod, TurnKept } from '../../shared/types'
+import type { Annotations, ChatHit, MergeMethod, TurnKept, AgentNote } from '../../shared/types'
 import type { NoteItem } from '../../daemon/notes'
 import type { Deck } from '../../daemon/slides'
 import type { Coverage } from '../../shared/lcov'
@@ -60,6 +60,9 @@ export type PanelApi = {
   files: (o?: { ignored?: boolean; under?: string }) => Promise<FileList> // under: an ignored folder's entries, one level
   annots?: () => Promise<Annotations> // P6: its extensions' notes on diff lines (widgetAnnotations), read again as annotAt changes
   annotAt?: number
+  agentNotes?: () => Promise<{ notes: AgentNote[] }> // F47: its agents' notes on its diff's lines (reviewAgentNotes), read again as annotAt changes
+  noteHide?: (id: string) => Promise<unknown> // Got it
+  noteReply?: (tab: string, text: string) => Promise<unknown> // Reply: to the agent that wrote it
   newFile: (path: string, dir: boolean) => Promise<string> // the path made
   openFile: (path: string) => void // in the editor
   preview: (path: string, line?: number) => void // in the app

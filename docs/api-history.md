@@ -391,3 +391,4 @@ needs no bump: `settingsSet` keeps any field.
 382: the widget place composer (C13: a strip above the Reader's prompt box, per workspace; widgetSet takes it)
 383: botTurns {id}, botTurn {id, at}, BotAct.turn (F45: a bot's turns as recorded, `<data>/bots/<id>/turns/<start>.jsonl`, masked, kept 7 days; Activity's Open turn)
 384: progress {steps?: [{title, state: done|active|todo|skip}]} (F46: any agent's plan as steps, the tab's plan, pct optional with them: their done share); a tab's progress kept past its turn till its next prompt
+385: reviewNote {path, line, text, kind?} (an agent's, its own workspace), reviewAgentNotes {ws}, reviewNoteHide {ws, id} (F47: agents' notes on their diff's lines, `<data>/agent-notes/<ws>.json`, stale once their lines change; cap review.notes)

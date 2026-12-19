@@ -2216,6 +2216,8 @@ export const WIDGET_PLACES = ['side', 'top', 'status', 'rail', 'foot', 'more', '
 // P5: a turn place's chip: what its turn.done handler left for that turn (at: the event's time), its face then; data only in the daemon (widgetRender's turn)
 // P6: an extension's note on a line of a workspace's diff (its new side), from an action's JSON or a fetch's data
 export type Annotation = { file: string; line: number; level: 'info' | 'warn' | 'error'; text: string; fix?: string }
+// F47: an agent's note on a line of its own diff (daemon/reviewNotes.ts): hash: its 7 lines as they were; stale: changed since
+export type AgentNote = { id: string; path: string; line: number; text: string; kind: 'why' | 'risk' | 'question'; hash: string; at: number; tab?: string; agent?: string; hidden?: true; stale?: true }
 export type Annotations = { widget: string; name: string; items: Annotation[] }[] // widgetAnnotations: by extension
 export type TurnMark = { widget: string; at: number; label?: string; badge?: string; tip?: string; tone?: WidgetInst['tone'] }
 // a size typed as cells across x down (2x1, 3×0.5): the CLI's and MCP's; widgetSet clamps it
@@ -2346,7 +2348,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 384
+export const API = 385
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

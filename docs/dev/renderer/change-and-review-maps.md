@@ -17,6 +17,15 @@
   keys and ⌘F do the same). test:ui's `review-map`: the demo's diff drawn 4× tall in a 460px window, a press near the
   strip's bottom scrolls.
 
+**Agents' notes on lines** (F47, `daemon/reviewNotes.ts`): an agent's `laki_review_note` (sessions group; `reviewNote`,
+its own workspace only by `agentCaller`, the path inside it, the line there now) keeps `{path, line, text (400), kind:
+why | risk | question, hash, tab, agent}` in `<data>/agent-notes/<ws>.json` (0600, 50 a workspace, the newest; dropped with
+the workspace by `widgetsGone`); `hash` is its line and the 3 on each side as the file was (ponytail: not the hunk), so
+`reviewAgentNotes` marks one `stale` once they change. Each write moves `annotAt`, so FullReview's `useAgentNotes`
+reads them again (cap `review.notes`; a PR's diff: none). `AgentNoteRows` draws them under the line apart from the
+extensions' notes (`.fr-agent-note`, its kind's color), stale ones folded in a `<details>`; *Reply* sends the user's
+words to the agent's tab (`send`, with the file and line), *Got it* is `reviewNoteHide` (AGENT_NO).
+
 **The Review tab's line comment, viewed files, hunk jumps** (FullReview.tsx). U63: a line's comment box (Diff.tsx'
 `CommentBox`, its c key and voice as ever) is off the diff's flow, so its rows never move as you type: `CommentPop`
 leaves a mark of no height on the line (`.fr-cmark`) and puts the box in the comments column level with it (a portal

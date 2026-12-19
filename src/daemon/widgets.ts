@@ -25,6 +25,7 @@ import { alertShow } from './alerts.ts'
 import { hidden } from './phone.ts'
 import { dir, realOf } from './dir.ts'
 import { keyFiles, keyRead, keySave, keyUnread } from './keychain.ts'
+import { reviewNotesDrop } from './reviewNotes.ts'
 import { agentCaller, annotAt, broadcast, sessions, git, ghSaid, imageSave, within, changed, cliArgv, cliEnv, clients, devKeep, devLog, plainEnv, prOf, presets, procs, q, rt, state, tabStatus, wsVars } from './core.ts'
 import { headOf } from './pr.ts'
 import { diff, inside, stats } from './files.ts'
@@ -405,7 +406,7 @@ export function widgetsGone(ws: string) {
   } catch {}
   for (const id of ids) rmSync(instPath(id, ws), { force: true }), rmSync(kvPath(id, ws), { force: true }) // its data and its store
   for (const w of widgets.values()) w.inst.delete(ws)
-  annots.delete(ws), annotAt.delete(ws) // its diff notes (P6)
+  annots.delete(ws), annotAt.delete(ws), reviewNotesDrop(ws) // its diff notes (P6), its agents' (F47)
   for (const [id, t] of [...terms]) if (t.ws === ws) termStop(id) // its terminals (K1)
   for (const k of [...runs.keys()]) if (k.endsWith(`@${ws}`)) runs.delete(k)
   for (const k of [...facts.keys()]) if (k.endsWith(`@${ws}`)) facts.delete(k)

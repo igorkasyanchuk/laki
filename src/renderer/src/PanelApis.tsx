@@ -63,6 +63,7 @@ export function panelApisOf(r: PanelApisIn) {
     artDraft: artDraft(w),
     files: o => api.call<FileList>('files', { ws: w.id, ...o }),
     ...(w.annotAt && { annots: () => api.call<Annotations>('widgetAnnotations', { ws: w.id }), annotAt: w.annotAt }),
+    ...(hasCap(view, 'review.notes') && { agentNotes: () => api.call('reviewAgentNotes', { ws: w.id }), noteHide: (id: string) => api.call('reviewNoteHide', { ws: w.id, id }), noteReply: (tab: string, text: string) => api.call('send', { target: tab, text }) }), // F47
     newFile: (path, dir) => api.call<{ path: string }>('fileNew', { ws: w.id, path, dir }).then(r => r.path),
     openFile: file => void call('openIn', { ws: w.id, app: 'editor', file }).catch(() => {}),
     preview: (path, line) => openFile({ ws: w.id, path, line }),

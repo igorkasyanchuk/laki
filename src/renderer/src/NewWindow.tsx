@@ -428,6 +428,7 @@ export function PanelWindow() {
   const papi: PanelApi = {
     files: o => api.call<FileList>('files', { ws, ...o }),
     ...(w.annotAt && { annots: () => api.call<Annotations>('widgetAnnotations', { ws }), annotAt: w.annotAt }),
+    ...(hasCap(view, 'review.notes') && { agentNotes: () => api.call('reviewAgentNotes', { ws }), noteHide: (id: string) => api.call('reviewNoteHide', { ws, id }), noteReply: (tab: string, text: string) => api.call('send', { target: tab, text }) }), // F47
     newFile: (path, dir) => api.call<{ path: string }>('fileNew', { ws, path, dir }).then(r => r.path),
     openFile: file => void api.call('openIn', { ws, app: 'editor', file }).catch(fail),
     preview: (path, line) => preview(path, line),

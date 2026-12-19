@@ -817,6 +817,9 @@ selected workspace's PR is in the status bar.
   Generated files, a lock file or one your `.gitattributes` marks `linguist-generated`, fold to their row with their
   counts and *Show* (Changes' *Expand all* leaves them shut); *Show generated* in the head, or ⌘K's *Show generated files
   in diffs*, opens them all. Ship, the secret check and the Done check still read every file.
+  An agent can leave notes on lines of its own changes (`laki_review_note`: why it did it, a risk, a question): each
+  shows under its line in its own color, with *Reply* (your words go to that agent, with the file and line) and *Got it*
+  (hides it); one whose lines changed since is folded under *n from before its lines changed*.
   *Walk through* (Laki AI on: Settings › AI) puts the changes in 3 to 7 steps to read in order, each with a title and
   why it comes there, marking what to read with care (a migration, auth, a lockfile, deletes); what no step names is
   in a last *Everything else*, with any change too big for Laki AI to read (a lockfile, a generated file: it says how

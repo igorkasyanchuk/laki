@@ -226,3 +226,11 @@ html:not(.opaque, .glass-full) .fr-notes > .edge-glass { top: calc(var(--h-m) + 
 [data-look='frosted'] .fr-notes { border-left-color: transparent; background: color-mix(in srgb, var(--panel) 62%, transparent); box-shadow: inset 1px 0 0 var(--f-edge), inset 0 1px 0 var(--f-hi); }
 [data-look='frosted'] .fr-notes > .fr-notes-head { background: color-mix(in srgb, var(--panel) 72%, transparent); backdrop-filter: var(--overlay-blur); box-shadow: inset 0 -1px 0 var(--f-edge); }
 @media (prefers-reduced-transparency: reduce) { [data-look='frosted'] .fr-notes, [data-look='frosted'] .fr-notes > .fr-notes-head { background: var(--panel); backdrop-filter: none; } }
+/* F47: an agent's note under its line (FullReview AgentNoteRows): its own color, apart from the extensions' notes; a
+   stale one folded */
+.fr-agent-note { border-left: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.fr-agent-note.risk { border-left-color: var(--waiting); }
+.fr-agent-note.question { border-left-color: var(--tc-blue); }
+.fr-agent-stale > summary { padding: var(--sp-1) var(--sp-3); cursor: var(--cur-act); }
+.fr-agent-stale > summary:hover { color: var(--fg); }
+.fr-agent-stale .fr-agent-note { opacity: 0.6; }
