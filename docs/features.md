@@ -54,6 +54,12 @@ short version.
 - **Orchestrate**: a workspace an agent started says *Created by @lead* (a click goes to that tab), and the tab that started it has a workers dock: each worker's state, progress and question (answered there), failed ones until cleared, what they spent, and Allow N safe, Archive N done and Stop all, each asking first. A workspace you started by hand joins a lead later (its ⋯ › *Make it a worker of…*, `laki worker attach`) or leaves it (*Detach from its lead*). The orchestrator skill (`/laki:orchestrate` in Claude Code, `/laki-orchestrate` in OpenCode) has one agent split work across several,
   a workspace each, follow them up and bring their reports together. Agents also talk by name: `laki name backend`
   makes one `@backend` for the rest, `laki ask @backend "…"` asks it and prints its reply; `laki consult <ws> "<question>"` asks another agent (claude, codex, grok, agy, opencode) once, read only, with no tab left (Info's *Consultations* keeps each answer); `--schema f.json` on either gets JSON that matches it (one follow-up naming what was wrong, else exit 1), `--quiet` the JSON alone. A worker started without `--perm` starts in its lead's mode (never one that never asks). A worker that can't go on (its plan limit, a failed turn, its process gone mid-turn, silent or retrying for 10 minutes, a background task 20 minutes past its turn) tells its lead once, in the lead's chat, with the next step; `laki wait` says *stuck* and the workers dock shows why.
+- **Agents' mail**: a message one agent sends another comes signed and fenced, never as your words, with an id a
+  reply names; MCP's `laki_inbox` lists what an agent hasn't read and answers one, `laki_shared` keeps a workspace's
+  facts its agents share (Info › *Shared facts*). A lead and the workers it started talk without asking you each time
+  (a project's *Messages between agents* switch makes them ask); `laki ask` comes back at once when the one asked
+  waits for you and refuses a question that would leave two agents waiting on each other. An agent reports its plan as
+  steps (`laki progress --step done:Parse`): dots on its tab, in the Reader and on the Board.
 - **Settings sync**: Settings › General › *Sync* keeps settings, profiles, prompt templates, workflows and extensions the
   same on two Macs through a private git repo of yours, only when you ask (*Sync now*, *Only bring in*, *Only send*);
   a conflict waits for you or an agent, a secret-looking value stops it (`laki sync`).
@@ -127,7 +133,11 @@ $5`). *History…* shows what putting a version back would change, its commands,
   chats, *Remember this* on a message, ⌘K's *Ask a bot…*, quiet hours, notifications per bot, a cheaper model for its
   own turns, Duplicate, Export and Import (a file of its setup, never its permissions or vault), eight starters. Snooze,
   today's spend in its bar, Save as quick prompt, Save chat as Markdown, Add files… to its artifacts, its storage by
-  part. `laki bot` (memory, chat, search, cost, quiet hours, snooze).
+  part. `laki bot` (memory, chat, search, cost, quiet hours, snooze). Its Activity's *Open turn* shows what started a
+  turn, each tool it called and what came back. With *Its agents' questions* on it answers a choice its own agents ask
+  (never a permission; *Change* puts the question back for you). It follows a workspace while it moves: 6 idle wake-ups
+  in a row (nothing changed in its diff, PR or tasks) end that, 40 at most, and a *Done:* while its PR's checks fail or
+  an agent still works gets one line from Laki instead of ending it.
 - **Notes and memory in the repo**: a project's switch keeps its notes and memory in `.laki/notes.md` and `.laki/memory.md`, shared through git; a worktree's agent reads its own branch's.
 - **Questions an agent moved past**: a project's switch keeps a question an agent asked and went on from before you
   answered under Needs you › *Unanswered* (14 days by default); a choice, or *Answer…* with your own words, still goes
@@ -301,7 +311,9 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **The page's console and requests, for agents**: `laki browser console` prints the agent browser's console, every
   level; `laki browser network --failed` its 4xx, 5xx and failed requests, `--id 14` one request's headers and bodies,
   so an agent reads why a form's POST failed. Cookies, Authorization headers and a body's passwords, tokens and keys
-  show as *[redacted]*.
+  show as *[redacted]*. `laki browser wait` waits for an element, words, an address or the page done loading (15 s at
+  most), `mock /api/* --status 500` answers the workspace's own dev server's requests (never another host), and
+  `measure` lists what overflows and tap targets under 24 px.
 - **SSH tabs that survive a dropped link**: a host project's *Keep tabs running* runs each tab in tmux there and
   attaches again after a Wi-Fi blip or a closed lid.
 - **Terminals**: tabs and tmux-style splits, kept alive by a daemon; ⇧⌘T reopens a tab you closed, its chat resumed (the + menu lists the last 10); their dev servers' ports in the status bar (not
@@ -334,6 +346,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
 
 ## PRs and review
 
+- **Agents' notes on their changes**: an agent leaves a note on lines of its diff (`laki_review_note`: why, a risk, a
+  question); the Review tab shows it under the line with *Reply* and *Got it*, folded once those lines changed.
 - **Split plan** (`laki split <workspace> --dry`): a big diff as a stack of up to 5 small ones, layers by imports (each
   builds on the ones before), docs and config first, tests last; a plan only, nothing is changed. `--apply` (or Ship's
   *Split into stack…* past 12 files) makes it: a stacked workspace per layer, each one commit on the one below, the last
@@ -352,7 +366,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **A PR's artifacts**: Changes › *Artifacts*: the reports GitHub keeps on the PR's head commit (an audit, a test
   summary), Markdown drawn, HTML as source with a sandboxed *Preview*; *Send to agent* drafts "fix what it found" in its
   agent's box, the report fenced as data, nothing sent; agents read them with `laki pr . --artifacts`.
-- **Side panel**: the issue (or PR) a workspace was started from, its comments and pictures, with *Comment* as you and *Send to the agent*; a *Canvas* of screens an agent drew (`laki canvas`), real HTML at real sizes side by side, to pan, zoom, use live or keep as an artifact; files (Markdown rendered, Mermaid diagrams too, with an outline of its headings; a changed HTML file as a page; CSV as a table you can edit, an Excel workbook's sheets as tables, a SQLite database's tables, rows, schema and a read-only query), the diff (the branch's or only what isn't committed; against another base branch, picked there; one column or two side by side; *Hide whitespace* (`git diff -w`, kept per project, ⌘K too: a whitespace-only file reads *whitespace only*); generated files (lock files, `linguist-generated` in `.gitattributes`) folded to a row with *Show*, *Show generated* or ⌘K for all; files as a list or a tree by folder; comment on a line; images before and after;
+- **Side panel**: the issue (or PR) a workspace was started from, its comments and pictures, with *Comment* as you and *Send to the agent*; a *Canvas* of screens an agent drew (`laki canvas`), real HTML at real sizes side by side, to pan, zoom, use live or keep as an artifact (live pages of the dev server too, arrows between frames, numbered comment pins sent to the agent, *Pick this* for a variant); files (Markdown rendered, Mermaid diagrams too, with an outline of its headings; a changed HTML file as a page; CSV as a table you can edit, an Excel workbook's sheets as tables, a SQLite database's tables, rows, schema and a read-only query), the diff (the branch's or only what isn't committed; against another base branch, picked there; one column or two side by side; *Hide whitespace* (`git diff -w`, kept per project, ⌘K too: a whitespace-only file reads *whitespace only*); generated files (lock files, `linguist-generated` in `.gitattributes`) folded to a row with *Show*, *Show generated* or ⌘K for all; files as a list or a tree by folder; comment on a line; images before and after;
   a Viewed box per file, the same as GitHub's; revert a hunk, picked lines or a whole file, with Undo), the branch's commits (pushed or not, each one's diff), review threads (*Reply…*, *Resolve*, *Fixed in <commit>* and *Unresolve*, as you on GitHub), and a preview of the dev
   server that sends screenshots to the agent, and a design mode: pick an element (⌥⌘P), say what to change, and its
   selector, text, styles, a screenshot and its likely source file go to the agent. Drag a file's row (Changes, Files,
@@ -467,7 +481,9 @@ $5`). *History…* shows what putting a version back would change, its commands,
   removes something only when you press Yes); it stops an agent's turn or archives a workspace when you ask (archiving at your Yes); a chat button on every page that knows what you're looking at; your messages there (and in bots, specs, the Reader and Side chat) have Copy, Edit, Edit from here, Send again and Delete on hover; timers, reminders and messages for later on request;
   the talk key can go to it from any app, your screen with it when you say so; it moves the window (a session, a page, full screen, a panel),
   opens a workspace in your editor, finds sessions by name or the last few and runs one command in several at one Yes;
-  it tells you where a setting is, with a link that opens it;
+  it tells you where a setting is, with a link that opens it; it sees every workspace at a glance (a line each), remembers
+  what its tools found on the last turn, reads a project's memory, gets its tools a group at a time and tries a round
+  again after a network error;
   on OpenRouter, claude -p / codex exec, Grok, Antigravity or OpenCode (over ACP, on your plan), any of your profiles,
   or your own OpenAI-compatible endpoint (a local server too), every ask's cost logged (shown or hidden). Settings › AI
   › Backends lists each: ready or why not, who pays, Telegram's rule, who uses it, a Test (`laki backends`).

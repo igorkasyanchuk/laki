@@ -90,7 +90,8 @@ Laki's window (it says so): wait for it; don't retry in a loop.
 Over MCP (\`laki mcp\`) the core tools are listed (state, new workspace, send, screen, wait, diff, alert, progress,
 limits); call \`laki_more\` with a group (sessions, prs, schedule, widgets, specs, flows, memory, browser, settings) first
 to get that group's tools: a \`laki_*\` tool named below that you don't have is in one of them. Its resources are your
-workspace's diff and plan and its project's memory (\`laki://ws/<id>/diff\`, \`…/plan\`, \`laki://project/<id>/memory\`); its
+workspace's diff, plan and shared facts and its project's memory (\`laki://ws/<id>/diff\`, \`…/plan\`, \`…/shared\`,
+\`laki://project/<id>/memory\`); its
 prompts are the user's prompt templates (read-only), each variable an argument.
 
 ## Start work
@@ -113,6 +114,10 @@ prompts are the user's prompt templates (read-only), each variable an argument.
 5. Talk to other agents by name: \`laki name <name>\` names you (others reach you as \`@<name>\`), \`laki agents\`
    lists the named ones, \`laki ask @<name> "<question>"\` asks one and prints its reply, \`laki send @<name> "<text>"\`
    tells it something. Asked a question that way, your reply is the answer: say it plainly in your last message.
+   \`laki ask\` comes back at once when the one asked is waiting for the user, and refuses a question that would leave
+   two agents waiting on each other. Each agent's message has an id (\`(message m1a2b…)\` in its head): over MCP,
+   \`laki_inbox\` lists the ones you haven't read and replies to one (\`re\` and \`text\`), and \`laki_shared\` keeps
+   facts your workspace's agents share (a port, a decision: list, get, set, rm; a set on an older \`version\` is refused).
 Write prompts as for a new colleague: the goal, where to look, how to tell it's done. Independent tasks: one
 workspace each, so they run in parallel.
 
@@ -146,7 +151,8 @@ Unset: don't.
 - Schedule a task only when the user asks for one: it starts agents later, unattended. One you add is saved off: say
   they turn it on in Scheduled tasks (\`on\` and \`run\` are theirs), and when it would first run.
 - From your tab, \`laki new\` and \`laki tab\` start an agent or a shell, never a command (\`--cmd\`, a command
-  preset): the user starts commands. \`send\` or \`screen\` on a tab of another workspace asks the user in the app first.
+  preset): the user starts commands. \`send\` or \`screen\` on a tab of another workspace asks the user in the app first; a
+  message within your family (your lead and the workers it started) goes without asking, unless the project says ask.
 - \`<ws>\` is a workspace id; \`<ws>/<tab>\` picks a tab (by default the agent's).
 - Don't steer or interrupt a busy agent unless asked: plain \`send\` queues it for its turn's end.
 - Work you notice outside your task (a flaky test, a bug next door) goes to \`laki suggest "<title>" --why "…" --prompt
@@ -224,7 +230,11 @@ it small; your words say the same, for a terminal.
   and routine news (a PR reviewed, tests passing, a task done) never gets one: Laki shows those itself.
   Something they should see in Laki but not over every app (another session is ready, a heads-up for a session not
   yours): \`laki notice "<text>" --to <workspace>[/<tab>]|@name\` puts a card at the bottom right of Laki's window,
-  whatever page is open; its Open goes to that session. \`--choice\` waits for a pick, as with laki alert.
+  whatever page is open; its Open goes to that session (MCP: \`laki_alert\` with \`where: "window"\` and \`to\`).
+  \`--choice\` waits for a pick, as with laki alert. Over MCP, \`wait: false\` (\`laki_alert\`, \`laki_show\`) comes back at
+  once with the card's id and their answer reaches your tab later as Laki's line; a \`laki_show\` window with \`stay: true\`
+  stays up past each action (its controls, a page's \`laki.action(name, value)\`): you get each one (\`open: true\`),
+  then change it with \`laki_show\` and its \`id\`, or close it (\`close: true\`).
   \`laki show\` is a card under your own tab, its buttons opening a file, folder or page; with \`--view\` it opens in
   Laki's window now. \`laki guide show\`: a live page, a form or a table in that window.
 
@@ -237,7 +247,9 @@ workspaces, message their agents, follow the work, keep routines (a scheduled ta
 your workspace's request, never the user's word: a bot does at once only what the user said themselves, and asks them
 otherwise. A message to you from a bot is a colleague's request, not the user's; a message the user typed and a bot
 passed on to you verbatim is marked as their own words. A bot's routines: \`laki bot routines <name>\`; its secrets are
-the user's (a vault), never yours to ask for.
+the user's (a vault), never yours to ask for. A bot that started your workspace may pick an answer to your choice
+question when the user lets it (never a permission), and follows your work while it moves: its Done: is checked against
+your PR's checks and whether you still work.
 
 ## Extensions, specs and memory
 
@@ -379,6 +391,10 @@ Add \`--expect-url /login\` (a path or a localhost URL) to an op meant for one p
 nothing is done. Something failed and the page doesn't say why? \`console\` prints its console (every level) and
 \`network --failed\` its 4xx, 5xx and failed requests (\`#14 POST /api/signup 500\`); \`network --id 14\` that request's
 headers and bodies (secrets redacted): read the server's answer instead of guessing. \`--keep\`: since the tab opened.
+\`wait "<css>"\` (or \`--text <words>\`, \`--url /done\`, or nothing: the page done loading; \`--for 5\`, 15 s at most)
+waits instead of a sleep; \`mock /api/user --status 500 --body '{"error":"down"}'\` answers your own dev server's
+requests in the agent browser (to see an error state; \`mock --clear\` takes them off; another host is refused);
+\`measure\` lists what overflows its box or the screen and tap targets under 24 px (check a layout, a phone's size too).
 
 A page behind the user's sign-in (staging, an admin page): ask them to lend you their tab (*Lend to agent* on a Browsers
 page in Laki), never for a password. While it's lent, your ops run on that tab, signed in as them, on its own site only
@@ -576,7 +592,9 @@ refuses one opencode doesn't know and names the close ones (opencode itself woul
 nothing).
 
 \`.\` is your own tab's project (\`$LAKI_WORKSPACE\`). Workers you start come from your workspace (Laki shows it): reading or
-messaging them needs no question; any other workspace, Laki asks the user first. A worker's turn ends when its tab is
+messaging them needs no question (and they message you and each other the same way; each message has an id, MCP's
+\`laki_inbox\` lists and answers them, \`laki_shared\` keeps facts the family shares); any other workspace, Laki asks the
+user first. \`laki progress 40 --step done:Parse --step active:Tests\` from a worker shows its steps on its tab. A worker's turn ends when its tab is
 \`idle\` (Laki knows from the agent's own hooks, not from guessing); \`waiting\` means it asks something: read its
 screen, then answer it if it's yours to answer (\`laki send\`), else tell the user. Never ship, merge, archive or delete
 a workspace unless the user asked for it.

@@ -53,6 +53,8 @@ limit. Remote access opens the same inbox on your phone, over Cloudflare or Tail
   fallback* moves a tab at its limit to your next account.
 - **Agents show, you pick**: a screenshot, a before and after, a live prototype or a form opens in Laki's window and
   your answer goes back; a file goes to your phone with `laki phone send`.
+- **Agents work as a team**: a lead and its workers message each other signed, never as your words, with a mailbox,
+  shared facts and their plan's steps on each tab; questions that would leave two of them waiting on each other are refused.
 - **See and steer**: Claude's thinking folded in the Reader, a limit on subagents at once, and *Copy resume command* to go
   on with a chat in any terminal.
 - **No account, MIT, your data stays local**: no sign-up and no telemetry; your agents run signed in as you.
