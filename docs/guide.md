@@ -2795,6 +2795,9 @@ The menu bar counts it and lists it, and the agent's floating bubble has a *?* u
 
 An agent changes a window it opened while you look at it (a build's progress, the next step), or closes it: `laki show --id
 <id> …`, `--close` (`id` and `close` in `laki_show`). It changes in place and never comes up again; closed by you, it stays closed.
+With `stay` a window stays up past each action (a button of its controls, a page's `laki.action(name, value)`): the
+agent gets each one and the window says *Updating…* till it changes it. With `wait: false` (`laki_show`, `laki_alert`)
+the agent goes on at once and your answer comes to its tab as Laki's line; a card whose agent stopped waiting does the same.
 
 It shows only the agent's own workspace's files (a bot's: its chat's), never an `.env` or a secret's. One window at a time:
 the next comes as you close it. While you type, or with a dialog open, it waits as a card in the corner with *Show*; ⏎

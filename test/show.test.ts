@@ -231,3 +231,23 @@ test('F39: a window in a chat’s card opens again past a restart: its files by 
   await rig.rpc('settingsSet', { recording: true })
   await assert.rejects(rig.rpc('showAgain', { id: 'old1', tab: tab.id }), /isn't kept any more/)
 })
+
+// A69: stay: an action reaches the waiting call (open: true) and the window stays, Updating, till laki_show with its id
+// changes it (a second action, a second result) or closes it
+test('A69: a stay window: two clicks reach the agent as two results and the window stays; close ends it', async t => {
+  const { rig, ws, from, asked } = await world(t)
+  const ui = { type: 'form', fields: [{ id: 'n', label: 'N', type: 'number' }], submit: { run: 'step', label: 'Next' } }
+  const first = rig.rpc('popupShow', { ui, stay: true, from })
+  const u = await asked(e => e.stay === true)
+  assert.deepEqual(await rig.rpc('popupAnswer', { id: u.id, action: 'step', value: { n: 1 } }), { ok: true, open: true })
+  assert.deepEqual(await first, { id: u.id, action: 'step', value: { n: 1 }, open: true })
+  await until(() => ws.events.some(e => e.ev === 'popupBusy' && e.id === u.id), 'Updating')
+  assert.deepEqual(await rig.rpc('popupAnswer', { id: u.id, action: 'step', value: { n: 9 } }), { gone: true }, 'nothing waits till its agent changes it')
+  const second = rig.rpc('popupShow', { id: u.id, ui, from })
+  await until(() => ws.events.some(e => e.ev === 'popup' && e.id === u.id && e.update), 'changed in place')
+  await rig.rpc('popupAnswer', { id: u.id, action: 'step', value: { n: 2 } })
+  assert.deepEqual(await second, { id: u.id, action: 'step', value: { n: 2 }, open: true })
+  assert.ok(!ws.events.some(e => e.ev === 'alertDone' && e.id === u.id), 'still up')
+  assert.deepEqual(await rig.rpc('popupShow', { id: u.id, close: true, from }), { id: u.id, closed: true })
+  await until(() => ws.events.some(e => e.ev === 'alertDone' && e.id === u.id), 'closed')
+})

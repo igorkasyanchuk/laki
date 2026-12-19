@@ -90,13 +90,14 @@ function ShownIn({ s, box, left, host, early, onOpenRun, onTouched, onAside, onC
   const tab = s.tab ? host?.tab(s.tab) : undefined
   // a choice, a form's values, a page's value: the daemon checks them, and what it refuses keeps the window
   const send = async (p: ShowAnswer) => {
-    if (early() || busy) return
+    if (early() || busy || s.updating) return
     if (s.stale || !s.id) return setLost(p)
     setBusy(true)
     setErr('')
     try {
-      if (await popupAnswer(s.id, p)) setLost(p)
-      else closed()
+      const r = await api.call<{ gone?: boolean; open?: boolean }>('popupAnswer', { id: s.id, ...p })
+      if (r?.gone) setLost(p)
+      else if (!r?.open) closed() // A69: a stay window stays (Updating, till its agent changes it)
     } finally {
       setBusy(false)
     }
@@ -188,6 +189,7 @@ function ShownIn({ s, box, left, host, early, onOpenRun, onTouched, onAside, onC
           <Icon name="clock" size={13} /> The agent stopped waiting.{words ? (tab ? ' Your answer can still go as a message.' : ' You can still copy your answer.') : ''}
         </div>
       )}
+      {s.updating && <div className="muted small shown-gone" role="status">Updating…</div> /* A69: answered, its agent changes it next */}
       {err && <div className="need-err small shown-gone" role="alert">{err}</div>}
       {told && tab && <ShownReply name={tab.name} onSend={t => tab.say(showReply(t, s.compare ? (s.files ?? []) : (s.files ?? []).slice(at, at + 1)))} />}
       <div className="shown-foot">

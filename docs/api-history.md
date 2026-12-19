@@ -395,3 +395,4 @@ needs no bump: `settingsSet` keeps any field.
 386: canvasPut's frames' path (a dev server route) and edges, canvasRead's edges, canvasComments {ws}, canvasPins {ws, pins} (F48: live routes, arrows, the user's numbered pins; cap canvas.live)
 387: send's id for an agent's message (and re, a reply to one it got), inbox {id?, all?}, shared {ws, op, key?, value?, version?}; a signed message's head names its id and re (fence.ts fromAgent, agentSaid) (A66: agents' mail and a workspace's shared facts)
 388: botSet's answerAgents; botAgentAnswer {ws, tab?, n | text} (a bot's laki_answer: a choice question of an agent in a workspace it started); a bot's Activity kind answer with tab and q (A67)
+389: alertShow and popupShow's wait (false: back at once, the answer to the tab's queue; a tab's card whose caller went does the same) and popupShow's stay (an action answers with open: true, the window kept: the popupBusy event); the show bridge's laki.action (A69)

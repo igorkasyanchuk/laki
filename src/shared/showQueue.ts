@@ -3,7 +3,7 @@
 // or over another dialog, is a card with Show instead: it never takes the keyboard from you. Pure: test/show-queue.test.ts
 import type { ElicitField } from './elicit.ts'
 
-export type ShowItem = ShowWhat & { key: number; id?: string /* a popup's: answered elsewhere, it goes everywhere */; run: string; name: string; title: string; body: string; choices?: string[]; waits?: true /* a form, a page or a control that answers */; tab?: string /* the agent's that showed it */; ws?: string /* that tab's workspace */; dirty?: true /* you typed in its form */; stale?: true /* R65, R66: nothing waits for its answer any more */ }
+export type ShowItem = ShowWhat & { updating?: true /* A69: a stay window answered: till its agent changes it */; key: number; id?: string /* a popup's: answered elsewhere, it goes everywhere */; run: string; name: string; title: string; body: string; choices?: string[]; waits?: true /* a form, a page or a control that answers */; tab?: string /* the agent's that showed it */; ws?: string /* that tab's workspace */; dirty?: true /* you typed in its form */; stale?: true /* R65, R66: nothing waits for its answer any more */ }
 // F34: what a window has besides its words (daemon/showWhat.ts). A file: its path from its workspace's storage folder
 // (wt: from its worktree), none for one of no workspace's (a bot's own), read by the window as popupFile. live: the
 // page's laki.answer is awaited
@@ -52,6 +52,11 @@ export const showOpen = <T extends ShowItem>(q: Shows<T>, key: number): Shows<T>
 }
 // A46: one changed by its agent while it's up: what it shows now, where it was, as yours as it was (what you typed, its
 // place); not here (closed, or a window opened since): nothing comes up
+// A69: a stay window answered: Updating, in its place, till its agent's change (showPatch) clears it
+export function showBusy<T extends ShowItem>(q: Shows<T>, id: string): Shows<T> {
+  const of = (x: T): T => (x.id === id ? { ...x, updating: true } : x)
+  return has(q, id) ? { ...(q.up && { up: of(q.up) }), next: q.next.map(of), cards: q.cards.map(of) } : q
+}
 export function showPatch<T extends ShowItem>(q: Shows<T>, id: string, now: Omit<T, 'key'>): Shows<T> {
   if (!has(q, id)) return q
   const of = (x: T): T => (x.id !== id ? x : ({ ...now, key: x.key, ...(x.dirty && { dirty: true }), ...(x.stale && { stale: true }) } as T))

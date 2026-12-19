@@ -27,6 +27,11 @@ card of the app's. The queue is `shared/showQueue.ts`, pure; its state is App's 
   does; *Answer* is `showPick` (up now, the one that was next).
   The menu bar (B16, tray.ts `stateOf` and App's `trayItems`) counts and lists them, and a bubble has a *?* under it
   (appFloats.ts `popup`, floater.ts `.fl-ask`): both come back as `focus-tab` with `POPUP` and the id.
+- **Stays up** (A69): a popup with `stay` (its `ev.stay`) answered by an action (a ui control's, a live page's
+  `laki.action`: shared/showBridge.ts' `action`, its name with the value) settles its wait (alerts.ts `waits`' `settle`)
+  with `open: true`; `popupBusy` marks it *Updating…* (showQueue.ts `showBusy`) till the `update` clears it. `wait:
+  false` (and a caller gone while a tab's card waits): the answer goes to that tab's queue as Laki's line, fenced
+  (`toTab`), the call back at once with `{ id, waits: true }`; a call from no tab is refused before it shows.
 - **Changed in place** (A46): the `popup` event with `update` is `showPatch`: the item where it is, its key, what you typed and
   your file kept; new choices take no click for `CHANGED_MS`.
 - **Draw and reply** (F38): `ShownHost.tab().draw`, only where `bridge.drawOn` is (the app) and an agent's tab showed it: the

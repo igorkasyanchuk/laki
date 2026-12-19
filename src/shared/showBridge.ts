@@ -8,7 +8,8 @@ import { HIDDEN } from './types.ts'
 export const SHOW_HTML_MAX = 2 << 20
 export const SHOW_VALUE_MAX = 8 << 10
 export const SHOW_ANSWER = /\blaki\s*\.\s*answer\s*\(/
-export const SHOW_BRIDGE = `<script>Object.defineProperty(window, 'laki', { value: Object.freeze({ answer: v => parent.postMessage({ laki: 'showAnswer', value: v === undefined ? null : v }, '*') }) })</script>`
+// A69: laki.action(name, value): the same, named (a stay window's: it stays up)
+export const SHOW_BRIDGE = `<script>Object.defineProperty(window, 'laki', { value: Object.freeze({ answer: v => parent.postMessage({ laki: 'showAnswer', value: v === undefined ? null : v }, '*'), action: (n, v) => parent.postMessage({ laki: 'showAnswer', action: String(n).slice(0, 200), value: v === undefined ? null : v }, '*') }) })</script>`
 
 // the value a page proposes, as the JSON you read and the agent gets; a string says why not
 export function showValue(value: unknown): { json: string } | string {
@@ -23,9 +24,9 @@ export function showValue(value: unknown): { json: string } | string {
   return { json }
 }
 // a message from a window's frame: only that frame's, only an answer, only while something waits for it
-export function showAnswer(e: { source: unknown; data: unknown }, frame: unknown, waits: boolean): { json: string } | { error: string } | undefined {
-  const d = e.data as { laki?: unknown; value?: unknown } | null
+export function showAnswer(e: { source: unknown; data: unknown }, frame: unknown, waits: boolean): { json: string; action?: string } | { error: string } | undefined {
+  const d = e.data as { laki?: unknown; value?: unknown; action?: unknown } | null
   if (!waits || !frame || e.source !== frame || !d || typeof d !== 'object' || d.laki !== 'showAnswer') return undefined
   const v = showValue(d.value)
-  return typeof v === 'string' ? { error: v } : v
+  return typeof v === 'string' ? { error: v } : { ...v, ...(typeof d.action === 'string' && { action: d.action.slice(0, 200) }) }
 }

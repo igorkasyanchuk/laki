@@ -437,15 +437,15 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
         files: { type: 'array', items: { type: 'string' }, description: 'upload: workspace files' },
         text: str('fill: what to type; select: the option; viewport: phone, tablet, laptop, desktop or WxH'),
         ref: str("a snapshot's ref (e13), instead of selector"),
-        to: str('drag: where to drop it (selector or ref)'),
-        key: str('press: Enter, Escape, Meta+K…'),
-        px: { type: 'number', description: 'scroll: pixels down (negative: up)' },
+        to: { type: 'string' },
+        key: { type: 'string' },
+        px: { type: 'number' },
         edge: { type: 'string', enum: ['top', 'bottom'] },
-        off: { type: 'boolean', description: 'check: untick' },
+        off: { type: 'boolean' },
         act: { type: 'string', enum: ['list', 'new', 'select', 'close'], description: 'tabs' },
         n: { type: 'number', description: "tabs: a tab's number; network: a request's" },
-        failed: { type: 'boolean', description: 'network: failures only' },
-        keep: { type: 'boolean', description: 'console, network: since the tab opened' },
+        failed: { type: 'boolean' },
+        keep: { type: 'boolean' },
         expect_url: str('the page it is meant for: refused on another'),
       },
       ['ws', 'op'],
@@ -508,7 +508,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_send',
     title: 'Message an agent',
     does: 'write', world: true,
-    description: "Type a message into an agent's tab and press Enter; one from an agent arrives signed. mode: queue (the default: after its turn, now when it's idle), steer (into its running turn, where the agent reads messages while it works; else its turn is stopped first) or interrupt (its turn stopped, then sent). The result says which happened. Agents only, and never into a question one asks the user. Another workspace's tab: the user is asked first.",
+    description: "Type a message into an agent's tab and press Enter; one from an agent arrives signed, with an id. mode: queue (default: after its turn, now when idle), steer (into its running turn where the agent reads messages as it works; else its turn is stopped first) or interrupt (stopped, then sent). Agents only, never into a question one asks the user. Another workspace's tab: the user is asked first.",
     inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), text: str('the message'), mode: { type: 'string', enum: ['queue', 'steer', 'interrupt'] }, files: { type: 'array', items: { type: 'string' }, description: "a bot's only: files of its artifacts or folders, copied where the agent reads them (their paths after the text)" } }, ['target', 'text']),
     run: async a => sentLine(await rpc('send', { target: a.target, text: a.text, mode: ['steer', 'interrupt'].includes(String(a.mode)) ? a.mode : 'queue', agent: true, ...(Array.isArray(a.files) && a.files.length && { files: a.files }) }, 150000)), // another workspace's: the user is asked first
   },
@@ -653,18 +653,18 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_alert',
     title: 'Alert the user',
     does: 'write',
-    description: "A card at the bottom right till closed: where screen (default) over every app, only if they ask for an alert or their instructions say so; window in Laki, news not worth that (to: its session). Never routine news. choices: waits for a pick, 30 minutes at most.",
-    inputSchema: obj({ text: str('Markdown, 600 characters at most'), title: str('a few words'), choices: { type: 'array', items: { type: 'string' }, description: 'up to 6' }, image: str('a PNG or JPEG path'), progress: str('"60 Uploading"'), note: { type: 'boolean', description: 'they may add words' }, where: { enum: ['screen', 'window'] }, to: { type: 'string' } }, ['text']),
-    run: a => (a.where === 'window' ? rpc('noticeShow', { text: a.text, title: a.title, to: a.to, choices: a.choices, from: { ws: from, tab: process.env.LAKI_TAB } }, ALERT_WAIT + 30_000) : rpc('alertShow', { text: a.text, title: a.title, choices: a.choices, image: a.image, progress: a.progress, note: a.note, from: { ws: from, tab: process.env.LAKI_TAB } }, ALERT_WAIT + 30_000)), // A70: where window is laki_notice's
+    description: "A card at the bottom right till closed: where screen (default) over every app, only if they ask for an alert or their instructions say so; window in Laki, news not worth that (to: its session). Never routine news. choices: waits for a pick, 30 minutes at most (wait false: to your queue).",
+    inputSchema: obj({ text: str('Markdown, 600 characters at most'), title: str('a few words'), choices: { type: 'array', items: { type: 'string' }, description: 'up to 6' }, image: str('a PNG or JPEG path'), progress: str('"60 Uploading"'), note: { type: 'boolean', description: 'they may add words' }, where: { enum: ['screen', 'window'] }, to: { type: 'string' }, wait: { type: 'boolean' } }, ['text']),
+    run: a => (a.where === 'window' ? rpc('noticeShow', { text: a.text, title: a.title, to: a.to, choices: a.choices, wait: a.wait, from: { ws: from, tab: process.env.LAKI_TAB } }, ALERT_WAIT + 30_000) : rpc('alertShow', { text: a.text, title: a.title, choices: a.choices, image: a.image, progress: a.progress, note: a.note, wait: a.wait, from: { ws: from, tab: process.env.LAKI_TAB } }, ALERT_WAIT + 30_000)), // A70: where window is laki_notice's
   },
   {
     name: 'laki_show',
     title: 'Show in Laki',
     does: 'write',
-    description: "Open something for the user in Laki's window now (they ask to see it, or a line can't say it): pictures, video, a page, a report, a table, a form. Several files match: you get candidates, ask which. Choices, a form or a page's laki.answer: it waits, up to 30 minutes. laki_guide show before html, ui or form.",
-    inputSchema: obj({ id: str('change the window you opened (its id) in place'), close: { type: 'boolean', description: 'close it (with id)' }, files: { type: 'array', items: { type: 'string' }, description: 'up to 12 paths or words of a name; "latest": the newest screenshot' }, compare: { type: 'boolean', description: '2 pictures: before, after' }, title: { type: 'string' }, body: str('Markdown, or HTML starting with < (no script runs)'), html: str('a live page, its scripts run'), ui: { type: 'object', description: "the UI kit's JSON" }, form: { type: 'object', description: 'a flat JSON Schema' }, choices: { type: 'array', items: { type: 'string' } }, mode: { type: 'string', enum: ['modal', 'popover'] }, to: { type: 'string', enum: ['phone'], description: "the files to the user's phone" }, notify: { type: 'boolean' } }),
+    description: "Open something for the user in Laki's window now (they ask to see it, or a line can't say it): pictures, video, a page, a report, a table, a form. Several files match: you get candidates, ask which. Choices, a form or a page's laki.answer: it waits, 30 minutes at most (wait false: the answer comes to your queue; stay: up past each action). laki_guide show before html, ui or form.",
+    inputSchema: obj({ id: str('change the window you opened (its id) in place'), close: { type: 'boolean', description: 'close it (with id)' }, files: { type: 'array', items: { type: 'string' }, description: 'up to 12 paths or words of a name; "latest": the newest screenshot' }, compare: { type: 'boolean', description: '2 pictures: before, after' }, title: { type: 'string' }, body: str('Markdown, or HTML starting with < (no script runs)'), html: str('a live page, its scripts run'), ui: { type: 'object', description: "the UI kit's JSON" }, form: { type: 'object', description: 'a flat JSON Schema' }, choices: { type: 'array', items: { type: 'string' } }, mode: { type: 'string', enum: ['modal', 'popover'] }, to: { type: 'string', enum: ['phone'], description: "the files to the user's phone" }, notify: { type: 'boolean' }, wait: { type: 'boolean' }, stay: { type: 'boolean' } }),
     run: async a => {
-      if (a.to !== 'phone') return rpc('popupShow', { id: a.id, close: a.close, files: a.files, compare: a.compare, html: a.html, ui: a.ui, form: a.form, title: a.title, body: a.body, mode: a.mode, choices: a.choices, notify: a.notify, from: { ws: from, tab: process.env.LAKI_TAB } }, ALERT_WAIT + 30_000)
+      if (a.to !== 'phone') return rpc('popupShow', { id: a.id, close: a.close, files: a.files, compare: a.compare, html: a.html, ui: a.ui, form: a.form, title: a.title, body: a.body, mode: a.mode, choices: a.choices, notify: a.notify, wait: a.wait, stay: a.stay, from: { ws: from, tab: process.env.LAKI_TAB } }, ALERT_WAIT + 30_000)
       // A49: the same files to the user's phone, one after another
       const files = Array.isArray(a.files) ? a.files : a.files ? [a.files] : []
       if (!files.length || [a.html, a.ui, a.form, a.choices].some(x => x !== undefined)) throw new Error("to phone: files alone (their paths), with a title or body as the first one's words")
@@ -1642,7 +1642,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_find',
     title: 'Find sessions',
     does: 'read',
-    description: "Find sessions (workspaces with their tabs) by what the user calls them, best first: name, branch, project, group, tab names and @names, PR title, the agent's last answer. status done: finished unseen. No words: the newest first (last: how many); a filter and no words: all that fit. found: how many. Several close or none: ask the user which (laki_ask), never guess.",
+    description: "Find sessions (workspaces and their tabs) by what the user calls them, best first: name, branch, project, group, tab and @names, PR title, the last answer. status done: finished unseen. No words: newest first (last: how many); a filter alone: all that fit. Several close or none: ask the user which (laki_ask), never guess.",
     inputSchema: obj({ query: str('the words the user used (empty: by time)'), project: str('a project id or name'), group: str("a sidebar group's name"), status: { type: 'string', enum: ['running', 'waiting', 'idle', 'done'] }, agent: str('claude, codex…'), pr: { type: 'string', enum: ['merged', 'open', 'closed', 'none', 'any'], description: "its PR's state (none: no PR; any: has one)" }, last: { type: 'number', description: 'how many (default 10; with a filter and no words: all, 50 at most)' } }),
     max: 12000,
     run: async a => findSessions(await state(rpc), a),

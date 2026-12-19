@@ -14,7 +14,7 @@ import type { PanelTab } from './SidePanel'
 import { buzz } from './pwa'
 import { heard } from './announce'
 import type { Shot } from './panels'
-import { showAdd, showGone, type ShowItem, showLive, showNow, showPatch, showPick, type ShowRef, type Shows } from '../../shared/showQueue'
+import { showAdd, showGone, type ShowItem, showLive, showNow, showBusy, showPatch, showPick, type ShowRef, type Shows } from '../../shared/showQueue'
 import type { WidgetApi } from './Widgets'
 import { askScope, diffCounts, optLabel, permVerb, secretText, waitKind } from '../../shared/ask'
 import { choose, rowsMorph, unchoose } from './ui'
@@ -278,11 +278,13 @@ export function useDaemon(a: DaemonCtx) {
         if (bridge) bridge.cardGone?.(`alert:${m.id}`)
         else unchoose(`alert:${m.id}`)
         setShows(q => showGone(q, String(m.id))) // A20: a popup answered elsewhere, or its wait over
+      } else if (m.ev === 'popupBusy') {
+        setShows(q => showBusy(q, String(m.id))) // A69: a stay window answered: Updating till its agent changes it
       } else if (m.ev === 'popup') {
         // A20: laki_popup, a bot's or an agent's report (Shown.tsx: the same sandboxed window and corner card as a
         // workflow's Show you); its choices answer it (popupAnswer)
         const win = { run: '', id: String(m.id), name: String(m.name ?? ''), title: String(m.title), body: String(m.body ?? ''), ...(Array.isArray(m.choices) && m.choices.length && { choices: m.choices.map(String) }), ...(({ files, compare, ui, form, waits, tab, ws }) => ({ ...(tab && { tab }), ...(ws && { ws }), ...(files && { files }), ...(compare && { compare }), ...(ui && { ui }), ...(form && { form }), ...(waits && { waits }) }))(m as Pick<ShowItem, 'tab' | 'ws' | 'files' | 'compare' | 'ui' | 'form' | 'waits'>) }
-        if (m.update) return setShows(q => showPatch(q, win.id, win)) // A46: in its place, never up again
+        if (m.update) return setShows(q => showPatch(q, win.id, { ...win, updating: undefined })) // A46: in its place, never up again
         show(win, m.mode === 'popover')
         const s = viewRef.current?.settings
         if (m.notify && s?.notify !== false) notify(String(m.title), noteCut(String(m.text ?? '')), m.tab ?? '', () => {}, s?.notifySound)

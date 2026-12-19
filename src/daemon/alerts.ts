@@ -3,7 +3,10 @@
 // waits for your pick (or ×, or ALERT_WAIT) and the caller gets it, so an agent can ask you a question that can't be
 // missed. main.ts imports it. A caller that goes while it waits (its process killed, a command's timeout: its socket
 // closes, main.ts' call says so through gone) takes its card with it: laki mcp's laki_alert its agent cancelled too
-// (cli/mcp.ts aborts the call on notifications/cancelled)
+// (cli/mcp.ts aborts the call on notifications/cancelled). A69: a card from an agent's tab outlives its caller instead: its
+// answer goes to that tab's queue as Laki's line (`toTab`), and wait: false does so from the start (the call returns its
+// id at once); a popup with stay: true stays up past an action (a ui control's, a page's laki.action): the answer goes
+// to the call (open: true), the window says Updating till laki_show with its id changes it or closes it
 // A notice (laki notice, MCP's laki_alert where window; laki_notice its old name, A70) is the same card inside Laki's window instead: bottom right over whatever
 // page is open, kept here until it's answered or closed, so a window that opens or connects later shows it too
 // (noticesTo); --to names the session it's about, its Open button goes there.
@@ -22,7 +25,8 @@ import { elicitContent, type ElicitField } from '../shared/elicit.ts'
 import { showValue } from '../shared/showBridge.ts'
 import type { ShowWhat } from '../shared/showQueue.ts'
 import { alertImage, pastAdd, pastSet, refOf, type ShowAsk, type ShowBy, showKeep, showWhat } from './showWhat.ts'
-import { agentCaller, broadcast, changed, clients, findWs, log, resolveTarget, shown, state, type Conn } from './core.ts'
+import { agentCaller, broadcast, changed, clients, findWs, log, resolveTarget, send, shown, state, type Conn } from './core.ts'
+import { fenced } from '../shared/fence.ts'
 import { aiMayAlert, aiOwnTurn } from './ai.ts'
 import { botOf } from './bots.ts'
 import { dndOn } from './queue.ts'
@@ -30,8 +34,8 @@ import { hidden, phonePopup, POPUP_TAPS, popupHooks } from './phone.ts'
 
 const CHOICES = 6
 const picId = (id: string) => `${id}-pic` // an alert's picture, as popupFile reads it: no popup's id, so closing its window answers nothing
-type Answer = { id: string; choice?: string; note?: string /* U57: your words with the pick */; values?: Record<string, string | number | boolean> /* a form's */; value?: unknown /* a live page's, a ui control's */; action?: string /* the ui control's */; closed?: true; timedOut?: true }
-const waits = new Map<string, { choices: string[]; finish: (a: Answer) => void; mac?: string[]; ev: Ev; own?: boolean; note?: true }>()
+type Answer = { open?: true /* A69: a stay window's: it's still up */; id: string; choice?: string; note?: string /* U57: your words with the pick */; values?: Record<string, string | number | boolean> /* a form's */; value?: unknown /* a live page's, a ui control's */; action?: string /* the ui control's */; closed?: true; timedOut?: true }
+const waits = new Map<string, { settle: (a: Answer) => void /* A69: answered, the window kept */; choices: string[]; finish: (a: Answer) => void; mac?: string[]; ev: Ev; own?: boolean; note?: true }>()
 type Ev = Record<string, unknown> & { id: string; title: string; text: string; tab?: string; to?: { ws: string; tab?: string; name: string } }
 // what it says as you'd read it: nothing HIDDEN (a direction or zero-width character would make a choice look like another)
 const UNSEEN = new RegExp(HIDDEN.source, 'gu')
@@ -84,7 +88,7 @@ export function alertProgress(v: unknown): { at: number; label?: string } | unde
 export const NOTE_MAX = 500
 // own: Laki's own notice (the daemon's, never an RPC's: api passes no third argument), its origin line; limit: who it
 // counts against, a few a minute (an extension's: widgets.ts tell), Laki's own counting against none
-export function alertShow(o: { text?: unknown; title?: unknown; choices?: unknown; image?: unknown; progress?: unknown; note?: unknown; to?: unknown; notify?: boolean; from?: { tab?: string; ws?: string }; by?: unknown; chat?: unknown; gone?: unknown; hold?: { tab: string; file: string; reason: string } /* B11: Laki's own: a held turn's, said out loud */ }, kind: 'alert' | 'notice' = 'alert', own?: string, limit?: string, mac?: string[]) { // mac: choices only you pick on the Mac (a spend cap's raise: cap.ts), never remote access at Answer only
+export function alertShow(o: { wait?: unknown; text?: unknown; title?: unknown; choices?: unknown; image?: unknown; progress?: unknown; note?: unknown; to?: unknown; notify?: boolean; from?: { tab?: string; ws?: string }; by?: unknown; chat?: unknown; gone?: unknown; hold?: { tab: string; file: string; reason: string } /* B11: Laki's own: a held turn's, said out loud */ }, kind: 'alert' | 'notice' = 'alert', own?: string, limit?: string, mac?: string[]) { // mac: choices only you pick on the Mac (a spend cap's raise: cap.ts), never remote access at Answer only
   // Laki AI's (aiRpc's by and chat): only when you asked for one, or allowed it
   if (kind === 'alert' && o.by === 'ai' && !aiMayAlert(typeof o.chat === 'string' ? o.chat : undefined)) throw new Error("not sent: Laki AI puts an important alert on the user's screen only when they ask for one (or Settings › AI › Important alerts on its own is on). Say it in the chat instead")
   const text = clean(o.text, 600)
@@ -94,6 +98,7 @@ export function alertShow(o: { text?: unknown; title?: unknown; choices?: unknow
   if (kind === 'alert' && !clients.size) throw new Error("Laki's app isn't open: the card shows there (open Laki)") // a notice waits for it
   const tab = state.tabs.find(t => t.id === o.from?.tab)
   const to = kind === 'notice' && o.to ? about(String(o.to)) : undefined
+  if (o.wait === false && !tab) throw new Error('wait: false is for an agent in a Laki tab: its answer goes to its queue') // A69, before anything shows
   if (hides(tab?.workspace)) throw new Error(`Recording mode hides this workspace: no ${kind} from it while that is on`) // its words would show on screen
   if (hides(to?.ws)) throw new Error('Recording mode hides that workspace: no notice about it while that is on')
   // U57: an alert's picture, its progress, and whether you may add words to your pick
@@ -124,26 +129,46 @@ export function alertShow(o: { text?: unknown; title?: unknown; choices?: unknow
   broadcast(ev)
   log(`${kind} ${id}${tab ? ` from ${tab.id}` : ''}${to ? ` about ${to.tab?.id ?? to.ws}` : ''}: ${text.slice(0, 80)}`)
   if (!choices.length) return keep(), { id, shown: true }
+  if (o.wait === false) return void waitOn(id, choices, ev, kind, o.gone, own, mac, note, ev.tab ?? ''), { id, waits: true } // A69: its answer to its tab's queue
   return waitOn(id, choices, ev, kind, o.gone, own, mac, note)
 }
+// A69: an answer whose call isn't there (wait: false, or its caller went): Laki's line in the asking tab's queue, the
+// answer fenced as data
+function toTab(tab: string, a: Answer, ev: Ev) {
+  if (a.timedOut || !state.tabs.some(t => t.id === tab)) return
+  const { id: _, ...said } = a
+  const text = `[Laki] The user's answer to your ${ev.ev === 'popup' ? 'window' : 'card'} ${ev.id} ("${ev.title}")${a.open ? ', still open: laki_show with its id changes or closes it' : ''}:\n${fenced(JSON.stringify(said))}`
+  try {
+    send({ target: tab, text, whenIdle: true, agent: true })
+  } catch (e) {
+    log(`${String(ev.ev)} ${ev.id}: its answer didn't reach ${tab}: ${(e as Error).message}`)
+  }
+}
 // a card's or a popup's wait for your pick, ALERT_WAIT at most
-function waitOn(id: string, choices: string[], ev: Ev, kind: string, gone: unknown, own?: string, mac?: string[], note?: boolean) {
+// detached: the asking tab, whose queue gets the answer (A69: wait false, or once its caller went); '' none
+function waitOn(id: string, choices: string[], ev: Ev, kind: string, gone: unknown, own?: string, mac?: string[], note?: boolean, detached?: string) {
+  if (detached === '') throw new Error('wait: false is for an agent in a Laki tab: its answer goes to its queue')
   return new Promise<Answer>(ok => {
     const timer = setTimeout(() => finish({ id, timedOut: true }), ALERT_WAIT)
-    const finish = (a: Answer) => {
+    const settle = (a: Answer) => {
       clearTimeout(timer)
       waits.delete(id)
+      keep()
+      ok(a)
+      if (detached) toTab(detached, a, ev)
+    }
+    const finish = (a: Answer) => {
       notices.delete(id)
       born.delete(id)
       if (popups.delete(id)) over(id), changed()
       broadcast({ ev: 'alertDone', id }) // its card goes, in every window
-      keep()
-      ok(a)
+      settle(a)
     }
-    waits.set(id, { choices, finish, ev, ...(own && { own: true }), ...(mac?.length && { mac }), ...(note && { note: true as const }) })
+    waits.set(id, { settle, choices, finish, ev, ...(own && { own: true }), ...(mac?.length && { mac }), ...(note && { note: true as const }) })
     keep()
-    // its caller gone (main.ts' call: its socket closed): the card with it, its pick going nowhere
-    if (gone instanceof Promise) void gone.then(() => waits.has(id) && (log(`${kind} ${id}: its caller went`), finish({ id, closed: true })))
+    // its caller gone (main.ts' call: its socket closed): A69: a tab's card stays, its answer to that tab's queue; any
+    // other's goes with it, its pick going nowhere
+    if (gone instanceof Promise) void gone.then(() => waits.has(id) && !detached && (log(`${kind} ${id}: its caller went`), state.tabs.some(t => t.id === ev.tab) ? (detached = String(ev.tab)) : finish({ id, closed: true })))
   })
 }
 // a few a minute from each tab (or from outside one), its own count each
@@ -201,7 +226,7 @@ export const popupsView = (): PopupView[] =>
 // is told, and nothing opens. ponytail: in memory, the last LIVE; a restart forgets them (an update then says so)
 const LIVE = 20
 const LIVE_MS = 500
-type Live = { owner: string; by: ShowBy; ev: Ev; what: ShowWhat; asks: boolean; sent: number; timer?: ReturnType<typeof setTimeout>; last: Promise<unknown> /* one change after another */; closed?: true }
+type Live = { detached?: string /* A69: wait false: its tab, whose queue gets each answer */; owner: string; by: ShowBy; ev: Ev; what: ShowWhat; asks: boolean; sent: number; timer?: ReturnType<typeof setTimeout>; last: Promise<unknown> /* one change after another */; closed?: true }
 const live = new Map<string, Live>()
 const ownerOf = (o: { from?: { tab?: string; ws?: string }; by?: unknown; chat?: unknown }) => {
   const tab = state.tabs.find(t => t.id === o.from?.tab)
@@ -231,6 +256,7 @@ async function popupUpdate(o: PopupAsk) {
   const l = live.get(id)
   if (!l || l.owner !== ownerOf(o)) throw new Error(`no window ${id} of yours (Laki restarted, or it was too long ago): show it anew, without id`)
   if (l.closed) return { id, closed: true as const }
+  if (o.wait !== undefined) l.detached = o.wait === false ? (state.tabs.find(t => t.id === o.from?.tab)?.id ?? '') : undefined // A69
   if (o.close === true) {
     const w = waits.get(id)
     over(id)
@@ -276,12 +302,14 @@ function popupWaits(l: Live, o: PopupAsk, own?: string) {
   const bot = typeof o.chat === 'string' ? botOf(o.chat)?.name : undefined
   const tab = state.tabs.find(t => t.id === l.ev.tab)
   setImmediate(() => phonePopup({ id, from: own ?? tab?.name ?? bot ?? (o.by === 'ai' ? 'Laki AI' : 'A script'), title, text, ...(tab && { tab: tab.id }), taps: popupTaps(l.ev).map(x => x.label) })) // once it waits (waitOn, just below)
-  return waitOn(id, choices, { ...l.ev, body: undefined, files: undefined, ui: undefined, form: undefined }, 'popup', o.gone) // alerts.json keeps its words, not its body
+  const p = waitOn(id, choices, { ...l.ev, body: undefined, files: undefined, ui: undefined, form: undefined }, 'popup', o.gone, undefined, undefined, undefined, l.detached) // alerts.json keeps its words, not its body
+  return l.detached !== undefined ? (void p, { id, waits: true as const }) : p
 }
-type PopupAsk = ShowAsk & { id?: unknown; close?: unknown; title?: unknown; body?: unknown; mode?: unknown; choices?: unknown; notify?: unknown; from?: { tab?: string; ws?: string }; by?: unknown; chat?: unknown; gone?: unknown }
+type PopupAsk = ShowAsk & { wait?: unknown; stay?: unknown; id?: unknown; close?: unknown; title?: unknown; body?: unknown; mode?: unknown; choices?: unknown; notify?: unknown; from?: { tab?: string; ws?: string }; by?: unknown; chat?: unknown; gone?: unknown }
 export async function popupShow(o: PopupAsk, own?: string) { // own: Laki's own (never an RPC's: api passes one argument), its name
   const tab = state.tabs.find(t => t.id === o.from?.tab)
   if (hides(tab?.workspace)) throw new Error('Recording mode hides this workspace: no popup from it while that is on')
+  if (o.wait === false && !tab) throw new Error('wait: false is for an agent in a Laki tab: its answer goes to its queue') // A69, before anything shows
   if (state.settings?.recording && o.by === 'ai') throw new Error('Recording mode is on: no popup from Laki AI or a bot while it is (its words would show on screen)')
   if (o.id !== undefined && o.id !== '') return popupUpdate(o)
   const body = bodyOf(o.body)
@@ -303,11 +331,11 @@ export async function popupShow(o: PopupAsk, own?: string) { // own: Laki's own 
   if (!own) rate(count) // Laki's own count against no one
   showKeep(id, by, w.refs)
   const title = clean(String(o.title ?? '').replace(MD_LINK, '$1'), 80) || clean(w.title, 80) || (tab ? named(tab) : 'Laki')
-  const ev = { ev: 'popup', id, title, text: textOf(body, w.what, !!o.html), body, ...w.what, mode, choices, ...((choices.length || w.asks) && { waits: true }), name: own ?? originOf(tab, o.by).replace(/^message from /, ''), ...(o.notify === true && !quiet && { notify: true }), ...(tab && { tab: tab.id, ws: tab.workspace }) } as Ev
+  const ev = { ev: 'popup', id, title, text: textOf(body, w.what, !!o.html), body, ...w.what, mode, choices, ...((choices.length || w.asks) && { waits: true }), ...(o.stay === true && { stay: true }), name: own ?? originOf(tab, o.by).replace(/^message from /, ''), ...(o.notify === true && !quiet && { notify: true }), ...(tab && { tab: tab.id, ws: tab.workspace }) } as Ev
   broadcast(ev)
   pastAdd({ id, title, name: String(ev.name), at: Date.now(), by, refs: w.refs.slice(0, w.what.files?.length ?? 0), body, ...(w.what.compare && { compare: true }), ...(w.what.ui && { ui: w.what.ui }), ...(w.what.form && { asks: w.what.form.map(f => f.title) }), ...(tab && { tab: tab.id, ws: tab.workspace }) }) // U60
   log(`popup ${id}${tab ? ` from ${tab.id}` : ''}: ${title}`)
-  const l: Live = { owner: ownerOf(o), by, ev, what: w.what, asks: w.asks, sent: Date.now(), last: Promise.resolve() }
+  const l: Live = { owner: ownerOf(o), by, ev, what: w.what, asks: w.asks, sent: Date.now(), last: Promise.resolve(), ...(o.wait === false && { detached: tab?.id ?? '' }) }
   live.set(id, l)
   for (const k of live.keys()) if (live.size > LIVE && k !== id && !waits.has(k)) over(k), live.delete(k)
   return choices.length || w.asks ? popupWaits(l, o, own) : { id, shown: true, mode }
@@ -337,16 +365,21 @@ export function popupAnswer(o: { id?: unknown; choice?: unknown; values?: unknow
     const c = elicitContent(ev.form as ElicitField[], o.values && typeof o.values === 'object' ? (o.values as Record<string, unknown>) : {})
     if (c.error) throw new Error(c.error)
     w.finish({ id, values: c.content })
-  } else if (typeof o.action === 'string') {
-    if (!ev.ui) throw new Error('it has no controls')
-    const v = JSON.stringify(o.value ?? null)
-    if (o.action.length > 200 || v.length > 64 << 10) throw new Error('too long to send')
-    w.finish({ id, action: o.action, value: o.value ?? null })
   } else {
-    if (!(ev.files as { live?: true }[] | undefined)?.[0]?.live) throw new Error('its page asks nothing')
-    const v = showValue(o.value)
-    if (typeof v === 'string') throw new Error(`not sent: ${v}`)
-    w.finish({ id, value: JSON.parse(v.json) as unknown })
+    let a: Answer
+    if (typeof o.action === 'string' && ev.ui) {
+      const v = JSON.stringify(o.value ?? null)
+      if (o.action.length > 200 || v.length > 64 << 10) throw new Error('too long to send')
+      a = { id, action: o.action, value: o.value ?? null }
+    } else {
+      if (!(ev.files as { live?: true }[] | undefined)?.[0]?.live) throw new Error(typeof o.action === 'string' ? 'it has no controls' : 'its page asks nothing')
+      const v = showValue(o.value)
+      if (typeof v === 'string') throw new Error(`not sent: ${v}`)
+      a = { id, value: JSON.parse(v.json) as unknown, ...(typeof o.action === 'string' && { action: o.action.slice(0, 200) }) } // A69: a page's laki.action
+    }
+    // A69: stay: answered, the window kept (Updating, till its agent changes or closes it)
+    if (ev.stay === true) return w.settle({ ...a, open: true }), broadcast({ ev: 'popupBusy', id }), { ok: true, open: true }
+    w.finish(a)
   }
   return { ok: true }
 }

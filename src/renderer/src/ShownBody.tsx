@@ -221,7 +221,7 @@ function colors() {
 function Page({ s, f, pane, send }: { s: ShownWin; f: ShowRef; pane: Omit<ArtifactProps, 'onClose'>; send: Send }) {
   const frame = useRef<HTMLIFrameElement | null>(null)
   const [theme] = useState(colors)
-  const [got, setGot] = useState<{ json: string } | { error: string }>()
+  const [got, setGot] = useState<{ json: string; action?: string } | { error: string }>()
   const [read, setRead] = useState('') // the answer you've had time to see
   const [err, setErr] = useState('')
   useEffect(() => {
@@ -243,7 +243,7 @@ function Page({ s, f, pane, send }: { s: ShownWin; f: ShowRef; pane: Omit<Artifa
         <span className="warn small">The page answered, and it can't be sent: {got.error}</span>
       ) : (
         <>
-          <span className="small muted">The page's answer: it goes to {s.name} only when you click Send.</span>
+          <span className="small muted">The page's {'action' in got && got.action ? `${got.action}` : 'answer'}: it goes to {s.name} only when you click Send.</span>
           <pre className="mono">{json}</pre>
           {err && <span className="warn small">{err}</span>}
           <SecretAsk v={JSON.parse(json) as unknown} s={s} onKept={v => setGot({ json: JSON.stringify(v, null, 2) })} />
@@ -251,7 +251,7 @@ function Page({ s, f, pane, send }: { s: ShownWin; f: ShowRef; pane: Omit<Artifa
             <button type="button" onClick={() => setGot(undefined)}>
               Discard
             </button>
-            <button type="button" className="primary" disabled={read !== json} onClick={() => void send({ value: JSON.parse(json) as unknown }).catch((e: Error) => setErr(e.message))}>
+            <button type="button" className="primary" disabled={read !== json} onClick={() => void send({ value: JSON.parse(json) as unknown, ...('action' in got && got.action && { action: got.action }) }).then(() => setGot(undefined)).catch((e: Error) => setErr(e.message))}>
               {secretKind(JSON.parse(json)) ? 'Send anyway' : 'Send'}
             </button>
           </div>

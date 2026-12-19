@@ -416,3 +416,24 @@ test('A46: a window changed in place by its id: two a second at most, its ownerâ
   assert.equal((await left).closed, true)
   assert.ok(ws.events.some(e => e.ev === 'alertDone' && e.id === three))
 })
+
+// A69: wait: false: the call comes back with the card's id; the pick, made after its caller is gone, goes to the
+// asking tab's queue as Laki's line, the answer fenced
+test('A69: a wait: false alert: its id at once, and the pick still reaches the tab after the caller went', async t => {
+  const rig = await fresh(t)
+  const ws = await rig.connect()
+  t.after(() => ws.close())
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'asks' })
+  const tab = (await until(() => rig.tab(w.id), 'its agent')).id
+  await until(async () => /> $/m.test(await rig.rpc('screen', { target: tab })), 'the fake claude up')
+  await rig.rpc('send', { target: tab, text: 'slow' }) // at work: what comes next is queued
+  await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab)?.status === 'running', 'it works')
+  const r = await rig.rpc('alertShow', { text: 'Ship it?', choices: ['Ship', 'Wait'], wait: false, from: { ws: w.id, tab } })
+  assert.deepEqual(Object.keys(r).sort(), ['id', 'waits'])
+  await until(() => ws.events.find(e => e.ev === 'alert' && e.id === r.id), 'the card')
+  await rig.rpc('alertAnswer', { id: r.id, choice: 'Ship' })
+  const q = await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab)?.queue?.[0], 'in its queue')
+  assert.match(q, new RegExp(`^\\[Laki\\] The user's answer to your card ${r.id} \\("[^"]+"\\):\\n\`\`\`text\\n\\{"choice":"Ship"\\}\\n\`\`\`$`))
+  await assert.rejects(rig.rpc('alertShow', { text: 'Ship it?', choices: ['Ship'], wait: false }), /wait: false is for an agent in a Laki tab/)
+})
