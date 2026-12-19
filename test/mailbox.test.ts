@@ -1,0 +1,47 @@
+// A66: agents' mail (an id and re on each message, laki_inbox's unread) and a workspace's shared facts (laki_shared:
+// 64 keys, 64 KB, a stale version refused)
+import assert from 'node:assert/strict'
+import { statSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { agentSaid, fromAgent } from '../src/shared/fence.ts'
+import { fresh, until } from './helpers.ts'
+
+test('A sends to B, B replies with re: A inbox shows the reply linked to its question; a stale set is refused', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mail' })
+  const a = await until(() => rig.tab(ws.id), 'A')
+  const b = await rig.rpc('tabNew', { ws: ws.id, kind: 'agent', preset: 'claude', name: 'B' })
+  const [fa, fb] = [{ ws: ws.id, tab: a.id }, { ws: ws.id, tab: b.id }]
+  const q = await rig.rpc('send', { target: b.id, text: 'which port?', whenIdle: true, from: fa })
+  assert.match(q.id, /^m[0-9a-f]{8}$/)
+  // B's inbox: A's question, once (read as it's listed)
+  const got = await rig.rpc('inbox', { from: fb })
+  assert.deepEqual(got.messages.map((m: any) => [m.id, m.from, m.text]), [[q.id, a.id, 'which port?']])
+  assert.equal((await rig.rpc('inbox', { from: fb })).messages.length, 0)
+  // a reply names it; one it didn't get can't be answered
+  await assert.rejects(rig.rpc('send', { target: a.id, text: 'x', re: 'mdeadbeef', from: fb }), /re: mdeadbeef isn't a message you got/)
+  const r = await rig.rpc('send', { target: a.id, text: '5173', re: q.id, whenIdle: true, from: fb })
+  const mine = await rig.rpc('inbox', { from: fa })
+  assert.deepEqual(mine.messages.map((m: any) => [m.id, m.re, m.text, m.fromName]), [[r.id, q.id, '5173', 'B']])
+  // its head names both, for the Reader's thread
+  const said = agentSaid(fromAgent('B', 'mail', '5173', r.id, q.id))
+  assert.deepEqual([said?.id, said?.re, said?.text], [r.id, q.id, '5173'])
+  assert.deepEqual(agentSaid(fromAgent('B', 'mail', 'hi')), { tab: 'B', ws: 'mail', text: 'hi' })
+  await assert.rejects(rig.rpc('inbox', {}), /an inbox is an agent tab’s/)
+
+  // the shared board: set, get, list; a set on an older version refused
+  const s1 = await rig.rpc('shared', { ws: ws.id, op: 'set', key: 'port', value: '5173', from: fa })
+  assert.equal(s1.version, 1)
+  assert.equal((await rig.rpc('shared', { ws: ws.id, op: 'set', key: 'db', value: 'sqlite', version: 1, from: fb })).version, 2)
+  await assert.rejects(rig.rpc('shared', { ws: ws.id, op: 'set', key: 'port', value: '3000', version: 1, from: fa }), /stale: the board is at version 2 now/)
+  assert.deepEqual(await rig.rpc('shared', { ws: ws.id, op: 'get', key: 'port' }).then((x: any) => [x.value, x.by, x.version]), ['5173', a.name, 2])
+  const l = await rig.rpc('shared', { ws: ws.id, op: 'list' })
+  assert.deepEqual(l.keys.map((k: any) => [k.key, k.by]), [['port', a.name], ['db', 'B']])
+  assert.equal((await rig.rpc('shared', { ws: ws.id, op: 'rm', key: 'db', version: 2 })).version, 3)
+  await assert.rejects(rig.rpc('shared', { ws: ws.id, op: 'set', key: 'a b', value: '1' }), /key: letters, digits/)
+  await assert.rejects(rig.rpc('shared', { ws: ws.id, op: 'set', key: 'big', value: 'x'.repeat(70_000) }), /64 KB at most/)
+  const file = join(rig.data, 'storage', ws.id, '.laki-shared.json') // a name that is its id: the folder is the id alone
+  assert.equal(statSync(file).mode & 0o777, 0o600)
+})

@@ -205,7 +205,7 @@ async function toolCall(params?: { name?: unknown; arguments?: unknown; _meta?: 
 const DIFF_MAX = 200 * 1024
 const live = () => !process.env.LAKI_PERM_EXT && alive()
 const viewOf = () => own<View>('state')
-const RES = /^laki:\/\/(ws|project)\/([\w.-]+)\/(diff|plan|memory)$/
+const RES = /^laki:\/\/(ws|project)\/([\w.-]+)\/(diff|plan|shared|memory)$/
 const RES_FILE = /^laki:\/\/(?:project\/([\w.-]+)\/(spec)|ws\/([\w.-]+)\/(artifact))\/([^/?#]+)$/
 const RES_MAX = 100 // of each kind in resources/list, the newest; any other is read by its uri
 type FileRes = { id: string; what: 'spec' | 'artifact'; name: string }
@@ -300,6 +300,9 @@ async function readResource(uri: unknown) {
     const d = String(await toolRun('laki_diff', { ws: id, whole: true }))
     const bytes = Buffer.byteLength(d)
     text = bytes > DIFF_MAX ? `${Buffer.from(d).subarray(0, DIFF_MAX).toString('utf8').replace(/\uFFFD$/, '')}\n… cut at 200 KB of ${Math.round(bytes / 1024)} KB: laki diff ${id} has all of it` : d
+  } else if (what === 'shared') { // A66: its board of facts
+    const b = (await toolRun('laki_shared', { ws: id, op: 'list' })) as { version: number; keys: { key: string; value: string; by: string; at: number }[] }
+    text = `# Shared facts of ${id} (version ${b.version})\n\n${b.keys.map(k => `- **${k.key}** (${k.by}, ${new Date(k.at).toISOString().slice(0, 16)}): ${k.value}`).join('\n') || '- none'}`
   } else if (what === 'plan') {
     const v = await viewOf()
     if (!v.workspaces.some(w => w.id === id)) throw new Error(`no workspace ${id}`)
@@ -509,6 +512,7 @@ async function answer(m: any): Promise<object | undefined> {
           : [
               { uriTemplate: 'laki://ws/{id}/diff', name: "a workspace's diff", description: 'Its changes against its base branch, cut at 200 KB', mimeType: 'text/x-diff' },
               { uriTemplate: 'laki://ws/{id}/plan', name: "a workspace's plan", description: "Its agents' to-do lists, live", mimeType: 'text/markdown' },
+              { uriTemplate: 'laki://ws/{id}/shared', name: "a workspace's shared facts", description: 'Its agents\' board (laki_shared)', mimeType: 'text/markdown' },
               { uriTemplate: 'laki://project/{id}/memory', name: "a project's memory", description: "The user's items and what agents learned", mimeType: 'text/markdown' },
               { uriTemplate: 'laki://project/{id}/spec/{slug}', name: 'a spec or brainstorm', description: 'Its README.md', mimeType: 'text/markdown' },
               { uriTemplate: 'laki://ws/{id}/artifact/{name}', name: "a workspace's artifact", description: 'A text file of its storage folder, by its path there (escaped), 256 KB at most' },

@@ -626,6 +626,7 @@ export function InfoTab(p: {
   copied?: CopiedApi // copied files the checkout changed: Update, an .env's keys (none: an older daemon)
   helpers?: HelpersApi // A18: its agents and the helper tabs each opened
   consults?: () => Promise<ConsultRecord[]> // A17: laki consult's answers here, newest first
+  shared?: () => Promise<SharedBoard> // A66: its agents' shared facts (laki_shared)
   consultStop?: (id: string) => void // X38: one at work, stopped
   consultGo?: (c: ConsultRecord) => void // X38: Continue in new tab: an agent tab here with its question and answer as a draft
 }) {
@@ -746,8 +747,36 @@ export function InfoTab(p: {
         {p.spend && <SpendSection key={`spend:${w.id}`} load={p.spend} trim={p.trim} />}
         {p.agentLog && <AgentLog key={w.id} load={p.agentLog} tabName={p.tabName} />}
         {p.helpers && <Helpers h={p.helpers} />}
+        {p.shared && <SharedFacts key={`shared:${w.id}`} ws={w.id} load={p.shared} />}
         {p.consults && <Consults key={`consults:${w.id}`} ws={w.id} load={p.consults} tabName={p.tabName} onCopy={p.onCopy} onStop={p.consultStop} onGo={p.consultGo} />}
       </div>
+  )
+}
+
+// A66: Shared facts (n): the board its agents keep with laki_shared, each key with who set it and when; an edit by
+// any of them loads it again. Hidden while empty
+export type SharedBoard = { version: number; keys: { key: string; value: string; by: string; at: number }[] }
+function SharedFacts({ ws, load }: { ws: string; load: () => Promise<SharedBoard> }) {
+  const [b, setB] = useState<SharedBoard>()
+  const loadRef = useRef(load)
+  loadRef.current = load
+  useEffect(() => {
+    const get = () => void loadRef.current().then(setB, (e: Error) => console.warn(`shared facts: ${e.message}`))
+    get()
+    return api.on(m => void (m.ev === 'shared' && m.ws === ws && get()))
+  }, [ws])
+  if (!b?.keys.length) return null
+  return (
+    <section className="info-agentlog" aria-label="Shared facts">
+      <h4 className="small muted" title="What its agents share with laki_shared: each key, who set it and when">Shared facts ({b.keys.length})</h4>
+      {b.keys.map(k => (
+        <div key={k.key} className="agentlog-row small" title={k.value.slice(0, 2000)}>
+          <span className="mono">{k.key}</span>
+          <span className="agentlog-what">{k.value.length > 200 ? `${k.value.slice(0, 200)}…` : k.value}</span>
+          <span className="muted">{k.by} · {ago(k.at)}</span>
+        </div>
+      ))}
+    </section>
   )
 }
 

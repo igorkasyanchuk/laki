@@ -617,9 +617,9 @@ export const BOT_WHERE: Record<string, Where> = {
   ...Object.fromEntries(
     ['aiMerge', 'aiShip', 'aiRelay', 'wsNew', 'wsFan', 'wsSet', 'wsRestore', 'tabNew', 'tabSet', 'send', 'input', 'stopAll', 'layoutMove', 'run', 'quickNew', 'briefCheck', 'wakeOn', 'browse', 'openIn', 'prAttach', 'prDraft', 'memoryAdd', 'todoAdd', 'reminderAdd', 'timer', 'planEdit', 'planNew', 'planWrite', 'flowStart', 'suggest', 'widgetEmit', 'portKill', 'issueComment', 'prRerun', 'prSay', 'prLabel', 'resourceStop', 'noteNew', 'noteSave', 'todoListSave'].map(m => [m, 'keys'] as const), // L1's: a ws; the last four BOT_WIDE refuses first
   ),
-  ...Object.fromEntries(['canvasPut', 'canvasRm', 'canvasShot', 'canvasKeep', 'canvasExport'].map(m => [m, (p: Record<string, unknown>, at: At) => each(p.ws, at.ws)] as const)), // its frames' ids aren't workspaces
+  ...Object.fromEntries(['shared', 'canvasPut', 'canvasRm', 'canvasShot', 'canvasKeep', 'canvasExport'].map(m => [m, (p: Record<string, unknown>, at: At) => each(p.ws, at.ws)] as const)), // its frames' ids aren't workspaces
   // naming no project (this Mac's apps, a simulator, Laki's update, a secret, extensions): a kept bot's refused
-  ...Object.fromEntries(['device', 'aiOpenApp', 'updateIdle', 'secretAsk', 'widgetSet', 'widgetWrite', 'widgetToolCall', 'reviewNote' /* F47: an agent's own workspace only */, 'askWait' /* A65: laki ask's, an agent's tab */].map(m => [m, 'keys'] as const)),
+  ...Object.fromEntries(['device', 'aiOpenApp', 'updateIdle', 'secretAsk', 'widgetSet', 'widgetWrite', 'widgetToolCall', 'reviewNote' /* F47: an agent's own workspace only */, 'askWait' /* A65: laki ask's, an agent's tab */, 'inbox' /* A66: an agent tab's mail */].map(m => [m, 'keys'] as const)),
 }
 // what a kept bot may do naming no project: its own memory, a card or notice to you, a plain question, a reminder or
 // timer of no workspace; its backend's permission ask (the tool's own call is checked as it runs), and reads GATES

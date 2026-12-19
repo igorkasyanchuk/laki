@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Agents get a mailbox: each message has an id, a reply names the one it answers, laki_inbox lists what's unread, and laki_shared keeps a workspace's shared facts (Info shows them).
 - Agents' in-app notice is now laki_alert with where window (laki_notice still works): fewer tools to read each turn.
 - laki ask answers at once when the agent asked is waiting for you, refuses a question that would leave two agents waiting on each other, and checks far less often.
 - A lead agent and the workers it started message each other without asking you each time; a project's Messages between agents switch turns that off.

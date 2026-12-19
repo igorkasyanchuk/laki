@@ -17,10 +17,11 @@ export const oneLine = (s: string | undefined, max = 200) => (s ?? '').replace(/
 
 // S63: a message one agent sends another (laki send, laki_send): signed with who sent it, its words fenced, so the
 // one that gets it never takes it for the user's; agentSaid reads one back (the Reader's bubble names the sender)
-export const fromAgent = (tab: string, ws: string, text: string) => `[Laki] From agent ${oneLine(tab, 80)} in ${oneLine(ws, 80)}, not from the user:\n${fenced(text)}`
-export function agentSaid(text: string): { tab: string; ws: string; text: string } | undefined {
-  const m = /^\[Laki\] From agent (.+) in (.+), not from the user:\n(`{3,})text\n([\s\S]*)\n\3\s*$/.exec(text)
-  return m ? { tab: m[1], ws: m[2], text: m[4] } : undefined
+// A66: its message id and the one it answers in its head, when it has them (laki_inbox's thread)
+export const fromAgent = (tab: string, ws: string, text: string, id?: string, re?: string) => `[Laki] From agent ${oneLine(tab, 80)} in ${oneLine(ws, 80)}, not from the user${id ? ` (message ${id}${re ? `, re ${re}` : ''})` : ''}:\n${fenced(text)}`
+export function agentSaid(text: string): { tab: string; ws: string; text: string; id?: string; re?: string } | undefined {
+  const m = /^\[Laki\] From agent (.+) in (.+), not from the user(?: \(message (m\w+)(?:, re (m\w+))?\))?:\n(`{3,})text\n([\s\S]*)\n\5\s*$/.exec(text)
+  return m ? { tab: m[1], ws: m[2], text: m[6], ...(m[3] && { id: m[3] }), ...(m[4] && { re: m[4] }) } : undefined
 }
 
 // T4: a scheduled task's event in its prompt ({{event.title}}, .url, .number, .branch, .body: schedule.ts' runs): a URL,

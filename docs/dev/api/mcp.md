@@ -26,7 +26,7 @@ decline, cancel or no answer in `LAKI_ELICIT_MS` (120 s; then `notifications/can
 nothing done. A client's answer is a message with that id and no method. A convenience, not a gate: the daemon's own
 gates and asks are the same after a yes (test/mcp-elicit.test.ts). Resources: `laki://ws/<id>/diff` (the
 `laki_diff` tool's `diff`, cut at 200 KB with a note), `laki://ws/<id>/plan` (its tabs' plans from `state` as a Markdown
-checklist, `planMd`), `laki://project/<id>/memory` (the `laki_memory` tool's): listed for `$LAKI_WORKSPACE`'s own in a tab,
+checklist, `planMd`), `laki://ws/<id>/shared` (A66: its board of facts, the `laki_shared` tool's list, as Markdown; a template, not listed), `laki://project/<id>/memory` (the `laki_memory` tool's): listed for `$LAKI_WORKSPACE`'s own in a tab,
 every live one otherwise (a trusted client's `state` keeps to its projects); read through those same calls, so their gates
 hold (Recording mode's `hiddenNo`: `diff` is in `RECORDED` with `turnList` and `turnDiff`). A28:
 `laki://project/<id>/spec/<slug>` (a spec's README.md, else a brainstorm's of that slug, through `planList` and `planFile`)

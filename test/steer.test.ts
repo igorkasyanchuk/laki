@@ -18,7 +18,8 @@ test("send into the running turn: the user's own follow-up types in now, Laki's 
   await rig.rpc('queueClear', { target: tab.id })
   // another agent's steer: queued all the same (an Enter typed into a turn could answer a menu it just drew)
   const other = await rig.rpc('tabNew', { ws: w.id, preset: 'claude' })
-  assert.deepEqual(await rig.rpc('send', { target: tab.id, text: 'from an agent', whenIdle: true, steer: true, from: { tab: other.id } }), { tab: tab.id, queued: 1 })
+  const { id, ...sent } = await rig.rpc('send', { target: tab.id, text: 'from an agent', whenIdle: true, steer: true, from: { tab: other.id } })
+  assert.deepEqual([sent, /^m[0-9a-f]{8}$/.test(id)], [{ tab: tab.id, queued: 1 }, true]) // A66: an agent's message has an id
   await rig.rpc('queueClear', { target: tab.id })
   // the profile's switch off: queued
   const presets = (await rig.rpc('state')).settings.presets ?? [{ name: 'claude', agent: 'claude' }, { name: 'codex', agent: 'codex' }]

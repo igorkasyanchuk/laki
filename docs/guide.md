@@ -4311,7 +4311,9 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   workspaces it started without Laki asking you; any other workspace, Laki asks first. Agents can also talk by name:
   `laki name <name>` in one's tab makes it `@<name>` for the others (`laki agents` lists them), `laki ask @<name>
   "<question>"` asks it and prints its reply, `laki send @<name>` tells it something; MCP's `laki_name` and
-  `laki_ask_agent` do the same. `laki sleep <tab>` puts a tab's agent to sleep (its chat kept, a message wakes it); an
+  `laki_ask_agent` do the same. Each message has an id; MCP's `laki_inbox` lists the ones you haven't read and replies
+  to one, and `laki_shared` keeps a workspace's facts its agents share (a port, a decision; Info › Shared facts shows
+  them). `laki ask` comes back at once when the one asked is waiting for you. `laki sleep <tab>` puts a tab's agent to sleep (its chat kept, a message wakes it); an
   agent may do it only to the helper tabs it opened (`laki tab --reuse` sends a new task to an idle or asleep one of them
   instead of a new tab; past 3 idle ones, the oldest you never typed in sleeps on its own). A helper (a tab an agent opens
   in its own workspace, or a bot opens) you never typed in sleeps 5 minutes after its turn ends (Settings › Resources ›

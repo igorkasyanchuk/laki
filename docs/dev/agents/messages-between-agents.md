@@ -1,5 +1,14 @@
 ### Messages between agents
 
+A66: mail and shared facts (daemon/mailbox.ts). An agent's `send` gets an id (`mailPut`: `m` and 8 hex, kept in
+memory, the newest 500; a restart empties it), named in its signed head (fence.ts `fromAgent`: *(message <id>, re
+<id>)*, `agentSaid` reads both: the Reader's *answers <id>*) and in `send`'s result (`sentLine`: *sent (message <id>)*).
+`send`'s `re` answers one the sender got, else it's refused. `inbox` (laki_inbox): the caller tab's unread, marked read
+as listed (`all`: its 20 newest; `id`: one, for a reply's sender); laki_inbox's `re` and `text` send the reply. `shared`
+(laki_shared; agent `own`: its own workspace's or a worker's, rpcGates' `OWN_READS`): a board in the storage folder's
+`.laki-shared.json` (0600), list, get, set, rm; 64 keys, 64 KB; `version` moves with each change, a set or rm given an
+older one is refused (*stale*); each change a `shared` event, Info's *Shared facts* loads it again (`CAP_SINCE.shared`).
+
 A65: `laki ask` (shared/tools.ts `askAgent`) keeps an agent's open ask in the daemon (askWaits.ts `askWait`: asker tab →
 target tab, until its end or its minutes; one that would close a cycle, B asking A while A waits on B, is refused
 before anything is sent), reads its target alone (`askNow`: status, last answer, queue, its question) each time the

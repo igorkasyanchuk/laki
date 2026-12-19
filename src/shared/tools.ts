@@ -35,7 +35,7 @@ export const LAKI_TOOLS = ['laki_usage', 'laki_health', 'laki_git', 'laki_issues
 // own backends list them all. Every tool has one (test/cli-more.test.ts)
 export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   core: { words: 'state, a new workspace, a message, a screen, wait, a diff, ask the user, alerts, progress, plan limits, tell your bot, the guides', tools: ['laki_guide', 'laki_state', 'laki_new_workspace', 'laki_suggest', 'laki_send', 'laki_screen', 'laki_wait', 'laki_diff', 'laki_ask', 'laki_ask_agent', 'laki_alert', 'laki_progress', 'laki_secret', 'laki_limits', 'laki_tell_bot'] },
-  sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, consult an agent, model stats, notices, showing the user files, pages and forms', tools: ['laki_consult', 'laki_review_note', 'laki_model_stats', 'laki_artifacts', 'laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_show', 'laki_ui', 'laki_script', 'laki_restore'] },
+  sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, consult an agent, model stats, notices, showing the user files, pages and forms', tools: ['laki_consult', 'laki_review_note', 'laki_inbox', 'laki_shared', 'laki_model_stats', 'laki_artifacts', 'laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_show', 'laki_ui', 'laki_script', 'laki_restore'] },
   prs: { words: "pull requests: a workspace's PR, its draft, the PR list, be woken by its checks, merge or review; Laki AI's merge, ship and the user's words to an agent", tools: ['laki_attach_pr', 'laki_pr_draft', 'laki_prs', 'laki_wait_on', 'laki_pr_merge', 'laki_ship', 'laki_relay'] },
   schedule: { words: 'scheduled tasks, reminders, timers, to-dos', tools: ['laki_schedules', 'laki_schedule_add', 'laki_schedule_set', 'laki_reminder', 'laki_timer', 'laki_todo_add'] },
   widgets: { words: 'extensions (widgets): list, read, write, check, logs, events, their tools', tools: ['laki_extensions', 'laki_extension_set', 'laki_extension_guide', 'laki_extension_read', 'laki_extension_write', 'laki_extension_check', 'laki_extension_logs', 'laki_extension_emit', 'laki_extension_tools', 'laki_extension_call', 'laki_extension_on'] },
@@ -107,7 +107,9 @@ export function spendOf(u: { rows: UseRow[]; ai?: AiUse[] }, v: Pick<View, 'work
   return { from: first, agents: sum(rows), lakiAi: sum(calls), ...(rows.some(r => !r.priced) && { unpriced: "a model with no price counts $0: its tokens are there" }), byDay: [...day].sort().map(([d, x]) => ({ day: d, cost: usd(x.cost) })), byProject: top(project), byAgent: top(agent), byModel: top(model), costliest: top(ws), ai: top(ai) }
 }
 // #4: what a send did, in words (laki send, laki_send)
-export function sentLine(r: { sent?: boolean; steered?: boolean; interrupted?: boolean; queued?: number; over?: boolean }) {
+// A66: an agent's message names its id, which a reply's re names (laki_inbox)
+export const sentLine = (r: Parameters<typeof sentSaid>[0] & { id?: string }) => (w => (r.id ? `${w} (message ${r.id})` : w))(sentSaid(r))
+function sentSaid(r: { sent?: boolean; steered?: boolean; interrupted?: boolean; queued?: number; over?: boolean }) {
   if (r.over) return `queued (${r.queued} waiting): its workspace is over its spend cap, so it waits till you raise or remove it`
   if (r.interrupted) return r.sent ? 'interrupted its turn, then sent' : `interrupted its turn; queued (${r.queued} waiting): sent as its turn's end is seen`
   if (r.steered) return 'joined its running turn'
@@ -568,6 +570,26 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     description: "Your progress on your tab in Laki: pct 0-100 and a note of what you're on, or your plan as steps. With LAKI_PROGRESS set, call it every 20-30 s of work; 100 when done.",
     inputSchema: obj({ pct: { type: 'number' }, note: { type: 'string' }, steps: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, state: { enum: ['done', 'active', 'todo', 'skip'] } } } } }),
     run: a => rpc('progress', { tab: process.env.LAKI_TAB, pct: a.pct, note: a.note, steps: a.steps }),
+  },
+  {
+    name: 'laki_inbox',
+    title: 'Your messages',
+    does: 'write',
+    description: "Other agents' messages to you, unread first (all: the 20 newest), each its id, sender and re (what it answers). re and text: reply to one.",
+    inputSchema: obj({ all: { type: 'boolean' }, re: { type: 'string' }, text: { type: 'string' } }),
+    run: async a => {
+      if (a.re === undefined) return rpc('inbox', { all: a.all === true })
+      const m = await rpc<{ msg: { from: string } }>('inbox', { id: a.re })
+      return rpc('send', { target: m.msg.from, text: a.text, re: a.re, whenIdle: true, agent: true }, 150000)
+    },
+  },
+  {
+    name: 'laki_shared',
+    title: 'Shared facts',
+    does: 'write',
+    description: "A workspace's board of facts its agents share (64 keys, 64 KB): list, get, set (value), rm. version from your list or get: a set or rm on an older one is refused.",
+    inputSchema: obj({ op: { enum: ['list', 'get', 'set', 'rm'] }, key: { type: 'string' }, value: { type: 'string' }, version: { type: 'number' }, ws: { type: 'string' } }, ['op']),
+    run: a => rpc('shared', { ws: a.ws ?? from, op: a.op, key: a.key, value: a.value, version: a.version }),
   },
   {
     name: 'laki_review_note',

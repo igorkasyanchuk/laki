@@ -23,11 +23,11 @@ test("send: from an agent tab, the text arrives signed and fenced, queued that w
   const from = { ws: a.id, tab: lead }
   await rig.rpc('send', { target: to, text: 'slow' }) // at work: what comes next is queued
   await until(async () => (await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === to)?.status === 'running', 'it works')
-  await rig.rpc('send', { target: to, text: 'please run the tests', from, whenIdle: true })
+  const sent = await rig.rpc('send', { target: to, text: 'please run the tests', from, whenIdle: true })
   const queued = (await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === to).queue
   assert.equal(queued.length, 1)
   const leadName = (await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === lead).name
-  assert.deepEqual(agentSaid(queued[0]), { tab: leadName, ws: 'lead', text: 'please run the tests' }, 'queued signed')
+  assert.deepEqual(agentSaid(queued[0]), { tab: leadName, ws: 'lead', text: 'please run the tests', id: sent.id }, 'queued signed, its id in its head (A66)')
   await rig.rpc('queueClear', { target: to })
   // the user's own, to an idle one: as typed, unsigned
   await rig.rpc('send', { target: lead, text: 'hush from me' })

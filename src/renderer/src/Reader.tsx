@@ -454,7 +454,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
       // S63: another agent's message (laki send from its tab): its sender named, its words as it sent them
       (m => (
         <You key={i} i={i} width={paneW} text={m.text}>
-          <div className="rd-from small muted" data-tip="Sent by another agent through Laki, not by you">From {m.tab} in {m.ws}</div>
+          <div className="rd-from small muted" data-tip="Sent by another agent through Laki, not by you" data-msg={m.id}>From {m.tab} in {m.ws}{m.re && ` · answers ${m.re}` /* A66: its thread */}</div>
         </You>
       ))(agentSaid(x.text)!)
     ) : x.who === 'you' ? (
