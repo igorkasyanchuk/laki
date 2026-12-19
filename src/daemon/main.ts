@@ -1729,6 +1729,8 @@ async function restoreAsk(p: Params) {
   if (ws.from === me || !ws.archived) return
   await rmAsk(p, `restore the workspace ${ws.name ?? ws.id}`, 'Its tabs start again as they were archived: its agents in their own modes, its terminals too.')
 }
+// A64: a workspace's family: its lead (the one that started it, else itself) and every workspace that lead started
+const familyOf = (ws: string) => (lead => new Set([lead, ...core.state.workspaces.filter(w => w.from === lead && !w.archived).map(w => w.id)]))(core.state.workspaces.find(w => w.id === ws)?.from ?? ws)
 async function crossAsk(p: Params, kind: 'send' | 'screen' | 'emit', target: unknown = p.target, text: unknown = p.text, label?: string) {
   const by = core.agentCaller(p.from)
   if (!by) return
@@ -1740,6 +1742,8 @@ async function crossAsk(p: Params, kind: 'send' | 'screen' | 'emit', target: unk
   if (kind !== 'emit' && to) hiddenNo(by, core.state.workspaces.find(w => w.id === to), String(target ?? p.ws ?? '').split('/')[0])
   // its own, or one it started (a worker: laki new from its tab, from), whose prompt it wrote anyway: no question
   if (!to || to === by || (kind !== 'emit' && core.state.workspaces.find(w => w.id === to)?.from === by) || crossOk.has(`${kind}:${by}>${to}`)) return
+  // A64: a family (a lead and the workers it started, each of them) messages within it unasked, unless its project says ask
+  if (kind === 'send' && familyOf(by).has(to) && core.state.projects.find(x => x.id === core.state.workspaces.find(w => w.id === to)?.project)?.teamMessages !== 'ask') return
   const what = label ?? (tab ? tab.name : kind === 'emit' ? `custom.${String(p.name ?? '').replace(/^custom\./, '')}` : 'a new agent tab')
   if (!core.clients.size) throw new Error(`${name(to)} is another workspace: the user allows that in Laki's window, and it isn't open`)
   const agent = core.state.tabs.find(t => t.id === fromTab(p.from))?.name ?? 'An agent'

@@ -1403,7 +1403,7 @@ function slugActions(first?: RunAction[]) {
 
 // a group's own model, effort, permission mode and base (Edit group): short words, a branch's characters
 const sepWords = (x: Sep) => Object.fromEntries((['perm', 'model', 'effort', 'base'] as const).flatMap(k => (typeof x[k] === 'string' && (k === 'perm' || x[k]!.trim()) && /^[\w./:@[\]-]{0,120}$/.test(x[k]!.trim()) ? [[k, x[k]!.trim()]] : [])))
-type ProjectPatch = { keepRunning?: boolean; paths?: unknown; muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }
+type ProjectPatch = { teamMessages?: unknown; keepRunning?: boolean; paths?: unknown; muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }
 // S26: the project as the patch leaves it, on a copy: refused whole, or nothing of it changed yet (main.ts asks it before
 // a secret is stored). then: what else it does, once it's taken
 function projectDraft(ref: string, o: ProjectPatch) {
@@ -1413,6 +1413,7 @@ function projectDraft(ref: string, o: ProjectPatch) {
   const trailers = o.config ? trailersOk(o.config.trailers) : undefined
   if (o.costWarn !== undefined) p.costWarn = costWarnParse(o.costWarn) // #3: its own amounts over Settings' (cap.ts costWarnOf); null: Settings'
   if (o.keepRunning !== undefined && p.host) p.keepRunning = o.keepRunning === true || undefined // #2 (hosts.ts keepOn)
+  if (o.teamMessages !== undefined) p.teamMessages = o.teamMessages === 'ask' ? 'ask' : undefined // A64: a family's messages ask first too (unset: they don't)
   if (o.paths !== undefined) p.paths = pathsCheck(p, o.paths) // F6 (sparse.ts); none: the whole repo
   if (o.cap !== undefined) p.cap = (c => (c.usd || c.tokens ? c : undefined))(capParse(o.cap)) // its new workspaces' spend cap (cap.ts); not an agent's (main.ts)
   // F15: Always ask for, the whole list as Settings has it (main.ts refuses it to agents and remote access): path globs
@@ -2423,8 +2424,7 @@ export function seen(id: string) {
   changed()
 }
 
-// rename a tab, or color it
-// a name no other tab of the workspace has: "claude 2" after "claude"
+// rename a tab, or color it; a name no other tab of the workspace has: "claude 2" after "claude"
 function freeName(ws: string, base: string, self?: string) {
   let name = base
   for (let n = 2; tabsOf(ws).some(t => t.id !== self && t.name === name); n++) name = `${base} ${n}`

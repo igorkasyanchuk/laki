@@ -180,7 +180,7 @@ function FlakyTests({ project, flakes }: { project: string; flakes?: Flake[] }) 
 }
 
 const unansweredFail = (e: Error) => void ask("That didn't work", { text: e.message, ok: 'OK' }) // Questions an agent moved past: the switch snaps back, this says why
-export type ProjectInfo = { flakes?: Flake[] /* F33: its flaky tests (flaky.ts) */; skills?: SkillProfile /* its new workspaces' skills (wsTools.ts) */; unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; alwaysAsk?: string[]; paths?: string[]; costWarn?: CostWarn; gone?: boolean; hasSubmodules?: boolean }
+export type ProjectInfo = { teamMessages?: 'ask' /* A64 */; flakes?: Flake[] /* F33: its flaky tests (flaky.ts) */; skills?: SkillProfile /* its new workspaces' skills (wsTools.ts) */; unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; alwaysAsk?: string[]; paths?: string[]; costWarn?: CostWarn; gone?: boolean; hasSubmodules?: boolean }
 
 // a project's MCP servers (shared/mcp.ts): each a name, a command (its args one per line) or a URL, its env, and the
 // profiles it's on for (all when none is picked); Claude Code and Codex take them by flags as a tab starts, the others
@@ -937,6 +937,14 @@ export function ProjectSection(p: {
               <Says title="Days kept" hint="Older ones leave the list" />
             </label>
           )}
+        </div>
+      </Group>
+      {/* A64: a lead and its workers message each other unasked unless this is off */}
+      <Group title="Messages between agents" hint="An agent's message to another workspace asks you first; within a family (a lead and the workers it started) it doesn't">
+        <div className="setting-box">
+          <Switch className="switch-row" on={p.project.teamMessages !== 'ask'} onChange={v => void api.call('projectSet', { id: p.project.id, teamMessages: v ? 'family' : 'ask' }).catch(unansweredFail)}>
+            <Says title="A lead and its workers talk without asking" hint="On by default. Off: every message between workspaces waits for your Allow" />
+          </Switch>
         </div>
       </Group>
       <Group title="Scripts" hint="For workspace setup, teardown, the Run button and Run ▾'s Test, Lint, Format and Deploy; empty: the repo's .laki.json">
