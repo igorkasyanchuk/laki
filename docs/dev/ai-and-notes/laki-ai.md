@@ -1,5 +1,12 @@
 ### Laki AI
 
+A61: on OpenRouter or Your endpoint a turn's first round lists the core group (`GROUPS.core`; a bot's chat its `bot`
+group too) and `laki_more` (`daemon/aiGroups.ts` `lazyTools`), as `laki mcp` does: its schemas are context every round
+pays for. `laki_more({ group })` lists that group from the next round of the turn on (`fns()` is read each round); a
+tool of a closed group the model already knows still runs and opens its group; each turn starts from the core. The first
+round's tools stay under `FIRST_KB` (26 KB), a chat's and a bot's (test/ai.test.ts). The CLIs (claude, codex, ACP) keep
+`laki mcp`'s own groups. Evals count `laki_more` among the lookups (`LOOKUPS`).
+
 R74: at its rounds' ceiling (`settings.ai.steps`, `AI_STEPS`) one more round with `tool_choice: 'none'` and a line asking
 what it did and what is left: its answer is the turn's, with a *Continue* chip (an `ask` with that one option; its pick
 is the next message). A round's tool calls run by `shared/batch.ts` `inBatches`: a run of reads (`does: 'read'`) at once,

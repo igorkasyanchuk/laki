@@ -62,6 +62,7 @@ import { batchPick } from './botBatch.ts'
 import { dispatch, heard, retold, routePick, type RouteInner } from './botRoute.ts'
 import { botAct, helperClose } from './botActs.ts'
 import { turnRec } from './botTurns.ts'
+import { lazyTools } from './aiGroups.ts'
 import { botNewMade, botRotate } from './botWork.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
 
@@ -986,8 +987,8 @@ async function openrouter(o: Opts) {
   const at = target(o.backend) // OpenRouter, or Your endpoint (Telegram's may differ from the Mac's)
   const model = o.model || at.model
   const mark = at.or && cachesByMark(model)
-  const list = toolsFor(o.rpc, o.t.id)
-  const fns = list.map((t, i) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema }, ...(mark && i === list.length - 1 && { cache_control: EPHEMERAL }) }))
+  const tl = lazyTools(toolsFor(o.rpc, o.t.id), !!botIdOf(o.t.id)), list = tl.all // A61: the core (a bot's: its group) and laki_more first
+  const fns = () => tl.shown().map((t, i, l) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema }, ...(mark && i === l.length - 1 && { cache_control: EPHEMERAL }) }))
   const pics = o.images.map(p => ({ type: 'image_url', image_url: { url: dataUrl(p) } }))
   const sys = system(o.t)
   const hist = history(o.t)
@@ -1024,7 +1025,7 @@ async function openrouter(o: Opts) {
         method: 'POST',
         headers: headersOf(at),
         redirect: at.redirect,
-        body: JSON.stringify({ model, messages, tools: fns, ...(none && { tool_choice: 'none' }), stream: true, ...(at.or ? { usage: { include: true } } : { stream_options: { include_usage: true } }) }),
+        body: JSON.stringify({ model, messages, tools: fns(), ...(none && { tool_choice: 'none' }), stream: true, ...(at.or ? { usage: { include: true } } : { stream_options: { include_usage: true } }) }),
         signal: AbortSignal.any([o.signal, quiet.signal]),
       }).catch(e => Promise.reject(o.signal.aborted || quiet.signal.aborted ? e : Object.assign(e instanceof Error ? e : new Error(String(e)), { net: true })))
       return await roundOf(res, partial, alive, at.name)
@@ -1067,8 +1068,7 @@ async function openrouter(o: Opts) {
     messages.push(m) // as it came: a reasoning model's next request needs its reasoning_details
     if (m.content) say(o.t, 'ai', m.content)
     // Stop ends the ask at once, a tool under way too: the chat goes on without it; a read tool's commands and requests
-    // end with it (runTool)
-    // R74: a run of reads at once (shared/batch.ts), a write alone, in order
+    // end with it (runTool). R74: a run of reads at once (shared/batch.ts), a write alone, in order
     const results = await inBatches(m.tool_calls, c => list.find(x => x.name === c.function?.name)?.does === 'read', async c => {
       let args: unknown = {}
       try {

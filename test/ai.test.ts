@@ -5,7 +5,9 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { aiRpc, findSessions, type Rpc, skillTools, tools } from '../src/shared/tools.ts'
+import { aiRpc, findSessions, GROUPS, type Rpc, skillTools, tools } from '../src/shared/tools.ts'
+// A61: what a round reaches: its tools, and the groups its laki_more opens
+const reach = (body: any) => (l => [...l.map((x: any) => x.function.name), ...(l.find((x: any) => x.function.name === 'laki_more')?.function.parameters.properties.group.enum ?? []).flatMap((g: string) => GROUPS[g].tools)])(body.tools)
 import { aiTotals, askHolds } from '../src/shared/types.ts'
 import { APPLE_WHY, appleBin, appleMax, appleOnce, appleState } from '../src/daemon/appleModel.ts'
 import { audioMs } from '../src/shared/voiceModels.ts'
@@ -79,7 +81,7 @@ test('ai: OpenRouter runs the laki tools until it answers; the key stays in its 
   const first = or.hits[0].body
   assert.equal(first.model, 'anthropic/claude-sonnet-5.5')
   assert.deepEqual(first.usage, { include: true })
-  const names = first.tools.map((x: any) => x.function.name)
+  const names = reach(first)
   for (const n of ['laki_state', 'laki_new_workspace', 'laki_send', 'laki_new_tab', 'laki_attach_pr', 'laki_screen', 'laki_diff']) assert.ok(names.includes(n), n)
   assert.ok(!names.includes('laki_progress') && names.includes('laki_schedule_add'))
   assert.equal(first.messages[0].role, 'system')
@@ -701,7 +703,7 @@ test("ai: Laki's skill asks with options, writes memory, and removes only on the
 
   // a question: its options in the chat, the turn ends there; a pick goes on as the next ask
   assert.deepEqual(await rig.rpc('aiAsk', { text: 'do the thing' }), { text: '' })
-  const names = or.hits[0].body.tools.map((x: any) => x.function.name)
+  const names = reach(or.hits[0].body)
   for (const n of ['laki_ask', 'laki_remove', 'laki_prs', 'laki_project', 'laki_memory_write', 'laki_notes_write', 'laki_run_action', 'laki_templates', 'laki_shell', 'laki_run']) assert.ok(names.includes(n), n)
   assert.match(or.hits[0].body.messages[0].content[0].text, /laki_ask/, "the skill's words in its instructions")
   assert.match(or.hits[0].body.messages[0].content[0].text, /own instructions for you[^\n]*\nOur staging is on fly\.io\.$/, 'Your instructions, last')
@@ -2272,4 +2274,28 @@ test('A60: laki_state fits Laki AI: 30 workspaces of 2 tabs, the 25th named with
   // MCP's (no caller named): the JSON, as before
   const mcp = (await toolsOf(rig.rpc).find(x => x.name === 'laki_state')!.run({ status: 'waiting' })) as any
   assert.deepEqual(mcp.tabs.map((x: any) => x.id), [tab.id])
+})
+
+// A61: Laki AI's first round: the core group (a bot's chat: its group too) and laki_more, under FIRST_KB; laki_more
+// opens a group for the rest of the turn
+test("A61: a chat's first round lists the core and laki_more under 26 KB; laki_more('prs') lists laki_pr_merge next round; a bot's first has its own group", async t => {
+  const or = await openrouter(t, [reply({ content: '', tool_calls: [{ id: 'm1', type: 'function', function: { name: 'laki_more', arguments: '{"group":"prs"}' } }] }), reply({ content: 'Opened.' }), reply({ content: 'Hi.' })])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  assert.deepEqual(await rig.rpc('aiAsk', { text: 'merge my PR' }), { text: 'Opened.' })
+  const { FIRST_KB } = await import('../src/daemon/aiGroups.ts')
+  const names = (h: any) => h.body.tools.map((x: any) => x.function.name)
+  const first = or.hits[0].body.tools
+  assert.ok(Buffer.byteLength(JSON.stringify(first)) < FIRST_KB << 10, `${Buffer.byteLength(JSON.stringify(first))} bytes`)
+  assert.ok(names(or.hits[0]).includes('laki_state') && names(or.hits[0]).includes('laki_more'))
+  assert.ok(!names(or.hits[0]).includes('laki_pr_merge'), 'not yet')
+  assert.ok(names(or.hits[1]).includes('laki_pr_merge'), 'its group open')
+  assert.match(or.hits[1].body.messages.at(-1).content, /^prs: .*laki_pr_merge/)
+  // a bot's chat: its group from the first round, under the ceiling too
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Grouped' })
+  await rig.rpc('botAsk', { id: bot.id, text: 'hello' })
+  await until(() => or.hits.length === 3, 'its round')
+  assert.ok(names(or.hits[2]).includes('laki_bot_tasks'), "a bot's group from the start")
+  assert.ok(Buffer.byteLength(JSON.stringify(or.hits[2].body.tools)) < FIRST_KB << 10, `a bot's: ${Buffer.byteLength(JSON.stringify(or.hits[2].body.tools))} bytes`)
 })
