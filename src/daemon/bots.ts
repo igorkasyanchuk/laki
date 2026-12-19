@@ -174,6 +174,7 @@ function patch(b: Bot, o: Record<string, unknown>) {
     b.under = to?.id
   }
   if (o.face !== undefined) b.face = o.face ? true : undefined // V14: its character over its icon
+  if (o.answerAgents !== undefined) b.answerAgents = o.answerAgents ? true : undefined // A67: it answers its agents' choice questions
   if (o.color !== undefined) {
     if (o.color !== null && o.color !== '' && !TAB_COLORS.includes(String(o.color))) throw new Error(`a color: ${TAB_COLORS.join(', ')}`)
     b.color = o.color ? String(o.color) : undefined
@@ -511,7 +512,7 @@ export function botDraft(o: Record<string, unknown>): Bot {
   return b
 }
 export function botSet(o: { id: string; name?: string; about?: string; instructions?: string | null; goal?: string | null; group?: string | null; pinned?: boolean | null; railPin?: boolean | null; icon?: string | null; color?: string | null; face?: boolean | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string; auto?: boolean }[]; off?: boolean; seen?: number; tasks?: { id: string; text?: string; state?: string }[]; wakes?: string[]; folders?: { path: string; write?: boolean }[] | null; never?: boolean | null; talk?: { closed?: boolean; to?: string[] } | null; level?: string; allowTools?: string[]; net?: string[] | null; rotate?: { at?: string; turns?: number; context?: number; summarize?: boolean } | null; wip?: number | null; fallbacks?: BotFallback[] | null; under?: string | null; router?: boolean | null; routes?: string | null
-  inbox?: boolean | null; alerts?: BotAlerts | null; prompts?: BotPrompt[] | null; quiet?: BotQuiet | null; notify?: 'all' | 'asks' | 'off' | null; wakeModel?: string | null; memoryAdd?: string; snooze?: number | null; promptAdd?: BotPrompt; tools?: BotTool[] | null }): Bot {
+  answerAgents?: boolean | null /* A67 */; inbox?: boolean | null; alerts?: BotAlerts | null; prompts?: BotPrompt[] | null; quiet?: BotQuiet | null; notify?: 'all' | 'asks' | 'off' | null; wakeModel?: string | null; memoryAdd?: string; snooze?: number | null; promptAdd?: BotPrompt; tools?: BotTool[] | null }): Bot {
   const b = findBot(o.id)
   const next = { ...b }
   const was = b.tasks?.map(t => ({ ...t })) ?? []
@@ -612,6 +613,7 @@ export const BOT_WHERE: Record<string, Where> = {
   botSuggest: (p, at) => at.project(p.project), // A9: one of its own, or none
   botPlan: (p, at) => at.project(p.project), // W8: its batch's project
   botKeep: (p, at) => at.ws(p.ws), // A24: the workspace it copies from
+  botAgentAnswer: (p, at) => at.ws(p.ws), // A67: its own workspace's agent (botAnswer.ts checks fromBot too)
   tabConsult: (p, at) => at.ws(p.ws), // A17: the workspace whose folder the agent reads
   planCopy: (p, at) => at.project(p.to), // A23: the project it copies its page into (its own page: main.ts)
   ...Object.fromEntries(

@@ -3264,6 +3264,9 @@ folders, sites, vault, tools and Never ask me are set in the app.
 - **Quiet hours** (Settings › General): from and to, local time. Its workspaces' news and its check-ins wait till they
   end, its routines are skipped; you, other bots and workflows still reach it.
 - **Notifications** (Settings › General): *Questions and Done*, *Questions only* or *Off*, for this bot alone.
+- **Its agents' questions** (Settings › General): on, it answers a choice an agent asks in a workspace it started
+  (`laki_answer`); a permission is always yours. Its Activity lists each answer; *Change* puts the question in that
+  tab's box for you to answer otherwise.
 - **Wake-up model** (Settings › Runs with): the model of its own turns (its workspaces' news, check-ins, routines,
   other bots' messages); yours run on its main model. A cheaper one saves its spend.
 - **Duplicate** and **Export…** (its ⋯): a copy with your memory lines, or a file of its setup (no permissions,

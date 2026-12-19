@@ -394,3 +394,4 @@ needs no bump: `settingsSet` keeps any field.
 385: reviewNote {path, line, text, kind?} (an agent's, its own workspace), reviewAgentNotes {ws}, reviewNoteHide {ws, id} (F47: agents' notes on their diff's lines, `<data>/agent-notes/<ws>.json`, stale once their lines change; cap review.notes)
 386: canvasPut's frames' path (a dev server route) and edges, canvasRead's edges, canvasComments {ws}, canvasPins {ws, pins} (F48: live routes, arrows, the user's numbered pins; cap canvas.live)
 387: send's id for an agent's message (and re, a reply to one it got), inbox {id?, all?}, shared {ws, op, key?, value?, version?}; a signed message's head names its id and re (fence.ts fromAgent, agentSaid) (A66: agents' mail and a workspace's shared facts)
+388: botSet's answerAgents; botAgentAnswer {ws, tab?, n | text} (a bot's laki_answer: a choice question of an agent in a workspace it started); a bot's Activity kind answer with tab and q (A67)

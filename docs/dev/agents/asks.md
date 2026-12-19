@@ -95,3 +95,10 @@ the user's alone: main.ts refuses it from an agent) sets `Tab.starred` while it 
 starred waiting ones first, the oldest of them first, and ⌘J (App.tsx `needAfter`) walks that same list. core.ts
 `sweepRunning` drops a star once its tab waits no more. Not a sidebar group's pin, nor a menu's Favorites.
 `test/ask.test.ts`.
+
+A67: a bot may answer an ask of its own agent (daemon/botAnswer.ts `botAgentAnswer`, a bot's `laki_answer`, out of
+`ALWAYS_LOAD`: its group through `laki_more`): `Bot.answerAgents` on (botSet, the user's switch), a workspace whose
+`fromBot` is that bot, and a choice question only (shared/ask.ts `waitKind` 'ask', not ExitPlanMode's plan, a secret or
+a form); `core.answer` with the option's label checked. A permission stays the user's. Each one is an Activity row
+(`BotAct` kind `answer`, its `tab` and `q`) whose *Change* drafts the question into the tab's box (`tabDraft`) and
+opens it.

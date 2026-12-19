@@ -1093,6 +1093,16 @@ export function BotQuietEdit({ b }: { b: BotView }) {
           <span className="muted small">Your Mac's notifications for it. Its chat and the Board show it all the same.</span>
         </div>
       </div>
+      {/* A67: it picks an answer to its own agents' choice questions (never a permission) */}
+      <div className="bot-field">
+        <span>Its agents' questions</span>
+        <div className="bot-projects">
+          <Switch className="switch-row" on={!!b.answerAgents} onChange={on => void set(b, { answerAgents: on }, setErr)}>
+            <span>It answers them</span>
+          </Switch>
+          <span className="muted small">A choice an agent asks in a workspace it started; a permission is always yours. Its Activity lists each, with Change.</span>
+        </div>
+      </div>
       {err && <span className="err small">{err}</span>}
     </>
   )

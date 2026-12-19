@@ -1220,3 +1220,34 @@ test('F45: a bot turn with two tool calls writes one file of 4 lines, a secret i
   const { AGENT_NO } = await import('../src/daemon/gates.ts')
   assert.ok(Object.hasOwn(AGENT_NO, 'botTurns') && Object.hasOwn(AGENT_NO, 'botTurn'), 'the window only')
 })
+
+// A67: a bot answers its own agent's choice question with Answer its agents' questions on; a permission ask, another
+// workspace's or with it off: refused
+test("A67: a bot with answerAgents answers its agent's choice question; a permission, another workspace or off: refused", async t => {
+  const rig = await fresh(t)
+  const a = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Answers', projects: [a.id] })
+  const by = { bot: bot.id, botKey: BOT_KEY }
+  const mine = await rig.rpc('wsNew', { project: a.id, preset: 'claude', name: 'mine', ...by })
+  const theirs = await rig.rpc('wsNew', { project: a.id, preset: 'claude', name: 'theirs' })
+  const [tab, other] = [await until(() => rig.tab(mine.id), 'its agent'), await until(() => rig.tab(theirs.id), 'the other')]
+  const asks = async (id: string) => (await rig.rpc('state')).tabs.find((x: any) => x.id === id)?.status === 'waiting'
+  await rig.rpc('send', { target: tab.id, text: 'quiz' })
+  await until(() => asks(tab.id), 'it asks which color')
+  await assert.rejects(rig.rpc('botAgentAnswer', { ws: mine.id, n: 2, ...by }), /answering its agents' questions is off for Answers/)
+  assert.equal((await rig.rpc('botSet', { id: bot.id, answerAgents: true })).answerAgents, true)
+  assert.deepEqual(await rig.rpc('botAgentAnswer', { ws: mine.id, text: 'green', ...by }), { picked: 'Green', tab: tab.id })
+  const acts = (await rig.rpc('botActs', { id: bot.id })).acts
+  assert.deepEqual([acts[0].kind, acts[0].tab, acts[0].q, acts[0].label], ['answer', tab.id, 'Which color?', `${tab.name}: Green`])
+  // another workspace's question: the user's
+  await rig.rpc('send', { target: other.id, text: 'quiz' })
+  await until(() => asks(other.id), 'the other asks')
+  await assert.rejects(rig.rpc('botAgentAnswer', { ws: theirs.id, n: 1, ...by }), /theirs isn't a workspace Answers started/)
+  // a permission: the user's alone
+  await until(async () => !(await asks(tab.id)), 'answered')
+  await rig.rpc('send', { target: tab.id, text: 'menu' })
+  await until(() => asks(tab.id), 'it asks to run a command')
+  await assert.rejects(rig.rpc('botAgentAnswer', { ws: mine.id, n: 1, ...by }), /asks for a permission .*: that's the user's alone/)
+  await assert.rejects(rig.rpc('botAgentAnswer', { ws: mine.id, n: 1 }), /only in a bot's chat/)
+})
