@@ -114,10 +114,7 @@ prompts are the user's prompt templates (read-only), each variable an argument.
 5. Talk to other agents by name: \`laki name <name>\` names you (others reach you as \`@<name>\`), \`laki agents\`
    lists the named ones, \`laki ask @<name> "<question>"\` asks one and prints its reply, \`laki send @<name> "<text>"\`
    tells it something. Asked a question that way, your reply is the answer: say it plainly in your last message.
-   \`laki ask\` comes back at once when the one asked is waiting for the user, and refuses a question that would leave
-   two agents waiting on each other. Each agent's message has an id (\`(message m1a2b…)\` in its head): over MCP,
-   \`laki_inbox\` lists the ones you haven't read and replies to one (\`re\` and \`text\`), and \`laki_shared\` keeps
-   facts your workspace's agents share (a port, a decision: list, get, set, rm; a set on an older \`version\` is refused).
+   Messages' ids, your inbox and shared facts: \`more.md\`.
 Write prompts as for a new colleague: the goal, where to look, how to tell it's done. Independent tasks: one
 workspace each, so they run in parallel.
 
@@ -127,7 +124,7 @@ These files are beside this one (\`${at}\`); read one when the task calls for it
 
 - \`commands.md\`: every command and its options. For one command, \`laki help <command>\` (or \`laki <command> --help\`)
   prints its options, what it prints and examples: prefer it.
-- \`more.md\`: your PR, files and links for the user (\`laki show\`), UI in your answer (\`laki-ui\`), secrets, alerts
+- \`more.md\`: your PR, files and links for the user (\`laki show\`), UI in your answer (\`laki-ui\`), other agents' messages, secrets, alerts
   and notices, extensions' tools, specs, project memory, a new session (\`/laki:new\`), SSH projects, issues and PRs.
 - \`workflows.md\`: workflows, graphs of blocks Laki runs for a task.
 - \`schedule.md\`: scheduled tasks (prompts at set times) and reminders for the user.
@@ -213,6 +210,13 @@ it small; your words say the same, for a terminal.
   { "type": "button", "label": "Ship it", "style": "primary", "do": "send", "prompt": "Ship it" },
   { "type": "button", "label": "Fix the tests first", "do": "send", "prompt": "Fix the failing tests first" } ] }
 \`\`\`
+
+## Other agents' messages
+
+\`laki ask\` comes back at once when the one asked is waiting for the user, and refuses a question that would leave two
+agents waiting on each other. Each agent's message has an id (\`(message m1a2b…)\` in its head): over MCP, \`laki_inbox\`
+lists the ones you haven't read and replies to one (\`re\` and \`text\`), and \`laki_shared\` keeps facts your
+workspace's agents share (a port, a decision: list, get, set, rm; a set on an older \`version\` is refused).
 
 ## Secrets, alerts and notices
 
