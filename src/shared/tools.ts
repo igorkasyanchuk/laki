@@ -451,7 +451,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'Canvas',
     does: 'write',
     description:
-      "Frames at real sizes, side by side, in the workspace's Canvas tab: screens for the user to review at once. put: frames, each { name, html (a page that stands alone: CSS inline, pictures as data: URLs or a CDN) or path (a live route of its dev server, /checkout), size (phone 390x844 by default, tablet, laptop, desktop or WxH), title, x, y } (a name again replaces it in place; new ones after the rightmost), and edges [{ from, to, label }]: arrows. read: frames (with name: its HTML). rm: names. shot: a PNG's path at its size (the app open), overflow when taller. keep: into the Artifacts. export: canvas.html. comments: the user's numbered pins. Sandboxed like artifacts.",
+      "Frames at real sizes in the workspace's Canvas tab, sandboxed: screens for the user to review at once. put: frames, each { name, html (a page that stands alone: CSS inline, pictures as data: URLs or a CDN) or path (a live route of its dev server, /checkout), size (phone 390x844 by default, tablet, laptop, desktop or WxH), title, x, y } (a name again replaces it in place), and edges [{ from, to, label }]: arrows. read: frames (with name: its HTML). rm: names. shot: a PNG's path at its size (app open), overflow if taller. keep: into the Artifacts. export: canvas.html. comments: the user's numbered pins.",
     inputSchema: obj(
       {
         op: { type: 'string', enum: ['put', 'read', 'rm', 'shot', 'keep', 'export', 'comments'] },
@@ -1084,7 +1084,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     inputSchema: obj(
       {
         id: str('its id, from laki_extensions'),
-        places: { type: 'array', items: { type: 'string', enum: [...WIDGET_PLACES] }, description: 'every place it shows in; [] puts back its own (widget.json)' },
+        places: { type: 'array', items: { type: 'string', enum: [...WIDGET_PLACES] }, description: 'its places: side the sidebar, top the tab bar, status the status bar, rail or foot a button, more the ⋯ menu, desk a tile, panel a side panel tab; row, turn, composer per workspace only; [] its own' },
         size: str('cells across x down, e.g. 2x1: across 1-4, down 0.5-4 (halves)'),
         every: { type: 'number', description: 'minutes between fetches, 1-1440' },
         view: { type: 'string', enum: ['s', 'm', 'l'], description: 'its full view: small, medium or large' },

@@ -106,11 +106,10 @@ export async function canvasPins(p: { ws: string; pins?: unknown }) {
   const { ws, dir } = dirOf(p.ws)
   return serial(ws.id, async () => {
     const frames = await layout(dir)
-    const pins = (p.pins as { frame?: unknown; x?: unknown; y?: unknown; text?: unknown }[]).map((x, i) => {
-      const frame = nameOf(x?.frame)
-      if (!frames.some(f => f.name === frame)) throw new Error(`no frame ${frame}`)
-      return { n: i + 1, frame, x: num(x.x, 'x'), y: num(x.y, 'y'), text: typeof x.text === 'string' ? x.text.trim().slice(0, 1000) : '', at: Date.now() }
-    })
+    const pins = (p.pins as { frame?: unknown; x?: unknown; y?: unknown; text?: unknown }[])
+      .map(x => ({ frame: nameOf(x?.frame), x: num(x?.x, 'x'), y: num(x?.y, 'y'), text: typeof x?.text === 'string' ? x.text.trim().slice(0, 1000) : '' }))
+      .filter(x => frames.some(f => f.name === x.frame)) // a frame gone since: its pins with it
+      .map((x, i) => ({ n: i + 1, ...x, at: Date.now() }))
     await save(dir, frames, { pins })
     return { pins }
   })

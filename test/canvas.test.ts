@@ -88,8 +88,10 @@ test('F48 canvas: a path frame is kept, another host refused; edges kept; pins r
   assert.deepEqual(comments.map((x: any) => [x.n, x.text]), [[1, 'Bigger title'], [2, 'This button is hidden on mobile']])
   const { AGENT_NO } = await import('../src/daemon/gates.ts')
   assert.ok(Object.hasOwn(AGENT_NO, 'canvasPins'))
-  // a frame gone takes its edges and pins with it
+  // a frame gone takes its edges and pins with it; a list with a pin on a gone frame keeps the rest
   await rig.rpc('canvasRm', { ws: ws.id, names: ['checkout'] })
+  assert.deepEqual((await rig.rpc('canvasPins', { ws: ws.id, pins: [...pins, { frame: 'home', x: 1, y: 2, text: 'new' }] })).pins.map((x: any) => [x.n, x.frame, x.text]), [[1, 'home', 'Bigger title'], [2, 'home', 'new']])
+  await rig.rpc('canvasPins', { ws: ws.id, pins: [pins[0]] })
   assert.equal((await rig.rpc('canvasRead', { ws: ws.id })).edges, undefined)
   assert.deepEqual((await rig.rpc('canvasComments', { ws: ws.id })).comments.map((x: any) => x.frame), ['home'])
   // its export says it's live

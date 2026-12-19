@@ -2319,6 +2319,21 @@ test("A62: the next turn's history has the last turn's tool trace with its works
   assert.ok(sent.includes(one.id) && sent.includes(two.id), 'its workspace ids')
   assert.ok(!sent.includes('laki_find {"query":"first"}'), "an older turn's trace never")
   const chat = (await rig.rpc('aiState')).chat
-  assert.equal(chat.filter((m: any) => m.role === 'ai' && m.trace).length, 2, 'kept on each answer')
+  assert.equal(chat.filter((m: any) => m.role === 'ai' && m.trace).length, 1, 'the newest only: no weight in the chat')
+  const { keepTrace } = await import('../src/daemon/aiGroups.ts')
+  const msgs: any[] = [{ role: 'ai', text: 'a', trace: [{ name: 'x', args: '{}', result: 'r' }] }, { role: 'user', text: 'b' }, { role: 'ai', text: 'Which one?', ask: { id: 'q', options: ['1', '2'] } }]
+  keepTrace(msgs, [{ name: 'laki_find', args: '{}', result: 'two' }])
+  assert.deepEqual(msgs.map(m => m.trace?.[0].name), [undefined, undefined, 'laki_find'], 'on the question too, the older gone')
   assert.ok(chat.every((m: any) => !String(m.text).includes('What your tools returned')), 'never in what the chat shows')
+})
+
+test("A61: a spec's chat lists its specs group from the first round, an extension's its widgets", async () => {
+  const { lazyTools } = await import('../src/daemon/aiGroups.ts')
+  const any = (() => Promise.resolve({})) as never
+  const all = tools(any, undefined, 'Laki AI')
+  const shown = (own: string[]) => lazyTools(all, own).shown().map(t => t.name)
+  assert.ok(!shown(['']).includes('laki_plan_write'))
+  assert.ok(shown(['specs']).includes('laki_plan_write'))
+  assert.ok(shown(['widgets']).includes('laki_extension_write'))
+  assert.ok(!lazyTools(all, ['specs']).all.find(t => t.name === 'laki_more')!.description.includes('- specs:'), 'not offered: open already')
 })

@@ -51,3 +51,18 @@ test('laki_progress with steps: in the view, updated by a second call, kept past
   const size = tools(any).filter(x => ALWAYS_LOAD.has(x.name)).reduce((n, x) => n + JSON.stringify({ name: x.name, description: x.description, inputSchema: x.inputSchema }).length, 0)
   assert.ok(size < 24 << 10, `${size} bytes`)
 })
+
+test("F46 review: a codex tab's steps from the last task are an earlier turn's once the next prompt starts", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'codex', name: 'stale' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  const view = async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: {} })
+  await rig.rpc('progress', { tab: tab.id, steps: [{ title: 'One', state: 'done' }, { title: 'Two', state: 'active' }] })
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: {} })
+  await until(async () => (await view()).status === 'idle', 'its turn over')
+  assert.equal((await view()).plan.stale, undefined, 'still its own at idle')
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: {} })
+  await until(async () => (await view()).plan?.stale === true, 'an earlier turn once the next starts')
+})

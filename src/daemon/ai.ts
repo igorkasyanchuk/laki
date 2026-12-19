@@ -62,7 +62,7 @@ import { batchPick } from './botBatch.ts'
 import { dispatch, heard, retold, routePick, type RouteInner } from './botRoute.ts'
 import { botAct, helperClose } from './botActs.ts'
 import { turnRec } from './botTurns.ts'
-import { lazyTools, traceAdd, traceNote } from './aiGroups.ts'
+import { keepTrace, lazyTools, traceAdd, traceNote } from './aiGroups.ts'
 import { botNewMade, botRotate } from './botWork.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
 
@@ -698,7 +698,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     // a question it asked is the answer: what it wrote after goes no further (the call log has the ask); a wake-up that
     // changes nothing it said (Nothing new) draws no answer, its tool lines only
     const said = !t.asked && !(from && /^\s*nothing new\b/i.test(r.text))
-    if (said) say(t, 'ai', r.text || '(no answer)'), t.trace?.length && (t.chat.at(-1)!.trace = t.trace) // A62: for the next turn's history
+    void (said && say(t, 'ai', r.text || '(no answer)'), (said || t.asked) && keepTrace(t.chat, t.trace)) // A62: on its answer or its question, for the next turn's history
     if (said && r.cont) (t.chat.at(-1)!.ask = { id: randomBytes(6).toString('hex'), options: ['Continue'], cont: true }), changed(t) // R74: its summary at the ceiling: Continue goes on
     if (bot) clientBotTurn(t.id, r.text, t.asked ? t.chat.findLast(m => m.ask)?.ask : undefined, p.client) // X12: a client that asked it hears back (its webhook)
     if (bot?.under && p.sender?.bot !== bot.under && !t.asked && /^\s*Done:/i.test(r.text)) botDoneUp(bot, r.text, t.hops ?? 0) // F12: a helper's Done: to its lead (one its lead asked for goes back by laki_bot_message)
@@ -987,7 +987,7 @@ async function openrouter(o: Opts) {
   const at = target(o.backend) // OpenRouter, or Your endpoint (Telegram's may differ from the Mac's)
   const model = o.model || at.model
   const mark = at.or && cachesByMark(model)
-  const tl = lazyTools(toolsFor(o.rpc, o.t.id), !!botIdOf(o.t.id)), list = tl.all // A61: the core (a bot's: its group) and laki_more first
+  const tl = lazyTools(toolsFor(o.rpc, o.t.id), [botIdOf(o.t.id) ? 'bot' : '', o.t.id.startsWith('plan:') ? 'specs' : '', o.t.id.startsWith('widget:') ? 'widgets' : '']), list = tl.all // A61: the core, the chat's own group (a bot's, a spec's, an extension's) and laki_more first
   const fns = () => tl.shown().map((t, i, l) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema }, ...(mark && i === l.length - 1 && { cache_control: EPHEMERAL }) }))
   const pics = o.images.map(p => ({ type: 'image_url', image_url: { url: dataUrl(p) } }))
   const sys = system(o.t)

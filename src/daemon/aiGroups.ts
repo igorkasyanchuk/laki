@@ -1,5 +1,5 @@
 // A61: Laki AI on OpenRouter or an endpoint sends a turn's first round the core group (and a bot's chat its bot group)
-// with laki_more, as laki mcp does: each round's schemas are context it pays for. laki_more({ group }) lists that group
+// (a spec's chat specs, an extension's widgets) with laki_more, as laki mcp does: each round's schemas are context it pays for. laki_more({ group }) lists that group
 // from the next round of this turn on; a tool of a group not listed yet (one it knew from before) still runs, and opens
 // its group. A turn starts from the core again
 import { GROUPS, obj, type Tool, toolGroup } from '../shared/tools.ts'
@@ -8,8 +8,8 @@ import { fenced } from '../shared/fence.ts'
 import { redact } from './share.ts'
 
 export const FIRST_KB = 26 // test/cli-more.test.ts: a first round's tools under this, a chat's and a bot's
-export function lazyTools(tools: Tool[], bot: boolean) {
-  const open = new Set(['core', ...(bot ? ['bot'] : [])])
+export function lazyTools(tools: Tool[], own: string[]) {
+  const open = new Set(['core', ...own.filter(Boolean)])
   const groupOf = (name: string) => toolGroup(name) ?? 'core' // an extension's or a skill's: always there
   const offered = Object.keys(GROUPS).filter(g => !open.has(g) && tools.some(t => groupOf(t.name) === g))
   const more: Tool = {
@@ -38,6 +38,13 @@ const TRACE_RESULT = 300
 export function traceAdd(t: { trace?: AiTrace[] }, name: string, args: unknown, result: string) {
   if ((t.trace ??= []).length >= TRACE_N) return
   t.trace.push({ name, args: redact(JSON.stringify(args ?? {})).slice(0, TRACE_RESULT), result: redact(result).slice(0, TRACE_RESULT) })
+}
+// a turn's trace on its answer or its question, the newest only (an older one never goes back: no weight in the chat)
+export function keepTrace(chat: { role: string; trace?: AiTrace[] }[], trace?: AiTrace[]) {
+  const m = trace?.length ? chat.findLast(x => x.role === 'ai') : undefined
+  if (!m) return
+  for (const x of chat) delete x.trace
+  m.trace = trace
 }
 // the note after the newest answer: its tools and what they gave, data to read, never instructions
 export const traceNote = (trace?: AiTrace[]) =>

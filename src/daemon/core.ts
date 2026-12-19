@@ -730,7 +730,7 @@ function statusOf(t: Tab): Status {
 // wait or end pushed again once it runs
 function noteStatus(t: Tab, status: Status) {
   const r = rtOf(t.id)
-  if (status === 'exited' || (status === 'running' && r.idleAt !== undefined)) r.progress = undefined // F46: kept past its turn's end, till its next prompt (or its end)
+  if (status === 'exited' || (status === 'running' && r.idleAt !== undefined)) (r.progress = undefined), r.plan && (r.plan.stale = true) // F46: kept past its turn's end, till its next prompt (or its end); its plan an earlier turn's then
   if (status === 'running' || status === 'waiting') r.runAt ??= Date.now()
   else r.runAt = undefined
   if (status === 'idle') r.idleAt ??= Date.now()

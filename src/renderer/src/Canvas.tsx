@@ -62,7 +62,7 @@ export function CanvasTab({ canvas, ws }: { canvas: CanvasApi; ws: string }) {
   const [pinning, setPinning] = useState(false)
   const [editing, setEditing] = useState<number>()
   useEffect(() => void canvas.comments?.().then(r => setPins(r.comments), () => {}), [ws]) // none kept, an older daemon: none
-  const keepPins = (next: CanvasPin[]) => (setPins(next), void canvas.pins?.(next).catch(e => setSaid(String(e?.message ?? e))))
+  const keepPins = (all: CanvasPin[]) => (next => (setPins(next), void canvas.pins?.(next).catch(e => setSaid(String(e?.message ?? e)))))(all.filter(p => frames.some(f => f.name === p.frame))) // a frame gone: its pins too
   const sendPins = () => canvas.toAgent && void canvas.toAgent(pinsText(pins, frames)).then(() => setSaid(`${pins.length} comment${pins.length === 1 ? '' : 's'} sent to the agent`), e => setSaid(String(e?.message ?? e)))
   const [view, setView] = useState({ x: 24, y: 40, z: 0.25 })
   const [live, setLive] = useState<string>()
