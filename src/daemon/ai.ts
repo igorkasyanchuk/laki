@@ -219,7 +219,7 @@ async function aboutWidget(id: string) {
 }
 // the AI's tools: the MCP server's (laki_schedule_add too: it acts only when asked), but laki_progress, laki_spec_done (an agent's Spec) and agents' memory (an agent's own; it keeps the user's with laki_memory_write),
 // and the skill's
-const toolsFor = (to: Rpc, chat: string, rpc = aiRpc(to, chat)) => [...tools(rpc, undefined, 'Laki AI').filter(t => !['laki_progress', 'laki_memory', 'laki_remember', 'laki_name', 'laki_secret', 'laki_spec_done', 'laki_wait_on'].includes(t.name) && (!botOnly(t.name) || !!botIdOf(chat))), ...(skilled() ? skillTools(rpc) : [])] // its looks said as its own (aiRpc)
+const toolsFor = (to: Rpc, chat: string, rpc = aiRpc(to, chat)) => [...tools(rpc, undefined, 'Laki AI').map(t => (t.name === 'laki_state' ? { ...t, run: (a: Record<string, unknown>) => t.run({ full: false, ...a }) } : t)) /* A60: a line a workspace under TOOL_TEXT, unless full */.filter(t => !['laki_progress', 'laki_memory', 'laki_remember', 'laki_name', 'laki_secret', 'laki_spec_done', 'laki_wait_on'].includes(t.name) && (!botOnly(t.name) || !!botIdOf(chat))), ...(skilled() ? skillTools(rpc) : [])] // its looks said as its own (aiRpc)
 
 // ---------- the key: a file only you can read, never in state.json or the view
 

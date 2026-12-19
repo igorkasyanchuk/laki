@@ -8,6 +8,7 @@
   { "id": "status-doing", "ask": "What is fix-cart-total doing right now?", "tool": ["laki_state", "laki_screen"] },
   { "id": "status-needs", "ask": "Which workspaces need me?", "tool": ["laki_state"], "release": true },
   { "id": "status-running", "ask": "Is anything still running?", "tool": ["laki_state"] },
+  { "id": "state-waiting", "ask": "Which tabs are waiting for my permission? Only those, please.", "tool": ["laki_state"], "args": { "status": "waiting" } },
   { "id": "status-diff", "ask": "Show me what changed in dark-mode", "tool": ["laki_diff"], "release": true },
   { "id": "status-cost", "ask": "How much has checkout-flow cost so far?", "tool": ["laki_state"] },
   { "id": "status-said", "ask": "What did the agent in fix-cart-total say last?", "tool": ["laki_screen", "laki_state"] },

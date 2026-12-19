@@ -138,8 +138,32 @@ export const stepsSay = (r: StepsDid) => [...r.done.map(d => `step ${d.n} ${d.op
 // S62: fence (laki_state's, Laki AI's and an MCP client's): outsiders' words in it, each tab's last answer, each PR's
 // title and each branch's name, fenced as outside() fences them (the same JSON, its strings fenced); laki ls --json's
 // stay as they are (scripts read them)
-export async function state(rpc: Rpc = conn, o: { fence?: boolean } = {}) {
-  const v: View = await rpc('state')
+// A60: filters (a project, a workspace by id or name, a tab status) for both forms; compact: one line a workspace,
+// its tabs inline, the newest at work first, as many as fit STATE_FIT, then "shown n of m" (Laki AI's default)
+export type StateOpts = { fence?: boolean; project?: unknown; ws?: unknown; status?: unknown }
+const STATUSES = ['running', 'waiting', 'idle', 'exited']
+export const STATE_FIT = 3800
+export async function state(rpc: Rpc = conn, o: StateOpts = {}) {
+  return shape(await narrowed(rpc, o), o.fence)
+}
+export const stateLines = async (rpc: Rpc, o: StateOpts) => compactState(await narrowed(rpc, o), o.fence)
+async function narrowed(rpc: Rpc, o: StateOpts): Promise<View> {
+  const v0: View = await rpc('state')
+  const pick = (x: unknown, list: { id: string; name?: string }[], what: string) => {
+    if (x === undefined || x === '') return undefined
+    const s = String(x).trim().toLowerCase()
+    const one = list.find(i => i.id === x) ?? list.find(i => i.name?.toLowerCase() === s)
+    if (!one) throw new Error(`no ${what} ${String(x)} (laki_state lists them)`)
+    return one.id
+  }
+  if (o.status !== undefined && !STATUSES.includes(String(o.status))) throw new Error(`status: ${STATUSES.join(', ')}`)
+  const pid = pick(o.project, v0.projects, 'project')
+  const wid = pick(o.ws, v0.workspaces.filter(w => !w.archived), 'workspace')
+  const tabsIn = v0.tabs.filter(t => !o.status || t.status === o.status)
+  return pid || wid || o.status ? { ...v0, projects: v0.projects.filter(p => !pid || p.id === pid), workspaces: v0.workspaces.filter(w => (!pid || w.project === pid) && (!wid || w.id === wid) && (!o.status || tabsIn.some(t => t.workspace === w.id))), tabs: tabsIn.filter(t => !wid || t.workspace === wid) } : v0
+}
+function shape(v: View, fence?: boolean) {
+  const o = { fence }
   const f = <T extends string | undefined>(s: T): T => (o.fence && s ? (fenced(s) as T) : s)
   const live = v.workspaces.filter(w => !w.archived)
   // each workspace's group: the sidebar's head above it (rowsOf: the project's order)
@@ -160,6 +184,23 @@ export async function state(rpc: Rpc = conn, o: { fence?: boolean } = {}) {
       .map(w => ({ id: w.id, name: w.name, project: w.project, group: groupOf.get(w.id), kind: w.kind, created: when(w.created), active: when(activeOf(w, v.tabs)), branch: f(w.branch), path: w.path, host: w.host, port: w.port, ports: w.ports, pr: w.pr && { number: w.pr.number, state: w.pr.state, url: w.pr.url, title: f(w.pr.title), author: w.pr.author, mine: w.pr.mine, draft: w.pr.draft, checks: w.pr.checks || undefined, review: w.pr.review, updated: w.pr.updated }, related: w.related, from: live.some(x => x.id === w.from) ? w.from : undefined, createdBy: live.some(x => x.id === w.from) ? creatorOf(w, v.tabs) : undefined, tabs: layoutOf(w.id) })), // related: other PRs and issues it's about; from: the workspace that started it; createdBy: its agent's tab ({ id, label: @name or its name }); tabs: its tabs with splits, as the app shows them
     tabs: v.tabs.map(t => ({ id: t.id, workspace: t.workspace, name: t.name, alias: t.alias && `@${t.alias}`, kind: t.kind, agent: t.kind === 'agent' ? t.preset : undefined, status: t.status, code: t.code, done: t.done, queued: t.queue?.length || undefined, last: f(t.last?.slice(0, 500)) })),
   }
+}
+
+function compactState(v: View, fence?: boolean) {
+  const f = (s: string) => (fence ? fenced(s) : s)
+  const live = v.workspaces.filter(w => !w.archived).sort((a, b) => activeOf(b, v.tabs) - activeOf(a, v.tabs))
+  const pname = new Map(v.projects.map(p => [p.id, p.name]))
+  const tabLine = (t: View['tabs'][number]) => `${t.name} [${t.id}${t.kind === 'agent' && t.preset ? ` ${t.preset}` : ''}] ${t.status}${t.done ? ' done' : ''}${t.last ? `: ${f(t.last.replace(/\s+/g, ' ').slice(0, 120))}` : ''}`
+  const out = [`Projects: ${v.projects.map(p => `${p.name} [${p.id}]`).join(', ') || 'none'}`]
+  let n = 0
+  for (const w of live) {
+    const line = `- ${w.name ?? w.id} [${w.id}] in ${pname.get(w.project) ?? w.project}${w.branch ? `, ${f(w.branch)}` : ''}${w.pr ? `, PR #${w.pr.number} ${w.pr.state.toLowerCase()}` : ''}: ${v.tabs.filter(t => t.workspace === w.id).map(tabLine).join(' · ') || 'no tabs'}`
+    if (out.join('\n').length + line.length > STATE_FIT) break
+    out.push(line)
+    n++
+  }
+  out.push(`shown ${n} of ${live.length} workspaces, the newest at work first${n < live.length ? ' (project, ws or status narrows it; full: everything as JSON)' : ''}`)
+  return out.join('\n')
 }
 
 // laki ask (and MCP's laki_ask_agent): a question to another agent, saying who asks, typed in when its turn ends; then
@@ -327,9 +368,10 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_state',
     title: 'Laki state',
     does: 'read',
-    description: "Laki's projects, workspaces (a git worktree per task, or a folder) and tabs, with each tab's status: running (an agent's turn, or a shell's command), waiting (for a permission), idle or exited; done: finished while nobody looked; last: the agent's last answer. Terminals and Browsers (a project's kind shells or browsers) are the user's own terminals and web pages.",
-    inputSchema: obj({}),
-    run: () => state(rpc, { fence: true }), // S62: outsiders' words fenced
+    description: "Laki's projects, workspaces (a worktree per task, or a folder) and tabs: status (running, waiting for a permission, idle, exited), done (finished unseen), last (its last answer). Terminals and Browsers projects are the user's. Filter: project, ws, status; full: JSON.",
+    inputSchema: obj({ project: { type: 'string' }, ws: { type: 'string' }, status: { enum: STATUSES }, full: { type: 'boolean' } }),
+    max: 20000, // A60: Laki AI's full one whole
+    run: a => (o => (a.full === false ? stateLines(rpc, o) : state(rpc, o)))({ fence: true, project: a.project, ws: a.ws, status: a.status }), // S62: outsiders' words fenced; A60: full false, a line a workspace (Laki AI's default: ai.ts toolsFor)
   },
   {
     name: 'laki_new_workspace',
@@ -1567,7 +1609,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_find',
     title: 'Find sessions',
     does: 'read',
-    description: "Find sessions (workspaces with their tabs) by what the user calls them, best match first: by name, branch, project, group, tab names and @names, the PR's title and the agent's last answer. status done: finished unseen. With no words: the newest first (last: how many); with a filter and no words, every one that fits. found: how many fit. Several close matches, or none: ask the user which (laki_ask) instead of guessing.",
+    description: "Find sessions (workspaces with their tabs) by what the user calls them, best first: name, branch, project, group, tab names and @names, PR title, the agent's last answer. status done: finished unseen. No words: the newest first (last: how many); a filter and no words: all that fit. found: how many. Several close or none: ask the user which (laki_ask), never guess.",
     inputSchema: obj({ query: str('the words the user used (empty: by time)'), project: str('a project id or name'), group: str("a sidebar group's name"), status: { type: 'string', enum: ['running', 'waiting', 'idle', 'done'] }, agent: str('claude, codex…'), pr: { type: 'string', enum: ['merged', 'open', 'closed', 'none', 'any'], description: "its PR's state (none: no PR; any: has one)" }, last: { type: 'number', description: 'how many (default 10; with a filter and no words: all, 50 at most)' } }),
     max: 12000,
     run: async a => findSessions(await state(rpc), a),

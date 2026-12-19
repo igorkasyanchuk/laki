@@ -8,6 +8,12 @@ answer). Each listed tool carries a `title` and MCP's
 annotations (`readOnlyHint`, `destructiveHint`, `openWorldHint`, all said: shared/tools.ts `mcpHints` of a `Tool`'s required
 `title`, `does` and `world`); an extension's tool is never read only, destructive by MCP's default, open world. A tool
 marked `does: 'read'` calls only gates.ts `READ_METHODS` (test/read-tools.test.ts reads each one's `run`: a write there fails it).
+`laki_state` (A60, tools.ts `state`, `stateLines`): `project` and `ws` (an id or a name), `status` (running, waiting,
+idle, exited: only tabs so, and the workspaces with one) narrow it; MCP's answer (Laki AI's claude and codex too) is
+the JSON as ever; `full: false` (Laki AI on OpenRouter or an endpoint by default: ai.ts `toolsFor`, whose results are
+cut at `TOOL_TEXT`) gives a line a workspace with its tabs inline (name, id, agent, status, the last answer's first 120
+characters, fenced), the newest at work first, as many as fit `STATE_FIT` (3,800), then *shown n of m*; `full: true`
+the JSON, its `max` 20,000 so it isn't cut at 4,000.
 `tools/call` (`toolCall`): a read tool's object answer (`laki_state`, `laki_wait`) is `structuredContent` too, beside
 the same JSON as text (a text answer, `laki_diff`'s, text only); `laki_wait`, `laki_browser` and `laki_ask` called with
 `_meta.progressToken` send `notifications/progress` (that token, progress 1, 2, …) every `PROGRESS_MS` (5 s;
