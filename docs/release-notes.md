@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.104.0 · Dec 19, 2026
 
 - A bot follows a workspace while it moves: it stops after 6 wake-ups in a row that find nothing new (its Idle wake-ups), 40 at most; Settings › AI › Chats at once sets how many chats Laki AI runs together.
 - The agent browser waits for an element, words or a page (wait), answers its own API's requests (mock), and finds overflow and small tap targets (measure).
