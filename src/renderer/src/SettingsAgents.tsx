@@ -1,6 +1,6 @@
 // Settings' agent sections: AI (Laki AI's backend, model, key, spending), Voice, the agent skill, and each agent's
 // accounts in Agents & profiles. Settings.tsx re-exports it.
-import { accountMark, AI_CLIS, type AiBackendRow, TAB_COLORS, type TgAi, type Account, type AccountAgent, type AccountView, type Agent, type AgentCli, type AgentContext, AGENT_NAMES, skillNotes, type AgentUsage, AI_CONTEXT_MAX, MEMORY_HOW, AI_MODEL, AI_STEPS, type AiBackend, type AiSettings, type AiTotals, type Doctor, effortsFor, HOME_ACCOUNT, IMAGE_DAYS, type Preset, VOICE_MODEL, type LiveEngine, liveEngineOf, liveOn, rateTimes, type VoiceModel, voicePerMinute, voicePrice, voiceRecords, type VoiceSettings, type VoiceSpend } from '../../shared/types'
+import { accountMark, AI_CLIS, type AiBackendRow, TAB_COLORS, type TgAi, type Account, type AccountAgent, type AccountView, type Agent, type AgentCli, type AgentContext, AGENT_NAMES, skillNotes, type AgentUsage, AI_CONTEXT_MAX, MEMORY_HOW, AI_MODEL, AI_STEPS, type AiBackend, type AiSettings, type AiTotals, type Doctor, effortsFor, HOME_ACCOUNT, IMAGE_DAYS, type Preset, VOICE_MODEL, type LiveEngine, liveEngineOf, liveOn, rateTimes, type VoiceModel, voicePerMinute, voicePrice, voiceRecords, type VoiceSettings, type VoiceSpend, AI_AT_ONCE } from '../../shared/types'
 import { PRICED, VOICE_MODELS } from '../../shared/voiceModels'
 import { useEffect, useRef, useState } from 'react'
 import { heardText, micTest, TEST_MS, useLevel, voiceLiveCan } from './voice'
@@ -863,6 +863,11 @@ export function AiSection({ tgAi, onTgAi, api, ai, glow, onGlow, next, onNext, p
           <Switch className="switch-row" on={!!ai.alerts} onChange={v => onChange({ ...ai, alerts: v || undefined })}>
             <Says title="Important alerts on its own" hint="Off: Laki AI puts an important alert on your screen only when you ask for one in the chat, or Your instructions say when. On: also when it thinks you should know" />
           </Switch>
+          {/* W31: Laki AI's chats at work at once (bots' wake-ups too) */}
+          <label className="switch-row">
+            <input type="number" min={1} max={8} step={1} defaultValue={ai.atOnce ?? AI_AT_ONCE} aria-label="Chats at once" onBlur={e => (n => n !== (ai.atOnce ?? AI_AT_ONCE) && Number.isInteger(n) && n >= 1 && n <= 8 && onChange({ ...ai, atOnce: n === AI_AT_ONCE ? undefined : n }))(Number(e.currentTarget.value))} />
+            <Says title="Chats at once" hint="How many chats (bots' too) Laki AI works in at a time, 1 to 8. More at once reach your plan's limits sooner" />
+          </label>
           <Switch className="switch-row" on={next} onChange={onNext}>
             <Says title="Guess my next prompt" hint="As a Claude Code or Codex turn ends, Laki AI's model guesses what you'd send next; the Reader's empty box shows it greyed out: Tab takes it, Esc hides it. One more request to the model per turn" />
           </Switch>

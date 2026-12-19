@@ -113,7 +113,7 @@ test("bots: a bot is a Laki AI chat of its own: its About, its projects, Created
 // following the work (bots.ts botsWire): a turn's end in a workspace it started wakes it once, as Laki, the answer
 // quoted; two more while it works: one message; another workspace's: none; its spend a day: said once, none; Done:
 // follows it no more until your message; WAKE_MAX a workspace, then one line
-test('bots: what happens in a workspace it started wakes it once, as Laki; two while it works make one; none for another; its spend a day; Done:; 20 a workspace', async t => {
+test('bots: what happens in a workspace it started wakes it once, as Laki; two while it works make one; none for another; its spend a day; Done:; 6 idle in a row a workspace', async t => {
   const usage = { prompt_tokens: 10, completion_tokens: 2, cost: 0.02 }
   const delta = (d: object, more: object = {}) => ({ model: 'm', choices: [{ delta: d }], ...more })
   let n = 0
@@ -181,22 +181,27 @@ test('bots: what happens in a workspace it started wakes it once, as Laki; two w
   assert.equal(or.hits.length, 4)
   assert.deepEqual((await rig.rpc('state')).workspaces.find((w: any) => w.id === mine.id).fromBot, { id: bot.id, name: 'Helper' }, 'its counts from 0')
 
-  // WAKE_MAX (20) for a workspace: then one line, and none
-  for (let i = 1; i <= 20; i++) {
+  // W31: wake-ups that find nothing moved (its diff, its PR, its tasks): IDLE_MAX (6) in a row, then one line and none
+  const stopLine = async () => (await said()).includes('I stop following mine: say continue')
+  for (let i = 1; !(await stopLine()); i++) {
+    assert.ok(i <= 12, 'stopped by its idle ones')
+    const before = or.hits.length
     await end(tab.id, `turn ${i}`)
-    await until(async () => or.hits.length === 4 + i && !(await chat()).busy, `wake-up ${i}`)
+    await until(async () => (await stopLine()) || (or.hits.length === before + 1 && !(await chat()).busy), `wake-up ${i}`)
   }
-  await end(tab.id, 'one more')
-  await until(async () => (await said()).includes('I stop following mine: say continue'), 'its line')
+  assert.deepEqual((({ idle, stopped }) => [idle, stopped])((await rig.rpc('state')).workspaces.find((w: any) => w.id === mine.id).fromBot), [6, true])
   await sleep(600)
-  assert.equal(or.hits.length, 24)
+  const hits = or.hits.length
+  await end(tab.id, 'one more')
+  await sleep(600)
+  assert.equal(or.hits.length, hits, 'followed no more')
 
   // Stop: none, until your message
   await rig.rpc('botAsk', { id: bot.id, text: 'go on' })
   await rig.rpc('botStop', { id: bot.id })
   await end(tab.id, 'after Stop')
   await sleep(600)
-  assert.equal(or.hits.length, 25)
+  assert.equal(or.hits.length, hits + 1)
 })
 
 // B: a workspace it didn't start, that it messages (send): its agent's next turn end wakes it once, as Laki (no wait,
@@ -1232,7 +1237,7 @@ test("A67: a bot with answerAgents answers its agent's choice question; a permis
   const mine = await rig.rpc('wsNew', { project: a.id, preset: 'claude', name: 'mine', ...by })
   const theirs = await rig.rpc('wsNew', { project: a.id, preset: 'claude', name: 'theirs' })
   const [tab, other] = [await until(() => rig.tab(mine.id), 'its agent'), await until(() => rig.tab(theirs.id), 'the other')]
-  const asks = async (id: string) => (await rig.rpc('state')).tabs.find((x: any) => x.id === id)?.status === 'waiting'
+  const asks = async (id: string) => (x => x?.status === 'waiting' && !!x.ask?.options?.length)((await rig.rpc('state')).tabs.find((x: any) => x.id === id)) // its menu drawn, not only its hook
   await rig.rpc('send', { target: tab.id, text: 'quiz' })
   await until(() => asks(tab.id), 'it asks which color')
   await assert.rejects(rig.rpc('botAgentAnswer', { ws: mine.id, n: 2, ...by }), /answering its agents' questions is off for Answers/)
@@ -1282,4 +1287,29 @@ test('A68: a Done: with a good line while its PR checks fail: the contradiction 
   await sleep(400)
   assert.equal(or.hits.filter((h: any) => JSON.stringify(h.body.messages.at(-1)).includes('Not done yet')).length, 1, 'once a wake-up')
   assert.notEqual((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).fromBot.stopped, true, 'still followed')
+})
+
+// W31: a wake that finds its workspace moved (its diff here) isn't idle: 10 of them, each after a new file, keep following
+test('W31: 10 wake-ups with a changing diff keep following; idleMax set and checked', async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Looking.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_STAT_SCAN_MS: '150' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Mover' })
+  await assert.rejects(rig.rpc('botSet', { id: bot.id, idleMax: 0 }), /idle wake-ups: 1 to 40/)
+  assert.equal((await rig.rpc('botSet', { id: bot.id, idleMax: 2 })).idleMax, 2)
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'moves', bot: bot.id, botKey: BOT_KEY })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  const w = () => rig.rpc('state').then((v: any) => v.workspaces.find((x: any) => x.id === ws.id))
+  const path = (await until(async () => (await w()).path, 'its folder')) as string
+  for (let i = 1; i <= 10; i++) {
+    writeFileSync(join(path, `step-${i}.txt`), `${i}\n`)
+    await until(async () => (await w()).stat?.files === i, `its diff: ${i} files`)
+    await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: `step ${i}` } })
+    await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: `wrote step ${i}` } })
+    await until(async () => or.hits.length === i && !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, `wake-up ${i}`)
+  }
+  const fb = (await w()).fromBot
+  assert.deepEqual([fb.wakes, fb.idle, fb.stopped], [10, 0, undefined])
 })

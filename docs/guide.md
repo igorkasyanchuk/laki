@@ -3128,8 +3128,8 @@ AI's backend or another, any of your profiles: its account; a model, an effort),
 acts only there, none: every project; *Spend a day* in dollars: past it, asks wait until tomorrow). A workspace a bot started says
 *created by <bot>* in its Info and its tab bar, a click to its chat. A bot follows the workspaces it started: an
 agent's turn ending, asking you, a failed Done check, its PR's checks or review wake it, and the chat shows a small
-*Laki* line of what happened before its answer. It follows a workspace for 20 wake-ups at most (then it says so: *say
-continue*), stops at its spend a day, and says *Done:* once when the task is done (a notification); a *Done:* while its
+*Laki* line of what happened before its answer. It follows a workspace until 6 wake-ups in a row find nothing moved there (its changes, its PR,
+its tasks; Settings › *Idle wake-ups*), 40 at most (then it says so: *say continue*), stops at its spend a day, and says *Done:* once when the task is done (a notification); a *Done:* while its
 PR's checks fail, its Done check failed or an agent still works gets one line from Laki saying so, and it keeps following. Stop stops it
 following; your next message starts it again. Its **Workspaces** tab lists the workspaces it started, by project: each
 one's status, PR and wake-ups (*n of 20*), a click to it, and *Stop following* or *Follow again* (your messages don't
@@ -3271,6 +3271,9 @@ folders, sites, vault, tools and Never ask me are set in the app.
 - **Quiet hours** (Settings › General): from and to, local time. Its workspaces' news and its check-ins wait till they
   end, its routines are skipped; you, other bots and workflows still reach it.
 - **Notifications** (Settings › General): *Questions and Done*, *Questions only* or *Off*, for this bot alone.
+- **Idle wake-ups** (Settings, beside *Spend a day*): how many wake-ups in a row may find nothing moved in a workspace
+  it started before it stops following it (6); the Work tab shows *n wakes, k idle of 6*. Settings › AI › *Chats at
+  once* (1 to 8, 4) is how many chats, bots' too, Laki AI works in at a time.
 - **Its agents' questions** (Settings › General): on, it answers a choice an agent asks in a workspace it started
   (`laki_answer`); a permission is always yours. Its Activity lists each answer; *Change* puts the question in that
   tab's box for you to answer otherwise.

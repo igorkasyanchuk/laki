@@ -11,7 +11,7 @@ import { createPortal } from 'react-dom'
 import { usePageSlot } from './StatusBar'
 import { routeRoom } from '../../shared/roomRoute'
 import { Modal } from './panels'
-import { askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_PROMPTS, BOT_STARTERS, BOT_TEAMS, BOT_WIP, effortsFor, fromOutside, fromWords, TAB_COLORS, WAKE_MAX } from '../../shared/types'
+import { askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_PROMPTS, BOT_STARTERS, BOT_TEAMS, BOT_WIP, effortsFor, fromOutside, fromWords, IDLE_MAX, TAB_COLORS, WAKE_MAX } from '../../shared/types'
 import { hasCap } from '../../shared/caps'
 import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotNext, BotProcOut, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
@@ -536,7 +536,7 @@ function BotWork({ b, view }: { b: BotView; view: View }) {
           <b>{wsName(w)}</b>
           <span className="muted small">{SAID[st]}</span>
           {pill && <span className={`ws-pill t-${pill.tone}`}>{pill.text}</span>}
-          <span className="muted small bot-wakes">{why !== 'started' ? WHY[why] : off ? 'stopped' : `${fb!.wakes ?? 0} of ${WAKE_MAX}`}</span>
+          <span className="muted small bot-wakes">{why !== 'started' ? WHY[why] : off ? 'stopped' : `${fb!.wakes ?? 0} wakes, ${fb!.idle ?? 0} idle of ${b.idleMax ?? IDLE_MAX}`}</span>
         </button>
         {fb && (
           <button className="small" onClick={() => void follow(w.id, off)}>
@@ -1555,6 +1555,10 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
               <span className="bot-cap">
                 $<input type="number" min={0.01} max={1000} step={0.5} defaultValue={b.cap ?? ''} placeholder="no limit" onBlur={e => e.currentTarget.value !== String(b.cap ?? '') && void set({ cap: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })} />
               </span>
+            </label>
+            <label>
+              <span>Idle wake-ups</span>
+              <input type="number" min={1} max={WAKE_MAX} step={1} defaultValue={b.idleMax ?? IDLE_MAX} title="Wake-ups in a row that find nothing moved in a workspace it started (its diff, its PR, its tasks): then it stops following it" onBlur={e => e.currentTarget.value !== String(b.idleMax ?? IDLE_MAX) && void set({ idleMax: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })} />
             </label>
             <label>
               <span>Workspaces at once</span>

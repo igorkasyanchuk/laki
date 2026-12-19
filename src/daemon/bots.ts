@@ -23,10 +23,11 @@ import type { AiAsk, BotAskCard, BotJoin, BotPrompt, BotQuiet } from '../shared/
 import { BOT_JOINS, JOIN_TABS } from '../shared/types.ts'
 import { parseAt } from '../shared/when.ts'
 import { lastKept } from './reply.ts'
-import { type Agent, type BotTool, AI_BACKENDS, AI_CONTEXT_MAX, askHolds, askOpen, type BotFollow, BOT_GOAL_MAX, BOT_PROMPTS, hmOk, restTill, BOT_FALLBACKS, BOT_HOPS, BOT_TEAMS, BOT_WAIT_ON, BOT_AFTER, blockersOf, type BotFallback, BOT_ALERTS, type BotAlerts, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type MemoryFrom, MEMORY_TRASH_DAYS, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
+import { type Agent, type BotTool, AI_BACKENDS, AI_CONTEXT_MAX, askHolds, askOpen, type BotFollow, BOT_GOAL_MAX, BOT_PROMPTS, hmOk, restTill, BOT_FALLBACKS, BOT_HOPS, BOT_TEAMS, BOT_WAIT_ON, BOT_AFTER, blockersOf, IDLE_MAX, type BotFallback, BOT_ALERTS, type BotAlerts, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type MemoryFrom, MEMORY_TRASH_DAYS, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
 import { toolsNow, toolsOf } from './botTools.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { DONE_ASK, DONE_FACT, doneFacts, doneOk } from '../shared/botDone.ts'
+import { stats } from './files.ts'
 import { plainLine } from '../shared/island.ts'
 import { trashRoot } from './archive.ts'
 import { unheld } from './phone.ts'
@@ -199,6 +200,11 @@ function patch(b: Bot, o: Record<string, unknown>) {
     b.effort = e || undefined
   }
   if (o.projects !== undefined) b.projects = o.projects === null || (Array.isArray(o.projects) && !o.projects.length) ? undefined : [...new Set((Array.isArray(o.projects) ? o.projects : [o.projects]).map(p => findProject(String(p)).id))]
+  if (o.idleMax !== undefined) {
+    const n = o.idleMax === null || o.idleMax === '' ? undefined : Number(o.idleMax)
+    if (n !== undefined && !(Number.isInteger(n) && n >= 1 && n <= WAKE_MAX)) throw new Error(`idle wake-ups: 1 to ${WAKE_MAX}, or none`)
+    b.idleMax = n // W31
+  }
   if (o.cap !== undefined) {
     const c = o.cap === null || o.cap === '' ? undefined : Number(o.cap)
     if (c !== undefined && !(c >= 0.01 && c <= 1000)) throw new Error('a spend a day: 0.01 to 1000 dollars, or none')
@@ -512,7 +518,7 @@ export function botDraft(o: Record<string, unknown>): Bot {
   return b
 }
 export function botSet(o: { id: string; name?: string; about?: string; instructions?: string | null; goal?: string | null; group?: string | null; pinned?: boolean | null; railPin?: boolean | null; icon?: string | null; color?: string | null; face?: boolean | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string; auto?: boolean }[]; off?: boolean; seen?: number; tasks?: { id: string; text?: string; state?: string }[]; wakes?: string[]; folders?: { path: string; write?: boolean }[] | null; never?: boolean | null; talk?: { closed?: boolean; to?: string[] } | null; level?: string; allowTools?: string[]; net?: string[] | null; rotate?: { at?: string; turns?: number; context?: number; summarize?: boolean } | null; wip?: number | null; fallbacks?: BotFallback[] | null; under?: string | null; router?: boolean | null; routes?: string | null
-  answerAgents?: boolean | null /* A67 */; inbox?: boolean | null; alerts?: BotAlerts | null; prompts?: BotPrompt[] | null; quiet?: BotQuiet | null; notify?: 'all' | 'asks' | 'off' | null; wakeModel?: string | null; memoryAdd?: string; snooze?: number | null; promptAdd?: BotPrompt; tools?: BotTool[] | null }): Bot {
+  answerAgents?: boolean | null /* A67 */; idleMax?: number | null /* W31 */; inbox?: boolean | null; alerts?: BotAlerts | null; prompts?: BotPrompt[] | null; quiet?: BotQuiet | null; notify?: 'all' | 'asks' | 'off' | null; wakeModel?: string | null; memoryAdd?: string; snooze?: number | null; promptAdd?: BotPrompt; tools?: BotTool[] | null }): Bot {
   const b = findBot(o.id)
   const next = { ...b }
   const was = b.tasks?.map(t => ({ ...t })) ?? []
@@ -1357,6 +1363,8 @@ function threadsTidy(b: Bot) {
 }
 // each bot with events whose chat is free (an ask's end calls it, ai.ts): one message from Laki; past its spend a day,
 // said once that day; past WAKE_MAX for a workspace, one line and that one followed no more
+// W31: what moved in a workspace between two wake-ups: its diff (files.ts' stats), its PR's state and checks, the bot's tasks
+const progressMark = (w: Workspace, b: Bot) => (s => `${s ? `${s.add}/${s.del}/${s.files}/${s.fp ?? ''}` : ''}|${(pr => (pr ? `${pr.state}/${pr.checks}` : ''))(prOf(w.id))}|${(b.tasks ?? []).map(t => `${t.id}:${t.state}`).join(',')}`)(stats.get(w.id))
 export function botsWake() {
   if (!wake || botsPaused()) return // R15: held till Resume
   for (const [id, list] of asks) {
@@ -1407,7 +1415,11 @@ export function botsWake() {
       if (!evs.some(e => e.ws === ws && !e.with)) continue
       const fb = state.workspaces.find(w => w.id === ws)?.fromBot
       if (!fb || fb.stopped || fb.unfollowed || fb.id !== id) continue
-      if ((fb.wakes ?? 0) >= WAKE_MAX) {
+      // W31: a wake that finds nothing moved since the last (its diff, its PR, the bot's tasks) is idle; idleMax of them in a row, or WAKE_MAX in all: the end
+      const mark = progressMark(state.workspaces.find(w => w.id === ws)!, b)
+      fb.idle = fb.mark !== undefined && fb.mark === mark ? (fb.idle ?? 0) + 1 : 0
+      fb.mark = mark
+      if ((fb.wakes ?? 0) >= WAKE_MAX || fb.idle >= (b.idleMax ?? IDLE_MAX)) {
         fb.stopped = true
         wake.say(chat, `I stop following ${wsShown(state.workspaces.find(w => w.id === ws)!)}: say continue`)
         const lane = b.threads?.find(t => t.lane && t.id === fb.thread)
@@ -1498,7 +1510,7 @@ export function botsNewDay() {
 // your message to it: what it stopped following (the limit, Stop, Done:) it follows again, its counts from 0
 export function botHeard(id: string) {
   const open = asksYou(id) // your answer to its question, maybe hours later: where its workspaces stand goes after it
-  for (const w of state.workspaces) if (w.fromBot?.id === id && (w.fromBot.stopped || w.fromBot.wakes)) delete w.fromBot.stopped, delete w.fromBot.wakes
+  for (const w of state.workspaces) if (w.fromBot?.id === id && (w.fromBot.stopped || w.fromBot.wakes || w.fromBot.mark !== undefined)) delete w.fromBot.stopped, delete w.fromBot.wakes, delete w.fromBot.idle, delete w.fromBot.mark // W31: idle from 0 too
   save()
   if (open) botsCatchUp(id)
 }
@@ -1507,7 +1519,7 @@ export function botFollow(o: { id: string; ws: string; on: boolean }) {
   const b = findBot(o.id)
   const fb = findWs(String(o.ws)).fromBot
   if (fb?.id !== b.id) throw new Error(`${b.name} didn't start that workspace`)
-  if (o.on) delete fb.stopped, delete fb.wakes, delete fb.unfollowed
+  if (o.on) delete fb.stopped, delete fb.wakes, delete fb.unfollowed, delete fb.idle, delete fb.mark
   else {
     fb.unfollowed = true
     evDone(b.id, (pending.get(b.id) ?? []).filter(e => e.ws === o.ws))

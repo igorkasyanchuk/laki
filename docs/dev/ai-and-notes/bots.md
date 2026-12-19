@@ -83,8 +83,10 @@ always) with them all as one message, `[Laki] …` and `untrusted('Quoted text')
 An ask's end calls `botsWake` again (after `drain`'s own, so your queued message goes first). The message is a user
 message with `laki` (`AiMsg`): the chat draws it as a small *Laki* line, the whole of it a click away (Ai.tsx `Message`,
 ai.css `.ai-laki`). Limits, all the daemon's: `botMay` first (off, Bots or Laki AI off: the events dropped; past its
-spend a day: said once that day, `I stop following my workspaces until then`, and dropped); `WAKE_MAX` (20) wake-ups a
-workspace (`fromBot.wakes`; one refused before it asked, no key or endpoint: not counted, said once in its chat,
+spend a day: said once that day, `I stop following my workspaces until then`, and dropped); `WAKE_MAX` (40) wake-ups a
+workspace, or W31's `Bot.idleMax` (`IDLE_MAX`, 6) idle ones in a row (`fromBot.idle`: its `mark`, the diff from
+files.ts' `stats` (kept for a followed workspace too), its PR's state and checks and the bot's tasks, the same as the
+wake before; `progressMark`) (`fromBot.wakes`; one refused before it asked, no key or endpoint: not counted, said once in its chat,
 `I can't look at my workspaces: …`), then `I stop following <workspace>: say continue` and `fromBot.stopped`; an answer that
 starts with `Done:` (botSystem asks for one when the task is done) stops following its workspaces too, and the window
 says it in a notification (`botAsks.ts`); A68: before that, its workspaces' facts (shared/botDone.ts `doneFacts`, pure:
@@ -100,7 +102,7 @@ question open, reads where each workspace it follows stands from the state (a pt
 none for it; a tab waiting on its user, an error, an ended turn with its last words, the Done check, the PR) and queues
 one `stand` line each, skipping one with events already queued; a message of only those heads `Where your workspaces
 stand`. The Work tab (Bots.tsx `BotWork`) lists the view's workspaces with its `fromBot`, by project: the sidebar
-row's mark and word (Glyph.tsx `rollup`, `SAID`), its PR's pill (`prPill`), `<wakes> of WAKE_MAX` (shared) or stopped,
+row's mark and word (Glyph.tsx `rollup`, `SAID`), its PR's pill (`prPill`), `<wakes> wakes, <idle> idle of <idleMax>` or stopped,
 a click to it; `botFollow { id, ws, on }` (the user's alone) sets `fromBot.unfollowed` (its queued events dropped; your
 messages don't clear it, unlike `stopped`) or clears it with `stopped` and `wakes`. The bots list says how many it
 follows.

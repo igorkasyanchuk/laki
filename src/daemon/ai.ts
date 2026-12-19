@@ -20,7 +20,7 @@ import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile, probesReady } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, wsLose, wsLoseParts } from '../shared/tools.ts'
-import { agentOffSaid, agentOn, codexCost, isAgent } from '../shared/types.ts'
+import { agentOffSaid, agentOn, AI_AT_ONCE, codexCost, isAgent } from '../shared/types.ts'
 import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
 import { limitHit, limitReset } from './limits.ts'
@@ -308,12 +308,12 @@ const QUEUE_MAX = 10
 // the chats whose ask is at work, each its stop: one ask per chat, AI_AT_ONCE chats at a time (a new extension starts
 // while another builds); laki_ask's aiQuestion and aiPermission find theirs by the chat its tools pass (laki mcp's
 // LAKI_AI_CHAT, aiRpc's chat). A thread's asked: its ask's turn asked the user something, the pick comes as the next ask
-const AI_AT_ONCE = 4
+const atOnce = () => (n => (Number.isInteger(n) && n >= 1 && n <= 8 ? n : AI_AT_ONCE))(Number(state.settings?.ai?.atOnce)) // W31: Settings › AI
 const busy = new Map<string, () => void>()
 // an ask refused before it starts: that chat's still at work, or AI_AT_ONCE others are
 function refuseBusy(t: Thread) {
   if (busy.has(t.id)) throw new Error('the AI is still on the last ask')
-  if (busy.size >= AI_AT_ONCE) throw new Error(`Laki AI works in ${busy.size} chats already: wait for one, or stop it`)
+  if (busy.size >= atOnce()) throw new Error(`Laki AI works in ${busy.size} chats already: wait for one, or stop it`)
 }
 // the chat a tool's question or permission ask belongs to: the one it names, else the only one at work
 function asking(chat?: string) {
@@ -755,12 +755,12 @@ export const aiWake: BotWake = {
   ask: (chat, text, o) => (aiHooks.local ? aiAsk({ chat, text, laki: !o?.sender, ...o }, aiHooks.local, undefined, o?.took) : Promise.reject(new Error('the Mac\'s rpc isn\'t set yet'))),
   stop: chat => void busy.get(chat)?.(),
   busy: chat => busy.has(chat),
-  full: () => busy.size >= AI_AT_ONCE,
+  full: () => busy.size >= atOnce(),
   say: (chat, text) => say(thread(chat), 'ai', text),
   note: (chat, text, lane) => (t => (say(t, 'ai', text, undefined, true), lane && (t.chat.at(-1)!.lane = lane), changed(t)))(thread(chat)), // F16: Laki's line (m.laki), no turn
   msgs: chat => thread(chat).chat,
   turns: id => [...busy.keys()].filter(k => botIdOf(k) === id).length,
-  room: () => AI_AT_ONCE - busy.size,
+  room: () => atOnce() - busy.size,
   memo: chat => (busy.has(chat) ? thread(chat).memo : undefined), // F10: where its turn's ask came from
   active: id => [...busy.keys()].find(k => botIdOf(k) === id), // F9: its chat at work (one at a time)
 }

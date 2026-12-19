@@ -721,7 +721,7 @@ export async function scanStats(): Promise<void> {
     // workspaces a shown window has selected (core's setView scans again as that changes)
     const all = state.settings?.diffStat === true
     const seen = !all && state.settings?.fullReview !== false ? onScreen() : undefined
-    const wanted = (w: Workspace) => !w.archived && !away(w) && (all || !!w.race || !!seen?.has(w.id)) && state.projects.find(p => p.id === w.project)?.git !== false
+    const wanted = (w: Workspace) => !w.archived && !away(w) && (all || !!w.race || !!seen?.has(w.id) || (!!w.fromBot && !w.fromBot.stopped && !w.fromBot.unfollowed) /* W31: its bot's idle count */) && state.projects.find(p => p.id === w.project)?.git !== false
     for (const id of stats.keys()) if (!state.workspaces.some(w => w.id === id && wanted(w))) (stats.delete(id), changed())
     for (const w of state.workspaces) {
       if (!wanted(w) || (!w.host && !existsSync(w.path))) continue
