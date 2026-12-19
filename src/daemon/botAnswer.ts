@@ -6,7 +6,7 @@ import type { Bot } from '../shared/types.ts'
 import { waitKind } from '../shared/ask.ts'
 import { botAct } from './botActs.ts'
 import { findBot } from './bots.ts'
-import { answer, findWs, sessions, state, statusOf, tabView, tracked } from './core.ts'
+import { answer, findWs, rtOf, sessions, state, statusOf, tabView, tracked } from './core.ts'
 
 export async function botAgentAnswer(o: { bot?: unknown; ws?: unknown; tab?: unknown; n?: unknown; text?: unknown }) {
   const b: Bot = typeof o.bot === 'string' && o.bot ? findBot(o.bot) : (() => { throw new Error("only in a bot's chat") })()
@@ -18,7 +18,8 @@ export async function botAgentAnswer(o: { bot?: unknown; ws?: unknown; tab?: unk
   if (!t) throw new Error(`no agent in ${w.name ?? w.id} is asking anything now`)
   await sessions.get(t.id)?.flushed() // its menu as drawn: the hook that says it asks can come before it
   const v = tabView(t, 'waiting')
-  if (waitKind(v) !== 'ask' || v.ask?.tool === 'ExitPlanMode' || v.planAsk || v.secret || v.elicit || !v.ask?.options.length) throw new Error(`${t.name} asks for a permission (or a plan, a secret, a form): that's the user's alone`)
+  const perm = rtOf(t.id).perm
+  if ((perm && perm.tool !== 'AskUserQuestion') || waitKind(v) !== 'ask' || v.ask?.tool === 'ExitPlanMode' || v.planAsk || v.secret || v.elicit || !v.ask?.options.length) throw new Error(`${t.name} asks for a permission (or a plan, a secret, a form): that's the user's alone`)
   const words = typeof o.text === 'string' ? o.text.trim().toLowerCase() : ''
   const opt = typeof o.n === 'number' ? v.ask.options.find(x => x.n === o.n) : words ? (v.ask.options.find(x => x.label.toLowerCase() === words) ?? v.ask.options.find(x => x.label.toLowerCase().startsWith(words))) : undefined
   if (!opt) throw new Error(`n or text: one of its choices (${v.ask.options.map(x => `${x.n}. ${x.label}`).join('; ')})`)

@@ -418,8 +418,8 @@ export const GATES: Record<string, Gate> = {
   progress: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   inbox: { who: 'from', agent: 'ok', remote: 'no' }, // A66: the caller tab's own mail
   shared: { who: 'from', agent: 'own', remote: 'full' }, // A66: its own workspace's board, or a worker's
-  askWait: { who: 'open', agent: 'ok', remote: 'no' }, // A65: laki ask's open asks (askWaits.ts)
-  askNow: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  askWait: { who: 'from', agent: 'ok', remote: 'no' }, // A65: laki ask's open asks (askWaits.ts): the caller's own tab's
+  askNow: { who: 'from', agent: 'ok', remote: 'answer', read: true }, // its hiddenNo for an agent
   reviewNote: { who: 'from', agent: 'ok', remote: 'no' }, // F47: an agent's, on its own workspace (agentCaller)
   reviewAgentNotes: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   reviewNoteHide: { who: 'from', agent: { no: 'a review note of the user\'s to dismiss' }, remote: 'answer' },

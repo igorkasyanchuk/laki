@@ -45,3 +45,14 @@ test('A sends to B, B replies with re: A inbox shows the reply linked to its que
   const file = join(rig.data, 'storage', ws.id, '.laki-shared.json') // a name that is its id: the folder is the id alone
   assert.equal(statSync(file).mode & 0o777, 0o600)
 })
+
+// A66 review: a message the user refused (another workspace's, no window: refused) never lands in an inbox
+test("A66: a message refused before it went isn't in the target's inbox", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'a' })
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'b' })
+  const [ta, tb] = [await until(() => rig.tab(a.id), 'a'), await until(() => rig.tab(b.id), 'b')]
+  await assert.rejects(rig.rpc('send', { target: tb.id, text: 'psst', whenIdle: true, from: { ws: a.id, tab: ta.id } }), /another workspace/)
+  assert.deepEqual((await rig.rpc('inbox', { from: { ws: b.id, tab: tb.id } })).messages, [])
+})

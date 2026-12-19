@@ -98,6 +98,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && (args[0] === 'update' || args[0] === 'browser') && a === '--off') flags.off = true // laki update's and browser check's: no value
   else if (!textOnly && args[0] === 'browser' && a === '--to') flags.to = argv[++i] ?? '' // laki browser scroll's (top, bottom)
   else if (!textOnly && args[0] === 'browser' && (a === '--id' || a === '--failed')) a === '--id' ? (flags.id = argv[++i] ?? '') : (flags.failed = true) // laki browser network's
+  else if (!textOnly && args[0] === 'browser' && ['--text', '--url', '--for', '--status', '--body', '--clear'].includes(a)) flags[k] = a === '--clear' ? true : (argv[++i] ?? '') // A71: wait's and mock's
   else if (!textOnly && args[0] === 'browser' && (a === '--leave' || a === '--ref')) a === '--ref' ? (flags.ref = argv[++i] ?? '') : (flags.leave = true) // laki browser's: past a page that asks to stay; A6: an element by snapshot's ref
   else if (!textOnly && args[0] === 'ship' && ['--title', '--body', '--files', '--draft'].includes(a)) a === '--draft' ? (flags.draft = true) : a === '--files' ? shipFiles.push(...(argv[++i] ?? '').split(',').filter(Boolean)) : (flags[k] = argv[++i] ?? '') // laki ship's only
   else if (!textOnly && args[0] === 'progress' && a === '--step') steps.push(argv[++i] ?? '') // F46: laki progress's
@@ -886,8 +887,8 @@ async function main() {
       }
       const r = await rpc('browse', { ws, ...stepOf(op, more, flags) }, 110000)
       const tabsSay = (t: { n: number; url: string; title: string; current?: boolean }[]) => t.map(x => `${x.current ? '*' : ' '} ${x.n}  ${x.url || '(blank)'}${x.title ? `  ${x.title}` : ''}`).join('\n')
-      const measured = (m: { overflow: { el: string; scroll: number; client: number }[]; offscreen: { el: string; right: number }[]; small: { el: string; w: number; h: number }[]; total: number }) => [...m.overflow.map(x => `overflows  ${x.el} (${x.scroll} in ${x.client} px)`), ...m.offscreen.map(x => `off screen ${x.el} (to ${x.right} px)`), ...m.small.map(x => `small tap  ${x.el} (${x.w}×${x.h})`)].join('\n') || 'nothing overflows, no tap target under 24 px'
-      return out(r, op === 'text' ? r.text : op === 'snapshot' ? r.snapshot : op === 'measure' ? measured(r) : op === 'mock' ? (r.mocks.join('\n') || 'no mocks') : op === 'wait' ? (r.matched ? `${r.matched} (${(r.ms / 1000).toFixed(1)} s)` : r.timedOut) : op === 'screenshot' ? r.path : op === 'tabs' ? tabsSay(r.tabs) : op === 'console' || op === 'network' ? logSays(op, r) : browseSays(r)) // what it caused: read it before a screenshot
+      const measured = (m: { overflow: { el: string; scroll: number; client: number }[]; offscreen: { el: string; right: number }[]; small: { el: string; w: number; h: number }[]; total: number }) => [...(m.overflow ?? []).map(x => `overflows  ${x.el} (${x.scroll} in ${x.client} px)`), ...(m.offscreen ?? []).map(x => `off screen ${x.el} (to ${x.right} px)`), ...(m.small ?? []).map(x => `small tap  ${x.el} (${x.w}×${x.h})`)].join('\n') || 'nothing overflows, no tap target under 24 px'
+      return out(r, op === 'text' ? r.text : op === 'snapshot' ? r.snapshot : op === 'measure' ? measured(r) : op === 'mock' ? ((r.mocks ?? []).join('\n') || 'no mocks') : op === 'wait' ? (r.matched ? `${r.matched} (${(r.ms / 1000).toFixed(1)} s)` : (r.timedOut ?? '')) : op === 'screenshot' ? r.path : op === 'tabs' ? tabsSay(r.tabs) : op === 'console' || op === 'network' ? logSays(op, r) : browseSays(r)) // what it caused: read it before a screenshot
     }
     case 'canvas': {
       // laki canvas [ws] put <name> [file] | read [name] | rm <name>… | shot <name> | keep <name> | export: a canvas of

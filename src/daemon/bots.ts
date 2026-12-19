@@ -1455,7 +1455,7 @@ export function botsWake() {
         const tasks = [...new Set(go.flatMap(e => (w => (w ? [wsShown(w)] : []))(state.workspaces.find(w => w.id === e.ws))))].join(' ')
         // A68: what its workspaces say against it (red checks, a failed Done check, an agent at work): said once a wake-up, followed on
         const fact = doneFacts([...new Set(go.map(e => e.ws))].flatMap(x => (w => (w ? [{ name: wsShown(w), pr: (pr => pr && { number: pr.number, checks: pr.checks })(prOf(w.id)), check: checks.get(w.id)?.status, running: state.tabs.filter(t => t.workspace === w.id && tracked(t) && rtOf(t.id).status === 'running').map(t => t.name) }] : []))(state.workspaces.find(y => y.id === x))))
-        if (fact && wake) return void wake.ask(chat, DONE_FACT(fact)).catch((e: Error) => log(`bot ${b.name}: ${e.message}`))
+        if (fact && wake) return void (doneAsked.add(id), changed(), wake.ask(chat, DONE_FACT(fact)).then(() => (doneAsked.delete(id), changed()), (e: Error) => (doneAsked.delete(id), changed(), log(`bot ${b.name}: ${e.message}`)))) // its Done: no notice meanwhile
         if (doneOk((r.text ?? '').trim().split('\n')[0], tasks) || !wake) return stop()
         doneAsked.add(id)
         changed()

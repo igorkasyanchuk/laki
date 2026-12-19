@@ -436,4 +436,6 @@ test('A69: a wait: false alert: its id at once, and the pick still reaches the t
   const q = await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab)?.queue?.[0], 'in its queue')
   assert.match(q, new RegExp(`^\\[Laki\\] The user's answer to your card ${r.id} \\("[^"]+"\\):\\n\`\`\`text\\n\\{"choice":"Ship"\\}\\n\`\`\`$`))
   await assert.rejects(rig.rpc('alertShow', { text: 'Ship it?', choices: ['Ship'], wait: false }), /wait: false is for an agent in a Laki tab/)
+  const sh = await rig.rpc('tabNew', { ws: w.id, kind: 'shell' })
+  await assert.rejects(rig.rpc('alertShow', { text: 'Ship it?', choices: ['Ship'], wait: false, from: { ws: w.id, tab: sh.id } }), /wait: false is for an agent/, "a shell's: no queue to answer into")
 })

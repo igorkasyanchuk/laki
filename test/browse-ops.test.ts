@@ -46,4 +46,12 @@ test("A71: 23 ops; a mock for another host is refused before the app is asked; w
   assert.equal(sent[3].op, 'measure')
   await rig.rpc('browse', { ws: ws.id, op: 'mock', act: 'clear' })
   assert.equal(sent[4].act, 'clear')
+  // the CLI's flags
+  const r = await rig.cli('browser', ws.id, 'wait', '--text', 'Saved', '--for', '2')
+  assert.equal(r.code, 0, `${r.err}|${r.out}`)
+  assert.deepEqual([sent[5].op, sent[5].text, sent[5].ms], ['wait', 'Saved', 2000])
+  assert.equal((await rig.cli('browser', ws.id, 'mock', '/api/x', '--status', '404', '--body', 'gone')).code, 0)
+  assert.deepEqual([sent[6].url, sent[6].n, sent[6].text], [`http://localhost:${ws.port}/api/x`, 404, 'gone'])
+  assert.equal((await rig.cli('browser', ws.id, 'mock', '--clear')).code, 0)
+  assert.equal(sent[7].act, 'clear')
 })

@@ -98,7 +98,7 @@ export function alertShow(o: { wait?: unknown; text?: unknown; title?: unknown; 
   if (kind === 'alert' && !clients.size) throw new Error("Laki's app isn't open: the card shows there (open Laki)") // a notice waits for it
   const tab = state.tabs.find(t => t.id === o.from?.tab)
   const to = kind === 'notice' && o.to ? about(String(o.to)) : undefined
-  if (o.wait === false && !tab) throw new Error('wait: false is for an agent in a Laki tab: its answer goes to its queue') // A69, before anything shows
+  if (o.wait === false && tab?.kind !== 'agent') throw new Error('wait: false is for an agent in a Laki tab: its answer goes to its queue') // A69, before anything shows
   if (hides(tab?.workspace)) throw new Error(`Recording mode hides this workspace: no ${kind} from it while that is on`) // its words would show on screen
   if (hides(to?.ws)) throw new Error('Recording mode hides that workspace: no notice about it while that is on')
   // U57: an alert's picture, its progress, and whether you may add words to your pick
@@ -168,7 +168,7 @@ function waitOn(id: string, choices: string[], ev: Ev, kind: string, gone: unkno
     keep()
     // its caller gone (main.ts' call: its socket closed): A69: a tab's card stays, its answer to that tab's queue; any
     // other's goes with it, its pick going nowhere
-    if (gone instanceof Promise) void gone.then(() => waits.has(id) && !detached && (log(`${kind} ${id}: its caller went`), state.tabs.some(t => t.id === ev.tab) ? (detached = String(ev.tab)) : finish({ id, closed: true })))
+    if (gone instanceof Promise) void gone.then(() => waits.has(id) && !detached && (log(`${kind} ${id}: its caller went`), state.tabs.some(t => t.id === ev.tab && t.kind === 'agent') ? (detached = String(ev.tab)) : finish({ id, closed: true })))
   })
 }
 // a few a minute from each tab (or from outside one), its own count each
@@ -309,7 +309,7 @@ type PopupAsk = ShowAsk & { wait?: unknown; stay?: unknown; id?: unknown; close?
 export async function popupShow(o: PopupAsk, own?: string) { // own: Laki's own (never an RPC's: api passes one argument), its name
   const tab = state.tabs.find(t => t.id === o.from?.tab)
   if (hides(tab?.workspace)) throw new Error('Recording mode hides this workspace: no popup from it while that is on')
-  if (o.wait === false && !tab) throw new Error('wait: false is for an agent in a Laki tab: its answer goes to its queue') // A69, before anything shows
+  if (o.wait === false && tab?.kind !== 'agent') throw new Error('wait: false is for an agent in a Laki tab: its answer goes to its queue') // A69, before anything shows
   if (state.settings?.recording && o.by === 'ai') throw new Error('Recording mode is on: no popup from Laki AI or a bot while it is (its words would show on screen)')
   if (o.id !== undefined && o.id !== '') return popupUpdate(o)
   const body = bodyOf(o.body)

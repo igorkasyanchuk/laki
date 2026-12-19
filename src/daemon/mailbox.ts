@@ -13,13 +13,11 @@ import { agentTab, broadcast, findWs, storageOf } from './core.ts'
 
 const MAIL_MAX = 500
 const box: Msg[] = []
-// a message on its way (an agent's send): its id; re: one the sender got, else refused
+// a message on its way (an agent's send): its id, re checked (one the sender got, else refused); keep() once it went
 export function mailPut(to: string, by: Tab, text: string, re?: unknown) {
   if (re !== undefined && !box.some(m => m.id === re && m.to === by.id)) throw new Error(`re: ${String(re)} isn't a message you got (laki_inbox lists them)`)
   const m: Msg = { id: `m${randomBytes(4).toString('hex')}`, to, from: by.id, fromName: by.alias ? `@${by.alias}` : by.name, ...(typeof re === 'string' && { re }), text, at: Date.now() }
-  box.push(m)
-  box.splice(0, Math.max(0, box.length - MAIL_MAX))
-  return m.id
+  return { id: m.id, keep: () => (box.push(m), box.splice(0, Math.max(0, box.length - MAIL_MAX))) }
 }
 // laki_inbox: the caller tab's mail, unread first (marked read), or all its 20 newest; id: one it got (a reply's sender)
 export function inbox(p: { from?: unknown; id?: unknown; all?: unknown }) {

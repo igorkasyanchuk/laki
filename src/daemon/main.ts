@@ -697,7 +697,8 @@ const api = {
     stringOnly(p.text, 'text')
     if (p.from) p.text = stripHidden(p.text.replace(/\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[@-_])/g, '')).text // #6: another agent's words lose what can't be seen (a paste's do in the box), its colors whole
     const by = core.agentTab(p.from) // S63: another agent's message: signed with who sent it, its words fenced (queued as signed too), never the user's
-    const mid = by ? mailPut(core.resolveTarget(p.target).id, by, p.text, p.re) : undefined // A66: its id (and what it answers) in its head, kept for laki_inbox
+    const mail = by ? mailPut(core.resolveTarget(p.target).id, by, p.text, p.re) : undefined // A66: its id (and what it answers) in its head, kept for laki_inbox once it went
+    const mid = mail?.id
     if (by) p.text = fromAgent(by.alias ? `@${by.alias}` : by.name, (w => (w ? wsShown(w) : by.workspace))(core.state.workspaces.find(x => x.id === by.workspace)), p.text, mid, typeof p.re === 'string' ? p.re : undefined)
     const mode = p.mode as (typeof core.SEND_MODES)[number] | undefined // #4: laki send --queue/--steer/--interrupt
     if (mode !== undefined && !core.SEND_MODES.includes(mode)) throw new Error(`mode: ${core.SEND_MODES.join(', ')}`)
@@ -706,7 +707,7 @@ const api = {
     if (!p.byBot || core.resolveTarget(p.target).byBot !== p.byBot) core.touched(p.target, p.from) // A41: not by its own bot
     if (p.attached !== undefined && !p.from) core.filesSent(core.resolveTarget(p.target).id, p.attached) // C12: the pictures Laki's box kept, its next turn's (not files: a bot's, call()'s)
     const go = () => (mode ? core.sendMode(p, mode) : core.send(p))
-    return (r => (mid && r && typeof r === 'object' ? { ...r, id: mid } : r))(await (p.model !== undefined || p.effort !== undefined ? sendWith(p, go) : go())) // U66: another model or effort for it; A66: its id
+    return (r => (mail?.keep(), mid && r && typeof r === 'object' ? { ...r, id: mid } : r))(await (p.model !== undefined || p.effort !== undefined ? sendWith(p, go) : go())) // U66: another model or effort for it; A66: its id
   },
   prompts: () => core.promptList(), // your prompts, newest first: the prompt boxes' history
   chatList: (p: In<typeof chatList>) => chatList(p), // Import chats: Claude Code's and Codex's sessions in the project's folders, outside Laki

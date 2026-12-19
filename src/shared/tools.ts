@@ -224,7 +224,7 @@ export async function askAgent(rpc: Rpc, target: string, question: string, me = 
   const text = `A question from ${who}${ws ? `, an agent in Laki's workspace ${ws.name ?? ws.id}` : ''}, sent with laki ask. Answer it in your reply: your reply goes back to it as this turn ends.\n\n${question}`
   // A65: an agent's ask is kept as it waits (one that would close a cycle refused before anything is sent), its end
   // drops it; the target read alone as the view moves (viewTick), not the whole view each second
-  if (agent) await rpc('askWait', { asker: me, target, on: true, minutes }).catch((e: Error) => { if (/^a cycle/.test(e.message)) throw e }) // an older daemon: no map
+  if (agent) await rpc('askWait', { target, on: true, minutes }).catch((e: Error) => { if (/^a cycle/.test(e.message)) throw e }) // an older daemon: no map
   try {
     const r = await rpc<{ tab: string; sent?: boolean }>('send', { target, text, whenIdle: true, agent: true }, 150000) // another workspace's: the user is asked first
     let was = v0.tabs.find(t => t.id === r.tab)?.last
@@ -245,7 +245,7 @@ export async function askAgent(rpc: Rpc, target: string, question: string, me = 
     }
     throw new Error(`no answer from ${target} in ${Math.round(waitMs / 60000)} minutes (it may still be working: laki screen ${target})`)
   } finally {
-    if (agent) await rpc('askWait', { asker: me, on: false }).catch(() => {}) // an older daemon, or gone: nothing to drop
+    if (agent) await rpc('askWait', { on: false }).catch(() => {}) // an older daemon, or gone: nothing to drop
   }
 }
 
