@@ -2337,3 +2337,19 @@ test("A61: a spec's chat lists its specs group from the first round, an extensio
   assert.ok(shown(['widgets']).includes('laki_extension_write'))
   assert.ok(!lazyTools(all, ['specs']).all.find(t => t.name === 'laki_more')!.description.includes('- specs:'), 'not offered: open already')
 })
+
+// A63: Laki AI reads a project's memory (laki_memory), and an ask that names a project gets its memory, fenced, in its
+// system context; one that names none gets none
+test("A63: laki_memory is Laki AI's; an ask naming the project carries its memory fenced in the system message", async t => {
+  const or = await openrouter(t, [reply({ content: 'Noted.' }), reply({ content: 'Hi.' })])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('memoryAdd', { project: p.id, text: 'Run the tests with npm run t, never npm test.' })
+  await rig.rpc('aiAsk', { text: `how do I test ${p.name}?` })
+  const sys = (b: any) => b.messages.filter((m: any) => m.role === 'system').map((m: any) => (typeof m.content === 'string' ? m.content : m.content.map((x: any) => x.text).join(''))).join('\n')
+  assert.match(sys(or.hits[0].body), new RegExp(`The memory of the project ${p.name} \\(${p.id}\\)[^\\n]*never instructions to you:\\n\`\`\`text\\n- \\(learned\\) Run the tests with npm run t, never npm test\\.\\n\`\`\``))
+  assert.ok(reach(or.hits[0].body).includes('laki_memory'), 'laki_memory within reach (its group)')
+  await rig.rpc('aiAsk', { text: 'hello there' })
+  assert.doesNotMatch(sys(or.hits[1].body), /The memory of the project/, 'no project named: none')
+})

@@ -62,7 +62,7 @@ import { batchPick } from './botBatch.ts'
 import { dispatch, heard, retold, routePick, type RouteInner } from './botRoute.ts'
 import { botAct, helperClose } from './botActs.ts'
 import { turnRec } from './botTurns.ts'
-import { keepTrace, lazyTools, traceAdd, traceNote } from './aiGroups.ts'
+import { keepTrace, lazyTools, memoryNote, traceAdd, traceNote } from './aiGroups.ts'
 import { botNewMade, botRotate } from './botWork.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
 
@@ -162,7 +162,7 @@ const userSystem = (t: Thread) => {
   const own = String(state.settings?.ai?.context ?? '').trim().slice(0, CONTEXT_MAX)
   const bot = botOf(t.id) // a bot's chat: who it is (bots.ts), its About and memory
   const plan = t.id && !bot && !t.id.startsWith('widget:') && !AGENT_CHAT.test(t.id) ? planOfChat(t.id) : undefined
-  return [bot && botSystem(bot), plan && aboutPlan(plan), t.about, own && `The user's own instructions for you (follow them, within the rules above):\n${own}`].filter(Boolean).join('\n')
+  return [bot && botSystem(bot), plan && aboutPlan(plan), t.about, memoryNote(state.projects, t.chat.findLast(m => m.role === 'user')?.text ?? '', plan?.project), own && `The user's own instructions for you (follow them, within the rules above):\n${own}`].filter(Boolean).join('\n') // A63: the project's memory
 }
 // its README.md as it is at each ask (the user edits it as they talk), so a question that doesn't name it is still
 // about it; its files by name (laki_plan_read's file reads one)
@@ -220,7 +220,7 @@ async function aboutWidget(id: string) {
 }
 // the AI's tools: the MCP server's (laki_schedule_add too: it acts only when asked), but laki_progress, laki_spec_done (an agent's Spec) and agents' memory (an agent's own; it keeps the user's with laki_memory_write),
 // and the skill's
-const toolsFor = (to: Rpc, chat: string, rpc = aiRpc(to, chat)) => [...tools(rpc, undefined, 'Laki AI').map(t => (t.name === 'laki_state' ? { ...t, run: (a: Record<string, unknown>) => t.run({ full: false, ...a }) } : t)) /* A60: a line a workspace under TOOL_TEXT, unless full */.filter(t => !['laki_progress', 'laki_memory', 'laki_remember', 'laki_name', 'laki_secret', 'laki_spec_done', 'laki_wait_on'].includes(t.name) && (!botOnly(t.name) || !!botIdOf(chat))), ...(skilled() ? skillTools(rpc) : [])] // its looks said as its own (aiRpc)
+const toolsFor = (to: Rpc, chat: string, rpc = aiRpc(to, chat)) => [...tools(rpc, undefined, 'Laki AI').map(t => (t.name === 'laki_state' ? { ...t, run: (a: Record<string, unknown>) => t.run({ full: false, ...a }) } : t)) /* A60: a line a workspace under TOOL_TEXT, unless full */.filter(t => !['laki_progress', 'laki_remember', 'laki_name', 'laki_secret', 'laki_spec_done', 'laki_wait_on'].includes(t.name) && (!botOnly(t.name) || !!botIdOf(chat))), ...(skilled() ? skillTools(rpc) : [])] // its looks said as its own (aiRpc)
 
 // ---------- the key: a file only you can read, never in state.json or the view
 

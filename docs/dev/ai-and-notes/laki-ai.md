@@ -1,5 +1,10 @@
 ### Laki AI
 
+A63: Laki AI reads a project's memory (`laki_memory`, no longer left out of `toolsFor`; `laki_remember` still is: an
+agent's own), and `userSystem` adds the memory of the project an ask is about (`aiGroups.ts` `memoryNote`: its spec's
+chat's project, else a project whose name the ask names as a word, the longest first), `memoryOf`'s items, 2 KB at most,
+masked and fenced as data.
+
 A62: a turn's first 8 tool calls (`aiGroups.ts` `traceAdd` in `runTool`: name, arguments and the result's first 300
 characters, masked) are kept on its answer (`AiMsg.trace`, never drawn); `history` adds the newest answer's, fenced as
 data (`traceNote`), after its text, the room it takes off `HISTORY_CHARS`; an older turn's never goes. So "archive the
