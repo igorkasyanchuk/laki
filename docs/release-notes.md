@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- The agent browser waits for an element, words or a page (wait), answers its own API's requests (mock), and finds overflow and small tap targets (measure).
 - An agent's window can stay up across several clicks (stay), and an agent can show a card or window without waiting on it (wait: false): your answer reaches its tab.
 - A bot's Done: no longer ends its following while its PR's checks fail, its Done check failed or an agent still works: Laki tells it what's left.
 - A bot can answer a choice question its own agents ask (Settings › General › Its agents' questions); permissions stay yours, and its Activity has Change for each.

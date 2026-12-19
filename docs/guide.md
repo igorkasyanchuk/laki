@@ -171,7 +171,10 @@ changing it: [AGENTS.md](../AGENTS.md).
   25 MB at most; a drop zone's hidden input too). `laki browser snapshot` lists the page's buttons, links and fields
   a line each with a short ref (`[e7] button "Save"`, a field's state but never its value), and `click --ref e7` (or
   `fill --ref e3 text`, `drag --ref e4 e5`) uses it, no CSS selector to guess; after the page changes, snapshot
-  again. Hover,
+  again. `wait "#saved"` (or `--text Saved`, `--url /done`, or nothing: the page done loading; `--for 5`, 15 s at
+  most) waits for it; `mock /api/user --status 500 --body '{"error":"down"}'` answers the workspace's own address's
+  requests (never another host; `mock --clear` takes them off); `measure` lists what overflows its box or the screen
+  and tap targets under 24 px. Hover,
   keys and drags are real input, which the page can't tell from yours. Each op says what it caused: the page it moved
   to, popups and links off localhost it refused, the page's console errors, and the lines of text that came and went
   (or *(no changes)*), so the agent needs fewer screenshots. `--expect-url /login` (MCP's `expect_url`) on any op but

@@ -15,10 +15,11 @@ import { send } from './queue.ts'
 import { storageOf } from './storage.ts'
 import { imageSave } from './pasted.ts'
 import { uploadFiles } from './files.ts'
+import { mockOk, WAIT_CAP } from '../shared/browserOps.ts'
 
 // the agent browser (laki browser, MCP's laki_browser): a hidden window of the app's per workspace (main's), asked
 // through the newest connected app window; a page on this Mac only (main checks too). screenshot: a PNG in images/
-export const BROWSE_OPS = ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network', 'upload', 'snapshot'] // console, network: #4's page log (main's agentBrowser.ts); upload: files on an <input type=file>; snapshot (A6): the page's interactive elements, each with a ref (e13) the element ops take
+export const BROWSE_OPS = ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network', 'upload', 'snapshot', 'wait', 'mock', 'measure'] // console, network: #4's page log (main's agentBrowser.ts); upload: files on an <input type=file>; snapshot (A6): the page's interactive elements, each with a ref (e13) the element ops take
 const browsing = new Map<string, { done: (r: { ok: boolean; result?: unknown; error?: string }) => void }>()
 // Laki AI looked at a tab, or used the agent browser (no tab: a window of its own): the app's glow over that tab's pane,
 // else its window, with Settings › General › Experimental › Laki AI's glow on (the renderer's)
@@ -33,7 +34,7 @@ export async function browse(p: BrowseIn) {
   if (p.ref !== undefined && p.selector?.trim()) throw new Error(`browser ${p.op}: a CSS selector or --ref, not both`)
   const ref = p.ref?.trim() ?? (isRef(p.selector) ? p.selector.trim() : undefined)
   const selector = ref ? undefined : p.selector
-  if (ref && !['click', 'fill', 'hover', 'select', 'check', 'drag', 'scroll'].includes(p.op)) throw new Error(`browser ${p.op}: --ref is for click, fill, hover, select, check, drag and scroll`)
+  if (ref && !['click', 'fill', 'hover', 'select', 'check', 'drag', 'scroll', 'wait'].includes(p.op)) throw new Error(`browser ${p.op}: --ref is for click, fill, hover, select, check, drag and scroll`)
   if (['click', 'fill', 'hover', 'select', 'check', 'drag'].includes(p.op) && !ref && !selector?.trim()) throw new Error(`browser ${p.op}: which element? a CSS selector, or --ref e13 from snapshot`)
   if (p.op === 'drag' && !p.to?.trim()) throw new Error('browser drag: onto which element? a second CSS selector, or a ref (e14)')
   if (p.op === 'press' && !p.key?.trim()) throw new Error('browser press: which key? Enter, Escape, Meta+K…')
@@ -43,11 +44,16 @@ export async function browse(p: BrowseIn) {
   if (p.op === 'scroll' && p.edge !== undefined && !['top', 'bottom'].includes(p.edge)) throw new Error('browser scroll --to: top or bottom')
   const size = p.op === 'viewport' ? viewportOf(p.text ?? '') : undefined // #2: its tabs laid out at that size
   if (p.op === 'viewport' && !size) throw new Error(`browser viewport: ${Object.keys(VIEWPORTS).join(', ')}, or a width×height (390x844)`)
-  const act = p.op === 'tabs' ? (p.act ?? 'list') : undefined
-  if (act && !['list', 'new', 'select', 'close'].includes(act)) throw new Error(`browser tabs ${act}? list, new <url>, select <n> or close <n>`)
+  const act = p.op === 'tabs' ? (p.act ?? 'list') : p.op === 'mock' && p.act === 'clear' ? 'clear' : undefined // A71: mock --clear
+  if (p.op === 'tabs' && act && !['list', 'new', 'select', 'close'].includes(act)) throw new Error(`browser tabs ${act}? list, new <url>, select <n> or close <n>`)
   if ((act === 'select' || act === 'close' || (p.op === 'network' && p.n !== undefined)) && !(Number.isInteger(p.n) && p.n! >= 1)) throw new Error(act ? `browser tabs ${act}: which tab? its number (tabs list)` : 'browser network --id: a request’s number (#14 is 14)')
   // a path is on the workspace's $PORT, localhost:3000 gets its http://
   const full = (u?: string) => (!u ? undefined : u.startsWith('/') ? `http://localhost:${ws.port}${u}` : /^https?:\/\//.test(u) ? u : `http://${u}`)
+  // A71: mock's address is the workspace's own (shared/browserOps.ts mockOk), never another host or port; wait's n: seconds, WAIT_CAP at most
+  if (p.op === 'mock' && p.act !== 'clear') p = { ...p, url: mockOk(p.url ?? '', ws.port) }
+  if (p.op === 'mock' && p.act !== 'clear' && p.n !== undefined && !(Number.isInteger(p.n) && p.n >= 100 && p.n <= 599)) throw new Error('browser mock --status: an HTTP status, 100 to 599')
+  if (p.op === 'mock' && p.text !== undefined && Buffer.byteLength(p.text) > 256 << 10) throw new Error('browser mock --body: 256 KB at most')
+  const ms = p.op === 'wait' ? Math.min(WAIT_CAP, Math.max(1, Number(p.n) || WAIT_CAP / 1000) * 1000) : undefined
   const url = full(p.url?.trim())
   lendDue(ws.id)
   const lend = lends.get(ws.id) // a Browsers tab you lent it: that site's pages too
@@ -62,7 +68,7 @@ export async function browse(p: BrowseIn) {
   const r = await new Promise<{ ok: boolean; result?: any; error?: string }>(done => {
     const t = setTimeout(() => (browsing.delete(id), done({ ok: false, error: "the agent browser didn't answer in 30 s" })), 30000)
     browsing.set(id, { done: r => (clearTimeout(t), browsing.delete(id), done(r)) })
-    host.send({ ev: 'browse', req: id, ws: ws.id, lent: !!lend, home: `http://localhost:${ws.port}/`, op: p.op, url, trust: p.trust, selector, ref, text: p.text, expect, to: p.to, key: p.key, px: p.px, edge: p.edge, off: p.off === true || undefined, act, n: p.n, failed: p.failed === true || undefined, keep: p.keep === true || undefined, leave: p.leave === true || undefined, files, ...(size && { size: { w: size[0], h: size[1] } }), gate: p.gate, allow: p.allow })
+    host.send({ ev: 'browse', req: id, ws: ws.id, lent: !!lend, home: `http://localhost:${ws.port}/`, op: p.op, url, ...(ms && { ms }), trust: p.trust, selector, ref, text: p.text, expect, to: p.to, key: p.key, px: p.px, edge: p.edge, off: p.off === true || undefined, act, n: p.n, failed: p.failed === true || undefined, keep: p.keep === true || undefined, leave: p.leave === true || undefined, files, ...(size && { size: { w: size[0], h: size[1] } }), gate: p.gate, allow: p.allow })
   })
   // S61: an op on a lent tab: a line in the workspace's log (a fill's text never), and a lend for 30 minutes moves on
   if (lend && lends.get(ws.id) === lend) {

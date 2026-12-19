@@ -430,7 +430,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     inputSchema: obj(
       {
         ws: str('a workspace id'),
-        op: { type: 'string', enum: ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network', 'upload', 'snapshot', 'batch'] },
+        op: { type: 'string', enum: ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network', 'upload', 'snapshot', 'wait', 'mock', 'measure', 'batch'] },
         steps: { type: 'array', items: { type: 'object' }, description: `batch: up to ${STEPS_MAX} ops in order, each { op, its fields }` },
         url: str('open, tabs new: a localhost URL or a path'),
         selector: str('a CSS selector'),
@@ -442,7 +442,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
         px: { type: 'number' },
         edge: { type: 'string', enum: ['top', 'bottom'] },
         off: { type: 'boolean' },
-        act: { type: 'string', enum: ['list', 'new', 'select', 'close'], description: 'tabs' },
+        act: { type: 'string', enum: ['list', 'new', 'select', 'close', 'clear'] },
         n: { type: 'number', description: "tabs: a tab's number; network: a request's" },
         failed: { type: 'boolean' },
         keep: { type: 'boolean' },

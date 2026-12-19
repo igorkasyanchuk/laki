@@ -842,7 +842,7 @@ async function main() {
         const r = await rpc('browserImport', { browser: flags.from, profile: typeof flags.profile === 'string' ? flags.profile : undefined, sites: list(flags.sites), to: typeof flags.to === 'string' ? flags.to : undefined }, 310000)
         return out(r, `${r.cookies} cookies from ${r.sites} sites${r.google ? ' · Google sign-ins skipped' : ''}${r.failed ? ` · ${r.failed} failed` : ''}`)
       }
-      const ops = ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network', 'upload', 'snapshot']
+      const ops = ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network', 'upload', 'snapshot', 'wait', 'mock', 'measure']
       const [ws, op, ...more] = [...ops, 'batch'].includes(rest[0]) && process.env.LAKI_WORKSPACE ? [process.env.LAKI_WORKSPACE, ...rest] : rest
       if (!ws || ![...ops, 'batch'].includes(op)) throw new Error(`usage: laki browser [ws] ${ops.join(' | ')} | batch … [--expect-url <url|/path>] (laki help browser)`)
       // an op's words and flags as browse takes them (a line of batch's has its own)
@@ -862,6 +862,8 @@ async function main() {
           : op === 'scroll' ? { ...(el ?? { selector: more.join(' ') || undefined }), px: by, edge: typeof f.to === 'string' ? f.to : undefined }
           : op === 'console' || op === 'network' ? { keep: f.keep === true || undefined, ...(op === 'network' && { failed: f.failed === true || undefined, n: f.id === undefined ? undefined : Number(String(f.id).replace(/^#/, '')) }) }
           : op === 'tabs' ? { act: more[0] ?? 'list', ...(more[0] === 'new' ? { url: more[1] } : more[1] !== undefined && { n: Number(more[1]) }) }
+          : op === 'wait' ? { ...(el ?? { selector: more.join(' ') || undefined }), text: typeof f.text === 'string' ? f.text : undefined, url: typeof f.url === 'string' ? f.url : undefined, n: typeof f.for === 'string' ? Number(f.for) : undefined } // A71
+          : op === 'mock' ? (f.clear === true ? { act: 'clear' } : { url: more[0], n: typeof f.status === 'string' ? Number(f.status) : undefined, text: typeof f.body === 'string' ? f.body : undefined })
           : {}
         return { op, ...p, expect: typeof f['expect-url'] === 'string' ? f['expect-url'] : undefined, ...(f.leave === true && { leave: true }) } // refused, nothing done, when the page isn't that; leave: past a page's stay
       }
@@ -874,7 +876,7 @@ async function main() {
           const words = [...l.matchAll(/"((?:\\.|[^"\\])*)"|'([^']*)'|(\S+)/g)].map(m => (m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : (m[2] ?? m[3])))
           const f: Record<string, unknown> = {}
           const plain: string[] = []
-          for (let j = 0; j < words.length; j++) if (/^--(off|keep|failed|leave)$/.test(words[j])) f[words[j].slice(2)] = true; else if (/^--(expect-url|to|by|id|ref)$/.test(words[j])) f[words[j].slice(2)] = words[++j] ?? ''; else plain.push(words[j])
+          for (let j = 0; j < words.length; j++) if (/^--(off|keep|failed|leave|clear)$/.test(words[j])) f[words[j].slice(2)] = true; else if (/^--(expect-url|to|by|id|ref|text|url|for|status|body)$/.test(words[j])) f[words[j].slice(2)] = words[++j] ?? ''; else plain.push(words[j])
           if (!ops.includes(plain[0])) throw new Error(`laki browser batch: step ${i + 1}: ${plain[0]} is no op (${ops.join(', ')})`)
           return stepOf(plain[0], plain.slice(1), f)
         })
@@ -884,7 +886,8 @@ async function main() {
       }
       const r = await rpc('browse', { ws, ...stepOf(op, more, flags) }, 110000)
       const tabsSay = (t: { n: number; url: string; title: string; current?: boolean }[]) => t.map(x => `${x.current ? '*' : ' '} ${x.n}  ${x.url || '(blank)'}${x.title ? `  ${x.title}` : ''}`).join('\n')
-      return out(r, op === 'text' ? r.text : op === 'snapshot' ? r.snapshot : op === 'screenshot' ? r.path : op === 'tabs' ? tabsSay(r.tabs) : op === 'console' || op === 'network' ? logSays(op, r) : browseSays(r)) // what it caused: read it before a screenshot
+      const measured = (m: { overflow: { el: string; scroll: number; client: number }[]; offscreen: { el: string; right: number }[]; small: { el: string; w: number; h: number }[]; total: number }) => [...m.overflow.map(x => `overflows  ${x.el} (${x.scroll} in ${x.client} px)`), ...m.offscreen.map(x => `off screen ${x.el} (to ${x.right} px)`), ...m.small.map(x => `small tap  ${x.el} (${x.w}×${x.h})`)].join('\n') || 'nothing overflows, no tap target under 24 px'
+      return out(r, op === 'text' ? r.text : op === 'snapshot' ? r.snapshot : op === 'measure' ? measured(r) : op === 'mock' ? (r.mocks.join('\n') || 'no mocks') : op === 'wait' ? (r.matched ? `${r.matched} (${(r.ms / 1000).toFixed(1)} s)` : r.timedOut) : op === 'screenshot' ? r.path : op === 'tabs' ? tabsSay(r.tabs) : op === 'console' || op === 'network' ? logSays(op, r) : browseSays(r)) // what it caused: read it before a screenshot
     }
     case 'canvas': {
       // laki canvas [ws] put <name> [file] | read [name] | rm <name>… | shot <name> | keep <name> | export: a canvas of
