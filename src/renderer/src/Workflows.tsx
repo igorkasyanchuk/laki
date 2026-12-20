@@ -1134,7 +1134,7 @@ function Editor({ item, all = [], onOpenFlow, projects, presets, actions, exts, 
     if (e.target !== e.currentTarget) return
     const moves = !ro && nudge(placed(wf.blocks), picked, e.key, e.shiftKey)
     if (moves) e.preventDefault(), edit(w => moves.forEach(([id, p]) => (b => b && (b.at = p))(w.blocks.find(b => b.id === id))))
-    else if (e.key === 'Enter' && at && !ro) e.preventDefault(), openMenu(e.currentTarget.getBoundingClientRect(), picks(actions, presets, bots).flatMap(g => [{ head: g.head } as MenuItem, ...g.items.map(p => ({ label: p.label, run: () => addBlock(p.kind, p.more, pick, at) }))]))
+    else if (e.key === 'Enter' && at && !ro) e.preventDefault(), openMenu(e.currentTarget.getBoundingClientRect(), addItems(at))
     else if ((e.key === 'Delete' || e.key === 'Backspace') && picked.length) e.preventDefault(), remove(picked)
     else if (e.metaKey && e.key === 'a') e.preventDefault(), setMany(wf.blocks.map(b => b.id)), setPick(null)
     else if (e.key === 'Escape' && picked.length) e.preventDefault(), setMany([]), setPick(null)
@@ -1189,6 +1189,8 @@ function Editor({ item, all = [], onOpenFlow, projects, presets, actions, exts, 
     return () => window.removeEventListener('keydown', f)
   }, [])
   // at: where it was dropped on the canvas (none: below the block it comes after, the blocks under it moved down)
+  // the add-block menu: Enter on the canvas (at: where), and W33's + Block where the palette is hidden (a phone): after the picked one
+  const addItems = (at?: [number, number]): MenuItem[] => picks(actions, presets, bots).flatMap(g => [{ head: g.head } as MenuItem, ...g.items.map(p => ({ label: p.label, run: () => addBlock(p.kind, p.more, pick, at) }))])
   const addBlock = (kind: BlockKind, more: Partial<Block> = {}, after = pick, at?: [number, number]) =>
     edit(w => {
       if (w.blocks.length >= MAX_BLOCKS) return
@@ -1333,6 +1335,11 @@ function Editor({ item, all = [], onOpenFlow, projects, presets, actions, exts, 
       {mode === 'canvas' ? (
         <div className="wf-split">
           {!ro && <Palette wf={wf} actions={actions} presets={presets} bots={bots} full={wf.blocks.length >= MAX_BLOCKS} pick={pick} onAdd={(k, more) => addBlock(k, more)} toast={api.toast} edit={edit} api={api} />}
+          {!ro && (
+            <button type="button" className="wf-add-block small" disabled={wf.blocks.length >= MAX_BLOCKS} data-tip={wf.blocks.length >= MAX_BLOCKS ? `${MAX_BLOCKS} blocks at most` : 'Add a block after the picked one'} onClick={e => openMenu(e.currentTarget.getBoundingClientRect(), addItems())}>
+              <Icon name="plus" size={12} /> Block
+            </button>
+          )}
           <Canvas wf={wf} brk={ro ? undefined : brk} onCall={callLink} sel={pick} many={many} onPick={setPick} onMany={setMany} onKey={onKey} onMove={moves => edit(w => moves.forEach(([id, at]) => (b => b && (b.at = at))(w.blocks.find(b => b.id === id))))} onMenu={(e, id) => openMenu(e, blockActions(id))} onDrop={(k, more, at) => addBlock(k, more, pick, at)} doomed={doomed} />
           {many.length > 1 ? (
             <div className="wf-insp">

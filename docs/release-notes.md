@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- On a phone, the workflow editor has a + Block button that adds a block after the picked one.
 - When Fix with Laki AI changes a dictated line too much, the voice bar says the fix wasn't taken, instead of dropping it silently.
 - The menu bar's Inbox lists agents' windows that wait for you, with their choices as buttons, and the talk pill can answer any of them by voice, not only one on a bubble.
 - A bot's files in Slack stay in their one thread after Laki restarts.

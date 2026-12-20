@@ -225,6 +225,10 @@
 .wf-palette .wf-var { cursor: grab; }
 .wf-palette .wf-var span, .wf-insp .wf-var span { font-size: var(--fs-1); }
 .narrow .wf-palette { display: none; }
+/* W33: the palette hidden (a phone): + Block over the canvas's corner opens the Enter key's add-block menu */
+.wf-add-block { display: none; }
+.narrow .wf-split { position: relative; }
+.narrow .wf-add-block { display: inline-flex; align-items: center; gap: var(--sp-1); position: absolute; top: var(--sp-2); right: var(--sp-2); z-index: 2; }
 
 /* blocks picked together: a box dragged on the canvas */
 .wf-band { position: absolute; z-index: 4; border: 1px solid var(--accent); border-radius: var(--r-s); background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; }
