@@ -548,7 +548,7 @@ test('laki mcp: resources (a diff, a plan, memory) and prompts (the templates); 
   ])
   assert.deepEqual(Object.keys(by[1].result.capabilities).sort(), ['completions', 'prompts', 'resources', 'tools'])
   const uris = by[2].result.resources.map((r: any) => r.uri)
-  for (const u of [`laki://ws/${ws.id}/diff`, `laki://ws/${ws.id}/plan`, `laki://ws/${other.id}/diff`, `laki://project/${p.id}/memory`]) assert.ok(uris.includes(u), u)
+  for (const u of [`laki://ws/${ws.id}/diff`, `laki://ws/${ws.id}/plan`, `laki://ws/${ws.id}/shared`, `laki://ws/${other.id}/diff`, `laki://project/${p.id}/memory`]) assert.ok(uris.includes(u), u)
   assert.ok(by[2].result.resources.every((r: any) => r.name && r.description && r.mimeType))
   assert.match(by[3].result.contents[0].text, /\+hello from mine/)
   assert.equal(by[3].result.contents[0].mimeType, 'text/x-diff')
@@ -568,7 +568,7 @@ test('laki mcp: resources (a diff, a plan, memory) and prompts (the templates); 
   rig.env.LAKI_TAB = tab
   rig.env.LAKI_TAB_TOKEN = token
   const a = await mcp(rig, [req(1, 'resources/list'), req(2, 'resources/read', { uri: `laki://ws/${other.id}/diff` }), tool(3, 'laki_diff', { ws: other.id }), req(4, 'resources/read', { uri: `laki://ws/${ws.id}/diff` }), req(5, 'prompts/list')])
-  assert.deepEqual(a.by[1].result.resources.map((r: any) => r.uri).sort(), [`laki://project/${p.id}/memory`, `laki://ws/${ws.id}/diff`, `laki://ws/${ws.id}/plan`])
+  assert.deepEqual(a.by[1].result.resources.map((r: any) => r.uri).sort(), [`laki://project/${p.id}/memory`, `laki://ws/${ws.id}/diff`, `laki://ws/${ws.id}/plan`, `laki://ws/${ws.id}/shared`]) // A72: its board too
   assert.match(a.by[2].error.message, new RegExp(`no workspace ${other.id}`))
   assert.deepEqual([a.by[3].result.isError, a.by[3].result.content[0].text], [true, a.by[2].error.message]) // refused as the tool is
   assert.match(a.by[4].result.contents[0].text, /\+hello from mine/)
