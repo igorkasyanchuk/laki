@@ -26,6 +26,7 @@ import { risky } from '../shared/ask.ts'
 import { register } from './ticks.ts'
 import { unansweredHeard } from './unanswered.ts'
 import { guardFor, guardLine } from './tempGuards.ts'
+import { POPUP_TAPS } from '../shared/talk.ts'
 
 // a push to your phone (push.ts, telegram.ts) for a turn that waits or is done: once per state change of a tab (pushed: what went
 // since it last ran; view() clears it), never for a muted tab or workspace, nor a private one in Recording mode
@@ -446,7 +447,7 @@ export function flowAsk(run: { id: string; name: string; ws?: string; quick?: bo
 // waits). F37: its choices, or its form's one field's (taps: POPUP_TAPS at most), are buttons where an ask's are: the
 // webhook's Answer from the phone, Telegram at Answer, Slack; anything else (a longer form, a live page, a choice with a
 // secret's shape in it): answered on the Mac
-export const POPUP_TAPS = 6
+export { POPUP_TAPS } // M22: shared/talk.ts', Needs you's buttons keep to the same count
 export const popupHooks: { view?: () => PopupView[]; pick?: (id: string, n: number, label: string) => boolean /* n: from 0; label: as pushed */ } = {}
 const popupUp = (id: string) => popupHooks.view?.().find(p => p.id === id)
 const ON_MAC = 'Open Laki on your Mac to answer.'

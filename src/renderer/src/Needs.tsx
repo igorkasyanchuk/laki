@@ -12,6 +12,8 @@ import type { Ask, AskExplained, BotView, PopupView, Schedule, TabView, Unanswer
 import { capSpent, capText } from '../../shared/types'
 import type { FlowView, PausedFlow } from '../../shared/workflow'
 import { FLOW_WHY } from '../../shared/island'
+import type { PopupPick } from '../../shared/talk'
+import { popupTaps } from '../../shared/talk'
 import { bulkGroups, bulkOk, bulkPick, denyOf, groupAsks, optLabel } from '../../shared/ask'
 import { api } from './api'
 import { ElicitStrip } from './Elicit'
@@ -78,6 +80,7 @@ export type NeedsApi = {
   csKeep?: (w: WorkspaceView) => Promise<unknown> // an archived codespace GitHub deletes within a week: Start and stop (csKeep)
   csDelete?: (w: WorkspaceView) => Promise<unknown> // or Delete now (wsRm, after a confirm)
   popupOpen?: (id: string) => void // F36: a window that waits for your answer: up now
+  popupAnswer?: (p: PopupPick) => void // M22: one of its buttons, from the list (the phone's too)
   botOpen?: (id: string) => void // Bots (Labs): a bot that asks you, its chat
 }
 
@@ -207,7 +210,7 @@ export function NeedsList({ items: given, unanswered = [], paused = [], flows: a
               ))}
             </div>
           )}
-          {api.popupOpen && popups.map(p => <PopupRow key={p.id} p={p} open={api.popupOpen!} />)}
+          {api.popupOpen && popups.map(p => <PopupRow key={p.id} p={p} open={api.popupOpen!} answer={api.popupAnswer} />)}
           {api.botOpen && bots.map(b => <BotAskRow key={b.id} b={b} open={api.botOpen!} />)}
           {!front && runs.map(r => <FlowAskRow key={`${r.id}:${r.at}`} r={r} api={api} />)}
           {api.flowOn && paused.map(f => <PausedRow key={`${f.source}:${f.project ?? ''}:${f.id}`} f={f} api={api} />)}
@@ -291,7 +294,8 @@ export function NeedsList({ items: given, unanswered = [], paused = [], flows: a
 }
 
 // F36: a window of laki_show that waits for you: who asks, about what, how long it still waits
-function PopupRow({ p, open }: { p: PopupView; open: (id: string) => void }) {
+function PopupRow({ p, open, answer }: { p: PopupView; open: (id: string) => void; answer?: (p: PopupPick) => void }) {
+  const taps = answer ? popupTaps(p) : [] // M22: its buttons here, as the phone's push has them; a longer form or a secret's shape: Answer
   return (
     <div className="need-unans" data-popup={p.id}>
       <div className="need-unans-q">
@@ -301,8 +305,13 @@ function PopupRow({ p, open }: { p: PopupView; open: (id: string) => void }) {
         {p.name} · waits <TimeLeft to={p.till} /> more
       </div>
       <div className="need-unans-acts">
-        <button type="button" onClick={() => open(p.id)}>
-          Answer
+        {taps.map(x => (
+          <button type="button" key={x.label} onClick={() => answer!(x)}>
+            {x.label}
+          </button>
+        ))}
+        <button type="button" className={taps.length ? 'link' : undefined} onClick={() => open(p.id)}>
+          {taps.length ? 'Open' : 'Answer'}
         </button>
       </div>
     </div>

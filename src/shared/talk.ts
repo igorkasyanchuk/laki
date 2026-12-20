@@ -1,5 +1,5 @@
 // Q2: the talk key's pill (main's talkWin, floater.ts talkPage): who a recording goes to, pure (test/talk.test.ts)
-import { SECRETS } from './secrets.ts'
+import { SECRETS, secretsIn } from './secrets.ts'
 import type { Ask } from './types.ts'
 import { denyOf, risky, sayable, standing } from './ask.ts'
 import { parseAt } from './when.ts'
@@ -173,7 +173,7 @@ export function routeOf(text: string, o: { tabs: RouteTab[]; flows?: RouteFlow[]
 // choice's own words) while no agent waits goes to the one workflow run that asks something harmless (quick), at Answer
 // only too; a Confirm's and what ships, merges or deletes stay a tap's
 export type PhoneRun = { id: string; name: string; kind: string; quick?: true; question: string; options: string[] }
-export type PhoneCall = { method: 'flowStart'; params: { workflow: string; source: string; project: string; task?: string; trigger: 'voice' }; to: string } | { method: 'flowAnswer'; params: { id: string; n: number; q: string }; to: string } | { open: string; to: string } | { method: 'send'; params: { target: string; text: string }; to: string } | { method: 'wsNew'; params: { project?: string; prompt: string }; to: string } | { method: 'aiAsk'; params: { text: string }; to: string } | { none: string }
+export type PhoneCall = { method: 'popupAnswer'; params: { id: string; choice: string }; to: string } | { method: 'flowStart'; params: { workflow: string; source: string; project: string; task?: string; trigger: 'voice' }; to: string } | { method: 'flowAnswer'; params: { id: string; n: number; q: string }; to: string } | { open: string; to: string } | { method: 'send'; params: { target: string; text: string }; to: string } | { method: 'wsNew'; params: { project?: string; prompt: string }; to: string } | { method: 'aiAsk'; params: { text: string }; to: string } | { none: string }
 // which choice a short answer is: yes or no of two (flowSpoken), or one's own words
 const runPick = (w: PhoneRun, text: string) => {
   if (w.kind !== 'ask' || !w.quick) return
@@ -181,8 +181,12 @@ const runPick = (w: PhoneRun, text: string) => {
   const own = w.options.findIndex(x => norm(x) === norm(text))
   return own >= 0 ? own : yes && flowSpoken(w, yes)
 }
-export function phoneCall(r: Route, o: { tabs: RouteTab[]; front?: string; answerOnly?: boolean; flows?: (TalkFlow & { ref: FlowRef })[]; runs?: PhoneRun[]; projects?: { id: string }[] }): PhoneCall {
+export function phoneCall(r: Route, o: { tabs: RouteTab[]; front?: string; answerOnly?: boolean; flows?: (TalkFlow & { ref: FlowRef })[]; runs?: PhoneRun[]; projects?: { id: string }[]; popups?: PopupTalk[] /* M22: windows that wait, newest first */ }): PhoneCall {
   const t = r.target
+  // M22: a short pick of the newest waiting window's buttons answers it (a form never, by voice); anything longer: as before
+  const pop = t.kind === 'default' && r.rest ? o.popups?.find(p => p.choices?.length) : undefined
+  const pp = pop && popupPick(r.rest, { ...pop, pick: undefined })
+  if (pp && 'choice' in pp) return { method: 'popupAnswer', params: { id: pp.id, choice: pp.choice }, to: `Picked: ${pp.label}` }
   if (t.kind === 'flow') {
     if (o.answerOnly) return { none: `Answer only: ${r.how} starts on the Mac, or with Full access` }
     const fs = t.flows.flatMap(k => o.flows?.find(f => f.key === k) ?? [])
@@ -599,6 +603,13 @@ export function plainText(b: Uint8Array): string | undefined {
 // its one enum field. A form of more fields, or words none of them has: undefined (the keyboard's)
 export type PopupTalk = { id: string; title: string; choices?: string[]; compare?: boolean; pick?: { name: string; options: { value: string; label: string }[] } }
 export type PopupPick = { id: string; label: string } & ({ choice: string } | { values: Record<string, string> })
+// M22: a waiting window's buttons where the phone answers it (Needs you; phone.ts' pushes): its choices, else its one-field
+// form's options, POPUP_TAPS at most and none with a secret's shape; else none: answered on the Mac
+export const POPUP_TAPS = 6
+export const popupTaps = (p: PopupTalk): PopupPick[] => {
+  const all: PopupPick[] = p.choices?.length ? p.choices.map(c => ({ id: p.id, label: c, choice: c })) : (p.pick?.options ?? []).map(x => ({ id: p.id, label: x.label, values: { [p.pick!.name]: x.value } }))
+  return all.length <= POPUP_TAPS && all.every(x => !secretsIn(x.label).length) ? all : []
+}
 const ORD: [RegExp, number][] = [
   [/^(1|one|first|left|один|одна|одне|перш(ий|а|е)|лів(ий|а|е)|первы(й)|первая|первое|левы(й)|левая|левое)$/, 0],
   [/^(2|two|second|right|два|дві|друг(ий|а|е)|прав(ий|а|е)|второй|вторая|второе|правы(й)|правая|правое)$/, 1],

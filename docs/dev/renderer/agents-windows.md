@@ -24,7 +24,10 @@ card of the app's. The queue is `shared/showQueue.ts`, pure; its state is App's 
 - **Several files** (V52): a strip of 56px thumbnails (`Thumb`, a picture read after the one shown, over 4 MB its icon),
   ← → between them, its ring slid by slide.ts. A file is read once while its window is up (`useFile`).
 - **Waiting elsewhere** (F36): Needs you's `PopupRow` and the Board's card name each window that waits and how long it still
-  does; *Answer* is `showPick` (up now, the one that was next).
+  does; *Answer* is `showPick` (up now, the one that was next). M22: with `NeedsApi.popupAnswer`, its buttons are there too
+  (talk.ts `popupTaps`: its choices or a one-field form's options, `POPUP_TAPS` at most, none with a secret's shape; else
+  *Answer* alone), each a `popupAnswer`; the phone's talk button (Phone.tsx, talk.ts `phoneCall` with the waiting `popups`,
+  newest first) answers the newest window's choice from a short phrase (`popupPick`: *the left one*), never a form.
   The menu bar (B16, tray.ts `stateOf` and App's `trayItems`) counts and lists them, and a bubble has a *?* under it
   (appFloats.ts `popup`, floater.ts `.fl-ask`): both come back as `focus-tab` with `POPUP` and the id.
 - **Stays up** (A69): a popup with `stay` (its `ev.stay`) answered by an action (a ui control's, a live page's

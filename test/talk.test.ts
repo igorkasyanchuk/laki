@@ -697,3 +697,21 @@ test('X32: a rule for the night in words; it holds back a whole word of a comman
   assert.deepEqual(guardsLive(gs, g.until + 1), [], 'pruned once past')
   assert.deepEqual(guardHits([{ id: 'b', pattern: 'a(b[c', note: '', until: night + 1000 }], 'x a(b[c y', night).map(x => x.id), ['b'], 'its characters as they are')
 })
+
+// M22: the phone's talk answers an agent's waiting window: a short pick of its buttons; a sentence still goes to the tab;
+// a form is never answered by voice. Needs you's buttons: its choices or a one-field form's, POPUP_TAPS at most, none secret
+test('M22: phoneCall picks a waiting window\'s choice from a short phrase; a long one goes to the tab; popupTaps', async () => {
+  const { popupTaps, POPUP_TAPS } = await import('../src/shared/talk.ts')
+  const tabs: RouteTab[] = [{ tab: 't1', name: 'shop', status: 'waiting', at: 1, project: 'p' }]
+  const popups = [{ id: 'w1', title: 'Which layout?', choices: ['Left layout', 'Right layout'] }]
+  const call = (text: string, ps: Parameters<typeof phoneCall>[1]['popups'] = popups) => phoneCall(routeOf(text, { tabs, projects: [{ id: 'p', name: 'shop' }], aiOn: true }), { tabs, popups: ps })
+  assert.deepEqual(call('the left one'), { method: 'popupAnswer', params: { id: 'w1', choice: 'Left layout' }, to: 'Picked: Left layout' })
+  const long = call('make the left one a bit wider and then push it please')
+  assert.equal('method' in long && long.method, 'send', 'a sentence: a message to the tab')
+  const form = [{ id: 'w2', title: 'Env', pick: { name: 'env', options: [{ value: 'stg', label: 'Staging' }] } }]
+  assert.equal('method' in call('staging', form) && (call('staging', form) as { method: string }).method, 'send', 'a form: never by voice')
+  assert.deepEqual(popupTaps(popups[0]).map(x => 'choice' in x && x.choice), ['Left layout', 'Right layout'])
+  assert.deepEqual(popupTaps(form[0]), [{ id: 'w2', label: 'Staging', values: { env: 'stg' } }])
+  assert.deepEqual(popupTaps({ id: 'w3', title: 'x', choices: Array.from({ length: POPUP_TAPS + 1 }, (_, i) => `c${i}`) }), [], 'too many: Answer')
+  assert.deepEqual(popupTaps({ id: 'w4', title: 'x', choices: ['ok', 'sk-ant-api03-' + 'k'.repeat(40)] }), [], "a secret's shape: Answer")
+})

@@ -10,7 +10,7 @@ import { quietChoices, quietUntil } from '../../shared/tray'
 import type { IconName } from './ui'
 import { Icon, keep, load, Num, trapTab } from './ui'
 import { still } from './motion'
-import { liveLine, liveUsd, phoneCall, type PhoneCall, type PhoneRun, routeOf, type RouteTab, talkFlows, VOICE_MAX_MS, VOICE_SHORT_MS } from '../../shared/talk'
+import { liveLine, liveUsd, phoneCall, type PhoneCall, type PhoneRun, type PopupTalk, routeOf, type RouteTab, talkFlows, VOICE_MAX_MS, VOICE_SHORT_MS } from '../../shared/talk'
 import { levels, MIC, recordMic, wavB64 } from './voiceRec'
 import type { LiveSaid } from './voiceCloudLive'
 import { api } from './api'
@@ -259,7 +259,7 @@ export function useDrawerSwipe(on: boolean, open: boolean, set: (open: boolean) 
 // the phone's talk button: tap to talk and tap again, or hold and let go (HOLD_TALK); the words (the daemon's voiceText)
 // go where their first words say (shared/talk.ts routeOf, phoneCall): an agent by its name, "New task…", Laki AI, "Run
 // <workflow>" (M8; a short answer goes to the run that asks), else the tab in front. Shown 2 s first (Send now, Cancel), then sent, by this connection's own calls: Answer only's gates hold
-export type PhoneTalkCtx = { tabs: RouteTab[]; projects: { id: string; name: string }[]; aiOn: boolean; aiWord?: string; front?: string; runs?: PhoneRun[]; flowsOn?: boolean; open: (link: string) => void; live?: { cap?: number } /* Cloud live is on (M10) */ }
+export type PhoneTalkCtx = { popups?: PopupTalk[] /* M22: windows that wait, newest first: a short pick answers one */; tabs: RouteTab[]; projects: { id: string; name: string }[]; aiOn: boolean; aiWord?: string; front?: string; runs?: PhoneRun[]; flowsOn?: boolean; open: (link: string) => void; live?: { cap?: number } /* Cloud live is on (M10) */ }
 type Rec = { stop: (keep: boolean) => Promise<{ said: LiveSaid; note?: string } | null> }
 async function wholeRec(): Promise<Rec> {
   const r = await recordMic()
@@ -330,7 +330,7 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
       const heard = await r.stop(true)
       if (!heard) return void (setPhase(''), setMsg(''))
       const { text, cut } = await api.call<{ text: string; cut?: string }>('voiceText', heard.said)
-      const c = phoneCall(routeOf(text, { tabs: t.tabs, flows: flows.current, projects: t.projects, aiOn: t.aiOn, aiWord: t.aiWord, note: false, todo: false }), { tabs: t.tabs, front: t.front, answerOnly: api.answerOnly, flows: flows.current, runs: t.runs, projects: t.projects })
+      const c = phoneCall(routeOf(text, { tabs: t.tabs, flows: flows.current, projects: t.projects, aiOn: t.aiOn, aiWord: t.aiWord, note: false, todo: false }), { tabs: t.tabs, front: t.front, answerOnly: api.answerOnly, flows: flows.current, runs: t.runs, projects: t.projects, popups: t.popups })
       if ('none' in c) return void (setPhase(''), flash(c.none))
       if ('open' in c) return void (setPhase(''), flash(`${c.to}: opening it`), t.open(c.open))
       setPhase('route')
@@ -349,7 +349,7 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
     setPhase('')
     const c = n.c // send and wsNew kept while the Mac is out of reach (outbox.ts), as the bar's
     await (c.method === 'send' || c.method === 'wsNew' ? api.callKept<unknown>(c.method, c.params) : api.call<unknown>(c.method, c.params)).then(
-      r => flash(r && typeof r === 'object' && 'kept' in r ? `Queued for ${c.to}: it goes when the Mac is back` : c.method === 'flowStart' ? `Started ${c.to}` : c.method === 'flowAnswer' ? `Answered ${c.to}` : `Sent to ${c.to}`),
+      r => flash(r && typeof r === 'object' && 'kept' in r ? `Queued for ${c.to}: it goes when the Mac is back` : c.method === 'flowStart' ? `Started ${c.to}` : c.method === 'flowAnswer' ? `Answered ${c.to}` : c.method === 'popupAnswer' ? c.to : `Sent to ${c.to}`),
       (e: Error) => flash(`Not sent: ${e.message}`),
     )
   }

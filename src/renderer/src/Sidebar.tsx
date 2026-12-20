@@ -213,6 +213,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     flowAnswer: flowsOn ? (r, n) => api.call('flowAnswer', { id: r.id, n, ...(r.wait && 'question' in r.wait && { q: r.wait.question }) }).catch(e => toast((e as Error).message)) : undefined, // M9
     flowOpen: r => setDialog({ workflows: '', run: r.id }),
     popupOpen: id => setShows(q => showPick(q, id)),
+    popupAnswer: x => void call('popupAnswer', { id: x.id, ...('choice' in x ? { choice: x.choice } : { values: x.values }) }).then(() => done(`Picked: ${x.label}`), () => {}), // M22: call's toast says why
     flowRun: f => setDialog({ workflows: '', ...(f.run ? { run: f.run } : { wf: { id: f.id, source: f.source, ...(f.project && { project: f.project }) } }) }),
     taskRun: s => call('scheduleRun', { id: s.id }).catch(e => toast((e as Error).message)), // R6: a task waiting for locked secrets, run without them
     secretsOpen: () => openExternal(`laki://settings/security?spot=${encodeURIComponent('With Laki closed')}`),

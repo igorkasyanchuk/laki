@@ -287,3 +287,6 @@ https, with no # (the link's token or PIN), query or credentials. `handoffNow` o
 `NSUserActivityTypeBrowsingWeb`) while a Laki window has the focus and Recording mode is off (the badge IPC's), and
 `invalidateCurrentActivity` otherwise: remote access stopped or moved, Recording mode, Laki in the background. A paired
 device gets in with its cookie; another sees the PIN page. ponytail: not tried across two devices yet.
+
+The phone's talk button (M22): a short phrase that names a waiting window's choice answers it (`popupAnswer`, remote's
+`answer` level), *Picked: …*; a sentence still goes to the agent, a form never by voice (docs/dev/renderer/agents-windows.md).
