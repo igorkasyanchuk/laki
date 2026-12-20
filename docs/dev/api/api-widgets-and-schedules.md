@@ -54,7 +54,8 @@ refuses an off one's `open`, `copy` and `say` with a toast), `widgetRm` (Setting
   last 500 per key in memory, a line among the last 6 again counted (`n`) and moved to the end, all let go when dev mode
   goes off; a line may be a function, called only in dev mode; PR scans, the PR switches' choices and why
   not (`autoPR`, `prFix`, `tellAgent`), queue deliveries, tabs' status changes (`turn`), widgets' fetches and actions;
-- an agent's estimate: `progress` (`tab`, `pct` 0-100, `note`; `laki progress`, MCP's `laki_progress`): it returns what
+- an agent's estimate: `progress` (`tab`, `pct` 0-100, `note`; `laki progress`, MCP's `laki_progress`; S64: `FROM`, an
+  agent's for its own tab only, as agentNo checks: another's steps are what the to-do nudge would type there; never remote access's): it returns what
   it stored (clamped, rounded), and the tab's view has it until the turn ends (`view` drops it on idle or exit, however
   the turn ended); `settings.progress` puts `LAKI_PROGRESS=1` in agents' env (`lakiEnv`) and
   claude and codex on this Mac are told at every start (`agentCmd`'s `PROGRESS_NOTE`: `--append-system-prompt`, `-c

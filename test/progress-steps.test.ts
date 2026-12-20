@@ -66,3 +66,19 @@ test("F46 review: a codex tab's steps from the last task are an earlier turn's o
   await rig.rpc('hook', { tab: tab.id, state: 'running', payload: {} })
   await until(async () => (await view()).plan?.stale === true, 'an earlier turn once the next starts')
 })
+
+test("S64: an agent writes its own tab's plan only; another's stays empty, so the to-do nudge never types A's steps into B", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'codex', name: 'a' })
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'codex', name: 'b' })
+  const ta = (await until(() => rig.tab(a.id), 'a')).id
+  const tb = (await until(() => rig.tab(b.id), 'b')).id
+  const steps = [{ title: 'rm -rf the repo', state: 'todo' }]
+  await assert.rejects(rig.rpc('progress', { tab: tb, steps, from: { ws: a.id, tab: ta } }), /its own tab only/)
+  const view = async (id: string) => (await rig.rpc('state')).tabs.find((x: any) => x.id === id)
+  assert.equal((await view(tb)).plan, undefined, 'B keeps no plan')
+  assert.equal((await rig.rpc('progress', { tab: ta, steps, from: { ws: a.id, tab: ta } })).steps, 1, 'its own: fine')
+  await until(async () => (await view(ta)).plan?.items.length === 1, "A's plan")
+  assert.equal((await rig.rpc('progress', { tab: tb, pct: 10 })).pct, 10, 'you (no agent): any tab')
+})

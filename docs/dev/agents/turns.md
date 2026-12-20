@@ -149,7 +149,9 @@ types `To-dos (Laki): …` (`NUDGE_MARK`, `nudgeText`: the open items, five name
 the prompt hook) starts over. Claude that says nothing took it in 20 s: the held end is told after all. Not after a
 failure, an Esc, with a secret or a form asked, in plan mode, safe mode, a workflow's tab, a goal's, something queued there or
 you're typing (`halfTyped`: not sent yet, looked at again as the line goes; a message of yours sent meanwhile, `sentSince`, goes instead), its background work still going (bgHold.ts `bgBusy`) or over a spend cap (`capOver`). The
-Reader draws it as a quiet row (`nudgeSaid`, `.rd-nudge`), not as your message. `test/nudge.test.ts`.
+Reader draws it as a quiet row (`nudgeSaid`, `.rd-nudge`), not as your message. `test/nudge.test.ts`. The list is the
+tab's own: `progress`'s steps come from that tab's agent only (S64, rpcGates' agentNo), or its typed list never sends
+another agent's words as Laki's.
 
 ### Woken later (A36, `daemon/wakeOn.ts`)
 

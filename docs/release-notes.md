@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- An agent can report progress and steps for its own tab only: another agent can no longer set the plan Laki's to-do nudge types into a tab.
+
 ## 0.104.0 · Dec 19, 2026
 
 - A bot follows a workspace while it moves: it stops after 6 wake-ups in a row that find nothing new (its Idle wake-ups), 40 at most; Settings › AI › Chats at once sets how many chats Laki AI runs together.
