@@ -1339,7 +1339,10 @@ test('U66: !model haiku before a message to the agent talked to: its /model firs
   assert.ok(screen.indexOf('Set model to haiku') >= 0 && screen.indexOf('Set model to haiku') < screen.indexOf('answer: tidy the readme'), screen)
   assert.doesNotMatch(screen, /answer: !model/)
   await until(async () => (await rig.tab(ws.id))?.status === 'idle', 'idle')
-  assert.match((await ask('!model gpt-9 do it')).body.text, /^Not sent: .*no model gpt-9 for claude/)
+  // the reply itself: the turn before's done push can still land meanwhile (it waits up to RISK_MS for its riskiest line)
+  const n = sent()
+  b.message('!model gpt-9 do it')
+  await until(() => b.of('sendMessage').slice(n).some(m => /^Not sent: .*no model gpt-9 for claude/.test(m.body.text)), 'not sent, and why')
   assert.doesNotMatch(await rig.screen(tab.id), /do it/)
 })
 
