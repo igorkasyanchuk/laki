@@ -30,7 +30,7 @@ import { DONE_ASK, DONE_FACT, doneFacts, doneOk } from '../shared/botDone.ts'
 import { stats } from './files.ts'
 import { plainLine } from '../shared/island.ts'
 import { trashRoot } from './archive.ts'
-import { unheld } from './phone.ts'
+import { botPhone, hidden as phoneHidden, unheld } from './phone.ts'
 import { tgWsGone } from './telegram.ts'
 import { type FollowEnd, type Follower, followHooks, followOn, followsOff, followsRead } from './botFollow.ts'
 import { hhmm } from './schedule.ts'
@@ -627,7 +627,7 @@ export const BOT_WHERE: Record<string, Where> = {
   ),
   ...Object.fromEntries(['shared', 'canvasPut', 'canvasRm', 'canvasShot', 'canvasKeep', 'canvasExport'].map(m => [m, (p: Record<string, unknown>, at: At) => each(p.ws, at.ws)] as const)), // its frames' ids aren't workspaces
   // naming no project (this Mac's apps, a simulator, Laki's update, a secret, extensions): a kept bot's refused
-  ...Object.fromEntries(['device', 'aiOpenApp', 'updateIdle', 'secretAsk', 'widgetSet', 'widgetWrite', 'widgetToolCall', 'reviewNote' /* F47: an agent's own workspace only */, 'askWait' /* A65: laki ask's, an agent's tab */, 'inbox' /* A66: an agent tab's mail */].map(m => [m, 'keys'] as const)),
+  ...Object.fromEntries(['device', 'aiOpenApp', 'updateIdle', 'secretAsk', 'widgetSet', 'widgetWrite', 'widgetToolCall', 'reviewNote' /* F47: an agent's own workspace only */, 'askWait' /* A65: laki ask's, an agent's tab */, 'inbox' /* A66: an agent tab's mail */, 'progress' /* S64: its own tab's (a write now) */].map(m => [m, 'keys'] as const)),
 }
 // what a kept bot may do naming no project: its own memory, a card or notice to you, a plain question, a reminder or
 // timer of no workspace; its backend's permission ask (the tool's own call is checked as it runs), and reads GATES
@@ -1453,8 +1453,15 @@ export function botsWake() {
         // R10: a Done: that says too little ("Done: task complete"): asked once what changed and where, before you're
         // told; its answer taken as it is (the view's last isn't a Done: meanwhile: botsView)
         const tasks = [...new Set(go.flatMap(e => (w => (w ? [wsShown(w)] : []))(state.workspaces.find(w => w.id === e.ws))))].join(' ')
-        // A68: what its workspaces say against it (red checks, a failed Done check, an agent at work): said once a wake-up, followed on
-        const fact = doneFacts([...new Set(go.map(e => e.ws))].flatMap(x => (w => (w ? [{ name: wsShown(w), pr: (pr => pr && { number: pr.number, checks: pr.checks })(prOf(w.id)), check: checks.get(w.id)?.status, running: state.tabs.filter(t => t.workspace === w.id && tracked(t) && rtOf(t.id).status === 'running').map(t => t.name) }] : []))(state.workspaces.find(y => y.id === x))))
+        // A68: what its workspaces say against it (red checks, a failed Done check, an agent at work; R82: one waiting for
+        // you, checks or a Done check still running): said once a wake-up, followed on. R82: the event's workspaces and
+        // every one it still follows in this chat (a catch-up's report names none)
+        const followed = state.workspaces.filter(w => w.fromBot?.id === id && !w.fromBot.stopped && !w.fromBot.unfollowed && wokenChat(b, { ws: w.id }) === chat)
+        const doneWs = [...new Set([...go.flatMap(e => (e.ws ? [e.ws] : [])), ...followed.map(w => w.id)])].flatMap(x => (w => (w ? [w] : []))(state.workspaces.find(y => y.id === x)))
+        const stands = (w: Workspace) => ({ name: wsShown(w), pr: (pr => pr && { number: pr.number, checks: pr.checks })(prOf(w.id)), check: checks.get(w.id)?.status, running: state.tabs.filter(t => t.workspace === w.id && tracked(t) && rtOf(t.id).status === 'running').map(t => t.name), waiting: state.tabs.filter(t => t.workspace === w.id && tracked(t) && rtOf(t.id).status === 'waiting').map(t => t.name) })
+        const fact = doneFacts(doneWs.map(stands))
+        const told = doneFacts(doneWs.filter(w => !phoneHidden(w)).map(stands)) // the phone: none about a workspace Recording mode hides
+        if (fact && told) botPhone(b.name, told)
         if (fact && wake) return void (doneAsked.add(id), changed(), wake.ask(chat, DONE_FACT(fact)).then(() => (doneAsked.delete(id), changed()), (e: Error) => (doneAsked.delete(id), changed(), log(`bot ${b.name}: ${e.message}`)))) // its Done: no notice meanwhile
         if (doneOk((r.text ?? '').trim().split('\n')[0], tasks) || !wake) return stop()
         doneAsked.add(id)

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { createServer } from 'node:http'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -119,6 +120,8 @@ test('bots: what happens in a workspace it started wakes it once, as Laki; two w
   let n = 0
   const or = await openrouter(t, [], () => (++n === 1 ? { sse: [delta({ content: 'Waiting' }), delta({ content: ' for it.' }), delta({}, { usage })], gap: 400 } : reply({ content: n === 3 ? 'Done: the typo in README.md is fixed on its branch, PR #4 open with green checks.' : 'Waiting.' }, usage)))
   const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  mkdirSync(rig.env.FAKE_GH, { recursive: true }) // its PR's checks green: R82 says pending ones against a Done:
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 4, title: 'Typo', state: 'OPEN', url: 'https://github.com/o/r/pull/4', headRefOid: 'abc', mergeable: 'MERGEABLE', statusCheckRollup: [{ __typename: 'CheckRun', name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }] }))
   await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { bots: true })
@@ -1265,6 +1268,11 @@ test('A68: doneFacts: failing PR checks first, then a failed Done check, then an
   assert.equal(doneFacts([{ name: 'a', running: ['claude'] }, { name: 'b', check: 'failed' }, { name: 'c', pr: { number: 17, checks: 'fail' } }]), 'PR #17 checks failing (c)')
   assert.equal(doneFacts([{ name: 'a', running: ['claude'] }, { name: 'b', check: 'failed', pr: { number: 2, checks: 'pending' } }]), 'Done check failed (b)')
   assert.equal(doneFacts([{ name: 'a', running: ['claude 2'] }]), 'claude 2 still running (a)')
+  // R82: after those three: an agent waiting for the user, PR checks still running, a Done check still running
+  assert.equal(doneFacts([{ name: 'a', waiting: ['claude 3'], pr: { number: 4, checks: 'pending' } }]), 'claude 3 waiting for an answer (a)')
+  assert.equal(doneFacts([{ name: 'a', pr: { number: 4, checks: 'pending' }, check: 'checking' }]), 'PR #4 checks still running (a)')
+  assert.equal(doneFacts([{ name: 'a', check: 'checking' }]), 'Done check still running (a)')
+  assert.equal(doneFacts([{ name: 'a', running: ['x'] }, { name: 'b', waiting: ['y'] }]), 'x still running (a)')
 })
 
 test('A68: a Done: with a good line while its PR checks fail: the contradiction is said once, and it keeps following', async t => {
@@ -1312,4 +1320,35 @@ test('W31: 10 wake-ups with a changing diff keep following; idleMax set and chec
   }
   const fb = (await w()).fromBot
   assert.deepEqual([fb.wakes, fb.idle, fb.stopped], [10, 0, undefined])
+})
+
+// R82: a Done: checks every workspace the bot still follows in that chat, not only the one whose event woke it: another's
+// agent waiting for you is said to the bot, and the same line goes to the phone (no buttons)
+test('R82: a Done: while another followed workspace waits for the user: said to the bot and pushed to the phone', async t => {
+  const posts: string[] = []
+  const server = createServer((req, res) => {
+    let body = ''
+    req.on('data', d => (body += d))
+    req.on('end', () => (posts.push(body), res.writeHead(200).end()))
+  })
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
+  t.after(() => void server.close())
+  const DONE = 'Done: fixed the login form validation in src/login.ts and opened PR #17 with new tests.'
+  const or = await openrouter(t, [], (b: any) => (last => reply({ content: last.includes('Not done yet') ? 'Noted.' : last.includes('Pushed the login fix') ? DONE : 'Looking.' }))(JSON.stringify(b.messages.at(-1))))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true, webhook: { url: `http://127.0.0.1:${(server.address() as { port: number }).port}/topic`, format: 'json' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const one = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'login', bot: bot.id, botKey: BOT_KEY })
+  const two = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'billing', bot: bot.id, botKey: BOT_KEY })
+  const [t1, t2] = [await until(() => rig.tab(one.id), 'one'), await until(() => rig.tab(two.id), 'two')]
+  await rig.rpc('hook', { tab: t2.id, state: 'waiting', payload: { hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'ls' } } })
+  await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === t2.id).status === 'waiting', 'two waits')
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy && or.hits.length > 0, 'its wait heard').catch(() => {})
+  await rig.rpc('hook', { tab: t1.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('hook', { tab: t1.id, state: 'done', payload: { last_assistant_message: 'Pushed the login fix.' } })
+  const said = `${t2.name} waiting for an answer (billing)`
+  await until(() => or.hits.some((h: any) => JSON.stringify(h.body.messages.at(-1)).includes(`[Laki] Not done yet: ${said}`)), 'the contradiction said')
+  await until(() => posts.some(x => x.includes('not done yet') && x.includes(said)), 'and pushed')
 })

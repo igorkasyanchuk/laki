@@ -90,8 +90,11 @@ wake before; `progressMark`) (`fromBot.wakes`; one refused before it asked, no k
 `I can't look at my workspaces: …`), then `I stop following <workspace>: say continue` and `fromBot.stopped`; an answer that
 starts with `Done:` (botSystem asks for one when the task is done) stops following its workspaces too, and the window
 says it in a notification (`botAsks.ts`); A68: before that, its workspaces' facts (shared/botDone.ts `doneFacts`, pure:
-its PR's checks failing, then a failed Done check, then an agent tab still running) may say otherwise: the first one
-goes to it as one line (`DONE_FACT`, once a wake-up) and it keeps following; R10: one that says too little (shared/botDone.ts `doneOk`, a rule: 6 words past
+its PR's checks failing, then a failed Done check, then an agent tab still running; R82: then one waiting for you, its
+PR's checks still running, a Done check still running; of the event's workspaces and every one it still follows in that
+chat or thread, so a catch-up's report checks them too) may say otherwise: the first one goes to it as one line
+(`DONE_FACT`, once a wake-up), the same line to the phone as an agent's plain wait goes (phone.ts `botPhone`, no
+buttons; Quiet, at the Mac, or about a workspace Recording mode hides: none), and it keeps following; R10: one that says too little (shared/botDone.ts `doneOk`, a rule: 6 words past
 filler, not refs alone, not its workspaces' names again) gets one follow-up, `DONE_ASK` (what changed and where), its
 answer taken as it is; meanwhile (`doneAsked`) the view's `last` drops the `Done:` (no notice), and `botsDigest` shows
 the answer, not the line asked about; Stop (`botStop`: `botQuiet`) drops its events and stops following all of
