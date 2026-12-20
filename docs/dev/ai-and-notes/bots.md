@@ -185,7 +185,8 @@ given: the maker's). Never ask doesn't say Yes for it (`card()`: as the vault's)
 `askBot`, then the task as the maker's message (`botRun`, origin "<maker> (another bot)", a hop), its answer back to
 the maker as Laki's line. Laki only: its level, sites and Never ask stay the user's. `laki_bot_new` is out of
 ALWAYS_LOAD (24 KB). Tested in `test/bot-powers.test.ts`.
-**Routines** (`laki_bot_routine`): add, set and rm are a card (`AI_LAKI_ACTS` `routine`), `aiAnswer` saves it at the Yes
+**Routines** (`laki_bot_routine`; U85: its Routines tab's ⋯ edits one in place, its form with its id kept, `scheduleSet`,
+or deletes it once you say so, `scheduleRm`): add, set and rm are a card (`AI_LAKI_ACTS` `routine`), `aiAnswer` saves it at the Yes
 (`scheduleSet` with `askBot`). W7: a routine on an event (`on`: a `TaskTrigger`, schedule.ts' events, no new kind)
 instead of `when`, in a project of its Projects only (`botRoutine`, and `scheduleSet` for any caller); its ask's
 origin `an event` (ai.ts `originOf`: `event: <name>`), what came with it fenced by `fillEvent`; `BOT_EVENT_DAY` (20) a

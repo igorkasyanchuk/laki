@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A bot's Routines tab edits or deletes a routine in place (⋯), not only on Scheduled tasks.
 - A bot's Work tab warns one idle wake-up before it stops following a workspace, and says why one stopped.
 - A bot's background command has Stop in the live strip over its chat, not only in Activity.
 - A bot's Activity row opens the agent tab it names, and chips filter Activity by kind (Answers, PRs, Requests, Tasks).

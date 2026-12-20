@@ -234,10 +234,17 @@ const STARTERS = [
 ]
 export function BotRoutines({ b, view }: { b: BotView; view: View }) {
   const [err, setErr] = useState('')
-  const [draft, setDraft] = useState<{ name: string; when: string; prompt: string; action?: string }>()
+  const [draft, setDraft] = useState<{ id?: string /* U85: an Edit's: scheduleSet updates it */; trigger?: true /* on an event: no time to set */; name: string; when: string; prompt: string; action?: string }>()
+  const [menu, openMenu] = useMenu()
   const mine = (view.schedules ?? []).filter((s: Schedule) => s.askBot === b.id)
   const run = <T,>(p: Promise<T>) => (setErr(''), p.catch(fail(setErr)))
-  const add = () => draft && void run(api.call('scheduleSet', { askBot: b.id, name: draft.name, when: draft.when, prompt: draft.prompt, ...(draft.action && { action: draft.action, on: false }), ...(b.projects?.[0] && { project: b.projects[0] }) })).then(r => r && setDraft(undefined))
+  const add = () => draft && void run(api.call('scheduleSet', draft.id ? { id: draft.id, name: draft.name, prompt: draft.prompt, ...(!draft.trigger && { when: draft.when }) } : { askBot: b.id, name: draft.name, when: draft.when, prompt: draft.prompt, ...(draft.action && { action: draft.action, on: false }), ...(b.projects?.[0] && { project: b.projects[0] }) })).then(r => r && setDraft(undefined))
+  // U85: a routine's ⋯: Edit in place (the form below, its id kept), Delete once you say so
+  const more = (e: React.MouseEvent, s: Schedule) =>
+    openMenu(e, [
+      { label: 'Edit', icon: 'pencil', run: () => setDraft({ id: s.id, ...(s.trigger && { trigger: true as const }), name: s.name ?? '', when: s.when ?? '', prompt: s.prompt, ...(s.action && { action: s.action }) }) },
+      { label: 'Delete', icon: 'trash', run: () => void ask(`Delete the routine ${s.name || s.prompt.slice(0, 40)}?`, { text: 'It runs no more.', ok: 'Delete', danger: true }).then(ok => ok && run(api.call('scheduleRm', { id: s.id })).then(() => draft?.id === s.id && setDraft(undefined))) },
+    ])
   return (
     <section className="bot-part" aria-label="Routines">
       <h4 className="muted small">Routines</h4>
@@ -259,17 +266,18 @@ export function BotRoutines({ b, view }: { b: BotView; view: View }) {
           <button type="button" className="small" disabled={!s.next} onClick={() => void run(api.call('scheduleSkip', { id: s.id }))}>
             Skip next
           </button>
+          <IconButton icon="more" title="Edit or delete" onClick={e => more(e, s)} />
         </div>
       ))}
       {draft ? (
         <div className="bot-routine-new">
           <input value={draft.name} placeholder="Name" aria-label="Name" onChange={e => setDraft({ ...draft, name: e.target.value })} />
-          <input value={draft.when} placeholder="every weekday at 9am" aria-label="When" onChange={e => setDraft({ ...draft, when: e.target.value })} />
+          {!draft.trigger && <input value={draft.when} placeholder="every weekday at 9am" aria-label="When" onChange={e => setDraft({ ...draft, when: e.target.value })} />}
           {draft.action === TIDY_ACTION && <div className="muted small">Saved off: turn it on when you want it. Each run asks your Yes before it changes a line, and never touches yours.</div>}
           <textarea value={draft.prompt} rows={3} placeholder="What it does each time" aria-label="Prompt" onChange={e => setDraft({ ...draft, prompt: e.target.value })} />
           <div className="bot-rt-starters">
-            <button type="button" className="primary" disabled={!draft.prompt.trim() || !draft.when.trim()} onClick={add}>
-              Save routine
+            <button type="button" className="primary" disabled={!draft.prompt.trim() || (!draft.trigger && !draft.when.trim())} onClick={add}>
+              {draft.id ? 'Save changes' : 'Save routine'}
             </button>
             <button type="button" onClick={() => setDraft(undefined)}>
               Cancel
@@ -289,6 +297,7 @@ export function BotRoutines({ b, view }: { b: BotView; view: View }) {
         </div>
       )}
       {err && <div className="ai-err">{err}</div>}
+      {menu}
     </section>
   )
 }

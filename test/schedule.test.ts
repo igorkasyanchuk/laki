@@ -908,3 +908,20 @@ test("X50: the hooks a task's workspace runs: three rows (can hold Stop, fetches
   symlinkSync(outside, join(repo, '.claude/settings.local.json'))
   assert.equal((await rig.rpc('scheduleHooks', { project: p.id })).length, 3, 'the link out not followed')
 })
+
+// U85: a bot's routine edited in place (its Routines tab's Edit: scheduleSet with its id) keeps its bot and changes its
+// time; Delete removes it
+test("U85: a bot's routine: its time edited by id keeps its bot; deleted, gone", async t => {
+  const rig = await fresh(t)
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Morning', projects: [p.id] })
+  const r = await rig.rpc('scheduleSet', { askBot: bot.id, project: p.id, name: 'Check', when: 'every weekday at 8am', prompt: 'Look around' })
+  const mine = async () => (await rig.rpc('state')).schedules.find((s: any) => s.id === r.id)
+  await rig.rpc('scheduleSet', { id: r.id, name: 'Check', prompt: 'Look around', when: 'every weekday at 9:30am' })
+  const s = await mine()
+  assert.deepEqual([s.askBot, s.when], [bot.id, 'every weekday at 9:30am'])
+  await rig.rpc('scheduleRm', { id: r.id })
+  assert.equal(await mine(), undefined)
+})
