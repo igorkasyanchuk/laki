@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net'
 import { basename, dirname, extname, join } from 'node:path'
 import { test } from 'node:test'
 import WebSocket from 'ws'
-import { connect, daemonCmd, fresh, shared, until, sleep } from './helpers.ts'
+import { connect, CURSOR_APP, daemonCmd, fresh, shared, until, sleep } from './helpers.ts'
 
 const world = shared() // one daemon for this file's plain tests (helpers.ts shared); the ones with an env or a restart take fresh
 test('errors name what is wrong: methods, lookups, the WebSocket', async t => {
@@ -327,7 +327,7 @@ test('apps and open in: Finder, an app, a file, the editor; errors', async t => 
   await rig.rpc('openIn', { ws: ws.id, app: 'terminal', file: 'docs' }) // a folder: itself
   const opened = readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').filter(l => l.startsWith('open '))
   const readme = join(ws.path, 'README.md')
-  assert.deepEqual(opened, [`open ${p.path}`, `open -a Zed ${readme}`, `open -a Antigravity ${ws.path}`, `open -a Cursor ${ws.path}`, `open ${readme}`, `open -a Safari ${readme}`, `open -R ${readme}`, `open -a Terminal ${ws.path}`, `open -a Terminal ${join(ws.path, 'docs')}`])
+  assert.deepEqual(opened, [`open ${p.path}`, `open -a Zed ${readme}`, `open -a Antigravity ${ws.path}`, `open -a ${CURSOR_APP} ${ws.path}`, `open ${readme}`, `open -a Safari ${readme}`, `open -R ${readme}`, `open -a Terminal ${ws.path}`, `open -a Terminal ${join(ws.path, 'docs')}`])
   // L11: a file that would run, by default: shown in Finder, not opened
   writeFileSync(join(ws.path, 'go.command'), 'echo hi')
   writeFileSync(join(ws.path, 'build'), '#!/bin/sh\necho hi', { mode: 0o755 })

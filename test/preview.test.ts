@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { COMPARE, completions, fitSizes } from '../src/renderer/src/text.ts'
-import { until, shared } from './helpers.ts'
+import { CURSOR_APP, until, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
@@ -28,7 +28,7 @@ test('preview: audio and video as data URLs only when asked, a storage file open
   await rig.rpc('openIn', { ws: w.id, app: 'finder', file: 'demo.mp4', storage: true })
   await assert.rejects(rig.rpc('openIn', { ws: w.id, app: 'default', file: '../../state.json', storage: true }), /not a path inside/)
   const opened = readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').filter(l => l.startsWith('open '))
-  assert.deepEqual(opened, [`open ${join(dir, 'build.zip')}`, `open -a Cursor ${join(dir, 'build.zip')}`, `open -R ${join(dir, 'demo.mp4')}`])
+  assert.deepEqual(opened, [`open ${join(dir, 'build.zip')}`, `open -a ${CURSOR_APP} ${join(dir, 'build.zip')}`, `open -R ${join(dir, 'demo.mp4')}`])
 })
 
 test("the / menu: an agent's own commands and skills, its project's first; Laki's plugin's as /laki:…, installed plugins' as /<plugin>:…, then the agent's built-ins", async t => {
