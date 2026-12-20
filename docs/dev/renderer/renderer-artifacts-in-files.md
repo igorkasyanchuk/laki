@@ -170,7 +170,8 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   fileSave, its path a `📎 ` line of the text, reviewNotes.ts `attachments` drawn as chips; `forGitHub` leaves them out of
   what GitHub gets, counted); an image, `IMAGE`, is `ImageDiff` (`imageSides`: a rename's before by its `old` path;
   both there: `ImageCompare`; a lock file, `lockReadable`, has `LockCard` over its diff: `PanelApi.lock`, fileRead's
-  `lock: { manifest }`, shared/lockDiff.ts in the daemon): `PanelApi.read` with `base` for before, as `<img>`, SVG too, a click for full size), Review (`PRSection` from `Info.tsx` with the open
+  `lock: { manifest }`, shared/lockDiff.ts in the daemon; U76: its list `lockOrder`, the risky first, `lockOdd`: an install
+  script, swapped, another's tarball, another registry, then majors, and its head a red *n to check*): `PanelApi.read` with `base` for before, as `<img>`, SVG too, a click for full size), Review (`PRSection` from `Info.tsx` with the open
   threads' count; `ThreadCard`s: file:line, a click previews it there, each comment's author, `ago` of its `at` and its
   body as `Folded` Markdown; resolved ones in a `<details>`; a ```` ```suggestion ```` block (`text.ts` `suggestionOf`: 3+
   backticks or tildes, the first one) as `Suggested`, a small diff of the file's lines now (`linesAt`, `PanelApi.read`

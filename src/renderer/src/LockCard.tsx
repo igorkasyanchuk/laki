@@ -2,14 +2,13 @@
 // packages, how many more came along, a major bump in amber, an install script or an address that isn't the registry's in
 // red. Its names and addresses are text from the repo. It can't be read (malformed, too big): nothing here, the diff
 import { useEffect, useState } from 'react'
-import { type LockChange, type LockDiff, manifestOf } from '../../shared/lockDiff'
+import { type LockChange, type LockDiff, lockOdd as odd, lockOrder, manifestOf } from '../../shared/lockDiff'
 import type { PanelApi } from './SidePanel'
 import { Icon } from './ui'
 import './lockCard.css'
 
 const SHOWN = 12
 const word = (c: LockChange) => (c.from === undefined ? 'added' : c.to === undefined ? 'removed' : c.from === c.to && !c.swapped && !c.tarball ? 'from elsewhere' : '')
-const odd = (c: LockChange) => !!(c.script || c.source || c.swapped || c.tarball)
 // raw: its diff shown under the card, onRaw: show or fold it; onNone: there's no card, so the diff alone; files: the load's own list, not a filtered one (its manifest among them or not; another read of the changes: read again)
 export function LockCard({ api, path, files, raw, onRaw, onNone }: { api: PanelApi; path: string; files: { path: string }[]; raw: boolean; onRaw: () => void; onNone?: () => void }) {
   const manifest = manifestOf(path)!
@@ -25,7 +24,7 @@ export function LockCard({ api, path, files, raw, onRaw, onNone }: { api: PanelA
   }, [path, there, files])
   if (d === undefined) return <div className="lock-card muted small">Reading what changed…</div>
   if (!d) return null
-  const loud = d.changes.filter(c => c.direct || c.major || odd(c))
+  const loud = lockOrder(d.changes) // U76: the risky first
   const list = all ? d.changes : loud.slice(0, SHOWN)
   const bad = d.changes.filter(odd)
   const why = () => {
@@ -39,6 +38,11 @@ export function LockCard({ api, path, files, raw, onRaw, onNone }: { api: PanelA
         {d.changes.length > 0 && (
           <span className="muted">
             {d.transitive > 0 && `${d.transitive} more came along · `}{d.added} added, {d.removed} removed, {d.changed} changed
+          </span>
+        )}
+        {bad.length > 0 && (
+          <span className="lock-tag lock-bad" data-tip="An install script, the same version with other contents, another package's tarball or another registry: listed first">
+            {bad.length} to check
           </span>
         )}
       </div>

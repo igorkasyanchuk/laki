@@ -5,6 +5,14 @@
 export type LockChange = { name: string; from?: string; to?: string; direct?: true; major?: true; script?: true; source?: string; swapped?: true; tarball?: string } // from alone: gone; to alone: new; source: not the usual registry's; swapped (S43): the same version with another hash; tarball: the package its registry address is really of
 export type LockDiff = { changes: LockChange[]; added: number; removed: number; changed: number; direct: number; transitive: number; more?: number; orphan?: true } // orphan: the manifest beside it didn't change
 export const LOCK_MAX = 12 << 20 // both sides
+// U76: one to look at: an install script, the same version with other contents, another package's tarball, another registry
+export const lockOdd = (c: LockChange) => !!(c.script || c.source || c.swapped || c.tarball)
+// U76: the card's loud ones (direct, major or odd) with the risky first, then the majors, then the rest, each in the file's
+// order: a red one last in a long file is never past the first 12
+export const lockOrder = (changes: LockChange[]) => {
+  const rank = (c: LockChange) => (lockOdd(c) ? 0 : c.major ? 1 : 2)
+  return changes.filter(c => c.direct || c.major || lockOdd(c)).map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map(x => x.c)
+}
 const CHANGES_MAX = 300
 type Pkg = { name: string; version: string; script?: boolean; source?: string; hash?: string[]; tarball?: string } // hash: file|algorithm=digest each, so only the same file's under the same algorithm are compared
 type Lock = { pkgs: Pkg[]; direct: Set<string> }

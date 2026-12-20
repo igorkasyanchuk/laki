@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A lock file's card lists the risky packages first (install scripts, the same version with other contents, another tarball or registry) and counts them in its head.
 - A bot's batch step no longer fails on its time limit while it waits for a plan limit to reset or the Mac sleeps; the batch says paused (limit).
 - A bot's Done: now also waits on an agent that asks you something, PR checks still running and a Done check still running, in every workspace it follows, and your phone hears why it isn't done.
 - laki send from an agent into a terminal of its own workspace types the command as it is again, not as a signed message.
