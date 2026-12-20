@@ -259,7 +259,8 @@ sheet), *New session* (`freshSession`: `tabHandover` `fresh`).
 Compact before the cache goes cold (C4, `settings.warmCompact`, off unless true; Settings › Notifications): warmCompact.ts
 `warmTick` (main.ts ticks, 20 s) sends a claude tab `/compact` once per `context.last.at` when `warmDecide` (pure) says
 so: idle, its box's draft empty, no client key in the last minute (main.ts input's `warmTyped`), warm now and cold within
-`WARM_AHEAD` (2 minutes) by `coldCache`. Never codex (async compaction). The view's `warmed` (meterView, `warmedOf`):
+`WARM_AHEAD` (2 minutes) by `coldCache`; R87: never one that can't run it now (`held`: over its spend cap, `capOver`,
+at its plan limit, something in its queue, its workspace archived; nothing logged), where it would run later on a cold cache. Never codex (async compaction). The view's `warmed` (meterView, `warmedOf`):
 that time, till a turn starts a minute past it; the Reader shows *Compacted at … to keep the cache warm* instead of
 ColdLine. Said in daemon.log.
 
