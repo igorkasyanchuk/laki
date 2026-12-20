@@ -578,7 +578,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     description: "Other agents' messages to you, unread first (all: the 20 newest), each its id, sender and re (what it answers). re and text: reply to one.",
     inputSchema: obj({ all: { type: 'boolean' }, re: { type: 'string' }, text: { type: 'string' } }),
     run: async a => {
-      if (a.re === undefined) return rpc('inbox', { all: a.all === true })
+      // S67: another agent's words, fenced as data (its id, sender and re as they are)
+      if (a.re === undefined) return rpc<{ messages: { fromName: string; text: string }[]; total: number }>('inbox', { all: a.all === true }).then(r => ({ ...r, messages: r.messages.map(m => ({ ...m, text: outside(`${m.fromName}'s message (another agent's)`, m.text) })) }))
       const m = await rpc<{ msg: { from: string } }>('inbox', { id: a.re })
       return rpc('send', { target: m.msg.from, text: a.text, re: a.re, whenIdle: true, agent: true }, 150000)
     },
@@ -589,7 +590,11 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     does: 'write',
     description: "A workspace's board of facts its agents share (64 keys, 64 KB): list, get, set (value), rm. version from your list or get: a set or rm on an older one is refused.",
     inputSchema: obj({ op: { enum: ['list', 'get', 'set', 'rm'] }, key: { type: 'string' }, value: { type: 'string' }, version: { type: 'number' }, ws: { type: 'string' } }, ['op']),
-    run: a => rpc('shared', { ws: a.ws ?? from, op: a.op, key: a.key, value: a.value, version: a.version }),
+    run: async a => {
+      const r = await rpc<{ value?: unknown; by?: string; keys?: { key: string; value: string; by: string }[] }>('shared', { ws: a.ws ?? from, op: a.op, key: a.key, value: a.value, version: a.version })
+      const said = (v: { value?: unknown; by?: string }) => (typeof v.value === 'string' ? { ...v, value: outside(`A shared fact${v.by === 'you' ? ' the user set' : ', set by an agent'}`, v.value) } : v) // S67: its value fenced as data
+      return r.keys ? { ...r, keys: r.keys.map(said) } : said(r)
+    },
   },
   {
     name: 'laki_review_note',
@@ -689,7 +694,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       const p = v.projects.find(x => x.id === id)
       if (!p) throw new Error(id ? `no project ${id}` : 'which project? (project)')
       const day = (m: Memory) => ({ id: m.id, text: m.text, added: new Date(m.at).toISOString().slice(0, 10) })
-      return { project: p.id, yours: (p.memory ?? []).filter(m => !m.auto).map(day), learned: (p.memory ?? []).filter(m => m.auto).map(day) }
+      const learned = (m: Memory) => ({ ...day(m), text: outside("What an agent learned (a note, not the user's rule)", m.text) }) // S67: an agent's words, fenced
+      return { project: p.id, yours: (p.memory ?? []).filter(m => !m.auto).map(day), learned: (p.memory ?? []).filter(m => m.auto).map(learned) }
     },
   },
   {

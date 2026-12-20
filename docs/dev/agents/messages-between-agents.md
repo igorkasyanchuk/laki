@@ -5,9 +5,13 @@ memory, the newest 500; a restart empties it), named in its signed head (fence.t
 <id>)*, `agentSaid` reads both: the Reader's *answers <id>*) and in `send`'s result (`sentLine`: *sent (message <id>)*).
 `send`'s `re` answers one the sender got, else it's refused. `inbox` (laki_inbox): the caller tab's unread, marked read
 as listed (`all`: its 20 newest; `id`: one, for a reply's sender); laki_inbox's `re` and `text` send the reply. `shared`
-(laki_shared; agent `own`: its own workspace's or a worker's, rpcGates' `OWN_READS`): a board in the storage folder's
-`.laki-shared.json` (0600), list, get, set, rm; 64 keys, 64 KB; `version` moves with each change, a set or rm given an
+(laki_shared; agent `own`: its own workspace's or a worker's, rpcGates' `OWN_READS`): a board in Laki's data folder,
+`<data>/shared/<ws>.json` (0600; S67: not the storage folder, which its agent writes, where a forged author of *you*
+would pass as the user's; one there from before is moved once, its *you* now *unknown*; read `O_NOFOLLOW`, 64 KB at most
+before it's parsed; core's `dropWs` removes it), list, get, set, rm; 64 keys, 64 KB; `version` moves with each change, a set or rm given an
 older one is refused (*stale*); each change a `shared` event, Info's *Shared facts* loads it again (`CAP_SINCE.shared`).
+S67: what the tools hand an agent of another's words is fenced as data (tools.ts `outside`): laki_inbox's each `text`,
+laki_shared's each `value` (the user's said as such), laki_memory's `learned`; ids, senders, re and version stay plain.
 
 A65: `laki ask` (shared/tools.ts `askAgent`) keeps an agent's open ask in the daemon (askWaits.ts `askWait`: asker tab →
 target tab, until its end or its minutes; one that would close a cycle, B asking A while A waits on B, is refused

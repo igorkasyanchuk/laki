@@ -302,15 +302,15 @@ async function readResource(uri: unknown) {
     text = bytes > DIFF_MAX ? `${Buffer.from(d).subarray(0, DIFF_MAX).toString('utf8').replace(/\uFFFD$/, '')}\n… cut at 200 KB of ${Math.round(bytes / 1024)} KB: laki diff ${id} has all of it` : d
   } else if (what === 'shared') { // A66: its board of facts
     const b = (await toolRun('laki_shared', { ws: id, op: 'list' })) as { version: number; keys: { key: string; value: string; by: string; at: number }[] }
-    text = `# Shared facts of ${id} (version ${b.version})\n\n${b.keys.map(k => `- **${k.key}** (${k.by}, ${new Date(k.at).toISOString().slice(0, 16)}): ${k.value}`).join('\n') || '- none'}`
+    text = `# Shared facts of ${id} (version ${b.version})\n\n${b.keys.map(k => `- **${k.key}** (${k.by}, ${new Date(k.at).toISOString().slice(0, 16)}):\n${k.value}`).join('\n') || '- none'}` // its value fenced (laki_shared's)
   } else if (what === 'plan') {
     const v = await viewOf()
     if (!v.workspaces.some(w => w.id === id)) throw new Error(`no workspace ${id}`)
     text = planMd(v.tabs.filter(t => t.workspace === id))
   } else {
     const r = (await toolRun('laki_memory', { project: id })) as { yours: { text: string; added: string }[]; learned: { text: string; added: string }[] }
-    const items = (l: { text: string; added: string }[]) => (l.length ? l.map(x => `- ${x.text} (${x.added})`).join('\n') : '- none')
-    text = `# Memory of ${id}\n\n## Yours (follow these)\n${items(r.yours)}\n\n## Learned by agents\n${items(r.learned)}`
+    const items = (l: { text: string; added: string }[], fenced = false) => (l.length ? l.map(x => (fenced ? `- ${x.added}:\n${x.text}` : `- ${x.text} (${x.added})`)).join('\n') : '- none') // fenced: laki_memory's learned (S67)
+    text = `# Memory of ${id}\n\n## Yours (follow these)\n${items(r.yours)}\n\n## Learned by agents\n${items(r.learned, true)}`
   }
   return { contents: [{ uri: String(uri), mimeType: what === 'diff' ? 'text/x-diff' : 'text/markdown', text }] }
 }

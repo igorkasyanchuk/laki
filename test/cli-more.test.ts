@@ -552,7 +552,7 @@ test('laki mcp: resources (a diff, a plan, memory) and prompts (the templates); 
   assert.ok(by[2].result.resources.every((r: any) => r.name && r.description && r.mimeType))
   assert.match(by[3].result.contents[0].text, /\+hello from mine/)
   assert.equal(by[3].result.contents[0].mimeType, 'text/x-diff')
-  assert.match(by[4].result.contents[0].text, /- run npm test before a commit/)
+  assert.match(by[4].result.contents[0].text, /## Learned by agents\n- \d{4}-\d\d-\d\d:\n.*untrusted.*\n```text\nrun npm test before a commit\n```/) // S67: an agent's learned line fenced
   assert.match(by[5].result.contents[0].text, /No plan yet/)
   assert.deepEqual(by[6].result.resourceTemplates.map((x: any) => x.uriTemplate), ['laki://ws/{id}/diff', 'laki://ws/{id}/plan', 'laki://ws/{id}/shared', 'laki://project/{id}/memory', 'laki://project/{id}/spec/{slug}', 'laki://ws/{id}/artifact/{name}'])
   const fix = by[7].result.prompts.find((x: any) => x.name === 'Fix it')

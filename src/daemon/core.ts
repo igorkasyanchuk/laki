@@ -3367,6 +3367,7 @@ export function dropWs(ws: Workspace) {
   prs.delete(ws.id)
   if (ws.codespace !== undefined) csGone(ws)
   if (/^\w[\w.-]*$/.test(ws.id)) rmSync(notesFile(ws.id), { force: true }), secretsDropWs(ws.id) // R10: its unsent review comments; S25: its secret files
+  if (/^\w[\w.-]*$/.test(ws.id)) rmSync(join(dir, 'shared', `${ws.id}.json`), { force: true }) // S67: its shared facts (mailbox.ts boardFile)
   const walks = walkFile(ws.id)
   if (walks) rmSync(walks, { force: true }) // R13: its Walk throughs
   undoDrop(ws.id) // the Changes tab's undo records

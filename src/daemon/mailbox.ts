@@ -2,14 +2,17 @@
 // as S63's with its id and what it answers) kept here too, for laki_inbox: the caller tab's, unread first, read as it's
 // listed; a reply (laki_inbox's re) answers one the caller got, to its sender. ponytail: in memory, the newest MAIL_MAX
 // in all; a restart empties it (each message was typed into its tab anyway). Shared: a workspace's small board of
-// facts its agents read and write (laki_shared), <storage>/.laki-shared.json (0600): KEYS keys, SHARED_MAX bytes, each
-// key's value, author and time; version moves with every change, and a set or rm given an older version is refused
+// facts its agents read and write (laki_shared), <data>/shared/<ws>.json (0600): KEYS keys, SHARED_MAX bytes, each
+// key's value, author and time; version moves with every change, and a set or rm given an older version is refused.
+// S67: in Laki's data folder, not the storage folder: that one is its agent's to write (a sandboxed one's too), where an
+// author of "you" would pass as the user's; core's dropWs removes it with the workspace
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { closeSync, constants, existsSync, mkdirSync, openSync, readSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Msg, Tab } from '../shared/types.ts'
+import type { Msg, Tab, Workspace } from '../shared/types.ts'
 import { writeAtomic } from '../shared/conn.ts'
-import { agentTab, broadcast, findWs, storageOf } from './core.ts'
+import { agentTab, broadcast, findWs, log, storageOf } from './core.ts'
+import { dir } from './dir.ts'
 
 const MAIL_MAX = 500
 const box: Msg[] = []
@@ -33,20 +36,53 @@ export function inbox(p: { from?: unknown; id?: unknown; all?: unknown }) {
 const KEYS = 64
 const SHARED_MAX = 64 << 10
 type Board = { version: number; keys: Record<string, { value: string; by: string; at: number }> }
-const boardFile = (ws: string) => (at => (at ? join(at, '.laki-shared.json') : (() => { throw new Error('a shared board is for a workspace on this Mac') })()))(storageOf(findWs(ws)))
-function boardOf(file: string): Board {
+const boardFile = (ws: string) => join(dir, 'shared', `${ws}.json`)
+// a board's text: SHARED_MAX bytes at most (a bigger one is none), never through a link
+function capped(file: string): string | undefined {
+  let fd: number | undefined
   try {
-    const b = JSON.parse(readFileSync(file, 'utf8'))
+    fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    const buf = Buffer.alloc(SHARED_MAX + 1)
+    const n = readSync(fd, buf, 0, buf.length, 0)
+    return n > SHARED_MAX ? undefined : buf.toString('utf8', 0, n)
+  } catch {
+    return undefined
+  } finally {
+    if (fd !== undefined) closeSync(fd)
+  }
+}
+function parsed(text?: string): Board {
+  try {
+    const b = JSON.parse(text ?? '')
     return b && typeof b.version === 'number' && b.keys && typeof b.keys === 'object' ? b : { version: 0, keys: {} }
   } catch {
     return { version: 0, keys: {} }
   }
 }
+const put = (file: string, text: string) => (mkdirSync(join(file, '..'), { recursive: true, mode: 0o700 }), writeAtomic(file, text, 0o600))
+function boardOf(ws: Workspace): Board {
+  const file = boardFile(ws.id)
+  if (existsSync(file) || !ws.storage) return parsed(capped(file))
+  // one from before S67, in its storage folder: moved here once; who wrote "you" there can't be told (its agent could)
+  const old = join(ws.storage, '.laki-shared.json')
+  const b = parsed(capped(old))
+  if (!b.version) return b
+  for (const v of Object.values(b.keys)) if (v && typeof v === 'object' && v.by === 'you') v.by = 'unknown'
+  try {
+    put(file, JSON.stringify(b))
+    rmSync(old, { force: true })
+  } catch (e) {
+    log(`shared ${ws.id}: not moved (${(e as Error).message})`)
+  }
+  return b
+}
 // laki_shared: get, set, rm or list a workspace's facts (its own, or a worker's it started: rpcGates' own reads)
 export function shared(p: { from?: unknown; ws?: unknown; op?: unknown; key?: unknown; value?: unknown; version?: unknown }) {
-  const ws = findWs(String(p.ws ?? '')).id
+  const w = findWs(String(p.ws ?? ''))
+  if (!storageOf(w)) throw new Error('a shared board is for a workspace on this Mac')
+  const ws = w.id
   const file = boardFile(ws)
-  const b = boardOf(file)
+  const b = boardOf(w)
   const key = typeof p.key === 'string' ? p.key.trim() : ''
   if (p.op === 'list') return { version: b.version, keys: Object.entries(b.keys).map(([k, v]) => ({ key: k, ...v })) }
   if (!/^[\w.:/-]{1,64}$/.test(key)) throw new Error('key: letters, digits and . _ : / - (64 at most)')
@@ -63,8 +99,7 @@ export function shared(p: { from?: unknown; ws?: unknown; op?: unknown; key?: un
   b.version++
   const text = JSON.stringify(b)
   if (Buffer.byteLength(text) > SHARED_MAX) throw new Error('the board is full: 64 KB at most (rm some)')
-  mkdirSync(join(file, '..'), { recursive: true })
-  writeAtomic(file, text, 0o600)
+  put(file, text)
   broadcast({ ev: 'shared', ws }) // Info's Shared facts load it again
   return { ok: true, version: b.version }
 }
