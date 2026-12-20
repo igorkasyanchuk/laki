@@ -291,7 +291,7 @@ async function write(what: Promise<LiveSaid>, target: HTMLElement | null, may: b
   try {
     const said = await what
     if (mine !== writing) return // Esc as Cloud live's last piece was written: nothing of it is sent
-    const { text, fixed, fillers, swaps, cut } = await api.call<{ text: string; fixed?: string[]; fillers?: number; swaps?: { term: string; heard: string }[]; cut?: string }>('voiceText', said)
+    const { text, fixed, fillers, swaps, cut, aiSkipped } = await api.call<{ text: string; fixed?: string[]; fillers?: number; swaps?: { term: string; heard: string }[]; cut?: string; aiSkipped?: string }>('voiceText', said)
     const more = [...((await notes) ?? []), cut && `the end wasn't written down: ${cut}`].filter(Boolean)
     if (mine !== writing) return
     set({ phase: 'idle' })
@@ -299,7 +299,7 @@ async function write(what: Promise<LiveSaid>, target: HTMLElement | null, may: b
     const typed = !!text && (await insert(text, target, may, force))
     // Q6: typed into a field: Undo takes it back (as ⌘Z there would)
     const back = typed && typedIn && (typedIn instanceof HTMLTextAreaElement || typedIn instanceof HTMLInputElement) ? swaps : undefined // a terminal's typing can't be taken back a word at a time
-    if ((more.length || (text && (typed || fixed?.length || fillers))) && now.phase === 'idle') say([now.said, ...more, typed && 'Typed', fixed?.length && `Word fixes: ${fixed.join(', ')}`, fillers && `${fillers} filler word${fillers > 1 ? 's' : ''} removed`].filter(Boolean).join(' · '), typed ? () => typedIn && undoIn(typedIn) : undefined, back?.length ? back : undefined)
+    if ((more.length || (text && (typed || fixed?.length || fillers || aiSkipped))) && now.phase === 'idle') say([now.said, ...more, typed && 'Typed', fixed?.length && `Word fixes: ${fixed.join(', ')}`, fillers && `${fillers} filler word${fillers > 1 ? 's' : ''} removed`, aiSkipped && 'AI fix not taken: it changed too much' /* B24 */].filter(Boolean).join(' · '), typed ? () => typedIn && undoIn(typedIn) : undefined, back?.length ? back : undefined)
   } catch (e) {
     if (mine === writing) say((e as Error).message)
   }

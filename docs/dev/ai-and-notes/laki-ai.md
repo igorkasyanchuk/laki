@@ -232,7 +232,8 @@ Laki AI*: main's `aiWin`, `?window=ai`, `NewWindow.tsx` `AiWindow`: `AiPage` `co
 spoken-form fix) and to Laki Speech as contextual strings (main's `talk-listen` asks `voiceWords`, a second at most; the
 Swift engine's arguments after the locale); its `term = heard as` lines join the word fixes. `voiceSuggest`: project
 words and names your prompts use twice or more (`vocabSuggest`). `voice.aiFix`: `voiceAi`, one `aiComplete` call with
-the transcript and the terms, kept only when its length stays near the heard one's.
+the transcript and the terms, kept only when its length stays near the heard one's (B24: else `aiSkipped: 'too different'`,
+and the voice bar says *AI fix not taken: it changed too much*).
 
 Settings › Voice › Engine *On this Mac: Whisper* (`voiceLocal.ts`): a recording written down by a Whisper here, never a
 network call: whisper.cpp's `whisper-cli` (or `whisper-cpp`) or `mlx_whisper`, found on the PATH (Homebrew's and

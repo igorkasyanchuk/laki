@@ -134,11 +134,12 @@ function voiceClean(text: string, terms: string[] = []) {
 // #V9: Settings › Voice's Fix with Laki AI: the transcript, and only it (never the audio), to Laki AI with your words and
 // the project's, its misheard terms put right and nothing else; a failure or an answer far from it keeps it as heard
 const AI_FIX_SYSTEM = "You correct speech-to-text transcripts. Fix only words that were misheard, using the terms list (names, code identifiers, product names). Keep everything else exactly as it is: wording, order, punctuation, language. Answer with the corrected transcript only, nothing else."
-async function voiceAi<T extends { text: string; fixed?: string[] }>(r: T, terms: string[]): Promise<T> {
+async function voiceAi<T extends { text: string; fixed?: string[] }>(r: T, terms: string[]): Promise<T & { aiSkipped?: 'too different' }> {
   if (state.settings?.voice?.aiFix !== true || !r.text.trim() || !terms.length) return r
   const a = await aiComplete({ system: AI_FIX_SYSTEM, prompt: `Terms: ${terms.join(', ').slice(0, 2000)}\n\nTranscript:\n${r.text}`, temperature: 0, ask: 'voice: fix the transcript', from: 'voice', signal: AbortSignal.timeout(15000) }).catch(() => undefined)
   const t = a?.text.trim()
-  if (!t || t === r.text || t.length > r.text.length * 1.5 + 20 || t.length < r.text.length * 0.5) return r // ponytail: by length, not by meaning
+  if (!t || t === r.text) return r
+  if (t.length > r.text.length * 1.5 + 20 || t.length < r.text.length * 0.5) return { ...r, aiSkipped: 'too different' } // ponytail: by length, not by meaning; B24: said, never dropped silently
   return { ...r, text: t, fixed: [...(r.fixed ?? []), 'Laki AI'] }
 }
 // #V9: your words and the project's (main's Laki Speech gets them as phrases to expect), and words to add to your list
