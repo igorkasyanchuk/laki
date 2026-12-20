@@ -399,6 +399,7 @@ async function start(b: BotBatch, x: BotPlanStep) {
         if (json.length) writeNoFollow(at, join(at, inputs, 'results.json'), JSON.stringify(data, null, 2))
       } catch (e) {
         log(`batch ${b.id}: ${x.title}'s inputs not written (${firstLine(e)})`)
+        throw e // the step fails (held for Retry), never a reduce of nothing
       }
     }
     // R31: cancelled while it started. ponytail: an Esc this early may come before its agent reads its prompt

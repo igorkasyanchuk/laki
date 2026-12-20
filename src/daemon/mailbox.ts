@@ -11,7 +11,7 @@ import { closeSync, constants, existsSync, mkdirSync, openSync, readSync, rmSync
 import { join } from 'node:path'
 import type { Msg, Tab, Workspace } from '../shared/types.ts'
 import { writeAtomic } from '../shared/conn.ts'
-import { agentTab, broadcast, findWs, log, storageOf } from './core.ts'
+import { agentTab, broadcast, findWs, log, state, storageOf } from './core.ts'
 import { dir } from './dir.ts'
 
 const MAIL_MAX = 500
@@ -77,7 +77,7 @@ function boardOf(ws: Workspace): Board {
   return b
 }
 // laki_shared: get, set, rm or list a workspace's facts (its own, or a worker's it started: rpcGates' own reads)
-export function shared(p: { from?: unknown; ws?: unknown; op?: unknown; key?: unknown; value?: unknown; version?: unknown }) {
+export function shared(p: { from?: unknown; ws?: unknown; op?: unknown; key?: unknown; value?: unknown; version?: unknown; byBot?: unknown /* main.ts' own word: a bot's call */ }) {
   const w = findWs(String(p.ws ?? ''))
   if (!storageOf(w)) throw new Error('a shared board is for a workspace on this Mac')
   const ws = w.id
@@ -89,7 +89,7 @@ export function shared(p: { from?: unknown; ws?: unknown; op?: unknown; key?: un
   if (p.op === 'get') return { version: b.version, key, ...(b.keys[key] ?? { value: null }) }
   if (p.op !== 'set' && p.op !== 'rm') throw new Error('op: get, set, rm or list')
   if (p.version !== undefined && p.version !== b.version) throw new Error(`stale: the board is at version ${b.version} now (get it again, then set)`)
-  const by = agentTab(p.from)?.name ?? 'you'
+  const by = agentTab(p.from)?.name ?? (typeof p.byBot === 'string' && p.byBot ? `bot ${state.bots?.find(b => b.id === p.byBot)?.name ?? p.byBot}` : 'you') // S67: 'you' only for the user's own call
   if (p.op === 'rm') delete b.keys[key]
   else {
     if (typeof p.value !== 'string') throw new Error('value: text (JSON as text, if you like)')

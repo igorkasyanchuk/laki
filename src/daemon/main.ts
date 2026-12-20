@@ -697,7 +697,7 @@ const api = {
     stringOnly(p.text, 'text')
     if (p.from) p.text = stripHidden(p.text.replace(/\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[@-_])/g, '')).text // #6: another agent's words lose what can't be seen (a paste's do in the box), its colors whole
     const to = core.resolveTarget(p.target)
-    const by = core.tracked(to) ? core.agentTab(p.from) : undefined // S63: another agent's message: signed with who sent it, its words fenced (queued as signed too), never the user's; R81: into a terminal of its own workspace, as typed (a command), no mail
+    const by = core.tracked(to) || core.shellAgents.has(to.id) ? core.agentTab(p.from) : undefined // S63: another agent's message: signed with who sent it, its words fenced (queued as signed too), never the user's; R81: into a terminal of its own workspace, as typed (a command), no mail
     const mail = by ? mailPut(to.id, by, p.text, p.re) : undefined // A66: its id (and what it answers) in its head, kept for laki_inbox once it went
     const mid = mail?.id
     if (by) p.text = fromAgent(by.alias ? `@${by.alias}` : by.name, (w => (w ? wsShown(w) : by.workspace))(core.state.workspaces.find(x => x.id === by.workspace)), p.text, mid, typeof p.re === 'string' ? p.re : undefined)
@@ -1681,7 +1681,7 @@ slackMod.slackHooks.call = (method, p) => {
   const why = ok === true ? '' : ok(p)
   return why ? Promise.reject(new Error(`not from Slack: ${why}`)) : call(method, p)
 }
-slackMod.slackHooks.tool = (bot, since) => aiState({ chat: botsMod.botChat(bot) }).chat.findLast(m => m.role === 'tool' && !m.laki && (m.at ?? 0) >= since)?.text.split(/\s/, 1)[0] // C15: its live line in Slack: the newest tool its turn called since, not a Laki line
+slackMod.slackHooks.tool = (bot, since) => { try { return aiState({ chat: botsMod.botChat(bot) }).chat.findLast(m => m.role === 'tool' && !m.laki && (m.at ?? 0) >= since)?.text.split(/\s/, 1)[0] } catch { return undefined } } // C15: its live line in Slack: the newest tool its turn called since, not a Laki line; a bot deleted meanwhile: none
 slackMod.slackHooks.ai = ({ bot, ...p }, rpc) => (botsMod.botHeard(bot), aiAsk({ ...p, chat: botsMod.botChat(bot), queue: true, origin: 'Slack, at Answer level (a paired person)' }, rpc)) // never the user's own words, as Telegram's below Control
 slackMod.slackHooks.tap = (nonce, n) => phoneMod.takeTap({ nonce, n }, false, true)
 core.turnEnds.add(lendTurnEnd) // S61: a Browsers tab lent for a turn goes back as it ends
@@ -1951,7 +1951,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (BOT_OWN.has(method)) params = { ...params, bot, ...(who && { botChat: who.chat }) } // its own: the bot whose chat calls (none: refused); F16: and its chat
     if (method === 'flowStart' && params && typeof params === 'object') params = { ...params, fromBot: bot } // W9: a bot's run wakes it (none: nobody's, whatever it said)
     if (method === 'phoneSend' && params && typeof params === 'object') params = { ...params, chat: bot && (who?.chat || botsMod.botChat(bot)) } // A49: whose file it is, main's own word
-    if ((method === 'tabNew' || method === 'send') && params && typeof params === 'object') params = { ...params, byBot: bot } // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
+    if ((method === 'tabNew' || method === 'send' || method === 'shared') && params && typeof params === 'object') params = { ...params, byBot: bot } // shared: S67, its fact the bot's, never 'you' // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
     // R56: whose the message is, told of its turn's end (anyone else's: dropped); laki_ask_agent's (no mode) has its answer as the tool's result already
     if ((method === 'send' || method === 'tabNew') && params && typeof params === 'object') params = { ...params, follow: bot && (method === 'tabNew' || params.mode) ? botsMod.followerOf(bot, who?.chat) : undefined }
     if (bot && method === 'tabClose') followsOff(bot, String(params?.id ?? '')), botsMod.joinLeave(bot, t => t.id === params?.id) // its own close: nothing to tell it

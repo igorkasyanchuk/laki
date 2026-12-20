@@ -579,7 +579,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     inputSchema: obj({ all: { type: 'boolean' }, re: { type: 'string' }, text: { type: 'string' } }),
     run: async a => {
       // S67: another agent's words, fenced as data (its id, sender and re as they are)
-      if (a.re === undefined) return rpc<{ messages: { fromName: string; text: string }[]; total: number }>('inbox', { all: a.all === true }).then(r => ({ ...r, messages: r.messages.map(m => ({ ...m, text: outside(`${m.fromName}'s message (another agent's)`, m.text) })) }))
+      if (a.re === undefined) return rpc<{ messages: { fromName: string; text: string }[]; total: number }>('inbox', { all: a.all === true }).then(r => ({ ...r, messages: r.messages.map(m => ({ ...m, text: outside("Another agent's message", m.text) })) }))
       const m = await rpc<{ msg: { from: string } }>('inbox', { id: a.re })
       return rpc('send', { target: m.msg.from, text: a.text, re: a.re, whenIdle: true, agent: true }, 150000)
     },

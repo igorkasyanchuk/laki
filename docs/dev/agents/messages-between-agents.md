@@ -1,6 +1,6 @@
 ### Messages between agents
 
-A66: mail and shared facts (daemon/mailbox.ts). An agent's `send` to an agent tab (`core.tracked`; R81: into a terminal
+A66: mail and shared facts (daemon/mailbox.ts). An agent's `send` to an agent tab (`core.tracked`, or one a shell hosts: `shellAgents`; R81: into a terminal
 of its own workspace it goes as typed, a command, no mail and no signed head) gets an id (`mailPut`: `m` and 8 hex, kept in
 memory, the newest 500; a restart empties it), named in its signed head (fence.ts `fromAgent`: *(message <id>, re
 <id>)*, `agentSaid` reads both: the Reader's *answers <id>*) and in `send`'s result (`sentLine`: *sent (message <id>)*).
@@ -8,7 +8,7 @@ memory, the newest 500; a restart empties it), named in its signed head (fence.t
 as listed (`all`: its 20 newest; `id`: one, for a reply's sender); laki_inbox's `re` and `text` send the reply. `shared`
 (laki_shared; agent `own`: its own workspace's or a worker's, rpcGates' `OWN_READS`): a board in Laki's data folder,
 `<data>/shared/<ws>.json` (0600; S67: not the storage folder, which its agent writes, where a forged author of *you*
-would pass as the user's; one there from before is moved once, its *you* now *unknown*; read `O_NOFOLLOW`, 64 KB at most
+would pass as the user's; a bot's set is *bot <name>*; one there from before is moved once, its *you* now *unknown*; read `O_NOFOLLOW`, 64 KB at most
 before it's parsed; core's `dropWs` removes it), list, get, set, rm; 64 keys, 64 KB; `version` moves with each change, a set or rm given an
 older one is refused (*stale*); each change a `shared` event, Info's *Shared facts* loads it again (`CAP_SINCE.shared`).
 S67: what the tools hand an agent of another's words is fenced as data (tools.ts `outside`): laki_inbox's each `text`,

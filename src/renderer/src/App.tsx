@@ -1757,11 +1757,11 @@ export function App() {
   // Reader, the words in its box (its draft, after what's there)
   const stepNow = useRef<(d: { tab: string; text: string }) => void>(undefined)
   stepNow.current = d => {
-    const t = readersUp.has(d.tab) ? undefined : view?.tabs.find(x => x.id === d.tab)
+    const t = view?.tabs.find(x => x.id === d.tab)
     if (!t) return
     if (readable(t)) setRead(t.id, 'reader')
-    selectTab({ id: t.id, workspace: t.workspace })
-    draftAppend(t.id, d.text, (id, x) => api.call('tabDraft', { tab: id, ...(x !== undefined && { text: x }) })).catch(fail)
+    selectTab({ id: t.id, workspace: t.workspace }) // shown, whether its Reader was drawn (a kept pane) or not
+    if (!readersUp.has(d.tab)) draftAppend(t.id, d.text, (id, x) => api.call('tabDraft', { tab: id, ...(x !== undefined && { text: x }) })).catch(fail) // a drawn one puts the words in its box itself
   }
   useEffect(() => (f => (addEventListener('laki-step-ask', f), () => removeEventListener('laki-step-ask', f)))((e: Event) => stepNow.current?.((e as CustomEvent<{ tab: string; text: string }>).detail)), [])
   // U2: Terminal | Reader, in the pane's header (split panes) or the tab bar (one pane): never over the terminal's lines

@@ -861,13 +861,21 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
         <i className="d" style={{ width: `${((f.del ?? 0) / heaviest) * 100}%` }} />
       </span>
     ) : null
-  // U81: the next agent note under the top of the diff (else the first), scrolled to and focused
+  // U81: the next agent note under the top of the diff, scrolled to and focused; none drawn there (a file's rows come as
+  // it nears the view, Near): the next file in the list with notes is gone to first, its note then, as its rows come
   const nextNote = () => {
-    const els = [...(body.current?.querySelectorAll<HTMLElement>('.fr-agent-notes') ?? [])]
     const top = body.current?.getBoundingClientRect().top ?? 0
-    const el = els.find(e => e.getBoundingClientRect().top > top + 40) ?? els[0]
-    el?.scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' })
-    el?.focus({ preventScroll: true })
+    const drawn = () => [...(body.current?.querySelectorAll<HTMLElement>('.fr-agent-notes') ?? [])]
+    const show = (el: HTMLElement) => (el.scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' }), el.focus({ preventScroll: true }))
+    const el = drawn().find(e => e.getBoundingClientRect().top > top + 40)
+    if (el) return show(el)
+    const paths = files.map(f => f.path).filter(p => noted.files.has(p))
+    const next = paths[(paths.indexOf(here ?? '') + 1) % paths.length] ?? paths[0]
+    if (!next) return
+    setGoneTo(next) // drawn wherever it is (Near), as goLine does
+    go(next)
+    const look = (n: number) => (x => (x ? show(x) : n && setTimeout(() => look(n - 1), 150)))(body.current?.querySelector<HTMLElement>(`[data-file="${CSS.escape(next)}"]`)?.parentElement?.querySelector<HTMLElement>('.fr-agent-notes')) // its section's
+    setTimeout(() => look(10), 150)
   }
   const fileRow = (f: (typeof files)[number], depth?: number) => (
             <div key={f.path} className="fr-fold" data-shut={leaving.has(f.path) ? '' : undefined}>

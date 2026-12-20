@@ -249,6 +249,7 @@ test('Fold: two stacked workspaces fold into their parent, both commits on its b
   assert.equal(git(a.path, 'rev-parse', 'HEAD'), before, 'nothing moved')
   assert.doesNotMatch(readFileSync(rig.env.FAKE_LOG, 'utf8'), /gh pr close/, 'no PR closed')
   rmSync(join(c.path, 'notes-new.txt'))
+  writeFileSync(join(a.path, 'fa-scratch.txt'), 'its own\n') // the one folded into keeps its files: never a refusal
 
   // a conflict first: c's file changed on b's branch after c was cut, c changes it too: nothing moves, nothing pushed
   const conflictWorld = { aTip: git(a.path, 'rev-parse', 'HEAD'), remoteTip: git(remote, 'rev-parse', a.branch) }
@@ -256,6 +257,7 @@ test('Fold: two stacked workspaces fold into their parent, both commits on its b
   commit(b.path, 'b.txt', 'b wants that\n', 'B2')
   const cTip = git(c.path, 'rev-parse', 'HEAD')
   await assert.rejects(rig.rpc('stackFold', { ws: a.id }), /fc's commit [0-9a-f]{7} conflicts with fa .*: nothing moved/)
+  rmSync(join(a.path, 'fa-scratch.txt'))
   assert.equal(git(a.path, 'rev-parse', 'HEAD'), conflictWorld.aTip, "its branch didn't move")
   assert.equal(git(c.path, 'rev-parse', 'HEAD'), cTip, "nor the child's")
   assert.equal(git(remote, 'rev-parse', a.branch), conflictWorld.remoteTip, 'nothing pushed')

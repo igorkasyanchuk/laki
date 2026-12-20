@@ -2019,9 +2019,10 @@ test('W32: a failed run pushes once till one ends done; a reminder pushes withou
   await sleep(500)
   assert.equal(pushed.filter(x => x.includes('Workflow Flaky') && x.includes('failed')).length, 1, 'once till one ends done')
   // Show you: its title and body
-  await rig.rpc('flowSave', { id: 'show', text: '# Show\nruns in: main\n\n## start\nnext: s\n\n## s\npopup: Report\nnotify: yes · phone: yes\n> the body line\nnext: done\n\n## done\nend: success\n' })
+  await rig.rpc('flowSave', { id: 'show', text: '# Show\nruns in: main\n\n## start\nnext: s\n\n## s\npopup: Report\nnotify: yes · phone: yes\n> the body line, API_KEY=sk-ant-api03-' + 'k'.repeat(40) + '\nnext: done\n\n## done\nend: success\n' })
   await ended((await rig.rpc('flowStart', { workflow: 'show', project: p.id })).id)
   await until(() => pushed.some(x => x.includes('shows you') && x.includes('the body line')), 'its body pushed')
+  assert.ok(!pushed.some(x => x.includes('sk-ant-api03-')), "a secret's shape masked")
   // an ask's reminder, no phone: yes
   await rig.rpc('flowSave', { id: 'remind', text: '# Remind\nruns in: main\n\n## start\nnext: q\n\n## q\nask: Ship it?\nwait: 2h · remind: 30\nelse: No\n- Yes → e\n- No → e\n\n## e\nend: success\n' })
   const run = await rig.rpc('flowStart', { workflow: 'remind', project: p.id })

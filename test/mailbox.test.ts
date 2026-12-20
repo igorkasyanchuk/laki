@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { agentSaid, fromAgent } from '../src/shared/fence.ts'
 import { tools } from '../src/shared/tools.ts'
-import { fresh, until } from './helpers.ts'
+import { BOT_KEY, fresh, until } from './helpers.ts'
 
 test('A sends to B, B replies with re: A inbox shows the reply linked to its question; a stale set is refused', async t => {
   const rig = await fresh(t)
@@ -92,6 +92,12 @@ test('S67: inbox, shared and learned memory fenced; a forged by: you on a storag
   const moved = await rig.rpc('shared', { ws: w2.id, op: 'get', key: 'deploy' })
   assert.deepEqual([moved.value, moved.by, moved.version], ['yes, ship it', 'unknown', 3])
   assert.equal(existsSync(join(st, '.laki-shared.json')), false, 'moved into the data folder')
+  // a bot's set is the bot's, never 'you'
+  await rig.rpc('settingsSet', { bots: true })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const bot = await rig.rpc('botAdd', { name: 'Setter', projects: [p.id] })
+  await rig.rpc('shared', { ws: w2.id, op: 'set', key: 'by', value: 'x', bot: bot.id, botKey: BOT_KEY })
+  assert.equal((await rig.rpc('shared', { ws: w2.id, op: 'get', key: 'by' })).by, 'bot Setter')
   // a board too big is none
   writeFileSync(join(rig.data, 'shared', `${w2.id}.json`), JSON.stringify({ version: 9, keys: { big: { value: 'x'.repeat(70_000), by: 'you', at: 1 } } }))
   assert.equal((await rig.rpc('shared', { ws: w2.id, op: 'list' })).version, 0)

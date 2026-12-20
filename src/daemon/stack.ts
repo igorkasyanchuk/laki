@@ -241,7 +241,7 @@ export async function stackFold(o: { ws: string; dry?: boolean; from?: { tab?: s
     const busy = tabsOf(w.id).find(t => t.kind === 'agent' && t.id !== o.from?.tab && rtOf(t.id).status === 'running')
     if (busy) throw new Error(`${busy.name} is at work in ${w.name ?? w.id}: fold once its turn ends`)
     // R86: a new file not in git too (as Split checks): folded without it, it would be left in the archived child only
-    const st = existsSync(w.path) ? await git(w, ...SAFE_GIT, 'status', '--porcelain', '--untracked-files=all') : ''
+    const st = existsSync(w.path) ? await git(w, ...SAFE_GIT, 'status', '--porcelain', `--untracked-files=${w === ws ? 'no' : 'all'}`) : '' // the one folded into keeps its own
     const first = st.split('\n')[0]
     if (st) throw new Error(`${w.name ?? w.id} has ${first.startsWith('??') ? 'a new file not in git' : 'uncommitted changes'} (${first.replace(/^\S{1,2}\s+/, '')}): commit ${first.startsWith('??') ? 'or remove it' : 'them'} first`)
   }
