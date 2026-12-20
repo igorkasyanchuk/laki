@@ -110,7 +110,7 @@ export function useFloats(o: { view: View | null; live: WorkspaceView[]; tabsByW
     // B23: every window that waits for the pill's spoken pick, bubble or not (Needs you's list), newest first
     const popups = asks.filter(p => p.choices?.length || p.pick).sort((a, b) => b.at - a.at).slice(0, 12).map(p => ({ id: p.id, title: p.title, ...(p.choices && { choices: p.choices }), ...(p.compare && { compare: true }), ...(p.pick && { pick: p.pick }) }))
     const floatOpts = talkOn ? { ...optsBase, talk: pool, ...(popups.length && { popups }) } : optsBase
-    return { floats, floatOpts, floatKey: JSON.stringify([pool, fs?.floater === false, floatColors, optsBase, talkOn]) }
+    return { floats, floatOpts, floatKey: JSON.stringify([pool, fs?.floater === false, floatColors, optsBase, talkOn, talkOn && popups]) } // B23: a window's coming or going is sent too
   }, [view, live, tabsByWs, tabById, floatColors, minTick])
   const asking = view?.tabs.filter(t => t.status === 'waiting').map(t => t.id).join(' ') // none: not connected, nothing known
   useEffect(() => void (asking !== undefined && bridge?.asking?.(asking ? asking.split(' ') : [])), [asking]) // asks on screen: an answered one's card goes
