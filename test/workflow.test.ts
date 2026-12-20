@@ -1996,3 +1996,39 @@ test('X41: an early answer is used as its ask comes; one taken back waits for yo
   assert.ok(failed.log.some((l: string) => /early answer to q was dropped/.test(l)), failed.log.join('\n'))
   await assert.rejects(rig.rpc('flowPreAnswer', { id: c.id, n: 0 }), /isn’t known for sure/)
 })
+
+// W32: a workflow's important moments reach the phone: a failed run (its first in a row only, none again till one ends
+// done), an ask's reminder (phone: yes or not), a Show you's body
+test('W32: a failed run pushes once till one ends done; a reminder pushes without phone: yes; Show you pushes its body', async t => {
+  const pushed: string[] = []
+  const srv = createServer(async (q, res) => {
+    let body = ''
+    for await (const c of q) body += c
+    pushed.push(body)
+    res.writeHead(200).end('{}')
+  })
+  await new Promise<void>(r => srv.listen(0, '127.0.0.1', r))
+  t.after(() => (srv.closeAllConnections(), srv.close()))
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { workflows: true, webhook: { url: `http://127.0.0.1:${(srv.address() as AddressInfo).port}/push`, format: 'json' } })
+  const ended = (id: string) => until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await rig.rpc('flowGet', { id })), 'its end', 15000)
+  // a run that fails, twice: one push
+  await rig.rpc('flowSave', { id: 'flaky', text: '# Flaky\nruns in: main\n\n## start\nnext: r\n\n## r\nrun: exit 1\nok: done\nfail: bad\n\n## done\nend: success\n\n## bad\nend: failed\n> it broke\n' })
+  for (const n of [1, 2]) assert.equal((await ended((await rig.rpc('flowStart', { workflow: 'flaky', project: p.id })).id)).status, 'failed', `run ${n}`)
+  await sleep(500)
+  assert.equal(pushed.filter(x => x.includes('Workflow Flaky') && x.includes('failed')).length, 1, 'once till one ends done')
+  // Show you: its title and body
+  await rig.rpc('flowSave', { id: 'show', text: '# Show\nruns in: main\n\n## start\nnext: s\n\n## s\npopup: Report\nnotify: yes · phone: yes\n> the body line\nnext: done\n\n## done\nend: success\n' })
+  await ended((await rig.rpc('flowStart', { workflow: 'show', project: p.id })).id)
+  await until(() => pushed.some(x => x.includes('shows you') && x.includes('the body line')), 'its body pushed')
+  // an ask's reminder, no phone: yes
+  await rig.rpc('flowSave', { id: 'remind', text: '# Remind\nruns in: main\n\n## start\nnext: q\n\n## q\nask: Ship it?\nwait: 2h · remind: 30\nelse: No\n- Yes → e\n- No → e\n\n## e\nend: success\n' })
+  const run = await rig.rpc('flowStart', { workflow: 'remind', project: p.id })
+  const w = await until(async () => (x => x.status === 'waiting' && x)(await rig.rpc('flowGet', { id: run.id })), 'it asks')
+  await until(() => pushed.some(x => x.includes('Ship it?')), 'its ask pushed')
+  const before = pushed.filter(x => x.includes('Ship it?')).length
+  await rig.rpc('flowTick', { now: w.wait.remindAt + 1000 })
+  await until(() => pushed.filter(x => x.includes('Ship it?')).length === before + 1, 'its reminder pushed')
+  assert.match(pushed.filter(x => x.includes('Ship it?')).at(-1)!, /no answer in/)
+})

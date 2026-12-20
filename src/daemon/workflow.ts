@@ -1019,7 +1019,7 @@ async function work(r: FlowRun, b: Block) {
       r.shown = [...(r.shown ?? []), { at: Date.now(), block: b.id, title, body }].slice(-20)
       say(r, `${blockName(b)}: shows you “${clip(title, 80)}”`, body)
       broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'show', name: r.flow.name, text: title, body, notify: !!b.notify, popover: !!b.popover, modal: b.modal !== false })
-      if (b.notify && b.phone) flowPhone(r.flow.name, wsOf(r)?.name, 'shows you', title)
+      if (b.notify && b.phone) flowPhone(r.flow.name, wsOf(r)?.name, 'shows you', body ? `${title}\n${body}` : title) // W32: its body too
       return leave(r, b, 'next', `showed you “${clip(title, 60)}”`)
     }
   }
@@ -2130,6 +2130,7 @@ function waitTick(r: FlowRun, b: Block, now: number) {
       if (!live(r) || r.cur !== b.id || r.wait?.kind !== 'wait' || r.status !== 'running') return // stopped or moved on meanwhile
       r.vars[`steps.${b.id}.log`] = scrub(r, text)
       leave(r, b, 'fail', why)
+      if (!r.sim && !r.dry && (r.status as FlowStatus) !== 'failed') flowPhone(r.flow.name, wsOf(r)?.name, 'sees red checks', why) // W32: once a head (seen, above); a run that ends failed on it now says so itself
     }
     void ciLogs(ws, bad.map(c => ({ name: c.name, link: c.url })), (n, e) => say(r, `${blockName(b)}: no log for ${n}: ${e.message}`)).then(
       x => then(x.logs ? x.text : ''),
@@ -2173,7 +2174,7 @@ function askTick(r: FlowRun, b: Block, w: Extract<FlowWait, { kind: 'ask' | 'con
   say(r, `reminds you: ${text}`)
   touch()
   broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'waiting', name: r.flow.name, text })
-  if (b.phone) flowAsk({ id: r.id, name: r.flow.name, ws: r.ws, quick: quickWait(r) }, text, w.options, w.show)
+  flowAsk({ id: r.id, name: r.flow.name, ws: r.ws, quick: quickWait(r) }, text, w.options, w.show) // W32: as its first ask went (ask's), phone: yes or not
 }
 function stuck(r: FlowRun, b: Block, why: string, options = ['Try again', 'Stop the run'], more?: { tab: string; used: number }) {
   if (!live(r)) return
@@ -2327,6 +2328,9 @@ function finish(r: FlowRun, status: FlowStatus, why: string, notify?: boolean, p
   widgetEvent('flow.ended', { run: r.id, workflow: { id: r.workflow, name: r.flow.name }, status, why }, r.ws, undefined, { ...(r.by && { from: { agent: r.by } }), hops: (r.hops ?? 0) + 1 }) // an agent's run: its end is the agent's event; one hop more than the event that started it
   broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'end', status, name: r.flow.name, text: why, notify: !!notify || status === 'failed', popover: !!shows?.popover, modal: !!shows?.modal })
   if (phone) flowPhone(r.flow.name, wsOf(r)?.name, status === 'done' ? 'is done' : status, why)
+  // W32: a failed run reaches the phone without an end's phone: yes (no workspace, archived, a failed end): its first
+  // failure in a row only (tally's fails), none again till a run of it ends done
+  else if (status === 'failed' && !r.dry && state.flowStats?.[agentKey(r.source, r.workflow, r.source === 'project' ? r.project : undefined)]?.fails === 1) flowPhone(r.flow.name, wsOf(r)?.name, 'failed', why)
   scheduleFlowEnded(r.id, status, why) // T1: a scheduled task's run of it says how it ended
   next() // its slot
   void tidy(r)

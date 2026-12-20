@@ -537,7 +537,7 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
               'The safe way: never one that ships, merges or archives',
             )}
           </div>
-          {b.deadline !== undefined && field('Remind me before (minutes)', <Typed value={b.remind ? askWait(b.remind) : ''} placeholder="none: 30" onText={v => set(x => void (x.remind = (n => (typeof n === 'number' ? n : undefined))(v.trim() ? askMinutes(v) : '')))} />, 'A notification then; with phone: yes in its file, a push with its choices')}
+          {b.deadline !== undefined && field('Remind me before (minutes)', <Typed value={b.remind ? askWait(b.remind) : ''} placeholder="none: 30" onText={v => set(x => void (x.remind = (n => (typeof n === 'number' ? n : undefined))(v.trim() ? askMinutes(v) : '')))} />, 'A notification then, and a push with its choices, as its first ask (phone pushes or Telegram)')}
         </>
       )}
       {b.kind === 'choice' && (
@@ -917,7 +917,7 @@ function NotifyFields({ b, set, api, what }: { b: Block; set: (f: (x: Block) => 
             And on my phone
           </Switch>
           <span className="wf-hint">
-            {api.phone ? 'A push to your phone too, the way Settings › Phone pushes sends an agent’s.' : 'Needs phone pushes (ntfy, Slack, a webhook) or Telegram: '}
+            {api.phone ? (b.kind === 'end' ? 'A push to your phone too, the way Settings › Phone pushes sends an agent’s. A failed run is pushed anyway, once until one ends done.' : 'A push to your phone too, with what it shows.') : 'Needs phone pushes (ntfy, Slack, a webhook) or Telegram: '}
             {!api.phone && api.settings && (
               <button className="link" onClick={() => api.settings!('webhook')}>
                 Settings › Phone pushes
