@@ -41,6 +41,7 @@ const mac = process.platform === 'darwin' // index.ts' too: this module's own, r
 // edge nearest where it's let go (left, right, top or bottom: a row there, its windows below or above it), and stays there
 type Float = { next?: Next /* X41 */; tab: string; status?: string; at?: number; ask?: { options: { n: number; label: string }[]; tool?: string; what?: string; question?: string; steps?: boolean }; held?: boolean; unseen?: boolean } // held: a waiting one's secret or plan (the talk key never answers those) // unseen: done, not looked at (a stale one shows as idle)
 type FloatOpts = {
+  popups?: TalkPop[] /* B23: the app's waiting windows (Needs you's), a bubble or not: the pill's spoken pick answers them */
   still?: boolean /* Settings › Appearance › Motion: None: the bubbles' pulses stop (body[data-still]) */
   talkLive?: { cap?: number } /* B13: Settings › Voice › Live transcription by Cloud live: the talk pill's words as you say them, at most cap dollars a recording */
   cloudVoice?: boolean /* Settings › Voice › Engine: Cloud: Say it (#voice) records and has the daemon's voiceText write it down (talk-text), not macOS dictation */
@@ -301,6 +302,7 @@ ipcMain.on('floats', (e, items: unknown, colors: unknown, opts: unknown) => {
     ...((o.islandOn === 'main' || o.islandOn === 'pointer') && { islandOn: o.islandOn }),
     ...(typeof o.notchWidth === 'number' && Number.isFinite(o.notchWidth) && { notchWidth: o.notchWidth }),
     ...(Array.isArray(o.talk) && { talk: o.talk.slice(0, 12) }),
+    ...(Array.isArray(o.popups) && { popups: o.popups.slice(0, 12).filter((p): p is TalkPop => !!p && typeof p === 'object' && typeof p.id === 'string' && typeof p.title === 'string' && (Array.isArray(p.choices) ? p.choices.every(c => typeof c === 'string') : !!p.pick)) }),
     ...(o.talkAi === true && { talkAi: true }),
     ...(o.selection === true && { selection: true }),
     ...(typeof o.speech === 'string' && /^[\w-]{2,20}$/.test(o.speech) && { speech: o.speech }),
@@ -980,7 +982,7 @@ ipcMain.handle('talk-live-text', async (e, said: unknown) => {
 // as its button's click (popupAnswer), only one the pill was shown
 // ponytail: the bubbles' alone: a bot's window, or one of a workspace with no bubble, is the keyboard's
 type TalkPop = { id: string; title: string; choices?: string[]; compare?: boolean; pick?: { name: string; options: { value: string; label: string }[] } }
-const talkPops = (): TalkPop[] => (floats.items as { popup?: TalkPop }[]).flatMap(f => (f.popup && typeof f.popup.id === 'string' && (f.popup.choices?.length || f.popup.pick) ? [f.popup] : []))
+const talkPops = (): TalkPop[] => [...(floats.popups ?? []), ...(floats.items as { popup?: TalkPop }[]).flatMap(f => (f.popup && typeof f.popup.id === 'string' && (f.popup.choices?.length || f.popup.pick) ? [f.popup] : []))].filter((p, i, all) => all.findIndex(x => x.id === p.id) === i) // B23: the view's first (newest first), a bubble's after
 ipcMain.handle('talk-popup', async (e, id: unknown, a: unknown) => {
   const p = fromTalk(e) && typeof id === 'string' ? talkPops().find(x => x.id === id) : undefined
   if (!p) return { error: 'that window is gone' }

@@ -2,7 +2,8 @@
 // (macOS tints it for a light or dark menu bar and for the highlight from its alpha alone: no color), test/tray.test.ts
 // draws all four to PNGs. The renderer works out the state from its view (stateOf) and sends it with the badge.
 import { askScope, bulkOk, bulkPick, denyOf, optLabel, sayOf, secretText } from './ask.ts'
-import { FLOW_WHY, flowAsks, flowAsksOk } from './island.ts'
+import { FLOW_WHY, flowAsks, flowAsksOk, POPUP } from './island.ts'
+import { popupTaps } from './talk.ts'
 import { counted, flowWaits, heard, popupWaits } from './nextStep.ts'
 import type { Card } from '../main/cards.ts'
 import type { FlowAsk } from './island.ts'
@@ -143,11 +144,11 @@ export function trayBitmap(state: TrayState, o: { quiet?: boolean; drop?: boolea
 // at: the ask's own time (Ask.at): which ask a card is, as a tab asks one after another (an explanation is that ask's)
 // safe: one Allow N safe may answer (shared/ask.ts bulkOk, as Needs you's Allow all: a plain yes … no, nothing risky, no
 // secret or plan, none outside its worktree unless it's sandboxed; with its time, so main knows it's the same ask)
-export type InboxItem = { run?: FlowAsk /* B8: a workflow run's question: no tab */; peek?: Peek; tab: string; title: string; body: string; kind: 'ask' | 'working' | 'done'; options?: { n: number; label: string; scope?: string }[]; diff?: string; explain?: boolean; secret?: string /* X1: secretText */; at?: number; safe?: true }
+export type InboxItem = { popup?: { id: string; choices: string[] } /* B23: an agent's window that waits (tab: POPUP and its id): its safe choices, none: a form, opened */; run?: FlowAsk /* B8: a workflow run's question: no tab */; peek?: Peek; tab: string; title: string; body: string; kind: 'ask' | 'working' | 'done'; options?: { n: number; label: string; scope?: string }[]; diff?: string; explain?: boolean; secret?: string /* X1: secretText */; at?: number; safe?: true }
 export const INBOX_ASKS = 9
 export const INBOX_WORKING = 3
 export const INBOX_DONE = 3
-export function inboxOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows'>, said: (tab: string) => string | undefined = () => undefined, explain = false, hidden: (project: string) => boolean = () => false, plain = false): InboxItem[] {
+export function inboxOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows' | 'popups'>, said: (tab: string) => string | undefined = () => undefined, explain = false, hidden: (project: string) => boolean = () => false, plain = false): InboxItem[] {
   const ws = new Map(view.workspaces.map(w => [w.id, w]))
   const tabs = view.tabs.filter(t => t.kind === 'agent' && !t.muted && ws.has(t.workspace) && !ws.get(t.workspace)!.muted && !ws.get(t.workspace)!.archived)
   const title = (t: TabView) => (w => `${w.name || w.id} · ${t.name}`.slice(0, 90))(ws.get(t.workspace)!)
@@ -156,6 +157,9 @@ export function inboxOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows'>, said:
     .sort((a, b) => (a.needAt ?? 0) - (b.needAt ?? 0))
     .slice(0, INBOX_ASKS)
     .map((t): InboxItem => ({ tab: t.id, title: title(t), body: (t.ask?.question || said(t.id) || 'Waiting for you').replace(/\s+/g, ' ').slice(0, 300), kind: 'ask', ...(t.ask?.options.length && { options: t.ask.options.slice(0, 9).map(o => (s => ({ n: o.n, label: o.label.slice(0, 80), ...(s && { scope: optLabel(t.ask!, o) }) }))(askScope(optLabel(t.ask!, o), t.preset))) }), ...(t.ask?.diff && { diff: t.ask.diff }), ...(s => s && { secret: s })(secretText(t.ask)), ...(explain && t.ask?.tool === 'Bash' && { explain: true }), ...(t.ask?.at && { at: t.ask.at }), ...(t.ask?.at && bulkOk(t, t.sandbox === true && t.perm !== 'bypassPermissions') && bulkPick(t.ask, true) && { safe: true as const }) }))
+  // B23: the windows agents put up that wait (as the badge counts them, popupWaits): who asks, its choices where they're
+  // safe to tap (popupTaps, as Needs you's); a form or a page: a click opens it
+  const pops = popupWaits(view).map((p): InboxItem => ({ tab: `${POPUP}${p.id}`, title: p.title.slice(0, 90), body: `${p.name} asks you`.slice(0, 300), kind: 'ask', popup: { id: p.id, choices: popupTaps(p).flatMap(x => ('choice' in x ? [x.choice] : [])) } }))
   // B8: the workflow runs that wait on you, the oldest first, under the agents' asks and over what's at work
   const runs = flowAsks(flowWaits(view)).map((r): InboxItem => ({ tab: '', title: `Workflow ${r.name}`.slice(0, 90), body: [r.q.replace(/\s+/g, ' ').slice(0, 260), FLOW_WHY[r.kind] && `(${FLOW_WHY[r.kind]})`].filter(Boolean).join(' '), kind: 'ask', run: r }))
   const working = tabs
@@ -167,7 +171,7 @@ export function inboxOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows'>, said:
     .sort((a, b) => (b.needAt ?? 0) - (a.needAt ?? 0))
     .slice(0, INBOX_DONE)
     .map((t): InboxItem => ({ tab: t.id, title: title(t), body: (t.progress?.note || 'Finished').replace(/\s+/g, ' ').slice(0, 120), kind: 'done', ...(t.changes && t.changes.n > 0 && { diff: changesText(t.changes) }), ...((p => p && { peek: p })(peekOf(t.last, t.changes, hidden(ws.get(t.workspace)!.project), plain))) }))
-  return [...asks, ...runs, ...working, ...done]
+  return [...asks, ...pops, ...runs, ...working, ...done]
 }
 
 // Peek (the Inbox's finished card, the island's): its last answer in a line, any secret's shape masked, cut to
@@ -235,6 +239,9 @@ export function inboxCards(items: unknown, was: Card[] = []): Card[] {
   return (Array.isArray(items) ? items : []).slice(0, 20).flatMap((i): Card[] => {
     if (!i || typeof i !== 'object' || typeof i.tab !== 'string') return []
     const [run] = flowAsksOk(i.run ? [i.run] : [])
+    // B23: a waiting window: its choices answer it (alertAnswer), its click opens it (POPUP and its id, as the badge's menu)
+    if (i.popup && typeof i.popup.id === 'string' && i.tab === `${POPUP}${i.popup.id}`) return [{ key: `inbox:popup:${i.popup.id}`, tab: i.tab.slice(0, 80), ask: true, tone: 'ask', at: Date.now(), title: str(i.title, 90), body: str(i.body, 300), actions: (Array.isArray(i.popup.choices) ? i.popup.choices : []).filter((c: unknown): c is string => typeof c === 'string').slice(0, 6).map((c: string) => ({ text: c.slice(0, 80), alert: { id: i.popup.id, choice: c } })) } as Card]
+    if (i.popup) return [] // one that isn't what it says
     if (run) return [{ key: `inbox:run:${run.id}`, tab: '', to: run.to, ask: true, tone: 'ask', at: Date.now(), title: str(i.title, 90), body: str(i.body, 400), ...(run.kind === 'confirm' && { click: true }), actions: run.options.map((o, n) => ({ text: o.slice(0, 80), flow: { id: run.id, n, q: run.q } })) }]
     if (!i.tab) return []
     const ask = i.kind === 'ask'

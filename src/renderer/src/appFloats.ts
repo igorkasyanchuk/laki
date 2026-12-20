@@ -107,7 +107,9 @@ export function useFloats(o: { view: View | null; live: WorkspaceView[]; tabsByW
       ...(talkOn && aiOn(fs) && fs?.voice?.speak === 'short' && !fs?.recording && !quietNow && { speak: true }) /* never in Quiet or Recording mode */,
       ...(fs?.voice?.route !== false && { route: { projects: (view?.projects ?? []).filter(p => !p.kind).map(p => ({ id: p.id, name: p.name })),
       note: fs?.voice?.routeNote !== false, todo: fs?.voice?.routeTodo !== false, aiWord: fs?.voice?.aiWord, fixes: fs?.voice?.fixes } }) } // Q5: Route by first words' names
-    const floatOpts = talkOn ? { ...optsBase, talk: pool } : optsBase
+    // B23: every window that waits for the pill's spoken pick, bubble or not (Needs you's list), newest first
+    const popups = asks.filter(p => p.choices?.length || p.pick).sort((a, b) => b.at - a.at).slice(0, 12).map(p => ({ id: p.id, title: p.title, ...(p.choices && { choices: p.choices }), ...(p.compare && { compare: true }), ...(p.pick && { pick: p.pick }) }))
+    const floatOpts = talkOn ? { ...optsBase, talk: pool, ...(popups.length && { popups }) } : optsBase
     return { floats, floatOpts, floatKey: JSON.stringify([pool, fs?.floater === false, floatColors, optsBase, talkOn]) }
   }, [view, live, tabsByWs, tabById, floatColors, minTick])
   const asking = view?.tabs.filter(t => t.status === 'waiting').map(t => t.id).join(' ') // none: not connected, nothing known

@@ -2,7 +2,9 @@
 
 Settings › General › Menu bar click (`settings.menuBarClick`: `'inbox'`, unset the menu; macOS): App sends
 `shared/tray.ts` `inboxOf(view, said, explain)` with the badge (the view as drawn: Recording mode's private workspaces already
-out): the agents waiting on you, the oldest first, each with its question (else its last waiting turn's words) and its
+out): B23: after them, each agent's window that waits (nextStep.ts `popupWaits`, as the badge counts: its tab `@popup:<id>`,
+its safe choices by talk.ts `popupTaps` as `alert` actions, a form none: its click opens it; the app's `popups` in the floats
+opts also let the talk pill's spoken pick answer one with no bubble, main's `talkPops`); the agents waiting on you, the oldest first, each with its question (else its last waiting turn's words) and its
 menu's choices (9 at most; a standing one's `scope`, its words whole: the card draws its rule, broad in the warning
 color), its Edit's or Write's `diff`, `explain` for a command with Laki AI on and the `ask.explain` cap (main's
 `inboxCards` cuts the diff to 4,000 characters and keeps an explanation over the list's updates while its ask is the

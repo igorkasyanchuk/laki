@@ -416,3 +416,19 @@ test('B19: trayTitle: waiting keeps the count; one working, its name and percent
   assert.deepEqual([one.state, one.who], ['working', 'fix-cart'])
   assert.equal(stateOf({ tabs: [t('a', 'running'), t('b', 'running')], workspaces: [{ id: 'w' }] as never }).who, undefined)
 })
+
+// B23: an agent's window that waits is in the Inbox, as the badge counts it: its safe choices as buttons (alertAnswer),
+// a form none (its click opens it); the count and the Inbox agree
+test('B23: a waiting window in the Inbox: its choices answer it, a form opens; the badge count and the Inbox agree', () => {
+  const v = { ...view([tab({ id: 't1', status: 'idle' })]), popups: [
+    { id: 'p1', title: 'Which layout?', name: 'claude', ws: 'w1', at: 2, till: 9e15, choices: ['Left', 'Right'] },
+    { id: 'p2', title: 'Deploy where?', name: 'claude', ws: 'w1', at: 1, till: 9e15 },
+  ] }
+  const l = inboxOf(v)
+  assert.deepEqual(l.map(x => [x.tab, x.kind, x.popup?.choices]), [['@popup:p2', 'ask', []], ['@popup:p1', 'ask', ['Left', 'Right']]])
+  assert.equal(stateOf(v).needs, l.filter(x => x.kind === 'ask').length, 'the count and the Inbox agree')
+  const [form, pick] = inboxCards(l)
+  assert.deepEqual(pick.actions, [{ text: 'Left', alert: { id: 'p1', choice: 'Left' } }, { text: 'Right', alert: { id: 'p1', choice: 'Right' } }])
+  assert.deepEqual([form.tab, form.actions], ['@popup:p2', []], 'a form: no buttons, its click opens it')
+  assert.equal(inboxCards([{ ...l[1], tab: '@popup:other' }]).length, 0, "a popup item whose tab isn't its own: none")
+})
