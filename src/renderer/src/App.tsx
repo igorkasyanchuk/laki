@@ -36,6 +36,8 @@ import { POPUP } from '../../shared/island'
 import { bounceOf, dockProgress, inboxOf, NEEDS, plainCards, quietSummary, stateOf } from '../../shared/tray'
 import { RunCode } from './MarkdownView'
 import { carryDraft, flushDraft, type ReaderApi, readable } from './Reader'
+import { draftAppend } from './drafts'
+import { readersUp } from './StepDots'
 import type { Heavy, SpendView } from './Spend'
 import { turnNext } from './Diff'
 import type { TurnApi } from './TurnStrip'
@@ -1751,6 +1753,17 @@ export function App() {
   const readerOn = settings.reader !== false
   const inReader = (id: string) => (t => t?.preset === 'acp' || (readerOn && readable(t) && (readMode[id] ?? (narrow ? 'reader' : 'term')) === 'reader'))(view?.tabs.find(t => t.id === id)) // an ACP agent's tab has no terminal to show
   const setRead = (id: string, m: 'reader' | 'term') => setReadMode(o => ({ ...o, [id]: m }))
+  // U79: a step's dot where no Reader of its tab is drawn (the Board, a tab with its terminal shown): to that tab, as its
+  // Reader, the words in its box (its draft, after what's there)
+  const stepNow = useRef<(d: { tab: string; text: string }) => void>(undefined)
+  stepNow.current = d => {
+    const t = readersUp.has(d.tab) ? undefined : view?.tabs.find(x => x.id === d.tab)
+    if (!t) return
+    if (readable(t)) setRead(t.id, 'reader')
+    selectTab({ id: t.id, workspace: t.workspace })
+    draftAppend(t.id, d.text, (id, x) => api.call('tabDraft', { tab: id, ...(x !== undefined && { text: x }) })).catch(fail)
+  }
+  useEffect(() => (f => (addEventListener('laki-step-ask', f), () => removeEventListener('laki-step-ask', f)))((e: Event) => stepNow.current?.((e as CustomEvent<{ tab: string; text: string }>).detail)), [])
   // U2: Terminal | Reader, in the pane's header (split panes) or the tab bar (one pane): never over the terminal's lines
   const readSwitch = (id?: string) =>
     id && readerOn && readable(byId(id)) && byId(id)?.preset !== 'acp' ? (

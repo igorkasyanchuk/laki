@@ -1,6 +1,7 @@
 // The tab bar: the workspace's tabs (TabList: over the terminals, or a strip beside them, settings.tabsAt), the
 // buttons after them, and the Layout menu (layoutOf). App renders them with what appCtx.ts says they read.
 import { StepDots } from './StepDots'
+import { planTip } from '../../shared/todos'
 import { BRIEF } from '../../shared/brief'
 import { briefDelete, briefMenu, briefNow, briefsHere, briefsLoad, useBriefs } from './briefs'
 import type { BriefItem } from '../../shared/brief'
@@ -93,6 +94,7 @@ export function tabTip(ts: TabView[], o: TabTipOf) {
       o.ctxOn && t.context && `Context: ${ctxText(t.context)}`,
       o.costsOn && t.usage && `Used: ${usageText(t.usage)} at API prices`,
       t.progress && `Progress: ${t.progress.pct}% done, its own estimate${t.progress.note ? ` (${t.progress.note})` : ''}`,
+      t.plan && !t.plan.stale && planTip(t.plan), // U79: its steps
       t.usual && t.runAt && `Time: ${usualText((Date.now() - t.runAt) / 1000, t.usual)}`,
       t.queue?.length && `Queued: ${t.queue.length}, sent as its turn ends`,
       t.runs && `Runs: ${t.runs} in it (its status read off the screen)`,

@@ -37,6 +37,8 @@ export function planFrom(was: TabPlan | undefined, o: { tool: string; input?: un
 export const planCount = (p: TabPlan) => `${p.items.filter(t => t.state === 'done').length}/${p.items.length}`
 // the step under way (else the next to do)
 export const planNow = (p: TabPlan) => (p.items.find(t => t.state === 'now') ?? p.items.find(t => t.state === 'todo'))?.text
+// U79: a plan in a line (a tab's tooltip): how many done, then the step under way, else the first to do
+export const planTip = (p: TabPlan) => `Plan: ${p.items.filter(x => x.state === 'done').length}/${p.items.length} done${(n => (n ? ` · ${n}` : ''))(planNow(p))}`
 // its done and total while it's this turn's (the bubble's ring, Watch's): none for no plan or an earlier turn's
 export const planPair = (p?: TabPlan): [number, number] | undefined => (p?.items.length && !p.stale ? [p.items.filter(t => t.state === 'done').length, p.items.length] : undefined)
 export const planDone = (p: TabPlan) => p.items.length > 0 && p.items.every(t => t.state === 'done' || t.state === 'skip')

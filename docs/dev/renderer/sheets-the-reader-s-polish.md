@@ -38,3 +38,9 @@ A tool line that names a picture (C11, text.ts `picsIn`: png, jpeg or webp paths
 secret's file, no secret-looking name, 10 MB at most; R88: else one Laki keeps for that workspace, `keptPic`, in
 `<data>/images/<ws>` by real path, laki browser's screenshots and pasted pictures, never another's nor `_global`) gives a data URL and its path from its root; one it refuses shows
 nothing. A click opens it in the file view (`ReaderApi.openAt`).
+
+An agent's plan as dots (F46, StepDots.tsx: its Reader, its tab, its Board card): a click asks about that step, *About
+step N (its title):*, in the Reader's box (`onPick`), else a `laki-step-ask` event its drawn Reader takes (`readersUp`:
+the tabs whose Reader is up); U79: with none drawn, the window's (App.tsx `stepNow`) shows that tab as its Reader and puts
+the words after its draft (`draftAppend`). A tab's tooltip has its plan in a line (`tabTip`, shared/todos.ts `planTip`:
+*Plan: k/n done · <the step under way, else the first to do>*).
