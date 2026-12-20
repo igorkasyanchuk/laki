@@ -1,0 +1,54 @@
+### Bots: the vault, its own tools, the CLI, follows
+
+Split from [bots.md](bots.md) (its size).
+
+**The vault** (`botVault.ts`): above. A secret in a bot's message is refused (`aiAsk`: `secretsIn`; the box's
+`useSecretHint` `vault`: *Save to vault…* opens Settings › Vault with it filled in); `{{vault:` in any call of a bot's
+but `botHttp` is refused (call()); the `vault` card's Save needs the window's `botVaultSet` since it came (`vaultSaved`).
+**May go in the body** (`Bot.vault[].body`): off, a secret fills only a header; `botHttp` refuses one in the body, naming
+where to allow it (a site that keeps what it's sent, a gist or an issue, would publish it). Only the window sets it
+(`botVaultSet`'s `body`: Settings › Vault's tick, or the card's in `Ai.tsx`, which sends the card's name, note and sites
+only: `botVaultAsk` never carries the bot's word for it). Tested in `test/bot-costs.test.ts`.
+**Its own tools** (A13, `botTools.ts`): `Bot.tools` (`BOT_TOOLS`; a name, `url` or `cmd` and `args`, `token`: a vault
+secret's name), set by `botSet` from the window only (`toolsOf` checks them whole; a secret typed in one is refused).
+`boxOf` (so at Ask me and Full, on a CLI) makes a bridge each (`toolBridges`, `mcpBridge`): the CLI's config, codex's
+`-c` or ACP's `mcpServers` hold a socket and a nonce's file, no command, address or token. A command runs from the daemon
+in `box.wrap(…, { tool: true })` (no agent's config or account), its env `env.ts` `keptEnv`'s few names and `pass`'s
+(S39: never the daemon's, `mcpBridge` `cleanEnv`; none whose value is a secret), its token in it; an address is called by the daemon (`httpMcp`: Streamable HTTP; https, or this Mac's by port, never Laki's
+own; no redirect), the token a Bearer header only where the secret's `sites` say so (`siteFor`), scrubbed from what comes
+back. One that can't start is left out of that turn, with a Laki line.
+*Test* (U36: `botToolTest { id, name }`, the window's alone) makes that one bridge the same way, asks `initialize` and
+`tools/list` (10 s, 100 names at most) and closes it: the tools, or why not, with the end of its stderr, scrubbed. A turn at
+work keeps its proxy password (`botBox`'s `beside`). Tested in `test/bot-powers.test.ts` (A13).
+`fromProject: { project, server }` (A32) instead of a `url` or `cmd`: a project's own MCP server, kept as that link and
+read from `Project.config.mcp` at each turn and Test (`linked`): checked as a typed one is (`toolsOf`), in the bot's
+sandbox, its plain env with it; refused when `Bot.projects` hasn't that project, the server is gone, or its env holds a
+secret the tool's `token` doesn't stand in for. `toolsOf` lets a link already there stay while it's out of reach.
+`BotTool.toolPolicy` (A29; the window's alone, as `tools`): each of a server's tools `allow`, `ask` or `off`, `toolGate`
+between its CLI and the server (mcpBridge.ts' `gate`), read at each message: off is filtered from `tools/list` and
+refused, ask (and one it doesn't name) waits on `aiPermission`'s card (`by: 'gate'`: no Always), at any level and on
+codex too, which can't ask by itself. claude's own ask of it is let by (`by: 'claude'`). None: as the level has it, each
+byte as it came. The Tools tab sets it after a Test (`readOnlyHint` is a hint there, never a permission).
+**Where `botHttp` goes**: a site on the internet through `netAddr.ts` `fetchPublic` (https; the name's every address
+checked, then that one connected to: no name resolving to this Mac, a LAN, link-local or a cloud's metadata address, no
+such address written out; each redirect hop checked again); this Mac's (`localhost`, `127.0.0.1`) by its port, listed
+so (`sitesOf` refuses a bare one), and never Laki's own (`remote.ts` `daemonPort`, `netProxy.ts` `proxyPort`,
+`inbound.ts` `hookPort`). Tested in `test/bot-costs.test.ts` (`LAKI_TEST_DNS` names that resolve to this Mac and to
+169.254.169.254).
+`ponytail:` where the Keychain isn't used, a CLI's own Read at Laki only could read a `.vault` file.
+
+**CLI** (`laki bot`): ls, new, set, ask (an agent's: `origin` its workspace, `botHeard` not called), tasks, routines,
+artifacts, workspaces, vault, on, off, rm; `laki plan --bot <name>` (`bot:<id>`: the user's terminal too, never an
+agent's, a client's or remote access). `botSet`'s level, folders, sites and Never ask: the window's alone (call()).
+
+Later additions (R11 on: fresh chats, done, Workspaces at once, Pause all, threads, teams, suggestions…): [bots-more.md](bots-more.md).
+
+**Follows** (R56, `botFollow.ts`, `Tab.follows`: `BotFollow { id, bot, name, thread?, state, msg?, at }`): a bot's `send`,
+`tabNew` (opened or reused) or queued message makes one on that tab, for the chat or thread it came from: `queued` (its
+message waits, known by a hash, `msg`; an edit keeps it), `armed` (typed: the next turn end, question, Done check end,
+exit, close, Esc or stuck notice is its), `told` (its event is queued, not read yet). One event, however the turn ended: by a hook, by
+its screen, asleep and woken. A queued message removed by you is told. Gone once a turn of the bot read the event
+(`followsRead`), it was stopped, or it closed the tab itself (`followsOff`). `Workspace.botWith` (older) becomes one as
+it loads.
+
+What it hasn't read (R57) and behind a question (R58): [bots-more.md](bots-more.md).
