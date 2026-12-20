@@ -72,6 +72,7 @@
 .bot-work-open:hover { background: var(--hover); }
 .bot-work-open > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-wakes { margin-left: auto; }
+.bot-wakes.near { color: var(--waiting); } /* U84: one idle wake-up from stopping */
 /* Settings and New bot: a label over each field */
 .bot-form { gap: var(--sp-5); }
 .bot-form > label, .bot-field { display: flex; flex-direction: column; gap: var(--sp-2); }

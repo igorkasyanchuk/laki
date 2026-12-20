@@ -106,7 +106,8 @@ question open, reads where each workspace it follows stands from the state (a pt
 none for it; a tab waiting on its user, an error, an ended turn with its last words, the Done check, the PR) and queues
 one `stand` line each, skipping one with events already queued; a message of only those heads `Where your workspaces
 stand`. The Work tab (Bots.tsx `BotWork`) lists the view's workspaces with its `fromBot`, by project: the sidebar
-row's mark and word (Glyph.tsx `rollup`, `SAID`), its PR's pill (`prPill`), `<wakes> wakes, <idle> idle of <idleMax>` or stopped,
+row's mark and word (Glyph.tsx `rollup`, `SAID`), its PR's pill (`prPill`), `<wakes> wakes, <idle> idle of <idleMax>` (U84, text.ts `followWords`: amber with *stops after 1 more idle wake-up*
+one before it stops) or why it stopped (*paused by you*, *stopped: idle limit*, *stopped: wake limit*, *stopped*),
 a click to it; `botFollow { id, ws, on }` (the user's alone) sets `fromBot.unfollowed` (its queued events dropped; your
 messages don't clear it, unlike `stopped`) or clears it with `stopped` and `wakes`. The bots list says how many it
 follows.

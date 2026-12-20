@@ -1677,3 +1677,12 @@ export const ACT_CHIPS = ['All', 'Answers', 'PRs', 'Requests', 'Tasks'] as const
 export type ActChip = (typeof ACT_CHIPS)[number]
 const CHIP_OF: Partial<Record<BotAct['kind'], ActChip>> = { answer: 'Answers', merge: 'PRs', ship: 'PRs', 'vault-http': 'Requests', task: 'Tasks', routine: 'Tasks' }
 export const actIn = (chip: ActChip, kind: BotAct['kind']) => chip === 'All' || CHIP_OF[kind] === chip
+// U84: a followed workspace's line in a bot's Work tab: its wakes and idle ones, warned one idle wake-up before it
+// stops (tip says so); stopped, why: you paused it, its idle limit, its wake limit (else Done: or Stop)
+export function followWords(fb: { wakes?: number; idle?: number; stopped?: true; unfollowed?: true }, max: number, wakeMax: number): { text: string; warn?: true; tip?: string } {
+  const [wakes, idle] = [fb.wakes ?? 0, fb.idle ?? 0]
+  if (fb.unfollowed) return { text: 'paused by you' }
+  if (fb.stopped) return { text: idle >= max ? 'stopped: idle limit' : wakes >= wakeMax ? 'stopped: wake limit' : 'stopped' }
+  const near = max >= 2 && idle >= max - 1
+  return { text: `${wakes} wakes, ${idle} idle of ${max}`, ...(near && { warn: true as const, tip: 'stops after 1 more idle wake-up' }) }
+}

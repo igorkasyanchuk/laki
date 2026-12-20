@@ -1390,3 +1390,16 @@ test('U82: actIn: each kind under its chip, every one under All, the rest under 
   assert.ok(!actIn('PRs', 'answer') && !actIn('Answers', 'archive') && !actIn('Tasks', 'message'))
   for (const k of ['tab', 'archive', 'message', 'file', 'answer'] as const) assert.ok(actIn('All', k), k)
 })
+
+// U84: a followed workspace's line in the Work tab (text.ts followWords): warned one idle wake-up before it stops; why
+// it stopped
+test('U84: followWords: wakes and idle; near the idle limit warned; stopped says why', async () => {
+  const { followWords } = await import('../src/renderer/src/text.ts')
+  assert.deepEqual(followWords({ wakes: 3, idle: 1 }, 6, 40), { text: '3 wakes, 1 idle of 6' })
+  assert.deepEqual(followWords({ wakes: 3, idle: 5 }, 6, 40), { text: '3 wakes, 5 idle of 6', warn: true, tip: 'stops after 1 more idle wake-up' })
+  assert.equal(followWords({ idle: 0 }, 1, 40).warn, undefined, 'a limit of 1: no warning')
+  assert.equal(followWords({ unfollowed: true, stopped: true }, 6, 40).text, 'paused by you')
+  assert.equal(followWords({ stopped: true, idle: 6 }, 6, 40).text, 'stopped: idle limit')
+  assert.equal(followWords({ stopped: true, wakes: 40, idle: 0 }, 6, 40).text, 'stopped: wake limit')
+  assert.equal(followWords({ stopped: true, wakes: 2, idle: 0 }, 6, 40).text, 'stopped', 'Done: or Stop')
+})

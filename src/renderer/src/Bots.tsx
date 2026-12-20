@@ -29,7 +29,7 @@ import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
 import { Glyph, rollup, SAID } from './Glyph'
 import { linkWorkspaces, wsLink } from './links'
-import { ACT_CHIPS, type ActChip, actIn, boardColumn, botMentionsOf, clock, dayClock, digestLine, mentionsIn, newFromOf, prPill, withBotMentions, withQuote, wsShown } from './text'
+import { ACT_CHIPS, type ActChip, actIn, boardColumn, followWords, botMentionsOf, clock, dayClock, digestLine, mentionsIn, newFromOf, prPill, withBotMentions, withQuote, wsShown } from './text'
 import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { ago } from '../../shared/widget'
 import { Composer, PromptInput, useDraft } from './PromptInput'
@@ -536,7 +536,7 @@ function BotWork({ b, view }: { b: BotView; view: View }) {
           <b>{wsName(w)}</b>
           <span className="muted small">{SAID[st]}</span>
           {pill && <span className={`ws-pill t-${pill.tone}`}>{pill.text}</span>}
-          <span className="muted small bot-wakes">{why !== 'started' ? WHY[why] : off ? 'stopped' : `${fb!.wakes ?? 0} wakes, ${fb!.idle ?? 0} idle of ${b.idleMax ?? IDLE_MAX}`}</span>
+          {why !== 'started' ? <span className="muted small bot-wakes">{WHY[why]}</span> : (f => <span className={`muted small bot-wakes${f.warn ? ' near' : ''}`} data-tip={f.tip}>{f.text}</span>)(followWords(fb!, b.idleMax ?? IDLE_MAX, WAKE_MAX)) /* U84 */}
         </button>
         {fb && (
           <button className="small" onClick={() => void follow(w.id, off)}>
