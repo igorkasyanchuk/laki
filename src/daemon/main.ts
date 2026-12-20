@@ -12,7 +12,7 @@ import { basename, join } from 'node:path'
 import { WebSocketServer } from 'ws'
 import { chatImport, chatList } from './chats.ts'
 import { chatCtx } from '../shared/promptHistory.ts'
-import { aiAllow, aiLastTool, aiRewind, aiMerge, aiRelay, aiShip, aiBackends, aiBackendTest, aiHooks, aiResume, aiWake, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats } from './ai.ts'
+import { aiAllow, aiRewind, aiMerge, aiRelay, aiShip, aiBackends, aiBackendTest, aiHooks, aiResume, aiWake, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats } from './ai.ts'
 import { voiceLiveChunk, voiceModels, voiceSpend, voiceSuggest, voiceText, voiceWords } from './voice.ts'
 import { planChat, specPrompt } from '../shared/plans.ts'
 import { rotateLog, writeAtomic } from '../shared/conn.ts'
@@ -1681,7 +1681,7 @@ slackMod.slackHooks.call = (method, p) => {
   const why = ok === true ? '' : ok(p)
   return why ? Promise.reject(new Error(`not from Slack: ${why}`)) : call(method, p)
 }
-slackMod.slackHooks.tool = (bot, since) => aiLastTool(botsMod.botChat(bot), since) // C15: its live line in Slack
+slackMod.slackHooks.tool = (bot, since) => aiState({ chat: botsMod.botChat(bot) }).chat.findLast(m => m.role === 'tool' && !m.laki && (m.at ?? 0) >= since)?.text.split(/\s/, 1)[0] // C15: its live line in Slack: the newest tool its turn called since, not a Laki line
 slackMod.slackHooks.ai = ({ bot, ...p }, rpc) => (botsMod.botHeard(bot), aiAsk({ ...p, chat: botsMod.botChat(bot), queue: true, origin: 'Slack, at Answer level (a paired person)' }, rpc)) // never the user's own words, as Telegram's below Control
 slackMod.slackHooks.tap = (nonce, n) => phoneMod.takeTap({ nonce, n }, false, true)
 core.turnEnds.add(lendTurnEnd) // S61: a Browsers tab lent for a turn goes back as it ends

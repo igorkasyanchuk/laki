@@ -321,8 +321,6 @@ function asking(chat?: string) {
   if (id === undefined || !busy.has(id)) throw new Error('only while Laki AI works on an ask')
   return thread(id)
 }
-// C15: the newest tool a chat's turn called since (Slack's live line for a bot): its name, not a Laki line's
-export const aiLastTool = (chat: string, since: number) => (m => m?.text.split(/\s/, 1)[0])(threads.get(chat)?.chat.findLast(m => m.role === 'tool' && !m.laki && (m.at ?? 0) >= since))
 function thread(id = ''): Thread {
   if (id.startsWith('bot:') && !botOf(id)) throw new Error(`no bot ${id.slice(4)}`)
   const file = !id ? chatPath : id.startsWith('widget:') ? widgetChatFile(id) : AGENT_CHAT.test(id) ? join(dir, `ai-agent-${id.slice(6)}.json`) : botIdOf(id) ? botChatFile(botIdOf(id)!, botThreadOf(id)) : planOfChat(id).file // a spec's gone, or off: that says so, each time

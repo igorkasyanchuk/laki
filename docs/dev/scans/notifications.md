@@ -111,7 +111,7 @@ envelope acknowledged before it's handled (a slash command's text in its ack), a
 (1 s after a `hello`), only while someone's paired or a code waits. Its calls through main.ts' `slackHooks.call`:
 Telegram's gate at Answer (`TELEGRAM_OK`'s `answer` methods, `TG_SAYS`, ANSWER's checks); "Name: task" to that bot's
 chat (`aiAsk`, queued); C15: with `progress`, its *is on it* line is edited (`chat.update`) with the newest tool its
-turn called (`slackHooks.tool`: ai.ts `aiLastTool`, the chat's last tool line since then, not a Laki line), `LIVE_MS`
+turn called (`slackHooks.tool`, main.ts: the chat's last tool line since then, `aiState`'s, not a Laki line), `LIVE_MS`
 (30 s; `LAKI_SLACK_LIVE_MS`, tests') apart at most and only when it changed; its answer stops it, the line left as it
 last was. Tokens: keychain.ts `slack-app`, `slack-bot`, scrubbed from every error (`slackScrub`).
 
