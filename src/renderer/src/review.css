@@ -227,8 +227,10 @@ html[data-motion='none'] .fr-fold, html[data-motion='none'] .fr-files .sp-row.fr
 html:not(.opaque, .glass-full) .fr-notes > .edge-glass { top: calc(var(--h-m) + var(--sp-4)); margin-bottom: calc(-48px - var(--sp-4)); }
 /* Frosted: the column a translucent panel as the strip beside it, its head the same glass over what scrolls under it */
 [data-look='frosted'] .fr-notes { border-left-color: transparent; background: color-mix(in srgb, var(--panel) 62%, transparent); box-shadow: inset 1px 0 0 var(--f-edge), inset 0 1px 0 var(--f-hi); }
-[data-look='frosted'] .fr-notes > .fr-notes-head { background: color-mix(in srgb, var(--panel) 72%, transparent); backdrop-filter: var(--overlay-blur); box-shadow: inset 0 -1px 0 var(--f-edge); }
-@media (prefers-reduced-transparency: reduce) { [data-look='frosted'] .fr-notes, [data-look='frosted'] .fr-notes > .fr-notes-head { background: var(--panel); backdrop-filter: none; } }
+[data-look='frosted'] .fr-notes > .fr-notes-head { box-shadow: inset 0 -1px 0 var(--f-edge); }
+/* V63: its glass only where its neighbours have theirs: never over the window's own (Glass full), in Opaque or with Increase contrast; there a solid --panel */
+@media (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) { [data-look='frosted']:not(.glass-full, .opaque) .fr-notes > .fr-notes-head { background: color-mix(in srgb, var(--panel) 72%, transparent); backdrop-filter: var(--overlay-blur); } }
+@media (prefers-reduced-transparency: reduce) { [data-look='frosted'] .fr-notes { background: var(--panel); } }
 /* F47: an agent's note under its line (FullReview AgentNoteRows): its own color, apart from the extensions' notes; a
    stale one folded */
 .fr-agent-note { border-left: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }

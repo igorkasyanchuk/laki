@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- In Frosted, the Review tab's comments head is solid in Opaque, Glass full and Increase contrast, as the rest of the window, instead of blurring.
 - The sidebar's Hidden group says when each workspace comes back (or asks), and Unhide on hover brings one back at once.
 - Find a setting says how many more matches it hides past the first 12, and keeps the one the arrows pick in view.
 - Resolving conflicts: a second click on Edit no longer loses what you typed (Undo brings it back), each file's tab says how many places are left, and Save and mark resolved stands out once none is.
