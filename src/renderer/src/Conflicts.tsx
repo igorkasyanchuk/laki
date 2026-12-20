@@ -4,7 +4,7 @@
 // is left. Mine is always your branch, in a rebase too
 import { useEffect, useMemo, useState } from 'react'
 import type { GitOp } from '../../shared/types'
-import { conflictDrafts, type ConflictFile as File, parseConflict, type Place, placesIn, type Take, takeParts, takeText } from '../../shared/conflict'
+import { conflictDrafts, type ConflictFile as File, editTyped, parseConflict, type Place, placesIn, type Take, takeParts, takeText } from '../../shared/conflict'
 import { opLeft, opWords } from '../../shared/nextStep'
 import type { AppCtx } from './appCtx'
 import { hiddenChips, localStore } from './Diff'
@@ -24,6 +24,7 @@ export function Conflicts({ app, ws: id, onClose }: { app: AppCtx; ws: string; o
   const [gone, setGone] = useState<string[]>([]) // resolved here: out of the list before the view says so
   const [path, setPath] = useState('')
   const [n, setN] = useState(0) // read again
+  const [count, setCount] = useState<Record<string, number>>({}) // U86: places left in each file read so far, on its tab
   const left = (op?.conflicts ?? []).filter(p => !gone.includes(p))
   const at = left.includes(path) ? path : (left[0] ?? '')
   const tabs = useRoving(left.length, left.indexOf(at), i => setPath(left[i])) // U70: arrows, Home and End, as a tablist's
@@ -47,11 +48,12 @@ export function Conflicts({ app, ws: id, onClose }: { app: AppCtx; ws: string; o
           {left.map((p, i) => (
             <button type="button" role="tab" key={p} aria-selected={p === at} tabIndex={tabs.tabIndex(i)} className={`cf-file mono small ${p === at ? 'on' : ''}`} onClick={() => setPath(p)}>
               {p}
+              {count[p] !== undefined && <span className="cf-left"> · {count[p]} left</span>}
             </button>
           ))}
         </div>
       )}
-      {op && at && <ConflictFile key={`${at}#${n}`} ws={id} path={at} op={op} call={call} again={() => setN(x => x + 1)} done={() => setGone(g => [...g, at])} toast={toast} />}
+      {op && at && <ConflictFile key={`${at}#${n}`} ws={id} path={at} op={op} call={call} again={() => setN(x => x + 1)} done={() => setGone(g => [...g, at])} toast={toast} left={k => setCount(c => (c[at] === k ? c : { ...c, [at]: k }))} />}
       {op && !left.length && <p>Every conflict is resolved. Continue finishes the {op.kind}{op.kind === 'rebase' && ', or stops at the next commit that conflicts'}.</p>}
       {op && done.length > 0 && (
         <ul className="cf-resolved" aria-label="Resolved files">
@@ -83,7 +85,7 @@ export function Conflicts({ app, ws: id, onClose }: { app: AppCtx; ws: string; o
 
 // R51: each file's picks and Edit's text till it's saved: another tab, the sheet closed (Esc, ×) or a reload keeps them
 const drafts = conflictDrafts({ read: () => localStore('laki.conflicts'), write: s => void localStore('laki.conflicts', s) })
-function ConflictFile({ ws, path, op, call, again, done, toast }: { ws: string; path: string; op: GitOp; call: AppCtx['call']; again: () => void; done: () => void; toast: AppCtx['toast'] }) {
+function ConflictFile({ ws, path, op, call, again, done, toast, left }: { ws: string; path: string; op: GitOp; call: AppCtx['call']; again: () => void; done: () => void; toast: AppCtx['toast']; left: (n: number) => void }) {
   const [f, setF] = useState<File | null>(null)
   const [err, setErr] = useState('')
   const [takes, setTakes] = useState<(Take | undefined)[]>([])
@@ -97,9 +99,10 @@ function ConflictFile({ ws, path, op, call, again, done, toast }: { ws: string; 
   }, [ws, path])
   const take = (f2: (x: (Take | undefined)[]) => (Take | undefined)[]) => setTakes(x => (n => (drafts.set(ws, path, { was: f!.was, takes: n }), n))(f2(x)))
   const parts = useMemo(() => (f?.text === undefined ? undefined : parseConflict(f.text, f.swap, f.own)), [f])
+  const open = parts ? placesIn(parts).filter((_, i) => !takes[i]).length : undefined
+  useEffect(() => void (open !== undefined && left(open)), [open])
   if (!f) return err ? <Failed err={err} again={again} /> : <p className="muted">Loading…</p>
   const places = parts ? placesIn(parts) : []
-  const open = places.filter((_, i) => !takes[i]).length
   const apply = (o: { text?: string; side?: 'mine' | 'theirs' }) => (setBusy(true), setErr(''), void call('conflictApply', { ws, path, was: f.was, ...o }).then(done, (e: Error) => (setErr(e.message), setBusy(false))))
   const pick = (i: number, t?: Take) => take(x => Object.assign([...x], { [i]: t }))
   const send = (p: Place) => void call('conflictAsk', { ws, path, line: p.line }).then(() => (setSent(s => [...s, p.line]), toast('Its agent has this one: read the file again once it is done')), (e: Error) => setErr(e.message))
@@ -134,7 +137,7 @@ function ConflictFile({ ws, path, op, call, again, done, toast }: { ws: string; 
           {parts!.map((p, k) => {
             if (typeof p === 'string') return <Around key={k} text={p} first={k === 0} last={k === parts!.length - 1} />
             const n = ++i
-            return <PlaceCard key={k} p={p} path={path} take={takes[n]} pick={t => pick(n, t)} sent={sent.includes(p.line)} send={() => send(p)} what={op.kind} />
+            return <PlaceCard key={k} p={p} path={path} take={takes[n]} pick={t => pick(n, t)} sent={sent.includes(p.line)} send={() => send(p)} what={op.kind} toast={toast} />
           })}
           {!places.length && <p className="small">No conflict markers are left in it.</p>}
         </div>
@@ -142,10 +145,10 @@ function ConflictFile({ ws, path, op, call, again, done, toast }: { ws: string; 
       {err && <Failed err={err} again={again} />}
       {!f.whole && (
         <div className="row">
-          <button type="button" disabled={busy || open > 0} onClick={() => apply({ text: takeParts(parts!, takes)! })}>
+          <button type="button" className={open ? undefined : 'primary'} disabled={busy || !!open} onClick={() => apply({ text: takeParts(parts!, takes)! })}>
             {open ? `${open} of ${places.length} to pick` : 'Save and mark resolved'}
           </button>
-          {places.length > 1 && open > 0 && (['mine', 'theirs'] as const).map(s => (
+          {places.length > 1 && !!open && (['mine', 'theirs'] as const).map(s => (
             <button type="button" key={s} className="link small" onClick={() => take(x => places.map((_, j) => x[j] ?? s))}>
               {s === 'mine' ? 'Mine' : 'Theirs'} for the rest
             </button>
@@ -187,7 +190,7 @@ function Code({ path, lines, max, diff }: { path: string; lines: SideLine[]; max
 }
 const plain = (t: string): SideLine[] => (t ? t.replace(/\r?\n$/, '').split(/\r?\n/).map(text => ({ text })) : [])
 const RESULT = 8 // lines of the result shown
-function PlaceCard({ p, path, take, pick, sent, send, what }: { p: Place; path: string; take?: Take; pick: (t?: Take) => void; sent: boolean; send: () => void; what: string }) {
+function PlaceCard({ p, path, take, pick, sent, send, what, toast }: { p: Place; path: string; take?: Take; pick: (t?: Take) => void; sent: boolean; send: () => void; what: string; toast: AppCtx['toast'] }) {
   const edit = typeof take === 'object'
   const sides = useMemo(() => pairSides(p.mine, p.theirs), [p])
   const result = useMemo(() => (take === 'both' || typeof take === 'object' ? plain(takeText(p, take)) : undefined), [p, take])
@@ -228,7 +231,7 @@ function PlaceCard({ p, path, take, pick, sent, send, what }: { p: Place; path: 
               {words}
             </button>
           ))}
-          <button type="button" className={edit ? 'on' : ''} aria-pressed={edit} onClick={() => pick(edit ? undefined : { text: takeText(p, take ?? 'both') })}>
+          <button type="button" className={edit ? 'on' : ''} aria-pressed={edit} onClick={() => (edit ? (pick(undefined), editTyped(p, take) && toast('Your edit is cleared', () => pick(take), 'Undo')) : pick({ text: takeText(p, take ?? 'both') }))}>
             Edit
           </button>
         </span>

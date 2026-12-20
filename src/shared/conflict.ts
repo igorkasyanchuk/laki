@@ -76,6 +76,8 @@ export function takeText(p: Place, t: Take) {
   const gap = p.mine && p.theirs && !p.mine.endsWith('\n') ? (p.mine.includes('\r\n') || p.theirs.includes('\r\n') ? '\r\n' : '\n') : ''
   return p.mine + gap + p.theirs
 }
+// U86: an Edit whose text is none of the sides' as they are: typed by hand, so leaving Edit asks for an Undo
+export const editTyped = (p: Place, t?: Take) => typeof t === 'object' && !(['mine', 'theirs', 'both'] as const).some(s => takeText(p, s) === t.text)
 
 // R51: the picks and Edit's text of files not saved yet, by workspace and path, for the file as it was read (its was):
 // another by now, they're forgotten. In memory, and on disk (the window's localStorage, its errors swallowed there) so a

@@ -1064,9 +1064,17 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => hasText('button', 'By hand'), 'By hand', 60000)
       await clickText('button', 'By hand')
       await waitFor(() => has('.cf .cf-place'), 'the conflict')
-      await js("document.querySelector('.cf .cf-place .seg button')?.click()")
-    }, '.cf .cf-place.done'],
-    ['conflicts-off', async () => (await key('Escape')(), await rpc('wsRm', { id: ws.review.id, allowLose: true }).catch(() => {}), await rpc('wsRm', { id: (await named('review-base')).id, allowLose: true }).catch(() => {})), async () => !(await has('.cf'))],
+      // U86: Edit, typed, Edit again: cleared, and its toast's Undo brings the text back
+      await js("document.querySelectorAll('.cf .cf-place .seg button')[3]?.click()")
+      await waitFor(() => has('.cf .cf-place textarea'), 'Edit')
+      await js(`(e => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, 'typed by hand\\n'); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector('.cf .cf-place textarea'))`)
+      await js("document.querySelectorAll('.cf .cf-place .seg button')[3]?.click()")
+      await waitFor(async () => !(await has('.cf .cf-place textarea')) && (await has('.toast-undo')), 'cleared, with Undo')
+      await click('.toast-undo')()
+      await waitFor(() => js<boolean>("document.querySelector('.cf .cf-place textarea')?.value === 'typed by hand\\n'"), 'the text back')
+      await js("document.querySelectorAll('.cf .cf-place .seg button')[0]?.click()")
+    }, async () => (await has('.cf .cf-place.done')) && (await has('.cf button.primary:not(:disabled)'))],
+    ['conflicts-off', async () => (await key('Escape')(), (await has('.cf')) && (await key('Escape')()) /* R66: typed in it (U86's step): the first Esc shakes it */, await rpc('wsRm', { id: ws.review.id, allowLose: true }).catch(() => {}), await rpc('wsRm', { id: (await named('review-base')).id, allowLose: true }).catch(() => {})), async () => !(await has('.cf'))],
     // #3: a page's sign-in (HTTP auth) as Laki's card, as main's page-ask brings a Browsers page's login; gone at its end
     ['page-ask', async () => w.webContents.send('page-ask', { id: 990001, guest: -1, kind: 'login', host: 'staging.shop.test', realm: 'Staging', url: 'http://staging.shop.test/' }), () => js<boolean>("!!document.querySelector('.page-ask input[type=password]') && document.activeElement?.getAttribute('aria-label') === 'Username'")],
     ['page-ask-end', async () => w.webContents.send('page-ask-end', 990001), async () => !(await has('.page-ask'))],

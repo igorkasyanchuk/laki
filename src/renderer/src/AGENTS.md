@@ -145,7 +145,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/prArtifacts.css` | Changes › Artifacts' rules (PrArtifacts.tsx imports it) |
 | `src/renderer/src/Proof.tsx` | The Proof card (verify.ts): what Laki saw of a checked turn itself, a line each: its scripts with their end (a click opens the output Laki kept), the Preview's pictures (before and after) |
 | `src/renderer/src/ImageCompare.tsx` | Two pictures against each other (Slider, Side by side, Overlay, Changes: their difference), at one scale from the top left: a changed image (Diff.tsx ImageDiff), the Proof card |
-| `src/renderer/src/Conflicts.tsx`, `conflicts.css` | a paused merge's or rebase's conflicts by hand (lazy; the status bar's ⚠, the card over the prompt's By hand, ⌘K): Mine, Theirs, Both, Edit or one to the agent, then Continue |
+| `src/renderer/src/Conflicts.tsx`, `conflicts.css` | a paused merge's or rebase's conflicts by hand (lazy; the status bar's ⚠, the card over the prompt's By hand, ⌘K): Mine, Theirs, Both, Edit or one to the agent, then Continue; U86: Edit left with typed text (shared/conflict.ts `editTyped`) toasts Undo, each file tab says how many places are left once read, Save and mark resolved is primary once none is |
 | `src/renderer/src/Covered.tsx`, `covered.css` | F24: the diff's added lines a test ran or didn't (`useCoverage`: the lines' classes, a file's `14/18 tested`) |
 | `src/renderer/src/imageCompare.css` | ImageCompare.tsx's rules |
 | `src/renderer/src/triggerWords.ts` | T4: what a scheduled task starts on, in words (`EVENT_WORDS`, `triggerWords`): Schedules.tsx, and a bot's routine on an event (BotTabs.tsx, W7) |

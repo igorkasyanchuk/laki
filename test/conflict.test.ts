@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { markTokens, pairSides } from '../src/renderer/src/text.ts'
-import { conflictDrafts, parseConflict, placesIn, type Take, takeParts, takeText } from '../src/shared/conflict.ts'
+import { conflictDrafts, editTyped, parseConflict, placesIn, type Take, takeParts, takeText } from '../src/shared/conflict.ts'
 
 const take = (text: string, ...t: Take[]) => takeParts(parseConflict(text)!, t)
 
@@ -105,4 +105,13 @@ test('V38: markTokens: the colored tokens cut at the marked words, nothing lost'
   assert.deepEqual(markTokens([['k', 'const'], ['', ' total = '], ['n', '12']], [['const ', false], ['total', true], [' = 1', false], ['2', true]]), [['k', 'const', false], ['', ' ', false], ['', 'total', true], ['', ' = ', false], ['n', '1', false], ['n', '2', true]])
   assert.deepEqual(markTokens([['', 'ab']]), [['', 'ab', false]])
   assert.equal(markTokens([['', 'abc']], [['a', true]]).map(x => x[1]).join(''), 'abc', 'marks that end early')
+})
+
+test('U86: leaving Edit asks for an Undo only when its text was typed, none of the sides as they are', () => {
+  const p = { mine: 'x\n', theirs: 'y\n', line: 1 }
+  assert.equal(editTyped(p, { text: 'x\ny\n' }), false, 'Both, untouched')
+  assert.equal(editTyped(p, { text: 'y\n' }), false, 'Theirs, untouched')
+  assert.equal(editTyped(p, { text: 'z\n' }), true)
+  assert.equal(editTyped(p, 'mine'), false)
+  assert.equal(editTyped(p, undefined), false)
 })
