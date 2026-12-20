@@ -20,7 +20,7 @@ import { still } from './motion'
 import { haptic } from './haptic'
 import type { AgentNote, Blame, PR, TabView } from '../../shared/types'
 import { Glyph } from './Glyph'
-import { forGitHub, type ReviewNote } from '../../shared/reviewNotes'
+import { agentNotesBy, forGitHub, type ReviewNote } from '../../shared/reviewNotes'
 import { hunkKey, REST, risksOf, startOf, type Walk, walkDoc, walkSpoken } from '../../shared/walk'
 import { hush, utter } from './say'
 import { globTest } from '../../shared/widgetSchema'
@@ -516,6 +516,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
   // P6: extensions' notes on lines, each added as a comment of yours (its words, its fix) to send with the rest
   const annotsAll = useAnnots(wsApi)
   const agentNotes = useAgentNotes(wsApi, all) // F47
+  const noted = useMemo(() => agentNotesBy(agentNotes), [agentNotes]) // U81: by line for the rows, by file for the list
   const cov = useCoverage(wsApi, d?.files, !all)
   const annots = all ? NO_ANNOTS : annotsAll // the worktree's lines: not a PR's diff
   const noteOf = (path: string, a: Annot, l: DiffLine): ReviewNote => ({ id: Math.random().toString(36).slice(2), path, line: a.line, side: 'RIGHT', body: `${a.name}: ${a.text}${a.fix ? `\nFix: ${a.fix}` : ''}`, quote: l.text })
@@ -860,6 +861,14 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
         <i className="d" style={{ width: `${((f.del ?? 0) / heaviest) * 100}%` }} />
       </span>
     ) : null
+  // U81: the next agent note under the top of the diff (else the first), scrolled to and focused
+  const nextNote = () => {
+    const els = [...(body.current?.querySelectorAll<HTMLElement>('.fr-agent-notes') ?? [])]
+    const top = body.current?.getBoundingClientRect().top ?? 0
+    const el = els.find(e => e.getBoundingClientRect().top > top + 40) ?? els[0]
+    el?.scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' })
+    el?.focus({ preventScroll: true })
+  }
   const fileRow = (f: (typeof files)[number], depth?: number) => (
             <div key={f.path} className="fr-fold" data-shut={leaving.has(f.path) ? '' : undefined}>
             <div className={`sp-row ${f.path === here ? 'sel' : ''} ${viewed(f.path) ? 'fr-done' : ''} ${f.path === lastPin ? 'fr-pin-end' : ''}${f.path === just ? ' fr-just' : ''}`} style={depth === undefined ? undefined : { paddingLeft: 8 + depth * 12 }} {...act(() => go(f.path), f.status[0] !== 'D' && api.look && (() => api.look!(f.path)))} {...(f.status[0] !== 'D' && api.drag && { draggable: true, onDragStart: (e: React.DragEvent) => (e.preventDefault(), api.drag!(f.path)) })} onContextMenu={e => fileMenu(e, f.path)} data-tip={`${f.path} · Space: Quick Look · right click: more`}>
@@ -870,6 +879,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
               {weight(f)}
               {risks.has(f.path) && <RiskMark risk={risks.get(f.path)!} cls="fr-risk" />}
               {(notes.some(n => n.path === f.path) || live.some(t => t.path === f.path)) && <Icon name="message" size={11} />}
+              {(c => c && <span className={`fr-anotes${c.risk ? ' risk' : c.question ? ' question' : ''}`} data-tip={`${c.n} agent note${c.n === 1 ? '' : 's'} on its lines${c.risk ? ', a risk among them' : c.question ? ', a question among them' : ''}`}>{c.n}</span>)(noted.files.get(f.path))}
               {!!hits.get(f.path) && <span className="fr-hits" data-tip={`“${findWord}” ${hits.get(f.path)} ${hits.get(f.path) === 1 ? 'time' : 'times'} in its changes`}>{hits.get(f.path)}</span>}
               <button type="button" className={`fr-pin ${pins.includes(f.path) ? 'on' : ''}`} aria-label={pins.includes(f.path) ? 'Unpin' : 'Pin to the top'} data-tip={pins.includes(f.path) ? 'Pinned: first in both lists · click: unpin' : 'Pin to the top (p)'} onClick={e => (e.stopPropagation(), pinGo(f.path))}>
                 <Icon name="pin" size={11} />
@@ -1029,6 +1039,13 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                   <Icon name="search" size={12} /> Matching files only ({hits.size})
                 </button>
               </span>
+            </div>
+          )}
+          {noted.n > 0 && (
+            <div className="fr-care">
+              <button type="button" className="link small" onClick={nextNote} data-tip="The next one in the diff">
+                {noted.n} agent note{noted.n === 1 ? '' : 's'} ›
+              </button>
             </div>
           )}
           {nCare > 0 && (
@@ -1215,7 +1232,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                           )}
                           {rv.blameBox(f.path, l)}
                           <AnnotRows as={annotsOn(annots, f.path, l)} add={a => addAnnot(f.path, a, l)} />
-                          <AgentNoteRows notes={l.new !== undefined && !l.text.startsWith('@@') ? agentNotes.filter(n => n.path === f.path && n.line === l.new) : []} api={wsApi} />
+                          <AgentNoteRows notes={(l.new !== undefined && !l.text.startsWith('@@') && noted.at.get(`${f.path}:${l.new}`)) || NO_NOTES} api={wsApi} />
                           {threadsAt(f.path, l).map(t => (
                             <div key={threadKey(t)} className="fr-thread">
                               <ThreadCard t={t} api={api} noHead {...props(t)} />
@@ -1559,6 +1576,7 @@ function useAgentNotes(api: Pick<PanelApi, 'agentNotes' | 'annotAt'>, pr: boolea
   return notes
 }
 const KIND_WORD = { why: 'Why', risk: 'Risk', question: 'Question' } as const
+const NO_NOTES: AgentNote[] = []
 function AgentNoteRows({ notes, api }: { notes: AgentNote[]; api: Pick<PanelApi, 'noteHide' | 'noteReply'> }) {
   const [gone, setGone] = useState<string[]>([])
   const [err, setErr] = useState('')
@@ -1576,7 +1594,7 @@ function AgentNoteRows({ notes, api }: { notes: AgentNote[]; api: Pick<PanelApi,
     </div>
   )
   return (
-    <div className="dl-annots fr-agent-notes">
+    <div className="dl-annots fr-agent-notes" tabIndex={-1}>
       {shown.filter(n => !n.stale).map(row)}
       {shown.some(n => n.stale) && (
         <details className="fr-agent-stale">

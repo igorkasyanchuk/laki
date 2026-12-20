@@ -73,6 +73,9 @@ html[data-glide] .fr-cols { transition: grid-template-columns var(--t-spring-sof
 .fr-step.fr-reading { box-shadow: inset 3px 0 0 var(--accent); }
 .fr-step.fr-reading .fr-step-n { color: var(--accent-ink); }
 .fr-risk { flex: none; color: var(--waiting); }
+.fr-anotes { flex: none; padding: 0 var(--sp-2); border-radius: var(--r-pill); font-size: var(--fs-1); line-height: 16px; font-variant-numeric: tabular-nums; color: var(--muted); background: var(--hover); } /* U81: a file's agent notes */
+.fr-anotes.risk { color: var(--waiting); background: color-mix(in srgb, var(--waiting) 16%, transparent); }
+.fr-anotes.question { color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .fr-care { display: flex; padding: var(--sp-3) var(--sp-4) 0; } /* Read with care (n): the files riskOf marks, a chip over the list */
 .fr-care .seg button { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .fr-care .seg button:not(.on) .icon-svg { color: var(--waiting); }

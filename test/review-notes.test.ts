@@ -51,3 +51,17 @@ test("review notes: an agent's note on line 42 of its own workspace is listed; a
   assert.equal(notes.length, 50)
   assert.equal(notes.at(-1).text, 'note 52')
 })
+
+// U81: the agents' notes grouped once (shared/reviewNotes.ts agentNotesBy): by line for the diff's rows, a count per file
+// for the list (not stale ones), a risk or a question said
+test('agentNotesBy: by path:line, per file the not stale ones, a risk or a question among them', async () => {
+  const { agentNotesBy } = await import('../src/shared/reviewNotes.ts')
+  const n = (path: string, line: number, kind: 'why' | 'risk' | 'question', stale?: true) => ({ id: `${path}${line}${kind}`, path, line, text: 'x', kind, hash: 'h', at: 1, ...(stale && { stale }) })
+  const g = agentNotesBy([n('a.ts', 3, 'why'), n('a.ts', 3, 'question'), n('a.ts', 9, 'why', true), n('b.ts', 1, 'risk'), n('c.ts', 2, 'why', true)])
+  assert.equal(g.at.get('a.ts:3')?.length, 2)
+  assert.equal(g.at.get('a.ts:9')?.length, 1, 'a stale one still under its line (folded there)')
+  assert.deepEqual(g.files.get('a.ts'), { n: 2, risk: false, question: true })
+  assert.deepEqual(g.files.get('b.ts'), { n: 1, risk: true, question: false })
+  assert.equal(g.files.get('c.ts'), undefined, 'only stale: no count')
+  assert.equal(g.n, 3)
+})

@@ -26,6 +26,9 @@ mode's hidden one is *no workspace*; the window any) marks one `stale` once they
 reads them again (cap `review.notes`; a PR's diff: none). `AgentNoteRows` draws them under the line apart from the
 extensions' notes (`.fr-agent-note`, its kind's color), stale ones folded in a `<details>`; *Reply* sends the user's
 words to the agent's tab (`send`, with the file and line), *Got it* is `reviewNoteHide` (AGENT_NO).
+U81: grouped once (shared/reviewNotes.ts `agentNotesBy`: by `path:line` for the rows; per file its not stale ones), each
+file's row in the list has their count (`.fr-anotes`: amber with a risk, accent with a question), and *N agent notes ›*
+over the list scrolls to the next one in the diff and focuses it.
 
 **The Review tab's line comment, viewed files, hunk jumps** (FullReview.tsx). U63: a line's comment box (Diff.tsx'
 `CommentBox`, its c key and voice as ever) is off the diff's flow, so its rows never move as you type: `CommentPop`

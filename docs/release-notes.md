@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- The Review tab's file list counts each file's agent notes (amber for a risk, blue for a question), and N agent notes › jumps to the next one.
 - Search in a bot's chats opens a hit in a previous chat: the whole chat, read only, the match marked.
 - A click on a plan's step dot works on the Board and the tab bar too: it opens that tab's Reader with the question in its box; a tab's tooltip shows its plan.
 - The Board's Backlog adds a to-do to the project whose chip is on, and a filter that hides everything offers Clear filter.

@@ -1,6 +1,8 @@
 // The Review tab's comments (R10, FullReview.tsx; kept by the daemon: core.ts reviewNotesSet) and what happens to them
 // once sent to an agent: stamped sent (its tab, when), then, as that tab's next turn ends (turns.ts), changed here or
 // not changed by whether the turn's diff touches the comment's lines (noteStates). Pure: test/review-notes.test.ts
+import type { AgentNote } from './types'
+
 export type NoteState = 'sent' | 'changed' | 'unchanged'
 export type ReviewNote = {
   id: string
@@ -91,4 +93,19 @@ export function noteStates(notes: Pick<ReviewNote, 'id' | 'path' | 'line' | 'sta
     out.set(n.id, hit ? { state: 'changed', hunk: span(hit) } : { state: 'unchanged' })
   }
   return out
+}
+
+// U81: the agents' notes on lines (F47) grouped once: by path:line for the diff's rows, and each file's not stale ones
+// for its row in the file list (how many, and whether a risk or a question is among them)
+export function agentNotesBy(notes: readonly AgentNote[]) {
+  const at = new Map<string, AgentNote[]>()
+  const files = new Map<string, { n: number; risk: boolean; question: boolean }>()
+  for (const n of notes) {
+    const k = `${n.path}:${n.line}`
+    at.set(k, [...(at.get(k) ?? []), n])
+    if (n.stale) continue
+    const f = files.get(n.path) ?? { n: 0, risk: false, question: false }
+    files.set(n.path, { n: f.n + 1, risk: f.risk || n.kind === 'risk', question: f.question || n.kind === 'question' })
+  }
+  return { at, files, n: [...files.values()].reduce((a, f) => a + f.n, 0) }
 }
