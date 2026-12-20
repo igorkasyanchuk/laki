@@ -213,7 +213,8 @@ page; background, text and `color-scheme` only for one with no background of its
 a frame keeps the theme it was made with, and once the window's differs, pageRuns.ts `themeStale`, its bar shows *Theme
 changed · Reload*: `useThemeNow` reads `colorsNow` again as the root's theme attributes change), and in its chat (MarkdownView's `LoneRefs`: a paragraph that is only a link or a backticked path,
 `shared/markdown.ts` `loneRef`) a card (`PageCard`) whose frame is made only at Run (`PageRuns`: 2 at once; R77: a third asks
-which to stop, inline in its card: pageRuns.ts `runOrAsk`, `runInstead`; `ponytail:` by count); Open shows that card as a popover in the top layer, its frame never moved in the DOM, so
+which to stop, inline in its card: pageRuns.ts `runOrAsk`, `runInstead`; `ponytail:` by count; U77: asked from Open, its
+buttons say *Stop & open <name>* and the page opens full size once one is stopped, `stopPick`); Open shows that card as a popover in the top layer, its frame never moved in the DOM, so
 the page keeps its state (Esc: back); Reload is a new key on the frame, and the box resizes by CSS; no postMessage bridge. **Files** with a message or `laki_send { files }` are copies (`filesTo`;
 to an agent `keepIn('files', ws)`, their paths after the text; `FILES_MAX`, `FILE_MAX` each). **Its pages** (plans.ts'
 project `bot:<id>`: `<bot>/artifacts/docs`, the same layout and checks, no Specs switch): its own chat's (no project:

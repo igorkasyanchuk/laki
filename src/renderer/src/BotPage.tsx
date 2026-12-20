@@ -8,7 +8,7 @@ import { flushSync } from 'react-dom'
 import { api, bridge, daemonBase } from './api'
 import { hexOf } from './color'
 import { pageQuery } from '../../shared/pageTheme'
-import { type PageRun, RUNS, runInstead, runOrAsk, themeStale } from './pageRuns'
+import { type PageRun, type RunAsk, RUNS, runInstead, runOrAsk, stopPick, themeStale } from './pageRuns'
 import { Modal } from './panels'
 import { popoverCollapse, popoverExpand } from './spring'
 import { Icon, IconButton, useEscape } from './ui'
@@ -125,12 +125,12 @@ export function PageCard({ bot, path, fallback }: { bot: string; path: string; f
   const k = useId()
   const card = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
-  const [ask, setAsk] = useState<PageRun[]>() // R77: the running ones, one to stop for this
+  const [ask, setAsk] = useState<RunAsk>() // R77: the running ones, one to stop for this; U77: and whether Open asked
   const on = !!runs?.on.some(x => x.k === k)
   const [made, setMade] = useState<string>() // U69: its frame's theme, and the window's now
   const themeNow = useThemeNow(on)
   const me = { k, name: info?.name ?? path }
-  const run = (then?: () => void) => (x => (x ? setAsk(x) : (setAsk(undefined), then?.())))(runs?.run(me))
+  const run = (open = false) => (x => (x ? setAsk({ list: x, open }) : (setAsk(undefined), open && setOpen(true))))(runs?.run(me))
   const big = on && open
   const was = useRef<DOMRect>(undefined) // V36: where it was as Open was pressed: it grows from there, and back
   useLayoutEffect(() => {
@@ -152,7 +152,7 @@ export function PageCard({ bot, path, fallback }: { bot: string; path: string; f
         {on && <IconButton icon="refresh" title="Reload the page" onClick={reload} />}
         {on && !big && <IconButton icon="stop" title="Stop the page" onClick={() => runs?.stop(k)} />}
         {!big && (
-          <button type="button" className="small" onClick={() => ((was.current = card.current?.getBoundingClientRect()), on ? setOpen(true) : run(() => setOpen(true)))}>
+          <button type="button" className="small" onClick={() => ((was.current = card.current?.getBoundingClientRect()), on ? setOpen(true) : run(true))}>
             Open
           </button>
         )}
@@ -168,9 +168,9 @@ export function PageCard({ bot, path, fallback }: { bot: string; path: string; f
         <div className="bot-page-run bot-page-ask" role="group" aria-label={`Stop a page to run ${info.name}`}>
           <span>{RUNS} pages run already: stop one to run this</span>
           <div className="row">
-            {ask.map((x, i) => (
-              <button type="button" className="small" key={x.k} autoFocus={i === 0} onClick={() => (runs?.instead(x.k, me), setAsk(undefined))}>
-                Stop {x.name}
+            {ask.list.map((x, i) => (
+              <button type="button" className="small" key={x.k} autoFocus={i === 0} onClick={() => (runs?.instead(x.k, me), stopPick(ask, x).open && setOpen(true), setAsk(undefined))}>
+                {stopPick(ask, x).label}
               </button>
             ))}
             <button type="button" className="small link" onClick={() => setAsk(undefined)}>

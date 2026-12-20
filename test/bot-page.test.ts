@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { ownBackground, pageQuery, themedPage } from '../src/shared/pageTheme.ts'
 import { GATES } from '../src/daemon/gates.ts'
-import { runInstead, runOrAsk, RUNS, themeStale } from '../src/renderer/src/pageRuns.ts'
+import { runInstead, runOrAsk, RUNS, stopPick, themeStale } from '../src/renderer/src/pageRuns.ts'
 import { addEach } from '../src/renderer/src/text.ts'
 import { connect, fresh, seen, until } from './helpers.ts'
 
@@ -202,4 +202,11 @@ test('U69: Theme changed · Reload shows once the theme moved on from the frame\
   assert.match(phone, /className="phone-sheet" role="dialog" aria-modal="true"/)
   assert.match(phone, /trapTab\(e, sheet\.current\)/)
   assert.match(phone, /moreBtn\.current\?\.focus\(\)/)
+})
+
+// U77: Open with no room asks which page to stop; the pick then opens this one full size, its button saying so
+test('U77: stopPick: from Open, "Stop & open <name>" and open; from Run, "Stop <name>" in the strip', () => {
+  const a = { k: 'a', name: 'Sales' }
+  assert.deepEqual(stopPick({ list: [a], open: true }, a), { label: 'Stop & open Sales', open: true })
+  assert.deepEqual(stopPick({ list: [a], open: false }, a), { label: 'Stop Sales', open: false })
 })
