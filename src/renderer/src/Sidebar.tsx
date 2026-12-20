@@ -11,7 +11,7 @@ import type { WorkspaceView, GateHeld, Stat, Project, Sep, TabView, PR, View } f
 import { aiOn, capSpent, tallyOf, capText, costWords, FOLD_AFTER, GOAL_SAYS, HOME_ACCOUNT, TRASH_FAILED } from '../../shared/types'
 import { Fold, Num, ask, askText, badgesShown, cardMorph, choose, chooseRows, type IconName, type MenuItem, TAB_COLORS, colorVar, Icon, TurnTime, IconButton, Elapsed, ProjectMark, act, ScrollEdge, MidText, useFlip, Kept } from './ui'
 import { type AppBase, type AppCtx, clip, STEP_ICON, MINUTES, ONLY, prNum, span, STATE_WORDS, type Timer, TIMER_THEN, wsName , quickKind } from './appCtx'
-import { bulkRisk, ciBreak, ciShort, hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject, said } from './text'
+import { bulkRisk, ciBreak, ciShort, hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject, said, hiddenBadge } from './text'
 import { bulkAnswer, type NeedsApi, NeedsList } from './Needs'
 import { reviewFileGo } from './reviewFile'
 import { secretLabel } from '../../shared/env'
@@ -306,7 +306,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   })
   const widgetLive = new Proxy({} as WidgetApi, { get: (_, k) => (L().widgetApi as Record<string | symbol, unknown>)[k] })
   const radarTip = (w: WorkspaceView) => radarOf(w).map(c => `${c.file}: ${c.ws ? `${radarWhose(c)} changes it too` : `${c.base} changed it since this branched`} (${spanText(c.theirs)}; here ${spanText(c.mine)})`).join('\n')
-  const wsRow = (w: WorkspaceView, pin = false) => {
+  const wsRow = (w: WorkspaceView, pin = false, hid = false /* U88: in the Hidden group: its badge and Unhide */) => {
     const wt = tabsByWs.get(w.id) ?? []
     const proj = projById.get(w.project)
     // #8: Show › Workers off: the workers its tabs started, counted here as their dock counts them
@@ -332,7 +332,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     const wsWidgets = (view.widgets ?? []).filter(x => (!x.project || x.project === w.project) && !!x.inst?.[w.id])
     // drawn again only when one of these changed (its tabs by each object: viewShare keeps the unchanged ones)
     const heard = w.browser !== undefined ? app.sound[w.id] : undefined // a Browsers page's sound: its speaker
-    const deps = [heard, w, pin, crew.length, crewSum, settings, proj, wsFlow, wsWidgets.length, ...wsWidgets, narrow, app.sideW >= 220, w.id === ws?.id, picked.includes(w.id), going[w.id], needs, dropOn === w.id && (dropAgent(w)?.name ?? null), isNew, rows.at('ws', w.id), moves, st && JSON.stringify(st), cs && clashTip(cs), mark('radar') && radarOf(w).length ? radarTip(w) : '', timers.some(t => t.then === 'remind' && t.ws === w.id), wt.length, ...wt]
+    const deps = [heard, w, pin, hid, crew.length, crewSum, settings, proj, wsFlow, wsWidgets.length, ...wsWidgets, narrow, app.sideW >= 220, w.id === ws?.id, picked.includes(w.id), going[w.id], needs, dropOn === w.id && (dropAgent(w)?.name ?? null), isNew, rows.at('ws', w.id), moves, st && JSON.stringify(st), cs && clashTip(cs), mark('radar') && radarOf(w).length ? radarTip(w) : '', timers.some(t => t.then === 'remind' && t.ws === w.id), wt.length, ...wt]
     return <Kept key={w.id} deps={deps} render={() => (
       <div data-floor
         className={`ws ${w.parent && live.some(x => x.id === w.parent) ? 'ws-child' : ''} ${w.id === ws?.id ? 'sel' : ''} ${picked.includes(w.id) ? 'ws-picked' : ''} ${going[w.id] ? 'going' : ''} ${needs ? 'needs' : ''} ${dropOn === w.id ? 'drop-on' : ''} ${simple ? 'ws-simple' : ''} ${isNew ? 'v-new' : ''} ${rows.at('ws', w.id)}`}
@@ -364,6 +364,12 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         {marksAt === 'name' && yes}
         {going[w.id] && <span className="ws-going">{going[w.id]}…</span>}
         {pin && <span className="ws-proj">{proj?.name}</span>}
+        {hid && (b => b && (
+          <span className="ws-hid" data-tip={b === 'asks' ? 'Back when one of its agents asks you something' : `Back in the sidebar at ${b}`}>
+            <Icon name={b === 'asks' ? 'bell' : 'clock'} size={11} />
+            {b}
+          </span>
+        ))(hiddenBadge(w.hidden))}
         {crew.length > 0 && (
           <span className="ws-mark ws-crew" data-tip={`${crew.length} worker${crew.length === 1 ? '' : 's'}${crewSum ? `: ${crewSum}` : ''} · their rows are hidden (Show › Workers): its tab's workers dock has them`} aria-label={`${crew.length} workers`}>
             <Icon name="users" size={11} />
@@ -525,7 +531,8 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
           </span>
         )}
         {/* on hover, after the marks (they slide left): its menu */}
-        <span className="ws-acts" onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
+        <span className={hid ? 'ws-acts two' : 'ws-acts'} onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
+          {hid && <IconButton icon="eye" title="Unhide" className="ws-unhide" onClick={() => void call('wsShow', { ws: w.id }).then(() => done(`${wsName(w)} is back`), () => {}) /* call's toast says why */} />}
           <IconButton icon="more" title="Workspace" className="grow-menu" onClick={e => L().wsTabMenu(e, L().wsMenu(w))} />
         </span>
         {more && (
@@ -1026,7 +1033,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
               <span className="project-name">Hidden</span>
               <span className="project-count">{hiddenWs.length}</span>
             </div>
-            <Fold open={hiddenOpen}>{shown => <div className="project-ws" role="group">{shown && hiddenWs.map(w => wsRow(w, true))}</div>}</Fold>
+            <Fold open={hiddenOpen}>{shown => <div className="project-ws" role="group">{shown && hiddenWs.map(w => wsRow(w, true, true))}</div>}</Fold>
           </div>
         )}
         {!listed.length &&

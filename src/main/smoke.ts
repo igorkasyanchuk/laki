@@ -604,6 +604,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, () => hasText('.ask-box', 'notes.txt')],
     ['flow-archived', () => answer('Archive'), async () => (await has('.toast-undo')) && !(await has(row(ws.dark.id)))],
     ['flow-archive-undo', click('.toast-undo'), async () => (await has(row(ws.dark.id))) && !(await named('dark-mode')).archived && (await nap(1000), !(await has(`${row(ws.dark.id)} [data-fx]`)))], // V7b: its mark's effect gone after a second
+    // U88: hidden for an hour, under Hidden with the time it comes back; Unhide brings it back
+    ['sidebar-hidden', async () => {
+      await rpc('wsHide', { ws: ws.dark.id, hours: 1 })
+      await waitFor(() => has('.hidden-group .project-head'), 'the Hidden group')
+      if (!(await has(`.hidden-group ${row(ws.dark.id)}`))) await click('.hidden-group .project-head')()
+    }, () => has(`.hidden-group ${row(ws.dark.id)} .ws-hid`)],
+    ['sidebar-unhide', click('.hidden-group .ws-unhide'), async () => !(await named('dark-mode')).hidden && !(await has('.hidden-group'))],
     // (c) the Review tab: a file reverted, then Undo
     ['flow-revert', async () => {
       ws.cart = await named('fix-cart-total')

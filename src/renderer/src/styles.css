@@ -2979,6 +2979,7 @@ button[data-scope='broad'] .choice-rule, button[data-scope='broad'] .choice-plai
   .ws > .ws-acts { display: inline-flex; width: 0; margin: 0 0 0 -6px; opacity: 0; overflow: hidden; transform: translateX(6px); transition: width 0.16s ease, margin 0.16s ease, opacity 0.16s ease, transform 0.16s ease; }
   .ws:hover > .ws-acts { width: 20px; margin: 0 -6px 0 0; opacity: 1; transform: none; }
   .ws:hover > .ws-acts .icon-svg { animation: ws-dots 0.3s ease-out; }
+  .ws:hover > .ws-acts.two, .ws:focus-within > .ws-acts.two { width: 40px; margin: 0 -6px 0 0; opacity: 1; transform: none; } /* U88: a hidden row's Unhide beside its ⋯, on focus too */
 }
 @keyframes ws-dots { from { clip-path: inset(0 100% 0 0); } } /* the dots appear left to right */
 @media (prefers-reduced-motion: reduce) { .ws > .ws-acts { transition: none; } .ws:hover > .ws-acts .icon-svg { animation: none; } }
@@ -3161,7 +3162,7 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .pinned .project-icon { margin-left: 7px; } /* where a project's is, past its chevron */
 .project.recent .ws-proj { color: var(--proj-c, var(--muted)); } /* #9: Recent's rows: their project's name, in its color */
 .ws-mark.ws-crew { gap: var(--sp-1); align-items: center; font-size: var(--fs-1); }
-.ws-proj { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-1); color: var(--muted); } /* a pinned row's project */
+.ws-proj { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-1); color: var(--muted); } /* a pinned row's project */ .ws-hid { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; font-size: var(--fs-1); color: var(--muted); } /* U88: when a hidden one comes back */
 .narrow .sched-hero { flex-wrap: wrap; }
 .narrow .sched-hero > p { flex-basis: calc(100% - 54px); }
 .narrow .sched-acts { opacity: 1; }

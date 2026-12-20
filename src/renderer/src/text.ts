@@ -1673,6 +1673,15 @@ export async function addEach<F extends { name: string }>(files: readonly F[], a
 
 // U82: a bot's Activity by kind (its chips): All, and these four; the rest (a tab closed, an archive, a message, a
 // file) under All only
+// U88: a hidden workspace's badge in the sidebar's Hidden group: when it comes back (its clock time, a weekday first
+// past today), or asks: back when one of its agents asks you something
+export const hiddenBadge = (h: { till?: number; untilAsk?: true } | undefined, now = Date.now()) => {
+  if (h?.untilAsk) return 'asks'
+  if (!h?.till) return ''
+  const d = new Date(h.till)
+  const t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return d.toDateString() === new Date(now).toDateString() ? t : `${d.toLocaleDateString([], { weekday: 'short' })} ${t}`
+}
 export const ACT_CHIPS = ['All', 'Answers', 'PRs', 'Requests', 'Tasks'] as const
 export type ActChip = (typeof ACT_CHIPS)[number]
 const CHIP_OF: Partial<Record<BotAct['kind'], ActChip>> = { answer: 'Answers', merge: 'PRs', ship: 'PRs', 'vault-http': 'Requests', task: 'Tasks', routine: 'Tasks' }

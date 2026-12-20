@@ -1156,7 +1156,8 @@ its sidebar row and what it waits on in the row's hover card, out of Needs you a
 something or starts again (*Not waiting any more* ends it sooner). Its ⋯ › *Workspace* › *Hide* (*For an hour*, *4
 hours*, *12 hours*, *Until it asks*) takes a workspace out of the sidebar and its counts, folded under *Hidden (n)* at
 the bottom, never archived (its agents go on); it's back once its time passes or one of its agents asks you something
-(*Show in the sidebar* sooner). *Backlog* holds prompts for later: write one (⌘⏎ adds it; paste or drop screenshots and files in, they go with it) for a project, then ▷ (or drag it onto another
+(*Show in the sidebar* sooner). Each row under *Hidden* says when it comes back (its time, or *asks*), and its 👁
+*Unhide* on hover brings it back at once. *Backlog* holds prompts for later: write one (⌘⏎ adds it; paste or drop screenshots and files in, they go with it) for a project, then ▷ (or drag it onto another
 column) starts a workspace on it with the default agent, and the to-do goes. Its trash deletes it, with 8 seconds to *Undo*
 (it comes back as it was, pictures and files too).
 
