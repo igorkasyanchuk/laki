@@ -43,7 +43,7 @@
   (`SITE`, the version from `package.json`, the build's time: `__BUILT__`, electron.vite.config.ts' `define`, none
   under `dev:web`; *Open-source licenses*: the build's notices through main's `open-path`, else the summary on GitHub;
   the app menu's *About Laki* is a `laki://about` link, main's `openLink`);
-  `Ready` (a workspace without tabs: its starts, `TIPS`) and `StarLaki` (the repo, `REPO`); `Fun` (the status bar's
+  `Ready` (a workspace without tabs: its starts, `TIPS`; Body.tsx gives it the newest `READY_REOPEN` closed tabs closed within a day, text.ts `readyReopens`) and `StarLaki` (the repo, `REPO`); `Fun` (the status bar's
   smiley: `meme`, Next; a right click on it: copy (a PNG drawn on a canvas, the clipboard takes no other),
   download through an `<a download>`, open on Reddit). A PR's branch is `laki new --pr` (the CLI): the page has no PR field.
 - **`links.ts`**: `parseLink` and `wsLink` (laki:// links, above).

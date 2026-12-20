@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- An empty workspace lists only the 3 tabs closed most recently, and none closed over a day ago. ⇧⌘T and the + menu still have them all.
 - On a phone, the workflow editor has a + Block button that adds a block after the picked one.
 - When Fix with Laki AI changes a dictated line too much, the voice bar says the fix wasn't taken, instead of dropping it silently.
 - The menu bar's Inbox lists agents' windows that wait for you, with their choices as buttons, and the talk pill can answer any of them by voice, not only one on a bubble.

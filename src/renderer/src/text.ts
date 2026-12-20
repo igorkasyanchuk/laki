@@ -1695,3 +1695,7 @@ export function followWords(fb: { wakes?: number; idle?: number; stopped?: true;
   const near = max >= 2 && idle >= max - 1
   return { text: `${wakes} wakes, ${idle} idle of ${max}`, ...(near && { warn: true as const, tip: 'stops after 1 more idle wake-up' }) }
 }
+// a workspace with no tabs (panels.tsx Ready): how many of its Reopen cards to show, the newest first: 3 at most, none
+// closed over a day ago (⇧⌘T, the + menu and ⌘K keep every one)
+export const READY_REOPEN = 3
+export const readyReopens = (closed: { at: number }[] = [], now = Date.now()) => closed.slice(0, READY_REOPEN).filter(c => now - c.at < 864e5).length

@@ -37,7 +37,7 @@ import { colorOf, wsName } from './appCtx'
 import { hasCap } from '../../shared/caps'
 import { isCopilot, isCursor, notInstalled, tabAgent } from '../../shared/install'
 import { completeOf, keepFile } from './PromptInput'
-import { devServers, pendingWords, prNo, replyText, shipPrimary } from './text'
+import { devServers, pendingWords, prNo, readyReopens, replyText, shipPrimary } from './text'
 import { selReplies } from '../../shared/nextStep'
 import { resize, tabsOf } from '../../shared/layout'
 import { reviewQueue } from '../../shared/nextStep'
@@ -265,7 +265,7 @@ export function bodyOf(app: AppCtx) {
               {!(ws && ws.browser !== undefined) && <Backdrop kind={settings.backdrop} motion={settings.motion} />}
               <div className="empty">
                 {ws ? (
-                  ws.browser === undefined && <Ready name={wsName(ws)} branch={ws.kind === 'worktree' ? ws.branch : undefined} project={view.projects.find(p => p.id === ws.project)?.name} actions={newTabActions.filter(x => x.label !== 'Command…')} later={ws.pending && { title: `${ws.pending.agent} ${pendingWords(ws.pending, true).replace(/^S/, 's')}`, prompt: ws.pending.prompt, failed: ws.pending.failed, onStart: () => laterNow(ws), onChange: () => void laterChange(ws), onCancel: () => void laterCancel(ws) }} />
+                  ws.browser === undefined && <Ready name={wsName(ws)} branch={ws.kind === 'worktree' ? ws.branch : undefined} project={view.projects.find(p => p.id === ws.project)?.name} actions={(n => newTabActions.filter(x => x.label !== 'Command…' && (x.icon !== 'undo' || n-- > 0)))(readyReopens(ws.closed))} later={ws.pending && { title: `${ws.pending.agent} ${pendingWords(ws.pending, true).replace(/^S/, 's')}`, prompt: ws.pending.prompt, failed: ws.pending.failed, onStart: () => laterNow(ws), onChange: () => void laterChange(ws), onCancel: () => void laterCancel(ws) }} />
                 ) : (
                   view.projects.some(p => !p.kind) || railKind !== 'projects' ? ( /* U4: Welcome until a project of yours, a Terminals tab of its own aside */
                     <>
