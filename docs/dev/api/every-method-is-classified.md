@@ -11,6 +11,11 @@
 | `telegram` (P3) | `answer`, `control` | what the paired chat may do, at that level (main.ts' `TG_SAYS` checks some); none: refused |
 | `client` (T1) | `{ scope, ws }` | a trusted client's: `scope` `read` (always) or one of `CLIENT_SCOPES`; `ws` the parameter its handler reads for its workspace (`null`: none); none: never a client's |
 
+E19: `who: 'open'` is chosen on purpose only: test/agent-gates.test.ts' `OPEN_OK` lists each open method with why, and
+fails on one it doesn't list (use `from`, or add it there with why); a method that writes what an agent or Laki acts on
+next (`WRITES`: progress, todoAdd, todoRm, memoryRm) never says `read: true`. Two of 0.104.0's holes came in as open reads
+(S64's `progress`, S68's `reviewAgentNotes`).
+
 The ticks and tidies (`TICKS`: a far-off `now` ran them all) are one row each, made from `TICKS`. The sets each gate reads
 are made from it, by the names they had: `FROM`, `CALLER`, `OPEN`, `AGENT_OK`, `AGENT_OWN`, `AGENT_NO`, `REMOTE_OK`,
 `REMOTE_NO`, `ANSWER_OK` (main.ts' `ANSWER` with its checks), `ANSWER_NO`, `READS`, `TELEGRAM_OK`, `CLIENT_READ`,

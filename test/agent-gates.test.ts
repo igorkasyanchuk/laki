@@ -752,3 +752,116 @@ test("wsRestore: a sandboxed agent's refused; another's asks the user (a worker 
   await rig.rpc('widgetToolAnswer', { req: ask.req, allow: 'once' })
   assert.ok(!(await going).archived)
 })
+
+// E19: a method anyone may call as it is (who: 'open') is one on purpose: each listed here with why. A new one with who
+// 'open' fails until it's placed (two of 0.104.0's holes came in as open reads: progress, S64, and reviewAgentNotes,
+// S68); and none of WRITES (what changes what an agent or Laki then acts on) may say read: true
+const OPEN_OK: Record<string, string> = {
+  accounts: "the accounts' names and limits: no secret, every tab's picker",
+  agentCommands: "an agent's / commands: its own files' names",
+  agentModels: 'the models each agent knows: public lists',
+  agentVersions: 'the installed CLIs and their versions',
+  aiHelp: "Laki's guide, by what a question is about",
+  aiPermission: "claude -p's permission prompt: its card asks the user in the chat",
+  aiQuestion: "the skill's laki_ask: a card for the user, only while an ask works",
+  apps: "the editors and terminals on this Mac, for Open in",
+  baseBranches: "a project's branches to start from",
+  bgGet: "the window's background picture",
+  branches: "a project's branch names",
+  browse: "the agent browser's page: in Laki's own browser, its own gates (browse.ts)",
+  browseDone: "Take over's Done: the browser's own flow",
+  cliState: "the CLI's install state",
+  clientWho: "a trusted client's own scopes (byClient, set by call())",
+  cloudflared: 'whether cloudflared is installed',
+  csMachines: "a codespace's machine types",
+  detach: "a connection's own view",
+  doctor: "laki doctor's checks",
+  failDismiss: "the Reader's Dismiss of a failure line: a mark in the view",
+  flowFixtures: "a workflow's fixtures (its file's)",
+  flowGet: 'a run as the view shows it',
+  flowHistory: "a workflow's saved versions",
+  flowList: 'the workflows and their stats',
+  flowTrash: 'the workflows in the trash',
+  flowTrace: "a dry run's trace",
+  ghCard: "a GitHub link's card: public facts",
+  hook: "an agent's own hook: hookWho checks whose",
+  hookList: "the hooks Laki keeps, Settings' list",
+  hooksSeen: "each agent's last hook, Settings' line",
+  issueList: "a project's issues (gh's)",
+  keptList: "the Artifacts kept of deleted workspaces",
+  layoutMove: "a window's own split",
+  layoutSet: "a window's own split",
+  modelStats: 'A19: laki_model_stats, the routing table',
+  load: "the Mac's load and memory pressure",
+  machineFree: 'free memory and disk: numbers only',
+  meme: 'a picture of the day',
+  memoryCompactLog: "the memory compactor's log lines",
+  memoryRm: "a learned memory line: projectMemory's own checks (the user's lines are refused)",
+  ping: 'a connection alive',
+  prLabels: "a repo's labels",
+  prList: "a project's open PRs",
+  prRefresh: 'scans the PRs now: nothing changes but the view',
+  projectFile: "a project's .laki.json as read",
+  reminderAdd: 'a reminder: a line for the user later',
+  reminderRm: 'a reminder: a line for the user later',
+  reminderSet: 'a reminder: a line for the user later',
+  remoteCheck: "Settings' Check: remote access's address from outside",
+  reorder: 'the sidebar order',
+  resize: "a terminal's size from a window",
+  resources: "the Mac's processes per workspace",
+  seen: "a connection's read marks",
+  showDone: "a shown window's ✕",
+  skills: 'the installed agent skills',
+  skillsDid: "which skills this version's start updated",
+  skillAudit: "the skills' checks",
+  state: 'the view (Recording mode and agents: takesFrom, turnsSeen)',
+  storageInfo: "Settings' storage folder size",
+  tabFocus: "a window's focused tab",
+  tabWake: 'wakes a sleeping tab: what any key does',
+  termShells: 'the shells on this Mac',
+  timer: 'a timer: a line for the user later',
+  todoAdd: "a to-do on the Board: the user's to start (a write: never read)",
+  todoRm: 'a to-do off the Board (a write: never read)',
+  tunnelCheck: 'whether a named tunnel is ready',
+  uiDo: "Laki AI's laki_ui: the window shows a page",
+  unread: "a connection's unread marks",
+  usage: 'the usage meters',
+  usageDays: 'the usage ledger by day',
+  view: "a connection's own view",
+  viewTick: 'the long poll: a number that moves',
+  voiceModels: "OpenRouter's speech models: a public list",
+  voiceSpend: "Settings' voice minutes and dollars",
+  widgetAnnotations: "extensions' notes on diff lines",
+  widgetEvents: "an extension's event log",
+  widgetFiles: "an extension's files, as read",
+  widgetFull: "an extension's full view",
+  widgetLog: "an extension's log line (laki.log), nothing while its log is off",
+  widgetLogs: "an extension's log",
+  widgetMock: "the studio's sample data",
+  widgetPush: "an extension's push: widgets.ts' own checks",
+  widgetReload: 'extensions read again',
+  widgetRemix: 'a copy of an extension, yours',
+  widgetRender: "an extension's page",
+  widgetRuns: "an extension's runs",
+  widgetSlug: "the studio's first ask: a new one's id",
+  widgetTools: "extensions' tools",
+  widgetTrash: 'the extensions in the trash',
+  widgetWhat: 'what an extension is',
+  worktreeList: "a project's worktrees",
+}
+const WRITES = new Set(['progress', 'todoAdd', 'todoRm', 'memoryRm']) // they change what an agent or Laki acts on next: never a read
+function openGatesWrong(gates: Record<string, { who: string; read?: true }>) {
+  const bad: string[] = []
+  for (const [m, g] of Object.entries(gates)) {
+    if (g.who === 'open' && !Object.hasOwn(OPEN_OK, m)) bad.push(`${m}: who 'open' unlisted: use who 'from', or add it to OPEN_OK with why`)
+    if (WRITES.has(m) && g.read) bad.push(`${m}: a write, never read: true`)
+  }
+  return bad
+}
+test("E19: every who 'open' gate is in OPEN_OK on purpose; a write never says read; a new open one fails", async () => {
+  const { GATES } = await import('../src/daemon/gates.ts')
+  assert.deepEqual(openGatesWrong(GATES), [])
+  assert.ok(!Object.hasOwn(OPEN_OK, 'progress') && !Object.hasOwn(OPEN_OK, 'reviewAgentNotes'), 'S64, S68: closed')
+  assert.deepEqual(openGatesWrong({ ...GATES, fakeNew: { who: 'open', read: true } }), ["fakeNew: who 'open' unlisted: use who 'from', or add it to OPEN_OK with why"])
+  assert.deepEqual(openGatesWrong({ ...GATES, todoRm: { who: 'open', read: true } }), ['todoRm: a write, never read: true'])
+})
