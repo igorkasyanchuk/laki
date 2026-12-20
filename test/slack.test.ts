@@ -415,6 +415,16 @@ test("A49: a bot's files: one thread of its own in Slack; a reply under them goe
   s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: 'Add the totals', ts: '900.0', thread_ts: one.thread_ts })
   const said = await until(() => s.of('chat.postMessage').find(c => /Totals added/.test(c.body.text)), 'its answer')
   assert.deepEqual([said!.body.text, said!.body.thread_ts], ['*Reporter:* Totals added.', one.thread_ts])
+  // M25: after a restart its next file goes on in that thread (slack-threads.json's bot:<ws>:<channel>)
+  assert.equal((await rig.cli('stop', '--keep')).code, 0)
+  s.drop()
+  const opens = s.opens()
+  await rig.start()
+  await until(() => s.opens() > opens && s.up(), 'the socket again')
+  const lines = s.of('chat.postMessage').length
+  assert.deepEqual((await rig.rpc('phoneSend', { path, caption: 'Week 3', ...as })).sent, ['Slack'])
+  assert.equal(s.of('files.completeUploadExternal').at(-1)!.body.thread_ts, one.thread_ts, 'the same thread')
+  assert.equal(s.of('chat.postMessage').length, lines, 'no new line to start one')
 })
 
 // M20: every turn stopped from Slack only with how many run typed back: "stop all" says the number, a wrong one stops

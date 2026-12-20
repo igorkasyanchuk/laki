@@ -93,8 +93,8 @@ export async function slackPush(p: Push & { nonce?: string; taps?: boolean }): P
 // an agent's file (phoneFile.ts), to each paired user: in a thread of its own, under a line that says who it's from
 // (Slack's external upload: an address, the bytes, then it's shared). Never an ask's card's thread (M15): words there are
 // its no. A reply in that thread goes to the agent (message), after a restart too (R68: threads, in
-// <data>/slack-threads.json, 0600, the newest 500; a channel, a message's time and a tab's id, no token and no words)
-const botThread = new Map<string, SlackRef[]>() // a bot's files: the thread its first began. ponytail: in memory: after a restart the next file starts one
+// <data>/slack-threads.json, 0600, the newest 500; a channel, a message's time and a tab's id, no token and no words).
+// M25: a bot's files go on in the thread its first began, after a restart too: bot:<ws>:<channel> → its ts, in that file
 const THREADS = 500
 const threadFile = () => join(dir, 'slack-threads.json')
 let kept: Map<string, string> | undefined // channel:ts → the tab whose file is in it
@@ -122,7 +122,7 @@ export async function slackFile(f: PhoneFile) {
     try {
       const channel = await dmOf(u.id)
       dms.set(u.id, channel)
-      const ref = f.bot && botThread.get(f.ws)?.find(r => r.channel === channel)
+      const ref = f.bot ? (ts => (ts ? { channel, ts } : undefined))(threads().get(`bot:${f.ws}:${channel}`)) : undefined
       const ts = ref?.ts ?? (await say(channel, `${head}\n${plain(f.name)}`)).ts
       if (!ref && ts) line = { channel, ts }
       // an address each: a file is shared once
@@ -132,7 +132,7 @@ export async function slackFile(f: PhoneFile) {
       if (!res.ok) throw new Error(`Slack didn't take the file (${res.status})`)
       await api('files.completeUploadExternal', { files: [{ id: up.file_id, title: f.name }], channel_id: channel, ...(ts && { thread_ts: ts }), ...(ref && { initial_comment: head }) })
       if (ts && (f.tab || f.bot)) threadKeep(`${channel}:${ts}`, f.tab ?? f.ws)
-      if (line && f.bot) botThread.set(f.ws, [...(botThread.get(f.ws) ?? []).filter(r => r.channel !== channel), line])
+      if (line && f.bot) threadKeep(`bot:${f.ws}:${channel}`, line.ts)
       went++
     } catch (e) {
       const m = slackScrub((e as Error).message)

@@ -276,7 +276,8 @@ only). Telegram (`tgFile`): `sendPhoto` for a JPEG (M18: a PNG or WebP goes as `
 reply is the agent's. Slack (`slackFile`): files.getUploadURLExternal, the bytes to the address it gives (Slack's own hosts
 only), files.completeUploadExternal in the thread of a line of its own (M15: never an ask's card's, where words are its no); a reply there goes
 to the agent (`threads`, in `<data>/slack-threads.json`, R68). It needs the app's `files:write`. A bot's (A49) goes into a topic
-of its own (`topicOf`, `state.telegram.threads['bot:<id>']`, gone with the bot) and the thread its first file began; both maps
+of its own (`topicOf`, `state.telegram.threads['bot:<id>']`, gone with the bot) and the thread its first file began (M25: kept in
+`slack-threads.json` too, `bot:<ws>:<channel>` → its ts, so a restart goes on in it); both maps
 keep `bot:<id>` where an agent's keep its tab, and a reply there (a photo too) is asked of that bot (`askAi`, `slackHooks.ai`).
 M17: the checked bytes are also kept in the workspace's storage folder's `phone/` (`sentKeep`: 0600, the newest 10, their
 names in `Workspace.phone`, so in the view), dropped when it went nowhere; with Web Push on (a paired phone), a push says
