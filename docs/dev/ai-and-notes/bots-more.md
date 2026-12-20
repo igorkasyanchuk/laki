@@ -158,7 +158,9 @@ a failed one holds it (`aiCardNow`: a card with no turn, *Retry failed*, *Reduce
 the chat's box. RPCs: `botPlan`, `botBatchStart`, `botBatchCancel`, `botBatchRetry` (agents no, remote no).
 R76: a step fails when its worker can't go on: stuck.ts `stuckHooks.step` (`stepStuck`: its process ended mid-turn,
 or nothing from it for `SILENT_MS`, its turn stopped; `stuckScan` watches a step's tab though no lead or bot follows it),
-or past the batch's `maxMinutes` (1 to 1440, unset 60: `overWhy` in the sweep, a wait on the user counts). `turnStarts`
+or past the batch's `maxMinutes` (1 to 1440, unset 60: `overWhy` in the sweep, a wait on the user counts; R83: minutes
+of work, `stepActive`: never while it waits at its plan limit, and less that wait, `limitMark`'s `paused`, and the Mac's
+sleep, flowSleep.ts' `sleptIn`; the batch's line says *n paused (limit)*). `turnStarts`
 marks a step `began`; after a restart one running that never began gets its prompt typed again once it's idle (`retype`,
 `promptOf`; once: `began` set then).
 R31: `botBatchCancel` stops each running step's turn as its Stop does (Esc in its tab: `stopTab`, core's `input`;

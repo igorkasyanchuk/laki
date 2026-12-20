@@ -35,7 +35,8 @@ import { outcomesOf, statusLimits } from './meters.ts'
 import { usage } from './usage.ts'
 import { aiCard, aiCardDone, aiCardNow, aiWake } from './ai.ts'
 import { botDir, botMade, botNow, botReport, findBot, setBatchesOf, turnChat } from './bots.ts'
-import { changed, exec, findProject, firstLine, input, log, presets, send, settingUp, state, turnEnds, turnStarts, wsNew } from './core.ts'
+import { changed, exec, findProject, firstLine, input, log, presets, rtOf, send, settingUp, state, turnEnds, turnStarts, wsNew } from './core.ts'
+import { sleptIn } from './flowSleep.ts'
 import { SILENT_MS, stuckHooks } from './stuck.ts'
 import { unheld } from './phone.ts'
 import { register } from './ticks.ts'
@@ -472,14 +473,29 @@ function goneWhy(x: BotPlanStep) {
   if (ws.archived) return 'its workspace was archived'
   if (x.tabId && !state.tabs.some(t => t.id === x.tabId)) return 'its tab was closed'
 }
-// R76: past its batch's minutes (from its start): its turn stopped as its Stop does, the step failed
-const overWhy = (b: BotBatch, x: BotPlanStep) => (n => x.status === 'running' && x.tabId && x.at && Date.now() - x.at > n * 60_000 && `it ran past ${n} minutes`)(b.maxMinutes ?? MAX_MIN)
+// R76: past its batch's minutes of work: its turn stopped as its Stop does, the step failed. R83: of work, not of the
+// wall's clock: never while it waits at its plan limit (it goes on once that resets), and less the time it waited there
+// (paused, and since limitAt) and the Mac slept (flowSleep's naps). ponytail: a nap while at its limit is taken off twice
+export const stepActive = (x: Pick<BotPlanStep, 'at' | 'paused' | 'limitAt'>, now: number, slept = sleptIn) => now - (x.at ?? now) - slept(x.at ?? now, now) - (x.paused ?? 0) - (x.limitAt ? now - x.limitAt : 0)
+export const stepOver = (minutes: number, x: Pick<BotPlanStep, 'at' | 'paused' | 'limitAt'>, now: number, limit: boolean, slept = sleptIn) => !limit && x.at !== undefined && stepActive(x, now, slept) > minutes * 60_000
+// R83: its plan limit's start and end, as the sweep sees them: the time between is paused
+export function limitMark(x: BotPlanStep, limit: boolean, now: number) {
+  if (limit && !x.limitAt) return !!(x.limitAt = now)
+  if (limit || !x.limitAt) return false
+  x.paused = (x.paused ?? 0) + now - x.limitAt
+  delete x.limitAt
+  return true
+}
+const atLimit = (x: BotPlanStep) => !!x.tabId && !!rtOf(x.tabId).limit
+const overWhy = (b: BotBatch, x: BotPlanStep) => (n => x.status === 'running' && x.tabId && stepOver(n, x, Date.now(), atLimit(x)) && `it ran past ${n} minutes`)(b.maxMinutes ?? MAX_MIN)
 function sweep() {
   for (const list of all.values())
     for (const b of list) {
       if (b.status !== 'running' && b.status !== 'reducing') continue
       let gone = false
+      let marked = false
       for (const x of b.steps) {
+        if (x.status === 'running' && x.tabId) marked = limitMark(x, atLimit(x), Date.now()) || marked
         const over = overWhy(b, x)
         if (over) stopTab(x.tabId!), ended1(b, x, false, over)
         const why = !over && goneWhy(x)
@@ -488,6 +504,7 @@ function sweep() {
         else (gone = true), Object.assign(x, { status: 'skipped', end: Date.now(), why })
       }
       if (gone) pump(b)
+      else if (marked) save(b.bot)
     }
 }
 // a batch's running step on this tab
@@ -521,7 +538,7 @@ function onTurnEnd(tab: Tab, o: { last?: string; limit?: number; failed: boolean
 function view(b: BotBatch): BotBatchView {
   const maps = mapsOf(b)
   const n = (st: BotPlanStep['status']) => maps.filter(x => x.status === st).length
-  return { id: b.id, title: b.title, status: b.status, ...(b.status === 'proposed' && { steps: b.steps.map(x => ({ id: x.id, phase: x.phase, title: x.title, preset: x.preset, model: x.model, effort: x.effort, rec: x.rec })) }), map: { n: maps.length, done: n('done'), running: n('running'), failed: n('failed') }, reduce: reduceOf(b).status, scopes: [...new Set(maps.flatMap(x => (x.writeScope ? [x.writeScope] : [])))], ...(b.status === 'held' && (n => n && { outside: n })(b.steps.reduce((n, x) => n + (x.status === 'failed' ? (x.outside?.length ?? 0) : 0), 0))), ...(b.status === 'done' && { result: reduceOf(b).outputPath }) }
+  return { id: b.id, title: b.title, status: b.status, ...(b.status === 'proposed' && { steps: b.steps.map(x => ({ id: x.id, phase: x.phase, title: x.title, preset: x.preset, model: x.model, effort: x.effort, rec: x.rec })) }), map: { n: maps.length, done: n('done'), running: n('running'), failed: n('failed'), ...(maps.some(x => x.limitAt) && { paused: maps.filter(x => x.status === 'running' && x.limitAt).length }) }, reduce: reduceOf(b).status, scopes: [...new Set(maps.flatMap(x => (x.writeScope ? [x.writeScope] : [])))], ...(b.status === 'held' && (n => n && { outside: n })(b.steps.reduce((n, x) => n + (x.status === 'failed' ? (x.outside?.length ?? 0) : 0), 0))), ...(b.status === 'done' && { result: reduceOf(b).outputPath }) }
 }
 const SHOWN = 3600e3
 const viewOf = (bot: string) => (l => (l.length ? l.map(view) : undefined))((all.get(bot) ?? []).filter((b, _, l) => !ended(b) || (b === l.findLast(ended) && b.status !== 'cancelled' && Date.now() - (b.end ?? 0) < SHOWN)))

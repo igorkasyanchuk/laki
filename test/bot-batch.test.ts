@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, sym
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { inScope, overlaps, validateBatch } from '../src/daemon/botBatch.ts'
+import { inScope, limitMark, overlaps, stepOver, validateBatch } from '../src/daemon/botBatch.ts'
 import { writeNoFollow } from '../src/daemon/turnKeep.ts'
 import { BOT_KEY, fresh, openrouter, reply, until } from './helpers.ts'
 
@@ -466,4 +466,27 @@ test('a batch reduce\'s inputs: a symlinked inputs folder or file is not written
   assert.equal(readFileSync(join(dir, 'yours.json'), 'utf8'), '{}')
   writeNoFollow(storage, join(storage, 'batch-b2', 'inputs', 'm1.md'), 'ok')
   assert.equal(statSync(join(storage, 'batch-b2', 'inputs', 'm1.md')).mode & 0o777, 0o600)
+})
+
+// R83: a step's time limit counts its work, not the wall's clock: never stopped at its plan limit, its wait there and
+// the Mac's sleep taken off; one really over its minutes of work still is
+test('R83: a batch step at its plan limit 90 minutes, or across a 2-hour sleep, is not stopped; 61 active minutes is', () => {
+  const MIN = 60_000
+  const none = () => 0
+  // at its limit now, 90 minutes in: never over
+  assert.equal(stepOver(60, { at: 0, limitAt: 5 * MIN }, 95 * MIN, true, none), false)
+  // its limit marked, then lifted: the wait taken off
+  const x: any = { at: 0, status: 'running' }
+  assert.equal(limitMark(x, true, 5 * MIN), true)
+  assert.equal(limitMark(x, true, 50 * MIN), false, 'still at it: nothing new')
+  assert.equal(limitMark(x, false, 95 * MIN), true)
+  assert.deepEqual([x.paused, x.limitAt], [90 * MIN, undefined])
+  assert.equal(stepOver(60, x, 100 * MIN, false, none), false, '10 minutes of work')
+  assert.equal(stepOver(60, x, 156 * MIN, false, none), true, '66 minutes of work')
+  // across a 2-hour sleep: 30 minutes of work
+  const slept = (from: number, to: number) => Math.max(0, Math.min(to, 140 * MIN) - Math.max(from, 20 * MIN))
+  assert.equal(stepOver(60, { at: 0 }, 150 * MIN, false, slept), false)
+  // really over: 61 active minutes
+  assert.equal(stepOver(60, { at: 0 }, 61 * MIN, false, none), true)
+  assert.equal(stepOver(60, { at: 0 }, 59 * MIN, false, none), false)
 })
