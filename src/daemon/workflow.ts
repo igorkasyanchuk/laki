@@ -2328,9 +2328,7 @@ function finish(r: FlowRun, status: FlowStatus, why: string, notify?: boolean, p
   widgetEvent('flow.ended', { run: r.id, workflow: { id: r.workflow, name: r.flow.name }, status, why }, r.ws, undefined, { ...(r.by && { from: { agent: r.by } }), hops: (r.hops ?? 0) + 1 }) // an agent's run: its end is the agent's event; one hop more than the event that started it
   broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'end', status, name: r.flow.name, text: why, notify: !!notify || status === 'failed', popover: !!shows?.popover, modal: !!shows?.modal })
   if (phone) flowPhone(r.flow.name, wsOf(r)?.name, status === 'done' ? 'is done' : status, why)
-  // W32: a failed run reaches the phone without an end's phone: yes (no workspace, archived, a failed end): its first
-  // failure in a row only (tally's fails), none again till a run of it ends done
-  else if (status === 'failed' && !r.dry && state.flowStats?.[agentKey(r.source, r.workflow, r.source === 'project' ? r.project : undefined)]?.fails === 1) flowPhone(r.flow.name, wsOf(r)?.name, 'failed', why)
+  else if (status === 'failed' && !r.dry && state.flowStats?.[agentKey(r.source, r.workflow, r.source === 'project' ? r.project : undefined)]?.fails === 1) flowPhone(r.flow.name, wsOf(r)?.name, 'failed', why) // W32: a failed run with no end's phone: yes (no workspace, archived, a failed end), its first in a row only (tally's fails): none again till one ends done
   scheduleFlowEnded(r.id, status, why) // T1: a scheduled task's run of it says how it ended
   next() // its slot
   void tidy(r)
