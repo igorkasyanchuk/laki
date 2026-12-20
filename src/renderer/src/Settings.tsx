@@ -25,7 +25,7 @@ import './pagetitle.css'
 import { ICON_PACKS, ICON_SIZES, ICON_WIDTHS, lookOf } from '../../shared/icons'
 import { Backdrop, BACKDROP, BACKDROPS, type BackdropKind } from './Backdrop'
 import { ask, askText, cardOpen, ScrollEdge, HOTKEY, QUICK_KEY, SHOT_KEY, TALK_KEY, TELL_KEY, Icon, IconButton, type IconName, keep, load, ProjectMark, Switch, useMenu, usePageMark, usePageTitle, useToTop } from './ui'
-import { findClamp, findMove } from './listFilter'
+import { findClamp, findCut, findMove } from './listFilter'
 import { PICKER_KEY } from './Picker'
 import { ANSWER_KEYS, hotkeyClash, keyMap, keyShow } from '../../shared/keys'
 import { PriceForm, QuotaSources, USAGE_AGENTS, USAGE_HINTS, USAGE_HOSTS } from './Usage'
@@ -1003,7 +1003,7 @@ export function SettingsPage(p: {
   // Find a setting: every word typed in a setting's title, words or section (and projects by name)
   const words = findQ.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const hits = (text: string) => words.every(w => text.toLowerCase().includes(w))
-  const found = !words.length
+  const { shown: found, more: foundMore } = findCut(!words.length
     ? []
     : [
         ...FIND.flatMap(([sec, title, more]) => {
@@ -1012,8 +1012,10 @@ export function SettingsPage(p: {
         }),
         ...(p.projects ?? []).filter(x => hits(`${x.name} project`)).map(x => ({ sec: `project:${x.id}`, title: x.name, where: 'Project' })),
       ]
-        .filter((r, i, all) => all.findIndex(x => x.sec === r.sec && x.title === r.title) === i) // FIND has a card more than once (Layout's Sidebar): one row, one key (a key twice left a stale row in the nav)
-        .slice(0, 12)
+        .filter((r, i, all) => all.findIndex(x => x.sec === r.sec && x.title === r.title) === i)) // FIND has a card more than once (Layout's Sidebar): one row, one key (a key twice left a stale row in the nav)
+  const findPick = findClamp(findAt, found.length)
+  const pickedEl = useRef<HTMLButtonElement>(null)
+  useEffect(() => void pickedEl.current?.scrollIntoView({ block: 'nearest' }), [findPick, findQ]) // U87: the arrows' pick stays in view
   const go = (r: { sec: string; title: string }) => (setView('all'), setSec(r.sec), setFindQ(''), setSpot({ title: r.title, n: Date.now() })) // in All: Basic hides most
   // Theme's hint: where the window's frame and glass are (Layout, under Design)
   const themeHint = (
@@ -1125,20 +1127,27 @@ export function SettingsPage(p: {
             value={findQ}
             placeholder="Find a setting (⌘F)"
             aria-label="Find a setting"
+            role="combobox"
+            aria-expanded={!!findQ.trim()}
+            aria-controls={findQ.trim() ? 'settings-found' : undefined}
+            aria-activedescendant={findQ.trim() && findPick >= 0 ? `settings-found-${findPick}` : undefined}
             spellCheck={false}
             onChange={e => (setFindQ(e.target.value), setFindAt(0))}
-            onKeyDown={e => (e.key === 'ArrowDown' || e.key === 'ArrowUp' ? (e.preventDefault(), setFindAt(i => findMove(i, found.length, e.key))) : e.key === 'Enter' && (r => r && go(r))(found[findClamp(findAt, found.length)]))}
+            onKeyDown={e => (e.key === 'ArrowDown' || e.key === 'ArrowUp' ? (e.preventDefault(), setFindAt(i => findMove(i, found.length, e.key))) : e.key === 'Enter' && (r => r && go(r))(found[findPick]))}
           />
           {findQ.trim() && (
             <>
+              {/* U87: a listbox for screen readers, owning the rows: a wrapper would break every look's `.settings-nav > button` */}
+              <div id="settings-found" role="listbox" aria-label="Settings found" aria-owns={found.map((_, i) => `settings-found-${i}`).join(' ') || undefined} />
               {found.map((r, i) => (
-                <button key={r.sec + r.title} className={i === findClamp(findAt, found.length) ? 'on' : undefined} onClick={() => go(r)}>
+                <button key={r.sec + r.title} id={`settings-found-${i}`} role="option" aria-selected={i === findPick} ref={i === findPick ? pickedEl : undefined} className={i === findPick ? 'on' : undefined} onClick={() => go(r)}>
                   <span className="find-hit">
                     {r.title}
                     <span className="muted small">{r.where}</span>
                   </span>
                 </button>
               ))}
+              {foundMore > 0 && <div className="muted small pad">+{foundMore} more: type more words</div>}
               {!found.length && <div className="muted small pad">Nothing called that.</div>}
             </>
           )}

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Find a setting says how many more matches it hides past the first 12, and keeps the one the arrows pick in view.
 - Resolving conflicts: a second click on Edit no longer loses what you typed (Undo brings it back), each file's tab says how many places are left, and Save and mark resolved stands out once none is.
 - A bot's Routines tab edits or deletes a routine in place (⋯), not only on Scheduled tasks.
 - A bot's Work tab warns one idle wake-up before it stops following a workspace, and says why one stopped.

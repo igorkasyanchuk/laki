@@ -54,5 +54,6 @@ test('U75: the active match moves and wraps, is kept inside a shorter list, none
   const src = readFileSync(join(import.meta.dirname, '../src/renderer/src/Settings.tsx'), 'utf8')
   assert.match(src, /e\.metaKey && !e\.shiftKey && e\.key\.toLowerCase\(\) === 'f'/)
   assert.match(src, /!\(e\.target instanceof Element && e\.target\.closest\('\.xterm'\)\)/, "never a terminal's ⌘F")
-  assert.match(src, /found\[findClamp\(findAt, found\.length\)\]/)
+  assert.match(src, /findPick = findClamp\(findAt, found\.length\)/)
+  assert.match(src, /found\[findPick\]/)
 })
