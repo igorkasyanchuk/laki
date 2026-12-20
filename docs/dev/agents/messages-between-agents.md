@@ -1,6 +1,7 @@
 ### Messages between agents
 
-A66: mail and shared facts (daemon/mailbox.ts). An agent's `send` gets an id (`mailPut`: `m` and 8 hex, kept in
+A66: mail and shared facts (daemon/mailbox.ts). An agent's `send` to an agent tab (`core.tracked`; R81: into a terminal
+of its own workspace it goes as typed, a command, no mail and no signed head) gets an id (`mailPut`: `m` and 8 hex, kept in
 memory, the newest 500; a restart empties it), named in its signed head (fence.ts `fromAgent`: *(message <id>, re
 <id>)*, `agentSaid` reads both: the Reader's *answers <id>*) and in `send`'s result (`sentLine`: *sent (message <id>)*).
 `send`'s `re` answers one the sender got, else it's refused. `inbox` (laki_inbox): the caller tab's unread, marked read

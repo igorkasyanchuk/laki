@@ -696,8 +696,9 @@ const api = {
   send: async (p: Parameters<typeof core.send>[0] & { re?: unknown; mode?: string; from?: unknown; by?: string; byBot?: string; byClient?: string; model?: unknown; effort?: unknown; keep?: unknown; attached?: unknown }) => {
     stringOnly(p.text, 'text')
     if (p.from) p.text = stripHidden(p.text.replace(/\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[@-_])/g, '')).text // #6: another agent's words lose what can't be seen (a paste's do in the box), its colors whole
-    const by = core.agentTab(p.from) // S63: another agent's message: signed with who sent it, its words fenced (queued as signed too), never the user's
-    const mail = by ? mailPut(core.resolveTarget(p.target).id, by, p.text, p.re) : undefined // A66: its id (and what it answers) in its head, kept for laki_inbox once it went
+    const to = core.resolveTarget(p.target)
+    const by = core.tracked(to) ? core.agentTab(p.from) : undefined // S63: another agent's message: signed with who sent it, its words fenced (queued as signed too), never the user's; R81: into a terminal of its own workspace, as typed (a command), no mail
+    const mail = by ? mailPut(to.id, by, p.text, p.re) : undefined // A66: its id (and what it answers) in its head, kept for laki_inbox once it went
     const mid = mail?.id
     if (by) p.text = fromAgent(by.alias ? `@${by.alias}` : by.name, (w => (w ? wsShown(w) : by.workspace))(core.state.workspaces.find(x => x.id === by.workspace)), p.text, mid, typeof p.re === 'string' ? p.re : undefined)
     const mode = p.mode as (typeof core.SEND_MODES)[number] | undefined // #4: laki send --queue/--steer/--interrupt

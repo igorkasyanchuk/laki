@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- laki send from an agent into a terminal of its own workspace types the command as it is again, not as a signed message.
 - An agent's window that stays up closes for good once it's closed, and its buttons wait while it says Updating, instead of dropping your answer.
 - An agent reads review notes on its own workspace's lines only, never another's or one Recording mode hides.
 - Other agents' messages, shared facts and learned memory reach an agent fenced as data, and the shared facts live in Laki's folder, where an agent can't sign one as yours.
