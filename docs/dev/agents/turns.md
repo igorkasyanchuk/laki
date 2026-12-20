@@ -178,3 +178,8 @@ A full-screen agent's turn rows (session.ts `turnSnap`, the rows it scrolled off
 <path>*, once rows dropped out. Past `TURN_MAX` the dropped rows go (share.ts `redact`ed) to
 `<storage>/turns/<tab>.txt.part`, and `turnLines` writes the whole turn, masked, to `<storage>/turns/<tab>.txt` (the
 session's `$LAKI_STORAGE_FOLDER`; none: the marker only); a new turn starts both anew. A short turn is as it was.
+S65: that folder is its agent's to write too (a sandboxed one's), so every write there (`writeNoFollow`, turnKeep.ts;
+botBatch.ts' reduce inputs too) checks the folder's real path is under the storage folder's, opens the file `O_NOFOLLOW`
+and refuses one with a second name (a hard link); the whole turn is copied from the `.part` a chunk at a time into a
+`.tmp` renamed over `<tab>.txt` (a link there is replaced, never written through). Refused: no more this turn, one log
+line, and the marker says only how much was skipped.

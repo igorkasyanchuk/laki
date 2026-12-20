@@ -2,7 +2,7 @@
 // its newest rows and one line between that says what was skipped and where the whole of it is, written there masked.
 // No daemon: in test:fast
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -57,4 +57,46 @@ test('TurnKeep: its files 0600; one it cannot write stops writing, push never th
   assert.doesNotThrow(() => { for (let i = 0; i < (TURN_MAX >> 10) + 50; i++) no.push(`${i} ${row}`) })
   const out = no.lines()
   assert.ok(out.some(l => /^… skipped \d+ KB$/.test(l)), 'skipped said, no file named')
+})
+
+// S65: its storage folder is the agent's to write too: a link it put there never turns the daemon's write into a write
+// of a file of yours (the turn file, its .part, the turns folder, a hard link)
+test('TurnKeep: turns/<tab>.txt, its .part or the turns folder as a link, or a hard link: the file outside unchanged', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'laki-turn-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const outside = join(dir, 'yours.txt')
+  writeFileSync(outside, 'yours\n')
+  const storage = join(dir, 'storage')
+  mkdirSync(join(storage, 'turns'), { recursive: true })
+  const long = (k: InstanceType<typeof TurnKeep>) => {
+    for (let i = 0; i < (TURN_MAX >> 10) + 50; i++) k.push(`${i} ${'x'.repeat(1023)}`)
+    return k.lines(['now'])
+  }
+  // the turn file a link: the copy replaces the link, never writes through it
+  const file = join(storage, 'turns', 'a.txt')
+  symlinkSync(outside, file)
+  assert.ok(long(new TurnKeep(file)).some(l => /full text: /.test(l)))
+  assert.equal(readFileSync(outside, 'utf8'), 'yours\n')
+  assert.equal(lstatSync(file).isSymbolicLink(), false, 'the link replaced by the copy')
+  // its .part a link, put there once the turn began: nothing more written, the marker names no file
+  const b = join(storage, 'turns', 'b.txt')
+  const k = new TurnKeep(b)
+  symlinkSync(outside, `${b}.part`)
+  assert.ok(long(k).some(l => /^… skipped \d+ KB$/.test(l)))
+  assert.equal(readFileSync(outside, 'utf8'), 'yours\n')
+  // a hard link to yours as its .part: refused before it's emptied
+  const c = join(storage, 'turns', 'c.txt')
+  const kc = new TurnKeep(c)
+  linkSync(outside, `${c}.part`)
+  assert.ok(long(kc).some(l => /^… skipped \d+ KB$/.test(l)))
+  assert.equal(readFileSync(outside, 'utf8'), 'yours\n')
+  // the turns folder a link out of the storage folder: nothing written there
+  const away = join(dir, 'away')
+  mkdirSync(away)
+  const s2 = join(dir, 'storage2')
+  mkdirSync(s2)
+  symlinkSync(away, join(s2, 'turns'))
+  assert.ok(long(new TurnKeep(join(s2, 'turns', 'd.txt'))).some(l => /^… skipped \d+ KB$/.test(l)))
+  assert.equal(existsSync(join(away, 'd.txt.part')), false)
+  assert.equal(existsSync(join(away, 'd.txt')), false)
 })

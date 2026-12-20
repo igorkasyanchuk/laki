@@ -35,11 +35,12 @@ import { outcomesOf, statusLimits } from './meters.ts'
 import { usage } from './usage.ts'
 import { aiCard, aiCardDone, aiCardNow, aiWake } from './ai.ts'
 import { botDir, botMade, botNow, botReport, findBot, setBatchesOf, turnChat } from './bots.ts'
-import { changed, exec, findProject, input, log, presets, send, settingUp, state, turnEnds, turnStarts, wsNew } from './core.ts'
+import { changed, exec, findProject, firstLine, input, log, presets, send, settingUp, state, turnEnds, turnStarts, wsNew } from './core.ts'
 import { SILENT_MS, stuckHooks } from './stuck.ts'
 import { unheld } from './phone.ts'
 import { register } from './ticks.ts'
 import { dir } from './dir.ts'
+import { writeNoFollow } from './turnKeep.ts'
 
 const PROMPT_MAX = 4000
 const KEPT = 10 // ended batches kept a bot
@@ -389,10 +390,15 @@ async function start(b: BotBatch, x: BotPlanStep) {
     Object.assign(x, { workspaceId: ws.id, ...(tab && { tabId: tab.id }) })
     // its map steps' results, beside its own: there before its agent, started this same tick, reads a word
     if (x.phase === 'reduce' && ws.storage) {
-      mkdirSync(join(ws.storage, inputs), { recursive: true, mode: 0o700 })
-      for (const m of done) writeFileSync(join(ws.storage, inputs, `${m.id}.md`), readFileSync(m.outputPath), { mode: 0o600 })
-      const data = json.flatMap(j => (j.c.errors.length ? [] : [{ step: j.m.title, data: j.c.value }]))
-      if (json.length) writeFileSync(join(ws.storage, inputs, 'results.json'), JSON.stringify(data, null, 2), { mode: 0o600 })
+      const at = ws.storage
+      try {
+        mkdirSync(join(at, inputs), { recursive: true, mode: 0o700 })
+        for (const m of done) writeNoFollow(at, join(at, inputs, `${m.id}.md`), readFileSync(m.outputPath)) // S65: never through a link its agent put there
+        const data = json.flatMap(j => (j.c.errors.length ? [] : [{ step: j.m.title, data: j.c.value }]))
+        if (json.length) writeNoFollow(at, join(at, inputs, 'results.json'), JSON.stringify(data, null, 2))
+      } catch (e) {
+        log(`batch ${b.id}: ${x.title}'s inputs not written (${firstLine(e)})`)
+      }
     }
     // R31: cancelled while it started. ponytail: an Esc this early may come before its agent reads its prompt
     if (x.status !== 'running') return void (tab && stopTab(tab.id), save(b.bot), aiWake.note(botNow(b.bot), `${x.title} started as ${b.title} was cancelled: stopped, its workspace stays: ${ws.name ?? ws.id}.`))

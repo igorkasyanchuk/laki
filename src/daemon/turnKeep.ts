@@ -2,9 +2,38 @@
 // HEAD bytes and its newest up to TURN_MAX, one line between them saying how much was skipped and where the whole turn
 // is. Past TURN_MAX the rows that drop out are written (secrets masked: share.ts redact) to its storage folder, and the
 // copy's lines() writes the whole turn there, turns/<tab>.txt, anew each turn. A short turn stays exactly as it was
-import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { closeSync, constants, fstatSync, ftruncateSync, mkdirSync, openSync, readSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, sep } from 'node:path'
 import { redact } from './share.ts'
+
+// S65: a write into a workspace's storage folder (root), which its agent, a sandboxed one too, writes as well: never
+// through a link it put there, else the daemon's write lands in any file of yours. The folder's real path under root's,
+// the file opened O_NOFOLLOW (a link: ELOOP), a plain file with one name (a hard link to yours: refused before it's
+// emptied). Here, not in storage.ts: that one is in core's cycle, and this one loads in a test with no daemon.
+// ponytail: a folder swapped for a link between the check and the open still wins (node has no openat)
+export function writeNoFollow(root: string, path: string, data: string | Uint8Array, o: { append?: boolean } = {}) {
+  const fd = openNoFollow(root, path, o.append)
+  try {
+    writeFileSync(fd, data)
+  } finally {
+    closeSync(fd)
+  }
+}
+function openNoFollow(root: string, path: string, append = false) {
+  const top = realpathSync(root)
+  const at = realpathSync(dirname(path))
+  if (at !== top && !at.startsWith(top + sep)) throw new Error(`${path}: outside its storage folder`)
+  const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW | (append ? constants.O_APPEND : 0), 0o600)
+  try {
+    plain(fd, path)
+    if (!append) ftruncateSync(fd)
+  } catch (e) {
+    closeSync(fd)
+    throw e
+  }
+  return fd
+}
+const plain = (fd: number, path: string) => (st => { if (!st.isFile() || st.nlink > 1) throw new Error(`${path}: not a plain file`) })(fstatSync(fd))
 
 export const TURN_MAX = 512 << 10
 export const TURN_HEAD = 64 << 10
@@ -14,16 +43,21 @@ export class TurnKeep {
   private tail: string[] = []
   private cut = 0 // the bytes dropped from between them
   private file?: string
-  // file: where the whole turn goes (none: no storage folder; nothing written); its .part, the dropped rows meanwhile
+  private root = ''
+  // file: where the whole turn goes, <storage>/turns/<tab>.txt (none: no storage folder; nothing written); its .part,
+  // the dropped rows meanwhile
   constructor(file?: string) {
     this.file = file
+    if (file) this.root = dirname(dirname(file))
     this.write(() => file && rmSync(`${file}.part`, { force: true }))
   }
-  // a write that fails (a full disk, a folder gone or read only): none more this turn, the marker says only what was skipped
+  // a write that fails (a full disk, a folder gone or read only, a link put there: S65): none more this turn, the marker
+  // says only what was skipped, and the log says why once
   private write(f: () => unknown) {
     try {
       f()
-    } catch {
+    } catch (e) {
+      if (this.file) console.log(new Date().toISOString(), `turn copy ${this.file}: not written (${(e as Error).message})`)
       this.file = undefined
     }
   }
@@ -36,20 +70,35 @@ export class TurnKeep {
       const y = this.tail.shift()!
       this.size -= y.length + 1
       const file = this.file
-      if (!this.cut && file) this.write(() => (mkdirSync(dirname(file), { recursive: true, mode: 0o700 }), writeFileSync(`${file}.part`, redact(this.head.join('\n')) + '\n', { mode: 0o600 })))
+      if (!this.cut && file) this.write(() => (mkdirSync(dirname(file), { recursive: true, mode: 0o700 }), writeNoFollow(this.root, `${file}.part`, redact(this.head.join('\n')) + '\n')))
       this.cut += y.length + 1
-      if (this.file) this.write(() => appendFileSync(`${file}.part`, redact(y) + '\n', { mode: 0o600 }))
+      if (this.file) this.write(() => writeNoFollow(this.root, `${file}.part`, redact(y) + '\n', { append: true }))
     }
   }
   // the turn's rows with now (its screen's), the whole of it written once some were skipped
   lines(now: string[] = []): string[] {
     if (!this.cut) return [...this.head, ...this.tail, ...now]
     let where = ''
-    if (this.file)
-      try {
-        writeFileSync(this.file, readFileSync(`${this.file}.part`, 'utf8') + redact([...this.tail, ...now].join('\n')) + '\n', { mode: 0o600 })
-        where = `, full text: ${this.file}`
-      } catch {} // its folder gone meanwhile: the marker says only what was skipped
+    const file = this.file
+    if (file) this.write(() => (this.whole(file, redact([...this.tail, ...now].join('\n')) + '\n'), (where = `, full text: ${file}`)))
     return [...this.head, `… skipped ${Math.round(this.cut / 1024)} KB${where}`, ...this.tail, ...now]
+  }
+  // the .part (what was cut so far; it stays for the next call, as the turn goes on), then rest, into the turn's file: a
+  // chunk at a time, never the whole of it in memory, through a .tmp renamed over it (a rename replaces a link there,
+  // never writes through it); a .part swapped for a link or a hard link: refused, nothing of it copied
+  private whole(file: string, rest: string) {
+    const src = openSync(`${file}.part`, constants.O_RDONLY | constants.O_NOFOLLOW)
+    let out: number | undefined
+    try {
+      plain(src, `${file}.part`)
+      out = openNoFollow(this.root, `${file}.tmp`)
+      const buf = Buffer.alloc(64 << 10)
+      for (let n; (n = readSync(src, buf)) > 0; ) writeFileSync(out, buf.subarray(0, n))
+      writeFileSync(out, rest)
+    } finally {
+      closeSync(src)
+      if (out !== undefined) closeSync(out)
+    }
+    renameSync(`${file}.tmp`, file)
   }
 }

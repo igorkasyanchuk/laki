@@ -3,10 +3,12 @@
 // restart keeps it, its reduce not started twice
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { inScope, overlaps, validateBatch } from '../src/daemon/botBatch.ts'
+import { writeNoFollow } from '../src/daemon/turnKeep.ts'
 import { BOT_KEY, fresh, openrouter, reply, until } from './helpers.ts'
 
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
@@ -443,4 +445,25 @@ test('R76: a worker that exits mid-turn fails its step, the batch held (Retry fa
   const held = await until(async () => (await chat()).findLast((m: any) => m.ask?.act?.text === `${saved().id}:held`), 'held')
   assert.deepEqual(held.ask.options, ['Retry failed', 'Reduce with 1 result', 'Cancel batch'])
   assert.match(held.text, /Quit: its agent exited mid-turn/)
+})
+
+// S65: a reduce step's inputs go into its storage folder, its agent's to write too: a linked inputs folder or file is
+// never written through (botBatch's start writes them with writeNoFollow)
+test('a batch reduce\'s inputs: a symlinked inputs folder or file is not written through', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'laki-batch-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const storage = join(dir, 'storage')
+  const away = join(dir, 'away')
+  mkdirSync(join(storage, 'batch-b1'), { recursive: true })
+  mkdirSync(away)
+  symlinkSync(away, join(storage, 'batch-b1', 'inputs'))
+  assert.throws(() => writeNoFollow(storage, join(storage, 'batch-b1', 'inputs', 'm1.md'), 'x'), /outside its storage folder/)
+  assert.equal(existsSync(join(away, 'm1.md')), false)
+  mkdirSync(join(storage, 'batch-b2', 'inputs'), { recursive: true })
+  writeFileSync(join(dir, 'yours.json'), '{}')
+  symlinkSync(join(dir, 'yours.json'), join(storage, 'batch-b2', 'inputs', 'results.json'))
+  assert.throws(() => writeNoFollow(storage, join(storage, 'batch-b2', 'inputs', 'results.json'), '[]'), /ELOOP|symbolic/)
+  assert.equal(readFileSync(join(dir, 'yours.json'), 'utf8'), '{}')
+  writeNoFollow(storage, join(storage, 'batch-b2', 'inputs', 'm1.md'), 'ok')
+  assert.equal(statSync(join(storage, 'batch-b2', 'inputs', 'm1.md')).mode & 0o777, 0o600)
 })

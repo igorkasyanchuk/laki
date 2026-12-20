@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Laki's copy of a long turn and a batch's inputs are never written through a link in the workspace's storage folder, so an agent can't make Laki overwrite one of your files.
 - An agent can report progress and steps for its own tab only: another agent can no longer set the plan Laki's to-do nudge types into a tab.
 
 ## 0.104.0 · Dec 19, 2026
