@@ -128,6 +128,33 @@ test("laki mcp: a subscribed diff is told of an edit that keeps its numbers (the
   assert.deepEqual([now.add, now.del, now.files], [1, 0, 1])
 })
 
+// A72: laki://ws/<id>/shared is listed, and told as its board changes (a set moves the daemon's viewTick), never as its diff does
+test('laki mcp: a subscribed shared board is told after a set, not after a file edit alone', async t => {
+  const rig = await fresh(t)
+  rig.env.LAKI_MCP_WATCH_MS = '600000' // no looks: only viewTick can tell it
+  delete rig.env.LAKI_TAB
+  delete rig.env.LAKI_WORKSPACE
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  await rig.rpc('settingsSet', { diffStat: true })
+  const c = client(rig, t)
+  c.send({ id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {} } })
+  await c.answer(0)
+  c.send({ id: 1, method: 'resources/list' })
+  const uri = `laki://ws/${ws.id}/shared`
+  assert.ok((await c.answer(1)).result.resources.some((r: { uri: string }) => r.uri === uri), 'listed')
+  c.send({ id: 2, method: 'resources/subscribe', params: { uri } })
+  assert.deepEqual((await c.answer(2)).result, {})
+  await sleep(500) // its first viewTick answered, the next one waiting
+  writeFileSync(join(ws.path, 'a.txt'), 'one\n') // the diff moves, the board doesn't
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id)?.stat?.add === 1, 'its diff changed')
+  await sleep(800)
+  assert.equal(c.said('notifications/resources/updated').length, 0, 'a file edit alone: nothing')
+  await rig.rpc('shared', { ws: ws.id, op: 'set', key: 'api', value: 'v2' })
+  const up = await until(async () => c.said('notifications/resources/updated')[0], 'resources/updated', 5000)
+  assert.deepEqual(up.params, { uri })
+})
+
 // tools/call: a read tool's object is structuredContent beside its text (laki_state, laki_wait); a slow tool called with a
 // progressToken hears notifications/progress until it answers, none after; without one, none
 test('laki mcp: structuredContent for a read; notifications/progress for a slow call with a progressToken, none without', async t => {

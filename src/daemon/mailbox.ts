@@ -11,7 +11,7 @@ import { closeSync, constants, existsSync, mkdirSync, openSync, readSync, rmSync
 import { join } from 'node:path'
 import type { Msg, Tab, Workspace } from '../shared/types.ts'
 import { writeAtomic } from '../shared/conn.ts'
-import { agentTab, broadcast, findWs, log, state, storageOf } from './core.ts'
+import { agentTab, broadcast, changed, findWs, log, state, storageOf } from './core.ts'
 import { dir } from './dir.ts'
 
 const MAIL_MAX = 500
@@ -101,5 +101,6 @@ export function shared(p: { from?: unknown; ws?: unknown; op?: unknown; key?: un
   if (Buffer.byteLength(text) > SHARED_MAX) throw new Error('the board is full: 64 KB at most (rm some)')
   put(file, text)
   broadcast({ ev: 'shared', ws }) // Info's Shared facts load it again
+  changed() // A72: viewTick moves: laki mcp's laki://ws/<id>/shared subscribers look again
   return { ok: true, version: b.version }
 }

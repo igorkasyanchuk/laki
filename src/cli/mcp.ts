@@ -260,6 +260,7 @@ async function resources() {
     ...list.flatMap(w => [
       { uri: `laki://ws/${w.id}/diff`, name: `${w.name ?? w.id}: diff`, description: `Workspace ${w.id}'s changes against its base branch (unified diff, cut at 200 KB)`, mimeType: 'text/x-diff' },
       { uri: `laki://ws/${w.id}/plan`, name: `${w.name ?? w.id}: plan`, description: `What workspace ${w.id}'s agents plan to do, live: their to-do lists as a checklist`, mimeType: 'text/markdown' },
+      { uri: `laki://ws/${w.id}/shared`, name: `${w.name ?? w.id}: shared facts`, description: `Workspace ${w.id}'s agents' board of facts (laki_shared), live`, mimeType: 'text/markdown' },
     ]),
     ...projects.map(id => ({ uri: `laki://project/${id}/memory`, name: `${v.projects.find(p => p.id === id)?.name ?? id}: memory`, description: `Project ${id}'s memory: the user's items and what agents learned`, mimeType: 'text/markdown' })),
     ...specs.map(s => ({ uri: uriOf({ id: s.project, what: 'spec', name: s.slug }), name: `${s.title} (${s.kind})`, description: `A ${s.kind} of project ${s.project}: its README.md`, mimeType: 'text/markdown' })),
@@ -291,7 +292,7 @@ async function readResource(uri: unknown) {
     return { contents: [{ uri: String(uri), mimeType: file.what === 'spec' ? 'text/markdown' : mimeOf(file.name), text: await readFileRes(file) }] }
   }
   const m = RES.exec(String(uri ?? ''))
-  if (!m || (m[1] === 'ws') !== (m[3] !== 'memory')) throw new Error(`no resource ${String(uri)}: laki://ws/<id>/diff, laki://ws/<id>/plan, laki://ws/<id>/artifact/<name>, laki://project/<id>/memory, laki://project/<id>/spec/<slug>`)
+  if (!m || (m[1] === 'ws') !== (m[3] !== 'memory')) throw new Error(`no resource ${String(uri)}: laki://ws/<id>/diff, laki://ws/<id>/plan, laki://ws/<id>/shared, laki://ws/<id>/artifact/<name>, laki://project/<id>/memory, laki://project/<id>/spec/<slug>`)
   if (client && !(await clientMay('laki_diff'))) throw new Error('not one of this client\'s reads')
   await (daemon ??= ensureDaemon().catch(e => ((daemon = undefined), Promise.reject(e))))
   const [, , id, what] = m
@@ -328,7 +329,8 @@ const WATCH_MS = Number(process.env.LAKI_MCP_WATCH_MS) || 5000
 const subs = new Map<string, string | undefined>() // a subscribed uri → what it was at the last look
 let extWas: string | undefined
 const extKey = async () => [...extNames(client ? [] : await extTools()).keys()].sort().join(' ')
-const markOf = (v: View, id: string, what: string) => (what === 'plan' ? planMd(v.tabs.filter(t => t.workspace === id)) : JSON.stringify((({ conflicts: _, ...s }) => s)(v.workspaces.find(w => w.id === id)?.stat ?? ({} as never))))
+// A72: the shared board by its version (a set moves the view's tick), never the diff's numbers
+const markOf = async (v: View, id: string, what: string) => what === 'shared' ? String(((await toolRun('laki_shared', { ws: id, op: 'list' })) as { version: number }).version) : (what === 'plan' ? planMd(v.tabs.filter(t => t.workspace === id)) : JSON.stringify((({ conflicts: _, ...s }) => s)(v.workspaces.find(w => w.id === id)?.stat ?? ({} as never))))
 let looking = false
 let ticks: boolean | undefined // the daemon answers viewTick: true while follow() runs on it, false on one without it
 async function look(send: (o: object) => void, ext = true) {
@@ -345,7 +347,7 @@ async function look(send: (o: object) => void, ext = true) {
     const v = await viewOf()
     for (const [uri, was] of subs) {
       const [, , id, what] = RES.exec(uri)!
-      const now = markOf(v, id, what)
+      const now = await markOf(v, id, what).catch(() => was)
       if (was !== undefined && now !== was) send({ method: 'notifications/resources/updated', params: { uri } })
       subs.set(uri, now)
     }
@@ -480,7 +482,7 @@ async function subscribe(uri: unknown, on: boolean) {
   if (subs.has(u)) return
   const v = (await live()) ? await viewOf() : undefined
   if (v && !v.workspaces.some(w => w.id === m[2])) throw new Error(`no workspace ${m[2]}`) // one it can't see either
-  subs.set(u, v && markOf(v, m[2], m[3])) // as it is now: a change from here on
+  subs.set(u, v && (await markOf(v, m[2], m[3]))) // as it is now: a change from here on
   void follow()
 }
 

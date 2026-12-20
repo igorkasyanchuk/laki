@@ -26,7 +26,7 @@ decline, cancel or no answer in `LAKI_ELICIT_MS` (120 s; then `notifications/can
 nothing done. A client's answer is a message with that id and no method. A convenience, not a gate: the daemon's own
 gates and asks are the same after a yes (test/mcp-elicit.test.ts). Resources: `laki://ws/<id>/diff` (the
 `laki_diff` tool's `diff`, cut at 200 KB with a note), `laki://ws/<id>/plan` (its tabs' plans from `state` as a Markdown
-checklist, `planMd`), `laki://ws/<id>/shared` (A66: its board of facts, the `laki_shared` tool's list, as Markdown; a template, not listed), `laki://project/<id>/memory` (the `laki_memory` tool's): listed for `$LAKI_WORKSPACE`'s own in a tab,
+checklist, `planMd`), `laki://ws/<id>/shared` (A66: its board of facts, the `laki_shared` tool's list, as Markdown; A72: listed beside diff and plan), `laki://project/<id>/memory` (the `laki_memory` tool's): listed for `$LAKI_WORKSPACE`'s own in a tab,
 every live one otherwise (a trusted client's `state` keeps to its projects); read through those same calls, so their gates
 hold (Recording mode's `hiddenNo`: `diff` is in `RECORDED` with `turnList` and `turnDiff`). A28:
 `laki://project/<id>/spec/<slug>` (a spec's README.md, else a brainstorm's of that slug, through `planList` and `planFile`)
@@ -36,10 +36,10 @@ a link, `.laki-secrets`, a binary and one past 256 KB refused), the newest 100 o
 by a look every `LAKI_MCP_WATCH_MS` while one is (`pollFiles`), one update for any saves between two. Prompts: `templatesFor`
 (Settings' and the caller's project's), `promptArgs` (prompt, then each `{{name}}` that isn't a date), `prompts/get` fills
 with `templated` as the new-workspace page does, one user message; read-only (`test/cli-more.test.ts`). Live (`watch`,
-`test/mcp.test.ts`): `capabilities.resources.subscribe`; `resources/subscribe` and `unsubscribe` take a workspace's diff
-or plan (memory refused); while one is subscribed, `follow` long-polls `viewTick` (never starts a daemon) and, as its
+`test/mcp.test.ts`): `capabilities.resources.subscribe`; `resources/subscribe` and `unsubscribe` take a workspace's diff,
+plan or shared facts (memory refused); while one is subscribed, `follow` long-polls `viewTick` (never starts a daemon) and, as its
 `seq` moves, `look` reads the view (250 ms at least between looks; a daemon without `viewTick`: a look every
-`LAKI_MCP_WATCH_MS`, 5 s, as before) and sends `notifications/resources/updated` when one's mark changed (the plan's `planMd`, the diff's `stat` but conflicts, with its `fp`: a mark of the diff's content, so an edit
+`LAKI_MCP_WATCH_MS`, 5 s, as before) and sends `notifications/resources/updated` when one's mark changed (the plan's `planMd`, the shared board's `version` (A72: mailbox.ts' set or rm calls `changed()`, so `viewTick` moves), the diff's `stat` but conflicts, with its `fp`: a mark of the diff's content, so an edit
 that keeps its numbers is told too) and `notifications/tools/list_changed` when `extNames(extTools())` did (since
 the client's last `tools/list`): A5, `watch` long-polls `viewTick` `on: 'tools'` (core.ts: a number that moves only as
 widgetTools.ts `toolsKey` does), a look as it moves, a trusted client's scopes as each 20 s wait ends; no daemon, or one

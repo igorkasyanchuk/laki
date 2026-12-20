@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- laki mcp lists each workspace's shared facts as a resource, and a subscription to them is told when the facts change, not when the diff does.
 - laki canvas put adds a live route of the dev server (--path /checkout) and arrows between frames (--edge home:checkout:Buy); on the Canvas, an open pin's × removes that one, and Pick this marks the frame Picked.
 - laki browser wait needs every condition you give, sees an element only once it's drawn, and exits 1 when it runs out; measure no longer flags text cut with an ellipsis, a table that scrolls or a screen reader's link.
 - In Frosted, the Canvas bar, its pins' words and each conflict's card are glass like the other pages; comparing two pictures, each way's tip says its key (1–4).
