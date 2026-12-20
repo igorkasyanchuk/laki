@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.105.0 · Dec 20, 2026
 
 - An empty workspace lists only the 3 tabs closed most recently, and none closed over a day ago. ⇧⌘T and the + menu still have them all.
 - On a phone, the workflow editor has a + Block button that adds a block after the picked one.
