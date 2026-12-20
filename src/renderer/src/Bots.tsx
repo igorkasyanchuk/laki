@@ -29,7 +29,7 @@ import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
 import { Glyph, rollup, SAID } from './Glyph'
 import { linkWorkspaces, wsLink } from './links'
-import { boardColumn, botMentionsOf, clock, dayClock, digestLine, mentionsIn, newFromOf, prPill, withBotMentions, withQuote, wsShown } from './text'
+import { ACT_CHIPS, type ActChip, actIn, boardColumn, botMentionsOf, clock, dayClock, digestLine, mentionsIn, newFromOf, prPill, withBotMentions, withQuote, wsShown } from './text'
 import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { ago } from '../../shared/widget'
 import { Composer, PromptInput, useDraft } from './PromptInput'
@@ -725,6 +725,7 @@ function BotActivity({ b, view }: { b: BotView; view: View }) {
   const [turn, setTurn] = useState<number>() // F45: the turn open (its record)
   const [more, setMore] = useState(false)
   const [err, setErr] = useState('')
+  const [chip, setChip] = useState<ActChip>('All') // U82: the loaded ones by kind
   const load = (before?: number) =>
     api.call<{ acts: BotAct[]; more: boolean }>('botActs', { id: b.id, ...(before && { before }) }).then(r => (setActs(a => (before ? [...(a ?? []), ...r.acts] : r.acts)), setMore(r.more)), fail(setErr))
   useEffect(() => void load(), [b.id, b.actsToday])
@@ -737,22 +738,31 @@ function BotActivity({ b, view }: { b: BotView; view: View }) {
       </div>
     )
   const day = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? 'Today' : new Date(t).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))
-  const days = [...new Set(acts.map(a => day(a.at)))]
+  const shown = acts.filter(a => actIn(chip, a.kind))
+  const days = [...new Set(shown.map(a => day(a.at)))]
   const restore = (id: string) => (setErr(''), api.call('wsRestore', { id }).catch(fail(setErr)))
   return (
     <div className="bot-work bot-acts">
       <BotProcs b={b} />
+      <div className="bot-act-chips" role="group" aria-label="Show">
+        {ACT_CHIPS.map(c => (
+          <button key={c} type="button" className={`bot-act-chip small ${chip === c ? 'on' : ''}`} aria-pressed={chip === c} onClick={() => setChip(c)}>
+            {c}
+          </button>
+        ))}
+      </div>
+      {!shown.length && <p className="muted bot-work-none">None of these in what's loaded.</p>}
       {days.map(d => (
         <section key={d} aria-label={d}>
           <h4 className="muted small">{d}</h4>
-          {acts
+          {shown
             .filter(a => day(a.at) === d)
             .map((a, i) => {
               const w = view.workspaces.find(x => x.id === a.ws)
               const pr = a.kind === 'merge' ? w?.pr?.url : undefined
               return (
                 <div key={`${a.at}-${i}`} className="bot-work-row">
-                  <button className="bot-work-open" disabled={!w} onClick={() => openExternal(pr ?? wsLink(a.ws!))}>
+                  <button className="bot-work-open" disabled={!w} onClick={() => openExternal(pr ?? wsLink(a.ws!, a.tab && view.tabs.some(t => t.id === a.tab) ? a.tab : undefined))}>{/* U82: the agent tab it knows, while it's there */}
                     <span className="muted small">{clock(a.at)}</span>
                     <span>
                       {DID[a.kind]} <b>{a.label}</b>

@@ -1381,3 +1381,12 @@ test('R84: three failed wake-ups (502) on an unchanged workspace leave its idle 
   const after = await fb()
   assert.deepEqual([after.idle, after.stopped, after.wakes], [before.idle, undefined, before.wakes], 'nothing spent')
 })
+
+// U82: a bot's Activity chips (text.ts actIn): All, Answers, PRs, Requests, Tasks by kind
+test('U82: actIn: each kind under its chip, every one under All, the rest under All only', async () => {
+  const { actIn, ACT_CHIPS } = await import('../src/renderer/src/text.ts')
+  assert.deepEqual([...ACT_CHIPS], ['All', 'Answers', 'PRs', 'Requests', 'Tasks'])
+  assert.ok(actIn('Answers', 'answer') && actIn('PRs', 'merge') && actIn('PRs', 'ship') && actIn('Requests', 'vault-http') && actIn('Tasks', 'task') && actIn('Tasks', 'routine'))
+  assert.ok(!actIn('PRs', 'answer') && !actIn('Answers', 'archive') && !actIn('Tasks', 'message'))
+  for (const k of ['tab', 'archive', 'message', 'file', 'answer'] as const) assert.ok(actIn('All', k), k)
+})

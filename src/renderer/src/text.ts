@@ -3,7 +3,7 @@
 import { tookText } from '../../shared/island.ts'
 import { fenced, untrusted } from '../../shared/fence.ts'
 import { opLeft, opWords } from '../../shared/nextStep.ts'
-import { type BotView, type CheckTally, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
+import { type BotAct, type BotView, type CheckTally, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
 export type { Template }
 
 import { clock, hc } from './clock.ts'
@@ -1670,3 +1670,10 @@ export async function addEach<F extends { name: string }>(files: readonly F[], a
     }
   return { added, failed, says: failed.length ? `${added.length} added · ${failed.length} failed: ${failed.map(x => x.name).join(', ')}` : '' }
 }
+
+// U82: a bot's Activity by kind (its chips): All, and these four; the rest (a tab closed, an archive, a message, a
+// file) under All only
+export const ACT_CHIPS = ['All', 'Answers', 'PRs', 'Requests', 'Tasks'] as const
+export type ActChip = (typeof ACT_CHIPS)[number]
+const CHIP_OF: Partial<Record<BotAct['kind'], ActChip>> = { answer: 'Answers', merge: 'PRs', ship: 'PRs', 'vault-http': 'Requests', task: 'Tasks', routine: 'Tasks' }
+export const actIn = (chip: ActChip, kind: BotAct['kind']) => chip === 'All' || CHIP_OF[kind] === chip

@@ -344,6 +344,8 @@ bot still waiting on it but with its end told. `laki_remove` (ai.ts `aiQuestion`
 (botActs.ts `helperClose`, kept as a tab you closed), any other is the card; the Activity row (`BotAct` `tab`, `closed`: its ClosedTab's
 `at`) has *Reopen* while it's kept. `laki_new_tab`'s `close` sets `closeRead`: the same close once the bot's wake with its result was
 answered (bots.ts, after `evDone`).
+U82: an Activity row opens the agent tab it names (`BotAct.tab`, `wsLink(ws, tab)`) while that tab is there, else its
+workspace; chips over the list (text.ts `ACT_CHIPS`, `actIn`: All, Answers, PRs, Requests, Tasks) narrow what's loaded by kind.
 
 ### One wake for several tabs (A42)
 
