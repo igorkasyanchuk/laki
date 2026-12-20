@@ -3,7 +3,7 @@
 // project's base, the parent's commits gone from its branch
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { nextStep, stackAbove } from '../src/shared/nextStep.ts'
@@ -241,6 +241,14 @@ test('Fold: two stacked workspaces fold into their parent, both commits on its b
   assert.ok(Object.hasOwn(AGENT_NO, 'stackFold'), "the user's, never an agent's")
   await assert.rejects(rig.rpc('stackFold', { ws: c.id }), /nothing is stacked on fc/)
   assert.deepEqual((await rig.rpc('stackFold', { ws: a.id, dry: true })).kids.map((k: any) => [k.name, k.pr]), [['fb', 42], ['fc', undefined]], 'the list to confirm, the one below first')
+
+  // R86: a child with a new file not in git: refused before anything moves, its path named
+  writeFileSync(join(c.path, 'notes-new.txt'), 'not in git\n')
+  const before = git(a.path, 'rev-parse', 'HEAD')
+  await assert.rejects(rig.rpc('stackFold', { ws: a.id }), /fc has a new file not in git \(notes-new\.txt\): commit or remove it first/)
+  assert.equal(git(a.path, 'rev-parse', 'HEAD'), before, 'nothing moved')
+  assert.doesNotMatch(readFileSync(rig.env.FAKE_LOG, 'utf8'), /gh pr close/, 'no PR closed')
+  rmSync(join(c.path, 'notes-new.txt'))
 
   // a conflict first: c's file changed on b's branch after c was cut, c changes it too: nothing moves, nothing pushed
   const conflictWorld = { aTip: git(a.path, 'rev-parse', 'HEAD'), remoteTip: git(remote, 'rev-parse', a.branch) }
