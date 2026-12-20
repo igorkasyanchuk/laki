@@ -248,7 +248,9 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   unlock while it's open stays. The unlock toast (`.ach-toast`, over pages) groups one action's unlocks. Tested in
   `test/achievements.test.ts`.
 - **`Board.tsx`**: U72: its tools' filter (boardFilter.ts `boardKeep`: the project picked, `laki.boardProject`, and words)
-  narrows the cards, Backlog's to-dos and AgentMap (`keep`); an Answer card gives a waiting tab's choices (`choicesOf`, as
+  narrows the cards, Backlog's to-dos and AgentMap (`keep`); U78: Backlog's form adds to its select's project, else the
+  chip's (`boardAddProject`; a chip clicked resets the select), and words that hide every card and to-do say *No matches
+  for …* with Clear filter; an Answer card gives a waiting tab's choices (`choicesOf`, as
   the map's Needs you: none for a risky, secret, guarded or multi-step ask) to `api.answer`.
 - **`Board.tsx`**: the Board page (`Page` `wide`; the rail's Board or the status bar's columns icon, ⌘K, `laki://board`): the
   workspaces (not Terminals' or Browsers') in columns by `boardCol` (`rollup` from `Glyph.tsx`, then the PR's state), cards that open one (a right

@@ -16,7 +16,7 @@ import { CiMark, prState } from './Info'
 import { completeOf, FileChip, type Img, PromptInput } from './PromptInput'
 import { wsShown } from './text'
 import { Icon, IconButton, Page, TimeLeft, TurnTime, act, keep, load, useLift, useRoving } from './ui'
-import { boardKeep, choicesOf } from './boardFilter'
+import { boardAddProject, boardKeep, choicesOf } from './boardFilter'
 import { useFlipXY } from './flipXY'
 import './board.css'
 import './pagetitle.css'
@@ -61,7 +61,6 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
   const [pick, setPick] = useState('')
   const lift = useLift() // a to-do card dragged: lifted, a gap where it was (ui.tsx)
   const projects = view.projects.filter(p => !quickKind(p.kind)) // Terminals and Browsers: no tasks
-  const project = projects.some(p => p.id === pick) ? pick : (projects[0]?.id ?? '') // one picked, else the first (projects come and go)
   const [text, setText] = useState('')
   const [images, setImages] = useState<Img[]>([])
   const [saving, setSaving] = useState(false) // images still on their way
@@ -73,7 +72,8 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
   const [fpick, setFpick] = useState(() => load<string>(FILTER, ''))
   const [q, setQ] = useState('')
   const fp = projects.some(p => p.id === fpick) ? fpick : ''
-  const pickProject = (id: string) => (setFpick(id), keep(FILTER, id))
+  const pickProject = (id: string) => (setFpick(id), keep(FILTER, id), setPick('')) // U78: the form follows the chip again
+  const project = boardAddProject(pick, fp, projects) // its select's, else the chip's, else the first (projects come and go)
   const shownW = (w: { id: string; name?: string; project: string; branch?: string }) => boardKeep({ project: fp, q }, w, name(w.project))
   const open = view.workspaces.filter(w => !w.archived && !w.term && projects.some(p => p.id === w.project)) // a project's terminal: not a task
   const cards = open
@@ -144,6 +144,14 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
         </>
       }
     >
+      {q.trim() && !cards.length && !todos.length && (open.length > 0 || !!view.todos?.length) && (
+        <div className="board-none muted small" role="status">
+          No matches for “{q.trim()}”{' '}
+          <button type="button" className="link small" onClick={() => setQ('')}>
+            Clear filter
+          </button>
+        </div>
+      )}
       {look !== 'board' ? (
         <AgentMap view={view} look={look} api={api} keep={shownW} />
       ) : (

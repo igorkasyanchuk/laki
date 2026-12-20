@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- The Board's Backlog adds a to-do to the project whose chip is on, and a filter that hides everything offers Clear filter.
 - Opening a bot's page when two already run: Stop & open stops the one you pick and opens the page full size.
 - The Reader shows thumbnails of laki browser's screenshots and pasted pictures under a tool line too.
 - Compact before the cache goes cold skips a tab over its spend cap, at its plan limit or with a queued message, where it would only run later on a cold cache.

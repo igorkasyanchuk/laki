@@ -113,3 +113,4 @@ button.board-name:hover { background: none; }
 .board-q { width: 140px; height: var(--h-s); }
 .board-choices { flex-wrap: wrap; }
 .board-choices .board-ask-says { flex-basis: 100%; white-space: normal; }
+.board-none { padding: 0 var(--sp-4) var(--sp-3); } /* U78: the words filter hides everything: say so, and Clear filter */
