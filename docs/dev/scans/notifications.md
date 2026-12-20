@@ -110,7 +110,10 @@ or a run's harmless one, M11: `slTaps: run.quick`, as Telegram's; any other wait
 envelope acknowledged before it's handled (a slash command's text in its ack), a drop again in 1 s doubling to 60 s
 (1 s after a `hello`), only while someone's paired or a code waits. Its calls through main.ts' `slackHooks.call`:
 Telegram's gate at Answer (`TELEGRAM_OK`'s `answer` methods, `TG_SAYS`, ANSWER's checks); "Name: task" to that bot's
-chat (`aiAsk`, queued). Tokens: keychain.ts `slack-app`, `slack-bot`, scrubbed from every error (`slackScrub`).
+chat (`aiAsk`, queued); C15: with `progress`, its *is on it* line is edited (`chat.update`) with the newest tool its
+turn called (`slackHooks.tool`: ai.ts `aiLastTool`, the chat's last tool line since then, not a Laki line), `LIVE_MS`
+(30 s; `LAKI_SLACK_LIVE_MS`, tests') apart at most and only when it changed; its answer stops it, the line left as it
+last was. Tokens: keychain.ts `slack-app`, `slack-bot`, scrubbed from every error (`slackScrub`).
 
 Telegram (Settings › Telegram, `telegram.ts`; `state.telegram`, the view's `telegram` by `tgView`: no token, no code, no
 ids; `keyed`: a token is kept, so a view or a push never reads the key store) is your own bot, paired with one user in its private chat. The token: `telegramSet { token }` checks it with

@@ -476,3 +476,29 @@ test('U66: !model in a Slack thread: the agent switches first, then gets the wor
   await until(() => s.of('chat.postMessage').some(c => /^Not sent: .*no effort turbo/.test(c.body.text)), 'said back')
   assert.doesNotMatch(await rig.screen(tab.id), /and green/)
 })
+
+// C15: a bot asked from Slack, with Progress on: its "on it" line edited with the newest tool it calls, LIVE_MS apart at
+// most (the env: tests'), then its answer; the line stays as it last was
+test('C15: a bot turn with three tool calls edits its "on it" line at most three times, then posts its answer', async t => {
+  const s = await fakeSlack(t)
+  const call = (name: string) => ({ ...reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: '{}' } }] }), delay: 400 })
+  const or = await openrouter(t, [call('laki_state'), call('laki_limits'), call('laki_state'), reply({ content: 'All three looked at.' })])
+  const rig = await fresh(t, { env: { LAKI_SLACK_API: s.url, LAKI_AI_API: or.url, LAKI_SLACK_LIVE_MS: '150' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-sl' })
+  await rig.rpc('settingsSet', { bots: true })
+  await rig.rpc('botAdd', { name: 'Reviewer' })
+  await rig.rpc('slackSet', { appToken: APP, botToken: BOT, progress: true })
+  const { code } = await rig.rpc('slackPair')
+  await until(() => s.up(), 'the socket')
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: `pair ${code}`, ts: '1.0' })
+  await until(() => rig.rpc('state').then(v => v.slack.users?.length), 'paired')
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: 'Reviewer: look around', ts: '2.0' })
+  const on = (await until(() => s.of('chat.postMessage').find(c => /is on it/.test(c.body.text)), 'its line'))!
+  const answer = (await until(() => s.of('chat.postMessage').find(c => /All three looked at/.test(c.body.text)), 'its answer', 30000))!
+  const edits = s.calls.filter(c => c.method === 'chat.update' && /is on it: /.test(c.body.text))
+  assert.ok(edits.length >= 1 && edits.length <= 3, `${edits.length} edits`)
+  assert.ok(edits.every(c => c.body.channel === on.body.channel && /^_Reviewer is on it: laki_\w+_$/.test(c.body.text)))
+  assert.ok(s.calls.indexOf(edits.at(-1)!) < s.calls.indexOf(answer), 'the edits before its answer')
+  await sleep(500)
+  assert.equal(s.calls.filter(c => c.method === 'chat.update' && /is on it/.test(c.body.text)).length, edits.length, 'none after it')
+})
