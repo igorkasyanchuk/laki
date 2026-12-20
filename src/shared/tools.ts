@@ -130,6 +130,8 @@ export async function browseSteps<S extends { op: unknown }>(browse: (p: S & { w
     try {
       if (!op || op === 'batch') throw new Error(op ? 'a batch in a batch' : 'no op')
       const b = await browse({ ...s, ws })
+      const late = op === 'wait' && (b as { timedOut?: string }).timedOut
+      if (late) throw new Error(late) // F49: a wait that ran out fails its step
       r.done.push({ n: i + 1, op, said: op === 'console' || op === 'network' ? logSays(op, b) : op === 'text' ? (b.text ?? '') : op === 'snapshot' ? (b.snapshot ?? '') : op === 'screenshot' ? (b.path ?? '') : op === 'tabs' ? (b.tabs ?? []).map(x => `${x.current ? '*' : ''}${x.n} ${x.url || '(blank)'}`).join(', ') : browseSays(b) })
     } catch (e) {
       return { ...r, failed: { n: i + 1, op, error: (e as Error).message } }

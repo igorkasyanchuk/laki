@@ -130,7 +130,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki browser [<ws>] hover <css> | press <key> | scroll [<css>] [--by <px>] [--to top|bottom] | select <css> <option> | check <css> [--off] | drag <css> <css>
   laki browser [<ws>] snapshot                its interactive elements, a line each: [e13] role "name" state
   laki browser [<ws>] click --ref e13 | fill --ref e13 <text> | drag --ref e13 e14 …   an element by its snapshot ref
-  laki browser [<ws>] wait [<css>] [--text t] [--url u] [--for s] | mock </path> [--status n] [--body b] | mock --clear | measure
+  laki browser [<ws>] wait [<css>] [--text t] [--url u] [--for s] (all at once; ran out: exit 1) | mock </path> [--status n] [--body b] | mock --clear | measure
   laki browser [<ws>] upload <css> <file>…    files from the workspace (or its artifacts) on an <input type=file>
   laki browser [<ws>] back | forward | reload | tabs [list | new <url> | select <n> | close <n>] | viewport desktop|laptop|tablet|phone|<w>x<h>  [--leave]
   laki browser [<ws>] console [--keep] | network [--failed] [--id <n>] [--keep]

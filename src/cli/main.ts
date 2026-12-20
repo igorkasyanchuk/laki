@@ -888,6 +888,7 @@ async function main() {
       const r = await rpc('browse', { ws, ...stepOf(op, more, flags) }, 110000)
       const tabsSay = (t: { n: number; url: string; title: string; current?: boolean }[]) => t.map(x => `${x.current ? '*' : ' '} ${x.n}  ${x.url || '(blank)'}${x.title ? `  ${x.title}` : ''}`).join('\n')
       const measured = (m: { overflow: { el: string; scroll: number; client: number }[]; offscreen: { el: string; right: number }[]; small: { el: string; w: number; h: number }[]; total: number }) => [...(m.overflow ?? []).map(x => `overflows  ${x.el} (${x.scroll} in ${x.client} px)`), ...(m.offscreen ?? []).map(x => `off screen ${x.el} (to ${x.right} px)`), ...(m.small ?? []).map(x => `small tap  ${x.el} (${x.w}×${x.h})`)].join('\n') || 'nothing overflows, no tap target under 24 px'
+      if (op === 'wait' && r.timedOut) process.exitCode = 1 // F49: a script's && stops on it
       return out(r, op === 'text' ? r.text : op === 'snapshot' ? r.snapshot : op === 'measure' ? measured(r) : op === 'mock' ? ((r.mocks ?? []).join('\n') || 'no mocks') : op === 'wait' ? (r.matched ? `${r.matched} (${(r.ms / 1000).toFixed(1)} s)` : (r.timedOut ?? '')) : op === 'screenshot' ? r.path : op === 'tabs' ? tabsSay(r.tabs) : op === 'console' || op === 'network' ? logSays(op, r) : browseSays(r)) // what it caused: read it before a screenshot
     }
     case 'canvas': {

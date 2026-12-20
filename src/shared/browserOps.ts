@@ -15,6 +15,14 @@ export async function waitFor(look: () => Promise<string>, ms = WAIT_CAP, step =
     await new Promise(ok => setTimeout(ok, step))
   }
 }
+// F49: every condition given must hold at once (a selector, words, an address): what each found, or '' for not yet
+export async function waitAll(looks: (() => Promise<string>)[]): Promise<string> {
+  const said = await Promise.all(looks.map(l => l().catch(() => '')))
+  return said.length && said.every(Boolean) ? said.join(' and ') : ''
+}
+// F49: run in the page (pageJs): a match of the selector that's drawn (not display none or visibility hidden, with a box)
+export const SHOWN = (sel: string): boolean =>
+  Array.from(document.querySelectorAll(sel)).some(e => (s => s.display !== 'none' && s.visibility !== 'hidden')(getComputedStyle(e)) && (r => r.width > 0 && r.height > 0)(e.getBoundingClientRect()))
 // a mock's pattern: a path on the workspace's port (/api/*) or a full address there; another host, port or scheme: refused
 export function mockOk(pattern: string, port: number): string {
   const p = pattern.trim()
@@ -24,8 +32,17 @@ export function mockOk(pattern: string, port: number): string {
   return full
 }
 export type Measured = { overflow: { el: string; scroll: number; client: number }[]; offscreen: { el: string; right: number }[]; small: { el: string; w: number; h: number }[]; total: number }
-// run in the page (pageJs): an element by its snapshot ref when it has one, else tag#id.class
+// run in the page (pageJs): an element by its snapshot ref when it has one, else tag#id.class. F49: no false alarms: a
+// box that ends in an ellipsis on purpose, an element inside one that clips or scrolls sideways (a scrolled table),
+// a screen reader's only (opacity 0, clip-path, clip: rect), a link inside a line of text (WCAG's own exception)
 export const MEASURE = (attr: string, max: number): Measured => {
+  const kept = new Map<Element, boolean>()
+  const inClip = (e: Element): boolean => {
+    const p = e.parentElement
+    if (!p || p === document.body) return false
+    if (!kept.has(p)) kept.set(p, getComputedStyle(p).overflowX !== 'visible' || inClip(p))
+    return kept.get(p)!
+  }
   const name = (e: Element) => e.getAttribute(attr) ?? `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : ''}${typeof e.className === 'string' && e.className.trim() ? `.${e.className.trim().split(/\s+/).slice(0, 2).join('.')}` : ''}`
   const vw = document.documentElement.clientWidth
   const out: Measured = { overflow: [], offscreen: [], small: [], total: 0 }
@@ -34,9 +51,11 @@ export const MEASURE = (attr: string, max: number): Measured => {
     if (s.display === 'none' || s.visibility === 'hidden') continue
     const r = e.getBoundingClientRect()
     if (!r.width && !r.height) continue
-    if (e.scrollWidth > e.clientWidth + 1 && s.overflowX !== 'auto' && s.overflowX !== 'scroll' && e.clientWidth > 0) out.overflow.push({ el: name(e), scroll: e.scrollWidth, client: e.clientWidth })
-    if (r.right > vw + 1 && s.position !== 'fixed') out.offscreen.push({ el: name(e), right: Math.round(r.right) })
-    if (e.matches('a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [onclick]') && (r.width < 24 || r.height < 24)) out.small.push({ el: name(e), w: Math.round(r.width), h: Math.round(r.height) })
+    if (e.scrollWidth > e.clientWidth + 1 && s.overflowX !== 'auto' && s.overflowX !== 'scroll' && s.textOverflow !== 'ellipsis' && e.clientWidth > 0) out.overflow.push({ el: name(e), scroll: e.scrollWidth, client: e.clientWidth })
+    if (r.right > vw + 1 && s.position !== 'fixed' && !inClip(e)) out.offscreen.push({ el: name(e), right: Math.round(r.right) })
+    const unseen = s.opacity === '0' || (s.clipPath && s.clipPath !== 'none') || (s.clip && s.clip !== 'auto')
+    const inText = e.tagName === 'A' && s.display === 'inline' && (e.parentElement?.textContent ?? '').trim().length > (e.textContent ?? '').trim().length
+    if (!unseen && !inText && e.matches('a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [onclick]') && (r.width < 24 || r.height < 24)) out.small.push({ el: name(e), w: Math.round(r.width), h: Math.round(r.height) })
   }
   out.total = out.overflow.length + out.offscreen.length + out.small.length
   out.overflow = out.overflow.slice(0, max)

@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { type BrowseDid, keyEvent, pageChanges, urlIs } from '../shared/types.ts'
 import { FACTS, type GateMode, opLine, RISKY, riskOf } from '../shared/browserRisk.ts'
 import { isRef, REF_ATTR, refGone, refSel, SNAP, SNAP_MAX, type Snap, snapText } from '../shared/browserSnap.ts'
-import { MEASURE, type Measured, mockOk, MOCKS_MAX, waitFor } from '../shared/browserOps.ts'
+import { MEASURE, type Measured, mockOk, MOCKS_MAX, SHOWN, waitAll, waitFor } from '../shared/browserOps.ts'
 import type { ConsoleLine, NetDetail, NetEntry } from '../shared/pageLog.ts'
 import { flowOf, REC, REC_BIND, REC_MAX, type RecEv, secretKind, selCands } from '../shared/browserRecord.ts'
 import { BODY_MAX, LOG_MAX, netFailed, redactBody, redactHeaders, redactUrl } from '../shared/pageLog.ts'
@@ -333,7 +333,13 @@ async function browseIn(entry: AgentWin, r: Browse) {
   if (r.op === 'wait') {
     const sel = r.ref ? refSel(r.ref) : r.selector?.trim()
     const has = (js: string) => wc.executeJavaScript(js).then(Boolean)
-    const look = async () => (sel ? ((await has(`!!document.querySelector(${JSON.stringify(sel)})`)) ? `the element ${r.ref ?? sel}` : '') : r.text ? ((await has(`(document.body?.innerText ?? '').includes(${JSON.stringify(r.text)})`)) ? `the words "${r.text}"` : '') : r.url ? (urlIs(wc.getURL(), r.url) ? `the page ${wc.getURL()}` : '') : !wc.isLoading() ? 'the page done loading' : '')
+    // F49: each one given must hold at once; an element only once it's drawn
+    const looks = [
+      ...(sel ? [async () => ((await has(pageJs(String(SHOWN), sel))) ? `the element ${r.ref ?? sel}` : '')] : []),
+      ...(r.text ? [async () => ((await has(`(document.body?.innerText ?? '').includes(${JSON.stringify(r.text)})`)) ? `the words "${r.text}"` : '')] : []),
+      ...(r.url ? [async () => (urlIs(wc.getURL(), r.url!) ? `the page ${wc.getURL()}` : '')] : []),
+    ]
+    const look = looks.length ? () => waitAll(looks) : async () => (!wc.isLoading() ? 'the page done loading' : '')
     return { ...(await waitFor(look, r.ms)), url: wc.getURL(), ...caused() }
   }
   // A71: answers to the workspace's own address's requests (a test's API), every tab of it; clear: none
