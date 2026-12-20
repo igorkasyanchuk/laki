@@ -40,7 +40,7 @@ export type WorkflowsApi = {
   openWs: (id: string) => void
   openTab?: (ws: string, tab: string) => void // a block's session, in its workspace
   toast: (text: string, undo?: () => void) => void // undo: its Undo button
-  phone?: boolean // Settings › Phone pushes is set up: a notify can go to the phone too
+  phoneVia?: string[] // M23: where a notify's phone: yes goes (Phone pushes, Telegram, Slack): none set up, none
   settings?: (section: string) => void // Settings at that section
   ai?: (ask?: string) => void // the floating Laki AI chat over the page; with an ask, that sent to it
   globals?: Record<string, string> // Settings' flowVars: {{vars.NAME}} in every workflow

@@ -527,3 +527,21 @@ test('M21: a bot answers its agent\'s pushed ask: its card says which bot picked
   assert.match(upd.body.text, /_Answers picked Green\. Change it in the tab on your Mac_$/)
   assert.ok(!s.of('chat.update').some(c => /Answered on the Mac/.test(c.body.text)))
 })
+
+// M23: a workflow's phone: yes reaches Slack too (paired), with no buttons: nothing to answer there
+test("M23: a workflow's push goes to Slack too, without buttons", async t => {
+  const s = await fakeSlack(t)
+  const rig = await fresh(t, { env: { LAKI_SLACK_API: s.url } })
+  await rig.rpc('slackSet', { appToken: APP, botToken: BOT })
+  const { code } = await rig.rpc('slackPair')
+  await until(() => s.up(), 'the socket')
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: `pair ${code}`, ts: '3.0' })
+  await until(async () => (await rig.rpc('state')).slack.users?.length === 1, 'paired')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('flowSave', { id: 'report', text: '# Report\nruns in: main\n\n## start\nnext: s\n\n## s\npopup: Nightly report\nnotify: yes · phone: yes\n> all green\nnext: done\n\n## done\nend: success\n' })
+  await rig.rpc('flowStart', { workflow: 'report', project: p.id })
+  const m = (await until(() => s.of('chat.postMessage').find(c => /Workflow Report/.test(c.body.text)), 'its push in Slack'))!
+  assert.equal(m.body.channel, 'DU1')
+  assert.match(m.body.text, /all green/)
+  assert.ok(!m.body.blocks?.some((b: any) => b.type === 'actions'), 'no buttons')
+})

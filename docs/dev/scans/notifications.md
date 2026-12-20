@@ -143,7 +143,7 @@ chained, secret, ruled (S60) or after-untrusted-text (S56) one): one push for th
 names, `N agents ask the same`), their own pushes dropped; its tap (`Awaits.group`) answers each tab whose ask is still
 the one pushed. Telegram, Slack and the webhook alike.
 `message_id` stays with the nonce (`awaiting`'s `msg`), and as it goes (`gone`) `tgDone` edits it
-(`editMessageText` with an empty `inline_keyboard`) to say *Picked: …* or *Answered on the Mac, or it moved on* (M21: a bot's own answer, botAnswer.ts' `pickedFor`: *<bot> picked <label>. Change it in the tab on your Mac*). A tap
+(`editMessageText` with an empty `inline_keyboard`) to say *Picked: …* or *Answered on the Mac, or it moved on* (M23: a workflow's `flowPhone` reaches a paired Slack too, no buttons; M21: a bot's own answer, botAnswer.ts' `pickedFor`: *<bot> picked <label>. Change it in the tab on your Mac*). A tap
 from the paired user (level answer and up, and on) is `takeTap(tap, true)`: an agent's ask only (a workflow's ask goes
 to Telegram as text, no buttons: its confirm may merge; remote access's Keep never), counted in the minute's limit and
 logged, its callback answered with what it did; with no buttons a push lists its choices as lines; a batch

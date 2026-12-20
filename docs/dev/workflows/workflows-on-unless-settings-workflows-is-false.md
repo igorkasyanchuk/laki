@@ -96,7 +96,8 @@ llm, decide or webhook block alone with typed vars: exit, why, vars, missing, un
 you settle one), each answer's block an option `- <answer> → id` (only those with one written), plus `error`. An llm's
 `json` (unset: `!!out`) is `response_format`; an agent's `json` adds `jsonAsk` (unless `out:` asks already) and its
 answer becomes `lastJson` of it (none: its words, said). An end's text is its notification (`fill`, else the block's name);
-`phone` on an end or popup with `notify` also `flowPhone` (core: `pushTo` Settings' phone webhook, event `done`; a
+`phone` on an end or popup with `notify` also `flowPhone` (M23: Telegram and a paired Slack too, no buttons; the
+inspector's hint names where, Dialogs' `phoneVia`; remote access's link never goes to Slack; core: `pushTo` Settings' phone webhook, event `done`; a
 popup's title and body). W32: what reaches the phone besides: a failed run with no end's `phone` (no workspace, archived,
 a failed end), its first failure in a row only (`tally`'s `fails` is 1: none again till a run of it ends done); an ask's
 reminder as its first ask (`flowAsk`, `phone` or not); a wait on checks that sees them red, a line once a head, unless the

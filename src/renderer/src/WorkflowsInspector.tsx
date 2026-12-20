@@ -894,6 +894,8 @@ export const shows = (b: Block, win: boolean) => [win && b.kind === 'end' && 'wi
 
 // a Show you's or an end's notification: what it is, where it goes (the Mac; the phone with phone pushes set up)
 function NotifyFields({ b, set, api, what }: { b: Block; set: (f: (x: Block) => void) => void; api: WorkflowsApi; what: string }) {
+  const via = api.phoneVia ?? [] // M23: where its push really goes
+  const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0])
   return (
     <>
       <Switch className="switch-row" on={b.kind === 'popup' ? b.modal !== false : !!b.modal} onChange={v => set(x => void (x.modal = b.kind === 'popup' ? (v ? undefined : false) : v || undefined))}>
@@ -913,12 +915,12 @@ function NotifyFields({ b, set, api, what }: { b: Block; set: (f: (x: Block) => 
       </span>
       {b.notify && (
         <>
-          <Switch className="switch-row" on={!!b.phone} disabled={!api.phone && !b.phone} onChange={v => set(x => void (x.phone = v || undefined))}>
+          <Switch className="switch-row" on={!!b.phone} disabled={!via.length && !b.phone} onChange={v => set(x => void (x.phone = v || undefined))}>
             And on my phone
           </Switch>
           <span className="wf-hint">
-            {api.phone ? (b.kind === 'end' ? 'A push to your phone too, the way Settings › Phone pushes sends an agent’s. A failed run is pushed anyway, once until one ends done.' : 'A push to your phone too, with what it shows.') : 'Needs phone pushes (ntfy, Slack, a webhook) or Telegram: '}
-            {!api.phone && api.settings && (
+            {via.length ? (b.kind === 'end' ? `Also to ${list(via)}, as an agent’s push goes. A failed run is pushed anyway, once until one ends done.` : `Also to ${list(via)}, with what it shows.`) : 'Needs Phone pushes (ntfy, a webhook), Telegram or Slack: '}
+            {!via.length && api.settings && (
               <button className="link" onClick={() => api.settings!('webhook')}>
                 Settings › Phone pushes
               </button>

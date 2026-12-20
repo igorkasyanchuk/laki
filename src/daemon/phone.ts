@@ -422,10 +422,10 @@ export function botPhone(name: string, text: string) {
   send(t, { event: 'waiting', workspace: 'Laki', tab: '', agent: name, title: `${name}: not done yet`, question: text.slice(0, 500) }, undefined, { what: `bot ${name}` })
 }
 // a workflow's notify with phone: yes (workflow.ts): a push like an agent's done one, when Settings has phone pushes
-// what: how it says it (shows you, is done, failed)
+// what: how it says it (shows you, is done, failed). M23: to Slack too, paired (no buttons: no ask)
 export function flowPhone(name: string, ws: string | undefined, what: string, text: string, kind = 'Workflow') {
-  const t = to('any')
-  if ((t.hook || t.tg) && !quiet()) send(t, { event: 'done', workspace: ws ?? 'Laki', tab: '', agent: `${kind} ${name}`, title: `${kind} ${name}${ws ? ` in ${ws}` : ''} ${what}`, question: redact(text).slice(0, 500) }, undefined, { what: name })
+  const t = { ...to('any'), sl: slackOn() }
+  if ((t.hook || t.tg || t.sl) && !quiet()) send(t, { event: 'done', workspace: ws ?? 'Laki', tab: '', agent: `${kind} ${name}`, title: `${kind} ${name}${ws ? ` in ${ws}` : ''} ${what}`, question: redact(text).slice(0, 500) }, undefined, { what: name, slTaps: false })
 }
 // a workflow's Ask you, confirm, stuck or unsure decision (workflow.ts' ask, unsure): a waiting push like a tab's, its
 // choices as text, and buttons with Answer from the phone (a tap is flowHooks.answer; ntfy's past 3: the first 2 and
