@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A bot's failed wake-ups (a 502, the network) no longer count as idle ones, so a short outage doesn't stop it following a workspace.
 - Laki AI adds a project's memory only for a bot's own projects, never a private one in Recording mode, and finds project names in any script.
 - A bot asked from Slack keeps its "is on it" line up to date with what it's doing, at most every 30 seconds (Progress on).
 - Workflows reach your phone when it matters: a failed run (once until one passes), an ask's reminder, what a Show you says, and red PR checks a run waits on.

@@ -1410,6 +1410,7 @@ export function botsWake() {
     }
     shown.delete(id)
     const go = evs.filter(e => !e.ws) // a report: no workspace's
+    const was = new Map<string, { idle?: number; mark?: string }>() // R84: each one's idle and mark before this wake, given back if it fails before its turn ran
     for (const ws of new Set(evs.flatMap(e => (e.ws ? [e.ws] : [])))) {
       go.push(...evs.filter(e => e.ws === ws && e.with)) // one it messaged: no wakes counted
       if (!evs.some(e => e.ws === ws && !e.with)) continue
@@ -1417,6 +1418,7 @@ export function botsWake() {
       if (!fb || fb.stopped || fb.unfollowed || fb.id !== id) continue
       // W31: a wake that finds nothing moved since the last (its diff, its PR, the bot's tasks) is idle; idleMax of them in a row, or WAKE_MAX in all: the end
       const mark = progressMark(state.workspaces.find(w => w.id === ws)!, b)
+      was.set(ws, { idle: fb.idle, mark: fb.mark })
       fb.idle = fb.mark !== undefined && fb.mark === mark ? (fb.idle ?? 0) + 1 : 0
       fb.mark = mark
       if ((fb.wakes ?? 0) >= WAKE_MAX || fb.idle >= (b.idleMax ?? IDLE_MAX)) {
@@ -1476,7 +1478,7 @@ export function botsWake() {
         const msg = (e as Error).message
         log(`bot ${b.name}: wake-up${tries ? ` (again, ${tries})` : ''}: ${msg}`)
         if (took && msg === 'stopped') return evDone(id, go) // your Stop isn't tried again
-        if (!(took && last)) for (const ws of new Set(go.flatMap(x => (x.ws ? [x.ws] : [])))) (fb => fb?.wakes && fb.wakes--)(state.workspaces.find(w => w.id === ws)?.fromBot) // no wake spent
+        if (!(took && last)) for (const ws of new Set(go.flatMap(x => (x.ws ? [x.ws] : [])))) (fb => fb && (fb.wakes && fb.wakes--, was.has(ws) && Object.assign(fb, was.get(ws))))(state.workspaces.find(w => w.id === ws)?.fromBot) // no wake spent; R84: nor an idle one
         save()
         if (last) evLost(id, go) // its chat says it failed (took), or the line below
         else {

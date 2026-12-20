@@ -86,7 +86,8 @@ ai.css `.ai-laki`). Limits, all the daemon's: `botMay` first (off, Bots or Laki 
 spend a day: said once that day, `I stop following my workspaces until then`, and dropped); `WAKE_MAX` (40) wake-ups a
 workspace, or W31's `Bot.idleMax` (`IDLE_MAX`, 6) idle ones in a row (`fromBot.idle`: its `mark`, the diff from
 files.ts' `stats` (kept for a followed workspace too), its PR's state and checks and the bot's tasks, the same as the
-wake before; `progressMark`) (`fromBot.wakes`; one refused before it asked, no key or endpoint: not counted, said once in its chat,
+wake before; `progressMark`) (`fromBot.wakes`; one that fails, R84: its `idle` and `mark` given back as its wake is, so a
+short outage never stops it; one refused before it asked, no key or endpoint: not counted, said once in its chat,
 `I can't look at my workspaces: …`), then `I stop following <workspace>: say continue` and `fromBot.stopped`; an answer that
 starts with `Done:` (botSystem asks for one when the task is done) stops following its workspaces too, and the window
 says it in a notification (`botAsks.ts`); A68: before that, its workspaces' facts (shared/botDone.ts `doneFacts`, pure:

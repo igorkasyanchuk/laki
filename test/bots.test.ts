@@ -1352,3 +1352,32 @@ test('R82: a Done: while another followed workspace waits for the user: said to 
   await until(() => or.hits.some((h: any) => JSON.stringify(h.body.messages.at(-1)).includes(`[Laki] Not done yet: ${said}`)), 'the contradiction said')
   await until(() => posts.some(x => x.includes('not done yet') && x.includes(said)), 'and pushed')
 })
+
+// R84: a wake-up that fails (a 502, the network) gives back its idle count as it gives back its wake: three failed tries
+// on a workspace with no change never stop following it
+test('R84: three failed wake-ups (502) on an unchanged workspace leave its idle count as it was, and it stays followed', async t => {
+  let down = false
+  const or = await openrouter(t, [], () => (down ? { status: 502, error: { message: 'Bad gateway' } } : reply({ content: 'Looking.' })))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_BOT_RETRY_MS: '800,800,800', LAKI_AI_RETRY_MS: 'none' } }) // none: a round's own retries off, one try a hit
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Steady' })
+  await rig.rpc('botSet', { id: bot.id, idleMax: 2 })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'still', bot: bot.id, botKey: BOT_KEY })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  const fb = async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id).fromBot
+  const end = async (last: string) => {
+    await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+    await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: last } })
+  }
+  await end('one')
+  await until(async () => or.hits.length === 1 && !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'a good wake-up')
+  const before = await fb()
+  down = true
+  await end('two')
+  await until(() => or.hits.length === 4, 'three failed tries', 30000)
+  await sleep(200) // its failure handled; the next try is 800 ms on
+  const after = await fb()
+  assert.deepEqual([after.idle, after.stopped, after.wakes], [before.idle, undefined, before.wakes], 'nothing spent')
+})
