@@ -26,6 +26,15 @@ test("review notes: an agent's note on line 42 of its own workspace is listed; a
   await assert.rejects(rig.rpc('reviewNote', { from: { ws: ws.id, tab: tab.id }, path: 'app.js', line: 400, text: 'x' }), /no such line/)
   await assert.rejects(rig.rpc('reviewNote', { from: { ws: ws.id, tab: tab.id }, path: '../escape.js', line: 1, text: 'x' }), /a file in your workspace/)
   assert.equal((await rig.rpc('reviewAgentNotes', { ws: other.id })).notes.length, 0, "the other's has none")
+  // S68: another workspace's agent reads none of them; Recording mode's hidden one is none to it; its own and you: any
+  await assert.rejects(rig.rpc('reviewAgentNotes', { ws: ws.id, from: { ws: other.id, tab: otab.id } }), /its own workspace's files, diffs and turns only/)
+  assert.equal((await rig.rpc('reviewAgentNotes', { ws: ws.id, from: { ws: ws.id, tab: tab.id } })).notes.length, 1, 'its own agent')
+  await rig.rpc('wsSet', { id: ws.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  await assert.rejects(rig.rpc('reviewAgentNotes', { ws: ws.id, from: { ws: other.id, tab: otab.id } }), new RegExp(`^Error: no workspace ${ws.id}$`))
+  assert.equal((await rig.rpc('reviewAgentNotes', { ws: ws.id })).notes.length, 1, 'the window: any')
+  assert.equal((await rig.rpc('reviewAgentNotes', { ws: ws.id, from: { ws: ws.id, tab: tab.id } })).notes.length, 1, 'its own, hidden or not')
+  await rig.rpc('settingsSet', { recording: false })
   // the lines around it edited: stale
   lines[41] = 'line 42, changed'
   writeFileSync(join(ws.path, 'app.js'), lines.join('\n'))

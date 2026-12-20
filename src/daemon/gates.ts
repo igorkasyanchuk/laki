@@ -421,7 +421,7 @@ export const GATES: Record<string, Gate> = {
   askWait: { who: 'from', agent: 'ok', remote: 'no' }, // A65: laki ask's open asks (askWaits.ts): the caller's own tab's
   askNow: { who: 'from', agent: 'ok', remote: 'answer', read: true }, // its hiddenNo for an agent
   reviewNote: { who: 'from', agent: 'ok', remote: 'no' }, // F47: an agent's, on its own workspace (agentCaller)
-  reviewAgentNotes: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  reviewAgentNotes: { who: 'from', agent: 'own', remote: 'answer', read: true }, // S68: an agent's own workspace's or a worker's (OWN_READS); Recording mode's hidden one is none
   reviewNoteHide: { who: 'from', agent: { no: 'a review note of the user\'s to dismiss' }, remote: 'answer' },
   projectAdd: { who: 'from', agent: 'own', remote: 'full' },
   projectArchive: { who: 'from', agent: { no: 'archive or bring back a project (the user does, from its menu or Settings)' }, remote: 'full' },

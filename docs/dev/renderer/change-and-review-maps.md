@@ -21,7 +21,8 @@
 its own workspace only by `agentCaller`, the path inside it, the line there now) keeps `{path, line, text (400), kind:
 why | risk | question, hash, tab, agent}` in `<data>/agent-notes/<ws>.json` (0600, 50 a workspace, the newest; dropped with
 the workspace by `widgetsGone`); `hash` is its line and the 3 on each side as the file was (ponytail: not the hunk), so
-`reviewAgentNotes` marks one `stale` once they change. Each write moves `annotAt`, so FullReview's `useAgentNotes`
+`reviewAgentNotes` (S68: `FROM`, agent `own`, `OWN_READS`: an agent reads its own workspace's or a worker's, and Recording
+mode's hidden one is *no workspace*; the window any) marks one `stale` once they change. Each write moves `annotAt`, so FullReview's `useAgentNotes`
 reads them again (cap `review.notes`; a PR's diff: none). `AgentNoteRows` draws them under the line apart from the
 extensions' notes (`.fr-agent-note`, its kind's color), stale ones folded in a `<details>`; *Reply* sends the user's
 words to the agent's tab (`send`, with the file and line), *Got it* is `reviewNoteHide` (AGENT_NO).

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- An agent reads review notes on its own workspace's lines only, never another's or one Recording mode hides.
 - Other agents' messages, shared facts and learned memory reach an agent fenced as data, and the shared facts live in Laki's folder, where an agent can't sign one as yours.
 - Laki's copy of a long turn and a batch's inputs are never written through a link in the workspace's storage folder, so an agent can't make Laki overwrite one of your files.
 - An agent can report progress and steps for its own tab only: another agent can no longer set the plan Laki's to-do nudge types into a tab.
