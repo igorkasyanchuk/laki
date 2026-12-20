@@ -96,3 +96,8 @@
   same), so no terminal under a page or the Reader resizes as the bleed comes and goes; a page (`.settings-page`) runs
   its fill under the glass, its content inset (padding). Reduce transparency or more contrast: the list solid
   (test/css.test.ts).
+- **Canvas and Conflicts in Frosted** (V64): canvas.css' `.cv-bar` and `.cv-pin-says`, conflicts.css' `.cf-place` (its
+  left edge keeps its state's color) get the edge (`--f-edge`) and lit top (`--f-hi`); a translucent `--panel` (72%)
+  and `--overlay-blur` only under `:not(.glass-full, .opaque)`, Reduce transparency off and Increase contrast off;
+  squircle corners where `corner-shape` is. ImageCompare's Slider, Side by side, Overlay, Changes say their key (1–4)
+  in their tip and `aria-keyshortcuts`.

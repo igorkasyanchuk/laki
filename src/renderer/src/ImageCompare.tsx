@@ -49,8 +49,8 @@ export function ImageCompare({ src, notes, first = 'slider', onZoom }: { src: [s
   return (
     <div className="img-cmp" tabIndex={0} role="group" aria-label="Two pictures compared" aria-keyshortcuts="1 2 3 4 ArrowLeft ArrowRight Space" onKeyDown={key}>
       <span className="seg" role="group" aria-label="How to compare">
-        {HOW.map(([k, words]) => (
-          <button type="button" key={k} className={how === k ? 'on' : ''} aria-pressed={how === k} onClick={() => setHow(k)}>
+        {HOW.map(([k, words], i) => (
+          <button type="button" key={k} className={how === k ? 'on' : ''} aria-pressed={how === k} data-tip={`${words} (${i + 1})`} aria-keyshortcuts={String(i + 1)} onClick={() => setHow(k)}>
             {words}
           </button>
         ))}
