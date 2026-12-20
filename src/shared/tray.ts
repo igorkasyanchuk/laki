@@ -3,7 +3,7 @@
 // draws all four to PNGs. The renderer works out the state from its view (stateOf) and sends it with the badge.
 import { askScope, bulkOk, bulkPick, denyOf, optLabel, sayOf, secretText } from './ask.ts'
 import { FLOW_WHY, flowAsks, flowAsksOk, POPUP } from './island.ts'
-import { popupTaps } from './talk.ts'
+import { popupTaps } from './popupTaps.ts'
 import { counted, flowWaits, heard, popupWaits } from './nextStep.ts'
 import type { Card } from '../main/cards.ts'
 import type { FlowAsk } from './island.ts'

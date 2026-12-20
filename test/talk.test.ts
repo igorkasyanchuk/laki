@@ -729,4 +729,12 @@ test("M24: quietWatch: the input's name after QUIET_MS under FLAT, none once it 
   assert.equal(w(FLAT * 5), undefined, 'heard: gone')
   t += QUIET_MS
   assert.equal(w(0), quietSay('iPhone Microphone'), 'quiet again')
+
+  // its clock starts at the first level: a mic that took 5 s to open isn't quiet at once
+  let u = 0
+  const late = quietWatch(() => undefined, () => u)
+  u = 5000
+  assert.equal(late(0), undefined)
+  u += QUIET_MS
+  assert.equal(late(0), quietSay())
 })

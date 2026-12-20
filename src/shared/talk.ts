@@ -1,5 +1,5 @@
 // Q2: the talk key's pill (main's talkWin, floater.ts talkPage): who a recording goes to, pure (test/talk.test.ts)
-import { SECRETS, secretsIn } from './secrets.ts'
+import { SECRETS } from './secrets.ts'
 import type { Ask } from './types.ts'
 import { denyOf, risky, sayable, standing } from './ask.ts'
 import { parseAt } from './when.ts'
@@ -410,8 +410,8 @@ export const quietSay = (device?: string) => `I can't hear you: check the input$
 // M24: the phone's talk button's "I can't hear you", as the Mac's bar (voice.ts hearing): each level (every 80 ms) in;
 // after QUIET_MS under FLAT, quietSay with the input's name, else undefined (gone as soon as it hears something)
 export function quietWatch(device: () => string | undefined, now = () => Date.now()) {
-  let loud = now()
-  return (l: number) => ((l >= FLAT && (loud = now())), now() - loud >= QUIET_MS ? quietSay(device()) : undefined)
+  let loud: number | undefined // from the first level: the mic's permission can take seconds before it
+  return (l: number) => ((loud === undefined || l >= FLAT) && (loud = now()), now() - loud! >= QUIET_MS ? quietSay(device()) : undefined)
 }
 
 // Q14: a conversation (Settings › Voice › Talk key › Conversation, talkConvo): the pill listens, sends each utterance,
@@ -607,15 +607,9 @@ export function plainText(b: Uint8Array): string | undefined {
 // B17: a short spoken pick for a window an agent opened that waits for you (laki_show): one of its buttons by its words,
 // a word of only one of them ("prod") or its place ("the second"), left or right of two pictures compared, or an option of
 // its one enum field. A form of more fields, or words none of them has: undefined (the keyboard's)
-export type PopupTalk = { id: string; title: string; choices?: string[]; compare?: boolean; pick?: { name: string; options: { value: string; label: string }[] } }
-export type PopupPick = { id: string; label: string } & ({ choice: string } | { values: Record<string, string> })
-// M22: a waiting window's buttons where the phone answers it (Needs you; phone.ts' pushes): its choices, else its one-field
-// form's options, POPUP_TAPS at most and none with a secret's shape; else none: answered on the Mac
-export const POPUP_TAPS = 6
-export const popupTaps = (p: PopupTalk): PopupPick[] => {
-  const all: PopupPick[] = p.choices?.length ? p.choices.map(c => ({ id: p.id, label: c, choice: c })) : (p.pick?.options ?? []).map(x => ({ id: p.id, label: x.label, values: { [p.pick!.name]: x.value } }))
-  return all.length <= POPUP_TAPS && all.every(x => !secretsIn(x.label).length) ? all : []
-}
+export type { PopupPick, PopupTalk } from './popupTaps.ts'
+import type { PopupPick, PopupTalk } from './popupTaps.ts'
+export { POPUP_TAPS, popupTaps } from './popupTaps.ts' // M22: its own small module, out of the window's first load
 const ORD: [RegExp, number][] = [
   [/^(1|one|first|left|один|одна|одне|перш(ий|а|е)|лів(ий|а|е)|первы(й)|первая|первое|левы(й)|левая|левое)$/, 0],
   [/^(2|two|second|right|два|дві|друг(ий|а|е)|прав(ий|а|е)|второй|вторая|второе|правы(й)|правая|правое)$/, 1],
