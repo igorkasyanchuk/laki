@@ -623,7 +623,10 @@ function BotLiveStrip({ b, view, thread, onTasks, onErr }: { b: BotView; view: V
                 {view.tabs.find(t => t.id === x.tab)?.kind === 'agent' && <IconButton icon="stop" title="Stop its turn" onClick={() => void (onErr(''), api.call('stopAll', { tab: x.tab }).catch(fail(onErr)))} />}
               </div>
             ) : (
-              <button key={x.key} type="button" className="bot-live-item" data-tip={x.name} aria-expanded={log === x.key} onClick={() => setLog(log === x.key ? '' : x.key)}>{what(x)}</button>
+              <div key={x.key} className="bot-live-task">
+                <button type="button" className="bot-live-item" data-tip={x.name} aria-expanded={log === x.key} onClick={() => setLog(log === x.key ? '' : x.key)}>{what(x)}</button>
+                {(p => p && p.exit === undefined && <IconButton icon="stop" title="Stop it" onClick={() => void (onErr(''), api.call('botProcStop', { id: b.id, pid: p.pid }).catch(fail(onErr)))} />)(b.procs?.find(p => `p:${p.pid}:${p.at}` === x.key)) /* U83: a running command, as Activity's Stop */}
+              </div>
             ),
           )}
         </div>

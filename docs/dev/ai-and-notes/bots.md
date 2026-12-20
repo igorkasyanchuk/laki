@@ -249,7 +249,8 @@ exit SIGKILLs them; those at work are in `<bot>/procs.json` (0600, with ps' `lst
 leaves them and the next takes back each whose pid runs with the same start time (`procsAdopt`, `adopted` in the view;
 Stop works), dropping the rest. Its Activity's *Log* is `botProcOut { id, pid }` (the window's alone; botWork.ts): the last
 32 KB it printed, through `modelParse.ts` `printed` (colors and overwritten lines out) and scrubbed, asked again every
-2 s while it works.
+2 s while it works. U83: the live strip over its chat box (Bots.tsx `BotLiveStrip`) has a Stop for each command still at
+work too (`botProcStop`, as Activity's; a failure said under it).
 
 **Laki's own tools** (L1, `shared/tools.ts` `LAKI_TOOLS`, `aiOnly`: Laki AI's and bots', never an agent's laki mcp; their
 group `laki`): `laki_usage` (`usageDays` summed by `spendOf`, `prCosts`, `wsSpend`), `laki_health` (`doctor`,

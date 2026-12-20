@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A bot's background command has Stop in the live strip over its chat, not only in Activity.
 - A bot's Activity row opens the agent tab it names, and chips filter Activity by kind (Answers, PRs, Requests, Tasks).
 - The Review tab's file list counts each file's agent notes (amber for a risk, blue for a question), and N agent notes › jumps to the next one.
 - Search in a bot's chats opens a hit in a previous chat: the whole chat, read only, the match marked.
