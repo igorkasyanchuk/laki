@@ -178,13 +178,13 @@ async function call(asked: string, args: unknown) {
 }
 // tools/call: its text, a read tool's object as structuredContent too (MCP 2025-06-18; the text stays for older
 // clients); a slow tool's call with a progressToken hears notifications/progress every PROGRESS_MS until it answers
-const SLOW = new Set(['laki_wait', 'laki_browser', 'laki_ask'])
+const SLOW = new Set(['laki_wait', 'laki_browser', 'laki_ask', 'laki_ask_agent', 'laki_consult', 'laki_alert', 'laki_show', 'laki_secret']) // A74: each can wait minutes; an old name by its new one (toolNow)
 const PROGRESS_MS = () => Number(process.env.LAKI_MCP_PROGRESS_MS) || 5000 // tests' knob
 async function toolCall(params?: { name?: unknown; arguments?: unknown; _meta?: { progressToken?: unknown } } | null) {
   const p = params ?? {}
   const token = p._meta?.progressToken
   let n = 0
-  const tick = (typeof token === 'string' || typeof token === 'number') && SLOW.has(String(p.name)) ? setInterval(() => out({ method: 'notifications/progress', params: { progressToken: token, progress: ++n, message: `${String(p.name)}: still working (${Math.round((n * PROGRESS_MS()) / 1000)} s)` } }), PROGRESS_MS()) : undefined
+  const tick = (typeof token === 'string' || typeof token === 'number') && SLOW.has(toolNow(String(p.name))) ? setInterval(() => out({ method: 'notifications/progress', params: { progressToken: token, progress: ++n, message: `${String(p.name)}: still working (${Math.round((n * PROGRESS_MS()) / 1000)} s)` } }), PROGRESS_MS()) : undefined
   try {
     const r = await call(String(p.name), p.arguments)
     return typeof r === 'string' ? { content: [{ type: 'text', text: r }] } : { content: [{ type: 'text', text: r.text }], ...(r.data && { structuredContent: r.data }) }

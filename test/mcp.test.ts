@@ -155,6 +155,30 @@ test('laki mcp: a subscribed shared board is told after a set, not after a file 
   assert.deepEqual(up.params, { uri })
 })
 
+// A74: a tool that waits on the user (laki_show here) hears notifications/progress while it waits, as laki_wait does
+test('laki mcp: laki_show with a progressToken hears progress while its window waits, none after its answer', async t => {
+  const rig = await fresh(t)
+  rig.env.LAKI_MCP_PROGRESS_MS = '200'
+  delete rig.env.LAKI_TAB
+  delete rig.env.LAKI_WORKSPACE
+  const app = await rig.connect()
+  t.after(() => app.close())
+  const c = client(rig, t)
+  c.send({ id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {} } })
+  await c.answer(0)
+  c.send({ id: 9, method: 'tools/call', params: { name: 'laki_more', arguments: { group: 'sessions' } } })
+  await c.answer(9)
+  c.send({ id: 1, method: 'tools/call', params: { name: 'laki_show', arguments: { title: 'Which one?', body: 'Pick the layout.', choices: ['A', 'B'] }, _meta: { progressToken: 's1' } } })
+  const shown = await until(() => app.events.find((e: any) => e.ev === 'popup' && e.title === 'Which one?'), 'its window')
+  await until(async () => c.said('notifications/progress').length >= 1, 'progress while it waits', 5000)
+  assert.ok(c.said('notifications/progress').every((m: any) => m.params.progressToken === 's1'))
+  await rig.rpc('alertAnswer', { id: shown.id, choice: 'B' })
+  assert.match(JSON.stringify((await c.answer(1)).result), /B/)
+  const n = c.said('notifications/progress').length
+  await sleep(500)
+  assert.equal(c.said('notifications/progress').length, n, 'none after its answer')
+})
+
 // tools/call: a read tool's object is structuredContent beside its text (laki_state, laki_wait); a slow tool called with a
 // progressToken hears notifications/progress until it answers, none after; without one, none
 test('laki mcp: structuredContent for a read; notifications/progress for a slow call with a progressToken, none without', async t => {

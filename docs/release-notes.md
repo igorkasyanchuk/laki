@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Agents over MCP learn the browser's wait, mock and measure and a window's stay, wait: false and laki.action from laki_guide, and hear progress while a question, a consult, a window or a secret waits on you.
 - laki ask, when the agent asked waits for you, says whether your question is still queued or already taken up, and never tells you to ask again once it started on it.
 - laki mcp lists each workspace's shared facts as a resource, and a subscription to them is told when the facts change, not when the diff does.
 - laki canvas put adds a live route of the dev server (--path /checkout) and arrows between frames (--edge home:checkout:Buy); on the Canvas, an open pin's × removes that one, and Pick this marks the frame Picked.

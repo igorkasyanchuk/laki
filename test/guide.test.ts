@@ -15,6 +15,9 @@ test('A21: laki_guide gives each format, laki guide prints the same, an unknown 
   assert.ok(guideOf('diagram').startsWith(DIAGRAM_FORMAT))
   assert.equal(guideOf('Brainstorm'), BRAINSTORM_OUTPUT)
   assert.match(guideOf('browser'), /snapshot: its interactive elements/)
+  // A74: 0.104.0's ops and window fields, named
+  for (const w of ['- wait:', '- mock:', '- measure:', 'timedOut', 'act: clear']) assert.ok(guideOf('browser').includes(w), `browser: ${w}`)
+  for (const w of ['stay: true', 'laki.action(name, value)', 'wait: false', 'open: true']) assert.ok(guideOf('show').includes(w), `show: ${w}`)
   assert.throws(() => guideOf('nope'), /topic: workflow, diagram, brainstorm, browser/)
   const tool = tools((() => Promise.reject(new Error('no daemon'))) as never).find(x => x.name === 'laki_guide')!
   assert.equal(tool.does, 'read')

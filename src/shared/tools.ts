@@ -346,6 +346,9 @@ const BROWSER_GUIDE = `laki_browser drives a browser on the workspace's dev serv
 - tabs: act list (default), new (url), select or close (n: 1 is the first); 5 tabs at most.
 - viewport (text): desktop 1440x900, laptop 1280x800 (as it starts), tablet 768x1024, phone 390x844 or WxH: a page at a phone's width.
 - console: the page's console lines, every level. network: its requests (method, URL, status, time); failed: only 4xx, 5xx and failed loads; n: one request's headers and bodies, secrets redacted. keep: since the tab opened (500 at most), not only this page's: why a form's POST failed.
+- wait: till an element is drawn (selector or ref), words are on the page (text), the address is one (url), every one given at once, or the page is done loading (none); n: seconds, 15 at most. You get matched, or timedOut (a batch's step fails on it).
+- mock: answers the workspace's own requests (url: a path on its port, /api/*), in each of its tabs: n its HTTP status (200), text its body; act: clear takes them off. Never another host.
+- measure: what overflows its box or the screen, and tap targets under 24 px, each by its snapshot ref or tag#id.class.
 - batch (steps): up to ${STEPS_MAX} ops in this one call, each { op, and its fields: url, selector, text, …, expect_url }; the first that fails stops them, saying which (a known flow: a login, a form).
 - expect_url, on every op but open: the page (a localhost URL or a path) it is meant for; refused, nothing done, when the browser is on another.
 Every op but screenshot, text and tabs answers with what it caused: nav (the page it moved to), errors (the page's console errors), blocked (popups and links off localhost refused) and changed (the page's text lines added + and gone -; [] is no change): read it before taking a screenshot.`
@@ -357,6 +360,8 @@ const SHOW_GUIDE = `laki_show opens something in Laki's window, where the user i
 - ui: the UI kit's JSON (laki_guide ui): a table, a chart, stats, up to 16 KB. A button with do: "send" answers { action: "send", value: its prompt }; a form element's submit.run answers { action, value: { its fields } }.
 - form: a flat JSON Schema: { "properties": { "env": { "type": "string", "title": "Where to", "enum": ["staging", "prod"] }, "replicas": { "type": "integer", "minimum": 1, "maximum": 9 }, "notify": { "type": "boolean" } }, "required": ["env"] }. Checked as they send it; you get { values }, each typed. A field with "options": [{ "value": "a", "label": "Calm", "text": "One column", "image": "a.png" }] is cards to pick from. Never a secret (a password, token or key field is refused): laki_secret.
 - choices: up to 6 buttons; you get { choice }.
+- stay: true keeps the window up past each action (a ui control's, a page's laki.action(name, value)): you get each one as { open: true, action, value }; laki_show with its id changes it, close: true closes it.
+- wait: false comes back at once with its id; their answer reaches your tab later, as Laki's line.
 A form, choices or a page that answers waits up to 30 minutes: { closed } when they close it, { timedOut } after. mode popover: a card in the corner they open when they like (always so while they asked for quiet).`
 export const GUIDES: Record<string, () => string> = {
   workflow: () => WORKFLOW_FORMAT,
