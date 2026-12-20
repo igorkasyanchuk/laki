@@ -57,7 +57,7 @@ export const traceNote = (trace?: AiTrace[]) =>
 const MEMORY_NOTE = 2048
 export function memoryNote(projects: Project[], ask: string, project?: string) {
   const words = ask.toLowerCase()
-  const p = projects.find(x => x.id === project) ?? [...projects].sort((a, b) => b.name.length - a.name.length).find(x => x.name.length > 1 && new RegExp(`(^|[^\\w-])${x.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\w-])`).test(words))
+  const p = projects.find(x => x.id === project) ?? [...projects].sort((a, b) => b.name.length - a.name.length).find(x => x.name.length > 1 && new RegExp(`(^|[^\\p{L}\\p{N}_-])${x.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}_-])`, 'u').test(words)) // S69: a word's edge in any script (a Cyrillic name too)
   const l = p && memoryOf(p)
   if (!p || !l?.length) return ''
   const text = l.map(m => `- ${m.auto ? '(learned) ' : ''}${m.text.replace(/\s+/g, ' ')}`).join('\n')

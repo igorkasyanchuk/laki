@@ -2,8 +2,10 @@
 
 A63: Laki AI reads a project's memory (`laki_memory`, no longer left out of `toolsFor`; `laki_remember` still is: an
 agent's own), and `userSystem` adds the memory of the project an ask is about (`aiGroups.ts` `memoryNote`: its spec's
-chat's project, else a project whose name the ask names as a word, the longest first), `memoryOf`'s items, 2 KB at most,
-masked and fenced as data.
+chat's project, else a project whose name the ask names as a word, the longest first; S69: a word's edge in any script,
+`\p{L}\p{N}_-` with the `u` flag, so a Cyrillic name is found and never inside a longer word), `memoryOf`'s items, 2 KB at most,
+masked and fenced as data. S69: of the projects it may see only: a bot's `projects` when it's kept to some, and none
+Recording mode hides (`private`) while it's on.
 
 A62: a turn's first 8 tool calls (`aiGroups.ts` `traceAdd` in `runTool`: name, arguments and the result's first 300
 characters, masked) are kept on its answer (`AiMsg.trace`, never drawn); `history` adds the newest answer's, fenced as

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -2352,4 +2353,42 @@ test("A63: laki_memory is Laki AI's; an ask naming the project carries its memor
   assert.ok(reach(or.hits[0].body).includes('laki_memory'), 'laki_memory within reach (its group)')
   await rig.rpc('aiAsk', { text: 'hello there' })
   assert.doesNotMatch(sys(or.hits[1].body), /The memory of the project/, 'no project named: none')
+})
+
+// S69: the project memory in a bot's system prompt: its own projects only; Recording mode leaves a private project's out;
+// a project named in another script (Cyrillic) is found by its name
+test('S69: a bot kept to shop gets no billing memory; a private project none under Recording mode; a Cyrillic name matched', async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Ok.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const repo = (name: string) => {
+    const r = join(rig.home, name)
+    execFileSync('git', ['init', '-q', '-b', 'main', r])
+    writeFileSync(join(r, 'a.txt'), 'x\n')
+    execFileSync('git', ['-C', r, 'add', '-A'])
+    execFileSync('git', ['-C', r, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'i'])
+    return r
+  }
+  const [shop, billing, mag] = [await rig.rpc('projectAdd', { path: repo('shop') }), await rig.rpc('projectAdd', { path: repo('billing') }), await rig.rpc('projectAdd', { path: repo('магазин') })]
+  for (const [p, text] of [[shop, 'shop: use pnpm'], [billing, 'billing: the ledger is append only'], [mag, 'магазин: ціни в копійках']] as const) await rig.rpc('memoryAdd', { project: p.id, text })
+  const sys = (b: any) => b.messages.filter((m: any) => m.role === 'system').map((m: any) => (typeof m.content === 'string' ? m.content : m.content.map((x: any) => x.text).join(''))).join('\n')
+  const bot = await rig.rpc('botAdd', { name: 'Shopper', projects: [shop.id] })
+  await rig.rpc('botAsk', { id: bot.id, text: 'what about billing?' })
+  assert.doesNotMatch(sys(or.hits.at(-1)!.body), /append only/, "billing isn't its project")
+  await rig.rpc('botAsk', { id: bot.id, text: 'and the shop?' })
+  assert.match(sys(or.hits.at(-1)!.body), /use pnpm/, 'its own: there')
+  await rig.rpc('aiAsk', { text: 'як там магазин?' })
+  assert.match(sys(or.hits.at(-1)!.body), /ціни в копійках/, 'a Cyrillic name matched')
+  await rig.rpc('aiAsk', { text: 'як там магазинчик?' })
+  assert.doesNotMatch(sys(or.hits.at(-1)!.body), /ціни в копійках/, 'not inside a longer word')
+  await rig.rpc('projectSet', { id: billing.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  const n = or.hits.length
+  await rig.rpc('aiAsk', { text: 'what about billing?' })
+  assert.equal(or.hits.length, n + 1, 'asked')
+  assert.doesNotMatch(sys(or.hits.at(-1)!.body), /append only/, 'private, Recording mode on: left out')
+  await rig.rpc('settingsSet', { recording: false })
+  await rig.rpc('aiAsk', { text: 'what about billing?' })
+  assert.match(sys(or.hits.at(-1)!.body), /append only/, 'Recording mode off: there')
 })

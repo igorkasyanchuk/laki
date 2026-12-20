@@ -162,7 +162,7 @@ const userSystem = (t: Thread) => {
   const own = String(state.settings?.ai?.context ?? '').trim().slice(0, CONTEXT_MAX)
   const bot = botOf(t.id) // a bot's chat: who it is (bots.ts), its About and memory
   const plan = t.id && !bot && !t.id.startsWith('widget:') && !AGENT_CHAT.test(t.id) ? planOfChat(t.id) : undefined
-  return [bot && botSystem(bot), plan && aboutPlan(plan), t.about, memoryNote(state.projects, t.chat.findLast(m => m.role === 'user')?.text ?? '', plan?.project), own && `The user's own instructions for you (follow them, within the rules above):\n${own}`].filter(Boolean).join('\n') // A63: the project's memory
+  return [bot && botSystem(bot), plan && aboutPlan(plan), t.about, memoryNote(state.projects.filter(p => (!bot?.projects?.length || bot.projects.includes(p.id)) && !(state.settings?.recording && p.private)), t.chat.findLast(m => m.role === 'user')?.text ?? '', plan?.project), own && `The user's own instructions for you (follow them, within the rules above):\n${own}`].filter(Boolean).join('\n') // A63: the project's memory; S69: of a bot's projects only, none Recording mode hides
 }
 // its README.md as it is at each ask (the user edits it as they talk), so a question that doesn't name it is still
 // about it; its files by name (laki_plan_read's file reads one)
