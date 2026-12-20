@@ -974,6 +974,7 @@ export function BotFind({ b, onThread, onClose }: { b: BotView; onThread: (id?: 
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<BotHit[]>()
   const [err, setErr] = useState('')
+  const [prev, setPrev] = useState<{ at: number; chat: AiMsg[]; k: number }>() // U80: a previous chat's hit: that chat, read only
   useEffect(() => {
     if (q.trim().length < 2) return void setHits(undefined)
     let live = true // an older query's answer, late: dropped
@@ -981,9 +982,10 @@ export function BotFind({ b, onThread, onClose }: { b: BotView; onThread: (id?: 
     return () => ((live = false), clearTimeout(t))
   }, [q, b.id])
   const go = (h: BotHit) => {
-    onThread(h.where === 'thread' ? h.thread : undefined)
     // the k-th of its chat's hits (newest first) is the k-th of its messages with the words, from the end
-    const k = (hits ?? []).filter(x => x.where === h.where && x.thread === h.thread).indexOf(h)
+    const k = (hits ?? []).filter(x => x.where === h.where && x.thread === h.thread && x.name === h.name).indexOf(h)
+    if (h.where === 'previous') return void api.call<{ chat: AiMsg[] }>('botChats', { id: b.id, name: h.name }).then(r => setPrev({ at: h.at, chat: r.chat, k }), (e: Error) => setErr(e.message))
+    onThread(h.where === 'thread' ? h.thread : undefined)
     // in its own pane (a thread's beside the chat), tried a few times while it loads
     const find = (n: number) => {
       const els = [...document.querySelectorAll<HTMLElement>('.ai-thread .ai-msg')].filter(e => !!e.closest('.bot-side') === (h.where === 'thread') && !!e.textContent?.toLowerCase().includes(q.trim().toLowerCase()))
@@ -1006,7 +1008,7 @@ export function BotFind({ b, onThread, onClose }: { b: BotView; onThread: (id?: 
         <div className="bot-find-hits">
           {!hits.length && <span className="muted small">Nothing with “{q.trim()}”.</span>}
           {hits.map((h, i) => (
-            <button key={i} type="button" className="bot-work-open" disabled={h.where === 'previous'} onClick={() => go(h)}>
+            <button key={i} type="button" className="bot-work-open" onClick={() => go(h)}>
               <span className="muted small bot-find-where">{h.where === 'thread' ? h.title : h.where === 'previous' ? 'Previous chat' : 'Chat'} · {h.at ? dayClock(h.at) : ''}</span>
               <span className="small">
                 <b>{h.role === 'ai' ? b.name : 'You'}:</b> {h.text}
@@ -1016,7 +1018,28 @@ export function BotFind({ b, onThread, onClose }: { b: BotView; onThread: (id?: 
         </div>
       )}
       {err && <span className="err small">{err}</span>}
+      {prev && <PrevChat b={b} {...prev} q={q.trim()} onClose={() => setPrev(undefined)} />}
     </div>
+  )
+}
+// U80: a previous chat (Settings › General › Previous chats) read only, its k-th message with the words (from the end)
+// scrolled to and marked
+function PrevChat({ b, chat, k, q, at, onClose }: { b: BotView; chat: AiMsg[]; k: number; q: string; at: number; onClose: () => void }) {
+  const msgs = chat.filter(m => m.role === 'user' || m.role === 'ai')
+  const has = msgs.flatMap((m, i) => (m.text?.toLowerCase().includes(q.toLowerCase()) ? [i] : []))
+  const hit = has[has.length - 1 - k] ?? has.at(-1)
+  const mark = useRef<HTMLParagraphElement>(null)
+  useEffect(() => void mark.current?.scrollIntoView({ block: 'center' }), [hit])
+  return (
+    <Modal title={`${b.name}'s chat of ${dayClock(at)}`} onClose={onClose}>
+      <div className="bot-prev-chat bot-prev-whole" aria-label="A previous chat, read only">
+        {msgs.map((m, i) => (
+          <p key={i} ref={i === hit ? mark : undefined} className={i === hit ? 'bot-hit' : undefined}>
+            <b>{m.role === 'ai' ? b.name : m.laki ? 'Laki' : m.from ? m.from.name : 'You'}:</b> {m.text}
+          </p>
+        ))}
+      </div>
+    </Modal>
   )
 }
 

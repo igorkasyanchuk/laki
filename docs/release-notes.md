@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Search in a bot's chats opens a hit in a previous chat: the whole chat, read only, the match marked.
 - A click on a plan's step dot works on the Board and the tab bar too: it opens that tab's Reader with the question in its box; a tab's tooltip shows its plan.
 - The Board's Backlog adds a to-do to the project whose chip is on, and a filter that hides everything offers Clear filter.
 - Opening a bot's page when two already run: Stop & open stops the one you pick and opens the page full size.

@@ -299,7 +299,8 @@ K1–K10, the bot kit (API 363, cap `bot.kit`):
   chats, read async a file at a time), your messages and its answers, the newest 50, 60 characters before and 100
   after (a case-blind regex on the text itself). BotTabs.tsx `BotFind`
   under the bar (the search button): a thread's hit opens it, the chat's scrolls to the k-th message with the words
-  from the end and marks it (`.bot-hit`, 2 s).
+  from the end and marks it (`.bot-hit`, 2 s); U80: a previous chat's opens that chat (`botChats` with its `name`) read
+  only in a Modal (`PrevChat`), its k-th message with the words scrolled to and marked.
 - K9: *Remember this* under a message (Bots.tsx `remember`): askText prefilled, then botSet `memoryAdd`: the line
   added as yours to the list as the daemon has it (a line learned while the box was open stays).
 - K10: ⌘K *Ask a bot…* (Palette.tsx `askBot`): askPick (one bot on: that one), askText, botAsk `queue: true`, a toast

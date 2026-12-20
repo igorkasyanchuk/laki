@@ -406,3 +406,5 @@ button.bot-live-item:hover { background: var(--hover); }
 .bot-turn pre { margin: var(--sp-1) 0 0; max-height: 240px; overflow: auto; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-s); background: var(--bg); font-size: var(--fs-1); white-space: pre-wrap; overflow-wrap: anywhere; }
 .bot-turn summary { cursor: var(--cur-act); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-turn-end > div > b { color: var(--accent); }
+.bot-prev-whole { max-height: 60vh; } /* U80: a previous chat from Search, read only */
+.bot-prev-chat > p.bot-hit { outline: 2px solid var(--accent); outline-offset: var(--sp-1); border-radius: var(--r-s); }
