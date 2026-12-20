@@ -1019,7 +1019,7 @@ async function work(r: FlowRun, b: Block) {
       r.shown = [...(r.shown ?? []), { at: Date.now(), block: b.id, title, body }].slice(-20)
       say(r, `${blockName(b)}: shows you “${clip(title, 80)}”`, body)
       broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'show', name: r.flow.name, text: title, body, notify: !!b.notify, popover: !!b.popover, modal: b.modal !== false })
-      if (b.notify && b.phone) flowPhone(r.flow.name, wsOf(r)?.name, 'shows you', body ? `${title}\n${body}` : title) // W32: its body too
+      if (b.notify && b.phone && !wsHidden(wsOf(r))) flowPhone(r.flow.name, wsOf(r)?.name, 'shows you', body ? `${title}\n${body}` : title) // W32: its body too
       return leave(r, b, 'next', `showed you “${clip(title, 60)}”`)
     }
   }
@@ -2327,7 +2327,7 @@ function finish(r: FlowRun, status: FlowStatus, why: string, notify?: boolean, p
   toBot(r, status, why)
   widgetEvent('flow.ended', { run: r.id, workflow: { id: r.workflow, name: r.flow.name }, status, why }, r.ws, undefined, { ...(r.by && { from: { agent: r.by } }), hops: (r.hops ?? 0) + 1 }) // an agent's run: its end is the agent's event; one hop more than the event that started it
   broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'end', status, name: r.flow.name, text: why, notify: !!notify || status === 'failed', popover: !!shows?.popover, modal: !!shows?.modal })
-  if (phone) flowPhone(r.flow.name, wsOf(r)?.name, status === 'done' ? 'is done' : status, why)
+  if (phone && !wsHidden(wsOf(r))) flowPhone(r.flow.name, wsOf(r)?.name, status === 'done' ? 'is done' : status, why) // Recording mode: a private one's never
   else if (status === 'failed' && !r.dry && !wsHidden(wsOf(r)) && !mutedWs(wsOf(r)) && state.flowStats?.[agentKey(r.source, r.workflow, r.source === 'project' ? r.project : undefined)]?.fails === 1) flowPhone(r.flow.name, wsOf(r)?.name, 'failed', why) // W32: a failed run with no end's phone: yes (no workspace, archived, a failed end), its first in a row only (tally's fails): none again till one ends done
   scheduleFlowEnded(r.id, status, why) // T1: a scheduled task's run of it says how it ended
   next() // its slot

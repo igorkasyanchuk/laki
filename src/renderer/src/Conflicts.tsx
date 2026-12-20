@@ -2,7 +2,7 @@
 // over the agent's prompt, ⌘K): its conflicted files, each place with Mine, Theirs, Both, Edit, or that one to the
 // agent; a file with every place picked is written and git added (daemon conflicts.ts), and Continue goes on once none
 // is left. Mine is always your branch, in a rebase too
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GitOp } from '../../shared/types'
 import { conflictDrafts, type ConflictFile as File, editTyped, parseConflict, type Place, placesIn, type Take, takeParts, takeText } from '../../shared/conflict'
 import { opLeft, opWords } from '../../shared/nextStep'
@@ -28,7 +28,7 @@ export function Conflicts({ app, ws: id, onClose }: { app: AppCtx; ws: string; o
   const left = (op?.conflicts ?? []).filter(p => !gone.includes(p))
   const at = left.includes(path) ? path : (left[0] ?? '')
   const tabs = useRoving(left.length, left.indexOf(at), i => setPath(left[i])) // U70: arrows, Home and End, as a tablist's
-  useEffect(() => setGone([]), [op?.conflicts.join('\0')])
+  useEffect(() => (setGone([]), setCount({})), [op?.conflicts.join('\0')]) // a new stop: its files read again, their counts too
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (op || !ws) return
@@ -39,7 +39,7 @@ export function Conflicts({ app, ws: id, onClose }: { app: AppCtx; ws: string; o
   const done = (op?.resolved ?? []).filter(p => !left.includes(p))
   const reopen = (p: string) => (setBusy(true), void call('conflictReopen', { ws: id, path: p }).then(() => (setGone(g => g.filter(x => x !== p)), setPath(p), setN(x => x + 1)), (e: Error) => toast(e.message)).finally(() => setBusy(false)))
   // a rebase may stop again on the same file: read as new
-  const go = () => (setBusy(true), void gitOpAct(ws!, 'continue').finally(() => (setBusy(false), setGone([]), setN(x => x + 1))))
+  const go = () => (setBusy(true), void gitOpAct(ws!, 'continue').finally(() => (setBusy(false), setGone([]), setCount({}), setN(x => x + 1))))
   return (
     <Modal title={op ? `${opWords(op)}: ${left.length ? opLeft({ ...op, conflicts: left }) : 'no conflicts left'}` : 'Conflicts'} onClose={onClose} wide className="cf">
       {!op && <p className="muted">Nothing is paused here any more.</p>}
@@ -101,10 +101,14 @@ function ConflictFile({ ws, path, op, call, again, done, toast, left }: { ws: st
   const parts = useMemo(() => (f?.text === undefined ? undefined : parseConflict(f.text, f.swap, f.own)), [f])
   const open = parts ? placesIn(parts).filter((_, i) => !takes[i]).length : undefined
   useEffect(() => void (open !== undefined && left(open)), [open])
+  const alive = useRef(true) // U86: still drawn (an Undo after another file's tab: its draft instead)
+  useEffect(() => ((alive.current = true), () => void (alive.current = false)), [])
   if (!f) return err ? <Failed err={err} again={again} /> : <p className="muted">Loading…</p>
   const places = parts ? placesIn(parts) : []
   const apply = (o: { text?: string; side?: 'mine' | 'theirs' }) => (setBusy(true), setErr(''), void call('conflictApply', { ws, path, was: f.was, ...o }).then(done, (e: Error) => (setErr(e.message), setBusy(false))))
   const pick = (i: number, t?: Take) => take(x => Object.assign([...x], { [i]: t }))
+  // U86: Edit's Undo, maybe after another file's tab was opened: this one gone, its draft takes it
+  const undo = (i: number, t: Take) => (alive.current ? pick(i, t) : f && drafts.set(ws, path, { was: f.was, takes: Object.assign([...(drafts.get(ws, path, f.was) ?? [])], { [i]: t }) }))
   const send = (p: Place) => void call('conflictAsk', { ws, path, line: p.line }).then(() => (setSent(s => [...s, p.line]), toast('Its agent has this one: read the file again once it is done')), (e: Error) => setErr(e.message))
   let i = -1
   return (
@@ -137,7 +141,7 @@ function ConflictFile({ ws, path, op, call, again, done, toast, left }: { ws: st
           {parts!.map((p, k) => {
             if (typeof p === 'string') return <Around key={k} text={p} first={k === 0} last={k === parts!.length - 1} />
             const n = ++i
-            return <PlaceCard key={k} p={p} path={path} take={takes[n]} pick={t => pick(n, t)} sent={sent.includes(p.line)} send={() => send(p)} what={op.kind} toast={toast} />
+            return <PlaceCard key={k} p={p} path={path} take={takes[n]} pick={t => pick(n, t)} undo={t => undo(n, t)} sent={sent.includes(p.line)} send={() => send(p)} what={op.kind} toast={toast} />
           })}
           {!places.length && <p className="small">No conflict markers are left in it.</p>}
         </div>
@@ -190,7 +194,7 @@ function Code({ path, lines, max, diff }: { path: string; lines: SideLine[]; max
 }
 const plain = (t: string): SideLine[] => (t ? t.replace(/\r?\n$/, '').split(/\r?\n/).map(text => ({ text })) : [])
 const RESULT = 8 // lines of the result shown
-function PlaceCard({ p, path, take, pick, sent, send, what, toast }: { p: Place; path: string; take?: Take; pick: (t?: Take) => void; sent: boolean; send: () => void; what: string; toast: AppCtx['toast'] }) {
+function PlaceCard({ p, path, take, pick, undo, sent, send, what, toast }: { p: Place; path: string; take?: Take; pick: (t?: Take) => void; undo: (t: Take) => void; sent: boolean; send: () => void; what: string; toast: AppCtx['toast'] }) {
   const edit = typeof take === 'object'
   const sides = useMemo(() => pairSides(p.mine, p.theirs), [p])
   const result = useMemo(() => (take === 'both' || typeof take === 'object' ? plain(takeText(p, take)) : undefined), [p, take])
@@ -231,7 +235,7 @@ function PlaceCard({ p, path, take, pick, sent, send, what, toast }: { p: Place;
               {words}
             </button>
           ))}
-          <button type="button" className={edit ? 'on' : ''} aria-pressed={edit} onClick={() => (edit ? (pick(undefined), editTyped(p, take) && toast('Your edit is cleared', () => pick(take), 'Undo')) : pick({ text: takeText(p, take ?? 'both') }))}>
+          <button type="button" className={edit ? 'on' : ''} aria-pressed={edit} onClick={() => (edit ? (pick(undefined), editTyped(p, take) && toast('Your edit is cleared', () => undo(take!), 'Undo')) : pick({ text: takeText(p, take ?? 'both') }))}>
             Edit
           </button>
         </span>

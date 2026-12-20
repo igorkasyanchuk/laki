@@ -260,7 +260,7 @@ async function resources() {
     ...list.flatMap(w => [
       { uri: `laki://ws/${w.id}/diff`, name: `${w.name ?? w.id}: diff`, description: `Workspace ${w.id}'s changes against its base branch (unified diff, cut at 200 KB)`, mimeType: 'text/x-diff' },
       { uri: `laki://ws/${w.id}/plan`, name: `${w.name ?? w.id}: plan`, description: `What workspace ${w.id}'s agents plan to do, live: their to-do lists as a checklist`, mimeType: 'text/markdown' },
-      { uri: `laki://ws/${w.id}/shared`, name: `${w.name ?? w.id}: shared facts`, description: `Workspace ${w.id}'s agents' board of facts (laki_shared), live`, mimeType: 'text/markdown' },
+      ...(w.host || v.projects.find(p => p.id === w.project)?.kind ? [] : [{ uri: `laki://ws/${w.id}/shared`, name: `${w.name ?? w.id}: shared facts`, description: `Workspace ${w.id}'s agents' board of facts (laki_shared), live`, mimeType: 'text/markdown' }]), // a board only where storageOf has one: not an SSH host's, Terminals or Browsers
     ]),
     ...projects.map(id => ({ uri: `laki://project/${id}/memory`, name: `${v.projects.find(p => p.id === id)?.name ?? id}: memory`, description: `Project ${id}'s memory: the user's items and what agents learned`, mimeType: 'text/markdown' })),
     ...specs.map(s => ({ uri: uriOf({ id: s.project, what: 'spec', name: s.slug }), name: `${s.title} (${s.kind})`, description: `A ${s.kind} of project ${s.project}: its README.md`, mimeType: 'text/markdown' })),

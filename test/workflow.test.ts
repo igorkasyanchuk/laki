@@ -2023,6 +2023,14 @@ test('W32: a failed run pushes once till one ends done; a reminder pushes withou
   await ended((await rig.rpc('flowStart', { workflow: 'show', project: p.id })).id)
   await until(() => pushed.some(x => x.includes('shows you') && x.includes('the body line')), 'its body pushed')
   assert.ok(!pushed.some(x => x.includes('sk-ant-api03-')), "a secret's shape masked")
+  // Recording mode: a private project's Show you never reaches the phone
+  await rig.rpc('projectSet', { id: p.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  const shows = pushed.filter(x => x.includes('shows you')).length
+  await ended((await rig.rpc('flowStart', { workflow: 'show', project: p.id })).id)
+  await sleep(500)
+  assert.equal(pushed.filter(x => x.includes('shows you')).length, shows, 'hidden: not pushed')
+  await rig.rpc('settingsSet', { recording: false })
   // an ask's reminder, no phone: yes
   await rig.rpc('flowSave', { id: 'remind', text: '# Remind\nruns in: main\n\n## start\nnext: q\n\n## q\nask: Ship it?\nwait: 2h · remind: 30\nelse: No\n- Yes → e\n- No → e\n\n## e\nend: success\n' })
   const run = await rig.rpc('flowStart', { workflow: 'remind', project: p.id })
