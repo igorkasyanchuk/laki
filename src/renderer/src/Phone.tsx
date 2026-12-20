@@ -10,7 +10,7 @@ import { quietChoices, quietUntil } from '../../shared/tray'
 import type { IconName } from './ui'
 import { Icon, keep, load, Num, trapTab } from './ui'
 import { still } from './motion'
-import { liveLine, liveUsd, phoneCall, type PhoneCall, type PhoneRun, type PopupTalk, routeOf, type RouteTab, talkFlows, VOICE_MAX_MS, VOICE_SHORT_MS } from '../../shared/talk'
+import { liveLine, liveUsd, phoneCall, type PhoneCall, type PhoneRun, type PopupTalk, quietWatch, routeOf, type RouteTab, talkFlows, VOICE_MAX_MS, VOICE_SHORT_MS } from '../../shared/talk'
 import { levels, MIC, recordMic, wavB64 } from './voiceRec'
 import type { LiveSaid } from './voiceCloudLive'
 import { api } from './api'
@@ -260,10 +260,11 @@ export function useDrawerSwipe(on: boolean, open: boolean, set: (open: boolean) 
 // go where their first words say (shared/talk.ts routeOf, phoneCall): an agent by its name, "New task…", Laki AI, "Run
 // <workflow>" (M8; a short answer goes to the run that asks), else the tab in front. Shown 2 s first (Send now, Cancel), then sent, by this connection's own calls: Answer only's gates hold
 export type PhoneTalkCtx = { popups?: PopupTalk[] /* M22: windows that wait, newest first: a short pick answers one */; tabs: RouteTab[]; projects: { id: string; name: string }[]; aiOn: boolean; aiWord?: string; front?: string; runs?: PhoneRun[]; flowsOn?: boolean; open: (link: string) => void; live?: { cap?: number } /* Cloud live is on (M10) */ }
-type Rec = { stop: (keep: boolean) => Promise<{ said: LiveSaid; note?: string } | null> }
-async function wholeRec(): Promise<Rec> {
-  const r = await recordMic()
+type Rec = { device?: string; stop: (keep: boolean) => Promise<{ said: LiveSaid; note?: string } | null> }
+async function wholeRec(on?: (l: number) => void): Promise<Rec> {
+  const r = await recordMic(on)
   return {
+    device: r.device,
     stop: async keep => {
       const b = await r.stop(keep)
       return b && { said: { audio: await wavB64(b) } }
@@ -271,7 +272,7 @@ async function wholeRec(): Promise<Rec> {
   }
 }
 // M10: Cloud live on: the words in the pill as you talk, as the app's bar has them (voiceCloudLive.ts)
-async function liveRec(o: { cap?: number; on: (text: string) => void; capped: () => void }): Promise<Rec> {
+async function liveRec(o: { cap?: number; on: (text: string) => void; capped: () => void; level?: (l: number) => void }): Promise<Rec> {
   const stream = await navigator.mediaDevices.getUserMedia(MIC)
   const off = () => stream.getTracks().forEach(t => t.stop())
   try {
@@ -279,9 +280,10 @@ async function liveRec(o: { cap?: number; on: (text: string) => void; capped: ()
     const at = Date.now()
     let note = ''
     const l = cloudLive(stream, { cap: o.cap, on: (text, usd) => o.on(liveLine(text, usd)), capped: usd => ((note = `Stopped at your limit a recording (${liveUsd(usd)})`), o.capped()) })
-    const meterOff = levels(stream, l.level)
+    const meterOff = levels(stream, x => (l.level(x), o.level?.(x)))
     const max = setTimeout(o.capped, VOICE_MAX_MS)
     return {
+      device: stream.getAudioTracks()[0]?.label,
       stop: async keep => {
         clearTimeout(max), meterOff()
         if (!keep || Date.now() - at < VOICE_SHORT_MS) return l.drop(), off(), null
@@ -307,13 +309,18 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
   const flash = (m: string) => (setMsg(m), clearTimeout(said.current), (said.current = window.setTimeout(() => setMsg(''), 3500)))
   useEffect(() => () => (clearTimeout(said.current), next.current && clearTimeout(next.current.timer), void rec.current?.stop(false)), [])
   const quit = useRef(false) // let go (or tapped) while the mic was still starting: stopped as soon as it's on
+  const said0 = useRef('') // M24: what the pill says under a quiet line: Listening…, or the live words
   const start = async () => {
     setPhase('rec')
-    setMsg('Listening… tap to stop')
+    setMsg((said0.current = 'Listening… tap to stop'))
     quit.current = false
     if (t.flowsOn) void api.call<WorkflowItem[]>('flowList', {}).then(l => (flows.current = talkFlows(l)), () => {}) // none: "Run…" is a message, as before
     try {
-      rec.current = await (t.live ? liveRec({ ...t.live, on: text => rec.current && setMsg(text), capped: () => void stop() }) : wholeRec())
+      // M24: "I can't hear you" over what it says after QUIET_MS of nothing, gone as it hears something
+      const watch = quietWatch(() => rec.current?.device)
+      let quiet: string | undefined
+      const level = (l: number) => (q => q !== quiet && ((quiet = q), rec.current && setMsg(q ?? said0.current)))(watch(l))
+      rec.current = await (t.live ? liveRec({ ...t.live, on: text => rec.current && ((said0.current = text), quiet || setMsg(text)), capped: () => void stop(), level }) : wholeRec(level))
       if (quit.current) void stop()
     } catch (e) {
       setPhase('')

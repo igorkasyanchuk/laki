@@ -715,3 +715,18 @@ test('M22: phoneCall picks a waiting window\'s choice from a short phrase; a lon
   assert.deepEqual(popupTaps({ id: 'w3', title: 'x', choices: Array.from({ length: POPUP_TAPS + 1 }, (_, i) => `c${i}`) }), [], 'too many: Answer')
   assert.deepEqual(popupTaps({ id: 'w4', title: 'x', choices: ['ok', 'sk-ant-api03-' + 'k'.repeat(40)] }), [], "a secret's shape: Answer")
 })
+
+// M24: the phone's talk button says it can't hear after QUIET_MS of nothing, as the Mac's bar; gone as soon as it hears
+test("M24: quietWatch: the input's name after QUIET_MS under FLAT, none once it hears something", async () => {
+  const { quietWatch, quietSay, QUIET_MS, FLAT } = await import('../src/shared/talk.ts')
+  let t = 0
+  const w = quietWatch(() => 'iPhone Microphone', () => t)
+  assert.equal(w(0), undefined)
+  t = QUIET_MS - 80
+  assert.equal(w(FLAT / 2), undefined, 'not yet')
+  t = QUIET_MS
+  assert.equal(w(0), quietSay('iPhone Microphone'))
+  assert.equal(w(FLAT * 5), undefined, 'heard: gone')
+  t += QUIET_MS
+  assert.equal(w(0), quietSay('iPhone Microphone'), 'quiet again')
+})

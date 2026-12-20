@@ -407,6 +407,12 @@ export const liveLine = (text: string, usd: number, max = 120) => `${text.length
 export const SILENCES: [number, string][] = [[30, '30 seconds'], [60, '1 minute'], [120, '2 minutes']]
 export const silenceEnd = (quietMs: number, after: number | undefined, heard: boolean): 'type' | 'drop' | undefined => (after && SILENCES.some(s => s[0] === after) && quietMs >= after * 1000 ? (heard ? 'type' : 'drop') : undefined)
 export const quietSay = (device?: string) => `I can't hear you: check the input${device ? ` (${device})` : ''}`
+// M24: the phone's talk button's "I can't hear you", as the Mac's bar (voice.ts hearing): each level (every 80 ms) in;
+// after QUIET_MS under FLAT, quietSay with the input's name, else undefined (gone as soon as it hears something)
+export function quietWatch(device: () => string | undefined, now = () => Date.now()) {
+  let loud = now()
+  return (l: number) => ((l >= FLAT && (loud = now())), now() - loud >= QUIET_MS ? quietSay(device()) : undefined)
+}
 
 // Q14: a conversation (Settings › Voice › Talk key › Conversation, talkConvo): the pill listens, sends each utterance,
 // reads the answer out, listens again. endpoint: an utterance's end, from the level meter's frames (levelOf): speech is

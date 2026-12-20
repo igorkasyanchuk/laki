@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- The phone's talk button says when it can't hear you after three seconds of silence, as the Mac's bar does.
 - A workflow's push (And on my phone) reaches Slack too, and its hint names where it goes: Phone pushes, Telegram, Slack.
 - On your phone, an agent's window that waits can be answered: say its choice ("the left one") to the talk button, or tap one of its buttons in Needs you.
 - When a bot answers its agent's question, the push on your phone (Telegram, Slack) says which bot picked what, instead of Answered on the Mac.
