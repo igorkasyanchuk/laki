@@ -90,7 +90,8 @@ function ShownIn({ s, box, left, host, early, onOpenRun, onTouched, onAside, onC
   const tab = s.tab ? host?.tab(s.tab) : undefined
   // a choice, a form's values, a page's value: the daemon checks them, and what it refuses keeps the window
   const send = async (p: ShowAnswer) => {
-    if (early() || busy || s.updating) return
+    // R80: refused, not dropped: what asked (a page's Send, a form) keeps its answer and says why
+    if (early() || busy || s.updating) throw new Error(s.updating ? `${s.name} is updating it: send it once it has` : busy ? 'an answer is on its way' : 'it just opened: try again')
     if (s.stale || !s.id) return setLost(p)
     setBusy(true)
     setErr('')
@@ -214,21 +215,21 @@ function ShownIn({ s, box, left, host, early, onOpenRun, onTouched, onAside, onC
             <button type="button" onClick={onClose}>
               Close
             </button>
-            <button type="submit" form="shown-form" className="primary" disabled={busy}>
+            <button type="submit" form="shown-form" className="primary" disabled={busy || !!s.updating}>
               {ask ? 'Send anyway' : 'Send'}
             </button>
           </>
         ) : capsule ? (
           <div className="seg shown-seg" role="group" aria-label="Choices">
             {choices.map((c, i) => (
-              <button key={c} type="button" className={i === hot ? 'on' : undefined} aria-keyshortcuts={String(i + 1)} disabled={busy || moved} onClick={() => (setHot(i), pick(c))}>
+              <button key={c} type="button" className={i === hot ? 'on' : undefined} aria-keyshortcuts={String(i + 1)} disabled={busy || moved || !!s.updating} onClick={() => (setHot(i), pick(c))}>
                 {c}
               </button>
             ))}
           </div>
         ) : choices.length ? (
           choices.map((c, i) => (
-            <button key={c} className={i === 0 ? 'primary' : undefined} disabled={busy || moved} onClick={() => pick(c)}>
+            <button key={c} className={i === 0 ? 'primary' : undefined} disabled={busy || moved || !!s.updating} onClick={() => pick(c)}>
               {c}
             </button>
           ))

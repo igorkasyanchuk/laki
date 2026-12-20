@@ -251,7 +251,7 @@ function Page({ s, f, pane, send }: { s: ShownWin; f: ShowRef; pane: Omit<Artifa
             <button type="button" onClick={() => setGot(undefined)}>
               Discard
             </button>
-            <button type="button" className="primary" disabled={read !== json} onClick={() => void send({ value: JSON.parse(json) as unknown, ...('action' in got && got.action && { action: got.action }) }).then(() => setGot(undefined)).catch((e: Error) => setErr(e.message))}>
+            <button type="button" className="primary" disabled={read !== json || !!s.updating} onClick={() => void send({ value: JSON.parse(json) as unknown, ...('action' in got && got.action && { action: got.action }) }).then(() => setGot(undefined)).catch((e: Error) => setErr(e.message))}>
               {secretKind(JSON.parse(json)) ? 'Send anyway' : 'Send'}
             </button>
           </div>

@@ -29,7 +29,10 @@ card of the app's. The queue is `shared/showQueue.ts`, pure; its state is App's 
   (appFloats.ts `popup`, floater.ts `.fl-ask`): both come back as `focus-tab` with `POPUP` and the id.
 - **Stays up** (A69): a popup with `stay` (its `ev.stay`) answered by an action (a ui control's, a live page's
   `laki.action`: shared/showBridge.ts' `action`, its name with the value) settles its wait (alerts.ts `waits`' `settle`)
-  with `open: true`; `popupBusy` marks it *Updating…* (showQueue.ts `showBusy`) till the `update` clears it. `wait:
+  with `open: true`; `popupBusy` marks it *Updating…* (showQueue.ts `showBusy`) till the `update` clears it: its choices,
+  form and page Send are off meanwhile, and `send` throws (what asked keeps its answer and says why). R80: closed then (its
+  agent's `close: true`, your ×: `alertAnswer` with no choice; a choice closes nothing) it leaves `popups` too
+  (`popupGone`), so a window that connects later (`noticesTo`) never gets it again. `wait:
   false` (and a caller gone while a tab's card waits): the answer goes to that tab's queue as Laki's line, fenced
   (`toTab`), the call back at once with `{ id, waits: true }`; a call from no tab is refused before it shows.
 - **Changed in place** (A46): the `popup` event with `update` is `showPatch`: the item where it is, its key, what you typed and

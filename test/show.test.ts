@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSy
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { match } from '../src/daemon/showWhat.ts'
-import { BOT_KEY, fresh, type Rig, until } from './helpers.ts'
+import { BOT_KEY, fresh, type Rig, sleep, until } from './helpers.ts'
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 const put = (at: string, data: string | Buffer, ageS = 0) => {
@@ -250,4 +250,35 @@ test('A69: a stay window: two clicks reach the agent as two results and the wind
   assert.ok(!ws.events.some(e => e.ev === 'alertDone' && e.id === u.id), 'still up')
   assert.deepEqual(await rig.rpc('popupShow', { id: u.id, close: true, from }), { id: u.id, closed: true })
   await until(() => ws.events.some(e => e.ev === 'alertDone' && e.id === u.id), 'closed')
+})
+
+// R80: a stay window closed after an answer (by its agent's close: true, or your ×) is gone for every window: one that
+// connects later gets no popup for it; a choice for it while it's Updating closes nothing
+test('R80: a stay window closed after its answer never comes back to a new connection', async t => {
+  const { rig, from, asked } = await world(t)
+  const ui = { type: 'form', fields: [{ id: 'n', label: 'N', type: 'number' }], submit: { run: 'step', label: 'Next' } }
+  const late = async (id: string) => {
+    const c = await rig.connect()
+    t.after(() => c.close())
+    await sleep(300)
+    return c.events.some((e: any) => e.ev === 'popup' && e.id === id)
+  }
+  // closed by its agent
+  const one = rig.rpc('popupShow', { ui, stay: true, title: 'one', from })
+  const u = await asked(e => e.stay === true && e.title === 'one')
+  await rig.rpc('popupAnswer', { id: u.id, action: 'step', value: { n: 1 } })
+  await one
+  assert.equal(await late(u.id), true, 'up (Updating) till its agent changes or closes it')
+  assert.deepEqual(await rig.rpc('popupShow', { id: u.id, close: true, from }), { id: u.id, closed: true })
+  assert.equal(await late(u.id), false, 'gone for a new connection')
+  // closed by you (×: no choice)
+  const two = rig.rpc('popupShow', { ui, stay: true, title: 'two', choices: undefined, from })
+  const v = await asked(e => e.stay === true && e.title === 'two')
+  await rig.rpc('popupAnswer', { id: v.id, action: 'step', value: { n: 2 } })
+  await two
+  assert.deepEqual(await rig.rpc('alertAnswer', { id: v.id, choice: 'Yes' }), { gone: true }, 'a choice closes nothing')
+  assert.equal(await late(v.id), true)
+  assert.deepEqual(await rig.rpc('alertAnswer', { id: v.id }), { ok: true })
+  assert.equal(await late(v.id), false)
+  assert.equal((await rig.rpc('popupShow', { id: v.id, ui, from })).closed, true, 'its agent hears it closed')
 })

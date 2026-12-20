@@ -233,6 +233,9 @@ const ownerOf = (o: { from?: { tab?: string; ws?: string }; by?: unknown; chat?:
   return tab ? `tab ${tab.id}` : o.by === 'ai' ? `chat ${String(o.chat ?? '')}` : `ws ${agentCaller(o.from) ?? ''}`
 }
 const over = (id: string) => void ((l => l && ((l.closed = true), clearTimeout(l.timer)))(live.get(id)))
+// R80: a window with no wait left (stay: answered, Updating) closed: out of popups too, else a window that connects
+// later (noticesTo) shows it again; gone from every window
+const popupGone = (id: string) => (popups.delete(id) && changed(), over(id), broadcast({ ev: 'alertDone', id }))
 const tell = (l: Live) => {
   clearTimeout(l.timer)
   const go = () => ((l.sent = Date.now()), !l.closed && broadcast({ ...l.ev, update: true, notify: undefined }))
@@ -260,7 +263,7 @@ async function popupUpdate(o: PopupAsk) {
   if (o.close === true) {
     const w = waits.get(id)
     over(id)
-    w ? w.finish({ id, closed: true }) : broadcast({ ev: 'alertDone', id })
+    w ? w.finish({ id, closed: true }) : popupGone(id)
     return { id, closed: true as const }
   }
   if (!clients.size) throw new Error("Laki's app isn't open: a popup shows there (open Laki)")
@@ -428,6 +431,7 @@ const close = (id: string) => {
   tells.delete(id) // a told alert closed: nothing to close later
   const w = waits.get(id)
   if (w) return w.finish({ id, closed: true }), true
+  if (popups.has(id)) return popupGone(id), true // R80: a stay window between its answer and its agent's change
   if (!notices.delete(id)) return false
   born.delete(id)
   broadcast({ ev: 'alertDone', id })
@@ -457,7 +461,7 @@ export const alertMacOnly = (o: { id?: unknown; choice?: unknown }) => !!waits.g
 // your answer, from the card: a choice, or none (×, Close all)
 export function alertAnswer(o: { id?: unknown; choice?: unknown; note?: unknown }) {
   const w = waits.get(String(o.id))
-  if (!w) return close(String(o.id)) ? { ok: true } : { gone: true } // a notice closed; or shown only, or it stopped waiting
+  if (!w) return (o.choice !== undefined && popups.has(String(o.id)) ? false : close(String(o.id))) ? { ok: true } : { gone: true } // a notice closed, or a stay window's ×; a choice for one that waits no more (Updating): gone; or shown only, or it stopped waiting
   if (o.choice !== undefined && !w.choices.includes(o.choice as string)) throw new Error('not one of its choices')
   const note = typeof o.note === 'string' ? o.note.trim() : ''
   if (note) {
