@@ -235,8 +235,10 @@ export async function askAgent(rpc: Rpc, target: string, question: string, me = 
     for (const end = Date.now() + waitMs; Date.now() < end; seq = (await rpc<{ seq: number }>('viewTick', { after: seq, wait: Math.max(1, Math.min(10, Math.ceil((end - Date.now()) / 1000))) }, 30000)).seq) {
       const t = await rpc<{ gone?: true; status?: string; last?: string; queue?: string[]; limit?: number; ask?: string }>('askNow', { tab: r.tab })
       if (t.gone) throw new Error(`${target} closed before it answered`)
-      if (t.status === 'waiting') return `(${target} is waiting for the user${t.ask ? `: ${t.ask}` : ''}; your question is queued for it: laki ask again later, or laki screen ${target})` // A65: not an answer, and none soon
-      if (t.queue?.some(q => q === text || agentSaid(q)?.text === text)) was = t.last // still waiting for its turn (an agent's: signed, S63)
+      const queued = t.queue?.some(q => q === text || agentSaid(q)?.text === text) // still waiting for its turn (an agent's: signed, S63)
+      // A65: not an answer, and none soon. A73: one it took up already is never asked again (a second copy would queue)
+      if (t.status === 'waiting') return queued ? `(${target} is waiting for the user${t.ask ? `: ${t.ask}` : ''}; your question is queued, not started: laki screen ${target})` : `(${target} started on your question and now waits for the user${t.ask ? `: ${t.ask}` : ''}; do not ask again: laki screen ${target})`
+      if (queued) was = t.last
       else if (t.status === 'running') ran = true
       else if (t.status === 'exited') throw new Error(`${target} ended before it answered`)
       else if (ran || t.last !== was) {

@@ -19,7 +19,8 @@ test('laki ask: a target waiting for a permission answers within 3 s with its qu
   const as = (tab: string) => ((m: string, p: any = {}) => rig.rpc(m, { ...p, from: { ws: ws.id, tab } })) as typeof rig.rpc
   const said = await askAgent(as(a.id), b.id, 'is the build done?', a.id, 1)
   assert.ok(Date.now() - t0 < 3000, `${Date.now() - t0} ms`)
-  assert.match(said, new RegExp(`^\\(${b.id} is waiting for the user.*your question is queued for it`))
+  assert.match(said, new RegExp(`^\\(${b.id} is waiting for the user.*your question is queued, not started`))
+  assert.doesNotMatch(said, /ask again/)
   assert.equal((await rig.rpc('askNow', { tab: b.id })).status, 'waiting')
   // its ask is gone once it returned: a new one from B to A is no cycle
   assert.deepEqual(await as(b.id)('askWait', { target: a.id, on: true }), { ok: true, tab: a.id })
@@ -35,4 +36,25 @@ test('laki ask: a target waiting for a permission answers within 3 s with its qu
   await assert.rejects(rig.rpc('askNow', { tab: b.id, from: { ws: other.id, tab: o.id } }), new RegExp(`no workspace ${b.id}`))
   assert.equal((await rig.rpc('askNow', { tab: b.id, from: { ws: ws.id, tab: a.id } })).status, 'waiting', 'its own workspace: as before')
   assert.deepEqual(await rig.rpc('askNow', { tab: 'nope' }), { gone: true })
+})
+
+// A73: the target waits for the user: with the question still in its queue, said so; once it took it up, never "ask again"
+test('laki ask: a waiting target says queued, not started, or started and do not ask again', async () => {
+  const run = (queued: boolean) => {
+    let sent = ''
+    const rpc = (async (m: string, p: any = {}) => {
+      if (m === 'state') return { tabs: [{ id: 'me', kind: 'agent', name: 'lead', workspace: 'w' }, { id: 'b', kind: 'agent', name: 'helper', workspace: 'w' }], workspaces: [{ id: 'w', name: 'w' }] }
+      if (m === 'askWait') return { ok: true }
+      if (m === 'send') return (sent = p.text), { tab: 'b', sent: !queued }
+      if (m === 'viewTick') return { seq: 1 }
+      if (m === 'askNow') return { status: 'waiting', ask: 'Bash: npm test', queue: queued ? [sent] : [] }
+      throw new Error(m)
+    }) as any
+    return askAgent(rpc, 'b', 'and the tests?', 'me', 1)
+  }
+  const q = await run(true)
+  assert.equal(q, '(b is waiting for the user: Bash: npm test; your question is queued, not started: laki screen b)')
+  const took = await run(false)
+  assert.equal(took, '(b started on your question and now waits for the user: Bash: npm test; do not ask again: laki screen b)')
+  for (const said of [q, took]) assert.doesNotMatch(said, /ask again later|laki ask again/)
 })
