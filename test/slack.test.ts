@@ -502,3 +502,28 @@ test('C15: a bot turn with three tool calls edits its "on it" line at most three
   await sleep(500)
   assert.equal(s.calls.filter(c => c.method === 'chat.update' && /is on it/.test(c.body.text)).length, edits.length, 'none after it')
 })
+
+// M21: a bot answers its own agent's pushed question: the Slack card says the bot picked it, not "Answered on the Mac"
+test('M21: a bot answers its agent\'s pushed ask: its card says which bot picked what', async t => {
+  const s = await fakeSlack(t)
+  const rig = await fresh(t, { env: { LAKI_SLACK_API: s.url, LAKI_PUSH_WAIT_MS: '150' } })
+  await rig.rpc('slackSet', { appToken: APP, botToken: BOT })
+  const { code } = await rig.rpc('slackPair')
+  await until(() => s.up(), 'the socket')
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: `pair ${code}`, ts: '3.0' })
+  await until(async () => (await rig.rpc('state')).slack.users?.length === 1, 'paired')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Answers', projects: [p.id] })
+  await rig.rpc('botSet', { id: bot.id, answerAgents: true })
+  const by = { bot: bot.id, botKey: BOT_KEY }
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mine', ...by })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  await until(async () => /> $/m.test(await rig.screen(tab.id)), 'claude up')
+  await rig.rpc('send', { target: tab.id, text: 'quiz' })
+  await until(() => s.of('chat.postMessage').find(c => c.body.blocks?.some((b: any) => b.type === 'actions')), 'the card')
+  assert.deepEqual(await rig.rpc('botAgentAnswer', { ws: ws.id, text: 'green', ...by }), { picked: 'Green', tab: tab.id })
+  const upd = (await until(() => s.of('chat.update').find(c => /Answers picked Green/.test(c.body.text)), 'its card edited'))!
+  assert.match(upd.body.text, /_Answers picked Green\. Change it in the tab on your Mac_$/)
+  assert.ok(!s.of('chat.update').some(c => /Answered on the Mac/.test(c.body.text)))
+})

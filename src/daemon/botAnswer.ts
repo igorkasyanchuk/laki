@@ -7,6 +7,7 @@ import { waitKind } from '../shared/ask.ts'
 import { botAct } from './botActs.ts'
 import { findBot } from './bots.ts'
 import { answer, findWs, rtOf, sessions, state, statusOf, tabView, tracked } from './core.ts'
+import { pickedFor } from './phone.ts'
 
 export async function botAgentAnswer(o: { bot?: unknown; ws?: unknown; tab?: unknown; n?: unknown; text?: unknown }) {
   const b: Bot = typeof o.bot === 'string' && o.bot ? findBot(o.bot) : (() => { throw new Error("only in a bot's chat") })()
@@ -24,6 +25,7 @@ export async function botAgentAnswer(o: { bot?: unknown; ws?: unknown; tab?: unk
   const opt = typeof o.n === 'number' ? v.ask.options.find(x => x.n === o.n) : words ? (v.ask.options.find(x => x.label.toLowerCase() === words) ?? v.ask.options.find(x => x.label.toLowerCase().startsWith(words))) : undefined
   if (!opt) throw new Error(`n or text: one of its choices (${v.ask.options.map(x => `${x.n}. ${x.label}`).join('; ')})`)
   const r = await answer({ tab: t.id, n: opt.n, label: opt.label })
+  pickedFor(t.id, `${b.name} picked ${r.picked}. Change it in the tab on your Mac`) // M21: its push (Telegram, Slack) says who answered, not "Answered on the Mac"; none pushed: nothing
   botAct(b.id, { kind: 'answer', ws: w.id, tab: t.id, q: (v.ask.question ?? '').slice(0, 300), label: `${t.name}: ${r.picked}`, origin: 'on its own' })
   return { picked: r.picked, tab: t.id }
 }
