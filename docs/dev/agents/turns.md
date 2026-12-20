@@ -182,4 +182,7 @@ S65: that folder is its agent's to write too (a sandboxed one's), so every write
 botBatch.ts' reduce inputs too) checks the folder's real path is under the storage folder's, opens the file `O_NOFOLLOW`
 and refuses one with a second name (a hard link); the whole turn is copied from the `.part` a chunk at a time into a
 `.tmp` renamed over `<tab>.txt` (a link there is replaced, never written through). Refused: no more this turn, one log
-line, and the marker says only how much was skipped.
+line, and the marker says only how much was skipped. R85: the copy is `TURN_FILE_MAX` (20 MB) at most: past it one
+*[cut at 20 MB]* line and nothing more that turn; the dropped rows go 64 KB at a time; a private key's PEM block is masked
+whole (`masked`: its BEGIN row from there on, each row after it to its END row as ••••), its state kept across rows. The
+`.part` stays as the turn goes on: `turnLines` (`laki screen --reply`) may write the whole more than once mid-turn.

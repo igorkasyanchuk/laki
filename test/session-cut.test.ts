@@ -6,7 +6,7 @@ import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { TURN_HEAD, TURN_MAX, TurnKeep } from '../src/daemon/turnKeep.ts'
+import { CUT_LINE, TURN_FILE_MAX, TURN_HEAD, TURN_MAX, TurnKeep } from '../src/daemon/turnKeep.ts'
 
 test('TurnKeep: a short turn unchanged; a 2 MB turn keeps its first and last lines and one marker, and writes the whole of it', t => {
   const dir = mkdtempSync(join(tmpdir(), 'laki-turn-'))
@@ -99,4 +99,43 @@ test('TurnKeep: turns/<tab>.txt, its .part or the turns folder as a link, or a h
   assert.ok(long(new TurnKeep(join(s2, 'turns', 'd.txt'))).some(l => /^… skipped \d+ KB$/.test(l)))
   assert.equal(existsSync(join(away, 'd.txt.part')), false)
   assert.equal(existsSync(join(away, 'd.txt')), false)
+})
+
+// R85: the whole turn's copy is bounded (TURN_FILE_MAX, its cut line last), a PEM key split over rows masked whole, and
+// a second lines() mid-turn writes the same whole (its .part stays for it: laki screen --reply reads a turn more than once)
+test('TurnKeep: a 30 MB turn leaves at most 20 MB ending with the cut line; a PEM key over 20 rows has no base64 row; lines() twice the same', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'laki-turn-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const big = join(dir, 'turns', 'big.txt')
+  const k = new TurnKeep(big)
+  const row = 'y'.repeat(99)
+  for (let i = 0; i < 300_000; i++) k.push(row)
+  assert.ok(k.lines(['now']).some(l => l.endsWith(`full text: ${big}`)))
+  assert.ok(statSync(big).size <= TURN_FILE_MAX, `${statSync(big).size} bytes`)
+  assert.ok(readFileSync(big, 'utf8').endsWith(`${CUT_LINE}\n`), 'its cut line last')
+  // a PEM key's rows, each its own, dropped into the file: none of its base64 there
+  const pem = join(dir, 'turns', 'pem.txt')
+  const p = new TurnKeep(pem)
+  const b64 = Array.from({ length: 20 }, (_, i) => `MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQ${String(i).padStart(14, '0')}`)
+  p.push('before the key')
+  p.push('-----BEGIN PRIVATE KEY-----')
+  for (const r of b64) p.push(r)
+  p.push('-----END PRIVATE KEY-----')
+  p.push('after the key')
+  for (let i = 0; i < (TURN_MAX >> 10) + 80; i++) p.push(`${i} ${'z'.repeat(1023)}`)
+  p.lines()
+  const text = readFileSync(pem, 'utf8')
+  assert.ok(text.includes('before the key') && text.includes('after the key'))
+  assert.ok(!/MIIEvQ/.test(text), 'no base64 row of it')
+  // twice mid-turn: the same whole, nothing lost or doubled
+  const two = join(dir, 'turns', 'two.txt')
+  const w = new TurnKeep(two)
+  for (let i = 0; i < (TURN_MAX >> 10) + 50; i++) w.push(`${i} ${'q'.repeat(1023)}`)
+  w.lines(['a'])
+  const first = readFileSync(two, 'utf8')
+  w.lines(['a'])
+  assert.equal(readFileSync(two, 'utf8'), first)
+  w.push('later')
+  w.lines()
+  assert.equal(readFileSync(two, 'utf8').split('\n').filter(Boolean).length, (TURN_MAX >> 10) + 51, 'each row once')
 })

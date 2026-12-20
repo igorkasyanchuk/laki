@@ -37,6 +37,21 @@ const plain = (fd: number, path: string) => (st => { if (!st.isFile() || st.nlin
 
 export const TURN_MAX = 512 << 10
 export const TURN_HEAD = 64 << 10
+// R85: the whole turn's copy is TURN_FILE_MAX at most: past it one CUT_LINE and no more this turn; the dropped rows go
+// CHUNK at a time; a private key's PEM block masked whole, its BEGIN line to its END line, though its rows come one by one
+export const TURN_FILE_MAX = 20 << 20
+export const CUT_LINE = '[cut at 20 MB]'
+const CHUNK = 64 << 10
+const PEM_BEGIN = /-----BEGIN [A-Z ]*PRIVATE KEY-----/
+const PEM_END = /-----END [A-Z ]*PRIVATE KEY-----/
+// a row for the file, masked (share.ts redact); st.pem: inside a PEM block, its rows each ••••
+function masked(x: string, st: { pem: boolean }) {
+  if (st.pem) return (PEM_END.test(x) && (st.pem = false), '••••')
+  const at = x.search(PEM_BEGIN)
+  if (at >= 0) st.pem = !PEM_END.test(x.slice(at)) // redact masks its BEGIN row from there on
+  return redact(x)
+}
+const bytes = (x: string) => Buffer.byteLength(x) + 1 // its newline
 export class TurnKeep {
   private head: string[] = []
   private size = 0 // the head's and the tail's bytes (a row's length and its newline)
@@ -44,6 +59,11 @@ export class TurnKeep {
   private cut = 0 // the bytes dropped from between them
   private file?: string
   private root = ''
+  private buf: string[] = [] // dropped rows, masked, not written yet
+  private bufBytes = 0
+  private wrote = 0 // the .part's bytes
+  private full = false // past TURN_FILE_MAX: its cut line written, nothing more
+  private pem = { pem: false } // the masking's state after the last row that went to the .part
   // file: where the whole turn goes, <storage>/turns/<tab>.txt (none: no storage folder; nothing written); its .part,
   // the dropped rows meanwhile
   constructor(file?: string) {
@@ -61,6 +81,27 @@ export class TurnKeep {
       this.file = undefined
     }
   }
+  // what's buffered onto the .part; past TURN_FILE_MAX: what fits, then the cut line, and nothing more
+  private flush() {
+    const file = this.file
+    if (!file || !this.buf.length) return
+    const text = this.buf.join('\n') + '\n'
+    ;[this.buf, this.bufBytes] = [[], 0]
+    this.write(() => writeNoFollow(this.root, `${file}.part`, text, { append: true }))
+    this.wrote += Buffer.byteLength(text)
+  }
+  private add(row: string) {
+    if (this.full || !this.file) return
+    const n = bytes(row)
+    if (this.wrote + this.bufBytes + n + bytes(CUT_LINE) > TURN_FILE_MAX) {
+      this.full = true
+      this.buf.push(CUT_LINE)
+      return this.flush()
+    }
+    this.buf.push(masked(row, this.pem))
+    this.bufBytes += n
+    if (this.bufBytes >= CHUNK) this.flush()
+  }
   push(x: string) {
     const n = x.length + 1
     if (!this.tail.length && this.size + n <= TURN_HEAD) return void (this.head.push(x), (this.size += n))
@@ -70,17 +111,26 @@ export class TurnKeep {
       const y = this.tail.shift()!
       this.size -= y.length + 1
       const file = this.file
-      if (!this.cut && file) this.write(() => (mkdirSync(dirname(file), { recursive: true, mode: 0o700 }), writeNoFollow(this.root, `${file}.part`, redact(this.head.join('\n')) + '\n')))
+      if (!this.cut && file) {
+        this.write(() => (mkdirSync(dirname(file), { recursive: true, mode: 0o700 }), writeNoFollow(this.root, `${file}.part`, '')))
+        for (const h of this.head) this.add(h)
+      }
       this.cut += y.length + 1
-      if (this.file) this.write(() => writeNoFollow(this.root, `${file}.part`, redact(y) + '\n', { append: true }))
+      this.add(y)
     }
   }
   // the turn's rows with now (its screen's), the whole of it written once some were skipped
   lines(now: string[] = []): string[] {
     if (!this.cut) return [...this.head, ...this.tail, ...now]
+    this.flush()
     let where = ''
     const file = this.file
-    if (file) this.write(() => (this.whole(file, redact([...this.tail, ...now].join('\n')) + '\n'), (where = `, full text: ${file}`)))
+    if (file) {
+      const st = { ...this.pem } // the tail goes again on the next call: masked from where the .part stopped, that left as it was
+      const rest = this.full ? '' : [...this.tail, ...now].map(x => masked(x, st)).join('\n') + '\n'
+      const fits = this.full || this.wrote + Buffer.byteLength(rest) <= TURN_FILE_MAX
+      this.write(() => (this.whole(file, fits ? rest : `${CUT_LINE}\n`), (where = `, full text: ${file}`)))
+    }
     return [...this.head, `… skipped ${Math.round(this.cut / 1024)} KB${where}`, ...this.tail, ...now]
   }
   // the .part (what was cut so far; it stays for the next call, as the turn goes on), then rest, into the turn's file: a

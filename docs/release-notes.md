@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- The copy Laki keeps of a very long full-screen turn stops at 20 MB, and a private key that scrolled by is masked whole in it.
 - A bot's failed wake-ups (a 502, the network) no longer count as idle ones, so a short outage doesn't stop it following a workspace.
 - Laki AI adds a project's memory only for a bot's own projects, never a private one in Recording mode, and finds project names in any script.
 - A bot asked from Slack keeps its "is on it" line up to date with what it's doing, at most every 30 seconds (Progress on).
