@@ -13,6 +13,7 @@ import { AGENT_WRITES, LINUX_SECRET_HOME, SECRET_FILES, SECRET_HOME } from '../s
 import { mediaRoots } from './botWork.ts'
 import { state } from './core.ts'
 import { dir } from './dir.ts'
+import { keepIn } from './pasted.ts'
 import { hidden } from './phone.ts'
 
 export type ShowCaller = { ws: string } | { chat: string } // an agent's workspace; a bot's or Laki AI's chat
@@ -86,13 +87,22 @@ export const shownName = (f: ShownFile) => basename(f.path)
 const PIC = /\.(png|jpe?g|webp)$/i
 const SECRETISH = /(^|[-_.])(api[-_]?keys?|secrets?|tokens?|credentials?|passwords?|private)([-_.]|$)/i
 const PIC_MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' }
+// R88: or one Laki keeps for the workspace itself (<data>/images/<ws>: laki browser's screenshots, pasted pictures), by
+// its real path in that folder (never another workspace's, nor _global's), the same checks after
+function keptPic(ws: string, ref: unknown) {
+  const w = state.workspaces.find(x => x.id === ws)
+  const root = w && !w.host && !w.archived && !hidden(w) ? real(keepIn('images', ws)) : undefined
+  const raw = String(ref ?? '').trim()
+  const path = root && raw && !raw.includes('\0') ? real(isAbsolute(raw) ? raw : join(root, raw)) : undefined
+  return root && path && basename(root) === ws && within(root, path) ? { path, rel: relative(root, path), kind: kindOfFile(path) } : undefined
+}
 export function toolPic(p: { ws?: unknown; path?: unknown }) {
   const ws = String(p.ws ?? '')
   const f = (() => {
     try {
       return showFile({ ws }, p.path, ws)
     } catch {
-      return undefined
+      return keptPic(ws, p.path)
     }
   })()
   if (!f || f.kind !== 'image' || !PIC.test(f.path) || SECRETISH.test(basename(f.path))) throw new Error(`${String(p.path ?? '')}: not a picture of this workspace`)

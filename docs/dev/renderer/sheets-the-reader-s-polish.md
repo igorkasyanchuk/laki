@@ -35,5 +35,6 @@ over `HTML_MAX`.
 A tool line that names a picture (C11, text.ts `picsIn`: png, jpeg or webp paths in its steps' text, 4 at most) gets
 120 px thumbnails under it (Reader.tsx `ToolPics`, each asked once near, `useNear`): the daemon's `toolPic { ws, path }`
 (showFile.ts: `showFile`'s checks for that workspace alone, its worktree or storage folder by real path, no link out, no
-secret's file, no secret-looking name, 10 MB at most) gives a data URL and its path from its root; one it refuses shows
+secret's file, no secret-looking name, 10 MB at most; R88: else one Laki keeps for that workspace, `keptPic`, in
+`<data>/images/<ws>` by real path, laki browser's screenshots and pasted pictures, never another's nor `_global`) gives a data URL and its path from its root; one it refuses shows
 nothing. A click opens it in the file view (`ReaderApi.openAt`).

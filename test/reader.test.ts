@@ -560,4 +560,12 @@ test("toolPic: the workspace's own picture as a data URL; outside it, through a 
   assert.equal((await rig.rpc('toolPic', { ws: me.id, path: join(me.path, 'shots', 'cart.png') })).rel, 'shots/cart.png', 'by its absolute path too')
   for (const path of [away, 'shots/link.png', join(other.path, 'theirs.png'), 'shots/api-key.png', 'shots/notes.txt', '../away.png', 'shots/none.png'])
     await assert.rejects(rig.rpc('toolPic', { ws: me.id, path }), /not a picture of this workspace/, path)
+  // R88: a picture Laki keeps for it (<data>/images/<ws>: a pasted one, laki browser's screenshot); never another's, nor a link out
+  const kept = await rig.rpc('imageSave', { data: png.toString('base64'), ws: me.id })
+  assert.equal((await rig.rpc('toolPic', { ws: me.id, path: kept })).image, `data:image/png;base64,${png.toString('base64')}`)
+  const theirs = await rig.rpc('imageSave', { data: png.toString('base64'), ws: other.id })
+  const global = await rig.rpc('imageSave', { data: png.toString('base64') })
+  symlinkSync(away, join(rig.data, 'images', me.id, 'out.png'))
+  for (const path of [theirs, global, join(rig.data, 'images', me.id, 'out.png'), join(rig.data, 'images', me.id, 'none.png')])
+    await assert.rejects(rig.rpc('toolPic', { ws: me.id, path }), /not a picture of this workspace/, path)
 })

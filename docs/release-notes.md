@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- The Reader shows thumbnails of laki browser's screenshots and pasted pictures under a tool line too.
 - Compact before the cache goes cold skips a tab over its spend cap, at its plan limit or with a queued message, where it would only run later on a cold cache.
 - Fold the stack stops when a stacked workspace has new files not in git, naming the first, instead of leaving them behind in the archived one.
 - The copy Laki keeps of a very long full-screen turn stops at 20 MB, and a private key that scrolled by is masked whole in it.
