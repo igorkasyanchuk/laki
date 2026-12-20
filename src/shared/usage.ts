@@ -143,6 +143,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               another browser's sign-ins (its cookies) into Laki's Browsers and
                                               the Preview; Laki's window asks you first, Google's stay
   laki canvas [<ws>] put <name> [file] [--size phone|tablet|laptop|desktop|<w>x<h>] [--title t] [--at x,y]
+  laki canvas [<ws>] put <name> --path /route [--edge from:to[:label]]…   a live route of its dev server; arrows between frames
   laki canvas [<ws>] read [name] | rm <name>… | shot <name> | keep <name> | export | comments
                                               HTML frames at real sizes, side by side (the side panel's Canvas tab):
                                               put: a page (a file, or stdin) as a frame, new or replaced; read: the
@@ -636,6 +637,9 @@ again replaces its page and keeps its place and size. --size: phone (390x844, th
 may use. read lists them (or prints one's HTML), rm takes them off, shot prints a PNG of one at its size (the agent
 browser: the app must be open) and says when its page is taller than the frame, keep copies one into the Artifacts,
 export writes all of them as one page (canvas.html among the Artifacts). In a tab, <ws> is its own; 60 frames at most.
+--path /route makes the frame a live page of the workspace's dev server (no file); --edge from:to[:label], again for more,
+draws an arrow between two frames on the canvas (the ones before stay; the same two frames: replaced).
+  laki canvas put checkout --path /checkout --edge home:checkout:Buy
   laki canvas put signup-1 signup-1.html --title "Sign up · email"
   laki canvas put signup-2 --at 470,0 < signup-2.html
   laki canvas put landing landing.html --size desktop --at 0,960

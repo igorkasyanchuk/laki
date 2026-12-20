@@ -49,6 +49,7 @@ const choices: string[] = [] // laki alert's --choice, again and again
 const fieldArgs: string[] = [] // laki secret's --field name[:plain], again and again (#7)
 const shipFiles: string[] = [] // laki ship's --files a,b (again and again): only those committed
 const steps: string[] = [] // F46: laki progress's --step state:title, again and again
+const edgeArgs: string[] = [] // F50: laki canvas put's --edge from:to[:label], again and again
 const tellFiles: string[] = [] // A25: laki bot tell's --file (again and again): to its bot's inbox
 const wsRefs: string[] = [] // laki events' --ws, again and again
 // --subagents n: the most subagents the agent runs at once (claude, codex); the daemon checks the number
@@ -114,6 +115,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && (args[0] === 'notice' || args[0] === 'send') && a === '--to') flags.to = argv[++i] ?? '' // laki notice's, and laki send's workspaces
   else if (!textOnly && args[0] === 'secret' && a === '--field') fieldArgs.push(argv[++i] ?? '') // laki secret's only
   else if (!textOnly && args[0] === 'canvas' && a === '--title') flags.title = argv[++i] ?? '' // laki canvas put's
+  else if (!textOnly && args[0] === 'canvas' && (a === '--path' || a === '--edge')) a === '--edge' ? edgeArgs.push(argv[++i] ?? '') : (flags.path = argv[++i] ?? '') // F50: a live route, arrows
   else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
   else if (!textOnly && args[0] === 'bot' && a === '--fresh') flags.fresh = argv[++i] ?? '' // laki bot set's (R11): when, not laki tab's --fresh
   else if (!textOnly && args[0] === 'bot' && ['--quiet', '--notify', '--wake-model', '--cap', '--snooze', '--last'].includes(a)) flags[k] = argv[++i] ?? '' // L2, L3: laki bot set's and laki bot chat's
@@ -886,9 +888,9 @@ async function main() {
         return r.failed && process.exit(1)
       }
       const r = await rpc('browse', { ws, ...stepOf(op, more, flags) }, 110000)
+      if (op === 'wait' && r.timedOut) process.exitCode = 1 // F49: a script's && stops on it
       const tabsSay = (t: { n: number; url: string; title: string; current?: boolean }[]) => t.map(x => `${x.current ? '*' : ' '} ${x.n}  ${x.url || '(blank)'}${x.title ? `  ${x.title}` : ''}`).join('\n')
       const measured = (m: { overflow: { el: string; scroll: number; client: number }[]; offscreen: { el: string; right: number }[]; small: { el: string; w: number; h: number }[]; total: number }) => [...(m.overflow ?? []).map(x => `overflows  ${x.el} (${x.scroll} in ${x.client} px)`), ...(m.offscreen ?? []).map(x => `off screen ${x.el} (to ${x.right} px)`), ...(m.small ?? []).map(x => `small tap  ${x.el} (${x.w}×${x.h})`)].join('\n') || 'nothing overflows, no tap target under 24 px'
-      if (op === 'wait' && r.timedOut) process.exitCode = 1 // F49: a script's && stops on it
       return out(r, op === 'text' ? r.text : op === 'snapshot' ? r.snapshot : op === 'measure' ? measured(r) : op === 'mock' ? ((r.mocks ?? []).join('\n') || 'no mocks') : op === 'wait' ? (r.matched ? `${r.matched} (${(r.ms / 1000).toFixed(1)} s)` : (r.timedOut ?? '')) : op === 'screenshot' ? r.path : op === 'tabs' ? tabsSay(r.tabs) : op === 'console' || op === 'network' ? logSays(op, r) : browseSays(r)) // what it caused: read it before a screenshot
     }
     case 'canvas': {
@@ -904,12 +906,20 @@ async function main() {
       if (op === 'put') {
         const [name, file] = more
         if (!name) throw new Error('laki canvas put <name> [file]: its HTML from the file, or stdin')
-        if ((!file || file === '-') && process.stdin.isTTY) throw new Error("laki canvas put <name> < page.html: its HTML from a file or stdin")
-        const html = file && file !== '-' ? readFileSync(resolve(file), 'utf8') : await stdinText()
+        const path = typeof flags.path === 'string' ? flags.path : undefined // F50: a route of the dev server, no page
+        if (path !== undefined && file) throw new Error('laki canvas put <name> --path /route: a live route, no file')
+        if (path === undefined && (!file || file === '-') && process.stdin.isTTY) throw new Error("laki canvas put <name> < page.html: its HTML from a file or stdin")
+        const html = path !== undefined ? undefined : file && file !== '-' ? readFileSync(resolve(file), 'utf8') : await stdinText()
+        const mine = edgeArgs.map(e => (([from, to, ...label]) => {
+          if (!from || !to) throw new Error(`--edge ${e}: from:to[:label], two frames' names`)
+          return { from, to, ...(label.length && { label: label.join(':') }) }
+        })(e.split(':')))
+        // the arrows it had stay; one between the same two frames is replaced
+        const edges = mine.length ? [...((await rpc('canvasRead', { ws })).edges ?? []).filter(x => !mine.some(m => m.from === x.from && m.to === x.to)), ...mine] : undefined
         const at = typeof flags.at === 'string' ? flags.at.split(',').map(Number) : undefined
         if (at && (at.length !== 2 || at.some(n => !Number.isFinite(n)))) throw new Error('--at x,y: where on the canvas, in pixels')
         const size = typeof flags.size === 'string' ? flags.size : undefined
-        const r = await rpc('canvasPut', { ws, frames: [{ name, html, size, title: typeof flags.title === 'string' ? flags.title : undefined, ...(at && { x: at[0], y: at[1] }) }] })
+        const r = await rpc('canvasPut', { ws, frames: [{ name, ...(path !== undefined ? { path } : { html }), size, title: typeof flags.title === 'string' ? flags.title : undefined, ...(at && { x: at[0], y: at[1] }) }], ...(edges && { edges }) })
         const f = r.frames.find(x => x.name === name.replace(/\.html?$/i, ''))
         return out(r, f ? `${f.name}: ${f.w}×${f.h} at ${f.x},${f.y} (${r.frames.length} on the canvas)` : 'put')
       }

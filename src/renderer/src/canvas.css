@@ -33,6 +33,8 @@
 .cv-pin-n { width: var(--h-s); height: var(--h-s); padding: 0; border: 0; border-radius: var(--r-pill); background: var(--accent); color: var(--bg); font-size: var(--fs-1); font-weight: 600; cursor: var(--cur-act); box-shadow: var(--lift-1); }
 .cv-pin-n:hover { filter: brightness(1.1); }
 .cv-pin-text { width: 220px; font-size: var(--fs-1); }
+.cv-pin-x { flex: none; } /* F50: an open pin's ×: that one only */
+.cv-picked { margin-left: var(--sp-2); padding: 0 var(--sp-1); border-radius: var(--r-xs); background: color-mix(in srgb, var(--done) 18%, transparent); color: var(--done); } /* F50: Pick this, sent */
 .cv-pin-says { max-width: 220px; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-s); background: var(--panel); color: var(--fg); font-size: var(--fs-1); box-shadow: var(--lift-1); }
 
 /* V64: the bar and a pin's words as the other pages' glass in Frosted: an edge and a lit top, translucent and blurred

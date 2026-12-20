@@ -67,6 +67,9 @@ export function CanvasTab({ canvas, ws }: { canvas: CanvasApi; ws: string }) {
   const [view, setView] = useState({ x: 24, y: 40, z: 0.25 })
   const [live, setLive] = useState<string>()
   const [pick, setPick] = useState<string>()
+  const [picked, setPicked] = useState<{ name: string; sending?: boolean }>() // F50: Pick this's: the frame sent as your pick
+  const dropAt = useRef(-Infinity) // F50: a pin's × just now: its box's blur saves nothing
+  const dropPin = (i: number) => ((dropAt.current = performance.now()), keepPins(pins.filter((_, j) => j !== i)), setEditing(undefined))
   const [moved, setMoved] = useState<{ name: string; x: number; y: number }>() // a frame being dragged, where it is now
   const [guides, setGuides] = useState<Guide[]>([]) // what the dragged one lines up on
   const [said, setSaid] = useState('')
@@ -231,8 +234,10 @@ export function CanvasTab({ canvas, ws }: { canvas: CanvasApi; ws: string }) {
               >
                 <div className="cv-name" style={{ transform: `scale(${1 / view.z})` }} onPointerDown={e => (e.stopPropagation(), down(e, f.name, true))} data-tip="Drag to move it">
                   {f.title || f.name} <span className="muted">{f.path ? `live ${f.path} · ` : ''}{f.w}×{f.h}</span>
-                  {canvas.toAgent && (
-                    <button type="button" className="link small cv-pick" onPointerDown={e => e.stopPropagation()} onClick={() => void canvas.toAgent!(`I pick ${f.title || f.name} (the canvas frame ${f.name}): go on with this one.`).then(() => setSaid(`${f.title || f.name}: sent to the agent as your pick`), e => setSaid(String(e?.message ?? e)))}>
+                  {picked?.name === f.name && !picked.sending ? (
+                    <span className="cv-picked small">Picked</span>
+                  ) : canvas.toAgent && (
+                    <button type="button" className="link small cv-pick" disabled={picked?.sending} onPointerDown={e => e.stopPropagation()} onClick={() => (setPicked({ name: f.name, sending: true }), void canvas.toAgent!(`I pick ${f.title || f.name} (the canvas frame ${f.name}): go on with this one.`).then(() => (setPicked({ name: f.name }), setSaid(`${f.title || f.name}: sent to the agent as your pick`)), e => (setPicked(undefined), setSaid(String(e?.message ?? e)))))}>
                       Pick this
                     </button>
                   )}
@@ -253,11 +258,16 @@ export function CanvasTab({ canvas, ws }: { canvas: CanvasApi; ws: string }) {
                           placeholder="What about it?"
                           aria-label={`Pin ${i + 1}'s comment`}
                           onKeyDown={e => (e.stopPropagation(), e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), e.currentTarget.blur()), e.key === 'Escape' && e.currentTarget.blur())}
-                          onBlur={e => (keepPins(pins.map((x, j) => (j === i ? { ...x, text: e.currentTarget.value.trim() } : x)).filter((x, j) => j !== i || x.text)), setEditing(undefined))}
+                          onBlur={e => (performance.now() - dropAt.current < 500 ? setEditing(undefined) : keepPins(pins.map((x, j) => (j === i ? { ...x, text: e.currentTarget.value.trim() } : x)).filter((x, j) => j !== i || x.text)), setEditing(undefined))}
                         />
                       ) : p.text ? (
                         <span className="cv-pin-says">{p.text}</span>
                       ) : null}
+                      {editing === i && canvas.pins && (
+                        <button type="button" className="ib cv-pin-x" aria-label="Remove this pin" data-tip="Remove this pin" onMouseDown={e => e.preventDefault() /* the box keeps the focus till the click */} onClick={() => dropPin(i)}>
+                          <Icon name="x" size={12} />
+                        </button>
+                      )}
                     </div>
                   ),
                 )}
