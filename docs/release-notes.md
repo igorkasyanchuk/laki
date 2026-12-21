@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Slack now gets the long-turn and loop alerts and remote access's turning-off warning too.
 - A bot you ask from Telegram or Slack sends its later Done and routine lines back to that chat, after a restart too.
 - Codex 0.179 and newer start with its new flags where they exist (--enable, --disable, --add-dir, -s), fewer of the deprecated -c ones; older Codex works as before.
 - A highest mode for what bots, batches, scheduled tasks, actions and agents start (Settings › Agents & profiles): set it to Accept edits and they stop waiting on every yes, while nothing but you can raise it.

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -554,4 +554,40 @@ test("M23: a workflow's push goes to Slack too, without buttons", async t => {
   assert.equal(m.body.channel, 'DU1')
   assert.match(m.body.text, /all green/)
   assert.ok(!m.body.blocks?.some((b: any) => b.type === 'actions'), 'no buttons')
+})
+
+// M30: a long turn, a loop and remote access about to turn itself off reach a paired Slack with no Telegram or webhook,
+// as plain posts: no buttons
+test('M30: long turns, loops and remote access idle go to a paired Slack alone, with no buttons', async t => {
+  const s = await fakeSlack(t)
+  const rig = await fresh(t, { env: { LAKI_SLACK_API: s.url } })
+  await rig.rpc('slackSet', { appToken: APP, botToken: BOT })
+  const { code } = await rig.rpc('slackPair')
+  await until(() => s.up(), 'the socket')
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: `pair ${code}`, ts: `${Date.now()}.0` })
+  await until(async () => (await rig.rpc('state')).slack.users?.length === 1, 'paired')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'cart' })
+  const tab = await until(() => rig.tab(ws.id), 'its tab')
+  const posts = () => s.of('chat.postMessage')
+  const buttons = (c: any) => (c.body.blocks ?? []).some((b: any) => b.type === 'actions')
+  // a loop: the same command failing three times
+  const hook = (event: string, extra: object = {}) => rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: event, ...extra } })
+  await hook('UserPromptSubmit', { prompt: 'fix the tests' })
+  for (let i = 0; i < 3; i++) await hook('PostToolUseFailure', { tool_name: 'Bash', tool_input: { command: 'npm test' }, error: 'Exit code 1\n2 failing' })
+  const loop = (await until(() => posts().find(c => /loops/.test(c.body.text)), 'the loop in Slack'))!
+  assert.ok(!buttons(loop), 'no buttons')
+  // a long turn
+  await rig.rpc('settingsSet', { longTurn: 30 })
+  let now = Date.now()
+  for (let i = 0; i < 8; i++) await rig.rpc('longTurnTick', { now: (now += 5 * 60e3) })
+  const long = (await until(() => posts().find(c => /has been working for/.test(c.body.text)), 'the long turn in Slack'))!
+  assert.ok(!buttons(long), 'no buttons')
+  // remote access, about to turn itself off (the tests' cloudflared)
+  symlinkSync(join(import.meta.dirname, 'cloudflared'), join(rig.home, 'bin/cloudflared'))
+  const on = await rig.rpc('remoteStart', { hours: 24, mail: 'me@x.dev' })
+  await rig.rpc('remoteTick', { now: Date.now() + 12 * 3600e3 - 5 * 60e3 })
+  const idle = (await until(() => posts().find(c => /Remote access turns off/.test(c.body.text)), 'the warning in Slack'))!
+  assert.ok(!buttons(idle), 'no Keep button: the Mac\'s or the phone\'s')
+  assert.ok(on)
 })

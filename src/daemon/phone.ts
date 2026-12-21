@@ -196,10 +196,10 @@ export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = f
 // at the Mac as a turn's end is): told, nothing to tap (Stop is the Mac's: a stray tap ends no turn)
 export function phoneLong(tab: Tab, text: string, event: 'long' | 'loop' = 'long', question?: string) {
   const ws = state.workspaces.find(x => x.id === tab.workspace)
-  const t = to('any')
-  if ((!t.hook && !t.tg) || tab.muted || mutedWs(ws) || hidden(ws) || quiet(ws)) return
+  const t = { ...to('any'), sl: slackOn() } // M30: Slack too, no buttons
+  if ((!t.hook && !t.tg && !t.sl) || tab.muted || mutedWs(ws) || hidden(ws) || quiet(ws)) return
   if (event === 'loop' && holding()) return void log(`push held: ${tab.name} loops, you're at the Mac`)
-  send(t, { event, workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, title: text, ...(question && { question }) }) // question: a loop's command (titles only drops it)
+  send(t, { event, workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, title: text, ...(question && { question }) }, undefined, { slTaps: false }) // question: a loop's command (titles only drops it)
 }
 
 // M12: a turn Risk Hold holds (turns.ts hold): its line (masked), Keep where taps come back; not Undo (it writes files: the
@@ -494,8 +494,8 @@ export function phoneRemote(title: string, o: { url?: string; open?: boolean } =
 // Telegram's to keep on)
 export const remoteKeepHook: { fn?: () => void } = {}
 export function phoneRemoteIdle(text: string) {
-  const t = to('any')
-  if (t.hook || t.tg) send(t, { event: 'remote', workspace: '', tab: '', agent: 'Laki', title: text, options: [{ n: 1, label: 'Keep' }] }, { keep: true, key: 'keep' }, { ms: 15 * 60_000, what: 'remote access', tgTaps: false, tg: { options: undefined } })
+  const t = { ...to('any'), sl: slackOn() } // M30: Slack too, a plain warning (its Keep is the Mac's or the phone's)
+  if (t.hook || t.tg || t.sl) send(t, { event: 'remote', workspace: '', tab: '', agent: 'Laki', title: text, options: [{ n: 1, label: 'Keep' }] }, { keep: true, key: 'keep' }, { ms: 15 * 60_000, what: 'remote access', tgTaps: false, tg: { options: undefined }, slTaps: false, sl: { options: undefined } })
 }
 // Settings' Send test: the webhook as the page has it, answered (not fired and forgotten)
 export const webhookTest = (w: Webhook) => pushTo(w ?? {}, { event: 'test', workspace: '', tab: '', agent: 'Laki' }).then(() => true)
