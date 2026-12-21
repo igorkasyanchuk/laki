@@ -14,3 +14,5 @@ lines as a table, its rows' count when read whole (fileRead's `cut` unset). pony
 test:ui's `art-chips` steps.
 
 V68: the Artifacts gallery in Frosted: its previews and kinds' chips as glass (`--f-fill`, `--f-hi`, `--f-edge`; a picked chip `--f-fill-up`), squircle corners where corner-shape is drawn. A preview's frame (`.art-gframe`) is the theme's `--bg` till its page loads (`.painted`, white then): no white box flashing in dark.
+
+The viewer's and the strip's frames load from the daemon's address (App.tsx `base`, NewWindow.tsx `base`): read again on each connect, so a daemon started again on another port doesn't leave every HTML artifact blank.

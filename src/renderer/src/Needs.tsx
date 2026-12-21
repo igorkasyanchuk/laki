@@ -319,16 +319,24 @@ function PopupRow({ p, open, answer }: { p: PopupView; open: (id: string) => voi
 }
 
 // Bots (Labs): a bot whose question waits for you (its chat's laki_ask): its words, Open goes to its chat
+// a card as an agent's ask is: its name and a mark, the question in full color, a step of a series (1/10 — …) as a chip
 function BotAskRow({ b, open }: { b: BotView; open: (id: string) => void }) {
+  const m = /^\s*(\d+)\s*\/\s*(\d+)\s*[—–-]\s*/.exec(b.last ?? '')
+  const q = m ? (b.last ?? '').slice(m[0].length) : b.last
   return (
-    <div className="need-unans" data-bot={b.id}>
-      <div className="need-unans-q">
-        <Icon name="robot" size={12} /> {b.name} asks you
+    <div className="need need-wait need-bot" data-bot={b.id} role="group" aria-label={`${b.name} asks you${q ? `: ${q}` : ''}`} onClick={() => open(b.id)}>
+      <div className="need-head">
+        <span className="need-bot-mark" aria-hidden="true">
+          <Icon name="robot" size={12} />
+        </span>
+        <b className="need-ws">{b.name}</b>
+        <span className="need-tab">asks you</span>
+        {m && <span className="need-step" aria-label={`question ${m[1]} of ${m[2]}`}>{`${m[1]} of ${m[2]}`}</span>}
       </div>
-      {b.last && <div className="muted small">{b.last}</div>}
-      <div className="need-unans-acts">
-        <button type="button" onClick={() => open(b.id)}>
-          Open its chat
+      {q && <div className="need-q">{q}</div>}
+      <div className="need-acts" onClick={e => e.stopPropagation()}>
+        <button type="button" className="on" onClick={() => open(b.id)}>
+          Open its chat <Icon name="arrowRight" size={12} />
         </button>
       </div>
     </div>

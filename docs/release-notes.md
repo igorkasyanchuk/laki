@@ -5,6 +5,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- HTML artifacts and their previews show again after the daemon restarts (they went blank).
+- A bot's question in Needs you is a card like an agent's: its name, the question, a step chip (1 of 10) and Open its chat.
 - Frosted: the light under the pointer reaches the start cards, My Desk's tiles and Conflicts' cards.
 - Review: the Next file pill is solid with Increase contrast and in Opaque.
 - Frosted: bot batches, the Reader's shown cards, answer boxes and Ship's blocks are glass too.

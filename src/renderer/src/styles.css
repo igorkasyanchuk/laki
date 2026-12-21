@@ -574,7 +574,7 @@ html[data-scrollbars='overlay'] :not(.xterm-viewport)::-webkit-scrollbar-thumb:i
 .need-err { color: var(--error); }
 .need-opts button, .need-acts button { font: inherit; font-size: var(--fs-2); text-align: left; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-in); border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: var(--cur-act); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .need-opts button:hover, .need-acts button:hover { border-color: var(--muted); }
-.need-opts button.on { border-color: color-mix(in srgb, var(--waiting) 60%, var(--line)); }
+.need-opts button.on { border-color: color-mix(in srgb, var(--waiting) 60%, var(--line)); } .need-acts button.on { display: inline-flex; align-items: center; gap: var(--sp-2); border-color: color-mix(in srgb, var(--waiting) 60%, var(--line)); } .need-bot-mark { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: var(--r-pill); color: var(--waiting); background: color-mix(in srgb, var(--waiting) 16%, transparent); } .need-step { flex: none; margin-left: auto; padding: 0 var(--sp-2); border-radius: var(--r-pill); font-size: var(--fs-1); font-variant-numeric: tabular-nums; color: var(--muted); background: color-mix(in srgb, var(--fg) 7%, transparent); } /* a bot's ask (Needs.tsx BotAskRow) */
 .need-n { display: inline-block; min-width: 1.3em; color: var(--muted); font-variant-numeric: tabular-nums; }
 .need-acts { display: flex; align-items: center; gap: var(--sp-3); }
 .clients { width: 100%; border-collapse: collapse; }
@@ -736,7 +736,7 @@ html[data-ui-size] :is(.menu-sub, .menu-hint, .menu-head, .menu-none) { font-siz
 .to-top:hover { color: var(--accent-ink); border-color: var(--accent); }
 @keyframes to-top-in { from { opacity: 0; transform: translateY(6px); } }
 .help-q { position: relative; display: inline-grid; place-items: center; width: 15px; height: 15px; margin-left: 6px; vertical-align: 1px; border-radius: 50%; border: 1px solid var(--line); color: var(--muted); font-size: var(--fs-1); font-weight: 600; line-height: 1; cursor: help; } /* SettingsKit's HelpQ: a setting's ? */
-.help-q::after { content: ''; position: absolute; inset: -6px; } /* a bigger target than it looks */
+.help-q::after { content: ''; position: absolute; inset: -6px; } /* a bigger target than it looks */ .row > .help-q { flex: none; align-self: center; } /* a circle in a row too, never stretched by .row > * (a profile's mode) */
 .help-q:hover, .help-q:focus-visible { color: var(--accent-ink); border-color: var(--accent); outline: none; }
 .help-card { position: fixed; inset: auto; margin: 6px 0; position-area: bottom span-right; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; width: min(340px, calc(100vw - 32px)); padding: var(--sp-5) var(--sp-5); color: var(--fg); font-size: var(--fs-2); font-weight: 400; line-height: 1.45; text-align: left; white-space: normal; cursor: auto; }
 .help-card:popover-open { display: flex; flex-direction: column; gap: var(--sp-3); }

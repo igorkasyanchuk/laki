@@ -203,7 +203,7 @@ export function App() {
   const [previewW, setPreviewW] = useState<number | null>(() => load<number | null>('laki.previewW', null)) // dragged: its width; null: it shares the room
   const [artView, setArtView] = useState<{ ws: string; path: string; wt?: boolean } | null>(null) // an HTML or Markdown artifact in the app's viewer; wt: a worktree's HTML file as a page (View as page)
   const [base, setBase] = useState<string | null>(null) // the daemon's address, for the viewer's frame ('': the page's own, remote access)
-  useEffect(() => void daemonBase().then(setBase, () => {}), [])
+  useEffect(() => void daemonBase().then(setBase, () => {}), [connected]) // read again on each connect: a daemon started again since has a port of its own (the viewer's and the strip's frames went blank on the old one)
   const [artsIn, setArtsIn] = useState<string | null>(null) // the workspace whose side panel Files shows its Artifacts (the others: their worktree)
   const [finds, setFinds] = useState<Record<string, number>>({}) // ⌘F presses per session, for its find bar
   const [floated, setFloated] = useState<string[]>([]) // tabs in windows of their own (main's tabWin): their panes say so

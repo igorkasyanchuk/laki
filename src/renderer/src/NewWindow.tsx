@@ -57,6 +57,7 @@ if (which === 'new' || which === 'ai' || which === 'tab' || which === 'sim' || w
 // app's window has them (none without its key: dropped)
 let base: string | null = null
 void daemonBase().then(b => (base = b), () => {})
+api.on(m => void (m.ev === 'open' && daemonBase().then(b => (base = b), () => {}))) // a daemon started again: its new port
 function useView() {
   const [view, setView] = useState<View | null>(null)
   useEffect(() => {
