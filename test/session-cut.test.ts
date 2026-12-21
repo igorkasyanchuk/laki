@@ -6,7 +6,8 @@ import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { CUT_LINE, TURN_FILE_MAX, TURN_HEAD, TURN_MAX, TurnKeep } from '../src/daemon/turnKeep.ts'
+import { CUT_LINE, readStorage, TURN_FILE_MAX, TURN_HEAD, TURN_MAX, TurnKeep, writeNoFollow } from '../src/daemon/turnKeep.ts'
+import { execFileSync } from 'node:child_process'
 
 test('TurnKeep: a short turn unchanged; a 2 MB turn keeps its first and last lines and one marker, and writes the whole of it', t => {
   const dir = mkdtempSync(join(tmpdir(), 'laki-turn-'))
@@ -138,4 +139,24 @@ test('TurnKeep: a 30 MB turn leaves at most 20 MB ending with the cut line; a PE
   w.push('later')
   w.lines()
   assert.equal(readFileSync(two, 'utf8').split('\n').filter(Boolean).length, (TURN_MAX >> 10) + 51, 'each row once')
+})
+
+// R89: a FIFO (or a device) its agent put in place of one of Laki's files in the storage folder: read and write return at
+// once (O_NONBLOCK, a plain file only), said once and skipped; the daemon never waits on it
+test('R89: a FIFO in place of a storage file: readStorage and writeNoFollow return at once', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'laki-fifo-'))
+  const names = ['.laki-copied.json', '.laki-opinion.json', 'README.md']
+  for (const n of names) execFileSync('mkfifo', [join(dir, n)])
+  const t0 = Date.now()
+  const said: string[] = []
+  for (const n of names) assert.equal(readStorage(dir, join(dir, n), 1 << 20, m => said.push(m)), undefined)
+  for (const n of names) assert.equal(readStorage(dir, join(dir, n), 1 << 20, m => said.push(m)), undefined) // once each
+  assert.throws(() => writeNoFollow(dir, join(dir, 'README.md'), 'x'))
+  assert.ok(Date.now() - t0 < 1000, 'within a second')
+  assert.equal(said.length, 3)
+  assert.match(said[0], /not a plain file: skipped/)
+  assert.equal(readStorage(dir, join(dir, 'none.json'), 10, m => said.push(m)), undefined, 'none there: nothing said')
+  writeFileSync(join(dir, 'ok.json'), '{}')
+  assert.equal(readStorage(dir, join(dir, 'ok.json'), 10, m => said.push(m)), '{}')
+  rmSync(dir, { recursive: true })
 })

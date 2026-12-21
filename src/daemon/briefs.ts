@@ -5,12 +5,13 @@
 // or in the cloud: its agent can't read this Mac's storage folder (briefList says so, the button hides)
 // ponytail: the editor always loads brief.json; README.md is written from it on every save, and one changed by someone
 // else is never read back. An agent changes one only through briefCheck (an item of its checklist done or not)
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { readJson, SHARED, writeAtomic } from '../shared/conn.ts'
+import { SHARED, writeAtomic } from '../shared/conn.ts'
 import { BRIEF, type BriefItem, briefsOn } from '../shared/brief.ts'
 import { CHECK_STEPS, HIDDEN, type SpecCheck, specCheckLabel } from '../shared/types.ts'
-import { broadcast, changed, findWs, projectConfig, save, state } from './core.ts'
+import { broadcast, changed, findWs, log, projectConfig, save, state } from './core.ts'
+import { readStorage } from './turnKeep.ts'
 import { step } from './verify.ts'
 import { fileIn, freshSlug, inside, uploadIn } from './plans.ts'
 import { storageOf } from './storage.ts'
@@ -55,7 +56,10 @@ const folderOf = (ws: string, id: unknown) => {
   if (!existsSync(join(at, 'brief.json'))) throw new Error(`no ${BRIEF.toLowerCase()} ${String(id)}`)
   return at
 }
-const docOf = (folder: string): Doc => (d => (d && Array.isArray(d.blocks) ? d : { title: '', blocks: [], saved: 0 }))(readJson(join(folder, 'brief.json')))
+// R89: brief.json and README.md read as Laki's (readStorage: no link, no FIFO's wait, a cap), one refused said in daemon.log
+const BRIEF_MAX = 4 << 20
+const readOwn = (folder: string, name: string) => readStorage(dirname(dirname(folder)), join(folder, name), BRIEF_MAX, m => log(`spec: ${m}`))
+const docOf = (folder: string): Doc => (d => (d && Array.isArray(d.blocks) ? d : { title: '', blocks: [], saved: 0 }))((t => { try { return t ? JSON.parse(t) : undefined } catch { return undefined } })(readOwn(folder, 'brief.json')))
 // S72: <storage>/briefs/<id>: never written through a link its agent put there
 const noFollow = (folder: string) => ({ noFollow: dirname(dirname(folder)) })
 const write = (folder: string, d: Doc) => writeAtomic(join(folder, 'brief.json'), JSON.stringify(d), SHARED, noFollow(folder))
@@ -196,7 +200,7 @@ function tick(ws: string, id: string, folder: string, d: Doc, n: number, done: b
     const rev = (d.rev ?? 0) + 1
     write(folder, { ...d, rev, ...(b.id && { ticks: { ...d.ticks, [b.id]: [done, rev] } }) }) // saved as it was: not the user's change (Send's "updated")
     const readme = join(folder, 'README.md')
-    const md = existsSync(readme) ? readFileSync(readme, 'utf8') : ''
+    const md = readOwn(folder, 'README.md') ?? ''
     const next = flip(md, n, done, items.length)
     if (next !== md) writeAtomic(readme, next, SHARED, noFollow(folder))
     broadcast({ ev: 'brief', ws, id, ...(b.id && { block: b.id }), checked: done, rev, marks: marksOf(ws, id), ...progressOf(d.blocks) })
@@ -217,7 +221,8 @@ export function briefCheckSet(o: { ws: string; id: string; block: string; script
   const marks = { ...marksOf(o.ws, o.id), [o.block]: script ? { script, ...(args.length && { args }) } : {} } // another check proves another thing: what ran before says nothing of it
   marksSet(o.ws, o.id, marks)
   const readme = join(folder, 'README.md')
-  if (existsSync(readme)) writeAtomic(readme, noted(readFileSync(readme, 'utf8'), items, marks), SHARED, noFollow(folder))
+  const md = readOwn(folder, 'README.md')
+  if (md !== undefined) writeAtomic(readme, noted(md, items, marks), SHARED, noFollow(folder))
   broadcast({ ev: 'brief', ws: findWs(o.ws).id, id: o.id, marks: marksOf(o.ws, o.id), ...progressOf(d.blocks) })
   return { marks: marksOf(o.ws, o.id) }
 }

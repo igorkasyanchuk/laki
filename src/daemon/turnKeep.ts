@@ -52,7 +52,7 @@ function openNoFollow(root: string, path: string, append = false) {
   if (at !== top && !at.startsWith(top + sep)) throw new Error(`${path}: outside its storage folder`)
   const fd = (() => {
     try {
-      return openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW | (append ? constants.O_APPEND : 0), 0o600)
+      return openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK | (append ? constants.O_APPEND : 0), 0o600) // R89: a FIFO never waits for a reader (ENXIO)
     } catch (e) {
       throw (e as NodeJS.ErrnoException).code === 'ELOOP' ? new Error(`${path}: a link, not a file: not written`) : e
     }
@@ -86,6 +86,18 @@ export function readIn(root: string, path: string, max: number): Buffer {
     return buf.subarray(0, got)
   } finally {
     closeSync(fd)
+  }
+}
+// R89: one of Laki's own files there, read when it may be anything its agent put in its place (a link, a FIFO, a
+// device, a huge file): readIn's checks; none there, undefined; one refused, said once (say) and skipped as none
+const saidOnce = new Set<string>()
+export function readStorage(root: string, path: string, max: number, say: (why: string) => void): string | undefined {
+  try {
+    return readIn(root, path, max).toString('utf8')
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return
+    const why = (e as Error).message
+    if (!saidOnce.has(why)) saidOnce.add(why), say(`${why}: skipped`)
   }
 }
 const plain = (fd: number, path: string) => (st => { if (!st.isFile() || st.nlink > 1) throw new Error(`${path}: not a plain file`) })(fstatSync(fd))

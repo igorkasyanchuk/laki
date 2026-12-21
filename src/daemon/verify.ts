@@ -12,7 +12,7 @@
 
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { effortsSaid } from './accounts.ts'
 import { CHECK_STEPS, CHECK_TRIES, type CheckRun, type CheckStepName, checkOk, type Goal, type GoalState, type DoneCheck, type Preset, type Proof, type ProofFacts, type Tab, type Workspace } from '../shared/types.ts'
@@ -35,7 +35,7 @@ import type { TestFails } from '../shared/testFails.ts'
 import { findingsOf, opinionAgent } from '../shared/opinion.ts'
 import type { Finding } from '../shared/opinion.ts'
 import { wsDir } from './sparse.ts'
-import { readIn } from './turnKeep.ts'
+import { readIn, readStorage } from './turnKeep.ts'
 
 // a test's path as the worktree has it (the Check card opens it there): an absolute one inside it made relative
 function failsIn(ws: Workspace, f?: TestFails): TestFails | undefined {
@@ -241,7 +241,7 @@ function keptOf(ws: Workspace): Kept | undefined {
   if (kept.has(ws.id)) return kept.get(ws.id)
   const f = keptFile(ws)
   try {
-    const k = f && existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : undefined
+    const k = f ? JSON.parse(readStorage(dirname(f), f, 1 << 20, m => wsLog(ws, `second opinion: ${m}`)) ?? 'null') : undefined // R89: never a FIFO's wait
     const ok = k && (k.agent === 'claude' || k.agent === 'codex') && typeof k.at === 'number' && typeof k.tree === 'string' && Array.isArray(k.findings) && k.findings.every((x: Finding) => x && SEVS.has(x.severity) && typeof x.text === 'string')
     if (!ok) return
     const v: Kept = { agent: k.agent, lgtm: !k.findings.length, findings: k.findings.slice(0, 20), at: k.at, tree: k.tree, ...(k.uncommitted === true && { uncommitted: true }), ...(Array.isArray(k.sent) && { sent: k.sent.filter(Number.isInteger) }) }

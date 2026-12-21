@@ -12,6 +12,7 @@ import type { Project, Workspace } from '../shared/types.ts'
 import { writeAtomic } from '../shared/conn.ts'
 import { changed, findWs, state, within, wsLog } from './core.ts'
 import { storageOf } from './storage.ts'
+import { readStorage } from './turnKeep.ts'
 
 type Rec = { hash: string; size: number; mtime: number }
 export type Copied = { behind: string[]; diverged: string[] }
@@ -27,7 +28,7 @@ function recsOf(ws: Workspace) {
   if (recs.has(ws.id)) return recs.get(ws.id)
   const f = fileOf(ws)
   try {
-    const r = f ? (JSON.parse(readFileSync(f, 'utf8')) as Record<string, Rec>) : undefined
+    const r = f ? (JSON.parse(readStorage(dirname(f), f, 1 << 20, m => wsLog(ws, `copied files: ${m}`)) ?? 'null') as Record<string, Rec>) : undefined // R89: never a FIFO's wait
     if (r && typeof r === 'object') return recs.set(ws.id, r).get(ws.id)
   } catch {}
 }
