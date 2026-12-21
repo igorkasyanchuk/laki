@@ -400,3 +400,4 @@ needs no bump: `settingsSet` keeps any field.
 391: `botArtifactRead` answers a picture or a video as `{ kind, size, src }` (a data URL: IMAGE_MAX, MEDIA_MAX), text as before; .vault and .laki-secrets refused (F51: the Artifacts tab's viewer)
 392: `mailList {ws}` (the window's Info › Team mail: a workspace's agents' mail, newest first); agents' mail kept over a restart in <data>/mail.json (A78)
 393: a scheduled task's `model` and `effort` (`scheduleSet`, each run's agent), a `RunAction`'s, `tabNew`'s `reuse` matching `effort`, `wsFan`'s `efforts` per agent (a level one lacks dropped for it) (A82)
+394: `perm` on a scheduled task and a batch step (auto, acceptEdits, plan); an agent's or a bot's codex in Accept edits only in its sandbox (`codexBoxed`); `settings.codexAgentPerm`, `waitCardAfter`; a waiting helper's card on screen closed as it goes on (A83)

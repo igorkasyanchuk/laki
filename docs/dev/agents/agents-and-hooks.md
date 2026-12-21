@@ -184,3 +184,9 @@ while the daemon runs shows without a restart, `changed()` telling open windows;
   reads its window title (`Session.title`: `BUSY` while it works, `ASKS` "Action Required": waiting) and ends the
   turn after `QUIET` with no `BUSY` text, as a hook would (a done notification; a turn started by Enter only after 8s, `Runtime.since`: likely a menu). An agent whose
   hooks never come too, unless it speaks OSC 7501 (`Runtime.hooked`: a hook came from the tab; `turn` is `hook` without marking it).
+
+**Modes of what agents and bots start** (A83): laki_new_tab, laki_new_workspace, laki_bot_plan's steps and scheduled
+tasks take `perm` (`PERM_ASKS`: auto, acceptEdits, plan; never bypassPermissions). `startsAskless` refuses a mode that
+never asks unless `codexBoxed` (codex's acceptEdits in its sandbox). A codex an agent or a bot starts naming no mode
+gets `settings.codexAgentPerm` (unset: auto; acceptEdits only where boxed, else auto: agentWaits.ts `agentPerm`).
+

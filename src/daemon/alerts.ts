@@ -130,7 +130,7 @@ export function alertShow(o: { wait?: unknown; text?: unknown; title?: unknown; 
   log(`${kind} ${id}${tab ? ` from ${tab.id}` : ''}${to ? ` about ${to.tab?.id ?? to.ws}` : ''}: ${text.slice(0, 80)}`)
   if (!choices.length) return keep(), { id, shown: true }
   if (o.wait === false) return void waitOn(id, choices, ev, kind, o.gone, own, mac, note, ev.tab ?? ''), { id, waits: true } // A69: its answer to its tab's queue
-  return waitOn(id, choices, ev, kind, o.gone, own, mac, note)
+  return Object.assign(waitOn(id, choices, ev, kind, o.gone, own, mac, note), { id }) // A83: its id, for Laki's own to close
 }
 // A69: an answer whose call isn't there (wait: false, or its caller went): Laki's line in the asking tab's queue, the
 // answer fenced as data
@@ -457,6 +457,8 @@ export function noticesTo(c: Conn) {
 }
 
 // a pick only you make on the Mac (main.ts' ANSWER: remote access at Answer only is refused it)
+// A83: Laki's own card closed as what it was about is over (agentWaits.ts: the tab stopped waiting)
+export const alertClose = (id: string) => void waits.get(id)?.finish({ id, closed: true })
 export const alertMacOnly = (o: { id?: unknown; choice?: unknown }) => !!waits.get(String(o?.id))?.mac?.includes(String(o?.choice))
 // your answer, from the card: a choice, or none (×, Close all)
 export function alertAnswer(o: { id?: unknown; choice?: unknown; note?: unknown }) {

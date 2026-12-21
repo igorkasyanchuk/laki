@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { onlyProjects } from '../src/shared/types.ts'
+import { codexBoxed, onlyProjects } from '../src/shared/types.ts'
 import { BOT_KEY, fresh, sleep, until } from './helpers.ts'
 
 test('laki alert: a card for the app (none open: refused); with choices it waits for the pick, a closed one says so', async t => {
@@ -438,4 +438,47 @@ test('A69: a wait: false alert: its id at once, and the pick still reaches the t
   await assert.rejects(rig.rpc('alertShow', { text: 'Ship it?', choices: ['Ship'], wait: false }), /wait: false is for an agent in a Laki tab/)
   const sh = await rig.rpc('tabNew', { ws: w.id, kind: 'shell' })
   await assert.rejects(rig.rpc('alertShow', { text: 'Ship it?', choices: ['Ship'], wait: false, from: { ws: w.id, tab: sh.id } }), /wait: false is for an agent/, "a shell's: no queue to answer into")
+})
+
+// A83: codex's Accept edits only in its sandbox (codexBoxed); an agent may start it there, never bypass; a helper's
+// agent that waits on a permission puts one card on the screen, a question its bot may answer none, and the card goes
+// as the tab goes on
+test('A83: codex acceptEdits from an agent only sandboxed; a waiting helper raises one screen card, closed as it goes on', async t => {
+  assert.equal(codexBoxed('codex', 'acceptEdits'), true)
+  assert.equal(codexBoxed('codex', 'acceptEdits', undefined, true), false, 'its sandbox off')
+  assert.equal(codexBoxed('codex', 'acceptEdits', '-s danger-full-access'), false)
+  assert.equal(codexBoxed('codex', 'acceptEdits', '--dangerously-bypass-approvals-and-sandbox'), false)
+  assert.equal(codexBoxed('codex', 'bypassPermissions'), false)
+  assert.equal(codexBoxed('claude', 'acceptEdits'), false)
+  const rig = await fresh(t)
+  const ev = await rig.connect()
+  t.after(() => ev.close())
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'cards' })
+  const lead = await until(() => rig.tab(ws.id), 'its agent')
+  const from = { ws: ws.id, tab: lead.id }
+  const boxed = await rig.rpc('tabNew', { ws: ws.id, preset: 'codex', perm: 'acceptEdits', prompt: 'fix it', from })
+  assert.equal(boxed.perm, 'acceptEdits')
+  await assert.rejects(rig.rpc('tabNew', { ws: ws.id, preset: 'codex', perm: 'acceptEdits', sandbox: false, prompt: 'x', from }), /never asks|sandbox/)
+  await assert.rejects(rig.rpc('tabNew', { ws: ws.id, preset: 'codex', perm: 'bypassPermissions', prompt: 'x', from }), /never asks/)
+  assert.equal((await rig.rpc('tabNew', { ws: ws.id, preset: 'codex', prompt: 'x', from })).perm, 'auto', "codex an agent starts: Settings' mode, auto")
+  // a helper (the lead agent's) that asks a question its bot or parent may answer: no card
+  const helper = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', name: 'helper', from })
+  await until(async () => /> $/m.test(await rig.screen(helper.id)), 'claude up')
+  await rig.rpc('send', { target: helper.id, text: 'quizzes' })
+  await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === helper.id)?.status === 'waiting', 'it asks')
+  await sleep(2500)
+  assert.equal(ev.events.filter(e => e.ev === 'alert').length, 0, 'a question: none')
+  // a permission: one card, Open tab and Allow and Deny; gone as the tab goes on
+  const helper2 = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', name: 'helper', from })
+  await until(async () => /> $/m.test(await rig.screen(helper2.id)), 'claude up')
+  const helperId = helper2.id
+  await rig.rpc('send', { target: helperId, text: 'perm bash :: npm run build' })
+  const card = await until(() => ev.events.find(e => e.ev === 'alert' && /waits for you/.test(e.text)), 'a card on screen', 15000)
+  assert.deepEqual(card.choices, ['Open tab', 'Allow', 'Deny'])
+  assert.match(card.text, /helper 2 in cards waits for you: Bash npm run build/)
+  await sleep(1500)
+  assert.equal(ev.events.filter(e => e.ev === 'alert').length, 1, 'once per wait')
+  await rig.rpc('answer', { tab: helperId, pick: 'first' })
+  await until(() => ev.events.find(e => e.ev === 'alertDone' && e.id === card.id), 'closed as it went on', 8000)
 })

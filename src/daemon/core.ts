@@ -29,7 +29,7 @@ import { envAllowOf, envSplit } from '../shared/env.ts'
 import { AGENT_NAMES, agentBin, LIMIT_AGENTS, endpointOk, MASK, type TurnMark, LABS, CLAUDE_MODES, claudeMode, type NativeSeen,
   SEP_WHERE, type SepWhere, actionSlug, againOnEnter, checkOk, type CheckRun, type Proof, type Agent, AGENTS, ALIAS, ANSWER_WHY, answerOk, API,
   type Doctor, doctorRows, doctorText, EFFORTS, FAST, SUBAGENTS, subagentsCheck, GOAL_SAYS, type GoalState, type ClosedTab, flowsOn, type Gate,
-  type GateHeld, isAccountAgent, isAgent, latin, nonLatin, type LogLine, type Memory, MEMORY_MAX, neverAsks, permInArgs,
+  type GateHeld, isAccountAgent, isAgent, latin, nonLatin, type LogLine, type Memory, MEMORY_MAX, neverAsks, codexBoxed, permInArgs,
   PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, NET_OK, NET_NO, netEntryOk, type PR, type PRAllow, prAllows, PR_OFF, prefixOk, RESET_AGENTS, type Preset,
   ownPriceOk, priceYours, prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
   type Sep, type Settings, SLEEP_AFTER, specsOn, botsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
@@ -2153,17 +2153,17 @@ const RESUME_FAIL = 30000 // ms: a resume of a chat that isn't there fails at on
 // an agent's laki new / laki tab (from, agentCaller): an agent of a preset or a shell, never a command it picks (--cmd,
 // or a preset whose agent is a command): a prompt injected into it would leave a program of its own running elsewhere
 // nor one that never asks (neverAsks: its own pick, else its profile's mode or flags), as workflows' bypassIn
-export function agentNoCmd(o: { preset?: string; cmd?: string; perm?: string }) {
+export function agentNoCmd(o: { preset?: string; cmd?: string; perm?: string; sandbox?: boolean }) {
   if (ownCmd(o)) throw new Error("an agent can't start a command of its own (--cmd, or a command preset): the user starts it")
   if (startsAskless(o)) throw new Error("an agent can't start an agent that never asks (bypass permissions, or approvals off): the user starts it")
 }
 // agentNoCmd's two questions (main.ts' clientNo asks them for a trusted client: without cmd, without yolo): a command of
 // its own (--cmd, custom, a command profile), and an agent that never asks (its pick, else its profile's mode or flags)
 export const ownCmd = (o: { preset?: string; cmd?: string }) => !!o.cmd?.trim() || o.preset === 'custom' || presetNamed(o.preset)?.agent === 'command'
-export function startsAskless(o: { preset?: string; perm?: string }) {
+export function startsAskless(o: { preset?: string; perm?: string; sandbox?: boolean }) {
   const pr = presetNamed(o.preset || state.settings?.agent || 'claude')
   const agent = pr?.agent || o.preset || state.settings?.agent || 'claude'
-  return neverAsks(agent, o.perm ?? pr?.perm, ownArgs(agent, pr?.args))
+  return neverAsks(agent, o.perm ?? pr?.perm, ownArgs(agent, pr?.args)) && !codexBoxed(agent, o.perm ?? pr?.perm, ownArgs(agent, pr?.args), o.sandbox === false || pr?.sandbox === false) // A83
 }
 function presetCheck(preset?: string, cmd?: string) {
   if (preset === 'custom' && !cmd?.trim()) throw new Error('custom preset: command missing')
@@ -2884,7 +2884,7 @@ export function tabReopen(p: { ws: string; index?: number; from?: { ws?: unknown
   const preset = c.profile && presetNamed(c.profile) ? c.profile : c.preset
   const by = agentCaller(p.from) ? callerAgent(p.from) : undefined // its tab.new: the agent's, as tabNew's
   if (by && c.kind === 'agent') {
-    agentNoCmd({ preset, cmd: c.cmd, perm: c.perm })
+    agentNoCmd({ preset, cmd: c.cmd, perm: c.perm, sandbox: c.sandbox })
     if (c.sandbox === false) throw new Error("an agent can't start an agent outside its profile's sandbox: it's the user's (ask them)") // main.ts agentNo's for tabNew
   }
   if (c.spent && !fresh && c.resumeId) ws.spentClosed = Math.max(0, Math.round(((ws.spentClosed ?? 0) - c.spent) * 1e4) / 1e4) // its chat's meter counts it again

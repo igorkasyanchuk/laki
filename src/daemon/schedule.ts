@@ -9,7 +9,7 @@ import { homedir } from 'node:os'
 import { join, relative, resolve, sep } from 'node:path'
 import { CODEX_HOOKS, hookFiles, hookMap, type HookRow } from '../shared/hookMap.ts'
 import { wsDir } from './sparse.ts'
-import { aiOn, type AwayKept, flowsOn, HIDDEN, HOME_ACCOUNT, isAgent, type MemoryFrom, LIMIT_AGENTS, type OnlyIf, type Project, type TaskEvent, type TaskEventIn, type TaskMarks, type TaskTrigger, type Pending, type PendingView, type Reminder, REMINDERS_MAX, type RunState, type Schedule, type ScheduleRun, type Tab, type TaskAfter, type Todo, USAGE_AT, type UsageWindow, resetOf, type Workspace } from '../shared/types.ts'
+import { PERM_ASKS, aiOn, type AwayKept, flowsOn, HIDDEN, HOME_ACCOUNT, isAgent, type MemoryFrom, LIMIT_AGENTS, type OnlyIf, type Project, type TaskEvent, type TaskEventIn, type TaskMarks, type TaskTrigger, type Pending, type PendingView, type Reminder, REMINDERS_MAX, type RunState, type Schedule, type ScheduleRun, type Tab, type TaskAfter, type Todo, USAGE_AT, type UsageWindow, resetOf, type Workspace } from '../shared/types.ts'
 import { nextRun, parseAfter, parseAt, parseWhen, partsOf, stamp, whenOf, wsTitle, zoneOf } from '../shared/when.ts'
 import { type Block as FlowBlock, FLOW_ENDED, inputVals } from '../shared/workflow.ts'
 import { accountFor, usageWho } from './accounts.ts'
@@ -176,8 +176,8 @@ const findSchedule = (id: string) => {
 }
 
 type Nulls<T> = { [K in keyof T]?: T[K] | null } // the page's: null clears a field, as ''
-type ScheduleIn = Nulls<Pick<Schedule, 'id' | 'askBot' | 'reportTo' | 'madeBy' | 'name' | 'project' | 'preset' | 'ws' | 'prompt' | 'when' | 'on' | 'workflow' | 'source' | 'widget' | 'action' | 'base' | 'noSetup' | 'group' | 'fresh' | 'notify' | 'missed' | 'onLowBattery' | 'catchUntil' | 'onlyIf' | 'trigger' | 'keep' | 'emptyGone' | 'maxMinutes' | 'after' | 'keepTabs' | 'noSecrets' | 'important' | 'tz' | 'check' | 'openPr' | 'model' | 'effort'>>
-const SCHEDULE_IN = ['askBot', 'reportTo', 'madeBy', 'name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 'workflow', 'source', 'widget', 'action', 'base', 'noSetup', 'group', 'fresh', 'notify', 'missed', 'onLowBattery', 'catchUntil', 'onlyIf', 'trigger', 'keep', 'emptyGone', 'maxMinutes', 'after', 'keepTabs', 'noSecrets', 'important', 'tz', 'check', 'openPr', 'model', 'effort'] as const
+type ScheduleIn = Nulls<Pick<Schedule, 'id' | 'askBot' | 'reportTo' | 'madeBy' | 'name' | 'project' | 'preset' | 'ws' | 'prompt' | 'when' | 'on' | 'workflow' | 'source' | 'widget' | 'action' | 'base' | 'noSetup' | 'group' | 'fresh' | 'notify' | 'missed' | 'onLowBattery' | 'catchUntil' | 'onlyIf' | 'trigger' | 'keep' | 'emptyGone' | 'maxMinutes' | 'after' | 'keepTabs' | 'noSecrets' | 'important' | 'tz' | 'check' | 'openPr' | 'model' | 'effort' | 'perm'>>
+const SCHEDULE_IN = ['askBot', 'reportTo', 'madeBy', 'name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 'workflow', 'source', 'widget', 'action', 'base', 'noSetup', 'group', 'fresh', 'notify', 'missed', 'onLowBattery', 'catchUntil', 'onlyIf', 'trigger', 'keep', 'emptyGone', 'maxMinutes', 'after', 'keepTabs', 'noSecrets', 'important', 'tz', 'check', 'openPr', 'model', 'effort', 'perm'] as const
 // workflows' files changed (workflow.ts' flowSave, flowRm: yours, Laki AI's, an agent's): the page reads them again;
 // heard: an event one heard, or a skip it counted (the Workflows page's, not every list's)
 export const flowFiles = { at: 0, heard: 0 }
@@ -274,9 +274,10 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
     }
   } else if (!bot && !(pr ? pr.agent !== 'command' : isAgent(s.preset))) throw new Error(`pick an agent: ${s.preset || 'none'} isn't an agent's preset`)
   // A82: its agent's model and effort ('' or null: its own), checked as a new tab's; a bot's, a workflow's or an extension's: none
-  for (const k of ['model', 'effort'] as const) if (bot || s.workflow || s.widget || typeof s[k] !== 'string' || !s[k]!.trim()) delete s[k]
+  for (const k of ['model', 'effort', 'perm'] as const) if (bot || s.workflow || s.widget || typeof s[k] !== 'string' || !s[k]!.trim()) delete s[k]
   else s[k] = s[k]!.trim()
-  if (s.model || s.effort) modelCheck(pr?.agent ?? s.preset, s.model, s.effort)
+  if (s.perm && !(PERM_ASKS as readonly string[]).includes(s.perm)) throw new Error('perm: auto, acceptEdits or plan (a scheduled run never bypasses its asks)') // A83
+  if (s.model || s.effort || s.perm) modelCheck(pr?.agent ?? s.preset, s.model, s.effort, s.perm)
   if (s.ws === 'parent' && (s.workflow || s.widget)) throw new Error("in the same workspace as its run: that's for an agent's task")
   if (bot || s.workflow || (ext && !ext.scoped)) {
     // its runs go where the workflow says; an extension's: nowhere
@@ -1374,7 +1375,7 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
       if (s.ws === 'same') sameMaking.add(s.id)
       const pr = o.event?.kind.startsWith('pr.') && plain(o.event.url) // T4: a PR's event: the PR is its workspace's link
       const onPr = s.ws !== 'local-new' && prUrl // a /laki comment on a PR: a worktree on its branch
-      const ws = await wsNew({ project: s.project, preset: s.preset, prompt, name: title, vars: true, model: s.model, effort: s.effort, ...(s.ws !== 'local-new' && s.base && { base: s.base }), ...(s.ws !== 'local-new' && s.noSetup && { noSetup: true }), ...(s.ws === 'local-new' && { local: true, another: true }), ...(onPr ? { pr: onPr } : pr && { linked: pr, guessed: true }), ...(o.event && { outside: true }) }).finally(() => sameMaking.delete(s.id))
+      const ws = await wsNew({ project: s.project, preset: s.preset, prompt, name: title, vars: true, model: s.model, effort: s.effort, perm: s.perm, ...(s.ws !== 'local-new' && s.base && { base: s.base }), ...(s.ws !== 'local-new' && s.noSetup && { noSetup: true }), ...(s.ws === 'local-new' && { local: true, another: true }), ...(onPr ? { pr: onPr } : pr && { linked: pr, guessed: true }), ...(o.event && { outside: true }) }).finally(() => sameMaking.delete(s.id))
       // on the task as it is now: one edited while its workspace was made is another object (scheduleSet replaces it), and
       // one moved elsewhere meanwhile takes none
       const cur = state.schedules?.find(x => x.id === s.id)
@@ -1405,7 +1406,7 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
           r.what = 'queued' in sent ? `queued for its tab, ${live.name} (it was working)` : `sent to its tab, ${live.name}`
         }
       } else {
-        const t = addTab(ws.id, { preset: s.preset, prompt, vars: true, model: s.model, effort: s.effort }) // A82
+        const t = addTab(ws.id, { preset: s.preset, prompt, vars: true, model: s.model, effort: s.effort, perm: s.perm }) // A82, A83
         if (s.fresh) (t.schedule = s.id), save()
         r.tab = t.id
         r.what = `started ${s.fresh ? 'fresh ' : ''}in a new tab, ${t.name}`

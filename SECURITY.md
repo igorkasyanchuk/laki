@@ -209,6 +209,17 @@ body and any error are masked (`[vault:NAME]`, as the value is, JSON-escaped, UR
 that request carried as well as the vault's now, so a key you replace while it waits stays masked. A value shorter
 than 4 characters is refused: one that short couldn't be masked.
 
+### Agents that bots and agents start
+
+An agent or a bot may start another agent only in a mode that still asks: auto, accept edits or plan, never bypass
+permissions or approvals off (rpcGates' agentNo, core's `startsAskless`, whichever way the call came; a scheduled task
+and a batch step likewise). The one exception is Codex's Accept edits inside its own sandbox (`codexBoxed`: workspace
+writes only, no sandbox, mode or approval flags of its profile's own, its Sandbox not off), which never asks but can't
+leave the worktree. A Codex they start with no mode named runs in Settings › Agents & profiles' choice (Auto mode unless
+you pick another). When one of them waits on you (a permission, a plan, a secret, a form, or longer than a couple of
+minutes), Laki puts one card on your screen naming it; Allow and Deny there answer only a short permission ask read
+whole, and the card goes once the tab goes on.
+
 ### Auto-answer rules
 
 A project's auto-answer rules (Settings › the project, or *Always allow in this project* on an ask's card) answer a

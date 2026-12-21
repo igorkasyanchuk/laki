@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Codex that bots and agents start works on its own (Auto mode, or Accept edits in its sandbox), and a card on your screen says when one of them really waits for you.
 - Effort everywhere an agent starts: a scheduled task's agent, an action's new tab, agents' new tabs, and a race with an effort per agent.
 - Agents' mail to each other survives a restart, and a workspace's Info shows it under Team mail.
 - Bots: one kept to some projects sees only those in its reads, and none sees a private workspace in Recording mode.

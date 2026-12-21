@@ -234,6 +234,8 @@ export type AppSettings = Paint & {
   presets?: Preset[] | null // null: the daemon's defaults (every agent installed)
   hideSecrets?: boolean // shared/types.ts Settings': secret-looking variables kept from agents
   sandboxNew?: boolean // a new install's: claude and codex start in their sandbox (Quick add's profiles too)
+  codexAgentPerm?: 'auto' | 'acceptEdits' | 'plan' // A83: codex tabs bots and agents start (unset: auto)
+  waitCardAfter?: number // A83: minutes before a card on screen for their agent's wait (unset: 2)
   updateDot?: boolean // A9: a dot on the rail's Settings while a newer agent CLI is out (unset: off; its tooltip says so either way)
   hideSecretsAsked?: boolean
   promptTyped?: boolean // shared/types.ts Settings'
@@ -2945,6 +2947,10 @@ export function SettingsPage(p: {
                 and env. The profiles that are on show in the new-tab menu, the new-workspace page and scheduled tasks; switch off the ones you don't use (their
                 tabs still start). Flags go after the command, before the prompt, through the shell, so variables work; env goes on top of the project's.
               </p>
+              <Group title="Agents bots and agents start">{/* A83: codex's mode for theirs (Accept edits only in its sandbox); a card on screen when one waits on you */}
+                <label className="row">Codex runs in <select value={s.codexAgentPerm ?? 'auto'} aria-label="Codex's mode" onChange={e => set({ codexAgentPerm: e.target.value as 'auto' | 'acceptEdits' | 'plan' })}><option value="auto">Auto mode</option><option value="acceptEdits">Accept edits, in its sandbox</option><option value="plan">Read only</option></select></label>
+                <label className="row">A card on your screen when one waits on you for <input type="number" min={1} max={60} value={s.waitCardAfter ?? 2} aria-label="Minutes" onChange={e => set({ waitCardAfter: Math.max(1, Math.min(60, Number(e.target.value) || 2)) })} /> min (a permission or a plan: at once)</label>
+              </Group>
               {/* U27: each agent's profiles, a click away (not installed: only while the list is the defaults, the one place
                   the view says which agents are found) */}
               <div className="pr-pills">

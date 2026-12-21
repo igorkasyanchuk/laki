@@ -10,7 +10,7 @@ import { FIND, HELP, isBasic, SECTIONS } from './settingsMap.ts'
 import { type Collision, overlapLines } from './overlap.ts'
 import { diffText } from './diffText.ts'
 import { untestedText } from './lcov.ts'
-import { AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
+import { PERM_ASKS, AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
 import { logSays, type PageLogged } from './pageLog.ts'
 import { atOrThrow, stamp } from './when.ts'
 import { boolTests, parse as parseFlow, WORKFLOW_FORMAT } from './workflow.ts'
@@ -318,6 +318,8 @@ export async function newWsKit(rpc: Rpc, a: { project: string; prompt?: string; 
 // a group's defaults for a new workspace in it, under what the caller said (o): its where, base, and, when it starts the
 // group's agent (no other named), its permission mode ('ask': the agent's own), model and effort, as the new-workspace
 // page takes them (text.ts groupNew)
+// A83: a mode an agent or a bot names for an agent it starts: never Bypass permissions (the user starts that)
+const permAsk = (p: unknown) => (v => ((PERM_ASKS as readonly string[]).includes(v) ? v : (() => { throw new Error('perm: auto, acceptEdits or plan (Bypass permissions: the user starts that)') })()))(String(p))
 export function groupDefaults<T extends { preset?: string; local?: boolean; noSetup?: boolean; base?: string; perm?: string; model?: string; effort?: string }>(o: T, g?: { preset?: string; where?: string; perm?: string; model?: string; effort?: string; base?: string }): T {
   if (!g) return o
   const theirs = !o.preset || o.preset === g.preset
@@ -410,6 +412,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
         local: { type: 'boolean', description: "in the project's own folder, no worktree" },
         model: str("its model (opus, sonnet, a full name)"),
         effort: str(`how hard it thinks: ${Object.entries(EFFORTS).map(([a, l]) => `${a} ${l![0]}…${l!.at(-1)}`).join(', ')}, or a level its model lists`),
+        perm: { type: 'string', enum: ['auto', 'acceptEdits', 'plan'], description: "its mode (default: its profile's; codex acceptEdits only in its sandbox; never bypass)" },
         efforts: { type: 'object', description: 'a race: an effort per agent, e.g. { "codex": "xhigh", "claude": "max" } (one an agent lacks: its own)' },
         subagents: { type: 'integer', minimum: 1, description: 'Max subagents' },
         issue: str('a GitHub issue (URL or number): its text, then the prompt'),
@@ -426,7 +429,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     ),
     run: async a => {
       const k = await newWsKit(rpc, a)
-      const o = groupDefaults({ project: a.project, prompt: k.prompt, preset: a.preset || k.preset, name: a.name, base: a.base, local: !!a.local, model: a.model, effort: a.effort, subagents: a.subagents, perm: undefined as string | undefined, issue: a.issue, pr: a.pr, link: a.link, noSetup: a.no_setup === true || undefined, startAt: a.start_at === undefined || a.start_at === '' ? undefined : a.start_at === 'limit' ? ('limit' as const) : atOrThrow(a.start_at), from, place: k.place, agent: who ?? 'agent', vars: k.vars }, k.group) // the group's model, effort and mode too
+      const o = groupDefaults({ project: a.project, prompt: k.prompt, preset: a.preset || k.preset, name: a.name, base: a.base, local: !!a.local, model: a.model, effort: a.effort, subagents: a.subagents, perm: a.perm ? permAsk(a.perm) : (undefined as string | undefined), issue: a.issue, pr: a.pr, link: a.link, noSetup: a.no_setup === true || undefined, startAt: a.start_at === undefined || a.start_at === '' ? undefined : a.start_at === 'limit' ? ('limit' as const) : atOrThrow(a.start_at), from, place: k.place, agent: who ?? 'agent', vars: k.vars }, k.group) // the group's model, effort and mode too
       if (!k.prompt && !a.issue && !a.pr) throw new Error('a prompt, an issue or a PR')
       return Array.isArray(a.presets) && a.presets.length ? rpc('wsFan', { ...o, presets: a.presets, ...(a.efforts && typeof a.efforts === 'object' && { efforts: a.efforts }) }, 120000 * a.presets.length) : rpc('wsNew', o, 120000)
     },
@@ -554,8 +557,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'New agent tab',
     does: 'write', world: true,
     description: 'A new agent session (a tab) in an existing workspace, with a prompt: e.g. a codex review of what claude did there. A quick question: laki_ask_agent; more for a helper you opened: reuse.',
-    inputSchema: obj({ ws: str('a workspace id'), preset: str("claude, codex, gemini, grok, opencode, pi, cursor or their preset (default: the user's)"), prompt: str('what it should do'), model: str("the agent's model (default: its own)"), effort: str('its effort (laki_new_workspace lists them; default: its own)'), subagents: { type: 'integer', minimum: 1, description: 'Max subagents' }, name: str("2-4 words of what it's for, e.g. codex review (default: the agent and the prompt's first words)"), reuse: { type: 'boolean', description: 'your idle helper of that preset and name gets it' }, close: { type: 'boolean', description: "a bot's: closed once you've read its result" }, ...PLACE }, ['ws', 'prompt']),
-    run: async a => rpc('tabNew', { ws: a.ws, preset: a.preset || (await rpc<View>('state')).settings?.agent || 'claude', prompt: a.prompt, model: a.model, effort: a.effort || undefined, subagents: a.subagents, name: a.name || undefined, ...(a.reuse === true && { reuse: true }), ...(a.close === true && { close: true }), beside: a.beside || undefined, edge: a.edge, ...(from && { from }), agent: who ?? 'agent' }), // none: a shell; from an agent's: no command preset; every laki mcp caller is an agent (or Laki AI): its tab.new says so
+    inputSchema: obj({ ws: str('a workspace id'), preset: str("claude, codex, gemini, grok, opencode, pi, cursor or their preset (default: the user's)"), prompt: str('what it should do'), model: str("the agent's model (default: its own)"), effort: str('its effort (laki_new_workspace lists them; default: its own)'), perm: { type: 'string', enum: ['auto', 'acceptEdits', 'plan'], description: "its mode (default: its profile's; codex acceptEdits only in its sandbox)" }, subagents: { type: 'integer', minimum: 1, description: 'Max subagents' }, name: str("2-4 words of what it's for, e.g. codex review (default: the agent and the prompt's first words)"), reuse: { type: 'boolean', description: 'your idle helper of that preset and name gets it' }, close: { type: 'boolean', description: "a bot's: closed once you've read its result" }, ...PLACE }, ['ws', 'prompt']),
+    run: async a => rpc('tabNew', { ws: a.ws, preset: a.preset || (await rpc<View>('state')).settings?.agent || 'claude', prompt: a.prompt, model: a.model, effort: a.effort || undefined, ...(a.perm && { perm: permAsk(a.perm) }), subagents: a.subagents, name: a.name || undefined, ...(a.reuse === true && { reuse: true }), ...(a.close === true && { close: true }), beside: a.beside || undefined, edge: a.edge, ...(from && { from }), agent: who ?? 'agent' }), // none: a shell; from an agent's: no command preset; every laki mcp caller is an agent (or Laki AI): its tab.new says so
   },
   {
     name: 'laki_attach_pr',
@@ -1110,11 +1113,12 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
         base: str('where new: the branch each worktree starts off (none: the project’s checkout; gone: the run fails)'),
         no_setup: { type: 'boolean', description: "where new: skip the project's setup script" },
         model: str("its agent's model each run (default: its own)"),
+        perm: { type: 'string', enum: ['auto', 'acceptEdits', 'plan'], description: "its agent's mode each run (default: its profile's)" },
         effort: str("its agent's effort each run (as laki_new_workspace's; default: its own)"),
       },
       ['project', 'when', 'prompt'],
     ),
-    run: a => rpc('scheduleSet', { project: a.project, when: a.when, tz: a.tz, prompt: a.prompt, preset: a.preset, name: a.name, ws: a.where, base: a.base, noSetup: a.no_setup === true || undefined, fresh: a.fresh === true || undefined, model: a.model || undefined, effort: a.effort || undefined }),
+    run: a => rpc('scheduleSet', { project: a.project, when: a.when, tz: a.tz, prompt: a.prompt, preset: a.preset, name: a.name, ws: a.where, base: a.base, noSetup: a.no_setup === true || undefined, fresh: a.fresh === true || undefined, model: a.model || undefined, effort: a.effort || undefined, ...(a.perm && { perm: permAsk(a.perm) }) }),
   },
   // extensions (the app's word; files, ids and the API say widget): read the guide, an example, then write one, saved off
   {

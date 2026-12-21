@@ -1,5 +1,6 @@
 // The terminal host: owns PTYs, state and scans; outlives the app. Reached over 127.0.0.1 only: POST /rpc (Authorization: Bearer <token>) and a WebSocket at /ws
 // ({ auth: <token> } first, or Bearer). The token lives in <data>/daemon.json (0600); a browser page can't read it, and an Origin that isn't ours is refused anyway.
+import * as agentWaits from './agentWaits.ts'
 import './starterEnv.ts' // first: the starter's git and npm variables gone before any module reads process.env
 import { earlyHost } from './ptyEarly.ts' // second: the pty host starting beside the daemon's other modules as they load
 import { execFileSync } from 'node:child_process'
@@ -1415,7 +1416,7 @@ function clientNo(method: string, p: ClientCall, c: clientsMod.Client) {
     for (const preset of method === 'wsFan' && Array.isArray(p.presets) ? p.presets : [p.preset]) {
       const q = { preset: typeof preset === 'string' && preset ? preset : tab ? 'shell' : undefined, cmd: typeof p.cmd === 'string' ? p.cmd : undefined, perm: typeof p.perm === 'string' ? p.perm : undefined } // a tab with none: a shell (tabSpec's)
       if (!has('cmd') && core.ownCmd(q)) no('start a command of its own (--cmd, or a command profile)', 'cmd')
-      if (!has('yolo') && (core.startsAskless(q) || p.sandbox === false)) no(`start an agent that never asks (bypass permissions, or approvals off) or outside its sandbox`, 'yolo')
+      if (!has('yolo') && (core.startsAskless({ ...q, sandbox: p.sandbox === false ? false : undefined }) || p.sandbox === false)) no(`start an agent that never asks (bypass permissions, or approvals off) or outside its sandbox`, 'yolo')
     }
   }
   if (method === 'send' || method === 'screen') {
@@ -1557,6 +1558,7 @@ aiHooks.local = localAi // ai.ts: the queue it keeps across a restart runs with 
 aiHooks.tgControl = () => tgMod.levelAtLeast('control') // a message from Telegram at Control is the user's own word
 botsMod.botsWire(aiWake) // Bots' wake-ups: core's hooks, now that every module is loaded
 botBatch.batchesWire() // W8: its batches back, their workers' turn ends heard
+agentWaits.waitCardsWire() // A83: a bot's or helper's agent waiting on you: a card on screen
 core.envHooks.back = mcpShareEnvAgain // the Keychain gave a secret now: shared MCP servers started without it, again
 aiResume() // what you'd sent to the AI page's chat before a restart goes now
 botRoute.routeResume() // A26: the "Where does this go?" cards left open: their 10 minutes go on
@@ -1952,6 +1954,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (params && typeof params === 'object' && typeof params.project === 'string' && params.project.startsWith('bot:') && (bot ? params.project !== `bot:${bot}` : !app && (remote || !!client || !!core.agentCaller(params.from)))) throw new Error("a bot's own pages: only its own chat, or yours (Laki's window, your terminal)")
     if (bot) botsMod.botScope(method, { ...params, bot })
     if (bot && method !== 'botHttp' && vaultMod.HAS_REF.test(JSON.stringify(params ?? ''))) throw new Error("a vault secret goes only into laki_bot_http's request, to its sites: never to another bot, a message, a file or a page") // 4.2
+    if ((method === 'wsNew' || method === 'tabNew') && params && typeof params === 'object' && (bot || core.agentCaller(params.from) || core.agentCaller(params.caller))) (perm => perm && (params = { ...params, perm }))(agentWaits.agentPerm(params)) // A83: a codex a bot or an agent starts
     if (BOT_OWN.has(method)) params = { ...params, bot, ...(who && { botChat: who.chat }) } // its own: the bot whose chat calls (none: refused); F16: and its chat
     if (method === 'flowStart' && params && typeof params === 'object') params = { ...params, fromBot: bot } // W9: a bot's run wakes it (none: nobody's, whatever it said)
     if (method === 'phoneSend' && params && typeof params === 'object') params = { ...params, chat: bot && (who?.chat || botsMod.botChat(bot)) } // A49: whose file it is, main's own word

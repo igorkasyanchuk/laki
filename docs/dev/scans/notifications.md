@@ -285,3 +285,11 @@ its name and `art` (its place: the service worker opens `#ws=…&art=…`, App o
 its own tag. Phone.tsx' *Sent from Mac* lists them on the remote page. M13: a Slack voice clip (audio by type, else by
 name) is heard as Telegram's voice notes are (voiceNote.ts `heardWords`: ffmpeg to WAV, piped; none: said in the thread),
 shown back, then taken as typed words.
+
+A83: agentWaits.ts `waitCardsWire` (turnWaits): a bot's, a helper's (parentTab, helper) or a bot-started workspace's agent
+that waits on what its bot may not answer (waitKind perm, a plan, a secret, a form) puts one alertShow card on screen at
+once (Laki's own: no rate), any other wait after `settings.waitCardAfter` minutes (unset: 2); its text names the tab,
+the workspace and the ask; Open tab (the `focus` event), Allow and Deny for a permission ask read whole (`answer` first
+or last); none under Do not disturb, a muted or a hidden workspace; once per wait; `alertClose` closes it as the tab
+stops waiting (checked each second).
+
