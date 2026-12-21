@@ -489,7 +489,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['bots-chat-end', () => nap(300), () => js<boolean>("(el => !!el && el.scrollHeight > el.clientHeight && el.scrollHeight - el.scrollTop - el.clientHeight < 2)(document.querySelector('.bots-page .ai-thread'))")],
     // U9: the Board: its three columns, the bot a card in Waiting; List again after
     // List | Board, the counts and Pause all: in the status bar, not the list's foot (usePageSlot)
-    ['bots-bar', async () => {}, async () => (await hasText('.status .sb-page', 'Pause all')) && (await hasText('.status .sb-page .sb-bots-stats', 'today')) && !(await has('.bots-foot'))],
+    // U89: no spend there (its ⋯ › Spend & details): the counts only
+    ['bots-bar', async () => {}, async () => (await hasText('.status .sb-page', 'Pause all')) && (await js<boolean>("/ (on|at work)$/.test(document.querySelector('.status .sb-page .sb-bots-stats > span')?.textContent ?? '') && !/[$][0-9]/.test(document.querySelector('.status .sb-page')?.textContent ?? '')")) && !(await has('.bots-foot'))],
     ['bots-board', () => clickText('.status .sb-bots-view button', 'Board'), async () => (await hasText('.bot-col-waiting .bot-card', 'Helper')) && (await js<boolean>("document.querySelectorAll('.bots-cols .bot-col').length === 3"))],
     ['bots-list', () => clickText('.status .sb-bots-view button', 'List'), '.bots-list'],
     // U37: its waiting tasks over its box: what each waits on, none in the waiting color when none is on you; ✓ ends one
