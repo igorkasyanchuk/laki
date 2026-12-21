@@ -3081,7 +3081,7 @@ export async function wsNew(o: NewWs): Promise<Workspace> {
 // #6: a worker an agent starts with no mode of its own starts in its lead's mode now (a claude's as its footer shows it,
 // else the one it started in), where the worker's agent has that mode (PERMS share their ids: Claude's auto is Codex's
 // auto); never one that never asks (agentNoCmd's rule) or that leaves a sandbox its profile keeps. Else its profile's
-function leadMode(fromTab: string | undefined, agent: Agent, preset: string, sandbox?: boolean) {
+export function leadMode(fromTab: string | undefined, agent: Agent, preset: string, sandbox?: boolean) {
   const t = state.tabs.find(x => x.id === fromTab && x.kind === 'agent')
   const perm = t && (rt.get(t.id)?.mode ?? t.perm)
   if (!t || !perm || !PERMS[agent]?.some(x => x[0] === perm)) return undefined

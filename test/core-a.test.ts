@@ -281,7 +281,7 @@ test('new workspaces: race checks, a race with no name, a PR on Local, a bad bas
   // an issue's long body is cut; the prompt given follows it
   writeFileSync(join(rig.env.FAKE_GH, 'issue.json'), JSON.stringify({ number: 12, title: 'Big one!', url: 'https://github.com/o/r/issues/12', body: 'x'.repeat(9000) }))
   const iw = await rig.rpc('wsNew', { project: p.id, preset: 'claude', issue: '12', prompt: 'be quick' })
-  assert.deepEqual([iw.id, iw.issue], ['issue-12-big-one', { number: 12, url: 'https://github.com/o/r/issues/12', title: 'Big one!' }])
+  assert.deepEqual([iw.id, iw.issue], ['issue-12-big-one', { number: 12, url: 'https://github.com/o/r/issues/12', title: 'Big one!', body: 'x'.repeat(4000) }]) // C21: its body kept for the review, cut to 4,000
   const run = await until(() => rig.fakeLog().find(l => l.bin === 'claude' && l.args.some((a: string) => a.startsWith('Work on GitHub issue #12'))), 'claude started')
   const prompt = run.args.find((a: string) => a.startsWith('Work on GitHub issue #12'))
   assert.equal(prompt, `Work on GitHub issue #12: Big one!\n\nhttps://github.com/o/r/issues/12\n\n${'x'.repeat(8000)}\n… (cut: the rest is on GitHub)\n\nbe quick`)

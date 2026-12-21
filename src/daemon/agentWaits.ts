@@ -9,12 +9,12 @@
 import { type Agent, codexBoxed, isAgent, PERM_RANK, PERM_WORDS, permRank, PERMS, type RunAction, type Tab, type View, withinCeiling } from '../shared/types.ts'
 import { waitKind } from '../shared/ask.ts'
 import { alertClose, alertShow } from './alerts.ts'
-import { answer, broadcast, changed, clients, log, presetNamed, save, sessions, startsAskless, state, tabStatus, turnWaits, view } from './core.ts'
+import { answer, broadcast, changed, clients, leadMode, log, presetNamed, save, sessions, startsAskless, state, tabStatus, turnWaits, view } from './core.ts'
 import { ownArgs } from './loginShell.ts'
 import { dndOn } from './queue.ts'
 import { hidden, mutedWs } from './phone.ts'
 
-export function agentPerm(p: { preset?: unknown; perm?: unknown; sandbox?: unknown }, bot?: string): string | undefined {
+export function agentPerm(p: { preset?: unknown; perm?: unknown; sandbox?: unknown }, bot?: string, lead?: string): string | undefined {
   if (p.perm !== undefined) return undefined
   const name = typeof p.preset === 'string' && p.preset ? p.preset : state.settings?.agent || 'claude'
   const pr = presetNamed(name)
@@ -22,6 +22,7 @@ export function agentPerm(p: { preset?: unknown; perm?: unknown; sandbox?: unkno
   const b = bot ? state.bots?.find(x => x.id === bot) : undefined // A85: a bot's own mode, the window's, under the ceiling (lowered where it was above)
   if (b?.perm) return (m => (m && PERMS[agent as Agent]?.some(x => x[0] === m) ? m : undefined))((b.perm = permClamp(b.perm, `bot ${b.name}`))) // only for an agent with that mode (others: their own)
   if (agent !== 'codex') return undefined
+  if (!bot && leadMode(lead, 'codex', name, p.sandbox === false ? false : undefined)) return undefined // #6: its lead's mode first (core.ts wsNew), Settings' codex mode when it has none to pass on
   const max = state.settings?.agentPermMax
   let want: string = state.settings?.codexAgentPerm ?? 'auto'
   if (!withinCeiling(want, max)) want = max && max !== 'ask' && max !== 'bypassPermissions' ? max : 'plan' // A85: never above the ceiling

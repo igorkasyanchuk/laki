@@ -136,6 +136,7 @@
               "port.open",
               "gate.held",
               "tool.call",
+              "tool.result",
               "issue.labeled",
               "pr.labeled",
               "pr.unlabeled",
