@@ -309,9 +309,9 @@ export function waitKind(t: { ask?: Pick<Ask, 'tool' | 'options'>; planAsk?: unk
   if (a?.options.length) return YES.test(a.options[0].label) && a.options.some(o => NO.test(o.label)) ? 'perm' : 'ask'
   return /\bpermission\b/i.test(text) ? 'perm' : 'wait'
 }
-// a wait a bot can't answer for you (daemon/botAnswer.ts' rule): a permission, a plan to approve, a secret, a form; a
-// choice only with its Answer its agents' questions on (answers). A plain wait it answers with a message
-export const botCant = (t: Parameters<typeof waitKind>[0], answers: boolean) => (k => k === 'perm' || !!t.planAsk || !!t.secret || !!t.elicit || t.ask?.tool === 'ExitPlanMode' || (k === 'ask' && !answers))(waitKind(t))
+// a wait a bot can't answer for you: all but a choice with its menu read, with its Answer its agents' questions on
+// (answers): daemon/botAnswer.ts' rule. A permission, a plan to approve, a secret, a form, a wait whose menu wasn't read
+export const botCant = (t: Parameters<typeof waitKind>[0], answers: boolean) => !(answers && waitKind(t) === 'ask' && !t.planAsk && !t.secret && !t.elicit && t.ask?.tool !== 'ExitPlanMode' && !!t.ask?.options.length)
 // a permission ask (claude's PermissionRequest: its tool and what it touches, the exact text the confirm shows), its
 // first option an allow and its last a no (or no menu read: Allow / Deny), never a secret, one of several questions,
 // a risky command, one with a secret in it (X1), or, unless the tab's sandbox is known on, one that touches a path outside the worktree

@@ -101,6 +101,7 @@ test('W8: a batch: Run plan from its card, wip at once, a file each, the reduce 
   await until(() => reduces().length === 1, 'its agent started')
   // R30: copies of them in its own storage folder, which it reads (the bot's, in Laki's data, it may not)
   const rs = (await rig.rpc('state')).workspaces.find((w: any) => w.id === r.workspaceId).storage
+  assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === r.workspaceId).mutedBy, 'bot', "a batch's workspace: muted for you (phone.ts botQuiet)")
   for (const x of maps) {
     assert.ok(reduces()[0].args.some((a: string) => a.includes(`$LAKI_STORAGE_FOLDER/batch-${saved().id}/inputs/${x.id}.md`) && !a.includes(x.outputPath)), x.id)
     assert.equal(readFileSync(join(rs, `batch-${saved().id}`, 'inputs', `${x.id}.md`), 'utf8').trim(), `found ${x.title}`)

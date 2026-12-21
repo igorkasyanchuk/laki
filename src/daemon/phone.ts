@@ -10,7 +10,7 @@ import { botCant, denyOf, groupAsks, secretText, type WaitKind, waitKind } from 
 import type { Ask } from '../shared/types.ts'
 import { badgeOf } from '../shared/nextStep.ts'
 import { plainLines } from '../shared/island.ts'
-import { ALERT_WAIT, answerOk, type PopupView, pushOn, type Tab, type TabView, type Webhook, type Workspace } from '../shared/types.ts'
+import { ALERT_WAIT, answerOk, botsOn, type PopupView, pushOn, type Tab, type TabView, type Webhook, type Workspace } from '../shared/types.ts'
 import type { RiskLine } from '../shared/walk.ts'
 import { answered } from './askStreak.ts'
 import { answer, changed, log, rtOf, save, sessions, state, statusOf, tabView, touched, view } from './core.ts'
@@ -118,11 +118,11 @@ export const mutedWs = (ws?: Workspace) => ownMute(ws) || (!!ws && botQuiet(ws))
 // botCant), nor once you unmuted it (muted: false) or the bot let it go (stopped, unfollowed, off, deleted, Bots off)
 export function botQuiet(ws: Workspace, tabs?: readonly TabView[]) {
   const fb = ws.fromBot
-  if (ws.muted !== undefined || !fb || fb.stopped || fb.unfollowed || state.settings?.bots !== true) return false
+  if (ws.muted !== undefined || !fb || fb.stopped || (fb.unfollowed && !fb.batch) || !botsOn(state.settings)) return false // a batch's: the batch tells its bot
   const b = state.bots?.find(x => x.id === fb.id && !x.off)
   if (!b || b.muteWs === false) return false
   const waits = tabs ? tabs.filter(t => t.status === 'waiting') : state.tabs.filter(t => t.workspace === ws.id && statusOf(t) === 'waiting').map(t => tabView(t, 'waiting'))
-  return !waits.some(t => botCant(t, !!b.answerAgents) || (tool => !!tool && (tool !== 'AskUserQuestion' || !b.answerAgents))(rtOf(t.id).perm?.tool)) // its hook's ask, its menu not read yet
+  return !waits.some(t => (tool => (tool ? tool !== 'AskUserQuestion' || !b.answerAgents : botCant(t, !!b.answerAgents)))(rtOf(t.id).perm?.tool)) // its hook's ask, its menu read or not
 }
 // M7: a finished turn's riskiest changed line (turns.ts, from the diff it reads for the turn's card anyway), waited for at
 // most RISK_MS: the push says it when there is one, and never waits longer for it. None: nothing tracks that tab's turns

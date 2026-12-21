@@ -12,7 +12,7 @@ import { alertClose, alertShow } from './alerts.ts'
 import { answer, broadcast, changed, clients, leadMode, log, presetNamed, save, sessions, startsAskless, state, tabStatus, turnWaits, view } from './core.ts'
 import { ownArgs } from './loginShell.ts'
 import { dndOn } from './queue.ts'
-import { hidden, mutedWs } from './phone.ts'
+import { hidden, ownMute } from './phone.ts'
 
 export function agentPerm(p: { preset?: unknown; perm?: unknown; sandbox?: unknown }, bot?: string, lead?: string): string | undefined {
   if (p.perm !== undefined) return undefined
@@ -75,7 +75,7 @@ function show(t: Tab, question: string) {
   const c = cards.get(t.id)
   if (!c || c.id || tabStatus(t.id) !== 'waiting' || !clients.size) return
   const ws = state.workspaces.find(w => w.id === t.workspace)
-  if (dndOn() || mutedWs(ws) || hidden(ws)) return
+  if (dndOn() || ownMute(ws) || hidden(ws)) return // a bot's mute aside: it had its chance (waitCardAfter), or can't answer this one
   const ask = (view() as View).tabs.find(x => x.id === t.id)?.ask ?? sessions.get(t.id)?.ask() // the hook's ask with its menu, as the window shows it
   const short = !!ask?.tool && !!ask.what && !ask.what.endsWith('…') && ask.what.length <= ALLOW_MAX && (ask.options?.length ?? 0) !== 1 // Allow and Deny: its first and last
   const text = `${t.name} in ${ws?.name ?? t.workspace} waits for you: ${(ask?.what ? `${ask.tool ?? ''} ${ask.what}` : question).trim().slice(0, 400)}`

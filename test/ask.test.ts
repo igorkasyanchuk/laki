@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { needsSorted } from '../src/renderer/src/text.ts'
-import { type AllowRule, allowRuleOf, alwaysAskOf, askOf, askScope, bulkGroups, bulkOk, bulkPick, denyOf, groupAsks, hotkeyAnswer, optLabel, risky, ruleFrom, rulePattern, sayable, standing, stepAt, stepsOf, streakOf } from '../src/shared/ask.ts'
+import { type AllowRule, allowRuleOf, botCant, alwaysAskOf, askOf, askScope, bulkGroups, bulkOk, bulkPick, denyOf, groupAsks, hotkeyAnswer, optLabel, risky, ruleFrom, rulePattern, sayable, standing, stepAt, stepsOf, streakOf } from '../src/shared/ask.ts'
 
 test('ask: menus of claude, codex and gemini; not an answer’s numbered list', () => {
   const claude = [
@@ -342,4 +342,15 @@ test('U67: three waiting, the middle one starred: it first, then the older of th
   const order = needsSorted([t('a', 100), t('b', 200, { starred: true }), t('c', 300), t('d', 50, { status: 'idle', starred: true })], 30, 400).map((x: { id: string }) => x.id)
   assert.deepEqual(order, ['b', 'a', 'c', 'd'])
   assert.deepEqual(needsSorted([t('a', 100, { starred: true }), t('b', 50, { starred: true })], 30, 400).map((x: { id: string }) => x.id), ['b', 'a'], 'starred among themselves: the oldest first')
+})
+
+// a bot's workspace (daemon/phone.ts botQuiet): only a choice with its menu read, with Answer its agents' questions on, is the bot's
+test("botCant: a permission, a plan, a secret, a form, an unread wait are the user's; a read choice the bot's when it answers", () => {
+  const choice = { ask: { tool: 'AskUserQuestion', options: [{ n: 1, label: 'Red' }, { n: 2, label: 'Blue' }] } }
+  assert.equal(botCant(choice as never, true), false)
+  assert.equal(botCant(choice as never, false), true)
+  assert.equal(botCant({ ask: { tool: 'Bash', options: [{ n: 1, label: 'Yes' }, { n: 2, label: 'No' }] } } as never, true), true)
+  assert.equal(botCant({ ask: { tool: 'ExitPlanMode', options: [{ n: 1, label: 'Yes' }] } } as never, true), true)
+  assert.equal(botCant({ ...choice, secret: true } as never, true), true)
+  assert.equal(botCant({}, true), true) // no menu read
 })

@@ -1635,6 +1635,7 @@ export function botFollow(o: { id: string; ws: string; on: boolean }) {
   if (o.on) delete fb.stopped, delete fb.wakes, delete fb.unfollowed, delete fb.idle, delete fb.mark
   else {
     fb.unfollowed = true
+    delete fb.batch // your Stop following: you hear it (phone.ts botQuiet)
     evDone(b.id, (pending.get(b.id) ?? []).filter(e => e.ws === o.ws))
     joinLeave(b.id, t => t.ws === o.ws)
   }
