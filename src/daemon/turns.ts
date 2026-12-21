@@ -6,10 +6,11 @@
 
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, copyFileSync, createReadStream, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, constants, copyFileSync, createReadStream, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
-import { basename, join, sep } from 'node:path'
+import { basename, dirname, join, sep } from 'node:path'
+import { createIn, inRoot } from './turnKeep.ts'
 import { AGENT_NAMES, aiOn, type RiskHeld, type Tab, type TurnFile, type TurnKept, type Workspace } from '../shared/types.ts'
 import { branchTurnEnd } from './pr.ts'
 import { addTab, broadcast, changed, deliver, exec, findWs, input, presets, reviewNotesTurn, rtOf, save, sessions, state, storageOf, tabsOf, tracked, turnEnds, turnStarts, wsLog, wsNew } from './core.ts'
@@ -137,8 +138,8 @@ export async function tabHandover(o: { tab?: string; to?: string; fresh?: boolea
   const pics = folder ? await handoverPics(tab, ws, chat, join(folder, `handover-${stamp}`)) : { text: chat, list: [] } // ponytail: a host's workspace (no storage folder) carries none
   const picsMd = pics.list.length ? `## Pictures and files\n\nFrom the chat, copied here: open each first (Claude Code: Read; Codex: view_image).\n\n${pics.list.map(x => `- ${x}`).join('\n')}\n\n` : ''
   const md = `# Handover from ${from}\n\n${from} worked on this task in this worktree until now; you carry on. Below: its chat with the user (${parts.length < said.length ? `the last ${parts.length} of ${said.length} messages` : 'all of it'}), then what it changed.\n\n## The chat\n\n${pics.text || '(nothing said yet)'}\n${picsMd}## What changed against ${d?.base ?? ws.base}\n\n${changes}\n`
-  const file = folder && join(folder, `handover-${tab.preset}-to-${to}-${stamp}.md`)
-  if (file) writeFileSync(file, md, { mode: 0o600 })
+  // S73: a new file ('wx': a link put at its name is never written through; the next name then)
+  const file = folder && createIn(folder, n => join(folder, `handover-${tab.preset}-to-${to}-${stamp}${n > 1 ? `-${n}` : ''}.md`), md)
   const prompt = `You're taking over this task from ${from}, which worked on it in this worktree until now. ${file ? `Read ${file} first: its chat with the user and what it changed${pics.list.length ? `, then each picture and file it lists (Claude Code: Read; Codex: view_image)` : ''}.` : `Its chat with the user and what it changed:\n\n${md}`}\n\nThen carry on from where it stopped: check the code as it is now, don't redo what's done, and finish what the user asked last.`
   const preset = (fresh && tab.profile && presets().some(p => p.name === tab.profile && !p.off) ? tab.profile : undefined) ?? presets().find(p => p.agent === to && !p.off)?.name ?? to
   const t = addTab(ws.id, { preset, prompt, name: fresh ? `${tab.name}: new session` : `${to}: continued` })
@@ -208,9 +209,21 @@ export async function handoverPics(tab: Tab, ws: Workspace, text: string, to: st
   }
   for (const f of keep.filter(once).slice(-PICS)) {
     mkdirSync(to, { recursive: true, mode: 0o700 })
-    const copy = join(to, 'data' in f ? `picture-${++n}.${f.ext}` : `${++n}-${basename(f.path)}`)
-    if ('data' in f) writeFileSync(copy, f.data, { mode: 0o600 })
-    else (copyFileSync(f.path, copy), chmodSync(copy, 0o600), (out = out.replace(new RegExp(`${f.path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=[.,:;!?]*(?:[\\s'"\`<>()[\\]{}]|$))`, 'g'), () => copy))) // the whole path only: not /tmp/a inside /tmp/a.png
+    inRoot(dirname(to), to) // S73: <storage>/handover-<stamp>, never a link out of it
+    // each a new file (a name taken, by a handover this same minute or a link put there: the next number)
+    const copy = (() => {
+      for (;;) {
+        const c = join(to, 'data' in f ? `picture-${++n}.${f.ext}` : `${++n}-${basename(f.path)}`)
+        try {
+          if ('data' in f) writeFileSync(c, f.data, { mode: 0o600, flag: 'wx' })
+          else copyFileSync(f.path, c, constants.COPYFILE_EXCL)
+          return c
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code !== 'EEXIST' || n > 999) throw e
+        }
+      }
+    })()
+    if (!('data' in f)) (chmodSync(copy, 0o600), (out = out.replace(new RegExp(`${f.path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=[.,:;!?]*(?:[\\s'"\`<>()[\\]{}]|$))`, 'g'), () => copy))) // the whole path only: not /tmp/a inside /tmp/a.png
     list.push('data' in f ? `${copy} (a picture pasted in the chat)` : `${copy} (was ${f.path})`)
   }
   return { text: out, list }

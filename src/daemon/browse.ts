@@ -7,8 +7,9 @@ import { isRef } from '../shared/browserSnap.ts'
 import { keyEvent, VIEWPORTS, viewportOf } from '../shared/types.ts'
 import { broadcast, changed, clients, findWs, q, state, wsLog } from './core.ts'
 import { opLine } from '../shared/browserRisk.ts'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { createIn } from './turnKeep.ts'
 import { flowSteps, REC_OPS, slotOf, slotsIn } from '../shared/browserRecord.ts'
 import { secretsIn } from '../shared/secrets.ts'
 import { send } from './queue.ts'
@@ -138,9 +139,8 @@ export function browserFlowSave(p: { ws: string; steps: unknown; name?: unknown 
   if (!dir) throw new Error("this workspace has no storage folder (a host's or a cloud one's)")
   mkdirSync(join(dir, 'flows'), { recursive: true, mode: 0o700 })
   const base = String(p.name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || `flow-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}`
-  let file = join(dir, 'flows', `${base}.json`)
-  for (let n = 2; existsSync(file); n++) file = join(dir, 'flows', `${base}-${n}.json`)
-  writeFileSync(file, `${JSON.stringify({ laki: 'browser-flow', at: new Date().toISOString(), steps }, null, 2)}\n`, { mode: 0o600 })
+  // S73: a new file ('wx': a name taken, or a link put there, even one to nothing: the next), flows/ inside the folder
+  const file = createIn(dir, n => join(dir, 'flows', `${base}${n > 1 ? `-${n}` : ''}.json`), `${JSON.stringify({ laki: 'browser-flow', at: new Date().toISOString(), steps }, null, 2)}\n`)
   const command = `laki browser batch < ${q(file)}`
   const secrets = slotsIn(steps)
   const tab = state.tabs.findLast(t => t.workspace === ws.id && t.kind === 'agent')

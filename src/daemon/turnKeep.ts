@@ -31,6 +31,21 @@ export function inRoot(root: string, dir: string) {
   }
   if (at !== top && !at.startsWith(top + sep)) throw new Error(`${dir}: a link out of its storage folder`)
 }
+// S73: a new file of the storage folder (root): made with wx (a name taken, a link there too, even one to nothing: the
+// next, name(2), name(3)…), its folder's real path under root's. The path it got
+export function createIn(root: string, name: (n: number) => string, data: string | Uint8Array, mode = 0o600) {
+  for (let n = 1; n < 1000; n++) {
+    const path = name(n)
+    inRoot(root, dirname(path))
+    try {
+      writeFileSync(path, data, { flag: 'wx', mode })
+      return path
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+    }
+  }
+  throw new Error(`${name(1)}: no free name`)
+}
 function openNoFollow(root: string, path: string, append = false) {
   const top = realpathSync(root)
   const at = realpathSync(dirname(path))

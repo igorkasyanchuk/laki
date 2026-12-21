@@ -1,6 +1,7 @@
 // #8: the agent browser's risky step: a card asks; Deny refuses it (the agent told to ask), Always remembers the site
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, symlinkSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, until } from './helpers.ts'
 
@@ -83,6 +84,11 @@ test("A7: a recorded flow saved to the workspace's storage folder: steps checked
   assert.deepEqual(saved.steps[3], { op: 'fill', selector: '#note', text: '{{secret:secret}}' })
   assert.ok(!readFileSync(r.path, 'utf8').includes('ghp_fake'))
   assert.match((await rig.rpc('browserFlowSave', { ws: ws.id, steps, name: 'Sign in' })).path, /sign-in-2\.json$/, 'never over another')
+  // S73: a link to nothing at the next name (where a file of yours would be made): the name after it, nothing out there
+  const ghost = join(rig.home, 'ghost.json')
+  symlinkSync(ghost, join(dirname(r.path), 'sign-in-3.json'))
+  assert.match((await rig.rpc('browserFlowSave', { ws: ws.id, steps, name: 'Sign in' })).path, /sign-in-4\.json$/)
+  assert.ok(!existsSync(ghost))
   await assert.rejects(rig.rpc('browserFlowSave', { ws: ws.id, steps: [{ op: 'upload', selector: 'input' }] }), /upload is no op/)
   await assert.rejects(rig.rpc('browserFlowSave', { ws: ws.id, steps: [] }), /nothing recorded/)
   await assert.rejects(rig.rpc('browserFlowSave', { ws: ws.id, steps, from: { tab: tab.id } }), /save a browser flow/)
