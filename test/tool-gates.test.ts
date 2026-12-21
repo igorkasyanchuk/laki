@@ -150,3 +150,22 @@ test('C20: tool.result reaches an extension for a success and a failure, secrets
   assert.match(got[1].summary, /2 failing/)
   assert.match(check({ id: 'x', name: 'x', where: 'worktree', session: 'new', on: 'tool.result', blocks: [{ id: 'start', kind: 'start', to: { next: 'done' } }, { id: 'done', kind: 'end', result: 'success' }] } as any).join('\n'), /tool\.result/)
 })
+
+// C16 + tool gates: a project's MCP ask rule waits for the extensions' gates: their deny wins, else it asks
+test("C16: an MCP ask rule never skips an extension's tool gate: its deny wins, else the rule asks", async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mcp-gate' })
+  const tab = await until(async () => await rig.tab(ws.id), 'its tab')
+  await rig.rpc('projectSet', { id: p.id, mcpRules: [{ act: 'ask', rule: 'github__delete_repo(name:acme/*)' }] })
+  const call = () => rig.rpc('hook', { tab: tab.id, state: 'running', payload: pre('mcp__github__delete_repo', { name: 'acme/web' }) })
+  assert.equal((await call())?.hookSpecificOutput?.permissionDecision, 'ask', 'no gate on: the rule asks')
+  make(rig, 'nodel', { name: 'No deletes', actions: { no: { run: `echo '{"ok": false, "why": "no deletes"}'`, gate: ['tool'] } } })
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'nodel', on: true })
+  const r = await call()
+  assert.equal(r?.hookSpecificOutput?.permissionDecision, 'deny', 'the gate ran and its deny won')
+  assert.match(r.hookSpecificOutput.permissionDecisionReason, /No deletes: no deletes/)
+  await rig.rpc('widgetSet', { id: 'nodel', on: false })
+  await rig.rpc('projectSet', { id: p.id, mcpRules: null })
+})

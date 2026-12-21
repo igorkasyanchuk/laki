@@ -391,7 +391,8 @@ test('guide: project memory as MEMORY_MAX says', async () => {
   assert.ok(guide.includes(`two lists of ${MEMORY_MAX} each`) && guide.includes(`past ${MEMORY_MAX} the oldest goes`), `docs/guide.md: Project memory's lists are ${MEMORY_MAX} each`)
 })
 
-// E21: every name a daemon module puts in the data folder (join(dir, '<name>'), dir: dir.ts' own) is in one of
+// E21: every name a daemon module puts in the data folder (join(dir, '<name>'), dir: dir.ts' own or dataDir()'s, or
+// join(dataDir(), '<name>')) is in one of
 // DATA_SECRETS (an agent's Read never sees it), BACKUP_KEEP (a backup carries it) or DATA_PLAIN (neither); a name made
 // from a template (`quota-${x}`) by its fixed start
 test('E21: every data-folder name in src/daemon is a secret, backed up or plain', () => {
@@ -401,12 +402,13 @@ test('E21: every data-folder name in src/daemon is a secret, backed up or plain'
   const unlisted = (srcs: [string, string][]) => {
     const out: string[] = []
     for (const [f, s] of srcs) {
-      if (!/import \{[^}]*\bdir\b[^}]*\} from '\.\/dir\.ts'/.test(s)) continue
-      for (const m of s.matchAll(/join\(\s*dir\s*,\s*(['`])([^'`$/]+)(\$\{)?/g)) if (!listed(m[2], !!m[3])) out.push(`${m[2]} (${f})`)
+      const own = /import \{[^}]*\bdir\b[^}]*\} from '\.\/dir\.ts'/.test(s) || /const dir = dataDir\(\)/.test(s)
+      for (const m of s.matchAll(/join\(\s*(dir|dataDir\(\))\s*,\s*(['`])([^'`$/]+)(\$\{)?/g)) if ((own || m[1] !== 'dir') && !listed(m[3], !!m[4])) out.push(`${m[3]} (${f})`)
     }
     return [...new Set(out)]
   }
   const root = new URL('../src/daemon/', import.meta.url).pathname
   assert.deepEqual(unlisted(readdirSync(root).filter(f => f.endsWith('.ts')).map(f => [f, readFileSync(join(root, f), 'utf8')])), [], 'classify each: dir.ts DATA_SECRETS, BACKUP_KEEP or DATA_PLAIN')
   assert.deepEqual(unlisted([['x.ts', "import { dir } from './dir.ts'\nconst f = join(dir, 'brand-new.json')"]]), ['brand-new.json (x.ts)'], 'a new name fails')
+  assert.deepEqual(unlisted([['y.ts', "const dir = dataDir()\nconst f = join(dir, 'early.log'), g = join(dataDir(), 'other.json')"]]), ['early.log (y.ts)', 'other.json (y.ts)'], 'through dataDir() too')
 })

@@ -54,4 +54,10 @@ test("R93: a reopenable closed tab keeps its turn files; one pushed off the reop
     await rig.rpc('tabClose', { id: tab.id })
   }
   assert.ok(files(first.id).every(f => !existsSync(f)), 'off the list: gone')
+  // reopened (⇧⌘T): a new tab; the old one's files go with its entry
+  const last = (await rig.rpc('state')).workspaces.find((x: any) => x.id === w.id).closed[0]
+  for (const f of files(last.tab)) writeFileSync(f, 'a long turn')
+  const back = await rig.rpc('tabReopen', { ws: w.id })
+  assert.notEqual(back.id, last.tab)
+  assert.ok(files(last.tab).every(f => !existsSync(f)), 'reopened: the old files gone')
 })

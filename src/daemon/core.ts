@@ -2894,7 +2894,7 @@ export function tabReopen(p: { ws: string; index?: number; from?: { ws?: unknown
   if (c.spent && !fresh && c.resumeId) ws.spentClosed = Math.max(0, Math.round(((ws.spentClosed ?? 0) - c.spent) * 1e4) / 1e4) // its chat's meter counts it again
   const tab = addTab(ws.id, c.kind === 'shell' ? { kind: 'shell', name: c.name, cwd: c.cwd, agent: by } : { preset, cmd: c.cmd, name: c.name, resume: fresh ? undefined : c.resumeId, model: c.model, effort: c.effort, perm: c.perm, fast: c.fast, subagents: c.subagents, sandbox: c.sandbox, account: c.account, agent: by })
   if (c.draft) state.tabs.find(t => t.id === tab.id)!.draft = c.draft
-  ws.closed = ws.closed!.filter(x => x !== c)
+  ws.closed = ws.closed!.filter(x => x !== c), turnDrop(ws.storage, c.tab) // R93: the old tab's long-turn files: a new tab now
   if (!ws.closed.length) delete ws.closed
   save()
   changed()
@@ -3743,7 +3743,7 @@ function preTool(tab: Tab, pl: any) {
     d =>
       d && {
         hookSpecificOutput: d.deny
-          ? { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: d.deny } : d.ask ? { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: d.ask }
+          ? { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: d.deny } : d.ask ? { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: d.ask, ...(d.input !== undefined && { updatedInput: d.input }) }
           : { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: `${d.by} changed its input (a Laki extension)`, updatedInput: d.input },
       },
     () => undefined,

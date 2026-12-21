@@ -233,13 +233,15 @@ export function toolGateFlag() {
 }
 export async function toolGate(x: Workspace, tab: { id: string; name: string; preset?: string }, tool: string, input: unknown): Promise<{ deny?: string; ask?: string; input?: unknown; by?: string } | undefined> {
   toolGateFlag()
-  // C16: the project's MCP rule first: a deny refuses the call, an ask asks you even where Claude Code wouldn't (a tool
-  // allowed before, a mode that never asks); its PermissionRequest is core's (mcpRules.ts)
+  // C16: the project's MCP rule: a deny refuses the call at once; an ask asks you even where Claude Code wouldn't (a tool
+  // allowed before, a mode that never asks), once the extensions' gates had their say (their deny wins, their change
+  // goes with the ask); its PermissionRequest is core's (mcpRules.ts)
   const mr = mcpRuleOf(state.projects.find(p => p.id === x.project)?.mcpRules, tool, input)
-  if (mr) return mr.act === 'deny' ? { deny: `the project's rule ${mr.rule}` } : { ask: `the project's rule ${mr.rule}` }
+  if (mr?.act === 'deny') return { deny: `the project's rule ${mr.rule}` }
+  const ask = mr && `the project's rule ${mr.rule}`
   const here = (w: Entry) => inProj(w, x) && (!scoped(w) || instOk(x))
   const all = [...widgets.values()].filter(w => onOf(w) && here(w)).flatMap(w => gatesOf(w, 'tool').map(([a]) => ({ w, a }))).slice(0, GATE_MAX)
-  if (!all.length) return
+  if (!all.length) return ask ? { ask } : undefined
   const big = JSON.stringify(input ?? null).length > TOOL_IN_MAX
   const end = Date.now() + TOOL_GATE_MS
   let now = big ? cutBig(input) : input
@@ -286,7 +288,7 @@ export async function toolGate(x: Workspace, tab: { id: string; name: string; pr
       rmSync(file, { force: true })
     }
   }
-  return by.length ? { input: now, by: by.join(', ') } : undefined
+  return by.length ? { input: now, by: by.join(', '), ...(ask && { ask }) } : ask ? { ask } : undefined
 }
 
 // an event of your own (laki widget emit, MCP's laki_extension_emit): custom.<name> with data (64 KB at most), from an
