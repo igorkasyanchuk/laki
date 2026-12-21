@@ -57,7 +57,7 @@ WebSocket events:
 - `state`: the whole view, debounced 30 ms; whole only for your window (a local connection of no tab: `own`), else
   `types.ts` `masked` (no `remote.link`, the PIN, `settings.webhook.url` past its origin, `replyTopic`, env values of
   settings, presets and projects as `MASK`, which `projectSet` keeps as they are); none is sent before the caller is known
-  (500 ms at most: a masked one then, the whole one after). The `state` method always masked; `stateOwn`: whole, refused to agents and the remote page (`laki remote`'s link).
+  (500 ms at most: a masked one then, the whole one after). The `state` method always masked; `stateOwn`: whole, refused to agents and the remote page (`laki remote`'s link). A bot's `state` call: without Recording mode's private ones, and for a bot kept to its projects only theirs with `scoped: true` (A75, bots.ts `botReads`).
   `settingsSet` puts a `MASK` back as the value it hides (`unmasked`), so a masked page's save changes nothing;
   what `settingsSet` and `presetSave` answer with is masked too unless the caller is you (`call()`'s end);
   E6 measured it (2026-11, 60 workspaces, 140 tabs, 5 agents' hooks every 2 s): 40 KB an event, about one a second

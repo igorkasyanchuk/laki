@@ -273,7 +273,10 @@ in the tool (`aiPermission`, its tool named with its op: *laki_pr comment*, so A
 kept at Laki only too; a comment's body shown whole on the card, 4,000 characters at most).
 Outsiders' text (an issue, a thread, a hit, a diff) comes back fenced as untrusted data. A bot kept to its projects
 can't call `BOT_WIDE`'s (bots.ts `botScope`): the user's notes and To-dos, spend, search, `doctor` (its log lines), this
-Mac's processes and disk. laki mcp's `laki_more` offers an agent only the groups with a tool of its own (not `laki`).
+Mac's processes and disk. What it reads naming no project is cut down too (A75, bots.ts `botReads`, main.ts after the
+call): `state` without Recording mode's private ones (`recorded`) for every bot, and for a kept one only its projects'
+(`onlyProjects`: workspaces, tabs, schedules, runs; `scoped: true`, which laki_state's text says); `flowList` its
+projects' and the built-in ones. laki mcp's `laki_more` offers an agent only the groups with a tool of its own (not `laki`).
 `ponytail:` the To-dos page or a note open meanwhile saves over what a bot wrote there on its next edit.
 The read ones' methods are in `READ_METHODS`; their schemas count toward A21's 76 KB (`test/cli-more.test.ts`).
 

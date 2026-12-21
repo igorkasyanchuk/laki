@@ -197,7 +197,7 @@ function compactState(v: View, fence?: boolean) {
   const live = v.workspaces.filter(w => !w.archived).sort((a, b) => activeOf(b, v.tabs) - activeOf(a, v.tabs))
   const pname = new Map(v.projects.map(p => [p.id, p.name]))
   const tabLine = (t: View['tabs'][number]) => `${t.name} [${t.id}${t.kind === 'agent' && t.preset ? ` ${t.preset}` : ''}] ${t.status}${t.done ? ' done' : ''}${t.last ? `: ${f(t.last.replace(/\s+/g, ' ').slice(0, 120))}` : ''}`
-  const out = [`Projects: ${v.projects.map(p => `${p.name} [${p.id}]`).join(', ') || 'none'}`]
+  const out = [`Projects: ${v.projects.map(p => `${p.name} [${p.id}]`).join(', ') || 'none'}${v.scoped ? ' (only the projects you may use: your Settings › Projects)' : ''}`]
   let n = 0
   for (const w of live) {
     const line = `- ${w.name ?? w.id} [${w.id}] in ${pname.get(w.project) ?? w.project}${w.branch ? `, ${f(w.branch)}` : ''}${w.pr ? `, PR #${w.pr.number} ${w.pr.state.toLowerCase()}` : ''}: ${v.tabs.filter(t => t.workspace === w.id).map(tabLine).join(' · ') || 'no tabs'}`

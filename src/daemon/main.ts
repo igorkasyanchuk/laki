@@ -1977,6 +1977,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
       ran = true
       r = cid ? await once(c, cid, async () => h(params ?? {}, c)) : await h(params ?? {}, c)
       if (bot) botWork.botCalled(bot, method, params, r, who?.chat) // what it started is its own; a send goes in its Activity
+      if (bot) r = botsMod.botReads(bot, method, r) // A75: its reads cut to its projects, Recording mode's private ones out
     } finally {
       running.splice(running.lastIndexOf(method), 1)
       left?.()

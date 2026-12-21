@@ -20,7 +20,8 @@ import { ptySock } from '../ptyhost/proto.ts'
 import { move, readJson, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import type { AiAsk, BotAskCard, BotJoin, BotPrompt, BotQuiet } from '../shared/types.ts'
-import { BOT_JOINS, JOIN_TABS } from '../shared/types.ts'
+import { BOT_JOINS, JOIN_TABS, onlyProjects, recorded } from '../shared/types.ts'
+import type { View } from '../shared/types.ts'
 import { parseAt } from '../shared/when.ts'
 import { lastKept } from './reply.ts'
 import { type Agent, type BotTool, AI_BACKENDS, AI_CONTEXT_MAX, askHolds, askOpen, type BotFollow, BOT_GOAL_MAX, BOT_PROMPTS, hmOk, restTill, BOT_FALLBACKS, BOT_HOPS, BOT_TEAMS, BOT_WAIT_ON, BOT_AFTER, blockersOf, IDLE_MAX, type BotFallback, BOT_ALERTS, type BotAlerts, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type MemoryFrom, MEMORY_TRASH_DAYS, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
@@ -594,7 +595,7 @@ export function botRm(o: { id: string }) {
 // unless it reads (GATES' read) or is global on purpose (BOT_GLOBAL). Where a method names its project: its top-level
 // keys (KEYS; ids and lists, each item, an object's own keys too; id as a workspace, else a tab), or BOT_WHERE's way when
 // its id is a project's, a schedule's, a reminder's, or an ask's act holds it. test/bots.test.ts holds every tool that
-// acts (tools(), skillTools()) to BOT_WHERE. ponytail: what it reads (laki_state, a list) isn't cut down to them
+// acts (tools(), skillTools()) to BOT_WHERE. What it reads naming none: botReads (A75)
 type At = { ws: (ref: unknown) => boolean; tab: (ref: unknown) => boolean; project: (ref: unknown) => void; schedule: (id: unknown) => void; reminder: (id: unknown) => void; todo: (id: unknown) => void; keys: (o: unknown) => void }
 type Where = 'keys' | ((p: Record<string, unknown>, at: At) => void)
 const each = (v: unknown, f: (x: unknown) => unknown) => (Array.isArray(v) ? v : [v]).forEach(x => typeof x === 'string' && x && f(x))
@@ -634,6 +635,15 @@ export const BOT_WHERE: Record<string, Where> = {
 // doesn't mark (a screenshot, Laki's guide, an extension's check)
 // botTell: an agent's tab's own (agentTab), never a bot's chat: refused there by itself
 export const BOT_ANY = new Set(['botRemember', 'botAllow', 'botWake', 'botTasks', 'botSuggest', 'botMessage', 'botRoutine', 'botNew', 'botFiles', 'botWrite', 'botArtifact', 'botShell', 'botVault', 'botVaultAsk', 'botHttp', 'alertShow', 'noticeShow', 'popupShow', 'phoneSend', 'aiPermission', 'aiShot', 'aiHelp', 'widgetCheck', 'botTell'])
+// A75: what a bot reads naming no project, cut to what it may see: state without Recording mode's private ones
+// (recorded), and for one kept to its projects only theirs (onlyProjects; scoped says so to laki_state); a workflow list
+// its projects' and the built-in ones. What names a project is botScope's (KEYS)
+export function botReads(id: string, method: string, r: unknown) {
+  const kept = state.bots?.find(x => x.id === id)?.projects
+  if (method === 'state' && r && typeof r === 'object') return (v => (kept?.length ? { ...onlyProjects(v, kept), scoped: true as const } : v))(recorded(r as View))
+  if (method === 'flowList' && kept?.length && Array.isArray(r)) return r.filter((f: { source?: string; project?: string }) => f.source === 'builtin' || (!!f.project && kept.includes(f.project)))
+  return r
+}
 // L1: what reads or changes every project's at once, the user's own pages: never a bot kept to its projects
 const BOT_WIDE = new Set(['doctor' /* daemon.log's lines: every project's */, 'usageDays', 'prCosts', 'resources', 'resourceStop', 'diskUsage', 'omniSearch', 'noteList', 'noteGet', 'noteNew', 'noteSave', 'todoListGet', 'todoListSave'])
 const BOT_GLOBAL = (method: string, p: Record<string, unknown>) =>
