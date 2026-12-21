@@ -301,7 +301,7 @@ export function QuickWindow() {
     setBusy(true)
     setErr('')
     try {
-      const c = handOff(t, text, images.map(i => i.path), load<LastNew>(LAST_NEW, {}))
+      const c = handOff(t, withImages(text, images.filter(i => i.secret)), images.filter(i => !i.secret).map(i => i.path), load<LastNew>(LAST_NEW, {})) // #1: a secret as its line (never print it), not a bare path
       await api.callAny(c.method, c.params) // a name it was handed
       window.close()
     } catch (e) {

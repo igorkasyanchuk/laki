@@ -14,7 +14,9 @@ Seven small features that share the prompt box, the queue and a workspace's bran
 - **Continue on a fresh branch** (#3): daemon/followup.ts `wsFollowup` (API 390, cap `ws.followup`); panels.tsx
   `FollowupStrip` over each agent tab's prompt while the view's `pr.state` is MERGED or CLOSED. *Keep this branch* is
   the renderer's own (`laki.followupKept`: workspace → the PR number hidden). The branch's name: shared/types.ts
-  `followupOf`, `-2`, `-3`… when taken.
+  `followupOf`, `-2`, `-3`… when taken. Its base becomes the one it starts from (`origin/<base>` once fetched), so its
+  diff isn't a stale local base's; a merged PR's head not here is fetched (`refs/pull/<n>/head`), and commits it can't
+  list or apply refuse the move.
 - **Send all** (#4): queue.ts `queueSendAll` (cap `queue.all`): every queued message joined by a blank line and typed
   as one (steer, as `send`'s), only into a running turn of a `steerable` tab; refused when it waits, is at a limit, held
   by Risk Hold or Stop all, over its cap or asleep. Each bot follow of them is armed (`followTyped`).

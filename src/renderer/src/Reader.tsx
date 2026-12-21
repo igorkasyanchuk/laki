@@ -561,7 +561,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           <button type="button" className={peek ? 'on' : undefined} data-tip={peek ? undefined : 'Your prompts: browse and search them'} aria-label="Your prompts" aria-expanded={!!peek} onClick={() => setPeek(p => (p === 'typed' ? false : 'typed'))}>
             <Icon name="list" size={12} />
           </button>
-          {peek && said && <PromptPeek said={said} typed={peek === 'typed'} onPin={() => setPeek('typed')} onPick={peekPick} onClose={() => (setPeek(false), box.current?.focus())} />}
+          {peek && said && <PromptPeek said={said} typed={peek === 'typed'} onPin={() => setPeek('typed')} onLeave={() => setPeek(false)} onPick={peekPick} onClose={() => (setPeek(false), box.current?.focus())} />}
         </div>
       )}
       <div className="reader-scroll" ref={scroll} data-find onScroll={e => {
@@ -979,8 +979,8 @@ function McpApp({ app, tab, api }: { app: App; tab: TabView; api: ReaderApi }) {
 // #8: your prompts, newest first, beside the ▲▼: each its day and time, its words and the start of the reply; ↑↓ (or
 // the wheel) move through them, typing narrows them, ⏎ or a click jumps there. The chat stays where it was meanwhile.
 // typed: opened by its button, the search has the keys; a hover's leaves them where they were (your box), and a click
-// into its search pins it open (onPin) as the button's does
-function PromptPeek({ said, typed, onPin, onPick, onClose }: { said: Said[]; typed: boolean; onPin: () => void; onPick: (i: number) => void; onClose: () => void }) {
+// into its search pins it open (onPin) as the button's does; pinned, a click anywhere else closes it (onLeave)
+function PromptPeek({ said, typed, onPin, onLeave, onPick, onClose }: { said: Said[]; typed: boolean; onPin: () => void; onLeave: () => void; onPick: (i: number) => void; onClose: () => void }) {
   const [q, setQ] = useState('')
   const [lit, setLit] = useState(0)
   const rows = useMemo(() => promptsOf(said, q), [said, q])
@@ -995,7 +995,7 @@ function PromptPeek({ said, typed, onPin, onPick, onClose }: { said: Said[]; typ
     else if (e.key === 'Escape') e.preventDefault(), e.stopPropagation(), onClose()
   }
   return (
-    <div className="rd-peek" role="dialog" aria-label="Your prompts">
+    <div className="rd-peek" role="dialog" aria-label="Your prompts" onBlur={e => typed && !e.currentTarget.parentElement?.contains(e.relatedTarget) && onLeave() /* not to its ▲▼ or list button: they toggle it */}>
       <ol ref={list} className="rd-peek-list" role="listbox" aria-label="Your prompts, newest first">
         {rows.map((r, k) => (
           <li key={r.i} role="option" aria-selected={k === lit} className={k === lit ? 'on' : undefined} onMouseEnter={() => setLit(k)} onMouseDown={e => e.preventDefault()} onClick={() => onPick(r.i)}>

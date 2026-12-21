@@ -3,7 +3,7 @@
 // page (fractions of it, from the top left), so a box or a selection there can quote them. The first PDF_PAGES only.
 // Off a Mac, or one PDFKit can't open (locked, broken): none, its file card as before. The last few kept by path,
 // time and size. A page at most 3 times as tall as it's wide is drawn whole (a taller one: narrower). ponytail: a
-// turned page (rotated 90 or 270) has no lines, so no words to select there (a box still marks it)
+// rotated page (90, 180 or 270) has no lines, so no words to select there (a box still marks it)
 import type { Stats } from 'node:fs'
 import { run } from './toolStop.ts'
 
@@ -25,13 +25,13 @@ function run(argv) {
   for (let i = 0; i < Math.min(doc.pageCount, max); i++) {
     const page = doc.pageAtIndex(i)
     const b = page.boundsForBox($.kPDFDisplayBoxCropBox)
-    const turned = page.rotation % 180 !== 0
+    const turned = page.rotation % 180 !== 0, rotated = page.rotation % 360 !== 0
     const W = turned ? b.size.height : b.size.width, H = turned ? b.size.width : b.size.height
     const k = Math.min(width / W, (width * 3) / H)
     const img = page.thumbnailOfSizeForBox($.NSMakeSize(W * k, H * k), $.kPDFDisplayBoxCropBox)
     const jpg = $.NSBitmapImageRep.imageRepWithData(img.TIFFRepresentation).representationUsingTypeProperties($.NSBitmapImageFileTypeJPEG, $({ NSImageCompressionFactor: 0.8 }))
     const lines = []
-    const all = page.numberOfCharacters && !turned ? page.selectionForRange($.NSMakeRange(0, page.numberOfCharacters)) : $()
+    const all = page.numberOfCharacters && !rotated ? page.selectionForRange($.NSMakeRange(0, page.numberOfCharacters)) : $()
     if (!all.isNil()) {
       const ls = all.selectionsByLine
       for (let k = 0; k < ls.count; k++) {
@@ -44,6 +44,7 @@ function run(argv) {
     }
     pages.push({ n: i + 1, w: W, h: H, image: 'data:image/jpeg;base64,' + jpg.base64EncodedStringWithOptions(0).js, lines })
   }
+  if (!pages.length) throw new Error('not a PDF it can read') // no pages: its file card
   return JSON.stringify({ count: doc.pageCount, pages })
 }`
 

@@ -25,7 +25,16 @@ export async function wsFollowup(p: { ws: string }) {
   const base = from && (await hasRef(proj, `refs/remotes/origin/${from}`)) ? `origin/${from}` : w.base
   // what isn't in the new base: no merges, nor the base's own; a merged PR's own commits are in it (a squash's too:
   // past its head only), a closed one's come along
-  const after = (await git(w, 'rev-list', '--reverse', '--no-merges', 'HEAD', `^${base}`, ...(pr.state === 'MERGED' && pr.head ? [`^${pr.head}`] : [])).catch(() => '')).split('\n').filter(Boolean)
+  // the PR's head not here (pushed from elsewhere: Update branch, a suggestion, a squash merge's): GitHub keeps it
+  const head = pr.state === 'MERGED' && pr.head
+  if (head && !(await git(w, 'cat-file', '-e', `${head}^{commit}`).then(() => true, () => false))) await exec(w, 'git', [...SAFE_GIT, 'fetch', '--quiet', 'origin', `refs/pull/${pr.number}/head`], { timeout: 60000 }).catch(e => wsLog(w, `follow-up: git fetch the PR's head: ${firstLine(e)}`))
+  const after = (
+    await git(w, 'rev-list', '--reverse', '--no-merges', 'HEAD', `^${base}`, ...(head ? [`^${head}`] : [])).catch(e => {
+      throw new Error(`couldn't tell which commits came after PR #${pr.number} (${firstLine(e)}): still on ${was}`) // never a branch without them
+    })
+  )
+    .split('\n')
+    .filter(Boolean)
   await git(w, ...SAFE_GIT, 'checkout', '-q', '--no-track', '-b', b, base, '--').catch(e => {
     throw new Error(`git checkout -b ${b} ${base}: ${firstLine(e)}`)
   })
@@ -40,6 +49,7 @@ export async function wsFollowup(p: { ws: string }) {
   moveBranch(w, b)
   relate(w, pr.url)
   if (w.turnBranch) w.turnBranch = b // no Branch changed card: you asked for this one
+  w.base = base // its diff from where it now starts (origin's, newer than a local base), as synced's origin/<base>
   Object.assign(w, { madeBranch: true, mergedAt: undefined, autoArchived: undefined }) // the next PR's merge counts, and archives, as the first's did
   wsLog(w, `PR #${pr.number} ${pr.state === 'MERGED' ? 'merged' : 'closed'}: on ${b} now, off ${base}${after.length ? `, ${after.length} commit${after.length === 1 ? '' : 's'} after it brought along` : ''}`)
   save()
