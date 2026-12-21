@@ -341,8 +341,8 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
       if ('none' in c) return void (setPhase(''), flash(c.none))
       if ('open' in c) return void (setPhase(''), flash(`${c.to}: opening it`), t.open(c.open))
       setPhase('route')
-      setMsg(`${[heard.note, cut && `The end wasn't written down: ${cut}`].filter(Boolean).map(x => `${x}. `).join('')}→ ${c.to}${(s => s && `: ${s}`)('text' in c.params ? c.params.text : 'prompt' in c.params ? c.params.prompt : 'task' in c.params ? c.params.task : '')}`)
-      next.current = { c, timer: window.setTimeout(() => void go(), 2000) }
+      setMsg(`${[heard.note, cut && `The end wasn't written down: ${cut}`].filter(Boolean).map(x => `${x}. `).join('')}→ ${c.to}${(s => s && `: ${s}`)('text' in c.params ? c.params.text : 'prompt' in c.params ? c.params.prompt : 'task' in c.params ? c.params.task : '')}${'confirm' in c && c.confirm ? ` in “${c.confirm}”: tap Send now` : ''}`)
+      next.current = { c, timer: 'confirm' in c && c.confirm ? 0 : window.setTimeout(() => void go(), 2000) } // S75: a window's pick that isn't plain: Send now only
     } catch (e) {
       setPhase('')
       flash(`Not heard: ${(e as Error).message}`)

@@ -173,7 +173,7 @@ export function routeOf(text: string, o: { tabs: RouteTab[]; flows?: RouteFlow[]
 // choice's own words) while no agent waits goes to the one workflow run that asks something harmless (quick), at Answer
 // only too; a Confirm's and what ships, merges or deletes stay a tap's
 export type PhoneRun = { id: string; name: string; kind: string; quick?: true; question: string; options: string[] }
-export type PhoneCall = { method: 'popupAnswer'; params: { id: string; choice: string }; to: string } | { method: 'flowStart'; params: { workflow: string; source: string; project: string; task?: string; trigger: 'voice' }; to: string } | { method: 'flowAnswer'; params: { id: string; n: number; q: string }; to: string } | { open: string; to: string } | { method: 'send'; params: { target: string; text: string }; to: string } | { method: 'wsNew'; params: { project?: string; prompt: string }; to: string } | { method: 'aiAsk'; params: { text: string }; to: string } | { none: string }
+export type PhoneCall = { method: 'popupAnswer'; params: { id: string; choice: string }; to: string; confirm?: string /* S75: the window's title: tapped, never sent by itself */ } | { method: 'flowStart'; params: { workflow: string; source: string; project: string; task?: string; trigger: 'voice' }; to: string } | { method: 'flowAnswer'; params: { id: string; n: number; q: string }; to: string } | { open: string; to: string } | { method: 'send'; params: { target: string; text: string }; to: string } | { method: 'wsNew'; params: { project?: string; prompt: string }; to: string } | { method: 'aiAsk'; params: { text: string }; to: string } | { none: string }
 // which choice a short answer is: yes or no of two (flowSpoken), or one's own words
 const runPick = (w: PhoneRun, text: string) => {
   if (w.kind !== 'ask' || !w.quick) return
@@ -186,7 +186,10 @@ export function phoneCall(r: Route, o: { tabs: RouteTab[]; front?: string; answe
   // M22: a short pick of the newest waiting window's buttons answers it (a form never, by voice); anything longer: as before
   const pop = t.kind === 'default' && r.rest ? o.popups?.find(p => p.choices?.length) : undefined
   const pp = pop && popupPick(r.rest, { ...pop, pick: undefined })
-  if (pp && 'choice' in pp) return { method: 'popupAnswer', params: { id: pp.id, choice: pp.choice }, to: `Picked: ${pp.label}` }
+  // S75: an agent waiting on you too, or another window with choices: which one isn't plain from a phone (laki_show's
+  // window isn't on its screen), so the pill names the window and waits for Send now
+  const unsure = !!pp && (o.tabs.some(x => x.status === 'waiting') || (o.popups?.filter(p => p.choices?.length).length ?? 0) > 1)
+  if (pp && 'choice' in pp) return { method: 'popupAnswer', params: { id: pp.id, choice: pp.choice }, to: `Picked: ${pp.label}`, ...(unsure && { confirm: pop!.title }) }
   if (t.kind === 'flow') {
     if (o.answerOnly) return { none: `Answer only: ${r.how} starts on the Mac, or with Full access` }
     const fs = t.flows.flatMap(k => o.flows?.find(f => f.key === k) ?? [])

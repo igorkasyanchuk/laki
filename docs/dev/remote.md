@@ -17,3 +17,5 @@ M28: a bot asked from Telegram or Slack keeps that chat (`Bot.via`: telegram's t
 M30: Slack gets the long-turn and loop pushes (phone.ts `phoneLong`) and remote access's idle warning (`phoneRemoteIdle`) too, as plain posts (`slTaps: false`: no buttons; the idle warning's Keep is the Mac's or the phone's), under the same Quiet, muted, Recording mode and at-the-Mac rules.
 
 C19: a reply under an agent's file in Slack goes into its running turn where its agent takes that (claude's and codex's, unless its profile's Send into the running turn is off: queue.ts `steerable`), else after it (`whenIdle`); the thread says which (_Sent into …'s turn_, _Queued for …_, _Sent to …_).
+
+S75: the phone's talk answers a window's choice by a short phrase (talk.ts `phoneCall`, M22) by itself only when that's plain: one window with choices and no agent waiting. Otherwise the call carries `confirm` (the window's title) and the pill says it and waits for Send now, no 2-second send.

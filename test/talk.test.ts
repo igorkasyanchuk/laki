@@ -705,7 +705,7 @@ test('M22: phoneCall picks a waiting window\'s choice from a short phrase; a lon
   const tabs: RouteTab[] = [{ tab: 't1', name: 'shop', status: 'waiting', at: 1, project: 'p' }]
   const popups = [{ id: 'w1', title: 'Which layout?', choices: ['Left layout', 'Right layout'] }]
   const call = (text: string, ps: Parameters<typeof phoneCall>[1]['popups'] = popups) => phoneCall(routeOf(text, { tabs, projects: [{ id: 'p', name: 'shop' }], aiOn: true }), { tabs, popups: ps })
-  assert.deepEqual(call('the left one'), { method: 'popupAnswer', params: { id: 'w1', choice: 'Left layout' }, to: 'Picked: Left layout' })
+  assert.deepEqual(call('the left one'), { method: 'popupAnswer', params: { id: 'w1', choice: 'Left layout' }, to: 'Picked: Left layout', confirm: 'Which layout?' }, 'S75: an agent waits too: tapped')
   const long = call('make the left one a bit wider and then push it please')
   assert.equal('method' in long && long.method, 'send', 'a sentence: a message to the tab')
   const form = [{ id: 'w2', title: 'Env', pick: { name: 'env', options: [{ value: 'stg', label: 'Staging' }] } }]
@@ -749,4 +749,16 @@ test('B26: an unsolicited final or end while recording finishes with what was he
   assert.deepEqual(talkStopped('writing', 'final', 'done text', 'partial'), { act: 'finish', text: 'done text' })
   assert.deepEqual(talkStopped('writing', 'end', '', 'what it had'), { act: 'finish', text: 'what it had' })
   assert.equal(talkStopped('wait', 'end', '', 'x'), undefined)
+})
+
+// S75: a spoken short pick answers a window by itself only when it's plain which: one window with choices, no agent
+// waiting; else the call says the window's title and waits for Send now
+test('S75: phoneCall marks a window pick confirm when an agent waits or two windows have choices; one alone as before', () => {
+  const idle: RouteTab[] = [{ tab: 't1', name: 'shop', status: 'idle', at: 1, project: 'p' }]
+  const one = [{ id: 'w1', title: 'Which layout?', choices: ['Left layout', 'Right layout'] }]
+  const two = [...one, { id: 'w2', title: 'Ship it?', choices: ['Yes', 'No'] }]
+  const call = (tabs: RouteTab[], popups: typeof two) => phoneCall(routeOf('the left one', { tabs, projects: [{ id: 'p', name: 'shop' }], aiOn: true }), { tabs, popups })
+  assert.deepEqual(call(idle, one), { method: 'popupAnswer', params: { id: 'w1', choice: 'Left layout' }, to: 'Picked: Left layout' }, 'one window, nothing waiting: as before')
+  assert.equal((call(idle, two) as { confirm?: string }).confirm, 'Which layout?', 'two windows: tapped')
+  assert.equal((call([{ ...idle[0], status: 'waiting' }], one) as { confirm?: string }).confirm, 'Which layout?', 'an agent waiting: tapped')
 })
