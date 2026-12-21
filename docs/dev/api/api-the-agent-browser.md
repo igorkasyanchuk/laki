@@ -29,6 +29,9 @@
   title?, w, h, x, y, at }] }`), written one call at a time per workspace; hidden, so not counted among the Artifacts;
   the view's `canvas` counts them (artifacts.ts `canvases`, the scan's). Served by `GET /artifact/<artKey>/<ws>/.canvas/…`
   like any artifact (the sandbox CSP). `laki canvas`, MCP's `laki_canvas` (the browser group).
+  S70: the storage folder is its agent's to write, so `.canvas` must resolve inside it (turnKeep.ts `inRoot`, before
+  each call), pages and `canvas.html` go through `writeNoFollow` (a link: refused), and Keep makes its copy with `wx`
+  (a name taken, a link to nothing too: the next `-2`, `-3`).
 - the Issue tab (#1, pr.ts; FROM, AGENT_NO): `issueView` (`ws`: its `issue` or the PR it was started from, `prUrl` when
   not `prSaid`, through one GraphQL `issueOrPullRequest`: title, state, labels, body and its pictures from GitHub's own
   hosts only (`picsOf`), the newest 50 comments, `more`) and `issueComment` (`ws`, `body`: `addComment` on its node, as

@@ -19,11 +19,29 @@ export function writeNoFollow(root: string, path: string, data: string | Uint8Ar
     closeSync(fd)
   }
 }
+// S70: a folder of the storage folder (root), its real path under root's: never a link out of it. One not there yet: fine
+export function inRoot(root: string, dir: string) {
+  const top = realpathSync(root)
+  let at: string
+  try {
+    at = realpathSync(dir)
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return
+    throw e
+  }
+  if (at !== top && !at.startsWith(top + sep)) throw new Error(`${dir}: a link out of its storage folder`)
+}
 function openNoFollow(root: string, path: string, append = false) {
   const top = realpathSync(root)
   const at = realpathSync(dirname(path))
   if (at !== top && !at.startsWith(top + sep)) throw new Error(`${path}: outside its storage folder`)
-  const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW | (append ? constants.O_APPEND : 0), 0o600)
+  const fd = (() => {
+    try {
+      return openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW | (append ? constants.O_APPEND : 0), 0o600)
+    } catch (e) {
+      throw (e as NodeJS.ErrnoException).code === 'ELOOP' ? new Error(`${path}: a link, not a file: not written`) : e
+    }
+  })()
   try {
     plain(fd, path)
     if (!append) ftruncateSync(fd)

@@ -2,7 +2,7 @@
 // name again replaces its page and keeps its place; moved, kept as an artifact, exported as one page, removed; served
 // as an artifact (the sandbox CSP); laki canvas from stdin; an agent's own workspace only
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, readFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
@@ -118,4 +118,39 @@ test('F50: laki canvas put --path makes a live route frame, --edge adds an arrow
   assert.match(bad.err, /from:to\[:label\]/)
   const file = await rig.cli('canvas', ws.id, 'put', 'home', 'page.html', '--path', '/x')
   assert.match(file.err, /a live route, no file/)
+})
+
+// S70: the storage folder is its agent's to write (a sandboxed one's too): a link it put there (to a file of yours, or to
+// nothing yet) never gets a canvas page, export or kept copy written through it, nor a .canvas folder that's a link out
+test('S70 canvas: put, export and keep never write through a link in the storage folder', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'a' })
+  const page = (s: string) => `<!doctype html><h1>${s}</h1>`
+  await rig.rpc('canvasPut', { ws: ws.id, frames: [{ name: 'one', html: page('one') }] })
+  const st: string = await until(async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id).storage, 'its storage folder')
+  const yours = join(rig.home, 'yours.txt')
+  writeFileSync(yours, 'mine')
+  // a frame's page a link to your file: refused, your file as it was
+  symlinkSync(yours, join(st, '.canvas', 'evil.html'))
+  await assert.rejects(rig.rpc('canvasPut', { ws: ws.id, frames: [{ name: 'evil', html: page('pwned') }] }), /a link, not a file/)
+  assert.equal(readFileSync(yours, 'utf8'), 'mine')
+  // canvas.html a link: export refused, your file as it was
+  symlinkSync(yours, join(st, 'canvas.html'))
+  await assert.rejects(rig.rpc('canvasExport', { ws: ws.id }), /a link, not a file/)
+  assert.equal(readFileSync(yours, 'utf8'), 'mine')
+  // Keep's name a link to nothing (where a file of yours would be made): the next name, nothing made out there
+  const ghost = join(rig.home, 'ghost.html')
+  symlinkSync(ghost, join(st, 'one.html'))
+  assert.deepEqual(await rig.rpc('canvasKeep', { ws: ws.id, name: 'one' }), { path: 'one-2.html' })
+  assert.ok(!existsSync(ghost))
+  assert.match(readFileSync(join(st, 'one-2.html'), 'utf8'), /one/)
+  // the .canvas folder itself a link out: every call refused, nothing written there
+  const out = join(rig.home, 'out')
+  mkdirSync(out)
+  rmSync(join(st, '.canvas'), { recursive: true })
+  symlinkSync(out, join(st, '.canvas'))
+  await assert.rejects(rig.rpc('canvasPut', { ws: ws.id, frames: [{ name: 'two', html: page('two') }] }), /a link out of its storage folder/)
+  await assert.rejects(rig.rpc('canvasRead', { ws: ws.id }), /a link out of its storage folder/)
+  assert.ok(!existsSync(join(out, 'two.html')) && !existsSync(join(out, 'canvas.json')))
 })

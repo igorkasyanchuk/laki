@@ -6,8 +6,8 @@
 // F48: a frame can be a live route of the workspace's dev server instead (path: /checkout, never a host: the window
 // draws it from its localhost port in the Preview's sandbox); edges, arrows between frames; pins, the user's numbered
 // comments on frames (the panel's Comment mode), which laki_canvas comments reads
-import { existsSync } from 'node:fs'
-import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { existsSync, writeFileSync } from 'node:fs'
+import { mkdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { SHARED, writeAtomic } from '../shared/conn.ts'
 import { viewportOf } from '../shared/types.ts'
@@ -15,6 +15,7 @@ import { scanArtifacts } from './artifacts.ts'
 import { browse, findWs, storageOf, wsLog } from './core.ts'
 import { daemonPort } from './remote.ts'
 import { urlKey } from './widgets.ts'
+import { inRoot, writeNoFollow } from './turnKeep.ts'
 
 export type Frame = { name: string; title?: string; path?: string /* F48: a route of its dev server, no page here */; w: number; h: number; x: number; y: number; at: number }
 export type FrameIn = { name?: unknown; html?: unknown; path?: unknown; size?: unknown; title?: unknown; x?: unknown; y?: unknown }
@@ -43,11 +44,16 @@ const num = (v: unknown, what: string) => {
   return Math.round(n)
 }
 
+// S70: the storage folder is its agent's to write (a sandboxed one's too): its .canvas never a link out of it, checked
+// before each read and write there (writeNoFollow: never a page through a link). ponytail: a link swapped in between
+// the check and the open still wins (node has no openat)
 const dirOf = (ref: string) => {
   const ws = findWs(ref)
   const at = storageOf(ws)
   if (!at) throw new Error('a canvas is for a workspace on this Mac (not a host, Terminals or Browsers)')
-  return { ws, dir: join(at, DIR) }
+  const dir = join(at, DIR)
+  inRoot(at, dir)
+  return { ws, dir, root: at }
 }
 async function whole(dir: string): Promise<Canvas> {
   try {
@@ -120,7 +126,7 @@ export async function canvasPins(p: { ws: string; pins?: unknown }) {
 export async function canvasPut(p: { ws: string; frames?: unknown; edges?: unknown }) {
   const list = Array.isArray(p.frames) ? (p.frames as FrameIn[]) : []
   if ((!list.length && p.edges === undefined) || list.length > MAX_FRAMES) throw new Error(`frames: 1 to ${MAX_FRAMES}, each a name and its HTML or path (or edges alone)`)
-  const { ws, dir } = dirOf(p.ws)
+  const { ws, dir, root } = dirOf(p.ws)
   const put = list.map(f => {
     const name = nameOf(f.name)
     const path = f.path === undefined ? undefined : routeOf(name, f.path)
@@ -134,13 +140,14 @@ export async function canvasPut(p: { ws: string; frames?: unknown; edges?: unkno
   })
   return serial(ws.id, async () => {
     await mkdir(dir, { recursive: true, mode: 0o700 })
+    inRoot(root, dir) // made just now, or a link put there meanwhile
     const frames = await layout(dir)
     // the cap before a page is written: never half a put
     if (frames.length + new Set(put.map(f => f.name).filter(n => !frames.some(x => x.name === n))).size > MAX_FRAMES) throw new Error(`${MAX_FRAMES} frames at most: laki canvas rm some first`)
     const edges = edgesOf(p.edges, [...new Set([...frames.map(f => f.name), ...put.map(f => f.name)])]) // before any write
     for (const f of put) {
       const was = frames.find(x => x.name === f.name)
-      if (f.html !== undefined) await writeFile(join(dir, `${f.name}.html`), f.html)
+      if (f.html !== undefined) writeNoFollow(root, join(dir, `${f.name}.html`), f.html)
       else await rm(join(dir, `${f.name}.html`), { force: true }) // a route now: its old page goes
       const [w, h] = f.size ?? (was ? [was.w, was.h] : [390, 844])
       const right = Math.max(0, ...frames.filter(x => x !== was).map(x => x.x + x.w + GAP))
@@ -191,24 +198,35 @@ export async function canvasMove(p: { ws: string; name?: unknown; x?: unknown; y
 // canvas.html), so it stays when the frame changes or goes
 export async function canvasKeep(p: { ws: string; name?: unknown }) {
   const name = nameOf(p.name)
-  const { ws, dir } = dirOf(p.ws)
+  const { ws, dir, root } = dirOf(p.ws)
   return serial(ws.id, async () => { // after a put under way: never a page half written
     if (!existsSync(join(dir, `${name}.html`))) throw new Error((await layout(dir)).some(f => f.name === name) ? `${name} is a live route of the dev server: no page of its own to keep` : `no frame ${name}`)
-    let path = `${name}.html`
-    for (let i = 2; existsSync(join(ws.storage!, path)) || path === 'canvas.html'; i++) path = `${name}-${i}.html` // canvas.html: export's, written over each time
-    await copyFile(join(dir, `${name}.html`), join(ws.storage!, path))
-    void scanArtifacts()
-    return { path }
+    inRoot(root, dir)
+    const page = await readFile(join(dir, `${name}.html`))
+    // a new file each time ('wx': a name taken, a link too, even one to nothing, goes on to -2, -3…); canvas.html: export's
+    for (let i = 1; i < 1000; i++) {
+      const path = i === 1 ? `${name}.html` : `${name}-${i}.html`
+      if (path === 'canvas.html') continue
+      try {
+        writeFileSync(join(root, path), page, { flag: 'wx', mode: 0o644 })
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === 'EEXIST') continue
+        throw e
+      }
+      void scanArtifacts()
+      return { path }
+    }
+    throw new Error(`${name}: no free name among its Artifacts`)
   })
 }
 
 // the whole canvas as one page among its Artifacts (canvas.html): each frame at its place and size, in a sandboxed
 // frame of its own, to open in a browser or send
 export async function canvasExport(p: { ws: string }) {
-  const { ws, dir } = dirOf(p.ws)
-  return serial(ws.id, () => exportNow(ws, dir))
+  const { ws, dir, root } = dirOf(p.ws)
+  return serial(ws.id, () => exportNow(ws, dir, root))
 }
-async function exportNow(ws: { id: string; name?: string; storage?: string }, dir: string) {
+async function exportNow(ws: { id: string; name?: string }, dir: string, root: string) {
   const frames = await layout(dir)
   if (!frames.length) throw new Error('no frames on the canvas yet: laki canvas put')
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
@@ -222,7 +240,7 @@ async function exportNow(ws: { id: string; name?: string; storage?: string }, di
     }),
   )
   const page = `<!doctype html><meta charset="utf-8"><title>Canvas · ${esc(ws.name ?? ws.id)}</title><style>body{margin:0;background:#e9e9ec;font:12px system-ui,sans-serif}iframe{position:absolute;border:0;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.2)}.t{position:absolute;color:#555}</style>${parts.join('\n')}\n`
-  await writeFile(join(ws.storage!, 'canvas.html'), page)
+  writeNoFollow(root, join(root, 'canvas.html'), page) // S70: never through a link put there
   void scanArtifacts()
   return { path: 'canvas.html', frames: frames.length }
 }
