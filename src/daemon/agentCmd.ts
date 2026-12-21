@@ -112,7 +112,7 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
     // settings.codexCompact: a full chat summed up beside the turn, not in its way. Only for a codex that lists it (an
     // unknown key stops codex), so not on a host, whose codex Laki hasn't asked; codex calls it under development and
     // says so at every start, so that line is turned off with it. The user's own word on it in the profile's flags wins
-    if (state.settings?.codexCompact !== false && h === localHooks && !pr?.args?.includes('async_compaction') && agentCliMod.codexFeature('async_compaction')) argv.push('-c', 'features.async_compaction=true', '-c', 'suppress_unstable_features_warning=true')
+    if (state.settings?.codexCompact !== false && h === localHooks && !pr?.args?.includes('async_compaction') && agentCliMod.codexFeature('async_compaction')) argv.push(...(agentCliMod.codexFlag('enable') ? ['--enable', 'async_compaction'] : ['-c', 'features.async_compaction=true']), '-c', 'suppress_unstable_features_warning=true') // A86: --enable where it has it; the warning's switch has no flag
   } else if (tab.preset === 'gemini') {
     // Antigravity CLI (agy, Gemini CLI's successor; the agent's id stays gemini): its chat by the id it printed as it
     // exited (agyResume), else its folder's latest (-c: the workspace's worktree is its own). No hooks: it reads them
@@ -199,7 +199,7 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
 // work; the git folders git commit writes in writable
 function codexBox(perm: string | undefined, args: string | undefined, roots: string[], net?: Net) {
   const own = /(^|\s)(-s|--sandbox|--full-auto)(?=[\s=]|$)|\bsandbox_mode\s*=/.test(args ?? '') || perm === 'plan' || perm === 'acceptEdits'
-  return [...(own ? [] : ['-s', 'workspace-write']), '-c', `sandbox_workspace_write.network_access=${net !== 'off'}`, ...(roots.length ? ['-c', `sandbox_workspace_write.writable_roots=${JSON.stringify(roots)}`] : [])] // a JSON array of strings is TOML's too
+  return [...(own ? [] : ['-s', 'workspace-write']), '-c', `sandbox_workspace_write.network_access=${net !== 'off'}`, ...(!roots.length ? [] : agentCliMod.codexFlag('add-dir') ? roots.flatMap(r => ['--add-dir', r]) : ['-c', `sandbox_workspace_write.writable_roots=${JSON.stringify(roots)}`])] // A86: --add-dir (writable under workspace-write, checked on 0.179); an older codex: the key (a JSON array is TOML's too)
 }
 
 // a sandboxed claude whose profile's network is its list (net: list): its settings file (the variant writeHooks wrote) with

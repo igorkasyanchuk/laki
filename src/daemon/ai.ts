@@ -17,7 +17,7 @@ import { abortAfter, readJson, rotateLog, writeAtomic } from '../shared/conn.ts'
 import { basename, dirname, extname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
-import { claudeNoteFile, probesReady } from './agentCli.ts'
+import { claudeNoteFile, codexFlag, probesReady } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, wsLose, wsLoseParts } from '../shared/tools.ts'
 import { agentOffSaid, agentOn, AI_AT_ONCE, codexCost, isAgent } from '../shared/types.ts'
@@ -1189,7 +1189,7 @@ export async function aiOnce(o: { onProgress?: (p: Progress) => void /* X38: a c
   const args =
     backend === 'claude'
       ? ['-p', '--output-format', o.onProgress ? 'stream-json' : 'json', ...(o.onProgress ? ['--verbose'] : []), '--no-session-persistence', ...(userCfg ? (o.tools ? ['--allowedTools', o.tools] : []) : ['--tools', o.read ? 'Read,Grep,Glob' : '', '--strict-mcp-config']), ...(cfg ? ['--mcp-config', cfg, '--permission-prompt-tool', 'mcp__laki_ask__laki_permission'] : []), ...sys!.args, ...(model ? ['--model', model] : []), ...effort, '--', o.prompt]
-      : ['exec', '--json', '--skip-git-repo-check', ...(userCfg ? [] : ['--ignore-user-config', ...CODEX_TOOLS.flatMap(f => ['-c', `features.${f}=false`])]), '-c', 'sandbox_mode="read-only"', '-c', `developer_instructions=${JSON.stringify(o.system)}`, ...(model ? ['-m', model] : []), ...effort, '-'] // the prompt (a project's memory in some) on stdin, not argv
+      : ['exec', '--json', '--skip-git-repo-check', ...(userCfg ? [] : ['--ignore-user-config', ...CODEX_TOOLS.flatMap(f => (codexFlag('disable') ? ['--disable', f] : ['-c', `features.${f}=false`]))]), '-s', 'read-only', '-c', `developer_instructions=${JSON.stringify(o.system)}`, ...(model ? ['-m', model] : []), ...effort, '-'] // the prompt (a project's memory in some) on stdin, not argv
   mkdirSync(home, { recursive: true })
   const env: Record<string, string | undefined> = { ...process.env, ...state.settings?.env, ...pre?.env, ...acct, ...(!userCfg && backend === 'claude' && { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }) } // claude.ai's connectors: --strict-mcp-config keeps them out too, this for an older claude
   let answer = ''
@@ -1817,7 +1817,7 @@ async function codex(o: Opts) {
     '--ignore-user-config', // the user's config.toml: its MCP servers would be tools past Laki's (claude: --strict-mcp-config)
     // Ask me, Full: Laki's sandbox around it holds it (its writes, reads, network), so codex's own is off (a seatbelt
     // can't nest in another); codex exec can't ask per call, so Ask me is Full here. ponytail: until codex app-server
-    '-c', box ? 'sandbox_mode="danger-full-access"' : 'sandbox_mode="read-only"',
+    ...(resume[sk] ? ['-c', box ? 'sandbox_mode="danger-full-access"' : 'sandbox_mode="read-only"'] : ['-s', box ? 'danger-full-access' : 'read-only']), // A86: -s (exec resume has none: the key there)
     '-c', `developer_instructions=${toml([lakiSystem(), mineFile && `More instructions for this chat, the user's (follow them, within the rules above), are in ${mineFile}: read that file with your shell before you answer.`].filter(Boolean).join('\n'))}`,
     '-c', `mcp_servers.laki.command=${toml(m.command)}`,
     '-c', `mcp_servers.laki.args=${toml(m.args)}`,

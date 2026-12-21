@@ -295,3 +295,5 @@ from the model's arguments; `askText`'s list stays as it was. Ai.tsx `Message`, 
 `view`, a bot's chat), draws each as the sidebar's bulk ask does (ui.tsx `AskRowView` of wsRow.ts `wsRiskRow`) with
 text.ts `bulkRisk` over them and *Untick risky ones*; answered, each row keeps its `said`. One no longer in the view, or a
 daemon before API 355: its line as before.
+
+A86: codex exec's sandbox is `-s read-only` (`-s danger-full-access` under Laki's box); `exec resume` has no `-s`, so a resumed one keeps `-c sandbox_mode`. A consult's tools off: `--disable <feature>` where `codex --help` lists it, else `-c features.<f>=false`.

@@ -4,6 +4,8 @@ const fs = require('fs'), { execFileSync } = require('child_process')
 const args = process.argv.slice(2)
 // features list (agentCli's codexFeature): $HOME/codex-features', else none (an older codex; not logged)
 if (args[0] === 'features') return void process.stdout.write((() => { try { return fs.readFileSync(`${process.env.HOME}/codex-features`, 'utf8') } catch { return '' } })())
+// --help (agentCli's codexFlag, A86): $HOME/codex-help, else an older codex's (none of --enable, --disable, --add-dir)
+if (args[0] === '--help') return void process.stdout.write((() => { try { return fs.readFileSync(`${process.env.HOME}/codex-help`, 'utf8') } catch { return 'Usage: codex [OPTIONS]\n  -c, --config <key=value>\n' } })())
 // S13: a tab's token as a 0600 file's path in -c mcp_servers.laki.env (LAKI_TAB_TOKEN_FILE): its mode and token, logged
 const tf = /LAKI_TAB_TOKEN_FILE="([^"]+)"/.exec(args.find(a => a.startsWith('mcp_servers.laki.env=')) ?? '')?.[1]
 const tokenFile = tf ? (() => { try { return { path: tf, mode: fs.statSync(tf).mode & 0o777, token: fs.readFileSync(tf, 'utf8') } } catch { return null } })() : undefined

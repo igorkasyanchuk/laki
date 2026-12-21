@@ -500,7 +500,8 @@ test('ai: claude -p and codex exec reach Laki through `laki mcp`, and go on with
   assert.deepEqual(await rig.rpc('aiAsk', { text: 'projects?' }), { text: '1 projects, asked: projects?' })
   await rig.rpc('aiAsk', { text: 'more' })
   const cx = rig.fakeLog().filter(l => l.bin === 'codex' && l.args[0] === 'exec')
-  assert.ok(cx[0].args.includes('sandbox_mode="read-only"') && cx[0].args[1] === '--json')
+  assert.ok(cx[0].args.join(' ').includes('-s read-only') && cx[0].args[1] === '--json') // A86: -s, not -c sandbox_mode
+  assert.ok(cx[1].args.includes('sandbox_mode="read-only"'), 'exec resume has no -s: the key there')
   assert.ok(cx[0].args.includes('--ignore-user-config'), "not the user's MCP servers")
   assert.deepEqual(cx[1].args.slice(0, 3), ['exec', 'resume', 'thread-x1'])
   assert.ok(!cx[0].args.some((x: string) => x.startsWith('model_reasoning_effort')), 'unset: its own')

@@ -177,3 +177,12 @@ before the message; this turn only keeps the one before (the tab's, its profile'
 (core's `turnEnds`) types it back as the turn ends. Codex's `/model` is a picker and no agent has a command for its effort,
 so those need keep (from the next restart). No tab is added and no profile written. `test/presets.test.ts`,
 `test/slack.test.ts`, `test/telegram.test.ts`.
+
+A86 (codex 0.179 calls `-c`/`--config` deprecated): agentCli.ts' `codex-help` probe reads `codex --help`; where it lists
+them, `--enable async_compaction` replaces `-c features.async_compaction=true` and `--add-dir <dir>` each replaces
+`-c sandbox_workspace_write.writable_roots=[…]` (checked on 0.179: those folders are writable under `-s workspace-write`);
+an older codex keeps the keys. What has no flag of its own stays `-c`: `notify`, `developer_instructions`,
+`model_reasoning_effort` (codex's own help still names it), `service_tier`, `agents.max_threads`, `mcp_servers.*`,
+`skills.config`, `sandbox_workspace_write.network_access`, `suppress_unstable_features_warning`. `-p` reads only
+`$CODEX_HOME/<name>.config.toml` and an isolated CODEX_HOME loses the user's sign-in: Laki writes neither (~/.codex is
+never written); these move once codex takes a config file of ours.

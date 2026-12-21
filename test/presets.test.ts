@@ -980,3 +980,24 @@ test('U66: a model for one send: /model first, then the message, then back; no n
   const kept = (await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)
   assert.deepEqual([kept.model, kept.effort], ['opus', 'high'], 'kept on the tab: a restart takes them')
 })
+
+// A86: codex 0.179 calls -c deprecated: where its --help lists them, --enable async_compaction and --add-dir go instead
+// of -c features.async_compaction and writable_roots (keys with no flag of their own stay -c); an older codex: -c as
+// before; nothing of ~/.codex written
+test('A86: a codex with --enable and --add-dir gets them in place of -c; an older one keeps -c; ~/.codex untouched', async t => {
+  const rig = await fresh(t)
+  writeFileSync(join(rig.home, 'codex-features'), 'async_compaction         under development  false\n')
+  writeFileSync(join(rig.home, 'codex-help'), 'Options:\n  -c, --config <key=value>\n          Deprecated.\n      --enable <FEATURE>\n      --disable <FEATURE>\n      --add-dir <DIR>\n')
+  await rig.stop()
+  await rig.start()
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'codex', sandbox: true })
+  const tab = await until(() => rig.tab(ws.id), 'its tab')
+  const args = (await until(() => rig.fakeLog().find((l: any) => l.bin === 'codex' && l.tab === tab.id), 'its start')).args as string[]
+  const cfg = args.flatMap((a, i) => (a === '-c' ? [args[i + 1].split('=')[0]] : []))
+  assert.ok(args.join(' ').includes('--enable async_compaction'), args.join(' '))
+  assert.ok(args.includes('--add-dir'), 'its writable folders as --add-dir')
+  assert.ok(!cfg.includes('features.async_compaction') && !cfg.includes('sandbox_workspace_write.writable_roots'), cfg.join(' '))
+  assert.deepEqual(cfg.filter(k => k === 'notify' || k === 'sandbox_workspace_write.network_access' || k === 'suppress_unstable_features_warning').sort(), ['notify', 'sandbox_workspace_write.network_access', 'suppress_unstable_features_warning'], 'keys with no flag: -c still')
+  assert.ok(!existsSync(join(rig.home, '.codex')), '~/.codex never written')
+})
