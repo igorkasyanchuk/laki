@@ -101,7 +101,7 @@ export async function scanOps() {
     opping = false
   }
 }
-function moveBranch(w: Workspace, b: string) {
+export function moveBranch(w: Workspace, b: string) { // followup.ts' too
   w.branch = b
   const was = w.turnBranch // #8: renamed (git branch -m), not moved: its first turn's branch is gone, no card (Switch back couldn't)
   if (was && was !== b) void git(w, 'rev-parse', '--verify', '-q', `refs/heads/${was}`).catch(() => w.turnBranch === was && ((w.turnBranch = w.branch), save(), changed()))

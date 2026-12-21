@@ -37,6 +37,7 @@ import * as syncMod from './settingsSync.ts'
 import * as gitTidyMod from './gitTidy.ts'
 import * as buildMod from './buildOut.ts'
 import * as baseSyncMod from './baseSync.ts'
+import * as followupMod from './followup.ts'
 import * as askStreak from './askStreak.ts'
 import { signIn } from './signin.ts'
 import { mcpAuthTick, mcpSignIn } from './mcpAuth.ts'
@@ -465,6 +466,7 @@ const api = {
   showDone: (p: { tab?: string }) => core.showDone(String(p.tab ?? '')), // its ✕
   suggest: (p: In<typeof suggest>) => suggest(p), // #5: laki suggest: an agent's suggested task, a card under its tab (daemon/suggest.ts)
   branchCard: (p: In<typeof prMod.branchCard>) => prMod.branchCard(p), // #8: the Branch changed card's Keep or Switch back
+  wsFollowup: (p: In<typeof followupMod.wsFollowup>) => followupMod.wsFollowup(p), // #3: a merged PR's workspace on a fresh branch
   limitGoOn: (p: In<typeof limitGoOn>) => limitGoOn(p), // X49: at its plan limit, its work goes on with the paired agent in a tab here
   council: (p: In<typeof council>) => council(p),
   mcpCheck: (p: In<typeof mcpCheck>) => mcpCheck(p), // A58: the MCP servers to confirm before New workspace starts its agent

@@ -2942,7 +2942,10 @@ anything else, or a picture on the web, stays a link.
 The first item of a workspace's ⋯ menus (the toolbar's, its row's, its right click) is the one thing it needs from you now: *Answer claude* or *Approve the plan*
 while an agent waits, *Fix the failing check*, *Resolve conflicts*, *Fix CI*, *Address the review*,
 *Merge #42* once checks pass, *Review changes* when the agent is done, *Ship* when there's something to ship, *Archive*
-once its PR is merged or closed (Archive asks first). While an agent works it shows the step under way (from its plan); *CI runs* and *In review* open the PR. ⌘G does what it says. Settings › Layout › *Sidebar rows* › *Next step* (or a right click › *Show ›*) puts it on each sidebar row as a small chip
+once its PR is merged or closed (Archive asks first). To go on working there instead, a card above its agents' prompts
+says *PR #148 merged. The next message can start on laki/login-followup, from main*: *Continue on a fresh branch* makes
+that branch off the newest base (fetched), brings along commits made after the PR, keeps the old PR as a link, and the
+next Ship opens a new PR; it waits while an agent works or files are uncommitted. *Keep this branch* hides the card. While an agent works it shows the step under way (from its plan); *CI runs* and *In review* open the PR. ⌘G does what it says. Settings › Layout › *Sidebar rows* › *Next step* (or a right click › *Show ›*) puts it on each sidebar row as a small chip
 (none while it works, nor for conflicts or failing CI: the row's own marks show those). Settings › Layout › *One next
 step* turns it off.
 

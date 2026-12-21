@@ -2355,6 +2355,9 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
+// #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
+// branch's name and -followup (an earlier follow-up's suffix replaced)
+export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
 export const API = 390
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined

@@ -78,6 +78,10 @@ short version.
   link pasted in a note, a spec or a chat does the same, for a file of that workspace only.
 - **Branch changed**: a card above an agent's prompt when its workspace's branch moved since its first turn ended
   (its agent's `git checkout`, or yours), with *Switch back* and *Keep*.
+- **Continue on a fresh branch**: once a workspace's PR is merged or closed, a card above its agents' prompts offers
+  the next work on a new branch (`<branch>-followup`) off the newest base instead of the merged one: commits made after
+  the PR come along, the old PR stays linked, and the next Ship opens a new PR. Not while an agent works or files are
+  uncommitted; *Keep this branch* hides it.
 - **Paused rebase or merge**: when git stops in the middle of a rebase, merge, cherry-pick or revert in a workspace
   (an agent's or yours), its row and a card over its agents' prompts say so (*Rebasing feature/x: 2 conflicted files*)
   with one next step: *Resolve* (the agent fixes the conflicts) or *Continue* once none are left; *Abort* is in its ⋯.

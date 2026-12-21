@@ -7,6 +7,7 @@
 import type { Tab, Workspace } from '../shared/types.ts'
 import { taskTitle } from '../shared/types.ts'
 import { branchPrefix, changed, firstLine, freeName, git, hasRef, save, slug, state, wsLog } from './core.ts'
+import { moveBranch } from './pr.ts'
 
 // a picture's path in a prompt (the prompt box puts each pasted one on a line of its own, quoted when it has a space)
 const PIC = /(^|\s)(?:"(?:~|\/)[^\n"]*\.(?:png|jpe?g|gif|webp)"|(?:~|\/)\S*\.(?:png|jpe?g|gif|webp))(?=\s|$)/gi
@@ -26,7 +27,7 @@ export async function picBranch(w: Workspace, name: string) {
   if ((await git(w, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}').then(Boolean, () => false)) || (await hasRef(proj, `refs/heads/${b}`))) return
   const ok = await git(w, 'branch', '-m', was, b).then(() => true, e => (wsLog(w, `branch not renamed to ${b}: ${firstLine(e)}`), false))
   if (!ok || w.branch !== was) return
-  w.branch = b
+  moveBranch(w, b) // as a branch's move is followed (pr.ts): its next PR scan asks for this one
   if (w.turnBranch === was) w.turnBranch = b
   wsLog(w, `branch ${was} renamed ${b}, after what its pictures show`)
   save()

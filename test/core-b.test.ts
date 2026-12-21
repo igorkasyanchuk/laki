@@ -554,6 +554,35 @@ test('#8: Branch changed: the branch its first turn ended on; a move since is a 
   await until(async () => (w => w.branch === 'renamed' && w.turnBranch === 'renamed')(await wsOf(rig, ws.id)), 'a rename followed')
 })
 
+test("#3: Continue on a fresh branch: a merged PR's workspace goes on off the newest base, later commits along; never over uncommitted files", async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '3600000' } }) // scans when asked only
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  writeFileSync(join(gh, 'pr.json'), 'no pull requests found') // any other branch: none
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const commit = (at: string, f: string, msg: string) => (writeFileSync(join(at, f), `${msg}\n`), git(at, 'add', f), git(at, 'commit', '-qm', msg), git(at, 'rev-parse', 'HEAD').toString().trim())
+  const head = commit(ws.path, 'a.txt', 'in the PR')
+  await assert.rejects(rig.rpc('wsFollowup', { ws: ws.id }), /PR isn't merged or closed/)
+  const url = 'https://github.com/o/r/pull/9'
+  writeFileSync(join(gh, `pr-${ws.branch.replace(/\//g, '_')}.json`), JSON.stringify({ number: 9, state: 'MERGED', url, headRefOid: head, baseRefName: ws.base, statusCheckRollup: [] }))
+  await rig.rpc('prRefresh')
+  await until(async () => (await wsOf(rig, ws.id)).pr?.state === 'MERGED', 'its PR merged')
+  commit(ws.path, 'b.txt', 'after the merge') // not in the PR: it comes along
+  commit(rig.repo, 'c.txt', 'on the base meanwhile') // the base moved on (the merge, others' work)
+  writeFileSync(join(ws.path, 'b.txt'), 'not committed\n')
+  await assert.rejects(rig.rpc('wsFollowup', { ws: ws.id }), /uncommitted files: commit or stash them first/)
+  git(ws.path, 'checkout', '--', 'b.txt')
+  const was = ws.branch
+  assert.deepEqual(await rig.rpc('wsFollowup', { ws: ws.id }), { branch: `${was}-followup`, base: ws.base, carried: 1 })
+  assert.equal(git(ws.path, 'branch', '--show-current').toString().trim(), `${was}-followup`)
+  assert.deepEqual(git(ws.path, 'log', '--format=%s', `${ws.base}..HEAD`).toString().trim().split('\n'), ['after the merge']) // off the newest base, the PR's own commit not again
+  const w = await wsOf(rig, ws.id)
+  assert.deepEqual([w.branch, w.pr, w.prUrl, w.related], [`${was}-followup`, undefined, undefined, [url]]) // the old PR a related link; the next Ship opens a new one
+  await assert.rejects(rig.rpc('wsFollowup', { ws: ws.id }), /PR isn't merged or closed/)
+  assert.ok(git(rig.repo, 'branch', '--list', was).toString().includes(was), 'the merged branch stays')
+})
+
 test('an SSH host: hostSync follows the branch, sleep refused, diff and stats, a folder project\'s files, fileNew and fileRead there', async t => {
   const rig = await fresh(t)
   await rig.rpc('settingsSet', { diffStat: true })

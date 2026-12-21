@@ -119,6 +119,7 @@ export const GATES: Record<string, Gate> = {
   bgSet: { who: 'from', agent: { no: "set the app's background picture (it could look like a dialog)" }, remote: 'full' },
   blame: { who: 'from', agent: 'own', remote: 'answer', read: true },
   branchCard: { who: 'from', agent: { no: "keep a workspace's branch change or switch back (the user's, on its card)" }, remote: 'no' },
+  wsFollowup: { who: 'from', agent: { no: "move a workspace onto a fresh branch after its PR merged (the user's, on its card)" }, remote: 'no' },
   branches: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   // Bots (Labs; bots.ts): the user's alone, never an agent's, a trusted client's or Telegram's; a phone at the AI page's level
   botAdd: { who: 'from', agent: { no: "make a bot (Bots: the user's assistants)" }, remote: 'full' },
