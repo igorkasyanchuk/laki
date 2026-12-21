@@ -985,6 +985,14 @@ function evLoad() {
 }
 // R58: a turn of its that failed (its model, the network): the events again after each of these, then said
 const RETRY = (process.env.LAKI_BOT_RETRY_MS?.split(',').map(Number) ?? [60_000, 5 * 60_000, 15 * 60_000])
+// R102: a failed wake-up's events, each by its own tries: those at their last (lost: one line says so) and the rest,
+// tried again each at its own next (RETRY[its tries]), never the batch's highest
+export function retrySplit<E extends { tries?: number; next?: number; out?: true }>(go: E[], now = Date.now()) {
+  const lost = go.filter(x => (x.tries ?? 0) >= RETRY.length)
+  const again = go.filter(x => !lost.includes(x))
+  for (const x of again) (t => (delete x.out, (x.tries = t + 1), (x.next = now + RETRY[t])))(x.tries ?? 0)
+  return { lost, again }
+}
 const retryAt = (evs: readonly Ev[]) => {
   const next = Math.min(...evs.flatMap(e => (e.next ? [e.next] : [])))
   if (Number.isFinite(next)) setTimeout(botsWake, Math.max(50, next - Date.now() + 50)).unref()
@@ -1527,7 +1535,7 @@ export function botsWake() {
     const text = `[Laki] ${go.every(e => e.stand) ? 'Where your workspaces stand' : go.every(e => e.ws) ? `What happened in the workspaces you ${go.some(e => e.with) ? 'work with' : 'started'}` : 'What happened'}. ${untrusted('Quoted text')}\n${go.map(e => e.text).join('\n')}`
     const ws = state.workspaces.find(w => w.id === go.find(e => e.ws)?.ws) // F10: a line it learns now: from there
     const tries = Math.max(...go.map(e => e.tries ?? 0))
-    const last = tries >= RETRY.length // R58: not again after this one: its failure is said in its chat, as every turn's is
+    const last = go.every(e => (e.tries ?? 0) >= RETRY.length) // R58: not again after this one: its failure is said in its chat, as every turn's is (R102: none of its events tried again)
     let took = false // it asked: a failure from then on is its model's or the network's
     wake.ask(chat, text, { ...(ws && { memo: { kind: 'workspace' as const, ref: ws.id, label: wsShown(ws) } }), took: () => (took = true), ...(!last && { again: true as const }) }).then(
       r => {
@@ -1570,12 +1578,11 @@ export function botsWake() {
         if (took && msg === 'stopped') return evDone(id, go) // your Stop isn't tried again
         if (!(took && last)) for (const ws of was.keys()) (fb => fb && (fb.wakes && fb.wakes--, Object.assign(fb, was.get(ws))))(state.workspaces.find(w => w.id === ws)?.fromBot) // no wake spent; R84: nor an idle one; R101: only the ones this wake counted (its own), never another bot's
         save()
-        if (last) evLost(id, go) // its chat says it failed (took), or the line below
-        else {
-          const next = Date.now() + RETRY[tries]
-          for (const x of go) delete x.out, (x.tries = tries + 1), (x.next = next)
-          evSave(id), retryAt(go)
-        }
+        // R102: each event by its own tries: one at its last lost (its chat says it failed (took), or the line below),
+        // the rest again, each at its own next
+        const { lost, again } = retrySplit(go)
+        if (lost.length) evLost(id, lost)
+        if (again.length) evSave(id), retryAt(again)
         if (!took && refusedSaid.get(id) !== msg) refusedSaid.set(id, msg), wake?.say(chat, `I can't look at my workspaces: ${msg}`) // refused before it asked (no key…)
       },
     )

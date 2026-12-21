@@ -1478,3 +1478,18 @@ test('A75: a bot kept to one project sees nothing of another, nor a hidden works
   assert.ok((await rig.rpc('state')).workspaces.some((w: any) => w.id === theirs.id), 'yours: all of it')
   assert.ok((await as('flowList')).every((f: any) => f.source === 'builtin' || f.project === a.id), 'its workflow list: its project only')
 })
+
+// R102: a failed wake-up's events go by their own tries: one at its last is lost (a line says so), a fresh one is tried
+// again at its own first wait, never the batch's highest
+test('R102: retrySplit loses only the event at its last try; the fresh one is tried again from its own count', async () => {
+  const { retrySplit } = await import('../src/daemon/bots.ts')
+  const old = { id: 'a', tries: 3, out: true as const }
+  const fresh1 = { id: 'b', out: true as const } as { id: string; tries?: number; next?: number; out?: true }
+  const { lost, again } = retrySplit([old, fresh1], 1000)
+  assert.deepEqual(lost.map(x => x.id), ['a'])
+  assert.deepEqual(again.map(x => x.id), ['b'])
+  assert.deepEqual([fresh1.tries, fresh1.next, fresh1.out], [1, 1000 + 60_000, undefined], 'its own first wait')
+  const mid = { id: 'c', tries: 1 } as { id: string; tries?: number; next?: number }
+  retrySplit([mid], 0)
+  assert.deepEqual([mid.tries, mid.next], [2, 5 * 60_000])
+})
