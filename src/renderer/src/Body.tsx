@@ -3,7 +3,7 @@
 import { ElicitStrip } from './Elicit'
 import type { AppCtx } from './appCtx'
 import type { ConsultRecord } from '../../shared/types'
-import type { SharedBoard } from './Info'
+import type { SharedBoard, TeamMsg } from './Info'
 import { consultDraft } from '../../shared/fence'
 import { type AgentDid, type Doctor, placesOf, prAllows, type TabView, type WorkspaceView } from '../../shared/types'
 import { clipHash, pasteAsks } from '../../shared/osc52'
@@ -407,6 +407,7 @@ export function bodyOf(app: AppCtx) {
                 tabName={id => view.tabs.find(t => t.id === id)?.name ?? id}
                 consults={hasCap(view, 'consults') && !ws.host ? () => call<ConsultRecord[]>('consultList', { ws: ws.id }) : undefined}
                 shared={hasCap(view, 'shared') && !ws.host ? () => call<SharedBoard>('shared', { ws: ws.id, op: 'list' }) : undefined}
+                mail={hasCap(view, 'mail.list') && !ws.host ? () => call<{ messages: TeamMsg[] }>('mailList', { ws: ws.id }) : undefined}
                 consultStop={id => void call('consultStop', { id }).catch(fail)}
                 consultGo={c => void call<{ id: string }>('tabNew', { ws: ws.id, preset: c.preset }).then(t => call('tabDraft', { tab: t.id, text: consultDraft(c) }).then(() => selectTab({ id: t.id, workspace: ws.id })), fail)}
                 helpers={{ tabs: view.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent'), open: id => selectTab({ id, workspace: ws.id }), sleep: ids => void Promise.all(ids.map(tab => call('tabSleep', { tab }))).catch(fail), close: ids => void Promise.all(ids.map(id => call('tabClose', { id }))).catch(fail) }}

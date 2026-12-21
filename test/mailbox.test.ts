@@ -1,7 +1,7 @@
 // A66: agents' mail (an id and re on each message, laki_inbox's unread) and a workspace's shared facts (laki_shared:
 // 64 keys, 64 KB, a stale version refused)
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { agentSaid, fromAgent } from '../src/shared/fence.ts'
@@ -101,4 +101,30 @@ test('S67: inbox, shared and learned memory fenced; a forged by: you on a storag
   // a board too big is none
   writeFileSync(join(rig.data, 'shared', `${w2.id}.json`), JSON.stringify({ version: 9, keys: { big: { value: 'x'.repeat(70_000), by: 'you', at: 1 } } }))
   assert.equal((await rig.rpc('shared', { ws: w2.id, op: 'list' })).version, 0)
+})
+
+// A78: mail kept in <data>/mail.json (0600): a reply by re works after a restart, the window's mailList shows it, a
+// secret in it is masked, and a removed workspace leaves none
+test('A78: mail over a restart: a reply by re still works; mailList; a removed workspace leaves no mail', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mail' })
+  const a = await until(() => rig.tab(ws.id), 'A')
+  const b = await rig.rpc('tabNew', { ws: ws.id, kind: 'agent', preset: 'claude', name: 'B' })
+  const [fa, fb] = [{ ws: ws.id, tab: a.id }, { ws: ws.id, tab: b.id }]
+  const q = await rig.rpc('send', { target: b.id, text: 'which port? key ghp_abcdefghijklmnopqrstuvwxyz0123456789', whenIdle: true, from: fa })
+  const file = join(rig.data, 'mail.json')
+  await until(() => existsSync(file), 'kept')
+  assert.equal(statSync(file).mode & 0o777, 0o600)
+  assert.ok(!readFileSync(file, 'utf8').includes('ghp_abcdefghijklmnopqrstuvwxyz0123456789'), 'a secret masked')
+  await rig.stop()
+  await rig.start()
+  const r = await rig.rpc('send', { target: a.id, text: '5173', re: q.id, whenIdle: true, from: fb })
+  assert.deepEqual((await rig.rpc('inbox', { from: fa })).messages.map((m: any) => [m.id, m.re, m.text]), [[r.id, q.id, '5173']])
+  const list = (await rig.rpc('mailList', { ws: ws.id })).messages
+  assert.deepEqual(list.map((m: any) => [m.id, m.fromName, m.toName]), [[r.id, 'B', a.name], [q.id, a.name, 'B']])
+  await assert.rejects(rig.rpc('mailList', { ws: ws.id, from: fa }), /read the agents' mail/)
+  await rig.rpc('wsRm', { id: ws.id })
+  await until(() => !readFileSync(file, 'utf8').includes(ws.id), 'its mail gone with it')
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), [])
 })

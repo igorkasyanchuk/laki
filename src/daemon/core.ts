@@ -53,6 +53,7 @@ import * as agentCliMod from './agentCli.ts'
 import { botsView } from './bots.ts'
 import { accountEnv, accountFor, accountIds, accountNamed, accounts, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
 import { permSecrets, redact, transcriptOf } from './share.ts'
+import { mailDrop } from './mailbox.ts' // A78: a removed workspace's mail
 import { diagRedact as redactDiag } from '../shared/secrets.ts'
 import { agentLogDrop } from './agentLog.ts'
 import { branchGone } from './branchTidy.ts'
@@ -3348,7 +3349,7 @@ export function dropWs(ws: Workspace) {
   ports.delete(ws.id)
   prs.delete(ws.id)
   if (ws.codespace !== undefined) csGone(ws)
-  if (/^\w[\w.-]*$/.test(ws.id)) rmSync(notesFile(ws.id), { force: true }), rmSync(join(dir, 'shared', `${ws.id}.json`), { force: true }), secretsDropWs(ws.id) // R10: its unsent review comments; S67: its shared facts (mailbox.ts boardFile); S25: its secret files
+  if (/^\w[\w.-]*$/.test(ws.id)) rmSync(notesFile(ws.id), { force: true }), rmSync(join(dir, 'shared', `${ws.id}.json`), { force: true }), secretsDropWs(ws.id), mailDrop(ws.id) // R10: its unsent review comments; S67: its shared facts (mailbox.ts boardFile); S25: its secret files
   const walks = walkFile(ws.id)
   if (walks) rmSync(walks, { force: true }) // R13: its Walk throughs
   undoDrop(ws.id) // the Changes tab's undo records

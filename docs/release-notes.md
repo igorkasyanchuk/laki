@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Agents' mail to each other survives a restart, and a workspace's Info shows it under Team mail.
 - Bots: one kept to some projects sees only those in its reads, and none sees a private workspace in Recording mode.
 - Bots: the Artifacts tab shows Markdown drawn, JSON as a tree, pictures and videos in place, with Raw, Copy, Expand and ‹ ›.
 - A lock file's card keeps the packages to check on top when you open All, each tinted red.

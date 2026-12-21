@@ -419,6 +419,7 @@ export const GATES: Record<string, Gate> = {
   progress: { who: 'from', agent: 'own', remote: 'no' }, // S64: its own tab's plan only (agentNo); it writes the plan the to-do nudge sends and the workspace's log
   inbox: { who: 'from', agent: 'ok', remote: 'no' }, // A66: the caller tab's own mail
   shared: { who: 'from', agent: 'own', remote: 'full' }, // A66: its own workspace's board, or a worker's
+  mailList: { who: 'from', agent: { no: "read the agents' mail (the user's Info › Team mail)" }, remote: 'answer', read: true }, // A78: a workspace's mail, for the window
   askWait: { who: 'from', agent: 'ok', remote: 'no' }, // A65: laki ask's open asks (askWaits.ts): the caller's own tab's
   askNow: { who: 'from', agent: 'ok', remote: 'answer', read: true }, // its hiddenNo for an agent
   reviewNote: { who: 'from', agent: 'ok', remote: 'no' }, // F47: an agent's, on its own workspace (agentCaller)

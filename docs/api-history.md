@@ -398,3 +398,4 @@ needs no bump: `settingsSet` keeps any field.
 389: alertShow and popupShow's wait (false: back at once, the answer to the tab's queue; a tab's card whose caller went does the same) and popupShow's stay (an action answers with open: true, the window kept: the popupBusy event); the show bridge's laki.action (A69)
 390: `queueSendAll {tab}` (Send all: every queued follow-up into the running turn, as one message; claude and codex); `wsFollowup {ws}` (a merged or closed PR's worktree on a fresh branch off the newest base, later commits along; caps `queue.all`, `ws.followup`); issueList's `blocked`; a workspace's `picName`
 391: `botArtifactRead` answers a picture or a video as `{ kind, size, src }` (a data URL: IMAGE_MAX, MEDIA_MAX), text as before; .vault and .laki-secrets refused (F51: the Artifacts tab's viewer)
+392: `mailList {ws}` (the window's Info › Team mail: a workspace's agents' mail, newest first); agents' mail kept over a restart in <data>/mail.json (A78)

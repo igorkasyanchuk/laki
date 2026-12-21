@@ -1,8 +1,11 @@
 ### Messages between agents
 
 A66: mail and shared facts (daemon/mailbox.ts). An agent's `send` to an agent tab (`core.tracked`, or one a shell hosts: `shellAgents`; R81: into a terminal
-of its own workspace it goes as typed, a command, no mail and no signed head) gets an id (`mailPut`: `m` and 8 hex, kept in
-memory, the newest 500; a restart empties it), named in its signed head (fence.ts `fromAgent`: *(message <id>, re
+of its own workspace it goes as typed, a command, no mail and no signed head) gets an id (`mailPut`: `m` and 8 hex; A78: the newest
+500 kept in `<data>/mail.json` (0600, writeAtomic, DATA_SECRETS), each redacted and 64 KB at most, with its recipient's
+and sender's workspace, so a reply by `re` works after a restart; core's `dropWs` drops a removed workspace's (`mailDrop`);
+the window's Info › *Team mail* reads `mailList {ws}` (API 392, cap `mail.list`; agents refused; Recording mode: a
+private workspace's none), loaded again on the `mail` event), named in its signed head (fence.ts `fromAgent`: *(message <id>, re
 <id>)*, `agentSaid` reads both: the Reader's *answers <id>*) and in `send`'s result (`sentLine`: *sent (message <id>)*).
 `send`'s `re` answers one the sender got, else it's refused. `inbox` (laki_inbox): the caller tab's unread, marked read
 as listed (`all`: its 20 newest; `id`: one, for a reply's sender); laki_inbox's `re` and `text` send the reply. `shared`

@@ -627,6 +627,7 @@ export function InfoTab(p: {
   helpers?: HelpersApi // A18: its agents and the helper tabs each opened
   consults?: () => Promise<ConsultRecord[]> // A17: laki consult's answers here, newest first
   shared?: () => Promise<SharedBoard> // A66: its agents' shared facts (laki_shared)
+  mail?: () => Promise<{ messages: TeamMsg[] }> // A78: its agents' mail (mailList)
   consultStop?: (id: string) => void // X38: one at work, stopped
   consultGo?: (c: ConsultRecord) => void // X38: Continue in new tab: an agent tab here with its question and answer as a draft
 }) {
@@ -748,6 +749,7 @@ export function InfoTab(p: {
         {p.agentLog && <AgentLog key={w.id} load={p.agentLog} tabName={p.tabName} />}
         {p.helpers && <Helpers h={p.helpers} />}
         {p.shared && <SharedFacts key={`shared:${w.id}`} ws={w.id} load={p.shared} />}
+        {p.mail && <TeamMail key={`mail:${w.id}`} ws={w.id} load={p.mail} />}
         {p.consults && <Consults key={`consults:${w.id}`} ws={w.id} load={p.consults} tabName={p.tabName} onCopy={p.onCopy} onStop={p.consultStop} onGo={p.consultGo} />}
       </div>
   )
@@ -777,6 +779,36 @@ function SharedFacts({ ws, load }: { ws: string; load: () => Promise<SharedBoard
         </div>
       ))}
     </section>
+  )
+}
+
+// A78: Team mail (n), folded: what its agents sent each other (laki send between tabs, laki_inbox's), newest first, who
+// to whom and when; open: the words. A new one loads it again. Hidden while none
+export type TeamMsg = { id: string; to: string; toName: string; from?: string; fromName?: string; re?: string; text: string; at: number }
+function TeamMail({ ws, load }: { ws: string; load: () => Promise<{ messages: TeamMsg[] }> }) {
+  const [list, setList] = useState<TeamMsg[]>([])
+  const loadRef = useRef(load)
+  loadRef.current = load
+  useEffect(() => {
+    const get = () => void loadRef.current().then(r => setList(r.messages), (e: Error) => console.warn(`team mail: ${e.message}`))
+    get()
+    return api.on(m => void (m.ev === 'mail' && m.ws === ws && get()))
+  }, [ws])
+  if (!list.length) return null
+  return (
+    <details className="info-agentlog" aria-label="Team mail">
+      <summary className="small muted" title="What its agents sent each other: who to whom, and when">Team mail ({list.length})</summary>
+      {list.map(m => (
+        <details key={m.id} className="info-mail">
+          <summary className="agentlog-row small">
+            <span>{m.fromName ?? 'an agent'} → {m.toName}</span>
+            <span className="agentlog-what">{m.text.length > 120 ? `${m.text.slice(0, 120)}…` : m.text}</span>
+            <span className="muted">{ago(m.at)}</span>
+          </summary>
+          <pre className="info-mail-text">{m.text}</pre>
+        </details>
+      ))}
+    </details>
   )
 }
 
