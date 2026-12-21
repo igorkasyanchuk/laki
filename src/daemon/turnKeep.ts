@@ -51,6 +51,28 @@ function openNoFollow(root: string, path: string, append = false) {
   }
   return fd
 }
+// S71: a file of the storage folder (root) read as Laki's: never through a link (O_NOFOLLOW: ELOOP), never a FIFO's
+// wait (O_NONBLOCK), a plain file with one name (a hard link to yours: refused), max bytes at most, its folder's real
+// path under root's
+export function readIn(root: string, path: string, max: number): Buffer {
+  inRoot(root, dirname(path))
+  let fd: number
+  try {
+    fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  } catch (e) {
+    throw (e as NodeJS.ErrnoException).code === 'ELOOP' ? new Error(`${path}: a link, not a file: not read`) : e
+  }
+  try {
+    plain(fd, path)
+    const buf = Buffer.alloc(Math.min(fstatSync(fd).size, max) + 1)
+    let got = 0
+    for (let n; got < buf.length && (n = readSync(fd, buf, got, buf.length - got, got)) > 0; ) got += n
+    if (got > max) throw new Error(`${path}: over ${max >> 10} KB: not read`)
+    return buf.subarray(0, got)
+  } finally {
+    closeSync(fd)
+  }
+}
 const plain = (fd: number, path: string) => (st => { if (!st.isFile() || st.nlink > 1) throw new Error(`${path}: not a plain file`) })(fstatSync(fd))
 
 export const TURN_MAX = 512 << 10

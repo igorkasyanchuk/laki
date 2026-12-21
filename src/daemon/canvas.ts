@@ -7,15 +7,15 @@
 // draws it from its localhost port in the Preview's sandbox); edges, arrows between frames; pins, the user's numbered
 // comments on frames (the panel's Comment mode), which laki_canvas comments reads
 import { existsSync, writeFileSync } from 'node:fs'
-import { mkdir, readFile, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { SHARED, writeAtomic } from '../shared/conn.ts'
 import { viewportOf } from '../shared/types.ts'
 import { scanArtifacts } from './artifacts.ts'
 import { browse, findWs, storageOf, wsLog } from './core.ts'
 import { daemonPort } from './remote.ts'
 import { urlKey } from './widgets.ts'
-import { inRoot, writeNoFollow } from './turnKeep.ts'
+import { inRoot, readIn, writeNoFollow } from './turnKeep.ts'
 
 export type Frame = { name: string; title?: string; path?: string /* F48: a route of its dev server, no page here */; w: number; h: number; x: number; y: number; at: number }
 export type FrameIn = { name?: unknown; html?: unknown; path?: unknown; size?: unknown; title?: unknown; x?: unknown; y?: unknown }
@@ -55,9 +55,19 @@ const dirOf = (ref: string) => {
   inRoot(at, dir)
   return { ws, dir, root: at }
 }
+// S71: canvas.json and a frame's page read as Laki's (readIn): never through a link or a hard link, never a FIFO's wait;
+// a page refused says which frame. dir: <storage>/.canvas
+const JSON_MAX = 1 << 20
+const pageOf = (dir: string, name: string) => {
+  try {
+    return readIn(dirname(dir), join(dir, `${name}.html`), MAX_HTML).toString('utf8')
+  } catch (e) {
+    throw new Error(`frame ${name}: ${(e as Error).message.replace(/^.*?: (?=a link|not a plain|over )/, '')}`)
+  }
+}
 async function whole(dir: string): Promise<Canvas> {
   try {
-    const v = JSON.parse(await readFile(join(dir, 'canvas.json'), 'utf8'))
+    const v = JSON.parse(readIn(dirname(dir), join(dir, 'canvas.json'), JSON_MAX).toString('utf8'))
     const frames = (Array.isArray(v?.frames) ? v.frames : []).filter((f: Frame) => f && typeof f.name === 'string' && NAME.test(f.name) && (typeof f.path === 'string' ? ROUTE.test(f.path) : existsSync(join(dir, `${f.name}.html`))))
     const on = (n: unknown) => frames.some((f: Frame) => f.name === n)
     return { frames, edges: (Array.isArray(v?.edges) ? v.edges : []).filter((e: Edge) => on(e?.from) && on(e?.to)), pins: (Array.isArray(v?.pins) ? v.pins : []).filter((p: Pin) => on(p?.frame) && typeof p.text === 'string') }
@@ -100,7 +110,7 @@ export async function canvasRead(p: { ws: string; name?: unknown }) {
   const name = nameOf(p.name)
   const f = frames.find(x => x.name === name)
   if (!f) throw new Error(`no frame ${name} (laki canvas read lists them)`)
-  return f.path ? all : { ...all, html: await readFile(join(dir, `${name}.html`), 'utf8') }
+  return f.path ? all : { ...all, html: pageOf(dir, name) }
 }
 // F48: the user's pins (comments on frames), numbered; laki_canvas comments
 export async function canvasComments(p: { ws: string }) {
@@ -202,7 +212,7 @@ export async function canvasKeep(p: { ws: string; name?: unknown }) {
   return serial(ws.id, async () => { // after a put under way: never a page half written
     if (!existsSync(join(dir, `${name}.html`))) throw new Error((await layout(dir)).some(f => f.name === name) ? `${name} is a live route of the dev server: no page of its own to keep` : `no frame ${name}`)
     inRoot(root, dir)
-    const page = await readFile(join(dir, `${name}.html`))
+    const page = pageOf(dir, name)
     // a new file each time ('wx': a name taken, a link too, even one to nothing, goes on to -2, -3…); canvas.html: export's
     for (let i = 1; i < 1000; i++) {
       const path = i === 1 ? `${name}.html` : `${name}-${i}.html`
@@ -234,7 +244,8 @@ async function exportNow(ws: { id: string; name?: string }, dir: string, root: s
   const [x0, y0] = [Math.min(...frames.map(f => f.x)), Math.min(...frames.map(f => f.y))]
   const parts = await Promise.all(
     frames.map(async f => {
-      const html = f.path ? `<p style="font:14px system-ui;padding:24px;color:#555">Live: ${esc(f.path)} on the workspace's dev server</p>` : await readFile(join(dir, `${f.name}.html`), 'utf8')
+      const note = (s: string) => `<p style="font:14px system-ui;padding:24px;color:#555">${esc(s)}</p>`
+      const html = f.path ? note(`Live: ${f.path} on the workspace's dev server`) : (() => { try { return pageOf(dir, f.name) } catch (e) { return note((e as Error).message) } })() // S71: one refused says so in its place
       const [x, y] = [f.x - x0 + pad, f.y - y0 + pad + 24]
       return `<div class="t" style="left:${x}px;top:${y - 24}px">${esc(f.title ?? f.name)} · ${f.w}×${f.h}</div><iframe sandbox="allow-scripts" title="${esc(f.title ?? f.name)}" style="left:${x}px;top:${y}px;width:${f.w}px;height:${f.h}px" srcdoc="${esc(html)}"></iframe>`
     }),

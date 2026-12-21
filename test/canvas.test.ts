@@ -2,7 +2,7 @@
 // name again replaces its page and keeps its place; moved, kept as an artifact, exported as one page, removed; served
 // as an artifact (the sandbox CSP); laki canvas from stdin; an agent's own workspace only
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, linkSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
@@ -153,4 +153,28 @@ test('S70 canvas: put, export and keep never write through a link in the storage
   await assert.rejects(rig.rpc('canvasPut', { ws: ws.id, frames: [{ name: 'two', html: page('two') }] }), /a link out of its storage folder/)
   await assert.rejects(rig.rpc('canvasRead', { ws: ws.id }), /a link out of its storage folder/)
   assert.ok(!existsSync(join(out, 'two.html')) && !existsSync(join(out, 'canvas.json')))
+})
+
+// S71: a frame's page a link (or a hard link) to a file of yours: read and export never return its bytes, the frame named
+test('S71 canvas: read and export never read a frame through a link or a hard link', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'a' })
+  const page = (s: string) => `<!doctype html><h1>${s}</h1>`
+  await rig.rpc('canvasPut', { ws: ws.id, frames: ['ok', 'soft', 'hard'].map(name => ({ name, html: page(name) })) })
+  const st: string = await until(async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id).storage, 'its storage folder')
+  const key = join(rig.home, 'id_ed25519')
+  writeFileSync(key, 'PRIVATE-KEY-BYTES')
+  rmSync(join(st, '.canvas', 'soft.html'))
+  symlinkSync(key, join(st, '.canvas', 'soft.html'))
+  rmSync(join(st, '.canvas', 'hard.html'))
+  linkSync(key, join(st, '.canvas', 'hard.html'))
+  await assert.rejects(rig.rpc('canvasRead', { ws: ws.id, name: 'soft' }), /frame soft: a link/)
+  await assert.rejects(rig.rpc('canvasRead', { ws: ws.id, name: 'hard' }), /frame hard: not a plain file/)
+  assert.match((await rig.rpc('canvasRead', { ws: ws.id, name: 'ok' })).html, /ok/)
+  await rig.rpc('canvasExport', { ws: ws.id })
+  const out = readFileSync(join(st, 'canvas.html'), 'utf8')
+  assert.ok(!out.includes('PRIVATE-KEY-BYTES'), 'its bytes never in the export')
+  assert.match(out, /frame soft: a link/)
+  await assert.rejects(rig.rpc('canvasKeep', { ws: ws.id, name: 'hard' }), /frame hard/)
 })

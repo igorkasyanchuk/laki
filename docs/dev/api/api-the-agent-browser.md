@@ -31,7 +31,9 @@
   like any artifact (the sandbox CSP). `laki canvas`, MCP's `laki_canvas` (the browser group).
   S70: the storage folder is its agent's to write, so `.canvas` must resolve inside it (turnKeep.ts `inRoot`, before
   each call), pages and `canvas.html` go through `writeNoFollow` (a link: refused), and Keep makes its copy with `wx`
-  (a name taken, a link to nothing too: the next `-2`, `-3`).
+  (a name taken, a link to nothing too: the next `-2`, `-3`). S71: `canvas.json` and every page are read with `readIn` (O_NOFOLLOW,
+  O_NONBLOCK, a plain file with one name, a size cap): a page refused is an error naming its frame, and its place in
+  `canvas.html` says so.
 - the Issue tab (#1, pr.ts; FROM, AGENT_NO): `issueView` (`ws`: its `issue` or the PR it was started from, `prUrl` when
   not `prSaid`, through one GraphQL `issueOrPullRequest`: title, state, labels, body and its pictures from GitHub's own
   hosts only (`picsOf`), the newest 50 comments, `more`) and `issueComment` (`ws`, `body`: `addComment` on its node, as
