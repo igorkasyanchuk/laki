@@ -152,6 +152,8 @@ test("#6: a worker its agent starts with no --perm starts in the agent's mode no
   assert.equal(one.perm, 'plan')
   assert.equal(one.permFrom, lead.name)
   assert.equal((await worker({ preset: 'codex', name: 'two' })).perm, 'plan') // codex's Read only: the same id
+  const ct = await rig.rpc('tabNew', { ws: ws.id, preset: 'codex', caller: { ws: ws.id, tab } }) // a tab takes no lead's mode: Settings' codex mode (A83)
+  assert.equal((await rig.rpc('state')).tabs.find((x: any) => x.id === ct.id).perm, 'auto')
   const own = await worker({ preset: 'claude', name: 'three', perm: 'acceptEdits' })
   assert.equal(own.perm, 'acceptEdits')
   assert.equal(own.permFrom, undefined)
