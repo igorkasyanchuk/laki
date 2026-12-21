@@ -54,6 +54,7 @@ export async function botVaultSet(o: { id?: string; name?: string; note?: string
   if (!NAME.test(name)) throw new Error('a name like GITHUB_TOKEN: capitals, digits and _')
   const value = String(o.value ?? '').trim()
   if (!value || value.length > VALUE_MAX || /[\r\n]/.test(value)) throw new Error('its value: one line, 16 KB at most')
+  if (value.length < 4) throw new Error('its value: 4 characters at least (a shorter one could never be masked in what the bot reads)') // S76: scrubOne skips them
   const sites = sitesOf(o.sites)
   const was = b.vault?.find(v => v.name === name)
   if (!was && (b.vault?.length ?? 0) >= VAULT_MAX) throw new Error(`${VAULT_MAX} secrets at most: delete one first`)
@@ -123,10 +124,14 @@ export async function botHttp(o: { bot?: string; botChat?: string; method?: stri
   // path (no query or hash), the names, the status or why not, its redirects; scrubbed of every secret's three forms
   const named = [...new Set([...used, ...refs([String(o.url ?? ''), ...Object.keys(headers)])])]
   let hops = 0
+  // S76: the values this request carries (fill's), masked as well as the vault's now: a key replaced while it waits is
+  // the old value in its answer. In memory for this call only
+  const filled = new Map<string, string>()
+  const all = (text: string) => [...filled].reduce((t, [n, v]) => scrubOne(n, v, t), scrub(b, text))
   const audit = (status: number | 'refused', at: string, why?: string) => {
     if (!named.length) return
     const u = URL.canParse(at) ? new URL(at) : undefined
-    const http = { method, host: scrub(b, u?.host ?? ''), path: scrub(b, u?.pathname ?? ''), names: named, status, ...(why && { why: scrub(b, why).slice(0, 200) }), redirects: hops }
+    const http = { method, host: all(u?.host ?? ''), path: all(u?.pathname ?? ''), names: named, status, ...(why && { why: all(why).slice(0, 200) }), redirects: hops }
     botAct(b.id, { kind: 'vault-http', label: `${method} ${http.host}${http.path} with ${named.join(', ')}: ${status === 'refused' ? `refused, ${http.why}` : status}${hops ? ` (${hops} redirect${hops === 1 ? '' : 's'})` : ''}`, origin: aiTurn(botChat(b.id)).own ? 'your message' : 'on its own', http })
   }
   let last = String(o.url ?? '')
@@ -136,7 +141,7 @@ export async function botHttp(o: { bot?: string; botChat?: string; method?: stri
     return r
   } catch (e) {
     audit('refused', last, (e as Error).message)
-    throw e
+    throw new Error(all((e as Error).message)) // S76: a fetch error may carry a value
   }
   async function httpGo() {
     if ([...Object.keys(headers), String(o.url ?? '')].some(s => HAS_REF.test(s))) throw new Error('a secret goes in a header or the body, never the address')
@@ -162,6 +167,7 @@ export async function botHttp(o: { bot?: string; botChat?: string; method?: stri
     const fill = (s: string) => s.replace(VAULT_REF, (_, n: string) => {
       const v = valueOf(b, n)
       if (!v) throw new Error(`${n} can't be read now (the Keychain didn't answer, or Laki's window isn't open to unwrap it)`)
+      filled.set(n, v)
       return v
     })
     let url = check(last)
@@ -179,13 +185,13 @@ export async function botHttp(o: { bot?: string; botChat?: string; method?: stri
         last = new URL(to, url).toString()
         url = check(last)
       } catch (e) {
-        throw new Error(`a redirect off its site, not followed: ${scrub(b, (e as Error).message)}`) // its Location may echo a value
+        throw new Error(`a redirect off its site, not followed: ${all((e as Error).message)}`) // its Location may echo a value
       }
       // a 303, or a 301 or 302 after a POST: on as a GET, without the body (as a browser does)
       if (sent.method !== 'HEAD' && (r.status === 303 || ((r.status === 301 || r.status === 302) && sent.method === 'POST'))) sent = { method: 'GET', headers: sent.headers }
     }
     const text = sent.method === 'HEAD' ? '' : await capped(r, MAX_TEXT)
-    return { status: r.status, url: scrub(b, url.toString()), type: r.headers.get('content-type') ?? '', body: scrub(b, text), via: `${sent.method} ${url.host}${used.size ? ` with ${[...used].join(', ')}` : ''}` }
+    return { status: r.status, url: all(url.toString()), type: all(r.headers.get('content-type') ?? ''), body: all(text), via: `${sent.method} ${url.host}${used.size ? ` with ${[...used].join(', ')}` : ''}` }
   }
 }
 // an answer read only as far as it's kept (a huge one never fills the daemon's memory): max characters, 4 bytes each at most

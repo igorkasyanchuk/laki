@@ -105,10 +105,13 @@ test("a bot's vault: the value to no AI, chat, log or file of Laki's; laki_bot_h
   const SECRET = 'ghp_fakeVaultValue1234567890abcdefABCDEF'
   const or = await openrouter(t, [])
   const seen: { path?: string; auth?: string; body?: string }[] = []
+  let release = () => {}
   const srv = createServer(async (q, r) => {
     let body = ''
     for await (const c of q) body += c
     seen.push({ path: q.url, auth: q.headers.authorization, body })
+    if (q.url === '/ctype') return r.writeHead(200, { 'content-type': `text/plain; t=${(q.headers.authorization ?? '').replace('Bearer ', '')}` }).end('ok')
+    if (q.url === '/slow') return void (await new Promise<void>(ok => (release = ok)), r.end(JSON.stringify({ got: q.headers.authorization })))
     if (q.url === '/off') return r.writeHead(302, { location: `http://localhost:${port}/echo` }).end()
     if (q.url === '/on') return r.writeHead(302, { location: '/echo' }).end()
     if (q.url === '/leak') return r.writeHead(303, { location: `/echo?t=${SECRET}` }).end()
@@ -174,6 +177,21 @@ test("a bot's vault: the value to no AI, chat, log or file of Laki's; laki_bot_h
   // a redirect that echoes a value in its address: scrubbed there too; a 303 after a POST goes on as a GET, no body
   await refused({ url: `http://127.0.0.1:${port}/leak`, method: 'POST', headers: hdr, body: 'x=1' }, /echo\?t=\[vault:GH_TOKEN\]/)
   assert.deepEqual([seen.at(-1)!.path?.startsWith('/echo?t='), seen.at(-1)!.body], [true, ''])
+  // S76: its value in the answer's Content-Type: masked; a key replaced while the request waits: the old value still masked
+  await refused({ url: `http://127.0.0.1:${port}/ctype`, headers: hdr }, /text\/plain; t=\[vault:GH_TOKEN\]/)
+  assert.ok(!toolSaid().includes(SECRET))
+  or.answers.push(call('laki_bot_http', { url: `http://127.0.0.1:${port}/slow`, headers: hdr }), reply({ content: 'ok' }))
+  const slow = rig.rpc('botAsk', { id: bot.id, text: 'slow' })
+  await until(() => seen.some(x => x.path === '/slow'), 'the slow request out')
+  const keyAgain = (value: string) => rig.rpc('botVaultSet', { id: bot.id, name: 'GH_TOKEN', note: 'GitHub', sites: [`127.0.0.1:${port}`], value })
+  await keyAgain('ghp_anotherFakeValue0987654321')
+  release()
+  await slow
+  await idle()
+  assert.match(toolSaid(), /Bearer \[vault:GH_TOKEN\]/)
+  assert.ok(!toolSaid().includes(SECRET), 'the value it sent, masked though replaced')
+  await assert.rejects(keyAgain('abc'), /4 characters at least/)
+  await keyAgain(SECRET)
   const n = seen.length
   await refused({ url: `http://127.0.0.1:${port}/off`, headers: hdr }, /a redirect off its site, not followed: localhost is none of its vault's sites/)
   assert.equal(seen.length, n + 1, 'localhost never reached')

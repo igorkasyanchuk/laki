@@ -203,6 +203,12 @@ in the same project, is a card that says so and waits for your Yes, and with *Ne
 agent wrote can't lead it to merge or ship someone else's work. Your own message to it names any. What it did on its
 own is listed in its *Activity* tab (`<data>/bots/<id>/acts.jsonl`, 0600, the newest 500; yours alone to read).
 
+A bot's *Vault* keeps secrets in the Keychain for `laki_bot_http`, which fills one into a header (or, when you allow
+it, the body) for the sites you listed, and never hands the model its value: the answer's address, its Content-Type, its
+body and any error are masked (`[vault:NAME]`, as the value is, JSON-escaped, URL-encoded and in base64), with the values
+that request carried as well as the vault's now, so a key you replace while it waits stays masked. A value shorter
+than 4 characters is refused: one that short couldn't be masked.
+
 ### Auto-answer rules
 
 A project's auto-answer rules (Settings › the project, or *Always allow in this project* on an ask's card) answer a
