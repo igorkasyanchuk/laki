@@ -561,7 +561,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           <button type="button" className={peek ? 'on' : undefined} data-tip={peek ? undefined : 'Your prompts: browse and search them'} aria-label="Your prompts" aria-expanded={!!peek} onClick={() => setPeek(p => (p === 'typed' ? false : 'typed'))}>
             <Icon name="list" size={12} />
           </button>
-          {peek && said && <PromptPeek said={said} typed={peek === 'typed'} onPick={peekPick} onClose={() => (setPeek(false), box.current?.focus())} />}
+          {peek && said && <PromptPeek said={said} typed={peek === 'typed'} onPin={() => setPeek('typed')} onPick={peekPick} onClose={() => (setPeek(false), box.current?.focus())} />}
         </div>
       )}
       <div className="reader-scroll" ref={scroll} data-find onScroll={e => {
@@ -978,12 +978,15 @@ function McpApp({ app, tab, api }: { app: App; tab: TabView; api: ReaderApi }) {
 
 // #8: your prompts, newest first, beside the ▲▼: each its day and time, its words and the start of the reply; ↑↓ (or
 // the wheel) move through them, typing narrows them, ⏎ or a click jumps there. The chat stays where it was meanwhile.
-// typed: opened by its button, the search has the keys; a hover's leaves them where they were (your box)
-function PromptPeek({ said, typed, onPick, onClose }: { said: Said[]; typed: boolean; onPick: (i: number) => void; onClose: () => void }) {
+// typed: opened by its button, the search has the keys; a hover's leaves them where they were (your box), and a click
+// into its search pins it open (onPin) as the button's does
+function PromptPeek({ said, typed, onPin, onPick, onClose }: { said: Said[]; typed: boolean; onPin: () => void; onPick: (i: number) => void; onClose: () => void }) {
   const [q, setQ] = useState('')
   const [lit, setLit] = useState(0)
   const rows = useMemo(() => promptsOf(said, q), [said, q])
   const list = useRef<HTMLOListElement>(null)
+  const search = useRef<HTMLInputElement>(null)
+  useEffect(() => void (typed && search.current?.focus()), [typed])
   useEffect(() => setLit(0), [q])
   useEffect(() => void list.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }), [lit])
   const key = (e: React.KeyboardEvent) => {
@@ -1003,7 +1006,7 @@ function PromptPeek({ said, typed, onPick, onClose }: { said: Said[]; typed: boo
         ))}
         {!rows.length && <li className="rd-peek-none">No prompt has those words</li>}
       </ol>
-      <input className="rd-peek-q" autoFocus={typed} value={q} placeholder="Search your prompts" aria-label="Search your prompts" spellCheck={false} onChange={e => setQ(e.target.value)} onKeyDown={key} />
+      <input ref={search} className="rd-peek-q" onFocus={() => typed || onPin()} value={q} placeholder="Search your prompts" aria-label="Search your prompts" spellCheck={false} onChange={e => setQ(e.target.value)} onKeyDown={key} />
     </div>
   )
 }

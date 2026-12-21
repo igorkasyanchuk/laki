@@ -2,7 +2,8 @@
 // osascript's JavaScript, nothing installed), as a JPEG PDF_W wide, with its lines of text and where each sits on the
 // page (fractions of it, from the top left), so a box or a selection there can quote them. The first PDF_PAGES only.
 // Off a Mac, or one PDFKit can't open (locked, broken): none, its file card as before. The last few kept by path,
-// time and size. ponytail: a page's rotation isn't applied to its lines (the picture has it)
+// time and size. A page at most 3 times as tall as it's wide is drawn whole (a taller one: narrower). ponytail: a
+// turned page (rotated 90 or 270) has no lines, so no words to select there (a box still marks it)
 import type { Stats } from 'node:fs'
 import { run } from './toolStop.ts'
 
@@ -24,11 +25,13 @@ function run(argv) {
   for (let i = 0; i < Math.min(doc.pageCount, max); i++) {
     const page = doc.pageAtIndex(i)
     const b = page.boundsForBox($.kPDFDisplayBoxCropBox)
-    const W = b.size.width, H = b.size.height
-    const img = page.thumbnailOfSizeForBox($.NSMakeSize(width, (H * width) / W), $.kPDFDisplayBoxCropBox)
+    const turned = page.rotation % 180 !== 0
+    const W = turned ? b.size.height : b.size.width, H = turned ? b.size.width : b.size.height
+    const k = Math.min(width / W, (width * 3) / H)
+    const img = page.thumbnailOfSizeForBox($.NSMakeSize(W * k, H * k), $.kPDFDisplayBoxCropBox)
     const jpg = $.NSBitmapImageRep.imageRepWithData(img.TIFFRepresentation).representationUsingTypeProperties($.NSBitmapImageFileTypeJPEG, $({ NSImageCompressionFactor: 0.8 }))
     const lines = []
-    const all = page.numberOfCharacters ? page.selectionForRange($.NSMakeRange(0, page.numberOfCharacters)) : $()
+    const all = page.numberOfCharacters && !turned ? page.selectionForRange($.NSMakeRange(0, page.numberOfCharacters)) : $()
     if (!all.isNil()) {
       const ls = all.selectionsByLine
       for (let k = 0; k < ls.count; k++) {

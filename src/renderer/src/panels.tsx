@@ -3266,7 +3266,7 @@ export function QueueStrip({ tab, onSave, onNow, onAll, onResume, onClear, onRem
           </button>
         ) : (
           <>
-            {onAll && q.length > 1 && tab.steers && tab.status === 'running' && !tab.limit && !tab.asleep && (
+            {onAll && q.length > 1 && tab.steers && tab.status === 'running' && !tab.limit && !tab.asleep && !q.some(m => /^\s*[/!]/.test(m)) /* a /command or ! line goes on its own (queue.ts sendsAlone) */ && (
               <button onClick={onAll} data-tip={`Send all ${q.length} into the turn under way, together: it goes on with them`}>
                 Send all
               </button>

@@ -28,6 +28,7 @@ const host = (url: string) => (fileOf(url) ? fileOf(url).split('/').pop()! : url
 const sizeOf = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.round(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
 type Seen = { size: number; text?: string; image?: string; media?: string; cut?: boolean; slides?: Deck /* #8 */; pdf?: PdfDoc /* #5 */ } | { error: string }
 const HTML = /\.html?$/i
+const PDF = /\.pdf$/i // #5
 
 // an HTML or Markdown artifact in the app (Settings › General › Storage: Open artifacts in Laki): HTML in a sandboxed
 // frame (the daemon's /artifact/…: its CSS, scripts and pictures beside it load), Markdown rendered
@@ -306,7 +307,8 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
     api.current.read(f.path).then(c => setSeen(s => ({ ...s, [key(f)]: c })), e => setSeen(s => ({ ...s, [key(f)]: { error: String(e?.message ?? e) } })))
   }
   // ponytail: previews for the newest 60 of 2 MB or less (a picture comes whole); the rest load as they're opened
-  useEffect(() => void here?.slice(0, 60).forEach(f => f.size <= 2 << 20 && !linkOf(f.path) && need(f)), [here])
+  // a PDF's read draws its pages (the daemon's pdf.ts): only as it's shown big, its first page the card's picture then
+  useEffect(() => void here?.slice(0, 60).forEach(f => f.size <= 2 << 20 && !linkOf(f.path) && !PDF.test(f.path) && need(f)), [here])
   const i = here && big !== null ? here.findIndex(f => f.path === big) : -1
   const at = here && i >= 0 ? here[i] : null
   const step = (d: number) => here?.length && i >= 0 && setBig(here[(i + d + here.length) % here.length].path)
@@ -363,7 +365,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
         </span>
       )
     const c = seen[key(f)]
-    if (!c) return full || f.size <= 2 << 20 ? <span className="muted small">Loading…</span> : <span className="art-ext">{f.path.includes('.') ? f.path.split('.').pop() : 'file'}</span>
+    if (!c) return full || (f.size <= 2 << 20 && !PDF.test(f.path)) ? <span className="muted small">Loading…</span> : <span className="art-ext">{f.path.includes('.') ? f.path.split('.').pop() : 'file'}</span>
     if ('error' in c) return <span className="warn small">{c.error}</span>
     if (c.image) return full ? <BigPic key={f.path} src={c.image} alt={f.path} /> : <img src={c.image} alt={f.path} />
     if (full && HTML.test(f.path) && a.page?.(f.path)) return <iframe key={`${f.at}:${cm.on}`} ref={cm.frame} onLoad={cm.load} className="art-frame" title={f.path} sandbox="allow-scripts" src={cm.src ?? a.page(f.path)} />

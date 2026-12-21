@@ -3183,11 +3183,11 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
     }
     if (!proj.host) await copyIncludes(proj, ws) // before setup and the agent: they may read .env. ponytail: not on a host (setup can copy them from $LAKI_PROJECT_PATH)
   }
-  if (pic) ws.picName = true
   if (proj.host) await readHostCfgs(ws) // its setup, env and ports
   if (o.race) ws.race = o.race
   if (o.issued) ws.issue = o.issued
   if (o.linked && !ws.prUrl) Object.assign(ws, { prUrl: o.linked, prLinked: true, ...(o.guessed && { prSaid: true }) })
+  if (pic && !ws.prUrl) ws.picName = true // a PR's workspace keeps its PR's name
   if (o.from && state.workspaces.some(w => w.id === o.from)) ws.from = o.from
   if (o.byClient) ws.client = clientName(o.byClient) // T1: Created by, its label as it was then
   if (o.named && !o.from && o.name?.trim()) ws.named = true // the name you typed: no agent renames it (an agent's laki new --name isn't)

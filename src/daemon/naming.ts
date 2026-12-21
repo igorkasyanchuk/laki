@@ -4,6 +4,8 @@
 // picture shows (laki rename .); then its branch takes that name too (picBranch, from core's wsSet). A picture's path
 // is never part of a name (noPics: makeWs, titleFrom). In core's cycle: nothing here reads another module's binding as
 // it loads
+import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 import type { Tab, Workspace } from '../shared/types.ts'
 import { taskTitle } from '../shared/types.ts'
 import { branchPrefix, changed, firstLine, freeName, git, hasRef, save, slug, state, wsLog } from './core.ts'
@@ -12,8 +14,10 @@ import { moveBranch } from './pr.ts'
 // a picture's path in a prompt (the prompt box puts each pasted one on a line of its own, quoted when it has a space)
 const PIC = /(^|\s)(?:"(?:~|\/)[^\n"]*\.(?:png|jpe?g|gif|webp)"|(?:~|\/)\S*\.(?:png|jpe?g|gif|webp))(?=\s|$)/gi
 export const noPics = (s: string) => s.replace(PIC, '$1').trim()
-// pictures and 3 words at most of its own: named by its agent from what they show
-export const picShort = (s = '') => (t => t !== s.trim() && t.split(/\s+/).filter(Boolean).length <= 3)(noPics(s))
+// pictures and 3 words at most of its own: named by its agent from what they show. A picture: one on this Mac (what the
+// prompt box attached), not a path typed in the words (update /public/logo.png)
+const picsIn = (s: string) => [...s.matchAll(PIC)].map(m => m[0].trim().replace(/^"|"$/g, '').replace(/^~(?=\/)/, homedir()))
+export const picShort = (s = '') => picsIn(s).some(f => existsSync(f)) && noPics(s).split(/\s+/).filter(Boolean).length <= 3
 
 export const PIC_NOTE = `This workspace was started from pictures and a few words, so its name and branch are stand-ins. Once you have looked at the pictures, name it after what they show, in 2 to 5 words a person would say, first thing: \`laki rename . "<the name>"\` (its branch takes the name too).`
 
@@ -24,7 +28,7 @@ export async function picBranch(w: Workspace, name: string) {
   const was = w.branch
   const b = `${branchPrefix(proj)}${slug(name)}`
   if (!proj || w.kind !== 'worktree' || !w.madeBranch || w.prUrl || w.host || !slug(name) || b === was || was !== `${branchPrefix(proj)}${w.id}`) return
-  if ((await git(w, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}').then(Boolean, () => false)) || (await hasRef(proj, `refs/heads/${b}`))) return
+  if ((await git(w, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}').then(Boolean, () => false)) || (await git(w, 'for-each-ref', '--count=1', '--format=%(refname)', `refs/remotes/*/${was}`).catch(() => 'x')) || (await hasRef(proj, `refs/heads/${b}`))) return // pushed (with an upstream or without), or the name taken
   const ok = await git(w, 'branch', '-m', was, b).then(() => true, e => (wsLog(w, `branch not renamed to ${b}: ${firstLine(e)}`), false))
   if (!ok || w.branch !== was) return
   moveBranch(w, b) // as a branch's move is followed (pr.ts): its next PR scan asks for this one

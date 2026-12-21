@@ -480,6 +480,8 @@ test('#7: a workspace started from a picture and a few words: named by its agent
   const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const pic = join(rig.data, 'images', '1734-ab12cd.png')
+  mkdirSync(dirname(pic), { recursive: true })
+  writeFileSync(pic, 'png') // a path to no file is words, not a picture
   // the picture's path is no name: its id and branch are the words; its agent is told to name it from the picture
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: `fix this\n\n${pic}` })
   assert.deepEqual([ws.id, ws.branch, ws.picName], ['fix-this', 'laki/fix-this', true])

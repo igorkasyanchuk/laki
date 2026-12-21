@@ -357,6 +357,8 @@ export async function queueNow(target: string) {
   return { tab: tab.id, sent: true, queued: tab.queue?.length ?? 0 }
 }
 
+// a slash command or a ! shell line: typed on its own at a turn's end, never inside another message (Send all's)
+export const sendsAlone = (t: string) => /^\s*[/!]/.test(t)
 // Send all: every queued one into the turn under way, together, as one message (its agent reads what's typed while it
 // works: steerable's claude and codex); the turn goes on, nothing is stopped. Each bot's follow of one is armed: this
 // turn's end tells it. Not typed in (its session ended): kept as one message, first in the queue
@@ -365,6 +367,7 @@ export function queueSendAll(target: string) {
   const msgs = tab.queue ?? []
   if (!msgs.length) throw new Error(`nothing is queued for ${tab.name}`)
   if (!steerable(tab)) throw new Error(`${tab.name} doesn't take messages while it works: Send now stops its turn`)
+  if (msgs.some(sendsAlone)) throw new Error(`a /command or ! line is queued for ${tab.name}: it goes on its own as the turn ends (Send now stops the turn)`) // joined into one message it would be words
   const r = rtOf(tab.id)
   const s = sessions.get(tab.id)
   if (r.status === 'waiting') throw new Error(`${tab.name} is asking you something: answer it first`)

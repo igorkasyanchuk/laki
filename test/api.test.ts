@@ -239,6 +239,8 @@ test('tabs: a command preset, numbered names, close, resize, detach, queue, code
   await rig.rpc('stopAll')
   await until(async () => (await rig.tab(ws.id, 'claude: slow all')).queueHeld === true, 'held by Stop all')
   await assert.rejects(rig.rpc('queueSendAll', { tab: sa.id }), /Resume queue sends it/)
+  await rig.rpc('send', { target: sa.id, text: '/compact', whenIdle: true }) // a command goes on its own, never inside words
+  await assert.rejects(rig.rpc('queueSendAll', { tab: sa.id }), /a \/command or ! line is queued/)
 
   // codex reports only a turn's end: Enter starts one
   const cx = await rig.rpc('tabNew', { ws: ws.id, preset: 'codex' })

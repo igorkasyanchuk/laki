@@ -1,6 +1,6 @@
 // #3: Continue on a fresh branch. A worktree whose PR was merged or closed goes on, for its next message, on a new
 // branch off its base's newest (fetched from origin, else the base as it is), not on top of the merged one: commits
-// made after the PR's head come along (cherry-picked), the old PR stays a related link, and the next Ship opens a new
+// made after a merged PR's head (a closed one's: all of its own) come along (cherry-picked), the old PR stays a related link, and the next Ship opens a new
 // PR. Never while an agent works, never over uncommitted files; a commit that doesn't apply leaves it all as it was.
 // In core's cycle: nothing here reads another module's binding as it loads
 import { changed, exec, findProject, findWs, firstLine, git, hasRef, prs, rtOf, SAFE_GIT, save, tabsOf, tracked, wsLog } from './core.ts'
@@ -23,7 +23,9 @@ export async function wsFollowup(p: { ws: string }) {
   const from = w.base.replace(/^origin\//, '')
   if (from && !from.startsWith('-')) await exec(w, 'git', [...SAFE_GIT, 'fetch', '--quiet', 'origin', from], { timeout: 60000 }).catch(e => wsLog(w, `follow-up: git fetch origin ${from}: ${firstLine(e)}`)) // offline: the base as this clone has it
   const base = from && (await hasRef(proj, `refs/remotes/origin/${from}`)) ? `origin/${from}` : w.base
-  const after = pr.head ? (await git(w, 'rev-list', '--reverse', `${pr.head}..HEAD`).catch(() => '')).split('\n').filter(Boolean) : [] // made after the PR's head: not in it
+  // what isn't in the new base: no merges, nor the base's own; a merged PR's own commits are in it (a squash's too:
+  // past its head only), a closed one's come along
+  const after = (await git(w, 'rev-list', '--reverse', '--no-merges', 'HEAD', `^${base}`, ...(pr.state === 'MERGED' && pr.head ? [`^${pr.head}`] : [])).catch(() => '')).split('\n').filter(Boolean)
   await git(w, ...SAFE_GIT, 'checkout', '-q', '--no-track', '-b', b, base, '--').catch(e => {
     throw new Error(`git checkout -b ${b} ${base}: ${firstLine(e)}`)
   })
