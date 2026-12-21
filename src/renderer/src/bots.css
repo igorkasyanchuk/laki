@@ -417,3 +417,5 @@ button.bot-live-item:hover { background: var(--hover); }
 .bot-act-chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-bottom: var(--sp-2); } /* U82: Activity by kind */
 .bot-act-chip { border-radius: var(--r-pill); padding: 0 var(--sp-3); }
 .bot-act-chip.on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+/* V71: Frosted: a batch's and a plan's card as glass beside the chat's */
+[data-look='frosted'] .bot-batch { border-color: transparent; background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 1px var(--f-edge); }

@@ -50,3 +50,5 @@
 /* V5: while its grabber drags it (Ship.tsx grabMove), its height is the pointer's: no transition till it's let go */
 html .modal.ship-sheet[data-dragging] { transition: none; user-select: none; }
 .modal.ship-sheet[data-dragging] .ship-grab { cursor: grabbing; }
+/* V71: Frosted: Ship's blocks as glass, as the sheet around them */
+[data-look='frosted'] :is(.ship-banner, .ship-split) { border-color: transparent; background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 1px var(--f-edge); }

@@ -45,3 +45,5 @@
 /* V58: two to four short choices as one capsule (Shown.tsx capsule), in the foot's row beside the strip, never over it */
 .shown-seg { flex: none; max-width: 100%; }
 .shown-seg > button { white-space: nowrap; }
+/* V71: Frosted: the answer box as glass, its edge the accent still */
+[data-look='frosted'] .shown-answer { border-color: transparent; background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 1px var(--accent); }

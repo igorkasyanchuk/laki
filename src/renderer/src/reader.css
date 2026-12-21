@@ -165,3 +165,6 @@ button.rd-ext-item { cursor: pointer; }
 button.rd-ext-item:hover { color: var(--fg); }
 .rd-ext-item.bad, .rd-ext-item.t-bad { color: var(--error); } .rd-ext-item.t-good { color: var(--done); } .rd-ext-item.t-warn { color: var(--waiting); } .rd-ext-item.t-accent { color: var(--accent-ink, var(--accent)); } /* its data's tone, as a row's mark */
 .rd-from { margin-bottom: var(--sp-1); } /* S63: another agent's message: who sent it */
+/* V71: Frosted: a shown window's card and an extension's chip as glass, as the asks beside them */
+[data-look='frosted'] .rd-shown { border-color: transparent; background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 1px var(--f-edge); }
+[data-look='frosted'] .rd-ext-item { border-color: transparent; background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 1px var(--f-edge); }

@@ -383,3 +383,9 @@ test('V68: the gallery frame is the theme till its page paints', () => {
   assert.match(css, /\.art-gframe\.painted \{ background: #fff; \}/)
   assert.match(readFileSync(new URL('../src/renderer/src/Artifacts.tsx', import.meta.url), 'utf8'), /className="art-gframe" onLoad=\{e => e\.currentTarget\.classList\.add\('painted'\)\}/)
 })
+
+// V71: the flat cards beside glass take Frosted's fill, highlight and edge
+test('V71: Frosted styles the batch, the shown cards, the extension chips and Ship blocks', () => {
+  for (const [f, sel] of [['bots.css', '.bot-batch'], ['reader.css', '.rd-shown'], ['reader.css', '.rd-ext-item'], ['shown.css', '.shown-answer'], ['ship.css', '.ship-banner, .ship-split']])
+    assert.match(sheet(f), new RegExp(`\\[data-look='frosted'\\] (:is\\()?${sel.replace(/[.()]/g, '\\$&')}\\)? \\{[^}]*var\\(--f-fill\\)[^}]*var\\(--f-hi\\)`), `${f}: ${sel}`)
+})

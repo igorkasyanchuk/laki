@@ -67,3 +67,5 @@ R96: a laki_show window with `stay: true` stays after a choice or a form too (al
 U92: the bot page card (bots.css `.bot-page-card`) and the Canvas (canvas.css `.cv`, inset) draw a `:focus-visible` ring in the accent color: by keyboard only, none on a click.
 
 V70: Conflicts' file tabs (`.cf-files`), Artifacts' kind chips (`.art-chips`) and the Board's project filter (`.board-filter`) are slide.ts groups too (FROSTED_ONLY: they slide in Frosted, their own fills stand elsewhere); each sheet draws its `.slid::before` glass capsule on the spring, as My Desk's tabs.
+
+V71: in Frosted the flat cards beside glass take its tokens (`--f-fill`, `--f-hi`, `--f-edge`): a bot's batch and plan (`.bot-batch`), the Reader's shown card and extension chips (`.rd-shown`, `.rd-ext-item`), a window's answer box (`.shown-answer`, its edge the accent) and Ship's blocks (`.ship-banner`, `.ship-split`).
