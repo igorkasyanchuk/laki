@@ -301,3 +301,5 @@
   text.ts `dropText` (the words, the text, each path on a line, as `withPaths`): `send` `agent: true` (never a shell) and `whenIdle` (after its turn or its ask: never keys into a menu).
   On the +: `quickWin` with it (pictures as their paths; ponytail: a folder there is a path, never a project). Tested
   in `test/island.test.ts`; `npm run test:ui`'s `bubble-drop` drops a synthetic DataTransfer.
+
+R100: GitHub's Viewed marks (Diff.tsx `useGhViewed`) number each click per file (ghViewed.ts `viewedMarks`): a failed call puts back only the files no later click changed, so on, off, on with the first call failing ends Viewed; after a failure the PR's files are read from GitHub again.

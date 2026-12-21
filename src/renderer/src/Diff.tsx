@@ -1,6 +1,7 @@
 // A diff's pieces that the side panel's Changes and Review and the full review (FullReview.tsx) share: the diff read
 // into each file's lines, a file's lines drawn in one column or two, a line's comment box, an image's before and
 // after, Revert's picked lines, GitHub's Viewed boxes, and review threads with their suggestions.
+import { viewedMarks } from './ghViewed'
 import { ImageCompare } from './ImageCompare'
 import { imageSides, type Moved, movedBlocks, prFirst, seedOf } from './text'
 import { matchesIn, stepTo } from './findText'
@@ -1239,7 +1240,8 @@ export function useRevert(api: PanelApi, byFile: Map<string, FileDiff>, off: boo
 // Viewed, as on GitHub's Files changed: each file of the PR's viewerViewedState (VIEWED, UNVIEWED, DISMISSED: viewed,
 // then changed by a commit); none for a file the PR hasn't. mine: ticks made here until GitHub's next answer has them
 export function useGhViewed(api: PanelApi, ws: string, pr?: number) {
-  const [gh] = useLoad<PRFiles | null>(pr ? api.prFiles : () => Promise.resolve(null), `${ws}#${pr ?? ''}`, 60000)
+  const [gh, , reload] = useLoad<PRFiles | null>(pr ? api.prFiles : () => Promise.resolve(null), `${ws}#${pr ?? ''}`, 60000)
+  const marks = useRef(viewedMarks()).current // R100: a failed call never undoes a newer click
   const [mine, setMine] = useState<Record<string, string>>({})
   useEffect(() => setMine({}), [ws])
   useEffect(() => setMine(m => Object.fromEntries(Object.entries(m).filter(([p, v]) => gh?.files[p] !== v))), [gh]) // kept until GitHub's answer has them (one asked for before the tick doesn't)
@@ -1252,12 +1254,13 @@ export function useGhViewed(api: PanelApi, ws: string, pr?: number) {
     if (!gh || !ps.length) return
     const was = Object.fromEntries(ps.map(p => [p, viewedOf(p)!]))
     const state = on ? 'VIEWED' : 'UNVIEWED'
+    const seen = marks.mark(ps)
     setMine(m => ({ ...m, ...Object.fromEntries(ps.map(p => [p, state])) }))
     setErr('')
     let sent = 0
     line.current = ps
       .reduce((chain, p) => chain.then(() => api.setViewed(p, on, gh.id)).then(() => void sent++), line.current)
-      .catch(e => (setMine(m => ({ ...m, ...Object.fromEntries(ps.slice(sent).map(p => [p, was[p]])) })), setErr(String(e?.message ?? e))))
+      .catch(e => (setMine(m => ({ ...m, ...marks.back(ps.slice(sent), seen, was) })), setErr(String(e?.message ?? e)), reload())) // then GitHub's own, read again
   }
   return { viewedOf, mark, err }
 }

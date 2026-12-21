@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Quick clicks on Viewed in Review: a failed one no longer undoes a newer click.
 - A bot batch step you retry gets its full time limit again.
 - An agent's window that stays open now stays after you pick a choice or fill its form, and shows Updating in a window opened meanwhile.
 - A bot's "not done yet" push no longer repeats the same fact at every wake-up.

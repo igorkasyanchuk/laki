@@ -19,6 +19,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/undoStack.ts` | An editor's undo and redo, pure (U74): `undoPush` (the future goes), `undoBack`, `undoRedo`, the last 50; Workflows' editor (⌘Z, ⌘⇧Z) |
 | `src/renderer/src/findText.ts` | ⌘F's matching, pure (C10): `matchesIn` (a word in text nodes' text, any case: node and offset), `stepTo` (next or previous, wrapping); DiffFind's walk feeds it, the diff's and the Reader's chat's |
 | `src/renderer/src/Diff.tsx` | a diff's shared pieces (Changes, Review, the full review): `diffByFile`, `DiffRows`, `AskDiff` and `AskWrap` (an Edit's or Write's ask: Reader, Needs you, the ask bar's chip), `CommentBox`, `ImageDiff`, `useRevert`, `useGhViewed`, `ThreadCard`, `useSuggestions`, `useLoad` |
+| `src/renderer/src/ghViewed.ts` | R100: `viewedMarks`: GitHub Viewed clicks numbered per file, a failed call's rollback only for files no later click changed (useGhViewed) |
 | `src/renderer/src/MdDiff.tsx` | #3: a Markdown file's diff as it reads (`MdDiff`, `DiffOrMd` for Changes and the Review tab), `useRendered` and `RenderedToggle` (per file type: `laki.diffRendered.<ext>`) |
 | `src/renderer/src/Elicit.tsx` | #1: `ElicitStrip`, an MCP server's form or link (claude's Elicitation hook) under the tab and in Needs you: fields, Accept / Decline / Cancel, Answer in the terminal |
 | `src/renderer/src/WsTools.tsx` | #6: `ToolsDialog`, a workspace's ⋯ › Tools…: its MCP servers and skills, from its agents' next start |
