@@ -538,6 +538,8 @@ test('prompt completion: @ and # after a space, / at a line\'s start; the rows; 
   // an issue's row says who has it and the PRs that close it
   const taken = [{ n: 7, title: 'Totals round wrong', url: 'u7', kind: 'issue' as const, assignees: ['ann', 'bob'], prs: [{ number: 9, state: 'draft' }, { number: 10, state: 'merged' }] }]
   assert.equal(completions({ ch: '#', q: '7', from: 0 }, { refs: taken })[0].sub, 'issue · @ann, @bob · #9 draft, #10 merged')
+  // one that waits on open issues carries their count (its Blocked pill); none: no field
+  assert.deepEqual(completions({ ch: '#', q: '', from: 0 }, { refs: [{ ...taken[0], blocked: 2 }, ...refs] }).map(r => r.blocked), [2, undefined, undefined])
   // two remotes' #42: each says its repo, and its repo's name finds it
   const two = [{ n: 42, title: 'Fix cart', url: 'https://github.com/me/shop/issues/42', kind: 'issue' as const, repo: 'me/shop' }, { n: 42, title: 'Fix cart', url: 'https://github.com/acme/shop/issues/42', kind: 'issue' as const, repo: 'acme/shop' }]
   assert.deepEqual(completions({ ch: '#', q: '42', from: 0 }, { refs: two }).map(r => [r.value, r.sub]), [['https://github.com/me/shop/issues/42', 'me/shop · issue'], ['https://github.com/acme/shop/issues/42', 'acme/shop · issue']])

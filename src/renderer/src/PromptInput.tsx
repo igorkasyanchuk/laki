@@ -241,6 +241,7 @@ export function useComplete(box: RefObject<HTMLTextAreaElement | null>, complete
           <div id={`${list}-${i}`} role="option" aria-selected={i === lit} className={`pi-row ${i === lit ? 'on' : ''}`} onMouseEnter={() => setLit(i)} onClick={() => pick(r)}>
             <span className="pi-label">{r.hits?.length ? [...r.label].map((ch, k) => (r.hits!.includes(k) ? <b key={k}>{ch}</b> : ch)) : r.label /* T17: what matched, bold */}</span>
             {r.off && <span className="pi-off" data-tip={r.off}>outside Projects</span>}
+            {!!r.blocked && <span className="pi-off" data-tip={`Blocked by ${r.blocked} open issue${r.blocked === 1 ? '' : 's'}`}>Blocked</span>}
             {r.sub && <span className="pi-sub">{r.sub}</span>}
           </div>
         </Fragment>
@@ -261,7 +262,7 @@ export function completeOf(view: View | null, o: { ws?: string; project?: string
   const w = o.ws ? view?.workspaces.find(x => x.id === o.ws) : undefined
   const proj = view?.projects.find(x => x.id === (w?.project ?? o.project))
   if (!view || !proj || proj.kind) return undefined
-  type Item = { number: number; title: string; url: string; assignees?: string[]; prs?: { number: number; state: string }[]; repo?: string } // an issue's: who has it, the PRs that close it; repo: several GitHub remotes'
+  type Item = { number: number; title: string; url: string; assignees?: string[]; prs?: { number: number; state: string }[]; repo?: string; blocked?: number } // an issue's: who has it, the PRs that close it, the open issues it waits on; repo: several GitHub remotes'
   return {
     key: w?.id ?? proj.id,
     agent: o.agent,
@@ -270,7 +271,7 @@ export function completeOf(view: View | null, o: { ws?: string; project?: string
       proj.git !== false
         ? () =>
             Promise.all([api.call<Item[]>('prList', { project: proj.id, who: 'all' }), api.call<Item[]>('issueList', { project: proj.id }).catch(() => [] as Item[])]).then(([prs, issues]) =>
-              [...prs.map(x => ({ n: x.number, title: x.title, url: x.url, kind: 'PR' as const, repo: x.repo })), ...issues.map(x => ({ n: x.number, title: x.title, url: x.url, kind: 'issue' as const, assignees: x.assignees, prs: x.prs, repo: x.repo }))].sort((a, b) => b.n - a.n),
+              [...prs.map(x => ({ n: x.number, title: x.title, url: x.url, kind: 'PR' as const, repo: x.repo })), ...issues.map(x => ({ n: x.number, title: x.title, url: x.url, kind: 'issue' as const, assignees: x.assignees, prs: x.prs, repo: x.repo, blocked: x.blocked }))].sort((a, b) => b.n - a.n),
             )
         : undefined,
     templates: () => templatesFor(view.settings?.templates, proj.config?.templates, proj.repoTemplates),

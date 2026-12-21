@@ -995,7 +995,7 @@ export function triggerAt(v: string, caret: number, ms?: Pick<Mention, 'label' |
   const s = /(^|\n)\/([^\s/]*)$/.exec(before)
   return s ? { ch: '/', q: s[2], from: caret - s[2].length - 1 } : null
 }
-export type Ref = { n: number; title: string; url: string; kind: 'PR' | 'issue'; assignees?: string[]; prs?: { number: number; state: string }[]; repo?: string } // repo: owner/name, when the project has several GitHub remotes
+export type Ref = { n: number; title: string; url: string; kind: 'PR' | 'issue'; assignees?: string[]; prs?: { number: number; state: string }[]; repo?: string; blocked?: number } // repo: owner/name, when the project has several GitHub remotes; blocked: the open issues it waits on
 // an issue's row: its repo (several remotes: upstream's #42 isn't origin's), who has it and the PRs that close it (#12
 // draft), so you don't start what someone already does
 const refSub = (r: Ref) => [r.repo, r.kind, r.assignees?.length ? r.assignees.map(a => `@${a}`).join(', ') : '', r.prs?.length ? r.prs.map(q => `#${q.number} ${q.state}`).join(', ') : ''].filter(Boolean).join(' · ')
@@ -1015,7 +1015,7 @@ function mentionRows(ms: Mention[], q: string, max: number) {
   return hits.filter(m => keep.has(m)).map(m => ({ label: m.label, sub: `${m.sub} · @${m.token}`, value: `@${m.token}`, group: group(m), ...(m.off && { off: m.off }) }))
 }
 export type AgentCommand = { name: string; sub: string; skill?: boolean; plugin?: string; builtin?: boolean } // the daemon's agentCommands: /name (codex's skills $name)
-export function completions(t: Trigger, o: { files?: string[]; changed?: string[]; refs?: Ref[]; templates?: Template[]; commands?: AgentCommand[]; mentions?: Mention[] }, max = 8): { label: string; hits?: number[]; sub?: string; value: string; template?: Template; group?: string; off?: string }[] {
+export function completions(t: Trigger, o: { files?: string[]; changed?: string[]; refs?: Ref[]; templates?: Template[]; commands?: AgentCommand[]; mentions?: Mention[] }, max = 8): { label: string; hits?: number[]; sub?: string; value: string; template?: Template; group?: string; off?: string; blocked?: number }[] {
   const q = t.q.toLowerCase()
   if (t.ch === '@' && o.mentions) return mentionRows(o.mentions, q, Math.max(max, 12)) // Reader's: workspaces and projects; a bot's chat's and Laki AI's: bots too
   if (t.ch === '@') {
@@ -1028,7 +1028,7 @@ export function completions(t: Trigger, o: { files?: string[]; changed?: string[
     return (o.refs ?? [])
       .filter(r => words.every(w => String(r.n).startsWith(w) || r.title.toLowerCase().includes(w) || !!r.repo?.toLowerCase().includes(w))) // its repo's name too: #upstream 42
       .slice(0, max)
-      .map(r => ({ label: `#${r.n} ${r.title}`, sub: refSub(r), value: r.url }))
+      .map(r => ({ label: `#${r.n} ${r.title}`, sub: refSub(r), value: r.url, ...(r.blocked && { blocked: r.blocked }) }))
   }
   // your templates first, then the agent's own commands and skills (picked: /name as typed for the agent to run)
   const tpl = (o.templates ?? []).filter(x => x.name.toLowerCase().includes(q)).map(x => ({ label: `/${x.name}`, sub: `${x.repo ? 'repo · ' : ''}${x.text.split('\n')[0].slice(0, 60)}`, value: x.text, template: x }))

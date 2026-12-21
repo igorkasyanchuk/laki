@@ -830,8 +830,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       }
       if (a.ws) return outside("The issue's thread", await rpc('issueView', { ws: a.ws }))
       if (!a.project) throw new Error('a project (its issues) or a ws (its issue)')
-      const list = await rpc<{ number: number; title: string; url: string; assignees: string[]; prs: { number: number; state: string }[]; repo?: string }[]>('issueList', { project: a.project })
-      return `${list.length} open\n${outside('Its issues', list.slice(0, 50).map(i => ({ number: i.number, title: i.title, url: i.url, ...(i.repo && { repo: i.repo }), ...(i.assignees.length && { assignees: i.assignees }), ...(i.prs.length && { prs: i.prs.map(x => `#${x.number} ${x.state}`) }) })))}`
+      const list = await rpc<{ number: number; title: string; url: string; assignees: string[]; prs: { number: number; state: string }[]; repo?: string; blocked?: number }[]>('issueList', { project: a.project })
+      return `${list.length} open\n${outside('Its issues', list.slice(0, 50).map(i => ({ number: i.number, title: i.title, url: i.url, ...(i.repo && { repo: i.repo }), ...(i.assignees.length && { assignees: i.assignees }), ...(i.prs.length && { prs: i.prs.map(x => `#${x.number} ${x.state}`) }), ...(i.blocked && { blockedBy: i.blocked }) })))}`
     },
   },
   {

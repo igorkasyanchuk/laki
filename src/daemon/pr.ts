@@ -582,10 +582,11 @@ export async function prList(o: { project: string; who?: 'mine' | 'others' | 'al
 // issueList: the repo's open issues, newest first, with who is assigned and the PRs that close each (open, draft,
 // merged, closed: someone may have it already), for the prompt boxes' # completion; one GraphQL call ({owner} and
 // {repo}: gh's, from the folder's remote; several GitHub remotes: one per repo, each issue with its repo, so #42 of
-// upstream and #42 of origin are two), a minute per project
-export type IssueItem = { number: number; title: string; url: string; assignees: string[]; prs: { number: number; url: string; state: 'open' | 'draft' | 'merged' | 'closed' }[]; repo?: string }
-const ISSUES_Q = 'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){issues(states:OPEN,first:50,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number title url assignees(first:5){nodes{login}} closedByPullRequestsReferences(first:5,includeClosedPrs:true){nodes{number url state isDraft}}}}}}'
-type IssueNode = { number: number; title: string; url: string; assignees?: { nodes?: { login: string }[] }; closedByPullRequestsReferences?: { nodes?: { number: number; url: string; state: string; isDraft?: boolean }[] } }
+// upstream and #42 of origin are two), a minute per project. blocked: how many open issues it waits on (GitHub's issue
+// dependencies; none, or a server without them: not blocked)
+export type IssueItem = { number: number; title: string; url: string; assignees: string[]; prs: { number: number; url: string; state: 'open' | 'draft' | 'merged' | 'closed' }[]; repo?: string; blocked?: number }
+const issuesQ = (deps: boolean) => `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){issues(states:OPEN,first:50,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number title url assignees(first:5){nodes{login}} closedByPullRequestsReferences(first:5,includeClosedPrs:true){nodes{number url state isDraft}}${deps ? ' issueDependenciesSummary{blockedBy}' : ''}}}}}`
+type IssueNode = { number: number; title: string; url: string; assignees?: { nodes?: { login: string }[] }; closedByPullRequestsReferences?: { nodes?: { number: number; url: string; state: string; isDraft?: boolean }[] }; issueDependenciesSummary?: { blockedBy?: number } | null }
 const issues = new Map<string, { at: number; list: Promise<IssueItem[]> }>()
 export function issueList(o: { project: string }) {
   const p = findProject(o.project)
@@ -598,9 +599,10 @@ export function issueList(o: { project: string }) {
   issues.set(p.id, { at: Date.now(), list })
   return list
 }
-// repo: owner/name (-f: a name all digits stays a string); none: gh's {owner} and {repo}
-const ghIssues = (p: At, repo?: string) =>
-  exec(p, 'gh', ['api', 'graphql', ...(repo ? ['-f', `owner=${repo.split('/')[0]}`, '-f', `name=${repo.split('/')[1]}`] : ['-F', 'owner={owner}', '-F', 'name={repo}']), '-f', `query=${ISSUES_Q}`], { timeout: 30000 })
+// repo: owner/name (-f: a name all digits stays a string); none: gh's {owner} and {repo}. A server that doesn't know
+// issue dependencies (an older GitHub Enterprise) refuses the field: asked again without it
+const ghIssues = (p: At, repo?: string, deps = true): Promise<IssueItem[]> =>
+  exec(p, 'gh', ['api', 'graphql', ...(repo ? ['-f', `owner=${repo.split('/')[0]}`, '-f', `name=${repo.split('/')[1]}`] : ['-F', 'owner={owner}', '-F', 'name={repo}']), '-f', `query=${issuesQ(deps)}`], { timeout: 30000 })
     .then(r =>
       ((JSON.parse(r.stdout || '{}').data?.repository?.issues?.nodes ?? []) as IssueNode[]).map(
         (x): IssueItem => ({
@@ -609,10 +611,11 @@ const ghIssues = (p: At, repo?: string) =>
           url: x.url,
           assignees: (x.assignees?.nodes ?? []).map(a => a.login),
           prs: (x.closedByPullRequestsReferences?.nodes ?? []).map(q => ({ number: q.number, url: q.url, state: q.state === 'MERGED' ? 'merged' : q.state === 'CLOSED' ? 'closed' : q.isDraft ? 'draft' : 'open' })),
+          ...((x.issueDependenciesSummary?.blockedBy ?? 0) > 0 && { blocked: x.issueDependenciesSummary!.blockedBy }),
         }),
       ),
     )
-    .catch(e => Promise.reject(new Error(ghSays(e, repo ?? 'the repo')))) // gh's failure or an answer that isn't JSON
+    .catch(e => (deps && /issueDependenciesSummary/.test(String((e as { stderr?: unknown })?.stderr ?? (e as Error)?.message)) ? ghIssues(p, repo, false) : Promise.reject(new Error(ghSays(e, repo ?? 'the repo'))))) // gh's failure or an answer that isn't JSON
 
 // gh's JSON of one PR (pr view's, or pr list's item: the same fields) made a PR: its checks, who reviewed, stuck, the
 // required checks when one fails, a fork's held runs
