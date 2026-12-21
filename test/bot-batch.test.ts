@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, sym
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { inScope, limitMark, overlaps, stepOver, validateBatch } from '../src/daemon/botBatch.ts'
+import { inScope, limitMark, overlaps, retryReset, stepActive, stepOver, validateBatch } from '../src/daemon/botBatch.ts'
 import { writeNoFollow } from '../src/daemon/storageIO.ts'
 import { BOT_KEY, fresh, openrouter, reply, until } from './helpers.ts'
 
@@ -534,4 +534,15 @@ test('A85: a batch step under the permission ceiling starts codex in Accept edit
   await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
   await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
   await until(() => rig.fakeLog().some((l: any) => l.bin === 'codex' && l.args.join(' ').includes('-s workspace-write -a never')), 'codex in Accept edits')
+})
+
+// R98: a step tried again starts clean: its last try's pauses, plan-limit mark and typed-again mark gone, its plan,
+// schema, preset, model and effort kept; its time counts from its new start
+test('R98: a retried step loses paused, limitAt and began; stepActive counts from the new at', () => {
+  const x = { id: 'm1', phase: 'map', title: 't', prompt: 'p', preset: 'codex', model: 'gpt-5', effort: 'high', schema: { type: 'object' }, status: 'failed', at: 1000, paused: 50_000, limitAt: 2000, began: true, why: 'its time limit' } as any
+  Object.assign(x, retryReset())
+  assert.deepEqual([x.paused, x.limitAt, x.began, x.at, x.status], [undefined, undefined, undefined, undefined, 'waiting'])
+  assert.deepEqual([x.preset, x.model, x.effort, x.prompt, x.schema], ['codex', 'gpt-5', 'high', 'p', { type: 'object' }])
+  x.at = 10_000
+  assert.equal(stepActive(x, 70_000, () => 0), 60_000, 'from the new start, nothing of the old pauses')
 })

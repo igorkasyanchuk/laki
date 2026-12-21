@@ -240,6 +240,10 @@ export function botBatchCancel(p: { id?: string; batch?: string }, say = true) {
 }
 // held (a step failed): its failed steps again, (reduce) on to its reduce with the rest, or (allow: R30) the changes its
 // plan didn't allow taken as they are, with the result
+// a step tried again: as before its first try, its plan, schema, preset, model and effort kept. R98: its time limit's
+// pauses (paused, limitAt) and its typed-again mark (began) too, so its limit counts from its new start and a restart
+// types its prompt again as on a first try
+export const retryReset = (): Partial<BotPlanStep> => ({ status: 'waiting', why: undefined, fixed: undefined, outside: undefined, allowed: undefined, was: undefined, workspaceId: undefined, tabId: undefined, at: undefined, end: undefined, paused: undefined, limitAt: undefined, began: undefined })
 export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean; allow?: boolean }) {
   const b = batchOf(p.id, p.batch)
   if (b.status !== 'held') throw new Error(`${b.title} isn't held: it's ${b.status}`)
@@ -261,7 +265,7 @@ export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean
   const failed = r.status === 'failed' ? [r] : mapsOf(b).filter(x => x.status === 'failed')
   if (r.status === 'failed') p = { ...p, reduce: false } // its maps are in: the reduce itself again
   if (!p.reduce) for (const x of failed) rmSync(x.outputPath, { force: true })
-  for (const x of failed) Object.assign(x, p.reduce ? { status: 'skipped' } : { status: 'waiting', why: undefined, fixed: undefined, outside: undefined, allowed: undefined, was: undefined, workspaceId: undefined, tabId: undefined, at: undefined, end: undefined })
+  for (const x of failed) Object.assign(x, p.reduce ? { status: 'skipped' } : retryReset())
   b.status = 'running'
   save(b.bot)
   pump(b)
