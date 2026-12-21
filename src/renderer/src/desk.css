@@ -67,3 +67,7 @@
   html:not([data-motion='none'], .away)[data-look='frosted'] .desk-tabs.slid[data-moving]::before { scale: 1.05 0.94; }
 }
 @media (prefers-reduced-transparency: reduce) { [data-look='frosted'] .page-body.wide > .desk-tabs { background: var(--panel); } }
+/* V73: the pointer's light on a tile (ui.tsx LIT_FROST); the resize grip's lines the accent on hover; a drop slot's corners a squircle */
+@media (prefers-reduced-motion: no-preference) and (prefers-reduced-transparency: no-preference) { html:not([data-motion='none'])[data-look='frosted'] .desk-tile[data-lit] { background-image: radial-gradient(circle 140px at var(--mx, 50%) var(--my, 0), color-mix(in srgb, var(--fg) 6%, transparent), transparent 70%); } }
+.desk-size:hover { background: linear-gradient(135deg, transparent 50%, var(--accent) 50% 58%, transparent 58% 70%, var(--accent) 70% 78%, transparent 78%); }
+@supports (corner-shape: squircle) { .desk-slot { corner-shape: squircle; } }

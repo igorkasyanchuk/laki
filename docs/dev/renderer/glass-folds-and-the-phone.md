@@ -101,3 +101,5 @@
   and `--overlay-blur` only under `:not(.glass-full, .opaque)`, Reduce transparency off and Increase contrast off;
   squircle corners where `corner-shape` is. ImageCompare's Slider, Side by side, Overlay, Changes say their key (1–4)
   in their tip and `aria-keyshortcuts`.
+
+V73: the pointer's light (ui.tsx `LIT_FROST`) reaches an empty workspace's start cards (`.ready-start`, not the first), My Desk's tiles (`.desk-tile`) and Conflicts' cards (`.cf-place`), each sheet's gradient under the motion and transparency guards; My Desk's resize grip draws its lines in the accent on hover, a drop slot's corners a squircle.

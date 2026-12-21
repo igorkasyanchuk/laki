@@ -396,3 +396,15 @@ test('V72: the Next file pill is solid with Increase contrast and in Opaque', ()
   assert.match(css, /@media \(prefers-contrast: more\) \{ \[data-look='frosted'\] \.app:not\(\.narrow\) \.full-review > \.fr-next \{ background: var\(--panel\); backdrop-filter: none; border: 1px solid var\(--line\); \} \}/)
   assert.match(css, /html\.opaque\[data-look='frosted'\] \.app:not\(\.narrow\) \.full-review > \.fr-next \{ background: var\(--panel\); backdrop-filter: none; border: 1px solid var\(--line\); \}/)
 })
+
+// V73: the pointer's light (ui.tsx LIT_FROST) on the empty workspace's cards, My Desk's tiles and Conflicts' cards, each
+// with its gradient under the motion and transparency guards
+test('V73: the cursor light reaches the start cards, desk tiles and conflict cards', () => {
+  const ui = readFileSync(new URL('../src/renderer/src/ui.tsx', import.meta.url), 'utf8')
+  const lit = /const LIT_FROST = "([^"]*)"/.exec(ui)?.[1] ?? ''
+  for (const [sel, f] of [['.ready-start', 'looks/frosted.css'], ['.desk-tile', 'desk.css'], ['.cf-place', 'conflicts.css']]) {
+    assert.ok(lit.includes(sel), `LIT_FROST: ${sel}`)
+    assert.match(sheet(f), new RegExp(`prefers-reduced-motion: no-preference\\) and \\(prefers-reduced-transparency: no-preference\\) \\{ html:not\\(\\[data-motion='none'\\]\\)\\[data-look='frosted'\\] ${sel.replace('.', '\\.')}[^{]*\\[data-lit\\] \\{ background-image: radial-gradient`), f)
+  }
+  assert.match(sheet('desk.css'), /\.desk-size:hover \{/)
+})

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Frosted: the light under the pointer reaches the start cards, My Desk's tiles and Conflicts' cards.
 - Review: the Next file pill is solid with Increase contrast and in Opaque.
 - Frosted: bot batches, the Reader's shown cards, answer boxes and Ship's blocks are glass too.
 - Frosted: the pick slides in Conflicts' file tabs, Artifacts' chips and the Board's filter.

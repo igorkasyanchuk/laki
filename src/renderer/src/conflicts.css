@@ -44,3 +44,5 @@
   html:not([data-motion='none'], .away)[data-look='frosted'] .cf-files.slid:not([data-still])::before { transition: translate var(--ind-t, var(--t-spring)) var(--spring), width var(--t-spring) var(--spring), height var(--t-spring) var(--spring), scale var(--t-spring) var(--spring); }
   html:not([data-motion='none'], .away)[data-look='frosted'] .cf-files.slid[data-moving]::before { scale: 1.05 0.94; }
 }
+/* V73: the pointer's light on a conflict's card (ui.tsx LIT_FROST) */
+@media (prefers-reduced-motion: no-preference) and (prefers-reduced-transparency: no-preference) { html:not([data-motion='none'])[data-look='frosted'] .cf-place[data-lit] { background-image: radial-gradient(circle 140px at var(--mx, 50%) var(--my, 0), color-mix(in srgb, var(--fg) 6%, transparent), transparent 70%); } }
