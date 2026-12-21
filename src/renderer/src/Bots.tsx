@@ -103,6 +103,7 @@ export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }
   const [menu, openMenu] = useMenu()
   // U9: List or Board, kept; ⌘K's Bots: Board opens it (laki-bots-board)
   const [board, setBoard] = useState(() => kept('laki.botsBoard', false))
+  const [costOf, setCostOf] = useState<string | null>(null) // U89: Spend & details' bot
   const boardTo = (on: boolean) => (setBoard(on), keep('laki.botsBoard', on))
   useEffect(() => {
     const on = () => setBoard(true)
@@ -173,6 +174,7 @@ export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }
           { label: 'Save chat as Markdown', icon: 'fileText', run: () => void api.call<{ chat: AiMsg[] }>('aiState', { chat: `bot:${x.id}` }).then(r => saveBot(x.name, chatMd(x.name, r.chat), true), fail(setErr)) },
         ] as MenuItem[])
       : []),
+    { label: 'Spend & details', icon: 'barChart', run: () => setCostOf(x.id) }, // U89: its spend here and in its Settings only
     null,
     { label: 'Delete…', icon: 'trash', danger: true, run: () => rm(x) },
   ]
@@ -226,13 +228,11 @@ export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }
   const ctls = (cls: string) => <><div className={`seg ${cls}`} role="tablist" aria-label="View">{([[false, 'List'], [true, 'Board']] as const).map(([v, label]) => <button key={label} role="tab" aria-selected={board === v} className={board === v ? 'on' : ''} onClick={() => boardTo(v)}>{label}</button>)}</div><button className={`bots-pause${paused ? ' on' : ''}`} onClick={() => pause(!paused)} data-tip={paused ? 'Wake-ups and scheduled asks wait; your messages still go' : 'Hold every bot\'s wake-ups and scheduled asks'}><Icon name={paused ? 'run' : 'pause'} size={12} /> {paused ? 'Resume' : 'Pause all'}{paused && held.length > 0 && <span className="badge">{held.length}</span>}</button></>
   const atWork = bots.filter(x => x.state === 'working').length
   const asks = bots.filter(x => x.state === 'asks').length
-  const spent = bots.reduce((n, x) => n + (x.spend ?? 0), 0)
   const stats = (grow: boolean) => (
     <>
       <span>{atWork ? `${atWork} at work` : `${bots.filter(x => !x.off).length} on`}</span>
       {asks > 0 && <button type="button" className="link bots-foot-asks" onClick={() => onPick(bots.find(x => x.state === 'asks')!.id)}>{`${asks} need${asks === 1 ? 's' : ''} you`}</button>}
       {grow && <span className="grow" />}
-      <button type="button" className="link muted" data-tip="Today's spend of every bot: the Usage page" onClick={() => openExternal('laki://usage')}>{`$${spent.toFixed(2)} today`}</button>
     </>
   )
   return (
@@ -274,9 +274,8 @@ export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }
           ) : (
             <p className="muted small">No bot did anything on its own.</p>
           )}
-          {(digest.spend > 0 || digest.needs > 0 || digest.failed) && (
+          {(digest.needs > 0 || digest.failed) && (
             <div className="bots-digest-foot muted small">
-              {digest.spend > 0 && <span>{`$${digest.spend.toFixed(2)} spent`}</span>}
               {digest.needs > 0 && (
                 <button type="button" className="link" onClick={() => (needy => (needy.length === 1 ? openBot(needy[0].id) : boardTo(true)))(bots.filter(x => boardColumn(x) === 'needs'))}>
                   {`${digest.needs} need${digest.needs === 1 ? 's' : ''} you`}
@@ -380,7 +379,7 @@ export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }
                     ☾ {restWord(b)} till {b.quietTill}
                   </button>
                 )}
-                {(!!b.spentDay || b.capDay !== undefined) && (
+                {b.over && ( // U89: only when it's over its spend a day; Spend & details (its ⋯) and its Settings show the rest
                   <button type="button" className={`bot-spend${b.over ? ' over' : ''}`} data-tip={`Spent today: its asks and its workspaces' agents${b.capDay !== undefined ? `, of its $${b.capDay} a day` : ''}. A click opens its Settings`} onClick={() => setTab('settings')}>
                     ${(b.spentDay ?? 0).toFixed(2)}
                     {b.capDay !== undefined && (
@@ -430,6 +429,23 @@ export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }
       </div>
       )}
       {menu}
+      {(cb => cb && ( // U89: Spend & details (its ⋯): today's and this month's, of its spend a day
+        <Modal title={`${cb.name}: spend`} onClose={() => setCostOf(null)}>
+          <BotCost b={cb} />
+          {cb.capDay !== undefined && (
+            <p className="bot-spend-cap muted small">
+              {`$${(cb.spentDay ?? 0).toFixed(2)} of its $${cb.capDay} a day`}
+              <span className="bot-spend-bar" aria-hidden="true">
+                <i style={{ width: `${Math.min(100, ((cb.spentDay ?? 0) / Math.max(cb.capDay, 0.01)) * 100)}%` }} />
+              </span>
+            </p>
+          )}
+          <div className="row">
+            <button type="button" className="link" onClick={() => openExternal('laki://usage')}>Open in Usage</button>
+            <button type="button" className="link" onClick={() => (setCostOf(null), onPick(cb.id), setTab('settings'))}>Its Settings</button>
+          </div>
+        </Modal>
+      ))(costOf ? bots.find(x => x.id === costOf) : undefined)}
     </Page>
   )
 }
@@ -483,7 +499,6 @@ function BotsBoard({ bots, onOpen }: { bots: BotView[]; onOpen: (id: string) => 
       <div className="bot-card-foot muted small">
         {b.next && <span>{nextText(b.next)}</span>}
         <span className="grow" />
-        {(b.spend !== undefined || b.capAt !== undefined) && <span>{`$${(b.spend ?? 0).toFixed(2)}${b.capAt !== undefined ? ` of $${b.capAt}` : ''} today`}</span>}
       </div>
     </div>
   )

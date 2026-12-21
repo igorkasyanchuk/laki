@@ -384,6 +384,7 @@ button.bot-live-item:hover { background: var(--hover); }
 .bot-spend-bar { width: 28px; height: 4px; border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
 .bot-spend-bar i { display: block; height: 100%; background: var(--accent); }
 .bot-spend.over .bot-spend-bar i { background: var(--error); }
+.bot-spend-cap { display: flex; align-items: center; gap: var(--sp-2); } /* U89: Spend & details, its spend a day and bar */
 /* L9: Add files… over its Artifacts tab */
 .bot-art-add { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-2); }
 /* L10: Storage: its folder by part */

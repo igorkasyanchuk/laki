@@ -388,7 +388,14 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, async () => (await hasText('.bot-acts .bot-work-row', 'Archived bot-work')) && (await hasText('.bot-acts .bot-work-row', 'routine: Tidy'))],
     // U7: a toast over its chat stays clear of Send (ui.tsx useToastLift: --toast-bottom over the composer): a toast's
     // box, as the window's CSS places one, never meets the Send button's
+    // U89: no dollar amount on the list (spend: its ⋯ › Spend & details and its Settings); the dialog shows today and month
+    ['bots-spend', async () => {
+      await click('.bots-page [aria-label="Group, pins, duplicate, export, delete"]')()
+      await waitFor(() => hasText('.menu-item', 'Spend & details'), 'Spend & details in its menu')
+      await clickText('.menu-item', 'Spend & details')
+    }, async () => !(await js<boolean>("/[$][0-9]/.test(document.querySelector('.bots-list')?.textContent ?? '')")) && (await hasText('.modal', 'Today:')) && (await hasText('.modal', 'This month:'))],
     ['bots-toast', async () => {
+      await key('Escape')() // Spend & details' dialog
       await clickText('.bots-page .seg button', 'Chat')
       await waitFor(() => has('.ai-composer .ai-send'), 'its Send')
     }, () => js<boolean>("(() => { const t = document.createElement('div'); t.className = 'toasts'; t.innerHTML = '<div class=\"toast\">A toast over the chat, long enough to reach across</div>'; document.body.append(t); const a = t.firstElementChild.getBoundingClientRect(), b = document.querySelector('.ai-composer .ai-send').getBoundingClientRect(); t.remove(); return a.height > 0 && b.height > 0 && (a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right) })()")],
