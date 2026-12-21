@@ -1,5 +1,6 @@
 // laki: the command line for the daemon. `laki hook <state>` is hook.ts: it never fails or blocks the agent for more
 // than a second.
+import { dayKey, daysBefore } from '../shared/day.ts'
 import { askJson, schemaGiven } from '../shared/jsonSchema.ts'
 import { logSummaryText } from '../shared/logSummary.ts'
 import { execFileSync } from 'node:child_process'
@@ -56,7 +57,7 @@ const wsRefs: string[] = [] // laki events' --ws, again and again
 const subagentsFlag = (v: unknown) => (v === undefined ? undefined : Number(v))
 const VALUED = new Set(['subagents', 'schema', 'about', 'instructions', 'goal', 'backend', 'profile', 'icon', 'on', 'away', 'report-to', 'bot', 'mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs', 'offset'])
 const list = (v: unknown) => (typeof v === 'string' ? v.split(',').map(x => x.trim()).filter(Boolean) : []) // a flag's comma list (laki new --mcp a,b)
-const BOOL = new Set(['session', 'no-project', 'quiet', 'reuse', 'update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'artifacts', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'stat', 'untested', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'allow-hooks', 'no-hooks', 'disk', 'proof', 'no-proof', 'no-close', 'undo', 'walk', 'no-secrets', 'fix', 'time', 'summarize'])
+const BOOL = new Set(['session', 'today' /* usage (U90) */, 'no-project', 'quiet', 'reuse', 'update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'artifacts', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'stat', 'untested', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'allow-hooks', 'no-hooks', 'disk', 'proof', 'no-proof', 'no-close', 'undo', 'walk', 'no-secrets', 'fix', 'time', 'summarize'])
 // A4: an option the command doesn't have (USAGE's lines: usage.ts FLAGS) is refused with the nearest it has, before any
 // daemon call: \`laki new app --promt x\` would start an agent with no prompt. A command whose words are free text takes
 // options before its text only (TEXT_AFTER: the words before it); after "--" everything is text
@@ -734,10 +735,11 @@ async function main() {
         if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error(`--${name}: a day, YYYY-MM-DD`)
         return v
       }
-      const key = (t: Date) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
-      const back = (k0: string, n: number) => (([y, m, d]) => key(new Date(y, m - 1, d - n)))(k0.split('-').map(Number))
+      const key = dayKey
+      const back = daysBefore
+      if (flags.today && (flags.from !== undefined || flags.to !== undefined)) throw new Error('--today, or --from and --to: not both')
       const to = day(flags.to, 'to') ?? key(new Date())
-      const from = day(flags.from, 'from') ?? back(to, 29)
+      const from = day(flags.from, 'from') ?? (flags.today ? to : back(to, 29)) // U90: --today, this Mac's day
       if (from > to) throw new Error(`--from ${from} is after --to ${to}`)
       const r = await rpc<{ keep: number; rows: { day: string; agent: string; model: string; tokens: number; cost: number; bot?: string }[]; ai?: { day: string; model: string; tokens: number; cost: number; bot?: string; plan?: true }[] }>('usageDays', { from: caller() }, 60000)
       const rows = [...r.rows, ...(r.ai ?? []).map(x => ({ ...x, agent: 'laki-ai' }))].filter(x => x.day >= from && x.day <= to)

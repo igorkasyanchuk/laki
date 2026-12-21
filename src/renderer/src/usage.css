@@ -25,6 +25,10 @@
 .usage-col:hover .usage-stack { filter: brightness(1.15); }
 .usage-col:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); }
 .usage-axis { display: flex; justify-content: space-between; padding-top: var(--sp-2); }
+/* U90: Today: one compact bar, its label under it */
+.usage-plot.one .usage-bars { justify-content: center; }
+.usage-plot.one .usage-col { flex: 0 0 48px; }
+.usage-plot.one .usage-axis { justify-content: center; }
 .usage-where { display: flex; flex-direction: column; gap: var(--sp-3); }
 .usage-where h3 { margin: 0; font-size: var(--fs-3); font-weight: 600; }
 .usage-prs .usage-tiles { margin-bottom: var(--sp-2); }

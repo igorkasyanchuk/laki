@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Usage: a Today range, with today against the 7-day average; it moves on at midnight by itself. `laki usage --today` too. [Try it](laki://usage?range=today)
 - Bots: spend is out of the way: a bot's ⋯ › Spend & details shows it, and the page shows dollars only for one over its spend a day.
 - A few colors and corners that never showed now do: Aquarelle's and Cosmos's project names, the Needs you card's hover, the page dialogs' rounded corners.
 - A message from one bot to another, and a routine's ask to a bot, now survive a restart; one cut mid-answer is said to its sender.

@@ -12,6 +12,7 @@ import { median, type ModelScore, type ScoreDay, scoresOf } from '../../shared/s
 import { type Account, AGENT_NAMES, AI_FROM, type AgentUsage, type AiCredits, type AiFrom, HOME_ACCOUNT, type OwnPrice, ownPriceOk, type PrCost, QUOTA_MAX, type QuotaSource, type Today, type UsageWindow, usageOld } from '../../shared/types'
 import { hc, clock } from './text'
 import { isIconName } from '../../shared/icons'
+import { dayKey, daysBefore, toMidnight } from '../../shared/day'
 export type { AgentUsage, UsageWindow } // a window's note: what the % is of, for an amount rather than a rate limit (extra usage): the ring leaves it out
 
 // the agents whose plans have limits to read
@@ -375,14 +376,14 @@ export type UsageAi = { day: string; from: AiFrom; model: string; tokens: number
 type Row = { day: string; agent: string; model: string; src: string; bot?: string /* its workspace's bot, or the bot of ai:bots:<id> */; plan?: true; host?: string; tokens: number; cost: number; priced?: boolean; old?: boolean; read?: number; input?: number } // src: ws:<id>, out:<where> (a chat no Laki tab ran) or ai:<from>
 const OUTSIDE = /^Outside Laki · /
 const PLACES = [['in', 'In Laki'], ['out', 'Outside Laki'], ['', 'All']] as const
-const RANGES = [7, 30, 90]
+const RANGES = [1, 7, 30, 90] // 1: Today (U90)
+// U90: laki://usage?range=today: the page opens on Today (appRoutes.ts sets it, the page takes it once)
+export const usageAsk: { range?: 'today' } = {}
 const LAKI = 'laki' // Laki AI's series
 const SERIES = ['claude', 'codex', 'gemini', 'grok', 'opencode', 'pi', LAKI] // the stack's order and colors, fixed
 const COLOR: Record<string, string> = { claude: 'var(--tc-orange)', codex: 'var(--tc-blue)', gemini: 'var(--tc-green)', grok: 'var(--tc-yellow)', opencode: 'var(--tc-pink)', pi: 'var(--tc-teal)', [LAKI]: 'var(--tc-purple)' }
 const nameOfAgent = (a: string) => (a === LAKI ? 'Laki AI' : (AGENT_NAMES[a as keyof typeof AGENT_NAMES] ?? NAMES[a] ?? a))
 const WHERE_SHOWN = 8 // Where it went's rows before More
-const dayKey = (t: Date) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
-const daysBack = (n: number) => (t => dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() - n)))(new Date()) // n days before today, by the calendar
 // every day from one to the other (YYYY-MM-DD), both counted: a Custom range
 export function daysOf(from: string, to: string) {
   const [y, m, d] = from.split('-').map(Number)
@@ -607,7 +608,20 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, b
   useEffect(() => void import('./pagetitle.css'), []) // its large title's rules as it opens: this file is in the first load (the status bar's), they aren't
   const [d, setD] = useState<{ keep: number; rows: Row[]; where: boolean; models: ScoreDay[] } | null>(null) // where: rows name their workspace (a daemon from API 213)
   const [err, setErr] = useState('')
-  const [range, setRange] = useState<number | 'custom'>(30)
+  // U90: today's key, moved on at the next local midnight and as the window shows again (a Mac asleep past it): the
+  // ranges end on it, and the rows are read again
+  const [today, setToday] = useState(() => dayKey(new Date()))
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const arm = () => (clearTimeout(timer), (timer = setTimeout(() => (setToday(dayKey(new Date())), arm()), toMidnight(new Date()) + 500)))
+    const shown = () => document.visibilityState === 'visible' && (setToday(dayKey(new Date())), arm())
+    arm()
+    document.addEventListener('visibilitychange', shown)
+    return () => (clearTimeout(timer), document.removeEventListener('visibilitychange', shown))
+  }, [])
+  const daysBack = (n: number) => daysBefore(today, n) // n days before today, by the calendar
+  const [range, setRange] = useState<number | 'custom'>(() => (usageAsk.range === 'today' ? 1 : 30))
+  useEffect(() => void (usageAsk.range = undefined), [])
   const [span, setSpan] = useState(() => ({ from: daysBack(29), to: daysBack(0) })) // Custom's: two days, the first and the last, both counted
   const [agent, setAgent] = useState('')
   const [model, setModel] = useState('')
@@ -622,13 +636,14 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, b
         r => setD({ keep: r.keep, where: !!r.ai, models: r.models ?? [], rows: [...r.rows.map(x => ({ ...x, src: x.ws || x.where === undefined ? `ws:${x.ws ?? ''}` : `out:${x.where}` })), ...(r.ai ?? []).map(x => ({ day: x.day, agent: LAKI, model: x.model, src: `ai:${x.from}${x.bot ? `:${x.bot}` : ''}`, ...(x.bot && { bot: x.bot }), ...(x.plan && { plan: x.plan }), tokens: x.tokens, cost: x.cost }))] }),
         e => setErr(String(e?.message ?? e)),
       ),
-    [scan?.at, again],
+    [scan?.at, again, today],
   )
   const days = range === 'custom' ? daysOf(span.from, span.to) : Array.from({ length: range }, (_, i) => daysBack(range - 1 - i)) // by the calendar: a DST day is still one
   const ends = days.at(-1)!
-  const spanText = range === 'custom' ? `${label(days[0])} – ${label(ends)}` : `${range} days`
+  const spanText = range === 'custom' ? `${label(days[0])} – ${label(ends)}` : range === 1 ? 'Today' : `${range} days`
   const machines = [...new Set((d?.rows ?? []).flatMap(r => (r.host ? [r.host] : [])))].sort() // the SSH hosts in the rows: the Hosts filter shows with one
-  const inRange = (d?.rows ?? []).filter(r => r.day >= days[0] && r.day <= ends && (!place || (place === 'out') === r.src.startsWith('out:')) && (!machine || (machine === 'mac' ? !r.host : r.host === machine)))
+  const placed = (r: Row) => (!place || (place === 'out') === r.src.startsWith('out:')) && (!machine || (machine === 'mac' ? !r.host : r.host === machine))
+  const inRange = (d?.rows ?? []).filter(r => r.day >= days[0] && r.day <= ends && placed(r))
   const agents = SERIES.filter(a => inRange.some(r => r.agent === a)).concat([...new Set(inRange.map(r => r.agent))].filter(a => !SERIES.includes(a)))
   const models = [...new Set(inRange.filter(r => !agent || r.agent === agent).map(r => r.model))].sort()
   const rows = inRange.filter(r => (!agent || r.agent === agent) && (!model || r.model === model))
@@ -662,6 +677,9 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, b
     .filter(x => x.own.tokens || x.ws.tokens)
     .sort((x, y) => (x.b.group ?? '').localeCompare(y.b.group ?? '') || x.b.name.localeCompare(y.b.name))
   const active = days.filter(k => [...per.get(k)!.values()].some(x => x.tokens > 0)).length
+  // U90: Today against the 7 days before it, a day's average (the same filters)
+  const week = range === 1 ? sum((d?.rows ?? []).filter(r => r.day >= daysBack(7) && r.day <= daysBack(1) && placed(r) && (!agent || r.agent === agent) && (!model || r.model === model))) : undefined
+  const vsWeek = week && (avg => (avg ? `${total[by] >= avg ? '+' : '−'}${Math.round((Math.abs(total[by] - avg) / avg) * 100)}%` : '–'))(week[by] / 7)
   const whereTop = where.slice(0, WHERE_SHOWN)
   const whereRest = where.slice(WHERE_SHOWN)
   const split = new Map(group(r => `${r.src}|${r.agent}`).map(y => [y.key, y])) // each source's agents, in one pass
@@ -694,7 +712,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, b
           <span className="seg">
             {RANGES.filter(n => n <= (d?.keep ?? 90)).map(n => (
               <button key={n} className={range === n ? 'on' : ''} onClick={() => setRange(n)}>
-                {n} days
+                {n === 1 ? 'Today' : `${n} days`}
               </button>
             ))}
             <button className={range === 'custom' ? 'on' : ''} onClick={() => setRange('custom')}>
@@ -754,7 +772,11 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, b
           <>
             <div className="usage-tiles">
               <div><span className="muted small">{spanText}</span><b>{show(total)}</b></div>
-              <div><span className="muted small">A day it worked</span><b>{active ? show({ tokens: total.tokens / active, cost: total.cost / active }) : '–'}</b></div>
+              {week ? (
+                <div data-tip={`A day's average, the 7 days before: ${show({ tokens: week.tokens / 7, cost: week.cost / 7 })}`}><span className="muted small">Against the 7-day average</span><b>{vsWeek}</b></div>
+              ) : (
+                <div><span className="muted small">A day it worked</span><b>{active ? show({ tokens: total.tokens / active, cost: total.cost / active }) : '–'}</b></div>
+              )}
               <div><span className="muted small">{by === 'cost' ? 'Tokens' : '≈ API price'}</span><b>{by === 'cost' ? tokensText(total.tokens) : money(total.cost)}</b></div>
               <div><span className="muted small">The most</span><b className="usage-tile-name">{where[0] ? srcName(where[0].src).name : '–'}</b></div>
             </div>
@@ -769,7 +791,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, b
                   ))}
                 </ul>
               )}
-              <div className="usage-plot" role="img" aria-label={`${by === 'cost' ? 'Cost' : 'Tokens'} a day by agent, ${range === 'custom' ? spanText : `the last ${range} days`}`}>
+              <div className={`usage-plot${range === 1 ? ' one' : ''}`} role="img" aria-label={`${by === 'cost' ? 'Cost' : 'Tokens'} ${range === 1 ? 'today' : 'a day'} by agent${range === 1 ? '' : `, ${range === 'custom' ? spanText : `the last ${range} days`}`}`}>
                 <span className="usage-max muted small">{top ? show({ tokens: top, cost: top }) : ''}</span>
                 <div className="usage-bars">
                   {days.map(k => {
@@ -788,7 +810,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, b
                   })}
                 </div>
                 <div className="usage-axis muted small">
-                  <span>{label(days[0])}</span>
+                  {days.length > 1 && <span>{label(days[0])}</span>}
                   <span>{ends === daysBack(0) ? 'Today' : label(ends)}</span>
                 </div>
               </div>
@@ -875,7 +897,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, b
                 </table>
               </section>
             ) : (
-              <p className="muted">Nothing in {range === 'custom' ? spanText : `these ${range} days`}{agent || model ? ' for this filter' : ''}: Laki counts Claude Code, Codex, Grok, OpenCode and Antigravity chats from their own files, and Laki AI's calls.</p>
+              <p className="muted">Nothing {range === 'custom' ? `in ${spanText}` : range === 1 ? 'today' : `in these ${range} days`}{agent || model ? ' for this filter' : ''}: Laki counts Claude Code, Codex, Grok, OpenCode and Antigravity chats from their own files, and Laki AI's calls.</p>
             )}
             {unpriced.length > 0 && (
               <p className="muted small">

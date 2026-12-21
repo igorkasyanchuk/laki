@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { agyRead, base, claudeWindows, codexAppWindows, codexResets, codexWindows, grokCred, grokWindows, waitOf } from '../src/daemon/usage.ts'
 import { tools } from '../src/shared/tools.ts'
+import { dayKey, daysBefore, toMidnight } from '../src/shared/day.ts'
 import { fresh, until } from './helpers.ts'
 
 test('usage: the windows of Claude and Codex answers', () => {
@@ -519,4 +520,34 @@ test('#1 laki limits --use-reset: spent only on your pick on Laki’s card (No: 
   assert.deepEqual(spent().map((l: any) => [l.reset.creditId, /^[0-9a-f-]{36}$/.test(l.reset.idempotencyKey)]), [['credit-soon', true]])
   await until(async () => !(await rig.tab(ws.id)).limit, 'its limit lifted')
   await until(async () => (await rig.screen(ws.id)).includes('answer: continue'), 'it goes on')
+})
+
+// U90: the Usage page's Today and `laki usage --today`: this Mac's day, moved on at its midnight, a DST day still one
+test('U90: day keys across local midnight and a DST day; laki usage --today counts only today', async t => {
+  const tz = process.env.TZ
+  process.env.TZ = 'America/New_York' // node reads TZ as it changes
+  t.after(() => (tz === undefined ? delete process.env.TZ : (process.env.TZ = tz)))
+  const late = new Date(2026, 10, 30, 23, 59, 59, 500)
+  assert.equal(dayKey(late), '2026-11-30')
+  assert.equal(toMidnight(late), 500, 'half a second to midnight')
+  assert.equal(dayKey(new Date(late.getTime() + toMidnight(late))), '2026-12-01', 'the next day at midnight')
+  // 8 March 2026, clocks forward: a 23-hour day; 1 November 2026, back: 25 hours. Midnight to midnight either way
+  assert.equal(toMidnight(new Date(2026, 2, 8, 0, 0)), 23 * 36e5)
+  assert.equal(toMidnight(new Date(2026, 10, 1, 0, 0)), 25 * 36e5)
+  assert.equal(daysBefore('2026-03-09', 1), '2026-03-08')
+  assert.equal(daysBefore('2026-11-02', 2), '2026-10-31')
+  assert.equal(daysBefore('2026-03-01', 1), '2026-02-28')
+  if (tz === undefined) delete process.env.TZ
+  else process.env.TZ = tz
+  // the CLI: a call today and one yesterday in Laki AI's call log; --today counts today's alone
+  const rig = await fresh(t)
+  const now = Date.now()
+  const line = (at: number, model: string, cost: number) => JSON.stringify({ at, backend: 'openrouter', model, in: 100, out: 20, ms: 1, tools: 0, ok: true, cost, from: 'ask', ask: 'hi' })
+  writeFileSync(join(rig.data, 'ai-calls.jsonl'), [line(now, 'today-model', 0.5), line(now - 864e5 - 60e3 * 60 * 2, 'yesterday-model', 2)].join('\n') + '\n')
+  const j = JSON.parse((await rig.cli('usage', '--today', '--json')).out)
+  const day = dayKey(new Date())
+  assert.deepEqual([j.from, j.to], [day, day])
+  assert.deepEqual(j.models.map((m: { model: string }) => m.model), ['today-model'])
+  assert.equal(j.total.cost, 0.5)
+  assert.match((await rig.cli('usage', '--today', '--from', day)).err, /--today, or --from and --to: not both/)
 })

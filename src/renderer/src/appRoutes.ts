@@ -8,6 +8,7 @@ import { parseLink } from './links'
 import type { NewWsParams } from './panels'
 import { isSection } from './settingsBase'
 import { load } from './ui'
+import { usageAsk } from './Usage'
 
 export type Onboard = { done: string[]; seen?: boolean; off?: boolean }
 export type LinkTo = {
@@ -59,7 +60,7 @@ export function routeLink(link: string, view: View, o: LinkTo) {
   else if (l?.to === 'uikit') setDialog({ uikit: true, ...(l.icons && { icons: true }), ...(l.can && { can: true }) })
   else if (l?.to === 'starters') setDialog('starters')
   else if (l?.to === 'toolbar') setDialog('toolbar')
-  else if (l?.to === 'usage') setDialog('usage')
+  else if (l?.to === 'usage') ((usageAsk.range = l.range), setDialog('usage')) // U90: ?range=today
   else if (l?.to === 'specs') specsOn(view.settings) ? setDialog({ specs: proj(l.project) ?? l.project, kind: l.kind, slug: l.slug }) : toast('Specs are off: Settings › General › Pages')
   else if (l?.to === 'workflows') (w => setDialog(l.open ? { workflows: '', run: l.open } : l.run ? { workflows: '', start: { ...w, at: Date.now() } } : { workflows: '', wf: w }))({ id: l.id, source: l.source, ...(l.project && { project: l.project }) })
   else toast(`Laki can't open ${link.slice(0, 80)}`)

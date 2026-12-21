@@ -1457,7 +1457,9 @@ cost; a column's head sorts by it. Kept 90 days in `usage-days.json` and Laki AI
 plan bills its own way. The popup's *Today* counts every chat too, its *Outside Laki* row apart (*Today*'s tip: In Laki
 and Outside); a workspace's cap and a workflow's budget count only Laki's tabs. Claude's advisor calls count at their own
 model's prices. `npm run usage:check` recounts every Claude and Codex chat kept from its transcripts and says how far
-the two are apart. `laki usage --from 2026-11-01 --to 2026-11-30` prints any days' total by agent and model, for agents too.
+the two are apart. `laki usage --from 2026-11-01 --to 2026-11-30` prints any days' total by agent and model, for agents too;
+`laki usage --today` this Mac's day alone. The page's **Today** shows one bar and today against the 7 days before it (a day's
+average), and moves on at midnight by itself.
 
 **OpenRouter credits**: with an OpenRouter key for Laki AI (Settings › AI), the plan limits' popup shows the
 account's credits left and what the key spent today, this week and this month (and its own limit, if it has one),
@@ -4959,7 +4961,7 @@ give it the fewest scopes it needs (with `cmd` or `yolo` it's as good as a shell
 | `laki://achievements` | Achievements |
 | `laki://watch` | Watch, the board to read from across the room |
 | `laki://desk` | My Desk |
-| `laki://usage` | Usage (the menu bar Inbox's Today line) |
+| `laki://usage` | Usage (the menu bar Inbox's Today line); `?range=today`: its Today |
 | `laki://specs/<project>/<spec\|brainstorm>/<slug>` | a spec or brainstorm on the Specs page (its editor's @ links to one) |
 | `laki://uikit[/icons|/can]` | the extensions' UI kit, its icons, or What it can do |
 | `laki://starters` | the extension starters to pick from (a pick makes one) |

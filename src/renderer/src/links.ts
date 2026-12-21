@@ -19,7 +19,7 @@ export type Link =
   | { to: 'desk' }
   | { to: 'uikit'; icons?: boolean; can?: boolean } // laki://uikit[/icons|/can]: the UI kit's page, its icon gallery, or What it can do
   | { to: 'toolbar' } // laki://toolbar: Customize toolbar (View › Customize Toolbar…)
-  | { to: 'usage' } // laki://usage: the Usage page (the menu bar Inbox's Today line)
+  | { to: 'usage'; range?: 'today' } // laki://usage: the Usage page (the menu bar Inbox's Today line); ?range=today: its Today (U90)
   | { to: 'workflows'; id: string; source: 'yours' | 'project'; project?: string; run?: boolean; open?: string } // laki://workflows/<id>?source=yours|project[&project=<id>][&run=1]: Workflows on it, its Run sheet with run (the talk pill's Run <workflow>); &open=<run id>: that run's page (a card's Open its run)
   | { to: 'starters' } // laki://starters: the starter picker (New extension from a starter…); a pick makes one
   | { to: 'specs'; project: string; kind: 'spec' | 'brainstorm'; slug: string } // laki://specs/<project>/<kind>/<slug>: the Specs page on it (U25)
@@ -83,7 +83,7 @@ export function parseLink(url: string): Link | null {
     case 'toolbar':
       return { to: 'toolbar' }
     case 'usage':
-      return { to: 'usage' }
+      return { to: 'usage', ...(q('range') === 'today' && { range: 'today' as const }) }
     case 'specs':
       return arg && (parts[1] === 'spec' || parts[1] === 'brainstorm') && parts[2] && !parts[3] ? { to: 'specs', project: arg, kind: parts[1], slug: parts[2] } : null
     case 'workflows':
