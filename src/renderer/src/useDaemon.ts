@@ -283,7 +283,7 @@ export function useDaemon(a: DaemonCtx) {
       } else if (m.ev === 'popup') {
         // A20: laki_popup, a bot's or an agent's report (Shown.tsx: the same sandboxed window and corner card as a
         // workflow's Show you); its choices answer it (popupAnswer)
-        const win = { run: '', id: String(m.id), name: String(m.name ?? ''), title: String(m.title), body: String(m.body ?? ''), ...(Array.isArray(m.choices) && m.choices.length && { choices: m.choices.map(String) }), ...(({ files, compare, ui, form, waits, tab, ws }) => ({ ...(tab && { tab }), ...(ws && { ws }), ...(files && { files }), ...(compare && { compare }), ...(ui && { ui }), ...(form && { form }), ...(waits && { waits }) }))(m as Pick<ShowItem, 'tab' | 'ws' | 'files' | 'compare' | 'ui' | 'form' | 'waits'>) }
+        const win = { run: '', id: String(m.id), name: String(m.name ?? ''), title: String(m.title), body: String(m.body ?? ''), ...(m.updating === true && { updating: true as const }) /* R96: answered before this window connected */, ...(Array.isArray(m.choices) && m.choices.length && { choices: m.choices.map(String) }), ...(({ files, compare, ui, form, waits, tab, ws }) => ({ ...(tab && { tab }), ...(ws && { ws }), ...(files && { files }), ...(compare && { compare }), ...(ui && { ui }), ...(form && { form }), ...(waits && { waits }) }))(m as Pick<ShowItem, 'tab' | 'ws' | 'files' | 'compare' | 'ui' | 'form' | 'waits'>) }
         if (m.update) return setShows(q => showPatch(q, win.id, { ...win, updating: undefined })) // A46: in its place, never up again
         show(win, m.mode === 'popover')
         const s = viewRef.current?.settings

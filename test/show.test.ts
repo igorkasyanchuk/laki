@@ -282,3 +282,34 @@ test('R80: a stay window closed after its answer never comes back to a new conne
   assert.equal(await late(v.id), false)
   assert.equal((await rig.rpc('popupShow', { id: v.id, ui, from })).closed, true, 'its agent hears it closed')
 })
+
+// R96: a stay window answered by a choice or a form stays (Updating), its agent's next laki_show with its id asks again;
+// a window that connects meanwhile shows it Updating; × still closes it
+test('R96: a stay window survives a choice and a form; a late window gets it Updating; × closes it', async t => {
+  const { rig, ws, from, asked } = await world(t)
+  const first = rig.rpc('popupShow', { body: 'Which?', choices: ['A', 'B'], stay: true, title: 'pick', from })
+  const u = await asked(e => e.stay === true && e.title === 'pick')
+  assert.deepEqual(await rig.rpc('alertAnswer', { id: u.id, choice: 'A' }), { ok: true, open: true })
+  assert.equal((await first).choice, 'A')
+  await until(() => ws.events.some(e => e.ev === 'popupBusy' && e.id === u.id), 'Updating')
+  assert.ok(!ws.events.some(e => e.ev === 'alertDone' && e.id === u.id), 'still up')
+  const c = await rig.connect()
+  t.after(() => c.close())
+  await until(() => c.events.some((e: any) => e.ev === 'popup' && e.id === u.id && e.updating === true), 'a late window: Updating')
+  const second = rig.rpc('popupShow', { id: u.id, body: 'And now?', choices: ['C', 'D'], from })
+  await until(() => ws.events.some(e => e.ev === 'popup' && e.id === u.id && e.update), 'changed in place')
+  assert.deepEqual(await rig.rpc('alertAnswer', { id: u.id, choice: 'D' }), { ok: true, open: true })
+  assert.equal((await second).choice, 'D')
+  const c2 = await rig.connect()
+  t.after(() => c2.close())
+  await until(() => c2.events.some((e: any) => e.ev === 'popup' && e.id === u.id), 'up')
+  // a form: stays too
+  const form = rig.rpc('popupShow', { form: { properties: { env: { type: 'string', enum: ['stg', 'prd'] } }, required: ['env'] }, stay: true, title: 'env', from })
+  const f = await asked(e => e.stay === true && e.title === 'env')
+  assert.deepEqual(await rig.rpc('popupAnswer', { id: f.id, values: { env: 'stg' } }), { ok: true, open: true })
+  assert.deepEqual((await form).values, { env: 'stg' })
+  assert.ok(!ws.events.some(e => e.ev === 'alertDone' && e.id === f.id), 'the form window stays')
+  // ×: closed
+  assert.deepEqual(await rig.rpc('alertAnswer', { id: u.id }), { ok: true })
+  await until(() => ws.events.some(e => e.ev === 'alertDone' && e.id === u.id), 'closed')
+})

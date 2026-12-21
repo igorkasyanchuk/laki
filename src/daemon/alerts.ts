@@ -236,6 +236,9 @@ const over = (id: string) => void ((l => l && ((l.closed = true), clearTimeout(l
 // R80: a window with no wait left (stay: answered, Updating) closed: out of popups too, else a window that connects
 // later (noticesTo) shows it again; gone from every window
 const popupGone = (id: string) => (popups.delete(id) && changed(), over(id), broadcast({ ev: 'alertDone', id }))
+// R96: a stay window answered (a choice, a form, a page's action): Updating in every window, and in one that connects
+// meanwhile (noticesTo sends it so), till its agent's next popupShow with its id
+const busy = (id: string) => ((p => p && (p.updating = true))(popups.get(id)), broadcast({ ev: 'popupBusy', id }))
 const tell = (l: Live) => {
   clearTimeout(l.timer)
   const go = () => ((l.sent = Date.now()), !l.closed && broadcast({ ...l.ev, update: true, notify: undefined }))
@@ -281,6 +284,7 @@ async function popupUpdate(o: PopupAsk) {
     if (waiting && !wants) throw new Error('it waits for an answer: give it choices or a form, or close it (close: true)')
     const title = (o.title === undefined ? '' : clean(String(o.title).replace(MD_LINK, '$1'), 80)) || l.ev.title
     const { files: _f, compare: _c, ui: _u, form: _o, waits: _w, ...rest } = l.ev
+    ;(p => p && delete p.updating)(popups.get(id)) // R96: its agent changed it: no longer Updating
     Object.assign(l, { what, asks, ev: { ...rest, title, text: textOf(body, what, false), body, ...what, choices, ...(wants && { waits: true }) } })
     if (w) showKeep(id, l.by, w.refs)
     pastSet(id, { title, body, ...(w && { refs: w.refs.slice(0, what.files?.length ?? 0), compare: what.compare, ui: what.ui, asks: what.form?.map(f => f.title) }) })
@@ -367,6 +371,7 @@ export function popupAnswer(o: { id?: unknown; choice?: unknown; values?: unknow
     if (!ev.form) throw new Error('it has no form')
     const c = elicitContent(ev.form as ElicitField[], o.values && typeof o.values === 'object' ? (o.values as Record<string, unknown>) : {})
     if (c.error) throw new Error(c.error)
+    if (ev.stay === true) return w.settle({ id, values: c.content, open: true }), busy(id), { ok: true, open: true } // R96: a stay window's form: it stays
     w.finish({ id, values: c.content })
   } else {
     let a: Answer
@@ -381,7 +386,7 @@ export function popupAnswer(o: { id?: unknown; choice?: unknown; values?: unknow
       a = { id, value: JSON.parse(v.json) as unknown, ...(typeof o.action === 'string' && { action: o.action.slice(0, 200) }) } // A69: a page's laki.action
     }
     // A69: stay: answered, the window kept (Updating, till its agent changes or closes it)
-    if (ev.stay === true) return w.settle({ ...a, open: true }), broadcast({ ev: 'popupBusy', id }), { ok: true, open: true }
+    if (ev.stay === true) return w.settle({ ...a, open: true }), busy(id), { ok: true, open: true }
     w.finish(a)
   }
   return { ok: true }
@@ -471,6 +476,7 @@ export function alertAnswer(o: { id?: unknown; choice?: unknown; note?: unknown 
     if (note.length > NOTE_MAX) throw new Error(`a note: ${NOTE_MAX} characters at most`)
     if (HIDDEN.test(note)) throw new Error('the note has characters you can\'t see: type it again')
   }
+  if (o.choice !== undefined && popups.get(String(o.id))?.stay === true) return w.settle({ id: String(o.id), choice: o.choice as string, ...(note && { note }), open: true }), busy(String(o.id)), { ok: true, open: true } // R96: a stay window's choice: it stays (× still closes it)
   w.finish(o.choice !== undefined ? { id: String(o.id), choice: o.choice as string, ...(note && { note }) } : { id: String(o.id), closed: true })
   return { ok: true }
 }
