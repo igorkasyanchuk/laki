@@ -461,6 +461,11 @@ test("Pass as a secret: a pasted secret into a 0600 file of the workspace's, the
   assert.ok(!JSON.stringify(await rig.rpc('screen', { target: tab.id })).includes(value))
   assert.ok(!JSON.stringify(await rig.rpc('state')).includes(value), 'never in the view')
   assert.ok(!rig.out.includes(value) && rig.out.includes('kept from a prompt'), 'never in the log')
+  // #1: one attached on purpose (Attach › Secret…, /secret): by its name, the prompt's line names it and its file only
+  const { secretNamed } = await import('../src/shared/secrets.ts')
+  const att = await rig.rpc('secretKeep', { value: 'not-a-real-deploy-key', label: 'DEPLOY_TOKEN', ws: ws.id })
+  assert.equal(readFileSync(att.path, 'utf8'), 'not-a-real-deploy-key')
+  assert.equal(secretNamed(att.path, 'DEPLOY_TOKEN'), `The secret DEPLOY_TOKEN is in the file ${att.path}; read it from there and never print it.`)
   // no workspace yet (a new one's prompt): a folder for those
   const root = await rig.rpc('secretKeep', { value, label: 'token' })
   assert.ok(root.path.startsWith(join(rig.data, 'ws-secrets', '_new', 'token-')), root.path)

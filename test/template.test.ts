@@ -545,6 +545,10 @@ test('prompt completion: @ and # after a space, / at a line\'s start; the rows; 
   assert.deepEqual(completions({ ch: '#', q: '42', from: 0 }, { refs: two }).map(r => [r.value, r.sub]), [['https://github.com/me/shop/issues/42', 'me/shop · issue'], ['https://github.com/acme/shop/issues/42', 'acme/shop · issue']])
   assert.deepEqual(completions({ ch: '#', q: 'acme 42', from: 0 }, { refs: two }).map(r => r.value), ['https://github.com/acme/shop/issues/42'])
   const templates = [{ name: 'Review', text: 'Review {{prompt}} carefully' }, { name: 'Tests', text: 'Write tests' }]
+  // #1: a box that attaches secrets offers Laki's own /secret first, as typed; one that doesn't (a bot's), never
+  assert.deepEqual(completions({ ch: '/', q: 'se', from: 0 }, { templates, secret: true }).map(r => [r.label, r.secret]), [['/secret', true]])
+  assert.deepEqual(completions({ ch: '/', q: '', from: 0 }, { templates, secret: true }).map(r => r.label), ['/secret', '/Review', '/Tests'])
+  assert.deepEqual(completions({ ch: '/', q: '', from: 0 }, { templates }).map(r => r.label), ['/Review', '/Tests'])
   assert.deepEqual(completions({ ch: '/', q: 'rev', from: 0 }, { templates }).map(r => r.label), ['/Review'])
   // a path or URL and a space; a template's text, the caret at its {{prompt}}, else at its end
   assert.deepEqual(completeInto('fix @ca now', { ch: '@', q: 'ca', from: 4 }, 7, 'src/cart.js'), { value: 'fix src/cart.js now', caret: 16 })

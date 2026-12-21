@@ -74,6 +74,8 @@ export function secretsSwapped<T>(v: T, swap: [value: string, line: string][]): 
 // what replaces a secret in a prompt as it's passed as one (the daemon's secretKeep made the file)
 const noun = (kind: string) => (/password/.test(kind) ? 'password' : kind === 'private key' ? 'private key' : kind === 'secret in a variable' ? 'secret' : 'token')
 export const secretLine = (path: string, kind: string) => `The ${noun(kind)} is in the file ${path}; read it from there and never print it.`
+// #1: one attached on purpose (the prompt box's Attach › Secret…, /secret), by the name you gave it
+export const secretNamed = (path: string, name: string) => `The secret ${name} is in the file ${path}; read it from there and never print it.`
 // a secret as a line may show it: its first 4 and last 3 characters
 export const maskSecret = (v: string) => (v.length <= 10 ? '••••' : `${v.slice(0, 4)}…${v.slice(-3)}`)
 // the text with each secret masked (a draft that's kept: secretHint's)

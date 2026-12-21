@@ -8,7 +8,7 @@ import { type ImproveAt, useImprove } from './Improve'
 import { type ActionFile, type ArtPick, FILE_MAX, stripHidden, type Template, templatesFor, type View } from '../../shared/types'
 import { ArtPicker } from './ArtPick'
 import { sendIs } from '../../shared/keys'
-import { maskSecrets } from '../../shared/secrets'
+import { maskSecrets, secretNamed } from '../../shared/secrets'
 import { linesOf, longPaste, pastedFile, plainKey, richPaste } from './paste'
 import { ago, bytes } from '../../shared/widget'
 import { api, bridge, openExternal } from './api'
@@ -25,7 +25,7 @@ import { cloudVoice, fnOn, historyOpen, liveSet, voiceLive, voiceLiveBy, voiceLi
 // what an extension's action gives a prompt box: its insert at the cursor, its files attached
 export type Inserted = { text: string; files?: ActionFile[] }
 export type Inserts = { label: string; sub?: string; run: () => Promise<Inserted | undefined> }[] // a box's Insert menu: extensions' actions (show prompt)
-export type Img = { path: string; url?: string; size?: number; text?: string; far?: true } // far: too big to attach, its own path (keepFile's local); saved file, and a data: URL for an image's thumbnail (none: another file, a chip; size: its bytes; text: a long paste's, #10)
+export type Img = { path: string; url?: string; size?: number; text?: string; far?: true; secret?: string } // secret: #1's, attached on purpose (Attach › Secret…, /secret): its name, the value in its 0600 file at path; far: too big to attach, its own path (keepFile's local); saved file, and a data: URL for an image's thumbnail (none: another file, a chip; size: its bytes; text: a long paste's, #10)
 
 // a Laki AI composer's unsent text and pasted images, per chat (laki.aiDrafts, by key; images as their paths, shown again
 // through aiImage, one no longer kept left out): back as the chat opens again, after a restart too, until sent or emptied
@@ -108,8 +108,23 @@ export async function redrawn(i: Img, save: (base64: string, ext: string) => Pro
   return { path: k.path, url: k.url }
 }
 
-// the prompt the agent gets
-export const withImages = (text: string, imgs: { path: string }[]) => withPaths(text, imgs.map(i => i.path))
+// the prompt the agent gets: each picture's or file's path on a line of its own; a secret's, a line naming it and its
+// file (never its value)
+export const withImages = (text: string, imgs: { path: string; secret?: string }[]) => [text.trim(), imgs.map(i => (i.secret ? secretNamed(i.path, i.secret) : pathText(i.path))).join('\n')].filter(Boolean).join('\n\n')
+// #1: a secret attached on purpose, as a chip above the box: its name, never its value
+export const SecretChip = ({ name, onRemove }: { name: string; onRemove?: () => void }) => (
+  <span className="prompt-file prompt-secret" data-tip={`${name}: its value is in a file only you and the agent can read; the agent gets its path`}>
+    <Icon name="lock" size={13} />
+    <span className="prompt-file-name">{name}</span>
+    {onRemove && (
+      <button type="button" aria-label={`Remove ${name}`} onClick={onRemove}>
+        ×
+      </button>
+    )}
+  </span>
+)
+// /secret in a box (DEPLOY_TOKEN after it: its name), sent: the secret's dialog instead of a message
+export const SECRET_CMD = /^\/secret(?:\s+(\S{1,60}))?\s*$/
 
 export { linesOf, longPaste, pastedFile, plainKey, richPaste } from './paste'
 
@@ -177,7 +192,7 @@ export type Complete = {
 // @ # / for a text box (PromptInput's, Send later's): the trigger the caret is in (one Esc closed stays closed: shut,
 // its start), the row lit, what's been read. The box's own handlers call look (a change, a caret move), blur and key
 // (true: the menu took it); menu goes beside the box, in a parent with position: relative
-export function useComplete(box: RefObject<HTMLTextAreaElement | null>, complete: Complete | undefined, onChange: (v: string) => void) {
+export function useComplete(box: RefObject<HTMLTextAreaElement | null>, complete: Complete | undefined, onChange: (v: string) => void, onSecret?: () => void /* #1: its /secret row: the secret's dialog */) {
   const [trig, setTrig] = useState<Trigger | null>(null)
   const list = useId()
   const [shut, setShut] = useState(-1)
@@ -214,10 +229,11 @@ export function useComplete(box: RefObject<HTMLTextAreaElement | null>, complete
   }, [trig?.ch, whose, complete?.agent])
   useEffect(() => setGot(g => (g.commands ? { ...g, commands: undefined } : g)), [complete?.agent]) // another agent picked: not the last one's
   const shown = trig && trig.from !== shut ? trig : null
-  const rows = shown ? completions(shown, { ...got, mentions: shown.ch === '@' ? complete?.mentions?.() : undefined, templates: shown.ch === '/' ? complete?.templates?.() : undefined, commands: shown.ch === '/' ? got.commands : undefined }) : []
+  const rows = shown ? completions(shown, { ...got, mentions: shown.ch === '@' ? complete?.mentions?.() : undefined, templates: shown.ch === '/' ? complete?.templates?.() : undefined, commands: shown.ch === '/' ? got.commands : undefined, secret: !!onSecret }) : []
   const pick = (r: (typeof rows)[number]) => {
     const el = box.current
     if (!el || !shown) return
+    if (r.secret) return onChange(el.value.slice(0, shown.from) + el.value.slice(el.selectionStart)), setTrig(null), onSecret?.() // its trigger's word out, the dialog up
     const c = completeInto(el.value, shown, el.selectionStart, r.value, !!r.template)
     onChange(c.value)
     setTrig(null)
@@ -359,6 +375,18 @@ export function PromptInput(p: {
   const [err, setErr] = useState('')
   const [menu, openMenu] = useMenu()
   const [arts, setArts] = useState(false) // ＋ › Artifacts…' picker open
+  // #1: Attach › Secret… (or /secret): its name, then its value masked, into a 0600 file (the daemon's secretKeep, as a
+  // pasted one's Pass as a secret); a chip above the box, and the prompt carries its path. An agent on this Mac only (a
+  // host's can't read the file), never a bot's box
+  const secrets = !!p.local && !p.vault
+  const secretAdd = async (named = '') => {
+    const name = (await askText('Attach a secret', { text: 'Its name, as the agent will know it. Its value comes next, hidden as you type.', value: named, placeholder: 'DEPLOY_TOKEN', ok: 'Next' }))?.replace(/\s+/g, '_').slice(0, 60)
+    if (!name) return box.current?.focus()
+    const value = await askText(`Secret · ${name}`, { text: 'Its value goes into a file only you and the agent can read. The prompt carries only that file’s path.', placeholder: 'Paste or type its value', secret: true, ok: 'Attach' })
+    if (value?.trim()) await api.call<{ path: string }>('secretKeep', { value, label: name, ws: p.ws }).then(r => p.onImages(x => [...x, { path: r.path, secret: name }]), (e: Error) => setErr(`${name}: ${e.message}`))
+    box.current?.focus()
+  }
+  const submit = () => (m => (secrets && m ? (p.onChange(''), void secretAdd(m[1] ?? '')) : hint.guard(() => p.onSubmit?.())))(SECRET_CMD.exec(p.value.trim()))
   const pickFile = useRef<HTMLInputElement>(null)
   // dictation types into what macOS sees as the text field, which it learns from the web view a moment after focus:
   // started at once, it finds none and stops (the start sound, then nothing)
@@ -386,7 +414,7 @@ export function PromptInput(p: {
     if (typed) insertText(typed)
     if (kept.length) void Promise.all(kept.map(f => (f.image ? api.call<string>('aiImage', { path: f.path }).then(url => ({ path: f.path, url }), () => ({ path: f.path, size: f.size })) : { path: f.path, size: f.size }))).then(x => p.onImages(i => [...i, ...x]))
   }
-  const cmp = useComplete(box, p.complete, p.onChange)
+  const cmp = useComplete(box, p.complete, p.onChange, secrets ? () => void secretAdd() : undefined)
   const saving = useRef(0)
   const add = async (files: File[]) => {
     setErr('')
@@ -558,7 +586,7 @@ export function PromptInput(p: {
           if (chipUndo(e)) return
           if (cmp.key(e)) return
           if (historyKey(e, !p.value)) return e.preventDefault(), history() // an empty box: your prompts
-          if (e.key === 'Enter' && (e.metaKey || (p.enter && sendIs(e) && !e.nativeEvent.isComposing))) e.preventDefault(), hint.guard(() => p.onSubmit?.()) // a chat's: Settings › Keys › Send with; a pasted secret's line first (secretHint)
+          if (e.key === 'Enter' && (e.metaKey || (p.enter && sendIs(e) && !e.nativeEvent.isComposing))) e.preventDefault(), submit() // a chat's: Settings › Keys › Send with; a pasted secret's line first (secretHint); /secret: its dialog
         }}
         data-voice-send={p.onSubmit ? '' : undefined} // Send as you stop talking: voice.ts presses its ⌘⏎
         data-history // App's Prompt history key: laki-history
@@ -570,7 +598,9 @@ export function PromptInput(p: {
       {p.images.length > 0 && (
         <div className="prompt-images">
           {p.images.map(i =>
-            i.url ? (
+            i.secret ? (
+              <SecretChip key={i.path} name={i.secret} onRemove={() => unchip(i)} />
+            ) : i.url ? (
               <Thumb key={i.path} i={i} onRemove={() => unchip(i)} onDraw={() => void drawOn(i)} />
             ) : (
               <FileChip key={i.path} path={i.path} size={i.size} far={i.far} lines={i.text === undefined ? undefined : linesOf(i.text)} onOpen={i.text === undefined ? undefined : () => pasteOpen(i)} onRemove={() => unchip(i)} />
@@ -579,9 +609,9 @@ export function PromptInput(p: {
         </div>
       )}
       <div className="prompt-tools">
-        {p.artifacts && p.local ? (
-          // with artifacts to pick from: a menu, the file picker or Artifacts…
-          <button type="button" className="ib" aria-label="Attach" aria-haspopup="menu" data-tip="Attach images, files or artifacts (or paste or drop them in)" onMouseDown={e => e.preventDefault()} onClick={e => openMenu(e, [{ label: 'Images or files…', icon: 'file', run: () => pickFile.current?.click() }, { label: 'Artifacts…', icon: 'files', sub: "This workspace's, other workspaces', deleted ones'", run: () => setArts(true) }])}>
+        {(p.artifacts && p.local) || secrets ? (
+          // with artifacts or secrets to attach: a menu, the file picker, Secret… or Artifacts…
+          <button type="button" className="ib" aria-label="Attach" aria-haspopup="menu" data-tip={`Attach images, files${p.artifacts && p.local ? ', artifacts' : ''} or a secret (or paste or drop them in)`} onMouseDown={e => e.preventDefault()} onClick={e => openMenu(e, [{ label: p.files || p.saveFile ? 'Images or files…' : 'Images…', icon: 'file', run: () => pickFile.current?.click() }, ...(secrets ? [{ label: 'Secret…', icon: 'lock' as const, hint: '/secret', sub: 'A key or password, its value hidden: the agent gets a file’s path', run: () => void secretAdd() }] : []), ...(p.artifacts && p.local ? [{ label: 'Artifacts…', icon: 'files' as const, sub: "This workspace's, other workspaces', deleted ones'", run: () => setArts(true) }] : [])])}>
             <Icon name="plus" />
           </button>
         ) : (
@@ -590,7 +620,7 @@ export function PromptInput(p: {
             <input type="file" accept={p.files || p.saveFile ? undefined : 'image/*'} multiple hidden onChange={e => (take(filesOf(e.target.files!)), (e.target.value = ''))} />
           </label>
         )}
-        {p.artifacts && p.local && <input ref={pickFile} type="file" accept={p.files || p.saveFile ? undefined : 'image/*'} multiple hidden onChange={e => (take(filesOf(e.target.files!)), (e.target.value = ''))} />}
+        {((p.artifacts && p.local) || secrets) && <input ref={pickFile} type="file" accept={p.files || p.saveFile ? undefined : 'image/*'} multiple hidden onChange={e => (take(filesOf(e.target.files!)), (e.target.value = ''))} />}
         {arts && p.artifacts && <ArtPicker load={p.artifacts} onClose={() => setArts(false)} onPick={l => (setArts(false), p.saveFile ? p.onImages(i => [...i, ...l.filter(a => !i.some(x => x.path === a.path)).map(a => ({ path: a.path, size: a.size }))]) : insertText(withPaths('', l.map(a => a.path))), box.current?.focus())} />}
         {p.lead}
         {!p.lead && mic}

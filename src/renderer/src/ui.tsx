@@ -538,7 +538,7 @@ export function Switch({ on, onChange, tip, className = '', disabled, children }
 // buttons (a widget's modal), the index picked, -1 for none; check: a checkbox under the text, its on as it was left.
 type Choice = { label: string; primary?: boolean; danger?: boolean }
 type Check = { label: string; on: boolean }
-type Field = { value: string; placeholder?: string; multi?: boolean; options?: { value: string; label: string }[] } // multi: a text box (Enter a new line, ⌘⏎ OK); options: a dropdown of them (askPick)
+type Field = { value: string; placeholder?: string; multi?: boolean; secret?: boolean; options?: { value: string; label: string }[] } // multi: a text box (Enter a new line, ⌘⏎ OK); secret: masked as typed; options: a dropdown of them (askPick)
 // a line of ask's facts, under its text; icon: a name (Icon) or an emoji; tone: its icon's color (ok green, warn amber,
 // bad red); chip: a pill before the value in that tone (a PR's Merged); pr: a PR's state (Info's prState: open, draft,
 // merged, closed), its icon and chip in that state's color as everywhere else, over tone
@@ -595,9 +595,9 @@ export const chooseRows = (title: string, o: { text?: string; verdict?: Verdict;
     else early.push(a)
   })
 // a line typed in the app's own dialog (an extension action's ask): the text, or null for Cancel, Esc or outside
-export const askText = (title: string, o: { text?: string; ok?: string; placeholder?: string; value?: string; multi?: boolean } = {}) =>
+export const askText = (title: string, o: { text?: string; ok?: string; placeholder?: string; value?: string; multi?: boolean; secret?: boolean } = {}) =>
   new Promise<string | null>(done => {
-    const field: Field = { value: o.value ?? '', placeholder: o.placeholder, multi: o.multi }
+    const field: Field = { value: o.value ?? '', placeholder: o.placeholder, multi: o.multi, secret: o.secret }
     if (!asker) return done(null)
     asker({ title, text: o.text, field, buttons: [{ label: o.ok ?? 'OK', primary: true }, { label: 'Cancel' }], done: i => done(i === 0 ? field.value : null) })
   })
@@ -738,7 +738,7 @@ export function AskHost() {
             ) : a.field.multi ? (
               <textarea defaultValue={a.field.value} placeholder={a.field.placeholder} rows={6} onChange={e => (a.field!.value = e.target.value)} />
             ) : (
-              <input defaultValue={a.field.value} placeholder={a.field.placeholder} spellCheck={false} onChange={e => (a.field!.value = e.target.value)} />
+              <input type={a.field.secret ? 'password' : undefined} autoComplete={a.field.secret ? 'off' : undefined} defaultValue={a.field.value} placeholder={a.field.placeholder} spellCheck={false} onChange={e => (a.field!.value = e.target.value)} />
             )}
           </label>
         )}

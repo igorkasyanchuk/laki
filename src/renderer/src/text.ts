@@ -1015,7 +1015,7 @@ function mentionRows(ms: Mention[], q: string, max: number) {
   return hits.filter(m => keep.has(m)).map(m => ({ label: m.label, sub: `${m.sub} · @${m.token}`, value: `@${m.token}`, group: group(m), ...(m.off && { off: m.off }) }))
 }
 export type AgentCommand = { name: string; sub: string; skill?: boolean; plugin?: string; builtin?: boolean } // the daemon's agentCommands: /name (codex's skills $name)
-export function completions(t: Trigger, o: { files?: string[]; changed?: string[]; refs?: Ref[]; templates?: Template[]; commands?: AgentCommand[]; mentions?: Mention[] }, max = 8): { label: string; hits?: number[]; sub?: string; value: string; template?: Template; group?: string; off?: string; blocked?: number }[] {
+export function completions(t: Trigger, o: { files?: string[]; changed?: string[]; refs?: Ref[]; templates?: Template[]; commands?: AgentCommand[]; mentions?: Mention[]; secret?: boolean }, max = 8): { label: string; hits?: number[]; sub?: string; value: string; template?: Template; group?: string; off?: string; blocked?: number; secret?: true }[] {
   const q = t.q.toLowerCase()
   if (t.ch === '@' && o.mentions) return mentionRows(o.mentions, q, Math.max(max, 12)) // Reader's: workspaces and projects; a bot's chat's and Laki AI's: bots too
   if (t.ch === '@') {
@@ -1030,10 +1030,12 @@ export function completions(t: Trigger, o: { files?: string[]; changed?: string[
       .slice(0, max)
       .map(r => ({ label: `#${r.n} ${r.title}`, sub: refSub(r), value: r.url, ...(r.blocked && { blocked: r.blocked }) }))
   }
-  // your templates first, then the agent's own commands and skills (picked: /name as typed for the agent to run)
+  // #1: Laki's own /secret first (a box that attaches secrets), then your templates, then the agent's own commands and
+  // skills (picked: /name as typed for the agent to run)
+  const own = o.secret && 'secret'.startsWith(q) ? [{ label: '/secret', sub: 'Attach a secret: its value hidden, the agent gets a file’s path', value: '/secret', secret: true as const }] : []
   const tpl = (o.templates ?? []).filter(x => x.name.toLowerCase().includes(q)).map(x => ({ label: `/${x.name}`, sub: `${x.repo ? 'repo · ' : ''}${x.text.split('\n')[0].slice(0, 60)}`, value: x.text, template: x }))
   const cmd = (o.commands ?? []).filter(c => c.name.toLowerCase().replace(/^\$/, '').includes(q)).map(c => (n => ({ label: n, sub: [c.builtin ? 'built-in' : c.plugin ? `${c.plugin} plugin${c.skill ? ' skill' : ''}` : c.skill ? 'skill' : 'command', c.sub].filter(Boolean).join(' · '), value: n }))(c.name.startsWith('$') ? c.name : `/${c.name}`))
-  return [...tpl, ...cmd].slice(0, max)
+  return [...own, ...tpl, ...cmd].slice(0, max)
 }
 // a pick put in: the trigger's word replaced by a path or URL and a space, or by a template's text, the caret where
 // its {{prompt}} was (else at its end)
