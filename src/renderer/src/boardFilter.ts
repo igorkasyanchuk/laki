@@ -12,3 +12,12 @@ export const boardAddProject = (pick: string, fp: string, projects: readonly { i
 // an ask's choices one click may give from a card (the Board's Answer card, the map's Needs you): a plain choice menu's
 // first 4; none for a multi-step one, one with a secret in it, a rule for the night's, or a risky command (open it)
 export const choicesOf = (a?: Ask) => (!a?.options.length || a.steps || a.secrets?.length || a.guard || (a.what && risky(a.what)) ? [] : a.options.slice(0, 4))
+// U93: a choice's text on a card: its number, then its first 40 characters; whole (wrapped: whole true) where another
+// shown one starts with the same 40, so no two read the same
+export const CHOICE_CUT = 40
+export const choiceTexts = (os: readonly { n: number; label: string }[]) =>
+  os.map(o => {
+    const cut = (l: string) => l.slice(0, CHOICE_CUT)
+    const whole = o.label.length > CHOICE_CUT && os.some(x => x !== o && cut(x.label) === cut(o.label))
+    return { text: `${o.n}. ${whole || o.label.length <= CHOICE_CUT ? o.label : `${cut(o.label)}…`}`, whole }
+  })

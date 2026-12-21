@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { boardAddProject, boardKeep, choicesOf } from '../src/renderer/src/boardFilter.ts'
+import { boardAddProject, boardKeep, choicesOf, choiceTexts } from '../src/renderer/src/boardFilter.ts'
 import type { Ask } from '../src/shared/types.ts'
 
 test('U72: boardKeep keeps the picked project and names with every word; All and no words keep all', () => {
@@ -31,7 +31,7 @@ test('U72: choicesOf gives a plain choice its first 4 options; a risky, secret, 
   // the Answer card renders them for a waiting tab; the map's Needs you shares the guard
   const board = readFileSync(new URL('../src/renderer/src/Board.tsx', import.meta.url), 'utf8')
   assert.match(board, /col === 'answer' &&\s+tabs\.filter\(t => t\.status === 'waiting'\)/)
-  assert.match(board, /api\.answer\(t\.id, o\.n, o\.label\)/)
+  assert.match(board, /api\.answer\(t\.id, c\[i\]\.n, c\[i\]\.label\)/)
   assert.match(board, /<AgentMap view=\{view\} look=\{look\} api=\{api\} keep=\{shownW\} \/>/)
   assert.match(readFileSync(new URL('../src/renderer/src/AgentMap.tsx', import.meta.url), 'utf8'), /choicesOf\(t\.ask\)\.map/)
 })
@@ -44,4 +44,17 @@ test('boardAddProject: the select\'s pick, else the chip that is on, else the fi
   assert.equal(boardAddProject('', '', ps), 'a', 'All: the first')
   assert.equal(boardAddProject('gone', 'gone', ps), 'a', 'both gone: the first')
   assert.equal(boardAddProject('', '', []), '')
+})
+
+// U93: two choices alike for 40 characters are shown whole, so none read the same; each its number first; 4 at most
+test('U93: choiceTexts tells two labels with the same 40-character start apart; choicesOf stays at 4', () => {
+  const a = 'Yes, and update the migration for the users table'
+  const b = 'Yes, and update the migration for the users table too and its seed'
+  const t = choiceTexts([{ n: 1, label: a }, { n: 2, label: b }, { n: 3, label: 'No' }, { n: 4, label: 'x'.repeat(60) }])
+  assert.notEqual(t[0].text, t[1].text)
+  assert.deepEqual(t.map(x => x.whole), [true, true, false, false])
+  assert.equal(t[2].text, '3. No')
+  assert.equal(t[3].text, `4. ${'x'.repeat(40)}…`)
+  const ask = { question: 'q', options: [1, 2, 3, 4, 5, 6].map(n => ({ n, label: `o${n}` })) } as any
+  assert.equal(choicesOf(ask).length, 4)
 })

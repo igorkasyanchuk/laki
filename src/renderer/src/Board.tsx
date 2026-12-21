@@ -16,7 +16,7 @@ import { CiMark, prState } from './Info'
 import { completeOf, FileChip, type Img, PromptInput } from './PromptInput'
 import { wsShown } from './text'
 import { Icon, IconButton, Page, TimeLeft, TurnTime, act, keep, load, useLift, useRoving } from './ui'
-import { boardAddProject, boardKeep, choicesOf } from './boardFilter'
+import { boardAddProject, boardKeep, choicesOf, choiceTexts } from './boardFilter'
 import { useFlipXY } from './flipXY'
 import './board.css'
 import './pagetitle.css'
@@ -303,11 +303,16 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
                             <div key={t.id} className="board-ask board-choices small">
                               {t.ask?.question && <span className="board-ask-says">{t.ask.question.slice(0, 140)}</span>}
                               <span className="am-opts">
-                                {c.map(o => (
-                                  <button key={o.n} type="button" className="small" onClick={e => (e.stopPropagation(), api.answer(t.id, o.n, o.label))}>
-                                    {o.label.slice(0, 40)}
+                                {choiceTexts(c).map((x, i) => (
+                                  <button key={c[i].n} type="button" className={`small${x.whole ? ' whole' : ''}`} data-tip={c[i].label} onClick={e => (e.stopPropagation(), api.answer(t.id, c[i].n, c[i].label))}>
+                                    {x.text}
                                   </button>
                                 ))}
+                                {(t.ask?.options.length ?? 0) > c.length && (
+                                  <button type="button" className="small link" onClick={e => (e.stopPropagation(), api.open(w.id, e.currentTarget.closest<HTMLElement>('.board-card') ?? undefined))}>
+                                    +{(t.ask?.options.length ?? 0) - c.length} more
+                                  </button>
+                                ) /* U93: the rest in its tab */}
                               </span>
                             </div>
                           ))(choicesOf(t.ask)),

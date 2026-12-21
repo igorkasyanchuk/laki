@@ -283,3 +283,5 @@ artifact's right click (PanelApis' `artMenu`, not a host's) and on a deleted wor
 A file too big to attach (PromptInput `keepFile`: over 25 MB, a picture over 20 MB) goes as its own path when the
 agent is on this Mac (`local`: no host or codespace; the bridge's `pathOf`), a `far` chip with its size; else it's
 refused as before.
+
+U93: the Board's answer card numbers each choice (boardFilter.ts `choiceTexts`), its full label as data-tip; two whose first 40 characters match show whole, wrapped; an ask with more than four options adds +N more, which opens its workspace.
