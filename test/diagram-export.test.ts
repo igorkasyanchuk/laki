@@ -6,8 +6,6 @@ import type { Diagram } from '../src/renderer/src/specmd.ts'
 
 let parse: (s: string) => Promise<{ diagramType: string }>
 before(async () => {
-  const { default: purify } = await import('dompurify' as string) // no DOM here: Mermaid's parser wants it there only
-  Object.assign(purify, { addHook: () => {}, sanitize: (s: string) => s })
   const { default: mermaid } = await import('mermaid')
   parse = s => mermaid.parse(s) as Promise<{ diagramType: string }>
 })
