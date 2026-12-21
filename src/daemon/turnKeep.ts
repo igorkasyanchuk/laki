@@ -2,7 +2,7 @@
 // HEAD bytes and its newest up to TURN_MAX, one line between them saying how much was skipped and where the whole turn
 // is. Past TURN_MAX the rows that drop out are written (secrets masked: share.ts redact) to its storage folder, and the
 // copy's lines() writes the whole turn there, turns/<tab>.txt, anew each turn. A short turn stays exactly as it was
-import { closeSync, constants, mkdirSync, openSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, constants, fstatSync, ftruncateSync, mkdirSync, openSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { redact } from './share.ts'
 import { openNoFollow, plain, writeNoFollow } from './storageIO.ts'
@@ -37,6 +37,7 @@ export class TurnKeep {
   private wrote = 0 // the .part's bytes
   private full = false // past TURN_FILE_MAX: its cut line written, nothing more
   private pem = { pem: false } // the masking's state after the last row that went to the .part
+  private done?: { wrote: number; rest: string } // R92: what the turn's file holds now: the .part's first bytes, then rest
   // file: where the whole turn goes, <storage>/turns/<tab>.txt (none: no storage folder; nothing written); its .part,
   // the dropped rows meanwhile
   constructor(file?: string) {
@@ -102,9 +103,42 @@ export class TurnKeep {
       const st = { ...this.pem } // the tail goes again on the next call: masked from where the .part stopped, that left as it was
       const rest = this.full ? '' : [...this.tail, ...now].map(x => masked(x, st)).join('\n') + '\n'
       const fits = this.full || this.wrote + Buffer.byteLength(rest) <= TURN_FILE_MAX
-      this.write(() => (this.whole(file, fits ? rest : `${CUT_LINE}\n`), (where = `, full text: ${file}`)))
+      const end = fits ? rest : `${CUT_LINE}\n`
+      // R92: nothing new since the last call: the file as it is; else only what the .part gained, then the new rest
+      const same = this.done?.wrote === this.wrote && this.done.rest === end
+      if (!same) this.write(() => (this.more(file, end) || this.whole(file, end), (this.done = { wrote: this.wrote, rest: end })))
+      if (this.file) where = `, full text: ${file}`
     }
     return [...this.head, `… skipped ${Math.round(this.cut / 1024)} KB${where}`, ...this.tail, ...now]
+  }
+  // R92: the file as the last call left it (the .part's first done.wrote bytes, then its old rest): that rest cut off,
+  // the .part's new bytes and the new rest added, never the whole of it again. False (whole's turn): none written yet, or
+  // the file isn't ours as left (a link, a hard link, shorter than that: refused or rewritten)
+  private more(file: string, rest: string) {
+    const from = this.done?.wrote
+    if (from === undefined || from > this.wrote) return false
+    let out: number
+    try {
+      out = openNoFollow(this.root, file, true)
+    } catch {
+      return false
+    }
+    try {
+      if (fstatSync(out).size < from) return false
+      ftruncateSync(out, from)
+      const src = openSync(`${file}.part`, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+      try {
+        plain(src, `${file}.part`)
+        const buf = Buffer.alloc(64 << 10)
+        for (let at = from, n; (n = readSync(src, buf, 0, buf.length, at)) > 0; at += n) writeFileSync(out, buf.subarray(0, n))
+      } finally {
+        closeSync(src)
+      }
+      writeFileSync(out, rest)
+      return true
+    } finally {
+      closeSync(out)
+    }
   }
   // the .part (what was cut so far; it stays for the next call, as the turn goes on), then rest, into the turn's file: a
   // chunk at a time, never the whole of it in memory, through a .tmp renamed over it (a rename replaces a link there,

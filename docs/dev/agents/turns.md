@@ -188,3 +188,5 @@ line, and the marker says only how much was skipped. R85: the copy is `TURN_FILE
 *[cut at 20 MB]* line and nothing more that turn; the dropped rows go 64 KB at a time; a private key's PEM block is masked
 whole (`masked`: its BEGIN row from there on, each row after it to its END row as ••••), its state kept across rows. The
 `.part` stays as the turn goes on: `turnLines` (`laki screen --reply`) may write the whole more than once mid-turn.
+
+R92: a long turn's file (turnKeep.ts `lines`) is written whole once; after that a call with nothing new writes nothing, and one with more output cuts the old rest off, adds the `.part`'s new bytes and the new rest (`more`: the file opened O_NOFOLLOW as a plain file of one name, never shorter than what it held), else it's written whole again through a .tmp renamed over it.

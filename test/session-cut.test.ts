@@ -226,3 +226,29 @@ test('C18: the saved screen keeps more lines with a larger scrollback; a live te
   assert.equal(big.term.options.scrollback, 2000, 'a live one follows')
   assert.ok(lines(big) <= 2000 + 20, String(lines(big)))
 })
+
+// R92: a long turn's file rewritten only for what's new: a second lines() with no new output writes nothing; more output
+// adds only the .part's new bytes and the new rest, the content as a whole rewrite would have it
+test('R92: lines() again with nothing new leaves the turn file as it is; new rows add to it, the same as whole', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'laki-turn-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = join(dir, 'turns', 'tab1.txt')
+  const k = new TurnKeep(file)
+  const row = (i: number) => `row ${String(i).padStart(6, '0')} ${'x'.repeat(88)}`
+  for (let i = 0; i < 8000; i++) k.push(row(i))
+  k.lines(['now'])
+  const a = statSync(file)
+  const text = readFileSync(file, 'utf8')
+  k.lines(['now'])
+  const b = statSync(file)
+  assert.deepEqual([b.ino, b.mtimeMs, readFileSync(file, 'utf8')], [a.ino, a.mtimeMs, text], 'nothing new: not written again')
+  for (let i = 8000; i < 16000; i++) k.push(row(i))
+  k.lines(['later'])
+  const c = statSync(file)
+  assert.equal(c.ino, a.ino, 'added to, not replaced')
+  const got = readFileSync(file, 'utf8')
+  const fresh = new TurnKeep(join(dir, 'turns', 'tab2.txt'))
+  for (let i = 0; i < 16000; i++) fresh.push(row(i))
+  fresh.lines(['later'])
+  assert.equal(got, readFileSync(join(dir, 'turns', 'tab2.txt'), 'utf8'), 'the same as a whole rewrite')
+})
