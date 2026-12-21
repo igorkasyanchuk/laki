@@ -301,7 +301,7 @@ test('answer a menu, unread, a race, an issue, the agent browser', async t => {
   writeFileSync(join(rig.home, 'gh', 'issue.json'), JSON.stringify({ number: 7, title: 'Login redirect loops', body: 'Steps: sign in twice.', url: 'https://github.com/o/r/issues/7' }))
   const iw = await rig.rpc('wsNew', { project: p.id, issue: 'https://github.com/o/r/issues/7', prompt: 'keep it small' })
   assert.equal(iw.id, 'issue-7-login-redirect-loops')
-  assert.deepEqual(iw.issue, { number: 7, url: 'https://github.com/o/r/issues/7', title: 'Login redirect loops' })
+  assert.deepEqual(iw.issue, { number: 7, url: 'https://github.com/o/r/issues/7', title: 'Login redirect loops', body: 'Steps: sign in twice.' }) // C21: its words for review messages
   const agent = (await rig.rpc('state')).tabs.find((x: any) => x.workspace === iw.id && x.kind === 'agent')
   // the fake claude says its argv: the prompt, its lines joined
   await until(async () => /Work on GitHub issue #7: Login redirect loops\s+https:\/\/github.com\/o\/r\/issues\/7\s+Steps: sign in twice\.\s+keep it small/.test((await rig.rpc('screen', { target: agent.id, lines: 60 })).replace(/\n/g, ' ')), 'the issue in the prompt')

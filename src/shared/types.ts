@@ -613,7 +613,7 @@ export type Workspace = {
   autoLand?: boolean // merge when green: Laki merges the PR (its project's last way) once all checks pass, no conflicts, not a draft, approved if it must be
   fix?: PRFix // what autoFix/autoReview/autoMerge/autoLand did already
   race?: string // one prompt fanned out to several agents: the workspaces of one race share it (Compare)
-  issue?: { number: number; url: string; title: string } // the GitHub issue it was started from (laki new --issue)
+  issue?: { number: number; url: string; title: string; body?: string /* C21: its words, cut to 4,000 (pr.ts reviewMessage) */ } // the GitHub issue it was started from (laki new --issue)
   prUrl?: string // its primary PR, by URL (a fork's, another repo's): laki new --pr's, a prompt's, one attached or its agent named; else its branch's
   prLinked?: boolean // prUrl isn't its branch's (a prompt's, one attached): no auto switches (fix and push)
   turnBranch?: string // #8: the branch its first agent turn ended on (pr.ts branchTurnEnd): branch other than it, the Branch changed card till Keep (this one from then) or Switch back

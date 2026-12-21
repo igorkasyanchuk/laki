@@ -142,3 +142,5 @@ scripts, nothing from the network. Gate: `agent: 'own'` (its own workspace's PR)
 keeps it, the Reader's box takes it whole, `put`), shows the tab and says so: the name, author and time on a line, the
 text (an HTML page's `htmlText`: scripts, styles and tags out) fenced as data under `untrusted`, cut at 8,000, then
 "Fix what it found: ". Nothing is typed into its terminal or sent.
+
+C21: a review message (pr.ts `reviewMessage`, automatic or Fix › Review) ends with the issue its workspace was started from (`ws.issue`: its title and, since C21, its words, kept cut to 4,000 characters at `laki new --issue`), fenced as data; a workspace from no issue gets the message as before.

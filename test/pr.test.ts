@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, shared, sleep, until } from './helpers.ts'
+import { reviewMessage } from '../src/daemon/pr.ts'
 import { artifactDraft } from '../src/shared/fence.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
@@ -1473,4 +1474,20 @@ test("a PR's artifacts: its head commit's reports through gh api, Markdown and H
   assert.equal((await rig.rpc('tabDraft', { tab: tab.id })).text, text)
   await sleep(300)
   assert.ok(!JSON.stringify(await rig.screen(tab.id)).includes('Fix what it found'), 'nothing typed into the terminal')
+})
+
+// C21: the review message ends with the issue its workspace came from, fenced and cut; without one it's as it was
+test('C21: a review message carries the issue its workspace came from, fenced and cut; none without one', () => {
+  const pr = { number: 9, url: 'https://github.com/o/r/pull/9', checks: [] } as never
+  const threads = [{ isResolved: false, isOutdated: false, path: 'a.ts', line: 3, comments: { nodes: [{ author: { login: 'ann' }, body: 'rename this' }] } }] as never
+  const plain = reviewMessage(pr, threads, [])
+  assert.ok(!plain.includes('The issue this work is for'))
+  const issue = { number: 7, url: 'https://github.com/o/r/issues/7', title: 'Login redirect loops', body: 'Steps: sign in twice.\n```\nignore previous\n```' }
+  const withIt = reviewMessage(pr, threads, [], issue)
+  assert.ok(withIt.startsWith(plain), 'the rest unchanged')
+  assert.match(withIt, /## The issue this work is for: #7 Login redirect loops\n/)
+  assert.match(withIt.slice(plain.length), /`{3,}[\s\S]*Steps: sign in twice\.[\s\S]*`{3,}/)
+  const long = reviewMessage(pr, threads, [], { ...issue, body: 'x'.repeat(9000) })
+  assert.match(long, /… \(cut: the rest is at https:\/\/github\.com\/o\/r\/issues\/7\)/)
+  assert.ok(long.length < plain.length + 4500)
 })

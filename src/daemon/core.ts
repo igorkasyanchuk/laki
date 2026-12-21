@@ -2970,7 +2970,7 @@ async function fromIssue(proj: Project, o: NewWs): Promise<NewWs> {
   const body = (i.body ?? '').trim()
   const site = lab ? 'GitLab' : 'GitHub'
   const prompt = [`Work on ${site} issue #${i.number}: ${i.title}`, i.url, body.length > 8000 ? `${body.slice(0, 8000)}\n… (cut: the rest is on ${site})` : body, o.prompt?.trim()].filter(Boolean).join('\n\n')
-  return { ...o, prompt, name: o.name || `issue-${i.number}-${slug(i.title).slice(0, 24)}`.replace(/-+$/, ''), issued: { number: i.number, url: i.url, title: i.title } }
+  return { ...o, prompt, name: o.name || `issue-${i.number}-${slug(i.title).slice(0, 24)}`.replace(/-+$/, ''), issued: { number: i.number, url: i.url, title: i.title, ...(body && { body: body.slice(0, 4000) }) } }
 }
 
 // a prompt that names a GitHub PR (prIn: "review https://github.com/o/r/pull/12"; not --pr, which checks it out): the
