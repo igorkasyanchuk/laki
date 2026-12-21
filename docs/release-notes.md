@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.106.0 · Dec 21, 2026
 
 - A workspace a bot starts is muted for you: the bot hears when its agents finish. You still hear what it can't answer (a permission, a plan). Its Settings › Its workspaces turns it off.
 - HTML artifacts and their previews show again after the daemon restarts (they went blank).
