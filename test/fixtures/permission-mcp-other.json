@@ -1,0 +1,6 @@
+{
+  "hook_event_name": "PermissionRequest",
+  "permission_mode": "default",
+  "tool_name": "mcp__github__delete_repo",
+  "tool_input": { "name": "other/web" }
+}

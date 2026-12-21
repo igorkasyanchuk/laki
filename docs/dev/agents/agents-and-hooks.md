@@ -197,3 +197,5 @@ it (what never asks ranks as bypass, codex's boxed Accept edits as acceptEdits),
 asks). Stored modes, the window's alone: `Bot.perm` (the agents a bot starts: agentWaits.ts `agentPerm`), a scheduled
 task's `perm`, a `RunAction.perm`, each lowered to the ceiling at its next use (`permClamp`, a log line); a batch step's
 `perm` (from the bot, within the ceiling), else its bot's, else the codex default.
+
+**MCP tool rules** (C16): a project's `mcpRules`, `{ act: deny | ask, rule: server__tool(arg:glob) }` (shared/ask.ts `mcpRuleOk`: never a bare *, a chained or risky value; `mcpRuleOf`: deny wins over ask), set only from the Mac (projectSet, rpcGates' MAC_ONLY; Settings › the project › MCP tool rules). At a PermissionRequest (mcpRules.ts): a deny answers its no as your click would (`denyOf`), no card, a line in daemon.log and the workspace's log; an ask holds it (`held`), so no allow rule, streak or hotkey answers it.

@@ -32,7 +32,7 @@ export const remoteNo = (method: string, p: Params) =>
   (method === 'widgetSet' && (p?.on === true || p?.net === true || p?.source !== undefined)) ||
   (method === 'settingsSet' && changes(p, k => REMOTE_KEYS.test(k))) ||
   (method === 'shareStart' && Number(p?.hours ?? 0) === 0) || (method === 'ship' && p?.allowHooks !== undefined) || // S8: the branch's hooks, the Mac's own yes
-  (method === 'projectSet' && (scriptsChange(p) || p?.allow !== undefined || p?.alwaysAsk !== undefined)) || // F14: a project's auto-answer rules, F15: its Always ask for: the Mac's own
+  (method === 'projectSet' && (scriptsChange(p) || p?.allow !== undefined || p?.alwaysAsk !== undefined || p?.mcpRules !== undefined)) || // C16: its MCP rules too // F14: a project's auto-answer rules, F15: its Always ask for: the Mac's own
   (method === 'alertAnswer' && alertMacOnly(p) && BOUND_PICKS.includes(String(p?.choice))) // T13: a bound client's Revoke or Allow this program
 export const BOUND_PICKS = ['Revoke', 'Allow this program']
 // a workspace Recording mode hides is none to a caller outside it (an agent of another workspace; a trusted client, with

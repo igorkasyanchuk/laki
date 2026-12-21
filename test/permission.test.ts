@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { alwaysOf, argsOf, diffCounts, lineDiff, optLabel, permDiff, permOf, permVerb } from '../src/shared/ask.ts'
+import { alwaysOf, argsOf, diffCounts, lineDiff, mcpRuleOf, mcpRuleOk, optLabel, permDiff, permOf, permVerb } from '../src/shared/ask.ts'
 import { argsBody, noteWhole } from '../src/renderer/src/text.ts'
 import { fresh, openrouter, reply, until, shared } from './helpers.ts'
 import { priorOf } from '../src/shared/conn.ts'
@@ -284,4 +284,30 @@ test('A58: mcpCheck asks once for npx -y unpinned and for a changed command; mcp
   assert.ok(!JSON.stringify((await rig.rpc('state')).projects.find((x: any) => x.id === p.id)).includes('fake-secret'), 'no env in what is kept')
   mcp({ loose: { command: 'npx', args: ['-y', 'some-mcp'], env: { TOKEN: 'another-fake' } }, pinned: { command: 'npx', args: ['-y', 'other-mcp@1.0.1'] } })
   assert.deepEqual((await check()).ask.map((x: any) => [x.name, x.why]), [['pinned', 'changed']], 'its env changed: not asked; its command changed: asked')
+})
+
+// C16: a project's deny or ask rule on one argument of an MCP tool: a deny answers no with no card, a value it doesn't
+// match still asks; never a bare *, a chained or a risky value; deny wins over ask
+test('C16: MCP tool rules: deny answers no without a card, another value still asks; bad rules refused', async t => {
+  assert.equal(mcpRuleOk('github__delete_repo(name:acme/*)'), 'github__delete_repo(name:acme/*)')
+  for (const bad of ['github__delete_repo(name:*)', 'github__x(cmd:a; rm -rf /)', 'nope', 'gh__x(name:rm -rf /)']) assert.equal(mcpRuleOk(bad), '', bad)
+  const rules = [{ act: 'ask' as const, rule: 'github__delete_repo(name:acme/*)' }, { act: 'deny' as const, rule: 'github__delete_repo(name:acme/web)' }]
+  assert.equal(mcpRuleOf(rules, 'mcp__github__delete_repo', { name: 'acme/web' })?.act, 'deny', 'deny wins')
+  assert.equal(mcpRuleOf(rules, 'mcp__github__delete_repo', { name: 'acme/api' })?.act, 'ask')
+  assert.equal(mcpRuleOf(rules, 'mcp__github__delete_repo', { name: 'other/web' }), undefined)
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await assert.rejects(rig.rpc('projectSet', { id: p.id, mcpRules: [{ act: 'allow', rule: 'github__delete_repo(name:acme/web)' }] }), /not a rule Laki takes/)
+  await rig.rpc('projectSet', { id: p.id, mcpRules: [{ act: 'deny', rule: 'github__delete_repo(name:acme/*)' }] })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mcp' })
+  const tab = await until(() => rig.tab(ws.id), 'its tab')
+  await until(async () => /> $/m.test(await rig.screen(tab.id)), 'claude up')
+  const app = await rig.connect()
+  t.after(() => app.close())
+  await rig.rpc('send', { target: tab.id, text: 'perm mcp-del' })
+  await until(async () => /picked: No\b/.test(await rig.screen(tab.id)), 'answered No by the rule', 15000)
+  assert.ok(!app.events.some(e => e.ev === 'turn' && e.kind === 'waiting' && e.tab === tab.id), 'no card: told to no one')
+  await rig.rpc('send', { target: tab.id, text: 'perm mcp-other' })
+  await until(async () => (await rig.tab(ws.id)).status === 'waiting', 'another value: asked')
+  await until(() => app.events.some(e => e.ev === 'turn' && e.kind === 'waiting' && e.tab === tab.id), 'told')
 })

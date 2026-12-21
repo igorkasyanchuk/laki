@@ -1,5 +1,6 @@
 // The terminal host: owns PTYs, state and scans; outlives the app. Reached over 127.0.0.1 only: POST /rpc (Authorization: Bearer <token>) and a WebSocket at /ws
 // ({ auth: <token> } first, or Bearer). The token lives in <data>/daemon.json (0600); a browser page can't read it, and an Origin that isn't ours is refused anyway.
+import { mcpRulesSet } from './mcpRules.ts'
 import * as agentWaits from './agentWaits.ts'
 import './starterEnv.ts' // first: the starter's git and npm variables gone before any module reads process.env
 import { earlyHost } from './ptyEarly.ts' // second: the pty host starting beside the daemon's other modules as they load
@@ -419,7 +420,11 @@ const api = {
   projectArchive: (p: { project: string; on?: boolean }) => core.projectArchive({ project: p.project, on: p.on !== false }),
   updateIdle: (p: In<typeof core.updateWhenIdle>) => core.updateWhenIdle({ on: p.on, caller: p.caller }),
   agentModels: (p: In<typeof agentModels>) => agentModels({ agent: p.agent, preset: p.preset, refresh: p.refresh === true }), // refresh: asked now (A16)
-  projectSet: (p: Parameters<typeof core.projectSet>[1] & { id: string; from?: unknown }) => inTurn(() => withSecrets(() => (x => ({ projects: p.config ? [{ id: x.id, config: x.config }] : [] }))(core.projectOk(p.id, p)), () => core.projectSet(p.id, p))), // S26: checked whole, then its secret env values wrapped before its save (envKeys.ts)
+  projectSet: (p: Parameters<typeof core.projectSet>[1] & { id: string; from?: unknown; mcpRules?: unknown }) => {
+    if (p.mcpRules !== undefined) (mcpRulesSet(core.findProject(p.id), p.mcpRules), core.save(), core.changed()) // C16: its MCP rules (rpcGates: the Mac's only)
+    if (p.mcpRules !== undefined && Object.keys(p).every(k => k === 'id' || k === 'mcpRules' || k === 'from')) return { ok: true }
+    return inTurn(() => withSecrets(() => (x => ({ projects: p.config ? [{ id: x.id, config: x.config }] : [] }))(core.projectOk(p.id, p)), () => core.projectSet(p.id, p))) // S26: checked whole, then its secret env values wrapped before its save (envKeys.ts)
+  },
   memoryAdd: (p: In<typeof core.memoryAdd> & { from?: { tab?: string } }) => core.memoryAdd({ ...p, tab: p.from?.tab ?? p.tab }), // an agent's (auto-memory), or --mine (yours: agentNo); by: the tab found by its process
   memoryRm: (p: In<typeof core.memoryRm>) => core.memoryRm(p), // an agent's only
   projectFile: (p: { id: string }) => core.projectFileConfig(p.id),

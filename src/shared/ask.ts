@@ -493,3 +493,27 @@ export function explainWhat(a: { tool?: string; what?: string; diff?: string }, 
   return screen.trim() || screen === ' ' ? { kind: 'command', text: screen.trim() } : 'only a command is explained (this ask says no command)'
 }
 const EXPLAIN_LINES = 6 // changed lines that make a change worth a line of words
+
+// ---------- C16: a project's rules on one argument of an MCP tool, deny or ask only (never allow): server__tool(arg:glob),
+// e.g. github__delete_repo(name:*) or linear__create_issue(team:ENG*). The glob as a path's (* anything but /, ** anything);
+// never a bare *, a chained or risky one (as Bash's). Deny wins over ask over allow: a deny answers no with no card, an
+// ask holds it for you (no rule or streak answers it)
+export type McpRule = { act: 'deny' | 'ask'; rule: string }
+const MCP_RULE = /^([\w-]{1,64})__([\w-]{1,64})\((\w{1,64}):(.{1,200})\)$/
+export function mcpRuleOk(rule: unknown): string {
+  const r = typeof rule === 'string' ? rule.trim() : ''
+  const m = MCP_RULE.exec(r)
+  if (!m) return ''
+  const glob = m[4].trim()
+  return !glob || /^[*\s]*$/.test(glob) || CHAIN.test(glob) || risky(glob) ? '' : r
+}
+export function mcpRuleOf(rules: McpRule[] | undefined, tool: unknown, input: unknown): McpRule | undefined {
+  if (!rules?.length || typeof tool !== 'string' || !tool.startsWith('mcp__') || !input || typeof input !== 'object') return
+  const hit = (act: McpRule['act']) =>
+    rules.find(x => {
+      const m = x.act === act ? MCP_RULE.exec(mcpRuleOk(x.rule)) : null
+      const v = m && tool === `mcp__${m[1]}__${m[2]}` ? (input as Record<string, unknown>)[m[3]] : undefined
+      return typeof v === 'string' && globRe(m![4].trim()).test(v)
+    })
+  return hit('deny') ?? hit('ask')
+}

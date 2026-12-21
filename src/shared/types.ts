@@ -1,4 +1,5 @@
 // Shapes shared by the daemon, the CLI and the renderer.
+import type { McpRule } from './ask.ts'
 import type { Schema } from './jsonSchema.ts'
 import type { LogShape } from './logSummary.ts'
 import type { TestFails } from './testFails.ts'
@@ -457,6 +458,7 @@ export type Project = { teamMessages?: 'ask' /* A64: messages within a family (a
   color?: string // TAB_COLORS': an accent (its icon, its workspaces' bar where they have none of their own, rail pins, bubbles)
   allow?: { tool: string; pattern: string; addedAt: number; hits?: number }[] // F14: its auto-answer rules (shared/ask.ts allowRuleOf): the user's only
   paths?: string[] // F6: a monorepo's folders that are this project (daemon/sparse.ts): its new worktrees check out only these, agents start in the first, Changes shows them first; unset: the whole repo
+  mcpRules?: McpRule[] // C16: deny or ask rules on one argument of an MCP tool (shared/ask.ts mcpRuleOf): the user's only
   alwaysAsk?: string[] // F15: path globs an ask that touches one is never auto-answered for (shared/ask.ts alwaysAskOf): the user's only, never a phone's
   icon?: string // an ICONS name or an emoji (icons.ts emojiOf): before its name in the sidebar, menus, the palette, the window's title
   letters?: string // #5: its badge's two letters, picked (none: text.ts badgeLetters' own, distinct across projects)
@@ -2374,7 +2376,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 395
+export const API = 396
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

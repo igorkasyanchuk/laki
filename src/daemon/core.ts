@@ -19,6 +19,7 @@ import { ranOf, scriptLog } from './scriptLogs.ts'
 import { subsInit } from './submodules.ts'
 import { teamHold, teamHook, teamSweep } from './team.ts'
 import { type AllowRule, allowRuleOf, alwaysAskOf, type Perm, permOf, rulePattern, sayable, standing, TELL_WHY, waitKind } from '../shared/ask.ts'
+import { mcpDeny, mcpHeld } from './mcpRules.ts' // C16
 import { looksInjected } from '../shared/fence.ts'
 import { guardFor } from './tempGuards.ts'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -3909,7 +3910,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
         const cmd = pl.tool_name === 'Bash' && typeof pl.tool_input?.command === 'string' ? (pl.tool_input.command as string) : undefined
         r.permCmd = cmd?.slice(0, 2000)
         r.permCut = cmd !== undefined && cmd.length > 2000
-        r.held = alwaysAskOf(projectOfTab(tab)?.alwaysAsk, r.perm ?? {}) // F15: never a rule's, its card says why
+        r.held = mcpHeld(tab, pl) ?? alwaysAskOf(projectOfTab(tab)?.alwaysAsk, r.perm ?? {}) // F15: never a rule's, its card says why; C16: an MCP ask rule's too
         if (r.held && r.perm) log(`always-ask ${tab.workspace} ${tab.name}: ${r.perm.tool} ${redact(r.perm.what)} touches ${r.held}: asked`)
         if (sandboxed(tab)) r.boxed = sandboxStop(pl) // S66: this ask's, or none: a card never keeps an older ask's command for this one's Yes
       }
@@ -3920,6 +3921,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       if (again) break
       const text = pl.message ?? (r.perm ? `Claude needs your permission to use ${r.perm.tool}` : '')
       // F14: an ask a project rule allows is answered as your click would, told to no one; one it can't answer is told
+      if (pl.hook_event_name === 'PermissionRequest' && r.perm && mcpDeny(tab, pl, r.perm, () => told(tab, r, text))) break // C16: deny wins: its no, no card
       const rule = pl.hook_event_name === 'PermissionRequest' && r.perm && !r.held ? allowRuleOf(rulesOf(tab), { status: 'waiting', ask: { options: [], at: 0, ...r.perm }, secret: r.secret, planAsk: r.planAsk }, false) : undefined
       if (rule && r.perm) {
         autoAllow(tab, rule, r.perm, () => told(tab, r, text))

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Deny or ask rules on one argument of an MCP tool (a project's settings › MCP tool rules): a deny answers no with no card.
 - A workflow's risky choice written in Ukrainian (Злити, Видалити…) gets no phone, Telegram or Slack buttons either.
 - The talk pill no longer hangs on a red dot when On this Mac's listening stops by itself: it writes down what it heard, or says the mic stopped.
 - Slack now gets the long-turn and loop alerts and remote access's turning-off warning too.
