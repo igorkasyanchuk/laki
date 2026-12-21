@@ -130,7 +130,7 @@ html.material .app:not([data-dz], .narrow, .full) .main { margin: var(--sp-4) va
    Here, before their own rules, so what they keep (a peek's colored edge, a tooltip's small corners) wins. Solid under
    Reduce transparency, in glass (components.css: the window's blur is native, a backdrop-filter over it flickers) and
    in looks marked opaque (html.opaque: themes.ts OPAQUE_LOOKS). Never on a list's rows: only these float */
-:is(.menu, .modal, .finder, .tip, .help-card, .toast, .whats-new, .ach-toast, .shown-pop, .tunnel-pop, .ws-peek, .link-peek, .nw-start-pop, .pi-complete, .key-strip, .web-pick) { background: var(--surface-bg); backdrop-filter: var(--surface-blur); border: 0.5px solid var(--surface-edge); border-radius: var(--r-window); box-shadow: var(--surface-lift); }
+:is(.menu, .modal, .finder, .tip, .help-card, .toast, .whats-new, .ach-toast, .shown-pop, .tunnel-pop, .ws-peek, .link-peek, .nw-start-pop, .pi-complete, .rd-peek, .key-strip, .web-pick) { background: var(--surface-bg); backdrop-filter: var(--surface-blur); border: 0.5px solid var(--surface-edge); border-radius: var(--r-window); box-shadow: var(--surface-lift); }
 :root { --pane-dim: 0.88; } /* Dim other panes: how much a split's other panes keep */
 :root { --snap-dim: 0.6; } /* the start-up snapshot: how much of the last layout shows until the first view */
 :root { --surface-a: 72%; --surface-bg: color-mix(in srgb, var(--panel) var(--surface-a), transparent); --glass-blur: 24px; --surface-blur: blur(var(--glass-blur)) saturate(1.6); --surface-edge: color-mix(in srgb, var(--fg) 16%, transparent); --surface-lift: var(--lift-1), var(--lift-3); }
@@ -1514,7 +1514,7 @@ button.nw-chip:hover, .nw-chip.on { background: var(--hover); }
 .queue-head { flex: none; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--pane-r) var(--sp-2) var(--pane-x); color: var(--muted); } /* its icon on the terminal's text edge, its words on --pane-x2 */
 .queue-head > .icon-svg { width: var(--pane-icon); flex: none; }
 .queue-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.queue-what b { color: var(--fg); font-weight: 600; }
+.queue-what b { color: var(--fg); font-weight: 600; } .followup-strip .queue-head { flex-wrap: wrap; } .followup-strip .queue-what { flex-basis: 12em; white-space: normal; } /* #3: its words wrap, the buttons go under them in a narrow pane */
 .queue-head button:not(.ib) { font-size: var(--fs-2); padding: var(--sp-1) var(--sp-4); } /* text buttons: an icon one (its ✕) keeps its square */
 .queue-list { list-style: none; margin: 0; padding: 0 var(--sp-3) var(--sp-3); overflow: auto; min-height: 0; }
 .queue-list li { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-1) var(--sp-1) var(--sp-1) calc(var(--pane-x) - var(--sp-3)); border-radius: var(--r-m); } /* a row's mark on --pane-x (the list's own --sp-3 in), its words on --pane-x2 */
@@ -4209,7 +4209,7 @@ html:not(.opaque, .glass-full) .settings-main > .edge-glass { margin-bottom: cal
    shape: ui-smoke's Ship sheet */
 @supports (corner-shape: squircle) {
   :root { --r-window: calc(var(--r-xl) * 1.25); --r-panel: calc(var(--r-l) * 1.25); --r-control: calc((var(--r-m) + 1px) * 1.25); }
-  :is(.menu, .modal, .finder, .nw-composer, .rd-box, .ship-secrets, .phone-sheet, .side-strip, .help-card, .toast, .whats-new, .ach-toast, .shown-pop, .tunnel-pop, .ws-peek, .link-peek, .nw-start-pop, .ai-float, .pi-complete, .key-strip, .web-pick, .set-group, .need, .remote-risk, .ws, .menu-item, .palette-item, input, select, textarea, button:not([class]), button.primary, .buttons button, .side-panel, .info, .rd-proof, .preset, .account-row, .theme, .seg, .seg button, .run-btn, .rail-icon, .pin-card, .ext-peek, .ext-layout-bar, .outbox-item, .voice-hist, .set-subgroup, .two-ways > div, .sc-you, .ship-banner, .ship-split, .board-col, .desk-tile, .board-card, .md pre, .ext-tile, .widget-card, .pick-bar, .ai-queued, .wf-node:not(.pill), .rd-turn),
+  :is(.menu, .modal, .finder, .nw-composer, .rd-box, .ship-secrets, .phone-sheet, .side-strip, .help-card, .toast, .whats-new, .ach-toast, .shown-pop, .tunnel-pop, .ws-peek, .link-peek, .nw-start-pop, .ai-float, .pi-complete, .rd-peek, .key-strip, .web-pick, .set-group, .need, .remote-risk, .ws, .menu-item, .palette-item, input, select, textarea, button:not([class]), button.primary, .buttons button, .side-panel, .info, .rd-proof, .preset, .account-row, .theme, .seg, .seg button, .run-btn, .rail-icon, .pin-card, .ext-peek, .ext-layout-bar, .outbox-item, .voice-hist, .set-subgroup, .two-ways > div, .sc-you, .ship-banner, .ship-split, .board-col, .desk-tile, .board-card, .md pre, .ext-tile, .widget-card, .pick-bar, .ai-queued, .wf-node:not(.pill), .rd-turn),
   html.material .app:not([data-dz], .narrow, .full) .main,
   :where(:root:not([data-look='clay'], [data-look='groovy'], [data-look='diner'])) .app:not([data-dz], .narrow) .tabbar > .tab-list > .tab { corner-shape: squircle; }
   .capsule, .capsule :is(button, textarea) { corner-shape: round; }

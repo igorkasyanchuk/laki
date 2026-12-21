@@ -9,7 +9,7 @@
 .rd-jump button { width: var(--h-s); height: var(--h-s); padding: 0; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--panel); color: var(--muted); font-size: var(--fs-1); line-height: 1; }
 .rd-jump button:hover, .rd-jump button.on { color: var(--fg); }
 /* #8: your prompts beside the ▲▼ (Reader.tsx PromptPeek): newest first, each its time, words and the reply's start; a search under them */
-.rd-peek { position: absolute; top: 0; right: calc(100% + var(--sp-3)); width: min(380px, 70cqi, 80vw); display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--panel); box-shadow: var(--lift-2); overflow: hidden; }
+.rd-peek { position: absolute; top: 0; right: calc(100% + var(--sp-3)); width: min(380px, 70cqi, 80vw); display: flex; flex-direction: column; overflow: hidden; } /* its surface: a menu's (styles.css) */
 .rd-peek-list { max-height: min(340px, 60vh); margin: 0; padding: var(--sp-1); overflow-y: auto; list-style: none; }
 .rd-peek-list li { display: grid; gap: 1px; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-s); border-left: 2px solid transparent; cursor: pointer; font-size: var(--fs-2); line-height: 1.4; }
 .rd-peek-list li.on { background: color-mix(in srgb, var(--accent) 12%, transparent); border-left-color: var(--accent); }

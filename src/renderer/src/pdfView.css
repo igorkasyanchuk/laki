@@ -1,6 +1,6 @@
 /* PdfView.tsx' own (#5): out of the window's first load, it loads with the component (npm run size) */
-.pdf { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--sp-3); width: 100%; }
-.pdf-bar { display: flex; align-items: center; gap: var(--sp-3); }
+.pdf { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--sp-3); width: 100%; font-family: var(--ui-font); padding: 0 var(--sp-3); box-sizing: border-box; }
+.pdf-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); } .pdf-bar > .muted { white-space: nowrap; }
 .pdf-mode button { height: var(--h-s); padding: 0 var(--sp-4); font-size: var(--fs-2); }
 .pdf-mode button.on { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--fg); }
 .pdf-scroll { flex: 1; min-height: 240px; max-height: 64vh; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: var(--sp-4); padding: var(--sp-3); border-radius: var(--r-m); background: color-mix(in srgb, var(--fg) 6%, var(--bg)); }

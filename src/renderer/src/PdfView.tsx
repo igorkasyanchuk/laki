@@ -159,7 +159,7 @@ export default function PdfView({ path, doc, here, onSend }: { path: string; doc
             {draft && (
               <div className="art-note art-draft">
                 <b className="art-n">{draft.n}</b>
-                <span className="muted small" title={draft.quote}>p. {draft.page}{draft.quote ? ` · “${draft.quote.length > 40 ? `${draft.quote.slice(0, 40)}…` : draft.quote}”` : ''}</span>
+                <span className="art-sel" title={draft.quote}>p. {draft.page}{draft.quote ? ` · “${draft.quote.length > 40 ? `${draft.quote.slice(0, 40)}…` : draft.quote}”` : ''}</span>
                 <input autoFocus value={draft.note} placeholder="What to change here…" onChange={e => setDraft({ ...draft, note: e.target.value })} onKeyDown={e => (e.key === 'Enter' ? (e.preventDefault(), draft.note.trim() && (setMarks(m => [...m, draft]), setDraft(null))) : e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), setDraft(null)))} />
                 <button type="button" disabled={!draft.note.trim()} onClick={() => (setMarks(m => [...m, draft]), setDraft(null))}>
                   Add

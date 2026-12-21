@@ -2908,7 +2908,7 @@ export function FollowupStrip({ ws, busy: working, onGo }: { ws: { id: string; b
   const dirty = ws.stat?.dirty ?? 0
   const no = working ? 'An agent is at work here: once its turn ends' : dirty ? `Commit or stash its ${dirty} uncommitted file${dirty === 1 ? '' : 's'} first` : ''
   return (
-    <div className="queue-strip show-strip branch-strip" data-dock="bottom" role="region" aria-label="Continue on a fresh branch">
+    <div className="queue-strip show-strip branch-strip followup-strip" data-dock="bottom" role="region" aria-label="Continue on a fresh branch">
       <div className="queue-head">
         <Icon name="gitBranch" size={13} />
         <span className="queue-what">
