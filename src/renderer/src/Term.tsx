@@ -1,5 +1,6 @@
 // One xterm.js per visible tab. It attaches to the daemon's session (snapshot, then the live stream)
 // and detaches on unmount; switching tabs re-attaches. WebGL renders only this visible terminal.
+import { SCROLLBACK, scrollbackOf } from '../../shared/types'
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
 import { WebLinksAddon } from '@xterm/addon-web-links'
@@ -29,6 +30,12 @@ import { cmdsIn, termCmds } from './termCmds'
 import { termBroadcast } from './termBc'
 
 export const xterms = new Map<string, Terminal>() // per tab: the KeyBar asks for its cursor-key mode
+// C18: Settings' history, every terminal's (App sets it as settings change)
+let scrollbackNow = SCROLLBACK
+export function termScrollback(n?: number) {
+  scrollbackNow = scrollbackOf(n)
+  for (const t of xterms.values()) t.options.scrollback = scrollbackNow
+}
 // K1: two views of one terminal in a window (an extension's cell and its full view) share the window's socket: it
 // detaches only as the last one goes, and the one left attaches again (its snapshot, its size); a read-only view doesn't
 // size it while a live one shows it
@@ -179,7 +186,7 @@ export function Term({
       fontSize,
       ...look,
       disableStdin: api.answerOnly, // D7
-      scrollback: 5000,
+      scrollback: scrollbackNow,
       allowProposedApi: true,
       allowTransparency: transparent(),
       macOptionIsMeta: true,

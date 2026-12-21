@@ -66,7 +66,7 @@ import * as screensMod from './screens.ts'
 import { STATE_V } from '../shared/update.ts'
 import * as cs from './codespace.ts'
 import * as gitlab from './gitlab.ts'
-import { type Client, Session } from './session.ts'
+import { type Client, scrollbackSet, Session } from './session.ts'
 import { HostPty, ptyForget, ptyGone, ptyHooks, ptyList, ptyLost, ptyOn, ptyPid, ptyTakes, ptyUp, ptyVersion, ptyWake, ptyWhy } from './ptyHost.ts'
 import { AcpPty } from './acp.ts'
 import { secretsDrop, secretsDropWs } from './secrets.ts'
@@ -2592,7 +2592,7 @@ export function settingsOk(o: Settings, own = false): Settings {
   if ('artifactHosts' in o) o = { ...o, artifactHosts: Array.isArray(o.artifactHosts) ? [...new Set(o.artifactHosts.filter(artHostOk).map(h => h.toLowerCase()))].slice(0, 200) : undefined } // S18: names on the internet only
   o = capSettings(o) // #3: a cost warning's dollars; the default spend cap and the daily one (cap.ts), or refused
   if (o.pushAtMac !== undefined && o.pushAtMac !== 'hold' && o.pushAtMac !== 'push') throw new Error(`When I'm at the Mac: hold or push, not ${JSON.stringify(o.pushAtMac)}`)
-  for (const [k, lo, hi] of [['pushAfter', 10, 3600], ['pushIdle', 30, 3600]] as const) if (o[k] !== undefined && !(Number.isInteger(o[k]) && o[k]! >= lo && o[k]! <= hi)) throw new Error(`${k}: whole seconds, ${lo} to ${hi}`)
+  for (const [k, lo, hi] of [['pushAfter', 10, 3600], ['pushIdle', 30, 3600], ['scrollback', 1000, 50000]] as const) if (o[k] !== undefined && !(Number.isInteger(o[k]) && o[k]! >= lo && o[k]! <= hi)) throw new Error(`${k}: whole ${k === 'scrollback' ? 'lines' : 'seconds'}, ${lo} to ${hi}`)
   if ('backupEvery' in o && o.backupEvery !== undefined && o.backupEvery !== 'off' && o.backupEvery !== 'weekly') throw new Error(`Back up: weekly or off, not ${JSON.stringify(o.backupEvery)}`)
   if ('backupDir' in o && o.backupDir !== undefined) o = { ...o, backupDir: (d => { if (d && !(d.startsWith('/') || d === '~' || d.startsWith('~/'))) throw new Error("Back up into: a folder's full path (~ is home)"); return d || undefined })(String(o.backupDir).trim()) }
   if ('mcp' in o) o = { ...o, mcp: mcpOk(o.mcp, state.settings?.mcp, MASK, ENV_KEY, !!sandboxBin()) } // #6: every project's MCP servers (a value sent back masked: the one kept)
@@ -2614,7 +2614,7 @@ export function settingsSet(o: Settings, own = false) {
   state.settings = { ...state.settings, ...o, botsPaused: state.settings?.botsPaused } // R15: Pause all's (botsPause), never a settings page's old copy
   for (const k of ['tmExclude', 'spotlightExclude'] as const) if (k in o && !!o[k] !== !!was?.[k]) void excludeAll(k, !!o[k]) // every worktree there is, in or out
   if (Array.isArray(o.actions)) slugActions(state.settings.actions)
-  setIconLook(lookOf(state.settings)) // a change: the widgets' icons, so the app asks for their HTML again
+  setIconLook(lookOf(state.settings)); if ('scrollback' in o) scrollbackSet(state.settings.scrollback, sessions.values()) // the widgets' icons, so the app asks for their HTML again; C18: the history's lines
   save()
   changed()
   if ('diffStat' in o || 'fullReview' in o) void scanStats() // its numbers now, not at the next scan

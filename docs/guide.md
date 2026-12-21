@@ -905,6 +905,10 @@ and so is what it selects: hold ⌥ to select in Laki instead (⌥-double-click 
 ↓ back to the newest stays there until you're back. A long page (Settings, Help, Calendar, Workflows…) scrolled well
 down gets ↑ at its bottom right, back to the top.
 
+**History:** Settings › Terminal › History sets how many lines each terminal keeps above its screen, 1,000 to 50,000
+(5,000 by default), in the window and in what Laki saves; a live terminal follows a change (a smaller one drops the
+oldest lines). More takes more memory.
+
 **Find:** ⌘F searches the active pane's terminal and its scrollback; every match is yellow. In Changes or the Review
 tab (the last place you clicked), ⌘F finds words in the diff's lines instead, and in the Reader in its chat (a tab
 shown as its Reader finds there even when you haven't clicked it; its drawn words only): ⏎ next, ⇧⏎ previous, Esc closes. With a word or a line selected there (up to 1,000 characters), ⌘F starts with it, found.
@@ -5170,7 +5174,7 @@ Laki starts agents and what Laki does itself, not what you type in a shell tab: 
   (working, waiting on you, done: the terminal status it sends Laki's terminals). Grok's terminal UI takes no hooks from outside `~/.grok`,
   so Laki reads its screen and window title: Enter or a prompt starts a turn, *Action Required* is waiting, a few
   quiet seconds end it and notify (a turn you started with Enter only after 8 seconds: a shorter one is likely a menu). Laki never writes `~/.gemini`, `~/.grok` or `~/.config/opencode`.
-- **Snapshots** keep 5,000 lines of scrollback.
+- **Snapshots** keep 5,000 lines of scrollback (Settings › Terminal › History: 1,000 to 50,000).
 - **Sleeping agents** live in the daemon's memory: a daemon restart resumes every tab used within *Sleep idle agents after*, asleep or not. A process that
   left its tab's tree (a double fork) shows nowhere in Resources.
 - **Fork** copies commits only; uncommitted changes stay behind.

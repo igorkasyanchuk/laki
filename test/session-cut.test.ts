@@ -9,6 +9,8 @@ import { test } from 'node:test'
 import { CUT_LINE, TURN_FILE_MAX, TURN_HEAD, TURN_MAX, TurnKeep } from '../src/daemon/turnKeep.ts'
 import { createIn, readIn, readStorage, writeNoFollow } from '../src/daemon/storageIO.ts'
 import { execFileSync } from 'node:child_process'
+import { scrollbackSet, Session, termOpts } from '../src/daemon/session.ts'
+import { SCROLLBACK } from '../src/shared/types.ts'
 
 test('TurnKeep: a short turn unchanged; a 2 MB turn keeps its first and last lines and one marker, and writes the whole of it', t => {
   const dir = mkdtempSync(join(tmpdir(), 'laki-turn-'))
@@ -201,4 +203,26 @@ test('E20: storageIO: links, a dangling link, a hard link, a FIFO and a linked f
   assert.equal(readFileSync(yours, 'utf8'), 'mine', 'yours as it was')
   assert.ok(!existsSync(ghost) && !existsSync(join(out, 'f.json')), 'nothing made outside')
   rmSync(top, { recursive: true })
+})
+
+// C18: Settings' history: a larger one keeps more of a terminal's lines in what's saved; out of 1,000 to 50,000: 5,000
+test('C18: the saved screen keeps more lines with a larger scrollback; a live terminal follows a change', async t => {
+  const run = async () => {
+    const s = new Session('h', '/bin/sh', ['-c', 'seq 1 12000; sleep 30'], { cwd: tmpdir(), env: process.env as Record<string, string>, cols: 40, rows: 10 })
+    t.after(() => s.kill())
+    for (let i = 0; i < 200 && !s.allText().includes('12000'); i++) await new Promise(r => setTimeout(r, 50))
+    return s
+  }
+  t.after(() => scrollbackSet(undefined))
+  scrollbackSet(999999)
+  assert.equal(termOpts.scrollback, SCROLLBACK, 'out of range: the default')
+  const small = await run()
+  const lines = (x: Session) => x.saved()!.split(/\r?\n/).length
+  assert.ok(lines(small) <= SCROLLBACK + 20, String(lines(small)))
+  scrollbackSet(20000)
+  const big = await run()
+  assert.ok(lines(big) >= 12000, String(lines(big)))
+  scrollbackSet(2000, [big])
+  assert.equal(big.term.options.scrollback, 2000, 'a live one follows')
+  assert.ok(lines(big) <= 2000 + 20, String(lines(big)))
 })

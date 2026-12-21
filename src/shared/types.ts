@@ -1067,6 +1067,7 @@ export type Settings = {
   agentsOff?: Agent[] // turned off (Agents & profiles' On switch): agentOn
   branchPrefix?: string
   fontSize?: number
+  scrollback?: number // C18: a terminal's lines kept above its screen, the daemon's and the window's (scrollbackOf)
   fontFamily?: string
   copyOnSelect?: boolean
   haptics?: boolean // a Force Touch trackpad's tap as a swipe arms, a split snaps, an Allow (renderer haptic.ts, main's laki-haptic; unset: on, macOS's app only)
@@ -2491,3 +2492,6 @@ export function veiled(v: View): View {
 export const WS_TRASH_DAYS = 30 // settings.wsTrashDays unset
 export const TRASH_FAILED = "couldn't be kept in the trash" // wsTrash.ts' refusal; App.tsx asks Delete anyway on it
 export const CHAT_KEEP_DAYS = 365 // settings.chatKeepDays unset: Claude Code's own default is 30, after which Laki's Reader, resume and search lose a chat
+// C18: Settings' terminal history, 1,000 to 50,000 lines (5,000 unset), the daemon's headless terminals and xterm's
+export const SCROLLBACK = 5000
+export const scrollbackOf = (n?: unknown) => (Number.isInteger(n) && (n as number) >= 1000 && (n as number) <= 50000 ? (n as number) : SCROLLBACK)

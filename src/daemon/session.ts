@@ -11,7 +11,7 @@ import type { IMarker } from '@xterm/headless'
 import serializeAddon from '@xterm/addon-serialize'
 import { askOf, STEPS, stepAt } from '../shared/ask.ts'
 import { CmdMarks, cmdText, type CmdSent, osc133 } from '../shared/osc133.ts'
-import type { Ask } from '../shared/types.ts'
+import { type Ask, SCROLLBACK, scrollbackOf } from '../shared/types.ts'
 import { PROGRAM_REPLY, ProgramRecords } from './program.ts'
 import { join } from 'node:path'
 import { TurnKeep } from './turnKeep.ts' // A1, C14: a full-screen agent's turn, the rows it scrolled off: head and tail kept
@@ -23,7 +23,12 @@ export type Client = { id: number; send(msg: unknown): void }
 export type Pty = { pid: number; write(d: string): void; resize(cols: number, rows: number): void; kill(signal?: string): void; onData(f: (d: string) => void): unknown; onExit(f: (e: { exitCode: number; signal?: number }) => void): unknown; group?(signal: string): void }
 export type PtyOpts = { file: string; args: string[]; cwd: string; env: Record<string, string>; cols: number; rows: number }
 
-const SCROLLBACK = 5000
+// C18: Settings' history (core sets it at its load and as it changes; a live terminal's too)
+export const termOpts = { scrollback: SCROLLBACK }
+export function scrollbackSet(n: unknown, live: Iterable<Session> = []) {
+  termOpts.scrollback = scrollbackOf(n)
+  for (const s of live) if (!s.exited) s.term.options.scrollback = termOpts.scrollback // xterm keeps what fits: the oldest lines go
+}
 // a size given before its program's first output is applied at that output (begin): a shell still starting reads the
 // size and writes it back as its line editor sets up (bash's readline: get, then set, before its first prompt), and a
 // size set in between was lost (1 run in 200 of api.test's resize under load); what's typed meanwhile is held too (E6). One that prints nothing gets it this long after it starts
@@ -132,7 +137,7 @@ export class Session {
     this.storage = opts.env.LAKI_STORAGE_FOLDER || undefined
     const cols = opts.cols || 120
     const rows = opts.rows || 32
-    this.term = new headless.Terminal({ cols, rows, scrollback: SCROLLBACK, allowProposedApi: true })
+    this.term = new headless.Terminal({ cols, rows, scrollback: termOpts.scrollback, allowProposedApi: true })
     this.term.loadAddon(this.ser as unknown as Parameters<headless.Terminal['loadAddon']>[0]) // the serialize addon's types are xterm's, not headless'
     keepLinks(this.ser as unknown as { _serializeBufferByRange?: unknown }, coreOf(this.term))
     this.term.onTitleChange(t => (this.title = t))
@@ -186,7 +191,7 @@ export class Session {
   // in the next shell); none while an app holds the alternate screen (vim's: not a shell's screen)
   saved(): string | undefined {
     if (this.term.buffer.active.type === 'alternate') return undefined
-    return this.ser.serialize({ scrollback: SCROLLBACK, excludeModes: true, excludeAltBuffer: true })
+    return this.ser.serialize({ scrollback: termOpts.scrollback, excludeModes: true, excludeAltBuffer: true })
   }
 
   // R6: what a terminal that outlived the daemon printed before (the pty host's buffer), into the mirror only. redraw:
@@ -315,7 +320,7 @@ export class Session {
   // snapshot is the serialize addon's output plus the state it leaves out: cursor visibility and style,
   // mouse encoding, scroll region.
   snapshot(): string {
-    let s = this.ser.serialize({ scrollback: SCROLLBACK })
+    let s = this.ser.serialize({ scrollback: termOpts.scrollback })
     const core = coreOf(this.term)
     const enc = core?.coreMouseService?.activeEncoding
     if (enc === 'SGR') s += '\x1b[?1006h'
@@ -340,7 +345,7 @@ export class Session {
   screenText(lines = 20, from = 0): string {
     const b = this.term.buffer.active
     let end = b.length
-    while (end > from && !b.getLine(end - 1)?.translateToString(true).trim()) end-- // from the bottom: sweepRunning reads every claude's, the scrollback is 5000 lines
+    while (end > from && !b.getLine(end - 1)?.translateToString(true).trim()) end-- // from the bottom: sweepRunning reads every claude's, the scrollback is 5,000 lines unless Settings says more
     const out: string[] = []
     for (let i = Math.max(from, end - lines); i < end; i++) out.push(b.getLine(i)?.translateToString(true) ?? '')
     return out.join('\n')

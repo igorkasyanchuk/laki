@@ -43,7 +43,7 @@ import { turnNext } from './Diff'
 import type { TurnApi } from './TurnStrip'
 import type { Collision } from '../../shared/overlap'
 import { workspacePulse } from '../../shared/botLive'
-import { xterms } from './Term'
+import { termScrollback, xterms } from './Term'
 import { changesFileGo } from './reviewFile'
 import type { SelectionUse } from './SelPill'
 import { PhoneBar, sentToPhone, useDrawerSwipe } from './Phone'
@@ -1684,6 +1684,7 @@ export function App() {
     repoSheet(...a), setDialog, setStudioChats, settings, studioChats, studioOn, toast, view,
   })
   const fontSize = settings.fontSize ?? FONT_SIZE // Settings' size: every tab's, less its own zoom
+  useEffect(() => termScrollback(settings.scrollback), [settings.scrollback]) // C18
   // ⌘± zoom the tab with the keyboard (laki.zoom: each tab's points over Settings' size; ⌘0 back to it), a page its own
   // size (below)
   const [zooms, setZooms] = useState<Record<string, number>>(() => (z => (z && typeof z === 'object' && !Array.isArray(z) ? z : {}))(load<unknown>('laki.zoom', {})) as Record<string, number>)

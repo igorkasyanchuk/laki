@@ -1,5 +1,6 @@
 // The terminal host: owns PTYs, state and scans; outlives the app. Reached over 127.0.0.1 only: POST /rpc (Authorization: Bearer <token>) and a WebSocket at /ws
 // ({ auth: <token> } first, or Bearer). The token lives in <data>/daemon.json (0600); a browser page can't read it, and an Origin that isn't ours is refused anyway.
+import { scrollbackSet } from './session.ts'
 import { mcpRulesSet } from './mcpRules.ts'
 import * as agentWaits from './agentWaits.ts'
 import './starterEnv.ts' // first: the starter's git and npm variables gone before any module reads process.env
@@ -299,7 +300,7 @@ core.adoptLoginPath(!!process.env.LAKI_FROM_APP) // the app's: its login shell's
 // the Keychain's values read together, not one sync spawn each as the state loads; the state only parsed here (readJson
 // would set an unreadable one aside before core.load's own handling of it)
 if (keychainOn()) await (st => kcWarm([...envNames(st), ...(Array.isArray(st?.settings?.inHooks) ? st.settings.inHooks.map((h: { name?: unknown }) => hookKey(String(h?.name))) : []), 'openrouter', 'endpoint', 'widget-secrets', 'telegram', ...vaultMod.vaultNames(st), ...quotaNames(st), ...keptNames(st)]))((() => { try { return JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')) } catch {} })()) // webhooks' secrets too; R2: bots' vaults, quota sources' tokens and kept secrets, never a sync spawn each later
-core.load(); keySweep() // key files still in plain text: into the Keychain now (keychain.ts), not at their first read
+core.load(); scrollbackSet(core.state.settings?.scrollback); keySweep() // key files still in plain text: into the Keychain now (keychain.ts), not at their first read
 const BORN = inRig() ? structuredClone(core.state) : undefined // testReset's: the state this test daemon started with
 alertsLoad() // the notices kept, and what waited as the last daemon went (alerts.ts)
 policyTick() // a managed policy: before any tab starts again (spawnTab checks it), then every 5 minutes

@@ -132,6 +132,7 @@ export type AppSettings = Paint & {
   agentsOff?: Agent[] // Agents & profiles' On switches (shared/types.ts agentOn)
   branchPrefix?: string
   fontSize?: number
+  scrollback?: number // C18
   fontFamily?: string
   copyOnSelect?: boolean
   rowSwipe?: boolean // two fingers across a row: Snooze, Archive, Seen (swipe.ts; unset: on on a Mac)
@@ -2531,6 +2532,7 @@ export function SettingsPage(p: {
                     </label>
                   )}
                   {row('Font size', "Every tab's; ⌘+ ⌘− ⌘0 change one tab's", 'fontSize', FONT_SIZE, FONT_SIZES, n => `${n}px`)}
+                  {row('History', 'Lines a terminal keeps above its screen; more takes more memory', 'scrollback', 5000, [1000, 2000, 5000, 10000, 20000, 50000], n => `${n.toLocaleString('en')} lines`)}
                   {row('Weight', undefined, 'fontWeight', '400', ['300', '400', '500', '600', '700'], w => `${w} · ${WEIGHTS[w]}`)}
                   {row('Line height', undefined, 'lineHeight', 1.15, [1, 1.1, 1.15, 1.2, 1.25, 1.3, 1.4, 1.5, 1.6, 1.8])}
                   {row('Letter spacing', undefined, 'letterSpacing', 0, [-1, -0.5, 0, 0.5, 1, 1.5, 2, 3], n => `${n}px`)}
