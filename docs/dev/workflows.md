@@ -10,3 +10,5 @@ W3: the canvas's zoom (Workflows.tsx `Canvas`' `z`, 0.5 to 1.5, `laki.wfZoom`): 
 pointer's canvas place is its client offset over `z` (a drag, the box, a dropped block); ⌘ or Ctrl and the wheel (a
 native listener, not passive) scales it by `exp(-deltaY / 300)`; the capsule (`.wf-zoom` in `.wf-zoomed`, over the
 scroller) steps by 10%, its % goes back to 100%, *Fit* fits every block. The box (marquee) pick was there already.
+
+W34: `RISKY_PICK` (safeFlowButtons, the one gate for a phone's, Telegram's and Slack's buttons) knows the Ukrainian stems of ship, merge, delete, push, send, deploy, publish, release, archive and approve too (written as `\u` escapes in the source): such a choice in Ukrainian gets no buttons either.

@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { nextAsk, fillData, hints, outsideVar, apiQuestions, shellFill, inputVals, branchOf, check, exitsOf, FLOW_ENDED, flowPortable, flowSummary, flowVars, fromApi, holds, jsonFill, outsOf, parse, portableInputs, renameBlock, runOf, simTrace, toFile, varsFill } from '../src/shared/workflow.ts'
+import { quickWait, safeFlowButtons, nextAsk, fillData, hints, outsideVar, apiQuestions, shellFill, inputVals, branchOf, check, exitsOf, FLOW_ENDED, flowPortable, flowSummary, flowVars, fromApi, holds, jsonFill, outsOf, parse, portableInputs, renameBlock, runOf, simTrace, toFile, varsFill } from '../src/shared/workflow.ts'
 import { valuesMasked } from '../src/shared/secrets.ts'
 import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
 import { AGENT, FLOW } from './flows.ts'
@@ -2040,4 +2040,13 @@ test('W32: a failed run pushes once till one ends done; a reminder pushes withou
   await rig.rpc('flowTick', { now: w.wait.remindAt + 1000 })
   await until(() => pushed.filter(x => x.includes('Ship it?')).length === before + 1, 'its reminder pushed')
   assert.match(pushed.filter(x => x.includes('Ship it?')).at(-1)!, /no answer in/)
+})
+
+// W34: a choice that means merge or delete in Ukrainian gets no buttons on a phone, as its English does
+test('W34: safeFlowButtons and quickWait refuse a Ukrainian merge, delete, deploy or approve', () => {
+  for (const o of ['Злити', 'Видалити гілку', 'Задеплоїти', 'Схвалити PR', 'Опублікувати', 'Відправити', 'Архівувати']) assert.equal(safeFlowButtons({ kind: 'ask', question: 'Що далі?', options: [o, 'Ні'] }), false, o)
+  assert.equal(safeFlowButtons({ kind: 'ask', question: 'Яку мову?', options: ['Англійська', 'Українська'] }), true, 'a harmless one keeps its buttons')
+  const run = (options: string[]) => ({ flow: { blocks: [{ id: 'a', kind: 'ask' }] }, cur: 'a', wait: { kind: 'ask', question: 'Далі?', options } }) as never
+  assert.equal(quickWait(run(['Злити', 'Ні'])), false)
+  assert.equal(quickWait(run(['Видалити', 'Ні'])), false)
 })
