@@ -657,6 +657,8 @@ export const codexOwn = () => {
 
 // Progress on tabs (settings.progress): told to claude and codex at every start, since the laki skill loads only for
 // Laki's own tasks
+// #7: a workspace started from pictures and a few words ("fix this"): agentCmd tells its agent to name it from them
+export const PIC_NOTE = `This workspace was started from pictures and a few words, so its name and branch are stand-ins. Once you have looked at the pictures, name it after what they show, in 2 to 5 words a person would say, first thing: \`laki rename . "<the name>"\` (its branch takes the name too).`
 export const PROGRESS_NOTE = () =>
   `You run in a Laki tab that shows how far along you are. While you work on a task, about every 20-30 seconds of work, run \`${LAKI_CLI} progress <0-100> "<what you're on>"\`: your estimate of the whole task, not the step (weigh the steps by how long they take), never going back down, 100 when it's done. Skip it for a quick answer.`
 
@@ -1239,6 +1241,12 @@ export async function branches(projectRef: string) {
   return { current, branches: all, main }
 }
 
+// #7: a picture's path in a prompt (the prompt box puts each pasted one on a line of its own, quoted when it has a
+// space) names nothing: left out of a new workspace's words. picShort: pictures and 3 words at most of its own ("fix
+// this"): its agent names it from what they show (picName)
+const PIC = /(^|\s)(?:"(?:~|\/)[^\n"]*\.(?:png|jpe?g|gif|webp)"|(?:~|\/)\S*\.(?:png|jpe?g|gif|webp))(?=\s|$)/gi
+export const noPics = (s: string) => s.replace(PIC, '$1').trim()
+export const picShort = (s = '') => (t => t !== s.trim() && t.split(/\s+/).filter(Boolean).length <= 3)(noPics(s))
 export const slug = (s: string) =>
   latin(s) // Cyrillic transliterated, accents dropped: перевірка логіна is perevirka-lohina
     .replace(/[^a-z0-9]+/g, '-')
@@ -2443,7 +2451,7 @@ function untitled(w: Workspace) {
 // untitled workspace the prompt names the workspace instead (a host's tabs never: its running hook sends no payload)
 export function titleFrom(tab: Tab, prompt: unknown) {
   if (tab.titled || tab.kind !== 'agent' || typeof prompt !== 'string') return
-  const task = taskTitle(prompt)
+  const task = taskTitle(noPics(prompt)) // #7: a picture's path names nothing
   if (!task || /^\/\S*$/.test(task)) return // a bare /command (/clear, /model) says nothing of the task
   const ws = state.workspaces.find(w => w.id === tab.workspace)
   if (ws && untitled(ws)) return void ((ws.name = task), (ws.untitled = undefined), (tab.titled = true), save()) // the tab keeps its agent's name, as a workspace's first agent does
@@ -2502,6 +2510,23 @@ export function tabBell(o: { id?: string; ws?: string; on?: unknown }) {
 // the rail's pins: workspaces, specs and brainstorms (settings.railPlans, while Specs is on) and bots (while Bots are
 // on), RAIL_PINS in all
 export const railTaken = () => state.workspaces.filter(x => x.railPin && !x.archived).length + (specsOn(state.settings) ? (state.settings?.railPlans?.length ?? 0) : 0) + (botsOn(state.settings) ? (state.bots ?? []).filter(b => b.railPin).length : 0)
+// #7: a workspace started from pictures, named by its agent from what they show: its branch, Laki's made one still
+// called after the few words typed, takes the name too (git branch -m), while nothing of it is pushed and it has no PR.
+// A branch of that name already there: it stays as it was
+async function picBranch(w: Workspace, name: string) {
+  const proj = state.projects.find(p => p.id === w.project)
+  const was = w.branch
+  const b = `${branchPrefix(proj)}${slug(name)}`
+  if (!proj || w.kind !== 'worktree' || !w.madeBranch || w.prUrl || w.host || !slug(name) || b === was || was !== `${branchPrefix(proj)}${w.id}`) return
+  if ((await git(w, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}').then(Boolean, () => false)) || (await hasRef(proj, `refs/heads/${b}`))) return
+  const ok = await git(w, 'branch', '-m', was, b).then(() => true, e => (wsLog(w, `branch not renamed to ${b}: ${firstLine(e)}`), false))
+  if (!ok || w.branch !== was) return
+  w.branch = b
+  if (w.turnBranch === was) w.turnBranch = b
+  wsLog(w, `branch ${was} renamed ${b}, after what its pictures show`)
+  save()
+  changed()
+}
 export function wsSet(o: { waitingOn?: string | null; id: string; color?: string; name?: string; autoFix?: boolean; autoReview?: boolean; autoMerge?: boolean; autoLand?: boolean; muted?: boolean; important?: boolean; private?: boolean; pinned?: boolean; railPin?: boolean; icon?: string; browser?: string; unrelate?: string; pending?: { at?: number | 'limit'; prompt?: string } | null; start?: boolean; from?: { ws?: string; tab?: string }; asked?: boolean; auto?: boolean; cap?: unknown }) {
   const w = findWs(o.id)
   const cap = o.cap !== undefined ? capParse(o.cap) : undefined // its error before anything changes
@@ -2533,6 +2558,8 @@ export function wsSet(o: { waitingOn?: string | null; id: string; color?: string
     w.name = name && name !== w.id ? name : undefined // the id itself: back to it
     w.untitled = false // yours: no prompt renames it
     if (!o.auto && (!agent || o.asked)) w.named = w.name ? true : undefined // yours (or asked for): kept; back to its id: agents may name it again
+    if (w.picName && agent && w.name) void picBranch(w, w.name)
+    delete w.picName // named now: by its agent from the pictures, or by you (your Rename keeps the branch)
   }
   // turned on again: fix CI and fix conflicts get their tries back at the next scan (autoPR: a scan under way would
   // write its own copy of ws.fix over a reset made here)
@@ -3115,13 +3142,14 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
   if (o.codespace !== undefined) cloudCheck(proj, o)
   if (o.startAt !== undefined) startCheck(o.startAt, preset, agent, o.codespace)
   o = await fromIssue(proj, o) // after the checks: they're instant, gh isn't
+  const pic = !o.name?.trim() && picShort(o.prompt) // #7: named by its agent, from the pictures
   // the folder's own workspace (not a scheduled run's session): Local again is that one, as it is (asked again below:
   // another wsNew may make it meanwhile)
   const own = () => (o.local || proj.git === false ? state.workspaces.find(w => w.project === proj.id && w.kind === 'local' && !w.schedule) : undefined)
   // an agent or a prompt asked for there: another local workspace beside it, with that agent (a folder has its own
   // from the start, a shell: the new-workspace page's Create would give that back with no agent started)
   if (own() && !o.another && (o.prompt?.trim() || o.link?.trim() || (o.preset && o.preset !== 'none'))) {
-    o = { ...o, another: true, name: o.name || (o.prompt ?? '').split(/\s+/).slice(0, 4).join(' ') }
+    o = { ...o, another: true, name: o.name || noPics(o.prompt ?? '').split(/\s+/).slice(0, 4).join(' ') }
     step(`${own()!.id} is the folder's own workspace: another one beside it`)
   }
   if (!own() || o.another) o = await fromPRLink(proj, o)
@@ -3152,11 +3180,11 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
     if (scratch) mkdirSync(ws.path, { recursive: true, mode: 0o700 })
     // its id is the folder's (or a slug): named after what it's for, the name given or its prompt's words; with neither, its
     // agent's first prompt names it (untitled)
-    const called = Array.from(asked || (o.prompt?.trim() ? taskTitle(o.prompt) : '')).slice(0, 60).join('')
+    const called = Array.from(asked || (o.prompt?.trim() ? taskTitle(noPics(o.prompt)) : '')).slice(0, 60).join('')
     if (called) ws.name = called
     else ws.untitled = true
   } else {
-    const words = o.name || (o.prompt ?? '').split(/\s+/).slice(0, 4).join(' ')
+    const words = o.name || noPics(o.prompt ?? '').split(/\s+/).slice(0, 4).join(' ')
     const want = slug(words)
     const id = await uniqueWsId(want, proj)
     const path = proj.host ? `${(await hostUp(proj.host)).dir}/worktrees/${proj.id}/${id}` : join(worktreesOf(proj), id)
@@ -3202,6 +3230,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
     }
     if (!proj.host) await copyIncludes(proj, ws) // before setup and the agent: they may read .env. ponytail: not on a host (setup can copy them from $LAKI_PROJECT_PATH)
   }
+  if (pic) ws.picName = true
   if (proj.host) await readHostCfgs(ws) // its setup, env and ports
   if (o.race) ws.race = o.race
   if (o.issued) ws.issue = o.issued

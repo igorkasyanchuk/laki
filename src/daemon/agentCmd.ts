@@ -10,7 +10,7 @@ import { writeAtomic } from '../shared/conn.ts'
 import { claudeMcpConfig, codexMcpArgs, type McpServer, mcpAll, mcpFor, mcpHomed, openCodeMcp, skillsOffArgs } from '../shared/mcp.ts'
 import { type Agent, agentOffSaid, agentOn, EFFORTS, isAgent, FAST, SUBAGENTS, subagentsOk, type Net, netList, permArgs, permInArgs, type Tab } from '../shared/types.ts'
 import * as agentCliMod from './agentCli.ts'
-import { claudeFile, cliArgv, cliEnv, codexOwn, gitWrites, LAKI_NOTE, localHooks, memoryParts, memoryRoot, ownArgs, presetOf, PROGRESS_NOTE, projectConfig, rtOf, sandboxed, save, shell, state } from './core.ts'
+import { claudeFile, cliArgv, cliEnv, codexOwn, gitWrites, LAKI_NOTE, localHooks, memoryParts, memoryRoot, ownArgs, PIC_NOTE, presetOf, PROGRESS_NOTE, projectConfig, rtOf, sandboxed, save, shell, state } from './core.ts'
 import { dir } from './dir.ts'
 import { sharedFor } from './mcpShare.ts'
 import { claudeShared, sharedFor as skillsShared, sharedIndex, shareOn } from './shareSkills.ts'
@@ -67,7 +67,9 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
   const mine = cxFile ? [mem?.mem, sys, shareOn() && sharedIndex(tab.preset!)].filter(Boolean).join('\n\n') : mem?.mem // #5: Share my skills' index (shareSkills.ts)
   const memAt = mine && cxFile ? codexMemory(tab, mine) : mine
   const at = h === localHooks && (w => w && partNote(w))(state.workspaces.find(w => w.id === tab.workspace)) // F6: it starts in a folder of the worktree
-  const told = [...(h === localHooks ? [pr?.laki !== false && LAKI_NOTE(), at, memAt, mem?.how, state.settings?.progress && PROGRESS_NOTE()] : []), !cxFile && sys].filter(Boolean).join('\n\n')
+  // #7: started from pictures and a few words: its name is a stand-in, the agent names it from what they show
+  const pic = h === localHooks && pr?.laki !== false && state.workspaces.find(w => w.id === tab.workspace)?.picName && PIC_NOTE
+  const told = [...(h === localHooks ? [pr?.laki !== false && LAKI_NOTE(), pic, at, memAt, mem?.how, state.settings?.progress && PROGRESS_NOTE()] : []), !cxFile && sys].filter(Boolean).join('\n\n')
   // its permission mode and fast mode: the tab's (the new-workspace page's; '' and false: none over the profile's), else
   // its profile's; no mode when the profile's flags set one, or your shell's alias for it (this Mac's: ownArgs)
   const perm = permInArgs(tab.preset, h === localHooks ? ownArgs(tab.preset, pr?.args) : pr?.args) ? undefined : (tab.perm ?? pr?.perm)

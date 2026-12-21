@@ -1,6 +1,7 @@
 // The laki CLI from an agent's tab: Laki's plugin, what agents are told, project memory, what an agent may start.
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
@@ -468,6 +469,32 @@ test("Pass as a secret: a pasted secret into a 0600 file of the workspace's, the
   await assert.rejects(rig.rpc('fileRead', { ws: ws.id, path: rel, storage: true, from: { ws: ws.id, tab: tab.id } }), /a secret's file isn't read here/)
   await assert.rejects(rig.rpc('fileRead', { ws: ws.id, path: rel, storage: true, from: { ws: other.id, tab: them.id } }))
   await assert.rejects(rig.rpc('fileRead', { ws: ws.id, path: `./${rel}`, storage: true }), /a secret's file isn't read here/)
+})
+
+test('#7: a workspace started from a picture and a few words: named by its agent from the picture, its branch too', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const pic = join(rig.data, 'images', '1734-ab12cd.png')
+  // the picture's path is no name: its id and branch are the words; its agent is told to name it from the picture
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: `fix this\n\n${pic}` })
+  assert.deepEqual([ws.id, ws.branch, ws.picName], ['fix-this', 'laki/fix-this', true])
+  const tab = await until(async () => await rig.tab(ws.id), 'its tab')
+  const run = await until(() => rig.fakeLog().find(l => l.bin === 'claude' && l.tab === tab.id && l.args.includes('--append-system-prompt')), 'claude up')
+  assert.match(run.args[run.args.indexOf('--append-system-prompt') + 1], /started from pictures and a few words.*rename \. "<the name>"/s)
+  const now = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id)
+  // its agent names it: the branch follows (nothing pushed), once; the folder and id stay
+  await rig.rpc('wsSet', { id: ws.id, name: 'Login button misaligned', from: { ws: ws.id, tab: tab.id } })
+  await until(async () => (await now()).branch === 'laki/login-button-misaligned', 'the branch renamed')
+  assert.equal(execFileSync('git', ['-C', ws.path, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim(), 'laki/login-button-misaligned')
+  assert.deepEqual([(await now()).name, (await now()).picName, (await now()).id], ['Login button misaligned', undefined, 'fix-this'])
+  await rig.rpc('wsSet', { id: ws.id, name: 'Something else', from: { ws: ws.id, tab: tab.id } })
+  await new Promise(ok => setTimeout(ok, 300))
+  assert.equal((await now()).branch, 'laki/login-button-misaligned') // named already: the branch stays
+  // more words than a few: named from them as always, no stand-in; a typed name stays the name
+  const many = await rig.rpc('wsNew', { project: p.id, preset: 'none', prompt: `the cart total rounds wrong on checkout\n\n${pic}` })
+  assert.deepEqual([many.id, many.picName], ['the-cart-total-rounds', undefined])
+  const typed = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'Cart', prompt: `fix this\n\n"${pic.replace('1734', 'a b')}"` })
+  assert.deepEqual([typed.id, typed.picName], ['cart', undefined])
 })
 
 test('a name you gave a workspace stays: an agent renames it only when you asked (--asked); a page title never', async t => {

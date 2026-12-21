@@ -412,7 +412,9 @@ npm link
    - The workspace is named after what it's for: the name you give, else its prompt's words. One started with neither
      takes its agent's first prompt's words (never the folder's name), until you rename it. One named in Cyrillic (or
      another script) shows the name as you wrote it; its folder and branch get it in Latin letters (*Перевірка логіна*:
-     `laki/perevirka-lohina`).
+     `laki/perevirka-lohina`). A pasted picture's path is never part of the name. One started with a screenshot and a
+     few words (*fix this*) is named by its agent after what the picture shows, and its branch takes that name too
+     while nothing of it is pushed.
    - A name you give it (typed as you make it, or a rename) stays: agents may name a workspace after its task, but not
      one you named, unless you ask them to (`laki rename . "…" --asked`). A Browsers page's title doesn't rename it either.
 
@@ -689,7 +691,7 @@ selected workspace's PR is in the status bar.
 - Right click a workspace (or its ⋯) for its next step first (not Archive: that's at the bottom), then a color, then
   *Workspace ›*, a submenu of its own settings and copies: *Rename…* (the name it shows; its folder and branch keep the
   id; a double-click on its row does it too), *Rename with AI* (with an agent tab: it names the workspace from its PR's
-  title and description, else its task, once its turn ends), *Info*, *Copy branch name*, *Copy path*, *Mute
+  title and description, else its task and its pictures, once its turn ends), *Info*, *Copy branch name*, *Copy path*, *Mute
   notifications*, *Remind me…*, *Mark as unread*, *Pin to top* (it moves under *Pinned*, above the projects, until
   *Unpin*), *Pin to the rail* (a button on the rail, below a line, a click away from anywhere; 5 at most: terminals and
   browsers too), *Logs* (development mode) and *Show ›* (what the rows show after their names: the next step, the PR, its

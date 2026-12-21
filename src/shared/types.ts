@@ -573,6 +573,7 @@ export type Workspace = {
   term?: boolean // made as a terminal (quickNew's shells): its menus close it, no branch or PR items
   botTerm?: string // a bot's own terminal (quickNew with project bot:<id>; Bots › Terminal): its id; one a bot, its path the bot's folder
   untitled?: boolean // made with no name or prompt: its agent's first prompt names it (core's titleFrom); false: renamed, never
+  picName?: true // #7: started from pictures and a few words: its name a stand-in till its agent names it from what they show (laki rename; its branch follows, nothing pushed)
   named?: true // you named it (renamed it, or typed its name as it was made): an agent's rename is refused unless you asked (laki rename --asked), a page's title never renames it
   schedule?: string // the scheduled task that made it (its clock in the sidebar)
   muted?: boolean // no notifications from its tabs

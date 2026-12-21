@@ -43,10 +43,10 @@ export function menusOf(app: AppBase) {
 
   const laterItems = (w: WorkspaceView): MenuItem[] => (w.pending ? [{ head: pendingWords(w.pending, true) }, { label: 'Start now', icon: 'run', tip: 'Starts its agent now instead of at the time set', run: () => laterNow(w) }, { label: 'Change time…', icon: 'clock', run: () => void laterChange(w) }, { label: 'Cancel delayed start', icon: 'x', danger: true, tip: 'Its agent never starts; the workspace stays', run: () => void laterCancel(w) }, null] : [])
   // Rename with AI: the workspace's agent (the tab you're on there, else its first live one) asked, when its turn ends,
-  // to name it from its PR's title and description, else its task, through laki rename
+  // to name it from its PR's title and description, else its task and its pictures (#7), through laki rename
   const liveAgent = (w: WorkspaceView) => (ts => ts.find(t => t.id === tabByWs[w.id]) ?? ts[0])((view?.tabs ?? []).filter(t => t.workspace === w.id && t.kind === 'agent' && t.status !== 'exited'))
   const aiRename = (w: WorkspaceView, t: TabView) =>
-    void call<{ sent?: boolean }>('send', { target: t.id, whenIdle: true, text: `Rename this workspace after its task, in 2 to 5 words a person would say: from its pull request's title and description if it has one${w.pr ? ` (#${w.pr.number})` : ' (gh pr view)'}, else from what you're working on here. Run \`laki rename . "<the name>"\`, say the new name in one line, and change nothing else.` })
+    void call<{ sent?: boolean }>('send', { target: t.id, whenIdle: true, text: `Rename this workspace after its task, in 2 to 5 words a person would say: from its pull request's title and description if it has one${w.pr ? ` (#${w.pr.number})` : ' (gh pr view)'}, else from what you're working on here and any pictures you were given (what they show, not their file names). Run \`laki rename . "<the name>"\`, say the new name in one line, and change nothing else.` })
       .then(r => done(r?.sent ? `Asked ${t.name} to name it` : `${t.name} names it when its turn ends`), fail)
   // its spend cap (the daemon's cap.ts): $5, 2M tokens; empty: none
   const capAsk = async (w: WorkspaceView) => {
