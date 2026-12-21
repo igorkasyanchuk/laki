@@ -10,3 +10,6 @@
   the Board cards', the header badge) unless a bot is over its spend a day (the header's red badge, the over-cap words).
   Its ⋯ (and a row's right click) › *Spend & details*: a dialog with BotTabs.tsx `BotCost` (today and this month, its
   asks and its workspaces), its spend-a-day bar, *Open in Usage* and *Its Settings*. Settings › Limits keeps `BotCost`.
+- **A lock file's All N** (U91): LockCard.tsx lists `lockAll` (shared/lockDiff.ts: `lockOrder`'s risky, major and direct
+  first, then every other change in the file's order), so opening the whole list keeps the ones to check on top; each
+  of those rows (`lockOdd`) is tinted with `--error` (`.lock-odd`).

@@ -7,3 +7,4 @@
 .lock-tag { padding: 0 var(--sp-2); border-radius: var(--r-pill); border: 1px solid currentColor; font-size: var(--fs-1); overflow-wrap: anywhere; }
 .lock-major { color: var(--waiting); }
 .lock-bad { color: var(--error); }
+.lock-card li.lock-odd { margin: 0 calc(-1 * var(--sp-2)); padding: 0 var(--sp-2); border-radius: var(--r-xs); background: color-mix(in srgb, var(--error) 10%, transparent); } /* U91: one to check, tinted */

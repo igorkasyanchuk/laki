@@ -2,7 +2,7 @@
 // packages, how many more came along, a major bump in amber, an install script or an address that isn't the registry's in
 // red. Its names and addresses are text from the repo. It can't be read (malformed, too big): nothing here, the diff
 import { useEffect, useState } from 'react'
-import { type LockChange, type LockDiff, lockOdd as odd, lockOrder, manifestOf } from '../../shared/lockDiff'
+import { type LockChange, type LockDiff, lockAll, lockOdd as odd, lockOrder, manifestOf } from '../../shared/lockDiff'
 import type { PanelApi } from './SidePanel'
 import { Icon } from './ui'
 import './lockCard.css'
@@ -25,7 +25,7 @@ export function LockCard({ api, path, files, raw, onRaw, onNone }: { api: PanelA
   if (d === undefined) return <div className="lock-card muted small">Reading what changed…</div>
   if (!d) return null
   const loud = lockOrder(d.changes) // U76: the risky first
-  const list = all ? d.changes : loud.slice(0, SHOWN)
+  const list = all ? lockAll(d.changes) : loud.slice(0, SHOWN) // U91: All keeps the risky first
   const bad = d.changes.filter(odd)
   const why = () => {
     const named = (bad.length ? bad : loud).slice(0, 10).map(c => `${c.name}${c.to ? `@${c.to}` : ''}${c.script ? ' (runs an install script)' : ''}${c.source ? ` (from ${c.source})` : ''}${c.swapped ? ' (the same version, but its hash changed)' : ''}${c.tarball ? ` (its address is the package ${c.tarball})` : ''}`)
@@ -54,7 +54,7 @@ export function LockCard({ api, path, files, raw, onRaw, onNone }: { api: PanelA
       {list.length > 0 && (
         <ul>
           {list.map((c, i) => (
-            <li key={i}>
+            <li key={i} className={odd(c) ? 'lock-odd' : undefined}>
               <span className="mono">{c.name}</span>
               <span className="muted mono">{c.from && c.to && c.from !== c.to ? `${c.from} → ${c.to}` : (c.to ?? c.from)}</span>
               {word(c) && <span className="muted">{word(c)}</span>}

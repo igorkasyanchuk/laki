@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { LOCK_MAX, lockDiff, type LockChange, manifestOf } from '../src/shared/lockDiff.ts'
+import { LOCK_MAX, lockAll, lockDiff, type LockChange, lockOdd, manifestOf } from '../src/shared/lockDiff.ts'
 import { preShipBrief } from '../src/shared/preShip.ts'
 import { lockReadable } from '../src/shared/overlap.ts'
 import { fresh } from './helpers.ts'
@@ -209,4 +209,23 @@ test("fileRead's lock: a worktree's lock file against its base and against HEAD,
   writeFileSync(join(ws.path, 'package-lock.json'), '<<<<<<< HEAD\n')
   assert.equal((await read({})).lock, undefined)
   await assert.rejects(read({ path: '../package-lock.json' }), /inside the workspace/)
+})
+
+// U91: All N keeps the risky first and drops nothing: lockOrder's, then the rest in the file's order
+test('U91: lockAll: every change, the odd ones first, then the majors and direct, then the rest as the file has them', () => {
+  const cs: LockChange[] = [
+    { name: 'a', from: '1.0.0', to: '1.0.1' },
+    { name: 'b', from: '1.0.0', to: '2.0.0', major: true },
+    { name: 'c', to: '1.0.0' },
+    { name: 'd', to: '1.0.0', script: true },
+    { name: 'e', from: '1.0.0', to: '1.1.0', direct: true },
+    { name: 'f', from: '1.0.0', to: '1.0.0', swapped: true },
+    { name: 'g', from: '1.0.0' },
+  ]
+  const all = lockAll(cs)
+  assert.equal(all.length, cs.length, 'none lost')
+  assert.deepEqual(new Set(all), new Set(cs))
+  assert.deepEqual(all.map(c => c.name), ['d', 'f', 'b', 'e', 'a', 'c', 'g'])
+  const firstPlain = all.findIndex(c => !lockOdd(c))
+  assert.ok(all.slice(firstPlain).every(c => !lockOdd(c)), 'every odd one before the rest')
 })

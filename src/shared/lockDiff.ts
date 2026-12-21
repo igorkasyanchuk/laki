@@ -13,6 +13,8 @@ export const lockOrder = (changes: LockChange[]) => {
   const rank = (c: LockChange) => (lockOdd(c) ? 0 : c.major ? 1 : 2)
   return changes.filter(c => c.direct || c.major || lockOdd(c)).map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map(x => x.c)
 }
+// U91: All N: lockOrder's first, then every other change in the file's order: none lost, the risky still on top
+export const lockAll = (changes: LockChange[]) => (loud => [...loud, ...changes.filter(c => !loud.includes(c))])(lockOrder(changes))
 const CHANGES_MAX = 300
 type Pkg = { name: string; version: string; script?: boolean; source?: string; hash?: string[]; tarball?: string } // hash: file|algorithm=digest each, so only the same file's under the same algorithm are compared
 type Lock = { pkgs: Pkg[]; direct: Set<string> }
