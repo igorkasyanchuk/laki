@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A message from one bot to another, and a routine's ask to a bot, now survive a restart; one cut mid-answer is said to its sender.
 - A bot's Done: or failed wake-up no longer stops or spends another bot's following of a workspace it only messaged.
 - After a restart, a bot's batch fails only the step that was really lost; the next one starts and keeps its workspace.
 - A bot's summary of its earlier chat runs on the bot's own backend (your endpoint stays local) and counts toward its spend.

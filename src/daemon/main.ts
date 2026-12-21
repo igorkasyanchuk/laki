@@ -1644,6 +1644,7 @@ for (const k of Object.keys(TELEGRAM_OK)) if (!Object.hasOwn(api, k)) throw new 
 // report and acted on with the rights of the run's agent, not yours (asAgent); once that tab is gone (an empty run's
 // workspace archived) each call is refused: a gone tab's call would be no agent's, so the user's
 // Bots' scheduled tasks (schedule.ts askBot, reportTo 'bot:<id>')
+Object.assign(botsMod.askHooks, { began: scheduleMod.botRunBegan, ended: scheduleMod.botRunEnded }) // R103: a routine's ask kept over a restart
 Object.assign(scheduleMod.botHooks, {
   may: (id: string) => { if (botsMod.botsPaused()) return 'bots are paused'; try { const b = botsMod.findBot(id); const q = restTill(b, clockNow()); if (q) return `${b.snooze && b.snooze > clockNow() ? 'snoozed' : 'its quiet hours'}, till ${q}`; botsMod.botMay(b) } catch (e) { return (e as Error).message } }, // K5
   ask: botsMod.botRun,

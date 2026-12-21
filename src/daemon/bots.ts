@@ -978,13 +978,61 @@ const lasts = new Map<string, string | undefined>() // a tab's last answer, held
 type Asked = { text: string; began: () => void; ok: (r: { text?: string; cost?: number }) => void; no: (e: Error) => void; o: BotFrom }
 const asks = new Map<string, Asked[]>()
 const asked = new Map<string, Asked>() // the one its main chat answers now: an abort stops that turn only, never yours
+// R103: another bot's message and a routine's ask, kept in the bot's folder (asks.json, 0600) from queued to answered,
+// so a restart loses none (asksBack): one still waiting is asked again once its sender may still message it; one cut
+// mid-turn is said to its sender, and its run ended, never asked again. Ended: schedule.ts' run (main.ts wires them)
+type KeptAsk = { id: string; text: string; o: Omit<BotFrom, 'signal'>; state: 'queued' | 'started'; run?: string; at: number }
+const keptAsks = new Map<string, KeptAsk[]>()
+const asksFile = (id: string) => join(botDir(id), 'asks.json')
+export const askHooks: { began?: (run: string) => void; ended?: (run: string, text?: string, e?: Error) => void } = {}
+function asksSave(id: string) {
+  const l = keptAsks.get(id) ?? []
+  try {
+    if (l.length) writeAtomic(asksFile(id), JSON.stringify(l), 0o600)
+    else rmSync(asksFile(id), { force: true })
+  } catch (e) {
+    log(`bot ${id}: its asks not kept: ${(e as Error).message}`)
+  }
+}
+function asksBack() {
+  for (const b of state.bots ?? []) {
+    const l = readJson<KeptAsk[]>(asksFile(b.id))
+    if (!Array.isArray(l) || !l.length) continue
+    rmSync(asksFile(b.id), { force: true }) // each one asked again is kept anew
+    for (const k of l) {
+      const from = k.o?.sender && state.bots?.find(x => x.id === k.o.sender!.bot)
+      const tell = (what: string, quoted?: string) => from && botReport(from.id, what, quoted)
+      const fail = (why: string) => k.run && askHooks.ended?.(k.run, undefined, new Error(why))
+      if (k.state === 'started') {
+        tell(`${b.name} may not have answered your message: Laki restarted while it worked on it.`, k.text)
+        fail('Laki restarted while its bot worked on it')
+        continue
+      }
+      const why = k.o?.sender && !from ? 'its sender is gone' : from && from.talk?.to && !from.talk.to.includes(b.id) ? `${from.name} may no longer message ${b.name}` : from && b.talk?.closed ? `${b.name} takes no messages from other bots now` : undefined
+      if (why) {
+        tell(`Your message to ${b.name} wasn't sent again after a restart: ${why}.`, k.text)
+        fail(why)
+        continue
+      }
+      log(`bot ${b.name}: ${from ? `${from.name}'s message` : 'a routine'} kept over a restart, asked again`)
+      botRun(b.id, k.text, () => void (k.run && askHooks.began?.(k.run)), k.o, k.run ? { run: k.run } : true).then(
+        r => (from ? botReport(from.id, `From ${b.name}:`, r.text?.trim() || '(no answer)') : k.run && askHooks.ended?.(k.run, r.text)),
+        e => (from ? botReport(from.id, `${b.name} didn't answer: ${(e as Error).message}`) : fail((e as Error).message)),
+      )
+    }
+  }
+}
 // o: another bot's message (botWork.ts botMessage: its sender, the hand-offs), else a routine's. Its signal aborted: one
-// still waiting never goes, one being answered stops (its chat says by whom); refused with the signal's reason at once
-export function botRun(id: string, text: string, began: () => void, { signal, ...o }: BotFrom = { origin: 'a routine' }) {
+// still waiting never goes, one being answered stops (its chat says by whom); refused with the signal's reason at once.
+// keep (R103): kept over a restart (run: a scheduled run's)
+export function botRun(id: string, text: string, began: () => void, { signal, ...o }: BotFrom = { origin: 'a routine' }, keep?: true | { run?: string }) {
   findBot(id)
   return new Promise<{ text?: string; cost?: number }>((ok, no) => {
     if (signal?.aborted) return no(signal.reason)
-    const a: Asked = { text, began, ok: r => (off(), ok(r)), no: e => (off(), no(e)), o }
+    const k: KeptAsk | undefined = keep ? { id: randomUUID().slice(0, 8), text, o, state: 'queued', ...(keep !== true && keep.run && { run: keep.run }), at: Date.now() } : undefined
+    const drop = () => void (k && (keptAsks.set(id, (keptAsks.get(id) ?? []).filter(x => x !== k)), asksSave(id)))
+    if (k) keptAsks.set(id, [...(keptAsks.get(id) ?? []), k]), asksSave(id)
+    const a: Asked = { text, began: () => (k && ((k.state = 'started'), asksSave(id)), began()), ok: r => (off(), drop(), ok(r)), no: e => (off(), drop(), no(e)), o }
     const stop = () => {
       const rest = asks.get(id)?.filter(x => x !== a) ?? []
       if (rest.length) asks.set(id, rest)
@@ -1190,6 +1238,7 @@ const undid = (tab: Tab) => event(tab.workspace, `${agentOf(tab)}'s turn was hel
 export function botsWire(w: BotWake) {
   wake = w
   evLoad()
+  setImmediate(asksBack) // R103: once main.ts has wired askHooks
   // a turn held as the last daemon went (turns.ts restoreHeldTurns): told once you say
   for (const t of state.tabs) if (t.riskHeld) unheld(t, true, () => botsCatchUp(), () => undid(t))
   followHooks.on = tab => !!followed(tab.workspace) && (!!ownerOf(state.workspaces.find(w => w.id === tab.workspace)) || !!tab.follows?.some(f => f.state !== 'told'))

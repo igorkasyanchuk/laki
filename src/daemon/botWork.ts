@@ -362,7 +362,7 @@ export async function botMessage(o: { bot?: string; botChat?: string; to?: strin
   from.sent = { day, n: n + 1 }
   save()
   const said = files.length ? `${text}\n\nFiles (copies, in your Artifacts):\n${files.map(f => `- ${f}`).join('\n')}` : text
-  const p = botRun(to.id, said, () => {}, { origin: `${from.name} (another bot)`, sender: { bot: from.id, name: from.name }, hops: turn.hops + 1, files })
+  const p = botRun(to.id, said, () => {}, { origin: `${from.name} (another bot)`, sender: { bot: from.id, name: from.name }, hops: turn.hops + 1, files }, true) // R103: kept over a restart
   aiBotDid(turnChat(from.id, o.botChat), { kind: 'message', label: to.name })
   const later = () =>
     p.then(

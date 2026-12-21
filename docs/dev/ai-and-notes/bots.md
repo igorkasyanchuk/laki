@@ -178,6 +178,10 @@ closed unmerged: `blockerFailed`) tells each bot with a task on it that another 
 user's word; `hops` travel with it (`BOT_HOPS`: past it "too many hand-offs: ask the user"), `BOT_SENDS` a day
 (`Bot.sent`), `Bot.talk` (`closed`: none may message it; `to`: the ones it may message), an off one refuses; without
 `wait` the answer comes back as Laki's line "From <name>:", with it the call returns it (10 minutes at most).
+R103: each such message and each routine's ask is kept in the recipient's folder (`asks.json`, 0600, `botRun`'s
+`keep`) from queued to answered or failed; after a restart `asksBack` asks a queued one again (its sender still may
+message it, else told why), and one cut mid-turn is said to its sender once and its run ended (`askHooks`: schedule.ts
+`botRunBegan`, `botRunEnded`), never asked again.
 **A new bot** (`laki_bot_new`, `botNew`; BOT_OWN, BOT_ANY): a card (`AI_LAKI_ACTS` `bot`) with its name, About, Instructions,
 backend, model, effort, projects, folders, spend a day, routines (`when` only, 5 at most, `parseWhen`) and a first task,
 each checked as botAdd will (`bots.ts` `botDraft`, patch on a scratch bot); its projects the maker's at most (none

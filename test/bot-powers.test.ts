@@ -1610,3 +1610,27 @@ test('A29: toolGate: off is out of tools/list and refused, an unknown one asks, 
   await sleep(10)
   assert.deepEqual(left.got, [])
 })
+
+// R103: another bot's message kept in the recipient's folder from queued to answered: after a restart one still queued
+// is asked again and its answer goes back to its sender; one cut mid-turn is said to the sender once, never asked again
+test('R103: bot messages kept over a restart: a queued one asked again and answered back; one cut mid-turn said once, never again', async t => {
+  const or = await openrouter(t, [], () => or.answers.shift() ?? reply({ content: 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const a = await rig.rpc('botAdd', { name: 'Alpha' })
+  const b = await rig.rpc('botAdd', { name: 'Beta' })
+  const chatOf = async (id: string) => (await rig.rpc('aiState', { chat: `bot:${id}` })).chat
+  await rig.stop()
+  const file = join(rig.data, 'bots', b.id, 'asks.json')
+  mkdirSync(join(rig.data, 'bots', b.id), { recursive: true })
+  const o = { origin: 'Alpha (another bot)', sender: { bot: a.id, name: 'Alpha' }, hops: 1 }
+  writeFileSync(file, JSON.stringify([{ id: 'k1', text: 'What do you see?', o, state: 'queued', at: 1 }, { id: 'k2', text: 'Half done?', o, state: 'started', at: 2 }]), { mode: 0o600 })
+  or.answers.push(reply({ content: 'I see three PRs.' }))
+  await rig.start()
+  await until(async () => (await chatOf(a.id)).some((m: any) => m.laki && /From Beta:/.test(m.text) && /I see three PRs/.test(m.text)), 'its answer back to Alpha')
+  await until(async () => (await chatOf(a.id)).some((m: any) => m.laki && /Beta may not have answered your message/.test(m.text)), 'the cut one said')
+  assert.equal((await chatOf(a.id)).filter((m: any) => m.laki && /may not have answered/.test(m.text)).length, 1, 'once')
+  assert.deepEqual((await chatOf(b.id)).filter((m: any) => m.role === 'user').map((m: any) => m.text), ['What do you see?'], 'the cut one never asked again')
+  await until(() => !existsSync(file), 'its file gone once answered')
+})

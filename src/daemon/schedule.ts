@@ -200,7 +200,7 @@ function archiveSet(s: Schedule, on: boolean) {
 // why one can't run now (botMay: Bots off, it's off, its spend a day), its ask (waits for its chat), its Stop, a
 // report's line for it (false: it's gone or off)
 // W7: say, a line of the bot's own in its chat (its routine's events past their most a day)
-export const botHooks: { may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }) => Promise<{ text?: string }>; stop?: (id: string) => void; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void; tidy?: (id: string) => Promise<string> /* W5: Tidy memory's run (botWork.ts botTidy) */ } = {}
+export const botHooks: { may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }, keep?: { run: string }) => Promise<{ text?: string }>; stop?: (id: string) => void; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void; tidy?: (id: string) => Promise<string> /* W5: Tidy memory's run (botWork.ts botTidy) */ } = {}
 function botOf(s: { askBot?: string | null }) {
   if (!s.askBot) return void delete (s as Schedule).askBot
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
@@ -1338,7 +1338,7 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
         )
       } else
       // W7: on an event, its turn's origin says so (not the user's message), what came with it fenced as data (fillEvent)
-      botHooks.ask!(b.id, `[Routine: ${s.name ? stamp(s.name, now) : r.name}]\n${prompt}`, () => (run => run && ((run.askAt = clock()), save()))(state.runs?.find(x => x.id === id)), { origin: o.event ? 'an event' : 'a routine', memo: { kind: 'routine', ref: s.id, label: s.name || r.name } }).then(
+      botHooks.ask!(b.id, `[Routine: ${s.name ? stamp(s.name, now) : r.name}]\n${prompt}`, () => (run => run && ((run.askAt = clock()), save()))(state.runs?.find(x => x.id === id)), { origin: o.event ? 'an event' : 'a routine', memo: { kind: 'routine', ref: s.id, label: s.name || r.name } }, { run: id }).then( // R103: kept over a restart
         a => botEnded(id, a.text),
         e => botEnded(id, undefined, e),
       )
@@ -1874,6 +1874,9 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean) 
   if (st !== 'waiting') lineNext() // T8: its place, to one waiting
 }
 // a bot's run ended: its answer (its first line the result), or the ask's failure; stopped at its time limit, it stays so
+// R103: a kept ask's (bots.ts asksBack, after a restart): its run's ask began, or ended
+export const botRunBegan = (id: string) => (run => run && ((run.askAt = clock()), save()))(state.runs?.find(x => x.id === id))
+export const botRunEnded = (id: string, text?: string, e?: Error) => botEnded(id, text, e)
 function botEnded(id: string, text?: string, e?: unknown) {
   const r = state.runs?.find(x => x.id === id)
   if (!r || r.state !== 'running') return
