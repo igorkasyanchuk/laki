@@ -447,6 +447,30 @@ test('R76: a worker that exits mid-turn fails its step, the batch held (Retry fa
   assert.match(held.text, /Quit: its agent exited mid-turn/)
 })
 
+// R99: a restart while a step was starting (running, no tab yet): only that one fails; the next, started as the batch
+// goes on, is never taken for a lost one, and its workspace isn't stopped
+test('R99: a restart mid-start fails only the lost step; the next one starts and keeps its workspace', async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Planner' })
+  await rig.stop()
+  const file = join(rig.data, 'bots', bot.id, 'batches.json')
+  mkdirSync(join(rig.data, 'bots', bot.id), { recursive: true })
+  const step = (id: string, phase: string, status: string) => ({ id, phase, title: id, prompt: `hush: ${id}`, outputPath: join(rig.home, `${id}.md`), status })
+  writeFileSync(file, JSON.stringify([{ id: 'seq1', bot: bot.id, project: p.id, title: 'Seq', status: 'running', sequential: true, at: Date.now(), steps: [step('m1', 'map', 'running'), step('m2', 'map', 'waiting'), step('r', 'reduce', 'waiting')] }]), { mode: 0o600 })
+  await rig.start()
+  const b = () => JSON.parse(readFileSync(file, 'utf8')).find((x: any) => x.id === 'seq1')
+  await until(() => b().steps[1].workspaceId && b().steps[1].tabId, 'the second started')
+  assert.deepEqual(b().steps.map((x: any) => x.status), ['failed', 'running', 'waiting'])
+  assert.equal(b().steps[0].why, 'its worker was gone after a restart')
+  await new Promise(res => setTimeout(res, 800))
+  assert.equal(b().steps[1].status, 'running', 'still at work')
+  assert.ok((await rig.rpc('state')).workspaces.some((w: any) => w.id === b().steps[1].workspaceId), 'its workspace kept')
+})
+
 // S65: a reduce step's inputs go into its storage folder, its agent's to write too: a linked inputs folder or file is
 // never written through (botBatch's start writes them with writeNoFollow)
 test('a batch reduce\'s inputs: a symlinked inputs folder or file is not written through', t => {
@@ -462,7 +486,7 @@ test('a batch reduce\'s inputs: a symlinked inputs folder or file is not written
   mkdirSync(join(storage, 'batch-b2', 'inputs'), { recursive: true })
   writeFileSync(join(dir, 'yours.json'), '{}')
   symlinkSync(join(dir, 'yours.json'), join(storage, 'batch-b2', 'inputs', 'results.json'))
-  assert.throws(() => writeNoFollow(storage, join(storage, 'batch-b2', 'inputs', 'results.json'), '[]'), /ELOOP|symbolic/)
+  assert.throws(() => writeNoFollow(storage, join(storage, 'batch-b2', 'inputs', 'results.json'), '[]'), /ELOOP|symbolic|a link, not a file/)
   assert.equal(readFileSync(join(dir, 'yours.json'), 'utf8'), '{}')
   writeNoFollow(storage, join(storage, 'batch-b2', 'inputs', 'm1.md'), 'ok')
   assert.equal(statSync(join(storage, 'batch-b2', 'inputs', 'm1.md')).mode & 0o777, 0o600)

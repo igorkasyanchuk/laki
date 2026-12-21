@@ -268,8 +268,9 @@ export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean
 
 // the next map steps while it has room (its after done), then its reduce once none is left: once (reducing is saved
 // before it starts)
+let wiring = false // R99: batchesWire's recovery under way: no step started until its own pump(b) at the end
 function pump(b: BotBatch) {
-  if (b.status !== 'running') return
+  if (b.status !== 'running' || wiring) return
   const bot = state.bots?.find(x => x.id === b.bot)
   if (!bot) return void (Object.assign(b, { status: 'cancelled', end: Date.now() }), save(b.bot))
   const maps = mapsOf(b)
@@ -568,15 +569,24 @@ export function batchesWire() {
   try {
     ids = readdirSync(join(dir, 'bots'))
   } catch {}
-  for (const id of ids) {
-    const list = readJson<BotBatch[]>(fileOf(id))
-    if (!Array.isArray(list) || !list.length) continue
-    all.set(id, [...list.filter(ended).slice(-KEPT), ...list.filter(b => !ended(b))])
-    // cut as it started, or its workspace never saved (a crash): failed, held for Retry; one you deleted (state.wsGone) the sweep leaves out
-    const lost = (x: BotPlanStep) => !x.tabId || (!!x.workspaceId && !state.workspaces.some(w => w.id === x.workspaceId) && !state.wsGone?.some(g => g.id === x.workspaceId) && !state.wsTrash?.some(g => g.id === x.workspaceId))
-    for (const b of all.get(id)!) for (const x of b.steps) if (x.status === 'running' && lost(x)) ended1(b, x, false, 'its worker was gone after a restart')
-    for (const b of all.get(id)!) for (const x of b.steps) if (x.status === 'running' && !x.began && x.tabId && !lost(x) && (b.status === 'running' || b.status === 'reducing') && PROMPT_HOOKED.includes(presets().find(q => q.name === (x.preset ?? 'claude'))?.agent ?? '')) retype(b, x)
-    log(`bot ${id}: ${all.get(id)!.filter(b => !ended(b)).length} batch(es) back`)
+  wiring = true
+  try {
+    for (const id of ids) {
+      const list = readJson<BotBatch[]>(fileOf(id))
+      if (!Array.isArray(list) || !list.length) continue
+      all.set(id, [...list.filter(ended).slice(-KEPT), ...list.filter(b => !ended(b))])
+      // cut as it started, or its workspace never saved (a crash): failed, held for Retry; one you deleted (state.wsGone) the sweep leaves out.
+      // R99: both lists from the saved state first: a step started meanwhile (no tab yet) is never taken for a lost one
+      const lost = (x: BotPlanStep) => !x.tabId || (!!x.workspaceId && !state.workspaces.some(w => w.id === x.workspaceId) && !state.wsGone?.some(g => g.id === x.workspaceId) && !state.wsTrash?.some(g => g.id === x.workspaceId))
+      const pairs = all.get(id)!.flatMap(b => b.steps.filter(x => x.status === 'running').map(x => [b, x] as const))
+      const gone = pairs.filter(([, x]) => lost(x))
+      const again = pairs.filter(([b, x]) => !x.began && x.tabId && !lost(x) && (b.status === 'running' || b.status === 'reducing') && PROMPT_HOOKED.includes(presets().find(q => q.name === (x.preset ?? 'claude'))?.agent ?? ''))
+      for (const [b, x] of gone) ended1(b, x, false, 'its worker was gone after a restart')
+      for (const [b, x] of again) if (x.status === 'running') retype(b, x)
+      log(`bot ${id}: ${all.get(id)!.filter(b => !ended(b)).length} batch(es) back`)
+    }
+  } finally {
+    wiring = false
   }
   sweep() // the workers taken away while it was down
   for (const list of all.values()) for (const b of list) pump(b) // the running ones go on
