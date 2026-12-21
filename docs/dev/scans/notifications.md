@@ -293,3 +293,4 @@ the workspace and the ask; Open tab (the `focus` event), Allow and Deny for a pe
 or last); none under Do not disturb, a muted or a hidden workspace; once per wait; `alertClose` closes it as the tab
 stops waiting (checked each second).
 
+R94: a bot's "not done yet" push (bots.ts, phone.ts `botPhone`) goes once a fact: the last one pushed is kept per bot (`phoneSaid`) and an equal one at a later wake-up isn't pushed again; a changed fact is, and a Done with nothing against it clears it.

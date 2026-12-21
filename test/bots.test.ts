@@ -1352,6 +1352,22 @@ test('R82: a Done: while another followed workspace waits for the user: said to 
   const said = `${t2.name} waiting for an answer (billing)`
   await until(() => or.hits.some((h: any) => JSON.stringify(h.body.messages.at(-1)).includes(`[Laki] Not done yet: ${said}`)), 'the contradiction said')
   await until(() => posts.some(x => x.includes('not done yet') && x.includes(said)), 'and pushed')
+  // R94: the same fact at the next wake-up: not pushed again; a changed one is
+  const pushes = () => posts.filter(x => x.includes('not done yet')).length
+  const done = async (n: number) => {
+    await rig.rpc('hook', { tab: t1.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: `x${n}` } })
+    await rig.rpc('hook', { tab: t1.id, state: 'done', payload: { last_assistant_message: 'Pushed the login fix.' } })
+    await until(async () => or.hits.length > n && !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, `wake-up ${n}`)
+    await sleep(300)
+  }
+  let n = or.hits.length
+  await done(n)
+  assert.equal(pushes(), 1, 'the same fact: one push')
+  await rig.rpc('hook', { tab: t2.id, state: 'idle', payload: {} }) // its wait over: the fact against the Done changes (its PR's checks)
+  n = or.hits.length
+  await done(n)
+  await until(() => pushes() === 2, 'a changed fact: pushed')
+  assert.match(posts.filter(x => x.includes('not done yet'))[1], /checks still running/)
 })
 
 // R84: a wake-up that fails (a 502, the network) gives back its idle count as it gives back its wake: three failed tries

@@ -1063,6 +1063,8 @@ export function botRun(id: string, text: string, began: () => void, { signal, ..
     setImmediate(botsWake)
   })
 }
+// R94: the last "not done yet" fact pushed for a bot: an equal one isn't pushed again (a Done that passes clears it)
+const phoneSaid = new Map<string, string>()
 // M28: the messenger chat that asked it last (telegram.ts, slack.ts through main.ts), kept with it (state.json): its later
 // Done and routine lines go there as well, redacted and cut, never under Quiet, nor about a workspace Recording mode hides
 export const viaHooks: { telegram?: (name: string, text: string, thread?: number) => void; slack?: (name: string, text: string, channel: string, ts?: string) => void } = {}
@@ -1550,7 +1552,8 @@ export function botsWake() {
         const stands = (w: Workspace) => ({ name: wsShown(w), pr: (pr => pr && { number: pr.number, checks: pr.checks })(prOf(w.id)), check: checks.get(w.id)?.status, running: state.tabs.filter(t => t.workspace === w.id && tracked(t) && rtOf(t.id).status === 'running').map(t => t.name), waiting: state.tabs.filter(t => t.workspace === w.id && tracked(t) && rtOf(t.id).status === 'waiting').map(t => t.name) })
         const fact = doneFacts(doneWs.map(stands))
         const told = doneFacts(doneWs.filter(w => !phoneHidden(w)).map(stands)) // the phone: none about a workspace Recording mode hides
-        if (fact && told) botPhone(b.name, told)
+        if (!fact) phoneSaid.delete(id) // R94: a Done that passes: the next fact is pushed again
+        else if (told && phoneSaid.get(id) !== told) phoneSaid.set(id, told), botPhone(b.name, told) // R94: the same fact once, not each wake-up
         if (fact && wake) return void (doneAsked.add(id), changed(), wake.ask(chat, DONE_FACT(fact)).then(() => (doneAsked.delete(id), changed()), (e: Error) => (doneAsked.delete(id), changed(), log(`bot ${b.name}: ${e.message}`)))) // its Done: no notice meanwhile
         if (doneOk((r.text ?? '').trim().split('\n')[0], tasks) || !wake) return stop()
         doneAsked.add(id)
