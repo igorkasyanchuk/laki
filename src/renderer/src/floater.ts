@@ -19,7 +19,7 @@ import type { Ask } from '../../shared/types'
 import { base64, dropText, initials, noteWhole, wavOf } from './text'
 import type { SpeechLine } from '../../shared/speech'
 import { spokenMode } from '../../shared/ask'
-import { type ConvoNote, convoNext, convoTake, guardOf, neverAsk, heldWord, liveLine, liveUsd, popupPick, type PopupTalk, spokenNo } from '../../shared/talk'
+import { type ConvoNote, convoNext, convoTake, guardOf, neverAsk, heldWord, liveLine, liveUsd, popupPick, type PopupTalk, spokenNo, talkStopped } from '../../shared/talk'
 import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLOW_ASKS, flowSpoken, NOTE_TO, TODO_TO, type Route, routeOf, spokenAnswer, type RouteTab, type TalkFlow, talkDefault, talkingOver, talkName, talkNext, talkTime, VOICE_MAX_MS, VOICE_SHORT_MS, FLAT, levelOf, QUIET_MS, quietSay } from '../../shared/talk'
 import { personalOutput } from '../../shared/speak'
 import { HIDDEN, stripHidden, voiceFix } from '../../shared/types'
@@ -1461,9 +1461,19 @@ function talkPage() {
     onHeard = x => {
       if (x.kind === 'level') setLevel(x.level), x.level >= FLAT && (loud = Date.now()), convo && (ep = convoEp(ep, x.level))
       else if (x.kind === 'partial') (partial = x.text), phase === 'rec' && !deaf && say(x.text.length > 70 ? `…${x.text.slice(-70)}` : x.text)
-      else if (x.kind === 'final') phase === 'writing' && end(x.text.trim() || partial)
       else if (x.kind === 'error') (ended = true), (convo = undefined), clearInterval(tick), clearTimeout(limit), stopRec?.(false), say(`${x.error}${x.code === 'no-on-device' || x.code === 'locale' ? ': Settings › Voice › Talk key, Cloud' : ''}`, true), setTimeout(close, 5000)
-      else if (x.kind === 'end' && phase === 'writing') end(partial) // it stopped without a final line
+      else if (x.kind === 'final' || x.kind === 'end') {
+        // B26: its own end while writing; while still recording it stopped by itself: the pill's timers and mic go, then
+        // what it heard is written down, or it closes saying why
+        const d = talkStopped(phase, x.kind, x.kind === 'final' ? x.text : '', partial)
+        if (!d) return
+        if (phase !== 'writing') (stopRec = undefined), (mic = false), clearInterval(tick), clearTimeout(limit), box.classList.remove('rec'), setLevel(0)
+        if (d.act === 'finish') return void ((phase = 'writing'), end(d.text))
+        ended = true
+        onHeard = undefined
+        say('The mic stopped: another window took it, or listening ended', true)
+        after(1500)
+      }
     }
     const over = phase === 'speak'
     phase = over ? 'speak' : 'rec'

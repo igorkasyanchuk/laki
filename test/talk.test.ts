@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLAT, LIVE_OVERLAP_MS, LIVE_WAITING, liveJoin, livePieces, liveQueue, liveUsd, phoneCall, type PhoneRun, pieceEnd, routeOf, type RouteTab, speechSpan, talkDefault, talkFlows, talkingOver, talkName, talkNext, talkShot, talkTime, type TalkTo, UTTER_END_MS } from '../src/shared/talk.ts'
-import { convoNext, convoTake, heldWord, spokenNo } from '../src/shared/talk.ts'
+import { convoNext, convoTake, heldWord, spokenNo, talkStopped } from '../src/shared/talk.ts'
 import { heldSay, heldSpoken } from '../src/shared/speak.ts'
 import { liveEngineOf, liveFinal, liveOn, rateTimes, voicePerMinute, voicePrice, voiceRecords } from '../src/shared/types.ts'
 import { VOICE_MODELS } from '../src/shared/voiceModels.ts'
@@ -737,4 +737,16 @@ test("M24: quietWatch: the input's name after QUIET_MS under FLAT, none once it 
   assert.equal(late(0), undefined)
   u += QUIET_MS
   assert.equal(late(0), quietSay())
+})
+
+// B26: laki-speech ending by itself while the pill still records: what it heard is written down, nothing heard closes;
+// the writing phase's own final and end as before; another phase ignores it
+test('B26: an unsolicited final or end while recording finishes with what was heard, or closes; writing as before', () => {
+  assert.deepEqual(talkStopped('rec', 'final', ' open the PR ', 'open'), { act: 'finish', text: 'open the PR' })
+  assert.deepEqual(talkStopped('rec', 'end', '', 'open the'), { act: 'finish', text: 'open the' }, 'a partial: kept')
+  assert.deepEqual(talkStopped('speak', 'final', '', ''), { act: 'close' }, 'nothing heard: close, never hang')
+  assert.deepEqual(talkStopped('rec', 'end', '', '  '), { act: 'close' })
+  assert.deepEqual(talkStopped('writing', 'final', 'done text', 'partial'), { act: 'finish', text: 'done text' })
+  assert.deepEqual(talkStopped('writing', 'end', '', 'what it had'), { act: 'finish', text: 'what it had' })
+  assert.equal(talkStopped('wait', 'end', '', 'x'), undefined)
 })

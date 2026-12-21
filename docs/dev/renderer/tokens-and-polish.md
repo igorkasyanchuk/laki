@@ -19,3 +19,9 @@
   The daemon's `botArtifactRead` (API 391) gives a picture or a video as a data URL (MEDIA_TYPES, IMAGE_MAX, MEDIA_MAX),
   only from its roots after realpath, never .vault or .laki-secrets (`artNo`). An .html opens only in BotPageModal's
   sandboxed frame.
+- **The talk pill when listening ends by itself** (B26): floater.ts' talk page sends laki-speech's `final` and `end`
+  through shared/talk.ts `talkStopped(phase, kind, text, partial)`: while writing, its own end as before; while still
+  recording (rec, speak) it stopped by itself, so the tick and limit timers, the mic and the red dot go, then what it
+  heard is written down (`end`), or the pill says the mic stopped and closes (or goes on in a conversation). main's
+  `talk-listen-stop` with nothing listening any more sends an `end` for a keep, so the pill is never left writing.
+

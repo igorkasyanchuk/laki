@@ -1089,7 +1089,8 @@ ipcMain.handle('talk-answer', async (e, tab: unknown, n: unknown, label: unknown
   )
 })
 // stop it: keep, its final text (a line on its stdin); else dropped
-ipcMain.on('talk-listen-stop', (e, keep: unknown) => fromTalk(e) && listen && (listen.stop(keep === true), keep !== true && (listen = null)))
+// B26: none listening any more (it ended by itself): a keep's end said, so the pill isn't left writing
+ipcMain.on('talk-listen-stop', (e, keep: unknown) => fromTalk(e) && (listen ? (listen.stop(keep === true), keep !== true && (listen = null)) : keep === true && talkW && !talkW.isDestroyed() && talkW.webContents.send('talk-heard', { kind: 'end' })))
 // what it wrote down, cleaned as Cloud's is (the daemon's voiceText: fillers out, word fixes in)
 ipcMain.handle('talk-fix', (e, text: unknown) => {
   if (!fromTalk(e)) return { error: 'not the talk pill' }

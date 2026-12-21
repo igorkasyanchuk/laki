@@ -676,3 +676,12 @@ export function guardHits<G extends { pattern: string; until: number }>(gs: read
     }
   })
 }
+// B26: laki-speech's final or end, by the pill's phase. writing: its own end (a final's text, else what it heard so far).
+// rec or speak: it stopped by itself (another window took the mic, recognition ended): finish with what it heard, else
+// close (said). Any other phase: nothing to do
+export function talkStopped(phase: string, kind: 'final' | 'end', text: string, partial: string): { act: 'finish'; text: string } | { act: 'close' } | undefined {
+  const heard = (kind === 'final' ? text.trim() : '') || partial.trim()
+  if (phase === 'writing') return { act: 'finish', text: heard }
+  if (phase !== 'rec' && phase !== 'speak') return undefined
+  return heard ? { act: 'finish', text: heard } : { act: 'close' }
+}
