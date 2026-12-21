@@ -1449,7 +1449,7 @@ export function botsWake() {
         refusedSaid.delete(id)
         if (!/^\s*Done:/i.test(r.text ?? '')) return
         const stop = () => {
-          for (const ws of new Set(go.map(e => e.ws))) (fb => fb && (fb.stopped = true))(state.workspaces.find(w => w.id === ws)?.fromBot)
+          for (const ws of new Set(go.map(e => e.ws))) (fb => fb && fb.id === id && (fb.stopped = true))(state.workspaces.find(w => w.id === ws)?.fromBot) // R101: its own follows only, never another bot's it messaged
           save()
         }
         // R10: a Done: that says too little ("Done: task complete"): asked once what changed and where, before you're
@@ -1478,7 +1478,7 @@ export function botsWake() {
         const msg = (e as Error).message
         log(`bot ${b.name}: wake-up${tries ? ` (again, ${tries})` : ''}: ${msg}`)
         if (took && msg === 'stopped') return evDone(id, go) // your Stop isn't tried again
-        if (!(took && last)) for (const ws of new Set(go.flatMap(x => (x.ws ? [x.ws] : [])))) (fb => fb && (fb.wakes && fb.wakes--, was.has(ws) && Object.assign(fb, was.get(ws))))(state.workspaces.find(w => w.id === ws)?.fromBot) // no wake spent; R84: nor an idle one
+        if (!(took && last)) for (const ws of was.keys()) (fb => fb && (fb.wakes && fb.wakes--, Object.assign(fb, was.get(ws))))(state.workspaces.find(w => w.id === ws)?.fromBot) // no wake spent; R84: nor an idle one; R101: only the ones this wake counted (its own), never another bot's
         save()
         if (last) evLost(id, go) // its chat says it failed (took), or the line below
         else {

@@ -463,3 +463,33 @@ test('R63: two bot messages alike each wake it at the end of their own turn, in 
   assert.match(await heard(3), /removed by the user/)
   assert.deepEqual(await waits(), [`${tab} queued`], 'one of two alike taken out')
 })
+
+// R101: a bot that messaged another bot's workspace hears its turn end too: its Done: stops only its own follows, never
+// the owner's; and its failed wake gives back only the wakes it counted, never the owner's
+test("R101: a helper bot's Done: and failed wake leave the owner bot's follow as it was", async t => {
+  let helper: 'done' | 'fail' = 'done'
+  const { rig, p, bot, as, turn, end, send } = await world(t, {}, (body: any) => (JSON.stringify(body.messages?.[0] ?? '').includes('You are Helper,') ? (helper === 'done' ? reply({ content: 'Done: looked at owned' }) : { error: { message: 'model overloaded' } }) : reply({ content: 'Seen.' })))
+  const owner = await rig.rpc('botAdd', { name: 'Owner' })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'owned', bot: owner.id, botKey: BOT_KEY })
+  const tab = (await until(() => rig.tab(ws.id), 'its agent')).id
+  await until(async () => /> $/m.test(await rig.screen(tab)) && (await rig.tab(ws.id))?.status === 'idle', 'up')
+  const fb = () => JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).workspaces.find((w: any) => w.id === ws.id).fromBot
+  const helperIdle = () => until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'the helper idle')
+  // its Done:
+  await send(tab, 'hush: look at it')
+  await turn(tab)
+  await end(tab, 'looked')
+  await until(async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.some((m: any) => /^Done:/.test(m.text ?? '')), 'the helper said Done:')
+  await helperIdle()
+  await sleep(500)
+  assert.equal(fb().id, owner.id)
+  assert.equal(fb().stopped, undefined, "the owner's follow goes on")
+  // its failed wake (tried again, then lost): the owner's wakes as its own wake left them
+  helper = 'fail'
+  await send(tab, 'hush: again', as)
+  await turn(tab)
+  const before = fb().wakes ?? 0
+  await end(tab, 'again')
+  await sleep(2500)
+  assert.ok((fb().wakes ?? 0) >= before, `the owner's wakes kept (${before} then ${fb().wakes})`)
+})
