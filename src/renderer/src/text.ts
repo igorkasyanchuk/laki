@@ -1,6 +1,6 @@
 // Small text helpers, kept apart from React so tests can load them.
 
-import { tookText } from '../../shared/island.ts'
+import { plainLine, tookText } from '../../shared/island.ts'
 import { fenced, untrusted } from '../../shared/fence.ts'
 import { opLeft, opWords } from '../../shared/nextStep.ts'
 import { type BotAct, type BotView, type CheckTally, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
@@ -1144,6 +1144,24 @@ export function saidTime(at: number, now = Date.now()) {
   const time = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
   if (d.toDateString() === n.toDateString()) return time
   return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() === n.getFullYear() ? '' : ` ${d.getFullYear()}`} ${time}`
+}
+// #8: your prompts in a Reader's chat for its list (Reader's PromptPeek), newest first: each one's line (i), when, its
+// words on one line and the start of the agent's reply to it (its first answer before your next prompt); q: the ones
+// with every word typed, in the prompt or the reply
+export function promptsOf(said: ReaderLine[], q = '') {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+  const out: { i: number; at?: number; text: string; reply: string }[] = []
+  let reply = ''
+  for (let i = said.length - 1; i >= 0; i--) {
+    const x = said[i]
+    if (x.who === 'agent') reply = x.text
+    if (x.who === 'new') reply = '' // a new session: what follows answered nothing before it
+    if (x.who !== 'you') continue
+    const row = { i, at: x.at, text: x.text.replace(/\s+/g, ' ').trim().slice(0, 300), reply: plainLine(reply, 160) }
+    reply = ''
+    if (words.every(w => `${row.text} ${row.reply}`.toLowerCase().includes(w))) out.push(row)
+  }
+  return out
 }
 // F6: the small line under a Reader's message, by its index: under yours, when you sent it; under a finished turn's
 // last line, when it ended, how long the turn took (from your message) and what it cost when known. Not under the

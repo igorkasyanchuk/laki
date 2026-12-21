@@ -37,7 +37,7 @@ import { tookText } from '../../shared/island'
 import type { TimeSpent } from '../../shared/spend'
 import { Trim, type TrimApi } from './Spend'
 import { coldCache } from '../../shared/types'
-import { lastStep, type Mention, pathText, picsIn, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, silentFor, toolSummary, quoteOf, withMentions } from './text'
+import { lastStep, type Mention, pathText, picsIn, promptsOf, saidTime, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, silentFor, toolSummary, quoteOf, withMentions } from './text'
 import { sendIs } from '../../shared/keys'
 import { optLabel, ruleFrom } from '../../shared/ask'
 import { quickReplies, selReplies } from '../../shared/nextStep'
@@ -179,6 +179,23 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     </button>
   )
   const pinned = useRef(true) // at the bottom: it stays there as the chat grows
+  // #8: the list of your prompts by the ▲▼ (PromptPeek): opened by a hover (hover), or its button (typed: its search
+  // has the keys); a pick scrolls there and outlines it
+  const [peek, setPeek] = useState<false | 'hover' | 'typed'>(false)
+  const peekT = useRef(0)
+  const peekSoon = (on: boolean) => (clearTimeout(peekT.current), (peekT.current = window.setTimeout(() => setPeek(p => (on ? p || 'hover' : p === 'hover' ? false : p)), on ? 300 : 400)))
+  useEffect(() => () => clearTimeout(peekT.current), [])
+  const peekPick = (i: number) => {
+    setPeek(false)
+    const sc = scroll.current
+    const el = sc?.querySelector<HTMLElement>(`.rd-you[data-i="${i}"]`)
+    if (!sc || !el) return
+    pinned.current = false
+    sc.dataset.jumped = '1' // as promptJump's: its scroll unpins the Reader
+    el.scrollIntoView({ block: 'center' })
+    el.classList.add('rd-hit')
+    setTimeout(() => el.classList.remove('rd-hit'), 1600)
+  }
   const [opened, setOpened] = useState<Set<number>>(new Set()) // the hidden runs shown by a click, by their first line
   const [jump, setJump] = useState<{ who: string; text: string; at?: number }>() // Search chats' message to scroll to
   useEffect(() => {
@@ -538,9 +555,13 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     <div className={fading ? 'reader rd-live' : 'reader'} data-reader={tab.id}>
       <ReaderReply scroll={scroll} quick={mine} onQuick={quickReply} onReply={onReply} onSelection={onSelection} />
       {(said?.filter(x => x.who === 'you').length ?? 0) > 1 && (
-        <div className="rd-jump">
+        <div className="rd-jump" onMouseEnter={() => peekSoon(true)} onMouseLeave={() => peekSoon(false)}>
           <button type="button" data-tip="Your previous prompt (⌥⌘↑; Settings › Keys)" aria-label="Your previous prompt" onClick={e => (j => j && j())(promptJump(-1, e.currentTarget))}>▲</button>
           <button type="button" data-tip="Your next prompt (⌥⌘↓)" aria-label="Your next prompt" onClick={e => (j => j && j())(promptJump(1, e.currentTarget))}>▼</button>
+          <button type="button" className={peek ? 'on' : undefined} data-tip={peek ? undefined : 'Your prompts: browse and search them'} aria-label="Your prompts" aria-expanded={!!peek} onClick={() => setPeek(p => (p === 'typed' ? false : 'typed'))}>
+            <Icon name="list" size={12} />
+          </button>
+          {peek && said && <PromptPeek said={said} typed={peek === 'typed'} onPick={peekPick} onClose={() => (setPeek(false), box.current?.focus())} />}
         </div>
       )}
       <div className="reader-scroll" ref={scroll} data-find onScroll={e => {
@@ -951,6 +972,38 @@ function McpApp({ app, tab, api }: { app: App; tab: TabView; api: ReaderApi }) {
         {app.server} · {app.tool}
       </div>
       {src && <iframe ref={frame} className="rd-app-frame" title={`${app.server} ${app.tool}`} src={src} sandbox="allow-scripts" referrerPolicy="no-referrer" style={{ height: h }} />}
+    </div>
+  )
+}
+
+// #8: your prompts, newest first, beside the ▲▼: each its day and time, its words and the start of the reply; ↑↓ (or
+// the wheel) move through them, typing narrows them, ⏎ or a click jumps there. The chat stays where it was meanwhile.
+// typed: opened by its button, the search has the keys; a hover's leaves them where they were (your box)
+function PromptPeek({ said, typed, onPick, onClose }: { said: Said[]; typed: boolean; onPick: (i: number) => void; onClose: () => void }) {
+  const [q, setQ] = useState('')
+  const [lit, setLit] = useState(0)
+  const rows = useMemo(() => promptsOf(said, q), [said, q])
+  const list = useRef<HTMLOListElement>(null)
+  useEffect(() => setLit(0), [q])
+  useEffect(() => void list.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }), [lit])
+  const key = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') e.preventDefault(), setLit(i => Math.max(0, Math.min(rows.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1))))
+    else if (e.key === 'Enter' && rows[lit]) e.preventDefault(), onPick(rows[lit].i)
+    else if (e.key === 'Escape') e.preventDefault(), e.stopPropagation(), onClose()
+  }
+  return (
+    <div className="rd-peek" role="dialog" aria-label="Your prompts">
+      <ol ref={list} className="rd-peek-list" role="listbox" aria-label="Your prompts, newest first">
+        {rows.map((r, k) => (
+          <li key={r.i} role="option" aria-selected={k === lit} className={k === lit ? 'on' : undefined} onMouseEnter={() => setLit(k)} onMouseDown={e => e.preventDefault()} onClick={() => onPick(r.i)}>
+            {r.at && <span className="rd-peek-when">{saidTime(r.at)}</span>}
+            <span className="rd-peek-text">{r.text}</span>
+            {r.reply && <span className="rd-peek-reply">{r.reply}</span>}
+          </li>
+        ))}
+        {!rows.length && <li className="rd-peek-none">No prompt has those words</li>}
+      </ol>
+      <input className="rd-peek-q" autoFocus={typed} value={q} placeholder="Search your prompts" aria-label="Search your prompts" spellCheck={false} onChange={e => setQ(e.target.value)} onKeyDown={key} />
     </div>
   )
 }

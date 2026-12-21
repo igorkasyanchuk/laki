@@ -117,6 +117,7 @@ import { diskFullNow, lastSaved, rescueLook, save, saveErrNow, saveFlush, saveNo
 import { agentCmd, cursorHookOf, mcpOf, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
 import { checkLimit, deliver, dndNote, dndOn, fallback, send, sendMode, steerable, textFor, typeInto, varsIn } from './queue.ts'
+import { noPics, picBranch, picShort, titleFrom } from './naming.ts' // a workspace's and a tab's names from prompts, #7's pictures
 import { copyIncludes, spareDrop, spareMake, spareTake, unsaved } from './worktreeOps.ts'
 export * from './queue.ts' // send, the queue, Quiet, limits' continue (queue.ts), as other modules import them from here
 export * from './worktreeOps.ts' // a new worktree's copies, the spare, import, wsPeek (worktreeOps.ts), as other modules import them from here
@@ -657,8 +658,6 @@ export const codexOwn = () => {
 
 // Progress on tabs (settings.progress): told to claude and codex at every start, since the laki skill loads only for
 // Laki's own tasks
-// #7: a workspace started from pictures and a few words ("fix this"): agentCmd tells its agent to name it from them
-export const PIC_NOTE = `This workspace was started from pictures and a few words, so its name and branch are stand-ins. Once you have looked at the pictures, name it after what they show, in 2 to 5 words a person would say, first thing: \`laki rename . "<the name>"\` (its branch takes the name too).`
 export const PROGRESS_NOTE = () =>
   `You run in a Laki tab that shows how far along you are. While you work on a task, about every 20-30 seconds of work, run \`${LAKI_CLI} progress <0-100> "<what you're on>"\`: your estimate of the whole task, not the step (weigh the steps by how long they take), never going back down, 100 when it's done. Skip it for a quick answer.`
 
@@ -1241,12 +1240,6 @@ export async function branches(projectRef: string) {
   return { current, branches: all, main }
 }
 
-// #7: a picture's path in a prompt (the prompt box puts each pasted one on a line of its own, quoted when it has a
-// space) names nothing: left out of a new workspace's words. picShort: pictures and 3 words at most of its own ("fix
-// this"): its agent names it from what they show (picName)
-const PIC = /(^|\s)(?:"(?:~|\/)[^\n"]*\.(?:png|jpe?g|gif|webp)"|(?:~|\/)\S*\.(?:png|jpe?g|gif|webp))(?=\s|$)/gi
-export const noPics = (s: string) => s.replace(PIC, '$1').trim()
-export const picShort = (s = '') => (t => t !== s.trim() && t.split(/\s+/).filter(Boolean).length <= 3)(noPics(s))
 export const slug = (s: string) =>
   latin(s) // Cyrillic transliterated, accents dropped: перевірка логіна is perevirka-lohina
     .replace(/[^a-z0-9]+/g, '-')
@@ -2433,33 +2426,10 @@ export function seen(id: string) {
 }
 
 // rename a tab, or color it; a name no other tab of the workspace has: "claude 2" after "claude"
-function freeName(ws: string, base: string, self?: string) {
+export function freeName(ws: string, base: string, self?: string) {
   let name = base
   for (let n = 2; tabsOf(ws).some(t => t.id !== self && t.name === name); n++) name = `${base} ${n}`
   return name
-}
-
-// a workspace still called what Laki made up, never named or renamed (a rename sets untitled false): one made with no
-// name or prompt (untitled), or a folder's own from before (its project's id; not Terminals' or Browsers'). Its agent's
-// first prompt names it (titleFrom)
-function untitled(w: Workspace) {
-  if (w.name || w.untitled === false) return false
-  return !!w.untitled || (w.kind === 'local' && state.projects.some(p => p.id === w.id && p.id === w.project && !p.kind))
-}
-
-// an agent tab still named as it started ("claude 2") takes its first prompt's words: "claude: fix the login"; in an
-// untitled workspace the prompt names the workspace instead (a host's tabs never: its running hook sends no payload)
-export function titleFrom(tab: Tab, prompt: unknown) {
-  if (tab.titled || tab.kind !== 'agent' || typeof prompt !== 'string') return
-  const task = taskTitle(noPics(prompt)) // #7: a picture's path names nothing
-  if (!task || /^\/\S*$/.test(task)) return // a bare /command (/clear, /model) says nothing of the task
-  const ws = state.workspaces.find(w => w.id === tab.workspace)
-  if (ws && untitled(ws)) return void ((ws.name = task), (ws.untitled = undefined), (tab.titled = true), save()) // the tab keeps its agent's name, as a workspace's first agent does
-  const agent = tab.profile ?? tab.preset ?? ''
-  if (!new RegExp(`^${agent.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\d+)?$`).test(tab.name)) return // renamed before titles were kept
-  tab.name = freeName(tab.workspace, `${agent}: ${task}`, tab.id)
-  tab.titled = true
-  save()
 }
 
 export function tabSet(o: { id: string; name?: string; color?: string; muted?: boolean; alias?: string; clip?: unknown; helper?: false; starred?: boolean }) {
@@ -2510,23 +2480,6 @@ export function tabBell(o: { id?: string; ws?: string; on?: unknown }) {
 // the rail's pins: workspaces, specs and brainstorms (settings.railPlans, while Specs is on) and bots (while Bots are
 // on), RAIL_PINS in all
 export const railTaken = () => state.workspaces.filter(x => x.railPin && !x.archived).length + (specsOn(state.settings) ? (state.settings?.railPlans?.length ?? 0) : 0) + (botsOn(state.settings) ? (state.bots ?? []).filter(b => b.railPin).length : 0)
-// #7: a workspace started from pictures, named by its agent from what they show: its branch, Laki's made one still
-// called after the few words typed, takes the name too (git branch -m), while nothing of it is pushed and it has no PR.
-// A branch of that name already there: it stays as it was
-async function picBranch(w: Workspace, name: string) {
-  const proj = state.projects.find(p => p.id === w.project)
-  const was = w.branch
-  const b = `${branchPrefix(proj)}${slug(name)}`
-  if (!proj || w.kind !== 'worktree' || !w.madeBranch || w.prUrl || w.host || !slug(name) || b === was || was !== `${branchPrefix(proj)}${w.id}`) return
-  if ((await git(w, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}').then(Boolean, () => false)) || (await hasRef(proj, `refs/heads/${b}`))) return
-  const ok = await git(w, 'branch', '-m', was, b).then(() => true, e => (wsLog(w, `branch not renamed to ${b}: ${firstLine(e)}`), false))
-  if (!ok || w.branch !== was) return
-  w.branch = b
-  if (w.turnBranch === was) w.turnBranch = b
-  wsLog(w, `branch ${was} renamed ${b}, after what its pictures show`)
-  save()
-  changed()
-}
 export function wsSet(o: { waitingOn?: string | null; id: string; color?: string; name?: string; autoFix?: boolean; autoReview?: boolean; autoMerge?: boolean; autoLand?: boolean; muted?: boolean; important?: boolean; private?: boolean; pinned?: boolean; railPin?: boolean; icon?: string; browser?: string; unrelate?: string; pending?: { at?: number | 'limit'; prompt?: string } | null; start?: boolean; from?: { ws?: string; tab?: string }; asked?: boolean; auto?: boolean; cap?: unknown }) {
   const w = findWs(o.id)
   const cap = o.cap !== undefined ? capParse(o.cap) : undefined // its error before anything changes

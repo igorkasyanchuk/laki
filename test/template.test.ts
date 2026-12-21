@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { browserUrl, devServers, groupNew, menuKeys, leftClock, completeInto, completions, mentionsOf, rmVerdict, bulkRisk, withMentions, csvSep, fillTemplate, importable, initials, laterText, limitsCrossed, limitText, MAIL_OK, paletteGroups, nameOf, parseCsv, parseDuration, parseLater, parseMails, parseSize, previewAddr, previewUrl, prPill, prRef, replyText, rowFact, shortPath, templated, templatesFor, toCsv, triggerAt, wavOf, webmail, withPaths, wordTrim, wsShown, youtubeEmbed , wordDiff } from '../src/renderer/src/text.ts'
+import { browserUrl, devServers, groupNew, menuKeys, leftClock, completeInto, completions, mentionsOf, rmVerdict, bulkRisk, withMentions, csvSep, fillTemplate, importable, initials, laterText, limitsCrossed, limitText, MAIL_OK, paletteGroups, nameOf, parseCsv, parseDuration, parseLater, parseMails, parseSize, previewAddr, previewUrl, prPill, prRef, replyText, rowFact, shortPath, templated, templatesFor, toCsv, triggerAt, wavOf, webmail, withPaths, wordTrim, wsShown, youtubeEmbed , wordDiff, promptsOf } from '../src/renderer/src/text.ts'
 
 test('prompt templates: variables, unknown ones kept, a template without {{prompt}} gets it after', () => {
   assert.equal(fillTemplate('Fix {{ prompt }} in {{project}} from {{base}}; {{who}}', { prompt: 'login', project: 'app', base: 'main' }), 'Fix login in app from main; {{who}}')
@@ -655,4 +655,23 @@ test('marksOf: the change map scales hunks, merges what is closer than 2px, keep
   const capped = marksOf(many, 60000, 6000)
   assert.ok(capped.length <= MAP_MAX && capped.length > 50, String(capped.length))
   assert.deepEqual([...new Set(capped.map(x => x.kind))].sort(), ['add', 'note', 'thread'])
+})
+
+test("#8: the Reader's list of your prompts: newest first, each its time and the start of the reply; search reads both", () => {
+  const said = [
+    { who: 'you' as const, text: 'Fix the  login\nredirect', at: 1 },
+    { who: 'tool' as const, text: 'Read a.ts' },
+    { who: 'agent' as const, text: '**Fixed** it: the `next` param was dropped.' },
+    { who: 'agent' as const, text: 'More words' },
+    { who: 'new' as const, text: '' },
+    { who: 'agent' as const, text: 'an answer to nothing of yours' },
+    { who: 'you' as const, text: 'Why is the build slow?', at: 2 },
+  ]
+  assert.deepEqual(promptsOf(said), [
+    { i: 6, at: 2, text: 'Why is the build slow?', reply: '' },
+    { i: 0, at: 1, text: 'Fix the login redirect', reply: 'Fixed it: the next param was dropped.' },
+  ])
+  assert.deepEqual(promptsOf(said, 'param').map(r => r.i), [0]) // the reply's words find it
+  assert.deepEqual(promptsOf(said, 'BUILD slow').map(r => r.i), [6])
+  assert.deepEqual(promptsOf(said, 'nothing'), [])
 })
