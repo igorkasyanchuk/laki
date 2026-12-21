@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A sandboxed Claude can no longer read another workspace's shared facts.
 - Review comments sent to an agent now come with the issue its workspace was started from.
 - Extensions get `tool.result`: each Claude Code tool call's end, done or failed, with a short masked summary.
 - A Slack reply under an agent's file goes into its running turn when it can take it, and says whether it was sent or queued.
