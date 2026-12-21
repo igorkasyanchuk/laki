@@ -40,7 +40,7 @@ import { botDir, botMade, botNow, botReport, findBot, setBatchesOf, turnChat } f
 import { changed, exec, findProject, firstLine, input, log, presets, rtOf, send, settingUp, startsAskless, state, turnEnds, turnStarts, wsNew } from './core.ts'
 import { sleptIn } from './flowSleep.ts'
 import { SILENT_MS, stuckHooks } from './stuck.ts'
-import { unheld } from './phone.ts'
+import { batchHooks, unheld } from './phone.ts'
 import { register } from './ticks.ts'
 import { dir } from './dir.ts'
 import { writeNoFollow } from './storageIO.ts'
@@ -569,6 +569,7 @@ function retype(b: BotBatch, x: BotPlanStep) {
 }
 // main.ts, once every module is loaded: each bot's batches back (the running ones go on), its turn ends heard
 export function batchesWire() {
+  batchHooks.runs = ws => [...all.values()].some(l => l.some(b => !ended(b) && b.steps.some(x => x.workspaceId === ws))) // phone.ts botQuiet: muted for you while it runs
   turnEnds.add((tab, o) => unheld(tab, !o.failed && !o.limit, () => onTurnEnd(tab, o))) // a held one's once it's kept (Risk Hold)
   turnStarts.add(tab => (at => at && !at.x.began && ((at.x.began = true), save(at.b.bot)))(stepAt(tab)))
   stuckHooks.step = stepStuck

@@ -117,6 +117,7 @@ test('W8: a batch: Run plan from its card, wip at once, a file each, the reduce 
   await until(() => (async () => (await rig.rpc('state')).tabs.some((t: any) => t.id === r.tabId))(), 'its tab back')
   await end(r.tabId, 'All four read.')
   await until(() => saved().status === 'done', 'done')
+  assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === r.workspaceId).muted, undefined, 'its batch over: you hear it again')
   assert.equal(readFileSync(saved().steps.at(-1).outputPath, 'utf8').trim(), 'All four read.')
   await until(async () => (await chat()).some((m: any) => m.laki && /Your batch "Survey" is done/.test(m.text)), 'the bot told')
 

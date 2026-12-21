@@ -113,12 +113,13 @@ function groupOf(tab: Tab, a: Ask) {
 // a muted workspace, or one of a muted project (Mute project): yours; mutedWs: or one its bot hears (botQuiet)
 export const ownMute = (ws?: Workspace) => !!ws && (!!ws.muted || !!state.projects.find(p => p.id === ws.project)?.muted)
 export const mutedWs = (ws?: Workspace) => ownMute(ws) || (!!ws && botQuiet(ws))
+export const batchHooks: { runs?: (ws: string) => boolean } = {} // botBatch.ts: a batch not ended has a step there
 // a workspace a bot started and still follows is muted for you (its Settings' Muted for you, on unless turned off): the
 // bot hears its agents' asks and finishes. Not while one of them waits on what that bot can't answer (shared/ask.ts
 // botCant), nor once you unmuted it (muted: false) or the bot let it go (stopped, unfollowed, off, deleted, Bots off)
 export function botQuiet(ws: Workspace, tabs?: readonly TabView[]) {
   const fb = ws.fromBot
-  if (ws.muted !== undefined || !fb || fb.stopped || (fb.unfollowed && !fb.batch) || !botsOn(state.settings)) return false // a batch's: the batch tells its bot
+  if (ws.muted !== undefined || !fb || fb.stopped || (fb.unfollowed && !(fb.batch && batchHooks.runs?.(ws.id))) || !botsOn(state.settings)) return false // a batch's: while it runs, the batch tells its bot
   const b = state.bots?.find(x => x.id === fb.id && !x.off)
   if (!b || b.muteWs === false) return false
   const waits = tabs ? tabs.filter(t => t.status === 'waiting') : state.tabs.filter(t => t.workspace === ws.id && statusOf(t) === 'waiting').map(t => tabView(t, 'waiting'))

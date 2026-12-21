@@ -102,7 +102,7 @@ A67: a bot may answer an ask of its own agent (daemon/botAnswer.ts `botAgentAnsw
 a form); `core.answer` with the option's label checked. A permission stays the user's.
 
 A workspace a bot started is muted for the user (daemon/phone.ts `botQuiet`, through `mutedWs` and wsView's `muted`,
-`mutedBy: 'bot'`): while its bot follows it (`fromBot` not stopped or unfollowed, a batch step's (`batch`) aside; the bot not off; Bots and Laki AI on), the bot's
+`mutedBy: 'bot'`): while its bot follows it (`fromBot` not stopped or unfollowed, a batch step's (`batch`) while its batch runs (`batchHooks`); the bot not off; Bots and Laki AI on), the bot's
 `muteWs` isn't false and its `muted` is unset (Unmute stores `false`, wsSet). Not while one of its agents waits on what
 the bot can't answer (shared/ask.ts `botCant`, botAgentAnswer's rule: a permission, its hook's too before the menu is
 read, a plan, a secret, a form, a wait whose menu wasn't read, a choice with `answerAgents` off): the view says unmuted then, so its notification, Needs
