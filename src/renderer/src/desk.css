@@ -10,7 +10,7 @@
 /* V35: the tile held follows the pointer (Desk.tsx sets its translate), a little bigger; where it lands is a glass outline
    of its size, and it settles there on a spring */
 .desk-tile.dragging { z-index: 3; scale: 1.02; box-shadow: var(--lift-3); } .desk-tile.dragging.to-tab { opacity: 0.6; } /* over a tab: the tab shows through */
-[data-look='frosted'] .desk-tile.dragging { backdrop-filter: blur(18px); }
+@media (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) { [data-look='frosted']:not(.glass-full, .opaque) .desk-tile.dragging { backdrop-filter: blur(18px); } } /* V67 */
 .desk-slot { border: 2px dashed color-mix(in srgb, var(--accent) 60%, transparent); border-radius: var(--r-l); background: color-mix(in srgb, var(--accent) 10%, transparent); pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) { html:not([data-motion='none']) .desk-tile { transition: scale var(--t-spring-soft) var(--spring-soft), box-shadow var(--t-fast), opacity var(--t-fast); } }
 .page-body:has(> .desk-grid.moving) { overflow-x: hidden; } /* a tile held past the page's side: no scroll of its own */

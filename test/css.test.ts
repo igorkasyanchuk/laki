@@ -349,3 +349,29 @@ test('E22: every var(--x) without a fallback is declared somewhere', () => {
   assert.deepEqual(css.flatMap(([f, t]) => unset(t).map(n => `${f}: ${n}`)), [])
   assert.deepEqual(unset('.x { color: var(--nope); margin: var(--nope-two, 0) }'), ['--nope'], 'one nothing sets is caught; one with a fallback is not')
 })
+
+// V67 (V63's guard on the rest): a blur on these pages is only where glass may be: under Reduce transparency off and
+// Increase contrast off, and never with Glass full or Opaque (the window's own glass, or none); else a solid fill
+test('V67: no backdrop-filter on the pages outside the glass guard', () => {
+  const MQ = '@media (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more))'
+  const unguarded = (f: string, raw: string) => {
+    const css = raw.replace(/\/\*[\s\S]*?\*\//g, '') // a comment's ; or { is no rule's
+    const out: string[] = []
+    const stack: string[] = []
+    let start = 0
+    for (let i = 0; i < css.length; i++) {
+      const ch = css[i]
+      if (ch === '{') stack.push(css.slice(start, i).trim()), (start = i + 1)
+      else if (ch === '}') stack.pop(), (start = i + 1)
+      else if (ch === ';') start = i + 1
+      else if (css.startsWith('backdrop-filter:', i) && !/^backdrop-filter:\s*none/.test(css.slice(i, i + 30))) {
+        const sel = stack.at(-1) ?? ''
+        if (!stack.some(p => p.startsWith(MQ)) || !/:not\(\.glass-full, \.opaque\)/.test(sel)) out.push(`${f}: ${sel.slice(0, 80)}`)
+      }
+    }
+    return out
+  }
+  const files = ['board.css', 'schedules.css', 'plans.css', 'workflows.css', 'bots.css', 'desk.css'] // review.css' notes head: V63's own
+  assert.deepEqual(files.flatMap(f => unguarded(f, sheet(f))), [])
+  assert.deepEqual(unguarded('x.css', ".a { backdrop-filter: blur(4px); }"), ['x.css: .a'], 'one unguarded is found')
+})

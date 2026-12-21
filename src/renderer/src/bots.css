@@ -33,8 +33,7 @@
 .bots-pause .badge { margin-left: var(--sp-1); }
 .bots-head-ctl { display: none; align-items: center; }
 .narrow .bots-head-ctl { display: inline-flex; }
-[data-look='frosted'] .bots-foot { background: color-mix(in srgb, var(--side) 72%, transparent); backdrop-filter: blur(18px) saturate(1.4); }
-@media (prefers-reduced-transparency: reduce) { [data-look='frosted'] .bots-foot { background: var(--side); backdrop-filter: none; } }
+@media (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) { [data-look='frosted']:not(.glass-full, .opaque) .bots-foot { background: color-mix(in srgb, var(--side) 72%, transparent); backdrop-filter: blur(18px) saturate(1.4); } } /* V67: solid --side elsewhere (its own rule) */
 .bots-list .sched-list { border: none; border-radius: 0; background: none; overflow: visible; }
 .bots-list .sched-list > * + *, .bots-list .grp > * + * { border-top: none; }
 .bots-list .grp-head { padding: var(--sp-2) var(--sp-3); margin-top: var(--sp-3); background: none; border-radius: var(--r-s); font-size: var(--fs-2); }

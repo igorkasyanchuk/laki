@@ -41,7 +41,8 @@
 .wf-canvas { position: relative; min-width: 100%; min-height: 100%; }
 /* W3: the canvas's zoom (Canvas' z), its capsule at the bottom left, over it */
 .wf-zoomed { position: relative; flex: 1; min-width: 0; display: flex; }
-.wf-zoom { position: absolute; left: var(--sp-3); bottom: var(--sp-3); z-index: 3; display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1); border: 1px solid var(--line); border-radius: var(--r-pill); background: color-mix(in srgb, var(--panel) 84%, transparent); backdrop-filter: blur(12px); box-shadow: var(--lift-1); }
+.wf-zoom { position: absolute; left: var(--sp-3); bottom: var(--sp-3); z-index: 3; display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); box-shadow: var(--lift-1); }
+@media (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) { html:not(.glass-full, .opaque) .wf-zoom { background: color-mix(in srgb, var(--panel) 84%, transparent); backdrop-filter: blur(12px); } } /* V67 */
 .wf-zoom button { min-width: var(--h-s); height: var(--h-s); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-pill); background: none; color: var(--fg); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
 .wf-zoom button:hover:enabled { background: var(--hover); }
 .wf-zoom button:disabled { opacity: 0.4; }
@@ -365,7 +366,7 @@
     [data-look='frosted'] .wf-index > section > .sched-head::before { opacity: 1; background: var(--panel); box-shadow: inset 0 -1px 0 var(--f-edge), 0 var(--sp-3) var(--sp-5) calc(-1 * var(--sp-2)) var(--f-drop); }
   }
   @media (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) {
-    @container scroll-state(stuck: top) { [data-look='frosted'] .wf-index > section > .sched-head::before { background: color-mix(in srgb, var(--panel) 68%, transparent); backdrop-filter: blur(var(--glass-blur)) saturate(1.6); } }
+    @container scroll-state(stuck: top) { [data-look='frosted']:not(.glass-full, .opaque) .wf-index > section > .sched-head::before { background: color-mix(in srgb, var(--panel) 68%, transparent); backdrop-filter: blur(var(--glass-blur)) saturate(1.6); } }
   }
   @media (prefers-reduced-motion: no-preference) { html:not([data-motion='none'])[data-look='frosted'] .wf-index > section > .sched-head::before { transition: opacity 0.2s; } }
 }
@@ -389,12 +390,12 @@
    corners, the overlay's blur, a lit rim, a soft lift), the canvas scrolling past it so a block at the right edge pans
    clear; the bar a glass capsule over the top. Solid under Reduce transparency; a phone's stacked as before */
 [data-look='frosted'] .app:not(.narrow) .wf-split { position: relative; }
-[data-look='frosted'] .app:not(.narrow) .wf-insp { position: absolute; inset: var(--sp-3) var(--sp-3) var(--sp-3) auto; z-index: 3; width: 320px; border: none; border-radius: var(--r-xl); background: color-mix(in srgb, var(--panel) 72%, transparent); backdrop-filter: var(--overlay-blur); box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 1px var(--f-edge), 0 18px 44px -18px var(--f-drop); }
+[data-look='frosted'] .app:not(.narrow) .wf-insp { position: absolute; inset: var(--sp-3) var(--sp-3) var(--sp-3) auto; z-index: 3; width: 320px; border: none; border-radius: var(--r-xl); background: var(--panel); box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 1px var(--f-edge), 0 18px 44px -18px var(--f-drop); }
 [data-look='frosted'] .wf-split:has(> .wf-insp) > .wf-zoomed > .wf-scroll { padding-right: calc(320px + 2 * var(--sp-3)); }
 [data-look='frosted'] .narrow .wf-split > .wf-zoomed > .wf-scroll { padding-right: 0; }
-[data-look='frosted'] .app:not(.narrow) .wf-bar { margin: var(--sp-3) var(--sp-3) 0; padding: var(--sp-2) var(--sp-4); border: none; border-radius: var(--r-l); background: color-mix(in srgb, var(--panel) 72%, transparent); backdrop-filter: var(--overlay-blur); box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 1px var(--f-edge), 0 8px 22px -14px var(--f-drop); }
+[data-look='frosted'] .app:not(.narrow) .wf-bar { margin: var(--sp-3) var(--sp-3) 0; padding: var(--sp-2) var(--sp-4); border: none; border-radius: var(--r-l); background: var(--panel); box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 1px var(--f-edge), 0 8px 22px -14px var(--f-drop); }
 @supports (corner-shape: squircle) { [data-look='frosted'] .app:not(.narrow) :is(.wf-insp, .wf-bar) { corner-shape: squircle; } }
-@media (prefers-reduced-transparency: reduce) { [data-look='frosted'] .app:not(.narrow) :is(.wf-insp, .wf-bar) { background: var(--panel); backdrop-filter: none; } }
+@media (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) { [data-look='frosted']:not(.glass-full, .opaque) .app:not(.narrow) :is(.wf-insp, .wf-bar) { background: color-mix(in srgb, var(--panel) 72%, transparent); backdrop-filter: var(--overlay-blur); } } /* V67: solid elsewhere */
 html:not(.opaque, .glass-full) .wf-hist-list > .edge-glass { margin-bottom: calc(-48px - 2px); } /* V9: the list's gap given back too */
 /* U73: the index's filter: a project's chip, words; the arrows' pick */
 .list-filters { display: flex; align-items: center; gap: var(--sp-1); margin-left: auto; flex-wrap: wrap; }
