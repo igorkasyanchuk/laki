@@ -1,10 +1,11 @@
 // The terminal host: owns PTYs, state and scans; outlives the app. Reached over 127.0.0.1 only: POST /rpc (Authorization: Bearer <token>) and a WebSocket at /ws
 // ({ auth: <token> } first, or Bearer). The token lives in <data>/daemon.json (0600); a browser page can't read it, and an Origin that isn't ours is refused anyway.
+import './starterEnv.ts' // first: the starter's git and npm variables gone before any module reads process.env
+import { earlyHost } from './ptyEarly.ts' // second: the pty host starting beside the daemon's other modules as they load
+import { toolGateFlag } from './widgetEvents.ts'
 import { scrollbackSet } from './session.ts'
 import { mcpRulesSet } from './mcpRules.ts'
 import * as agentWaits from './agentWaits.ts'
-import './starterEnv.ts' // first: the starter's git and npm variables gone before any module reads process.env
-import { earlyHost } from './ptyEarly.ts' // second: the pty host starting beside the daemon's other modules as they load
 import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { chmodSync, closeSync, existsSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
@@ -422,7 +423,7 @@ const api = {
   updateIdle: (p: In<typeof core.updateWhenIdle>) => core.updateWhenIdle({ on: p.on, caller: p.caller }),
   agentModels: (p: In<typeof agentModels>) => agentModels({ agent: p.agent, preset: p.preset, refresh: p.refresh === true }), // refresh: asked now (A16)
   projectSet: (p: Parameters<typeof core.projectSet>[1] & { id: string; from?: unknown; mcpRules?: unknown }) => {
-    if (p.mcpRules !== undefined) (mcpRulesSet(core.findProject(p.id), p.mcpRules), core.save(), core.changed()) // C16: its MCP rules (rpcGates: the Mac's only)
+    if (p.mcpRules !== undefined) (mcpRulesSet(core.findProject(p.id), p.mcpRules), core.save(), core.changed(), toolGateFlag()) // C16: its MCP rules (rpcGates: the Mac's only); claude's PreToolUse waits on them
     if (p.mcpRules !== undefined && Object.keys(p).every(k => k === 'id' || k === 'mcpRules' || k === 'from')) return { ok: true }
     return inTurn(() => withSecrets(() => (x => ({ projects: p.config ? [{ id: x.id, config: x.config }] : [] }))(core.projectOk(p.id, p)), () => core.projectSet(p.id, p))) // S26: checked whole, then its secret env values wrapped before its save (envKeys.ts)
   },
@@ -1974,6 +1975,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (bot) botsMod.botScope(method, { ...params, bot })
     if (bot && method !== 'botHttp' && vaultMod.HAS_REF.test(JSON.stringify(params ?? ''))) throw new Error("a vault secret goes only into laki_bot_http's request, to its sites: never to another bot, a message, a file or a page") // 4.2
     if ((method === 'wsNew' || method === 'tabNew') && params && typeof params === 'object' && (bot || core.agentCaller(params.from) || core.agentCaller(params.caller))) (perm => perm && (params = { ...params, perm }))(agentWaits.agentPerm(params, bot)) // A83: a codex a bot or an agent starts; A85: a bot's own mode
+    if (bot && (method === 'wsNew' || method === 'tabNew') && params && typeof params === 'object' && agentWaits.botAskless(params)) throw new Error(`a bot can't start an agent ${core.askless()}: the user starts it`) // A85: the ceiling holds for a bot's own starts too
     if (BOT_OWN.has(method)) params = { ...params, bot, ...(who && { botChat: who.chat }) } // its own: the bot whose chat calls (none: refused); F16: and its chat
     if (method === 'flowStart' && params && typeof params === 'object') params = { ...params, fromBot: bot } // W9: a bot's run wakes it (none: nobody's, whatever it said)
     if (method === 'phoneSend' && params && typeof params === 'object') params = { ...params, chat: bot && (who?.chat || botsMod.botChat(bot)) } // A49: whose file it is, main's own word

@@ -1074,7 +1074,7 @@ const VIA_MAX = 1500
 export function botOut(id: string, text: string | undefined, wss: string[] = []) {
   const b = state.bots?.find(x => x.id === id)
   const t = text?.trim()
-  if (!b?.via || !t || (state.dnd?.until ?? 0) > Date.now() || wss.some(w => phoneHidden(state.workspaces.find(x => x.id === w)))) return
+  if (!b?.via || !t || (state.dnd?.until ?? 0) > Date.now() || wss.some(w => phoneHidden(state.workspaces.find(x => x.id === w))) || (!wss.length && state.settings?.recording)) return // Recording mode: one that names no workspace may name a private one
   const said = redact(t.length > VIA_MAX ? `${t.slice(0, VIA_MAX)}…` : t)
   try {
     if (b.via.to === 'telegram') viaHooks.telegram?.(b.name, said, b.via.thread)

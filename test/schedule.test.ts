@@ -985,6 +985,16 @@ test('A85: the permission ceiling: a scheduled codex under it, agents refused ab
   await win.call('permCeiling', { max: 'acceptEdits' })
   assert.equal((await rig.rpc('state')).settings.agentPermMax, 'acceptEdits')
   await assert.rejects(rig.rpc('tabNew', { ws: ws.id, preset: 'claude', perm: 'auto', prompt: 'x', from }), /above the permission ceiling \(Accept edits/)
+  // a settings page's old copy sent back never undoes it; a bot's own start is held to it too
+  await win.call('settingsSet', { agentPermMax: 'auto' })
+  assert.equal((await rig.rpc('state')).settings.agentPermMax, 'acceptEdits', 'permCeiling alone sets it')
+  await rig.rpc('settingsSet', { bots: true })
+  const bt = await rig.rpc('botAdd', { name: 'Ceiling' })
+  await assert.rejects(rig.rpc('tabNew', { ws: ws.id, preset: 'claude', perm: 'auto', prompt: 'x', bot: bt.id, botKey: BOT_KEY }), /a bot can't start an agent above the permission ceiling/)
+  // its own mode goes only to an agent that has it: Grok, none, starts with its own
+  await win.call('botSet', { id: bt.id, perm: 'acceptEdits' })
+  const g = await rig.rpc('tabNew', { ws: ws.id, preset: 'grok', prompt: 'x', bot: bt.id, botKey: BOT_KEY })
+  assert.equal((await rig.rpc('state')).tabs.find((x: any) => x.id === g.id).perm, undefined)
   await assert.rejects(rig.rpc('tabNew', { ws: ws.id, preset: 'claude', perm: 'bypassPermissions', prompt: 'x', from }), /above the permission ceiling/)
   // a scheduled task's mode: the window's; its codex at acceptEdits
   const s = await rig.rpc('scheduleSet', { project: p.id, when: 'every day at 9am', prompt: 'nightly', preset: 'codex' })

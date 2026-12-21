@@ -306,7 +306,7 @@ const say = (text: string, thread?: number) => out('sendMessage', { chat_id: cha
 // an answer where the message was: its topic (P4), else the chat
 const sayIn = (m: { message_thread_id?: number }, text: string) => say(text, m.message_thread_id)
 // M28: a bot's later line (its Done, a routine's answer) to the chat that asked it, while one is paired
-export const tgBotLine = (name: string, text: string, thread?: number) => void (state.telegram?.user && say(`🤖 <b>${esc(name)}</b>: ${mdToTg(text)}`, thread).catch(e => log(`telegram: ${scrub((e as Error).message)}`)))
+export const tgBotLine = (name: string, text: string, thread?: number) => void (tgOn() && say(`🤖 <b>${esc(name)}</b>: ${mdToTg(text)}`, thread).catch(e => log(`telegram: ${scrub((e as Error).message)}`)))
 
 // ---------- P4: a topic per workspace in the private chat (settings' topics, and the bot's own: BotFather's topics on,
 // getMe's has_topics_enabled): made as its first push goes (createForumTopic), its pushes in it (message_thread_id),

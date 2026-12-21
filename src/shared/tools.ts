@@ -10,7 +10,7 @@ import { FIND, HELP, isBasic, SECTIONS } from './settingsMap.ts'
 import { type Collision, overlapLines } from './overlap.ts'
 import { diffText } from './diffText.ts'
 import { untestedText } from './lcov.ts'
-import { PERM_ASKS, withinCeiling, AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
+import { type Agent, PERMS, PERM_ASKS, withinCeiling, AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
 import { logSays, type PageLogged } from './pageLog.ts'
 import { atOrThrow, stamp } from './when.ts'
 import { boolTests, parse as parseFlow, WORKFLOW_FORMAT } from './workflow.ts'
@@ -1864,8 +1864,9 @@ export const skillTools = (rpc: Rpc): Tool[] => [
       }
       const live = v.tabs.find(t => t.workspace === w.id && t.kind === 'agent' && t.status !== 'exited' && (x.target === 'any' || t.preset === x.target))
       if (live) return rpc('send', { target: live.id, text, whenIdle: true, agent: true, vars: true })
-      const perm = x.perm && withinCeiling(x.perm, v.settings.agentPermMax) ? x.perm : undefined // A85: its mode, under the ceiling (one lowered since: its profile's)
-      return rpc('tabNew', { ws: w.id, preset: x.target === 'any' ? v.settings.agent || 'claude' : x.target, prompt: text, name: x.name, vars: true, model: x.model || undefined, effort: x.effort || undefined, ...(perm && { perm }) }) // A82: a new tab with the action's
+      const pre = x.target === 'any' ? v.settings.agent || 'claude' : x.target
+      const perm = x.perm && withinCeiling(x.perm, v.settings.agentPermMax) && PERMS[(v.presets.find(p => p.name === pre)?.agent ?? pre) as Agent]?.some(m => m[0] === x.perm) ? x.perm : undefined // A85: its mode, under the ceiling (one lowered since: its profile's), for an agent that has it
+      return rpc('tabNew', { ws: w.id, preset: pre, prompt: text, name: x.name, vars: true, model: x.model || undefined, effort: x.effort || undefined, ...(perm && { perm }) }) // A82: a new tab with the action's
     },
   },
   {

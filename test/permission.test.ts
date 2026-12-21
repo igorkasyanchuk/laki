@@ -2,7 +2,7 @@
 // the hook printing nothing, the phone's push with secrets masked; permOf's words per tool
 import assert from 'node:assert/strict'
 import { execSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
@@ -310,4 +310,14 @@ test('C16: MCP tool rules: deny answers no without a card, another value still a
   await rig.rpc('send', { target: tab.id, text: 'perm mcp-other' })
   await until(async () => (await rig.tab(ws.id)).status === 'waiting', 'another value: asked')
   await until(() => app.events.some(e => e.ev === 'turn' && e.kind === 'waiting' && e.tab === tab.id), 'told')
+  // at PreToolUse too (a tool Claude Code would run unasked): claude's hook waits on Laki's answer while any project has
+  // MCP rules; a deny refuses it, an ask asks; no rule: none
+  assert.ok(existsSync(join(rig.data, 'tool-gates')), 'the hook waits')
+  const pre = (name: string) => rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'PreToolUse', tool_name: 'mcp__github__delete_repo', tool_input: { name } } })
+  assert.equal((await pre('acme/web')).hookSpecificOutput.permissionDecision, 'deny')
+  await rig.rpc('projectSet', { id: p.id, mcpRules: [{ act: 'ask', rule: 'github__delete_repo(name:acme/*)' }] })
+  assert.equal((await pre('acme/web')).hookSpecificOutput.permissionDecision, 'ask')
+  assert.ok(!(await pre('other/web'))?.hookSpecificOutput)
+  await rig.rpc('projectSet', { id: p.id, mcpRules: null })
+  assert.ok(!existsSync(join(rig.data, 'tool-gates')), 'none: the hook waits no more')
 })

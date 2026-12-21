@@ -58,7 +58,7 @@ async function api<R = Record<string, unknown>>(method: string, body: object, k:
 }
 const quiet = (p: Promise<unknown>) => void p.catch(e => log(`slack: ${slackScrub((e as Error).message)}`))
 // M28: a bot's later line (its Done, a routine's answer) in the thread that asked it
-export const slackBotLine = (name: string, text: string, channel: string, ts?: string) => void say(channel, `*${name}:* ${text}`, ts).catch(e => log(`slack: ${slackScrub((e as Error).message)}`))
+export const slackBotLine = (name: string, text: string, channel: string, ts?: string) => void (slackOn() && say(channel, `*${name}:* ${text}`, ts).catch(e => log(`slack: ${slackScrub((e as Error).message)}`)))
 const say = (channel: string, text: string, thread?: string, blocks?: object[]) => api<{ ts?: string }>('chat.postMessage', { channel, text: text.slice(0, 3900), ...(thread && { thread_ts: thread }), ...(blocks && { blocks }), unfurl_links: false })
 // a paired user's DM (conversations.open), kept while Laki runs
 const dms = new Map<string, string>()

@@ -1539,11 +1539,12 @@ export function LocalModels({ load, make, pulls }: { load: () => Promise<LocalMo
       api.on(m => {
         if (m.ev !== 'localPull') return
         if (m.done) return void (setPull(undefined), read())
-        setPull({ model: String(m.model), line: m.error ? `Not pulled: ${String(m.error)}` : `${String(m.status)}${typeof m.pct === 'number' ? ` · ${m.pct}%` : ''}` })
+        if (m.error) return void (setPull(undefined), setErr(`${String(m.model)} not pulled: ${String(m.error)}`))
+        setPull({ model: String(m.model), line: `${String(m.status)}${typeof m.pct === 'number' ? ` · ${m.pct}%` : ''}` })
       }),
     [],
   )
-  const pullOne = (model: string) => void api.call('localPull', { model }).then(() => setPull({ model, line: 'Starting…' }), (e: Error) => setErr(e.message))
+  const pullOne = (model: string) => (setErr(''), setPull({ model, line: 'Starting…' }), void api.call('localPull', { model }).catch((e: Error) => (setPull(undefined), setErr(e.message)))) // its events may come before the call's answer
   return (
     <Group title="Local models" act={<button className="link small" onClick={read}>Look again</button>} hint="Models an Ollama or LM Studio server on this Mac serves (127.0.0.1 only). Make a profile: a Codex profile that runs it through that server">
       {err ? <p className="err small">{err}</p> : !list ? <p className="muted small">Looking…</p> : !list.length ? <p className="muted small">No local model server</p> : (

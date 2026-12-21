@@ -1,6 +1,7 @@
 // what runs an extension besides its schedule: Laki's events and custom ones, gates before a ship, merge or archive,
 // and streams (a fetch that runs all along). widgets.ts re-exports it.
 
+import { mcpRuleOf } from '../shared/ask.ts'
 import { redact } from './share.ts'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -223,15 +224,19 @@ export const toolFlag = () => join(dir, 'tool-gates')
 let gateOn = false
 export const toolGateOn = () => gateOn // some tool gate is on (as toolGateFlag last saw it)
 export function toolGateFlag() {
-  const on = (gateOn = [...widgets.values()].some(w => onOf(w) && gatesOf(w, 'tool').length))
+  const on = (gateOn = [...widgets.values()].some(w => onOf(w) && gatesOf(w, 'tool').length) || state.projects.some(p => p.mcpRules?.length)) // C16: a project's MCP rules too
   const body = [...widgets.values()].some(w => onOf(w) && gatesOf(w, 'tool').some(([a]) => closedOf(w, a))) ? '{"failClosed":true}' : '{}'
   try {
     if (on) (existsSync(toolFlag()) && readFileSync(toolFlag(), 'utf8') === body) || writeFileSync(toolFlag(), body)
     else rmSync(toolFlag(), { force: true })
   } catch {}
 }
-export async function toolGate(x: Workspace, tab: { id: string; name: string; preset?: string }, tool: string, input: unknown): Promise<{ deny?: string; input?: unknown; by?: string } | undefined> {
+export async function toolGate(x: Workspace, tab: { id: string; name: string; preset?: string }, tool: string, input: unknown): Promise<{ deny?: string; ask?: string; input?: unknown; by?: string } | undefined> {
   toolGateFlag()
+  // C16: the project's MCP rule first: a deny refuses the call, an ask asks you even where Claude Code wouldn't (a tool
+  // allowed before, a mode that never asks); its PermissionRequest is core's (mcpRules.ts)
+  const mr = mcpRuleOf(state.projects.find(p => p.id === x.project)?.mcpRules, tool, input)
+  if (mr) return mr.act === 'deny' ? { deny: `the project's rule ${mr.rule}` } : { ask: `the project's rule ${mr.rule}` }
   const here = (w: Entry) => inProj(w, x) && (!scoped(w) || instOk(x))
   const all = [...widgets.values()].filter(w => onOf(w) && here(w)).flatMap(w => gatesOf(w, 'tool').map(([a]) => ({ w, a }))).slice(0, GATE_MAX)
   if (!all.length) return

@@ -6,21 +6,21 @@
 // alertShow, Laki's own) naming the workspace, the agent and what it asks, with Open tab, and Allow and Deny for a short
 // permission ask read whole; once per wait, none under Do not disturb, a muted or hidden workspace (Recording mode);
 // closed as the tab stops waiting
-import { codexBoxed, PERM_RANK, PERM_WORDS, permRank, type RunAction, type Tab, type View, withinCeiling } from '../shared/types.ts'
+import { type Agent, codexBoxed, isAgent, PERM_RANK, PERM_WORDS, permRank, PERMS, type RunAction, type Tab, type View, withinCeiling } from '../shared/types.ts'
 import { waitKind } from '../shared/ask.ts'
 import { alertClose, alertShow } from './alerts.ts'
-import { answer, broadcast, changed, clients, log, presetNamed, save, sessions, state, tabStatus, turnWaits, view } from './core.ts'
+import { answer, broadcast, changed, clients, log, presetNamed, save, sessions, startsAskless, state, tabStatus, turnWaits, view } from './core.ts'
 import { ownArgs } from './loginShell.ts'
 import { dndOn } from './queue.ts'
 import { hidden, mutedWs } from './phone.ts'
 
 export function agentPerm(p: { preset?: unknown; perm?: unknown; sandbox?: unknown }, bot?: string): string | undefined {
   if (p.perm !== undefined) return undefined
-  const b = bot ? state.bots?.find(x => x.id === bot) : undefined // A85: a bot's own mode, the window's, under the ceiling (lowered where it was above)
-  if (b?.perm) return (b.perm = permClamp(b.perm, `bot ${b.name}`))
   const name = typeof p.preset === 'string' && p.preset ? p.preset : state.settings?.agent || 'claude'
   const pr = presetNamed(name)
   const agent = pr?.agent ?? name
+  const b = bot ? state.bots?.find(x => x.id === bot) : undefined // A85: a bot's own mode, the window's, under the ceiling (lowered where it was above)
+  if (b?.perm) return (m => (m && PERMS[agent as Agent]?.some(x => x[0] === m) ? m : undefined))((b.perm = permClamp(b.perm, `bot ${b.name}`))) // only for an agent with that mode (others: their own)
   if (agent !== 'codex') return undefined
   const max = state.settings?.agentPermMax
   let want: string = state.settings?.codexAgentPerm ?? 'auto'
@@ -59,6 +59,13 @@ export function permWrites(method: string, p: Record<string, unknown>): boolean 
   return false
 }
 export const permWord = (p?: string) => PERM_WORDS[PERM_RANK[permRank(p)]]
+// A85: a bot's own wsNew or tabNew (main.ts' call) of an agent in a mode above the ceiling, or one that never asks, as
+// an agent's are refused (rpcGates agentNo): its perm, else its profile's. A shell or a command: none of this
+export function botAskless(p: { preset?: unknown; perm?: unknown; sandbox?: unknown }) {
+  const name = typeof p.preset === 'string' && p.preset ? p.preset : state.settings?.agent || 'claude'
+  if (!isAgent(presetNamed(name)?.agent ?? name)) return false
+  return startsAskless({ preset: name, perm: typeof p.perm === 'string' ? p.perm : undefined, sandbox: p.sandbox === false ? false : undefined })
+}
 
 const cards = new Map<string, { id?: string; timer?: NodeJS.Timeout; watch?: NodeJS.Timeout }>() // a waiting tab's
 const whose = (t: Tab) => !!t.byBot || !!t.helper || !!t.parentTab || !!state.workspaces.find(w => w.id === t.workspace)?.fromBot

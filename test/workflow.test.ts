@@ -2044,7 +2044,7 @@ test('W32: a failed run pushes once till one ends done; a reminder pushes withou
 
 // W34: a choice that means merge or delete in Ukrainian gets no buttons on a phone, as its English does
 test('W34: safeFlowButtons and quickWait refuse a Ukrainian merge, delete, deploy or approve', () => {
-  for (const o of ['Злити', 'Видалити гілку', 'Задеплоїти', 'Схвалити PR', 'Опублікувати', 'Відправити', 'Архівувати']) assert.equal(safeFlowButtons({ kind: 'ask', question: 'Що далі?', options: [o, 'Ні'] }), false, o)
+  for (const o of ['Злити', 'Об’єднати', 'Обʼєднати', "Об'єднати", 'Видалити гілку', 'Задеплоїти', 'Схвалити PR', 'Опублікувати', 'Відправити', 'Архівувати']) assert.equal(safeFlowButtons({ kind: 'ask', question: 'Що далі?', options: [o, 'Ні'] }), false, o)
   assert.equal(safeFlowButtons({ kind: 'ask', question: 'Яку мову?', options: ['Англійська', 'Українська'] }), true, 'a harmless one keeps its buttons')
   const run = (options: string[]) => ({ flow: { blocks: [{ id: 'a', kind: 'ask' }] }, cur: 'a', wait: { kind: 'ask', question: 'Далі?', options } }) as never
   assert.equal(quickWait(run(['Злити', 'Ні'])), false)

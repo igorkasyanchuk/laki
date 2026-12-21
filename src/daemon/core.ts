@@ -2600,7 +2600,7 @@ export function settingsOk(o: Settings, own = false): Settings {
   if (o.whenDone != null && o.whenDone !== 'off' && !Object.hasOwn(WHEN_DONE_CMD, o.whenDone)) throw new Error(`When everything is done: sleep, lock, shutdown or off, not ${JSON.stringify(o.whenDone)}`)
   if (o.env) o = { ...o, env: Object.fromEntries(Object.entries(o.env).filter(([k]) => ENV_KEY.test(k))) }
   if (o.prices) o = { ...o, prices: Object.fromEntries(Object.entries(o.prices).slice(0, 500).map(([m, v]) => [m.trim().slice(0, 200), ownPriceOk(m.trim(), v)]).filter(([m]) => m)) } // yours, checked
-  const { accounts: _, widgetDevAgent, quotaSources: _q, ...rest } = o // Laki's own (accountAdd…, quotaSourceSet): folders it made, never one from an import; a quota source with its token's, only there
+  const { accounts: _, widgetDevAgent, quotaSources: _q, agentPermMax: _p /* A85: permCeiling's alone (an old copy never undoes it) */, ...rest } = o // Laki's own (accountAdd…, quotaSourceSet): folders it made, never one from an import; a quota source with its token's, only there
   return own && widgetDevAgent ? { ...rest, widgetDevAgent } : rest
 }
 export function settingsSet(o: Settings, own = false) {
@@ -3743,7 +3743,7 @@ function preTool(tab: Tab, pl: any) {
     d =>
       d && {
         hookSpecificOutput: d.deny
-          ? { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: d.deny }
+          ? { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: d.deny } : d.ask ? { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: d.ask }
           : { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: `${d.by} changed its input (a Laki extension)`, updatedInput: d.input },
       },
     () => undefined,
