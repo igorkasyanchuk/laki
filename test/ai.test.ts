@@ -1785,6 +1785,30 @@ test('A8: a long chat\'s left-out turns summed up once by Laki AI, kept in its f
   assert.match(sysOf(or.hits[2]), /summed up:\nDecisions:\n- SQLite, one file\n\nAfter that \(their first words\):\n- Asked: ask 18/)
 })
 
+// R95: a bot's long chat summed up on the bot's own backend: one on your endpoint never sends it to OpenRouter (the
+// global backend), and one on OpenRouter has the summary's cost counted as its own
+test("R95: a bot's chat summary on the bot's own backend, its cost the bot's", async t => {
+  const own = await openrouter(t, [reply({ content: 'Decisions:\n- local' }), reply({ content: 'answered here' })])
+  const or = await openrouter(t, [reply({ content: 'Decisions:\n- cloud' }, { prompt_tokens: 900, completion_tokens: 40, cost: 0.004 }), reply({ content: 'answered there' })])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('settingsSet', { bots: true, ai: { on: true }, aiEndpoint: { url: `${own.url}/v1`, model: 'llama' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-abc123' })
+  const local = await rig.rpc('botAdd', { name: 'Local', backend: 'endpoint' })
+  const cloud = await rig.rpc('botAdd', { name: 'Cloud' })
+  await rig.stop()
+  for (const b of [local, cloud]) mkdirSync(join(rig.data, 'bots', b.id), { recursive: true }), writeFileSync(join(rig.data, 'bots', b.id, 'chat.json'), JSON.stringify(longChat()))
+  await rig.start()
+  await rig.rpc('botAsk', { id: local.id, text: 'and now?' })
+  await until(() => own.hits.length === 2, 'the summary, then the ask, on its endpoint')
+  assert.match(own.hits[0].body.messages[0].content, /Decisions .*Rejected options/)
+  assert.equal(or.hits.length, 0, 'nothing to OpenRouter')
+  await rig.rpc('botAsk', { id: cloud.id, text: 'and now?' })
+  await until(() => or.hits.length === 2, 'its summary, then the ask, on OpenRouter')
+  const log = readFileSync(join(rig.data, 'ai-calls.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))
+  assert.ok(log.some(c => c.ask === 'Chat summary' && c.bot === cloud.id && c.cost === 0.004), "the summary's cost: the bot's")
+  assert.ok(log.some(c => c.ask === 'Chat summary' && c.bot === local.id && c.backend === 'endpoint'))
+})
+
 test('A8: a summary that fails: the note of first words, as before; not asked again for a while', async t => {
   const or = await openrouter(t, [{ error: { message: 'model overloaded' } }, reply({ content: 'answered anyway' }), reply({ content: 'and again' })])
   const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })

@@ -120,7 +120,9 @@ Q14: several in one question, and more of the Mac.
   earlier asks and answers go with each ask (`history`, A8: `earlier`'s whole turns, newest first, while they fit
   `HISTORY_CHARS`, 60 KB, the newest always), never the tools' calls or results; the turns left out go as one more
   system message (`leftOut`: each ask's and answer's first 140 characters, 1,500 in all); once `SUM_EVERY` (10) of them are
-  left out, Laki AI's summary of them instead (`leftNote`: one `aiComplete`, ask *Chat summary*, logged and costed in
+  left out, Laki AI's summary of them instead (`leftNote`: one `aiComplete`, ask *Chat summary*; R95: on the turn's own
+  backend and model, so a bot on your endpoint never sends it to OpenRouter, its call `bot`-marked so the bot's spend
+  counts it; `seenFrom` takes a bot's backend first; logged and costed in
   ai-calls.jsonl; Decisions, Rejected options, Active context), kept in the chat's file (`sum`: up to its last
   message's `at`) and written again, with the one so far, only once 10 more were left out; the ones since go as
   `leftOut`'s first words under it; a failed call: `leftOut` alone, as before; `seenFrom` (in `aiState` and the `ai`

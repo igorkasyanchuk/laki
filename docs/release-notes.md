@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A bot's summary of its earlier chat runs on the bot's own backend (your endpoint stays local) and counts toward its spend.
 - laki backup and restore carry each workspace's shared facts; an older backup leaves this Mac's as they are.
 - A FIFO or device an agent leaves in place of one of Laki's files in its storage folder no longer freezes Laki.
 - A bot's vault value never reaches its model in an answer's Content-Type or after you replace the key mid-request; a value under 4 characters is refused.
