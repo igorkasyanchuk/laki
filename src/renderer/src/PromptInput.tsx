@@ -125,6 +125,18 @@ export const SecretChip = ({ name, onRemove }: { name: string; onRemove?: () => 
 )
 // /secret in a box (DEPLOY_TOKEN after it: its name), sent: the secret's dialog instead of a message
 export const SECRET_CMD = /^\/secret(?:\s+(\S{1,60}))?\s*$/
+// its dialog: a name, then the value masked, into a 0600 file (the daemon's secretKeep, as a pasted one's Pass as a
+// secret; a host's workspace refused there): its chip, or none (Cancel). PromptInput's and the Reader's
+export async function askSecret(named: string, ws?: string): Promise<Img | undefined> {
+  const name = (await askText('Attach a secret', { text: 'Its name, as the agent will know it. Its value comes next, hidden as you type.', value: named, placeholder: 'DEPLOY_TOKEN', ok: 'Next' }))?.replace(/\s+/g, '_').slice(0, 60)
+  if (!name) return
+  const value = await askText(`Secret · ${name}`, { text: 'Its value goes into a file only you and the agent can read. The prompt carries only that file’s path.', placeholder: 'Paste or type its value', secret: true, ok: 'Attach' })
+  if (!value?.trim()) return
+  return api.call<{ path: string }>('secretKeep', { value, label: name, ws }).then(
+    r => ({ path: r.path, secret: name }),
+    (e: Error) => Promise.reject(new Error(`${name}: ${e.message}`)),
+  )
+}
 
 export { linesOf, longPaste, pastedFile, plainKey, richPaste } from './paste'
 
@@ -380,10 +392,7 @@ export function PromptInput(p: {
   // host's can't read the file), never a bot's box
   const secrets = !!p.local && !p.vault
   const secretAdd = async (named = '') => {
-    const name = (await askText('Attach a secret', { text: 'Its name, as the agent will know it. Its value comes next, hidden as you type.', value: named, placeholder: 'DEPLOY_TOKEN', ok: 'Next' }))?.replace(/\s+/g, '_').slice(0, 60)
-    if (!name) return box.current?.focus()
-    const value = await askText(`Secret · ${name}`, { text: 'Its value goes into a file only you and the agent can read. The prompt carries only that file’s path.', placeholder: 'Paste or type its value', secret: true, ok: 'Attach' })
-    if (value?.trim()) await api.call<{ path: string }>('secretKeep', { value, label: name, ws: p.ws }).then(r => p.onImages(x => [...x, { path: r.path, secret: name }]), (e: Error) => setErr(`${name}: ${e.message}`))
+    await askSecret(named, p.ws).then(i => i && p.onImages(x => [...x, i]), (e: Error) => setErr(e.message))
     box.current?.focus()
   }
   const submit = () => (m => (secrets && m ? (p.onChange(''), void secretAdd(m[1] ?? '')) : hint.guard(() => p.onSubmit?.())))(SECRET_CMD.exec(p.value.trim()))

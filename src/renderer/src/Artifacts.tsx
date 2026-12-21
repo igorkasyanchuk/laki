@@ -331,6 +331,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
     if (big === null) return
     const f = (e: KeyboardEvent) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')) return // a note being typed (a PDF's, a page's) keeps its caret
       e.preventDefault()
       step(e.key === 'ArrowLeft' ? -1 : 1)
     }

@@ -2857,7 +2857,8 @@ secret* turns it off.
 
 To give an agent a key you haven't pasted, the prompt box's + › *Secret…* (or `/secret`, `/secret DEPLOY_TOKEN` with
 its name) asks for a name, then the value, hidden as you type. It goes into such a file, a 🔒 chip with its name sits
-above the box (✕ removes it), and the prompt says only the name and the file's path. For an agent on this Mac.
+above the box (✕ removes it), and the prompt says only the name and the file's path. The Reader's box takes `/secret`
+too. For an agent on this Mac.
 
 Settings › Agents & profiles › *What agents call* lists what agents asked of Laki in the last 7 days through the
 `laki` command and its MCP server: each method's calls, the ones Laki refused and the ones that failed, the most failing

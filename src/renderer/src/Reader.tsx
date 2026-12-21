@@ -28,7 +28,7 @@ import { UiBlock } from './UiBlock'
 import { drafts, draftsDue, keepDraft, takeDraftPics } from './drafts'
 export { carryDraft, flushDraft } from './drafts' // App's, with the Reader's other names
 import type { Img } from './PromptInput'
-import { historyKey, keepFile, linesOf, longPaste, pastedFile, plainKey, richPaste, redrawn, Thumb, useComplete, useHiddenPaste, usePromptHistory, withImages } from './PromptInput'
+import { askSecret, historyKey, keepFile, linesOf, longPaste, pastedFile, plainKey, richPaste, redrawn, SECRET_CMD, SecretChip, Thumb, useComplete, useHiddenPaste, usePromptHistory, withImages } from './PromptInput'
 import { useSecretHint } from './secretHint'
 import { useImprove } from './Improve'
 import { OpinionButton } from './Opinion'
@@ -315,6 +315,8 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   const liveModel = tab.preset === 'claude' && !tm.effort
   const send = () => {
     const t = text.trim()
+    const sec = SECRET_CMD.exec(t) // #1: /secret (NAME): its dialog, a chip, nothing sent yet
+    if (sec) return void (setText(''), askSecret(sec[1] ?? '', tab.workspace).then(i => i && setImgs(x => [...x, i]), (e: Error) => setImgErr(e.message)).finally(() => box.current?.focus()))
     if (!t && !imgs.length) return
     const was = imgs
     setText('')
@@ -323,7 +325,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     const msg = withImages(withMentions(t, api.mentions?.(tab) ?? []), was) // a line for each @ it names
     const turn = tm.model || tm.effort ? { ...(tm.model && { model: tm.model }), ...(tm.effort && { effort: tm.effort }), keep: !!tm.keep || !liveModel } : undefined
     if (turn) setTm({})
-    const files = was.map(i => i.path) // C12: its turn's (askedFiles)
+    const files = was.filter(i => !i.secret).map(i => i.path) // C12: its turn's (askedFiles); a secret's file never
     void (turn ? daemon.call('send', { target: tab.id, text: msg, ...(files.length && { attached: files }), ...turn }) : api.send(tab.id, msg, files)).catch((e: Error) => (setText(t), setImgs(was), turn && setTm({ ...turn, open: true, err: e.message })))
   }
   // Send and next: sent now, or false (nothing to send, a pasted secret's line shown first); App's key asks by
@@ -707,7 +709,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
         {imgErr && <p className="warn small rd-img-err">{imgErr}</p>}
         {imgs.length > 0 && (
           <div className="prompt-images rd-images">
-            {imgs.map(i => <Thumb key={i.path} i={i} onRemove={() => setImgs(x => x.filter(y => y !== i))} onDraw={() => void redrawn(i, saveImg).then(k => k && setImgs(x => x.map(y => (y === i ? k : y))), (e: Error) => setImgErr(e.message))} />)}
+            {imgs.map(i => i.secret ? <SecretChip key={i.path} name={i.secret} onRemove={() => setImgs(x => x.filter(y => y !== i))} /> : <Thumb key={i.path} i={i} onRemove={() => setImgs(x => x.filter(y => y !== i))} onDraw={() => void redrawn(i, saveImg).then(k => k && setImgs(x => x.map(y => (y === i ? k : y))), (e: Error) => setImgErr(e.message))} />)}
           </div>
         )}
         {api.composer?.(tab)}
