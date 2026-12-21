@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { bothClocks, describe, describeHours, inHours, nearTimes, minutesOn, nextRun, parseAfter, parseCron, parseHours, parseWhen, type Rule, stamp, wsTitle, zoneOf } from '../src/shared/when.ts'
 import { BOT_KEY, fresh, openrouter, reply, shared, sleep, until } from './helpers.ts'
+import { tools } from '../src/shared/tools.ts'
 
 const world = shared() // one daemon for the tests that need no other (helpers.ts shared); the rest take fresh(t)
 
@@ -924,4 +925,39 @@ test("U85: a bot's routine: its time edited by id keeps its bot; deleted, gone",
   assert.deepEqual([s.askBot, s.when], [bot.id, 'every weekday at 9:30am'])
   await rig.rpc('scheduleRm', { id: r.id })
   assert.equal(await mine(), undefined)
+})
+
+// A82: an effort wherever an agent starts: laki_new_tab's, reuse only a helper of that effort, a scheduled task's each
+// run, a race's per agent (a level one lacks dropped for it, the race still starts)
+test('A82: effort on laki_new_tab, reuse, a scheduled run and a race with per-agent efforts', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'eff' })
+  const a = await until(() => rig.tab(ws.id), 'its agent')
+  const from = { ws: ws.id, tab: a.id }
+  const run = (name: string) => tools(((m: string, x: any) => rig.rpc(m, { ...x, from })) as never, ws.id).find(x => x.name === name)!.run
+  const t1: any = await run('laki_new_tab')({ ws: ws.id, preset: 'codex', prompt: 'review it', name: 'codex review', effort: 'xhigh' })
+  assert.equal((await rig.rpc('state')).tabs.find((x: any) => x.id === t1.id).effort, 'xhigh')
+  await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === t1.id)?.status === 'idle', 'idle')
+  // reuse: one of another effort isn't it; the same effort is
+  const t2: any = await run('laki_new_tab')({ ws: ws.id, preset: 'codex', prompt: 'again', name: 'codex review', effort: 'low', reuse: true })
+  assert.notEqual(t2.id, t1.id, 'another effort: a new tab')
+  assert.ok(!t2.reused)
+  const t3: any = await run('laki_new_tab')({ ws: ws.id, preset: 'codex', prompt: 'again', name: 'codex review', effort: 'xhigh', reuse: true })
+  assert.deepEqual([t3.id, t3.reused], [t1.id, true])
+  // a scheduled task's effort, each run's
+  await assert.rejects(rig.rpc('scheduleSet', { project: p.id, when: 'every day at 9am', prompt: 'x', preset: 'claude', effort: 'turbo' }), /effort turbo\?/)
+  const s = await rig.rpc('scheduleSet', { project: p.id, when: 'every day at 9am', prompt: 'nightly', preset: 'claude', effort: 'max', model: 'opus' })
+  assert.deepEqual([s.effort, s.model], ['max', 'opus'])
+  const r = await rig.rpc('scheduleRun', { id: s.id })
+  const tab = await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.workspace === r.ws && x.kind === 'agent'), 'its agent')
+  assert.deepEqual([tab.effort, tab.model], ['max', 'opus'])
+  assert.equal((await rig.rpc('scheduleSet', { id: s.id, effort: '' })).effort, undefined, "'': its own")
+  // a race: claude at max, codex at xhigh; one that lacks the level (codex: max) starts with its own
+  const race = await rig.rpc('wsFan', { project: p.id, presets: ['claude', 'codex'], prompt: 'race', efforts: { claude: 'max', codex: 'xhigh' } })
+  assert.equal(race.length, 2)
+  const effortOf = async (w: any) => (await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.workspace === w.id && x.kind === 'agent'), 'its agent')).effort
+  assert.deepEqual([await effortOf(race[0]), await effortOf(race[1])], ['max', 'xhigh'])
+  const lacks = await rig.rpc('wsFan', { project: p.id, presets: ['claude', 'codex'], prompt: 'race two', effort: 'max' })
+  assert.deepEqual([await effortOf(lacks[0]), await effortOf(lacks[1])], ['max', undefined])
 })

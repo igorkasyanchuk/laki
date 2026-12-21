@@ -78,3 +78,4 @@
 .sched-hooks th, .sched-hooks td { padding: var(--sp-1) var(--sp-2); border-bottom: 1px solid var(--line); vertical-align: top; }
 .sched-hooks code { overflow-wrap: anywhere; }
 .sched-hooks .warn { color: var(--waiting); white-space: nowrap; }
+.sched-model { width: 9em; } /* A82: its agent's model */

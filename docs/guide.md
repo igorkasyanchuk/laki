@@ -1313,7 +1313,8 @@ run fails, saying so.
   new one opens, but never one you typed in or answered, one at work or one asking; `--fresh`)), the base branch a new workspace starts off (its chip: the repo's main on a new
   task, any branch typed or picked; empty, the one the project has checked out; a branch gone by the time it runs fails
   that run, saying so, `laki schedule add … --base release/2.0`), whether it skips the project's setup script (Where's *A new
-  workspace each run, no setup*, when the project has one; the row says *no setup*; `--no-setup`), the prompt, and when: `every day at 2am except weekends`, `weekdays at 9:00`,
+  workspace each run, no setup*, when the project has one; the row says *no setup*; `--no-setup`), its agent's model and
+  effort (beside its agent; `--model`, `--effort`; empty: its own), the prompt, and when: `every day at 2am except weekends`, `weekdays at 9:00`,
   `mon, wed and fri at 18:30`, `every 2 hours from 9am to 6pm`, `every 30 minutes`, `hourly on weekends`,
   `at 9am and 5pm`, `tomorrow at 7am` or `once at 23:00` (both run one time, then turn off). Several times for one task: `;` between them, or *and* before the next days: `weekdays at 9am; fri at 4pm` (the calendar and the next runs show all of them; a time two of them share runs once). Until it reads, a few
   examples sit under *When* (a click fills it in); then the form says how it read it and the next three runs. Every 5 minutes at most; no "every few days" (name the days).
@@ -4752,7 +4753,7 @@ to the list (sessions, prs, schedule, widgets, specs, flows, memory, browser, se
 to tools it won't use (an agent calls `laki_more` first for a tool it doesn't have yet); `laki mcp --all` (or `LAKI_MCP_ALL=1`) lists every one,
 as Laki AI's own backends do. Its tools: `laki_state`
 (projects, workspaces, tabs and their status), `laki_new_workspace` (also from an issue or a PR, or a race with
-`presets`), `laki_new_tab` (another agent in a workspace; `beside` a tab: a split in its tab), `laki_send`, `laki_attach_pr`, `laki_progress` (how far along the calling agent is, on its tab), `laki_screen`, `laki_diff`, `laki_browser` (the agent browser), `laki_schedules` and
+`presets`), `laki_new_tab` (another agent in a workspace; `beside` a tab: a split in its tab; `effort` its effort, and `reuse` takes only a helper of that effort), `laki_send`, `laki_attach_pr`, `laki_progress` (how far along the calling agent is, on its tab), `laki_screen`, `laki_diff`, `laki_browser` (the agent browser), `laki_schedules` and
 `laki_schedule_add`, with Specs & Brainstorms on `laki_plans`, `laki_plan_read`, `laki_plan_new` and `laki_plan_write`, and with Workflows on `laki_workflows`, `laki_workflow_write` (saved for you to read: until you save it in the app, only *Start* in its editor runs one an agent wrote; not a schedule, an event, Run again, the CLI or an agent), `laki_workflow_run` and `laki_workflow_runs` (a run's state and outputs; stop, pause or resume it; its questions stay yours). A run a bot starts says *by <bot>* on the Workflows page and tells the bot, a line from Laki each, when it asks you something and when it ends (Bots off, the bot off, Pause all and its spend a day hold these, 20 a run at most). None deletes, archives or ships; `laki_send` reaches agents only, never a shell or a question an
 agent asks you.
 

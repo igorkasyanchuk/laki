@@ -4,7 +4,7 @@ import { type MouseEvent, useEffect, useRef, useState } from 'react'
 import { api, bridge } from './api'
 import { act, ask, Icon, IconButton, iconItems, iconWords, ProjectMark, Switch, TAB_COLORS, useMenu } from './ui'
 import { MAIL_OK, mergeActions, parseMails, type RunAction, type Template, templatesFor } from './text'
-import { actionSlug, type Agent, AGENT_NAMES, AGENT_VARS, AGENTS, CHECK_STEPS, COST_WARN, effortsFor, UNANSWERED_DAYS, type CostWarn, type DoneCheck, type Memory, type MergeMethod, type PRAllow, prAllows, prefixOk, type SecretKept } from '../../shared/types'
+import { actionSlug, type Agent, AGENT_NAMES, EFFORTS, AGENT_VARS, AGENTS, CHECK_STEPS, COST_WARN, effortsFor, UNANSWERED_DAYS, type CostWarn, type DoneCheck, type Memory, type MergeMethod, type PRAllow, prAllows, prefixOk, type SecretKept } from '../../shared/types'
 import { EffortPick, ModelPicker, useAgentModels } from './ModelPicker'
 import { Group, Says, Scope } from './SettingsKit'
 import { emojiOf, emojiWords } from '../../shared/icons'
@@ -533,6 +533,12 @@ export function ActionsField({ value = [], onChange, taken = [] }: { value?: Run
         </div>
         <textarea className="mono" rows={3} spellCheck={false} value={e.text} placeholder={ACTION_EG[e.target]} aria-label="Text" onChange={x => d.put(k, { text: x.target.value })} />
         <VarChips vars={ACTION_VARS} value={e.text} onChange={text => d.put(k, { text })} />
+        {e.target !== 'shell' && ( // A82: a new tab of its agent starts with them; a live one keeps its own
+          <span className="action-slug-row muted small">
+            <input className="mono" value={e.model ?? ''} placeholder="model: its own" aria-label="Model" spellCheck={false} onChange={x => d.put(k, { model: x.target.value || undefined })} />
+            <EffortPick efforts={e.target === 'any' ? undefined : EFFORTS[e.target]} value={e.effort} onChange={effort => d.put(k, { effort })} />
+          </span>
+        )}
         {e.target !== 'shell' && (
           <label className="action-slug-row muted small">
             Slug

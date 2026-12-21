@@ -1,5 +1,10 @@
 ### Scheduled tasks
 
+A82: an agent's task keeps `model` and `effort` (`scheduleSet` checks them with core's `modelCheck` for its preset's agent;
+'' or null: its own; a bot's, a workflow's or an extension's: none), given to each run's `wsNew` or `addTab`; an action's
+(`RunAction.model`, `effort`) likewise for laki_run_action's new tab; `wsFan`'s `efforts` (per agent or preset) beside
+one `effort`, a level one lacks dropped for it with a log line.
+
 `schedule.ts` `scheduleSet`, `scheduleTick` (every 30 s), `runSchedule`; the rule comes from `shared/when.ts` `parseWhen`
 (a line of English to days of the week and minutes after midnight, in the Mac's time zone; `once` for
 `once`/`tomorrow`; a cron expression when the words don't read, `@…` always: `parseCron`, kept whole as the rule's

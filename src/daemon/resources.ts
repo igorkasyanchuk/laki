@@ -323,9 +323,9 @@ const resumable = (t: Tab) =>
 export const HELPERS = 3
 export const helpersOf = (parent: string) => state.tabs.filter(t => t.parentTab === parent)
 // A41: bot: its own only (Tab.byBot), never yours nor another bot's, nor one you promoted
-export function helperFit(ws: string, o: { preset: string; name?: string; model?: string; parent?: string; bot?: string }) {
+export function helperFit(ws: string, o: { preset: string; name?: string; model?: string; effort?: string; parent?: string; bot?: string }) {
   const name = o.name?.trim().toLowerCase()
-  return state.tabs.find(t => t.workspace === ws && t.kind === 'agent' && t.preset === o.preset && (!o.parent || (t.parentTab === o.parent && !t.userTouched)) && (!o.bot || helperOf(t, o.bot)) && (!name || (t.name.toLowerCase().startsWith(name) && !/[\p{L}\p{N}]/u.test(t.name[name.length] ?? ''))) && (!o.model || t.model === o.model) && isLive(t) && tabStatus(t.id) === 'idle' && !t.riskHeld && !t.queue?.length && !rt.get(t.id)?.limit)
+  return state.tabs.find(t => t.workspace === ws && t.kind === 'agent' && t.preset === o.preset && (!o.parent || (t.parentTab === o.parent && !t.userTouched)) && (!o.bot || helperOf(t, o.bot)) && (!name || (t.name.toLowerCase().startsWith(name) && !/[\p{L}\p{N}]/u.test(t.name[name.length] ?? ''))) && (!o.model || t.model === o.model) && (!o.effort || t.effort === o.effort) /* A82 */ && isLive(t) && tabStatus(t.id) === 'idle' && !t.riskHeld && !t.queue?.length && !rt.get(t.id)?.limit)
 }
 const helperOf = (t: Tab, bot: string) => t.byBot === bot && t.helper !== false && !t.userTouched
 // A41: one of its own a bot may close unasked: its work done and told, nothing of yours in it (a draft, a queue, a held

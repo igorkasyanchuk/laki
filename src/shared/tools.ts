@@ -409,7 +409,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
         base: str('the branch to start from (default: the current one)'),
         local: { type: 'boolean', description: "in the project's own folder, no worktree" },
         model: str("its model (opus, sonnet, a full name)"),
-        effort: str('claude low…max, codex minimal…xhigh'),
+        effort: str(`how hard it thinks: ${Object.entries(EFFORTS).map(([a, l]) => `${a} ${l![0]}…${l!.at(-1)}`).join(', ')}, or a level its model lists`),
+        efforts: { type: 'object', description: 'a race: an effort per agent, e.g. { "codex": "xhigh", "claude": "max" } (one an agent lacks: its own)' },
         subagents: { type: 'integer', minimum: 1, description: 'Max subagents' },
         issue: str('a GitHub issue (URL or number): its text, then the prompt'),
         pr: str('a GitHub PR (URL or number) to work on: a worktree on its branch'),
@@ -427,7 +428,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       const k = await newWsKit(rpc, a)
       const o = groupDefaults({ project: a.project, prompt: k.prompt, preset: a.preset || k.preset, name: a.name, base: a.base, local: !!a.local, model: a.model, effort: a.effort, subagents: a.subagents, perm: undefined as string | undefined, issue: a.issue, pr: a.pr, link: a.link, noSetup: a.no_setup === true || undefined, startAt: a.start_at === undefined || a.start_at === '' ? undefined : a.start_at === 'limit' ? ('limit' as const) : atOrThrow(a.start_at), from, place: k.place, agent: who ?? 'agent', vars: k.vars }, k.group) // the group's model, effort and mode too
       if (!k.prompt && !a.issue && !a.pr) throw new Error('a prompt, an issue or a PR')
-      return Array.isArray(a.presets) && a.presets.length ? rpc('wsFan', { ...o, presets: a.presets }, 120000 * a.presets.length) : rpc('wsNew', o, 120000)
+      return Array.isArray(a.presets) && a.presets.length ? rpc('wsFan', { ...o, presets: a.presets, ...(a.efforts && typeof a.efforts === 'object' && { efforts: a.efforts }) }, 120000 * a.presets.length) : rpc('wsNew', o, 120000)
     },
   },
   {
@@ -553,8 +554,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'New agent tab',
     does: 'write', world: true,
     description: 'A new agent session (a tab) in an existing workspace, with a prompt: e.g. a codex review of what claude did there. A quick question: laki_ask_agent; more for a helper you opened: reuse.',
-    inputSchema: obj({ ws: str('a workspace id'), preset: str("claude, codex, gemini, grok, opencode, pi, cursor or their preset (default: the user's)"), prompt: str('what it should do'), model: str("the agent's model (default: its own)"), subagents: { type: 'integer', minimum: 1, description: 'Max subagents' }, name: str("2-4 words of what it's for, e.g. codex review (default: the agent and the prompt's first words)"), reuse: { type: 'boolean', description: 'your idle helper of that preset and name gets it' }, close: { type: 'boolean', description: "a bot's: closed once you've read its result" }, ...PLACE }, ['ws', 'prompt']),
-    run: async a => rpc('tabNew', { ws: a.ws, preset: a.preset || (await rpc<View>('state')).settings?.agent || 'claude', prompt: a.prompt, model: a.model, subagents: a.subagents, name: a.name || undefined, ...(a.reuse === true && { reuse: true }), ...(a.close === true && { close: true }), beside: a.beside || undefined, edge: a.edge, ...(from && { from }), agent: who ?? 'agent' }), // none: a shell; from an agent's: no command preset; every laki mcp caller is an agent (or Laki AI): its tab.new says so
+    inputSchema: obj({ ws: str('a workspace id'), preset: str("claude, codex, gemini, grok, opencode, pi, cursor or their preset (default: the user's)"), prompt: str('what it should do'), model: str("the agent's model (default: its own)"), effort: str('its effort (laki_new_workspace lists them; default: its own)'), subagents: { type: 'integer', minimum: 1, description: 'Max subagents' }, name: str("2-4 words of what it's for, e.g. codex review (default: the agent and the prompt's first words)"), reuse: { type: 'boolean', description: 'your idle helper of that preset and name gets it' }, close: { type: 'boolean', description: "a bot's: closed once you've read its result" }, ...PLACE }, ['ws', 'prompt']),
+    run: async a => rpc('tabNew', { ws: a.ws, preset: a.preset || (await rpc<View>('state')).settings?.agent || 'claude', prompt: a.prompt, model: a.model, effort: a.effort || undefined, subagents: a.subagents, name: a.name || undefined, ...(a.reuse === true && { reuse: true }), ...(a.close === true && { close: true }), beside: a.beside || undefined, edge: a.edge, ...(from && { from }), agent: who ?? 'agent' }), // none: a shell; from an agent's: no command preset; every laki mcp caller is an agent (or Laki AI): its tab.new says so
   },
   {
     name: 'laki_attach_pr',
@@ -1108,10 +1109,12 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
         fresh: { type: 'boolean', description: 'where same, local or a workspace id: a new agent tab each run' },
         base: str('where new: the branch each worktree starts off (none: the project’s checkout; gone: the run fails)'),
         no_setup: { type: 'boolean', description: "where new: skip the project's setup script" },
+        model: str("its agent's model each run (default: its own)"),
+        effort: str("its agent's effort each run (as laki_new_workspace's; default: its own)"),
       },
       ['project', 'when', 'prompt'],
     ),
-    run: a => rpc('scheduleSet', { project: a.project, when: a.when, tz: a.tz, prompt: a.prompt, preset: a.preset, name: a.name, ws: a.where, base: a.base, noSetup: a.no_setup === true || undefined, fresh: a.fresh === true || undefined }),
+    run: a => rpc('scheduleSet', { project: a.project, when: a.when, tz: a.tz, prompt: a.prompt, preset: a.preset, name: a.name, ws: a.where, base: a.base, noSetup: a.no_setup === true || undefined, fresh: a.fresh === true || undefined, model: a.model || undefined, effort: a.effort || undefined }),
   },
   // extensions (the app's word; files, ids and the API say widget): read the guide, an example, then write one, saved off
   {
@@ -1858,7 +1861,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
       }
       const live = v.tabs.find(t => t.workspace === w.id && t.kind === 'agent' && t.status !== 'exited' && (x.target === 'any' || t.preset === x.target))
       if (live) return rpc('send', { target: live.id, text, whenIdle: true, agent: true, vars: true })
-      return rpc('tabNew', { ws: w.id, preset: x.target === 'any' ? v.settings.agent || 'claude' : x.target, prompt: text, name: x.name, vars: true })
+      return rpc('tabNew', { ws: w.id, preset: x.target === 'any' ? v.settings.agent || 'claude' : x.target, prompt: text, name: x.name, vars: true, model: x.model || undefined, effort: x.effort || undefined }) // A82: a new tab with the action's
     },
   },
   {
@@ -1875,6 +1878,8 @@ export const skillTools = (rpc: Rpc): Tool[] => [
         prompt: str('its prompt'),
         name: str('its name'),
         preset: str('its agent or preset (as laki_schedule_add)'),
+        model: str("its agent's model ('': its own)"),
+        effort: str("its agent's effort ('': its own)"),
         where: str('new, same, local, local-new or a workspace id (as laki_schedule_add)'),
         fresh: { type: 'boolean', description: 'same, local or a workspace: a new agent tab each run' },
         base: str("a new workspace's base branch ('': the project's checkout)"),
@@ -1892,7 +1897,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     ),
     run: async a => {
       // skip: Skip next run (scheduleSkip, its own method), after any other change (a new time moves the run it skips)
-      const set = a.skip === undefined || Object.keys(a).some(x => x !== 'id' && x !== 'skip' && a[x] !== undefined) ? await rpc('scheduleSet', { id: a.id, on: a.on, when: a.when, tz: a.tz, prompt: a.prompt, name: a.name, preset: a.preset, ws: a.where, fresh: a.fresh, base: a.base, noSetup: a.no_setup, workflow: a.workflow, notify: a.notify, missed: a.missed, maxMinutes: a.max_minutes, keep: a.keep, keepTabs: a.keep_tabs, group: a.group }) : undefined
+      const set = a.skip === undefined || Object.keys(a).some(x => x !== 'id' && x !== 'skip' && a[x] !== undefined) ? await rpc('scheduleSet', { id: a.id, on: a.on, when: a.when, tz: a.tz, prompt: a.prompt, name: a.name, preset: a.preset, model: a.model, effort: a.effort, ws: a.where, fresh: a.fresh, base: a.base, noSetup: a.no_setup, workflow: a.workflow, notify: a.notify, missed: a.missed, maxMinutes: a.max_minutes, keep: a.keep, keepTabs: a.keep_tabs, group: a.group }) : undefined
       return a.skip === undefined ? set : rpc('scheduleSkip', { id: a.id, ...(a.skip === false && { off: true }) })
     },
   },

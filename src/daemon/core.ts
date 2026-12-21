@@ -2984,7 +2984,9 @@ async function fromPRLink(proj: Project, o: NewWs): Promise<NewWs> {
 
 // a race: one prompt to several agents, each in a worktree of its own (named <name>-<preset>), one after another (git
 // takes one worktree add at a time); Compare in the app lays them side by side
-export async function wsFan(o: NewWs & { presets: string[] }): Promise<Workspace[]> {
+// A82: efforts: one per agent or preset ({ codex: 'xhigh', claude: 'max' }) beside one effort for all; a level an agent
+// lacks is dropped for it (said in the log), never the race refused
+export async function wsFan(o: NewWs & { presets: string[]; efforts?: Record<string, unknown> }): Promise<Workspace[]> {
   if (o.noProject || o.project === NO_PROJECT) throw new Error('a race needs worktrees: a git project, not No project')
   const proj = findProject(o.project)
   const presets = [...new Set((Array.isArray(o.presets) ? o.presets : []).map(p => String(p).trim()).filter(Boolean))]
@@ -2996,17 +2998,27 @@ export async function wsFan(o: NewWs & { presets: string[] }): Promise<Workspace
     if (p === 'none' || p === 'shell') throw new Error(`${p} isn't an agent`)
     presetCheck(p)
     const agent = presetNamed(p)?.agent ?? p
-    if (isAgent(agent)) modelCheck(agent, o.model?.trim(), o.effort, undefined, undefined, o.sandbox === true || undefined) // all of them before any worktree (a race's agents keep their own permission mode and speed; a sandbox asked for, a sandboxed agent's race: each one's)
+    if (isAgent(agent)) modelCheck(agent, o.model?.trim(), undefined, undefined, undefined, o.sandbox === true || undefined) // all of them before any worktree (a race's agents keep their own permission mode and speed; a sandbox asked for, a sandboxed agent's race: each one's)
     await modelKnown(agent, o.model?.trim() || presetNamed(p)?.model, { path: proj.path, project: proj.id, host: proj.host }, p)
     if (o.from) agentNoCmd({ preset: p, cmd: o.cmd }) // an agent's race: each preset before any worktree, not a half race left
     if (o.startAt !== undefined) startCheck(o.startAt, p, agent) // a later start: each one's (the limit: LIMIT_AGENTS only) likewise
   }
+  const effortOf = (p: string) => {
+    const agent = presetNamed(p)?.agent ?? p
+    const e = (x => (typeof x === 'string' && x.trim() ? x.trim() : undefined))(o.efforts?.[p] ?? o.efforts?.[agent] ?? o.effort)
+    try {
+      return e && isAgent(agent) ? (modelCheck(agent, undefined, e), e) : undefined
+    } catch {
+      return void log(`race: ${p} has no effort ${e}: it starts with its own`)
+    }
+  }
+  const efforts = new Map(presets.map(p => [p, effortOf(p)]))
   const base = await fromPRLink(proj, await fromIssue(proj, o))
   const name = slug(base.name || (base.prompt ?? '').split(/\s+/).slice(0, 4).join(' ')) || 'race'
   const race = randomUUID().slice(0, 8)
   const made: Workspace[] = []
   for (const p of presets) {
-    made.push(await wsNew({ ...base, preset: p, perm: undefined, fast: undefined, subagents: undefined, sandbox: o.sandbox === true || undefined, name: `${name.slice(0, Math.max(8, 31 - p.length)).replace(/-+$/, '')}-${p}` /* slug keeps 32 */, race, place: undefined }))
+    made.push(await wsNew({ ...base, preset: p, effort: efforts.get(p), perm: undefined, fast: undefined, subagents: undefined, sandbox: o.sandbox === true || undefined, name: `${name.slice(0, Math.max(8, 31 - p.length)).replace(/-+$/, '')}-${p}` /* slug keeps 32 */, race, place: undefined }))
     for (const w of [...made].reverse()) placeWs(w, o.place) // each first, the last one first: in place as it comes, in the race's order
     save()
     changed()
