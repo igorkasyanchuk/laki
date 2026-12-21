@@ -14,7 +14,9 @@
 // (useFlip) have landed
 import { animateSpring, springStop } from './spring.ts'
 import { haptic } from './haptic.ts'
-const GROUP = '.reader-switch, .sp-tabs, .rail-list, .seg, .settings-nav, .desk-tabs, .tab-list, .project-ws, .shown-thumbs, .palette-list'
+// V70: Conflicts' file tabs, Artifacts' kind chips and the Board's project filter slide in Frosted too (SLIDES_IN)
+const FROSTED_ONLY = '.seg, .settings-nav, .desk-tabs, .cf-files, .art-chips, .board-filter'
+export const GROUP = `.reader-switch, .sp-tabs, .rail-list, ${FROSTED_ONLY}, .tab-list, .project-ws, .shown-thumbs, .palette-list`
 // V56: ⌘K's list: its picked row is in a group of its rows (.palette-group), not a child of the list itself
 const pickOf = (g: Element) => g.querySelector(g.matches('.palette-list') ? '.palette-item.sel' : PICKED)
 const groupOf = (el: Element) => (el.matches('.palette-item') ? el.closest('.palette-list') : el.parentElement)
@@ -121,7 +123,7 @@ const bg = (e: HTMLElement) => {
 function filled(g: HTMLElement, pick: Element | null) {
   if (g.matches('.tab-list')) return document.documentElement.dataset.look !== SLIDES_IN
   if (g.matches(LISTS)) return !LISTS_IN.has(document.documentElement.dataset.look ?? '') || !!g.closest('.sidebar[data-style="cards"]') // a card's border is its pick
-  if (g.matches('.seg, .settings-nav, .desk-tabs')) return document.documentElement.dataset.look !== SLIDES_IN // its own fill elsewhere
+  if (g.matches(FROSTED_ONLY)) return document.documentElement.dataset.look !== SLIDES_IN // its own fill elsewhere
   if (!(pick instanceof HTMLElement) || g.matches('.reader-switch, .rail-list, .shown-thumbs, .palette-list')) return false // a shown file's ring (shown.css) is its slide's;  the Reader switch's slide is a fill itself; the rail's pick is styles.css' or Frosted's (looks/frosted.css: its fill slides too)
   const plain = [...g.children].find((c): c is HTMLElement => c !== pick && c instanceof HTMLElement && c.tagName === pick.tagName && !c.matches(':hover'))
   const p = bg(pick)

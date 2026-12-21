@@ -2818,3 +2818,14 @@ test('F44: artifactDraft fences, cuts, and reads an HTML page as text; draftAppe
   assert.deepEqual(saved, [['t1', undefined], ['t1', 'my words\n\nFix it']])
   assert.equal(await draftAppend('t1', 'And this', save), 'my words\n\nFix it\n\nAnd this', "this window's copy first")
 })
+
+// V70: Conflicts' file tabs, Artifacts' kind chips and the Board's project filter are slide.ts groups, each with Frosted's
+// sliding capsule (its .slid::before) in its own sheet
+test('V70: the new sliding groups are in slide.ts and draw their capsule in Frosted', async () => {
+  const { GROUP } = await import('../src/renderer/src/slide.ts')
+  const { readFileSync } = await import('node:fs')
+  for (const [g, f] of [['.cf-files', 'conflicts.css'], ['.art-chips', 'artifacts.css'], ['.board-filter', 'board.css']]) {
+    assert.ok(GROUP.split(', ').includes(g), g)
+    assert.ok(readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8').includes(`[data-look='frosted'] ${g}.slid::before`), `${f}: its capsule`)
+  }
+})

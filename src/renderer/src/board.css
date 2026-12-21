@@ -115,3 +115,14 @@ button.board-name:hover { background: none; }
 .board-choices .board-ask-says { flex-basis: 100%; white-space: normal; }
 .board-choices button.whole { white-space: normal; text-align: start; } /* U93: two that start alike: whole, wrapped */
 .board-none { padding: 0 var(--sp-4) var(--sp-3); } /* U78: the words filter hides everything: say so, and Clear filter */
+/* V70: Frosted: the pick a glass capsule that slides under the next one (slide.ts), as My Desk's tabs */
+[data-look='frosted'] .board-filter { position: relative; }
+[data-look='frosted'] .board-filter > .board-chip { position: relative; z-index: 1; border-color: transparent; }
+[data-look='frosted'] .board-filter > .board-chip.on .muted { color: var(--muted); opacity: 1; }
+[data-look='frosted'] .board-filter > .board-chip.on { background: var(--f-fill-up); color: var(--fg); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-up); }
+[data-look='frosted'] .board-filter.slid > .board-chip.on { background: none; box-shadow: none; }
+[data-look='frosted'] .board-filter.slid::before { content: ''; position: absolute; left: 0; top: 0; z-index: 0; width: var(--ind-w); height: var(--ind-h); translate: var(--ind-x) var(--ind-y); border-radius: var(--r-pill); background: var(--f-fill-up); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-up); pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='none'], .away)[data-look='frosted'] .board-filter.slid:not([data-still])::before { transition: translate var(--ind-t, var(--t-spring)) var(--spring), width var(--t-spring) var(--spring), height var(--t-spring) var(--spring), scale var(--t-spring) var(--spring); }
+  html:not([data-motion='none'], .away)[data-look='frosted'] .board-filter.slid[data-moving]::before { scale: 1.05 0.94; }
+}

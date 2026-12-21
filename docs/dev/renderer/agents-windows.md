@@ -65,3 +65,5 @@ place either way (a field, a box or a picker of the window's has its own keys). 
 R96: a laki_show window with `stay: true` stays after a choice or a form too (alerts.ts: the wait settled with `open: true`, not finished), Updating till its agent's next laki_show with its id; × still closes it. Updating is kept on its popup event (`updating`, cleared by that next laki_show), so a window that connects meanwhile (noticesTo) shows it Updating too (useDaemon.ts reads `m.updating`).
 
 U92: the bot page card (bots.css `.bot-page-card`) and the Canvas (canvas.css `.cv`, inset) draw a `:focus-visible` ring in the accent color: by keyboard only, none on a click.
+
+V70: Conflicts' file tabs (`.cf-files`), Artifacts' kind chips (`.art-chips`) and the Board's project filter (`.board-filter`) are slide.ts groups too (FROSTED_ONLY: they slide in Frosted, their own fills stand elsewhere); each sheet draws its `.slid::before` glass capsule on the spring, as My Desk's tabs.

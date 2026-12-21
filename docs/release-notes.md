@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Frosted: the pick slides in Conflicts' file tabs, Artifacts' chips and the Board's filter.
 - Frosted: the Scheduled tasks and Workflows side panels are glass too, and the first slides in on a soft spring.
 - Artifacts: the gallery takes the Frosted look, and previews no longer flash white in dark.
 - Opaque, Glass full and Increase contrast: the Board, Schedules, Plans, Workflows, Bots and Desk show solid surfaces instead of a blur.
