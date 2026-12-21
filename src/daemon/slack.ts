@@ -36,7 +36,7 @@ export const BOT_TOKEN = /^xoxb-[\w-]{20,200}$/
 export const slackScrub = (s: string) => s.replace(/xox[a-z]-[\w-]+|xapp-[\w-]+/g, '•••')
 // main.ts: call (Telegram's gate at Answer), ai (a bot's chat: aiAsk), botsView (/bots)
 type Rpc = (method: string, params?: Record<string, unknown>) => Promise<any>
-export const slackHooks: { tool?: (bot: string, since: number) => string | undefined /* C15: the newest tool its turn called since (ai.ts aiLastTool) */; card?: (channel: string, ts: string) => ((text: string) => Promise<string>) | undefined /* phone.ts askOfSlack */; call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot: string }, rpc: Rpc) => Promise<{ text?: string }>; tap?: (nonce: string, n: number) => Promise<string | undefined>; botsView?: () => { id: string; name: string; state: string; off?: boolean }[] } = {}
+export const slackHooks: { via?: (bot: string, channel: string, ts?: string) => void /* M28 */; tool?: (bot: string, since: number) => string | undefined /* C15: the newest tool its turn called since (ai.ts aiLastTool) */; card?: (channel: string, ts: string) => ((text: string) => Promise<string>) | undefined /* phone.ts askOfSlack */; call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot: string }, rpc: Rpc) => Promise<{ text?: string }>; tap?: (nonce: string, n: number) => Promise<string | undefined>; botsView?: () => { id: string; name: string; state: string; off?: boolean }[] } = {}
 
 const LIVE_MS = Number(process.env.LAKI_SLACK_LIVE_MS) || 30_000 // C15: a bot's live line, edited this far apart at most (tests' shorter)
 export const slackOn = () => !!state.slack?.keyed && !!state.slack.users?.length && !state.slack.off
@@ -57,6 +57,8 @@ async function api<R = Record<string, unknown>>(method: string, body: object, k:
   return j as R
 }
 const quiet = (p: Promise<unknown>) => void p.catch(e => log(`slack: ${slackScrub((e as Error).message)}`))
+// M28: a bot's later line (its Done, a routine's answer) in the thread that asked it
+export const slackBotLine = (name: string, text: string, channel: string, ts?: string) => void say(channel, `*${name}:* ${text}`, ts).catch(e => log(`slack: ${slackScrub((e as Error).message)}`))
 const say = (channel: string, text: string, thread?: string, blocks?: object[]) => api<{ ts?: string }>('chat.postMessage', { channel, text: text.slice(0, 3900), ...(thread && { thread_ts: thread }), ...(blocks && { blocks }), unfurl_links: false })
 // a paired user's DM (conversations.open), kept while Laki runs
 const dms = new Map<string, string>()
@@ -340,6 +342,7 @@ async function message(ev: Ev) {
   }
   const task = [b.text, ...files.map(f => `(a file: ${f})`)].join('\n')
   log(`slack: ${u} asked ${b.name}`)
+  slackHooks.via?.(b.id, channel, thread) // M28: its later lines come here too
   await slackHooks.ai({ text: task, images, context: AI_WHERE, bot: b.id }, (m, x = {}) => slackHooks.call!(m, x)).then(
     r => (clearInterval(live), quiet(say(channel, `*${b.name}:* ${redact((r.text ?? '').trim() || '(no answer)').slice(0, 3500)}`, thread))),
     e => (clearInterval(live), quiet(say(channel, `*${b.name}:* ${slackScrub((e as Error).message)}`, thread))),

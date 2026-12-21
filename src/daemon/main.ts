@@ -1689,6 +1689,10 @@ slackMod.slackHooks.call = (method, p) => {
   return why ? Promise.reject(new Error(`not from Slack: ${why}`)) : call(method, p)
 }
 slackMod.slackHooks.tool = (bot, since) => { try { return aiState({ chat: botsMod.botChat(bot) }).chat.findLast(m => m.role === 'tool' && !m.laki && (m.at ?? 0) >= since)?.text.split(/\s/, 1)[0] } catch { return undefined } } // C15: its live line in Slack: the newest tool its turn called since, not a Laki line; a bot deleted meanwhile: none
+// M28: a bot asked from Telegram or Slack: its later Done and routine lines go back there (bots.ts botOut)
+tgMod.tgHooks.via = (bot, thread) => botsMod.botVia(bot, { to: 'telegram', ...(thread && { thread }) })
+slackMod.slackHooks.via = (bot, channel, ts) => botsMod.botVia(bot, { to: 'slack', channel, ...(ts && { ts }) })
+Object.assign(botsMod.viaHooks, { telegram: tgMod.tgBotLine, slack: slackMod.slackBotLine })
 slackMod.slackHooks.ai = ({ bot, ...p }, rpc) => (botsMod.botHeard(bot), aiAsk({ ...p, chat: botsMod.botChat(bot), queue: true, origin: 'Slack, at Answer level (a paired person)' }, rpc)) // never the user's own words, as Telegram's below Control
 slackMod.slackHooks.tap = (nonce, n) => phoneMod.takeTap({ nonce, n }, false, true)
 core.turnEnds.add(lendTurnEnd) // S61: a Browsers tab lent for a turn goes back as it ends

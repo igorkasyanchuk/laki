@@ -11,3 +11,5 @@ Split by topic, word for word: read the file for the part you change, and keep i
 - [Servers (X10, a spike)](remote/servers.md): `servers.ts`: another Laki's workspaces and asks, read only, through
   its remote access, sealed as its page; what two-way would need
 - [What's open (Settings › Security)](remote/what-s-open.md): `shared/whatsOpen.ts` `whatsOpen(view, settings, clients)`:
+
+M28: a bot asked from Telegram or Slack keeps that chat (`Bot.via`: telegram's thread, Slack's channel and thread, in state.json) and its later lines go there too: a woken turn's `Done:` and a routine's answer (bots.ts `botOut`: redacted, 1,500 characters at most; none under Quiet, none about a workspace Recording mode hides), through `viaHooks` (telegram.ts `tgBotLine` while paired, slack.ts `slackBotLine`).

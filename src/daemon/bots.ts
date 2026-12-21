@@ -1063,6 +1063,26 @@ export function botRun(id: string, text: string, began: () => void, { signal, ..
     setImmediate(botsWake)
   })
 }
+// M28: the messenger chat that asked it last (telegram.ts, slack.ts through main.ts), kept with it (state.json): its later
+// Done and routine lines go there as well, redacted and cut, never under Quiet, nor about a workspace Recording mode hides
+export const viaHooks: { telegram?: (name: string, text: string, thread?: number) => void; slack?: (name: string, text: string, channel: string, ts?: string) => void } = {}
+export function botVia(id: string, via: Omit<NonNullable<Bot['via']>, 'at'>) {
+  const b = state.bots?.find(x => x.id === id)
+  if (b) (b.via = { ...via, at: Date.now() }), save()
+}
+const VIA_MAX = 1500
+export function botOut(id: string, text: string | undefined, wss: string[] = []) {
+  const b = state.bots?.find(x => x.id === id)
+  const t = text?.trim()
+  if (!b?.via || !t || (state.dnd?.until ?? 0) > Date.now() || wss.some(w => phoneHidden(state.workspaces.find(x => x.id === w)))) return
+  const said = redact(t.length > VIA_MAX ? `${t.slice(0, VIA_MAX)}…` : t)
+  try {
+    if (b.via.to === 'telegram') viaHooks.telegram?.(b.name, said, b.via.thread)
+    else if (b.via.channel) viaHooks.slack?.(b.name, said, b.via.channel, b.via.ts)
+  } catch (e) {
+    log(`bot ${b.name}: its line to ${b.via.to} not sent (${(e as Error).message})`)
+  }
+}
 // W7: a line of its own in its chat, no turn (schedule.ts botHooks.say: its routine's events past their most a day)
 export const botSay = (id: string, text: string) => wake?.say(botChat(id), text)
 // a scheduled run's report (schedule.ts reportTo 'bot:<id>'): one line of its own, no workspace's; false: gone or off
@@ -1447,7 +1467,7 @@ export function botsWake() {
     botHeard(id) // as your message: it follows its workspaces again
     a.began()
     asked.set(id, a)
-    wake.ask(chat, a.text, a.o).finally(() => asked.get(id) === a && asked.delete(id)).then(a.ok, a.no)
+    wake.ask(chat, a.text, a.o).finally(() => asked.get(id) === a && asked.delete(id)).then(r => (a.o.origin === 'a routine' || a.o.origin === 'an event' ? botOut(id, r.text) : undefined, a.ok(r)), a.no) // M28: a routine's answer to its messenger chat too
   }
   for (const [id, list] of pending) {
     const b = state.bots?.find(x => x.id === id)
@@ -1514,6 +1534,7 @@ export function botsWake() {
         for (const x of [...state.tabs]) if (x.closeRead && x.byBot === id && !x.follows?.length) helperClose(id, x, 'its result read') // A41: laki_new_tab's close
         refusedSaid.delete(id)
         if (!/^\s*Done:/i.test(r.text ?? '')) return
+        botOut(id, r.text, go.flatMap(e => (e.ws ? [e.ws] : []))) // M28: its Done: to the messenger chat that asked it
         const stop = () => {
           for (const ws of new Set(go.map(e => e.ws))) (fb => fb && fb.id === id && (fb.stopped = true))(state.workspaces.find(w => w.id === ws)?.fromBot) // R101: its own follows only, never another bot's it messaged
           save()
