@@ -75,7 +75,9 @@ waiting or idle, until its next prompt): its Needs you card says so and offers *
 first, then `tabUnbox` (the user's: AGENT_NO, REMOTE_NO) sets the tab's `sandbox: false` (its profile keeps its own) and
 starts it again, its chat resumed. The ask to run one outside (C2: `boxed.ask`) offers *Allow this command once* first,
 the restart quieter beside it: `tabBoxOnce` (AGENT_NO, REMOTE_NO as well) answers that ask with its menu's plain Yes
-(`answer`, the label checked), nothing restarts and `sandbox` stays; both say so in `daemon.log`. A proxy's refusal (no
+(`answer`, the label checked), nothing restarts and `sandbox` stays; both say so in `daemon.log`. S66: each
+`PermissionRequest` sets `boxed` to its own `sandboxStop` (none for an ask that isn't the sandbox's, never the older
+one kept), and `tabBoxOnce` refuses unless the ask's `permCmd` first line is `boxed.cmd`. A proxy's refusal (no
 ask) keeps the restart only. ponytail: codex's denials reach no hook, so it gets no card.
 The macOS wrapper sandbox (a profile's `wrap: 'macos'`, `shared/wrap.ts`; Settings' *Wrapper sandbox (macOS)*, `laki
 preset set <name> --wrap|--no-wrap`): for an agent whose own sandbox is off or that has none (wrap.ts' header lists each

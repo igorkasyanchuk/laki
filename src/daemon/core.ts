@@ -3895,7 +3895,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
         r.permCut = cmd !== undefined && cmd.length > 2000
         r.held = alwaysAskOf(projectOfTab(tab)?.alwaysAsk, r.perm ?? {}) // F15: never a rule's, its card says why
         if (r.held && r.perm) log(`always-ask ${tab.workspace} ${tab.name}: ${r.perm.tool} ${redact(r.perm.what)} touches ${r.held}: asked`)
-        if (sandboxed(tab)) r.boxed = sandboxStop(pl) ?? r.boxed
+        if (sandboxed(tab)) r.boxed = sandboxStop(pl) // S66: this ask's, or none: a card never keeps an older ask's command for this one's Yes
       }
       r.status = 'waiting'
       r.limit = undefined

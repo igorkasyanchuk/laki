@@ -9,6 +9,8 @@ export async function tabBoxOnce(p: { tab?: unknown }) {
   const r = rtOf(tab.id)
   if (!r.boxed?.ask || r.status !== 'waiting') throw new Error(`${tab.name} isn't asking to run a command outside its sandbox`)
   const cmd = r.boxed.cmd
+  // S66: the ask it waits on is the one the card names, else its Yes would allow another command
+  if ((r.permCmd ?? '').trim().split('\n')[0].slice(0, 200) !== cmd) throw new Error(`${tab.name}: its ask changed: answer it in the tab`)
   await sessions.get(tab.id)?.flushed()
   const yes = sessions.get(tab.id)?.ask()?.options.find(o => /^yes\b/i.test(o.label) && !/don.t ask|always/i.test(o.label))
   if (!yes) throw new Error(`${tab.name}'s ask has no Yes now`)

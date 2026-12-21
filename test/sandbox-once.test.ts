@@ -24,6 +24,11 @@ test('sandbox: Allow this command once answers its ask, the tab stays in its san
   await rig.rpc('hook', { tab, state: 'waiting', payload: { hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'curl x.dev', dangerouslyDisableSandbox: true } } })
   assert.deepEqual((await view()).boxed, { cmd: 'curl x.dev', why: 'it asks to run it outside the sandbox', ask: true })
   await assert.rejects(rig.rpc('tabBoxOnce', { tab, from: { ws: ws.id, tab } }), /an agent can't run a command outside its sandbox/)
+  // S66: another ask in the same turn, not the sandbox's: the card's command goes with it, its Yes never answers this one
+  await rig.rpc('hook', { tab, state: 'waiting', payload: { hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'git push' } } })
+  assert.equal((await view()).boxed, undefined)
+  await assert.rejects(rig.rpc('tabBoxOnce', { tab }), /isn't asking to run a command outside its sandbox/)
+  await rig.rpc('hook', { tab, state: 'waiting', payload: { hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'curl x.dev', dangerouslyDisableSandbox: true } } })
   assert.deepEqual(await rig.rpc('tabBoxOnce', { tab }), { picked: 'Yes' })
   await until(async () => /picked: Yes/.test(await screen()), 'its Yes taken')
   const after = await view()
