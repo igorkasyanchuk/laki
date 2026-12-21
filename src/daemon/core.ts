@@ -78,7 +78,7 @@ import { helperBin } from '../shared/helper.ts'
 import { type GateBy, toolGate, toolGateOn, urlKey, scanWidgets, widgetEvent, widgetGates, widgetHome, widgetsGone, widgetsOff, widgetsView, widgetTick, widgetTools, toolsKey, toolResult } from './widgets.ts'
 import { artifacts, canvases, keepPublished, links, type Published, publishedBy } from './artifacts.ts'
 import { asleep, isLive, restoredAt, sleepNow, wake } from './resources.ts'
-import { phone, phoneLong, prune, pushed, riskTold } from './phone.ts'
+import { botQuiet, phone, phoneLong, prune, pushed, riskTold } from './phone.ts'
 import { lastKeep, screenSaid } from './reply.ts'
 import { tgMigrate, tgView, tgWsGone } from './telegram.ts'
 import { slackView } from './slack.ts'
@@ -832,7 +832,7 @@ function wsView(w: Workspace, c = projectConfig(w), proj = state.projects.find(p
   const ticket = ticketOf(w.id)
   return {
     ...wsOut(w),
-    ...(!w.muted && proj?.muted && { muted: true, mutedBy: 'project' as const }), // Mute project: every check of a workspace's muted holds
+    ...(!w.muted && (proj?.muted ? { muted: true, mutedBy: 'project' as const } : botQuiet(w, wsTabs) && { muted: true, mutedBy: 'bot' as const })), // Mute project, a bot's (phone.ts botQuiet): every check of a workspace's muted holds
     spend: capView(w, wsTabs, proj),
     cost: wsCost(w, wsTabs, proj),
     ...(s => ({ setup: s, setupTail: s ? setupTail(w) : undefined }))(existsSync(setupMarker(w))),
@@ -2528,7 +2528,7 @@ export function wsSet(o: { waitingOn?: string | null; id: string; color?: string
   if (o.autoMerge !== undefined) w.autoMerge = o.autoMerge || undefined
   if (o.autoLand && !w.autoLand && w.fix?.land) retry.add(`${w.id}:land`) // the head it tried may go again
   if (o.autoLand !== undefined) w.autoLand = o.autoLand || undefined
-  if (o.muted !== undefined) w.muted = o.muted || undefined
+  if (o.muted !== undefined) w.muted = o.muted ? true : w.fromBot ? false : undefined // false: you unmuted one a bot started (phone.ts botQuiet)
   if (o.important !== undefined) w.important = o.important || undefined
   if (o.private !== undefined) w.private = o.private || undefined // Recording mode hides it
   if (o.pinned !== undefined) w.pinned = o.pinned || undefined

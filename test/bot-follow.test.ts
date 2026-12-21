@@ -493,3 +493,26 @@ test("R101: a helper bot's Done: and failed wake leave the owner bot's follow as
   await sleep(2500)
   assert.ok((fb().wakes ?? 0) >= before, `the owner's wakes kept (${before} then ${fb().wakes})`)
 })
+
+// a workspace a bot starts is muted for you (phone.ts botQuiet): its bot hears its agents; a permission it can't answer
+// lifts it while it waits; its Settings' Muted for you off, or Unmute in the workspace's menu (muted: false), for good
+test("a bot's workspace: muted for you, but for a permission; its bot's switch and your Unmute", async t => {
+  const { rig, p, bot, as, hook } = await world(t)
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'quiet', ...as })
+  const tab = (await until(() => rig.tab(ws.id), 'its agent')).id
+  const seen = async () => (w => [w.muted ?? false, w.mutedBy ?? ''])((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id))
+  assert.deepEqual(await seen(), [true, 'bot'])
+  await hook(tab, 'waiting', { hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'ls' } })
+  await until(async () => (await seen())[0] === false, 'loud while it waits on a permission')
+  await hook(tab, 'done', { last_assistant_message: 'ok' })
+  await until(async () => (await seen())[0] === true, 'muted again')
+  await rig.rpc('botSet', { id: bot.id, muteWs: false })
+  assert.deepEqual(await seen(), [false, ''])
+  await rig.rpc('botSet', { id: bot.id, muteWs: true })
+  assert.deepEqual(await seen(), [true, 'bot'])
+  await rig.rpc('wsSet', { id: ws.id, muted: false })
+  assert.deepEqual(await seen(), [false, ''])
+  assert.equal(JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).workspaces.find((w: any) => w.id === ws.id).muted, false)
+  await rig.rpc('wsSet', { id: ws.id, muted: true })
+  assert.deepEqual(await seen(), [true, ''])
+})

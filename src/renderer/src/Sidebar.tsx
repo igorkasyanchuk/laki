@@ -440,7 +440,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
           </span>
         ))(wt.find(t => t.goal && t.goal.state !== 'reached' && t.goal.state !== 'failed'))}
         {w.muted && (
-          <span className="ws-mark">
+          <span className="ws-mark" data-tip={w.mutedBy === 'bot' ? "Muted: its bot hears its agents. You hear only what it can't answer (a permission, a plan)" : undefined}>
             <Icon name="bellOff" size={11} />
           </span>
         )}

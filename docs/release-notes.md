@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A workspace a bot starts is muted for you: the bot hears when its agents finish. You still hear what it can't answer (a permission, a plan). Its Settings › Its workspaces turns it off.
 - HTML artifacts and their previews show again after the daemon restarts (they went blank).
 - A bot's question in Needs you is a card like an agent's: its name, the question, a step chip (1 of 10) and Open its chat.
 - Frosted: the light under the pointer reaches the start cards, My Desk's tiles and Conflicts' cards.

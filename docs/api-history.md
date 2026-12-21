@@ -405,3 +405,4 @@ needs no bump: `settingsSet` keeps any field.
 396: `projectSet`'s `mcpRules` (deny or ask on one argument of an MCP tool: `server__tool(arg:glob)`), the Mac's only; a deny answers no with no card, an ask holds (C16)
 397: `localPull` (Ollama's pull in the background, its progress as `localPull` events) and `localUnload` (keep_alive 0), on 127.0.0.1; a codex profile's `ctx` (`-c model_context_window`) (C17)
 398: the `tool.result` extension event (claude's PostToolUse and PostToolUseFailure, every tool's): `tool`, `error`, a masked `summary` cut to 2,000 characters; only for an extension that answers it, never a workflow's start (C20)
+399: a bot's `muteWs` (botSet; false: its workspaces notify you), wsView's `mutedBy: 'bot'` (phone.ts botQuiet: a workspace a bot started and follows is muted for you, but for what it can't answer); wsSet `muted: false` kept on a bot's workspace

@@ -99,6 +99,14 @@ starred waiting ones first, the oldest of them first, and ⌘J (App.tsx `needAft
 A67: a bot may answer an ask of its own agent (daemon/botAnswer.ts `botAgentAnswer`, a bot's `laki_answer`, out of
 `ALWAYS_LOAD`: its group through `laki_more`): `Bot.answerAgents` on (botSet, the user's switch), a workspace whose
 `fromBot` is that bot, and a choice question only (shared/ask.ts `waitKind` 'ask', not ExitPlanMode's plan, a secret or
-a form); `core.answer` with the option's label checked. A permission stays the user's. Each one is an Activity row
+a form); `core.answer` with the option's label checked. A permission stays the user's.
+
+A workspace a bot started is muted for the user (daemon/phone.ts `botQuiet`, through `mutedWs` and wsView's `muted`,
+`mutedBy: 'bot'`): while its bot follows it (`fromBot` not stopped or unfollowed, the bot not off, Bots on), the bot's
+`muteWs` isn't false and its `muted` is unset (Unmute stores `false`, wsSet). Not while one of its agents waits on what
+the bot can't answer (shared/ask.ts `botCant`, botAgentAnswer's rule: a permission, its hook's too before the menu is
+read, a plan, a secret, a form, a choice with `answerAgents` off): the view says unmuted then, so its notification, Needs
+you, the Dock count, its wait card (agentWaits.ts) and the phone push go as any other's. A window it puts up (`phonePopup`)
+and the bot's own `phoneFile` look only at the user's mutes (`ownMute`). `test/bot-follow.test.ts`. Each one is an Activity row
 (`BotAct` kind `answer`, its `tab` and `q`) whose *Change* drafts the question into the tab's box (`tabDraft`) and
 opens it.

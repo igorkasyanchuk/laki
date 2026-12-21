@@ -13,7 +13,7 @@ import { basename, dirname, extname, join } from 'node:path'
 import { secretsIn } from '../shared/secrets.ts'
 import { HIDDEN, type Workspace } from '../shared/types.ts'
 import { agentCaller, changed, log, save, state } from './core.ts'
-import { hidden, mutedWs } from './phone.ts'
+import { hidden, mutedWs, ownMute } from './phone.ts'
 import { aiOwnTurn } from './ai.ts'
 import { botOf } from './bots.ts'
 import { pushTo, webPush } from './push.ts'
@@ -45,7 +45,7 @@ export async function phoneSend(o: { path?: unknown; caption?: unknown; as?: unk
   const ws = state.workspaces.find(w => w.id === (at ? at.ws : id) && !w.archived)
   if (!ws && !bot) throw new Error(mine ? 'not sent: its workspace is gone' : 'laki phone send: in a workspace only (its tab: $LAKI_WORKSPACE)')
   if (hidden(ws)) throw new Error('not sent: Recording mode hides this workspace')
-  if (mutedWs(ws)) throw new Error('not sent: this workspace is muted, so nothing goes to the phone from it')
+  if (bot ? ownMute(ws) : mutedWs(ws)) throw new Error('not sent: this workspace is muted, so nothing goes to the phone from it') // its bot's own send: a bot's mute (botQuiet) is for its agents
   if (!mine && dndOn()) throw new Error('not sent: Do not disturb is on. Tell the user where the file is, or send it later')
   const f = at ?? showFile({ ws: ws!.id }, o.path)
   if (f.kind === 'folder') throw new Error(`${String(o.path)}: a folder: send one file`)

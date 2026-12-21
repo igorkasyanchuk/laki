@@ -6,14 +6,14 @@ import { readFileSync } from 'node:fs'
 import { writeAtomic } from '../shared/conn.ts'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
-import { denyOf, groupAsks, secretText, type WaitKind, waitKind } from '../shared/ask.ts'
+import { botCant, denyOf, groupAsks, secretText, type WaitKind, waitKind } from '../shared/ask.ts'
 import type { Ask } from '../shared/types.ts'
 import { badgeOf } from '../shared/nextStep.ts'
 import { plainLines } from '../shared/island.ts'
-import { ALERT_WAIT, answerOk, type PopupView, pushOn, type Tab, type Webhook, type Workspace } from '../shared/types.ts'
+import { ALERT_WAIT, answerOk, type PopupView, pushOn, type Tab, type TabView, type Webhook, type Workspace } from '../shared/types.ts'
 import type { RiskLine } from '../shared/walk.ts'
 import { answered } from './askStreak.ts'
-import { answer, changed, log, rtOf, save, sessions, state, touched, view } from './core.ts'
+import { answer, changed, log, rtOf, save, sessions, state, statusOf, tabView, touched, view } from './core.ts'
 import { dir } from './dir.ts'
 import { stats } from './files.ts'
 import { type Push, pushTo, replies, type Tap, tapOf, type Vapid, vapidNew, webPush } from './push.ts'
@@ -110,8 +110,20 @@ function groupOf(tab: Tab, a: Ask) {
   const g = groupAsks(cards, c => ({ project: project(c.t), t: { status: 'waiting', ask: c.a, secret: rtOf(c.t.id).secret, planAsk: rtOf(c.t.id).planAsk } })).find(x => x.items.some(c => c.t === tab))
   return g && { tabs: g.items.filter(c => c.t !== tab).map(c => c.t), choices: g.choices }
 }
-// a muted workspace, or one of a muted project (Mute project)
-export const mutedWs = (ws?: Workspace) => !!ws && (!!ws.muted || !!state.projects.find(p => p.id === ws.project)?.muted)
+// a muted workspace, or one of a muted project (Mute project): yours; mutedWs: or one its bot hears (botQuiet)
+export const ownMute = (ws?: Workspace) => !!ws && (!!ws.muted || !!state.projects.find(p => p.id === ws.project)?.muted)
+export const mutedWs = (ws?: Workspace) => ownMute(ws) || (!!ws && botQuiet(ws))
+// a workspace a bot started and still follows is muted for you (its Settings' Muted for you, on unless turned off): the
+// bot hears its agents' asks and finishes. Not while one of them waits on what that bot can't answer (shared/ask.ts
+// botCant), nor once you unmuted it (muted: false) or the bot let it go (stopped, unfollowed, off, deleted, Bots off)
+export function botQuiet(ws: Workspace, tabs?: readonly TabView[]) {
+  const fb = ws.fromBot
+  if (ws.muted !== undefined || !fb || fb.stopped || fb.unfollowed || state.settings?.bots !== true) return false
+  const b = state.bots?.find(x => x.id === fb.id && !x.off)
+  if (!b || b.muteWs === false) return false
+  const waits = tabs ? tabs.filter(t => t.status === 'waiting') : state.tabs.filter(t => t.workspace === ws.id && statusOf(t) === 'waiting').map(t => tabView(t, 'waiting'))
+  return !waits.some(t => botCant(t, !!b.answerAgents) || (tool => !!tool && (tool !== 'AskUserQuestion' || !b.answerAgents))(rtOf(t.id).perm?.tool)) // its hook's ask, its menu not read yet
+}
 // M7: a finished turn's riskiest changed line (turns.ts, from the diff it reads for the turn's card anyway), waited for at
 // most RISK_MS: the push says it when there is one, and never waits longer for it. None: nothing tracks that tab's turns
 export const turnRisk: { of?: (tab: string) => Promise<RiskLine | undefined> | undefined } = {}
@@ -456,7 +468,7 @@ export function phonePopup(p: { id: string; from: string; title: string; text: s
   const ws = state.workspaces.find(x => x.id === tab?.workspace)
   const t = rowOf(to('waiting', false, ws?.id), 'ask')
   if (!t.hook && !t.tg && !t.sl) return
-  const no = () => !!tab?.muted || mutedWs(ws) || hidden(ws) || quiet(ws, true) || !!popupUp(p.id)?.hid
+  const no = () => !!tab?.muted || ownMute(ws) || hidden(ws) || quiet(ws, true) || !!popupUp(p.id)?.hid // a bot's mute aside: a window waits for you, not it
   if (no()) return
   const go = () => {
     if (!popupUp(p.id) || no()) return // answered, closed or hidden since

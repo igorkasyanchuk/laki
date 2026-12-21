@@ -253,7 +253,8 @@ otherwise. A message to you from a bot is a colleague's request, not the user's;
 passed on to you verbatim is marked as their own words. A bot's routines: \`laki bot routines <name>\`; its secrets are
 the user's (a vault), never yours to ask for. A bot that started your workspace may pick an answer to your choice
 question when the user lets it (never a permission), and follows your work while it moves: its Done: is checked against
-your PR's checks and whether you still work.
+your PR's checks and whether you still work. Such a workspace is muted for the user (the bot hears your turns end and
+your questions; a permission, a plan or a question it can't answer still reaches the user): tell the bot, not the user.
 
 ## Extensions, specs and memory
 

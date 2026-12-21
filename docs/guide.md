@@ -1970,7 +1970,7 @@ A workspace shows its most urgent tab. A terminal that waits or finishes while o
 notification; click it to jump there. Settings › General picks which (waiting, finished, usage limit) and the
 sound, or turns them off; a workspace's or tab's menu mutes just it, and a project's ⋯ › *Mute project* mutes all its
 workspaces (ones made later too: no notifications, sounds, cards, phone pushes or Needs you count; a muted mark by its
-name). The Dock icon counts the tabs that wait
+name). A workspace a bot starts is muted for you while the bot follows it, but for what the bot can't answer (Bots, below). The Dock icon counts the tabs that wait
 for you or finished while you looked away (muted ones aside); so does Laki's mark in the menu bar, whose menu lists
 those tabs (waiting first, with what they ask): a click opens one. Its *New Workspace…* opens the new-workspace page in a
 small window of its own over the app you're in, as the bubbles' + does; *Open Laki* shows the global hotkey beside it,
@@ -3160,7 +3160,10 @@ agent's turn ending, asking you, a failed Done check, its PR's checks or review 
 *Laki* line of what happened before its answer. It follows a workspace until 6 wake-ups in a row find nothing moved there (its changes, its PR,
 its tasks; Settings › *Idle wake-ups*), 40 at most (then it says so: *say continue*), stops at its spend a day, and says *Done:* once when the task is done (a notification); a *Done:* while its
 PR's checks fail, its Done check failed or an agent still works gets one line from Laki saying so, and it keeps following. Stop stops it
-following; your next message starts it again. Its **Workspaces** tab lists the workspaces it started, by project: each
+following; your next message starts it again. A workspace it starts is muted for you while it follows it (a muted mark by its name):
+the bot hears when its agents finish or ask, you don't; you hear only what it can't answer (a permission, a plan, a secret, a form, and
+a choice too with *It answers them* off), as any other ask, until it's answered. Its Settings › *Its workspaces* › *Muted for you* off,
+or *Unmute notifications* in a workspace's menu, and you hear them all. Its **Workspaces** tab lists the workspaces it started, by project: each
 one's status, PR and wake-ups (*n of 20*), a click to it, and *Stop following* or *Follow again* (your messages don't
 undo a Stop following there); then *Working in yours*: those of your own it has a task in, opened a tab in or messaged an
 agent of. After Laki restarts, a bot hears where

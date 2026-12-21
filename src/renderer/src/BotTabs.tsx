@@ -1180,6 +1180,16 @@ export function BotQuietEdit({ b }: { b: BotView }) {
           <span className="muted small">A choice an agent asks in a workspace it started; a permission is always yours. Its Activity lists each, with Change.</span>
         </div>
       </div>
+      {/* its workspaces quiet for you: it hears their agents (daemon phone.ts botQuiet) */}
+      <div className="bot-field">
+        <span>Its workspaces</span>
+        <div className="bot-projects">
+          <Switch className="switch-row" on={b.muteWs !== false} onChange={on => void set(b, { muteWs: on }, setErr)}>
+            <span>Muted for you</span>
+          </Switch>
+          <span className="muted small">It hears when their agents finish. You hear only what it can't answer: a permission, a plan, a secret, a form (a choice too, with It answers them off). Unmute one in its menu.</span>
+        </div>
+      </div>
       {err && <span className="err small">{err}</span>}
     </>
   )
