@@ -3210,8 +3210,9 @@ export function LaterStrip({ tab, later, onNow, onEdit, onCancel }: { tab: TabVi
 // a tab's queue: what goes as its turn ends, in a strip under its terminal (Panes' foot: the terminal gets shorter, the
 // TUI is never covered). Each one edited in place (⌘⏎ saves, Esc cancels), removed (App's toast has Undo) or dragged
 // into another place, all through onSave (the daemon's queueSet, with the list it started from); Send now stops the
-// turn and types the first
-export function QueueStrip({ tab, onSave, onNow, onResume, onClear, onRemove }: { tab: TabView; onResume?: () => void; onSave: (queue: string[], was: string[], from?: number[] /* each one's old place */) => Promise<boolean>; onNow: () => void; onClear: () => void; onRemove: (i: number) => void }) {
+// turn and types the first; Send all (two or more, its agent at work and one that reads what's typed while it works:
+// steers) types them all into the turn, together, and stops nothing
+export function QueueStrip({ tab, onSave, onNow, onAll, onResume, onClear, onRemove }: { tab: TabView; onResume?: () => void; onSave: (queue: string[], was: string[], from?: number[] /* each one's old place */) => Promise<boolean>; onNow: () => void; onAll?: () => void; onClear: () => void; onRemove: (i: number) => void }) {
   const q = tab.queue ?? []
   const [edit, setEdit] = useState<{ i: number; text: string; was: string } | null>(null)
   const [drag, setDrag] = useState<{ from: number; over: number } | null>(null)
@@ -3235,9 +3236,16 @@ export function QueueStrip({ tab, onSave, onNow, onResume, onClear, onRemove }: 
             Resume queue
           </button>
         ) : (
-          <button onClick={onNow} data-tip="Stop the turn under way and send the first one">
-            Send now
-          </button>
+          <>
+            {onAll && q.length > 1 && tab.steers && tab.status === 'running' && !tab.limit && !tab.asleep && (
+              <button onClick={onAll} data-tip={`Send all ${q.length} into the turn under way, together: it goes on with them`}>
+                Send all
+              </button>
+            )}
+            <button onClick={onNow} data-tip="Stop the turn under way and send the first one">
+              Send now
+            </button>
+          </>
         )}
         <button className="ghost" onClick={onClear}>
           Clear

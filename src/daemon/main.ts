@@ -721,6 +721,7 @@ const api = {
   guardAdd: (p: In<typeof guardAdd>) => guardAdd(p), // X32: a rule for the night, in words
   guardRm: (p: In<typeof guardRm>) => guardRm(p),
   queueNow: async (p: { tab: string; from?: unknown }) => (await crossAsk(p, 'send', p.tab, ''), core.queueNow(p.tab)), // its Send now: the turn stopped, the first one typed
+  queueSendAll: async (p: { tab: string; from?: unknown }) => (await crossAsk(p, 'send', p.tab, ''), core.queueSendAll(p.tab)), // its Send all: every one into the running turn, together
   hook: ({ key: _, ...p }: In<typeof core.hook> & { key?: unknown }) => core.hook(p), // hookWho's first
   worktreeList: (p: { project: string }) => core.worktreeList(p.project),
   worktreeImport: (p: In<typeof core.worktreeImport>) => core.worktreeImport(p),

@@ -356,6 +356,32 @@ export async function queueNow(target: string) {
   return { tab: tab.id, sent: true, queued: tab.queue?.length ?? 0 }
 }
 
+// Send all: every queued one into the turn under way, together, as one message (its agent reads what's typed while it
+// works: steerable's claude and codex); the turn goes on, nothing is stopped. Each bot's follow of one is armed: this
+// turn's end tells it. Not typed in (its session ended): kept as one message, first in the queue
+export function queueSendAll(target: string) {
+  const tab = resolveTarget(String(target ?? ''))
+  const msgs = tab.queue ?? []
+  if (!msgs.length) throw new Error(`nothing is queued for ${tab.name}`)
+  if (!steerable(tab)) throw new Error(`${tab.name} doesn't take messages while it works: Send now stops its turn`)
+  const r = rtOf(tab.id)
+  const s = sessions.get(tab.id)
+  if (r.status === 'waiting') throw new Error(`${tab.name} is asking you something: answer it first`)
+  if (r.limit) throw new Error(`${tab.name} is at its plan limit: its queue goes as that resets`)
+  if (riskGate.held?.(tab.id)) throw new Error(`${tab.name}'s last turn is held (Risk Hold): keep it or undo it first`)
+  if (tab.queueHeld) throw new Error(`Stop all held ${tab.name}'s queue: Resume queue sends it`)
+  if (capOver(tab.workspace)) throw new Error(`${tab.name}'s workspace is over its spend cap: its queue waits for more`)
+  if (r.status !== 'running' || asleep.has(tab.id) || !s || s.exited || inFlight.has(tab.id)) throw new Error(`${tab.name} isn't working on a turn: its queue goes on its own`)
+  const text = msgs.join('\n\n')
+  delete tab.queue
+  for (const m of msgs) followTyped(tab, m)
+  save()
+  wsLog({ id: tab.workspace }, `to ${tab.name}: ${msgs.length} queued message${msgs.length === 1 ? '' : 's'} sent into its turn: ${msgs[0].split('\n')[0].slice(0, 120)}`)
+  void typeInto(s, textFor(tab, withSiblings(tab, text))).then(ok => ok || undelivered(tab, s, text))
+  changed()
+  return { tab: tab.id, sent: msgs.length }
+}
+
 // ---------- usage limits (Claude's StopFailure, codex's screen): continue after the reset
 
 export function checkLimit(tab: Tab, text: string) {

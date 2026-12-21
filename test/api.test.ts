@@ -226,6 +226,20 @@ test('tabs: a command preset, numbered names, close, resize, detach, queue, code
   await until(async () => (await rig.screen(md.id)).includes('answer: after that'), 'the queue after it')
   assert.ok((await rig.screen(md.id)).indexOf('answer: stop now') < (await rig.screen(md.id)).indexOf('answer: after'))
 
+  // Send all: every queued one typed into the running turn, together; the turn goes on (nothing stopped), the queue empty
+  const sa = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', prompt: 'slow all' })
+  await until(async () => (await rig.tab(ws.id, 'claude: slow all')).status === 'running', 'a slow turn')
+  await assert.rejects(rig.rpc('queueSendAll', { tab: sa.id }), /nothing is queued/)
+  for (const text of ['first of all', 'second of all']) await rig.rpc('send', { target: sa.id, text, whenIdle: true })
+  assert.deepEqual(await rig.rpc('queueSendAll', { tab: sa.id }), { tab: sa.id, sent: 2 })
+  await until(async () => (s => s.includes('first of all') && s.includes('second of all'))(await rig.screen(sa.id)), 'both typed into the turn')
+  assert.equal((await rig.tab(ws.id, 'claude: slow all')).queue, undefined)
+  assert.equal((await rig.tab(ws.id, 'claude: slow all')).status, 'running')
+  await rig.rpc('send', { target: sa.id, text: 'held one', whenIdle: true })
+  await rig.rpc('stopAll')
+  await until(async () => (await rig.tab(ws.id, 'claude: slow all')).queueHeld === true, 'held by Stop all')
+  await assert.rejects(rig.rpc('queueSendAll', { tab: sa.id }), /Resume queue sends it/)
+
   // codex reports only a turn's end: Enter starts one
   const cx = await rig.rpc('tabNew', { ws: ws.id, preset: 'codex' })
   await until(async () => (await rig.screen(cx.id)).includes('fake codex'), 'codex up')
@@ -246,7 +260,7 @@ test('tabs: a command preset, numbered names, close, resize, detach, queue, code
   // the folder is gone: no tab
   rmSync(ws.path, { recursive: true, force: true })
   await assert.rejects(rig.rpc('tabNew', { ws: ws.id }), /is gone/)
-  assert.equal((await rig.rpc('state')).tabs.filter((x: any) => x.workspace === ws.id).length, 6) // the send modes' tab too
+  assert.equal((await rig.rpc('state')).tabs.filter((x: any) => x.workspace === ws.id).length, 7) // the send modes' and Send all's tabs too
 })
 
 test("laki send --to: the same text to each workspace's agent, a line each; one with no agent says why, exit 1", async t => {

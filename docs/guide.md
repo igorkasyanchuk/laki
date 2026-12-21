@@ -1996,7 +1996,9 @@ work on an agent that can't take it mid-turn, a plan limit, a queue or sleep. Cl
 as they work, so there it stays *Send* (*Goes into this turn*).
 **The queue**: while a tab has follow-ups waiting, a strip under its terminal lists them (*Queued for claude · 2 · goes
 when this turn ends*): ✎ edits one in place (⌘⏎ saves, Esc cancels), ✕ removes it (with Undo), its handle drags it
-into another place; *Send now* stops the turn under way (Esc) and types the first; *Clear* drops them all.
+into another place; *Send now* stops the turn under way (Esc) and types the first; *Clear* drops them all. With two
+or more waiting under a Claude Code or Codex turn, *Send all* types them all into that turn as one message: it goes on
+with them, nothing is stopped.
 **A new session from an agent**: in a Claude Code tab, `/laki:new <the task> with codex` (or claude, gemini, grok,
 opencode; none named: claude) has the agent write the task up as a prompt and start it in a new workspace of this
 project (`laki new .`), with that agent; it doesn't do the task itself. Laki gives its Claude Code tabs this command
