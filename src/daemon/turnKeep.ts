@@ -3,9 +3,9 @@
 // is. Past TURN_MAX the rows that drop out are written (secrets masked: share.ts redact) to its storage folder, and the
 // copy's lines() writes the whole turn there, turns/<tab>.txt, anew each turn. A short turn stays exactly as it was
 import { closeSync, constants, fstatSync, ftruncateSync, mkdirSync, openSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 import { redact } from './share.ts'
-import { openNoFollow, plain, writeNoFollow } from './storageIO.ts'
+import { inRoot, openNoFollow, plain, writeNoFollow } from './storageIO.ts'
 
 
 export const TURN_MAX = 512 << 10
@@ -157,5 +157,18 @@ export class TurnKeep {
       if (out !== undefined) closeSync(out)
     }
     renameSync(`${file}.tmp`, file)
+  }
+}
+// R93: a tab's long-turn files (<storage>/turns/<tab>.txt, its .part and .tmp) gone once the tab is for good (past
+// ⇧⌘T's list, not reopenable, its workspace removed): each name unlinked (a link there: the link goes, never what it
+// points at), none when turns/ is a link out of the storage folder
+export function turnDrop(storage: string | undefined, tab: string | undefined) {
+  if (!storage || !tab || !/^[\w.-]+$/.test(tab)) return
+  const at = join(storage, 'turns')
+  try {
+    inRoot(storage, at)
+    for (const x of ['', '.part', '.tmp']) rmSync(join(at, `${tab}.txt${x}`), { force: true })
+  } catch (e) {
+    console.log(new Date().toISOString(), `turn copy ${tab}: not removed (${(e as Error).message})`)
   }
 }

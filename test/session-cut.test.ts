@@ -6,7 +6,7 @@ import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { CUT_LINE, TURN_FILE_MAX, TURN_HEAD, TURN_MAX, TurnKeep } from '../src/daemon/turnKeep.ts'
+import { CUT_LINE, TURN_FILE_MAX, TURN_HEAD, TURN_MAX, TurnKeep, turnDrop } from '../src/daemon/turnKeep.ts'
 import { createIn, readIn, readStorage, writeNoFollow } from '../src/daemon/storageIO.ts'
 import { execFileSync } from 'node:child_process'
 import { scrollbackSet, Session, termOpts } from '../src/daemon/session.ts'
@@ -251,4 +251,30 @@ test('R92: lines() again with nothing new leaves the turn file as it is; new row
   for (let i = 0; i < 16000; i++) fresh.push(row(i))
   fresh.lines(['later'])
   assert.equal(got, readFileSync(join(dir, 'turns', 'tab2.txt'), 'utf8'), 'the same as a whole rewrite')
+})
+
+// R93: a tab's long-turn files removed by name: a link there goes, never what it points at; turns/ a link out: none
+test('R93: turnDrop removes a tab\'s three files, a link as a link; nothing through a turns folder that links out', t => {
+  const root = mkdtempSync(join(tmpdir(), 'laki-drop-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const st = join(root, 'storage')
+  const away = join(root, 'away')
+  mkdirSync(join(st, 'turns'), { recursive: true })
+  mkdirSync(away)
+  writeFileSync(join(away, 'mine.txt'), 'yours')
+  writeFileSync(join(st, 'turns', 't1.txt'), 'a')
+  writeFileSync(join(st, 'turns', 't1.txt.part'), 'b')
+  symlinkSync(join(away, 'mine.txt'), join(st, 'turns', 't1.txt.tmp'))
+  writeFileSync(join(st, 'turns', 't2.txt'), 'other tab')
+  turnDrop(st, 't1')
+  assert.ok(!existsSync(join(st, 'turns', 't1.txt')) && !existsSync(join(st, 'turns', 't1.txt.part')) && !lstatSync(join(st, 'turns', 't1.txt.tmp'), { throwIfNoEntry: false }), 'the three gone')
+  assert.equal(readFileSync(join(away, 'mine.txt'), 'utf8'), 'yours', 'the link went, not its file')
+  assert.ok(existsSync(join(st, 'turns', 't2.txt')), "another tab's stays")
+  const st2 = join(root, 'storage2')
+  mkdirSync(st2)
+  writeFileSync(join(away, 't3.txt'), 'outside')
+  symlinkSync(away, join(st2, 'turns'))
+  turnDrop(st2, 't3')
+  assert.equal(readFileSync(join(away, 't3.txt'), 'utf8'), 'outside', 'turns/ a link out: nothing removed')
+  turnDrop(st, '../x')
 })

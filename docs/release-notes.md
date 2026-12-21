@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A closed tab's long-turn copies are removed once it can't be reopened.
 - From the phone, a spoken pick that could answer more than one thing names the window and waits for Send now.
 - A sandboxed Claude can no longer read another workspace's shared facts.
 - Review comments sent to an agent now come with the issue its workspace was started from.

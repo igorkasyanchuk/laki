@@ -546,7 +546,7 @@ export type OmniHit =
   | { kind: 'spec'; project: string; planKind: PlanKind; slug: string; title: string; text: string; at: number }
   | { kind: 'diff'; ws: string; path: string; text: string; line?: number; gone?: true } // gone: a line it takes out
 export type ChatHit = { ws: string; tab?: string; name: string; agent: string; at?: number; who: 'you' | 'agent' | 'tool'; text: string; id: string }
-export type ClosedTab = { draft?: string; name: string; kind: 'agent' | 'shell'; preset?: string; profile?: string; resumeId?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean; account?: string; cmd?: string; cwd?: string; at: number; spent?: number /* its chat's cost as it closed: taken off the workspace's spentClosed if it's resumed */ }
+export type ClosedTab = { tab?: string /* R93: the closed tab's id (its long-turn files) */; draft?: string; name: string; kind: 'agent' | 'shell'; preset?: string; profile?: string; resumeId?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean; account?: string; cmd?: string; cwd?: string; at: number; spent?: number /* its chat's cost as it closed: taken off the workspace's spentClosed if it's resumed */ }
 export type Workspace = {
   id: string
   parent?: string // stacked (stack.ts): cut from this workspace's branch; parentBase its base then, parentTip its branch's commit then, parentMerged: its PR merged (Move onto)

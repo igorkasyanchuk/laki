@@ -190,3 +190,5 @@ whole (`masked`: its BEGIN row from there on, each row after it to its END row a
 `.part` stays as the turn goes on: `turnLines` (`laki screen --reply`) may write the whole more than once mid-turn.
 
 R92: a long turn's file (turnKeep.ts `lines`) is written whole once; after that a call with nothing new writes nothing, and one with more output cuts the old rest off, adds the `.part`'s new bytes and the new rest (`more`: the file opened O_NOFOLLOW as a plain file of one name, never shorter than what it held), else it's written whole again through a .tmp renamed over it.
+
+R93: a tab's long-turn files (`turns/<tab>.txt`, `.part`, `.tmp`) go once the tab is gone for good (turnKeep.ts `turnDrop`): closed and not reopenable, pushed off ⇧⌘T's list (`ClosedTab.tab` names it), or its workspace archived or removed with closed tabs on its list. Each name is unlinked (a link there: the link goes); none when `turns/` is a link out of the storage folder.

@@ -54,7 +54,7 @@ import * as agentCliMod from './agentCli.ts'
 import { botsView } from './bots.ts'
 import { accountEnv, accountFor, accountIds, accountNamed, accounts, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
 import { permSecrets, redact, transcriptOf } from './share.ts'
-import { mailDrop } from './mailbox.ts' // A78: a removed workspace's mail
+import { mailDrop } from './mailbox.ts'; import { turnDrop } from './turnKeep.ts' // A78: a removed workspace's mail; R93: a tab's long-turn files
 import { diagRedact as redactDiag } from '../shared/secrets.ts'
 import { agentLogDrop } from './agentLog.ts'
 import { branchGone } from './branchTidy.ts'
@@ -2717,12 +2717,12 @@ export function closeTab(id: string, keep?: { cwd?: string }) {
   const ws = keep && (t.kind === 'agent' || t.kind === 'shell') ? state.workspaces.find(w => w.id === t.workspace) : undefined
   ;(w => w && hostTabGone(w, t))(state.workspaces.find(w => w.id === t.workspace)) // #2: its session on the host too
   if (ws) {
-    const c: ClosedTab = { name: t.name, kind: t.kind as ClosedTab['kind'], at: Date.now(), ...(spent && { spent }) }
+    const c: ClosedTab = { tab: t.id, name: t.name, kind: t.kind as ClosedTab['kind'], at: Date.now(), ...(spent && { spent }) }
     for (const k of ['preset', 'profile', 'resumeId', 'model', 'effort', 'perm', 'fast', 'subagents', 'sandbox', 'account', 'cmd'] as const) if (t[k] !== undefined) Object.assign(c, { [k]: t[k] })
     if (keep?.cwd) c.cwd = keep.cwd
     if (t.draft) c.draft = t.draft
-    ws.closed = [c, ...(ws.closed ?? [])].slice(0, CLOSED_MAX)
-  }
+    ;(ws.closed = [c, ...(ws.closed ?? [])]).splice(CLOSED_MAX).forEach(x => turnDrop(ws.storage, x.tab)) // R93: one past ⇧⌘T's list: its long-turn files go
+  } else turnDrop(state.workspaces.find(w => w.id === t.workspace)?.storage, id) // R93: not reopenable: likewise
   followGone(t, rt.get(id)?.status) // a bot that waits on it
   sessions.get(id)?.kill()
   sessions.delete(id), asleep.delete(id), rt.delete(id)
@@ -3365,7 +3365,7 @@ export function dropWs(ws: Workspace) {
   ports.delete(ws.id)
   prs.delete(ws.id)
   if (ws.codespace !== undefined) csGone(ws)
-  if (/^\w[\w.-]*$/.test(ws.id)) rmSync(notesFile(ws.id), { force: true }), rmSync(join(dir, 'shared', `${ws.id}.json`), { force: true }), secretsDropWs(ws.id), mailDrop(ws.id) // R10: its unsent review comments; S67: its shared facts (mailbox.ts boardFile); S25: its secret files
+  if (/^\w[\w.-]*$/.test(ws.id)) rmSync(notesFile(ws.id), { force: true }), rmSync(join(dir, 'shared', `${ws.id}.json`), { force: true }), secretsDropWs(ws.id), mailDrop(ws.id), (ws.closed ?? []).forEach(c => turnDrop(ws.storage, c.tab)) // R93: its closed tabs' long-turn files; R10: its unsent review comments; S67: its shared facts (mailbox.ts boardFile); S25: its secret files
   const walks = walkFile(ws.id)
   if (walks) rmSync(walks, { force: true }) // R13: its Walk throughs
   undoDrop(ws.id) // the Changes tab's undo records
@@ -3421,7 +3421,7 @@ export async function wsArchive(ref: string, o: { ifClean?: boolean } & GateOpts
 function archivedNow(ws: Workspace, o: GateOpts) {
   ws.archived = true
   ws.archivedAt = Date.now()
-  delete ws.closed // ⇧⌘T's: gone with it
+  for (const c of ws.closed ?? []) turnDrop(ws.storage, c.tab); delete ws.closed // ⇧⌘T's: gone with it (R93: their long-turn files too)
   ws.port = 0
   stopTunnels(ws.id) // one started during the teardown
   stopShares({ ws: ws.id })

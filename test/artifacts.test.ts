@@ -36,3 +36,22 @@ test('R91: a linked or oversized links file, .url or canvas.json is skipped unre
   await until(async () => (await ws()).links?.some((l: any) => l.url === 'https://docs.example/'), 'its link')
   assert.ok(!(await ws()).links.some((l: any) => /evil|big/.test(l.url)))
 })
+
+// R93: a closed tab's long-turn files stay while ⇧⌘T can reopen it; past its list (CLOSED_MAX) they go
+test("R93: a reopenable closed tab keeps its turn files; one pushed off the reopen list loses them", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'shell' })
+  const first = (await until(() => rig.tab(w.id, 'shell'), 'its tab'))!
+  const dir: string = await until(async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === w.id).storage, 'its storage folder')
+  const files = (id: string) => ['', '.part'].map(x => join(dir, 'turns', `${id}.txt${x}`))
+  mkdirSync(join(dir, 'turns'), { recursive: true })
+  for (const f of files(first.id)) writeFileSync(f, 'a long turn')
+  await rig.rpc('tabClose', { id: first.id })
+  assert.ok(files(first.id).every(f => existsSync(f)), 'reopenable: kept')
+  for (let i = 0; i < 10; i++) {
+    const tab = await rig.rpc('tabNew', { ws: w.id, preset: 'shell' })
+    await rig.rpc('tabClose', { id: tab.id })
+  }
+  assert.ok(files(first.id).every(f => !existsSync(f)), 'off the list: gone')
+})
