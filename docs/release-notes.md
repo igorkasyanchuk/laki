@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Settings › Local models pulls and unloads Ollama models, and a Codex profile sets its context window.
 - Deny or ask rules on one argument of an MCP tool (a project's settings › MCP tool rules): a deny answers no with no card.
 - A workflow's risky choice written in Ukrainian (Злити, Видалити…) gets no phone, Telegram or Slack buttons either.
 - The talk pill no longer hangs on a red dot when On this Mac's listening stops by itself: it writes down what it heard, or says the mic stopped.

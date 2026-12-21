@@ -143,7 +143,7 @@ import { SAVE_MS, saveWrites } from './stateSave.ts'
 import { stackFold, stackMove, stackNew, wsRestack, wsSplitApply } from './stack.ts'
 import { tabBoxOnce, tabUnboxed } from './sandboxAsk.ts'
 import { warmTick, warmTyped } from './warmCompact.ts'
-import { localModels } from './localModels.ts'
+import { localModels, localPull, localUnload, MODEL_NAME } from './localModels.ts'
 import { hideTick, wsHide, wsShow } from './wsHide.ts'
 import { toolPic } from './showFile.ts'
 import { fromAgent } from '../shared/fence.ts'
@@ -454,6 +454,13 @@ const api = {
   wsHide: (p: In<typeof wsHide>) => wsHide(p), // C8: out of the sidebar for some hours or until it asks
   wsShow: (p: In<typeof wsShow>) => wsShow(p),
   hooksSeen: () => core.hooksSeen(), // Settings › Agents & profiles: each agent's last hook
+  // C17: Ollama's pull, in the background, its progress as localPull events (Settings' line); unload frees its memory
+  localPull: (p: { model: string }) => {
+    if (!MODEL_NAME.test(String(p?.model ?? ''))) throw new Error("a model's name, as Ollama spells it (llama3.1:8b)")
+    void localPull(String(p?.model ?? ''), x => broadcastApps({ ev: 'localPull', model: p.model, ...x })).then(() => broadcastApps({ ev: 'localPull', model: p.model, done: true }), (e: Error) => broadcastApps({ ev: 'localPull', model: p.model, error: e.message }))
+    return {}
+  },
+  localUnload: (p: { model: string }) => localUnload(String(p?.model ?? '')).then(() => ({})),
   localModels: () => localModels(), // C6: Settings › Agents & profiles' Local models: Ollama's and LM Studio's on 127.0.0.1
   wsFan: (p: In<typeof core.wsFan>) => core.wsFan(yours(core.byCaller(p))),
   // F15: your answer counted toward a rule's suggestion (askStreak.ts): the ask as it was before it's answered

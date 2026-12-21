@@ -306,6 +306,7 @@ export function Pages({ app }: { app: AppCtx }) {
           accounts={layoutsOn ? accountsApi : undefined}
           hooks={hasCap(view, 'hooks.seen') ? () => api.call('hooksSeen') : undefined}
           localModels={hasCap(view, 'local.models') ? () => api.call('localModels') : undefined}
+          localPull={hasCap(view, 'local.pull')}
           typeIn={(cmd, project) => void termType(cmd, project)}
           versions={hasCap(view, 'agent.versions')}
           openTab={tab => (t => t && (setDialog(null), selectTab(t)))(view.tabs.find(x => x.id === tab))}

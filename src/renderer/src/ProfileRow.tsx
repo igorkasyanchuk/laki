@@ -145,6 +145,12 @@ export function ProfileRow({ pr, open, focus, def, taken, accts, hideSecrets, la
               <Says title="Fast mode" hint="Quicker answers, at a higher price (a workspace may turn it off)" />
             </Switch>
           )}
+          {pr.agent === 'codex' && (
+            <label className="switch-row">
+              <Says title="Context window" hint="Tokens a local model's context holds, for codex to plan by (-c model_context_window). Empty: codex's own" />
+              <input key={pr.ctx ?? ''} type="number" min={2048} max={2000000} step={1024} defaultValue={pr.ctx ?? ''} placeholder="default" aria-label="Context window" onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} onBlur={e => (n => (n === undefined || (Number.isInteger(n) && n >= 2048 && n <= 2e6) ? n !== pr.ctx && set({ ctx: n }) : (e.target.value = String(pr.ctx ?? ''))))(e.target.value.trim() ? Number(e.target.value) : undefined)} />
+            </label>
+          )}
           {pr.agent !== 'command' && SUBAGENTS[pr.agent] && <SubagentsField label="Max subagents at once" hint="Its tabs' own, over the agent's in Settings. Empty: that one" value={pr.subagents} onChange={subagents => set({ subagents })} />}
           {SANDBOX[pr.agent as Agent] && (
             (off => (

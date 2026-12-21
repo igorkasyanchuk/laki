@@ -318,6 +318,8 @@ export const GATES: Record<string, Gate> = {
   hookSecret: { who: 'from', agent: { no: "read a webhook's secret" }, remote: 'no' },
   hooksSeen: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   localModels: { who: 'from', agent: { no: "read this Mac's local model servers (the user's Settings)" }, remote: 'answer', read: true }, // C6
+  localPull: { who: 'from', agent: { no: "download a local model (the user's Settings)" }, remote: 'no' }, // C17
+  localUnload: { who: 'from', agent: { no: "unload a local model (the user's Settings)" }, remote: 'no' }, // C17
   hunkRedo: { who: 'from', agent: 'own', remote: 'full' },
   hunkUndo: { who: 'from', agent: 'own', remote: 'full' },
   imageRead: { who: 'from', agent: { no: "read a picture anywhere on this Mac (the hover card's; its own files: fileRead)" }, remote: 'no' },

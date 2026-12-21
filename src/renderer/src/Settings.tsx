@@ -686,6 +686,7 @@ export function SettingsPage(p: {
   accounts?: AccountsApi // claude's and codex's sign-ins (an older daemon: none)
   hooks?: () => Promise<Record<string, HookSeen>> // Agents & profiles: each agent's last hook (the daemon's hooksSeen)
   localModels?: () => Promise<LocalModel[]> // C6: Agents & profiles' Local models (the daemon's localModels)
+  localPull?: boolean // C17: its pull and unload (a daemon with them)
   typeIn?: (cmd: string, project?: string) => void // F6's What it sees: the agent's CLI command typed in a terminal (App's termType)
   openTab?: (tab: string) => void // a tab Settings made (an agent CLI's update): shown, Settings closed
   versions?: boolean // A9: the daemon lists the agents' CLIs (agent.versions)
@@ -3001,7 +3002,7 @@ export function SettingsPage(p: {
                   </div>
                 </Group>
               ))}
-              {p.localModels && <LocalModels load={p.localModels} make={m => (k => ((keys.current[presets.length] = k), opening(k), setPresets([...presets, localProfile(m, freeProfile(m.id.replace(/[^\w.-]+/g, '-').slice(0, 40)))])))(Math.random())} />}
+              {p.localModels && <LocalModels pulls={!!p.localPull} load={p.localModels} make={m => (k => ((keys.current[presets.length] = k), opening(k), setPresets([...presets, localProfile(m, freeProfile(m.id.replace(/[^\w.-]+/g, '-').slice(0, 40)))])))(Math.random())} />}
               <div className="row">
                 {s.presets && (
                   <button className="link" onClick={() => setPresets(null)}>

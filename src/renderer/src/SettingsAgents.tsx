@@ -1528,11 +1528,22 @@ export function AgentCalls() {
 const SERVER_NAMES = { ollama: 'Ollama', lmstudio: 'LM Studio' }
 export const localProfile = (m: LocalModel, name: string): Preset => ({ name, agent: 'codex', model: m.id, args: `--oss${m.server === 'lmstudio' ? ' --local-provider lmstudio' : ''}`, env: { CODEX_OSS_BASE_URL: m.endpoint } })
 const gb = (n: number) => `${(n / 1e9).toFixed(n < 1e10 ? 1 : 0)} GB`
-export function LocalModels({ load, make }: { load: () => Promise<LocalModel[]>; make: (m: LocalModel) => void }) {
+export function LocalModels({ load, make, pulls }: { load: () => Promise<LocalModel[]>; make: (m: LocalModel) => void; pulls?: boolean }) {
   const [list, setList] = useState<LocalModel[]>()
   const [err, setErr] = useState('')
+  const [pull, setPull] = useState<{ model: string; line: string }>() // C17: Ollama's pull, its progress
   const read = () => void load().then(l => (setList(l), setErr('')), (e: Error) => setErr(e.message))
   useEffect(read, [])
+  useEffect(
+    () =>
+      api.on(m => {
+        if (m.ev !== 'localPull') return
+        if (m.done) return void (setPull(undefined), read())
+        setPull({ model: String(m.model), line: m.error ? `Not pulled: ${String(m.error)}` : `${String(m.status)}${typeof m.pct === 'number' ? ` · ${m.pct}%` : ''}` })
+      }),
+    [],
+  )
+  const pullOne = (model: string) => void api.call('localPull', { model }).then(() => setPull({ model, line: 'Starting…' }), (e: Error) => setErr(e.message))
   return (
     <Group title="Local models" act={<button className="link small" onClick={read}>Look again</button>} hint="Models an Ollama or LM Studio server on this Mac serves (127.0.0.1 only). Make a profile: a Codex profile that runs it through that server">
       {err ? <p className="err small">{err}</p> : !list ? <p className="muted small">Looking…</p> : !list.length ? <p className="muted small">No local model server</p> : (
@@ -1542,9 +1553,15 @@ export function LocalModels({ load, make }: { load: () => Promise<LocalModel[]>;
               <span className="mono grow">{m.id}</span>
               <span className="muted small">{SERVER_NAMES[m.server]}{m.size ? ` · ${gb(m.size)}` : ''}</span>
               {m.fit && <span className={`tag${m.fit === 'tight' ? ' warn' : ''}`} data-tip={m.fit === 'fits' ? "Its size is well within this Mac's memory" : "Close to this Mac's memory: it may be slow, or crowd out other apps"}>{m.fit}</span>}
+              {pulls && m.server === 'ollama' && <button className="small" data-tip="Free its memory: Ollama loads it again when asked" onClick={() => void api.call('localUnload', { model: m.id }).then(() => {}, (e: Error) => setErr(e.message))}>Unload</button>}
               <button className="small" onClick={() => make(m)}>Make a profile</button>
             </div>
           ))}
+        </div>
+      )}
+      {!pulls ? null : pull ? <p className="muted small">Pulling {pull.model}: {pull.line}</p> : (
+        <div className="row">
+          <input className="grow" placeholder="Pull an Ollama model: llama3.1:8b" aria-label="Pull an Ollama model" onKeyDown={e => e.key === 'Enter' && e.currentTarget.value.trim() && pullOne(e.currentTarget.value.trim())} />
         </div>
       )}
     </Group>

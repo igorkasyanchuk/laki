@@ -2647,7 +2647,7 @@ export function presetSave(p: { name?: unknown; add?: boolean; rm?: boolean; set
     else if ((PRESET_TEXT as readonly string[]).includes(k) || k === 'agent' || k === 'name') next[k] = String(v).trim()
     else if (k === 'fast' || k === 'sandbox' || k === 'off' || k === 'laki' || k === 'steer' || k === 'acp' || k === 'mcpOnly') next[k] = !!v
     else if (k === 'net') next.net = String(v)
-    else if (k === 'subagents') next.subagents = Number(v)
+    else if (k === 'subagents' || k === 'ctx') next[k] = Number(v)
     else if (k === 'cap') (c => (c.usd || c.tokens ? (next.cap = c) : delete next.cap))(capParse(v)) // its workspaces' spend cap (cap.ts)
     else if (k === 'wrap') v === false ? delete next.wrap : (next.wrap = 'macos') // the macOS wrapper sandbox (shared/wrap.ts)
     else if (k === 'envAllow' && Array.isArray(v)) next.envAllow = [...new Set(v.map(String).filter(e => ENV_KEY.test(e)))].slice(0, 100)
@@ -2665,7 +2665,7 @@ export function presetSave(p: { name?: unknown; add?: boolean; rm?: boolean; set
   if (pr.effort && !EFFORTS[pr.agent as Agent]?.includes(pr.effort)) throw new Error(`effort: ${EFFORTS[pr.agent as Agent]?.join(', ') ?? `none for ${pr.agent}`}`)
   if (pr.perm && !PERMS[pr.agent as Agent]?.some(x => x[0] === pr.perm)) throw new Error(`perm: ${PERMS[pr.agent as Agent]?.map(x => x[0]).join(', ') ?? `none for ${pr.agent}`}`)
   if (pr.fast && !FAST[pr.agent as Agent]) delete pr.fast
-  if (!SUBAGENTS[pr.agent as Agent]) delete pr.subagents
+  if (!SUBAGENTS[pr.agent as Agent]) delete pr.subagents; if (pr.ctx !== undefined && (pr.agent !== 'codex' || !Number.isInteger(pr.ctx) || pr.ctx < 2048 || pr.ctx > 2_000_000)) throw new Error('ctx: a codex profile\'s context window, 2,048 to 2,000,000 tokens') // C17
   subagentsCheck(pr.agent, pr.subagents)
   if (pr.sandbox && !SANDBOX[pr.agent as Agent]) delete pr.sandbox
   if (pr.sandbox && sandboxOff(pr.agent, pr.perm, pr.args)) throw new Error(SANDBOX_NO)

@@ -106,6 +106,7 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
     // $CODEX_HOME/<name>.config.toml (~/.codex, never written), model_instructions_file replaces its own prompt. Move
     // the note too once codex takes a file of ours
     if (told && !pr?.args?.includes('developer_instructions') && !codexOwn()) argv.push('-c', 'developer_instructions=' + JSON.stringify(told)) // a JSON string is a TOML one
+    if (pr?.ctx && !pr.args?.includes('model_context_window')) argv.push('-c', `model_context_window=${pr.ctx}`) // C17: a local model's context, the profile's
     const m = codexMcpArgs(mcp)
     argv.push(...m.args, ...skillsOffArgs('codex', state.workspaces.find(w => w.id === tab.workspace)?.skillsOff))
     Object.assign(env, m.env) // the servers' values: codex's environment, never its argv

@@ -89,3 +89,5 @@ start it (`agentOffSaid`: a tab, a host's, a resume), ai.ts `aiOnce` a backend o
 accounts.ts `agentModels` asks it nothing and agentCli.ts `agentVersions` gives `{ off: true }` without running it;
 doctor leaves it out. Turning the default agent off picks another (Settings.tsx `agentSet`). Tested in
 `test/agents.test.ts` (codex).
+
+**Local models** (C6, C17): Settings › Agents & profiles › Local models lists what an Ollama or LM Studio server on this Mac serves (`localModels`, 127.0.0.1 only); Make a profile adds a Codex profile on its `--oss` provider. It pulls an Ollama model by name (`localPull`: Ollama's `/api/pull`, streamed; its progress lines as `localPull` events, `done` or `error` at the end; one pull a model at a time) and unloads one (`localUnload`: `/api/generate` with `keep_alive: 0`); neither is an agent's (gates). A codex profile's `ctx` (2,048 to 2,000,000) goes on its argv as `-c model_context_window=N`, unless its own flags name that key. `LAKI_OLLAMA_PORT`: the tests' fake Ollama.
