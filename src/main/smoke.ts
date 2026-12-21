@@ -1296,6 +1296,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['show-choices-pick', async () => (await nap(450), await key('2')()), async () => !(await has('.shown-modal')) && (await shownAnswer as { choice?: string }).choice === 'Not yet'],
     ['show-choices-five', () => agentShows({ title: 'Which?', files: ['cart-after.png'], choices: ['One', 'Two', 'Three', 'Four', 'Five'] }), () => js<boolean>("!document.querySelector('.shown-modal .shown-seg') && document.querySelectorAll('.shown-modal .shown-foot > button').length === 5")],
     ['show-choices-five-off', key('1'), async () => !(await has('.shown-modal'))],
+    // V66: an empty workspace: its closed tabs under Recently closed, apart from the start cards; two of one name both there
+    ['ready-reopens', async () => {
+      await key('Escape')()
+      const v = await rpc<View>('state')
+      const w = await rpc<{ id: string }>('wsNew', { project: v.projects.find(p => !p.kind)!.id, preset: 'shell', name: 'ready-check' }, 60_000)
+      for (let i = 0; i < 2; i++) await rpc('tabNew', { ws: w.id, preset: 'shell', name: 'logs' })
+      for (const t of (await rpc<View>('state')).tabs.filter(t => t.workspace === w.id)) await rpc('tabClose', { id: t.id })
+      await link(`laki://ws/${w.id}`)()
+    }, () => js<boolean>("(l => l.filter(b => /Reopen logs/.test(b.textContent)).length === 2 && !document.querySelector('.ready-starts:not(.ready-reopens *) .ready-start.quiet'))([...document.querySelectorAll('.ready-reopens .ready-start.quiet')])")],
     // #5: the local main one commit ahead of origin's (its remote ref set a commit back): New workspace says so, Sync
     // moves it to main-backup and main to origin's, with Undo
     ['base-stray', async () => {

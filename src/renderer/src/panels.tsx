@@ -2158,8 +2158,22 @@ export function Loading({ connected }: { connected: boolean }) {
 
 // a workspace without tabs: start something (agents first, as cards), what Laki is good at, and the star
 export function Ready({ name, branch, project, actions, later }: { name: string; branch?: string; project?: string; actions: { label: string; icon?: IconName; hint?: string; sub?: string; run: () => void }[]; later?: { title: string; prompt?: string; failed?: string; onStart: () => void; onChange: () => void; onCancel: () => void } }) {
+  // V66: what starts something new, then apart and quieter the tabs closed here (Reopen: undo's icon)
+  const reopens = actions.filter(a => a.icon === 'undo')
   const agents = actions.filter(a => a.icon === 'agent')
-  const starts = [...agents, ...actions.filter(a => !agents.includes(a))]
+  const starts = [...agents, ...actions.filter(a => !agents.includes(a) && !reopens.includes(a))]
+  const card = (a: (typeof actions)[number], i: number, first: boolean, quiet?: boolean) => (
+    <button key={`${a.label}-${i}`} type="button" className={`ready-start${first ? ' first' : ''}${quiet ? ' quiet' : ''}`} onClick={a.run}>
+      <span className="ready-start-icon">
+        <Icon name={a.icon ?? 'terminal'} size={16} />
+      </span>
+      <span className="ready-start-text">
+        <b>{a.label}</b>
+        <small>{a.sub || (a.icon === 'agent' ? 'Agent' : 'A terminal here')}</small>
+      </span>
+      {a.hint ? <kbd>{a.hint}</kbd> : first ? <Icon name="arrowRight" size={14} /> : null}
+    </button>
+  ) // V66: keyed by label and place: two closed tabs may share a name
   return (
     <div className="ready">
       <div className="ready-hero">
@@ -2201,20 +2215,13 @@ export function Ready({ name, branch, project, actions, later }: { name: string;
           </span>
         </div>
       )}
-      <div className="ready-starts">
-        {starts.map((a, i) => (
-          <button key={a.label} type="button" className={`ready-start ${i === 0 && agents.length ? 'first' : ''}`} onClick={a.run}>
-            <span className="ready-start-icon">
-              <Icon name={a.icon ?? 'terminal'} size={16} />
-            </span>
-            <span className="ready-start-text">
-              <b>{a.label}</b>
-              <small>{a.sub || (a.icon === 'agent' ? 'Agent' : 'A terminal here')}</small>
-            </span>
-            {a.hint ? <kbd>{a.hint}</kbd> : i === 0 && agents.length ? <Icon name="arrowRight" size={14} /> : null}
-          </button>
-        ))}
-      </div>
+      <div className="ready-starts">{starts.map((a, i) => card(a, i, i === 0 && agents.length > 0))}</div>
+      {reopens.length > 0 && (
+        <div className="ready-reopens">
+          <span className="ready-reopens-head muted small">Recently closed</span>
+          <div className="ready-starts">{reopens.map((a, i) => card(a, i, false, true))}</div>
+        </div>
+      )}
       <div className="ready-tips">
         {TIPS.map(([ic, k, title, text]) => (
           <div key={title} className="ready-tip">
