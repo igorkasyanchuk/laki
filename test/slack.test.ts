@@ -535,7 +535,7 @@ test('M21: a bot answers its agent\'s pushed ask: its card says which bot picked
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { bots: true })
   const bot = await rig.rpc('botAdd', { name: 'Answers', projects: [p.id] })
-  await rig.rpc('botSet', { id: bot.id, answerAgents: true })
+  await rig.rpc('botSet', { id: bot.id, answerAgents: true, muteWs: false }) // its workspaces muted (phone.ts botQuiet): a choice it answers isn't pushed at all
   const by = { bot: bot.id, botKey: BOT_KEY }
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mine', ...by })
   const tab = await until(() => rig.tab(ws.id), 'its agent')
