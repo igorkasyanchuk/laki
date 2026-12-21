@@ -884,7 +884,7 @@ const QUOTE_HEAD = 200, QUOTE_TAIL = 600 // A43: what it set out to say, and how
 // an ask's command, an answer, a check's output, as data under a line: a model reads it and the chat's file keeps it, so
 // secrets' shapes masked
 const quoteOf = (text?: string) => (t => t && `\n${fenced(t.length > QUOTE_HEAD + QUOTE_TAIL ? `${t.slice(0, QUOTE_HEAD)}\n[… ${t.length - QUOTE_HEAD - QUOTE_TAIL} characters …]\n${t.slice(-QUOTE_TAIL)}` : t)}`)(redact(text ?? '').trim())
-export type BotFrom = { origin?: string; sender?: { bot: string; name: string }; hops?: number; files?: string[]; memo?: MemoryFrom /* F10: what a line it learns came from */; signal?: AbortSignal /* W10: whoever asked gave up (a workflow stopped, its block's timeout): botRun's */; took?: () => void /* R58: it's in a turn now */; again?: true /* R58: a failure leaves no trace in the chat, unless a tool ran: it's tried again */ }
+export type BotFrom = { origin?: string; sender?: { bot: string; name: string; thread?: string /* U94: the sender's thread its answer goes back to */ }; hops?: number; files?: string[]; memo?: MemoryFrom /* F10: what a line it learns came from */; signal?: AbortSignal /* W10: whoever asked gave up (a workflow stopped, its block's timeout): botRun's */; took?: () => void /* R58: it's in a turn now */; again?: true /* R58: a failure leaves no trace in the chat, unless a tool ran: it's tried again */ }
 export type BotWake = { stop: (chat: string) => void /* W10: that chat's turn alone (aiStop's takes a main chat's threads too) */; ask: (chat: string, text: string, o?: BotFrom) => Promise<{ text?: string; cost?: number }>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; turns: (id: string) => number /* F16: its chats at work */; room: () => number /* free ones of AI_AT_ONCE */; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
 let wake: BotWake | undefined
 // F9: the chat of a bot's at work now (its main one or a thread: one at a time, ai.ts aiAsk), else its main one: where its
@@ -1026,7 +1026,7 @@ function asksBack() {
     rmSync(asksFile(b.id), { force: true }) // each one asked again is kept anew
     for (const k of l) {
       const from = k.o?.sender && state.bots?.find(x => x.id === k.o.sender!.bot)
-      const tell = (what: string, quoted?: string) => from && botReport(from.id, what, quoted)
+      const tell = (what: string, quoted?: string) => from && botReport(from.id, what, quoted, k.o.sender?.thread)
       const fail = (why: string) => k.run && askHooks.ended?.(k.run, undefined, new Error(why))
       if (k.state === 'started') {
         tell(`${b.name} may not have answered your message: Laki restarted while it worked on it.`, k.text)
@@ -1041,8 +1041,8 @@ function asksBack() {
       }
       log(`bot ${b.name}: ${from ? `${from.name}'s message` : 'a routine'} kept over a restart, asked again`)
       botRun(b.id, k.text, () => void (k.run && askHooks.began?.(k.run)), k.o, k.run ? { run: k.run } : true).then(
-        r => (from ? botReport(from.id, `From ${b.name}:`, r.text?.trim() || '(no answer)') : k.run && askHooks.ended?.(k.run, r.text)),
-        e => (from ? botReport(from.id, `${b.name} didn't answer: ${(e as Error).message}`) : fail((e as Error).message)),
+        r => (from ? botReport(from.id, `From ${b.name}:`, r.text?.trim() || '(no answer)', k.o.sender?.thread) : k.run && askHooks.ended?.(k.run, r.text)),
+        e => (from ? botReport(from.id, `${b.name} didn't answer: ${(e as Error).message}`, undefined, k.o.sender?.thread) : fail((e as Error).message)),
       )
     }
   }
@@ -1096,11 +1096,16 @@ export function botOut(id: string, text: string | undefined, wss: string[] = [])
 // W7: a line of its own in its chat, no turn (schedule.ts botHooks.say: its routine's events past their most a day)
 export const botSay = (id: string, text: string) => wake?.say(botChat(id), text)
 // a scheduled run's report (schedule.ts reportTo 'bot:<id>'): one line of its own, no workspace's; false: gone or off
-export function botReport(id: string, what: string, quoted?: string) {
+// U94: thread: the thread it was asked from: the answer goes back there (wokenChat); that one closed or gone, to the main
+// chat with a line naming it
+export function botReport(id: string, what: string, quoted?: string, thread?: string) {
   const b = state.bots?.find(x => x.id === id)
   if (!b || b.off || state.settings?.bots !== true) return false
   const q = quoteOf(quoted)
-  evAdd(id, { ws: '', text: `- ${what}${q}` })
+  const t = thread ? b.threads?.find(x => x.id === thread) : undefined
+  const open = !!t && !t.archived
+  const where = thread && !open ? `(asked in ${t ? `the thread “${t.title}”, closed since` : 'a thread since removed'}) ` : ''
+  evAdd(id, { ws: '', text: `- ${where}${what}${q}`, ...(open && { thread }) })
   setImmediate(botsWake)
   return true
 }

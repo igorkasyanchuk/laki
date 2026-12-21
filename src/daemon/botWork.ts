@@ -34,7 +34,7 @@ import { realOf } from './wrapBox.ts'
 import { artFile, artifactList, artifacts, artNo, links } from './artifacts.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
-import { botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, unblocked } from './bots.ts'
+import { botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, unblocked } from './bots.ts'
 import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActs } from './botActs.ts'
 import { changed, checks, findProject, findWs, log, prOf, rtOf, save, state } from './core.ts'
@@ -345,6 +345,7 @@ export async function botMessage(o: { bot?: string; botChat?: string; to?: strin
   const from = mine(o.bot)
   if (botsPaused()) throw new Error('bots are paused: the user resumes them (the Bots page)') // R15
   const turn = aiTurn(turnChat(from.id, o.botChat))
+  const thread = botThreadOf(turnChat(from.id, o.botChat)) // U94: its answer goes back to the thread that asked
   const k = String(o.to ?? '').trim().toLowerCase()
   const to = state.bots?.find(b => b.id === o.to) ?? state.bots?.find(b => b.name.toLowerCase() === k)
   if (!to) throw new Error(`no bot ${String(o.to)}: a bot's name (${(state.bots ?? []).filter(b => b !== from).map(b => b.name).join(', ') || 'none other'})`)
@@ -362,12 +363,12 @@ export async function botMessage(o: { bot?: string; botChat?: string; to?: strin
   from.sent = { day, n: n + 1 }
   save()
   const said = files.length ? `${text}\n\nFiles (copies, in your Artifacts):\n${files.map(f => `- ${f}`).join('\n')}` : text
-  const p = botRun(to.id, said, () => {}, { origin: `${from.name} (another bot)`, sender: { bot: from.id, name: from.name }, hops: turn.hops + 1, files }, true) // R103: kept over a restart
+  const p = botRun(to.id, said, () => {}, { origin: `${from.name} (another bot)`, sender: { bot: from.id, name: from.name, ...(thread && { thread }) }, hops: turn.hops + 1, files }, true) // R103: kept over a restart
   aiBotDid(turnChat(from.id, o.botChat), { kind: 'message', label: to.name })
   const later = () =>
     p.then(
-      r => botReport(from.id, `From ${to.name}:`, r.text?.trim() || '(no answer)'),
-      e => botReport(from.id, `${to.name} didn't answer: ${(e as Error).message}`),
+      r => botReport(from.id, `From ${to.name}:`, r.text?.trim() || '(no answer)', thread),
+      e => botReport(from.id, `${to.name} didn't answer: ${(e as Error).message}`, undefined, thread),
     )
   if (o.wait) {
     let timer: NodeJS.Timeout | undefined
@@ -837,20 +838,20 @@ export function botNew(o: { bot?: string; botChat?: string; name?: unknown; abou
       .filter(Boolean)
       .join('\n'),
   ].join('\n\n')
-  return aiCard(turnChat(b.id, o.botChat), text, ['Yes, make it', "No, don't"], { kind: 'bot', id: b.id, label: `“${d.name}”`, text: JSON.stringify({ bot: given, routines, ...(task && { task }) }) })
+  return aiCard(turnChat(b.id, o.botChat), text, ['Yes, make it', "No, don't"], { kind: 'bot', id: b.id, label: `“${d.name}”`, text: JSON.stringify({ bot: given, routines, ...(task && { task }), ...((th => th && { thread: th })(botThreadOf(turnChat(b.id, o.botChat)))) }) }) // U94: its first task's answer back to that thread
 }
 // the Yes (ai.ts aiAnswer, Laki's window's): the bot made, all checked again; its routines (scheduleSet as the routine
 // act does); its first task as the maker's message (another bot's, never the user's word), its answer back to the maker
 export async function botNewMade(act: { id: string; text?: string }, rpc: (method: string, params: unknown) => Promise<unknown>) {
   const from = findBot(act.id)
-  const o = JSON.parse(act.text ?? '{}') as { bot: Parameters<typeof botAdd>[0]; routines?: NewRoutine[]; task?: string }
+  const o = JSON.parse(act.text ?? '{}') as { bot: Parameters<typeof botAdd>[0]; routines?: NewRoutine[]; task?: string; thread?: string }
   const nb = botAdd(o.bot)
   const missed: string[] = []
   for (const r of o.routines ?? []) await rpc('scheduleSet', { ...r, askBot: nb.id }).catch((e: Error) => missed.push(`“${r.name}” (${e.message})`))
   if (o.task)
-    void botRun(nb.id, o.task, () => {}, { origin: `${from.name} (another bot)`, sender: { bot: from.id, name: from.name }, hops: 1 }).then(
-      r => botReport(from.id, `From ${nb.name}:`, r.text?.trim() || '(no answer)'),
-      e => botReport(from.id, `${nb.name} didn't answer: ${(e as Error).message}`),
+    void botRun(nb.id, o.task, () => {}, { origin: `${from.name} (another bot)`, sender: { bot: from.id, name: from.name, ...(typeof o.thread === 'string' && { thread: o.thread }) }, hops: 1 }).then(
+      r => botReport(from.id, `From ${nb.name}:`, r.text?.trim() || '(no answer)', o.thread),
+      e => botReport(from.id, `${nb.name} didn't answer: ${(e as Error).message}`, undefined, o.thread),
     )
   const n = (o.routines?.length ?? 0) - missed.length
   return `Made ${nb.name}${n ? ` with ${n} routine${n > 1 ? 's' : ''}` : ''}${o.task ? `; it has ${from.name}'s first task` : ''}.${missed.length ? ` Not saved: ${missed.join(', ')}.` : ''}`

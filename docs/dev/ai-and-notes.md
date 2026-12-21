@@ -21,3 +21,5 @@ Split by topic, word for word: read the file for the part you change, and keep i
 R98: a bot batch step tried again (botBatch.ts `retryReset`) starts clean: its last try's time-limit pauses (`paused`, `limitAt`) and its typed-again mark (`began`) go with its workspace and times, so its limit counts from its new start and a restart types its prompt again; its plan, schema, preset, model and effort stay.
 
 R102: a bot's wake-up that fails goes by each event's own tries (bots.ts `retrySplit`): one at its last is lost (evLost's line), the rest are tried again, each at its own next wait; a fresh event batched with an old one no longer inherits its spent tries. The wake-up's chat says its failure only when none of its events is tried again.
+
+U94: another bot's answer that comes after the wait goes back to the thread that asked (botWork.ts botMessage keeps the sender's thread, also on `sender.thread` for the kept asks and in a bot-made card's act; bots.ts `botReport(…, thread)` puts it on the event, wokenChat picks that chat). A thread closed or removed by then: the main chat, the line naming it.

@@ -1634,3 +1634,27 @@ test('R103: bot messages kept over a restart: a queued one asked again and answe
   assert.deepEqual((await chatOf(b.id)).filter((m: any) => m.role === 'user').map((m: any) => m.text), ['What do you see?'], 'the cut one never asked again')
   await until(() => !existsSync(file), 'its file gone once answered')
 })
+
+// U94: another bot's answer that comes late goes back to the thread that asked; one whose thread was closed since lands
+// in the main chat with a line naming it (the kept asks over a restart: the same path as a late answer)
+test("U94: a late answer lands in the thread that asked; a closed thread's in the main chat, naming it", async t => {
+  const or = await openrouter(t, [], () => or.answers.shift() ?? reply({ content: 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const a = await rig.rpc('botAdd', { name: 'Alpha' })
+  const b = await rig.rpc('botAdd', { name: 'Beta' })
+  const t1 = await rig.rpc('botThread', { id: a.id, op: 'new', title: 'Release' })
+  const t2 = await rig.rpc('botThread', { id: a.id, op: 'new', title: 'Old idea' })
+  await rig.rpc('botThread', { id: a.id, op: 'close', thread: t2.id })
+  const chatOf = async (chat: string) => (await rig.rpc('aiState', { chat })).chat
+  await rig.stop()
+  mkdirSync(join(rig.data, 'bots', b.id), { recursive: true })
+  const o = (thread: string) => ({ origin: 'Alpha (another bot)', sender: { bot: a.id, name: 'Alpha', thread }, hops: 1 })
+  writeFileSync(join(rig.data, 'bots', b.id, 'asks.json'), JSON.stringify([{ id: 'k1', text: 'When do we ship?', o: o(t1.id), state: 'queued', at: 1 }, { id: 'k2', text: 'Still on?', o: o(t2.id), state: 'queued', at: 2 }]), { mode: 0o600 })
+  or.answers.push(reply({ content: 'Friday.' }))
+  await rig.start()
+  await until(async () => (await chatOf(`bot:${a.id}:${t1.id}`)).some((m: any) => m.laki && /From Beta:/.test(m.text) && /Friday/.test(m.text)), 'into the thread that asked')
+  await until(async () => (await chatOf(`bot:${a.id}`)).some((m: any) => m.laki && /asked in the thread “Old idea”, closed since\) From Beta:/.test(m.text)), 'a closed one: the main chat, named')
+  assert.ok(!(await chatOf(`bot:${a.id}`)).some((m: any) => /Friday/.test(m.text ?? '')), 'not in the main chat')
+})
