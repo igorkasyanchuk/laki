@@ -404,3 +404,4 @@ needs no bump: `settingsSet` keeps any field.
 395: `permCeiling {max, confirm}` (the window's alone; Bypass typed BYPASS): `settings.agentPermMax`, the highest mode bots, batches, scheduled tasks, actions and agents start in; `Bot.perm`, `RunAction.perm`, a scheduled task's `perm` set only from the window, lowered at their next run under a lowered ceiling (A85)
 396: `projectSet`'s `mcpRules` (deny or ask on one argument of an MCP tool: `server__tool(arg:glob)`), the Mac's only; a deny answers no with no card, an ask holds (C16)
 397: `localPull` (Ollama's pull in the background, its progress as `localPull` events) and `localUnload` (keep_alive 0), on 127.0.0.1; a codex profile's `ctx` (`-c model_context_window`) (C17)
+398: the `tool.result` extension event (claude's PostToolUse and PostToolUseFailure, every tool's): `tool`, `error`, a masked `summary` cut to 2,000 characters; only for an extension that answers it, never a workflow's start (C20)

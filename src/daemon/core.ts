@@ -75,7 +75,7 @@ import { type SignedOut, signedOutView, turnSignedOut } from './signin.ts'
 import type { McpAuth } from './mcpAuth.ts'
 import { PTY_PROTO, ptySock } from '../ptyhost/proto.ts'
 import { helperBin } from '../shared/helper.ts'
-import { type GateBy, toolGate, toolGateOn, urlKey, scanWidgets, widgetEvent, widgetGates, widgetHome, widgetsGone, widgetsOff, widgetsView, widgetTick, widgetTools, toolsKey } from './widgets.ts'
+import { type GateBy, toolGate, toolGateOn, urlKey, scanWidgets, widgetEvent, widgetGates, widgetHome, widgetsGone, widgetsOff, widgetsView, widgetTick, widgetTools, toolsKey, toolResult } from './widgets.ts'
 import { artifacts, canvases, keepPublished, links, type Published, publishedBy } from './artifacts.ts'
 import { asleep, isLive, restoredAt, sleepNow, wake } from './resources.ts'
 import { phone, phoneLong, prune, pushed, riskTold } from './phone.ts'
@@ -548,7 +548,7 @@ export function hookFiles(h: Hooks): Record<string, string> {
       UserPromptSubmit: c('running'),
       PreToolUse: c('running', '*', local && !gated),
       PostToolUse: c('running', '*', local),
-      PostToolUseFailure: c('running', 'Bash', local), // a command that failed: its sandbox's words (sandboxStop) give the tab its boxed
+      PostToolUseFailure: c('running', '*', local), // a command that failed: its sandbox's words (sandboxStop) give the tab its boxed; C20: every tool's, for tool.result
       // permission prompts and questions, not the 60s idle reminder
       Notification: c('waiting', 'permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input'),
       // a permission ask as it's shown, with the tool and its input (turn: the tab's perm); laki hook prints nothing for
@@ -3887,7 +3887,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
         if (pl.tool_name === 'ExitPlanMode') r.planAsk = post ? undefined : String(pl.tool_input?.plan ?? '').slice(0, 20000) || undefined
       }
       if (pl.hook_event_name === 'PreToolUse' && !pl.agent_id) r.inTool = now
-      if ((pl.hook_event_name === 'PostToolUse' || pl.hook_event_name === 'PostToolUseFailure') && !pl.agent_id) delete r.inTool, capToolEnd(tab) // over its cap: stopped as the call ends
+      if ((pl.hook_event_name === 'PostToolUse' || pl.hook_event_name === 'PostToolUseFailure') && !pl.agent_id) delete r.inTool, capToolEnd(tab), toolResult(tab, pl) // over its cap: stopped as the call ends; C20: extensions' tool.result
       if (pl.hook_event_name === 'PostToolUse') {
         const got = publishedBy(pl)
         if (got) (r.published ??= []).push(got)

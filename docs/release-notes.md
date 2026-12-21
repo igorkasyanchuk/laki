@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Extensions get `tool.result`: each Claude Code tool call's end, done or failed, with a short masked summary.
 - A Slack reply under an agent's file goes into its running turn when it can take it, and says whether it was sent or queued.
 - Settings › Terminal › History sets how many lines a terminal keeps, 1,000 to 50,000.
 - Settings › Local models pulls and unloads Ollama models, and a Codex profile sets its context window.

@@ -762,7 +762,7 @@ export function check(wf: Workflow, calls?: Calls): string[] {
   const by = new Map(wf.blocks.map(b => [b.id, b]))
   const start = wf.blocks.find(b => b.kind === 'start')
   if (!start) return ['no start block (## start)']
-  if (wf.on && (!eventOk(wf.on) || wf.on === 'tool.call')) out.push(wf.on === 'tool.call' ? "on: tool.call: every tool call an agent makes; a workflow doesn't start on it (an extension's gate \"tool\" sees them)" : `on: ${wf.on} isn't an event (${WIDGET_EVENTS.filter(e => e !== 'tool.call').join(', ')}, custom.<name> or custom.*)`)
+  if (wf.on && (!eventOk(wf.on) || wf.on === 'tool.call' || wf.on === 'tool.result')) out.push(wf.on === 'tool.call' || wf.on === 'tool.result' ? `on: ${wf.on}: every tool call an agent makes; a workflow doesn't start on it (an extension's on or gate "tool" sees them)` : `on: ${wf.on} isn't an event (${WIDGET_EVENTS.filter(e => e !== 'tool.call').join(', ')}, custom.<name> or custom.*)`)
   if (wf.when?.length && !wf.on) out.push('only when: tests an event: it needs on: <event>')
   if (wf.except?.length && !wf.on) out.push('except: skips an event by who made it: it needs on: <event>')
   if (wf.budget && ((wf.budget.ms === undefined && wf.budget.usd === undefined) || [wf.budget.ms, wf.budget.usd].some(x => x !== undefined && !(x > 0)))) out.push('budget: a time, dollars or both, more than 0: budget: 60 min, $5')

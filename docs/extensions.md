@@ -248,6 +248,7 @@ when it has them) and its own fields, 64 KB at most:
 | `port.open` | a port starts listening in a workspace (once each time) | `port`, `pid`, `command`, `name` (`.laki.json`'s `ports`) |
 | `gate.held` | a [gate](#gates-an-actions-gate) held a ship, a merge or an archive | `gate`, `widget`, `why` |
 | `tool.call` | Claude Code is about to make a tool call ([tool gates](#tool-calls-gate-tool-toolcall) can refuse it) | `tool`, `input` |
+| `tool.result` | A Claude Code tool call ended, done or failed (only for an extension that answers it; never a workflow's start) | `tool`, `error` (true when it failed), `summary` (what it gave back, or its error: secrets masked, 2,000 characters at most) |
 | `custom.<name>` | `laki widget emit <name>` (below) | `data`, `from: { widget, tab, agent }` |
 | `issue.labeled` | someone labels an issue of a GitHub project here (read once a minute, while something listens) | `project: { id, name }`, `number`, `title`, `url`, `label`, `by`, `body` (8,000 characters: someone else's text) |
 | `pr.labeled`, `pr.unlabeled` | someone labels or unlabels a PR of a GitHub project here (read with `issue.labeled`) | `project`, `number`, `title`, `url`, `label`, `by` |

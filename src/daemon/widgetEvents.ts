@@ -1,6 +1,7 @@
 // what runs an extension besides its schedule: Laki's events and custom ones, gates before a ship, merge or archive,
 // and streams (a fetch that runs all along). widgets.ts re-exports it.
 
+import { redact } from './share.ts'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomBytes } from 'node:crypto'
@@ -82,12 +83,13 @@ export function widgetEvent(name: WidgetEvent, extra: Record<string, unknown> = 
   const i = x && wsInfo(x)
   const head = { event: name, at: Date.now(), ...(x && { ws: eventWs(x) }), ...(tab && { tab: { id: tab.id, name: tab.name, agent: tab.preset } }), ...(o.from && { from: o.from }) }
   const rec: EventSent = { at: head.at, event: name, ...(x && { ws: x.id }), ...(o.from && { from: { widget: o.from.widget, tab: o.from.tab?.id, agent: o.from.agent } }), ...(hops && { hops }), widgets: [], flows: [] }
-  if (name !== 'tool.call') streamPush(name, x?.id, () => (JSON.stringify(extra).length > EVENT_MAX ? JSON.stringify({ ...head, cut: true }) : JSON.stringify({ ...head, ...extra })))
-  if (name === 'tool.call' && ![...widgets.values()].some(w => handlerOf(w, name))) return rec // every tool call: kept only when an extension answers it, or it'd be the whole log
+  const every = name === 'tool.call' || name === 'tool.result' // C20: each tool call and its end: only for an extension that answers it
+  if (!every) streamPush(name, x?.id, () => (JSON.stringify(extra).length > EVENT_MAX ? JSON.stringify({ ...head, cut: true }) : JSON.stringify({ ...head, ...extra })))
+  if (every && ![...widgets.values()].some(w => handlerOf(w, name))) return rec // every tool call: kept only when an extension answers it, or it'd be the whole log
   sent.push(rec)
   if (sent.length > SENT_MAX) sent.shift()
   if (safeOn()) return rec // safe mode: no workflow starts, no handler runs (safe.ts)
-  const flows = name === 'tool.call' ? undefined : eventHooks.flows?.(name, { ...head, ...extra }, x?.id, o.from?.agent, hops) // every tool call: never a workflow's start
+  const flows = every ? undefined : eventHooks.flows?.(name, { ...head, ...extra }, x?.id, o.from?.agent, hops) // every tool call: never a workflow's start
   if (flows) Object.assign(rec, { flows: flows.flows }, flows.refused.length && { refused: flows.refused })
   if (![...widgets.values()].some(w => handlerOf(w, name))) return rec // none answers it: nothing built
   const fields = JSON.stringify(extra)
@@ -194,6 +196,17 @@ export async function widgetGates(step: Gate, x: Workspace, by: GateBy, facts: {
   return held
 }
 
+// C20: a tool call's end (claude's PostToolUse, PostToolUseFailure): its name, whether it failed and what it gave back
+// (its error), masked and cut to RESULT_MAX; only when an extension answers tool.result, never a workflow's start
+const RESULT_MAX = 2000
+export function toolResult(tab: { id: string; name: string; preset?: string; workspace: string }, pl: { hook_event_name?: unknown; tool_name?: unknown; tool_response?: unknown; error?: unknown }) {
+  if (typeof pl?.tool_name !== 'string' || (pl.hook_event_name !== 'PostToolUse' && pl.hook_event_name !== 'PostToolUseFailure') || ![...widgets.values()].some(w => handlerOf(w, 'tool.result'))) return
+  const error = pl.hook_event_name === 'PostToolUseFailure'
+  const raw = error ? pl.error : pl.tool_response
+  const text = typeof raw === 'string' ? raw : (JSON.stringify(raw ?? '') ?? '')
+  const said = redact(text.slice(0, 64 << 10))
+  widgetEvent('tool.result', { tool: pl.tool_name, error, summary: said.length > RESULT_MAX ? `${said.slice(0, RESULT_MAX)}…` : said }, tab.workspace, tab)
+}
 // a tool call claude is about to make (its PreToolUse hook, core's hook): each on extension's gate "tool" here sees it,
 // { gate: 'tool', ws, tab, tool, input } on stdin, one after another, all within TOOL_GATE_MS. {"ok": false, "why"}
 // denies it (claude gets the why), {"input": {…}} changes its input (the next gate sees the new one; claude then asks

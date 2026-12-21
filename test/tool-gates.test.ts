@@ -130,3 +130,23 @@ test('tool gates: a failClosed one that fails denies the call; the flag says fai
   assert.match(r.hookSpecificOutput.permissionDecisionReason, /Strict: its gate failed \(try again\)/)
   await rig.rpc('widgetSet', { id: 'strict', on: false })
 })
+
+// C20: tool.result: each tool call's end, success or failure, with its name, the error flag and a short summary, secrets
+// masked; only an extension's on gets it, never a workflow's start
+test('C20: tool.result reaches an extension for a success and a failure, secrets masked; no workflow starts on it', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => await rig.tab(ws.id), 'its tab')
+  make(rig, 'results', { name: 'Results', on: { 'tool.result': 'seen' }, actions: { seen: `cat >> "$HOME/results.jsonl"; echo >> "$HOME/results.jsonl"` } })
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'results', on: true })
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'PostToolUse', tool_name: 'Read', tool_input: { file_path: 'a.ts' }, tool_response: { file: { content: 'token ghp_fakeResultToken1234567890abcdefABCD' } } } })
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'PostToolUseFailure', tool_name: 'Bash', tool_input: { command: 'npm test' }, error: 'Exit code 1\n2 failing' } })
+  const file = join(rig.env.HOME, 'results.jsonl')
+  const got: any[] = (await until(() => (existsSync(file) ? (l => (l.length >= 2 ? l.map(x => JSON.parse(x)) : undefined))(readFileSync(file, 'utf8').trim().split('\n').filter(Boolean)) : undefined), 'both results'))!
+  assert.deepEqual(got.map((e: any) => [e.event, e.tool, e.error, e.tab.id]), [['tool.result', 'Read', false, tab.id], ['tool.result', 'Bash', true, tab.id]])
+  assert.ok(!got[0].summary.includes('ghp_fakeResultToken'), got[0].summary)
+  assert.match(got[1].summary, /2 failing/)
+  assert.match(check({ id: 'x', name: 'x', where: 'worktree', session: 'new', on: 'tool.result', blocks: [{ id: 'start', kind: 'start', to: { next: 'done' } }, { id: 'done', kind: 'end', result: 'success' }] } as any).join('\n'), /tool\.result/)
+})
