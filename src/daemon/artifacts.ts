@@ -1,13 +1,14 @@
 // a workspace's storage folder: its artifacts, and the links agents publish, kept there in one hidden file, LINKS
 // (.url files an agent or an older Laki left are moved into it). core.ts imports it, and its users import it directly.
 
+import { readStorage } from './storageIO.ts'
 import { counted, kindOf } from '../shared/storage.ts'
-import { closeSync, existsSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs'
-import { readdir, readFile, rm, stat } from 'node:fs/promises'
+import { closeSync, existsSync, lstatSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs'
+import { lstat, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { basename, extname, join, relative, sep } from 'node:path'
 import { SHARED, writeAtomic } from '../shared/conn.ts'
 import type { ArtPick, KeptArts, Link, Tab } from '../shared/types.ts'
-import { changed, findWs, KEPT_META, keptRoot, openPath, type Runtime, state, storageOf, wsLog } from './core.ts'
+import { changed, findWs, KEPT_META, keptRoot, log, openPath, type Runtime, state, storageOf, wsLog } from './core.ts'
 
 // the status bar's Artifacts: the files in each live workspace's storage folder (hidden ones, and hidden folders, not
 // walked), with the port scan; one scan at a time, one asked for meanwhile runs after it (a link just removed would be
@@ -23,9 +24,14 @@ export const urlOf = (text: string) => /^URL=(https?:\/\/\S+|file:\/\/\/[^\r\n]*
 // a storage folder's links: [{ url, title, at }], newest last as kept; hidden, so not an artifact of its own
 export const LINKS = '.laki-links.json'
 type Kept = { url: string; title: string; at: number; pin?: true; you?: true } // pin: first under Links (linkPin); you: one you pasted, gone as it's unpinned
+// R91: what the scan reads of a storage folder (its agent's to write) is read as Laki's: a plain file only (never a link,
+// a FIFO or a device), JSON_MAX at most, .url files URL_MAX; one refused is skipped, said once in daemon.log
+const JSON_MAX = 1 << 20
+const URL_MAX = 8 << 10
+const small = (root: string, path: string, max: number) => readStorage(root, path, max, m => log(`artifacts: ${m}`))
 const readLinks = async (dir: string): Promise<Kept[]> => {
   try {
-    const v = JSON.parse(await readFile(join(dir, LINKS), 'utf8'))
+    const v = JSON.parse(small(dir, join(dir, LINKS), JSON_MAX) ?? '[]')
     return Array.isArray(v) ? v.filter(x => x && typeof x.url === 'string' && /^(https?:\/\/|file:\/\/\/)/.test(x.url)).map(x => ({ url: x.url, title: String(x.title ?? '') || hostOf(x.url), at: Number(x.at) || 0, ...(x.pin === true && { pin: true as const }), ...(x.you === true && { you: true as const }) })) : []
   } catch {
     return []
@@ -60,7 +66,7 @@ async function scanOnce() {
       const n = all.filter(counted).length + ls.length // the status bar's count: a link is one too; Laki's own (the Proof card's…) and scratch/ aren't (F14: shared/storage.ts)
       if ((artifacts.get(w.id) ?? 0) !== n) (moved = true), n ? artifacts.set(w.id, n) : artifacts.delete(w.id)
       if (JSON.stringify(ls) !== JSON.stringify(links.get(w.id) ?? [])) (moved = true), ls.length ? links.set(w.id, ls) : links.delete(w.id)
-      const fr = w.storage && !w.archived ? await readFile(join(w.storage, '.canvas', 'canvas.json'), 'utf8').then(t => (JSON.parse(t)?.frames ?? []).length as number, async () => (await readdir(join(w.storage!, '.canvas')).catch(() => [] as string[])).filter(f => f.endsWith('.html')).length) : 0 // F48: a live route has no page
+      const fr = w.storage && !w.archived ? canvasCount(w.storage) : 0 // F48: a live route has no page; R91: read as Laki's
       if ((canvases.get(w.id) ?? 0) !== fr) (moved = true), fr ? canvases.set(w.id, fr) : canvases.delete(w.id)
     }
   } finally {
@@ -115,6 +121,19 @@ export function publishedIn(text: string): Published[] {
   })
 }
 let keeping: Promise<unknown> = Promise.resolve() // one at a time: two tabs ending at once mustn't both write a link
+// R91: a canvas's frames, as the status bar counts them: its canvas.json read as Laki's, else its pages (.canvas a real
+// folder, not a link out)
+function canvasCount(root: string) {
+  const at = join(root, '.canvas')
+  try {
+    if (!lstatSync(at).isDirectory()) return 0
+    const t = small(root, join(at, 'canvas.json'), JSON_MAX)
+    if (t !== undefined) return ((JSON.parse(t) as { frames?: unknown[] })?.frames ?? []).length
+    return readdirSync(at).filter(f => f.endsWith('.html')).length
+  } catch {
+    return 0
+  }
+}
 const serial = <T,>(f: () => Promise<T>) => {
   const p = keeping.then(f)
   keeping = p.catch(() => {})
@@ -128,8 +147,8 @@ async function fileUrls(dir: string, all: string[]) {
   const gone: string[] = []
   for (const path of all.filter(f => /\.url$/i.test(f))) {
     const abs = join(dir, path)
-    const [st, text] = await Promise.all([stat(abs), readFile(abs, 'utf8')]).catch(() => [null, ''] as const)
-    const url = st && st.size < 8192 ? urlOf(text) : undefined
+    const st = await lstat(abs).catch(() => null)
+    const url = st?.isFile() && st.size < URL_MAX ? urlOf(small(dir, abs, URL_MAX) ?? '') : undefined
     if (!url) continue
     if (!have.has(sameUrl(url))) kept.push({ url, title: basename(path).replace(/\.url$/i, ''), at: Math.round(st!.mtimeMs) }), have.add(sameUrl(url))
     gone.push(abs)

@@ -274,3 +274,5 @@ PR checks counted: `PR.list`'s states (`types.ts tallyOf`) are the words in the 
 text.ts `ciShort` (*1 failing · 5 running*: Info.tsx `ciText`, Merge's why) and `ciBreak` (*3 passed · 1 failed ·
 5 running · 2 skipped*: `CiMark`'s and the status bar PR item's tip, the sidebar's CI mark). A link card (`ghCard`)
 carries `counts`, its own tally, for LinkPeek.
+
+R91: the artifacts scan reads a storage folder's links file (`.laki-links.json`), its `.url` files and `.canvas/canvas.json` as Laki's own (storageIO.ts `readStorage`): a plain file only, never through a link, a FIFO or a device, 1 MB at most for JSON and 8 KB for a `.url`; one refused is skipped, said once in daemon.log (a `.url` stays a file). The canvas count's fallback lists `.canvas` only when it's a real folder.
