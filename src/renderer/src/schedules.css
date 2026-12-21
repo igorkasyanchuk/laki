@@ -41,7 +41,11 @@
 .sched-name-field { flex: 1; }
 .sched-side-foot { margin: 0; padding: var(--sp-4) var(--sp-6); border-top: 1px solid var(--line); }
 @media (max-width: 860px) { .sched-side { position: absolute; inset: 0; z-index: var(--z-sticky); width: auto; border-left: 0; } }
-@media (prefers-reduced-motion: no-preference) { .sched-side { animation: sched-side-in var(--t-mid) var(--ease-out); } }
+@media (prefers-reduced-motion: no-preference) { html:not([data-motion='none']) .sched-side { animation: sched-side-in var(--t-spring-soft) var(--spring-soft); } } /* V69: in on the soft spring; none with motion off */
+/* V69: Frosted: the side panel as Review's notes column: a translucent panel, the look's edge and a lit top; solid under
+   Reduce transparency and in Opaque */
+[data-look='frosted'] .sched-side { border-left-color: transparent; background: color-mix(in srgb, var(--panel) 62%, transparent); box-shadow: inset 1px 0 0 var(--f-edge), inset 0 1px 0 var(--f-hi), var(--lift-2); }
+@media (prefers-reduced-transparency: reduce) { [data-look='frosted'] .sched-side { background: var(--panel); } } html.opaque[data-look='frosted'] .sched-side { background: var(--panel); }
 @keyframes sched-side-in { from { transform: translateX(24px); opacity: 0; } }
 
 /* T14: Frosted's Liquid Glass on this page: surfaces as glass (a translucent fill, a lit top, a soft drop), solid under

@@ -48,3 +48,5 @@ window's native blur, where a backdrop-filter flickers; at 0 the main area is an
 the floats' `--surface-blur`, the lens, capsules, these heads). Not on the tab bar: under it is a terminal's WebGL canvas, which a blur would repaint each frame.
 
 V67: V63's glass guard on the other blurred surfaces (the Board's, Schedules', Plans' and Workflows' stuck heads, the minimap, Workflows' zoom, inspector and bar, the Bots page foot, a dragged Desk tile): their blur only under `prefers-reduced-transparency: no-preference` and not `prefers-contrast: more`, never with Glass full or Opaque (`:not(.glass-full, .opaque)`); elsewhere a solid fill. test/css.test.ts finds an unguarded one.
+
+V69: in Frosted the Scheduled tasks side panel (`.sched-side`) and a phone's Workflows inspector take Review's notes column's glass (`--panel` at 62%, `--f-edge`, `--f-hi`), solid under Reduce transparency and in Opaque; the Scheduled tasks panel slides in on `--spring-soft`, none with motion off.
