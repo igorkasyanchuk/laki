@@ -312,7 +312,10 @@ async function message(ev: Ev) {
   if (tab && !state.tabs.some(t => t.id === tab)) return void quiet(say(channel, '_Not sent: that tab is closed._', thread))
   if (tab && (text || ev.files?.length)) {
     const words = async () => [text, ...(await Promise.all((ev.files ?? []).slice(0, 5).map(fileIn))).map(p => p.path)].filter(Boolean).join('\n')
-    return void (await words().then(t => slackHooks.call?.('send', { target: tab, whenIdle: true, ...turnPrefix(t) /* U66: !model, !effort */ })).then(() => quiet(say(channel, `_Sent to ${state.tabs.find(t => t.id === tab)?.name ?? 'it'}._`, thread)), e => quiet(say(channel, `Not sent: ${slackScrub((e as Error).message)}`, thread))))
+    // C19: into its running turn where its agent takes that (claude's, codex's: steerable), else after it; said which
+    const name = () => state.tabs.find(t => t.id === tab)?.name ?? 'it'
+    const how = (r: unknown) => ((x => (x?.steered ? `_Sent into ${name()}'s turn._` : x?.queued ? `_Queued for ${name()}: it goes when its turn ends._` : `_Sent to ${name()}._`))(r as { steered?: boolean; queued?: number } | undefined))
+    return void (await words().then(t => slackHooks.call?.('send', { target: tab, whenIdle: true, steer: true, ...turnPrefix(t) /* U66: !model, !effort */ })).then(r => quiet(say(channel, how(r), thread)), e => quiet(say(channel, `Not sent: ${slackScrub((e as Error).message)}`, thread))))
   }
   const b = botNamed(text) ?? (spoke ? botNamed(text, true) : undefined) ?? (bot && (text || ev.files?.length) ? { id: bot.id, name: bot.name, text } : undefined)
   if (!b) return void quiet(say(channel, 'Name a bot: “Reviewer: look at the open PRs”. /bots lists them.', thread))

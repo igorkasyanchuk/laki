@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A Slack reply under an agent's file goes into its running turn when it can take it, and says whether it was sent or queued.
 - Settings › Terminal › History sets how many lines a terminal keeps, 1,000 to 50,000.
 - Settings › Local models pulls and unloads Ollama models, and a Codex profile sets its context window.
 - Deny or ask rules on one argument of an MCP tool (a project's settings › MCP tool rules): a deny answers no with no card.

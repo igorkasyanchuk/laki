@@ -249,7 +249,7 @@ test("M12, M14: a held turn's card in Slack has Keep alone, Undo the Mac's; a re
   await until(() => posts().some(c => c.body.text === 'Said no, with your words.'), 'said')
 })
 
-test("M15: an agent's file has a Slack thread of its own: words under it go to its tab, never to an open ask as its no", async t => {
+test("M15, C19: an agent's file has a Slack thread of its own: words under it go to its tab (into a running turn, else queued, said which), never to an open ask as its no", async t => {
   const s = await fakeSlack(t)
   const rig = await fresh(t, { env: { LAKI_SLACK_API: s.url, LAKI_PUSH_WAIT_MS: '150' } })
   await rig.rpc('slackSet', { appToken: APP, botToken: BOT })
@@ -277,9 +277,19 @@ test("M15: an agent's file has a Slack thread of its own: words under it go to i
   under('looks good, but move the button', two)
   await until(async () => (await rig.screen(other.id)).includes('move the button'), "its own tab's")
   under('and here a bigger font', one)
-  await until(() => posts().filter(c => /^_Sent to /.test(c.body.text)).length === 2, 'both sent')
+  // C19: the one that waits on an ask: queued, said so; never typed into its question
+  await until(() => posts().some(c => /^_Queued for .*: it goes when its turn ends\._$/.test(c.body.text)), 'queued, said')
+  assert.equal(posts().filter(c => /^_Sent to /.test(c.body.text)).length, 1)
   assert.equal((await of(asker.id)).status, 'waiting', 'the ask still waits')
+  assert.deepEqual((await of(asker.id)).queue, ['and here a bigger font'])
   assert.ok(!posts().some(c => /^Said no/.test(c.body.text)))
+  // C19: a running claude: into its turn at once, said so
+  await rig.rpc('hook', { tab: other.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'go' } })
+  await until(async () => (await of(other.id)).status === 'running', 'running')
+  under('also the footer', two)
+  await until(() => posts().some(c => /^_Sent into .*'s turn\._$/.test(c.body.text)), 'steered, said')
+  await until(async () => (await rig.screen(other.id)).includes('also the footer'), 'typed into its turn')
+  assert.equal((await of(other.id)).queue, undefined, 'not queued')
 })
 
 test("M13: a voice clip in Slack is heard, shown back and goes as words, to the bot it names; no ffmpeg: said in the thread", async t => {

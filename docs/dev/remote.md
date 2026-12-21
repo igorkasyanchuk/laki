@@ -15,3 +15,5 @@ Split by topic, word for word: read the file for the part you change, and keep i
 M28: a bot asked from Telegram or Slack keeps that chat (`Bot.via`: telegram's thread, Slack's channel and thread, in state.json) and its later lines go there too: a woken turn's `Done:` and a routine's answer (bots.ts `botOut`: redacted, 1,500 characters at most; none under Quiet, none about a workspace Recording mode hides), through `viaHooks` (telegram.ts `tgBotLine` while paired, slack.ts `slackBotLine`).
 
 M30: Slack gets the long-turn and loop pushes (phone.ts `phoneLong`) and remote access's idle warning (`phoneRemoteIdle`) too, as plain posts (`slTaps: false`: no buttons; the idle warning's Keep is the Mac's or the phone's), under the same Quiet, muted, Recording mode and at-the-Mac rules.
+
+C19: a reply under an agent's file in Slack goes into its running turn where its agent takes that (claude's and codex's, unless its profile's Send into the running turn is off: queue.ts `steerable`), else after it (`whenIdle`); the thread says which (_Sent into …'s turn_, _Queued for …_, _Sent to …_).
