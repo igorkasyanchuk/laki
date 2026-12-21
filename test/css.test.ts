@@ -389,3 +389,10 @@ test('V71: Frosted styles the batch, the shown cards, the extension chips and Sh
   for (const [f, sel] of [['bots.css', '.bot-batch'], ['reader.css', '.rd-shown'], ['reader.css', '.rd-ext-item'], ['shown.css', '.shown-answer'], ['ship.css', '.ship-banner, .ship-split']])
     assert.match(sheet(f), new RegExp(`\\[data-look='frosted'\\] (:is\\()?${sel.replace(/[.()]/g, '\\$&')}\\)? \\{[^}]*var\\(--f-fill\\)[^}]*var\\(--f-hi\\)`), `${f}: ${sel}`)
 })
+
+// V72: FullReview's Next pill is solid, with a line for its edge, under Increase contrast and in Opaque
+test('V72: the Next file pill is solid with Increase contrast and in Opaque', () => {
+  const css = sheet('review.css')
+  assert.match(css, /@media \(prefers-contrast: more\) \{ \[data-look='frosted'\] \.app:not\(\.narrow\) \.full-review > \.fr-next \{ background: var\(--panel\); backdrop-filter: none; border: 1px solid var\(--line\); \} \}/)
+  assert.match(css, /html\.opaque\[data-look='frosted'\] \.app:not\(\.narrow\) \.full-review > \.fr-next \{ background: var\(--panel\); backdrop-filter: none; border: 1px solid var\(--line\); \}/)
+})

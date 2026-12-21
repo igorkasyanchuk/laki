@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Review: the Next file pill is solid with Increase contrast and in Opaque.
 - Frosted: bot batches, the Reader's shown cards, answer boxes and Ship's blocks are glass too.
 - Frosted: the pick slides in Conflicts' file tabs, Artifacts' chips and the Board's filter.
 - Frosted: the Scheduled tasks and Workflows side panels are glass too, and the first slides in on a soft spring.
