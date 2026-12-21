@@ -12,3 +12,5 @@ with none: today's folders and files, `agentsOwn` (scratch/, chats/ and Laki's o
 same tools on top, cards by day (fold.ts `recentGroups`, none running). A `.csv`/`.tsv` card: `DataHead`, its first 6
 lines as a table, its rows' count when read whole (fileRead's `cut` unset). ponytail: no quoted fields in `csvHead`.
 test:ui's `art-chips` steps.
+
+V68: the Artifacts gallery in Frosted: its previews and kinds' chips as glass (`--f-fill`, `--f-hi`, `--f-edge`; a picked chip `--f-fill-up`), squircle corners where corner-shape is drawn. A preview's frame (`.art-gframe`) is the theme's `--bg` till its page loads (`.painted`, white then): no white box flashing in dark.

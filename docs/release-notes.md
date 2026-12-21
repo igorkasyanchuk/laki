@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Artifacts: the gallery takes the Frosted look, and previews no longer flash white in dark.
 - Opaque, Glass full and Increase contrast: the Board, Schedules, Plans, Workflows, Bots and Desk show solid surfaces instead of a blur.
 - An empty workspace shows its closed tabs under Recently closed, apart from the start cards.
 - Another bot's late answer now comes back to the thread you asked from.

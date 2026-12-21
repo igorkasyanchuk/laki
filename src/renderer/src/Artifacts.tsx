@@ -411,7 +411,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
   }
   // a page live, scaled down, no clicks, loaded as it scrolls in: the newest max of them (each runs its scripts), again
   // as it's written anew. ponytail: the strip's 8 and Larger's 24 by count, not by what each page costs
-  const live = (f: Artifact, k: number, max: number) => (page => page && <iframe key={`${f.path}:${f.at}`} className="art-gframe" title={f.path} sandbox="allow-scripts" tabIndex={-1} loading="lazy" src={page} />)(!linkOf(f.path) && HTML.test(f.path) && k < max ? a.page?.(f.path) : undefined)
+  const live = (f: Artifact, k: number, max: number) => (page => page && <iframe key={`${f.path}:${f.at}`} className="art-gframe" onLoad={e => e.currentTarget.classList.add('painted')} title={f.path} sandbox="allow-scripts" tabIndex={-1} loading="lazy" src={page} />)(!linkOf(f.path) && HTML.test(f.path) && k < max ? a.page?.(f.path) : undefined)
   // Larger's previews: a page live (the newest 24), more of a text's lines
   const wideLook = (f: Artifact, k: number) => {
     const page = live(f, k, 24)

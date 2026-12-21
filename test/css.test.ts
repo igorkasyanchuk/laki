@@ -375,3 +375,11 @@ test('V67: no backdrop-filter on the pages outside the glass guard', () => {
   assert.deepEqual(files.flatMap(f => unguarded(f, sheet(f))), [])
   assert.deepEqual(unguarded('x.css', ".a { backdrop-filter: blur(4px); }"), ['x.css: .a'], 'one unguarded is found')
 })
+
+// V68: a gallery preview's frame takes the theme's background till its page paints (no white box in dark), white then
+test('V68: the gallery frame is the theme till its page paints', () => {
+  const css = sheet('artifacts.css')
+  assert.match(css, /\.art-gframe \{[^}]*background: var\(--bg\)/)
+  assert.match(css, /\.art-gframe\.painted \{ background: #fff; \}/)
+  assert.match(readFileSync(new URL('../src/renderer/src/Artifacts.tsx', import.meta.url), 'utf8'), /className="art-gframe" onLoad=\{e => e\.currentTarget\.classList\.add\('painted'\)\}/)
+})
