@@ -336,12 +336,12 @@ button.bot-live-item:hover { background: var(--hover); }
 .bot-plan-title { flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-plan-model { width: 140px; }
 .bot-plan-why { flex-basis: 100%; }
-.bot-batch-pills { display: inline-flex; gap: 3px; }
+.bot-batch-pills { display: inline-flex; gap: var(--sp-1); }
 .bot-batch-pills i { width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--line); }
 .bot-batch-pills i.done { background: var(--done); }
 .bot-batch-pills i.run { background: var(--accent); }
 .bot-batch-pills i.fail { background: var(--error); }
-.bot-batch-lock { display: inline-flex; align-items: center; gap: 3px; padding: 0 var(--sp-1); border-radius: var(--r-pill); background: var(--hover); }
+.bot-batch-lock { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-1); border-radius: var(--r-pill); background: var(--hover); }
 /* A26: a routed message's chip, its ⋯ Send elsewhere */
 .bot-route { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
 .bot-routes { width: 100%; margin-top: var(--sp-1); }
@@ -375,7 +375,7 @@ button.bot-live-item:hover { background: var(--hover); }
 .bot-prompts button:hover { background: var(--hover); }
 .bot-prompt-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the list's New bot: a quiet row like a chat app's new chat (an icon, muted words, a hover), not a filled button */
-.bots-list .bots-new { justify-content: flex-start; gap: var(--sp-2); height: var(--h-m); padding: 0 var(--sp-3); border-color: transparent; background: transparent; color: var(--muted); font-size: var(--fs-2); font-weight: 500; }
+.bots-list .bots-new { justify-content: flex-start; gap: var(--sp-2); height: var(--h-m); padding: 0 var(--sp-3); border-color: transparent; background: transparent; color: var(--muted); font-size: var(--fs-2); font-weight: 600; }
 .bots-list .bots-new:hover, .bots-list .bots-new.on { background: var(--hover); color: var(--fg); }
 /* L7: resting (quiet hours or a snooze) and L4: today's spend, in its bar */
 .bot-rest, .bot-spend { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--h-s); padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-pill); background: transparent; color: var(--muted); font-size: var(--fs-1); font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; cursor: pointer; }

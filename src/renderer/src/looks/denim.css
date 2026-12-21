@@ -12,7 +12,7 @@
 [data-look='denim'] :is(.sidebar, .tabbar, .settings-head, .settings-nav, .status, .info, .side-panel) { background-image: var(--twill); }
 [data-look='denim'] :is(.project-head, .settings-main h2, .tunnel-head b) { color: var(--accent-ink); letter-spacing: 1px; }
 [data-look='denim'] .settings-main h2 { padding-bottom: 6px; border-bottom: 2px dashed var(--stitch); }
-[data-look='denim'] :is(.buttons button, .seg button, .scripts-tabs button, .run-btn) { border: 1px solid #0d1626; border-radius: var(--rs, 6px); background: var(--raised);
+[data-look='denim'] :is(.buttons button, .seg button, .scripts-tabs button, .run-btn) { border: 1px solid #0d1626; border-radius: var(--rs, 6px); background: var(--hover);
   outline: 1px dashed var(--stitch); outline-offset: -4px; }
 [data-look='denim'] :is(.buttons button, .seg button, .scripts-tabs button, .run-btn):hover { background: var(--sel); }
 [data-look='denim'] .seg button.on { background: #35548a; }

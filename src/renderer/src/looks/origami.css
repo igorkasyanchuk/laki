@@ -15,7 +15,7 @@
 [data-look='origami'] .settings-main h2::before { content: ''; display: inline-block; width: 16px; height: 16px; margin-right: 10px; vertical-align: -2px;
   background: linear-gradient(135deg, #f06a4a 0 50%, #c8432a 50% 100%); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 [data-look='origami'] .project-head { color: var(--accent-ink); letter-spacing: 2px; }
-[data-look='origami'] :is(.buttons button, .seg button, .scripts-tabs button, .run-btn) { border: none; border-radius: 0; background: var(--crease), var(--raised); clip-path: var(--cut); }
+[data-look='origami'] :is(.buttons button, .seg button, .scripts-tabs button, .run-btn) { border: none; border-radius: 0; background: var(--crease), var(--hover); clip-path: var(--cut); }
 [data-look='origami'] :is(.buttons button, .seg button, .scripts-tabs button):hover, [data-look='origami'] .seg button.on { background: var(--crease), #f3dccf; }
 [data-look='origami'] button.primary { border: none; border-radius: 0; background: linear-gradient(135deg, #c4523a 0 50%, #a83c27 50% 100%); color: #fff; font-weight: 600; clip-path: var(--cut); }
 [data-look='origami'] :is(input:not([type='radio'], [type='checkbox'], [type='range']), select, textarea) { border-radius: 0; border-color: var(--line); background: #fff; }

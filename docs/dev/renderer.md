@@ -46,3 +46,4 @@ Split by topic, word for word: read the file for the part you change, and keep i
 - [What agents put on your screen](renderer/agents-windows.md): popups in turn, a live page's answer, forms, web pictures
 - [Broadcast mode, workspace drags, Lend to agent, Run in background](renderer/broadcast-drag-lend.md): what's covered while you share, a sidebar row onto a prompt box, a Browsers tab an agent drives, ⌃B.
 - [Prompts, PDFs and follow-ups (Dec 2026)](renderer/prompts-pdfs-and-follow-ups.md): an attached secret, Blocked issues, Continue on a fresh branch, Send all, PDF notes, a name from a picture, the Reader's prompt list
+- [Tokens, checks and polish (Dec 2026, second batch)](renderer/tokens-and-polish.md): every style sheet in the CSS tests, undefined variables caught, and the polish of that batch

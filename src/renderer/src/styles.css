@@ -555,10 +555,10 @@ html[data-scrollbars='overlay'] :not(.xterm-viewport)::-webkit-scrollbar-thumb:i
 .project-ws:empty { display: none; }
 /* the Needs you list (Needs.tsx) above Pinned: a card each, waiting ones edged in --waiting, done ones in --done */
 .needs-cards { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-1) var(--sp-4) var(--sp-4) var(--sp-4); }
-.need { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4) var(--sp-4); border: 1px solid var(--line); border-left: 3px solid var(--waiting); border-radius: var(--r-panel); background: color-mix(in srgb, var(--raised) 70%, var(--panel)); box-shadow: var(--lift-1); cursor: var(--cur-act); font-size: var(--fs-2); min-width: 0; } /* V1: the sidebar's center, raised over the rows */
+.need { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4) var(--sp-4); border: 1px solid var(--line); border-left: 3px solid var(--waiting); border-radius: var(--r-panel); background: color-mix(in srgb, var(--hover) 70%, var(--panel)); box-shadow: var(--lift-1); cursor: var(--cur-act); font-size: var(--fs-2); min-width: 0; } /* V1: the sidebar's center, raised over the rows */
 .need.need-wait .need-q { font-size: var(--fs-3); }
 .need.need-done { border-left-color: var(--done); }
-.need:hover { background: color-mix(in srgb, var(--raised) 85%, var(--fg) 4%); }
+.need:hover { background: color-mix(in srgb, var(--hover) 85%, var(--fg) 4%); }
 .need:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .need-head { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
 .need { container: need / inline-size; }
@@ -612,8 +612,8 @@ html[data-scrollbars='overlay'] :not(.xterm-viewport)::-webkit-scrollbar-thumb:i
    outline within an outline. The card a step up the panel's material, its state the glyph beside the name and, on the
    newest card only, a hairline ring in that state's color; its choices fills, the first tinted with the accent, the key
    (1, 2, 3) on the right. Reduced transparency and more contrast give the choices their line back */
-:root:is([data-look=''], [data-look='frosted']) .need { border: 0; border-radius: var(--r-m); background: var(--raised); box-shadow: var(--lift-1); }
-:root:is([data-look=''], [data-look='frosted']) .need:hover { background: color-mix(in srgb, var(--raised) 94%, var(--fg) 6%); }
+:root:is([data-look=''], [data-look='frosted']) .need { border: 0; border-radius: var(--r-m); background: var(--hover); box-shadow: var(--lift-1); }
+:root:is([data-look=''], [data-look='frosted']) .need:hover { background: color-mix(in srgb, var(--hover) 94%, var(--fg) 6%); }
 :root:is([data-look=''], [data-look='frosted']) .need[data-newest] { box-shadow: var(--lift-1), inset 0 0 0 1px color-mix(in srgb, var(--waiting) 35%, transparent); }
 :root:is([data-look=''], [data-look='frosted']) .need.need-done[data-newest] { box-shadow: var(--lift-1), inset 0 0 0 1px color-mix(in srgb, var(--done) 35%, transparent); }
 :root:is([data-look=''], [data-look='frosted']) .need-opts button { border: 0; background: color-mix(in srgb, var(--fg) 7%, transparent); }
@@ -1237,7 +1237,7 @@ button.danger:focus-visible { outline: 2px solid var(--error); outline-offset: 2
    Local · folder · branch | worktree): project › group, branch | worktree, name, More */
 .nw-composer { padding: 0; gap: 0; transition: border-color 0.15s; }
 .nw-composer:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
-.nw-batch { align-self: flex-start; margin: 0 var(--sp-3) var(--sp-2); padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--hover); color: var(--text); font-size: var(--fs-2); }
+.nw-batch { align-self: flex-start; margin: 0 var(--sp-3) var(--sp-2); padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--hover); color: var(--fg); font-size: var(--fs-2); }
 .nw-batch:hover:not(:disabled) { border-color: var(--accent); }
 .nw-composer .prompt-input { gap: 0; }
 /* the card is the box: its prompt is see-through and follows its corners (a look's or glass's field rules would give it a
@@ -2363,7 +2363,7 @@ html[data-diff='quiet'] .dl-del .dl-mk { color: var(--del); }
 /* a prompt template (New workspace): what it sends, the prompt card's last strip, under its toolbar */
 .template-preview { max-height: 140px; overflow-y: auto; padding: var(--sp-3) var(--sp-6) var(--sp-4); border-top: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); }
 .nw-warn { margin-top: 6px; }
-.page-ask { position: fixed; z-index: var(--z-ask); transform: translateX(-50%); width: 320px; max-width: calc(100vw - 32px); display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); box-shadow: var(--lift-3); }
+.page-ask { position: fixed; z-index: var(--z-ask); transform: translateX(-50%); width: 320px; max-width: calc(100vw - 32px); display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--panel); box-shadow: var(--lift-3); }
 .page-ask-msg { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 30vh; overflow: auto; }
 .nw-stray { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); color: var(--muted); }
 .nw-stray > .icon-svg { color: var(--waiting); }
@@ -2472,7 +2472,7 @@ html[data-motion='none'] .app.phone-bar-on > .phone-bar { transition: none; }
 .sb-phone .sb-branch { min-width: 0; overflow: hidden; }
 .sb-phone .pr-status { flex: none; }
 .sb-phone .pr-status :is(.pr-conflict, .pr-stuck, .muted) { display: none; } /* in ⋯ */
-.sb-phone .sb-more { flex: none; display: inline-flex; align-items: center; justify-content: center; height: var(--h-s); min-width: var(--h-s); padding: 0 var(--sp-2); border-radius: var(--r-pill); color: var(--text); }
+.sb-phone .sb-more { flex: none; display: inline-flex; align-items: center; justify-content: center; height: var(--h-s); min-width: var(--h-s); padding: 0 var(--sp-2); border-radius: var(--r-pill); color: var(--fg); }
 .narrow .settings-body { flex-direction: column; }
 .narrow .settings-nav { width: auto; flex-direction: row; overflow-x: auto; padding: var(--sp-3); border-right: none; border-bottom: 1px solid var(--line); scrollbar-width: none; }
 .narrow .settings-nav > button { flex: none; }
@@ -3363,7 +3363,7 @@ form.shown-reply input { flex: 1; min-width: 0; }
 .digest-group { display: flex; flex-direction: column; gap: var(--sp-1); }
 .digest-title { font-size: var(--fs-1); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .digest-row { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: var(--sp-2) var(--sp-3); border: 0; border-radius: var(--radius); background: none; color: inherit; text-align: left; font: inherit; cursor: var(--cur-act); }
-.digest-row:hover { background: var(--raised); }
+.digest-row:hover { background: var(--hover); }
 .digest-row span { color: var(--muted); font-size: var(--fs-2); overflow-wrap: anywhere; }
 .shown-pop-foot { display: flex; align-items: center; gap: var(--sp-5); }
 .shown-more { flex: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

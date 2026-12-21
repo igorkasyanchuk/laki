@@ -8,7 +8,11 @@ import { test } from 'node:test'
 import postcss from 'postcss'
 
 // styles.css' rules only a lazy page uses, in a file it imports: they load with it, out of the first load (npm run size)
-const PAGES = ['ai.css', 'board.css', 'conflicts.css', 'extension.css', 'imageCompare.css', 'lockCard.css', 'project.css', 'review.css', 'schedules.css', 'uikit.css', 'watch.css', 'ship.css', 'ask-pop.css', 'desk.css', 'popBig.css'] // ponytail: settings.css not yet (its own .nt-table's font-weight: 500 isn't a token)
+// E22: every other style sheet of the renderer's (top level), found, not listed: a new one is checked as it lands. The
+// core ones are named where each test takes them (styles.css, fonts.css, components.css, looks-base.css, plans.css,
+// workflows.css, floater.css: a test leaves one out where its own rule differs, said there)
+const CORE = ['styles.css', 'fonts.css', 'components.css', 'looks-base.css', 'plans.css', 'workflows.css', 'floater.css']
+const PAGES = readdirSync(new URL('../src/renderer/src/', import.meta.url)).filter(f => f.endsWith('.css') && !CORE.includes(f)).sort()
 
 // looks-base.css and every look's own file (looks/<look>.css: themes.ts lookCss)
 const LOOKS = ['looks-base.css', ...readdirSync(new URL('../src/renderer/src/looks/', import.meta.url)).map(f => `looks/${f}`)]
@@ -323,4 +327,25 @@ test('V44, V50: a quick reply ⌥ sends is tinted; a thought folds as a tool run
   assert.match(sheet('styles.css'), /\.term-reply\.alt-send \[data-quick\] \{[^}]*var\(--accent\)/)
   assert.match(sheet('styles.css'), /:is\(\.rd-tool, \.rd-thought\)::details-content/)
   assert.match(sheet('looks/frosted.css'), /\.rd-thought::before \{[^}]*border: 1\.5px solid/)
+})
+
+// E22: every var(--name) with no fallback in the renderer's style sheets names a property something sets: a rule's
+// --name:, or the code's ('--name' in a style or setProperty, a template's `--prefix-${…}`). One that nothing sets is
+// an empty value at run time (a color gone, a corner sharp): --text, --font, --purple, --raised, --r-lg were
+test('E22: every var(--x) without a fallback is declared somewhere', () => {
+  const dir = new URL('../src/renderer/src/', import.meta.url)
+  const files = readdirSync(dir, { recursive: true }).map(String)
+  const text = (f: string) => readFileSync(new URL(f, dir), 'utf8')
+  const css = files.filter(f => f.endsWith('.css')).map(f => [f, text(f).replace(/\/\*[\s\S]*?\*\//g, '')] as const)
+  const code = files.filter(f => /\.(tsx?|html)$/.test(f)).map(text)
+  const declared = new Set<string>()
+  const prefixes: string[] = []
+  for (const [, t] of css) for (const [, n] of t.matchAll(/(--[\w-]+)\s*:/g)) declared.add(n)
+  for (const t of code) {
+    for (const [, n] of t.matchAll(/['"`](--[a-z][\w-]*)['"`]/g)) declared.add(n)
+    for (const [, p] of t.matchAll(/`(--[\w-]+-)\$\{/g)) prefixes.push(p)
+  }
+  const unset = (t: string) => [...t.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)].map(m => m[1]).filter(n => !declared.has(n) && !prefixes.some(p => n.startsWith(p)))
+  assert.deepEqual(css.flatMap(([f, t]) => unset(t).map(n => `${f}: ${n}`)), [])
+  assert.deepEqual(unset('.x { color: var(--nope); margin: var(--nope-two, 0) }'), ['--nope'], 'one nothing sets is caught; one with a fallback is not')
 })

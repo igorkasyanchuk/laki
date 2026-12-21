@@ -13,7 +13,7 @@
   --deckle: 14px 9px 16px 7px / 9px 15px 8px 14px; }
 [data-look='aquarelle'] :is(.sidebar, .settings-nav) { background: var(--wash), var(--side); }
 [data-look='aquarelle'] :is(.settings-main h2, .tunnel-head b) { font-family: var(--script); font-size: 26px; font-weight: 700; color: #4f6fa8; }
-[data-look='aquarelle'] .project-head { color: var(--purple); letter-spacing: 1.5px; }
+[data-look='aquarelle'] .project-head { color: var(--tc-purple); letter-spacing: 1.5px; }
 [data-look='aquarelle'] :is(.buttons button, .seg button, .scripts-tabs button, .run-btn) { border: none; border-radius: var(--deckle); background: radial-gradient(ellipse at 30% 40%, rgba(79, 127, 196, 0.22), rgba(79, 127, 196, 0.1) 70%); }
 [data-look='aquarelle'] :is(.buttons button, .seg button, .scripts-tabs button):hover { background: radial-gradient(ellipse at 30% 40%, rgba(79, 127, 196, 0.32), rgba(79, 127, 196, 0.16) 70%); }
 [data-look='aquarelle'] .seg button.on { background: radial-gradient(ellipse at 30% 40%, rgba(210, 112, 154, 0.3), rgba(210, 112, 154, 0.12) 70%); }

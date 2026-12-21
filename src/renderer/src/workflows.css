@@ -42,7 +42,7 @@
 /* W3: the canvas's zoom (Canvas' z), its capsule at the bottom left, over it */
 .wf-zoomed { position: relative; flex: 1; min-width: 0; display: flex; }
 .wf-zoom { position: absolute; left: var(--sp-3); bottom: var(--sp-3); z-index: 3; display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1); border: 1px solid var(--line); border-radius: var(--r-pill); background: color-mix(in srgb, var(--panel) 84%, transparent); backdrop-filter: blur(12px); box-shadow: var(--lift-1); }
-.wf-zoom button { min-width: var(--h-s); height: var(--h-s); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-pill); background: none; color: var(--text); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
+.wf-zoom button { min-width: var(--h-s); height: var(--h-s); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-pill); background: none; color: var(--fg); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
 .wf-zoom button:hover:enabled { background: var(--hover); }
 .wf-zoom button:disabled { opacity: 0.4; }
 .wf-canvas svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }

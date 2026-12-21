@@ -12,7 +12,7 @@
 [data-look='cathedral'] :is(.settings-main h2, .tunnel-head b) { color: var(--accent-ink); font-family: Luminari, Palatino, serif; letter-spacing: 1px; }
 [data-look='cathedral'] .settings-main h2::before { content: '\2726  '; color: #d6334a; }
 [data-look='cathedral'] .project-head { color: var(--accent-ink); letter-spacing: 2px; }
-[data-look='cathedral'] :is(.buttons button, .seg button, .scripts-tabs button, .run-btn) { border: 2px solid var(--lead); border-radius: var(--rs, 10px); background: var(--glass), var(--raised);
+[data-look='cathedral'] :is(.buttons button, .seg button, .scripts-tabs button, .run-btn) { border: 2px solid var(--lead); border-radius: var(--rs, 10px); background: var(--glass), var(--hover);
   box-shadow: 0 0 0 1px rgba(224, 165, 38, 0.35); }
 [data-look='cathedral'] :is(.buttons button, .seg button, .scripts-tabs button, .run-btn):hover { filter: brightness(1.3); }
 [data-look='cathedral'] button.primary { border: 2px solid var(--lead); border-radius: var(--rs, 10px); background: linear-gradient(160deg, #ef5a6e, #a01f35); color: #fff6e0;
@@ -26,7 +26,7 @@
 [data-look='cathedral'] .tab.sel { background: var(--glass), var(--term-bg); box-shadow: inset 0 2px 0 var(--tab-c, var(--accent)); }
 [data-look='cathedral'] .ws.sel { margin: 1px 6px; border-left-color: transparent; border-radius: var(--rs, 10px); background: linear-gradient(90deg, rgba(214, 51, 74, 0.55), rgba(79, 143, 224, 0.4));
   box-shadow: inset 0 0 0 2px var(--lead), 0 0 0 1px rgba(224, 165, 38, 0.45); color: #fff6e0; }
-[data-look='cathedral'] .settings-nav > button.on { background: var(--glass), var(--raised); box-shadow: inset 0 0 0 2px var(--lead); }
+[data-look='cathedral'] .settings-nav > button.on { background: var(--glass), var(--hover); box-shadow: inset 0 0 0 2px var(--lead); }
 [data-look='cathedral'] .term-wrap::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none;
   background: radial-gradient(circle at 50% -12%, rgba(214, 51, 74, 0.12), rgba(79, 143, 224, 0.07) 28%, rgba(63, 174, 106, 0.04) 40%, transparent 56%); }
 [data-look='cathedral'] .toggle.on .toggle-track { background: linear-gradient(90deg, #d6334a, #4f8fe0); }

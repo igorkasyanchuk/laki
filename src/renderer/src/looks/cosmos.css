@@ -14,7 +14,7 @@
 [data-look='cosmos'] :is(.settings-main h2, .tunnel-head b) { font-family: 'Avenir Next', var(--ui-font); font-weight: 200; font-size: var(--fs-5); letter-spacing: 6px; text-transform: uppercase; color: #fff; }
 [data-look='cosmos'] .settings-main h2::before { content: '\2726  '; color: var(--accent-ink); }
 [data-look='cosmos'] .settings-main h2::after { content: ''; display: inline-block; width: 60px; height: 1px; margin-left: 12px; vertical-align: middle; background: linear-gradient(90deg, var(--accent), transparent); }
-[data-look='cosmos'] .project-head { color: var(--purple); letter-spacing: 3px; }
+[data-look='cosmos'] .project-head { color: var(--tc-purple); letter-spacing: 3px; }
 [data-look='cosmos'] :is(.buttons button, .seg button, .scripts-tabs button, .run-btn) { border: 1px solid #2a2f5a; border-radius: 999px; background: rgba(255, 255, 255, 0.03); }
 [data-look='cosmos'] :is(.buttons button, .seg button, .scripts-tabs button):hover, [data-look='cosmos'] .seg button.on { border-color: var(--accent); color: var(--accent-ink); }
 [data-look='cosmos'] button.primary { border: none; border-radius: 999px; background: linear-gradient(135deg, #ffd27a, #ff9a6a); color: #05060f; box-shadow: 0 0 14px rgba(255, 210, 122, 0.4); }
