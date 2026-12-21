@@ -3,6 +3,16 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- A PDF opens as its pages in Files and Artifacts: select words or drag a box on a page, write a note, and Send gives all your notes to the agent in one message, each with its page and the words quoted.
+- When a workspace's PR is merged or closed, a card over its agent's prompt offers Continue on a fresh branch: a new branch off the newest base, later commits brought along, and the next Ship opens a new PR.
+- Hover the Reader's ▲▼ (or click the list under them) to browse your earlier prompts, each with its time and the start of the reply; type to search them, and ⏎ or a click jumps there.
+- The prompt box's + › Secret… (or /secret) attaches an API key or password by name, its value hidden as you type: the agent gets only the path of a private file.
+- In the # list, an open issue that waits on other open issues shows a Blocked pill; hover it for how many block it.
+- With two or more follow-ups queued under a working Claude Code or Codex tab, Send all types them all into the turn under way, instead of stopping it.
+- A workspace started from a screenshot and a few words (fix this) is named by its agent after what the picture shows, and its branch takes that name too; a picture's path is never part of a workspace's name.
+
 ## 0.105.0 · Dec 20, 2026
 
 - An empty workspace lists only the 3 tabs closed most recently, and none closed over a day ago. ⇧⌘T and the + menu still have them all.

@@ -1,0 +1,33 @@
+# Prompts, PDFs and follow-ups (Dec 2026)
+
+Seven small features that share the prompt box, the queue and a workspace's branch.
+
+- **Attach a secret** (#1): PromptInput's + menu (a menu whenever `local` and not a bot's `vault`) has *Secret…*;
+  `/secret` (or `/secret NAME`) sent from the box, or its row in the `/` list (text.ts `completions`' `secret`, picked
+  through `useComplete`'s `onSecret`), opens the same two asks: a name, then the value (ui.tsx `askText`'s `secret`: a
+  password field). The value goes to the daemon's `secretKeep` (a 0600 file, as a pasted one's *Pass as a secret*);
+  the box holds an `Img` with `secret: <name>` (a `SecretChip`), and `withImages` writes shared/secrets.ts'
+  `secretNamed(path, name)` for it instead of a path. The value is never in the box, a draft or the view.
+- **Blocked issues** (#2): pr.ts `ghIssues` asks GraphQL for `issueDependenciesSummary { blockedBy }` in the same query;
+  a server that refuses the field (an older GitHub Enterprise) is asked again without it. `IssueItem.blocked` (only when
+  above 0) rides `Ref.blocked` into the `#` rows, a `pi-off` pill with its count in the tip. GitLab's issues have none.
+- **Continue on a fresh branch** (#3): daemon/followup.ts `wsFollowup` (API 390, cap `ws.followup`); panels.tsx
+  `FollowupStrip` over each agent tab's prompt while the view's `pr.state` is MERGED or CLOSED. *Keep this branch* is
+  the renderer's own (`laki.followupKept`: workspace → the PR number hidden). The branch's name: shared/types.ts
+  `followupOf`, `-2`, `-3`… when taken.
+- **Send all** (#4): queue.ts `queueSendAll` (cap `queue.all`): every queued message joined by a blank line and typed
+  as one (steer, as `send`'s), only into a running turn of a `steerable` tab; refused when it waits, is at a limit, held
+  by Risk Hold or Stop all, over its cap or asleep. Each bot follow of them is armed (`followTyped`).
+- **PDF notes** (#5): daemon/pdf.ts draws pages with PDFKit through `osascript -l JavaScript` (macOS only; no package),
+  `readHere`'s `pdf: PdfDoc`; renderer/PdfView.tsx (lazy, pdfView.css) in SidePanel's preview and Artifacts' big view
+  (the strip shows the first page). Each page's lines are spans laid over its picture (`TextLayer`: font size from the
+  line's height in `cqw`, `scaleX` to its width), so a native selection quotes the PDF's own words; Box mode quotes the
+  lines whose middles a box covers. shared/artPick.ts `pdfNotes` makes the one message.
+- **Named from its picture** (#7): daemon/naming.ts (`titleFrom` moved there from core.ts): `noPics` takes pictures'
+  paths out of a new workspace's words; `picShort` (pictures and 3 words or fewer, no name typed) sets `picName`, and
+  agentCmd.ts adds `PIC_NOTE` to its agent's start note; core's `wsSet`, on an agent's rename while `picName`, calls
+  `picBranch` (`git branch -m`, then pr.ts `moveBranch`) when the branch is still Laki's `<prefix><id>`, unpushed, with
+  no PR.
+- **Your prompts** (#8): Reader.tsx `PromptPeek` beside the `.rd-jump` ▲▼ (a hover opens it after 300 ms, the list
+  button with its search focused); text.ts `promptsOf(said, q)`, newest first, each prompt's first agent answer as its
+  reply. A pick scrolls to `.rd-you[data-i]` and lights it (`rd-hit`); the chat doesn't move while you browse.
