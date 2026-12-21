@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -1402,4 +1402,31 @@ test('U84: followWords: wakes and idle; near the idle limit warned; stopped says
   assert.equal(followWords({ stopped: true, idle: 6 }, 6, 40).text, 'stopped: idle limit')
   assert.equal(followWords({ stopped: true, wakes: 40, idle: 0 }, 6, 40).text, 'stopped: wake limit')
   assert.equal(followWords({ stopped: true, wakes: 2, idle: 0 }, 6, 40).text, 'stopped', 'Done: or Stop')
+})
+
+// F51: its Artifacts tab reads a .md and a .json as text, a picture as a data URL; never a link out of its roots, nor
+// its .vault or .laki-secrets inside a workspace's storage folder it started
+test("F51: botArtifactRead: text, JSON and a picture; a link out of its artifacts and a .vault refused", async t => {
+  const rig = await fresh(t)
+  await rig.rpc('settingsSet', { bots: true })
+  const b = await rig.rpc('botAdd', { name: 'Reader' })
+  const arts = join(rig.data, 'bots', b.id, 'artifacts')
+  mkdirSync(arts, { recursive: true })
+  writeFileSync(join(arts, 'notes.md'), '# Hi\n')
+  writeFileSync(join(arts, 'data.json'), '{"a":1}')
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+  writeFileSync(join(arts, 'pic.png'), png)
+  const read = (path: string) => rig.rpc('botArtifactRead', { id: b.id, path })
+  assert.deepEqual(await read(join(arts, 'notes.md')), { text: '# Hi\n' })
+  assert.deepEqual(await read(join(arts, 'data.json')), { text: '{"a":1}' })
+  const pic = await read(join(arts, 'pic.png'))
+  assert.deepEqual([pic.kind, pic.size, pic.src], ['image', png.length, `data:image/png;base64,${png.toString('base64')}`])
+  // a link in its artifacts to a file of yours: refused, nothing of it read
+  writeFileSync(join(rig.home, 'yours.md'), 'secret')
+  symlinkSync(join(rig.home, 'yours.md'), join(arts, 'out.md'))
+  await assert.rejects(read(join(arts, 'out.md')), /only its artifacts/)
+  await assert.rejects(read(join(rig.home, 'yours.md')), /only its artifacts/)
+  mkdirSync(join(arts, '.vault'))
+  writeFileSync(join(arts, '.vault', 'key.md'), 'k')
+  await assert.rejects(read(join(arts, '.vault', 'key.md')), /only its artifacts/)
 })

@@ -604,12 +604,23 @@ export function botKeep(o: { bot?: string; ws?: string; path?: string }) {
   return done({ saved: to })
 }
 // the Artifacts tab's read in place: a text file of its own or of a workspace it started, READ_MAX at most
+// F51: one of its artifacts read for its Artifacts tab: text (READ_MAX), or a picture or video as a data URL (MEDIA_TYPES,
+// IMAGE_MAX and MEDIA_MAX as a chat's), its realpath inside its artifacts or a storage folder of a workspace it started,
+// never a link out of them nor .vault or .laki-secrets there (artNo)
 export function botArtifactRead(o: { id?: string; path?: string }) {
   const b = findBot(o.id)
   const p = realpathSync(String(o.path ?? ''))
   const roots = [artDir(b.id), ...state.workspaces.filter(w => w.fromBot?.id === b.id && w.storage).map(w => w.storage!)].map(r => (existsSync(r) ? realpathSync(r) : r))
-  if (!roots.some(r => within(r, p) && p !== r) || !statSync(p).isFile()) throw new Error('only its artifacts')
-  if (statSync(p).size > READ_MAX) throw new Error(`over ${READ_MAX >> 10} KB: Show in Finder`)
+  const r = roots.find(r => within(r, p) && p !== r)
+  if (!r || artNo(relative(r, p)) || !statSync(p).isFile()) throw new Error('only its artifacts')
+  const size = statSync(p).size
+  const media = MEDIA_TYPES[extname(p).slice(1).toLowerCase()]
+  if (media) {
+    const max = media[0] === 'image' ? IMAGE_MAX : MEDIA_MAX
+    if (size > max) throw new Error(`over ${max >> 20} MB: Show in Finder`)
+    return { kind: media[0], size, src: `data:${media[1]};base64,${readFileSync(p).toString('base64')}` }
+  }
+  if (size > READ_MAX) throw new Error(`over ${READ_MAX >> 10} KB: Show in Finder`)
   return { text: readFileSync(p, 'utf8') }
 }
 // V22: a picture or a short video an answer points at, for its chat to draw (Ai.tsx ChatMedia). The daemon decides,

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Bots: the Artifacts tab shows Markdown drawn, JSON as a tree, pictures and videos in place, with Raw, Copy, Expand and ‹ ›.
 - A lock file's card keeps the packages to check on top when you open All, each tinted red.
 - Usage: a Today range, with today against the 7-day average; it moves on at midnight by itself. `laki usage --today` too. [Try it](laki://usage?range=today)
 - Bots: spend is out of the way: a bot's ⋯ › Spend & details shows it, and the page shows dollars only for one over its spend a day.

@@ -13,3 +13,9 @@
 - **A lock file's All N** (U91): LockCard.tsx lists `lockAll` (shared/lockDiff.ts: `lockOrder`'s risky, major and direct
   first, then every other change in the file's order), so opening the whole list keeps the ones to check on top; each
   of those rows (`lockOdd`) is tinted with `--error` (`.lock-odd`).
+- **A bot's Artifacts, in place** (F51): BotTabs.tsx' Artifacts tab opens a text, Markdown, JSON, picture or video file
+  above its list (`ArtBody`): Markdown drawn (MarkdownView's `Markdown`), JSON as JsonView's tree (lazy: with the first
+  one), *Rendered* or *Raw*, Copy, Expand (the same in a Modal), Show in Finder, ‹ › among the ones it opens in place.
+  The daemon's `botArtifactRead` (API 391) gives a picture or a video as a data URL (MEDIA_TYPES, IMAGE_MAX, MEDIA_MAX),
+  only from its roots after realpath, never .vault or .laki-secrets (`artNo`). An .html opens only in BotPageModal's
+  sandboxed frame.
