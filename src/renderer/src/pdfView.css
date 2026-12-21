@@ -1,0 +1,15 @@
+/* PdfView.tsx' own (#5): out of the window's first load, it loads with the component (npm run size) */
+.pdf { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--sp-3); width: 100%; }
+.pdf-bar { display: flex; align-items: center; gap: var(--sp-3); }
+.pdf-mode button { height: var(--h-s); padding: 0 var(--sp-4); font-size: var(--fs-2); }
+.pdf-mode button.on { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--fg); }
+.pdf-scroll { flex: 1; min-height: 240px; max-height: 64vh; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: var(--sp-4); padding: var(--sp-3); border-radius: var(--r-m); background: color-mix(in srgb, var(--fg) 6%, var(--bg)); }
+.pdf-page { position: relative; flex: none; max-width: none; container-type: inline-size; background: #fff; box-shadow: var(--lift-1); line-height: 0; }
+.pdf-page > img { display: block; width: 100%; height: 100%; user-select: none; }
+.pdf-text { position: absolute; inset: 0; line-height: 1; }
+.pdf-text span { position: absolute; white-space: pre; transform-origin: 0 0; color: transparent; cursor: text; }
+.pdf-text span::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.pdf-draw { position: absolute; inset: 0; z-index: 1; cursor: crosshair; touch-action: none; }
+.pdf-mark { position: absolute; z-index: 2; pointer-events: none; border: 2px solid var(--accent); border-radius: var(--r-xs); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.pdf-mark.draft { border-style: dashed; }
+.pdf-mark > .art-n { position: absolute; left: calc(-1 * var(--sp-4)); top: calc(-1 * var(--sp-4)); display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--accent); color: var(--accent-fg, #fff); font-size: var(--fs-1); line-height: 1; }

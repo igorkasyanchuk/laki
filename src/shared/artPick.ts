@@ -89,3 +89,13 @@ export function mediaNotes(path: string, video: boolean, marks: MediaMark[], sho
     ...(shots.length ? [`${video ? 'The frames' : 'The picture'}, with the numbered marks drawn on: ${shots.map(s => `${s.path} (${s.ns.join(', ')})`).join(', ')}`] : []),
   ].join('\n')
 }
+
+// #5: notes on a PDF (PdfView.tsx): each on a page, on text selected there (its words quoted) or a box drawn on it
+// (its place as a picture's, and the lines of text in it quoted), said in words for the agent in one message
+export type PdfMark = { n: number; page: number; x: number; y: number; w: number; h: number; quote?: string; note: string }
+export function pdfNotes(path: string, here: 'storage' | 'workspace', marks: PdfMark[]) {
+  return [
+    `Notes on the PDF ${path} (in ${here === 'storage' ? '$LAKI_STORAGE_FOLDER' : 'this workspace'}), each on a page:`,
+    ...marks.map(m => (q => `${m.n}. page ${m.page}, ${q ? `"${q.length > 300 ? `${q.slice(0, 300)}…` : q}"` : whereOf(m)}: ${m.note.trim()}`)(m.quote?.replace(/\s+/g, ' ').trim())),
+  ].join('\n')
+}

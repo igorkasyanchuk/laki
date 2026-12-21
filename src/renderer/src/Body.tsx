@@ -350,6 +350,7 @@ export function bodyOf(app: AppCtx) {
                         return api.call<{ notes?: ReviewNote[] }>('reviewNotesGet', { ws: ws.id }).then(r => api.call('reviewNotesSet', { ws: ws.id, notes: [...(r?.notes ?? []), note] })).then(() => void window.dispatchEvent(new CustomEvent('laki-note', { detail: { ws: ws.id, note } })))
                       },
                       send: c => panelApi(ws).toAgent(fileNoteText(c), true),
+                      text: t => panelApi(ws).toAgent(t, true),
                     }
               }
             />

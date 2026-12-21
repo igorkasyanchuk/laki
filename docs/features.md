@@ -67,6 +67,8 @@ short version.
   a filter over either, *Fold all* and *Unfold*, a summary strip, a double click for one record as pretty JSON with *Copy JSON* and *Copy path* (its JSONPath); *Load all* past 512 KB, up to 32 MB.
 - **PowerPoint**: a `.pptx` opens as its slides (text, shapes, pictures, tables); click a box, write a note, and the
   agent gets it with the slide and the box's words.
+- **PDF**: a PDF opens as its pages (in Files and Artifacts, on a Mac); select words or drag a box on a page, write a
+  note, and the agent gets all of them in one message with each page and the words quoted.
 - **Drafts**: ⌘K › *Drafts* lists the text left unsent in every tab's box, this workspace's or all: edit it in its
   tab, send it (queued behind a running turn) or delete it, one or the ticked ones (`laki drafts`). Under *All*, what's
   left in your bots' and Laki AI's boxes too, to send or delete the same way; *Undo* puts a deleted one back.

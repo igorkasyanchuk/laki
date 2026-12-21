@@ -23,6 +23,7 @@ import { away, broken, hostUp, live, sshIn } from './hosts.ts'
 import { diffFiles } from './pr.ts'
 import { type Sheet, SHEET_MAX, TOO_BIG } from './sheet.ts'
 import { type Deck, SLIDES_MAX } from './slides.ts'
+import { PDF_MAX, pdfOf } from './pdf.ts'
 import { type DbAsk, DB_MAX, isDb } from './db.ts'
 import { projectRoots } from './folderMove.ts'
 import { onlyHere, outOfCone } from './sparse.ts'
@@ -1269,6 +1270,13 @@ export async function readHere(abs: string, o: { path?: string; media?: boolean;
   if (/\.pptx$/i.test(abs) && st.size <= SLIDES_MAX)
     try {
       return { size: st.size, slides: await sheetsOf(abs, 'slides') }
+    } catch (e) {
+      return { size: st.size, why: (e as Error).message }
+    }
+  // #5: a PDF's pages, drawn by macOS (pdf.ts), to see and comment on; off a Mac, or one it can't draw: a file card
+  if (/\.pdf$/i.test(abs) && process.platform === 'darwin' && st.size <= PDF_MAX)
+    try {
+      return { size: st.size, pdf: await pdfOf(abs, st) }
     } catch (e) {
       return { size: st.size, why: (e as Error).message }
     }

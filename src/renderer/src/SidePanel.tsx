@@ -20,6 +20,7 @@ import { GenTag, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spa
 import type { Annotations, ChatHit, MergeMethod, TurnKept, AgentNote } from '../../shared/types'
 import type { NoteItem } from '../../daemon/notes'
 import type { Deck } from '../../daemon/slides'
+import type { PdfDoc } from '../../daemon/pdf'
 import type { Coverage } from '../../shared/lcov'
 import { useCoverage } from './Covered'
 import { ago, type AutoKey, type Check, type FixWhat, type LabelApi, type PRAct, PRSection, type WsInfo } from './Info'
@@ -38,6 +39,7 @@ import type { ShotAll } from './CompareFrames'
 const CompareFrames = lazy(() => import('./CompareFrames')) // V32: loaded as Compare sizes is turned on
 const CAP_H = 22 // its captions' height (fitSizes' cap)
 export const LockCard = lazy(() => import('./LockCard').then(m => ({ default: m.LockCard }))) // F19: Review's too
+const PdfView = lazy(() => import('./PdfView')) // #5: a PDF's pages, to comment on
 const SlidesView = lazy(() => import('./SlidesView')) // #8: a PowerPoint deck's slides // #7: a JSON file's tree, a JSONL log's table
 // #1: the GitHub issue or PR a workspace was started from (the Issue tab's; a GitLab one has none: pr.ts reads GitHub's)
 export const ghIssueOf = (w: { issue?: { url: string }; prUrl?: string; prSaid?: boolean }) => (u => (u && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(issues|pull)\/\d+/.test(u) ? u : undefined))(w.issue?.url ?? (!w.prSaid ? w.prUrl : undefined))
@@ -49,7 +51,7 @@ export type Commits = { base?: string; commits: Commit[]; more?: boolean } // ba
 // at: an older daemon gives none; startLine: a range's first; side: its lines' (LEFT: the old file's); hunk: the diff the review saw
 export type Thread = { id?: string /* GitHub's node id: Reply and Resolve's */; path: string; line?: number; startLine?: number; side?: 'LEFT' | 'RIGHT'; hunk?: string; resolved: boolean; outdated: boolean; comments: { author: string; body: string; at?: string }[] }
 // a file to show: text (up to a size), an image as a data: URL, or neither (binary)
-export type FileContent = { size: number; text?: string; image?: string; cut?: boolean; lossy?: boolean; media?: string; src?: string; sheets?: { name: string; rows: string[][]; cut?: boolean }[]; slides?: Deck /* #8 */; why?: string; db?: { tables: DbTable[] } } // db: a SQLite database's tables (#1: the daemon's db.ts); lossy: not UTF-8; media: audio or video, src its data URL (asked for with media: true); sheets: an Excel workbook's (the daemon's sheet.ts)
+export type FileContent = { size: number; text?: string; image?: string; cut?: boolean; lossy?: boolean; media?: string; src?: string; sheets?: { name: string; rows: string[][]; cut?: boolean }[]; slides?: Deck /* #8 */; pdf?: PdfDoc /* #5 */; why?: string; db?: { tables: DbTable[] } } // db: a SQLite database's tables (#1: the daemon's db.ts); lossy: not UTF-8; media: audio or video, src its data URL (asked for with media: true); sheets: an Excel workbook's (the daemon's sheet.ts)
 // an edit in the file preview: the text as typed (a textarea's \n line ends) and the file's text it started from (App
 // keeps it: a workspace switch doesn't lose it)
 export type Edit = { text: string; was: string }
@@ -1866,7 +1868,7 @@ export function FilePreview(p: {
   onReveal?: () => void
   // Comment on code (a file of the workspace's, not a kept one): a line number's click or a selection's Comment opens a
   // box under it; add: into the Review tab's Yours (reviewNotes), send: to the workspace's agent, as a diff comment goes
-  comment?: { agent?: string; add: (c: FileNote) => Promise<unknown>; send: (c: FileNote) => Promise<unknown> }
+  comment?: { agent?: string; add: (c: FileNote) => Promise<unknown>; send: (c: FileNote) => Promise<unknown>; text?: (t: string) => Promise<unknown> /* #5: a PDF's notes, one message */ }
   db?: (q: object) => Promise<DbRows> // #1: a SQLite database's rows and queries (dbRead)
 }) {
   const [f, setF] = useState<FileContent | null>(null)
@@ -2079,6 +2081,11 @@ export function FilePreview(p: {
             <SlidesView deck={f.slides} onNote={p.comment && ((n, el, body) => import('./SlidesView').then(m => p.comment!.send({ path: p.path, line: n, where: `slide ${n}, ${m.elLabel(el)}`, quote: m.elText(el) || m.elLabel(el), body })))} />
           </Suspense>
         )}
+        {!!f?.pdf?.pages.length && (
+          <Suspense fallback={null}>
+            <PdfView key={p.path} path={p.path} doc={f.pdf} here="workspace" onSend={p.comment?.text} />
+          </Suspense>
+        )}
         {f?.db && p.db && <DbView key={p.path} tables={f.db.tables} read={p.db} onCopy={t => void navigator.clipboard.writeText(t)} />}
         {page?.cut && <div className="muted small pad">Showing the start of this sheet ({page.rows.length - 1} rows). Open it in its app for the rest.</div>}
         {f?.text !== undefined &&
@@ -2117,7 +2124,7 @@ export function FilePreview(p: {
             </Fragment>
           ))}
         {f?.cut && <div className="muted small pad">Showing the start of the file. Open it in the editor for the rest.</div>}
-        {f && f.text === undefined && !f.image && !book && !f.slides && !(f.db && p.db) && (
+        {f && f.text === undefined && !f.image && !book && !f.slides && !f.pdf?.pages.length && !(f.db && p.db) && (
           <FileCard
             path={p.path}
             meta={f.why ? `${sizeText(f.size)} · ${f.why}` : sizeText(f.size)}

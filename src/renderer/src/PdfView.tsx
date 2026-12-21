@@ -1,0 +1,181 @@
+// #5: a PDF shown big (Artifacts' big view, the Files preview): its pages as macOS drew them (the daemon's pdf.ts), each
+// with its lines of text laid over it, invisible but selectable. Select text on a page, or switch to Box and drag one,
+// then say what to change: each note numbered on its page, all of them to the agent in one message with the page and
+// the words quoted or the place (artPick.ts pdfNotes). Marks sit by fractions of the page, so they follow the zoom; where
+// you were in each PDF is kept while the window is open. Lazy: its own chunk, with its CSS
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type PdfMark, pdfNotes } from '../../shared/artPick'
+import type { PdfDoc, PdfPage } from '../../daemon/pdf'
+import { Icon, IconButton } from './ui'
+import './pdfView.css'
+
+type Box = { x: number; y: number; w: number; h: number }
+type Draft = Omit<PdfMark, 'note'> & { note: string }
+const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2]
+const scrolled = new Map<string, number>() // a PDF's place, by its path, while the window is open
+// the lines a box covers (by their middles), in reading order: what it quotes
+const linesIn = (p: PdfPage, b: Box) => p.lines.filter(l => l.x + l.w / 2 >= b.x && l.x + l.w / 2 <= b.x + b.w && l.y + l.h / 2 >= b.y && l.y + l.h / 2 <= b.y + b.h).map(l => l.t).join(' ')
+
+// a page's lines over its picture: each sized to its height and stretched to its width, so a selection lands on the words
+function TextLayer({ page }: { page: PdfPage }) {
+  const at = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = at.current
+    if (!el) return
+    const fit = () => el.querySelectorAll<HTMLElement>('span').forEach(s => ((s.style.transform = ''), (k => k > 0 && Number.isFinite(k) && (s.style.transform = `scaleX(${k})`))(Number(s.dataset.w) * el.clientWidth / (s.scrollWidth || 1))))
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [page])
+  return (
+    <div className="pdf-text" ref={at}>
+      {page.lines.map((l, i) => (
+        <span key={i} data-w={l.w} style={{ left: `${l.x * 100}%`, top: `${l.y * 100}%`, fontSize: `${l.h * (page.h / page.w) * 100 * 0.9}cqw` }}>
+          {l.t}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+export default function PdfView({ path, doc, here, onSend }: { path: string; doc: PdfDoc; here: 'storage' | 'workspace'; onSend?: (text: string) => Promise<unknown> }) {
+  const [marks, setMarks] = useState<PdfMark[]>([])
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [mode, setMode] = useState<'text' | 'box'>('text')
+  const [zoom, setZoom] = useState(1)
+  const [drag, setDrag] = useState<(Box & { page: number }) | null>(null)
+  const [now, setNow] = useState(1)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [sent, setSent] = useState('')
+  const scroll = useRef<HTMLDivElement>(null)
+  const from = useRef<{ page: number; x: number; y: number } | null>(null)
+  useEffect(() => (setMarks([]), setDraft(null), setSent('')), [path])
+  useLayoutEffect(() => void (scroll.current && (scroll.current.scrollTop = scrolled.get(path) ?? 0)), [path])
+  const next = () => Math.max(0, draft?.n ?? 0, ...marks.map(m => m.n)) + 1
+  const keepDraft = () => draft?.note.trim() && setMarks(m => [...m, draft])
+  const start = (page: number, b: Box, quote?: string) => (keepDraft(), setSent(''), setDraft({ n: next(), page, ...b, ...(quote && { quote }), note: '' }))
+  const frac = (e: { clientX: number; clientY: number }, el: Element) => (r => ({ x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }))(el.getBoundingClientRect())
+  // Text: a selection inside one page, its words and where they sit
+  const selected = () => {
+    const sel = getSelection()
+    const t = sel?.toString().replace(/\s+/g, ' ').trim()
+    const pg = sel?.anchorNode?.parentElement?.closest<HTMLElement>('.pdf-page')
+    if (!sel || !t || !pg || pg !== sel.focusNode?.parentElement?.closest('.pdf-page')) return
+    const r = sel.getRangeAt(0).getBoundingClientRect()
+    const p = pg.getBoundingClientRect()
+    start(Number(pg.dataset.n), { x: (r.left - p.left) / p.width, y: (r.top - p.top) / p.height, w: r.width / p.width, h: r.height / p.height }, t.slice(0, 1000))
+    sel.removeAllRanges()
+  }
+  const down = (e: React.PointerEvent, page: number) => {
+    if (e.button) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    from.current = { page, ...frac(e, e.currentTarget) }
+    setDrag({ ...from.current, w: 0, h: 0 })
+  }
+  const move = (e: React.PointerEvent) => from.current && (p => setDrag({ page: from.current!.page, x: Math.min(p.x, from.current!.x), y: Math.min(p.y, from.current!.y), w: Math.abs(p.x - from.current!.x), h: Math.abs(p.y - from.current!.y) }))(frac(e, e.currentTarget))
+  const up = (pg: PdfPage) => {
+    if (!from.current || !drag) return
+    from.current = null
+    setDrag(null)
+    if (drag.w < 0.01 && drag.h < 0.01) return // a click, no box
+    start(pg.n, drag, linesIn(pg, drag) || undefined)
+  }
+  const send = async () => {
+    const all = draft?.note.trim() ? [...marks, draft] : marks
+    if (!all.length || busy || !onSend) return
+    setBusy(true)
+    setErr('')
+    try {
+      await onSend(pdfNotes(path, here, all))
+      setMarks([])
+      setDraft(null)
+      setSent(`Sent ${all.length} note${all.length === 1 ? '' : 's'}`)
+    } catch (e) {
+      setErr(String((e as Error)?.message ?? e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const mark = (m: { n?: number } & Box, cls = '') => <span key={m.n ?? 'drag'} className={`pdf-mark ${cls}`} style={{ left: `${m.x * 100}%`, top: `${m.y * 100}%`, width: `${m.w * 100}%`, height: `${m.h * 100}%` }}>{m.n !== undefined && <b className="art-n">{m.n}</b>}</span>
+  const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const s = e.currentTarget
+    scrolled.set(path, s.scrollTop)
+    const mid = s.getBoundingClientRect().top + s.clientHeight / 3
+    const pg = [...s.querySelectorAll<HTMLElement>('.pdf-page')].find(p => p.getBoundingClientRect().bottom > mid)
+    if (pg) setNow(Number(pg.dataset.n))
+  }
+  const count = marks.length + (draft?.note.trim() ? 1 : 0)
+  const zi = ZOOMS.indexOf(zoom)
+  return (
+    <div className="pdf">
+      <div className="pdf-bar">
+        <span className="muted small">
+          page {now} / {doc.count}
+          {doc.count > doc.pages.length ? ` · the first ${doc.pages.length} shown` : ''}
+        </span>
+        {onSend && (
+          <span className="seg pdf-mode" role="group" aria-label="Comment on">
+            <button type="button" className={mode === 'text' ? 'on' : ''} aria-pressed={mode === 'text'} data-tip="Select words on a page to comment on them" onClick={() => setMode('text')}>
+              Text
+            </button>
+            <button type="button" className={mode === 'box' ? 'on' : ''} aria-pressed={mode === 'box'} data-tip="Drag a box on a page to comment on that part" onClick={() => setMode('box')}>
+              Box
+            </button>
+          </span>
+        )}
+        <span className="grow" />
+        <IconButton icon="minus" title="Smaller" disabled={zi <= 0} onClick={() => setZoom(ZOOMS[zi - 1])} />
+        <button type="button" className="link small mono" data-tip="Fit the width" onClick={() => setZoom(1)}>
+          {Math.round(zoom * 100)}%
+        </button>
+        <IconButton icon="plus" title="Bigger" disabled={zi >= ZOOMS.length - 1} onClick={() => setZoom(ZOOMS[zi + 1])} />
+      </div>
+      <div className="pdf-scroll" ref={scroll} onScroll={onScroll} onMouseUp={onSend && mode === 'text' ? selected : undefined}>
+        {doc.pages.map(p => (
+          <div key={p.n} className="pdf-page" data-n={p.n} style={{ width: `${zoom * 100}%`, aspectRatio: `${p.w} / ${p.h}` }}>
+            <img src={p.image} alt={`Page ${p.n}`} draggable={false} />
+            <TextLayer page={p} />
+            {onSend && mode === 'box' && <div className="pdf-draw" role="presentation" onPointerDown={e => down(e, p.n)} onPointerMove={move} onPointerUp={() => up(p)} onPointerCancel={() => ((from.current = null), setDrag(null))} />}
+            {marks.filter(m => m.page === p.n).map(m => mark(m))}
+            {draft?.page === p.n && mark(draft, 'draft')}
+            {drag?.page === p.n && mark(drag, 'draft')}
+          </div>
+        ))}
+      </div>
+      {onSend && (
+        <>
+          <div className="art-notes">
+            {!marks.length && !draft && <span className="muted small">{mode === 'text' ? 'Select words on a page' : 'Drag a box on a page'}, then say what to change there. The notes go to the agent in one message, each with its page and the words quoted.</span>}
+            {marks.map(m => (
+              <div key={m.n} className="art-note">
+                <b className="art-n">{m.n}</b>
+                <span className="muted small">p. {m.page}</span>
+                <span className="grow">{m.note}</span>
+                <IconButton icon="x" title="Take it out" onClick={() => setMarks(x => x.filter(y => y.n !== m.n))} />
+              </div>
+            ))}
+            {draft && (
+              <div className="art-note art-draft">
+                <b className="art-n">{draft.n}</b>
+                <span className="muted small" title={draft.quote}>p. {draft.page}{draft.quote ? ` · “${draft.quote.length > 40 ? `${draft.quote.slice(0, 40)}…` : draft.quote}”` : ''}</span>
+                <input autoFocus value={draft.note} placeholder="What to change here…" onChange={e => setDraft({ ...draft, note: e.target.value })} onKeyDown={e => (e.key === 'Enter' ? (e.preventDefault(), draft.note.trim() && (setMarks(m => [...m, draft]), setDraft(null))) : e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), setDraft(null)))} />
+                <button type="button" disabled={!draft.note.trim()} onClick={() => (setMarks(m => [...m, draft]), setDraft(null))}>
+                  Add
+                </button>
+              </div>
+            )}
+            {err && <span className="warn small">{err}</span>}
+            {sent && !count && <span className="muted small">{sent}</span>}
+          </div>
+          <div className="buttons">
+            <button className="primary" disabled={!count || busy} onClick={() => void send()} data-tip="Each note with its page and the words quoted (or where the box is), into the workspace's agent's prompt">
+              <Icon name="message" size={12} /> {busy ? 'Sending…' : `Send ${count || ''} note${count === 1 ? '' : 's'}`.replace('  ', ' ')}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}

@@ -5,6 +5,7 @@ import { type ArtBlocked, artHostOk, artSay } from '../../shared/artHosts'
 import { type ArtMark, artNotes, pickOf } from '../../shared/artPick'
 import { ago } from '../../shared/widget'
 import type { Deck } from '../../daemon/slides'
+import type { PdfDoc } from '../../daemon/pdf'
 import { fileOf, openKeptLink } from './api'
 import { agentsOwn, type ArtChip, artPick, CHIPS, csvHead, lakiRows } from './artChips'
 import { recentGroups } from './fold'
@@ -13,6 +14,7 @@ import { Modal, VIEWED } from './panels'
 import { BigPic, closeTo, type FileAct, FileCard, Icon, IconButton, type MenuItem, openFrom, useMenu } from './ui'
 const MediaNotes = lazy(() => import('./MediaNotes').then(m => ({ default: m.MediaNotes }))) // #7: loads as Comment is pressed (npm run size)
 const SlidesView = lazy(() => import('./SlidesView')) // #8: a deck's slides, shown big
+const PdfView = lazy(() => import('./PdfView')) // #5: a PDF's pages, to comment on
 
 // the status bar's Artifacts, in the app: a strip of the storage folder's files over the status bar (newest first, a
 // preview each), a click shows it big, ← → (or the keys) go through the others. Its folders come first: a click goes in,
@@ -20,11 +22,11 @@ const SlidesView = lazy(() => import('./SlidesView')) // #8: a deck's slides, sh
 export type Artifact = { path: string; size: number; at: number }
 // reveal: its folder in Finder ('' the whole storage folder); files: the side panel's Files, on the Artifacts
 // menu: a file's right click (Open, Finder, Copy…); copy: text to the clipboard (a link's URL)
-export type ArtifactsApi = { comment?: (text: string) => Promise<unknown> /* #3: notes on an HTML one's parts, into the agent's prompt */; shot?: (png: string) => Promise<string> /* #7: a frame with its marks, saved: its path */; list: () => Promise<Artifact[]>; stat?: (path: string) => Promise<{ size: number; at?: number }>; read: (path: string, media?: boolean) => Promise<{ size: number; text?: string; image?: string; media?: string; src?: string; cut?: boolean }>; open?: (path: string) => void; editor?: (path: string) => void; reveal?: (path: string) => void; files?: () => void; menu?: (path: string) => MenuItem[]; copy?: (text: string) => void; page?: (path: string) => string | undefined; external?: (path: string) => void; unlink?: (url: string) => Promise<unknown>; drag?: (path: string) => void
+export type ArtifactsApi = { comment?: (text: string) => Promise<unknown> /* #3: notes on an HTML one's parts, into the agent's prompt */; shot?: (png: string) => Promise<string> /* #7: a frame with its marks, saved: its path */; list: () => Promise<Artifact[]>; stat?: (path: string) => Promise<{ size: number; at?: number }>; read: (path: string, media?: boolean) => Promise<{ size: number; text?: string; image?: string; media?: string; src?: string; cut?: boolean; pdf?: PdfDoc }>; open?: (path: string) => void; editor?: (path: string) => void; reveal?: (path: string) => void; files?: () => void; menu?: (path: string) => MenuItem[]; copy?: (text: string) => void; page?: (path: string) => string | undefined; external?: (path: string) => void; unlink?: (url: string) => Promise<unknown>; drag?: (path: string) => void
   quick?: (path: string) => void /* Space on a card: macOS's Quick Look (U14) */; proof?: () => void /* U26: the Proof card (its tab) */; brief?: (id: string) => void /* its Brief page */ } // unlink: a kept link taken off; page: an HTML one's address for the app's viewer (Settings: in Laki); external: in the default browser
 const host = (url: string) => (fileOf(url) ? fileOf(url).split('/').pop()! : url.replace(/^https?:\/\/(www\.)?/, '').split(/[/?#]/)[0]) // a file:/// link: its file's name
 const sizeOf = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.round(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
-type Seen = { size: number; text?: string; image?: string; media?: string; cut?: boolean; slides?: Deck /* #8 */ } | { error: string }
+type Seen = { size: number; text?: string; image?: string; media?: string; cut?: boolean; slides?: Deck /* #8 */; pdf?: PdfDoc /* #5 */ } | { error: string }
 const HTML = /\.html?$/i
 
 // an HTML or Markdown artifact in the app (Settings › General › Storage: Open artifacts in Laki): HTML in a sandboxed
@@ -345,7 +347,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
   // #7: a picture's or a video's source, once read (a video's whole: play's), for MediaNotes; else none
   const mediaOf = (f: Artifact) => (c => (!c || 'error' in c || linkOf(f.path) ? undefined : c.image ? { src: c.image, video: false } : c.media === 'video' && play?.key === key(f) && play.src ? { src: play.src, video: true } : undefined))(seen[key(f)])
   // shown big as a FileCard (audio, video, a kind it can't draw): the card has Show in Finder
-  const card = (f: Artifact) => (c => !!c && !('error' in c) && c.text === undefined && !c.image && !c.slides && !(HTML.test(f.path) && a.page?.(f.path)))(seen[key(f)])
+  const card = (f: Artifact) => (c => !!c && !('error' in c) && c.text === undefined && !c.image && !c.slides && !c.pdf && !(HTML.test(f.path) && a.page?.(f.path)))(seen[key(f)])
   const look = (f: Artifact, full = false) => {
     const l = linkOf(f.path)
     if (l)
@@ -367,6 +369,15 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
     if (full && HTML.test(f.path) && a.page?.(f.path)) return <iframe key={`${f.at}:${cm.on}`} ref={cm.frame} onLoad={cm.load} className="art-frame" title={f.path} sandbox="allow-scripts" src={cm.src ?? a.page(f.path)} />
     if (c.text !== undefined && !full && /\.(csv|tsv)$/i.test(f.path)) return <DataHead path={f.path} text={c.text} whole={!c.cut} />
     if (c.text !== undefined) return full && /\.(md|markdown)$/i.test(f.path) ? <div className="art-md"><Markdown src={c.text} html /></div> : <pre>{full ? c.text : c.text.split('\n').slice(0, 12).join('\n')}</pre>
+    if (c.pdf?.pages.length && !full) return <img src={c.pdf.pages[0].image} alt={f.path} /> // its first page
+    if (full && c.pdf?.pages.length)
+      return (
+        <div className="art-md">
+          <Suspense fallback={null}>
+            <PdfView key={f.path} path={f.path} doc={c.pdf} here="storage" onSend={a.comment} />
+          </Suspense>
+        </div>
+      )
     if (full && c.slides)
       return (
         <div className="art-md">

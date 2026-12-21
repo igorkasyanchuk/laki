@@ -1707,6 +1707,11 @@ A PowerPoint deck (`.pptx`, up to 50 MB) shows as its slides, read only: text, s
 label for a chart, SmartArt or an embedded object. A click picks a text box, shape or table (outlined); a note under the
 slide goes to the agent with the deck, the slide, what you picked and its words (*Send to the agent*, ⌘⏎). The first
 100 slides show; an old `.ppt` or an encrypted deck says to open it in its app. Artifacts show a deck the same way.
+A PDF (up to 50 MB, on a Mac) shows as its pages, drawn by macOS, the first 30 of them, with − and + to zoom. To comment:
+*Text* (select words on a page) or *Box* (drag one on a page), then say what to change; each note is numbered on its
+page, and *Send n notes* gives them to the agent in one message, each with its page and the words quoted (a box: the
+words in it, else where it is). Artifacts show a PDF the same way, its first page as its card's picture; a locked or
+broken one says so on its file card.
 A SQLite database (`db/development.sqlite3`, an app's `.db`) opens as its tables, each with its row count (*10,000+*
 past that): a click
 shows a table's first 200 rows (a column's head sorts them, again the other way; the filter finds words in any column)
