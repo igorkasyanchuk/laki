@@ -244,7 +244,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki backup <file.tgz> [--artifacts] [--dry-run]
                                               your data in one file: projects, settings, notes, specs, workflows and their
                                               history, extensions and their data, bots, browser recordings, Laki AI's chats,
-                                              prompts, review comments (no keys, tokens, sign-ins or logs; kept turns, Undo
+                                              prompts, review comments, shared facts (no keys, tokens, sign-ins or logs; kept turns, Undo
                                               and rewind history, stay on this Mac); --artifacts: the workspaces' artifacts
                                               too; --dry-run: only how much they'd add
   laki restore <file.tgz> [--dry-run] [--force]

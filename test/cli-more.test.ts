@@ -587,6 +587,7 @@ test("laki backup and restore: a note and a workflow come back in another world;
   const ws = await a.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
   const from = { ws: ws.id, tab: (await until(() => a.tab(ws.id))).id }
   await a.rpc('reviewNotesSet', { ws: ws.id, notes: [{ id: 'c1', path: 'README.md', line: 1, side: 'RIGHT', body: 'Carry this comment', quote: ' hello' }] })
+  await a.rpc('shared', { ws: ws.id, op: 'set', key: 'port', value: '5173' }) // R90: its board of facts goes too
   const file = join(a.home, 'laki.tgz')
   await assert.rejects(a.rpc('dataBackup', { file, from }), /an agent can't back up the user's data/)
   await assert.rejects(a.rpc('dataRestore', { file, from }), /an agent can't restore the user's data/)
@@ -605,7 +606,7 @@ test("laki backup and restore: a note and a workflow come back in another world;
     assert.ok(!out.some(g => glob(g).test(n.split('/')[0])), n)
     assert.ok(!n.endsWith('.tmp'), n)
   }
-  assert.ok(names.includes(`notes/${note.id}.json`) && names.includes('workflows/carry.md') && names.includes(`review-notes/${ws.id}.json`), names.join(' '))
+  assert.ok(names.includes(`notes/${note.id}.json`) && names.includes('workflows/carry.md') && names.includes(`review-notes/${ws.id}.json`) && names.includes(`shared/${ws.id}.json`), names.join(' '))
   assert.ok(!names.some(n => n.split('/')[0] === 'turns'), 'kept turns stay on this Mac')
   assert.match((await a.cli('help', 'backup')).out, /Kept turns \(Undo and rewind history\) stay on this Mac/)
 
@@ -627,6 +628,7 @@ test("laki backup and restore: a note and a workflow come back in another world;
   assert.ok((await b.rpc('flowList', {})).some((w: any) => w.id === 'carry'))
   assert.equal((await b.rpc('state')).projects[0]?.path, p.path)
   assert.deepEqual((await b.rpc('reviewNotesGet', { ws: ws.id })).notes.map((n: any) => n.body), ['Carry this comment'], 'the review comment came back')
+  assert.equal((await b.rpc('shared', { ws: ws.id, op: 'get', key: 'port' })).value, '5173', 'the shared fact came back')
   assert.ok(readdirSync(b.data).some(n => n.startsWith('backup-before-restore-')), 'what was there, set aside')
   assert.ok(!existsSync(join(b.data, 'tap-key')), "the other world's keys never came")
 
@@ -659,6 +661,11 @@ test("laki backup and restore: a note and a workflow come back in another world;
   r = await b.cli('restore', odd('hard', n => (writeFileSync(join(n, 'a.json'), '{}'), linkSync(join(n, 'a.json'), join(n, 'b.json')))), '--dry-run')
   assert.match(r.err, /not a Laki backup: it has a hard link \(.*notes\/b\.json link to /)
   assert.equal(stages(), 0, 'nothing was extracted')
+  // R90: an older backup, from before boards went in: this Mac's stay as they are
+  r = await b.cli('restore', make('old', { 'manifest.json': manifest(1), 'state.json': '{}' }))
+  assert.equal(r.code, 0, r.err)
+  await until(() => !existsSync(join(b.data, 'daemon.lock')), 'restored')
+  assert.ok(existsSync(join(b.data, 'shared', `${ws.id}.json`)), "this Mac's board kept")
 })
 
 test('laki usage: --from and --to are its days (both counted), checked', async t => {
