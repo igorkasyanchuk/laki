@@ -276,3 +276,5 @@ text.ts `ciShort` (*1 failing · 5 running*: Info.tsx `ciText`, Merge's why) and
 carries `counts`, its own tally, for LinkPeek.
 
 R91: the artifacts scan reads a storage folder's links file (`.laki-links.json`), its `.url` files and `.canvas/canvas.json` as Laki's own (storageIO.ts `readStorage`): a plain file only, never through a link, a FIFO or a device, 1 MB at most for JSON and 8 KB for a `.url`; one refused is skipped, said once in daemon.log (a `.url` stays a file). The canvas count's fallback lists `.canvas` only when it's a real folder.
+
+E21: each name in the data folder is classified in dir.ts: DATA_SECRETS (a sandboxed agent's Read is denied it, there yet or not), BACKUP_KEEP (`laki backup` carries it) or DATA_PLAIN (neither: temp and trash folders, caches, flags, agents' config folders, and what agents may read: images, files, storage, worktrees). test/docs.test.ts fails on a `join(dir, '<name>')` in src/daemon that's in none of them.
