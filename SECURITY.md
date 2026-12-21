@@ -217,7 +217,9 @@ and a batch step likewise). The one exception is Codex's Accept edits inside its
 writes only, no sandbox, mode or approval flags of its profile's own, its Sandbox not off), which never asks but can't
 leave the worktree. A Codex they start with no mode named runs in Settings › Agents & profiles' choice (Auto mode unless
 you pick another). When one of them waits on you (a permission, a plan, a secret, a form, or longer than a couple of
-minutes), Laki puts one card on your screen naming it; Allow and Deny there answer only a short permission ask read
+minutes), Laki puts one card on your screen naming it; with a permission ceiling set (Settings › Agents & profiles,
+only in Laki's window; Bypass needs BYPASS typed) none of them starts above it, and no agent, bot, CLI call or remote
+page can change the ceiling or a bot's, a task's or an action's stored mode; Allow and Deny there answer only a short permission ask read
 whole, and the card goes once the tab goes on.
 
 ### Auto-answer rules

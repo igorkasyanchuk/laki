@@ -10,7 +10,7 @@ import { FIND, HELP, isBasic, SECTIONS } from './settingsMap.ts'
 import { type Collision, overlapLines } from './overlap.ts'
 import { diffText } from './diffText.ts'
 import { untestedText } from './lcov.ts'
-import { PERM_ASKS, AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
+import { PERM_ASKS, withinCeiling, AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
 import { logSays, type PageLogged } from './pageLog.ts'
 import { atOrThrow, stamp } from './when.ts'
 import { boolTests, parse as parseFlow, WORKFLOW_FORMAT } from './workflow.ts'
@@ -1113,12 +1113,11 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
         base: str('where new: the branch each worktree starts off (none: the project’s checkout; gone: the run fails)'),
         no_setup: { type: 'boolean', description: "where new: skip the project's setup script" },
         model: str("its agent's model each run (default: its own)"),
-        perm: { type: 'string', enum: ['auto', 'acceptEdits', 'plan'], description: "its agent's mode each run (default: its profile's)" },
         effort: str("its agent's effort each run (as laki_new_workspace's; default: its own)"),
       },
       ['project', 'when', 'prompt'],
     ),
-    run: a => rpc('scheduleSet', { project: a.project, when: a.when, tz: a.tz, prompt: a.prompt, preset: a.preset, name: a.name, ws: a.where, base: a.base, noSetup: a.no_setup === true || undefined, fresh: a.fresh === true || undefined, model: a.model || undefined, effort: a.effort || undefined, ...(a.perm && { perm: permAsk(a.perm) }) }),
+    run: a => rpc('scheduleSet', { project: a.project, when: a.when, tz: a.tz, prompt: a.prompt, preset: a.preset, name: a.name, ws: a.where, base: a.base, noSetup: a.no_setup === true || undefined, fresh: a.fresh === true || undefined, model: a.model || undefined, effort: a.effort || undefined }),
   },
   // extensions (the app's word; files, ids and the API say widget): read the guide, an example, then write one, saved off
   {
@@ -1865,7 +1864,8 @@ export const skillTools = (rpc: Rpc): Tool[] => [
       }
       const live = v.tabs.find(t => t.workspace === w.id && t.kind === 'agent' && t.status !== 'exited' && (x.target === 'any' || t.preset === x.target))
       if (live) return rpc('send', { target: live.id, text, whenIdle: true, agent: true, vars: true })
-      return rpc('tabNew', { ws: w.id, preset: x.target === 'any' ? v.settings.agent || 'claude' : x.target, prompt: text, name: x.name, vars: true, model: x.model || undefined, effort: x.effort || undefined }) // A82: a new tab with the action's
+      const perm = x.perm && withinCeiling(x.perm, v.settings.agentPermMax) ? x.perm : undefined // A85: its mode, under the ceiling (one lowered since: its profile's)
+      return rpc('tabNew', { ws: w.id, preset: x.target === 'any' ? v.settings.agent || 'claude' : x.target, prompt: text, name: x.name, vars: true, model: x.model || undefined, effort: x.effort || undefined, ...(perm && { perm }) }) // A82: a new tab with the action's
     },
   },
   {

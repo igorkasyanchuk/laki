@@ -258,3 +258,5 @@ runs. The table opens the first time a project shows that set (`hooksSeen.<proje
 U71, the list's keyboard (Schedules.tsx `Grouped`, the Workflows page's too): a row is a `role="option"` with `tabIndex`
 0 and `aria-selected` in a multiselect listbox; Space picks it (as ⌘-click), ⇧F10 or the Menu key sends it a
 `contextmenu` at its corner, so its menu (*Move to group* for the picked ones) opens as a right click's.
+
+A85: a task's `perm` is the window's alone (not laki_schedule_add's), under `settings.agentPermMax`: lowered to it at its next run, said in the log.

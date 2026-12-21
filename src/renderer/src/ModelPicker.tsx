@@ -8,7 +8,7 @@
 // asked again the next time one opens (U16: never kept as none), Refresh asks the agent now
 import { type MouseEvent, useEffect, useRef, useState } from 'react'
 import type { AgentModel } from '../../shared/types'
-import { modelOf, modelRows } from '../../shared/types'
+import { modelOf, modelRows, PERM_WORDS, withinCeiling } from '../../shared/types'
 import { api } from './api'
 import { said } from './text'
 import { askText, Icon, type MenuItem, ON, useMenu } from './ui'
@@ -109,6 +109,24 @@ export function EffortPick({ efforts, value, onChange, none = 'effort: its own',
         </option>
       ))}
     </select>
+  )
+}
+
+// A85: the mode of what a bot, a scheduled task or an action starts: its profile's, or Plan, Accept edits, Auto; one
+// above the user's ceiling (max) greyed, the ceiling said
+export function PermPick({ value, onChange, max, label = 'Permission level' }: { value?: string; onChange: (perm: string | undefined) => void; max?: string; label?: string }) {
+  return (
+    <span className="perm-pick">
+      <select value={value ?? ''} aria-label={label} onChange={e => onChange(e.target.value || undefined)}>
+        <option value="">mode: its profile's</option>
+        {(['plan', 'acceptEdits', 'auto'] as const).map(m => (
+          <option key={m} value={m} disabled={!withinCeiling(m, max)}>
+            {PERM_WORDS[m]}
+          </option>
+        ))}
+      </select>
+      {max && <span className="muted small">highest: {PERM_WORDS[max as keyof typeof PERM_WORDS] ?? max}</span>}
+    </span>
   )
 }
 

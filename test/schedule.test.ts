@@ -961,3 +961,44 @@ test('A82: effort on laki_new_tab, reuse, a scheduled run and a race with per-ag
   const lacks = await rig.rpc('wsFan', { project: p.id, presets: ['claude', 'codex'], prompt: 'race two', effort: 'max' })
   assert.deepEqual([await effortOf(lacks[0]), await effortOf(lacks[1])], ['max', undefined])
 })
+
+// A85: the user's permission ceiling (the window's alone): under acceptEdits a scheduled run's codex starts in it
+// (-s workspace-write -a never), an agent asking for auto or bypass is refused naming it, no other caller sets it or a
+// stored mode; lowering it lowers a stored mode at its next run; unset, the old refusal stands
+test('A85: the permission ceiling: a scheduled codex under it, agents refused above it, the window alone sets it', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'ceil' })
+  const lead = await until(() => rig.tab(ws.id), 'its agent')
+  const from = { ws: ws.id, tab: lead.id }
+  // unset: as before (bypass refused, auto fine)
+  await assert.rejects(rig.rpc('tabNew', { ws: ws.id, preset: 'claude', perm: 'bypassPermissions', prompt: 'x', from }), /never asks/)
+  // only the window (rig.rpc: the app's token): the CLI's token, an agent's or a bot's call can't set it
+  const { port, token } = rig.info()
+  const plain = (method: string, params: object) => fetch(`http://127.0.0.1:${port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ method, params }) }).then(x => x.json())
+  assert.match(String((await plain('permCeiling', { max: 'acceptEdits' })).error), /only Laki's window/)
+  assert.match(String((await plain('settingsSet', { agentPermMax: 'auto' })).error), /only Laki's window/)
+  await assert.rejects(rig.rpc('permCeiling', { max: 'acceptEdits', from }), /only Laki's window|an agent can't set the permission ceiling/)
+  await assert.rejects(rig.rpc('permCeiling', { max: 'acceptEdits', bot: 'x', botKey: BOT_KEY }), /only Laki's window|no bot|bot/)
+  const win = { call: (m: string, p: object) => rig.rpc(m, p) }
+  await assert.rejects(win.call('permCeiling', { max: 'bypassPermissions' }), /type BYPASS/)
+  await win.call('permCeiling', { max: 'acceptEdits' })
+  assert.equal((await rig.rpc('state')).settings.agentPermMax, 'acceptEdits')
+  await assert.rejects(rig.rpc('tabNew', { ws: ws.id, preset: 'claude', perm: 'auto', prompt: 'x', from }), /above the permission ceiling \(Accept edits/)
+  await assert.rejects(rig.rpc('tabNew', { ws: ws.id, preset: 'claude', perm: 'bypassPermissions', prompt: 'x', from }), /above the permission ceiling/)
+  // a scheduled task's mode: the window's; its codex at acceptEdits
+  const s = await rig.rpc('scheduleSet', { project: p.id, when: 'every day at 9am', prompt: 'nightly', preset: 'codex' })
+  assert.match(String((await plain('scheduleSet', { id: s.id, perm: 'acceptEdits' })).error), /only Laki's window/)
+  await win.call('scheduleSet', { id: s.id, perm: 'acceptEdits' })
+  await assert.rejects(win.call('scheduleSet', { id: s.id, perm: 'auto' }), /above the permission ceiling/)
+  const r = await rig.rpc('scheduleRun', { id: s.id })
+  await until(() => rig.fakeLog().some((l: any) => l.bin === 'codex' && l.args.join(' ').includes('-s workspace-write -a never')), 'codex in Accept edits')
+  assert.equal((await rig.rpc('state')).tabs.find((x: any) => x.workspace === r.ws && x.kind === 'agent').perm, 'acceptEdits')
+  // lowered: the stored mode goes down with it at its next run
+  await win.call('permCeiling', { max: 'plan' })
+  const r2 = await rig.rpc('scheduleRun', { id: s.id })
+  await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.workspace === r2.ws && x.kind === 'agent')?.perm === 'plan', 'its run at plan')
+  assert.equal((await rig.rpc('state')).schedules.find((x: any) => x.id === s.id).perm, 'plan', 'stored lower')
+  await win.call('permCeiling', { max: null })
+  assert.equal((await rig.rpc('state')).settings.agentPermMax, undefined)
+})

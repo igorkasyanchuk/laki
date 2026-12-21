@@ -329,6 +329,7 @@ export const GATES: Record<string, Gate> = {
   keySweep: { who: 'from', agent: { no: "move Laki's key files into the Keychain (Settings › Security does)" }, remote: 'no' },
   kcWrapped: { who: 'from', agent: { no: "answer a Keychain value's wrap (Laki's window does)" }, remote: 'no' },
   kcWrapper: { who: 'from', agent: { no: "wrap the Keychain's values (Laki's window does)" }, remote: 'no' },
+  permCeiling: { who: 'from', agent: { no: "set the permission ceiling (the user's, in Laki's window)" }, remote: 'no' }, // A85
   keptList: { who: 'open', agent: 'ok', remote: 'answer' },
   artifactPick: { who: 'from', agent: { no: "list every workspace's artifacts (the user picks them for a prompt: ＋ › Artifacts…)" }, remote: 'answer', read: true },
   keptOpen: { who: 'from', agent: { no: "open a file on the user's Mac (the user does, from Settings › Resources)" }, remote: 'no' },
@@ -720,7 +721,7 @@ export const AGENT_SETTINGS_OK = new Set('theme themeAuto clock updateDot projec
 // the user's (each a reason: what runs, as whom and where; what's kept or deleted; what reaches a model, the network or
 // the user's attention; keys and answers; secrets): Global memory, workflows' variables, the storage and worktree
 // folders, notifications among them
-export const AGENT_SETTINGS_NO = new Set('subagents codexCompact thinking webPics codexAgentPerm waitCardAfter \
+export const AGENT_SETTINGS_NO = new Set('subagents codexCompact thinking webPics codexAgentPerm waitCardAfter agentPermMax \
 agentsOff bots botsPaused buildClean wsTrashDays promptTyped chatKeepDays browserGate agentLive browserAllow shareSkills systemBar pushAtMac pushAfter pushIdle backupEvery backupDir backupOffered artifactHosts diskLow foldAfter gitTidy touchId termShell editor editors customCss editorCmd agent branchPrefix copyOnSelect editKeys fileClick notify needsList staleAfter ownAvatar avatars notifyOn waitRows edgeGlow dockBounce usageAt scheduleMaxMinutes scheduleAtOnce scheduleStagger scheduleSpread notifySound needsSound quietMinutes timerAlert timerSound presets hideSecrets hideSecretsAsked voiceNote secretHint sandboxNew \
 accounts accountUse mcpApps limitFallback limitFallbackPaused templates actions env tunnelMails tunnel usage usageAll prices quotaSources usageNote seenVersion labs newWindow desktops briefs specs workflows birdView calendar desk notes todoList cloud simulator emuWindow history planTemplates remoteMail remoteIdleOff remoteWhen remoteAwake remoteAuth remoteHost remoteTries remoteTsPin remoteFunnel remotePasskey remotePinFallback remoteIdle remoteHandoff remotePush \
 remoteLevel remoteWrong remoteDeviceDays diffStat doneCheck readerTools sendKey nextStep livePlan radar fullReview aiEndpoint menuBarClick hoverFocus closeNoAsk wsUrls storageDir keepStorage storageDays tmExclude spotlightExclude worktrees syncBase prPrompts prScan prQuiet prStuckReview prStuckChecks bgRefresh keepAwake turnsKept turnChanges nextPrompt whenDone copyIgnored copyUntracked cloneDeps ptyHost ptyHostAsked spareWorktree \
@@ -735,4 +736,4 @@ keys cmdKeys pickerKey hotkeyOn hotkey shotAsk shotKey quickOn quickKey allowOn 
 // Option opens the mic from any app; tgAi: Laki AI's backend from Telegram (mac: full access); sandboxNew: the
 // default profiles' sandbox; webPics: pictures from other sites loading by themselves; hideSecrets: what agents get
 // of Laki's environment
-export const REMOTE_KEYS = /^(codexAgentPerm|backup.*|touchId|mcp|remote.*|webhook|inHooks|widgetDirs|widgetDev|presets|env|tunnel|customCss|editorCmd|editors|aiEndpoint|allowOn|allowKey|denyOn|denyKey|talkOn|talkKey|talkCards|talkConvo|talkHold|tgAi|sandboxNew|hideSecrets|hideSecretsAsked|ptyHostAsked|termShell|outProxy|allowHeadless|webPics)$/
+export const REMOTE_KEYS = /^(agentPermMax|codexAgentPerm|backup.*|touchId|mcp|remote.*|webhook|inHooks|widgetDirs|widgetDev|presets|env|tunnel|customCss|editorCmd|editors|aiEndpoint|allowOn|allowKey|denyOn|denyKey|talkOn|talkKey|talkCards|talkConvo|talkHold|tgAi|sandboxNew|hideSecrets|hideSecretsAsked|ptyHostAsked|termShell|outProxy|allowHeadless|webPics)$/

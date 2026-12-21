@@ -12,7 +12,7 @@ import { Terminal } from '@xterm/xterm'
 import { termBroadcast } from './termBc'
 import { type CSSProperties, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { WaitKind } from '../../shared/ask'
-import { agentOn, profileOn, type Agent, CHAT_KEEP_DAYS, prefixOk, voiceRecords, WS_TRASH_DAYS, BACKUP_DIR, type Cap, type CostWarn, type KeyLeft, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, type NotifyKind, type OwnPrice, type QuotaSource, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, type ServerView, type SlackView, specsOn, type TelegramView, type VoiceSettings, type Webhook, type WhenDone } from '../../shared/types'
+import { agentOn, profileOn, PERM_RANK, PERM_WORDS, type Agent, CHAT_KEEP_DAYS, prefixOk, voiceRecords, WS_TRASH_DAYS, BACKUP_DIR, type Cap, type CostWarn, type KeyLeft, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, type NotifyKind, type OwnPrice, type QuotaSource, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, type ServerView, type SlackView, specsOn, type TelegramView, type VoiceSettings, type Webhook, type WhenDone } from '../../shared/types'
 import { isCopilot, isCursor } from '../../shared/install'
 import { ago } from '../../shared/widget'
 import { exportable, importable, type RunAction, STALE_AFTER, type Template } from './text'
@@ -235,6 +235,7 @@ export type AppSettings = Paint & {
   hideSecrets?: boolean // shared/types.ts Settings': secret-looking variables kept from agents
   sandboxNew?: boolean // a new install's: claude and codex start in their sandbox (Quick add's profiles too)
   codexAgentPerm?: 'auto' | 'acceptEdits' | 'plan' // A83: codex tabs bots and agents start (unset: auto)
+  agentPermMax?: string // A85: the ceiling (permCeiling: the window's alone)
   waitCardAfter?: number // A83: minutes before a card on screen for their agent's wait (unset: 2)
   updateDot?: boolean // A9: a dot on the rail's Settings while a newer agent CLI is out (unset: off; its tooltip says so either way)
   hideSecretsAsked?: boolean
@@ -2936,7 +2937,7 @@ export function SettingsPage(p: {
                 there. Shell actions (target Shell): a command you run often, run in the focused shell at its prompt, any other at its prompt, or a new one.
                 Resting on one in Run ▾ shows what it sends. The copy button makes the same for another agent.
               </p>
-              <ActionsField value={s.actions} taken={p.projects?.flatMap(x => x.config?.actions?.map(a => a.slug) ?? [])} onChange={actions => set({ actions })} />
+              <ActionsField value={s.actions} permMax={s.agentPermMax} taken={p.projects?.flatMap(x => x.config?.actions?.map(a => a.slug) ?? [])} onChange={actions => set({ actions })} />
             </>
           )}
           {on('presets') && (
@@ -2948,6 +2949,7 @@ export function SettingsPage(p: {
                 tabs still start). Flags go after the command, before the prompt, through the shell, so variables work; env goes on top of the project's.
               </p>
               <Group title="Agents bots and agents start">{/* A83: codex's mode for theirs (Accept edits only in its sandbox); a card on screen when one waits on you */}
+                <label className="row">Highest mode they may run in <select value={s.agentPermMax ?? ''} aria-label="Permission ceiling" onChange={e => void (async (max: string) => { const typed = max === 'bypassPermissions' ? await askText('Allow Bypass permissions?', { text: 'What bots, batches, scheduled tasks, actions and agents start could then never ask you. Type BYPASS to allow it.', ok: 'Allow' }) : ''; if (max === 'bypassPermissions' && typed !== 'BYPASS') return; await api.call('permCeiling', { max: max || null, ...(typed && { confirm: typed }) }) })(e.target.value).catch(e2 => alert((e2 as Error).message))}><option value="">None that never asks</option>{PERM_RANK.map(m => <option key={m} value={m}>{PERM_WORDS[m]}</option>)}</select></label>
                 <label className="row">Codex runs in <select value={s.codexAgentPerm ?? 'auto'} aria-label="Codex's mode" onChange={e => set({ codexAgentPerm: e.target.value as 'auto' | 'acceptEdits' | 'plan' })}><option value="auto">Auto mode</option><option value="acceptEdits">Accept edits, in its sandbox</option><option value="plan">Read only</option></select></label>
                 <label className="row">A card on your screen when one waits on you for <input type="number" min={1} max={60} value={s.waitCardAfter ?? 2} aria-label="Minutes" onChange={e => set({ waitCardAfter: Math.max(1, Math.min(60, Number(e.target.value) || 2)) })} /> min (a permission or a plan: at once)</label>
               </Group>

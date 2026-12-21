@@ -21,8 +21,8 @@
 // reduce gets every map's that matched as one list too (results.json beside their files)
 // R31: Cancel stops its running workers as their Stop does (Esc in the tab: stopTab), each step stopped, its workspace
 // kept; a late turn end of one is never heard (ended1), so no reduce starts; a line says how many stopped, what stays
-import { agentPerm } from './agentWaits.ts'
-import { PERM_ASKS } from '../shared/types.ts'
+import { agentPerm, permClamp } from './agentWaits.ts'
+import { PERM_ASKS, withinCeiling } from '../shared/types.ts'
 import { randomUUID } from 'node:crypto'
 import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
@@ -95,7 +95,7 @@ export function validateBatch(steps: StepIn[]): { steps: Omit<BotPlanStep, 'outp
     if (scope && scopesOf(scope).some(g => g.startsWith('/') || g.split('/').includes('..') || (g.match(/\*+|\?/g) ?? []).length > 3)) problems.push(`${id}: writeScope ${scope}: a folder, a file or a glob (3 wildcards at most) inside the repo`)
     const readOnly = !scope && (x?.readOnly === true || phase === 'map')
     const schema = schemaIn(x?.schema, id, problems)
-    return { id, phase, title: s(x?.title, 80) ?? prompt?.split('\n')[0].slice(0, 80) ?? id, prompt: prompt ?? '', ...(scope && { writeScope: scope }), ...(readOnly && { readOnly: true }), ...(schema && { schema }), ...(s(x?.preset, 60) && { preset: s(x?.preset, 60) }), ...(['S', 'M', 'L'].includes(x?.size as string) && { size: x.size as 'S' | 'M' | 'L' }), ...(s(x?.model, 100) && { model: s(x?.model, 100) }), ...(s(x?.effort, 20) && { effort: s(x?.effort, 20) }), ...(x?.perm !== undefined && { perm: (v => ((PERM_ASKS as readonly string[]).includes(v) ? v : (() => { throw new Error(`step ${id}: perm auto, acceptEdits or plan (never bypass)`) })()))(String(x.perm)) }) }
+    return { id, phase, title: s(x?.title, 80) ?? prompt?.split('\n')[0].slice(0, 80) ?? id, prompt: prompt ?? '', ...(scope && { writeScope: scope }), ...(readOnly && { readOnly: true }), ...(schema && { schema }), ...(s(x?.preset, 60) && { preset: s(x?.preset, 60) }), ...(['S', 'M', 'L'].includes(x?.size as string) && { size: x.size as 'S' | 'M' | 'L' }), ...(s(x?.model, 100) && { model: s(x?.model, 100) }), ...(s(x?.effort, 20) && { effort: s(x?.effort, 20) }), ...(x?.perm !== undefined && { perm: (v => ((PERM_ASKS as readonly string[]).includes(v) && withinCeiling(v, state.settings?.agentPermMax) ? v : (() => { throw new Error(`step ${id}: perm auto, acceptEdits or plan, within the permission ceiling (${state.settings?.agentPermMax ?? 'none that never asks'})`) })()))(String(x.perm)) }) }
   }
   const out = maps.slice(0, BATCH_STEPS).map((x, i) => one(x, `m${i + 1}`, 'map'))
   const serialized: string[] = []
@@ -387,7 +387,7 @@ function promptOf(b: BotBatch, x: BotPlanStep) {
 async function start(b: BotBatch, x: BotPlanStep) {
   const { bot, done, inputs, json, prompt } = promptOf(b, x)
   try {
-    const perm = x.perm ?? agentPerm({ preset: x.preset ?? 'claude' }) // A83: its own, else a codex's as Settings says
+    const perm = (x.perm = permClamp(x.perm, `batch ${b.id} step ${x.id}`)) ?? agentPerm({ preset: x.preset ?? 'claude' }, bot.id) // A83: its own, else its bot's (A85), else a codex's as Settings says
     if (startsAskless({ preset: x.preset ?? 'claude', perm })) throw new Error(`${x.preset ?? 'claude'} would never ask in that mode: the user starts that`) // a bot's, as an agent's
     const ws = await wsNew({ project: b.project, preset: x.preset ?? 'claude', prompt, name: x.title, ...(x.model && { model: x.model }), ...(x.effort && { effort: x.effort }), ...(perm && { perm }) })
     botMade(ws, bot.id)

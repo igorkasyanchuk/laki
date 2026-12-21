@@ -29,7 +29,7 @@ import { envAllowOf, envSplit } from '../shared/env.ts'
 import { AGENT_NAMES, agentBin, LIMIT_AGENTS, endpointOk, MASK, type TurnMark, LABS, CLAUDE_MODES, claudeMode, type NativeSeen,
   SEP_WHERE, type SepWhere, actionSlug, againOnEnter, checkOk, type CheckRun, type Proof, type Agent, AGENTS, ALIAS, ANSWER_WHY, answerOk, API,
   type Doctor, doctorRows, doctorText, EFFORTS, FAST, SUBAGENTS, subagentsCheck, GOAL_SAYS, type GoalState, type ClosedTab, flowsOn, type Gate,
-  type GateHeld, isAccountAgent, isAgent, latin, nonLatin, type LogLine, type Memory, MEMORY_MAX, neverAsks, codexBoxed, permInArgs,
+  type GateHeld, isAccountAgent, isAgent, latin, nonLatin, type LogLine, type Memory, MEMORY_MAX, neverAsks, codexBoxed, PERM_WORDS, permInArgs, withinCeiling,
   PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, NET_OK, NET_NO, netEntryOk, type PR, type PRAllow, prAllows, PR_OFF, prefixOk, RESET_AGENTS, type Preset,
   ownPriceOk, priceYours, prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
   type Sep, type Settings, SLEEP_AFTER, specsOn, botsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
@@ -2155,7 +2155,7 @@ const RESUME_FAIL = 30000 // ms: a resume of a chat that isn't there fails at on
 // nor one that never asks (neverAsks: its own pick, else its profile's mode or flags), as workflows' bypassIn
 export function agentNoCmd(o: { preset?: string; cmd?: string; perm?: string; sandbox?: boolean }) {
   if (ownCmd(o)) throw new Error("an agent can't start a command of its own (--cmd, or a command preset): the user starts it")
-  if (startsAskless(o)) throw new Error("an agent can't start an agent that never asks (bypass permissions, or approvals off): the user starts it")
+  if (startsAskless(o)) throw new Error(`an agent can't start an agent ${askless()}: the user starts it`)
 }
 // agentNoCmd's two questions (main.ts' clientNo asks them for a trusted client: without cmd, without yolo): a command of
 // its own (--cmd, custom, a command profile), and an agent that never asks (its pick, else its profile's mode or flags)
@@ -2163,8 +2163,11 @@ export const ownCmd = (o: { preset?: string; cmd?: string }) => !!o.cmd?.trim() 
 export function startsAskless(o: { preset?: string; perm?: string; sandbox?: boolean }) {
   const pr = presetNamed(o.preset || state.settings?.agent || 'claude')
   const agent = pr?.agent || o.preset || state.settings?.agent || 'claude'
-  return neverAsks(agent, o.perm ?? pr?.perm, ownArgs(agent, pr?.args)) && !codexBoxed(agent, o.perm ?? pr?.perm, ownArgs(agent, pr?.args), o.sandbox === false || pr?.sandbox === false) // A83
+  const never = neverAsks(agent, o.perm ?? pr?.perm, ownArgs(agent, pr?.args)) && !codexBoxed(agent, o.perm ?? pr?.perm, ownArgs(agent, pr?.args), o.sandbox === false || pr?.sandbox === false) // A83
+  const max = state.settings?.agentPermMax // A85: the user's ceiling, where set: what never asks ranks as bypass
+  return max ? !withinCeiling(never ? 'bypassPermissions' : (o.perm ?? pr?.perm), max) : never
 }
+export const askless = () => (max => (max ? `above the permission ceiling (${PERM_WORDS[max]}: Settings › Agents & profiles)` : 'that never asks (bypass permissions, or approvals off)'))(state.settings?.agentPermMax)
 function presetCheck(preset?: string, cmd?: string) {
   if (preset === 'custom' && !cmd?.trim()) throw new Error('custom preset: command missing')
   if (preset && !isAgent(preset) && preset !== 'shell' && preset !== 'custom' && !presetNamed(preset))

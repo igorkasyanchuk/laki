@@ -604,6 +604,7 @@ const api = {
   scriptLogs: () => scriptLogs(), // development mode's setup and teardown runs, the last 30 workspaces' (yours: AGENT_NO)
   progress: (p: In<typeof core.progress>) => core.progress(p),
   botAgentAnswer: (p: In<typeof botAgentAnswer>) => botAgentAnswer(p), // A67: a bot's laki_answer
+  permCeiling: (p: In<typeof agentWaits.permCeiling>) => agentWaits.permCeiling(p), // A85: the window's (main.ts' !app refusal)
   inbox: (p: In<typeof inbox>) => inbox(p), shared: (p: In<typeof shared>) => shared(p), mailList: (p: In<typeof mailList>) => mailList(p), // A78: Info's Team mail // A66: an agent's mail, a workspace's shared facts (mailbox.ts)
   askWait: (p: In<typeof askWait>) => askWait(p), askNow: (p: In<typeof askNow>) => askNow(p), // A65: laki ask's who-waits-on-whom and its one-tab look
   reviewNote: (p: In<typeof reviewNote>) => reviewNote(p), reviewAgentNotes: (p: In<typeof reviewAgentNotes>) => reviewAgentNotes(p), reviewNoteHide: (p: In<typeof reviewNoteHide>) => reviewNoteHide(p), // F47: an agent's notes on its diff's lines
@@ -1416,7 +1417,7 @@ function clientNo(method: string, p: ClientCall, c: clientsMod.Client) {
     for (const preset of method === 'wsFan' && Array.isArray(p.presets) ? p.presets : [p.preset]) {
       const q = { preset: typeof preset === 'string' && preset ? preset : tab ? 'shell' : undefined, cmd: typeof p.cmd === 'string' ? p.cmd : undefined, perm: typeof p.perm === 'string' ? p.perm : undefined } // a tab with none: a shell (tabSpec's)
       if (!has('cmd') && core.ownCmd(q)) no('start a command of its own (--cmd, or a command profile)', 'cmd')
-      if (!has('yolo') && (core.startsAskless({ ...q, sandbox: p.sandbox === false ? false : undefined }) || p.sandbox === false)) no(`start an agent that never asks (bypass permissions, or approvals off) or outside its sandbox`, 'yolo')
+      if (!has('yolo') && (core.startsAskless({ ...q, sandbox: p.sandbox === false ? false : undefined }) || p.sandbox === false)) no(`start an agent ${core.askless()} or outside its sandbox`, 'yolo')
     }
   }
   if (method === 'send' || method === 'screen') {
@@ -1936,6 +1937,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   if (method === 'aiAnswer' && params && typeof params === 'object') params = { ...params, window: app } // laki_bot_new's card: made at the window's Yes only (ai.ts)
   if ((method === 'botProcOut' || method === 'botToolTest') && !app) throw new Error(`only Laki's window ${method === 'botProcOut' ? "reads a bot's command's output: its Activity" : "tests a bot's tools: its Settings › Tools"}`)
   if (method === 'preShip' && !app) throw new Error("only Laki's window runs Ship's Quick check")
+  if (!app && params && typeof params === 'object' && agentWaits.permWrites(method, params)) throw new Error("only Laki's window sets the permission ceiling or a stored mode (a bot's, a scheduled task's, an action's)") // A85
   if ((method === 'botVaultSet' || method === 'botVaultRm') && !app) throw new Error("only Laki's window changes a bot's vault: its Settings › Vault") // 4.2: no agent, bot, CLI or remote access
   if (client && sock) params = await clientCalls(sock, method, params, client)
   else if (sock) params = await whoCalls(sock, method, params, known, app)
@@ -1954,7 +1956,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (params && typeof params === 'object' && typeof params.project === 'string' && params.project.startsWith('bot:') && (bot ? params.project !== `bot:${bot}` : !app && (remote || !!client || !!core.agentCaller(params.from)))) throw new Error("a bot's own pages: only its own chat, or yours (Laki's window, your terminal)")
     if (bot) botsMod.botScope(method, { ...params, bot })
     if (bot && method !== 'botHttp' && vaultMod.HAS_REF.test(JSON.stringify(params ?? ''))) throw new Error("a vault secret goes only into laki_bot_http's request, to its sites: never to another bot, a message, a file or a page") // 4.2
-    if ((method === 'wsNew' || method === 'tabNew') && params && typeof params === 'object' && (bot || core.agentCaller(params.from) || core.agentCaller(params.caller))) (perm => perm && (params = { ...params, perm }))(agentWaits.agentPerm(params)) // A83: a codex a bot or an agent starts
+    if ((method === 'wsNew' || method === 'tabNew') && params && typeof params === 'object' && (bot || core.agentCaller(params.from) || core.agentCaller(params.caller))) (perm => perm && (params = { ...params, perm }))(agentWaits.agentPerm(params, bot)) // A83: a codex a bot or an agent starts; A85: a bot's own mode
     if (BOT_OWN.has(method)) params = { ...params, bot, ...(who && { botChat: who.chat }) } // its own: the bot whose chat calls (none: refused); F16: and its chat
     if (method === 'flowStart' && params && typeof params === 'object') params = { ...params, fromBot: bot } // W9: a bot's run wakes it (none: nobody's, whatever it said)
     if (method === 'phoneSend' && params && typeof params === 'object') params = { ...params, chat: bot && (who?.chat || botsMod.botChat(bot)) } // A49: whose file it is, main's own word

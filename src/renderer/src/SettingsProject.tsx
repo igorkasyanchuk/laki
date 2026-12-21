@@ -5,7 +5,7 @@ import { api, bridge } from './api'
 import { act, ask, Icon, IconButton, iconItems, iconWords, ProjectMark, Switch, TAB_COLORS, useMenu } from './ui'
 import { MAIL_OK, mergeActions, parseMails, type RunAction, type Template, templatesFor } from './text'
 import { actionSlug, type Agent, AGENT_NAMES, EFFORTS, AGENT_VARS, AGENTS, CHECK_STEPS, COST_WARN, effortsFor, UNANSWERED_DAYS, type CostWarn, type DoneCheck, type Memory, type MergeMethod, type PRAllow, prAllows, prefixOk, type SecretKept } from '../../shared/types'
-import { EffortPick, ModelPicker, useAgentModels } from './ModelPicker'
+import { EffortPick, ModelPicker, PermPick, useAgentModels } from './ModelPicker'
 import { Group, Says, Scope } from './SettingsKit'
 import { emojiOf, emojiWords } from '../../shared/icons'
 import { ALWAYS_ASK_EG, type AllowRule, RULE_TOOLS, rulePattern } from '../../shared/ask'
@@ -487,7 +487,7 @@ export function TemplatesField({ value = [], onChange, repo }: { value?: Templat
 }
 
 // taken: the other lists' slugs (the daemon keeps them unique everywhere: one taken elsewhere gets a -2 there)
-export function ActionsField({ value = [], onChange, taken = [] }: { value?: RunAction[]; onChange: (v: RunAction[]) => void; taken?: (string | undefined)[] }) {
+export function ActionsField({ value = [], onChange, taken = [], permMax }: { value?: RunAction[]; onChange: (v: RunAction[]) => void; taken?: (string | undefined)[]; permMax?: string /* A85: the ceiling */ }) {
   const keys = useRef<number[]>([]) // like keys, for the cards
   while (keys.current.length < value.length) keys.current.push(Math.random())
   const fresh = useRef(new Set<number>()) // cards made here: the slug follows the name until it's typed
@@ -537,6 +537,7 @@ export function ActionsField({ value = [], onChange, taken = [] }: { value?: Run
           <span className="action-slug-row muted small">
             <input className="mono" value={e.model ?? ''} placeholder="model: its own" aria-label="Model" spellCheck={false} onChange={x => d.put(k, { model: x.target.value || undefined })} />
             <EffortPick efforts={e.target === 'any' ? undefined : EFFORTS[e.target]} value={e.effort} onChange={effort => d.put(k, { effort })} />
+            <PermPick value={e.perm} max={permMax} onChange={perm => d.put(k, { perm })} />
           </span>
         )}
         {e.target !== 'shell' && (

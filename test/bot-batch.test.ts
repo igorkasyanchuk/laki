@@ -514,3 +514,24 @@ test('R83: a batch step at its plan limit 90 minutes, or across a 2-hour sleep, 
   assert.equal(stepOver(60, { at: 0 }, 61 * MIN, false, none), true)
   assert.equal(stepOver(60, { at: 0 }, 59 * MIN, false, none), false)
 })
+
+// A85: under the user's ceiling acceptEdits a bot's step runs codex in Accept edits (-s workspace-write -a never); a step
+// asking for more is refused, naming the ceiling
+test('A85: a batch step under the permission ceiling starts codex in Accept edits; one above it refused', async t => {
+  const queue: object[] = []
+  const or = await openrouter(t, [], () => queue.shift() ?? reply({ content: 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  await rig.rpc('permCeiling', { max: 'acceptEdits' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Planner' })
+  await assert.rejects(rig.rpc('botPlan', { project: p.id, title: 'Too high', steps: [{ prompt: 'x', preset: 'codex', perm: 'auto' }], bot: bot.id, botKey: BOT_KEY }), /within the permission ceiling \(acceptEdits\)/)
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
+  queue.push(call('laki_bot_plan', { project: p.id, title: 'Codex', steps: [{ prompt: 'hush: a', preset: 'codex', perm: 'acceptEdits' }] }), reply({ content: 'Card.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'Codex' })
+  const card = await until(async () => (await chat()).findLast((m: any) => m.ask?.act?.kind === 'batch'), 'its card')
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
+  await until(() => rig.fakeLog().some((l: any) => l.bin === 'codex' && l.args.join(' ').includes('-s workspace-write -a never')), 'codex in Accept edits')
+})

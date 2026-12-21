@@ -360,3 +360,5 @@ or `lost`: an error, a close, a stop: those, an ask and a limit go at once). The
 `joinHear` hears an end nothing told (first in `botsCatchUp`, a restart's; in `joinTick`, a tab a minute idle: the bot was Off, or
 a quiet screen ended its turn with no hook); its own close of a tab (`joinLeave`) and `cancel` drop it quietly.
 The strip over its box is Bots.tsx `BotJoins`.
+
+A85: a batch step's `perm` (auto, acceptEdits, plan) is taken only within the permission ceiling; none: its bot's `perm` (the window's), else a codex's default; under a lowered ceiling, lowered at its start.

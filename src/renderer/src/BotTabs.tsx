@@ -10,6 +10,7 @@ import { type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, type Bot
 import type { AiMsg, BotTurnLine, Plan, Preset, ProjectConfig } from '../../shared/types'
 import { fenced } from '../../shared/fence'
 import { Modal } from './panels'
+import { PermPick } from './ModelPicker'
 import { api, bridge, openExternal } from './api'
 import { linkOptions, nodeState } from './nodeState'
 import { recentGroups } from './fold'
@@ -666,7 +667,7 @@ const LEVELS = [
 ] as const
 // what an Always entry covers (permCard.ts' keys), beside it
 const ruleWords = (x: string) => (m => (m ? `${m[1].slice(m[1].indexOf('__') + 2)} · ${m[2]} ${m[3]}` : (x.startsWith('BashBackground(') ? 'in the background, ' : '') + (!/^Bash\w*\(/.test(x) ? 'any use' : x.endsWith(':*)') ? 'any arguments' : 'this exact command')))(/^([\w.-]+__[\w.-]+)\((\w+):(.+)\)$/.exec(x)) // A54: an MCP tool's, its argument's pattern (permCard.ts toolKeyLabel)
-export function BotPermissions({ b }: { b: BotView }) {
+export function BotPermissions({ b, permMax }: { b: BotView; permMax?: string }) {
   const sandbox = /Mac|Linux/.test(navigator.platform) ? undefined : "Ask me and Full run in Laki's sandbox (macOS, or Linux with bubblewrap): Laki only here." // the daemon says so too (bots.ts BOX_MISSING)
   const [err, setErr] = useState('')
   const level = b.level ?? 'laki'
@@ -688,6 +689,8 @@ export function BotPermissions({ b }: { b: BotView }) {
       ))}
       {sandbox && <p className="muted small">{sandbox}</p>}
       {b.backend === 'codex' && level !== 'laki' && <p className="muted small">Codex can't ask per action: Ask me works as Full, inside the same sandbox.</p>}
+      <h4 className="muted small">Agents it starts</h4>{/* A85: their mode, under your ceiling (the window's alone) */}
+      <PermPick value={b.perm} max={permMax} onChange={perm => void set(b, { perm: perm ?? null }, setErr)} />
       <BotSignIn b={b} />
       <h4 className="muted small">Sites it reaches</h4>
       <input defaultValue={(b.net ?? []).join(', ')} placeholder="All: or list them (api.github.com, registry.npmjs.org)" aria-label="Sites" onBlur={e => void set(b, { net: e.target.value.split(/[\s,]+/).filter(Boolean) }, setErr)} />

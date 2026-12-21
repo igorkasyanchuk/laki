@@ -6,23 +6,59 @@
 // alertShow, Laki's own) naming the workspace, the agent and what it asks, with Open tab, and Allow and Deny for a short
 // permission ask read whole; once per wait, none under Do not disturb, a muted or hidden workspace (Recording mode);
 // closed as the tab stops waiting
-import { codexBoxed, type Tab, type View } from '../shared/types.ts'
+import { codexBoxed, PERM_RANK, PERM_WORDS, permRank, type RunAction, type Tab, type View, withinCeiling } from '../shared/types.ts'
 import { waitKind } from '../shared/ask.ts'
 import { alertClose, alertShow } from './alerts.ts'
-import { answer, broadcast, clients, log, presetNamed, sessions, state, tabStatus, turnWaits, view } from './core.ts'
+import { answer, broadcast, changed, clients, log, presetNamed, save, sessions, state, tabStatus, turnWaits, view } from './core.ts'
 import { ownArgs } from './loginShell.ts'
 import { dndOn } from './queue.ts'
 import { hidden, mutedWs } from './phone.ts'
 
-export function agentPerm(p: { preset?: unknown; perm?: unknown; sandbox?: unknown }): string | undefined {
+export function agentPerm(p: { preset?: unknown; perm?: unknown; sandbox?: unknown }, bot?: string): string | undefined {
   if (p.perm !== undefined) return undefined
+  const b = bot ? state.bots?.find(x => x.id === bot) : undefined // A85: a bot's own mode, the window's, under the ceiling (lowered where it was above)
+  if (b?.perm) return (b.perm = permClamp(b.perm, `bot ${b.name}`))
   const name = typeof p.preset === 'string' && p.preset ? p.preset : state.settings?.agent || 'claude'
   const pr = presetNamed(name)
   const agent = pr?.agent ?? name
   if (agent !== 'codex') return undefined
-  const want = state.settings?.codexAgentPerm ?? 'auto'
-  return want === 'acceptEdits' && !codexBoxed(agent, want, ownArgs(agent, pr?.args), p.sandbox === false || pr?.sandbox === false) ? 'auto' : want
+  const max = state.settings?.agentPermMax
+  let want: string = state.settings?.codexAgentPerm ?? 'auto'
+  if (!withinCeiling(want, max)) want = max && max !== 'ask' && max !== 'bypassPermissions' ? max : 'plan' // A85: never above the ceiling
+  return want === 'acceptEdits' && !codexBoxed(agent, want, ownArgs(agent, pr?.args), p.sandbox === false || pr?.sandbox === false) ? (withinCeiling('auto', max) ? 'auto' : 'plan') : want
 }
+// A85: a stored mode (a bot's, a scheduled task's, an action's) above the ceiling the user lowered since: the ceiling's
+// own at this run (said in the log); none set: as it is
+export function permClamp(perm: string | undefined, what: string): string | undefined {
+  const max = state.settings?.agentPermMax
+  if (!perm || withinCeiling(perm, max)) return perm
+  const to = max === 'ask' ? undefined : max
+  log(`${what}: its mode ${perm} is above the permission ceiling (${max}): ${to ?? 'its agent asks'} this run`)
+  return to
+}
+// A85: the ceiling, the window's alone (main.ts refuses any other caller): Bypass permissions typed (BYPASS); null clears
+export function permCeiling(p: { max?: unknown; confirm?: unknown }) {
+  const max = p.max === null || p.max === undefined || p.max === '' ? undefined : String(p.max)
+  if (max !== undefined && !(PERM_RANK as readonly string[]).includes(max)) throw new Error(`a ceiling: ${PERM_RANK.join(', ')}`)
+  if (max === 'bypassPermissions' && p.confirm !== 'BYPASS') throw new Error('Bypass permissions: type BYPASS to allow it (what bots and agents start would never ask)')
+  state.settings = { ...state.settings, agentPermMax: max as (typeof PERM_RANK)[number] | undefined }
+  if (!max) delete state.settings.agentPermMax
+  log(`permission ceiling: ${max ? PERM_WORDS[max as (typeof PERM_RANK)[number]] : 'none (no mode that never asks)'}`)
+  save()
+  changed()
+  return { max: max ?? null }
+}
+// A85: a call that would set the ceiling or a stored mode (sent back unchanged: fine, as Settings saves them all)
+const actionPerms = (l: unknown) => JSON.stringify((Array.isArray(l) ? l : []).filter((a: RunAction) => a?.perm).map((a: RunAction) => [a.name, a.perm])) // the ones with a mode: other changes are the gates' as before
+export function permWrites(method: string, p: Record<string, unknown>): boolean {
+  if (method === 'permCeiling') return true
+  if (method === 'settingsSet') return ('agentPermMax' in p && p.agentPermMax !== state.settings?.agentPermMax) || ('actions' in p && actionPerms(p.actions) !== actionPerms(state.settings?.actions))
+  if (method === 'scheduleSet') return 'perm' in p && (p.perm ?? undefined) !== (typeof p.id === 'string' ? state.schedules?.find(s => s.id === p.id)?.perm : undefined)
+  if (method === 'botSet') return 'perm' in p && (p.perm ?? undefined) !== state.bots?.find(b => b.id === p.id)?.perm
+  if (method === 'projectSet' && p.config && typeof p.config === 'object' && 'actions' in p.config) return actionPerms((p.config as { actions?: unknown }).actions) !== actionPerms(state.projects.find(x => x.id === p.id)?.config?.actions)
+  return false
+}
+export const permWord = (p?: string) => PERM_WORDS[PERM_RANK[permRank(p)]]
 
 const cards = new Map<string, { id?: string; timer?: NodeJS.Timeout; watch?: NodeJS.Timeout }>() // a waiting tab's
 const whose = (t: Tab) => !!t.byBot || !!t.helper || !!t.parentTab || !!state.workspaces.find(w => w.id === t.workspace)?.fromBot

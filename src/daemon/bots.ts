@@ -20,7 +20,7 @@ import { ptySock } from '../ptyhost/proto.ts'
 import { move, readJson, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import type { AiAsk, BotAskCard, BotJoin, BotPrompt, BotQuiet } from '../shared/types.ts'
-import { BOT_JOINS, JOIN_TABS, onlyProjects, recorded } from '../shared/types.ts'
+import { BOT_JOINS, JOIN_TABS, onlyProjects, PERM_ASKS, recorded, withinCeiling } from '../shared/types.ts'
 import type { View } from '../shared/types.ts'
 import { parseAt } from '../shared/when.ts'
 import { lastKept } from './reply.ts'
@@ -217,6 +217,13 @@ function patch(b: Bot, o: Record<string, unknown>) {
   if (o.wakes !== undefined) b.wakes = Array.isArray(o.wakes) ? b.wakes?.filter(w => (o.wakes as unknown[]).includes(w.id)) : undefined // Cancel: the ids kept
   if (o.folders !== undefined) b.folders = o.folders === null ? undefined : foldersOf(o.folders)
   if (o.never !== undefined) b.never = o.never === true || undefined // Never ask me
+  if (o.perm !== undefined) {
+    // A85: the mode of the agents it starts (main.ts: the window's alone), under the ceiling; null: their profile's
+    const m = o.perm === null || o.perm === '' ? undefined : String(o.perm)
+    if (m && !(PERM_ASKS as readonly string[]).includes(m)) throw new Error('a mode: auto, acceptEdits or plan')
+    if (m && !withinCeiling(m, state.settings?.agentPermMax)) throw new Error(`above the permission ceiling (${state.settings!.agentPermMax}): Settings › Agents & profiles`)
+    b.perm = m
+  }
   if (o.talk !== undefined) {
     const t = (o.talk ?? {}) as { closed?: unknown; to?: unknown }
     const to = Array.isArray(t.to) ? [...new Set(t.to.map(x => findBot(x).id).filter(x => x !== b.id))] : undefined

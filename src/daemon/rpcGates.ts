@@ -101,7 +101,7 @@ const newOk = (tab: boolean) => (p: Params) => {
   if (!isAgent(agent)) return agent ? `${agent}: not an agent` : 'a shell'
   // clientNo's rule: its pick, else its profile's mode or flags; a profile that runs outside its sandbox
   const preset = typeof p?.preset === 'string' && p.preset ? p.preset : undefined
-  if (core.startsAskless({ preset: preset ?? agent, perm: typeof p?.perm === 'string' ? p.perm : undefined, sandbox: p?.sandbox === false ? false : undefined })) return 'a mode that never asks' // A83: codex's Accept edits in its sandbox aside (codexBoxed)
+  if (core.startsAskless({ preset: preset ?? agent, perm: typeof p?.perm === 'string' ? p.perm : undefined, sandbox: p?.sandbox === false ? false : undefined })) return `a mode ${core.askless()}` // A83: codex's Accept edits in its sandbox aside (codexBoxed)
   if (p?.perm !== undefined && typeof p.perm !== 'string') return 'perm: a mode'
   return p?.sandbox === false || core.presetNamed(preset)?.sandbox === false ? 'no sandbox' : ''
 }
@@ -243,7 +243,7 @@ export function agentNo(method: string, p: Params) {
   else if (method === 'tabReopen' && core.agentCaller(p.from) && core.agentCaller(p.from) !== core.findWs(String(p.ws ?? '')).id) throw new Error('an agent can reopen a closed tab in its own workspace only')
   else if (method === 'prThreads' && p.all === true) notAgent(p, "read everyone's PR comments (only trusted reviewers' go to agents)")
   // A83: what never asks (bypass, approvals off), whichever way the call came; codex's Accept edits in its sandbox aside
-  else if ((method === 'wsNew' || (method === 'tabNew' && typeof p.preset === 'string' && p.preset)) && core.startsAskless({ preset: typeof p.preset === 'string' && p.preset ? p.preset : undefined, perm: typeof p.perm === 'string' ? p.perm : undefined, sandbox: p.sandbox === false ? false : undefined })) notAgent(p, 'start an agent that never asks (bypass permissions, or approvals off)')
+  else if ((method === 'wsNew' || (method === 'tabNew' && typeof p.preset === 'string' && p.preset)) && core.startsAskless({ preset: typeof p.preset === 'string' && p.preset ? p.preset : undefined, perm: typeof p.perm === 'string' ? p.perm : undefined, sandbox: p.sandbox === false ? false : undefined })) notAgent(p, `start an agent ${core.askless()}`)
   else if ((method === 'wsNew' || method === 'tabNew') && p.sandbox === false) notAgent(p, "start an agent outside its profile's sandbox")
   else if (method === 'ship' && ((p.allowSecrets !== undefined && p.allowSecrets !== false) || p.allowHooks !== undefined)) notAgent(p, p.allowHooks !== undefined ? "let Ship run the hooks the branch changed (the user's yes)" : 'ship past the secret check (the user says what is not a secret)')
   else if (method === 'aiAsk' && String(p.chat ?? '').startsWith('widget:')) notAgent(p, "ask in an extension's page chat (what Laki AI changes there stays on)")

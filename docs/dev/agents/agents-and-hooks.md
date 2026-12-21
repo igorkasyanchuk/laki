@@ -190,3 +190,10 @@ tasks take `perm` (`PERM_ASKS`: auto, acceptEdits, plan; never bypassPermissions
 never asks unless `codexBoxed` (codex's acceptEdits in its sandbox). A codex an agent or a bot starts naming no mode
 gets `settings.codexAgentPerm` (unset: auto; acceptEdits only where boxed, else auto: agentWaits.ts `agentPerm`).
 
+**The permission ceiling** (A85): `settings.agentPermMax`, set only by the window's `permCeiling { max, confirm }` (Bypass
+permissions typed BYPASS; main.ts refuses `permWrites` from any other caller: an agent, a bot's turn, the CLI, MCP, remote
+access). `PERM_RANK` orders plan, ask, acceptEdits, auto, bypassPermissions; `startsAskless` then refuses what ranks above
+it (what never asks ranks as bypass, codex's boxed Accept edits as acceptEdits), unset: the old rule (none that never
+asks). Stored modes, the window's alone: `Bot.perm` (the agents a bot starts: agentWaits.ts `agentPerm`), a scheduled
+task's `perm`, a `RunAction.perm`, each lowered to the ceiling at its next use (`permClamp`, a log line); a batch step's
+`perm` (from the bot, within the ceiling), else its bot's, else the codex default.

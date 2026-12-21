@@ -106,6 +106,12 @@ export const codexBoxed = (agent?: string, perm?: string, args?: string, off?: b
   agent === 'codex' && perm === 'acceptEdits' && !off && !permInArgs(agent, args) && !bypassArgs(args) && !/(^|\s)(-s|--sandbox|--full-auto|-a|--ask-for-approval)(?=[\s=]|$)|\b(sandbox_mode|approval_policy)\s*=|danger-full-access/.test(args ?? '')
 // A83: the modes an agent, a bot or a scheduled task may name for an agent it starts (never Bypass permissions)
 export const PERM_ASKS = ['auto', 'acceptEdits', 'plan'] as const
+// A85: the modes from the most careful up ('ask': the agent's own asking); the user's ceiling (settings.agentPermMax) for
+// what bots, batches, scheduled tasks, actions and agents start: none above it (unset: none that never asks, as before)
+export const PERM_RANK = ['plan', 'ask', 'acceptEdits', 'auto', 'bypassPermissions'] as const
+export const PERM_WORDS: Record<(typeof PERM_RANK)[number], string> = { plan: 'Plan', ask: 'Ask', acceptEdits: 'Accept edits', auto: 'Auto', bypassPermissions: 'Bypass permissions' }
+export const permRank = (p?: string) => (i => (i < 0 ? 1 : i))((PERM_RANK as readonly string[]).indexOf(p ?? 'ask')) // none or one not listed: the agent's own asking
+export const withinCeiling = (perm: string | undefined, max: string | undefined) => !max || permRank(perm) <= permRank(max)
 // the flags your shell's alias for an agent's command (agentBin) adds after it (its `alias` list: zsh's name='value',
 // bash's alias name='value', fish's alias name 'value'): alias codex='codex --dangerously-bypass-approvals-and-sandbox'.
 // By agent; an alias to another command (npx …), or with no flags, adds none (core.ts aliasOf)
@@ -339,7 +345,7 @@ export function coldCache(o: { agent?: string; used?: number; last?: CtxLast }, 
 // expose: who Expose to the world lets in by default (emails, *@domains; empty: anyone with the link)
 // actions: Run ▾'s for the project's workspaces, after the global ones (one of the same name and target replaces it);
 // target any: whichever agent runs (the focused one first)
-export type RunAction = { name: string; target: Agent | 'any' | 'shell'; text: string; slug?: string; model?: string; effort?: string /* A82: a new tab of its agent starts with them (a live one keeps its own) */ } // slug: unique across Settings' and every project's (actionSlug), what a workflow's use: names
+export type RunAction = { name: string; target: Agent | 'any' | 'shell'; text: string; slug?: string; model?: string; effort?: string /* A82: a new tab of its agent starts with them (a live one keeps its own) */; perm?: string /* A85: its mode there (the window's alone), under the ceiling */ } // slug: unique across Settings' and every project's (actionSlug), what a workflow's use: names
 // a prompt template: {{prompt}} (what's typed), {{project}}, {{base}}; settings.templates and a project's own
 export type Template = { name: string; text: string; repo?: true } // repo: the repo's .laki/prompts (core.ts repoPrompts), trusted with its .laki.json
 // copy: gitignore-style patterns of files git doesn't keep (.env…) a new worktree gets from the main checkout, with .worktreeinclude's
@@ -1040,6 +1046,7 @@ export const WHEN_DONE_WAIT = 60_000 // the countdown before it acts, which Canc
 export type InHook = { name: string; kind: 'github' | 'linear' | 'key'; project?: string; signed?: boolean } // signed: 'key' only, X-Laki-Signature required (inbound.ts)
 export const BACKUP_DIR = '~/Documents/Laki backups' // #B2: the weekly backup's folder unless you pick one (made the first time, when ~/Documents is there)
 export type Settings = {
+  agentPermMax?: (typeof PERM_RANK)[number] // A85: the highest mode what bots, batches, schedules, actions and agents start may run in (the window's alone: permCeiling)
   codexAgentPerm?: 'auto' | 'acceptEdits' | 'plan' // A83: codex tabs bots and agents start (unset: auto; Accept edits only where codexBoxed)
   waitCardAfter?: number // A83: minutes a bot's or helper's agent waits before a card on screen (unset: 2)
   wsUrls?: false // F5: Settings › General › Workspace addresses off: no <ws>.<project>.localhost, no $LAKI_URL (wsProxy.ts)
@@ -1598,7 +1605,7 @@ export function restTill(b: Pick<Bot, 'quiet' | 'snooze'>, t: number) {
 }
 // K1: a bot as a file (botKit.ts botExport, botImport): its setup, never its permissions, folders, vault or projects' ids
 export type BotFile = { laki: 'bot'; v: 1; bot: Record<string, unknown>; projects?: string[] /* by name */; routines?: { name?: string; prompt: string; when: string; trigger?: TaskTrigger; action?: string; project?: string /* by name */ }[]; memory?: string[] }
-export type Bot = { idleMax?: number /* W31: idle wakes before it stops following (unset: IDLE_MAX) */; answerAgents?: true /* A67: it answers its own agents' choice questions (botAnswer.ts) */; id: string; name: string; snooze?: number /* L7: Snooze: till then its own turns wait, as in quiet hours (restTill) */; prompts?: BotPrompt[] /* K4: Quick prompts, chips over its box (BOT_PROMPTS) */; quiet?: BotQuiet /* K5: Quiet hours: its own turns wait (bots.ts botsWake) */; notify?: 'asks' | 'off' /* K6: your notifications for it; unset: asks and Done */; wakeModel?: string /* K7: the model of its own turns (wake-ups, check-ins, routines, other bots'): ai.ts aiAsk */; alerts?: BotAlerts /* A20: what it may put up on its own; none: notice */; inbox?: true /* A25: it takes files from its workspaces' agents (laki_tell_bot files), the window's switch */; goal?: string /* A10: the user's standing goal for it (BOT_GOAL_MAX), in every prompt after its rules (bots.ts botSystem) */; icon?: string; color?: string; face?: true /* V14: its character (ui.tsx BotFace) over its icon */; threads?: BotThread[]; suggestions?: BotSuggestion[]; dismissedSuggestions?: (BotSuggestion & { gone: number })[] /* A9 */; under?: string /* F12: the main bot it helps (one level: botUnder); its Done: goes there, not to you */; memoryTrash?: (Memory & { gone: number; i: number })[] /* F10: its memory lines deleted, MEMORY_TRASH_DAYS (i: where it was) */; about: string; backend?: AiBackend; preset?: string /* a profile of its backend's agent: its account, env, model and effort */; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number
+export type Bot = { perm?: string /* A85: the mode of the agents it starts (the window's alone), under the ceiling */; idleMax?: number /* W31: idle wakes before it stops following (unset: IDLE_MAX) */; answerAgents?: true /* A67: it answers its own agents' choice questions (botAnswer.ts) */; id: string; name: string; snooze?: number /* L7: Snooze: till then its own turns wait, as in quiet hours (restTill) */; prompts?: BotPrompt[] /* K4: Quick prompts, chips over its box (BOT_PROMPTS) */; quiet?: BotQuiet /* K5: Quiet hours: its own turns wait (bots.ts botsWake) */; notify?: 'asks' | 'off' /* K6: your notifications for it; unset: asks and Done */; wakeModel?: string /* K7: the model of its own turns (wake-ups, check-ins, routines, other bots'): ai.ts aiAsk */; alerts?: BotAlerts /* A20: what it may put up on its own; none: notice */; inbox?: true /* A25: it takes files from its workspaces' agents (laki_tell_bot files), the window's switch */; goal?: string /* A10: the user's standing goal for it (BOT_GOAL_MAX), in every prompt after its rules (bots.ts botSystem) */; icon?: string; color?: string; face?: true /* V14: its character (ui.tsx BotFace) over its icon */; threads?: BotThread[]; suggestions?: BotSuggestion[]; dismissedSuggestions?: (BotSuggestion & { gone: number })[] /* A9 */; under?: string /* F12: the main bot it helps (one level: botUnder); its Done: goes there, not to you */; memoryTrash?: (Memory & { gone: number; i: number })[] /* F10: its memory lines deleted, MEMORY_TRASH_DAYS (i: where it was) */; about: string; backend?: AiBackend; preset?: string /* a profile of its backend's agent: its account, env, model and effort */; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number
   instructions?: string // its rules, the user's (botSystem: after About)
   group?: string // the list's group (Grouped)
   pinned?: number // Pinned, above the groups: when, their order
@@ -2367,7 +2374,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 394
+export const API = 395
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

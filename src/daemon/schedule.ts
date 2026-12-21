@@ -1,5 +1,6 @@
 // prompts for later: the board's to-dos, the calendar's reminders and scheduled tasks. core.ts imports it, and its users import it directly.
 
+import { permClamp } from './agentWaits.ts'
 import { TIDY_ACTION } from '../shared/memoryTidy.ts'
 import { now as clock } from '../shared/clock.ts' // the rig's LAKI_NOW, Date.now() otherwise
 import { createHash, randomUUID } from 'node:crypto'
@@ -9,7 +10,7 @@ import { homedir } from 'node:os'
 import { join, relative, resolve, sep } from 'node:path'
 import { CODEX_HOOKS, hookFiles, hookMap, type HookRow } from '../shared/hookMap.ts'
 import { wsDir } from './sparse.ts'
-import { PERM_ASKS, aiOn, type AwayKept, flowsOn, HIDDEN, HOME_ACCOUNT, isAgent, type MemoryFrom, LIMIT_AGENTS, type OnlyIf, type Project, type TaskEvent, type TaskEventIn, type TaskMarks, type TaskTrigger, type Pending, type PendingView, type Reminder, REMINDERS_MAX, type RunState, type Schedule, type ScheduleRun, type Tab, type TaskAfter, type Todo, USAGE_AT, type UsageWindow, resetOf, type Workspace } from '../shared/types.ts'
+import { PERM_ASKS, withinCeiling, aiOn, type AwayKept, flowsOn, HIDDEN, HOME_ACCOUNT, isAgent, type MemoryFrom, LIMIT_AGENTS, type OnlyIf, type Project, type TaskEvent, type TaskEventIn, type TaskMarks, type TaskTrigger, type Pending, type PendingView, type Reminder, REMINDERS_MAX, type RunState, type Schedule, type ScheduleRun, type Tab, type TaskAfter, type Todo, USAGE_AT, type UsageWindow, resetOf, type Workspace } from '../shared/types.ts'
 import { nextRun, parseAfter, parseAt, parseWhen, partsOf, stamp, whenOf, wsTitle, zoneOf } from '../shared/when.ts'
 import { type Block as FlowBlock, FLOW_ENDED, inputVals } from '../shared/workflow.ts'
 import { accountFor, usageWho } from './accounts.ts'
@@ -277,6 +278,7 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   for (const k of ['model', 'effort', 'perm'] as const) if (bot || s.workflow || s.widget || typeof s[k] !== 'string' || !s[k]!.trim()) delete s[k]
   else s[k] = s[k]!.trim()
   if (s.perm && !(PERM_ASKS as readonly string[]).includes(s.perm)) throw new Error('perm: auto, acceptEdits or plan (a scheduled run never bypasses its asks)') // A83
+  if (s.perm && o.perm !== undefined && !withinCeiling(s.perm, state.settings?.agentPermMax)) throw new Error(`perm: above the permission ceiling (${state.settings!.agentPermMax}): Settings › Agents & profiles`) // A85
   if (s.model || s.effort || s.perm) modelCheck(pr?.agent ?? s.preset, s.model, s.effort, s.perm)
   if (s.ws === 'parent' && (s.workflow || s.widget)) throw new Error("in the same workspace as its run: that's for an agent's task")
   if (bot || s.workflow || (ext && !ext.scoped)) {
@@ -1375,7 +1377,7 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
       if (s.ws === 'same') sameMaking.add(s.id)
       const pr = o.event?.kind.startsWith('pr.') && plain(o.event.url) // T4: a PR's event: the PR is its workspace's link
       const onPr = s.ws !== 'local-new' && prUrl // a /laki comment on a PR: a worktree on its branch
-      const ws = await wsNew({ project: s.project, preset: s.preset, prompt, name: title, vars: true, model: s.model, effort: s.effort, perm: s.perm, ...(s.ws !== 'local-new' && s.base && { base: s.base }), ...(s.ws !== 'local-new' && s.noSetup && { noSetup: true }), ...(s.ws === 'local-new' && { local: true, another: true }), ...(onPr ? { pr: onPr } : pr && { linked: pr, guessed: true }), ...(o.event && { outside: true }) }).finally(() => sameMaking.delete(s.id))
+      const ws = await wsNew({ project: s.project, preset: s.preset, prompt, name: title, vars: true, model: s.model, effort: s.effort, perm: (s.perm = permClamp(s.perm, `scheduled task ${s.id}`)), ...(s.ws !== 'local-new' && s.base && { base: s.base }), ...(s.ws !== 'local-new' && s.noSetup && { noSetup: true }), ...(s.ws === 'local-new' && { local: true, another: true }), ...(onPr ? { pr: onPr } : pr && { linked: pr, guessed: true }), ...(o.event && { outside: true }) }).finally(() => sameMaking.delete(s.id))
       // on the task as it is now: one edited while its workspace was made is another object (scheduleSet replaces it), and
       // one moved elsewhere meanwhile takes none
       const cur = state.schedules?.find(x => x.id === s.id)
@@ -1406,7 +1408,7 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
           r.what = 'queued' in sent ? `queued for its tab, ${live.name} (it was working)` : `sent to its tab, ${live.name}`
         }
       } else {
-        const t = addTab(ws.id, { preset: s.preset, prompt, vars: true, model: s.model, effort: s.effort, perm: s.perm }) // A82, A83
+        const t = addTab(ws.id, { preset: s.preset, prompt, vars: true, model: s.model, effort: s.effort, perm: (s.perm = permClamp(s.perm, `scheduled task ${s.id}`)) }) // A82, A83, A85: under the ceiling, lowered where it was above
         if (s.fresh) (t.schedule = s.id), save()
         r.tab = t.id
         r.what = `started ${s.fresh ? 'fresh ' : ''}in a new tab, ${t.name}`
