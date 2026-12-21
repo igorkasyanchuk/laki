@@ -640,7 +640,7 @@ export function Pages({ app }: { app: AppCtx }) {
             queueStop: project => void call('mergeQueueStop', { project }),
             popup: id => setShows(q => showPick(q, id)),
             answer: (tab, n, label) => void (allowTap(label), call('answer', { tab, n, label })).catch(() => (w => toast('It asks something else now: open it', w ? () => (setWsId(w), setDialog(null)) : undefined, 'Open'))(byId(tab)?.workspace)), // #7: the map's Needs you (a label moved on: refused)
-            open: (id, from) => cardMorph(from, () => (setWsId(id), setDialog(null)), () => document.querySelector<HTMLElement>('.main > .body'), 'board-card'), // the card grows into the workspace
+            open: (id, from, tab) => cardMorph(from, () => (tab ? selectTab({ id: tab, workspace: id }) : setWsId(id), setDialog(null)), () => document.querySelector<HTMLElement>('.main > .body'), 'board-card'), // the card grows into the workspace
             start: t => {
               // a folder's own workspace has its session already: another one beside it, for this prompt
               const plain = view.projects.find(p => p.id === t.project)?.git === false

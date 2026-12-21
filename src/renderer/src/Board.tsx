@@ -22,7 +22,7 @@ import './board.css'
 import './pagetitle.css'
 
 export type BoardApi = {
-  open: (ws: string, from?: HTMLElement) => void // from: the card clicked (it grows into the workspace: ui.tsx cardMorph)
+  open: (ws: string, from?: HTMLElement, tab?: string) => void // from: the card clicked (it grows into the workspace: ui.tsx cardMorph); tab: that tab in front (U93's +N more)
   start: (t: Todo) => Promise<unknown>
   add: (project: string, text: string, images: string[], id?: string) => Promise<unknown> // id: Undo's, the deleted one's
   saveImage: (base64: string, ext: string) => Promise<string> // imageSave: the saved file's path
@@ -309,7 +309,7 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
                                   </button>
                                 ))}
                                 {(t.ask?.options.length ?? 0) > c.length && (
-                                  <button type="button" className="small link" onClick={e => (e.stopPropagation(), api.open(w.id, e.currentTarget.closest<HTMLElement>('.board-card') ?? undefined))}>
+                                  <button type="button" className="small link" onClick={e => (e.stopPropagation(), api.open(w.id, e.currentTarget.closest<HTMLElement>('.board-card') ?? undefined, t.id))}>
                                     +{(t.ask?.options.length ?? 0) - c.length} more
                                   </button>
                                 ) /* U93: the rest in its tab */}
