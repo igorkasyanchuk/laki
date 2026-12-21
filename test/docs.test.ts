@@ -128,6 +128,20 @@ test('no more any in src than test/any-baseline.txt', () => {
   assert.ok(n <= base, `${n} ": any" or "as any" in src, the baseline ${base}: remove the any you added (a real type, unknown, a narrower one), or raise test/any-baseline.txt to ${n} on purpose in the same commit`)
 })
 
+// E20: Laki's own reads and writes in a storage folder go through daemon/storageIO.ts (no link followed, no FIFO waited
+// on, plain files only): a line elsewhere in src/daemon with a raw fs call and a storage path is counted, never above
+// test/storage-fs-baseline.txt (lower it as they move; raise it only on purpose, with why, in the same commit)
+const STORAGE_FS = /\b(?:writeFileSync|readFileSync|copyFileSync|appendFileSync|openSync|rmSync|renameSync|mkdirSync|readFile|writeFile|copyFile|appendFile|rm|mkdir|cpSync|symlinkSync|linkSync)\(/
+const storageFsCount = (files: { name: string; text: string }[]) => files.filter(f => f.name !== 'storageIO.ts').flatMap(f => f.text.split('\n')).filter(l => STORAGE_FS.test(l) && /storage|\.canvas\b|storageOf\(/.test(l) && !/^\s*\/\//.test(l)).length
+test('E20: no more raw fs calls on storage paths in src/daemon than test/storage-fs-baseline.txt', () => {
+  const d = new URL('../src/daemon/', import.meta.url).pathname
+  const files = readdirSync(d).filter(f => f.endsWith('.ts')).map(name => ({ name, text: readFileSync(join(d, name), 'utf8') }))
+  const n = storageFsCount(files)
+  const base = Number(read('test/storage-fs-baseline.txt').trim())
+  assert.ok(n <= base, `${n} raw fs calls on a storage folder's paths in src/daemon, the baseline ${base}: go through storageIO.ts (writeNoFollow, readIn, readStorage, createIn, inRoot), or raise the baseline on purpose`)
+  assert.equal(storageFsCount([...files, { name: 'new.ts', text: "writeFileSync(join(ws.storage, 'x.json'), data)" }]), n + 1, 'a new one is counted')
+})
+
 // E2: empty catches in the renderer ('.catch(() => {})', any spacing), held to test/quiet-catch-baseline.txt both ways:
 // a click's refusal shown nowhere is a bug; a background call's says why in a comment
 test('no more empty catches in the renderer than test/quiet-catch-baseline.txt', () => {

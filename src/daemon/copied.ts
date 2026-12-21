@@ -12,7 +12,7 @@ import type { Project, Workspace } from '../shared/types.ts'
 import { writeAtomic } from '../shared/conn.ts'
 import { changed, findWs, state, within, wsLog } from './core.ts'
 import { storageOf } from './storage.ts'
-import { readStorage } from './turnKeep.ts'
+import { readStorage } from './storageIO.ts'
 
 type Rec = { hash: string; size: number; mtime: number }
 export type Copied = { behind: string[]; diverged: string[] }

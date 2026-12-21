@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { inScope, limitMark, overlaps, stepOver, validateBatch } from '../src/daemon/botBatch.ts'
-import { writeNoFollow } from '../src/daemon/turnKeep.ts'
+import { writeNoFollow } from '../src/daemon/storageIO.ts'
 import { BOT_KEY, fresh, openrouter, reply, until } from './helpers.ts'
 
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })

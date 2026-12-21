@@ -6,7 +6,8 @@ import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { CUT_LINE, readStorage, TURN_FILE_MAX, TURN_HEAD, TURN_MAX, TurnKeep, writeNoFollow } from '../src/daemon/turnKeep.ts'
+import { CUT_LINE, TURN_FILE_MAX, TURN_HEAD, TURN_MAX, TurnKeep } from '../src/daemon/turnKeep.ts'
+import { createIn, readIn, readStorage, writeNoFollow } from '../src/daemon/storageIO.ts'
 import { execFileSync } from 'node:child_process'
 
 test('TurnKeep: a short turn unchanged; a 2 MB turn keeps its first and last lines and one marker, and writes the whole of it', t => {
@@ -159,4 +160,45 @@ test('R89: a FIFO in place of a storage file: readStorage and writeNoFollow retu
   writeFileSync(join(dir, 'ok.json'), '{}')
   assert.equal(readStorage(dir, join(dir, 'ok.json'), 10, m => said.push(m)), '{}')
   rmSync(dir, { recursive: true })
+})
+
+// E20: storageIO.ts' four calls, each fed what an agent may put at a name of its storage folder: a link to a file of
+// yours, a link to nothing, a hard link to yours, a FIFO, a folder that's a link out. Your files stay as they were,
+// nothing is made outside, nothing waits
+test('E20: storageIO: links, a dangling link, a hard link, a FIFO and a linked folder, for every call', () => {
+  const top = mkdtempSync(join(tmpdir(), 'laki-sio-'))
+  const root = join(top, 'storage')
+  const out = join(top, 'out')
+  mkdirSync(root)
+  mkdirSync(out)
+  const yours = join(out, 'yours.txt')
+  writeFileSync(yours, 'mine')
+  const ghost = join(out, 'ghost.txt')
+  const cases: [string, (p: string) => void][] = [
+    ['a link', p => symlinkSync(yours, p)],
+    ['a link to nothing', p => symlinkSync(ghost, p)],
+    ['a hard link', p => linkSync(yours, p)],
+    ['a FIFO', p => execFileSync('mkfifo', [p])],
+  ]
+  const t0 = Date.now()
+  for (const [what, make] of cases) {
+    const name = what.replace(/\W+/g, '-')
+    const at = join(root, `${name}.json`)
+    make(at)
+    assert.throws(() => writeNoFollow(root, at, 'x'), Error, `writeNoFollow: ${what}`)
+    assert.throws(() => readIn(root, at, 1 << 20), Error, `readIn: ${what}`)
+    assert.equal(readStorage(root, at, 1 << 20, () => {}), undefined, `readStorage: ${what}`)
+    assert.equal(createIn(root, n => join(root, n > 1 ? `${name}-${n}.json` : `${name}.json`), 'new'), join(root, `${name}-2.json`), `createIn: ${what}`)
+  }
+  // a folder that's a link out of the storage folder: every call refused, nothing made in it
+  symlinkSync(out, join(root, 'lk'))
+  const via = join(root, 'lk', 'f.json')
+  assert.throws(() => writeNoFollow(root, via, 'x'), /outside its storage folder/)
+  assert.throws(() => readIn(root, join(root, 'lk', 'yours.txt'), 1 << 20), /a link out of its storage folder/)
+  assert.equal(readStorage(root, join(root, 'lk', 'yours.txt'), 1 << 20, () => {}), undefined)
+  assert.throws(() => createIn(root, () => via, 'x'), /a link out of its storage folder/)
+  assert.ok(Date.now() - t0 < 1000, 'nothing waited')
+  assert.equal(readFileSync(yours, 'utf8'), 'mine', 'yours as it was')
+  assert.ok(!existsSync(ghost) && !existsSync(join(out, 'f.json')), 'nothing made outside')
+  rmSync(top, { recursive: true })
 })

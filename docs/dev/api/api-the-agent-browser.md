@@ -29,7 +29,7 @@
   title?, w, h, x, y, at }] }`), written one call at a time per workspace; hidden, so not counted among the Artifacts;
   the view's `canvas` counts them (artifacts.ts `canvases`, the scan's). Served by `GET /artifact/<artKey>/<ws>/.canvas/…`
   like any artifact (the sandbox CSP). `laki canvas`, MCP's `laki_canvas` (the browser group).
-  S70: the storage folder is its agent's to write, so `.canvas` must resolve inside it (turnKeep.ts `inRoot`, before
+  S70: the storage folder is its agent's to write, so `.canvas` must resolve inside it (storageIO.ts `inRoot`, before
   each call), pages and `canvas.html` go through `writeNoFollow` (a link: refused), and Keep makes its copy with `wx`
   (a name taken, a link to nothing too: the next `-2`, `-3`). S71: `canvas.json` and every page are read with `readIn` (O_NOFOLLOW,
   O_NONBLOCK, a plain file with one name, a size cap): a page refused is an error naming its frame, and its place in

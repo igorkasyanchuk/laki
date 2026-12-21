@@ -35,7 +35,7 @@ import type { TestFails } from '../shared/testFails.ts'
 import { findingsOf, opinionAgent } from '../shared/opinion.ts'
 import type { Finding } from '../shared/opinion.ts'
 import { wsDir } from './sparse.ts'
-import { readIn, readStorage } from './turnKeep.ts'
+import { readIn, readStorage } from './storageIO.ts'
 
 // a test's path as the worktree has it (the Check card opens it there): an absolute one inside it made relative
 function failsIn(ws: Workspace, f?: TestFails): TestFails | undefined {

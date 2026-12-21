@@ -41,7 +41,7 @@ import { SILENT_MS, stuckHooks } from './stuck.ts'
 import { unheld } from './phone.ts'
 import { register } from './ticks.ts'
 import { dir } from './dir.ts'
-import { writeNoFollow } from './turnKeep.ts'
+import { writeNoFollow } from './storageIO.ts'
 
 const PROMPT_MAX = 4000
 const KEPT = 10 // ended batches kept a bot
