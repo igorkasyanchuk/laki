@@ -12,8 +12,8 @@
 
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { effortsSaid } from './accounts.ts'
 import { CHECK_STEPS, CHECK_TRIES, type CheckRun, type CheckStepName, checkOk, type Goal, type GoalState, type DoneCheck, type Preset, type Proof, type ProofFacts, type Tab, type Workspace } from '../shared/types.ts'
 import { writeAtomic } from '../shared/conn.ts'
@@ -35,6 +35,7 @@ import type { TestFails } from '../shared/testFails.ts'
 import { findingsOf, opinionAgent } from '../shared/opinion.ts'
 import type { Finding } from '../shared/opinion.ts'
 import { wsDir } from './sparse.ts'
+import { readIn } from './turnKeep.ts'
 
 // a test's path as the worktree has it (the Check card opens it there): an absolute one inside it made relative
 function failsIn(ws: Workspace, f?: TestFails): TestFails | undefined {
@@ -227,11 +228,13 @@ export async function runSecondOpinion(o: { ws: string; agent?: unknown; uncommi
 // rewrite the file: what it holds is read back by shape, and only ever shown
 type Kept = { agent: 'claude' | 'codex'; lgtm: boolean; findings: Finding[]; at: number; tree: string; uncommitted?: true; sent?: number[] }
 const kept = new Map<string, Kept>()
+// S72: <storage>/proof/<turn>: written beside a link its agent put there, never through it
+const proofRoot = (folder: string) => ({ noFollow: dirname(dirname(folder)) })
 const keptFile = (ws: Workspace, make = false) => (s => s && join(s, '.laki-opinion.json'))(make ? storageOf(ws) : ws.storage) // a read makes no folder
 function keep(ws: Workspace, k: Kept) {
   kept.set(ws.id, k)
   const f = keptFile(ws, true)
-  if (f) try { writeAtomic(f, JSON.stringify(k), 0o600) } catch (e) { wsLog(ws, `second opinion: not kept: ${(e as Error).message}`) }
+  if (f) try { writeAtomic(f, JSON.stringify(k), 0o600, { noFollow: dirname(f) }) } catch (e) { wsLog(ws, `second opinion: not kept: ${(e as Error).message}`) }
 }
 const SEVS = new Set(['high', 'medium', 'low'])
 function keptOf(ws: Workspace): Kept | undefined {
@@ -364,7 +367,7 @@ function proofCheck(folder: string | undefined, step: CheckStepName, cmd: string
   if (folder)
     try {
       mkdirSync(folder, { recursive: true, mode: 0o700 })
-      writeAtomic(join(folder, md), redact(`# ${name}\n\n\`${cmd}\` ${summary} (exit code ${r.code}).\n\n${fence(r.raw || '(no output)')}\n`), 0o600)
+      writeAtomic(join(folder, md), redact(`# ${name}\n\n\`${cmd}\` ${summary} (exit code ${r.code}).\n\n${fence(r.raw || '(no output)')}\n`), 0o600, proofRoot(folder))
       file = `proof/${basename(folder)}/${md}`
     } catch {} // a full disk: the line stays, its file doesn't
   return { name, ok: r.code === 0, code: r.code, ms, summary, ...(file && { file }) }
@@ -376,7 +379,7 @@ function proofKeep(ws: Workspace, folder: string | undefined, proof: Proof) {
   if (folder)
     try {
       mkdirSync(folder, { recursive: true, mode: 0o700 })
-      writeAtomic(join(folder, 'proof.json'), `${JSON.stringify(proof, null, 1)}\n`, 0o600)
+      writeAtomic(join(folder, 'proof.json'), `${JSON.stringify(proof, null, 1)}\n`, 0o600, proofRoot(folder))
       const top = join(folder, '..')
       for (const old of turnsIn(top).slice(PROOF_KEEP)) rmSync(join(top, old), { recursive: true, force: true })
     } catch {}
@@ -403,14 +406,16 @@ export function proofShot(o: { ws: string; turn: number; png: string }) {
   const top = join(ws.storage, 'proof')
   const folder = join(top, String(p.turn))
   mkdirSync(folder, { recursive: true, mode: 0o700 })
-  writeAtomic(join(folder, 'after.png'), png, 0o600)
+  writeAtomic(join(folder, 'after.png'), png, 0o600, proofRoot(folder))
   p.shots.after = `proof/${p.turn}/after.png`
   const was = turnsIn(top).find(n => Number(n) < p.turn && existsSync(join(top, n, 'after.png')))
-  if (was) copyFileSync(join(top, was, 'after.png'), join(folder, 'before.png')), (p.shots.before = `proof/${p.turn}/before.png`)
+  // S72: the last turn's picture never read through a link, nor this one's written through one (one refused: no before)
+  const before = was ? (() => { try { return readIn(ws.storage!, join(top, was, 'after.png'), 20e6) } catch { return undefined } })() : undefined
+  if (before) writeAtomic(join(folder, 'before.png'), before, 0o600, proofRoot(folder)), (p.shots.before = `proof/${p.turn}/before.png`)
   // how much of the picture changed (shared/pixelDiff.ts), as a percent to a tenth: the card's badge
-  const [a, b] = was ? [pngPixels(readFileSync(join(folder, 'before.png'))), pngPixels(png)] : []
+  const [a, b] = before ? [pngPixels(before), pngPixels(png)] : []
   if (a && b) p.shots.diff = Math.round(pixelDiff(a.px, a.w, a.h, b.px, b.w, b.h) * 1000) / 10
-  writeAtomic(join(folder, 'proof.json'), `${JSON.stringify(p, null, 1)}\n`, 0o600)
+  writeAtomic(join(folder, 'proof.json'), `${JSON.stringify(p, null, 1)}\n`, 0o600, proofRoot(folder))
   changed()
   return p.shots
 }

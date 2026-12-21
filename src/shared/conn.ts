@@ -5,7 +5,7 @@ import { appendFileSync, chmodSync, closeSync, copyFileSync, existsSync, fchmodS
 import { request } from 'node:http'
 import { homedir } from 'node:os'
 import { randomBytes } from 'node:crypto'
-import { basename, dirname, isAbsolute, join, relative } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { oldName } from './caps.ts'
 import { helperBin } from './helper.ts'
@@ -398,10 +398,13 @@ export function readJson<T = any>(p: string): T | undefined {
 // mode: the file's, 0600 unless said (Laki's own data: the data folder is 0700, its files no wider); SHARED: a file the
 // user owns and shares outside Laki keeps its own mode (an editor's save of a script stays executable), a new one 0644
 // under the umask.
-// A link is followed, as writeFileSync does: its file is written, the link stays
+// A link is followed, as writeFileSync does: its file is written, the link stays. S72: noFollow (a workspace's storage
+// folder, its agent's to write, a sandboxed one's too): the path as given, no realpath, the temp file and the rename
+// beside it, so a link (or a hard link) there is replaced, never written through; its folder's real path must stay under
+// the root given, else nothing is written
 export const SHARED = { fresh: 0o644 } as const
-export function writeAtomic(path: string, data: string | Buffer, mode: number | typeof SHARED = 0o600) {
-  const p = (() => {
+export function writeAtomic(path: string, data: string | Buffer, mode: number | typeof SHARED = 0o600, o: { noFollow?: string } = {}) {
+  const p = o.noFollow !== undefined ? path : (() => {
     try {
       return realpathSync(path)
     } catch {
@@ -410,7 +413,8 @@ export function writeAtomic(path: string, data: string | Buffer, mode: number | 
   })()
   const d = dirname(p)
   mkdirSync(d, { recursive: true })
-  const keep = typeof mode === 'number' ? mode : (st => (st?.isFile() ? st.mode & 0o7777 : undefined))(statSync(p, { throwIfNoEntry: false }))
+  if (o.noFollow !== undefined) (([top, at]) => { if (at !== top && !at.startsWith(top + sep)) throw new Error(`${path}: outside its folder: not written`) })([realpathSync(o.noFollow), realpathSync(d)])
+  const keep = typeof mode === 'number' ? mode : (st => (st?.isFile() ? st.mode & 0o7777 : undefined))((o.noFollow !== undefined ? lstatSync : statSync)(p, { throwIfNoEntry: false }))
   const tmp = `${p}.${process.pid}-${randomBytes(4).toString('hex')}.tmp`
   try {
     const fd = openSync(tmp, 'wx', keep ?? SHARED.fresh)

@@ -5,7 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
-- Canvas never reads or writes a page, an export or a kept copy through a link an agent put in its storage folder.
+- Laki never reads or writes its own files in a workspace's storage folder (Canvas, Links, specs, proof, copied files) through a link an agent put there.
 - A PDF opens as its pages in Files and Artifacts: select words or drag a box on a page, write a note, and Send gives all your notes to the agent in one message, each with its page and the words quoted.
 - When a workspace's PR is merged or closed, a card over its agent's prompt offers Continue on a fresh branch: a new branch off the newest base, later commits brought along, and the next Ship opens a new PR.
 - Hover the Reader's ▲▼ (or click the list under them) to browse your earlier prompts, each with its time and the start of the reply; type to search them, and ⏎ or a click jumps there.

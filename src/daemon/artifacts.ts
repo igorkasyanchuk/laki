@@ -31,7 +31,7 @@ const readLinks = async (dir: string): Promise<Kept[]> => {
     return []
   }
 }
-const writeLinks = (dir: string, ls: Kept[]) => writeAtomic(join(dir, LINKS), `${JSON.stringify(ls, null, 1)}\n`, SHARED) // a storage folder's: the user's
+const writeLinks = (dir: string, ls: Kept[]) => writeAtomic(join(dir, LINKS), `${JSON.stringify(ls, null, 1)}\n`, SHARED, { noFollow: dir }) // a storage folder's: the user's (S72: never through a link its agent put there)
 // the view's: newest first, each with a key of its own (path: link:<url>, the gallery's and Info's)
 const viewOf = (ls: Kept[]): Link[] => ls.map(l => ({ path: `link:${l.url}`, url: l.url, title: l.title, at: l.at, ...(l.pin && { pin: true as const }) })).sort((a, b) => +!!b.pin - +!!a.pin || b.at - a.at) // pinned first
 // the files under dir (relative paths), hidden files and folders left out

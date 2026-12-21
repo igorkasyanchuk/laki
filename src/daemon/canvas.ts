@@ -82,7 +82,7 @@ const save = async (dir: string, frames: Frame[], o: { edges?: Edge[]; pins?: Pi
   const on = (n: string) => frames.some(f => f.name === n)
   const edges = (o.edges ?? was.edges).filter(e => on(e.from) && on(e.to))
   const pins = (o.pins ?? was.pins).filter(p => on(p.frame))
-  return writeAtomic(join(dir, 'canvas.json'), `${JSON.stringify({ frames, ...(edges.length && { edges }), ...(pins.length && { pins }) }, null, 1)}\n`, SHARED) // a storage folder's: the user's and their agents'
+  return writeAtomic(join(dir, 'canvas.json'), `${JSON.stringify({ frames, ...(edges.length && { edges }), ...(pins.length && { pins }) }, null, 1)}\n`, SHARED, { noFollow: dirname(dir) }) // a storage folder's: the user's and their agents' (S72: a link there replaced)
 }
 const edgesOf = (v: unknown, names: string[]): Edge[] | undefined => {
   if (v === undefined) return

@@ -110,7 +110,7 @@ function writePage(ws: string | undefined, id: string, html: string): ShownFile 
     mkdirSync(at, { recursive: true })
   }
   const path = join(at, 'index.html')
-  writeAtomic(path, html, SHARED)
+  writeAtomic(path, html, SHARED, { noFollow: root }) // S72: an index.html that's a link: replaced, never written through
   return { root, path, rel: [SCRATCH, 'show', id, 'index.html'].join('/'), kind: 'page', ws: w.id }
 }
 

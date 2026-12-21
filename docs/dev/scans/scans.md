@@ -22,7 +22,10 @@
   counted, nor Laki's own or `scratch/` (F14: shared/storage.ts `counted`, from `kindOf`: `KINDS` by folder, else extension;
   `artifactList` gives each file's kind, laki_artifacts filters by it; `artifactPick` and storage.ts `storageFull` count the
   same; `storageTidy` never ages `LAKI_OWN`, `.canvas/` or the links, and clears `scratch/` after `SCRATCH_DAYS` whatever
-  `storageDays`; `rmStorage` drops `scratch/` as it drops `chats/`; `storageNote` is STORAGE_NOTE), one scan at a time, as `WorkspaceView.artifacts`: the status bar's *Artifacts: n* (a menu: Finder, or *Show here*: panels.tsx
+  `storageDays`; `rmStorage` drops `scratch/` as it drops `chats/`; `storageNote` is STORAGE_NOTE). S72: Laki's own
+  files there (the links file, `canvas.json`, `.laki-copied.json`, `.laki-opinion.json`, a spec's `brief.json` and
+  `README.md`, `proof/`, a live page's `index.html`) go through `writeAtomic(…, { noFollow: <root> })`: no realpath, the
+  temp file renamed beside the path, so a link its agent put there is replaced, never written through; one scan at a time, as `WorkspaceView.artifacts`: the status bar's *Artifacts: n* (a menu: Finder, or *Show here*: panels.tsx
   `ArtifactsBar`, a strip of previews over the status bar from `artifactList` (newest first, 500 at most) and `fileRead`
   `storage` (the folder as the root, `inside`'s checks), a click shows one big, ← → the others; the folder's folders first,
   a click goes in (`dir`), the head's path or ← back out), none at 0. Its links (`LINKS`: http(s), or `file:///`) are `WorkspaceView.links` (newest first): Info's *links* rows, and first in the gallery,

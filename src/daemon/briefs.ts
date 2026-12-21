@@ -6,7 +6,7 @@
 // ponytail: the editor always loads brief.json; README.md is written from it on every save, and one changed by someone
 // else is never read back. An agent changes one only through briefCheck (an item of its checklist done or not)
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { readJson, SHARED, writeAtomic } from '../shared/conn.ts'
 import { BRIEF, type BriefItem, briefsOn } from '../shared/brief.ts'
 import { CHECK_STEPS, HIDDEN, type SpecCheck, specCheckLabel } from '../shared/types.ts'
@@ -56,7 +56,9 @@ const folderOf = (ws: string, id: unknown) => {
   return at
 }
 const docOf = (folder: string): Doc => (d => (d && Array.isArray(d.blocks) ? d : { title: '', blocks: [], saved: 0 }))(readJson(join(folder, 'brief.json')))
-const write = (folder: string, d: Doc) => writeAtomic(join(folder, 'brief.json'), JSON.stringify(d), SHARED)
+// S72: <storage>/briefs/<id>: never written through a link its agent put there
+const noFollow = (folder: string) => ({ noFollow: dirname(dirname(folder)) })
+const write = (folder: string, d: Doc) => writeAtomic(join(folder, 'brief.json'), JSON.stringify(d), SHARED, noFollow(folder))
 // its checklist's items in document order, nested ones too (as specmd.ts writes README.md), and their text
 const checks = (blocks: unknown, out: Blk[] = []): Blk[] => {
   for (const b of Array.isArray(blocks) ? (blocks as Blk[]) : []) {
@@ -110,7 +112,7 @@ export function briefSave(o: { ws: string; id?: string; title: string; blocks: u
   if (findWs(o.ws).specChecks?.[id]) marksSet(o.ws, id, marks)
   md = noted(md, items, marks)
   write(folder, { title, blocks: o.blocks, saved: Date.now(), ...(was?.sent && { sent: was.sent }), ...(was?.rev && { rev: was.rev, ticks: was.ticks }) })
-  writeAtomic(join(folder, 'README.md'), `# ${title || BRIEF}\n\n${md}\n`, SHARED)
+  writeAtomic(join(folder, 'README.md'), `# ${title || BRIEF}\n\n${md}\n`, SHARED, noFollow(folder))
   return { id, path: folder, ...(was?.rev && { rev: was.rev }), marks: marksOf(o.ws, id), scripts: scriptsOf(o.ws) }
 }
 // README.md's nth checklist line (`- [ ]`, `- [x]`, outside a code block) set to done
@@ -196,7 +198,7 @@ function tick(ws: string, id: string, folder: string, d: Doc, n: number, done: b
     const readme = join(folder, 'README.md')
     const md = existsSync(readme) ? readFileSync(readme, 'utf8') : ''
     const next = flip(md, n, done, items.length)
-    if (next !== md) writeAtomic(readme, next, SHARED)
+    if (next !== md) writeAtomic(readme, next, SHARED, noFollow(folder))
     broadcast({ ev: 'brief', ws, id, ...(b.id && { block: b.id }), checked: done, rev, marks: marksOf(ws, id), ...progressOf(d.blocks) })
   }
   return { ...progressOf(d.blocks), item: `${n + 1}. ${textOf(b.content).trim()}` }
@@ -215,7 +217,7 @@ export function briefCheckSet(o: { ws: string; id: string; block: string; script
   const marks = { ...marksOf(o.ws, o.id), [o.block]: script ? { script, ...(args.length && { args }) } : {} } // another check proves another thing: what ran before says nothing of it
   marksSet(o.ws, o.id, marks)
   const readme = join(folder, 'README.md')
-  if (existsSync(readme)) writeAtomic(readme, noted(readFileSync(readme, 'utf8'), items, marks), SHARED)
+  if (existsSync(readme)) writeAtomic(readme, noted(readFileSync(readme, 'utf8'), items, marks), SHARED, noFollow(folder))
   broadcast({ ev: 'brief', ws: findWs(o.ws).id, id: o.id, marks: marksOf(o.ws, o.id), ...progressOf(d.blocks) })
   return { marks: marksOf(o.ws, o.id) }
 }

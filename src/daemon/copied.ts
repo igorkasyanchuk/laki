@@ -34,7 +34,7 @@ function recsOf(ws: Workspace) {
 function keep(ws: Workspace, r: Record<string, Rec>) {
   recs.set(ws.id, r)
   const f = fileOf(ws, true)
-  if (f) try { writeAtomic(f, JSON.stringify(r), 0o600) } catch (e) { wsLog(ws, `copied files: not kept: ${(e as Error).message}`) }
+  if (f) try { writeAtomic(f, JSON.stringify(r), 0o600, { noFollow: dirname(f) }) } catch (e) { wsLog(ws, `copied files: not kept: ${(e as Error).message}`) }
 }
 
 // copyIncludes' end: what the worktree has of the list now, as the checkout has it (copied now, or before: a spare's, a

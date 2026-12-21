@@ -2,7 +2,8 @@
 // name again replaces its page and keeps its place; moved, kept as an artifact, exported as one page, removed; served
 // as an artifact (the sandbox CSP); laki canvas from stdin; an agent's own workspace only
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, linkSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
@@ -177,4 +178,45 @@ test('S71 canvas: read and export never read a frame through a link or a hard li
   assert.ok(!out.includes('PRIVATE-KEY-BYTES'), 'its bytes never in the export')
   assert.match(out, /frame soft: a link/)
   await assert.rejects(rig.rpc('canvasKeep', { ws: ws.id, name: 'hard' }), /frame hard/)
+})
+
+// S72: Laki's own writes into a storage folder (writeAtomic's noFollow): a link its agent put in place of the file is
+// replaced, never written through: the links file, canvas.json, the copied files' record and a spec's README.md
+test('S72 storage folder: links, canvas.json, .laki-copied.json and a README.md that are links get replaced, never written through', async t => {
+  const rig = await fresh(t, { env: { LAKI_COPIED_MS: '150' } })
+  const git = (...a: string[]) => execFileSync('git', a, { cwd: rig.repo, env: rig.env })
+  writeFileSync(join(rig.repo, '.gitignore'), '.env\n')
+  writeFileSync(join(rig.repo, '.worktreeinclude'), '.env\n')
+  git('add', '.gitignore', '.worktreeinclude')
+  git('commit', '-qm', 'include')
+  writeFileSync(join(rig.repo, '.env'), 'A=1\n')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'a' })
+  await rig.rpc('canvasPut', { ws: ws.id, frames: [{ name: 'one', html: '<h1>one</h1>' }] })
+  const st: string = await until(async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id).storage, 'its storage folder')
+  const yours = join(rig.home, 'yours.txt')
+  writeFileSync(yours, 'mine')
+  const swap = (f: string) => (rmSync(f, { force: true }), symlinkSync(yours, f))
+  const replaced = (f: string) => assert.ok(lstatSync(f).isFile(), `${f}: a file of its own now`)
+  // the links file
+  swap(join(st, '.laki-links.json'))
+  await rig.rpc('linkPin', { ws: ws.id, url: 'https://example.com' })
+  replaced(join(st, '.laki-links.json'))
+  // canvas.json
+  swap(join(st, '.canvas', 'canvas.json'))
+  await rig.rpc('canvasPut', { ws: ws.id, frames: [{ name: 'two', html: '<h1>two</h1>' }] })
+  replaced(join(st, '.canvas', 'canvas.json'))
+  // the copied files' record
+  swap(join(st, '.laki-copied.json'))
+  writeFileSync(join(rig.repo, '.env'), 'A=2\n')
+  await until(async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id).copied?.behind.includes('.env'), '.env behind')
+  await rig.rpc('copiedUpdate', { ws: ws.id, files: ['.env'] })
+  replaced(join(st, '.laki-copied.json'))
+  // a spec's README.md
+  await rig.rpc('settingsSet', { briefs: true })
+  const b = await rig.rpc('briefSave', { ws: ws.id, title: 'A spec', blocks: [], markdown: 'one' })
+  swap(join(b.path, 'README.md'))
+  await rig.rpc('briefSave', { ws: ws.id, id: b.id, title: 'A spec', blocks: [], markdown: 'two' })
+  replaced(join(b.path, 'README.md'))
+  assert.equal(readFileSync(yours, 'utf8'), 'mine', 'your file as it was')
 })
