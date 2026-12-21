@@ -314,6 +314,7 @@ button.bot-live-item:hover { background: var(--hover); }
 
 /* X18: a bot's page: the card in its chat (a frame made at Run) and the big view (BotPage.tsx) */
 .bot-page-card { outline: none; margin: var(--sp-2) 0; border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; background: var(--panel); }
+.bot-page-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } /* U92: a ring by keyboard, none on a click */
 .bot-page-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
 .bot-page-head > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-page-web { margin: 0; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }

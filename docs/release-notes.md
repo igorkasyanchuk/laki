@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A bot's page in its chat and the Canvas show a focus ring when you reach them with Tab.
 - A bot's new update is no longer dropped after one failed try because an older one had used up its tries.
 - Quick clicks on Viewed in Review: a failed one no longer undoes a newer click.
 - A bot batch step you retry gets its full time limit again.
