@@ -2,7 +2,7 @@
 // Restore makes the worktree again on its branch with the file back; past settings.wsTrashDays the record and its ref go
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until, shared } from './helpers.ts'
@@ -429,4 +429,49 @@ test("R115: a Restore whose files don't come back keeps them at a ref no later a
   assert.equal(kept(gone.id).length, 1, 'within 30 days')
   await rig.rpc('wsTrashTidy', { now: Date.now() + 31 * 86400e3 })
   assert.deepEqual([kept(gone.id), (await now(gone.id)).unrestored], [[], undefined])
+})
+
+// R116: a Restore the daemon's stop cut short: its worktree is there, the workspace still archived
+test('R116: Restore goes on from a worktree a cut one left, its files back; another folder there is refused, untouched; asked twice at once it runs once', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim()
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'cut' })
+  const { id: tab } = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its chat')
+  const starts = () => rig.fakeLog().filter((x: any) => x.bin === 'claude' && x.tab === tab).length
+  const archive = async (text: string) => (writeFileSync(join(ws.path, 'draft.txt'), text), await rig.rpc('wsArchive', { id: ws.id }))
+  const back = () => readFileSync(join(ws.path, 'draft.txt'), 'utf8')
+  await archive('one\n')
+  git(rig.repo, 'worktree', 'add', '-q', ws.path, ws.branch)
+  await rig.rpc('wsRestore', { id: ws.id })
+  assert.equal(back(), 'one\n')
+  // cut before its files were checked out: they come too
+  await archive('two\n')
+  git(rig.repo, 'worktree', 'add', '-q', '--no-checkout', ws.path, ws.branch)
+  await rig.rpc('wsRestore', { id: ws.id })
+  assert.equal(back(), 'two\n')
+  assert.equal(git(ws.path, 'status', '--porcelain'), '?? draft.txt', 'every file of its branch is there')
+  // someone else's folder, then this repo's worktree on another branch: refused, as they were
+  await archive('three\n')
+  mkdirSync(ws.path)
+  writeFileSync(join(ws.path, 'theirs.txt'), 'theirs\n')
+  await assert.rejects(rig.rpc('wsRestore', { id: ws.id }), /is there already, and it isn't this workspace's worktree: Laki won't write over it/)
+  assert.deepEqual(readdirSync(ws.path), ['theirs.txt'])
+  rmSync(ws.path, { recursive: true })
+  git(rig.repo, 'worktree', 'add', '-q', '-b', 'mine', ws.path)
+  await assert.rejects(rig.rpc('wsRestore', { id: ws.id }), /a worktree on mine, not /)
+  assert.equal(git(ws.path, 'branch', '--show-current'), 'mine')
+  git(rig.repo, 'worktree', 'remove', '--force', ws.path)
+  // git's own reason, not its progress
+  git(rig.repo, 'worktree', 'add', '-q', join(rig.home, 'other'), ws.branch)
+  await assert.rejects(rig.rpc('wsRestore', { id: ws.id }), (e: Error) => /git worktree add failed: fatal: /.test(e.message) && !/Preparing/.test(e.message))
+  git(rig.repo, 'worktree', 'remove', '--force', join(rig.home, 'other'))
+  // two at once: one Restore, its tab started once
+  const n = starts()
+  const both = await Promise.all([rig.rpc('wsRestore', { id: ws.id }), rig.rpc('wsRestore', { id: ws.id })])
+  assert.deepEqual(both.map(w => w.id), [ws.id, ws.id])
+  assert.equal(back(), 'three\n')
+  await until(() => starts() > n, 'its agent up')
+  await new Promise(ok => setTimeout(ok, 500))
+  assert.equal(starts(), n + 1)
 })

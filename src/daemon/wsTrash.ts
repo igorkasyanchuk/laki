@@ -122,7 +122,7 @@ export async function wsTrashRestore(o: { id: string }) {
   // its branch, or made again at the commit it was on (a branch deleted since)
   if (!(await hasRef(proj, `refs/heads/${r.branch}`))) await git(proj, 'branch', r.branch, `${ref}^`)
   await sparseAdd(proj, r.paths, r.path, r.branch).catch(e => {
-    throw new Error(`git worktree add failed: ${String(e.stderr || e.message).trim()}`)
+    throw new Error(`git worktree add failed: ${gitWhy(e)}`)
   })
   const id = state.workspaces.some(w => w.id === r.id) ? await uniqueWsId(r.id, proj) : r.id
   const ws: Workspace = { id, project: proj.id, path: r.path, branch: r.branch, base: r.base, kind: 'worktree', port: allocPort(), created: Date.now(), ...(r.unrestored && { unrestored: r.unrestored }), ...(r.name && { name: r.name }), ...(r.madeBranch && { madeBranch: true }), ...(r.imported && { imported: true }), ...(r.paths && { paths: r.paths }) }

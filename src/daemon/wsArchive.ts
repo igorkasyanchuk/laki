@@ -2,9 +2,9 @@
 // its worktree removed (teardown), its uncommitted files kept for Restore (files.ts archiveKeep). Out of core.ts
 // (test/docs.test.ts CORE_MAX); core re-exports it. In core's cycle: nothing here reads another module's binding as it
 // loads (test/load-order.test.ts).
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { ARCHIVE_FAILED, type DetachedKept, type GateHeld, RAIL_PINS, type Tab, type Unrestored, type Workspace } from '../shared/types.ts'
+import { ARCHIVE_FAILED, type DetachedKept, type GateHeld, type Project, RAIL_PINS, type Tab, type Unrestored, type Workspace } from '../shared/types.ts'
 import { alertShow } from './alerts.ts'
 import { branchGone } from './branchTidy.ts'
 import * as cs from './codespace.ts'
@@ -12,10 +12,11 @@ import { allocPort, callerAgent, causeEv, causeRun, changed, childEnv, dropWs, e
 import { archiveBack, archiveHas, archiveKeep, brokenOf, gitWhy } from './files.ts'
 import { SAFE_GIT, worktreeLock } from './gitFence.ts'
 import { broken, forward, hosts, hostScript, hostUp, live, mac, making, readHostCfgs, sshIn } from './hosts.ts'
+import { headOf } from './pr.ts'
 import { stopShares, stopTunnels } from './remote.ts'
 import { asleep } from './resources.ts'
 import { ranOf, scriptLog } from './scriptLogs.ts'
-import { sparseAdd, wsDir } from './sparse.ts'
+import { sparseAdd, sparseAs, wsDir } from './sparse.ts'
 import { chatFile, keepChats, rmStorage } from './storage.ts'
 import { run } from './toolStop.ts'
 import { turnDrop } from './turnKeep.ts'
@@ -240,14 +241,37 @@ export async function wsFilesBack(o: { ws: string; dismiss?: boolean }) {
   return { ok: true }
 }
 
-export async function wsRestore(ref: string) {
+// R116: at its path already: its own worktree, sound and on its branch, is what a Restore cut short (the daemon stopped)
+// left, gone on with; anything else is refused in words, never written over. An empty folder is git's to fill
+async function leftThere(proj: Project, ws: Workspace) {
+  if (proj.host || !existsSync(ws.path) || (statSync(ws.path).isDirectory() && !readdirSync(ws.path).length)) return false
+  const no = (what: string) => new Error(`${ws.path} is there already, ${what}: Laki won't write over it. Move it away, then restore again`)
+  const real = realpathSync(ws.path)
+  const listed = (await git(proj, 'worktree', 'list', '--porcelain')).split('\n').some(l => l.startsWith('worktree ') && (p => p === real || (existsSync(p) && realpathSync(p) === real))(l.slice(9)))
+  if (!listed || brokenOf({ ...ws, archived: false })) throw no("and it isn't this workspace's worktree")
+  const on = headOf(ws.path)
+  if (on !== ws.branch) throw no(`a worktree on ${on ?? 'no branch'}, not ${ws.branch}`)
+  // cut before its files were all checked out: git writes its index last
+  if (!(await git(ws, 'ls-files', '-z'))) await sparseAs(proj, ws.path, ws.paths), await git(ws, ...SAFE_GIT, 'reset', '-q', '--hard')
+  wsLog(ws, 'restore: its worktree was there already (a restore cut short): gone on with')
+  return true
+}
+const restoring = new Map<string, Promise<Workspace>>() // R116: asked twice at once: one Restore
+export async function wsRestore(ref: string): Promise<Workspace> {
   const ws = findWs(ref)
+  const on = restoring.get(ws.id)
+  if (on) return on
   if (!ws.archived) return ws
+  const p = restore(ws).finally(() => restoring.delete(ws.id))
+  restoring.set(ws.id, p)
+  return p
+}
+async function restore(ws: Workspace) {
   const proj = findProject(ws.project)
   if (proj.kind === 'scratch') mkdirSync(ws.path, { recursive: true, mode: 0o700 }) // No project's: its folder, as it was
-  else if (ws.codespace === undefined)
+  else if (ws.codespace === undefined && !(await leftThere(proj, ws)))
     await sparseAdd(proj, ws.paths, ws.path, ws.branch).catch(e => {
-      throw new Error(`git worktree add failed: ${String(e.stderr || e.message).trim()}`)
+      throw new Error(`git worktree add failed: ${gitWhy(e)}`)
     })
   if (ws.codespace) await hostUp(ws.host!, true).catch(() => {}) // started again (connect's csUp): hostUp refuses an archived one's otherwise
   if (ws.host) await readHostCfgs(ws)

@@ -105,6 +105,12 @@ later archive writes over it. `filesBack` (`wsRestore`, `wsRepair`'s Recreate, `
 (`ref`, `why`, `at`) and says it once as a notice; the workspace's bar has *Try again* (`wsFilesBack`, the user's: refused
 over a file that changed since, named) and *Dismiss* (the bar goes, the ref stays). The refs go with `wsTrashDays` only.
 
+R116: `wsRestore` runs once however often it's asked (`restoring`, by workspace) and goes on from what a cut one left (the
+daemon stopped after `git worktree add`): a folder at its path that the repo lists as a worktree, soundly linked
+(`brokenOf`) and on its branch (`leftThere`; one whose files weren't checked out yet gets them). Any other folder there is
+refused in words, untouched. The later steps are safe to repeat: `copyIncludes` skips what's there, `archiveBack` with no ref
+does nothing.
+
 R110: commits made on a detached HEAD go on a branch of their own first (worktreeOps.ts `keepDetached`, `teardown`'s first
 step): `<branch>-detached`, `-2`, `-3` while taken, none when a branch, a remote's or a tag has them. One git can't make
 throws, so the folder stays. `wsArchive` and `wsRm` return it (`detached { branch, commits }`) for the toast.
