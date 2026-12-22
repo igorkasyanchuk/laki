@@ -5,6 +5,7 @@ import { followupOf, NO_PROJECT, profileOn, aiOn as aiOnOf } from '../../shared/
 import { opLeft, opWords } from '../../shared/nextStep'
 import { parseBatchTasks } from '../../shared/batchPrompt'
 import { hasCap } from '../../shared/caps'
+import { sendsAlone } from '../../shared/queueText'
 import { version } from '../../../package.json'
 import { COPILOT_INSTALL, CURSOR_INSTALL, INSTALL } from '../../shared/install'
 import { type ArtPick, type GitOp, type Schedule, type WorkspaceView, forgeLabel, forgeRefsIn, type Suggestion, GOAL_SAYS, REPO, docUrl, AGENT_NAMES, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, effortsFor, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, modelOf, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
@@ -3250,10 +3251,11 @@ export function LaterStrip({ tab, later, onNow, onEdit, onCancel }: { tab: TabVi
   )
 }
 
+const ALONE = 'A /command or ! line waits here: it goes on its own, as the turn ends' // queueText.ts sendsAlone
 // a tab's queue: what goes as its turn ends, in a strip under its terminal (Panes' foot: the terminal gets shorter, the
 // TUI is never covered). Each one edited in place (⌘⏎ saves, Esc cancels), removed (App's toast has Undo) or dragged
-// into another place, all through onSave (the daemon's queueSet, with the list it started from); Send now stops the
-// turn and types the first; Send all (two or more, its agent at work and one that reads what's typed while it works:
+// into another place, all through onSave (the daemon's queueSet, with the list it started from); Stop and send
+// stops the turn and types the first; Send all (two or more, its agent at work and one that reads what's typed while it works:
 // steers) types them all into the turn, together, and stops nothing
 export function QueueStrip({ tab, onSave, onNow, onAll, onResume, onClear, onRemove }: { tab: TabView; onResume?: () => void; onSave: (queue: string[], was: string[], from?: number[] /* each one's old place */) => Promise<boolean>; onNow: () => void; onAll?: () => void; onClear: () => void; onRemove: (i: number) => void }) {
   const q = tab.queue ?? []
@@ -3261,6 +3263,7 @@ export function QueueStrip({ tab, onSave, onNow, onAll, onResume, onClear, onRem
   const [drag, setDrag] = useState<{ from: number; over: number } | null>(null)
   if (edit && q[edit.i] !== edit.was) setEdit(null) // delivered or changed meanwhile: nothing left to edit there
   if (!q.length) return null
+  const alone = q.some(sendsAlone)
   const moved = (from: number, to: number) => {
     const n = [...q.keys()]
     n.splice(to, 0, ...n.splice(from, 1))
@@ -3280,14 +3283,20 @@ export function QueueStrip({ tab, onSave, onNow, onAll, onResume, onClear, onRem
           </button>
         ) : (
           <>
-            {onAll && q.length > 1 && tab.steers && tab.status === 'running' && !tab.limit && !tab.asleep && !q.some(m => /^\s*[/!]/.test(m)) /* a /command or ! line goes on its own (queue.ts sendsAlone) */ && (
-              <button onClick={onAll} data-tip={`Send all ${q.length} into the turn under way, together: it goes on with them`}>
-                Send all
+            {onAll && q.length > 1 && tab.steers && tab.status === 'running' && !tab.limit && !tab.asleep && (
+              <button className="primary" disabled={alone} onClick={onAll} data-tip={alone ? ALONE : `Send all ${q.length} into the turn under way, together: it goes on with them`} aria-description={alone ? ALONE : undefined}>
+                Send all {q.length}
               </button>
             )}
-            <button onClick={onNow} data-tip="Stop the turn under way and send the first one">
-              Send now
-            </button>
+            {tab.status === 'running' || tab.status === 'waiting' ? (
+              <button onClick={onNow} data-tip="Stop the turn under way (Esc) and send the first one">
+                Stop and send
+              </button>
+            ) : (
+              <button onClick={onNow} data-tip="Send the first one: no turn is under way">
+                Send now
+              </button>
+            )}
           </>
         )}
         <button className="ghost" onClick={onClear}>

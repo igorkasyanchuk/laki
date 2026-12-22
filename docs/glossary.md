@@ -11,6 +11,7 @@ out of Help and Settings.
 | **PR comments** | the side panel's tab of a PR's threads | Review (for this) |
 | **Second opinion** | the Done check's reviewer agent | review agent |
 | **Looping** | an agent failing the same command with the same error (*looping ×n*) | stuck, retry loop |
+| **Stop and send** | the queue strip's button that ends the turn under way (Esc) and types the first message; *Send all* goes into the turn | Send now (for this) |
 | **Safe mode** | the daemon's start after three young crashes: nothing starts on its own | recovery mode, safe start |
 | **Backlog** | the Board's first column: prompts waiting for a workspace | To do |
 | **To-dos** | the personal checklist page | todo list |

@@ -21,15 +21,14 @@ import { riskGate } from './phone.ts'
 import { followAhead, followBack, followInterrupt, followOn, followQueue, followTyped, type Follower } from './botFollow.ts'
 import { save } from './stateSave.ts'
 import { fenced, HANDOFF, untrusted } from '../shared/fence.ts'
+import { noKeys, sendsAlone } from '../shared/queueText.ts'
+export { noKeys, sendsAlone }
 import { widgetEvent } from './widgets.ts'
 // ---------- typing into agents, queue
 
 // typeInto pastes text and presses Enter (enter: false leaves it in the prompt). One message at a time per tab: a
 // queued delivery and a send at the same moment must not interleave their text and Enters.
 const typing = new WeakMap<Session, Promise<unknown>>()
-// no escapes (a \x1b[201~ in it would end the paste and type the rest as keys), nor other controls (a CI log's
-// ⌃C or ⌃D would be keys to the agent): only tab and newline stay
-export const noKeys = (t: string) => t.replace(/\x1b(\[[0-?]*[ -/]*[@-~])?/g, '').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '')
 const noPaste = new WeakSet<Session>()
 const CHATS = new Set(['claude', 'codex', 'pi']) // A1: agents whose chat Laki reads (meters.ts tailOf): no turn buffer
 // fly (R104): what Stop all cancels: read before the paste and again before its Enter, done with as that is written
@@ -146,7 +145,7 @@ export function send(p: { target: string; text: string; whenIdle?: boolean; ente
 const lastSent = new Map<string, number>() // a tab's last message typed in by Laki
 export const sentTo = (id: string) => lastSent.has(id) // handoff.ts: a tab given its task already takes no draft
 export function withSiblings(tab: Tab, text: string, now = Date.now()) {
-  if (!tracked(tab) || /^\s*[/!]/.test(text)) return text // a slash command or a ! shell line: never a word added (the next message says it)
+  if (!tracked(tab) || sendsAlone(text)) return text // a slash command or a ! shell line: never a word added (the next message says it)
   const since = lastSent.get(tab.id)
   lastSent.set(tab.id, now)
   if (since === undefined) return text // its first: it reads the tree as it is
@@ -390,8 +389,6 @@ export async function queueNow(target: string) {
   return { tab: tab.id, sent: true, queued: tab.queue?.length ?? 0 }
 }
 
-// a slash command or a ! shell line: typed on its own at a turn's end, never inside another message (Send all's)
-export const sendsAlone = (t: string) => /^\s*[/!]/.test(t)
 // Send all: every queued one into the turn under way, together, as one message (its agent reads what's typed while it
 // works: steerable's claude and codex); the turn goes on, nothing is stopped. Each bot's follow of one is armed: this
 // turn's end tells it. Not typed in (its session ended, Stop all): each first in the queue again, as it was
@@ -399,8 +396,8 @@ export function queueSendAll(target: string) {
   const tab = resolveTarget(String(target ?? ''))
   const msgs = tab.queue ?? []
   if (!msgs.length) throw new Error(`nothing is queued for ${tab.name}`)
-  if (!steerable(tab)) throw new Error(`${tab.name} doesn't take messages while it works: Send now stops its turn`)
-  if (msgs.some(sendsAlone)) throw new Error(`a /command or ! line is queued for ${tab.name}: it goes on its own as the turn ends (Send now stops the turn)`) // joined into one message it would be words
+  if (!steerable(tab)) throw new Error(`${tab.name} doesn't take messages while it works: Stop and send stops its turn`)
+  if (msgs.some(sendsAlone)) throw new Error(`a /command or ! line is queued for ${tab.name}: it goes on its own as the turn ends (Stop and send stops the turn)`) // joined into one message it would be words
   const r = rtOf(tab.id)
   const s = sessions.get(tab.id)
   if (r.status === 'waiting') throw new Error(`${tab.name} is asking you something: answer it first`)

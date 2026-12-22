@@ -49,6 +49,17 @@ test('R25: a message that fails (its text, the terminal) resolves false and the 
   assert.deepEqual(unhandled, [])
 })
 
+test('U98: a /command or a ! line goes alone, also with colors before it; a slash inside a sentence does not; Send all refuses it, the queue as it was', async () => {
+  const { queueSendAll, sendsAlone } = await import('../src/daemon/queue.ts')
+  assert.deepEqual(['\x1b[31m/compact\x1b[0m', ' !ls', '\x07/clear', 'use src/a.ts or b/c', 'wait! go', ''].map(sendsAlone), [true, true, true, false, false, false])
+  const queue = ['first', '\x1b[31m/compact\x1b[0m']
+  const tab = { id: 't-alone', workspace: 'w', kind: 'agent', preset: 'claude', name: 'claude', queue: [...queue] } as (typeof state.tabs)[number]
+  state.tabs.push(tab)
+  assert.throws(() => queueSendAll(tab.id), /a \/command or ! line is queued for claude/)
+  assert.deepEqual(tab.queue, queue)
+  state.tabs.splice(state.tabs.indexOf(tab), 1)
+})
+
 test("the project's note goes before words, never before a /command or a ! line: the next message has it", () => {
   const tab = { id: 't-note' } as (typeof state.tabs)[number]
   rtOf(tab.id).noteDue = 'a note'

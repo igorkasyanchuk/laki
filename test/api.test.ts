@@ -188,7 +188,7 @@ test('tabs: a command preset, numbered names, close, resize, detach, queue, code
   await rig.rpc('hook', { tab: cl.id, state: 'interrupted' })
   assert.equal((await rig.tab(ws.id, 'claude: ask me')).status, 'idle')
 
-  // the queue edited: a reorder and an edit as one list, refused over a list it didn't start from; Send now stops a
+  // the queue edited: a reorder and an edit as one list, refused over a list it didn't start from; Stop and send stops a
   // slow turn (Esc) and types the first
   const sl = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', prompt: 'slow work' })
   await until(async () => (await rig.screen(sl.id)).includes('esc to interrupt'), 'a slow turn')
@@ -205,7 +205,7 @@ test('tabs: a command preset, numbered names, close, resize, detach, queue, code
   assert.equal(await qOf(), undefined)
   await assert.rejects(rig.rpc('queueNow', { tab: sl.id }), /nothing is queued/)
   assert.deepEqual((await rig.rpc('queueSet', { tab: sl.id, queue: [], was: [] })).queue, []) // nothing: a clear
-  // asleep (or a restart's not started yet): Send now wakes it, and the first goes as it settles
+  // asleep (or a restart's not started yet): it wakes it, and the first goes as it settles
   await until(async () => (await rig.tab(ws.id, 'claude: slow work')).status === 'idle', 'idle')
   assert.equal(await rig.rpc('tabSleep', { tab: sl.id }), true)
   await rig.rpc('queueSet', { tab: sl.id, queue: ['woke'], was: [] })
