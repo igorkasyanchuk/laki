@@ -2,7 +2,7 @@
 // Restore makes the worktree again on its branch with the file back; past settings.wsTrashDays the record and its ref go
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until, shared } from './helpers.ts'
@@ -522,4 +522,45 @@ test('R116: Restore goes on from a worktree a cut one left, its files back; anot
   await until(() => starts() > n, 'its agent up')
   await new Promise(ok => setTimeout(ok, 500))
   assert.equal(starts(), n + 1)
+})
+
+// R121: a delete whose folder can't be removed whole (a folder in it with no write) goes on: its files stay in the trash,
+// what's left is named; a locked worktree is refused before anything, and nothing is kept in the trash
+test('trash: a delete that fails half way keeps what it kept; a locked one is refused, no record left', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const stuck = async (name: string) => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name })
+    writeFileSync(join(ws.path, 'wip.txt'), 'only here\n')
+    mkdirSync(join(ws.path, 'ro'))
+    writeFileSync(join(ws.path, 'ro', 'in.txt'), 'held\n')
+    chmodSync(join(ws.path, 'ro'), 0o500)
+    t.after(() => [ws.path, `${ws.path}-left`].forEach(d => existsSync(join(d, 'ro')) && chmodSync(join(d, 'ro'), 0o700)))
+    return ws
+  }
+  const ws = await stuck('stuck')
+  assert.deepEqual(await rig.rpc('wsRm', { id: ws.id }), { ok: true, trashed: true, left: ws.path })
+  assert.ok(existsSync(join(ws.path, 'ro', 'in.txt')))
+  assert.ok(!(await rig.rpc('state')).workspaces.some((w: any) => w.id === ws.id), 'deleted all the same')
+  assert.ok(hasRef(rig.repo, `refs/laki/trash/${ws.id}`))
+  assert.ok((await rig.rpc('wsTrashList')).some((r: any) => r.id === ws.id))
+  await assert.rejects(rig.rpc('wsTrashRestore', { id: ws.id }), /a folder is at .* now/)
+  renameSync(ws.path, `${ws.path}-left`)
+  await rig.rpc('wsTrashRestore', { id: ws.id })
+  assert.equal(readFileSync(join(ws.path, 'wip.txt'), 'utf8'), 'only here\n')
+  // an archive too
+  const arch = await stuck('stuck-archive')
+  assert.deepEqual(await rig.rpc('wsArchive', { id: arch.id }), { left: arch.path })
+  renameSync(arch.path, `${arch.path}-left`)
+  await rig.rpc('wsRestore', { id: arch.id })
+  assert.equal(readFileSync(join(arch.path, 'wip.txt'), 'utf8'), 'only here\n')
+  // locked: nothing removed, nothing in the trash
+  const lock = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'lock' })
+  writeFileSync(join(lock.path, 'wip.txt'), 'mine\n')
+  execFileSync('git', ['-C', rig.repo, 'worktree', 'lock', lock.path])
+  await assert.rejects(rig.rpc('wsRm', { id: lock.id }), /is locked.*nothing removed/)
+  assert.ok(existsSync(join(lock.path, 'wip.txt')))
+  assert.ok(!hasRef(rig.repo, `refs/laki/trash/${lock.id}`))
+  assert.ok(!(await rig.rpc('wsTrashList')).some((r: any) => r.id === lock.id))
+  execFileSync('git', ['-C', rig.repo, 'worktree', 'unlock', lock.path])
 })

@@ -88,7 +88,11 @@ export async function alone<T>(ws: Workspace, f: () => Promise<T>): Promise<T> {
 const lockNo = (ws: Workspace, lock = ws.kind === 'worktree' && !ws.host && ws.codespace === undefined ? worktreeLock(ws.path) : undefined) => {
   if (lock !== undefined && !ws.imported) throw new Error(`${ws.name ?? ws.id}'s worktree is locked${lock ? ` (${lock})` : ''}: nothing removed. Unlock it first: git worktree unlock ${ws.path}`)
 }
-async function teardown(ws: Workspace) {
+// R121: ones whose folder and git's record of it began to go: what was kept of their files is the only copy (wsTrash.ts untrash)
+export const begun = new WeakSet<Workspace>()
+// left: a folder that couldn't be removed whole (a file of another user's, a folder with no write)
+async function teardown(ws: Workspace): Promise<{ detached?: DetachedKept; left?: string }> {
+  let left: string | undefined
   const detached = (await keepDetached(ws)) ?? detachedAs.get(ws) // R110: first, its folder and tabs still there: a branch git can't make stops it
   stopWs(ws)
   const cfg = projectConfig(ws)
@@ -106,10 +110,18 @@ async function teardown(ws: Workspace) {
     const proj = state.projects.find(p => p.id === ws.project)
     // one locked since lockNo looked: git refuses, and its folder stays (a failure for any other reason, a submodule's: removed below)
     if (proj) await worktreeDo(proj, () => git(proj, 'worktree', 'remove', '--force', ws.path)).catch((e: { stderr?: string }) => lockNo(ws, /locked working tree/.test(String(e.stderr)) ? '' : undefined))
+    begun.add(ws)
     // what git didn't remove: only a folder Laki made. An imported one's is git's alone to remove, which checks it's
     // that repo's worktree (its .git file points back): .git/worktrees/<x>/gitdir, which any agent can write, may name
     // any folder of yours (~/Documents), and git worktree list then shows it
-    if (!ws.host) ws.imported || rmSync(ws.path, { recursive: true, force: true })
+    if (!ws.host) {
+      try {
+        ws.imported || rmSync(ws.path, { recursive: true, force: true })
+      } catch (e) {
+        left = ws.path
+        log(`${ws.id}: ${ws.path} couldn't be removed whole (${(e as Error).message}): what's left stays there`), wsLog(ws, `its folder couldn't be removed whole (${(e as Error).message}): what's left stays there`)
+      }
+    }
     else if (ws.path.includes(`/.laki-host/${mac()}/worktrees/`)) await exec({ host: ws.host, path: '/' }, 'rm', ['-rf', '--', ws.path]).catch(() => {}) // only one Laki made
     // after the dir is gone: drops the registration a failed remove left, which would block re-adding the branch
     if (proj) await worktreeDo(proj, () => git(proj, 'worktree', 'prune')).catch(() => {})
@@ -121,7 +133,7 @@ async function teardown(ws: Workspace) {
     hosts.delete(ws.host!), live.delete(ws.host!)
     void h?.then(x => x.master.kill(), () => {})
   }
-  return detached
+  return { ...(detached && { detached }), ...(left && { left }) }
 }
 
 // wsRm kills its tabs, runs teardown and removes the worktree; its branch goes too when Laki made it and it's merged
@@ -132,13 +144,13 @@ export async function wsRm(ref: string, o: { dropArtifacts?: boolean } = {}) { /
   // first: one left there is billed (a failure leaves the workspace, to try again); '': none for dropWs to delete
   if (ws.codespace) await cs.remove(ws.codespace).then(() => (ws.codespace = ''))
   const prMerged = prs.get(ws.id)?.state === 'MERGED' // dropWs forgets it
-  const detached = await teardown(ws)
+  const r = await teardown(ws)
   dropWs(ws)
   rmStorage(ws, o.dropArtifacts === true)
   save()
   changed()
   if (!state.wsTrash?.some(r => r.id === ws.id && r.project === ws.project)) await branchGone(ws, { prMerged })
-  return detached
+  return r
 }
 export const soonList = () => state.workspaces.filter(w => w.archived && w.soon).map(w => ({ id: w.id, name: w.name ?? w.id, what: w.soon!.what }))
 
@@ -148,7 +160,7 @@ export const soonList = () => state.workspaces.filter(w => w.archived && w.soon)
 // status' lines, and unsaved's submodules and ignored files (named, when there are some)
 // R109: files git can't keep (a repo inside with no commit, one it can't read) refuse it (ARCHIVE_FAILED), nothing
 // stopped or removed; allowLose (the user's second yes, never an agent's or an automatic archive's): archived without them
-type Archived = { dirty?: number; subs?: string[]; ignored?: string[]; held?: GateHeld[]; detached?: DetachedKept } | undefined
+type Archived = { dirty?: number; subs?: string[]; ignored?: string[]; held?: GateHeld[]; detached?: DetachedKept; left?: string } | undefined
 export async function wsArchive(ref: string, o: { ifClean?: boolean; allowLose?: boolean } & GateOpts = {}): Promise<Archived> {
   const ws = findWs(ref)
   return alone(ws, () => archive(ws, o))
@@ -182,9 +194,9 @@ async function archive(ws: Workspace, o: { ifClean?: boolean; allowLose?: boolea
   if (ws.codespace) await cs.stop(ws.codespace).then(async () => ((ws.csState = 'Shutdown'), (ws.csGoneAt = Date.now() + (await cs.keepMs(ws.codespace!)))))
   keepChats(ws) // its agents' chats, in case an agent deletes its own old ones
   if (prs.get(ws.id)?.state === 'MERGED' || ws.autoArchived) ws.merged = true // Disk's Tidy: an archive whose PR merged
-  const detached = await teardown(ws)
+  const r = await teardown(ws)
   archivedNow(ws, o)
-  if (detached) return { detached }
+  if (r.detached || r.left) return r
 }
 function archivedNow(ws: Workspace, o: GateOpts) {
   ws.archived = true

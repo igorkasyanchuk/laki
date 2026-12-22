@@ -44,8 +44,8 @@ test('usage windows: Opus and Sonnet weeks, a scoped week named twice once, Code
       extra_usage: { is_enabled: false, used_credits: 100, monthly_limit: 500 },
     }),
     [
-      { label: 'Weekly · Opus', used: 70, resets: Date.parse('2026-10-10T00:00:00Z'), note: undefined },
-      { label: 'Weekly · Sonnet', used: 0, resets: undefined, note: undefined },
+      { label: 'Weekly · Opus', used: 70, mins: 10080, resets: Date.parse('2026-10-10T00:00:00Z'), note: undefined },
+      { label: 'Weekly · Sonnet', used: 0, mins: 10080, resets: undefined, note: undefined },
     ],
   )
   assert.deepEqual(
@@ -61,8 +61,8 @@ test('usage windows: Opus and Sonnet weeks, a scoped week named twice once, Code
     ),
     [
       { label: 'Limit', used: 0, resets: undefined },
-      { label: '1-day · other', used: 10, resets: undefined },
-      { label: 'Weekly · other', used: 20, resets: 7000 },
+      { label: '1-day · other', used: 10, mins: 1440, resets: undefined },
+      { label: 'Weekly · other', used: 20, mins: 10080, resets: 7000 },
     ],
   )
 })

@@ -11,6 +11,9 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Page previews run by themselves as they come in sight: in a bot's chat, the Artifacts strip and *Larger*, and a PR's artifacts. No *Run* to click; the ones you scroll past stop. On a phone a tap still starts each.
 - Plan limits are listed from the shortest window to the longest for every subscription, so the status bar's ring is always the shortest one's (the 5-hour before the week).
 - A bot's Settings are easier to read: cards by subject, each field's name, what it does, then its control, and On at the top.
+- An agent can't change a project's MCP tool rules, its *Messages between agents* or its sidebar groups any more: they're yours, in Laki's window.
+- A deleted workspace's artifacts stay where they are when they can't be moved to *Artifacts of deleted workspaces* (a disk that isn't there, a full one), and Laki says where. They were deleted for good.
+- A delete that can't remove the whole folder keeps the workspace in *Deleted workspaces* and names the folder still there. Its kept files were lost with it.
 
 ## 0.107.0 · Dec 22, 2026
 

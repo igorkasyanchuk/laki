@@ -20,7 +20,7 @@ import { archivedRef, archiveKeep, gitWhy, unrestoredTidy } from './files.ts'
 import { branchGone } from './branchTidy.ts'
 import { asleep } from './resources.ts'
 import { transcriptOf } from './share.ts'
-import { filesBack, mayStop, startAgain, stopWsWait } from './wsArchive.ts'
+import { begun, filesBack, mayStop, startAgain, stopWsWait } from './wsArchive.ts'
 
 const DAY = 86400e3
 export const trashRef = (id: string) => `refs/laki/trash/${id}`
@@ -103,8 +103,9 @@ export async function trashKeep(ws: Workspace, o: { allowLose?: boolean } = {}):
 // a tab's own settings, its queue and draft (TrashedTab): as it had them
 const kept = (t: Tab) => ({ ...(t.model && { model: t.model }), ...(t.effort && { effort: t.effort }), ...(t.perm !== undefined && { perm: t.perm }), ...(t.sandbox !== undefined && { sandbox: t.sandbox }), ...(t.fast !== undefined && { fast: t.fast }), ...(t.subagents && { subagents: t.subagents }), ...(t.queue?.length && { queue: [...t.queue] }), ...(t.draft && { draft: t.draft }) })
 
-// a delete that failed after trashKeep (its worktree still there): its record and ref go again
-export const untrash = (id: string) => (r => r && drop([r], false))(state.wsTrash?.find(x => x.id === id))
+// a delete that failed after trashKeep, its worktree still whole: its record and ref go again. R121: once its folder began
+// to go (or it's gone from Laki), they stay: the only copy
+export const untrash = (id: string) => ((r, ws) => r && ws && !begun.has(ws) && drop([r], false))(state.wsTrash?.find(x => x.id === id), state.workspaces.find(w => w.id === id))
 
 export const wsTrashList = () => [...(state.wsTrash ?? [])].sort((a, b) => b.deletedAt - a.deletedAt)
 const recOf = (id: unknown) => {

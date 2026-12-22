@@ -78,3 +78,13 @@ agent's, so not a trusted client's either: a client never gets what an agent can
 own work* card folds it: opened, it loads once (again on each open, never polled), the last full hour's 8 most with
 bars against the first (this hour's while none is full). core.ts' `ghCount` and `ghHour`'s log line stay as they were.
 Thresholds and hints: later. Test: `test/own-work.test.ts`.
+
+A delete or an archive whose folder can't be removed whole (R121: another user's file, a folder with no write in it)
+goes on: `teardown` logs it and returns the path (`left`), which the toast and the CLI name; its files are in the trash's
+ref or the archive's. `untrash` takes that copy back only when the delete stopped before anything went (a lock, a
+codespace GitHub kept, a branch git couldn't make): `begun` marks a workspace whose worktree began to go.
+
+A deleted workspace's artifacts (storage.ts `rmStorage`): moved into `<storage>/.kept` (docs/dev/agents/agents-and-hooks.md).
+R120: when they can't be (`storageDir` on a volume that isn't mounted, a full disk), the folder stays where it is, a
+line in daemon.log and a notice say where, and only a copy cut short is removed. It goes only with *Also delete its
+artifacts*, `keepStorage` off, or nothing of its own in it.

@@ -1115,6 +1115,9 @@ export function rmVerdict(s: RmState): { tone: 'ok' | 'warn' | 'bad'; text: stri
 // R110: the toast's tail for commits a removed worktree had on no branch (keepDetached): N commits kept on <branch>
 export const detachedSaid = (l: ({ branch: string; commits: number } | undefined)[]) => l.flatMap(d => (d ? [`; ${d.commits} commit${d.commits === 1 ? '' : 's'} kept on ${d.branch}`] : [])).join('')
 
+// R121: folders a delete or an archive couldn't remove whole (another user's file in it), and where their files are
+export const leftSaid = (l: (string | undefined)[], back: string) => (at => (at.length ? `; still there, remove ${at.length === 1 ? 'it' : 'them'} yourself: ${at.join(', ')} (${back})` : ''))(l.flatMap(p => (p ? [shortPath(p)] : [])))
+
 // U29/U30: several at once (a bulk Delete or Archive): what they come to together, over their rows (wsRow.ts); risky:
 // the rows (by index) whose own verdict isn't Safe, for Untick risky ones. Lost work first (uncommitted files that go,
 // commits not pushed, submodules, ignored files), then what to mind (open PRs, agents at work, what's kept to undo)

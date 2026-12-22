@@ -1089,9 +1089,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
         await waitFor(async () => !(await rows()).length, 'it deleted')
         w.webContents.reload()
         await nap(1500)
-        await waitFor(() => has('.sidebar'), 'the window again')
-        await click('.sidebar [aria-label="Add a project, a terminal or a browser"]')()
-        await waitFor(() => hasText('.menu-item', 'Browser'), 'the + menu')
+        const plus = '.sidebar [aria-label="Add a project, a terminal or a browser"]'
+        await waitFor(async () => (await hasText('.menu-item', 'Browser')) || (await js(`document.querySelector(${q(plus)})?.click()`), await nap(300), hasText('.menu-item', 'Browser')), 'the window again, its + menu')
         await clickText('.menu-item', 'Browser')
         await waitFor(() => hasText('.menu-item', '127.0.0.1'), 'it under Kept')
         await clickText('.menu-item', '127.0.0.1')
@@ -1694,11 +1693,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
         await waitFor(async () => (await link(`laki://bots/${id}`)(), await nap(300), has('.bot-bar')), 'its page')
       }
       await clickText('.bot-bar [role=tab]', 'Settings') // a tab of its own
+      await nap(500) // its cards come in
     }, () => hasText('.bot-parts [role=tab]', 'Runs with')],
     // U130: each part: every control named, every aria-describedby at text in sight; Never ask me on and off, saved
     ['bot-settings-parts', async () => {
       const never = async () => !!(await rpc<View>('state')).bots![0].never
-      for (const want of [true, false]) await clickText('.bot-set [role=switch]', 'Never ask me'), await waitFor(async () => (await never()) === want, `Never ask me ${want ? 'on' : 'off'}`)
+      for (const want of [true, false]) await clickText('.bot-set [role=switch]', 'Never ask me'), await waitFor(async () => (await never()) === want && (await hasText(`.bot-set [role=switch][aria-checked=${want}]`, 'Never ask me')), `Never ask me ${want ? 'on' : 'off'}`)
       for (const part of ['Runs with', 'Limits', 'Folders', 'Permissions', 'Vault', 'Tools', 'General']) {
         await clickText('.bot-parts [role=tab]', part)
         await waitFor(() => hasText('.bot-parts [aria-selected=true]', part), part)
