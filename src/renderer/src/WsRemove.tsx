@@ -167,8 +167,9 @@ export function wsRemoveOf(r: WsRemoveIn) {
     const pk: Peek = asked ? {} : await peekWs(w)
     const cs = w.codespace !== undefined // its codespace stops, its files stay
     const scratch = view?.projects.find(p => p.id === w.project)?.kind === 'scratch' // No project's: its folder stays
-    const loses = !scratch && !!(pk.dirty || pk.subs || pk.ignored)
-    if (!asked && !(await ask(`Archive ${wsName(w)}?`, { text: scratch ? 'Its tabs stop; its folder stays as it is. Restore it from the No project menu.' : cs ? "Its tabs stop and its codespace stops; its files stay until GitHub deletes a stopped codespace (after 30 days by default). Restore it from the project's menu." : `Its tabs stop and the worktree is removed${loses ? ', with what is only in it' : ''}; the branch stays. Restore it from the project's menu.`, ...(await rmFacts(w, true, pk)), ok: 'Archive', danger: loses && !cs }))) return
+    const gone = w.broken?.kind === 'gone' // R135: its folder isn't there: nothing to look at, nothing kept
+    const loses = !scratch && !!(gone || pk.dirty || pk.subs || pk.ignored)
+    if (!asked && !(await ask(`Archive ${wsName(w)}?`, { text: scratch ? 'Its tabs stop; its folder stays as it is. Restore it from the No project menu.' : cs ? "Its tabs stop and its codespace stops; its files stay until GitHub deletes a stopped codespace (after 30 days by default). Restore it from the project's menu." : gone ? "Its tabs stop. Its folder isn't there now, so uncommitted files in it can't be kept for Restore; the branch stays." : `Its tabs stop and the worktree is removed${loses ? ', with what is only in it' : ''}; the branch stays. Restore it from the project's menu.`, ...(await rmFacts(w, true, pk)), ok: 'Archive', danger: loses && !cs }))) return
     let forced = false
     type Got = (Peek & { held?: GateHeld[]; detached?: DetachedKept; left?: string }) | null | undefined
     const send = (ifClean: boolean, allowLose?: true) => busyWith([w.id], gatesOn('archive', w) && !forced ? 'checking' : 'archiving', () => call<Got>('wsArchive', { id: w.id, ifClean, force: forced, ...(allowLose && { allowLose }) }).catch(lost))

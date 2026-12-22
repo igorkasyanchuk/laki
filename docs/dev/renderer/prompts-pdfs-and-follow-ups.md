@@ -74,6 +74,11 @@ output from the chat's file then, by daemon/stepOut.ts (claude, codex, pi): secr
 from each end at most, the middle left out and counted; `gone` when the file has none (still running, compacted). Lines
 of a chat Laki kept, and an ACP agent's, have no id: text alone.
 
+**Parsed chats in memory** (R138, meters.ts `readers`, `readersOld`): one goes 10 minutes after its last `chatRead` with its
+tab at rest, and the one read longest ago past 8, looked at in each read; the next read parses its file again, its `v` past
+the last (`readerV`), so a window never takes it for what it has. Kept: one with an earlier chat (`past`), a shown card or
+MCP calls. Its file stays watched.
+
 **How the Files viewer shows a file** (C32): text.ts `viewModes(path)`: the switch in its head (Rendered, Table, Tree or
 Page beside Raw or Source), the localStorage key of the last one picked and what it opens as. HTML opens as Source; Page
 is an `<iframe sandbox="">` of text.ts `sealed` (no script, nothing from the network, data: only), made only then, and

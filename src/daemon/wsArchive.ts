@@ -176,7 +176,10 @@ async function archive(ws: Workspace, o: { ifClean?: boolean; allowLose?: boolea
   if (op) throw new Error(`${ws.name ?? ws.id} was not archived: a ${op.kind} is paused in it. Continue or abort it first. Nothing was removed`)
   if (ws.codespace === '') throw new Error(making.has(ws.id) ? 'its codespace is still being made' : 'it has no codespace (making it failed): delete it')
   if (ws.host && ws.codespace === undefined) await hostUp(ws.host) // else teardown leaves the worktree there, and Restore fails on it
-  if (o.ifClean && ws.codespace === undefined && (ws.host || existsSync(ws.path))) { // a stopped codespace keeps its files
+  // R135: a folder that isn't there (its volume unplugged) isn't a clean one
+  const gone = !ws.host && ws.codespace === undefined && !existsSync(ws.path)
+  if (o.ifClean && gone) throw new Error(`${ws.name ?? ws.id} was not archived: its folder isn't at ${ws.path} now, so its uncommitted files can't be checked`)
+  if (o.ifClean && ws.codespace === undefined) { // a stopped codespace keeps its files
     const u = await unsaved(ws)
     const dirty = u.dirty + u.subs.length + u.ignored.length
     if (dirty) return { dirty, ...(u.subs.length && { subs: u.subs }), ...(u.ignored.length && { ignored: u.ignored }) }
@@ -191,6 +194,7 @@ async function archive(ws: Workspace, o: { ifClean?: boolean; allowLose?: boolea
       log(`${why}: archived all the same, as asked`), wsLog(ws, 'archive: without its uncommitted files, as you asked')
     })
   await keep()
+  if (gone) wsLog(ws, `archive: its uncommitted files weren't kept: its folder isn't at ${ws.path}`)
   if (!ws.host && ws.codespace === undefined && existsSync(ws.path)) await mayStop(ws), await stopWsWait(ws), await keep(true), await archiveHead(ws)
   // stopped, its files kept for Restore. GitHub deletes a stopped one after its retention period (30 days by default),
   // its uncommitted and unpushed work with it: the app's archive ask says so (text.ts rmVerdict's cs), and a week before

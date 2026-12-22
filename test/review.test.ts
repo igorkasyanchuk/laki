@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { type Rig, until, shared } from './helpers.ts'
+import { fresh, gitAtOnce, type Rig, until, shared } from './helpers.ts'
 import { draftKeep, draftOf, draftSend, sendingOf } from '../src/renderer/src/paneDraft.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
@@ -138,6 +138,26 @@ test('diff: past 100 new files all listed, the rest omitted and loaded one by on
   const cut = await rig.rpc('diff', { ws: ws.id })
   assert.ok(cut.diff.endsWith('\n… (cut)'))
   assert.ok(cut.omitted.truncated.includes('big.txt'))
+})
+
+// R137: a diff started one git a new file, all at once
+test('diff: many new files: 8 gits at a time at most, in order, each with its count; past 4 MB none is started, its lines still counted', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  mkdirSync(join(ws.path, 'many'))
+  for (let i = 0; i < 95; i++) writeFileSync(join(ws.path, 'many', `f${String(i).padStart(3, '0')}.txt`), `line ${i}\n`.repeat(i % 3 + 1))
+  const was = await rig.rpc('diff', { ws: ws.id })
+  const most = gitAtOnce(rig, '--no-index')
+  assert.deepEqual(await rig.rpc('diff', { ws: ws.id }), was)
+  assert.ok(most() > 1 && most() <= 8, `${most()} at once`)
+  assert.deepEqual(was.files.map((f: any) => [f.path, f.add]).slice(0, 4), [['many/f000.txt', 1], ['many/f001.txt', 2], ['many/f002.txt', 3], ['many/f003.txt', 1]])
+  // five big ones first: the ones after them have no git of their own
+  for (let i = 0; i < 5; i++) writeFileSync(join(ws.path, `big${i}.txt`), ('y'.repeat(99) + '\n').repeat(12000))
+  const cut = await rig.rpc('diff', { ws: ws.id })
+  assert.ok(cut.diff.endsWith('\n… (cut)'))
+  assert.deepEqual(cut.files.filter((f: any) => f.path.startsWith('many/')).map((f: any) => f.add), was.files.map((f: any) => f.add))
+  assert.deepEqual([cut.omitted.truncated.includes('many/f094.txt'), new Set(cut.omitted.truncated).size === cut.omitted.truncated.length, cut.omitted.truncated.includes('big0.txt')], [true, true, false])
 })
 
 // A55: the done / not done lines of the what-was-asked call (verify.ts askedItems); its prompt: test/check.test.ts

@@ -14,7 +14,7 @@ import { FLOW_ENDED } from '../shared/workflow.ts'
 import { fenced } from '../shared/fence.ts'
 import { diff, genMark, inside, MAX_TEXT, mergeCheck, mergeClean, scanStats, textOf } from './files.ts'
 import { ghRepo } from './codespace.ts'
-import { away, csRefresh, readHostCfgs } from './hosts.ts'
+import { away, csRefresh, HERE, readHostCfgs, slot } from './hosts.ts'
 import { phone } from './phone.ts'
 import { isLive } from './resources.ts'
 import { forgeOf, glabAct, glabDraft, glabIssues, glabPR, glabSays, githubOnly, isLab, labCiLogs, labJobOf, labThreadReply, labThreadResolve, labThreads, noMR, glabRevert } from './gitlab.ts'
@@ -156,8 +156,9 @@ export function unrelate(w: Workspace, url: string) {
 // a scan for one workspace's PR change (attach, detach, approve, a label): it, and each other one that follows a PR it moved (its branch's)
 const withPr = (w: Workspace, ...urls: (string | undefined)[]) => new Set([w.id, ...state.workspaces.filter(x => urls.some(u => sameRef(u, x.prUrl ?? prs.get(x.id)?.url))).map(x => x.id)])
 // its branch is on a remote (pushed, or gh pr checkout's): a local look before asking GitHub for the branch's PR
-// its branch's head on a remote (refs/remotes/<remote>/<branch>, one local git): its sha, '' on none
-const remoteHead = (w: Workspace) => git(w, 'for-each-ref', '--count=1', '--format=%(objectname)', `refs/remotes/*/${w.branch}`).catch(() => '')
+// its branch's head on a remote (refs/remotes/<remote>/<branch>, one local git, 8 at a time: R137; a host's have their own
+// slots): its sha, '' on none
+const remoteHead = (w: Workspace) => (look => (w.host ? look() : slot(HERE, look)))(() => git(w, 'for-each-ref', '--count=1', '--format=%(objectname)', `refs/remotes/*/${w.branch}`).catch(() => ''))
 const onRemote = (w: Workspace) => remoteHead(w).then(Boolean)
 
 // a host's worktree at each PR scan: its branch (git there; syncBranches reads a HEAD file here) and its project's
@@ -397,6 +398,7 @@ export function scanPRs(bg = false, only?: Set<string>, why = bg ? 'timer' : 'ev
   if (quietAt.size > 500) quietAt.clear() // ponytail: archived ones' too; a clear costs each one scan
   const scan = async () => {
     const looks = bg ? await Promise.all(scanned.map(ws => spare(ws, now).catch(() => ({ spared: false, head: undefined })))) : []
+    if (bg && prAgain === true) return // your Refresh meanwhile asks for every one, now (R137)
     const go = scanned.filter((_, i) => !looks[i]?.spared)
     const heads = new Map(scanned.map((ws, i) => [ws.id, looks[i]?.head]))
     const listed = bg || !only ? await prLists(go, why) : undefined // P2: a project's open PRs in one gh pr list

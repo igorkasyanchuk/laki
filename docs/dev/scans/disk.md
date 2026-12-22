@@ -90,6 +90,10 @@ parent of `refs/laki/archived/<id>`; neither: an error naming where its files ar
 drops both (`archiveDrop`). `branchGone` keeps a branch another workspace, an archived one or a trash record needs
 (`taken`, `mergedOf`'s too), said in the log.
 
+An archive only if clean (`ifClean`: the automatic ones, a workflow's, an agent's) is refused while the workspace's folder
+isn't there (R135: a volume unplugged): its uncommitted files can't be looked at. Yours goes through, asked with that said;
+the workspace's log says they weren't kept.
+
 An archive is refused while git has a merge, rebase, cherry-pick or revert paused in it (R128: pr.ts `opOf`; its state is
 in the worktree's own git dir, gone with it), before a tab stops; the automatic ones log it. A delete isn't: `wsPeek`'s
 `op` names it in every delete question.

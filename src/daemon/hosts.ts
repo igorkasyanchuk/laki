@@ -43,7 +43,9 @@ export const sshOpts = (host: string) => [...cs.sshF(), '-S', ctlOf(host), '-o',
 // a tab's own connection: sshd takes 10 sessions per connection (MaxSessions), which tabs on the master would use up
 const TAB_SSH = ['-o', 'ControlPath=none', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4', '-o', 'LogLevel=ERROR', '-tt'] // LogLevel: no "Connection … closed."
 
-// a host's commands through its connection, 8 at a time (MaxSessions: 10); a finished one hands its slot over
+// a host's commands through its connection, 8 at a time (MaxSessions: 10); a finished one hands its slot over. HERE: this
+// Mac's git where Laki would start one a file or a workspace (R137: a diff's new files, the timer's PR scan)
+export const HERE = ''
 const SLOTS = 8
 const slots = new Map<string, { n: number; queue: (() => void)[] }>()
 export async function slot<T>(host: string, f: () => Promise<T>): Promise<T> {

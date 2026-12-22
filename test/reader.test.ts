@@ -43,6 +43,28 @@ test("chatRead: a tab's chat as what was said, read on as it grows", async t => 
   assert.equal((await rig.rpc('chatRead', { tab: tab.id, limit: 450 })).earlier, 51)
 })
 
+test('R138: a chat dropped from memory reads back the same, its v past the one before', async t => {
+  const rig = await fresh(t, { env: { LAKI_READER_IDLE_MS: '50' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const one = await until(() => rig.tab(ws.id), 'its tab')
+  const two = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  await until(async () => (await rig.rpc('state')).tabs.filter((x: any) => x.resumeId && x.status === 'idle').length >= 2, 'both up')
+  const dir = join(rig.home, '.claude/projects/-tmp-repo')
+  mkdirSync(dir, { recursive: true })
+  for (const [tab, chat] of [[one, 'chat-1'], [two, 'chat-2']]) {
+    writeFileSync(join(dir, `${chat}.jsonl`), line({ type: 'user', message: { content: `hello ${chat}` } }))
+    await rig.rpc('hook', { tab: tab.id, state: 'start', payload: { session_id: chat } })
+  }
+  const read = (id: string, o = {}) => until(async () => (r => r.said && r)(await rig.rpc('chatRead', { tab: id, ...o })), 'its chat')
+  const a = await read(one.id)
+  await sleep(120)
+  await read(two.id) // the first one's goes
+  const b = await read(one.id, { v: a.v }) // the same v would say nothing new
+  assert.deepEqual(b.said, a.said)
+  assert.ok(b.v > a.v)
+})
+
 test('tabHandover: a codex tab beside the claude one, told to read a handover of the chat and the changes', async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })

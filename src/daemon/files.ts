@@ -19,7 +19,7 @@ import type { Blame, Broken, Conflict, Stat, Workspace } from '../shared/types.t
 import { FILE_MAX } from '../shared/types.ts'
 import { changed, clients, type Conn, exec, findProject, findWs, firstLine, git, log, noNested, prOf, q, run, save, shellCwd, state, trustedCfg, within, wsLog } from './core.ts'
 import { dir } from './dir.ts'
-import { away, broken, hostUp, live, sshIn } from './hosts.ts'
+import { away, broken, HERE, hostUp, live, slot, sshIn } from './hosts.ts'
 import { diffFiles } from './pr.ts'
 import { type Sheet, SHEET_MAX, TOO_BIG } from './sheet.ts'
 import { type Doc, DOC_MAX } from './doc.ts'
@@ -171,13 +171,22 @@ export async function diff(ref: string, uncommitted?: boolean, since?: string, n
   const newFiles = allNew.slice(0, UNTRACKED_MAX)
   // a host's in one go, each after a NUL (git's diff of a file with one says Binary files … differ)
   const each = 'for f; do printf "\\000"; git -c core.quotePath=false diff --no-color --src-prefix=a/ --dst-prefix=b/ --no-index -- /dev/null "$f"; done; true'
+  // R137: this Mac's 8 at a time, in order, no more once the text is past MAX: those only have their lines counted
+  const MAX = 4 << 20
+  const past = new Map<string, number>()
+  let size = text.length
   const diffs = !ws.host
     ? await Promise.all(
         newFiles.map(f =>
-          run('git', [...UNQUOTED, 'diff', '--no-color', ...AB, '--no-index', '--', '/dev/null', f], { cwd: ws.path, maxBuffer: 16 << 20 }).then(
-            r => r.stdout,
-            e => String(e.stdout ?? ''), // exit 1: there are differences
-          ),
+          slot(HERE, async () => {
+            if (size > MAX) return past.set(f, (await linesOf(ws, f).catch(() => 0)) ?? 0), ''
+            const d = await run('git', [...UNQUOTED, 'diff', '--no-color', ...AB, '--no-index', '--', '/dev/null', f], { cwd: ws.path, maxBuffer: 16 << 20 }).then(
+              r => r.stdout,
+              e => String(e.stdout ?? ''), // exit 1: there are differences
+            )
+            size += d.length
+            return d
+          }),
         ),
       )
     : newFiles.length
@@ -185,15 +194,18 @@ export async function diff(ref: string, uncommitted?: boolean, since?: string, n
       : []
   for (const [i, f] of newFiles.entries()) {
     const d = diffs[i] ?? ''
+    if (past.has(f)) {
+      files.push({ path: f, add: past.get(f)!, del: 0, status: 'A' })
+      continue
+    }
     out += (out ? '\n' : '') + d.replace(/\n$/, '')
     files.push({ path: f, add: d.split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++')).length, del: 0, status: 'A' })
   }
   const over = allNew.slice(UNTRACKED_MAX)
   for (const f of over) files.push({ path: f, add: 0, del: 0, status: 'A' })
-  const MAX = 4 << 20
   // the files whose diff the cap cuts into or off (by its header: diffFiles' way)
   const heads = out.length > MAX ? [...out.matchAll(/^diff --git .*$/gm)] : []
-  const truncated = heads.flatMap((m, i) => ((heads[i + 1]?.index ?? out.length) > MAX ? [diffPath(m[0]) ?? ''] : []))
+  const truncated = [...heads.flatMap((m, i) => ((heads[i + 1]?.index ?? out.length) > MAX ? [diffPath(m[0]) ?? ''] : [])), ...past.keys()]
   return { base: ws.base, from, files: await genMark(ws, files), diff: out.length > MAX ? out.slice(0, MAX) + CUT : out, ...((over.length || truncated.length) && { omitted: { untracked: over, truncated } }) }
 }
 const CUT = '\n… (cut)'

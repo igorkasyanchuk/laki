@@ -21,7 +21,8 @@ From scans.md (pr.ts): how a workspace's PR is found and kept current, what each
   (`scanPRs(true)`) skip a branch gh found none for within `NONE_EVERY` (5 minutes; `LAKI_PR_NONE_MS`), and past it one
   on a remote whose head there hasn't moved since that answer (P3, `noneAt`'s `head`: `remoteHead`,
   `refs/remotes/*/<branch>`'s sha) for `UNPUSHED_EVERY`; where its project's list answered (under 100) without it and a
-  view already said none for that head, no view either (`known`: the first miss views, a merged or closed PR is only
+  view already said none for that head, no view either (R137: the looks go 8 at a time, hosts.ts `slot(HERE)`; a
+  Refresh asked meanwhile goes right after them, in this scan's place) (`known`: the first miss views, a merged or closed PR is only
   there); a worktree with no PR
   known whose branch is on no remote (P1, `spare`: `remoteHead`, one local `git for-each-ref`; an SSH host's answer kept
   `HOST_FRESH`, 5 minutes, read with its branch: no ssh a minute) but once every `UNPUSHED_EVERY` (30 minutes;

@@ -11,7 +11,7 @@ import { planDone } from '../shared/todos.ts'
 import { EFFORTS, partsTokens, type ChatHit, type Goal, HOME_ACCOUNT, type Parts, partsAdd, type PR, type PrCost, priceOf, type Tab, type TabView, type Today, type UsageWindow, type Workspace } from '../shared/types.ts'
 import { accountNamed, homeDir } from './accounts.ts'
 import { type StepOut, stepOut } from './stepOut.ts'
-import { broadcast, changed, chatFile, findWs, keptChat, keptOnly, log, openPath, presetOf, state, wsLog } from './core.ts'
+import { broadcast, changed, chatFile, findWs, keptChat, keptOnly, log, openPath, presetOf, rtOf, state, wsLog } from './core.ts'
 import { type SkillLoad, ymd } from '../shared/skillAudit.ts'
 import { type Outcome, scoreDays, scoresOf } from '../shared/scores.ts'
 import { type Spend, type SpendEntry, spendBreakdown, spendEntries, timeBreakdown, type TimeSpent } from '../shared/spend.ts'
@@ -102,8 +102,19 @@ function watchOn(key: string, tab: string, file: string | undefined, then = () =
 // host's, not written yet). ponytail: the newest 400 sent whole at each change
 // bg: what a claude chat runs in the background now (share.ts bgOf: the chips over the Reader's box). past: the tab's
 // earlier chats (a /clear, codex's /new: its session changed), each ending in a New session line; chat: the one read now
-type Reader = Tail & { said: Said[]; v: number; bg: BgRead; calls: Map<string, McpCall>; ids: Map<string, number>; past?: Said[]; chat?: string; old?: true } // old: past is Laki's copy of a chat the agent deleted (keptOnly)
+type Reader = Tail & { said: Said[]; v: number; bg: BgRead; calls: Map<string, McpCall>; ids: Map<string, number>; past?: Said[]; chat?: string; old?: true; at?: number /* last read */ } // old: past is Laki's copy of a chat the agent deleted (keptOnly)
 const readers = new Map<string, Reader>()
+// R138: a parsed chat goes READER_IDLE after its last read (its tab at rest), and the one read longest ago past READERS; the
+// next read parses its file again, its v past the last one (readerV). Kept: one with what its file, or a page on screen,
+// can't get back (a chat before this one's, a shown card, MCP calls). Its file stays watched: a window may show it still
+const READERS = 8
+const READER_IDLE = Number(process.env.LAKI_READER_IDLE_MS) || 10 * 60_000 // tests: shorter
+const readerV = new Map<string, number>()
+export function readersOld(all: Map<string, Pick<Reader, 'at' | 'past' | 'calls' | 'said'>>, now: number, rests: (tab: string) => boolean, idle = READER_IDLE): string[] {
+  const may = [...all].filter(([, r]) => !r.past && !r.calls.size && !r.said.some(x => x.shown)).sort(([, a], [, b]) => (a.at ?? 0) - (b.at ?? 0))
+  const gone = may.filter(([id, r]) => now - (r.at ?? 0) > idle && rests(id)).map(([id]) => id)
+  return [...gone, ...may.map(([id]) => id).filter(id => !gone.includes(id)).slice(0, Math.max(0, all.size - gone.length - READERS))]
+}
 const bgNew = (): BgRead => ({ bg: new Map(), wait: new Map() })
 const bgDone = (): BgRead => ({ ...bgNew(), done: { n: 0, last: [] } })
 // limit: the newest this many (400 unless asked: the Reader's Load earlier asks 200 more each time, up to READ_MAX);
@@ -112,12 +123,14 @@ const READ_MAX = 4000
 export function chatRead(p: { tab: string; v?: number; limit?: number; think?: boolean }): { none?: boolean; v?: number; said?: Said[]; bg?: BgTask[]; from?: number; thin?: true; kept?: true; earlier?: number; live?: true } {
   const tab = state.tabs.find(t => t.id === p.tab)
   if (!tab) throw new Error('no such tab')
-  for (const id of readers.keys()) if (!state.tabs.some(t => t.id === id)) readers.delete(id) // closed tabs'
+  for (const id of readers.keys()) if (!state.tabs.some(t => t.id === id)) readers.delete(id), readerV.delete(id) // closed tabs'
   for (const k of new Set([...watched.keys()].map(k => k.split(' ')[0]))) if (!state.tabs.some(t => t.id === k)) unwatch(k)
   const n = Number.isInteger(p.limit) ? Math.min(Math.max(p.limit!, 1), READ_MAX) : 400
   const acp = acpChat(tab.id) // an ACP tab's: what acp.ts kept as it came
   if (acp) return p.v === acp.v ? { v: acp.v, live: true } : { v: acp.v, said: acp.said.slice(-n), ...(acp.said.length > n && { earlier: acp.said.length - n }), live: true }
-  const r = readers.get(tab.id) ?? (readers.set(tab.id, { said: [], v: 0, bg: bgNew(), calls: new Map(), ids: new Map(), ...(k => k && { past: [...keptSaid(tab.preset!, k), { who: 'new', text: '' } as Said], old: true })(keptOnly(tab)) }), readers.get(tab.id)!)
+  const r = readers.get(tab.id) ?? (readers.set(tab.id, { said: [], v: readerV.get(tab.id) ?? 0, bg: bgNew(), calls: new Map(), ids: new Map(), ...(k => k && { past: [...keptSaid(tab.preset!, k), { who: 'new', text: '' } as Said], old: true })(keptOnly(tab)) }), readers.get(tab.id)!)
+  r.at = Date.now()
+  for (const id of readersOld(readers, r.at, x => !['running', 'waiting'].includes(rtOf(x).status))) if (id !== tab.id) readerV.set(id, readers.get(id)!.v), readers.delete(id)
   const text = tailOf(tab, r, was => {
     if (r.chat && r.chat !== tab.resumeId && r.said.length) (r.past = [...(r.past ?? []), ...r.said, { who: 'new', text: '' } as Said].slice(-400)), was && (r.old = true) // the chat read from Laki's copy, now above a new one
     r.chat = tab.resumeId
@@ -1019,7 +1032,7 @@ export function ownStatusLine(ws: Workspace, t: Tab): string | undefined {
   }
 }
 // a closed tab's (core's closeTab), and hourly every gone tab's
-export const statusGone = (id: string) => (rmSync(join(statusDir, `${id}.json`), { force: true }), unwatch(id), readers.delete(id)) // R22: its Reader's watches too, as it closes
+export const statusGone = (id: string) => (rmSync(join(statusDir, `${id}.json`), { force: true }), unwatch(id), readers.delete(id), readerV.delete(id)) // R22: its Reader's watches too, as it closes
 export function statusTidy() {
   const live = new Set(state.tabs.map(t => t.id))
   for (const f of existsSync(statusDir) ? readdirSync(statusDir) : []) if (!live.has(f.replace(/(\.\d+)?\.(json|tmp)$/, ''))) rmSync(join(statusDir, f), { force: true })

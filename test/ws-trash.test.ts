@@ -292,6 +292,24 @@ test('R128: an archive is refused while a merge or a rebase is paused, its tabs 
   assert.ok(!existsSync(b.path))
 })
 
+// R135: a folder that isn't there (a volume unplugged) was taken for a clean one
+test("an archive if clean of a workspace whose folder isn't there is refused; its files are there once it's back; yours still goes", async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'unplugged' })
+  writeFileSync(join(ws.path, 'mine.txt'), 'x')
+  renameSync(ws.path, `${ws.path}-away`)
+  await assert.rejects(rig.rpc('wsArchive', { id: ws.id, ifClean: true }), /was not archived: its folder isn't at .+ now, so its uncommitted files can't be checked/)
+  assert.ok(!(await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).archived)
+  renameSync(`${ws.path}-away`, ws.path)
+  assert.equal(readFileSync(join(ws.path, 'mine.txt'), 'utf8'), 'x')
+  assert.equal((await rig.rpc('wsPeek', { id: ws.id })).dirty, 1)
+  assert.deepEqual(await rig.rpc('wsArchive', { id: ws.id, ifClean: true }), { dirty: 1 })
+  renameSync(ws.path, `${ws.path}-away`)
+  await rig.rpc('wsArchive', { id: ws.id })
+  assert.ok((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).archived)
+})
+
 // R110: commits on a detached HEAD are on no branch once the worktree goes: a branch of their own first
 test('a detached HEAD: its commits kept on <branch>-detached by archive and delete, trash on or off; none made when a branch has them', async t => {
   const rig = await world(t)

@@ -530,3 +530,12 @@ else {
   set('ready')
   return { bin, set, say: (text?: string) => (text === undefined ? rmSync(`${bin}.say`, { force: true }) : writeFileSync(`${bin}.say`, text)), log: () => readFileSync(`${bin}.log`, 'utf8').trim().split('\n').map(l => JSON.parse(l)) }
 }
+
+// R137: a git first on the rig's PATH that notes how many of the commands whose arguments hold `words` run at once
+// (each a tenth of a second longer): the most seen so far
+export function gitAtOnce(rig: Rig, words: string) {
+  const seen = join(rig.home, 'at-once')
+  mkdirSync(join(seen, 'on'), { recursive: true })
+  writeFileSync(join(rig.home, 'bin', 'git'), `#!/bin/sh\ncase "$*" in *"${words}"*) ;; *) exec /usr/bin/git "$@" ;; esac\ntouch '${seen}/on/'$$\nls '${seen}/on' | wc -l >> '${seen}/n'\nsleep 0.1\n/usr/bin/git "$@"; c=$?\nrm -f '${seen}/on/'$$\nexit $c\n`, { mode: 0o755 })
+  return () => Math.max(0, ...(existsSync(join(seen, 'n')) ? readFileSync(join(seen, 'n'), 'utf8') : '').trim().split('\n').map(Number))
+}

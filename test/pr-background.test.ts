@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, until, sleep, shared } from './helpers.ts'
+import { fresh, gitAtOnce, until, sleep, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
@@ -54,6 +54,33 @@ test("a low GraphQL quota: the timer's scans wait for its reset, Laki's log says
   const m = views()
   await rig.rpc('prRefresh') // yours: at once
   assert.equal(views(), m + 1)
+})
+
+test("the timer's scan looks at 8 branches at a time at most, each head its own workspace's", async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_BG: '1', LAKI_PR_NONE_MS: '300' } })
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  writeFileSync(join(gh, 'pr.json'), 'no pull requests found for branch')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  assert.notEqual(p.git, false)
+  const most = gitAtOnce(rig, 'for-each-ref --count=1')
+  const git = (...a: string[]) => execFileSync('/usr/bin/git', a, { cwd: rig.repo, encoding: 'utf8' }).trim()
+  for (let i = 0; i < 20; i++) {
+    git('branch', `b${i}`)
+    if (i % 2) git('update-ref', `refs/remotes/origin/b${i}`, 'HEAD') // pushed: asked; the others have no PR to ask for
+  }
+  for (let i = 0; i < 20; i++) await rig.rpc('wsNew', { project: p.id, preset: 'none', branch: `b${i}`, name: `w${i}` })
+  const asks = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').flatMap(l => /^gh pr view (b\d+) /.exec(l)?.[1] ?? [])
+  // the daemon's first scan (all of them asked) over, and each pushed one's none known for its head: nobody is asked
+  let n = -1, since = 0
+  await until(() => (asks().length !== n && ((n = asks().length), (since = Date.now())), Date.now() - since > 2500 && n > 0), 'all quiet', 20000)
+  const moved = ['b1', 'b7', 'b13']
+  const next = git('commit-tree', '-m', 'pushed', 'HEAD^{tree}')
+  for (const b of moved) git('update-ref', `refs/remotes/origin/${b}`, next)
+  await until(() => new Set(asks().slice(n)).size >= 3, 'the moved ones asked')
+  await sleep(1500)
+  assert.deepEqual([...new Set(asks().slice(n))].sort(), [...moved].sort(), "those three's alone")
+  assert.ok(most() > 1 && most() <= 8, `${most()} at once`)
 })
 
 test('a merged PR archives its workspace once it is clean (archiveMerged), not with changes or unpushed commits; Undo stays', async t => {

@@ -2,6 +2,7 @@
 // read a chunk at a time as a transcript grows
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { readersOld } from '../src/daemon/meters.ts'
 import { stepOut, trimmed } from '../src/daemon/stepOut.ts'
 import { chatOf, type Said, sansThoughts, showOf } from '../src/daemon/share.ts'
 
@@ -89,4 +90,14 @@ test('C31: a long output: its start and its end, the middle left out and counted
   const wide = trimmed(Array.from({ length: 30 }, () => 'x'.repeat(5000)).join('\n'), false)
   assert.ok(Buffer.byteLength(wide.text) <= 21 << 10 && wide.cut! > 0, `${Buffer.byteLength(wide.text)} bytes`)
   assert.deepEqual(trimmed('', false), { text: '' })
+})
+
+test('R138: past 8 parsed chats the one read longest ago goes; one at rest after 10 minutes; never one with what its file cannot give back', () => {
+  const at = Date.now()
+  const r = (min: number, o: object = {}) => ({ at: at - min * 60_000, calls: new Map(), said: [] as Said[], ...o })
+  const nine = new Map(Array.from({ length: 9 }, (_, i) => [`t${i}`, r(9 - i)] as const))
+  assert.deepEqual(readersOld(nine, at, () => true), ['t0'])
+  assert.deepEqual(readersOld(new Map([...nine].slice(1)), at, () => true), [])
+  const some = new Map([['rest', r(11)], ['works', r(11)], ['shows', r(11, { said: [{ who: 'tool', text: 'x', shown: [{ id: 's' }] }] })], ['past', r(11, { past: [] })], ['mcp', r(11, { calls: new Map([['c', {}]]) })], ['new', r(9)]])
+  assert.deepEqual(readersOld(some, at, id => id !== 'works'), ['rest'])
 })

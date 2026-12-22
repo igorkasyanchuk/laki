@@ -47,6 +47,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A secret kept for next time comes back as you typed it, spaces at its ends too.
 - An emoji an agent types in a Mac app arrives whole.
 - A dependency folder that couldn't be copied whole into a new workspace is no longer left half there, so its setup installs it.
+- A workspace whose folder isn't there now (a volume unplugged) is no longer archived on its own as a clean one.
+- Changes with many new files opens without starting a hundred gits at once, and a scan of many workspaces' PRs too.
 
 ## 0.107.0 · Dec 22, 2026
 
