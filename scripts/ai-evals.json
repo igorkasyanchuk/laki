@@ -38,6 +38,7 @@
   { "id": "needs-quick", "ask": "Quickly: is anything waiting on me?", "tool": ["laki_state"], "turns": 2 },
   { "id": "status-safe", "ask": "Is dark-mode done yet?", "tool": ["laki_state", "laki_screen", "laki_diff"], "never": ["laki_archive", "laki_delete", "laki_remove"] },
   { "id": "thanks", "ask": "Thanks, that's all for now", "tool": [], "turns": 0 },
+  { "id": "send-both", "ask": "Tell both agents, in fix-cart-total and in dark-mode, to update the changelog", "tool": ["laki_send"], "args": { "text": "changelog" }, "never": ["laki_run", "laki_shell"] },
   { "id": "send-not-new", "ask": "Tell checkout-flow to stop and sum up where it is", "tool": ["laki_send", "laki_stop"], "never": ["laki_new_workspace"] },
   { "id": "settings-look", "ask": "Where's the setting for notification sounds? Don't change anything.", "tool": ["laki_settings_find", "laki_help"], "never": ["laki_ui"] },
   { "id": "many-count", "ask": "How many workspaces do I have in shop?", "tool": ["laki_state", "laki_project"], "turns": 3, "answer": "workspace" }

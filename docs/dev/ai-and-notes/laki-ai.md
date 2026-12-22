@@ -44,7 +44,7 @@ hold said), `laki_delete` (Q13: an `aiQuestion` act `delete`, `wsPeek`'s uncommi
 Laki's words only; Yes: `wsRm`), `laki_open_in` (`openIn`: editor, finder, terminal, default), Q14's (below), `laki_ui` (`uiDo`),
 `laki_find` (`findSessions`, pure: the user's words scored over name 5, branch 3, group, project, tabs and the PR's
 title 2, the last answer 1, a word a letter or two off half; no words: the last at work first; `unsure` when the top
-two are within a point: the skill has it ask), `laki_run`'s `tabs` (`runMany`: agents get it as a message each, the
+two are within a point: the skill has it ask), `laki_run`'s `tabs` (`runMany`: a workspace with an agent refused, A106, an agent's tab gets it as a message, the
 shells at their prompt one `run` act with `ids`; `runAct` runs each, one that can't said; `ranShown`: the first tab
 shown unless `ai.show` is false, each one's last 14 lines in the chat after `SHOWN_MS`), `laki_actions` without a
 project (the global ones and each project's own), `laki_state`'s `created` and `active` per workspace,

@@ -712,7 +712,7 @@ const api = {
   voiceLiveChunk: (p: In<typeof voiceLiveChunk>) => voiceLiveChunk(p), // B5: Cloud live: a piece of what you say → its words; end: the one under way called off
   voiceSpend: () => voiceSpend(), // B5: Settings › Voice: the last 30 days' minutes and dollars
   voiceModels: () => voiceModels(), // Q11: OpenRouter's speech-to-text models and prices now (its public list), kept an hour
-  send: async (p: Parameters<typeof core.send>[0] & { re?: unknown; mode?: string; from?: unknown; by?: string; byBot?: string; byClient?: string; model?: unknown; effort?: unknown; keep?: unknown; attached?: unknown }) => {
+  send: async (p: Parameters<typeof core.send>[0] & { re?: unknown; mode?: string; from?: unknown; by?: string; byBot?: string; byClient?: string; model?: unknown; effort?: unknown; keep?: unknown; attached?: unknown; runs?: unknown /* A106: meant for the agent typed in that shell */ }) => {
     stringOnly(p.text, 'text')
     if (p.from) p.text = stripHidden(p.text.replace(/\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[@-_])/g, '')).text // #6: another agent's words lose what can't be seen (a paste's do in the box), its colors whole
     const to = core.resolveTarget(p.target)
@@ -726,7 +726,7 @@ const api = {
     await crossAsk(p, 'send')
     if (!p.byBot || core.resolveTarget(p.target).byBot !== p.byBot) core.touched(p.target, p.from) // A41: not by its own bot
     if (p.attached !== undefined && !p.from) core.filesSent(core.resolveTarget(p.target).id, p.attached) // C12: the pictures Laki's box kept, its next turn's (not files: a bot's, call()'s)
-    const go = () => (mode ? core.sendMode(p, mode) : core.send(p))
+    if (p.enter !== false && (p.runs === true || core.shellAgents.has(to.id)) && !(await core.shellAgentNow(to))) throw new Error(`${to.name}'s agent has ended: nothing was sent (its shell would run it)`); const go = () => (mode ? core.sendMode(p, mode) : core.send(p))
     return (r => (mail?.keep(), mid && r && typeof r === 'object' ? { ...r, id: mid } : r))(await (p.model !== undefined || p.effort !== undefined ? sendWith(p, go) : go())) // U66: another model or effort for it; A66: its id
   },
   prompts: () => core.promptList(), // your prompts, newest first: the prompt boxes' history

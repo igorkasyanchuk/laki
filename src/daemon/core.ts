@@ -4170,6 +4170,14 @@ export const fromAgent = (agent?: string) => (agent ? { from: { agent } } : {}) 
 export type Cause = { run?: string; hops?: number }
 export const causeRun = (c: Cause) => (c.run ? { run: c.run } : {})
 export const causeEv = (agent: string | undefined, c: Cause) => ({ ...fromAgent(agent), ...(c.hops && { hops: c.hops }) })
+// A106: an agent typed in a shell tab, in front there right now (not as the last scan saw it): what's meant for it is
+// typed only then, or its shell would run it
+export async function shellAgentNow(t: Tab) {
+  const pid = sessions.get(t.id)?.pty.pid
+  const ps = (o: string, of: number) => run('ps', ['-o', o, '-p', String(of)]).then(r => r.stdout.trim(), () => '')
+  const fg = pid ? Number(await ps('tpgid=', pid)) : 0
+  return fg > 0 && fg !== pid && !!agentRuns(await ps('args=', fg))
+}
 let shellTicking = false // a tick waits on ps and screens: the next one doesn't start meanwhile
 export async function shellTick() {
   if (shellTicking) return

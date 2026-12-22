@@ -6,7 +6,7 @@
 import type { ChildProcess } from 'node:child_process'
 import { execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { move, writeAtomic } from '../shared/conn.ts'
@@ -447,7 +447,51 @@ export function botFiles(o: { bot?: string; botChat?: string; folder?: string; p
   walk(root, 0)
   return { folder: root, hits }
 }
-export function botRead(o: { bot?: string; path?: string }) {
+// A96: whole lines of a file from the one asked for (1: the first; -n: the last n), as many as fit in budget characters
+// once in the answer's JSON; next: where to go on. Read a piece at a time, never whole; a line longer than that is cut
+export function linesFrom(path: string, from = 1, budget = 19_000) {
+  if (!Number.isInteger(from)) throw new Error('from: a line number from 1, or -n for the last n lines')
+  const fd = openSync(path, 'r')
+  const buf = Buffer.alloc(64 << 10)
+  // the byte where line n starts (undefined: past its end), and how many lines there are
+  const scan = (n: number) => {
+    let [pos, breaks, at, last] = [0, 0, n <= 1 ? 0 : undefined as number | undefined, 10]
+    for (let got = 0; (got = readSync(fd, buf, 0, buf.length, pos)) > 0; pos += got) {
+      for (let i = buf.indexOf(10); i >= 0 && i < got; i = buf.indexOf(10, i + 1)) if (++breaks === n - 1) at = pos + i + 1
+      last = buf[got - 1]
+    }
+    return { at, total: breaks + (last === 10 ? 0 : 1) }
+  }
+  try {
+    let { at, total } = scan(from)
+    const first = from < 0 ? Math.max(1, total + from + 1) : Math.max(1, from)
+    if (from < 0) at = scan(first).at
+    if (!total) return { lines: '0 of 0', text: '' }
+    if (first > total) throw new Error(`it has ${total} line${total === 1 ? '' : 's'}`)
+    const piece = Buffer.alloc(budget * 4)
+    const got = readSync(fd, piece, 0, piece.length, at!)
+    const text = new TextDecoder().decode(piece.subarray(0, got), { stream: true }) // a character cut at its end: left out
+    const all = text.split('\n')
+    const size = (s: string) => JSON.stringify(s).length
+    const fit: string[] = []
+    let used = 2
+    for (const l of all.slice(0, total - first + 1)) {
+      const whole = fit.length < all.length - 1 || first + fit.length === total // the piece's last one may go on past it
+      if (!whole || (used += size(l)) > budget) break
+      fit.push(l)
+    }
+    if (!fit.length) {
+      let cut = all[0]
+      while (size(cut) > budget - 100) cut = cut.slice(0, Math.floor((cut.length * (budget - 100)) / size(cut)))
+      fit.push(`${cut.replace(/[\ud800-\udbff]$/, '')}… [the rest of this line is cut]`)
+    }
+    const end = first + fit.length - 1
+    return { lines: `${first}-${end} of ${total}`, text: fit.join('\n'), ...(end < total && { next: end + 1 }) }
+  } finally {
+    closeSync(fd)
+  }
+}
+export function botRead(o: { bot?: string; path?: string; from?: number }) {
   const b = mine(o.bot)
   const p = pathIn(b, o.path, { own: true })
   if (lstatSync(p).isDirectory()) {
@@ -457,7 +501,8 @@ export function botRead(o: { bot?: string; path?: string }) {
     throw new Error(`${o.path} is a folder: laki_bot_files`)
   }
   const size = statSync(p).size
-  return { path: p, size, text: readFileSync(p, 'utf8').slice(0, READ_MAX), ...(size > READ_MAX && { cut: `the first ${READ_MAX >> 10} KB of ${size >> 10} KB` }) }
+  if (size > FILE_MAX) throw new Error(`over ${FILE_MAX >> 20} MB: too big to read`)
+  return { path: p, size, ...linesFrom(p, o.from, 19_000 - JSON.stringify(p).length) } // under laki_bot_read's max, its fields too
 }
 export function botWrite(o: { bot?: string; path?: string; text?: string }) {
   const b = mine(o.bot)

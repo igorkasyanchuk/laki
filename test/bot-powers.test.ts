@@ -3,10 +3,12 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { duplexPair } from 'node:stream'
 import { test } from 'node:test'
 import { batchOf } from '../src/daemon/askBatch.ts'
+import { linesFrom } from '../src/daemon/botWork.ts'
 import { toolGate } from '../src/daemon/botTools.ts'
 import { BODY_SHOWN, permShows, toolKey, toolKeyLabel, toolOk } from '../src/daemon/permCard.ts'
 import { isLakis, isLocal, scrubOne } from '../src/daemon/botVault.ts'
@@ -333,6 +335,21 @@ test('bot powers: check-ins, tasks, its workspaces; messages between bots; routi
   assert.deepEqual((await A('botFiles', { op: 'search', pattern: 'totals' })).hits, ['sub/plan.md:2: ship the totals fix'])
   assert.match((await A('botRead', { path: 'sub/plan.md' })).text, /^# Plan/)
   await assert.rejects(A('botRead', { path: 'leak.txt' }), /not in its folders/)
+  // A96: in parts, by whole lines
+  const rows = Array.from({ length: 1312 }, (_, i) => `row ${i + 1} "${'x'.repeat(40)}" \u0416`)
+  writeFileSync(join(docs, 'long.log'), rows.join('\n') + '\n')
+  const parts: string[] = []
+  for (let from: number | undefined = 1; from; ) {
+    const r: any = await A('botRead', { path: 'long.log', from })
+    assert.ok(JSON.stringify(r).length < 20_000, `${JSON.stringify(r).length}`)
+    assert.match(r.lines, new RegExp(`^${from}-\\d+ of 1312$`))
+    parts.push(...r.text.split('\n')), (from = r.next)
+  }
+  assert.deepEqual(parts, rows)
+  const tail: any = await A('botRead', { path: 'long.log', from: -3 })
+  assert.deepEqual([tail.lines, tail.text, tail.next], ['1310-1312 of 1312', rows.slice(-3).join('\n'), undefined])
+  await assert.rejects(A('botRead', { path: 'long.log', from: 1313 }), /it has 1312 lines/)
+  await assert.rejects(A('botRead', { path: 'long.log', from: 1.5 }), /from: a line number/)
   await assert.rejects(A('botWrite', { path: join(docs, 'x.md'), text: 'x' }), /not in a Read & write folder/)
   await A('botWrite', { path: join(out, 'notes.md'), text: 'hello' })
   assert.equal(readFileSync(join(out, 'notes.md'), 'utf8'), 'hello')
@@ -353,6 +370,22 @@ test('bot powers: check-ins, tasks, its workspaces; messages between bots; routi
   await rig.rpc('botAsk', { id: a.id, text: 'send Beta the report' })
   await until(async () => (await rig.rpc('botArtifacts', { id: b.id })).some((x: any) => x.from === 'from Alpha'), 'a copy in its Artifacts')
   await assert.rejects(rig.rpc('botArtifactRm', { id: b.id, path: join(rig.home, 'secret.txt') }), /only its own artifacts/)
+})
+
+test('A96 linesFrom: one very long line cut and said; a character over a read\'s edge whole; the last lines; an empty file; no line break at the end', () => {
+  const f = join(mkdtempSync(join(tmpdir(), 'laki-lines-')), 'f')
+  const read = (text: string, from?: number, budget?: number) => (writeFileSync(f, text), linesFrom(f, from, budget))
+  const long = read(`${'\u0416'.repeat(100_000)}\nend`, 1, 1000)
+  assert.deepEqual([long.lines, long.next], ['1-1 of 2', 2])
+  assert.match(long.text, /^\u0416{800,900}\u2026 \[the rest of this line is cut\]$/)
+  // 64 KB reads and a 4,000-byte piece: a two-byte letter over each edge
+  const odd = `a${'\u0416'.repeat(40_000)}\n${`b${'\u0416'.repeat(700)}\n`.repeat(4)}last`
+  assert.deepEqual(read(odd, 2, 1000), { lines: '2-2 of 6', text: `b${'\u0416'.repeat(700)}`, next: 3 })
+  assert.deepEqual(read(odd, -1), { lines: '6-6 of 6', text: 'last' })
+  assert.deepEqual(read('', 1), { lines: '0 of 0', text: '' })
+  assert.deepEqual(read('a\n\nb\n'), { lines: '1-3 of 3', text: 'a\n\nb' })
+  assert.deepEqual(read('a\nb', -9), { lines: '1-2 of 2', text: 'a\nb' })
+  assert.ok(JSON.stringify(read('"\\\t\u0001'.repeat(20_000), 1, 1000)).length < 1100, 'as JSON has it')
 })
 
 // S35: what a permission card shows: nothing of a tool's input left out unsaid

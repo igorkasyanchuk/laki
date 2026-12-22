@@ -25,6 +25,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A closed browser page opens again with ⇧⌘T and Undo.
 - A bot's request with a Vault secret works from its side threads too: it went out, but the bot got an error and could send it twice.
 - A bot's files keep their names in any language, and two of them no longer replace each other.
+- A bot reads a long file in parts, from any line or its end; on OpenRouter and Your endpoint it saw only the first 4,000 characters.
+- A bot's message for its agents reaches the agents, several at once, and never a shell.
 
 ## 0.107.0 · Dec 22, 2026
 

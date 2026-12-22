@@ -35,3 +35,11 @@ agent <its tab, @alias first> in <its workspace>, not from the user:* and its wo
 never takes it for the user's. The queue (`tab.queue`) keeps it signed. The Reader shows such a message (`agentSaid`) as
 the sender's: *From <tab> in <workspace>* over its words. laki ask's `askAgent` finds its own question in a queue signed
 or not. The user's own sends, a bot's (`byBot`) and a trusted client's go as they are.
+
+A106: `laki_send` takes `targets` too (12 at most): each found from one `laki_state` read before anything is typed
+(shared/tools.ts `agentIn`: a workspace's one live agent; several are named for the model to pick, none is said), then a
+`send` each to its tab id with `agent: true`, never a shell nor a new tab; the ones that got nothing first in the answer.
+`laki_run` is for commands: a workspace with an agent is refused (`runMany`), so its text never reaches a shell, by a card
+or by a bot's Never ask me; an agent's tab id still gets it as a message. What's meant for an agent typed in a shell
+(`runs`, or the scan's `shellAgents`) is looked at again as it's sent (core.ts `shellAgentNow`, a `ps`): ended, it's
+refused, or its shell would run it. `laki_new_workspace` answers with `agent_tab`. `test/bot-send.test.ts`.

@@ -857,7 +857,7 @@ test('ai: laki_ui moves the window; laki_find; laki_run in several shells; laki_
   const s1 = await rig.rpc('tabNew', { ws: a.id, preset: 'shell' })
   const s2 = await rig.rpc('tabNew', { ws: b.id, preset: 'shell' })
   for (const s of [s1, s2]) await until(async () => (await rig.screen(s.id)).trimEnd().endsWith('$'), 'its prompt')
-  or.answers.push(call('c1', 'laki_run', { tabs: [s1.id, b.id, 'nope'], text: 'echo both-$((20+1))' })) // b: a session, its shell at its prompt
+  or.answers.push(call('c1', 'laki_run', { tabs: [s1.id, s2.id, b.id, 'nope'], text: 'echo both-$((20+1))' })) // b: a session with an agent: refused (A106)
   await rig.rpc('aiAsk', { text: 'run it in both' })
   const q = (await rig.rpc('aiState')).chat.at(-1)
   assert.match(q.text, /^Run this in 2 shells: “.+” \(checkout-totals\), “.+” \(dark-mode\)\?/)
@@ -1913,6 +1913,29 @@ test('A35: a tool\'s text cut for the model says so, and how much there is', asy
   const said = or.hits.at(-1)!.body.messages.findLast((m: any) => m.role === 'tool').content as string
   const m = /\n\[truncated: shown 20000 of (\d+) chars\]$/.exec(said)
   assert.ok(m && Number(m[1]) > 20000 && said.length === 20000 + m[0].length, said.slice(-80))
+})
+
+test('A96: a bot on OpenRouter reads a 60,000-character file whole, in parts, none of them cut', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const docs = join(rig.home, 'docs')
+  mkdirSync(docs)
+  const text = Array.from({ length: 1500 }, (_, i) => `line ${String(i + 1).padStart(4, '0')} ${'y'.repeat(30)}`).join('\n')
+  writeFileSync(join(docs, 'big.md'), text)
+  const bot = await rig.rpc('botAdd', { name: 'Reader' })
+  await rig.rpc('botSet', { id: bot.id, folders: [{ path: docs }] })
+  const said = () => or.hits.at(-1)!.body.messages.findLast((m: any) => m.role === 'tool').content as string
+  const parts: string[] = []
+  for (let from: number | undefined = 1; from; ) {
+    or.answers.push(reply({ content: '', tool_calls: [{ id: `c${from}`, type: 'function', function: { name: 'laki_bot_read', arguments: JSON.stringify({ path: 'big.md', from }) } }] }), reply({ content: 'Read.' }))
+    await rig.rpc('botAsk', { id: bot.id, text: 'read on' })
+    assert.ok(!/truncated/.test(said()), said().slice(-60))
+    const r = JSON.parse(said())
+    parts.push(r.text), (from = r.next)
+  }
+  assert.ok(parts.length > 2 && parts.join('\n') === text, `${parts.length} parts`)
 })
 
 test("ai: Stop ends a read tool's commands at once (laki_diff's git, SIGTERM), not when they're done; Fast model goes to the quick helpers", async t => {

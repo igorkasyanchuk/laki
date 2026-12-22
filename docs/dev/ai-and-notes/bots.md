@@ -205,7 +205,7 @@ in its spend a day: `botSpend`), the JSON plan `{ merge: [[ids], text][], drop: 
 `botTidyAnswer` (the user's: no agent) applies it at the Yes as one change (`applyTidyPlan`, checked again: a merged
 line takes its first's place, `was` its lines) or drops it at the No. `Bot.never`: skipped, and why (schedule.ts). **Folders** (`Bot.folders`, `foldersOf` checks each as it's set: there, a folder, never
 `/`, Laki's data folder or one holding it): `laki_bot_files` (list, search; delete and move a card, `botFileAct` at the
-Yes, a delete to the Trash), `laki_bot_read` (256 KB), `laki_bot_write` (Read & write ones only); `pathIn` realpaths
+Yes, a delete to the Trash), `laki_bot_read` (A96: whole lines `from` a line, -n the last n, up to 19,000 characters of JSON; `lines`, `next`: `linesFrom`), `laki_bot_write` (Read & write ones only); `pathIn` realpaths
 every path inside its folders or its own artifacts, never its `.vault`. **Artifacts** (`laki_bot_artifact`, into
 `<bot>/artifacts`; `botArtifacts`: its own newest first, then its workspaces' `artifactList`; `botArtifactRead`,
 `botArtifactRm` its own only, to the Trash). X18: **its pages** (an `.html` of its artifacts) open in the app, never as a
