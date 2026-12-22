@@ -261,10 +261,9 @@
     with groups; Delete, asked once, ⌫ or ⌦ too while any is picked outside a field, a terminal, a menu or a dialog, with
     *Also delete their artifacts* when they have some), a drag of a picked row moves them all (`moveIds`); Esc or a plain click clears.
   - Back and forward (`settings.history`, on unless false; Settings › Appearance › Rail): `hist` (a ref: `Place`s, `{ d: dialog, ws }`, `HISTORY_MAX`
-    back) gets each new place (`isPlace`: a page, `PAGES`/`PAGE_KEYS`, or none; a dialog over them isn't one), what was
-    ahead dropped (Workflows' index, a workflow and a run are places too: its dialog's `nav`, `WorkflowsPage` `onNav`); `travel(j)` selects its workspace (gone: the one you're in; a gone one's workspace view skipped) and
-    page, `going` so that isn't a new place. `histNav` (‹ ›, a right click: `histMenu`, `placeName`) at the rail's top,
-    else after the side head's hide button; ⌘[ ⌘] outside a text field.
+    back) gets each new place (`isPlace`: a page, `PAGES`/`PAGE_KEYS`, or none; a dialog over them isn't), what was
+    ahead dropped (Workflows' index, a workflow, a run are too: its dialog's `nav`, `WorkflowsPage` `onNav`); `travel(j)` selects its workspace (gone: the one you're in; its view skipped) and page, `going` so that isn't new. `histNav` (‹ ›, a right click: `histMenu`, `placeName`) at the rail's top,
+    else after the side head's hide button; ⌘[ ⌘] outside a text field or in a `.composer` (a draft). Bots: `botsAt` (bots-more.md).
     A page's own levels: Workflows' and Specs' (`onNav`: the list, each spec or brainstorm open, its templates; the
     dialog's `of`, `kind`, `slug`, `templates`) are places; Settings' section and an extension page's tab only rewrite
     the place they're at (Dialogs.tsx' `keepHere`, a microtask after the effects), so Back comes to where you left it.

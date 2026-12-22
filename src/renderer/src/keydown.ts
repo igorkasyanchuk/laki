@@ -3,6 +3,7 @@
 // bar item's, a Browsers page's ⌘T/⌘W), whatever its keys; fixed: a menu bar item's fixed key (⌘O, ⌘E…), never one of
 // Settings › Keys' that was given the same keys
 import type { AppCtx } from './appCtx'
+import { isPlace } from './AppParts'
 import { keyRec, keyLabel } from './ui'
 import { cmdFor, cmdLive, keyFor, type KeyId } from '../../shared/keys'
 import { paletteItems } from './Palette'
@@ -18,7 +19,9 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
   // development mode's element picker, over anything (a dialog, a page): its hotkey (Settings › General › Development)
   if (!force && settings.devMode === true && pickKey && !e.repeat && keyLabel(e) === pickKey) return void (e.preventDefault(), e.stopPropagation(), setPicking(p => !p))
   const field = (t => !!t && (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'INPUT') && !t.classList.contains('xterm-helper-textarea'))(e.target as HTMLElement | null)
-  // Settings › Keys' (kb): false where one doesn't apply now, so its keys go on (⌘[ in a text field: an indent)
+  // a page's or a chat's message box (.composer) keeps what you typed as a draft: ⌘[ and ⌘] go on from it, as from no field
+  const stay = field && !(isPlace(dialog) && (e.target as HTMLElement).closest('.composer'))
+  // Settings › Keys' (kb): false where one doesn't apply now, so its keys go on (⌘[ in another text field: an indent)
   const bound: Record<KeyId, false | (() => unknown)> = {
     newWs: () => newWs(ws?.project),
     newTab: () => (ws?.browser !== undefined ? quickNew('browsers') : newTab('shell')), // a browser's: another browser
@@ -54,8 +57,8 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
     history: (box => !!box && (() => box.dispatchEvent(new CustomEvent('laki-history'))))(document.activeElement?.closest('textarea[data-history]')), // a prompt box's search of your prompts (usePromptHistory)
     artifacts: () => dialog || toggleArtifacts(), // not under a page: out of sight
     full: () => toggleFull(), // full screen, or back
-    back: historyOn && !field && (() => travel(hist.current.i - 1)),
-    forward: historyOn && !field && (() => travel(hist.current.i + 1)),
+    back: historyOn && !stay && (() => travel(hist.current.i - 1)),
+    forward: historyOn && !stay && (() => travel(hist.current.i + 1)),
     settings: () => toSettings(),
     help: () => setDialog(d => (d === 'help' ? null : 'help')),
     // F5: the Preview's Pick, with the focus in it (its page's own press comes from main: force)

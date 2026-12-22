@@ -10,7 +10,7 @@ import type { ProjectTab } from './Project'
 import type { Account, AchievementsKept, Gate, MergeMethod, PlanKind, PlanPin, Project, ProjectConfig, RunScript, Sep, Settings, Stat, TabView, View, WidgetCtx, WidgetMenu, WidgetView, WorkspaceView, WsSort } from '../../shared/types'
 import type { FlowStartAt, Sel as FlowSel } from './Workflows'
 import type { Edit, PanelApi, PanelTab } from './SidePanel'
-import { AGENT_COLORS, type IconName, type MenuItem, type useRowDrag } from './ui'
+import { AGENT_COLORS, load, type IconName, type MenuItem, type useRowDrag } from './ui'
 import type { Achievement } from '../../shared/achievements'
 import type { AppInfo, RowMark, SkillInfo, WidgetsApi } from './Settings'
 import type { Step, StepId } from '../../shared/nextStep'
@@ -28,7 +28,7 @@ import type { WidgetApi } from './Widgets'
 import type { menusOf } from './menus'
 import type { layoutOf } from './TabBar'
 import type { sideOf } from './Sidebar'
-import { shownStatus, wsShown } from './text'
+import { botsPlace, shownStatus, wsShown } from './text'
 import type { RmState } from './text'
 import type { AskRow } from './ui'
 import type { AgentUsage } from './Usage'
@@ -52,7 +52,7 @@ export type Dialog = null | 'toolbar' | 'drafts' | 'recent' | 'shown' | { shown:
   | { phoneAt: string; name: string } /* Continue on phone: the link (pwa.ts continueLink) and what it opens */ | { wsTools: string } | { sep: string;
   id?: string } | { logs: string; title: string; back?: Dialog } | { attachPr: string } | { importWt: string } | { importChats: string } | { ciLog: string;
   job: string; name: string; url?: string } | { notes: string } | { project: string; tab?: ProjectTab } | { specs: string; of?: string; kind?: PlanKind;
-  slug?: string; templates?: boolean } | { workflows: string; run?: string; start?: FlowStartAt; wf?: FlowSel; nav?: string; draft?: { id: string; text: string } /* Save as a workflow's: opened unsaved */ } | { note: string } | { brief: BriefAt } | { bots: string /* a bot's id, 'new', '': the first */; thread?: string /* that side thread of its open beside its chat */ }
+  slug?: string; templates?: boolean } | { workflows: string; run?: string; start?: FlowStartAt; wf?: FlowSel; nav?: string; draft?: { id: string; text: string } /* Save as a workflow's: opened unsaved */ } | { note: string } | { brief: BriefAt } | { bots: string /* a bot's id, 'new', '': the first */; thread?: string /* that side thread of its open beside its chat */; board?: boolean /* the Board, or not; none: as you left it (botsAt) */ }
 // the rail layout's kinds (Settings › Appearance › Layout)
 export type RailKind = 'projects' | 'shells' | 'browsers'
 export const quickKind = (k?: string) => k === 'shells' || k === 'browsers' // Terminals' and Browsers': no tasks, steps or peek (No project's, scratch, has them)
@@ -118,6 +118,8 @@ export const specsOf = (d: Dialog) => (d && typeof d === 'object' && 'specs' in 
 export const briefOf = (d: Dialog) => (d && typeof d === 'object' && 'brief' in d ? d.brief : undefined)
 export const notesOf = (d: Dialog) => (d && typeof d === 'object' && 'note' in d ? d : undefined)
 export const botsOf = (d: Dialog) => (d && typeof d === 'object' && 'bots' in d ? d : undefined)
+// what the Bots page shows for it (text.ts botsPlace; Bots.tsx keeps both as you go)
+export const botsAt = (d: Dialog, view: Pick<View, 'bots'> | null) => (b => b && botsPlace(b, view?.bots ?? [], { board: load('laki.botsBoard', false), id: load('laki.botLast', '') }))(botsOf(d))
 // the Workflows page: run, the run to open
 export const flowsOf = (d: Dialog) => (d && typeof d === 'object' && 'workflows' in d ? d : undefined)
 // an extension's page (Extension.tsx): its id ('' a new one), and the page it goes back to

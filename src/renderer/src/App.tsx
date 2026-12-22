@@ -61,7 +61,7 @@ import { SNAP_KEY, snapOf, snapshotOf } from './snapshot'
 import { ask, AskHost, askPick, askText, choose, copyImage, useKept, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, pageMorph, springClose, moveId, moveIds, ON, QUICK_KEY, SHOT_KEY, StaleDaemon, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag } from './ui'
 import { away as awayNow } from './motion'
 import { emojiOf } from '../../shared/icons'
-import { type Action, type AppBase, type AppCtx, appIcon, botsOf, clip, type Dialog, EDITOR_IDS, type Find, flowsOf, MINUTES, type News, notesOf, type Opened, PAGE_WORDS, type Place, type RailKind, settingsOf, span, specsOf, type Timer, TIMER_THEN, type Watch, type Where, wsName } from './appCtx'
+import { type Action, type AppBase, type AppCtx, appIcon, botsAt, botsOf, clip, type Dialog, EDITOR_IDS, type Find, flowsOf, MINUTES, type News, notesOf, type Opened, PAGE_WORDS, type Place, type RailKind, settingsOf, span, specsOf, type Timer, TIMER_THEN, type Watch, type Where, wsName } from './appCtx'
 import { menusOf } from './menus'
 import { onKey } from './keydown'
 import { layoutOf } from './TabBar'
@@ -454,25 +454,27 @@ export function App() {
   const historyOn = !!view && view.settings?.history !== false
   const hist = useRef<{ at: Place[]; i: number; going?: string }>({ at: [], i: -1 })
   const [, histDrawn] = useState(0)
-  const hereKey = JSON.stringify({ d: dialog, ws: ws?.id ?? null })
+  const hereD = botsAt(dialog, view) ?? dialog // Bots: the bot or the Board on screen
+  const hereKey = JSON.stringify({ d: hereD, ws: ws?.id ?? null })
   useEffect(() => {
     const h = hist.current
     if (!historyOn || !isPlace(dialog)) return
     const going = h.going
     h.going = undefined
     if (going === hereKey || (h.at[h.i] && JSON.stringify(h.at[h.i]) === hereKey)) return
-    h.at = [...h.at.slice(0, h.i + 1), { d: dialog, ws: ws?.id ?? null }].slice(-(HISTORY_MAX + 1))
+    h.at = [...h.at.slice(0, h.i + 1), { d: hereD, ws: ws?.id ?? null }].slice(-(HISTORY_MAX + 1))
     h.i = h.at.length - 1
     histDrawn(n => n + 1)
   }, [hereKey, historyOn])
   // to the place at j: its workspace selected again (one gone since: the one you're in; the workspace view of one gone,
-  // or a page turned off since: skipped)
+  // a deleted bot, or a page turned off since: skipped)
   const travel = (j: number) => {
     const h = hist.current
     const by = j < h.i ? -1 : 1
     const s = view?.settings ?? {}
     const off = (d: Dialog) => (d === 'desk' && s.desk === false) || (d === 'calendar' && s.calendar === false) || (d === 'bird' && s.birdView === false) || (d === 'ai' && !aiOn(s)) || (!!notesOf(d) && s.notes === false) || (d === 'todos' && s.todoList === false) || (!!specsOf(d) && !specsOnIn(s)) || (!!flowsOf(d) && !flowsOnIn(s)) || (!!botsOf(d) && !botsOn(s))
-    const gone = (p: Place) => off(p.d) || (p.d === null && !!p.ws && !live.some(w => w.id === p.ws))
+    const noBot = (id?: string) => !!id && id !== 'new' && !view?.bots?.some(b => b.id === id)
+    const gone = (p: Place) => off(p.d) || noBot(botsOf(p.d)?.bots) || (p.d === null && !!p.ws && !live.some(w => w.id === p.ws))
     while (h.at[j] && gone(h.at[j])) j += by
     const p = h.at[j]
     if (!p || j === h.i) return
@@ -499,13 +501,14 @@ export function App() {
     if ('compare' in d) return 'Compare'
     if ('specs' in d) return d.slug ? (d.kind === 'brainstorm' ? 'A brainstorm' : 'A spec') : d.templates ? 'Spec templates' : 'Specs'
     if ('workflows' in d) return (n => (n.startsWith('run:') ? 'A workflow run' : n ? 'A workflow' : 'Workflows'))(d.nav ?? (d.run ? 'run:' : d.wf ? 'wf:' : ''))
-    if ('note' in d || 'bots' in d) return 'note' in d ? 'Notes' : 'Bots'
+    if ('note' in d) return 'Notes'
+    if ('bots' in d) return d.bots === 'new' ? 'New bot' : (view?.bots?.find(b => b.id === d.bots)?.name ?? 'Bots')
     return 'a page'
   }
   // the window's title (a screen share's picker, the Window menu, a browser's tab): the page you're on, else the
   // workspace and its tab; a dialog over a page (⌘K, a rename) keeps the page's
   const titleAt = useRef<Dialog>(null)
-  if (isPlace(dialog)) titleAt.current = dialog
+  if (isPlace(dialog)) titleAt.current = hereD
   // "<workspace> — <project>" (its emoji first: 🛒 fix-login — web), else the page's name (Board, Settings); none: Laki
   const hereP = projOf(ws)
   const pe = emojiOf(hereP?.icon)

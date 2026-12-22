@@ -2476,6 +2476,20 @@ test('codexCost: tokens priced by its model or gpt-5.5, no tokens: its words est
   assert.deepEqual(codexCost({ in: 0, out: 0 }, 0, 0), {})
 })
 
+test('botsPlace: what the Bots page shows, as back and forward keep it: the Board or a bot, never "the last one"', async () => {
+  const { botsPlace } = await import('../src/renderer/src/text.ts')
+  const bots = [{ id: 'a' }, { id: 'b' }]
+  const list = { board: false, id: 'b' }
+  assert.deepEqual(botsPlace({ bots: '' }, bots, list), { bots: 'b' }) // the rail's: the one you had last
+  assert.deepEqual(botsPlace({ bots: '' }, bots, { board: false, id: 'gone' }), { bots: 'a' }) // deleted: the first
+  assert.deepEqual(botsPlace({ bots: '' }, [], list), { bots: '' })
+  assert.deepEqual(botsPlace({ bots: '' }, bots, { board: true, id: 'b' }), { bots: '', board: true }) // left on the Board
+  assert.deepEqual(botsPlace({ bots: 'a' }, bots, { board: true, id: 'b' }), { bots: 'a' }) // a bot asked for: never the Board
+  assert.deepEqual(botsPlace({ bots: '', board: false }, bots, { board: true, id: 'b' }), { bots: 'b' }) // List: the same place as its row's click
+  assert.deepEqual(botsPlace({ bots: 'a', thread: 't' }, bots, list), { bots: 'a', thread: 't' })
+  assert.deepEqual(botsPlace({ bots: 'new' }, bots, list), { bots: 'new' })
+})
+
 test('railPage (U23): a rail page on already stays as it is; Projects leaves; pageToggle (the foot, ⌘,) still closes', async () => {
   const { railPage, pageToggle, PAGES } = await import('../src/renderer/src/text.ts')
   const on = [['bots', { bots: 'b1' }], ['board', 'board'], ['specs', { specs: 'p1', kind: 'spec', slug: 's' }], ['workflows', { workflows: 'w' }], ['ai', 'ai'], ['settings', { section: 'voice' }], ['settings', 'settings'], ['schedules', { schedules: 'p' }], ['notes', { note: 'n1' }]] as const

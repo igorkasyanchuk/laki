@@ -9,7 +9,7 @@ import { type ChatDraft, chatDraftRows, drafts, dropDraft, draftsDue, flushDraft
 import { Modal } from './panels'
 import { botMentionsOf, withBotMentions } from './text'
 import { chatDrafts, chatDraftSet } from './PromptInput'
-import { ask, Icon, IconButton, keep } from './ui'
+import { ask, Icon, IconButton } from './ui'
 import './drafts.css'
 
 type Draft = { tab: string; name: string; ws: string; wsName: string; preset?: string; status?: string; text: string }
@@ -28,7 +28,7 @@ export function DraftsSheet({ app, onClose }: { app: AppCtx; onClose: () => void
   const list = all || !ws ? every : here
   const chats = all || !ws ? everyChat : []
   // its own chat: a bot's (its thread), not the Bots page's Board; or Laki AI's
-  const editChat = (c: (typeof chats)[number]) => (c.bot ? (keep('laki.botsBoard', false), setDialog({ bots: c.bot, ...(c.thread && { thread: c.thread }) })) : setDialog('ai'))
+  const editChat = (c: (typeof chats)[number]) => setDialog(c.bot ? { bots: c.bot, ...(c.thread && { thread: c.thread }) } : 'ai')
   const load = () =>
     void Promise.all([...draftsDue.keys()].map(flushDraft)) // what was typed a moment ago first
       .then(() => call<Draft[]>('draftList', {}))

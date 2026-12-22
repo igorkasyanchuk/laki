@@ -3487,9 +3487,9 @@ Appearance › Rail sets the order).
 ‹ › at the rail's top (without the rail: after the sidebar head's
 hide button), or ⌘[ and ⌘], go back and forward through the pages (My Desk, Board, Settings, an extension's page,
 Specs…) and workspaces you were on, the last 25, as in a browser: open an extension's settings from My Desk, and ‹
-brings My Desk back. A spec or brainstorm you opened, a workflow or a run is a step of its own; Settings and an
+brings My Desk back. A bot, the Bots page's Board, a spec or brainstorm you opened, a workflow or a run is a step of its own; Settings and an
 extension's page come back at the section and tab you left. A right click on either lists where it goes. Dialogs (⌘K, a rename) aren't steps; a workspace
-removed since is skipped. Settings › Layout › Rail › *Back and forward* turns it off.
+or a bot removed since is skipped. The keys work from a chat's message box too (what you typed stays as a draft), not from another text field. Settings › Layout › Rail › *Back and forward* turns it off.
 
 The window's title says where you are too: the page (*Settings — Laki*), else the workspace and tab (*fix-login ·
 claude — Laki*), so a screen share's picker, the Window menu and a browser's tab (remote access) name it.
@@ -3594,7 +3594,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | ⌘⇧F | filter the sidebar: its box gets the keys (again in the box: closed) |
 | ⌥⌘F | search chats: what you and your agents said, in every workspace |
 | ⌥⌘↑ / ⌥⌘↓ | in the Reader: your previous / next prompt (also its faint ▲▼ at the right, once you've sent two; hover them, or click the list under them, for all your prompts, newest first, each with its time and the start of the reply: ↑↓ move, typing searches them, ⏎ or a click jumps there; the chat stays put till you pick) |
-| ⌘[ / ⌘] | back / forward through the pages and workspaces you were on, the last 25; on a Mac, a three-finger swipe left or right too (System Settings › Trackpad › Swipe between pages), not over a terminal or a box that scrolls sideways |
+| ⌘[ / ⌘] | back / forward through the pages, bots and workspaces you were on, the last 25, from a chat's message box too; on a Mac, a three-finger swipe left or right too (System Settings › Trackpad › Swipe between pages), not over a terminal or a box that scrolls sideways |
 | ⌘L | send a message later: to an agent of the workspace or Laki AI |
 | ↑ in an empty prompt box, ⌥↑ | search your earlier prompts (Settings › Keys › *Prompt history*) |
 | ⌘⇧A | show / hide the workspace's artifacts over the status bar |

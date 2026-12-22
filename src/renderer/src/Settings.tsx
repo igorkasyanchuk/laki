@@ -2113,7 +2113,7 @@ export function SettingsPage(p: {
                   <Says title="Browsers" hint="The rail's Browser: your browsers in a list of their own. Off: Browsers is a project in Projects' list" />
                 </Switch>
                 <Switch className="switch-row" on={s.history !== false} onChange={v => set({ history: v })}>
-                  <Says title="Back and forward" hint="‹ › at the rail's top (else the sidebar's head), ⌘[ and ⌘]: back to the pages and workspaces you were on, the last 25, as in a browser. A right click on one lists where it goes" />
+                  <Says title="Back and forward" hint="‹ › at the rail's top (else the sidebar's head), ⌘[ and ⌘]: back to the pages, bots and workspaces you were on, the last 25, as in a browser. A right click on one lists where it goes" />
                 </Switch>
                 <Switch className="switch-row" on={s.sideRight === true} onChange={v => set({ sideRight: v })}>
                   <Says title="Sidebar on the right" hint="The rail and the sidebar at the window's right edge, the side panel at the left; the traffic lights stay at the top left. Agents and pages go on as they are" />

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- ⌘[ and ⌘] go back and forward between your workspaces, a bot and the Bots page's Board, from a chat's message box too.
 - A sandboxed agent (agy and others) no longer raises macOS's Keychain Not Found window with its Reset To Defaults button.
 - A scheduled task keeps to the permission ceiling even when its profile is in Bypass permissions, and a bot can't schedule an agent that never asks.
 - Archiving stops when git can't save a workspace's uncommitted files: nothing is removed, and Archive anyway asks once more.

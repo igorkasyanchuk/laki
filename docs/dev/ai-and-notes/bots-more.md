@@ -39,7 +39,8 @@ paused", `botMessage` refuses another bot's, Telegram's `aiNo` says so; `botsTic
 messages (`aiAsk` in its chat) go. Resume (`botsResume`): the held workspace events drop (stale), `botsCatchUp` queues
 where each followed workspace stands, then `botsWake` sends each bot one message with the rest (check-ins, reports).
 
-U9: the Board (Bots.tsx `BotsBoard`, `laki.botsBoard` kept; ⌘K's Bots: Board sends `laki-bots-board`): text.ts
+U9: the Board (Bots.tsx `BotsBoard`, its dialog's `board`, a place for back and forward as each bot is; `laki.botsBoard`, `laki.botLast` kept: appCtx.ts `botsAt` and text.ts
+`botsPlace` say which one `{ bots: '' }` is): text.ts
 `boardColumn` sorts the view's bots (asks, failed or over: Needs you; working; the rest Waiting; off folded). `botsView`
 gives each card what it needs, so the renderer works out no schedules: `ask` (the newest open question since your last
 message: `openAsk`, its id, text and first four options; a click is `aiAnswer` as the chat's card), `next` (`nextOf`: a

@@ -620,6 +620,36 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['bots-bar', async () => {}, async () => (await hasText('.status .sb-page', 'Pause all')) && (await js<boolean>("/ (on|at work)$/.test(document.querySelector('.status .sb-page .sb-bots-stats > span')?.textContent ?? '') && !/[$][0-9]/.test(document.querySelector('.status .sb-page')?.textContent ?? '')")) && !(await has('.bots-foot'))],
     ['bots-board', () => clickText('.status .sb-bots-view button', 'Board'), async () => (await hasText('.bot-col-waiting .bot-card', 'Helper')) && (await js<boolean>("document.querySelectorAll('.bots-cols .bot-col').length === 3"))],
     ['bots-list', () => clickText('.status .sb-bots-view button', 'List'), '.bots-list'],
+    // ⌘[ and ⌘]: a workspace, the rail's Bots (the bot you had last), the Board and another bot are each a place, and the
+    // keys go on from a chat's box; back to the workspace, then forward again
+    ['bots-nav', async () => {
+      const go = (k: string) => js(`(document.querySelector('.bots-page .ai-composer textarea') ?? window).dispatchEvent(new KeyboardEvent('keydown', { key: ${q(k)}, metaKey: true, bubbles: true, cancelable: true }))`)
+      const at = () => js<string>("document.querySelector('.bots-cols') ? 'board' : document.querySelector('.bots-page') ? document.querySelector('.bot-row.on b')?.textContent ?? '' : 'workspace'")
+      const to = (where: string, how: string) => waitFor(async () => (await at()) === where, `${where} ${how}`)
+      const first = await at()
+      const other = 'Scout'
+      const { id } = await rpc<{ id: string }>('botAdd', { name: other })
+      await waitFor(() => hasText('.bot-row', other), 'a second bot')
+      await click('[data-rail="projects"]')()
+      await to('workspace', 'from the rail')
+      await click('[data-rail="bots"]')()
+      await to(first, 'from the rail')
+      await clickText('.status .sb-bots-view button', 'Board')
+      await to('board', 'picked')
+      await clickText('.bot-card', other)
+      await to(other, 'from its card')
+      for (const w of ['board', first, 'workspace']) await go('['), await to(w, 'with ⌘[')
+      for (const w of [first, 'board', other]) await go(']'), await to(w, 'with ⌘]')
+      await go('[')
+      await to('board', 'before it goes')
+      await rpc('botRm', { id }) // a deleted bot's place is skipped: nowhere forward
+      await waitFor(async () => !(await hasText('.bot-card', other)), 'it gone')
+      await go(']')
+      await nap(300)
+      if ((await at()) !== 'board') throw new Error("⌘] went to a deleted bot's page")
+      await clickText('.status .sb-bots-view button', 'List')
+      await to(first, 'again')
+    }, '.bots-list'],
     // U37: its waiting tasks over its box: what each waits on, none in the waiting color when none is on you; ✓ ends one
     ['bots-waits', async () => {
       if (!helper) throw new Error('bots-work made no bot')
@@ -1294,6 +1324,17 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => js<boolean>("getComputedStyle([...document.querySelectorAll('.reader-scroll .rd-agent > .msg-acts')].at(-1)).opacity === '1'"), 'its bar')
     }, async () => (await js<string>("document.querySelector('.rd-box .rd-re')?.textContent ?? ''")).startsWith('Replying to: Two helpers') && (await js<string>("document.querySelector('.reader .rd-box textarea').value")) === 'do this one differently'],
     ['reply-to-off', () => js("document.querySelector('.rd-box .rd-re button').click()"), async () => !(await has('.rd-box .rd-re')) && (await js<string>("document.querySelector('.reader .rd-box textarea').value")) === 'do this one differently'],
+    // ⌘[ from the chat's own box leaves the workspace for the page before; ⌘] comes back to it
+    ['reader-nav', async () => {
+      const go = (k: string) => js(`(document.querySelector('.reader .rd-box textarea') ?? window).dispatchEvent(new KeyboardEvent('keydown', { key: ${q(k)}, metaKey: true, bubbles: true, cancelable: true }))`)
+      await click('[data-rail="board"]')()
+      await waitFor(async () => !(await has('.reader .rd-box')), 'the Board')
+      await click('[data-rail="projects"]')()
+      await waitFor(() => has('.reader .rd-box textarea'), 'the chat')
+      await go('[')
+      await waitFor(async () => !(await has('.reader .rd-box')), 'the Board with ⌘[')
+      await go(']')
+    }, '.reader .rd-box textarea'],
     // a Markdown block in an answer: its source first; Preview draws it, its own code with no head or Run
     ['reader-doc', async () => {
       readerSays('agent_message', 'The release notes:\n\n```markdown\n# Release notes\n\nThis update makes setup **easier**.\n\n- Run the setup command\n- `npm test` passes\n\n~~~sh\nnpm test\n~~~\n```\n')

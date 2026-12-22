@@ -61,7 +61,7 @@ const TABS: [Tab, string][] = [['chat', 'Chat'], ['tasks', 'Tasks'], ['work', 'W
 // a row's time, as short as a sidebar row's: today's clock, else the day
 const short = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? clock(t) : new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }))
 
-// at: a bot's id, 'new' (New bot), '' (the first one)
+// at: a bot's id, 'new' (New bot), '' (the Board, or no bot yet): appCtx.ts botsAt
 // the bots list's width: its right edge dragged (a Mac's detents at its default, 280 and 340: within 6px, ⌥ held: none),
 // ← → on it when focused, a double-click back to the default; kept
 const LIST_W = 230 // styles.css .ai-chats
@@ -86,12 +86,12 @@ const saveBot = (name: string, f: unknown, md?: true) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000)
 }
 
-export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }: { at: string; thread?: string; view: View; onClose: () => void; onPick: (id: string) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */ }) {
+export function BotsPage({ at, board, thread: threadAt, view, onClose, onPick, onBoard, onSpec }: { at: string; board: boolean; thread?: string; view: View; onClose: () => void; onPick: (id: string) => void; onBoard: (on: boolean) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */ }) {
   const bots = view.bots ?? []
   const [listWidth, setListWidth] = useState(() => listW(kept('laki.botsListW', LIST_W)))
   const widthTo = (w: number, save = false) => (setListWidth(listW(w)), save && keep('laki.botsListW', listW(w)))
-  // the rail's Bots (no id): the one you had last, else the first; kept as you pick one
-  const b = at === 'new' ? undefined : (bots.find(x => x.id === at) ?? (at ? undefined : (bots.find(x => x.id === kept('laki.botLast', '')) ?? bots[0])))
+  // the one you had last, kept for the rail's Bots (no id: botsAt)
+  const b = bots.find(x => x.id === at)
   useEffect(() => void (b && keep('laki.botLast', b.id)), [b?.id])
   const [tab, setTab] = useState<Tab>('chat')
   const [pageAt, setPageAt] = useState<string>() // A22: the page open in Pages (its slug, or a chip's title)
@@ -101,15 +101,9 @@ export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }
   useEffect(() => setThread(b?.id === at ? threadAt : undefined), [b?.id, threadAt]) // another bot: its chat alone, or the thread asked for (⌘K's Drafts)
   const [err, setErr] = useState('')
   const [menu, openMenu] = useMenu()
-  // U9: List or Board, kept; ⌘K's Bots: Board opens it (laki-bots-board)
-  const [board, setBoard] = useState(() => kept('laki.botsBoard', false))
+  // U9: List or Board, kept as you leave it; each is a place of its own for back and forward
+  useEffect(() => keep('laki.botsBoard', board), [board])
   const [costOf, setCostOf] = useState<string | null>(null) // U89: Spend & details' bot
-  const boardTo = (on: boolean) => (setBoard(on), keep('laki.botsBoard', on))
-  useEffect(() => {
-    const on = () => setBoard(true)
-    addEventListener('laki-bots-board', on)
-    return () => removeEventListener('laki-bots-board', on)
-  }, [])
   // U12: While you were away (ui.tsx: back after 4 hours, laki.digestSince), only when a bot did something; ⌘K's What
   // did my bots do: the last 24 hours, said even when none did. Dismiss: till the next time away
   const [digest, setDigest] = useState<(BotDigest & { asked?: true }) | null>(null)
@@ -123,7 +117,7 @@ export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }
     return () => removeEventListener('laki-bots-digest', asked)
   }, [])
   const dismiss = () => (setDigest(null), keep('laki.digestSince', undefined))
-  const openBot = (id: string, t: Tab = 'chat') => (boardTo(false), setTab(t), onPick(id))
+  const openBot = (id: string, t: Tab = 'chat') => (setTab(t), onPick(id))
   const work = b ? worksIn(view, b).length : 0
   const openTasks = b?.tasks?.filter(x => x.state !== 'done').length ?? 0
   const set = (id: string, o: object) => (setErr(''), api.call('botSet', { id, ...o }).catch(fail(setErr)))
@@ -225,7 +219,7 @@ export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }
   // the wide bar (off, a phone's) the list's foot, else the head (Board: no list; a narrow window hides the list,
   // bots.css shows them there)
   const slot = usePageSlot()
-  const ctls = (cls: string) => <><div className={`seg ${cls}`} role="tablist" aria-label="View">{([[false, 'List'], [true, 'Board']] as const).map(([v, label]) => <button key={label} role="tab" aria-selected={board === v} className={board === v ? 'on' : ''} onClick={() => boardTo(v)}>{label}</button>)}</div><button className={`bots-pause${paused ? ' on' : ''}`} onClick={() => pause(!paused)} data-tip={paused ? 'Wake-ups and scheduled asks wait; your messages still go' : 'Hold every bot\'s wake-ups and scheduled asks'}><Icon name={paused ? 'run' : 'pause'} size={12} /> {paused ? 'Resume' : 'Pause all'}{paused && held.length > 0 && <span className="badge">{held.length}</span>}</button></>
+  const ctls = (cls: string) => <><div className={`seg ${cls}`} role="tablist" aria-label="View">{([[false, 'List'], [true, 'Board']] as const).map(([v, label]) => <button key={label} role="tab" aria-selected={board === v} className={board === v ? 'on' : ''} onClick={() => onBoard(v)}>{label}</button>)}</div><button className={`bots-pause${paused ? ' on' : ''}`} onClick={() => pause(!paused)} data-tip={paused ? 'Wake-ups and scheduled asks wait; your messages still go' : 'Hold every bot\'s wake-ups and scheduled asks'}><Icon name={paused ? 'run' : 'pause'} size={12} /> {paused ? 'Resume' : 'Pause all'}{paused && held.length > 0 && <span className="badge">{held.length}</span>}</button></>
   const atWork = bots.filter(x => x.state === 'working').length
   const asks = bots.filter(x => x.state === 'asks').length
   const stats = (grow: boolean) => (
@@ -277,7 +271,7 @@ export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }
           {(digest.needs > 0 || digest.failed) && (
             <div className="bots-digest-foot muted small">
               {digest.needs > 0 && (
-                <button type="button" className="link" onClick={() => (needy => (needy.length === 1 ? openBot(needy[0].id) : boardTo(true)))(bots.filter(x => boardColumn(x) === 'needs'))}>
+                <button type="button" className="link" onClick={() => (needy => (needy.length === 1 ? openBot(needy[0].id) : onBoard(true)))(bots.filter(x => boardColumn(x) === 'needs'))}>
                   {`${digest.needs} need${digest.needs === 1 ? 's' : ''} you`}
                 </button>
               )}
