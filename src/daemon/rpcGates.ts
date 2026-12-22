@@ -92,7 +92,7 @@ function boxNo(method: string, p: Params) {
 }
 // a new tab's or workspace's agent: its profile's, else what it names; none: wsNew's default agent, tabNew's a shell (tabSpec)
 const agentOf = (p: Params, tab: boolean) => (name => (name ? core.presetNamed(name)?.agent ?? name : ''))(typeof p?.preset === 'string' && p.preset ? p.preset : tab ? '' : core.state.settings?.agent || 'claude')
-const NEW_KEYS = new Set(['caller', 'from', 'fromTab', 'project', 'ws', 'preset', 'cmd', 'prompt', 'name', 'base', 'on', 'local', 'another', 'model', 'effort', 'perm', 'fast', 'subagents', 'sandbox', 'issue', 'pr', 'place', 'named', 'guessed', 'link', 'linked', 'vars', 'startAt', 'beside', 'edge', 'focus', 'agent', 'noSetup'])  // agent: who started it, as said (Laki AI's laki_new_workspace); noSetup: its setup script skipped
+const NEW_KEYS = new Set(['caller', 'from', 'fromTab', 'project', 'ws', 'preset', 'cmd', 'prompt', 'name', 'base', 'branch', 'on', 'local', 'another', 'model', 'effort', 'perm', 'fast', 'subagents', 'sandbox', 'issue', 'pr', 'place', 'named', 'guessed', 'link', 'linked', 'vars', 'startAt', 'beside', 'edge', 'focus', 'agent', 'noSetup'])  // agent: who started it, as said (Laki AI's laki_new_workspace); noSetup: its setup script skipped
 const newOk = (tab: boolean) => (p: Params) => {
   const extra = Object.keys(p ?? {}).find(k => !NEW_KEYS.has(k))
   if (extra) return extra
