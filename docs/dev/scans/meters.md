@@ -23,7 +23,8 @@ A claude or codex tab's context and what its chat used (`meters.ts` `meterTick`,
 its file, `pos`; another chat's file, a /clear: none until this one's), parsed by `share.ts` `meterOf` (only lines that
 name `"usage"`, `token_count` or `turn_context`). With it, the chat's other transcripts (`extraFiles`, each a `Sub`
 read on by `readOn`, keyed by path; `r.sum` (`meterSum`) the spend of all of them, the view's usage, today's and the days;
-never `used`): claude's subagents, every `*.jsonl` in `<its file without .jsonl>/subagents/`; codex's threads it spawned
+never `used`; `r.side`: the subagents' alone, with the main file's own `isSidechain` lines (`m.side`), the view's
+`usage.subs`, C23): claude's subagents, every `*.jsonl` in `<its file without .jsonl>/subagents/`; codex's threads it spawned
 (`codexKids`, looked for every 30 s): a rollout whose first line's `session_meta` names a parent (`parent_thread_id`,
 under `source.subagent.thread_spawn`) in the chat or one of its threads, in the day folders from the chat's own on, each
 file's first line read once (`parents`). None for Laki's copy of a chat. Claude: an answer's lines share a `message.id`, the last one's usage
@@ -256,7 +257,8 @@ its own workspace only (`AGENT_OWN`, `agentNo`). `laki spend <ws> [--json]`; Inf
 
 Cache went cold (C4, API 282): `meterOf` keeps a chat's last answer as `m.last` `{ at, model, hour? }` (claude: an
 answer's line with usage, not a subagent's; hour: its usage wrote `cache_creation.ephemeral_1h_input_tokens`; codex: a
-`token_count` with `last_token_usage`, its `turn_context` model), the view's `context.last`. Before it, the daemon knew
+`token_count` with `last_token_usage`, its `turn_context` model), the view's `context.last`. `cached` (C23): cache reads
+over its whole input, 0 to 1, none where its usage has no such field; the status bar's context tip says it. Before it, the daemon knew
 an answer's time only as `tab.usedAt` (moved by every hook, kept out of the view) and `needAt` (since when it needs
 you). shared/types.ts `coldCache` (pure): over `COLD_MIN` (50k) tokens and past 5 minutes (an hour with `hour`):
 `{ tokens, cost? }`, cost a 5-minute or hour write (claude) or full input (codex) less a cached read, at `partsOf`'s

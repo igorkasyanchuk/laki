@@ -136,6 +136,12 @@ test("meter: claude's context is the last answer's prompt; tokens summed once pe
   const sub = meterOf('claude', said('a', 'claude-sonnet-4-5', u(10, 0, 0, 5)) + said('s2', 'claude-haiku-4-5', u(7, 0, 0, 3), 0, { isSidechain: true }) + said('a', 'claude-sonnet-4-5', u(10, 0, 0, 300)), meterNew(), now)
   assert.equal(sub.tokens, 10 + 300 + (7 + 3))
   near(meterCost(sub.by).cost, (3 * 10 + 15 * 300 + 1 * 7 + 5 * 3) / 1e6)
+  // C23: the subagents' part alone; the last main answer's share read from the cache, never a subagent's; no field: none
+  near(meterCost(m.side!).cost, (1 * 50000 + 5 * 100) / 1e6)
+  near(m.last!.cached!, 140000 / 140520)
+  assert.equal(sub.last!.cached, 0, 'its usage says none was')
+  const old = meterOf('claude', said('o', 'claude-sonnet-4-5', { input_tokens: 9, output_tokens: 1 }), meterNew(), now)
+  assert.deepEqual([old.last!.cached, old.side], [undefined, undefined])
   // an unknown model: tokens, no price
   const n = meterCost(meterOf('claude', said('x', 'claude-next-1', u(1, 0, 0, 1)), meterNew(), now).by)
   assert.deepEqual([n.cost, n.priced, n.none], [0, false, { 'claude-next-1': 2 }])
@@ -299,6 +305,8 @@ test("meter: a claude chat's subagents and a codex chat's spawned threads count 
   const v = await until(async () => (x => x?.usage?.tokens === 102140 && x)(await rig.tab(ws.id)), 'the chat and its subagent')
   assert.deepEqual({ ...v.context, last: undefined }, { used: 21020, max: 200000, last: undefined })
   assert.equal(v.context.last.model, 'claude-opus-5-5', "the main chat's last answer, not its subagent's")
+  assert.deepEqual(v.usage.subs, { tokens: 60310, cost: Math.round((5 * 0.1 + 30000 * 0.125 + 200 * 0.5 + (5 * 0.1 + 30000 * 0.01 + 100 * 0.5)) / 1e6 * 1e4) / 1e4 }) // C23
+  assert.equal(v.context.last.cached, 20000 / 21020)
   assert.equal(v.usage.cost, Math.round(((10 * 4 + 20000 * 8 + 300 * 20) + (20 * 4 + 1000 * 5 + 20000 * 0.2 + 500 * 20) + (5 * 0.1 + 30000 * 0.125 + 200 * 0.5) + (5 * 0.1 + 30000 * 0.01 + 100 * 0.5)) / 1e6 * 1e4) / 1e4)
   // one more subagent, later, its model with no price: tokens, said so
   writeFileSync(join(dir, SESSION, 'subagents/agent-b2.jsonl'), line({ isSidechain: true, type: 'assistant', timestamp: new Date().toISOString(), requestId: 'req_b2', message: { id: 'msg_b2', model: 'claude-next-9', usage: { input_tokens: 10, output_tokens: 5 } } }))
@@ -311,6 +319,7 @@ test("meter: a claude chat's subagents and a codex chat's spawned threads count 
   await rig.rpc('hook', { tab: cx.id, state: 'start', payload: { session_id: PARENT } })
   const c = await until(async () => (x => x?.usage?.tokens === 13650 && x)((await rig.rpc('state')).tabs.find((x: any) => x.id === cx.id)), 'codex and its threads', 15000)
   assert.deepEqual({ ...c.context, last: undefined }, { used: 10500, max: 272000, last: undefined })
+  assert.equal(c.usage.subs.tokens, 13650 - 10500) // its threads'
   assert.equal(c.usage.cost, Math.round((6000 * 2.5 + 4000 * 0.25 + 500 * 15 + 2000 * 0.75 + 100 * 4.5 + 1000 * 0.2 + 50 * 1.25) / 1e6 * 1e4) / 1e4)
 
   // today's and the Usage page's, each once; the unpriced said; the cap's tip too
@@ -632,7 +641,7 @@ test('cache went cold: at 4 minutes warm, at 6 cold, the hour’s cache at 61; a
   assert.equal(coldCache({ agent: 'claude', used: 100_000 }, min(61)), null, 'no answer time')
   // the meter keeps the last answer's time, model and the hour's cache
   const m = meterOf('claude', line({ type: 'assistant', timestamp: new Date(T).toISOString(), message: { id: 'h1', model: 'claude-sonnet-4-5', usage: { input_tokens: 10, output_tokens: 1, cache_read_input_tokens: 90_000, cache_creation: { ephemeral_1h_input_tokens: 5 } } } }), meterNew(), now)
-  assert.deepEqual(m.last, { at: T, model: 'claude-sonnet-4-5', hour: true })
+  assert.deepEqual({ ...m.last, cached: undefined }, { at: T, model: 'claude-sonnet-4-5', hour: true, cached: undefined })
 })
 
 // Turn time (shared/spend.ts timeBreakdown): a turn with three test runs and a typecheck, timed from each call's line to

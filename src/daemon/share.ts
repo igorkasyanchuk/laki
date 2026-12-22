@@ -376,7 +376,7 @@ export function bgOf(jsonl: string, r: BgRead): BgRead {
 // request id, codex's token_count: its totals and limits), its day, model and parts (the largest of each so far), true
 // when this chat counts it (meters.ts' ledger: the first chat to report it owns it and counts it there, once; a forked or
 // resumed chat's copied lines are another's)
-type Spent = { p: Parts; day: string; model: string }
+type Spent = { p: Parts; day: string; model: string; side?: boolean }
 export type ByModel = Record<string, Parts> // a day's, by the model that answered
 export type Owns = (key: string, day: string, model: string, p: Parts) => boolean
 // one answer as a reader found it, for meters.ts' ledger: the chat it's in (its session id), its key (answerKey), this
@@ -385,7 +385,7 @@ export type Owns = (key: string, day: string, model: string, p: Parts) => boolea
 export type UseRec = { chat: string; agent: string; key: string; day: string; model: string; p?: Parts; own?: { tokens: number; cost?: number }; cwd?: string }
 // part by part the larger of two readings of one answer
 export const partsMax = (a: Parts, b: Parts): Parts => { const out = { ...a }; for (const [k, v] of Object.entries(b)) if (v > (out[k] ?? 0)) out[k] = v; return out }
-export type Meter = { limits?: { windows: UsageWindow[]; at: number } /* R4: codex's rate_limits, its last */; used?: number; last?: CtxLast /* its last answer: when, by which model, whether it wrote the hour's cache (C4: Cache went cold) */; max?: number; model?: string; tokens: number; by: ByModel; days?: Record<string, ByModel>; seen?: Map<string, Spent>; total?: Record<string, number>; plan?: TabPlan; retry?: Retry; skills?: SkillUse[]; goal?: Goal } // goal (A1): its /goal, the last said (goalIn); skills (B7): the skills the chat loaded, in that order (skillsIn); retry: claude's last API error it waits out (api_error), until an answer comes; seen: what claude's last 50 messages counted, by id; total: codex's last running totals; plan: codex's update_plan (claude's comes by its hooks)
+export type Meter = { limits?: { windows: UsageWindow[]; at: number } /* R4: codex's rate_limits, its last */; used?: number; side?: ByModel /* C23: by's part that subagents' lines in this file are (isSidechain) */; last?: CtxLast /* its last answer: when, by which model, whether it wrote the hour's cache (C4: Cache went cold) */; max?: number; model?: string; tokens: number; by: ByModel; days?: Record<string, ByModel>; seen?: Map<string, Spent>; total?: Record<string, number>; plan?: TabPlan; retry?: Retry; skills?: SkillUse[]; goal?: Goal } // goal (A1): its /goal, the last said (goalIn); skills (B7): the skills the chat loaded, in that order (skillsIn); retry: claude's last API error it waits out (api_error), until an answer comes; seen: what claude's last 50 messages counted, by id; total: codex's last running totals; plan: codex's update_plan (claude's comes by its hooks)
 // claude's usage as parts: its cache writes split by how long they're kept (cache_creation's ephemeral_1h_input_tokens:
 // an hour, the rest 5 minutes; no split said: all 5 minutes), fast mode by usage.speed
 export function usageParts(model: string | undefined, u: Record<string, any>): Parts {
@@ -393,6 +393,8 @@ export function usageParts(model: string | undefined, u: Record<string, any>): P
   const w1 = Math.min(w, num(u.cache_creation?.ephemeral_1h_input_tokens) ?? 0)
   return partsOf(model, { in: num(u.input_tokens), out: num(u.output_tokens), w5: w - w1, w1, rd: num(u.cache_read_input_tokens) }, u.speed === 'fast')
 }
+// C23: how much of an answer's input came from the cache; none: its usage doesn't say
+const cachedOf = (read: unknown, all: number) => (num(read) !== undefined && all > 0 ? { cached: num(read)! / all } : {})
 export const answerKey = (a: string, b?: string) => createHash('sha256').update(b ? `${a}\0${b}` : a).digest('base64url').slice(0, 11) // 11 characters: 66 bits
 // parts by model at today's prices: what the priced cost, the tokens of each model with no price (none) and their dollars
 // as a cap counts them (guess: guardPrice's)
@@ -474,6 +476,7 @@ export function meterOf(agent: string, jsonl: string, m: Meter, now = Date.now()
   const add = (s: Spent, by = 1) => {
     m.tokens += by * partsTokens(s.p)
     partsAdd((m.by[s.model] ??= {}), s.p, by)
+    if (s.side) partsAdd(((m.side ??= {})[s.model] ??= {}), s.p, by)
     partsAdd(((m.days ??= {})[s.day] ??= {})[s.model] ??= {}, s.p, by)
   }
   for (const line of jsonl.split('\n')) {
@@ -500,7 +503,7 @@ export function meterOf(agent: string, jsonl: string, m: Meter, now = Date.now()
       if (!u || j.message.model === '<synthetic>') continue // claude's own notes: no call
       const model = String(j.message.model || 'unknown')
       if (!j.isSidechain) m.used = (num(u.input_tokens) ?? 0) + (num(u.cache_creation_input_tokens) ?? 0) + (num(u.cache_read_input_tokens) ?? 0) // a subagent's is a context of its own
-      if (!j.isSidechain) m.last = { at: Date.parse(j.timestamp) || now, model, ...((num(u.cache_creation?.ephemeral_1h_input_tokens) ?? 0) > 0 && { hour: true as const }) }
+      if (!j.isSidechain) m.last = { at: Date.parse(j.timestamp) || now, model, ...cachedOf(u.cache_read_input_tokens, m.used ?? 0), ...((num(u.cache_creation?.ephemeral_1h_input_tokens) ?? 0) > 0 && { hour: true as const }) }
       // an answer is a line per block, each with its usage so far: of its lines the largest of each part counts (a
       // subagent's output grows as it streams; T3 Code's rule), once, by its id, so a subagent's lines in between don't
       // count it twice; one another chat owns (copied in) counts there. No id: the line's own (its uuid)
@@ -508,7 +511,7 @@ export function meterOf(agent: string, jsonl: string, m: Meter, now = Date.now()
       const key = id ? answerKey(id, typeof j.requestId === 'string' ? j.requestId : undefined) : typeof j.uuid === 'string' ? answerKey(`u:${j.uuid}`) : undefined
       const spend = (sid: string | undefined, k: string | undefined, model: string, p: Parts) => {
         const was = sid ? m.seen?.get(sid) : undefined
-        const spent: Spent = was ? { ...was, p: partsMax(was.p, p) } : { p, day: at, model }
+        const spent: Spent = was ? { ...was, p: partsMax(was.p, p) } : { p, day: at, model, ...(j.isSidechain && { side: true }) }
         if (k && owns && !owns(k, spent.day, spent.model, spent.p)) return
         if (was) add(was, -1)
         add(spent)
@@ -546,7 +549,7 @@ export function meterOf(agent: string, jsonl: string, m: Meter, now = Date.now()
       const i = j.type === 'event_msg' && p?.type === 'token_count' && p.info
       if (!i) continue
       if (i.model_context_window) m.max = i.model_context_window
-      if (i.last_token_usage) (m.used = i.last_token_usage.total_tokens ?? 0), (m.last = { at: Date.parse(j.timestamp) || now, ...(m.model && { model: m.model }) })
+      if (i.last_token_usage) (m.used = i.last_token_usage.total_tokens ?? 0), (m.last = { at: Date.parse(j.timestamp) || now, ...(m.model && { model: m.model }), ...cachedOf(i.last_token_usage.cached_input_tokens, num(i.last_token_usage.input_tokens) ?? 0) })
       const all = i.total_token_usage
       if (!all) continue
       // its running totals: what grew since the last (smaller: counted anew)

@@ -8,7 +8,7 @@ import { basename, dirname, join, relative, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { planDone } from '../shared/todos.ts'
-import { type ChatHit, type Goal, HOME_ACCOUNT, type Parts, partsAdd, type PR, type PrCost, priceOf, type Tab, type TabView, type Today, type UsageWindow, type Workspace } from '../shared/types.ts'
+import { partsTokens, type ChatHit, type Goal, HOME_ACCOUNT, type Parts, partsAdd, type PR, type PrCost, priceOf, type Tab, type TabView, type Today, type UsageWindow, type Workspace } from '../shared/types.ts'
 import { accountNamed, homeDir } from './accounts.ts'
 import { broadcast, changed, chatFile, findWs, keptChat, keptOnly, log, openPath, presetOf, state, wsLog } from './core.ts'
 import { type SkillLoad, ymd } from '../shared/skillAudit.ts'
@@ -298,11 +298,11 @@ export function bgOutput(p: { tab: string; id: string }) {
 // <data>/usage-today.json: a closed tab's stays, and a restart reading each chat anew counts it once (the more of the two)
 // bg: a claude chat's background tasks (share.ts bgOf), running and ended: the status bar's Background chip. ponytail:
 // read with the meters, so none while both the context meter and costs are off
-// subs: the other transcripts' meters, by path; sum: its spend and theirs together; keyFile: the file each answer key
+// subs: the other transcripts' meters, by path; sum: its spend and theirs together; side: theirs alone, with its own file's subagent lines (C23); keyFile: the file each answer key
 // counted in (a codex thread's copy of its parent's turns counts once); kids: codex's spawned threads, looked for now and then
 type Sub = { pos?: number; m: Meter }
 type Sum = Pick<Meter, 'tokens' | 'by' | 'days'>
-type MeterRun = Tail & { m: Meter; big?: boolean; bg: BgRead; subs: Map<string, Sub>; sum?: Sum; keyFile: Map<string, string>; kids?: { at: number; files: string[] } } // big: claude's own settings run it on a 1M window
+type MeterRun = Tail & { m: Meter; big?: boolean; bg: BgRead; subs: Map<string, Sub>; sum?: Sum; side?: Sum; keyFile: Map<string, string>; kids?: { at: number; files: string[] } } // big: claude's own settings run it on a 1M window
 const meters = new Map<string, MeterRun>()
 // the skills audit's (skill.ts skillAudit): each skill by its name (a plugin's as its own name too), how many chats
 // loaded it and the last day one did, kept in <data>/skill-loads.json: once per chat (by its agent and session, so a
@@ -376,7 +376,7 @@ export function meterRead(tab: Tab, look = false) { // look: a turn's end, its t
   const was = lines.get(tab.id)
   const moved = big !== r.big || statusOf(tab) !== was // its status line written since
   r.big = big
-  const text = tailOf(tab, r, () => ((r.m = meterNew()), (r.bg = bgDone()), (r.subs = new Map()), (r.keyFile = new Map()), (r.sum = r.kids = undefined)))
+  const text = tailOf(tab, r, () => ((r.m = meterNew()), (r.bg = bgDone()), (r.subs = new Map()), (r.keyFile = new Map()), (r.sum = r.side = r.kids = undefined)))
   if (text === undefined) return moved
   const now = Date.now()
   let read = false
@@ -393,9 +393,10 @@ export function meterRead(tab: Tab, look = false) { // look: a turn's end, its t
   }
   if (!read) return moved
   r.sum = r.subs.size ? meterSum([r.m, ...[...r.subs.values()].map(x => x.m)]) : r.m // the ledger has each answer as it was read (ownsOf)
+  r.side = meterSum([{ tokens: Object.values(r.m.side ?? {}).reduce((n, p) => n + partsTokens(p), 0), by: r.m.side ?? {} }, ...[...r.subs.values()].map(x => x.m)])
   return true
 }
-function meterSum(ms: Meter[]): Sum {
+function meterSum(ms: Pick<Meter, 'tokens' | 'by' | 'days'>[]): Sum {
   const sum: Sum = { tokens: 0, by: {}, days: {} }
   const add = (to: ByModel, by: ByModel) => {
     for (const [model, p] of Object.entries(by)) for (const [k, v] of Object.entries(p)) ((x => (x[k] = (x[k] ?? 0) + v))((to[model] ??= {})))
@@ -927,9 +928,10 @@ export function meterView(t: Tab): Pick<TabView, 'context' | 'usage' | 'plan' | 
   const cost = c?.priced ? Math.round(c.cost * 1e4) / 1e4 : undefined
   const none = c && Object.keys(c.none)
   const costGuess = c?.guess ? Math.round(c.guess * 1e4) / 1e4 : undefined
+  const side = m && r!.side?.tokens ? meterCost(r!.side.by) : undefined
   const goal = t.goalRun ? ownGoal(t, { cost, costGuess }) : m?.goal // A1b: Laki's
   const warm = warmedOf(t)
-  return { ...(warm && { warmed: warm }), ...(goal && { goal }), ...(m?.skills?.length && { skills: m.skills }), ...(m?.retry && { retry: m.retry }), ...(bg && (now.length || bg.done?.n) && { background: { now, done: bg.done?.n ?? 0, last: bg.done?.last ?? [], ...(bg.done?.at && { at: bg.done.at }) } }), ...(m?.plan && !(m.plan.stale && planDone(m.plan)) && state.settings?.livePlan !== false && { plan: m.plan }), ...(used !== undefined && max && { context: { used, max, ...(m?.last && { last: m.last }) } }), ...(sum && sum.tokens > 0 && { usage: { tokens: sum.tokens, ...(cost !== undefined && { cost }), ...(none?.length && { unpriced: none }), ...(costGuess && { costGuess }) } }) }
+  return { ...(warm && { warmed: warm }), ...(goal && { goal }), ...(m?.skills?.length && { skills: m.skills }), ...(m?.retry && { retry: m.retry }), ...(bg && (now.length || bg.done?.n) && { background: { now, done: bg.done?.n ?? 0, last: bg.done?.last ?? [], ...(bg.done?.at && { at: bg.done.at }) } }), ...(m?.plan && !(m.plan.stale && planDone(m.plan)) && state.settings?.livePlan !== false && { plan: m.plan }), ...(used !== undefined && max && { context: { used, max, ...(m?.last && { last: m.last }) } }), ...(sum && sum.tokens > 0 && { usage: { tokens: sum.tokens, ...(cost !== undefined && { cost }), ...(none?.length && { unpriced: none }), ...(costGuess && { costGuess }), ...(side && { subs: { tokens: r!.side!.tokens, ...(side.priced && { cost: Math.round(side.cost * 1e4) / 1e4 }) } }) } }) }
 }
 
 // ---------- Claude's status line (settings.statusBridge, on unless false): claude pipes a JSON of its own numbers to

@@ -22,6 +22,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A scheduled run that hits its plan limit isn't failed any more: it waits for the reset, goes on, and the tasks after it start as it really ends.
 - Events that come while a scheduled task waits (its plan limit, a retry, locked secrets) wait in line and start one by one, in order: before, the last one replaced the rest.
 - Agents can click and type in an app's window they just took a picture of, once you allow it: `laki screen click` and `keys`, `laki_device` over MCP. Never in a terminal, System Settings, a password manager or Laki.
+- The context meter's tip says how much of the last answer's input came from the cache, and the subagents' part of the chat's cost.
 
 ## 0.106.0 · Dec 21, 2026
 

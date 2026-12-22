@@ -409,3 +409,4 @@ needs no bump: `settingsSet` keeps any field.
 400: `wsArchive` refuses (`ARCHIVE_FAILED`) when git can't keep the worktree's uncommitted files, nothing stopped or removed; `allowLose` (the user's alone) archives it all the same (R109)
 401: a tab's `usage.costGuess`, `today.costGuess`, a workspace's `spend.guess`, a bot's `spentEst`, a goal's `est` and a run's `costGuess`: what models with no price are counted at in every cap and budget (types.ts `guardPrice`), shown as ~ (A88)
 402: a scheduled run's `goesOn: { why: 'limit' | 'error', at, on? }` in the view's `runs` (W48): its turn ended at a plan limit or on an API error Laki continues after; it's still `running`, and the Schedules page says when it goes on.
+403: a tab's `context.last.cached` (the last answer's input read from the cache, 0 to 1) and `usage.subs: { tokens, cost? }` (its subagents' part), for the context meter's tip (C23)

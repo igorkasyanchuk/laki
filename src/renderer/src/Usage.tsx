@@ -53,6 +53,7 @@ export function ctxItems(p: CtxParts): MenuItem[] {
 }
 export const ctxText = (c: { used: number; max: number }) => `${tokensText(c.used)} of ${tokensText(c.max)} tokens · ${ctxPct(c)}%`
 export const usageText = (u: { tokens: number; cost?: number }) => `${u.cost !== undefined ? `≈ $${u.cost.toFixed(2)} · ` : ''}${tokensText(u.tokens)} tokens`
+export const cachedText = (l?: { cached?: number }) => (l?.cached === undefined ? '' : ` · its last answer: ${Math.floor(l.cached * 100)}% of the input from the cache`)
 // the ring's: the shortest window, which usage.ts lists first (Claude's 5-hour, Codex's primary)
 const topOf = (r: AgentUsage, now: number) => {
   const w = r.windows.find(w => !w.note)

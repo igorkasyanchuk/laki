@@ -1,6 +1,6 @@
 // the status bar (settings.statusBar, on unless false): under the terminals, or the wide one under everything (wideBar); App's, read from AppCtx
 import type { AppCtx } from './appCtx'
-import { type AgentUsage, ctxItems, ctxPct, ctxText, level, levelWord, UsageButton, usageText } from './Usage'
+import { type AgentUsage, cachedText, ctxItems, ctxPct, ctxText, level, levelWord, UsageButton, usageText } from './Usage'
 import type { CtxParts } from '../../shared/types'
 import { type AiCredits, aiOn, costWords, DISK_LOW, type MachineLoad, type WorkspaceView } from '../../shared/types'
 import { BgButton } from './BgTasks'
@@ -179,7 +179,7 @@ export function statusBarOf(app: AppCtx) {
                   type="button"
                   className="sb-ctx"
                   aria-label={`${tab.name}'s context: ${ctxPct(tab.context)}%, ${levelWord(ctxPct(tab.context))}${tab.skills?.length ? `, ${tab.skills.length} skill${tab.skills.length === 1 ? '' : 's'} loaded` : ''}`}
-                  data-tip={`${tab.name}'s context (${levelWord(ctxPct(tab.context))}): ${ctxText(tab.context)}${costsOn && tab.usage ? ` · its chat used ${usageText(tab.usage)} at API prices` : ''}${tab.skills?.length ? ` · skills loaded: ${tab.skills.map(s => s.name).join(', ')}` : ''} · /compact or a new chat before it fills · click: the skills it loaded`}
+                  data-tip={`${tab.name}'s context (${levelWord(ctxPct(tab.context))}): ${ctxText(tab.context)}${cachedText(tab.context.last)}${costsOn && tab.usage ? ` · its chat used ${usageText(tab.usage)} at API prices${tab.usage.subs ? ` (its subagents: ${usageText(tab.usage.subs)})` : ''}` : ''}${tab.skills?.length ? ` · skills loaded: ${tab.skills.map(s => s.name).join(', ')}` : ''} · /compact or a new chat before it fills · click: the skills it loaded`}
                   onClick={e =>
                     openMenu(e, [
                       { head: `Context · ${ctxText(tab.context!)}` },

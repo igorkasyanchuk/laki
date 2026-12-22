@@ -80,7 +80,8 @@ changing it: [AGENTS.md](../AGENTS.md).
 - **Context meter**: a line along each Claude Code and Codex tab's bottom edge (or a ring on it, or nothing there:
   Settings › Layout › *Context meter*), and a bar in the status bar, fill as
   its chat's context does (amber past 70%, red past 90%), so you `/compact` or start fresh in time; its tooltip has
-  the tokens the chat used and ≈ what they'd cost at API prices. A click on the status bar's lists the skills the
+  the tokens the chat used and ≈ what they'd cost at API prices, its subagents' part of that, and how much of the last
+  answer's input came from the cache (cheap; near 0% after a break). A click on the status bar's lists the skills the
   chat loaded, in the order it loaded them (a Skill call, a `/skill`, a SKILL.md it read), and one opens its
   SKILL.md in your editor: you see whether the agent used your project's skill or skipped it. The Reader marks the
   step that loaded one (*skill · name*). Its *What fills it* (Claude Code's tabs) breaks the window down: one bar and
