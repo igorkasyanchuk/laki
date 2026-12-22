@@ -10,7 +10,7 @@ import { FIND, HELP, isBasic, SECTIONS } from './settingsMap.ts'
 import { type Collision, overlapLines } from './overlap.ts'
 import { diffText } from './diffText.ts'
 import { untestedText } from './lcov.ts'
-import { type Agent, PERMS, PERM_ASKS, withinCeiling, AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
+import { type Agent, PERMS, PERM_ASKS, withinCeiling, AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, HAND_KEYS, handOp, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
 import { logSays, type PageLogged } from './pageLog.ts'
 import { atOrThrow, stamp } from './when.ts'
 import { boolTests, parse as parseFlow, WORKFLOW_FORMAT } from './workflow.ts'
@@ -499,23 +499,25 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
   },
   {
     name: 'laki_device',
-    title: 'iOS Simulator',
+    title: 'iOS Simulator and app windows',
     does: 'write', world: true,
     description:
-      "See and drive what isn't a web page, on this Mac: shot screenshots the booted iOS Simulator, or with app that app's front window (a PNG's path); windows lists the windows on screen. In the simulator, with idb: tap and swipe in points (its screenshot is in points too: tap where you see a thing), type into the focused field, describe (its accessibility tree: labels and frames in points). App windows' screenshots are in their points.",
+      "See and drive what isn't a web page, on this Mac: shot screenshots the booted iOS Simulator, or with app that app's front window (a PNG's path); windows lists the windows on screen. In the simulator, with idb: tap and swipe in points (its screenshot is in points too: tap where you see a thing), type into the focused field, describe (its accessibility tree: labels and frames in points). App windows' screenshots are in their points, and come with the window's id: click (x, y in that picture) and keys (text, or one key) go to that window, by app and window, for 2 minutes after its screenshot; the user is asked first. Never a terminal, System Settings or a password manager.",
     inputSchema: obj(
       {
         op: { type: 'string', enum: [...DEVICE_OPS] },
         app: str("for shot: an app's name (e.g. Safari, Xcode); none: the iOS Simulator's screen"),
-        x: { type: 'number', description: 'for tap and swipe: where, in points' },
-        y: { type: 'number', description: 'for tap and swipe' },
+        window: { type: 'number', description: "for click and keys: the window's id, as its screenshot said" },
+        x: { type: 'number', description: 'for tap, swipe and click: where, in points' },
+        y: { type: 'number', description: 'for tap, swipe and click' },
         x2: { type: 'number', description: "for swipe: where it ends" },
         y2: { type: 'number', description: 'for swipe' },
-        text: str('for type: what to type'),
+        text: str('for type and keys: what to type'),
+        key: { type: 'string', enum: Object.keys(HAND_KEYS), description: 'for keys: one key instead of text' },
       },
       ['op'],
     ),
-    run: a => rpc('device', { op: a.op, app: a.app, x: a.x, y: a.y, x2: a.x2, y2: a.y2, text: a.text }, 45000),
+    run: a => rpc('device', { op: a.op, app: a.app, x: a.x, y: a.y, x2: a.x2, y2: a.y2, text: a.text, window: a.window, key: a.key }, handOp(a.op) ? 150000 : 45000),
   },
   {
     name: 'laki_send',

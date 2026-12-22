@@ -845,7 +845,9 @@ export type TabKind = 'agent' | 'shell' | 'setup' | 'dev' | 'ship' | 'script' //
 export const RUN_SCRIPTS = ['test', 'lint', 'format', 'deploy'] as const
 // laki screen's ops on what isn't a web page (daemon/device.ts): a screenshot of the iOS Simulator or an app's window,
 // the windows open, and the simulator's hands through idb
-export const DEVICE_OPS = ['shot', 'windows', 'tap', 'swipe', 'type', 'describe'] as const
+export const DEVICE_OPS = ['shot', 'windows', 'tap', 'swipe', 'type', 'describe', 'click', 'keys'] as const // click, keys (C22): in one app window just shot, as the user allows
+export const HAND_KEYS = { return: 36, tab: 48, space: 49, delete: 51, escape: 53, left: 123, right: 124, down: 125, up: 126 } as const // keys' own names, each a Mac key code
+export const handOp = (op: unknown) => op === 'click' || op === 'keys'
 // the side panel's Simulator (daemon/device.ts' sim): booted iOS Simulators and adb's Android devices, a frame of one, a
 // screenshot for an agent (shot: its path, an iOS one in points), input (keys: device.ts' IOS_KEYS, DROID_KEYS), and
 // check: what this Mac has of what each needs (Settings › Simulators); devices: every iOS Simulator and Android virtual

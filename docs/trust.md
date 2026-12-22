@@ -110,6 +110,10 @@ These appear in Laki's source as links you click, text shown to you, samples or 
 - The UI kit's and starters' sample data: `linear.app`, `vercel.com`, `sentry.io`, `picsum.photos`,
   `opengraph.githubassets.com`, `status.example.com`, `staging.example.com`, `dash.example.com`, `api.example.com`,
   `api.acme.com`, `shop-git-fix.vercel.app`.
+- An agent clicks or types in another app only in a window it took a picture of in the last two minutes, and only after you
+  allow it in Laki (once, or for that app until Laki restarts). It never can in a terminal, System Settings, a password
+  manager, the login window or Laki, nor in Recording mode, from remote access or from a sandbox. It needs macOS's
+  Accessibility permission for Laki. Laki logs each one by its app, never what was typed.
 - An agent's live page (`laki_show`, or an HTML file it shows) is the same sandbox: scripts run with no origin, so they
   can't read Laki, your files or another page, and reach no network but those hosts. It gets one thing of Laki's,
   `laki.answer(value)`, and only while its window is open: the value (JSON, 8 KB, no hidden characters) is shown in Laki's

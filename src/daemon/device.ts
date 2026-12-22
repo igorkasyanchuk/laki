@@ -3,6 +3,7 @@
 // type, and describe (its accessibility tree, each element's frame in points). Any app's window: a screenshot of its
 // frontmost one by the app's name (CoreGraphics' window list through JXA, then screencapture -l), and windows, what's
 // open. A screenshot goes to images/ (imageSave) and comes back as its path, as the agent browser's does.
+// click and keys (C22): a click at a spot of a window's screenshot, or text or one key, sent to that app alone
 // ponytail: the first booted simulator only (no --udid); an app's frontmost window only
 import { execFile, spawn } from 'node:child_process'
 import { randomInt } from 'node:crypto'
@@ -10,8 +11,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { homedir, tmpdir, totalmem } from 'node:os'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
-import { DEVICE_OPS, droidTexts, SIM_OPS, type SimCheck, type SimDev } from '../shared/types.ts'
-import { changed, imageSave, log, onPath, state } from './core.ts'
+import { DEVICE_OPS, droidTexts, HAND_KEYS, handOp, HIDDEN, SIM_OPS, type SimCheck, type SimDev } from '../shared/types.ts'
+import { changed, imageSave, log, onPath, state, wsLog } from './core.ts'
 import { memLevel } from './resources.ts'
 
 const run = promisify(execFile)
@@ -20,6 +21,7 @@ const said = (e: unknown) => String((e as { stderr?: string }).stderr || (e as E
 // the windows on screen, front to back, with their app: owners need no permission, titles need Screen Recording;
 // rec: whether Laki has it (without it, screencapture -l gives the desktop, not the window)
 const WINDOWS = `ObjC.import('CoreGraphics')
+ObjC.import('AppKit')
 ObjC.bindFunction('CGPreflightScreenCaptureAccess', ['bool', []])
 const l = ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0))
 const out = []
@@ -27,10 +29,10 @@ for (let i = 0; i < l.count; i++) {
   const w = l.objectAtIndex(i)
   const v = k => { const x = w.objectForKey(k); return x.isNil() ? undefined : x.js }
   const b = w.objectForKey('kCGWindowBounds')
-  if (v('kCGWindowLayer') === 0) out.push({ id: v('kCGWindowNumber'), app: v('kCGWindowOwnerName'), title: v('kCGWindowName') || '', width: b.objectForKey('Width').js, height: b.objectForKey('Height').js })
+  if (v('kCGWindowLayer') === 0) out.push({ id: v('kCGWindowNumber'), app: v('kCGWindowOwnerName'), title: v('kCGWindowName') || '', pid: v('kCGWindowOwnerPID'), bundle: ObjC.unwrap($.NSRunningApplication.runningApplicationWithProcessIdentifier(v('kCGWindowOwnerPID')).bundleIdentifier) || '', x: b.objectForKey('X').js, y: b.objectForKey('Y').js, width: b.objectForKey('Width').js, height: b.objectForKey('Height').js })
 }
 JSON.stringify({ rec: $.CGPreflightScreenCaptureAccess(), wins: out })`
-export type Win = { id: number; app: string; title: string; width: number; height: number }
+export type Win = { id: number; app: string; title: string; width: number; height: number; pid?: number; bundle?: string; x?: number; y?: number }
 async function windows(): Promise<{ rec: boolean; wins: Win[] }> {
   if (process.platform !== 'darwin') throw new Error("an app's window: macOS only")
   return JSON.parse((await run('osascript', ['-l', 'JavaScript', '-e', WINDOWS], { timeout: 10000 })).stdout)
@@ -122,7 +124,87 @@ export async function windowFor(app: string, win?: number) {
   return { ...w, named: w.app.toLowerCase() === app.toLowerCase() }
 }
 
-export async function device(p: { op: string; app?: string; x?: unknown; y?: unknown; x2?: unknown; y2?: unknown; text?: string; ws?: string; win?: number }) {
+// C22: the windows each tab took a picture of lately: a click or keys go only to one of them, its picture the caller's
+// own and fresh (HAND_FRESH), so what it hits is what it saw
+const HAND_FRESH = 2 * 60e3
+const shotsOf = new Map<string, { w: Win; at: number }[]>() // by its tab ('': yours, from no tab)
+// never, whatever was allowed: Laki itself, a terminal (it runs what's typed), the Mac's settings, passwords, the login
+// window and the system's own prompts; by its name and by its bundle id (a name is in the Mac's language)
+const HAND_NO =
+  /^(laki|electron|kitty|ghostty|alacritty|warp|hyper|tabby|rio|passwords?|bitwarden|lastpass|dashlane|keepass\w*|enpass|nordpass|keeper\b.*|strongbox|roboform|loginwindow|securityagent|coreautha|coreservicesuiagent|usernotificationcenter|universalaccessauthwarn)$|^(laki|electron)\b|term(inal|2)?\b|system (settings|preferences)|keychain|password|1password|proton pass|localauthentication/i
+const HAND_NO_ID =
+  /^(dev\.laki\.|com\.github\.electron)|term(inal|2)?\b|kitty|ghostty|alacritty|^dev\.warp\.|^co\.zeit\.hyper|tabby|\.rio$|systempreferences|systemsettings|passwords|keychain|1password|agilebits|bitwarden|lastpass|dashlane|keepass|enpass|proton\.pass|nordpass|keepersecurity|strongbox|roboform|loginwindow|securityagent|localauthentication|coreautha|coreservicesuiagent|usernotificationcenter|universalaccessauthwarn/i
+const HAND_TEXT = 500
+// the window a click or keys go to: one this tab shot just now (asked: checked before the user was asked), still there,
+// the same app and size; for keys its app's front one, which is where they go
+export async function handWindow(p: { op?: unknown; app?: unknown; window?: unknown; x?: unknown; y?: unknown; text?: unknown; key?: unknown }, tab: string, asked = false): Promise<Win> {
+  if (state.settings?.recording) throw new Error("no click or keys in another app in Recording mode: it's the user's")
+  const app = String(p.app ?? '').trim()
+  const id = Number(p.window)
+  if (!app || !id) throw new Error(`${p.op}: app and window (the id its screenshot came with: laki screen shot <app>)`)
+  const seen = shotsOf.get(tab)?.findLast(x => x.w.id === id && (asked || Date.now() - x.at < HAND_FRESH))?.w
+  if (!seen) throw new Error(`${p.op}: take a screenshot of ${app} first (laki screen shot ${app}); its window id is good for 2 minutes`)
+  if (seen.app.toLowerCase() !== app.toLowerCase()) throw new Error(`window ${id} is ${seen.app}'s, not ${app}'s`)
+  if (HAND_NO.test(seen.app) || HAND_NO_ID.test(seen.bundle ?? '')) throw new Error(`no click or keys in ${seen.app}: it's the user's`)
+  if (p.op === 'click') {
+    const [x, y] = [Number(num(p.x, 'x')), Number(num(p.y, 'y'))]
+    if (x < 0 || y < 0 || x >= seen.width || y >= seen.height) throw new Error(`${x},${y} is outside the window (${seen.width} x ${seen.height})`)
+  } else if (p.key !== undefined && p.key !== '') {
+    if (!Object.hasOwn(HAND_KEYS, String(p.key))) throw new Error(`key: ${Object.keys(HAND_KEYS).join(', ')}`)
+  } else {
+    const text = String(p.text ?? '')
+    if (!text) throw new Error('keys: what text, or which key?')
+    if (text.length > HAND_TEXT) throw new Error(`keys: ${HAND_TEXT} characters at most`)
+    if (HIDDEN.test(text)) throw new Error("the text has characters the user couldn't see (a control, direction or zero-width one)")
+  }
+  const { wins } = await windows()
+  const w = wins.find(x => x.id === id)
+  if (!w || w.app !== seen.app) throw new Error(`that window of ${seen.app} closed: nothing sent. Take a new screenshot`)
+  if (w.width !== seen.width || w.height !== seen.height) throw new Error(`that window of ${seen.app} changed size: nothing sent. Take a new screenshot`)
+  if (p.op === 'keys' && wins.find(x => x.app === w.app)?.id !== id) throw new Error(`another window of ${w.app} is in front of it: click in this one first`)
+  return w
+}
+// to that app's process alone, never through the screen's own pointer and keyboard. What it sends comes on stdin: an
+// argument shows in ps. CGEventSetWindowLocation is not in the SDK's headers: without it a click lands nowhere
+// ponytail: the left button once, no shortcuts (a key has no modifiers); add them when an agent needs one
+const HAND = `ObjC.import('Foundation')
+ObjC.import('CoreGraphics')
+ObjC.bindFunction('AXIsProcessTrusted', ['bool', []])
+ObjC.bindFunction('CGEventSetWindowLocation', ['void', ['void *', 'double', 'double']])
+const o = JSON.parse($.NSString.alloc.initWithDataEncoding($.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile, 4).js)
+const src = $.CGEventSourceCreate(1)
+const post = e => { $.CGEventPostToPid(o.pid, e); delay(0.01) }
+const press = (code, ch) => [true, false].forEach(down => {
+  const e = $.CGEventCreateKeyboardEvent(src, code, down)
+  $.CGEventSetFlags(e, 0)
+  if (ch) { const u = Ref('unsigned short'); u[0] = ch.charCodeAt(0); $.CGEventKeyboardSetUnicodeString(e, 1, u) }
+  post(e)
+})
+if (!$.AXIsProcessTrusted()) 'no access'
+else {
+  if (o.at) [5, 1, 2].forEach(type => {
+    const e = $.CGEventCreateMouseEvent(src, type, { x: o.x + o.at.x, y: o.y + o.at.y }, 0)
+    $.CGEventSetIntegerValueField(e, 1, type === 5 ? 0 : 1)
+    $.CGEventSetIntegerValueField(e, 51, o.id)
+    $.CGEventSetWindowLocation(e, o.at.x, o.at.y)
+    post(e)
+  })
+  if (o.code) press(o.code)
+  for (const ch of (o.text || '').split('')) ch === '\\n' ? press(36) : ch === '\\t' ? press(48) : press(0, ch)
+  'ok'
+}`
+async function hand(w: Win, p: { op: string; x?: unknown; y?: unknown; text?: unknown; key?: unknown }) {
+  const what = p.op === 'click' ? { at: { x: Number(num(p.x, 'x')), y: Number(num(p.y, 'y')) } } : p.key ? { code: HAND_KEYS[String(p.key) as keyof typeof HAND_KEYS] } : { text: String(p.text) }
+  const going = run('osascript', ['-l', 'JavaScript', '-e', HAND], { timeout: 30000 })
+  going.child.stdin?.on('error', () => {}) // gone before it read: its own exit says why
+  going.child.stdin?.end(JSON.stringify({ pid: w.pid, id: w.id, x: w.x, y: w.y, ...what }))
+  // said without what was sent: an error's words are osascript's
+  const out = await going.then(r => r.stdout.trim(), e => Promise.reject(new Error(`${p.op} in ${w.app}: ${said({ stderr: (e as { stderr?: string }).stderr, message: 'osascript failed' })}`)))
+  if (out !== 'ok') throw new Error("Laki can't click or type in other apps: System Settings › Privacy & Security › Accessibility, turn Laki on")
+}
+
+// win, ws, tab: the daemon's own (main.ts), never the caller's: the window the user was asked about, the agent's workspace and tab
+export async function device(p: { op: string; app?: string; x?: unknown; y?: unknown; x2?: unknown; y2?: unknown; text?: string; window?: unknown; key?: unknown; ws?: string; win?: number; tab?: string }) {
   const op = p.op as (typeof DEVICE_OPS)[number]
   if (!DEVICE_OPS.includes(op)) throw new Error(`screen: ${p.op}? one of ${DEVICE_OPS.join(', ')}`)
   const app = p.app?.trim()
@@ -131,7 +213,17 @@ export async function device(p: { op: string; app?: string; x?: unknown; y?: unk
     const w = await windowFor(app, p.win)
     if (hiding() && LAKI.test(w.app)) throw new Error("Laki's own window, while Recording mode hides private workspaces: no screenshot")
     const s = await shot('screencapture', f => ['-x', '-o', '-l', String(w.id), f], e => `screencapture: ${said(e)}. Laki needs Screen Recording: System Settings › Privacy & Security`, async () => w, p.ws)
-    return { path: s.path, app: w.app, title: w.title, width: w.width, height: w.height }
+    const { named: _, ...win } = w
+    shotsOf.set(p.tab ?? '', [...(shotsOf.get(p.tab ?? '') ?? []).filter(x => x.w.id !== w.id).slice(-9), { w: win, at: Date.now() }])
+    return { path: s.path, app: w.app, title: w.title, window: w.id, width: w.width, height: w.height }
+  }
+  if (handOp(op)) {
+    const w = await handWindow(p, p.tab ?? '', p.win !== undefined)
+    await hand(w, p)
+    const line = `${op === 'click' ? 'clicked' : 'typed'} in ${w.app}` // never what was typed
+    log(`device: ${p.tab ? `an agent (${p.tab})` : 'you'} ${line}`)
+    if (p.ws) wsLog({ id: p.ws }, `an agent ${line}`)
+    return { ok: true, app: w.app, title: veiled(w).title }
   }
   const sim = await booted()
   if (op === 'shot') {

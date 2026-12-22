@@ -16,7 +16,7 @@ import { type Collision, overlapLines } from '../shared/overlap.ts'
 import { statText } from '../shared/diffText.ts'
 import { untestedText } from '../shared/lcov.ts'
 import { AI_BACKENDS, type BotTask, type BotView, type PrArtifact } from '../shared/types.ts'
-import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiBackendRow, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type OmniHit, type OmniKind, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
+import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiBackendRow, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, handOp, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type OmniHit, type OmniKind, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
 import { FLAGS, helpFor, nearest, nearFlag, subsOf, USAGE } from '../shared/usage.ts'
 import { appOf } from '../shared/helper.ts'
 import { hhmm } from '../shared/tray.ts'
@@ -1461,8 +1461,8 @@ async function main() {
       const [op, ...more] = rest
       if ((DEVICE_OPS as readonly string[]).includes(op)) {
         const [x, y, x2, y2] = more
-        const r = await rpc('device', op === 'shot' ? { op, app: more.join(' ') } : op === 'type' ? { op, text: more.join(' ') } : { op, x, y, x2, y2 }, 45000)
-        const text = op === 'shot' ? r.path : op === 'windows' ? (r as { id: number; app: string; title: string }[]).map(w => `${w.app}${w.title ? `  ${w.title}` : ''}`).join('\n') : op === 'describe' ? JSON.stringify(r, null, 2) : 'ok'
+        const r = await rpc('device', handOp(op) ? { op, app: String(flags.app ?? ''), window: flags.window, ...(op === 'click' ? { x, y } : flags.key ? { key: flags.key } : { text: more.join(' ') }) } : op === 'shot' ? { op, app: more.join(' ') } : op === 'type' ? { op, text: more.join(' ') } : { op, x, y, x2, y2 }, handOp(op) ? 150000 : 45000)
+        const text = op === 'shot' ? (r.window ? `${r.path}\nwindow ${r.window}` : r.path) : op === 'windows' ? (r as { id: number; app: string; title: string }[]).map(w => `${w.app}${w.title ? `  ${w.title}` : ''}`).join('\n') : op === 'describe' ? JSON.stringify(r, null, 2) : 'ok'
         return out(r, text)
       }
       // --reply: the agent's last answer from its chat, not cut to its screen (an alternate-screen TUI's): its last 20 KB, --full all of it, --offset from a byte

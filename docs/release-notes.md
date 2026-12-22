@@ -21,6 +21,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A one-time scheduled task the Mac slept through runs as the Mac wakes; too late for that, you're told it didn't run.
 - A scheduled run that hits its plan limit isn't failed any more: it waits for the reset, goes on, and the tasks after it start as it really ends.
 - Events that come while a scheduled task waits (its plan limit, a retry, locked secrets) wait in line and start one by one, in order: before, the last one replaced the rest.
+- Agents can click and type in an app's window they just took a picture of, once you allow it: `laki screen click` and `keys`, `laki_device` over MCP. Never in a terminal, System Settings, a password manager or Laki.
 
 ## 0.106.0 · Dec 21, 2026
 

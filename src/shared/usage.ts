@@ -112,6 +112,8 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               last turn ended when it slept since; else the screen (--json: source)
   laki screen shot [app] | windows            a screenshot of the iOS Simulator, or of an app's window (its PNG's path)
   laki screen tap <x> <y> | swipe <x1> <y1> <x2> <y2> | type <text> | describe
+  laki screen click <x> <y> --app <name> --window <id>        a click in an app window just shot (its id: shot's)
+  laki screen keys <text> --app <name> --window <id> [--key <name>]   text, or one key, into it
                                               the simulator's hands, in points (needs idb); describe: its elements
   laki dev capture <ws>/<tab> <state>         a developer's: the tab's screen into test/fixtures/screens (Laki from source only)
   laki split [<ws>] --dry                                   a plan to split its diff into a stack of small ones: layers by imports, docs and config first, tests last (a plan only: nothing is changed)
@@ -450,10 +452,14 @@ masked. Not from an agent's tab, not over remote access.
   screen: `Prints the bottom of a tab's screen (30 lines unless --lines): what the agent shows now, its question too.
 laki screen shot|windows|tap|swipe|type|describe drive the iOS Simulator and apps' windows instead (shot prints a
 PNG's path: read it). From an agent's tab, a tab in another workspace: the user is asked in the app first.
+click and keys go to an app's window you just shot, by the window id its shot printed, for 2 minutes; the point is the
+picture's. The user is asked first; never a terminal, System Settings or a password manager. --key: return, tab, space,
+delete, escape, left, right, up or down, instead of text.
 
   laki screen a1b2 --lines 80
   laki screen shot                              the booted simulator
-  laki screen shot Safari                       Safari's front window`,
+  laki screen shot Safari                       Safari's front window
+  laki screen click 120 40 --app Safari --window 812   a click there`,
   tab: `Opens a tab in a workspace: an agent (--preset), a command (--cmd) or a shell (neither). With a prompt (--prompt,
 or the words after <ws>) its agent starts on it, as a new workspace's does; --name, --model, --effort, --perm and
 --fast are its own. From an agent's tab: no --cmd and no command preset (the user starts commands).

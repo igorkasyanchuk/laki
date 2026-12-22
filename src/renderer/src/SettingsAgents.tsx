@@ -1191,7 +1191,7 @@ export function SkillSection({ api }: { api: SkillApi }) {
           <div className="row">
             <Says title={doc.idb ? 'idb found: agents can also tap, swipe and type in the simulator' : "idb isn't installed: agents take screenshots, but can't tap, swipe or type in the simulator"} hint={doc.idb ? 'laki screen tap, swipe, type and describe' : 'brew install facebook/fb/idb-companion, then pipx install fb-idb; open Settings again'} />
           </div>
-          <p className="muted small">An app's window needs Screen Recording for {api.app}: System Settings › Privacy &amp; Security › Screen &amp; System Audio Recording.</p>
+          <p className="muted small">An app's window needs Screen Recording for {api.app}: System Settings › Privacy &amp; Security › Screen &amp; System Audio Recording. A click or typing in one you allow needs Accessibility, there too.</p>
         </Group>
       )}
       {rows?.some(r => r.mcp) && (

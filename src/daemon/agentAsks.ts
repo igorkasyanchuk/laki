@@ -3,9 +3,9 @@
 // (windowAsk), a command in a new terminal tab (cmdAsk). Each a card in Laki's window (widgets.ts answered); no window
 // open, no answer or a no: refused. The user's own calls (no agent caller) never ask
 import { randomBytes } from 'node:crypto'
-import { HIDDEN } from '../shared/types.ts'
+import { HIDDEN, handOp } from '../shared/types.ts'
 import * as core from './core.ts'
-import { windowFor } from './device.ts'
+import { handWindow, windowFor } from './device.ts'
 import { answered } from './widgets.ts'
 
 // a call's params as the request has them (JSON): each read narrowed where it's used
@@ -79,6 +79,7 @@ const windowOk = new Set<string>()
 export async function windowAsk(p: Params) {
   const by = core.agentCaller(p.from)
   const app = String(p.app ?? '').trim()
+  if (by && handOp(p.op)) return handAsk(p, by)
   if (!by || !(p.op === 'windows' || (p.op === 'shot' && app))) return
   if (core.state.settings?.recording) throw new Error("an agent can't see other apps' windows in Recording mode: it's the user's (ask them)")
   // the window it would take, named by its app and title (a name matches a title too: "e" is any window with an e in it);
@@ -96,6 +97,25 @@ export async function windowAsk(p: Params) {
   if (how !== 'once' && how !== 'always') throw new Error(`${target}: ${how === 'deny' ? 'the user said no' : 'no answer from the user'}`)
   if (how === 'always' && holds) windowOk.add(key)
   return w?.id
+}
+
+// C22: its click or keys in an app's window it just shot: asked with the app, the window and what goes, before anything
+// is sent. Always: that app's exact name, from that workspace, until Laki restarts, apart from a picture's
+async function handAsk(p: Params, by: string) {
+  const w = await handWindow(p, String(fromTab(p.from) ?? ''))
+  const key = `${by}>hand>${w.app.toLowerCase()}`
+  if (windowOk.has(key)) return w.id
+  const text = String(p.text ?? '')
+  if (p.op === 'keys' && !p.key && (BLANK.test(text) || rowsOf(text) > CMD_ROWS)) throw new Error('the text is too long to show the user whole: send it in parts')
+  if (!core.clients.size) throw new Error("an agent clicks or types in an app once the user allows it in Laki's window, and it isn't open: ask them")
+  const agent = core.state.tabs.find(t => t.id === fromTab(p.from))?.name ?? 'An agent'
+  const ws = core.state.workspaces.find(x => x.id === by)?.name ?? by
+  const target = `${p.op === 'click' ? 'click' : 'type'} in ${w.app}'s window${w.title ? ` "${w.title.slice(0, 80)}"` : ''}`
+  const what = p.op === 'click' ? `A click at ${Math.round(Number(p.x))}, ${Math.round(Number(p.y))} of the window.` : p.key ? `It presses ${p.key}.` : `It types:\n\n${text}`
+  const how = await answered({ ev: 'toolAsk', req: randomBytes(8).toString('hex'), cross: 'window', hand: true, agent, from: ws, to: w.app, target, text: what, ws: by, tab: fromTab(p.from) })
+  if (how !== 'once' && how !== 'always') throw new Error(`${target}: ${how === 'deny' ? 'the user said no' : 'no answer from the user'}`)
+  if (how === 'always') windowOk.add(key)
+  return w.id
 }
 
 // an agent's command in a new terminal tab (tabNew's cmd): it runs as you, past the agent's own permission prompts, so

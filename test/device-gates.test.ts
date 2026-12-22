@@ -3,10 +3,10 @@
 // from a sandboxed agent (boxNo); a phone on USB is never an agent's (an emulator is). Recording mode hides Laki's own
 // window's title and screenshot from everyone (device.ts). The screen's windows come from a fake osascript: never the Mac's
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { connect, until, shared } from './helpers.ts'
+import { connect, fresh, until, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
@@ -135,4 +135,92 @@ test("an agent's shot takes the window it was asked about: one opened or closed 
   wins([win(1, 'Notes', 'groceries'), win(6, 'Secret', 'x')])
   assert.equal((await rig.rpc('device', { op: 'shot', app: 'Notes', win: 6, from })).app, 'Notes')
   assert.equal((await rig.rpc('device', { op: 'shot', app: 'Notes', win: 6 })).app, 'Notes', "the user's own too")
+})
+
+// C22: a click or keys in one app window the agent just shot, once the user allows it. The fake osascript answers the
+// windows and keeps what the hand's script gets on stdin
+test('click and keys go to the window just shot, once allowed; no recent shot, a closed or resized one, a refused app, Recording mode, no Accessibility: nothing is sent', { skip: process.platform !== 'darwin' && 'windows(): macOS only' }, async t => {
+  const rig = await fresh(t)
+  const bin = join(rig.home, 'bin')
+  mkdirSync(bin, { recursive: true })
+  const win = (id: number, app: string, title = '', width = 100, bundle = '') => ({ id, app, title, pid: 4000 + id, bundle, x: 30, y: 40, width, height: 80 })
+  const wins = (w: object[]) => writeFileSync(join(rig.home, 'wins.json'), JSON.stringify({ rec: true, wins: w }))
+  const sent = join(rig.home, 'hands')
+  writeFileSync(sent, '')
+  writeFileSync(join(bin, 'osascript'), `#!/bin/sh\ncase "$4" in *CGEventPostToPid*) cat >> "$HOME/hands"; echo >> "$HOME/hands"; cat "$HOME/ax" 2>/dev/null || echo ok;; *) cat "$HOME/wins.json";; esac\n`, { mode: 0o755 })
+  writeFileSync(join(bin, 'screencapture'), '#!/bin/sh\nfor a; do f="$a"; done\nprintf png > "$f"\n', { mode: 0o755 })
+  const hands = () => readFileSync(sent, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const one = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'hands' })
+  const from = { ws: one.id, tab: (await until(() => rig.tab(one.id))).id }
+  const app = await connect(rig)
+  t.after(() => app.ws.close())
+  const asks = () => app.events.filter(m => m.ev === 'toolAsk' && m.cross === 'window')
+  const allow = async (o: object, how: string, meanwhile?: () => void) => {
+    const going = rig.rpc('device', { ...o, from }).then(r => r, e => new Error(String(e.message)))
+    const ask = await until(() => asks().find(m => !m.seen), 'asked', 30000)
+    ask.seen = true
+    meanwhile?.()
+    await rig.rpc('widgetToolAnswer', { req: ask.req, allow: how })
+    return [ask, await going] as const
+  }
+  const notes = win(1, 'Notes', 'groceries')
+  wins([notes, win(2, 'Notes', 'behind'), win(3, 'iTerm2'), win(4, 'Системні параметри', '', 100, 'com.apple.systempreferences')])
+  const click = { op: 'click', app: 'Notes', window: 1, x: 12, y: 34 }
+  await assert.rejects(rig.rpc('device', { ...click, from }), /take a screenshot of Notes first/)
+  await assert.rejects(rig.rpc('device', { ...click, win: 1, from }), /take a screenshot of Notes first/, "a caller's own win is never taken")
+  const [, got] = await allow({ op: 'shot', app: 'Notes' }, 'always')
+  assert.equal((got as { window: number }).window, 1)
+  // another tab's picture isn't this one's
+  await assert.rejects(rig.rpc('device', click), /take a screenshot of Notes first/)
+  await assert.rejects(rig.rpc('device', { ...click, app: 'Mail', from }), /window 1 is Notes's, not Mail's/)
+  await assert.rejects(rig.rpc('device', { ...click, x: 100, from }), /outside the window/)
+  // Always for its pictures isn't for its hands: asked, with the app, the window and the point
+  let [ask, r]: readonly [any, any] = await allow(click, 'deny')
+  assert.deepEqual([ask.to, ask.target, ask.text], ['Notes', `click in Notes's window "groceries"`, 'A click at 12, 34 of the window.'])
+  assert.match(String(r.message), /the user said no/)
+  assert.equal(hands().length, 0)
+  // closed or resized while the user decides
+  ;[, r] = await allow(click, 'once', () => wins([win(2, 'Notes', 'behind')]))
+  assert.match(String(r.message), /that window of Notes closed: nothing sent/)
+  wins([notes, win(2, 'Notes', 'behind')])
+  ;[, r] = await allow(click, 'once', () => wins([win(1, 'Notes', 'groceries', 60)]))
+  assert.match(String(r.message), /changed size: nothing sent/)
+  assert.equal(hands().length, 0)
+  // allowed: the window, its process and the point
+  wins([notes, win(2, 'Notes', 'behind')])
+  ;[, r] = await allow(click, 'once')
+  assert.deepEqual(r, { ok: true, app: 'Notes', title: 'groceries' })
+  assert.deepEqual(hands(), [{ pid: 4001, id: 1, x: 30, y: 40, at: { x: 12, y: 34 } }])
+  // keys: the text in the ask, never in a log; Always: that app from then on
+  ;[ask, r] = await allow({ op: 'keys', app: 'Notes', window: 1, text: 'fake-typed-words' }, 'always')
+  assert.match(ask.text, /^It types:\n\nfake-typed-words$/)
+  await rig.rpc('device', { op: 'keys', app: 'Notes', window: 1, key: 'return', from })
+  assert.deepEqual(hands().slice(1).map(({ text, code }) => text ?? code), ['fake-typed-words', 36])
+  assert.match(rig.out, /device: an agent \(\S+\) typed in Notes/)
+  assert.ok(!rig.out.includes('fake-typed-words'), 'in no log')
+  await assert.rejects(rig.rpc('device', { op: 'keys', app: 'Notes', window: 1, key: 'cmd+q', from }), /key: return, tab/)
+  // another window of it in front: the keys would go there
+  wins([win(2, 'Notes', 'behind'), notes])
+  await assert.rejects(rig.rpc('device', { op: 'keys', app: 'Notes', window: 1, text: 'x', from }), /another window of Notes is in front/)
+  // Laki has no Accessibility
+  wins([notes])
+  writeFileSync(join(rig.home, 'ax'), 'no access\n')
+  await assert.rejects(rig.rpc('device', { ...click, from }), /Privacy & Security › Accessibility, turn Laki on/)
+  rmSync(join(rig.home, 'ax'))
+  // a terminal, System Settings by its id: never, even yours; sandboxed: never
+  const n = hands().length
+  wins([win(3, 'iTerm2'), win(4, 'Системні параметри', '', 100, 'com.apple.systempreferences')])
+  for (const [id, name] of [[3, 'iTerm2'], [4, 'Системні параметри']] as const) {
+    await rig.rpc('device', { op: 'shot', app: name })
+    await assert.rejects(rig.rpc('device', { op: 'click', app: name, window: id, x: 1, y: 1 }), /no click or keys in .*: it's the user's/)
+  }
+  const boxed = await rig.rpc('tabNew', { ws: one.id, preset: 'claude', sandbox: true, perm: '' })
+  await assert.rejects(rig.rpc('device', { ...click, from: { ws: one.id, tab: boxed.id } }), /a sandboxed agent can't click or type in other apps/)
+  // Recording mode, allowed or not
+  wins([notes])
+  await rig.rpc('settingsSet', { recording: true })
+  await assert.rejects(rig.rpc('device', { ...click, from }), /in Recording mode/)
+  await rig.rpc('settingsSet', { recording: false })
+  assert.equal(hands().length, n, 'nothing sent')
 })

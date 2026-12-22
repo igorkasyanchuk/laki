@@ -8,7 +8,7 @@ import { alertMacOnly } from './alerts.ts'
 import { capRaises } from './cap.ts'
 import { fromTab, type Params } from './agentAsks.ts'
 import { AGENT_NO, AGENT_SETTINGS_OK, FROM, REMOTE_KEYS, REMOTE_NO } from './gates.ts'
-import { HIDDEN, isAgent, MASK, type Tab, type Workspace } from '../shared/types.ts'
+import { handOp, HIDDEN, isAgent, MASK, type Tab, type Workspace } from '../shared/types.ts'
 import { wrapBin } from './wrapBox.ts'
 import { wakeOff } from './wakeOn.ts'
 
@@ -74,6 +74,7 @@ function boxNo(method: string, p: Params) {
   if (method === 'wsFork') (ws => (hiddenNo(core.agentCaller(p.from), ws, String(p.id ?? '')), ws.id === core.agentCaller(p.from) && core.forkAgent(ws.id)?.sandbox !== true && no('fork a workspace into a terminal or an agent outside a sandbox')))(core.findWs(String(p.id ?? '')))
   if (method === 'run') no('start a Run ▾ action')
   if (method === 'tabConsult' && !wrapBin()) no('consult another agent here: no OS sandbox on this computer to run it in (laki_consult reads in one)') // S27: consultBox's
+  if (method === 'device' && handOp(p.op)) no("click or type in other apps (Laki's Accessibility, not its sandbox's; the simulator is fine)")
   if (method === 'device' && (p.op === 'windows' || (p.op === 'shot' && String(p.app ?? '').trim()))) no("see other apps' windows (Laki's Screen Recording, not its sandbox's; the simulator is fine)")
   if (method === 'wsUpdate') no('update a branch through Laki (the merge and its git hooks run outside its sandbox)')
   if (method === 'projectAdd') no('add a project (a repo it made, its hooks and config run as you once a workspace starts there)')

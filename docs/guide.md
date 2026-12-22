@@ -235,7 +235,9 @@ changing it: [AGENTS.md](../AGENTS.md).
   open at quit, and closing it (or *Back in Laki*) puts the panel back.
 - **The iOS Simulator and app windows**: `laki screen shot` gives an agent a screenshot of the booted simulator or any
   app's window (asked in Laki first: once, or Always for that app; none in Recording mode), and with idb it taps, swipes
-  and types in the simulator (`laki screen tap`), to check what it built.
+  and types in the simulator (`laki screen tap`), to check what it built. In an app's window it has just shot it can click
+  and type (`laki screen click`, `keys`): Laki asks you first, with the app, the window and what it types (once, or Always
+  for that app), and never lets it into a terminal, System Settings, a password manager or Laki itself.
 - **A global hotkey**: ⌃⌥⌘L brings Laki forward from any app (Settings › General, and Settings › Keys).
 - **Screenshot to Laki AI** (on by default with Laki AI, Settings › General or Keys › Global hotkey): ⌃⌥⌘S from any app,
   or the menu bar's item (its keys beside it), picks a part of the screen; Laki AI's window opens with it attached and the mic listening. Say what
@@ -4757,7 +4759,8 @@ laki agent log <ws> [--json]                            # what its agents did th
 Privacy & Security › Screen & System Audio Recording). tap, swipe, type and describe need
 [idb](https://fbidb.io) (`brew install facebook/fb/idb-companion`, then `pipx install fb-idb`); Settings › Agent skill
 says whether it's found. They take points, and a simulator screenshot is drawn in points too (simctl says its size):
-a spot in the picture is where to tap. MCP's `laki_device` does the same.
+a spot in the picture is where to tap. click and keys (one app window, by the id its screenshot printed, for 2 minutes)
+need Accessibility for Laki, in the same settings. MCP's `laki_device` does the same.
 
 ### MCP
 

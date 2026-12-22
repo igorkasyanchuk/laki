@@ -110,3 +110,14 @@ you, the Dock count and the phone push go as any other's. The wait card (agentWa
 and the bot's own `phoneFile` look only at the user's mutes (`ownMute`). `test/bot-follow.test.ts`. Each one is an Activity row
 (`BotAct` kind `answer`, its `tab` and `q`) whose *Change* drafts the question into the tab's box (`tabDraft`) and
 opens it.
+
+An app's window (`laki screen`, `laki_device`; device.ts, agentAsks.ts `windowAsk`): an agent's list or picture of other
+apps' windows is asked for once, or Always for that app's exact name (from that workspace, until Laki restarts). Its click
+or keys there (C22, `handAsk`) are asked apart from a picture's, with the app, the window's title and the point or the
+whole text (an Allow on the notification only when it shows all of it). `handWindow` checks before the ask and again after
+it: the window is one this tab shot in the last 2 minutes (`shotsOf`), the same app and size, the point inside it, keys only
+to that app's front window; never Laki, a terminal, System Settings, a password manager, the login window or a system
+prompt (`HAND_NO` by name, `HAND_NO_ID` by bundle id: names are in the Mac's language), whoever asks; never in Recording
+mode, never from remote access (`gates.ts`) or a sandboxed agent (`boxNo`). The events go to that app's process alone
+(CoreGraphics' `CGEventPostToPid`, by JXA), what's sent on osascript's stdin (an argument shows in `ps`). The daemon's log
+and the workspace's say *clicked in Notes*, *typed in Notes*, never the text.
