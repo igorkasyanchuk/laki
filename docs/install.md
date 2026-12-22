@@ -41,7 +41,7 @@ If you added Laki as an MCP server to an agent (`claude mcp add … laki`), remo
 
 ## Build it yourself
 
-Node 22.12+ and git. A build of your own is ad-hoc signed, so macOS asks once: System Settings › Privacy & Security ›
+Node 22.12+ (24 recommended) and git. A build of your own is ad-hoc signed, so macOS asks once: System Settings › Privacy & Security ›
 *Open Anyway*.
 
 ```bash
