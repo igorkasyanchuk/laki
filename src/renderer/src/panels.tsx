@@ -2904,16 +2904,16 @@ export function BranchStrip({ ws, onAct }: { ws: { id: string; name?: string; br
 }
 // #3: its workspace's PR merged or closed, over each agent tab's prompt: the next message can start on a fresh branch
 // off the newest base (followup.ts wsFollowup) instead of on top of the merged one; Keep this branch hides it for that
-// PR. Continue waits while an agent works or files are uncommitted (its tip says which)
+// PR. Continue waits while an agent works or waits for you, or files are uncommitted (its tip says which)
 const FOLLOWUP_KEPT = 'laki.followupKept' // workspace → the PR number whose card Keep this branch hid
-export function FollowupStrip({ ws, busy: working, onGo }: { ws: { id: string; branch: string; base: string; pr?: { number: number; state: string }; stat?: { dirty?: number } }; busy: boolean; onGo: () => Promise<unknown> }) {
+export function FollowupStrip({ ws, busy: working, onGo }: { ws: { id: string; branch: string; base: string; pr?: { number: number; state: string }; stat?: { dirty?: number } }; busy?: 'running' | 'waiting'; onGo: () => Promise<unknown> }) {
   const [busy, setBusy] = useState(false)
   const [kept, setKept] = useState(() => load<Record<string, number>>(FOLLOWUP_KEPT, {})[ws.id])
   if (!ws.pr || (ws.pr.state !== 'MERGED' && ws.pr.state !== 'CLOSED') || kept === ws.pr.number) return null
   const n = ws.pr.number
   const onKeep = () => (keep(FOLLOWUP_KEPT, Object.fromEntries(Object.entries({ ...load<Record<string, number>>(FOLLOWUP_KEPT, {}), [ws.id]: n }).slice(-200))), setKept(n))
   const dirty = ws.stat?.dirty ?? 0
-  const no = working ? 'An agent is at work here: once its turn ends' : dirty ? `Commit or stash its ${dirty} uncommitted file${dirty === 1 ? '' : 's'} first` : ''
+  const no = working === 'running' ? 'An agent is at work here: once its turn ends' : working ? 'An agent waits for your answer here: answer it first' : dirty ? `Commit or stash its ${dirty} uncommitted file${dirty === 1 ? '' : 's'} first` : ''
   return (
     <div className="queue-strip show-strip branch-strip followup-strip" data-dock="bottom" role="region" aria-label="Continue on a fresh branch">
       <div className="queue-head">

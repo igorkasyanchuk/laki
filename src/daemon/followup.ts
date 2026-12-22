@@ -2,21 +2,49 @@
 // branch off its base's newest (fetched from origin, else the base as it is), not on top of the merged one: commits
 // made after a merged PR's head (a closed one's: all of its own) come along (cherry-picked), the old PR stays a related link, and the next Ship opens a new
 // PR. Never while an agent works, never over uncommitted files; a commit that doesn't apply leaves it all as it was.
+// R106: an agent at work or waiting for you holds it; looked at again after the fetches (which may take a minute): the
+// same branch, the same commit, nothing uncommitted, no agent busy, else nothing is switched; one at a time a workspace;
+// a rollback git refuses says where the workspace really is
 // In core's cycle: nothing here reads another module's binding as it loads
 import { changed, exec, findProject, findWs, firstLine, git, hasRef, prs, rtOf, SAFE_GIT, save, tabsOf, tracked, wsLog } from './core.ts'
 import { moveBranch, relate } from './pr.ts'
-import { followupOf } from '../shared/types.ts'
+import { followupOf, type Workspace } from '../shared/types.ts'
 
+const going = new Set<string>() // workspaces being continued now
 export async function wsFollowup(p: { ws: string }) {
   const w = findWs(String(p.ws ?? ''))
+  if (going.has(w.id)) throw new Error(`${w.name ?? w.id} is being continued already`)
+  going.add(w.id)
+  try {
+    return await followup(w)
+  } finally {
+    going.delete(w.id)
+  }
+}
+async function followup(w: Workspace) {
   const proj = findProject(w.project)
   const pr = prs.get(w.id)
   const name = w.name ?? w.id
   if (w.kind !== 'worktree' || w.archived || w.host || proj.git === false) throw new Error(`${name}: a worktree on this Mac only`)
   if (!pr || (pr.state !== 'MERGED' && pr.state !== 'CLOSED')) throw new Error(`${name}'s PR isn't merged or closed`)
-  if (tabsOf(w.id).some(t => tracked(t) && rtOf(t.id).status === 'running')) throw new Error(`an agent is at work in ${name}: continue once its turn ends`)
-  if ((await git(w, 'status', '--porcelain')).trim()) throw new Error(`${name} has uncommitted files: commit or stash them first`)
   const was = w.branch
+  const busy = () => {
+    const at = tabsOf(w.id).filter(tracked).map(t => rtOf(t.id).status)
+    if (at.includes('running')) throw new Error(`an agent is at work in ${name}: continue once its turn ends`)
+    if (at.includes('waiting')) throw new Error(`an agent waits for your answer in ${name}: answer it, then continue once its turn ends`)
+  }
+  const onBranch = () => git(w, 'symbolic-ref', '-q', '--short', 'HEAD').then(s => s.trim(), () => '')
+  const tip = async () => (await git(w, 'rev-parse', 'HEAD')).trim()
+  const still = async (at?: string) => {
+    busy()
+    if ((await git(w, 'status', '--porcelain')).trim()) throw new Error(`${name} has uncommitted files: commit or stash them first`)
+    const [on, sha] = [await onBranch(), await tip()]
+    if (on !== was) throw new Error(`${name} is on ${on || 'no branch'} now, not ${was}: try again in a moment`)
+    if (at && sha !== at) throw new Error(`${name} has a new commit since you asked: still on ${was}, try again`)
+    busy() // git took a moment: a turn may have started
+    return sha
+  }
+  const at = await still()
   const stem = followupOf(was)
   let b = stem
   for (let n = 2; await hasRef(proj, `refs/heads/${b}`); n++) b = `${stem}-${n}`
@@ -29,21 +57,28 @@ export async function wsFollowup(p: { ws: string }) {
   const head = pr.state === 'MERGED' && pr.head
   if (head && !(await git(w, 'cat-file', '-e', `${head}^{commit}`).then(() => true, () => false))) await exec(w, 'git', [...SAFE_GIT, 'fetch', '--quiet', 'origin', `refs/pull/${pr.number}/head`], { timeout: 60000 }).catch(e => wsLog(w, `follow-up: git fetch the PR's head: ${firstLine(e)}`))
   const after = (
-    await git(w, 'rev-list', '--reverse', '--no-merges', 'HEAD', `^${base}`, ...(head ? [`^${head}`] : [])).catch(e => {
+    await git(w, 'rev-list', '--reverse', '--no-merges', at, `^${base}`, ...(head ? [`^${head}`] : [])).catch(e => {
       throw new Error(`couldn't tell which commits came after PR #${pr.number} (${firstLine(e)}): still on ${was}`) // never a branch without them
     })
   )
     .split('\n')
     .filter(Boolean)
+  await still(at)
   await git(w, ...SAFE_GIT, 'checkout', '-q', '--no-track', '-b', b, base, '--').catch(e => {
     throw new Error(`git checkout -b ${b} ${base}: ${firstLine(e)}`)
   })
   for (const c of after)
     await git(w, ...SAFE_GIT, 'cherry-pick', c).catch(async e => {
-      await git(w, ...SAFE_GIT, 'cherry-pick', '--abort').catch(() => {})
-      await git(w, ...SAFE_GIT, 'checkout', '-q', was, '--').catch(() => {})
-      await git(w, 'branch', '-D', b).catch(() => {})
-      throw new Error(`commit ${c.slice(0, 7)} doesn't apply on ${base} (${firstLine(e)}): still on ${was}`)
+      const no: string[] = []
+      await git(w, ...SAFE_GIT, 'cherry-pick', '--abort').catch(x => no.push(`git cherry-pick --abort: ${firstLine(x)}`))
+      await git(w, ...SAFE_GIT, 'checkout', '-q', was, '--').catch(x => no.push(`git checkout ${was}: ${firstLine(x)}`))
+      // where git says it is, not where it should be
+      const [on, paused] = [await onBranch(), await git(w, 'rev-parse', '-q', '--verify', 'CHERRY_PICK_HEAD').then(s => !!s.trim(), () => false)]
+      if (on === was) await git(w, 'branch', '-D', b).catch(() => {})
+      const why = `commit ${c.slice(0, 7)} doesn't apply on ${base} (${firstLine(e)})`
+      if (on === was && !paused) throw new Error(`${why}: still on ${was}`)
+      wsLog(w, `follow-up: ${why}; not taken back: ${no.join('; ')}`)
+      throw new Error(`${why}, and it couldn't be taken back (${no.join('; ')}): ${name} is on ${on || 'no branch'} now${paused ? ', a cherry-pick paused there: continue or abort it, then' : ':'} git checkout ${was} goes back`)
     })
   w.prLinked = undefined // its PR goes with the old branch (moveBranch), then stays a related link
   moveBranch(w, b)

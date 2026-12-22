@@ -3,7 +3,7 @@
 // test writes into its own $HOME/bin (first on PATH) answer for ps, lsof, gh and cloudflared where the fakes can't.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type ServerResponse } from 'node:http'
 import { join, relative } from 'node:path'
 import { test } from 'node:test'
@@ -581,6 +581,66 @@ test("#3: Continue on a fresh branch: a merged PR's workspace goes on off the ne
   assert.deepEqual([w.branch, w.pr, w.prUrl, w.related], [`${was}-followup`, undefined, undefined, [url]]) // the old PR a related link; the next Ship opens a new one
   await assert.rejects(rig.rpc('wsFollowup', { ws: ws.id }), /PR isn't merged or closed/)
   assert.ok(git(rig.repo, 'branch', '--list', was).toString().includes(was), 'the merged branch stays')
+})
+
+// R106: what changes while it fetches is looked at again before the switch; a rollback git refuses says where it is
+test('R106: Continue on a fresh branch: held while an agent waits; a turn or a commit during its fetch switches nothing; two at once run once; a failed rollback says the real branch', async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '3600000' } }) // scans when asked only
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  writeFileSync(join(gh, 'pr.json'), 'no pull requests found')
+  // git, slow to fetch while slow is there, and refusing cherry-pick --abort while stuck is
+  const real = execFileSync('/usr/bin/which', ['git'], { encoding: 'utf8' }).trim()
+  script(join(rig.home, 'bin/git'), `#!/bin/sh
+case " $* " in
+*" fetch "*) [ -f "$HOME/slow" ] && { touch "$HOME/fetching"; while [ -f "$HOME/slow" ]; do sleep 0.05; done; };;
+*" cherry-pick --abort "*) [ -f "$HOME/stuck" ] && { echo 'fatal: injected' >&2; exit 1; };;
+esac
+exec ${real} "$@"
+`)
+  const flag = (f: string, on: boolean) => (on ? writeFileSync(join(rig.home, f), '') : rmSync(join(rig.home, f), { force: true }))
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hello', name: 'goes-on' })
+  const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'its first turn')
+  const commit = (at: string, f: string, msg: string) => (writeFileSync(join(at, f), `${msg}\n`), git(at, 'add', f), git(at, 'commit', '-qm', msg), git(at, 'rev-parse', 'HEAD').toString().trim())
+  const head = commit(ws.path, 'a.txt', 'in the PR')
+  writeFileSync(join(gh, `pr-${ws.branch.replace(/\//g, '_')}.json`), JSON.stringify({ number: 9, state: 'MERGED', url: 'https://github.com/o/r/pull/9', headRefOid: head, baseRefName: ws.base, statusCheckRollup: [] }))
+  await rig.rpc('prRefresh')
+  await until(async () => (await wsOf(rig, ws.id)).pr?.state === 'MERGED', 'its PR merged')
+  const on = () => git(ws.path, 'branch', '--show-current').toString().trim()
+  const hook = (state: string, payload: object) => rig.rpc('hook', { tab: tab.id, state, payload })
+  const go = () => rig.rpc('wsFollowup', { ws: ws.id })
+  // waiting for you
+  await hook('running', { hook_event_name: 'UserPromptSubmit', prompt: 'more' })
+  await assert.rejects(go(), /an agent is at work in goes-on/)
+  await hook('waiting', { hook_event_name: 'Notification', message: 'Claude needs your permission to use Bash' })
+  await until(async () => (await rig.tab(ws.id)).status === 'waiting', 'it waits')
+  await assert.rejects(go(), /an agent waits for your answer in goes-on: answer it/)
+  await hook('idle', { hook_event_name: 'Stop', last_assistant_message: 'done' })
+  await until(async () => (await rig.tab(ws.id)).status === 'idle', 'its turn ended')
+  // meanwhile: a turn started, then a commit; and a second call while one is under way
+  const during = async (f: () => unknown, why: RegExp) => {
+    flag('slow', true), flag('fetching', false)
+    const r = go().then(() => 'switched', (e: Error) => e.message)
+    await until(() => existsSync(join(rig.home, 'fetching')), 'it fetches')
+    await assert.rejects(go(), /being continued already/)
+    await f()
+    flag('slow', false)
+    assert.match(await r, why)
+    assert.equal(on(), ws.branch)
+  }
+  await during(() => hook('running', { hook_event_name: 'UserPromptSubmit', prompt: 'go' }), /an agent is at work/)
+  await hook('idle', { hook_event_name: 'Stop', last_assistant_message: 'done' })
+  await until(async () => (await rig.tab(ws.id)).status === 'idle', 'its turn ended again')
+  await during(() => commit(ws.path, 'clash.txt', 'ours'), /has a new commit since you asked: still on/)
+  assert.equal(git(rig.repo, 'branch', '--list', '*-followup*').toString(), '')
+  // the later commit doesn't apply: taken back; then with an abort git refuses: where it really is
+  commit(rig.repo, 'clash.txt', 'theirs')
+  await assert.rejects(go(), new RegExp(`doesn't apply on .*: still on ${ws.branch}$`))
+  assert.equal(on(), ws.branch)
+  flag('stuck', true)
+  await assert.rejects(go(), new RegExp(`couldn't be taken back \\(git cherry-pick --abort: fatal: injected.*goes-on is on ${ws.branch}-followup now, a cherry-pick paused there`))
+  assert.equal(on(), `${ws.branch}-followup`, 'there, and its new branch not deleted')
 })
 
 test('an SSH host: hostSync follows the branch, sleep refused, diff and stats, a folder project\'s files, fileNew and fileRead there', async t => {

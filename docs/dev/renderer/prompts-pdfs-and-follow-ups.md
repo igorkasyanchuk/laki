@@ -14,7 +14,10 @@ Seven small features that share the prompt box, the queue and a workspace's bran
 - **Continue on a fresh branch** (#3): daemon/followup.ts `wsFollowup` (API 390, cap `ws.followup`); panels.tsx
   `FollowupStrip` over each agent tab's prompt while the view's `pr.state` is MERGED or CLOSED. *Keep this branch* is
   the renderer's own (`laki.followupKept`: workspace → the PR number hidden). The branch's name: shared/types.ts
-  `followupOf`, `-2`, `-3`… when taken. Its base becomes the one it starts from (`origin/<base>` once fetched), so its
+  `followupOf`, `-2`, `-3`… when taken. R106: held while a tracked agent runs or waits for you, one at a time a
+  workspace; branch, HEAD, `git status` and the agents looked at again after the fetches, right before the checkout (the
+  carried commits listed from the HEAD it started on); a commit that doesn't apply is taken back, and when git refuses
+  that the error names the branch it's really on and the paused cherry-pick. Its base becomes the one it starts from (`origin/<base>` once fetched), so its
   diff isn't a stale local base's; a merged PR's head not here is fetched (`refs/pull/<n>/head`), and commits it can't
   list or apply refuse the move.
 - **Send all** (#4): queue.ts `queueSendAll` (cap `queue.all`): every queued message joined by a blank line and typed
