@@ -63,6 +63,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A Markdown block in an agent's answer (release notes, a README's draft) has *Code | Preview*: the text as it reads; *Copy* still copies its source.
 - A Browsers screenshot saved to Downloads has *Attach to chat*: into the prompt of the workspace you were last in, ready for your words; *Reveal in Finder* too.
 - Pinch on a trackpad to enlarge a page in Browsers, the Preview or an HTML artifact, up to 3 times around your fingers; two fingers move it.
+- Reply on one message of a Reader chat, yours or an answer: a "Replying to…" strip over the box, and your next message goes with a short quote of it.
 
 ## 0.106.0 · Dec 21, 2026
 

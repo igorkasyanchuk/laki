@@ -34,7 +34,7 @@ import { planRef } from '../src/shared/plans.ts'
 import { snap as lineUp } from '../src/renderer/src/snap.ts'
 import { barRows, barTip, CmdMarks, cmdText } from '../src/shared/osc133.ts'
 import { barPaint, osc133, stepCmd } from '../src/renderer/src/termLines.ts'
-import { compareAt, compareFade, pillPos, pillSplit, pillUp, reviewMap, reviewSegSays, tileOld, withQuote } from '../src/renderer/src/text.ts'
+import { compareAt, compareFade, pillPos, pillSplit, pillUp, replyTo, reviewMap, reviewSegSays, tileOld, withQuote } from '../src/renderer/src/text.ts'
 import { describeHours, parseHours, parseWhen, stamp } from '../src/shared/when.ts'
 import { ago, render, spark } from '../src/shared/widget.ts'
 import { appBinOk, appOf, helperBin, launcherOurs, lsAppExe } from '../src/shared/helper.ts'
@@ -47,7 +47,7 @@ import { RECENT_MAX, RECENT_MS, recent, type Recent, recentAdd, recentBack, rece
 import { sleep } from './helpers.ts'
 import { deflateSync } from 'node:zlib'
 import { pixelDiff, pngPixels } from '../src/shared/pixelDiff.ts'
-import { chatCtx, type PromptRec, promptAdd, promptModes, promptNoise, promptsIn, typedOf, withRecent } from '../src/shared/promptHistory.ts'
+import { chatCtx, type PromptRec, promptAdd, promptModes, promptNoise, promptsIn, replySays, splitReply, typedOf, withRecent, withReply } from '../src/shared/promptHistory.ts'
 
 test('newReview: a new thread or a higher count is new; the same or a lower count (a comment hidden) is not', () => {
   assert.equal(newReview('t1:1'), true, 'nothing sent yet')
@@ -2526,6 +2526,23 @@ test("prompt history (U18): the same words once, the newest text and where; acks
   assert.deepEqual(chatCtx(''), { chat: 'ai', label: 'Laki AI' })
   assert.deepEqual(chatCtx('plan:shop/spec/login'), { chat: 'plan:shop/spec/login', project: 'shop', label: 'Spec' })
   assert.deepEqual(chatCtx('widget:clock'), { chat: 'widget:clock', label: 'Extension studio' })
+})
+
+// Reply on one message of the Reader's (promptHistory.ts, text.ts replyTo): the draft is the message as it goes
+test('Reply on a message: a short quote names it, the draft splits back into the strip and your words', () => {
+  const re = replyTo('agent', 'Updated card 46 and kept the layout.\n\nNext: card 47.')
+  assert.equal(re, 'Replying to your earlier message:\n> Updated card 46 and kept the layout.\n>\n> Next: card 47.')
+  const sent = withReply(re, 'do this one differently\n\n> with a quote of my own')
+  assert.deepEqual(splitReply(sent), [re, 'do this one differently\n\n> with a quote of my own'])
+  assert.equal(replySays(re), 'Updated card 46 and kept the layout.\n\nNext: card 47.')
+  assert.deepEqual(splitReply(withReply(re, '')), [re, '']) // nothing typed yet
+  assert.equal(withReply('', 'plain'), 'plain')
+  for (const t of ['', 'plain', '> a quote\n\nwords', 'Replying to your earlier message:\nno quote']) assert.deepEqual(splitReply(t), ['', t])
+  assert.equal(typedOf(sent), 'do this one differently\n\n> with a quote of my own') // your prompts' history, Edit
+  // a reply answered: its own words, not what it quoted; a long one cut at a word; nothing in it: none
+  assert.equal(replyTo('you', sent.split('\n\n> with')[0]), 'Replying to my earlier message:\n> do this one differently')
+  assert.match(replyTo('you', 'word '.repeat(200)), /^Replying to my earlier message:\n> (word ){55,56}…$/)
+  assert.equal(replyTo('agent', ' \n'), '')
 })
 
 // U39: the Reader's selected words as a quote (text.ts quoteOf)

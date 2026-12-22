@@ -3,6 +3,7 @@
 import { plainLine, tookText } from '../../shared/island.ts'
 import { fenced, untrusted } from '../../shared/fence.ts'
 import { opLeft, opWords } from '../../shared/nextStep.ts'
+import { typedOf } from '../../shared/promptHistory.ts'
 import { type BotAct, type BotView, type CheckTally, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
 export type { Template }
 
@@ -87,6 +88,11 @@ export function quoteOf(text: string) {
 }
 // the words selected, quoted under what's in a box already, a line free for yours (U46)
 export const withQuote = (had: string, words: string) => (q => (q ? `${[had.trimEnd(), q].filter(Boolean).join('\n\n')}\n\n` : had))(quoteOf(words))
+// Reply on a whole message (the Reader's): the quote that names it, its first words: enough to find it by, and its
+// own quote left out when it was a reply too
+const RE_MAX = 280
+export const replyTo = (who: 'you' | 'agent', text: string) =>
+  (q => q && `Replying to ${who === 'you' ? 'my' : 'your'} earlier message:\n${q}`)(quoteOf((t => (t.length > RE_MAX ? `${t.slice(0, RE_MAX).replace(/\s+\S*$/, '')} …` : t))(typedOf(text).trim())))
 // V30: the review's map (ReviewMap.tsx): a segment a file, its top and height parts of 1 by its changed lines, none under
 // SEG_MIN (or half an even share, with many); add: the share of them added; dense: against the file with the most;
 // comments, hits (find's matches): how many, by path
@@ -1177,7 +1183,7 @@ export function promptsOf(said: ReaderLine[], q = '') {
     if (x.who === 'agent') reply = x.text
     if (x.who === 'new') reply = '' // a new session: what follows answered nothing before it
     if (x.who !== 'you') continue
-    const row = { i, at: x.at, text: x.text.replace(/\s+/g, ' ').trim().slice(0, 300), reply: plainLine(reply, 160) }
+    const row = { i, at: x.at, text: typedOf(x.text).replace(/\s+/g, ' ').trim().slice(0, 300), reply: plainLine(reply, 160) }
     reply = ''
     if (words.every(w => `${row.text} ${row.reply}`.toLowerCase().includes(w))) out.push(row)
   }

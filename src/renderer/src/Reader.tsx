@@ -15,9 +15,9 @@ import { AskCmd, AskDiff, AskSecretStrip, AskSteps, Choice, choiceProps, DiffFin
 import { ProofList } from './Proof'
 import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
-import { ask, BigPic, closeTo, Icon, type MenuItem, ON, openFrom, ScrollEdge, useMenu, useNear } from './ui'
+import { ask, BigPic, closeTo, Icon, IconButton, type MenuItem, ON, openFrom, ScrollEdge, useMenu, useNear } from './ui'
 import { clock } from './clock'
-import { typedOf } from '../../shared/promptHistory'
+import { replySays, splitReply, typedOf, withReply } from '../../shared/promptHistory'
 import { UserMsgActions } from './UserMsg'
 import { still } from './motion'
 import { Modal } from './panels'
@@ -37,7 +37,7 @@ import { tookText } from '../../shared/island'
 import type { TimeSpent } from '../../shared/spend'
 import { Trim, type TrimApi } from './Spend'
 import { coldCache } from '../../shared/types'
-import { lastStep, latestSays, type LeftAt, leftAt, type Mention, pathText, picsIn, promptsOf, saidTime, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, sendsToEnd, silentFor, toolSummary, quoteOf, unsentInto, withMentions } from './text'
+import { lastStep, latestSays, type LeftAt, leftAt, type Mention, pathText, picsIn, promptsOf, saidTime, type ReaderKid, type ReaderLine, readerShown, readerTimes, replyTo, retrying, retryText, saidAt, sendsToEnd, silentFor, toolSummary, quoteOf, unsentInto, withMentions } from './text'
 import { sendIs } from '../../shared/keys'
 import { optLabel, ruleFrom } from '../../shared/ask'
 import { quickReplies, selReplies } from '../../shared/nextStep'
@@ -137,19 +137,23 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   const limit = wider?.tab === tab.id ? wider.n : undefined
   const [earlier, setEarlier] = useState(0)
   const anchor = useRef<number>(undefined)
-  const [text, setText] = useState(() => drafts.get(tab.id) ?? '') // what's typed and not sent: kept (keepDraft)
-  const kept = useRef(text)
+  // what's typed and not sent, and the quote it goes under (re: Reply on a message): kept as one (keepDraft)
+  const [[re, text], setDraft] = useState(() => splitReply(drafts.get(tab.id) ?? ''))
+  const setText = useCallback((t: string | ((was: string) => string)) => setDraft(([r, was]) => [r, typeof t === 'string' ? t : t(was)]), [])
+  const setRe = (r: string) => setDraft(([, was]) => [r, was])
+  const whole = withReply(re, text)
+  const kept = useRef(whole)
   useEffect(() => {
-    if (text !== kept.current) keepDraft(tab.id, (kept.current = text), api.draft)
-  }, [text, tab.id, api.draft])
+    if (whole !== kept.current) keepDraft(tab.id, (kept.current = whole), api.draft)
+  }, [whole, tab.id, api.draft])
   useEffect(() => {
     // carryDraft: its draft went to a new tab (emptied), or came here (a box already drawn takes it, unless typed in)
-    const carried = (e: Event) => (d => (d.from === tab.id ? ((kept.current = ''), setText('')) : d.to === tab.id && setText(now => (d.put ? ((kept.current = d.text), d.text) : now || ((kept.current = d.text), d.text)))))((e as CustomEvent<{ from: string; to: string; text: string; put?: boolean }>).detail)
+    const carried = (e: Event) => (d => (d.from === tab.id ? ((kept.current = ''), setDraft(['', ''])) : d.to === tab.id && setDraft(now => (d.put || !(now[0] || now[1]) ? ((kept.current = d.text), splitReply(d.text)) : now))))((e as CustomEvent<{ from: string; to: string; text: string; put?: boolean }>).detail)
     addEventListener('laki-draft-carried', carried)
     return () => removeEventListener('laki-draft-carried', carried)
   }, [tab.id])
   useEffect(() => {
-    if (tab.drafted && !drafts.get(tab.id) && !draftsDue.has(tab.id)) void api.draft(tab.id).then(r => r.text && setText(now => now || (drafts.set(tab.id, r.text!), (kept.current = r.text!), r.text!))).catch(() => {}) // after a restart, or a tab brought back (in drafts: carryDraft's too)
+    if (tab.drafted && !drafts.get(tab.id) && !draftsDue.has(tab.id)) void api.draft(tab.id).then(r => r.text && setDraft(now => (now[0] || now[1] ? now : (drafts.set(tab.id, r.text!), (kept.current = r.text!), splitReply(r.text!))))).catch(() => {}) // after a restart, or a tab brought back (in drafts: carryDraft's too)
   }, [tab.id]) // eslint-disable-line
   const [hid, setHid] = useState<string>() // the guess Esc hid (settings.nextPrompt's tab.suggest)
   const ghost = !text && tab.status === 'idle' && tab.suggest && tab.suggest !== hid ? tab.suggest : undefined
@@ -330,6 +334,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     if (now) sendsToEnd(look) && pin(true), void api.send(tab.id, msg).catch(() => (setText(v => unsentInto(msg, v)), box.current?.focus()))
     else put()
   }
+  const reply = (who: 'you' | 'agent', words: string) => setRe(replyTo(who, words)) // Reply on a message: the strip over the box; the bar focuses it
   // U66: another model or effort for the next message (claude's /model, typed first by the daemon: turnModel.ts), this
   // turn only or kept on the tab (a restart too); an effort, or codex's model, from its next restart only: kept
   const [tm, setTm] = useState<{ open?: boolean; model?: string; effort?: string; keep?: boolean; err?: string }>({})
@@ -340,14 +345,16 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     if (sec) return void (setText(''), askSecret(sec[1] ?? '', tab.workspace).then(i => i && setImgs(x => [...x, i]), (e: Error) => setImgErr(e.message)).finally(() => box.current?.focus()))
     if (!t && !imgs.length) return
     const was = imgs
+    const to = /^(\/[\w:-]+(\s|$)|!)/.test(t) ? '' : re // a command goes as it is: the agent knows it by its first character
     setText('')
+    if (to) setRe('')
     setImgs([])
     if (sendsToEnd(look)) pin(true)
-    const msg = withImages(withMentions(t, api.mentions?.(tab) ?? []), was) // a line for each @ it names
+    const msg = withReply(to, withImages(withMentions(t, api.mentions?.(tab) ?? []), was)) // a line for each @ it names
     const turn = tm.model || tm.effort ? { ...(tm.model && { model: tm.model }), ...(tm.effort && { effort: tm.effort }), keep: !!tm.keep || !liveModel } : undefined
     if (turn) setTm({})
     const files = was.filter(i => !i.secret).map(i => i.path) // C12: its turn's (askedFiles); a secret's file never
-    void (turn ? daemon.call('send', { target: tab.id, text: msg, ...(files.length && { attached: files }), ...turn }) : api.send(tab.id, msg, files)).catch((e: Error) => (setText(v => unsentInto(t, v)), setImgs(x => [...was, ...x]), turn && setTm({ ...turn, open: true, err: e.message })))
+    void (turn ? daemon.call('send', { target: tab.id, text: msg, ...(files.length && { attached: files }), ...turn }) : api.send(tab.id, msg, files)).catch((e: Error) => (setDraft(([r, v]) => [r || to, unsentInto(t, v)]), setImgs(x => [...was, ...x]), turn && setTm({ ...turn, open: true, err: e.message })))
   }
   // Send and next: sent now, or false (nothing to send, a pasted secret's line shown first); App's key asks by
   // laki-send-next on the box (canceled: stay), the Send menu by api.next
@@ -499,9 +506,9 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
         </You>
       ))(agentSaid(x.text)!)
     ) : x.who === 'you' ? (
-      <You key={i} i={i} width={paneW} text={x.text} stopped={x.stopped} onEdit={x.stopped && !running && said!.slice(i + 1).every(y => y.who === 'think') ? () => (setText(x.text), box.current?.focus()) : undefined}>
+      <You key={i} i={i} width={paneW} text={x.text} stopped={x.stopped} onEdit={x.stopped && !running && said!.slice(i + 1).every(y => y.who === 'think') ? () => (setDraft(splitReply(x.text)), box.current?.focus()) : undefined}>
         {/* U19: Copy, Edit (into the box), Send again: a new turn, never an undo of what the agent did */}
-        <UserMsgActions text={x.text} onEdit={() => setText(typedOf(x.text))} onResend={() => api.send(tab.id, x.text)} busy={running} />
+        <UserMsgActions text={x.text} onReply={() => reply('you', x.text)} onEdit={() => setDraft([splitReply(x.text)[0], typedOf(x.text)])} onResend={() => api.send(tab.id, x.text)} busy={running} />
       </You>
     ) : x.who === 'new' ? (
       <div key={i} className="rd-new muted small" data-tip="The chat started over here (/clear): the agent doesn't see what's above">
@@ -531,6 +538,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     ) : (
       <div key={i} data-i={i} className={running && i === said!.length - 1 ? 'rd-agent rd-growing' : 'rd-agent'}>
         <Markdown src={x.text} chat />
+        {!(running && i === said!.length - 1) && x.text.trim() && <UserMsgActions whose="This answer" text={x.text} onReply={() => reply('agent', x.text)} />}
       </div>
     ),
     ...(x.who === 'tool' && !x.kid && picsIn(x.text).length ? [<ToolPics key={`p${i}`} paths={picsIn(x.text)} open={(src, alt, el) => openFrom(el, () => setBig({ src, alt }))} ws={tab.workspace} />] : []), // C11: a click shows it large, as a message's picture
@@ -744,6 +752,13 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
         <form className="rd-box composer capsule" data-run={running ? '' : undefined} data-ref-drop={api.mentions ? '' : undefined} ref={fabOver} onSubmit={e => (e.preventDefault(), send())}
           onDragOver={e => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={e => takeImgs(filesIn(e.dataTransfer.items)) && e.preventDefault()}>
           {tab.status === 'idle' && pulse /* V39: its first row, one glass with it: --rd-dock has it */}
+          {re && (
+            <div className="rd-re small" onKeyDown={e => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), setRe(''), box.current?.focus())}>
+              <Icon name="reply" size={12} />
+              <span className="grow" data-tip={replySays(re)}>Replying to: {plainLine(replySays(re), 160)}</span>
+              <IconButton icon="x" title="Not a reply (Esc)" onClick={() => (setRe(''), box.current?.focus())} />
+            </div>
+          )}
           {tab.mode && (
             <button type="button" className={`rd-chip rd-mode${tab.mode === 'bypassPermissions' ? ' danger' : ''}`} data-tip={tab.modeUnknown ? `Claude's footer isn't on screen (a menu, a transcript view or a narrow pane hides it). Last seen: ${modeLabel(tab.mode)}` : 'Its permission mode: change it without restarting'} onClick={e => openMenu(e, modeItems(tab, m => api.setMode(tab.id, m).catch(() => {})))}>
               {tab.modeUnknown ? 'Mode unknown' : modeLabel(tab.mode)} ▾
@@ -786,6 +801,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
               if (at.key(e)) return // @'s menu took it
               if (ghost && e.key === 'Tab' && !e.shiftKey) return void (e.preventDefault(), setText(ghost))
               if (ghost && e.key === 'Escape') return void (e.preventDefault(), e.stopPropagation(), setHid(ghost))
+              if (re && e.key === 'Escape') return void (e.preventDefault(), e.stopPropagation(), setRe('')) // its strip first
               if (silent && e.key === 'Escape' && !text && api.keys) return void (e.preventDefault(), e.stopPropagation(), stopTurn()) // #23's Stop
               if (shellNow && e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'b') return void (e.preventDefault(), toBackground()) // Run in background
               if (historyKey(e, !text)) return void (e.preventDefault(), history()) // your prompts
@@ -1066,7 +1082,8 @@ export function promptJump(dir: -1 | 1, from?: Element | null): false | (() => v
 // once per message and width (width: the Reader's own, 0 while a hidden tab's: its ResizeObserver's); under 200 characters and 10 lines never measured
 const mayFold = (s: string) => s.length >= 200 || s.split('\n').length > 10
 // stopped: you stopped its turn there; onEdit: it never answered it, so Edit and resend puts it back in the box
-function You({ i, text, stopped, onEdit, width, children }: { i: number; text: string; stopped?: boolean; onEdit?: () => void; width: number; children?: ReactNode }) {
+function You({ i, text: sent, stopped, onEdit, width, children }: { i: number; text: string; stopped?: boolean; onEdit?: () => void; width: number; children?: ReactNode }) {
+  const [re, text] = splitReply(sent) // the message it answered, over its words
   const [open, setOpen] = useState(false)
   const [long, setLong] = useState(false)
   const el = useRef<HTMLDivElement>(null)
@@ -1079,6 +1096,12 @@ function You({ i, text, stopped, onEdit, width, children }: { i: number; text: s
   return (
     <div className="rd-you" data-i={i}>
       {children}
+      {re && (
+        <div className="rd-re small" data-tip={replySays(re)}>
+          <Icon name="reply" size={12} />
+          <span className="grow">{plainLine(replySays(re), 160)}</span>
+        </div>
+      )}
       <div ref={el} className={may && !open ? 'rd-fold' : undefined} data-over={long && !open ? '' : undefined}>{linkify(text)}</div>
       {long && (
         <button type="button" className="link rd-more" onClick={() => setOpen(o => !o)}>

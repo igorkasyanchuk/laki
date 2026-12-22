@@ -231,7 +231,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
 
 - **Reader view**: a Claude Code, Codex or Pi tab as its chat (your messages, its answers, its steps folded), with a box to
   write in (`@` names another workspace or project for the agent; a long message of yours folds to 10 lines, *Show more*); a switch per tab, phones open in it. Under a turn that changed files, a card: what it changed, *Review*
-  (only that turn's diff) and *Undo*. Words you select in an answer get *Reply*: they go into your message as a quote. Optionally a guess at your next message, greyed out in the box (Tab takes it).
+  (only that turn's diff) and *Undo*. Words you select in an answer get *Reply*: they go into your message as a quote. *Reply* on a whole message, yours or an answer: the next one goes as an answer to it. Optionally a guess at your next message, greyed out in the box (Tab takes it).
   Tool calls: show all, hide the ones that worked, or the final answer only; a web search's pages and a file search's files listed under the step that found them (a click opens one); `/clear` keeps the earlier chat above a
   *New session* line; a prompt stopped before an answer: *Edit and resend*; Claude Code waiting out a rate limit says so;
   ←/→ between the questions of one ask; a turn quiet for 15 s says *Thinking · 23s · last: Read cart.ts* with *Stop

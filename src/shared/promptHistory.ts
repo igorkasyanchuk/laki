@@ -10,7 +10,13 @@ export type PromptMode = 'here' | 'project' | 'all'
 export const promptNorm = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase()
 // what you typed of a message as sent: without the context Laki put after it (a bot's chat's and Laki AI's Mentioned:
 // block, the Reader's [Laki workspace @id: …] lines), which a send adds again (an Edit's, a history pick's)
-export const typedOf = (text: string) => text.replace(/\n\nMentioned:\n[\s\S]*$/, '').replace(/(\n\n\[Laki (?:workspace|project) @[^\n]*\])(\n\[Laki (?:workspace|project) @[^\n]*\])*$/, '')
+export const typedOf = (text: string) => splitReply(text)[1].replace(/\n\nMentioned:\n[\s\S]*$/, '').replace(/(\n\n\[Laki (?:workspace|project) @[^\n]*\])(\n\[Laki (?:workspace|project) @[^\n]*\])*$/, '')
+// Reply on one message of a Reader's chat: what's typed goes under a quote naming that message, and the draft is kept as it
+// would go, so the quote stays with it over a restart, a new session or ⇧⌘T; the box shows the quote as a strip over it
+const REPLY = /^Replying to (?:your|my) earlier message:\n((?:>[^\n]*(?:\n|$))+)\n?/
+export const withReply = (re: string, text: string) => [re, text].filter(Boolean).join('\n\n')
+export const splitReply = (text: string): [re: string, words: string] => (m => (m ? [m[0].trimEnd(), text.slice(m[0].length)] : ['', text]))(REPLY.exec(text))
+export const replySays = (re: string) => (REPLY.exec(re)?.[1] ?? '').replace(/^> ?/gm, '').trim() // the quoted words
 // one word that only says go on (English, Ukrainian, Russian), its trailing marks aside
 const ACKS = new Set('ok okay k kk yes yep yeah yup no nope y n done go thanks thx ty sure так ні ок окей добре гаразд дякую далі да нет ладно хорошо спасибо дальше давай угу ага'.split(' '))
 export const promptNoise = (text: string) => (w => w.length <= 2 || ACKS.has(w))(promptNorm(text).normalize('NFKC').replace(/[\s.!?,;:…)]+$/u, ''))

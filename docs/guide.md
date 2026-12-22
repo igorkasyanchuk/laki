@@ -1268,7 +1268,10 @@ ends; what you sent from the Mac still waits after Laki restarts, and goes then.
 (or keyboard focus, or always on a touch screen): *Copy*, *Edit* (its words into the box), *Edit from here* (the chat
 goes back to before it, its words into the box), *Send again* and *Delete* (it and what came after; asked first when
 answers follow it; what those answers did stays done); a bot's, a spec's and the studio's chats have it too, the
-Reader's and Side chat's *Copy*, *Edit* and *Send again* only (an agent's turn is never undone). The chat it ends stays in the page's sidebar (the last 100): a click takes one up again (its claude or codex session
+Reader's and Side chat's *Copy*, *Edit* and *Send again* only (an agent's turn is never undone). In the Reader, *Reply* on
+a message of yours or an answer (each answer has *Copy* and *Reply*) puts *Replying to: …* over the box: your next message
+goes under a short quote of that one, so "do this one differently" points at it; Esc or × drops it, and it's kept with the
+draft. A command (`/compact`) goes without it. The chat it ends stays in the page's sidebar (the last 100): a click takes one up again (its claude or codex session
 goes on), the trash deletes it. A workspace or tab it names is a link: a click
 opens it in Laki (from the bubbles' window too); a tool line's *Open* goes to the workspace it worked on. The *Calls* tab
 lists every ask with its backend and model, tokens in and out, cost and time; *Info* says how it runs and how it's paid

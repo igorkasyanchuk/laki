@@ -2,7 +2,7 @@
 // box), Edit from here (the chat cut from it on: aiRewind, its words into the box), Send again, Delete (aiRewind: it and
 // what came after, asked first when answers follow it), and a page's own (a bot's Start a thread). The chats' (Laki AI,
 // a bot's, a spec's, the studio's) come through chatActs; the Reader's and the side chat's take Copy, Edit and Send
-// again only: an agent's turn is never undone
+// again only: an agent's turn is never undone. The Reader's has Reply too, on an answer as well (whose)
 import { type MouseEvent, type ReactNode, useState } from 'react'
 import type { AiMsg } from '../../shared/types'
 import { typedOf } from '../../shared/promptHistory'
@@ -21,7 +21,7 @@ const toBox = (from: Element) =>
     }
   })
 type Go = () => unknown // false (asked, and Cancel): the box isn't focused
-export function UserMsgActions({ text, onEdit, onRewind, onResend, onDelete, busy, extra, fail = toast }: { text: string; onEdit?: Go; onRewind?: Go; onResend?: Go; onDelete?: Go; busy?: boolean; extra?: ReactNode; fail?: (e: Error) => void }) {
+export function UserMsgActions({ text, onReply, onEdit, onRewind, onResend, onDelete, busy, extra, whose = 'Your message', fail = toast }: { text: string; onReply?: Go; onEdit?: Go; onRewind?: Go; onResend?: Go; onDelete?: Go; busy?: boolean; extra?: ReactNode; whose?: string; fail?: (e: Error) => void }) {
   const [copied, setCopied] = useState(false)
   const copy = () => void navigator.clipboard.writeText(text).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1200)), fail)
   const run = (go: Go, box: boolean) => (e: MouseEvent<HTMLButtonElement>) => {
@@ -31,9 +31,10 @@ export function UserMsgActions({ text, onEdit, onRewind, onResend, onDelete, bus
       .then(r => box && r !== false && toBox(el), fail)
   }
   return (
-    <span className="msg-acts" role="toolbar" aria-label="Your message">
+    <span className="msg-acts" role="toolbar" aria-label={whose}>
       {extra}
       <IconButton icon={copied ? 'check' : 'copy'} title={copied ? 'Copied' : 'Copy'} onClick={copy} />
+      {onReply && <IconButton icon="reply" title="Reply: your next message answers this one" onClick={run(onReply, true)} />}
       {onEdit && <IconButton icon="pencil" title="Edit: its words into the box" onClick={run(onEdit, true)} />}
       {onRewind && !busy && <IconButton icon="rewind" title="Edit from here: the chat goes back to before it, its words into the box" onClick={run(onRewind, true)} />}
       {onResend && <IconButton icon="repeat" title={busy ? 'Send again: it goes once this answer ends' : 'Send again'} onClick={run(onResend, false)} />}

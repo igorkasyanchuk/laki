@@ -1236,6 +1236,27 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // U39: words selected in an agent's message: Reply under them as the mouse lets go (SelPill.tsx ReaderReply); a press hides it
     ['reader-reply', () => js("(() => { const p = [...document.querySelectorAll('.reader .rd-agent')].flatMap(e => [...e.querySelectorAll('p, li')]).find(e => e.textContent.trim().length > 3 && e.getBoundingClientRect().height); if (!p) return; const r = document.createRange(); r.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(r); const b = p.getBoundingClientRect(); p.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: b.left + 20, clientY: b.bottom })) })()"), '.reader .term-reply button'],
     ['reader-reply-off', () => js("document.querySelector('.reader .rd-agent')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), getSelection().removeAllRanges()"), () => js<boolean>("!document.querySelector('.reader .term-reply')")],
+    // Reply on one answer: its strip over the box, kept with the draft over a change of tab, sent as a quote; Esc drops it
+    ['reply-to', async () => {
+      const type = async (t: string) => (await js(`(t => (t.focus(), Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${q(t)}), t.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.reader .rd-box textarea'))`), await nap(150))
+      const reply = (n: number) => js(`document.querySelectorAll('.reader .rd-agent .msg-acts button[aria-label^="Reply"]')[${n}].click()`)
+      const strip = () => js<string>("document.querySelector('.rd-box .rd-re')?.textContent ?? ''")
+      await reply(0)
+      await waitFor(async () => (await strip()).startsWith('Replying to: Two helpers'), 'the strip')
+      await js("document.querySelector('.reader .rd-box textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))")
+      await waitFor(async () => !(await strip()), 'Esc drops it')
+      await reply(0)
+      await type('do this one differently')
+      const reader = await js<string>("document.querySelector('.reader').dataset.reader")
+      await clickText('.tab-list > .tab', 'shell')
+      await waitFor(async () => !(await has(`.reader[data-reader="${reader}"] .rd-box`)) || !(await js<boolean>(`!!document.querySelector('.reader[data-reader="${reader}"]').offsetParent`)), 'another tab')
+      await clickText('.tab-list > .tab', 'codex')
+      await waitFor(async () => (await has('.reader .rd-box .rd-re')) && (await has('.reader-scroll .rd-agent > .msg-acts')), 'back, its strip still there')
+      const at = await js<{ x: number; y: number }>("(r => ({ x: r.x + r.width / 2, y: r.y + 8 }))([...document.querySelectorAll('.reader-scroll .rd-agent:has(> .msg-acts)')].at(-1).getBoundingClientRect())")
+      mouse('mouseMove', at.x, at.y) // Copy and Reply under the answer it's over
+      await waitFor(() => js<boolean>("getComputedStyle([...document.querySelectorAll('.reader-scroll .rd-agent > .msg-acts')].at(-1)).opacity === '1'"), 'its bar')
+    }, async () => (await js<string>("document.querySelector('.rd-box .rd-re')?.textContent ?? ''")).startsWith('Replying to: Two helpers') && (await js<string>("document.querySelector('.reader .rd-box textarea').value")) === 'do this one differently'],
+    ['reply-to-off', () => js("document.querySelector('.rd-box .rd-re button').click()"), async () => !(await has('.rd-box .rd-re')) && (await js<string>("document.querySelector('.reader .rd-box textarea').value")) === 'do this one differently'],
     // a Markdown block in an answer: its source first; Preview draws it, its own code with no head or Run
     ['reader-doc', async () => {
       readerSays('agent_message', 'The release notes:\n\n```markdown\n# Release notes\n\nThis update makes setup **easier**.\n\n- Run the setup command\n- `npm test` passes\n\n~~~sh\nnpm test\n~~~\n```\n')

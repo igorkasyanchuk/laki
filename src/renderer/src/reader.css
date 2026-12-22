@@ -32,6 +32,10 @@
 .rd-fold[data-over] { mask-image: linear-gradient(to bottom, #000 55%, transparent); } /* the fade only when it overflows */
 .rd-more { display: block; margin-top: 4px; font-size: var(--fs-2); }
 .rd-agent { overflow-wrap: anywhere; } .rd-agent .md { padding: 0; max-width: none; line-height: 1.55; color: var(--fg); } /* the agent's prose: open and in full ink, apart from its tool runs */ .rd-agent .md > :first-child { margin-top: 0; } .rd-agent .md > :last-child { margin-bottom: 0; }
+/* an answer's Copy and Reply (UserMsg.tsx): half under its last line as on your message, on the column's right edge; its own
+   padding makes the room (content-visibility clips what's painted past it), the margin takes it back */
+.rd-agent { position: relative; padding-bottom: var(--sp-5); margin-bottom: calc(-1 * var(--sp-5)); }
+.rd-agent > .msg-acts { right: calc((100cqi - min(100cqi, var(--rd-measure) + 40px)) / 2 + 20px); transform: none; }
 .rd-tool { font-size: var(--fs-2); color: var(--muted); }
 .rd-tool-pill { display: inline-block; max-width: calc(100% - 40px); vertical-align: middle; padding: 1px var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: color-mix(in srgb, var(--panel) 70%, transparent); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 6%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; } /* a run of tool calls in a few words; the live one shimmers; its counts line up */
 .rd-tool-fail { color: var(--error); }
@@ -144,7 +148,11 @@
 @supports (text-box: trim-both cap alphabetic) { .rd-tool-pill { text-box: trim-both cap alphabetic; padding-block: calc(1px + (1lh - 1cap) / 2); } }
 
 /* U38: another tab of the workspace at work while this one is idle: the box's first row (V39), a click goes to it */
-.rd-box:has(> .rd-pulse) { flex-wrap: wrap; row-gap: var(--sp-1); } .rd-box:has(> .rd-pulse) textarea { min-width: 0; }
+.rd-box:has(> :is(.rd-pulse, .rd-re)) { flex-wrap: wrap; row-gap: var(--sp-1); } .rd-box:has(> :is(.rd-pulse, .rd-re)) textarea { min-width: 0; }
+/* Reply on a message: the one the next message answers, the box's first row (over U38's); on a message sent as one, over its words */
+.rd-re { order: -3; flex: 1 0 100%; box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; height: var(--h-s); padding: 0 var(--sp-1) 0 var(--sp-2); color: var(--muted); }
+.rd-re .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-you > .rd-re { height: auto; margin-bottom: var(--sp-1); padding: 0 0 0 var(--sp-3); border-left: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); }
 .rd-pulse { order: -2; flex: 1 0 100%; box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; height: var(--h-s); margin-left: calc(var(--sp-2) - var(--sp-4)); padding: 0 var(--sp-4); border: 0; border-radius: calc(min(var(--r-pill), 23px) - var(--sp-2)) calc(min(var(--r-pill), 23px) - var(--sp-2)) var(--r-s) var(--r-s); background: none; color: var(--fg); font-size: var(--fs-1); }
 .rd-pulse:hover { background: var(--hover); }
 .rd-pulse b { font-weight: 600; white-space: nowrap; }
