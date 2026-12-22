@@ -21,7 +21,7 @@ import { budgetFix, callSteps, type CallStep, simTrace, stepsIn } from '../../sh
 import { CallSteps } from './WorkflowsCall'
 import type { Past } from '../../shared/workflow'
 import { tabAgent } from '../../shared/install'
-import { pageNow } from './api'
+import { bridge, pageNow } from './api'
 import { highlightWorkflow } from './highlight'
 import { Markdown } from './MarkdownView'
 import { ShownDialog } from './Shown'
@@ -203,7 +203,7 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
       },
       ...(templates.length ? [{ label: 'From a template…', sub: 'One that comes with Laki, to copy and change', icon: 'flow', items: [{ head: 'Templates' }, ...templates.map((t): MenuItem => ({ label: t.name, sub: t.desc, icon: 'flow', run: () => setAt({ kind: 'wf', sel: t }) }))] } as MenuItem] : []),
       ...(api.ai ? [{ label: 'With Laki AI…', sub: 'Say what it should do: it asks a few questions, then writes it', icon: 'ai', run: () => setMaking(true) } as MenuItem] : []),
-      { label: 'Import…', sub: 'A workflow someone shared: paste it or choose its file', icon: 'import', run: () => setImporting(true) },
+      ...(bridge ? [{ label: 'Import…', sub: 'A workflow someone shared: paste it or choose its file', icon: 'import', run: () => setImporting(true) } as MenuItem] : []),
     ])
   const wfMenu = (e: React.MouseEvent, w: WorkflowItem) =>
     openMenu(e, [

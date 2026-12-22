@@ -232,7 +232,7 @@ export function BotArtifacts({ b }: { b: BotView }) {
   }
   const copy = ({ path, text }: Opened) => void navigator.clipboard.writeText(text!).then(() => (setErr(''), setCopied(path), setTimeout(() => setCopied(c => (c === path ? '' : c)), 1500)), fail(setErr))
   const kindOf = (path: string) => (/\.md$/i.test(path) ? 'md' : /\.jsonl?$/i.test(path) ? 'json' : '')
-  const page = (a: Art) => a.ws ? void bridge?.openFile?.(a.path, a.path.replace(/\/[^/]*$/, '')) /* a workspace's page: its own viewer's way */ : void pageInfo(b.id, a.path).then(setBig, fail(setErr))
+  const page = (a: Art) => a.ws || !bridge /* a phone has no bot's page (botPage is the window's) */ ? void bridge?.openFile?.(a.path, a.path.replace(/\/[^/]*$/, '')) /* a workspace's page: its own viewer's way */ : void pageInfo(b.id, a.path).then(setBig, fail(setErr))
   return (
     <section className="bot-part" aria-label="Files" {...drop}>
       <h4 className="muted small">Files</h4>
@@ -326,7 +326,7 @@ export function BotRoutines({ b, view }: { b: BotView; view: View }) {
   // U85: a routine's ⋯: Edit in place (the form below, its id kept), Delete once you say so
   const more = (e: React.MouseEvent, s: Schedule) =>
     openMenu(e, [
-      { label: 'Edit', icon: 'pencil', run: () => setDraft({ id: s.id, ...(s.trigger && { trigger: true as const }), name: s.name ?? '', when: s.when ?? '', prompt: s.prompt, ...(s.action && { action: s.action }) }) },
+      { label: 'Edit', icon: 'pencil', off: !bridge, sub: bridge ? undefined : 'In Laki on your Mac', run: () => setDraft({ id: s.id, ...(s.trigger && { trigger: true as const }), name: s.name ?? '', when: s.when ?? '', prompt: s.prompt, ...(s.action && { action: s.action }) }) },
       { label: 'Delete', icon: 'trash', run: () => void ask(`Delete the routine ${s.name || s.prompt.slice(0, 40)}?`, { text: 'It runs no more.', ok: 'Delete', danger: true }).then(ok => ok && run(api.call('scheduleRm', { id: s.id })).then(() => draft?.id === s.id && setDraft(undefined))) },
     ])
   return (
@@ -335,7 +335,7 @@ export function BotRoutines({ b, view }: { b: BotView; view: View }) {
       {!mine.length && !draft && <p className="muted">A routine asks it at its times (every weekday at 9am). None yet.</p>}
       {mine.map(s => (
         <div key={s.id} className="bot-routine">
-          <Switch on={!!s.on} tip={s.on ? 'On' : 'Off'} onChange={on => void run(api.call('scheduleSet', { id: s.id, on }))} />
+          <Switch on={!!s.on} tip={!bridge ? 'Turned on and off in Laki on your Mac' : s.on ? 'On' : 'Off'} disabled={!bridge} onChange={on => void run(api.call('scheduleSet', { id: s.id, on }))} />
           <div className="grow">
             <b>{s.name || s.prompt.slice(0, 60)}</b>
             <div className="muted small">
@@ -368,6 +368,8 @@ export function BotRoutines({ b, view }: { b: BotView; view: View }) {
             </button>
           </div>
         </div>
+      ) : !bridge ? (
+        <p className="muted small">Routines are made and changed in Laki on your Mac.</p>
       ) : (
         <div className="bot-rt-starters">
           <button type="button" onClick={() => setDraft({ name: '', when: '', prompt: '' })}>
@@ -433,13 +435,15 @@ export function BotVault({ b }: { b: BotView }) {
             <b className="mono">{v.name}</b>
             <span className="muted small">{[v.note, v.sites.join(', '), v.body && 'may go in the body', last[v.name] ? `last used ${dayClock(last[v.name].at)} at ${last[v.name].host}` : 'not used yet'].filter(Boolean).join(' · ')}</span>
           </span>
-          <button className="link small" onClick={() => setForm({ name: v.name, note: v.note ?? '', sites: v.sites.join(', '), value: '', body: !!v.body, old: true })}>
+          {bridge && <button className="link small" onClick={() => setForm({ name: v.name, note: v.note ?? '', sites: v.sites.join(', '), value: '', body: !!v.body, old: true })}>
             Replace
-          </button>
-          <IconButton icon="trash" title="Delete" onClick={() => rm(v.name)} />
+          </button>}
+          {bridge && <IconButton icon="trash" title="Delete" onClick={() => rm(v.name)} />}
         </div>
       ))}
-      {form ? (
+      {!bridge ? (
+        <p className="muted small">Its secrets are added and changed in Laki on your Mac.</p>
+      ) : form ? (
         <div className="bot-routine-new">
           <input value={form.name} disabled={form.old} placeholder="GITHUB_TOKEN" aria-label="Name" onChange={e => setForm({ ...form, name: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_') })} />
           <input value={form.note} placeholder="What it's for (optional)" aria-label="Note" onChange={e => setForm({ ...form, note: e.target.value })} />
@@ -502,7 +506,7 @@ function ToolRow({ b, x, from, onEdit, onRemove, onPolicy }: { b: BotView; x: Bo
             <Icon name="check" size={11} /> {got.tools.length} {got.tools.length === 1 ? 'tool' : 'tools'}
           </button>
         )}
-        <button type="button" className="small" disabled={busy} data-tip="Start it as a turn would, ask for its tools, end it" onClick={test}>
+        <button type="button" className="small" disabled={busy || !bridge} data-tip={bridge ? 'Start it as a turn would, ask for its tools, end it' : 'Tested in Laki on your Mac'} onClick={test}>
           {busy && <span className="btn-spin" />} Test
         </button>
         <button type="button" className="link small" onClick={onEdit}>
@@ -660,7 +664,7 @@ export function BotSignIn({ b, compact }: { b: BotView; compact?: boolean }) {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
-  if (!b.claudeToken) return null
+  if (!b.claudeToken || (!bridge && b.claudeToken === 'set')) return null
   const save = (t: string) => (setBusy(true), setErr(''), api.call('botToken', { id: b.id, token: t }).then(() => setToken(''), fail(setErr)).finally(() => setBusy(false)))
   if (b.claudeToken === 'set')
     return compact ? null : (
@@ -671,6 +675,7 @@ export function BotSignIn({ b, compact }: { b: BotView; compact?: boolean }) {
         </button>
       </p>
     )
+  if (!bridge) return <p className="muted small">{b.name}'s claude can't sign in yet: give it a token in Laki on your Mac.</p>
   const copy = () => void navigator.clipboard.writeText('claude setup-token').then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)), fail(setErr))
   return (
     <div className="bot-signin" role="note">
@@ -836,7 +841,7 @@ function BotPrevious({ b }: { b: BotView }) {
 export function BotBatches({ b, presets = [] }: { b: BotView; presets?: Preset[] }) {
   const [err, setErr] = useState('')
   const live = (b.batches ?? []).filter(x => x.status !== 'proposed')
-  const planned = (b.batches ?? []).filter(x => x.status === 'proposed' && x.steps?.length)
+  const planned = bridge ? (b.batches ?? []).filter(x => x.status === 'proposed' && x.steps?.length) : [] // its steps change on the Mac only; the card in the chat has them too
   if (!live.length && !planned.length) return null
   // A19: a proposed batch's steps: Laki's pick of profile, model and effort (its reason under), each yours to change
   // before Run plan (botBatchStep)
@@ -876,15 +881,15 @@ export function BotBatches({ b, presets = [] }: { b: BotView; presets?: Preset[]
           </span>
           <span className="muted small">{said[x.status] ?? x.status} · map {x.map.done}/{x.map.n}{x.map.paused ? ` · ${x.map.paused} paused (limit)` : ''} · reduce {x.reduce}</span>
           {x.scopes.map(s => <span key={s} className="bot-batch-lock small" data-tip="Steps that write here go one at a time"><Icon name="lock" size={10} /> {s}</span>)}
-          {x.status === 'held' && (
+          {bridge && x.status === 'held' && (
             <>
               <button className="btn" onClick={() => act('botBatchRetry', x.id)}>Retry failed</button>
               {x.map.done > 0 && x.reduce !== 'failed' && <button className="btn" onClick={() => act('botBatchRetry', x.id, { reduce: true })}>Reduce with {x.map.done}</button>}
               {!!x.outside && <button className="btn" data-tip="Files changed that its plan doesn't allow (the card in the chat names them): take them, and its result" onClick={() => act('botBatchRetry', x.id, { allow: true })}>Allow {x.outside} change{x.outside === 1 ? '' : 's'}</button>}
             </>
           )}
-          {(x.status === 'running' || x.status === 'held' || x.status === 'reducing') && <button className="btn ghost" onClick={() => act('botBatchCancel', x.id)}>Cancel</button>}
-          {x.result && <button className="btn ghost" onClick={() => void bridge?.openFile?.(x.result!, x.result!.replace(/\/[^/]*$/, ""))}>Open its result</button>}
+          {bridge && (x.status === 'running' || x.status === 'held' || x.status === 'reducing') && <button className="btn ghost" onClick={() => act('botBatchCancel', x.id)}>Cancel</button>}
+          {bridge && x.result && <button className="btn ghost" onClick={() => void bridge!.openFile?.(x.result!, x.result!.replace(/\/[^/]*$/, ""))}>Open its result</button>}
         </div>
       ))}
       {err && <p className="error small">{err}</p>}
@@ -1003,11 +1008,11 @@ export function BotPages({ b, view, at, setAt, onSpec, children }: { children?: 
               full: false,
               toggleFull: () => {},
               links: steps => ({ stateOf: ref => nodeState(ref, view, steps), open: openExternal, options: linkOptions(view, steps) }),
-              toProject: (p, e) =>
+              toProject: bridge && ((p, e) =>
                 openMenu(e, [
                   { head: 'Move to project…' },
                   ...view.projects.filter(x => !x.kind && (!b.projects?.length || b.projects.includes(x.id))).map(x => ({ label: x.name, run: () => void api.call<Plan>('planCopy', { page: { project: ref, kind: p.kind, slug: p.slug }, to: x.id }).then(n => onSpec?.(n.project, n.slug), fail(setErr)) })),
-                ]),
+                ])),
             }}
           />
         </Suspense>

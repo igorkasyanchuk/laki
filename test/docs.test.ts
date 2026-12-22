@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { builtinModules } from 'node:module'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { AGENT_SETTINGS_NO, AGENT_SETTINGS_OK, OPEN, REMOTE_KEYS, REMOTE_NO, TELEGRAM_OK } from '../src/daemon/gates.ts'
+import { AGENT_SETTINGS_NO, AGENT_SETTINGS_OK, OPEN, REMOTE_KEYS, GATES, REMOTE_NO, TELEGRAM_OK } from '../src/daemon/gates.ts'
 import { THEMES } from '../src/renderer/src/themes.ts'
 import { ACHIEVEMENTS } from '../src/shared/achievements.ts'
 import { mcpRuleOk } from '../src/shared/ask.ts'
@@ -151,18 +151,20 @@ test("the docs' MCP tool rules are ones Settings accepts", () => {
   assert.deepEqual(eg.filter(x => !mcpRuleOk(x)), [])
 })
 
-// E24: a button in the chat that calls a method remote access refuses shows on a phone and only fails there. Each file and
-// method here is in test/remote-calls-baseline.txt with why a phone never meets it, both ways (names in the call's first
-// argument, a ?: of two too)
+// E24: a button that calls a method remote access refuses shows on a phone and only fails there. Each file and method here
+// is in test/remote-calls-baseline.txt with why a phone never meets it, both ways (names in the call's first argument, a
+// ?: of two too, and a wrapper's parameter typed as method names: 'a' | 'b'). E28: every page but Settings' own files
 const remoteCalls = (files: { name: string; text: string }[]) =>
-  [...new Set(files.flatMap(f => [...f.text.matchAll(/\b(?:call|rpc|callAny|rpcAny)(?:<[^(]*?>)?\(([^,)]*)/g)].flatMap(m => [...m[1].matchAll(/'(\w+)'/g)].flatMap(x => (REMOTE_NO.has(x[1]) ? [`${f.name} ${x[1]}`] : [])))))].sort()
-test('E24: no button in the chat calls what remote access refuses, unless test/remote-calls-baseline.txt says why a phone never meets it', () => {
-  const files = ['Body.tsx', 'Needs.tsx', 'Reader.tsx', 'panels.tsx', 'Phone.tsx'].map(name => ({ name, text: read(`src/renderer/src/${name}`) }))
+  [...new Set(files.flatMap(f => [...f.text.matchAll(/\b(?:call|rpc|callAny|rpcAny)(?:<[^(]*?>)?\(([^,)]*)/g)].flatMap(m => [...m[1].matchAll(/'(\w+)'/g)].flatMap(x => (REMOTE_NO.has(x[1]) ? [`${f.name} ${x[1]}`] : [])))
+    .concat([...f.text.matchAll(/: ('\w+'(?: \| '\w+')+)/g)].map(m => m[1].match(/\w+/g)!).filter(l => l.every(x => Object.hasOwn(GATES, x))).flatMap(l => l.filter(x => REMOTE_NO.has(x)).map(x => `${f.name} ${x}`)))))].sort()
+test('E24: no button calls what remote access refuses, unless test/remote-calls-baseline.txt says why a phone never meets it', () => {
+  const files = readdirSync(new URL('../src/renderer/src/', import.meta.url)).filter(f => /\.tsx$/.test(f) && !/^Settings/.test(f)).map(name => ({ name, text: read(`src/renderer/src/${name}`) }))
   const base = read('test/remote-calls-baseline.txt').split('\n').filter(l => l && !l.startsWith('#')).map(l => /^(\S+ \w+): \S/.exec(l)?.[1] ?? `${l} (no why)`)
   const now = remoteCalls(files)
   assert.deepEqual(now.filter(x => !base.includes(x)), [], "gate the button on the window bridge, or change the method's remote class (gates.ts); hidden on a phone: add it to test/remote-calls-baseline.txt with why")
   assert.deepEqual(base.filter(x => !now.includes(x)), [], 'gone from the code: take it out of test/remote-calls-baseline.txt')
   assert.deepEqual(remoteCalls([{ name: 'New.tsx', text: "a && call<{ x?: 1 }>(b ? 'goalClear' : 'goalSet', {}); api.call('state')" }]), ['New.tsx goalSet'], 'a new one is found')
+  assert.deepEqual(remoteCalls([{ name: 'New.tsx', text: "const act = (method: 'botBatchRetry' | 'state', o: object) => 1; type T = 'info' | 'device'" }]), ['New.tsx botBatchRetry'], "a wrapper's names too, not any union")
 })
 
 // E2: empty catches in the renderer ('.catch(() => {})', any spacing), held to test/quiet-catch-baseline.txt both ways:

@@ -1,11 +1,102 @@
-# test/docs.test.ts (E24): a daemon method remote access refuses (gates.ts REMOTE_NO), called from the chat's files, and why a
-# phone never meets it: checked by hand, one a line, <file> <method>: why
+# test/docs.test.ts (E24, E28): a daemon method remote access refuses (gates.ts REMOTE_NO), called from a page (Settings' own files
+# aside), and why a phone never meets it: checked by hand, one a line, <file> <method>: why
+Ai.tsx botVaultSet: the value's box is off without the bridge, so Save is too
+App.tsx imageRead: not a button: a picture outside the workspace falls back to its path as text
+App.tsx shutdown: the stale, trouble and update bars' Restart only with the bridge
+App.tsx skillSet: the old skills bar only with the bridge
+App.tsx tunnelStart: Expose is off without the bridge
+AppParts.tsx clientAnswer: its card is sent to the app's own window alone (main.ts termAsksTo)
+AppParts.tsx remoteQuickAnswer: its card is sent to the app's own window alone (main.ts termAsksTo)
+AppParts.tsx termAnswer: its card is sent to the app's own window alone (main.ts termAsksTo)
+AppWidgets.tsx widgetTerm: an extension's terminal only with the bridge
 Body.tsx branchCard: the strip's buttons only with the window's bridge
 Body.tsx goalSet: Resume only with the bridge (Clear is allowed)
 Body.tsx imageRead: a saved screenshot's Attach to chat: its camera is there only with the bridge
 Body.tsx scheduleSet: Pause, Resume and Edit in the strip's menu only with the bridge
 Body.tsx tabPath: asked only with the bridge; without it a path is under the workspace's folder
 Body.tsx wsFollowup: the strip only with the bridge
+BotPage.tsx botPage: not a button: a link in the chat stays text when its page is refused
+BotTabs.tsx botBatchCancel: the buttons and steps only with the bridge
+BotTabs.tsx botBatchRetry: the buttons and steps only with the bridge
+BotTabs.tsx botBatchStep: the buttons and steps only with the bridge
+BotTabs.tsx botToken: the button only with the bridge
+BotTabs.tsx botToolTest: the button only with the bridge
+BotTabs.tsx botVaultRm: the button only with the bridge
+BotTabs.tsx botVaultSet: the button only with the bridge
+BotTabs.tsx planCopy: the button only with the bridge
+BotTabs.tsx scheduleSet: New routine, Edit and the switch only with the bridge
+Bots.tsx botProcOut: asked only with the bridge
+Conflicts.tsx conflictApply: the window opens only with the bridge
+Conflicts.tsx conflictAsk: the window opens only with the bridge
+Conflicts.tsx conflictRead: the window opens only with the bridge
+Conflicts.tsx conflictReopen: the window opens only with the bridge
+Dialogs.tsx accountAdd: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx accountLogin: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx accountRm: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx accountSet: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx accountToken: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx accountTokenTest: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx aiEndpointKey: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx aiEndpointTest: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx aiKey: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx cliInstall: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx cliRemove: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx dataBackup: Backup only with the bridge
+Dialogs.tsx dataRestore: Backup only with the bridge
+Dialogs.tsx diskTidy: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx gitTidy: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx keptOpen: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx keptRm: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx projectClone: the dialog opens only with the bridge
+Dialogs.tsx projectNew: the dialog opens only with the bridge
+Dialogs.tsx remoteDeviceRm: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx remoteDeviceSet: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx remoteLog: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx remotePair: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx remoteStart: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx scheduleCopy: the button only with the bridge
+Dialogs.tsx scheduleHooks: the button only with the bridge
+Dialogs.tsx scheduleSet: a task's Save, switch, Archive and groups only with the bridge
+Dialogs.tsx scheduleTestCheck: the button only with the bridge
+Dialogs.tsx scheduleTestOnlyIf: the button only with the bridge
+Dialogs.tsx scheduleTrust: the button only with the bridge
+Dialogs.tsx skillSet: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx uiReset: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx uninstall: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx webhookTest: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx widgetNew: the button only with the bridge
+Dialogs.tsx wsTrashRm: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+ExtCfg.tsx widgetCheck: the button only with the bridge
+ExtCfg.tsx widgetFileSave: the button only with the bridge
+ExtCfg.tsx widgetMock: the button only with the bridge
+ExtCfg.tsx widgetNew: the button only with the bridge
+ExtCfg.tsx widgetRemix: the button only with the bridge
+ExtCfg.tsx widgetRestore: the button only with the bridge
+ExtCfg.tsx widgetRm: the button only with the bridge
+ExtCfg.tsx widgetUndo: the button only with the bridge
+FolderGone.tsx folderMove: the button only with the bridge
+MainArea.tsx folderMove: the button only with the bridge
+MainArea.tsx safeOff: the button only with the bridge
+MainArea.tsx stateRescue: the button only with the bridge
+MainArea.tsx wsRepair: the button only with the bridge
+Palette.tsx remoteStart: the items only while remote access is off: a phone here means it is on
+PanelApis.tsx phoneSend: Send to phone only with the bridge (phoneOn)
+PanelApis.tsx proofShot: taken only with the bridge's capture
+QuickCheck.tsx preShip: shown only once the daemon said it can: refused, it is not there
+RemoteServers.tsx serverAdd: Settings › Remote access only with the bridge
+RemoteServers.tsx serverRm: Settings › Remote access only with the bridge
+Sidebar.tsx projectNetAllow: the button only with the bridge
+Sidebar.tsx tabBoxOnce: the button only with the bridge
+Sidebar.tsx tabUnbox: the button only with the bridge
+Sidebar.tsx usageReset: the button only with the bridge
+StatusBar.tsx machineFree: not a button: refused, the line is not there
+StatusBar.tsx skillOpen: the item is off without the bridge
+StatusBar.tsx usageReset: the button only with the bridge
+Term.tsx mcpRelay: asked only with the bridge
+Usage.tsx quotaSourceRm: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Usage.tsx quotaSourceSet: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Workflows.tsx flowImportSave: Import… only with the bridge
+WsTools.tsx agentContext: asked only with the bridge
 panels.tsx agentUpdate: the button only with the bridge
 panels.tsx diagnostics: Copy diagnostics (the button, and the palette's) only with the bridge
 panels.tsx mcpConfirm: kept only with the bridge; a phone is asked each time

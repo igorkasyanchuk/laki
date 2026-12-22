@@ -1317,7 +1317,7 @@ function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url
     window.addEventListener('laki-preview-pick', f) // ⌥⌘P (keydown.ts' previewPick)
     return () => window.removeEventListener('laki-preview-pick', f)
   }, [])
-  if (!bridge && !canFrame) return <div className="muted small pad">The preview shows this Mac's localhost: open {w.name || w.id} in the app there. To open a port from here, share it with the globe in the status bar.</div>
+  if (!bridge && !canFrame) return <div className="muted small pad">The preview shows this Mac's localhost: open {w.name || w.id} in the app there. To open a port from here, share it from Laki on your Mac: the globe in its status bar.</div>
   const own = size && !SIZES.some(([, sw, sh]) => sw === size.w && sh === size.h)
   return (
     <>

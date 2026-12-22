@@ -241,7 +241,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     explain: aiOn(view.settings) && hasCap(view, 'ask.explain') ? t => call('askExplain', { tab: t.id }) : undefined, // a command ask's ?: Laki AI's words for it
     keep: t => void call('send', { target: t.id, text: 'continue' }).catch(() => {}),
     dismiss: t => void call('failDismiss', { tab: t.id }).catch(() => {}),
-    useReset: t => void call<{ said: string }>('usageReset', { agent: t.preset, account: t.account ?? HOME_ACCOUNT }).then(r => done(r.said), () => {}), // call says a failure
+    useReset: bridge && (t => void call<{ said: string }>('usageReset', { agent: t.preset, account: t.account ?? HOME_ACCOUNT }).then(r => done(r.said), () => {})), // call says a failure
     capRaise: w => void call('wsCapRaise', { ws: w.id, usd: 5, go: true }).then(r => done(r.over ? `${wsName(w)}: raised by $5, still over` : `${wsName(w)}: raised by $5, its agents continue`), e => toast((e as Error).message)),
     // a loop's Nudge: its message in a box first (yours to change), then into the running turn (steer: claude reads it as it works)
     nudge: t => void askText(`Nudge ${t.name}`, { value: `You've run ${t.loop?.cmd ?? 'that command'} ${t.loop?.n ?? 'several'} times with the same error. Stop and say what you think is wrong.`, multi: true, ok: 'Send' }).then(async text => text?.trim() && call('send', { target: t.id, text, steer: true })).catch(() => {}),
@@ -281,12 +281,12 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     // daemon refuses a menu that changed since, named in the toast
     bulk: (ts, allow) => bulkAnswer(ts, allow, { view, toast, done }),
     allowKey: kh('allowAll'),
-    netAllow: (t, host) => void call('projectNetAllow', { project: view.workspaces.find(w => w.id === t.workspace)?.project, host }).then(() => done(`${host} allowed in this project: its sandboxed agents reach it as they start`), e => toast((e as Error).message)),
-    boxOnce: t => void call('tabBoxOnce', { tab: t.id }).then(() => done(`${t.name}: that command runs once outside its sandbox`), e => toast((e as Error).message)),
-    unbox: async t => {
+    netAllow: bridge && ((t, host) => void call('projectNetAllow', { project: view.workspaces.find(w => w.id === t.workspace)?.project, host }).then(() => done(`${host} allowed in this project: its sandboxed agents reach it as they start`), e => toast((e as Error).message))),
+    boxOnce: bridge && (t => void call('tabBoxOnce', { tab: t.id }).then(() => done(`${t.name}: that command runs once outside its sandbox`), e => toast((e as Error).message))),
+    unbox: bridge && (async t => {
       const wrap = !!t.boxed?.wrap // the macOS wrapper sandbox's (shared/wrap.ts)
       if (await ask(`Restart ${t.name} without ${wrap ? 'the wrapper sandbox' : 'its sandbox'}?`, { text: `It starts again with its chat. It can then write anywhere you can${wrap ? ' and read your keys and other agents’ settings' : ' and reach any host'}. Its profile keeps ${wrap ? 'the wrapper' : 'its sandbox'}.`, ok: wrap ? 'Restart without the wrapper' : 'Restart without sandbox' })) void call('tabUnbox', { tab: t.id }).catch(e => toast((e as Error).message))
-    },
+    }),
   }
   const tabsByWs = new Map<string, TabView[]>()
   for (const t of view.tabs) {

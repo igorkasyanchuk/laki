@@ -7,7 +7,7 @@ import { ask, askText, choose, type MenuItem, TAB_COLORS, type Toast } from './u
 import type { UiDo } from '../../shared/widgetUi'
 import { insertMenus, inWs, type WidgetApi } from './Widgets'
 import type { SayModal, WidgetSay } from '../../shared/widget'
-import { api, type Msg, openExternal } from './api'
+import { api, bridge, type Msg, openExternal } from './api'
 import { askTool } from './AppParts'
 import { extMenuItems } from './extMenu'
 import { globMatch } from '../../shared/widgetSchema'
@@ -100,7 +100,7 @@ export function widgetsOf(r: WidgetsIn) {
   // widgets: the sidebar's grid and a widget's dialog (Widgets.tsx)
   const widgetApi: WidgetApi = {
     store: (id, op, key, value, ws) => api.call('widgetStore', { id, op, key, value, ws }),
-    ...(hasCap(view, 'kit.term') && { term: (id: string, key: string, ws?: string) => api.call<{ tab: string }>('widgetTerm', { id, key, ws }) }),
+    ...(bridge && hasCap(view, 'kit.term') && { term: (id: string, key: string, ws?: string) => api.call<{ tab: string }>('widgetTerm', { id, key, ws }) }),
     render: (id, full, sample, cells, ws, turn) => api.call<string | null>('widgetRender', { id, full, ...(sample && { sample }), ...(cells && { cells }), ws, ...(turn && { turn }) }),
     run: (id, ws) => call('widgetRun', { id, ws }),
     open: url => (/^laki:\/\//i.test(url) ? setLink(url) : openExternal(url)),

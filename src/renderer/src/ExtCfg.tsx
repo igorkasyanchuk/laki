@@ -4,7 +4,7 @@ import { profileOn } from '../../shared/types'
 import type { UiProblem } from '../../shared/widgetUi'
 import type { Settings, StudioChat, View, WidgetLogLine, WidgetRuns, WidgetView } from '../../shared/types'
 import type { WidgetsApi } from './Settings'
-import { api } from './api'
+import { api, bridge } from './api'
 import { ask, type MenuItem } from './ui'
 import { type Dialog, extKey, extOf, type Where } from './appCtx'
 import { hasCap } from '../../shared/caps'
@@ -60,12 +60,12 @@ export function extCfgOf(r: ExtCfgIn) {
     run: (id, ws) => call('widgetRun', { id, ws }),
     stop: id => call('resourceStop', { key: `agent:${id}` }),
     // asked first, then the trash: Undo puts it back
-    rm: async id => {
+    rm: bridge && (async id => {
       const name = view?.widgets?.find(w => w.id === id)?.name ?? id
       if (!(await ask(`Delete ${name}?`, { text: 'Its folder, settings and data go to the trash, and it stops running. Undo brings it back.', ok: 'Delete', danger: true }))) return
       const r = await call<{ trash: string }>('widgetRm', { id })
       if (r) done(`Deleted ${name}`, () => void call('widgetRestore', { trash: r.trash }))
-    },
+    }),
     // Laki AI's extension chats where you left off: the ones with nothing made yet, and the one at work
     chats: studioOn ? studioChats.filter(c => c.busy || !view?.widgets?.some(w => w.id === c.id)) : [],
     chatRm: async id => {
@@ -75,8 +75,8 @@ export function extCfgOf(r: ExtCfgIn) {
     },
     reload: () => call('widgetReload'),
     page: id => setDialog({ extension: id, back: dialog }),
-    remix: (id: string) => api.call<{ id: string }>('widgetRemix', { id }).then(r => setDialog({ extension: r.id, back: dialog }), e => toast(String(e?.message ?? e), undefined, undefined, false, true)), // a copy to change, on its page
-    undo: (id, after) => api.call('widgetUndo', { id, after }),
+    remix: bridge && ((id: string) => api.call<{ id: string }>('widgetRemix', { id }).then(r => setDialog({ extension: r.id, back: dialog }), e => toast(String(e?.message ?? e), undefined, undefined, false, true))), // a copy to change, on its page
+    undo: bridge && ((id, after) => api.call('widgetUndo', { id, after })),
     tryOnce: (id, ws) => api.call<{ ok: boolean; error?: string }>('widgetRun', { id, once: true, ws }),
     folder: (id, e) => {
       const w = view?.widgets?.find(x => x.id === id)
@@ -92,11 +92,11 @@ export function extCfgOf(r: ExtCfgIn) {
     },
     kit: icons => setDialog({ uikit: true, icons, back: dialog }),
     runs: (id, ws) => api.call<WidgetRuns>('widgetRuns', { id, data: true, ws }),
-    mock: (id, o) => call('widgetMock', { id, ...o }),
+    mock: bridge && ((id, o) => call('widgetMock', { id, ...o })),
     files: id => api.call<{ files: Record<string, string> }>('widgetFiles', { id }).then(r => r.files),
-    save: (id, path, text, was, force) => api.call('widgetFileSave', { id, path, text, was, force }),
-    make: kind => api.call<{ id: string }>('widgetNew', { kind, name: kind === 'pullmain' ? 'Pull main' : `My ${kind === 'onefile' ? 'script' : kind}` }).then(r => setDialog({ extension: r.id, back: dialog === 'starters' ? null : dialog }), e => toast(String(e?.message ?? e), undefined, undefined, false, true)), // ⌘K's picker: its page, then nothing behind it
-    check: (id, run, ws) => api.call<{ problems: UiProblem[] }>('widgetCheck', { id, run, ws }),
+    save: bridge && ((id, path, text, was, force) => api.call('widgetFileSave', { id, path, text, was, force })),
+    make: bridge && (kind => api.call<{ id: string }>('widgetNew', { kind, name: kind === 'pullmain' ? 'Pull main' : `My ${kind === 'onefile' ? 'script' : kind}` }).then(r => setDialog({ extension: r.id, back: dialog === 'starters' ? null : dialog }), e => toast(String(e?.message ?? e), undefined, undefined, false, true))), // ⌘K's picker: its page, then nothing behind it
+    check: bridge && ((id, run, ws) => api.call<{ problems: UiProblem[] }>('widgetCheck', { id, run, ws })),
     revoke: (id, action, ws) => api.call('widgetGrantRm', { id, action, ws }),
     wsName: ws => (ws ? (view?.workspaces.find(w => w.id === ws)?.name ?? ws) : 'no workspace'),
   }

@@ -441,7 +441,7 @@ export function Pages({ app }: { app: AppCtx }) {
           onClose={() => setDialog(e.back ?? null)}
         />
       ))(extOf(dialog))}
-      {dialog && typeof dialog === 'object' && 'uikit' in dialog && <UiKitPage key={`${dialog.icons}${dialog.can}`} icons={dialog.icons} can={dialog.can} back={extOf(dialog.back ?? null) ? placeName({ d: dialog.back!, ws: null }) : backWord(dialog.back)} copy={copy} onClose={() => setDialog(dialog.back ?? { section: 'widgets' })} make={!hasCap(view, 'widget.ui') ? undefined : (name, ui, sample) => void call<{ id: string }>('widgetNew', { name, ui, sample }).then(r => setDialog({ extension: r.id, back: dialog }), () => {})} toast={t => toast(t)} start={(kind, name) => void call<{ id: string }>('widgetNew', { kind, name }).then(r => setDialog({ extension: r.id, back: dialog }), e => toast(`Not made: ${e?.message ?? e}`))} />}
+      {dialog && typeof dialog === 'object' && 'uikit' in dialog && <UiKitPage key={`${dialog.icons}${dialog.can}`} icons={dialog.icons} can={dialog.can} back={extOf(dialog.back ?? null) ? placeName({ d: dialog.back!, ws: null }) : backWord(dialog.back)} copy={copy} onClose={() => setDialog(dialog.back ?? { section: 'widgets' })} make={!bridge || !hasCap(view, 'widget.ui') ? undefined : (name, ui, sample) => void call<{ id: string }>('widgetNew', { name, ui, sample }).then(r => setDialog({ extension: r.id, back: dialog }), () => {})} toast={t => toast(t)} start={(kind, name) => void call<{ id: string }>('widgetNew', { kind, name }).then(r => setDialog({ extension: r.id, back: dialog }), e => toast(`Not made: ${e?.message ?? e}`))} />}
       {dialog === 'help' && <HelpPage cli="laki" ship keys={kb} global={{ open: held.open ? hotkey || '' : '', shot: held.shot ? shotKey || '' : '', quick: held.quick ? quickKey || '' : '', tell: held.tell ? tellKey || '' : '', talk: held.talk ? talkKey || '' : '' }} zoom={(fontSize / FONT_SIZE) * pageZoom * own} onClose={() => setDialog(null)} />}
       {dialog === 'about' && <About onClose={() => setDialog(null)} />}
       {dialog && typeof dialog === 'object' && 'sees' in dialog && (
@@ -704,11 +704,11 @@ export function Pages({ app }: { app: AppCtx }) {
             run: id => api.call('scheduleRun', { id }),
             openRun: id => setDialog({ workflows: '', run: id }),
             release: run => api.call('scheduleRelease', { run }),
-            testOnlyIf: s => api.call('scheduleTestOnlyIf', s),
-            ...(hasCap(view, 'schedule.testCheck') && { testCheck: s => api.call('scheduleTestCheck', s) }),
-            ...(hasCap(view, 'schedule.hooks') && { hooks: s => api.call('scheduleHooks', s) }),
-            ...(hasCap(view, 'schedule.check') && { trust: (id: string, hash?: string) => api.call('scheduleTrust', { id, ...(hash && { hash }) }) }),
-            ...(hasCap(view, 'schedule.copy') && { copy: (id: string) => api.call<Schedule>('scheduleCopy', { id }) }),
+            testOnlyIf: bridge && (s => api.call('scheduleTestOnlyIf', s)),
+            ...(bridge && hasCap(view, 'schedule.testCheck') && { testCheck: s => api.call('scheduleTestCheck', s) }),
+            ...(bridge && hasCap(view, 'schedule.hooks') && { hooks: s => api.call('scheduleHooks', s) }),
+            ...(bridge && hasCap(view, 'schedule.check') && { trust: (id: string, hash?: string) => api.call('scheduleTrust', { id, ...(hash && { hash }) }) }),
+            ...(bridge && hasCap(view, 'schedule.copy') && { copy: (id: string) => api.call<Schedule>('scheduleCopy', { id }) }),
             ...(hasCap(view, 'schedule.skip') && { skip: (id: string, off?: boolean) => api.call<Schedule>('scheduleSkip', { id, ...(off && { off: true }) }) }),
             settings: o => api.call('settingsSet', o),
             flows: flowsOn ? () => api.call('flowList', {}) : undefined,

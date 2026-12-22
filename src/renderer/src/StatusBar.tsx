@@ -191,7 +191,7 @@ export function statusBarOf(app: AppCtx) {
                       { head: `Context · ${ctxText(tab.context!)}` },
                       ...(tab.preset === 'claude' ? [{ label: 'What fills it', icon: 'pieChart' as const, tip: "Its parts and their tokens: Claude's /context figures if it ran, else an estimate from its chat", run: (r => () => void call<CtxParts>('contextParts', { tab: tab.id }).then(p => openMenu(r, ctxItems(p)), fail))(e.currentTarget.getBoundingClientRect()) }] : []),
                       { head: tab.skills?.length ? `Skills loaded (${tab.skills.length})` : 'No skills loaded yet' },
-                      ...(tab.skills ?? []).map(s => ({ label: s.name, icon: 'bookOpen' as const, hint: s.path ? shortPath(s.path) : undefined, tip: 'Opens its SKILL.md in your editor', run: () => void call('skillOpen', { tab: tab.id, name: s.name }).catch(fail) })),
+                      ...(tab.skills ?? []).map(s => ({ label: s.name, icon: 'bookOpen' as const, hint: s.path ? shortPath(s.path) : undefined, tip: bridge && 'Opens its SKILL.md in your editor', off: !bridge, run: () => void call('skillOpen', { tab: tab.id, name: s.name }).catch(fail) })),
                     ])
                   }
                 >
@@ -320,7 +320,7 @@ export function statusBarOf(app: AppCtx) {
             </>
           )}
           {tracked.length > 0 && ws?.browser === undefined && <UsageButton key={tracked.join()} tabs={view.tabs.map(t => ({ ...t, preset: tabAgent(t, view.presets) }))} accounts={settings.accounts} asks={settings.usage} onAsk={agent => call('settingsSet', { usage: { ...settings.usage, [agent]: true } })}
-            onReset={(agent, account) => call<{ said: string }>('usageReset', { agent, account }).then(r => toast(r.said, undefined, undefined, true), () => {}) /* call says a failure */}
+            onReset={bridge && ((agent, account) => call<{ said: string }>('usageReset', { agent, account }).then(r => toast(r.said, undefined, undefined, true), () => {})) /* call says a failure */}
             load={() => api.call<AgentUsage[]>('usage').then(limits)} credits={hasCap(view, 'ai.credits') ? () => api.call<AiCredits | null>('aiCredits') : undefined} onDays={() => setDialog('usage')} onUse={(agent, id) => call('settingsSet', { accountUse: { ...settings.accountUse, [agent]: id } }).catch(() => {})} today={costsOn && view.today ? { ...view.today, ws: view.today.ws.map(w => ({ ...w, ...(x => (x ? { name: wsName(x) } : { name: w.name || 'a removed workspace', gone: true }))(view.workspaces.find(x => x.id === w.ws)) })) } : undefined} /> /* remounts as agents are turned on or off */}
           {settings.loadPill === true && <LoadPill load={view.load} openMenu={openMenu} onSleep={tab => void call('tabSleep', { tab }).catch(fail)} />}
           {view.dnd && ( // U8: Quiet: until when; a click ends it now (its digest shows)

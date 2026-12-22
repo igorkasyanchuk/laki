@@ -33,7 +33,7 @@ export function mainOf(app: AppCtx) {
         <>
         {full && <IconButton icon="minimize" title={kt('Exit full screen', 'full')} className="full-exit" onClick={() => toggleFull(false)} />}
         <TabBar app={app} />
-        {connected && staleDaemon(view) && <StaleDaemon restart={restartDaemon} newer={newerDaemon(view)} />}
+        {connected && staleDaemon(view) && <StaleDaemon restart={bridge && restartDaemon} newer={newerDaemon(view)} />}
         {hung === 'yes' && (
           <div className="stale-bar soft" role="alert">
             <Icon name="alertCircle" size={16} />
@@ -51,7 +51,7 @@ export function mainOf(app: AppCtx) {
               <b>Something went wrong inside Laki's daemon</b> ({view.trouble.n === 1 ? 'an error' : `${view.trouble.n} errors`} since it started; the last: {view.trouble.last}). It goes on running; a restart keeps your terminals.
             </span>
             <CopyDiagnostics />
-            <button onClick={() => void restartDaemon().catch(fail)}>Restart the daemon</button>
+            {bridge && <button onClick={() => void restartDaemon().catch(fail)}>Restart the daemon</button>}
             <IconButton icon="x" title="Dismiss" onClick={() => setTroubleSeen(view.trouble!.at)} />
           </div>
         )}
@@ -82,14 +82,15 @@ export function mainOf(app: AppCtx) {
               <b>{ws.broken.kind === 'gone' ? "This workspace's worktree folder is gone." : ws.broken.kind === 'moved' ? 'The repo moved: this worktree lost its link to it.' : "This worktree isn't linked to its repo."}</b> {ws.broken.detail}.
               {ws.broken.remote ? ` Repair it on ${ws.host}: Laki only finds it there.` : ws.broken.kind === 'gone' ? ` Recreate checks out ${ws.branch} there again.` : ' Relink runs git worktree repair.'}
             </span>
-            {!ws.broken.remote &&
+            {!bridge && !ws.broken.remote && <span className="muted small">Repair it from Laki on your Mac.</span>}
+            {!!bridge && !ws.broken.remote &&
               (([how, label]) => <button onClick={() => void api.call<{ lost?: string }>('wsRepair', { ws: ws.id, how }).then(r => toast(how === 'relink' ? 'Relinked' : r.lost ? `Recreated. Lost: ${r.lost}` : 'Recreated'), fail)}>{label}</button>)(ws.broken.kind === 'gone' ? ['recreate', 'Recreate'] : ['relink', 'Relink'])}
-            {!ws.broken.remote && ws.broken.kind === 'gone' && ( // moved, not deleted: where it is now
-              <button className="ghost" onClick={() => void (bridge ? bridge.pickFolder() : Promise.resolve(prompt('Where the worktree is now, its full path'))).then(path => void (path && api.call('folderMove', { ws: ws.id, path }).then(() => toast('Relinked'), fail)))}>
+            {!!bridge && !ws.broken.remote && ws.broken.kind === 'gone' && ( // moved, not deleted: where it is now
+              <button className="ghost" onClick={() => void bridge!.pickFolder().then(path => void (path && api.call('folderMove', { ws: ws.id, path }).then(() => toast('Relinked'), fail)))}>
                 Choose folder
               </button>
             )}
-            {!ws.broken.remote && (
+            {!!bridge && !ws.broken.remote && (
               <button className="ghost" onClick={() => void api.call<{ kept?: string }>('wsRepair', { ws: ws.id, how: 'forget' }).then(r => toast(r.kept ? `Archived. Its folder stays at ${r.kept}` : 'Archived. Its branch stays'), fail)}>
                 Archive, keep the branch
               </button>
@@ -174,7 +175,7 @@ export function mainOf(app: AppCtx) {
             <button onClick={() => void api.call('settingsSet', { whenDone: 'off' })}>Cancel</button>
           </div>
         )}
-        {connected && !staleDaemon(view) && oldSkills.length > 0 && (
+        {connected && !!bridge && !staleDaemon(view) && oldSkills.length > 0 && (
           <div className="stale-bar soft" role="status">
             <Icon name="import" size={16} />
             <span>

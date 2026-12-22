@@ -2,7 +2,7 @@
 
 Split by topic, word for word: read the file for the part you change, and keep it up to date with the change.
 
-E24: a button in the chat (Body, Needs, Reader, panels, Phone .tsx) that calls a `REMOTE_NO` method would show on a phone and
+E24, E28: a button in any page (every `src/renderer/src/*.tsx` but `Settings*.tsx`; a wrapper's names typed `'a' | 'b'` too) that calls a `REMOTE_NO` method would show on a phone and
 only fail there. `test/docs.test.ts` finds each such call; `test/remote-calls-baseline.txt` has the ones a phone never meets,
 each with why (most: drawn only with `bridge`, the app's window). A new one: gate it, or change the method's class (gates.ts).
 

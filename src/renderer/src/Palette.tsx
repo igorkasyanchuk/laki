@@ -293,7 +293,7 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
   for (const g of app.view?.tempGuards ?? []) a({ label: `Clear rule: ${g.note.replace(/^You said: /, '')}`, icon: 'shield', hint: `until ${clock(g.until)}`, run: () => void call('guardRm', { id: g.id }).catch((e: Error) => app.toast(e.message)) })
   if (app.view?.dnd) a({ label: 'Quiet: end now', icon: 'moon', run: () => void call('dndSet', { off: true }).catch(() => {}) })
   else for (const c of quietChoices()) a({ label: `Quiet ${c.label}`, icon: 'moon', hint: 'no notifications', run: () => void call('dndSet', c.o).then(() => app.toast(`Quiet ${c.label}: a summary follows`)).catch(() => {}) })
-  a({ id: 'clone', label: 'Clone a repository… (a URL, or owner/repo)', icon: 'github', run: () => setDialog('clone') })
+  if (bridge) a({ id: 'clone', label: 'Clone a repository… (a URL, or owner/repo)', icon: 'github', run: () => setDialog('clone') })
   if (desktopsOn(view)) for (const d of desktopsOf(view!.desktops)) if (d.id !== desktopNow(view).id) a({ label: `Desktop: ${d.name}`, icon: 'layers', hint: 'Desktops', run: () => desktopGo(d.id) })
   if (ws && briefsHere(view, ws)) {
     const brief = (id?: string) => setDialog({ brief: { ws: ws.id, ...(tab?.workspace === ws.id && { tab: tab.id }), ...(id ? { id } : { made: Date.now() }) } })
@@ -301,7 +301,7 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
     for (const b of briefsOf(ws.id)) a({ label: `${BRIEFS}: ${b.title}`, icon: 'fileText', hint: b.sent ? 'sent' : BRIEF, run: () => brief(b.id) })
   }
   if (desktopsOn(view)) a({ label: 'New desktop…', icon: 'layers', hint: 'Desktops', run: () => desktopNew(call as (m: string, o: object) => Promise<unknown>) })
-  if (hasCap(view!, 'projectNew')) a({ id: 'newProject', label: 'New project… (an empty folder with git)', icon: 'filePlus', run: () => setDialog('newProject') })
+  if (bridge && hasCap(view!, 'projectNew')) a({ id: 'newProject', label: 'New project… (an empty folder with git)', icon: 'filePlus', run: () => setDialog('newProject') })
   a({ label: 'Settings', icon: 'gear', hint: kh('settings'), run: () => setDialog('settings') })
   a({ id: 'themes', label: 'Themes: change how Laki looks', icon: 'palette', run: () => setDialog({ section: 'appearance', spot: 'Theme' }) }) // Settings › Appearance, at its Theme card, lit
   a({ id: 'schedules', label: 'Scheduled tasks', icon: 'clock', run: () => setDialog('schedules') })

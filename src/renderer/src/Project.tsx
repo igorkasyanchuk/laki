@@ -171,7 +171,7 @@ function Tasks({ schedules, api }: { schedules: Schedule[]; api: ProjectApi }) {
                   <span className="tag">{WHERE.find(x => x[0] === s.ws)?.[1] ?? 'in a workspace'}</span>
                 </span>
               </button>
-              <Switch on={s.on} tip={s.on ? 'On: runs at its times' : 'Off'} onChange={on => void api.setSchedule(s.id, on).catch(() => {})} />
+              <Switch on={s.on} disabled={!bridge} tip={!bridge ? 'Tasks are changed in Laki on your Mac' : s.on ? 'On: runs at its times' : 'Off'} onChange={on => void api.setSchedule(s.id, on).catch(() => {})} />
             </div>
           ))}
         </div>

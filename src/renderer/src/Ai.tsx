@@ -832,7 +832,8 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
         )}
         {vault && !answered && (
           <div className="ai-vault">
-            <input type="password" autoComplete="off" value={secret} placeholder={`${vault.label}'s value`} aria-label={`${vault.label}'s value`} onChange={e => setSecret(e.target.value)} />
+            {!bridge && <span className="muted small">Type it in Laki on your Mac.</span>}
+            <input type="password" autoComplete="off" disabled={!bridge} value={secret} placeholder={`${vault.label}'s value`} aria-label={`${vault.label}'s value`} onChange={e => setSecret(e.target.value)} />
             <label className="check-row small">
               <input type="checkbox" checked={inBody} onChange={e => setInBody(e.target.checked)} /> May go in the body
             </label>

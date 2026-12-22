@@ -2352,7 +2352,7 @@ export function WhatsNew({ version, news, onTry, onAll, onClose }: { version: st
   )
 }
 
-export function Welcome({ onOpen, onSsh, onClone, onNew, check, onRun }: { onOpen: () => void; onSsh: () => void; onClone: () => void; onNew?: () => void; check: () => Promise<Doctor>; onRun?: (cmd: string) => void }) {
+export function Welcome({ onOpen, onSsh, onClone, onNew, check, onRun }: { onOpen: () => void; onSsh: () => void; onClone?: () => void; onNew?: () => void; check: () => Promise<Doctor>; onRun?: (cmd: string) => void }) {
   const [d, setD] = useState<Doctor | null>(null)
   const busy = useRef(false)
   const again = () => void (busy.current || ((busy.current = true), check().then(setD, () => {}).finally(() => (busy.current = false)))) // R12: no restart of Laki to see a new install
@@ -2395,9 +2395,9 @@ export function Welcome({ onOpen, onSsh, onClone, onNew, check, onRun }: { onOpe
         <b>Open a project folder</b>
         <span className="muted">or drop one on the window · ⌘O</span>
       </button>
-      <button className="welcome-ssh" onClick={onClone}>
+      {onClone && <button className="welcome-ssh" onClick={onClone}>
         <Icon name="github" /> Clone a repository…
-      </button>
+      </button>}
       {onNew && (
         <button className="welcome-ssh" data-tip="An empty folder with git and a first commit, for a new idea" onClick={onNew}>
           <Icon name="filePlus" /> New project…

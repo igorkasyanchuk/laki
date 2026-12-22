@@ -5,6 +5,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { qr, qrPath } from '../../shared/qr'
 import { MAIL_OK, parseMails, webmail } from './text'
+import { bridge } from './api'
 import { Backdrop, Icon, IconButton } from './ui'
 
 export type Tunnel = { port: number; url?: string; mails?: string[]; until?: number; host?: string; down?: string } // no url yet: starting; until: when it stops; host: a permanent one's; down: why it's reconnecting
@@ -274,11 +275,11 @@ function TunnelPop({ anchor, port, tunnel, api, main, onClose }: { anchor: DOMRe
           <span className="muted small">cloudflared {cf.version}</span>
           <span className="grow" />
           {named && perm ? (
-            <button type="submit" className="primary danger" disabled={busy || !labelOk}>
+            <button type="submit" className="primary danger" disabled={busy || !labelOk || !bridge}>
               {busy ? 'Starting…' : 'Expose permanently'}
             </button>
           ) : (
-            <button type="submit" className={only ? 'primary' : 'primary danger'} disabled={busy || (only && (!list.length || bad.length > 0))}>
+            <button type="submit" className={only ? 'primary' : 'primary danger'} disabled={busy || !bridge || (only && (!list.length || bad.length > 0))}>
               {busy ? 'Starting…' : only ? 'Expose' : 'Expose publicly'}
             </button>
           )}

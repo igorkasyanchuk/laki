@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import type { AgentContext, Project, WorkspaceView } from '../../shared/types'
 import { mcpAll, mcpFor } from '../../shared/mcp'
-import { api } from './api'
+import { api, bridge } from './api'
 import { Modal } from './panels'
 
 // profile: its agent's (its first agent tab's), whose servers are on by default
@@ -16,6 +16,7 @@ export function ToolsDialog({ ws, project, all, profile = 'claude', onClose }: {
   const [skills, setSkills] = useState<string[]>()
   const [err, setErr] = useState('')
   useEffect(() => {
+    if (!bridge) return // the skills on the Mac: read there only
     const ctx = (agent: string) => api.call<AgentContext>('agentContext', { agent, project: ws.project }).then(c => (c.skills ?? []).map(s => s.name), () => [] as string[])
     void Promise.all([ctx('claude'), ctx('codex')]).then(l => setSkills([...new Set(l.flat())].sort()))
   }, [ws.project])
@@ -37,7 +38,7 @@ export function ToolsDialog({ ws, project, all, profile = 'claude', onClose }: {
       )}
       <h4>Skills</h4>
       {!skills ? (
-        <p className="muted small">Loading…</p>
+        <p className="muted small">{bridge ? 'Loading…' : 'Switched on and off in Laki on your Mac'}</p>
       ) : skills.length ? (
         skills.map(n => (
           <label key={n} className="check-row">

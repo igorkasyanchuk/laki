@@ -35,7 +35,7 @@ export function BareRepo({ p, toast, fail }: { p: Pick<Project, 'id' | 'name'>; 
       <span>
         <b>{p.name}'s git says core.bare=true.</b> That breaks every worktree of it (git: "must be run in a work tree"). Repair sets it back to false.
       </span>
-      <button onClick={() => void api.call('folderMove', { project: p.id, fixBare: true }).then(() => toast(`${p.name}: core.bare set back to false`), fail)}>Repair</button>
+      {bridge ? <button onClick={() => void api.call('folderMove', { project: p.id, fixBare: true }).then(() => toast(`${p.name}: core.bare set back to false`), fail)}>Repair</button> : <span className="muted small">Repair it from Laki on your Mac.</span>}
     </div>
   )
 }
@@ -43,7 +43,7 @@ export function BareRepo({ p, toast, fail }: { p: Pick<Project, 'id' | 'name'>; 
 // toast and fail: the window's (Settings has none: the card goes as it's fixed, a failure in a dialog)
 export function FolderGone({ p, toast = () => {}, fail = e => void ask("That didn't work", { text: (e as Error).message, ok: 'OK' }) }: { p: Pick<Project, 'id' | 'name' | 'path'>; toast?: (t: string) => void; fail?: (e: unknown) => void }) {
   const change = async () => {
-    const path = bridge ? await bridge.pickFolder() : prompt('Where the folder is now, its full path') // a browser has no folder picker
+    const path = await bridge!.pickFolder()
     if (path) await api.call<{ unlinked?: string[] }>('folderMove', { project: p.id, path }).then(r => toast(r.unlinked?.length ? `Moved. ${r.unlinked.length} worktree${r.unlinked.length === 1 ? '' : 's'} still unlinked: Relink on each` : `${p.name} is at ${path} now`), fail)
   }
   const again = () => void api.call<{ gone: boolean }>('folderMove', { project: p.id }).then(r => toast(r.gone ? `Still nothing at ${p.path}` : `${p.name}'s folder is back`), fail)
@@ -55,10 +55,16 @@ export function FolderGone({ p, toast = () => {}, fail = e => void ask("That did
       <span>
         <b>{p.name}'s folder is gone.</b> Nothing is at {p.path}: moved or renamed? Change folder points the project where it is now; its worktrees and chats stay.
       </span>
-      <button onClick={() => void change()}>Change folder</button>
-      <button className="ghost" onClick={again}>
-        Check again
-      </button>
+      {bridge ? (
+        <>
+          <button onClick={() => void change()}>Change folder</button>
+          <button className="ghost" onClick={again}>
+            Check again
+          </button>
+        </>
+      ) : (
+        <span className="muted small">Change it from Laki on your Mac.</span>
+      )}
       <button className="ghost" onClick={remove}>
         Remove project
       </button>

@@ -297,7 +297,7 @@ export function bodyOf(app: AppCtx) {
                       <StarLaki />
                     </>
                   ) : (
-                    <Welcome onOpen={openProject} onSsh={() => setDialog('project')} onClone={() => setDialog('clone')} onNew={hasCap(view, 'projectNew') ? () => setDialog('newProject') : undefined} check={() => api.call<Doctor>('doctor')} onRun={welcomeRun} />
+                    <Welcome onOpen={openProject} onSsh={() => setDialog('project')} onClone={bridge && (() => setDialog('clone'))} onNew={bridge && hasCap(view, 'projectNew') ? () => setDialog('newProject') : undefined} check={() => api.call<Doctor>('doctor')} onRun={welcomeRun} />
                   )
                 )}
               </div>

@@ -6,6 +6,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { OnlyIf, Schedule, ScheduleRun, Settings, TaskAfter, TaskNotify, TaskTrigger, View } from '../../shared/types'
 import { profileOn, aiOn, botsOn, wsShown, EFFORTS, type Agent } from '../../shared/types'
 import { EffortPick, PermPick } from './ModelPicker'
+import { bridge } from './api'
 import { hasCap } from '../../shared/caps'
 import type { WorkflowItem } from '../../shared/workflow'
 import type { HookRow } from '../../shared/hookMap'
@@ -74,6 +75,7 @@ export const soon = (t: number, now = Date.now()) => {
   const d = Math.round(m / 60 / 24)
   return m < 1 ? 'now' : m < 60 ? `in ${m} min` : h < 24 ? `in ${h} h` : d === 1 ? 'in a day' : `in ${d} days`
 }
+const ON_MAC = 'Tasks are changed in Laki on your Mac' // E28: a phone runs, skips and deletes them
 // U2: what an empty Scheduled page offers to start from (a click fills in New task): name, when, agent, prompt
 const SAMPLES: [string, string, string, string][] = [
   ["Review yesterday's PRs", `weekdays at 9:${MM}`, 'claude', "Look at the pull requests opened or updated yesterday and sum up what needs my attention, worst first."],
@@ -625,9 +627,9 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                     {busy.includes(s.id) ? <span className="btn-spin" role="status" aria-label="Starting" /> : <IconButton icon="run" title="Run now" onClick={() => run(s)} />}
                     {api.skip && s.on && !s.after && !s.trigger && s.next !== undefined && (skipping(s) ? <IconButton icon="undo" title="Undo skip: its next run goes ahead" onClick={() => void api.skip!(s.id, true).catch(fail)} /> : <IconButton icon="skipForward" title="Skip next run: only that one, never caught up" onClick={() => void api.skip!(s.id).catch(fail)} />)}
                     {api.copy && <IconButton icon="copy" title="Duplicate: the same settings and schedule, named … (copy), off" onClick={() => void copy(s)} />}
-                    <IconButton icon="archive" title="Archive: off the list, never runs; Archived below brings it back" onClick={() => void archive(s, true)} />
+                    <IconButton icon="archive" title="Archive: off the list, never runs; Archived below brings it back" disabled={!bridge} onClick={() => void archive(s, true)} />
                   </span>
-                  <Switch on={s.on} tip={s.on ? (s.after ? 'On: runs as the task above ends' : 'On: runs at its times') : 'Off'} onChange={on => api.set({ id: s.id, on }).catch(e => (/trust it first/.test((e as Error).message) && api.trust ? void trust(s) : fail(e)))} />
+                  <Switch on={s.on} disabled={!bridge} tip={!bridge ? ON_MAC : s.on ? (s.after ? 'On: runs as the task above ends' : 'On: runs at its times') : 'Off'} onChange={on => api.set({ id: s.id, on }).catch(e => (/trust it first/.test((e as Error).message) && api.trust ? void trust(s) : fail(e)))} />
                 </div>
       {/* T9: the tasks that run after it, under it */}
       {(kids => kids.length > 0 && <div className="sched-deps">{kids.map(k => <div key={k.id}>{row(k, [...seen, s.id])}</div>)}</div>)(schedules.filter(x => x.after?.task === s.id && !seen.includes(x.id)))}
@@ -961,7 +963,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
         <button type="button" onClick={() => open(null)}>
           Cancel
         </button>
-        <button type="button" className="primary" onClick={save} disabled={!ready}>
+        <button type="button" className="primary" onClick={save} disabled={!ready || !bridge} data-tip={bridge ? undefined : ON_MAC}>
           {saving ? (
             <>
               <span className="btn-spin" /> Saving…
@@ -995,7 +997,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
               </button>
             )}
             {!(form && !form.id) && (
-              <button type="button" className="primary" disabled={!view.projects.length} data-tip={view.projects.length ? undefined : 'Open a project first (⌘O)'} onClick={() => open(blank())}>
+              <button type="button" className="primary" disabled={!bridge || !view.projects.length} data-tip={!bridge ? ON_MAC : view.projects.length ? undefined : 'Open a project first (⌘O)'} onClick={() => open(blank())}>
                 <Icon name="plus" /> New task
               </button>
             )}
@@ -1048,8 +1050,8 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
               onOf={s => s.on}
               store="laki.schedGroups"
               what="tasks"
-              onMove={(ids, group) => void Promise.all(ids.map(id => api.set({ id, group }))).catch(fail)}
-              onTurn={(ids, on) => void Promise.all(ids.map(id => api.set({ id, on }))).catch(fail)}
+              onMove={(ids, group) => void (bridge ? Promise.all(ids.map(id => api.set({ id, group }))) : Promise.reject(new Error(ON_MAC))).catch(fail)}
+              onTurn={(ids, on) => void (bridge ? Promise.all(ids.map(id => api.set({ id, on }))) : Promise.reject(new Error(ON_MAC))).catch(fail)}
               row={row}
             />
           ) : (
@@ -1067,7 +1069,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
             </div>
             <div className="sched-examples">
               {SAMPLES.map(([name, when, preset, prompt]) => (
-                <button key={name} type="button" className="sched-example" disabled={!view.projects.length} data-tip={view.projects.length ? 'Fill in New task with it' : 'Open a project first (⌘O)'} onClick={() => void open({ ...blank(), name, when, prompt, ...(agents.includes(preset) && { preset }) })}>
+                <button key={name} type="button" className="sched-example" disabled={!bridge || !view.projects.length} data-tip={!bridge ? ON_MAC : view.projects.length ? 'Fill in New task with it' : 'Open a project first (⌘O)'} onClick={() => void open({ ...blank(), name, when, prompt, ...(agents.includes(preset) && { preset }) })}>
                   <span className="sched-icon" data-kind="fork">
                     <Icon name="fork" />
                   </span>
@@ -1098,8 +1100,8 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
               onOf={s => s.on}
               store="laki.schedEventGroups"
               what="tasks"
-              onMove={(ids, group) => void Promise.all(ids.map(id => api.set({ id, group }))).catch(fail)}
-              onTurn={(ids, on) => void Promise.all(ids.map(id => api.set({ id, on }))).catch(fail)}
+              onMove={(ids, group) => void (bridge ? Promise.all(ids.map(id => api.set({ id, group }))) : Promise.reject(new Error(ON_MAC))).catch(fail)}
+              onTurn={(ids, on) => void (bridge ? Promise.all(ids.map(id => api.set({ id, on }))) : Promise.reject(new Error(ON_MAC))).catch(fail)}
               row={row}
             />
           </section>
@@ -1130,7 +1132,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                       </span>
                     </span>
                     <span className="sched-acts">
-                      <IconButton icon="restore" title={`Restore: back on the list${s.on ? ', running at its times' : ''}`} onClick={() => void archive(s, false)} />
+                      <IconButton icon="restore" title={`Restore: back on the list${s.on ? ', running at its times' : ''}`} disabled={!bridge} onClick={() => void archive(s, false)} />
                       <IconButton icon="trash" title="Delete permanently" onClick={() => rm(s)} />
                     </span>
                   </div>

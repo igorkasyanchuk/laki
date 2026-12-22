@@ -679,6 +679,7 @@ function BotProcLog({ bot, p }: { bot: string; p: NonNullable<BotView['procs']>[
   const atEnd = useRef(true)
   const works = p.exit === undefined
   useEffect(() => {
+    if (!bridge) return
     let on = true
     const read = () => api.call<BotProcOut>('botProcOut', { id: bot, pid: p.pid }).then(r => on && (setErr(''), setLog(r)), (e: Error) => on && setErr(e.message))
     void read()
@@ -686,6 +687,7 @@ function BotProcLog({ bot, p }: { bot: string; p: NonNullable<BotView['procs']>[
     return () => ((on = false), clearInterval(t))
   }, [bot, p.pid, works])
   useLayoutEffect(() => void (box.current && atEnd.current && (box.current.scrollTop = box.current.scrollHeight)), [log?.out])
+  if (!bridge) return <p className="muted small">What it printed shows in Laki on your Mac.</p>
   if (!log) return err ? <div className="ai-err">{err}</div> : null
   return (
     <div className="bot-proc-log">
