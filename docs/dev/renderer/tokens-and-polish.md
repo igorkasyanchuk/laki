@@ -15,7 +15,9 @@
   of those rows (`lockOdd`) is tinted with `--error` (`.lock-odd`).
 - **A bot's Artifacts, in place** (F51): BotTabs.tsx' Artifacts tab opens a text, Markdown, JSON, picture or video file
   above its list (`ArtBody`): Markdown drawn (MarkdownView's `Markdown`), JSON as JsonView's tree (lazy: with the first
-  one), *Rendered* or *Raw*, Copy, Expand (the same in a Modal), Show in Finder, ‹ › among the ones it opens in place.
+  one), *Rendered* or *Raw*, Copy (Copied for 1.5 s), Expand (the same in a Modal), Show in Finder, ‹ › among the ones it
+  opens in place. The viewer takes the focus as a file opens (U99): ← → step, Esc closes the file, not the page; a field, a
+  video, the JSON tree and Expand keep their keys.
   The daemon's `botArtifactRead` (API 391) gives a picture or a video as a data URL (MEDIA_TYPES, IMAGE_MAX, MEDIA_MAX),
   only from its roots after realpath, never .vault or .laki-secrets (`artNo`). An .html opens only in BotPageModal's
   sandboxed frame.

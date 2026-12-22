@@ -171,6 +171,14 @@ export function BotArtifacts({ b }: { b: BotView }) {
   const [raw, setRaw] = useState(false) // F51: Rendered or Raw, for a .md or a .json
   const [wide, setWide] = useState(false) // F51: Expand: the same over the window
   const [big, setBig] = useState<PageInfo>() // X18: a page in the app's sandboxed frame, never a file:// page
+  // U99: Copied for a moment, by its file (another one opened: Copy again); the viewer takes the focus as a file opens, for
+  // its keys, and gives it back to the row as it closes
+  const [copied, setCopied] = useState('')
+  const view = useRef<HTMLDivElement>(null)
+  const from = useRef<Element | null>(null)
+  useEffect(() => {
+    if (open && !view.current?.contains(document.activeElement)) (from.current = document.activeElement), view.current?.focus({ preventScroll: true })
+  }, [open?.path])
   const load = () => void api.call<Art[]>('botArtifacts', { id: b.id }).then(setList, fail(setErr))
   useEffect(load, [b.id])
   if (!list) return <p className="muted">{err || 'Looking…'}</p>
@@ -189,7 +197,19 @@ export function BotArtifacts({ b }: { b: BotView }) {
   // F51: ‹ › among the ones it opens in place, in the list's order
   const inPlace = list.filter(a => !/\.html?$/i.test(a.name) && (TEXT.test(a.name) || MEDIA.test(a.name)))
   const at = open ? inPlace.findIndex(a => a.path === open.path) : -1
-  const step = (n: number) => (x => x && read(x))(inPlace[at + n])
+  const step = (n: number) => (x => at >= 0 && x && read(x))(inPlace[at + n])
+  const shut = () => (setOpen(undefined), setWide(false), from.current instanceof HTMLElement && from.current.focus({ preventScroll: true }))
+  // ← → the one before or after, Esc closes it (not the page): not from a field, a video or the JSON tree, whose keys they
+  // are, nor while Expand's sheet is over it
+  const keys = (e: React.KeyboardEvent) => {
+    if (wide || e.metaKey || e.ctrlKey || e.altKey || e.nativeEvent.isComposing || (e.target as Element).closest('input, textarea, select, video, .bot-art-json')) return
+    const n = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
+    if (!n && e.key !== 'Escape') return
+    e.preventDefault(), e.stopPropagation()
+    if (n) step(n)
+    else shut()
+  }
+  const copy = ({ path, text }: Opened) => void navigator.clipboard.writeText(text!).then(() => (setErr(''), setCopied(path), setTimeout(() => setCopied(c => (c === path ? '' : c)), 1500)), fail(setErr))
   const kindOf = (path: string) => (/\.md$/i.test(path) ? 'md' : /\.jsonl?$/i.test(path) ? 'json' : '')
   const page = (a: Art) => a.ws ? void bridge?.openFile?.(a.path, a.path.replace(/\/[^/]*$/, '')) /* a workspace's page: its own viewer's way */ : void pageInfo(b.id, a.path).then(setBig, fail(setErr))
   return (
@@ -197,7 +217,7 @@ export function BotArtifacts({ b }: { b: BotView }) {
       <h4 className="muted small">Files</h4>
       {addRow}
       {open && ( // first: in sight, the list under it
-        <div className="bot-art-view">
+        <div className="bot-art-view" ref={view} tabIndex={-1} role="group" aria-label={open.path.split('/').pop()} onKeyDown={keys}>
           <div className="bot-art-head">
             <b className="grow">{open.path.split('/').pop()}</b>
             {kindOf(open.path) && (
@@ -205,12 +225,12 @@ export function BotArtifacts({ b }: { b: BotView }) {
                 {([[false, 'Rendered'], [true, 'Raw']] as const).map(([v, label]) => <button key={label} type="button" role="tab" aria-selected={raw === v} className={raw === v ? 'on' : ''} onClick={() => setRaw(v)}>{label}</button>)}
               </span>
             )}
-            {open.text !== undefined && <IconButton icon="copy" title="Copy" onClick={() => void navigator.clipboard.writeText(open.text!).catch(fail(setErr))} />}
+            {open.text !== undefined && <IconButton icon={copied === open.path ? 'check' : 'copy'} title={copied === open.path ? 'Copied' : 'Copy'} onClick={() => copy(open)} />}
             <IconButton icon="maximize" title="Expand" onClick={() => setWide(true)} />
             {bridge?.openPath && <IconButton icon="folder" title="Show in Finder" onClick={() => bridge!.openPath!(open.path.replace(/\/[^/]*$/, ''))} />}
             <IconButton icon="chevronLeft" title="Previous" disabled={at <= 0} onClick={() => step(-1)} />
             <IconButton icon="chevronRight" title="Next" disabled={at < 0 || at >= inPlace.length - 1} onClick={() => step(1)} />
-            <IconButton icon="x" title="Close" onClick={() => (setOpen(undefined), setWide(false))} />
+            <IconButton icon="x" title="Close" onClick={shut} />
           </div>
           <ArtBody o={open} raw={raw} />
           {wide && (

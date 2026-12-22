@@ -522,6 +522,27 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await clickText('.bot-art-open', 'demo.html')
     }, () => js<boolean>("!!document.querySelector('.bot-page-modal iframe[sandbox=\"allow-scripts\"]')?.src.includes('/bot-page/')")],
     ['bots-page-close', async () => (await key('Escape')(), await clickText('.bots-page .seg button', 'Chat')), async () => !(await has('.bot-page-modal'))],
+    // U99: its text files in place: the arrows step and stop at the list's ends, Copy says Copied, Esc closes the file and not the page
+    ['bots-files', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      mkdirSync(join(dataDir(), 'bots', helper.bot, 'artifacts'), { recursive: true })
+      for (const n of [1, 2]) writeFileSync(join(dataDir(), 'bots', helper.bot, 'artifacts', `notes-${n}.txt`), `note ${n}`)
+      await clickText('.bots-page .seg button', 'Artifacts')
+      await waitFor(() => hasText('.bot-art-open', 'notes-2.txt'), 'its files listed')
+      const names = await js<string[]>("[...document.querySelectorAll('.bot-art-open')].map(e => e.textContent).filter(x => x.includes('notes-')).map(x => x.match(/notes-\\d/)[0])")
+      const press = (k: string, now: string) => js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ${q(k)}, bubbles: true, cancelable: true }))`).then(() => waitFor(() => js<boolean>(`document.querySelector('.bot-art-view .grow')?.textContent.includes(${q(now)}) && document.activeElement?.matches('.bot-art-view')`), `${now} after ${k}`))
+      await clickText('.bot-art-open', names[0])
+      await waitFor(() => has('.bot-art-view pre'), 'the first one open')
+      await press('ArrowLeft', names[0]), await press('ArrowRight', names[1]), await press('ArrowRight', names[1])
+      await js("navigator.clipboard.writeText = async () => {}, 0") // yours stays as it was
+      await click('.bot-art-view [aria-label="Copy"]')()
+    }, '.bot-art-view [aria-label="Copied"]'],
+    ['bots-files-off', async () => {
+      await js("document.querySelector('.bot-art-view').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))")
+      await waitFor(async () => !(await has('.bot-art-view')), 'the file closed')
+      if (!(await has('.bots-page .bot-art-open'))) throw new Error('Esc closed the page')
+      await clickText('.bots-page .seg button', 'Chat')
+    }, async () => (await has('.bots-page')) && !(await has('.bot-art-open'))],
     // V22: two pictures and a video of its artifacts in a bot's answer: two thumbnails and a video card; a click, big
     ['bots-media', async () => {
       if (!helper) throw new Error('bots-work made no bot')

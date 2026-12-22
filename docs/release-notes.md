@@ -43,6 +43,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - PDF notes: a note's number leads back to its place, ⌘⏎ sends them, and Esc no longer throws away what you were typing.
 - /secret DEPLOY_TOKEN asks for the value at once: it no longer asks for the name you just typed.
 - The queue under a tab: *Stop and send* says it stops the turn, *Send all* has its count, and says why when a /command or a ! line keeps it off.
+- A bot's Artifacts: Copy says Copied, ← → step through its files, and Esc closes the file.
 
 ## 0.106.0 · Dec 21, 2026
 
