@@ -38,6 +38,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Laki starts from its newest daily copy when its state file is missing, and says so; the copy is made every day, not only at a start.
 - A message sent to an agent, now or *Send later*, is not lost when the agent ends while it is typed: it goes first in its queue.
 - On Linux a backup is no longer thrown away because a log was written to while it was made.
+- Laki on your phone no longer shows chat buttons only the Mac can use: Switch back and Keep after a branch change, Continue on a fresh branch, a goal's Resume, a scheduled task's Pause and Edit, Update Claude Code, Copy diagnostics.
 
 ## 0.106.0 · Dec 21, 2026
 

@@ -615,6 +615,7 @@ export function CopyDiagnostics({ className }: { className?: string }) {
     const t = setTimeout(() => setSaid(''), 3000)
     return () => clearTimeout(t)
   }, [said])
+  if (!bridge) return null // a phone's page is refused them
   return (
     <button className={className} disabled={said === 'Copying…'} data-tip="Versions, checks and the logs' last lines, with your home folder, tokens, keys and prompts masked: paste them in a bug report" onClick={() => (setSaid('Copying…'), void copyDiagnostics().then(() => setSaid('Copied'), (e: Error) => setSaid(`Not copied: ${e.message}`)))}>
       {said || 'Copy diagnostics'}
@@ -1011,7 +1012,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
     if (!r.ask.length) return true
     const text = `${r.ask.map(x => `• ${x.name}, ${x.why === 'unpinned' ? 'npx -y with no @version' : 'changed since you said yes'}:\n  ${x.line.slice(0, 300)}`).join('\n')}\n\nPin a version (package@1.2.3) in its config, or start with them as they are.`
     const ok = await ask(`Its MCP server${r.ask.length === 1 ? '' : 's'} first`, { text, ok: 'Start anyway' })
-    if (ok) await api.call('mcpConfirm', { project: p.project, keys: r.ask.map(x => ({ key: x.key, fp: x.fp })) }).catch((e: Error) => console.warn(`not kept, asked again next time: ${e.message}`))
+    if (ok && bridge /* a phone asks each time */) await api.call('mcpConfirm', { project: p.project, keys: r.ask.map(x => ({ key: x.key, fp: x.fp })) }).catch((e: Error) => console.warn(`not kept, asked again next time: ${e.message}`))
     return ok
   }
   // C9: a link's prompt as it came: Start held while its box scrolls and you haven't read to its end (typed by hand or
@@ -1415,9 +1416,11 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
             view.modelNeeds?.[m] && (
               <div className="warn small nw-warn">
                 {view.claudeHas ? `Claude Code ${view.claudeHas}` : 'This Claude Code'} can't run {m}: it needs {view.modelNeeds[m]} or newer. Update it, or pick another model.{' '}
-                <button type="button" className="link small" data-tip="A new terminal running claude update" onClick={() => void sayFail(api.call('agentUpdate', { agent: 'claude' }), 'claude update')}>
-                  Update Claude Code
-                </button>
+                {bridge && (
+                  <button type="button" className="link small" data-tip="A new terminal running claude update" onClick={() => void sayFail(api.call('agentUpdate', { agent: 'claude' }), 'claude update')}>
+                    Update Claude Code
+                  </button>
+                )}
               </div>
             ))(typed || prof?.model?.trim())}
         {adv && (modelRow || canRace || capRow) && (
@@ -2700,10 +2703,10 @@ export function CheckStrip({ tab, check, onAgain, onStop, onSend, onHide, onOpen
 // likely why (hookHealth.ts), Details (a file:line, the args, the command) to copy; Dismiss: this tab, until a reload
 // A1: the tab's /goal (claude's, codex's): its words and state, the buttons typing the agent's own /goal commands
 // (codex: pause, resume, clear; claude has Clear only)
-export function GoalStrip({ tab, onCmd, onOwn }: { tab: TabView; onCmd: (cmd: string) => void; onOwn?: (act: 'resume' | 'clear') => void }) {
+export function GoalStrip({ tab, onCmd, onOwn, onResume }: { tab: TabView; onCmd: (cmd: string) => void; onOwn?: () => void /* Clear */; onResume?: () => void /* none on a phone */ }) {
   const g = tab.goal
   if (!g) return null
-  if (g.own) return <OwnGoal g={g} onAct={a => onOwn?.(a)} />
+  if (g.own) return <OwnGoal g={g} onClear={() => onOwn?.()} onResume={onResume} />
   const codex = tab.preset === 'codex'
   return (
     <div className={`queue-strip show-strip goal-strip ${g.state}`} data-dock="bottom" role="region" aria-label="Its goal">
@@ -2730,7 +2733,7 @@ export function GoalStrip({ tab, onCmd, onOwn }: { tab: TabView; onCmd: (cmd: st
 }
 
 // A1b: the goal Laki runs for an agent with no /goal: its words, turn n of m, what it spent, why it stopped; Resume, Clear
-function OwnGoal({ g, onAct }: { g: NonNullable<TabView['goal']>; onAct: (act: 'resume' | 'clear') => void }) {
+function OwnGoal({ g, onClear, onResume }: { g: NonNullable<TabView['goal']>; onClear: () => void; onResume?: () => void }) {
   const left = g.state === 'paused' || g.state === 'limit' || g.state === 'blocked'
   return (
     <div className={`queue-strip show-strip goal-strip ${g.state}`} data-dock="bottom" role="region" aria-label="Its goal">
@@ -2742,12 +2745,12 @@ function OwnGoal({ g, onAct }: { g: NonNullable<TabView['goal']>; onAct: (act: '
           turn {g.turns} of {g.maxTurns}
           {g.spent !== undefined && ` · ${g.est ? '~' : ''}$${g.spent.toFixed(2)}${g.maxUsd ? ` of $${g.maxUsd}` : ''}`}
         </span>
-        {left && (
-          <button type="button" onClick={() => onAct('resume')} data-tip="Sends it the goal again">
+        {left && onResume && (
+          <button type="button" onClick={onResume} data-tip="Sends it the goal again">
             Resume
           </button>
         )}
-        <button type="button" onClick={() => onAct('clear')} data-tip="The goal goes: Laki stops checking its turns">
+        <button type="button" onClick={onClear} data-tip="The goal goes: Laki stops checking its turns">
           Clear
         </button>
       </div>
@@ -2881,10 +2884,10 @@ export function InstallStrip({ agent, onCopy, onInstall, onAgain }: { agent: Age
 }
 // #8: its workspace's branch moved since its first turn ended (pr.ts turnBranch: its agent's git checkout, or yours),
 // over each agent tab's prompt: the next turn works on the new one. Switch back checks the old one out; Keep takes it
-export function BranchStrip({ ws, onAct }: { ws: { id: string; name?: string; branch: string; turnBranch?: string }; onAct: (act: 'keep' | 'back') => Promise<unknown> }) {
+export function BranchStrip({ ws, onAct }: { ws: { id: string; name?: string; branch: string; turnBranch?: string }; onAct?: (act: 'keep' | 'back') => Promise<unknown> /* none on a phone: the Mac's alone */ }) {
   const [busy, setBusy] = useState(false)
   if (!ws.turnBranch || ws.turnBranch === ws.branch) return null
-  const go = (act: 'keep' | 'back') => (setBusy(true), void onAct(act).finally(() => setBusy(false)))
+  const go = (act: 'keep' | 'back') => (setBusy(true), void onAct?.(act).finally(() => setBusy(false)))
   return (
     <div className="queue-strip show-strip branch-strip" data-dock="bottom" role="region" aria-label="Branch changed">
       <div className="queue-head">
@@ -2892,12 +2895,16 @@ export function BranchStrip({ ws, onAct }: { ws: { id: string; name?: string; br
         <span className="queue-what">
           Branch changed: <span className="mono">{ws.turnBranch}</span> → <span className="mono">{ws.branch}</span> since the last turn. The next turn works on <span className="mono">{ws.branch}</span>.
         </span>
-        <button type="button" disabled={busy} onClick={() => go('back')}>
-          Switch back
-        </button>
-        <button type="button" disabled={busy} onClick={() => go('keep')}>
-          Keep
-        </button>
+        {onAct && (
+          <>
+            <button type="button" disabled={busy} onClick={() => go('back')}>
+              Switch back
+            </button>
+            <button type="button" disabled={busy} onClick={() => go('keep')}>
+              Keep
+            </button>
+          </>
+        )}
       </div>
     </div>
   )
@@ -3178,7 +3185,7 @@ export function PlanStrip({ tab, onAnswer, onSend }: { tab: TabView; onAnswer: (
 export const wsTasks = (tasks: Schedule[] | undefined, w: WorkspaceView | undefined) =>
   !w ? [] : (tasks ?? []).filter(s => !s.archived && (s.ws === w.id || s.sameWs === w.id || (s.ws === 'local' && w.kind === 'local' && s.project === w.project)))
 const nextShort = (t: number, now = Date.now()) => (new Date(t).toDateString() === new Date(now).toDateString() ? clock(t) : t - now < 6 * 864e5 ? `${new Date(t).toLocaleDateString([], { weekday: 'short' })} ${clock(t)}` : dayClock(t))
-export function SchedStrip({ tasks, menu, onRun, onOn, onEdit }: { tasks: Schedule[]; menu: (e: React.MouseEvent, items: MenuItem[]) => void; onRun: (s: Schedule) => void; onOn: (s: Schedule, on: boolean) => void; onEdit: (s: Schedule) => void }) {
+export function SchedStrip({ tasks, menu, onRun, onOn, onEdit }: { tasks: Schedule[]; menu: (e: React.MouseEvent, items: MenuItem[]) => void; onRun: (s: Schedule) => void; onOn?: (s: Schedule, on: boolean) => void; onEdit?: (s: Schedule) => void /* none on a phone: tasks are set on the Mac */ }) {
   if (!tasks.length) return null
   const next = Math.min(...tasks.filter(s => s.on && s.next).map(s => s.next!))
   const says = `${tasks.length} scheduled · ${tasks.every(s => !s.on) ? 'Paused' : Number.isFinite(next) ? `next ${nextShort(next)}` : 'none due'}`
@@ -3189,13 +3196,13 @@ export function SchedStrip({ tasks, menu, onRun, onOn, onEdit }: { tasks: Schedu
       note: !s.on ? 'Paused' : s.next ? `next ${nextShort(s.next)}` : 'none due', // beside its name: a menu low in the window drops a sub line
       items: [
         { label: 'Run now', icon: 'run', run: () => onRun(s) },
-        s.on ? { label: 'Pause', icon: 'pause', run: () => onOn(s, false) } : { label: 'Resume', icon: 'playCircle', run: () => onOn(s, true) },
-        { label: 'Edit…', icon: 'pencil', run: () => onEdit(s) },
+        ...(onOn ? [(s.on ? { label: 'Pause', icon: 'pause', run: () => onOn(s, false) } : { label: 'Resume', icon: 'playCircle', run: () => onOn(s, true) }) satisfies MenuItem] : []),
+        ...(onEdit ? [{ label: 'Edit…', icon: 'pencil', run: () => onEdit(s) } satisfies MenuItem] : []),
       ],
     }))
   return (
     <div className="queue-strip sched-strip" data-dock="bottom" role="region" aria-label="Scheduled tasks here">
-      <button type="button" className="queue-head sched-pill" data-tip="Its scheduled tasks: Run now, Pause, Edit" onClick={e => menu(e, items())}>
+      <button type="button" className="queue-head sched-pill" data-tip={`Its scheduled tasks: Run now${onOn ? ', Pause, Edit' : ''}`} onClick={e => menu(e, items())}>
         <Icon name="clock" size={13} />
         <span className="queue-what">{says}</span>
         <Icon name="chevron" size={12} />

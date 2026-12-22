@@ -193,7 +193,7 @@ export function bodyOf(app: AppCtx) {
                     image={path => paneNow.current.peekImage(id)(path)}
                     text={path => paneNow.current.peekText(id)(path)}
                     cwd={view?.workspaces.find(x => x.id === byId(id)?.workspace)?.path}
-                    where={path => api.call<{ path?: string }>('tabPath', { tab: id, path }).then(r => r.path)}
+                    where={bridge && (path => api.call<{ path?: string }>('tabPath', { tab: id, path }).then(r => r.path))}
                     onClip={text => void clipCopy(byId(id), text, settings.termClip)}
                     pasteGuard={text => pasteGuard(id, text, byId)}
                     pictures={settings.termPictures !== false}
@@ -209,8 +209,8 @@ export function bodyOf(app: AppCtx) {
                         <ElicitStrip tab={t} />
                         <SecretStrip tab={t} kept={hasCap(view, 'secret.kept')} onGive={(id, o) => call('secretGive', o ? { id, ...o } : { id, refuse: true })} />
                         <WorkersDock tab={t.id} workers={workerAsks(t.id)} onAnswer={(tab, n, label, say) => (allowTap(label), call('answer', { tab, n, label, ...(say && { say }) }))} onOpen={(w, id) => (setReveal(r => [...r, w]), selectTab({ id, workspace: w }))} onAllow={ts => bulkAnswer(ts, true, { view, toast, done })} onStop={stopWorkers} onArchive={hasCap(view, 'archive.dirty') ? archiveWorkers : undefined /* an older daemon archives whatever is there: no bulk */} />
-                        {t.kind === 'agent' && (w => w && <BranchStrip ws={w} onAct={act => call('branchCard', { ws: w.id, act }).catch(fail)} />)(view?.workspaces.find(x => x.id === t.workspace))}
-                        {t.kind === 'agent' && hasCap(view, 'ws.followup') && (w => w && w.kind === 'worktree' && !w.archived && !w.host && <FollowupStrip key={w.id} ws={w} busy={(at => (at.includes('running') ? 'running' : at.includes('waiting') ? 'waiting' : undefined))(view.tabs.filter(x => x.workspace === w.id && x.kind === 'agent').map(x => x.status))} onGo={() => call<{ branch: string; carried: number }>('wsFollowup', { ws: w.id }).then(r => done(`On ${r.branch} now${r.carried ? `, ${r.carried} later commit${r.carried === 1 ? '' : 's'} with it` : ''}`), fail)} />)(view?.workspaces.find(x => x.id === t.workspace))}
+                        {t.kind === 'agent' && (w => w && <BranchStrip ws={w} onAct={bridge && (act => call('branchCard', { ws: w.id, act }).catch(fail))} />)(view?.workspaces.find(x => x.id === t.workspace))}
+                        {t.kind === 'agent' && bridge && hasCap(view, 'ws.followup') && (w => w && w.kind === 'worktree' && !w.archived && !w.host && <FollowupStrip key={w.id} ws={w} busy={(at => (at.includes('running') ? 'running' : at.includes('waiting') ? 'waiting' : undefined))(view.tabs.filter(x => x.workspace === w.id && x.kind === 'agent').map(x => x.status))} onGo={() => call<{ branch: string; carried: number }>('wsFollowup', { ws: w.id }).then(r => done(`On ${r.branch} now${r.carried ? `, ${r.carried} later commit${r.carried === 1 ? '' : 's'} with it` : ''}`), fail)} />)(view?.workspaces.find(x => x.id === t.workspace))}
                         {t.kind === 'agent' && (w => w && <GitOpStrip ws={w} onAct={how => gitOpAct(w, how)} onHand={bridge && hasCap(view, 'conflicts') ? () => setDialog({ conflicts: w.id }) : undefined} />)(view?.workspaces.find(x => x.id === t.workspace))}
                         <ShowStrip tab={t} onClose={() => void call('showDone', { tab: t.id }).catch(() => {})} onCopy={copy} view={v => (w => !!w && !!artPage(w, v.path, v.wt))(view?.workspaces.find(x => x.id === v.ws)) ? () => setArtView(v) : undefined} />
                         {(w =>
@@ -239,7 +239,7 @@ export function bodyOf(app: AppCtx) {
                         <SignInStrip tab={t} onAct={act => void call('signIn', { tab: t.id, act }).catch(fail)} />
                         <McpStrip tab={t} onAct={(name, act) => void call<{ ws?: string; tab?: string }>('mcpSignIn', { tab: t.id, name, act }).then(r => r.ws && r.tab && (setReveal(x => [...x, r.ws!]), selectTab({ id: r.tab, workspace: r.ws })), fail)} />
                         <WakeStrip tab={t} at={wakeAt(t)} onOff={() => void call('wakeOn', { tab: t.id, off: true }).catch(fail)} onStart={() => void call('wakeOn', { tab: t.id, start: true }).catch(fail)} />
-                        <GoalStrip tab={t} onCmd={cmd => void call('send', { target: t.id, text: cmd }).catch(fail)} onOwn={a => void call(a === 'clear' ? 'goalClear' : 'goalSet', { tab: t.id, ...(a === 'resume' && { resume: true }) }).catch(fail)} />
+                        <GoalStrip tab={t} onCmd={cmd => void call('send', { target: t.id, text: cmd }).catch(fail)} onOwn={() => void call('goalClear', { tab: t.id }).catch(fail)} onResume={bridge && (() => void call('goalSet', { tab: t.id, resume: true }).catch(fail))} />
                         {!hookHid.includes(t.id) && <HookStrip tab={t} onCopy={copy} onHide={() => setHookHid(h => [...h, t.id])} />}
                         {/* Send later's for this tab: its timers, also over the sidebar's foot */}
                         {t.kind === 'agent' && (
@@ -247,8 +247,8 @@ export function bodyOf(app: AppCtx) {
                             tasks={wsTasks(view?.schedules, view?.workspaces.find(x => x.id === t.workspace))}
                             menu={app.openMenu}
                             onRun={s => void call<{ ok?: boolean; what?: string }>('scheduleRun', { id: s.id }).then(r => toast(r?.ok === false ? `${s.name || 'The task'} didn't start: ${r.what}` : `Started ${s.name || 'the task'}`), fail)}
-                            onOn={(s, on) => void call('scheduleSet', { id: s.id, on }).catch(fail)}
-                            onEdit={s => setDialog({ schedules: s.project, edit: s.id })}
+                            onOn={bridge && ((s, on) => void call('scheduleSet', { id: s.id, on }).catch(fail))}
+                            onEdit={bridge && (s => setDialog({ schedules: s.project, edit: s.id }))}
                           />
                         )}
                         <LaterStrip tab={t} later={timers.filter(x => x.then === 'send' && x.tab === t.id)} onNow={ring} onEdit={x => setDialog({ sendLater: t.workspace, edit: x })} onCancel={x => setTimer(x, () => null)} />

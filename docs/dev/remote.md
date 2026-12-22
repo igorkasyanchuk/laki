@@ -2,6 +2,10 @@
 
 Split by topic, word for word: read the file for the part you change, and keep it up to date with the change.
 
+E24: a button in the chat (Body, Needs, Reader, panels, Phone .tsx) that calls a `REMOTE_NO` method would show on a phone and
+only fail there. `test/docs.test.ts` finds each such call; `test/remote-calls-baseline.txt` has the ones a phone never meets,
+each with why (most: drawn only with `bridge`, the app's window). A new one: gate it, or change the method's class (gates.ts).
+
 - [SSH hosts](remote/ssh-hosts.md): A project with `host` (`projectAdd` `host:path`, `REMOTE` in `shared/types.ts`:
 - [Tunnels](remote/tunnels.md): Expose to the world (`remote.ts` `tunnelStart`):
 - [Webhooks](remote/webhooks.md): `inbound.ts`' server (`hookServe`, once `settings.inHooks` has one;
