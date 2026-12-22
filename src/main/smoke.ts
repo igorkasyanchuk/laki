@@ -87,6 +87,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   let swiped = '' // row-swipe's tab
   let designWas: View['settings']['design'] = 'classic' // schedule-title's and tab-fill's: the design before it
   let tabNames: { id: string; name: string }[] = [] // tab-fill's: as they were
+  let tabWas = '' // and the one open then
   let calWas: boolean | undefined // calendar's: the Calendar page's switch before it, put back by usage
   let specsWas: boolean | undefined // spec-mention's: Specs' switch before it, put back after
   let mention = { project: '', slug: '' } // spec-mention's spec
@@ -1353,7 +1354,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const fits = async () => (x => x.off < 1.5 && x.wide < 1.5 && x.plus <= 1)(await on())
       const follows = async (what: string) => { try { await waitFor(fits, what, 3000) } catch (e) { throw new Error(`${(e as Error).message}: ${JSON.stringify(await on())}`) } }
       const tabs = (await rpc<View>('state')).tabs
-      const [first, open] = [ids[sel - 1], ids[sel]].map(id => tabs.find(t => t.id === id)!) // the open one and the one before it
+      const [first, open] = [ids[Math.max(1, sel) - 1], ids[Math.max(1, sel)]].map(id => tabs.find(t => t.id === id)!) // the open one and the one before it (the first open: the second's)
+      tabWas = ids[sel]
       const name = async (t: { id: string }, to: string) => (await rpc('tabSet', { id: t.id, name: to }), await waitFor(() => hasText('.tabbar .tab-list > .tab', to), to))
       await rpc('settingsSet', { design: 'frosted' })
       await waitFor(() => js<boolean>("document.documentElement.dataset.look === 'frosted'"), 'Frosted')
@@ -1367,7 +1369,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await follows('the fill moved with the tab')
       tabNames = [first, open].map(t => ({ id: t.id, name: t.name }))
     }, '.tab-list.slid'],
-    ['tab-fill-off', async () => { for (const t of tabNames) await rpc('tabSet', t); await rpc('settingsSet', { design: designWas }) }, async () => (v => v.settings.design === designWas && tabNames.every(n => v.tabs.some(t => t.id === n.id && t.name === n.name)))(await rpc<View>('state'))],
+    ['tab-fill-off', async () => { for (const t of tabNames) await rpc('tabSet', t); await rpc('settingsSet', { design: designWas }); await click(`.tabbar .tab-list > .tab[data-flip="${tabWas}"]`)() }, async () => (v => v.settings.design === designWas && tabNames.every(n => v.tabs.some(t => t.id === n.id && t.name === n.name)))(await rpc<View>('state'))],
     // a card on screen: Open tab goes to its tab and closes it, one with choices too (its caller hears opened); a card
     // whose choice is Open tab has that button once
     ['card-open', async () => {
