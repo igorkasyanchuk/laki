@@ -425,3 +425,13 @@ test('V75: a PDF mark has a light ring, the PDF bar a surface in Frosted with no
   assert.match(css, /prefers-reduced-transparency: reduce\) \{ \[data-look='frosted'\] \.pdf-bar \{ background: var\(--panel\); \} \}/)
   assert.doesNotMatch(css, /backdrop-filter/)
 })
+
+// V76: the strips over the prompt are inset cards in Frosted: no blur (a terminal is beside them), solid with a line when asked
+test('V76: Frosted draws the prompt strips as cards, solid under Reduce transparency and more contrast', () => {
+  const css = sheet('looks/frosted.css')
+  assert.match(css, /\[data-look='frosted'\] \.queue-strip \{ margin: 0 var\(--sp-3\) var\(--sp-3\); border-top: none; border-radius: var\(--r-l\); background: var\(--f-fill-up\); box-shadow: inset 0 1px 0 var\(--f-hi\)/)
+  const solid = "\\.queue-strip \\{ border: 1px solid var\\(--line\\); background: var\\(--side\\); \\}"
+  assert.match(css, new RegExp(`@media \\(prefers-reduced-transparency: reduce\\), \\(prefers-contrast: more\\) \\{ \\[data-look='frosted'\\] ${solid} \\}`))
+  assert.match(css, new RegExp(`html\\.contrast\\[data-look='frosted'\\] ${solid}`))
+  for (const r of css.replace(/\/\*[\s\S]*?\*\//g, '').match(/[^{}]*\.queue-strip[^{}]*\{[^}]*\}/g) ?? []) assert.doesNotMatch(r, /backdrop-filter:/)
+})

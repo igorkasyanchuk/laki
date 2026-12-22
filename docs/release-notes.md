@@ -52,6 +52,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Review's message to an agent stays as you switch the side column's tabs, and a second ⌘⏎ never sends it twice.
 - Frosted: the Reader's list of your prompts looks like every other menu.
 - A note's number on a PDF has a light ring, so it reads on a dark or blue page.
+- Frosted: the strips over the prompt (the queue, a plan, a check) are rounded cards.
 
 ## 0.106.0 · Dec 21, 2026
 

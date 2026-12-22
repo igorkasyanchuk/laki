@@ -516,3 +516,9 @@ html[data-motion='none'][data-look='frosted'] :is(.seg, .settings-nav).slid::bef
 [data-look='frosted'] .ready-start:not(.first, .quiet) { background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-up); } /* V66: the start cards as glass */
 /* V73: the pointer's light on an empty workspace's start cards (ui.tsx LIT_FROST), as a Board card's */
 @media (prefers-reduced-motion: no-preference) and (prefers-reduced-transparency: no-preference) { html:not([data-motion='none'])[data-look='frosted'] .ready-start:not(.first)[data-lit] { background-image: radial-gradient(circle 140px at var(--mx, 50%) var(--my, 0), color-mix(in srgb, var(--fg) 6%, transparent), transparent 70%); } }
+/* V76: the strips over the prompt (styles.css .queue-strip: the queue, a plan, a check, a worker's asks) as inset cards.
+   No backdrop-filter: a terminal is beside them. Solid, with a line round it, under Reduce transparency or more contrast */
+[data-look='frosted'] .queue-strip { margin: 0 var(--sp-3) var(--sp-3); border-top: none; border-radius: var(--r-l); background: var(--f-fill-up); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-up); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { [data-look='frosted'] .queue-strip { border: 1px solid var(--line); background: var(--side); } }
+html.contrast[data-look='frosted'] .queue-strip { border: 1px solid var(--line); background: var(--side); }
+@supports (corner-shape: squircle) { [data-look='frosted'] .queue-strip { corner-shape: squircle; } }
