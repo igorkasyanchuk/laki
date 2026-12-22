@@ -5,8 +5,9 @@
 import { basename, dirname, isAbsolute, join, sep } from 'node:path'
 import { chmod, copyFile, lstat, readFile, readdir, readlink, symlink } from 'node:fs/promises'
 import { constants as fsConstants, existsSync, lstatSync, mkdirSync, readlinkSync, realpathSync, rmSync, statSync } from 'node:fs'
-import type { Project, Workspace } from '../shared/types.ts'
-import { allocPort, branches, changed, exec, findProject, findWs, firstLine, git, log, placeWs, projectConfig, SAFE_GIT, slug, state, uniqueWsId, worktreeDo, worktreesOf, wsLog } from './core.ts'
+import type { DetachedKept, Project, Workspace } from '../shared/types.ts'
+import { allocPort, branches, changed, exec, findProject, findWs, firstLine, git, hasRef, log, placeWs, projectConfig, SAFE_GIT, slug, state, uniqueWsId, worktreeDo, worktreesOf, wsLog } from './core.ts'
+import { gitWhy } from './files.ts'
 import { away } from './hosts.ts'
 import { copiedKeep } from './copied.ts'
 import { run } from './toolStop.ts'
@@ -285,6 +286,23 @@ export async function unsaved(ws: Workspace) {
   }
   const files = lines.filter(l => !isIgnored(l)).map(l => l.replace(/^\S{1,2}\s+/, '').replace(/^.* -> /, '').replace(/\/$/, '')) // XY, then the path (git()'s trim took the first line's space); a rename's new name
   return { dirty: lines.length - mine.length, subs, ignored, files }
+}
+// R110: commits made on a detached HEAD, which removing the worktree would leave on nothing: on a branch of their own,
+// <branch>-detached (-2, -3 while taken), before anything is stopped. None when it's on a branch, or a branch, a remote's
+// or a tag has its commit, or its folder is gone or no worktree git knows. One git can't make throws: the folder stays
+export async function keepDetached(ws: Workspace): Promise<DetachedKept | undefined> {
+  if (ws.kind !== 'worktree' || ws.codespace !== undefined || (!ws.host && !existsSync(ws.path))) return
+  const sha = await git(ws, 'rev-parse', '-q', '--verify', 'HEAD').catch(() => '')
+  if (!sha || (await git(ws, 'symbolic-ref', '-q', 'HEAD').then(() => true, () => false))) return
+  if (await git(ws, 'for-each-ref', '--contains', sha, '--count=1', '--format=%(refname)', 'refs/heads', 'refs/remotes', 'refs/tags')) return
+  const commits = Number(await git(ws, 'rev-list', '--count', sha, '--not', '--branches', '--remotes', '--tags').catch(() => 0)) || 1
+  let branch = `${ws.branch}-detached`
+  for (let n = 2; await hasRef(ws, `refs/heads/${branch}`); n++) branch = `${ws.branch}-detached-${n}`
+  await git(ws, ...SAFE_GIT, 'branch', '--no-track', branch, sha).catch(e => {
+    throw new Error(`${ws.name ?? ws.id} has ${commits} commit${commits === 1 ? '' : 's'} on no branch, and git couldn't make ${branch} for ${commits === 1 ? 'it' : 'them'} (${gitWhy(e)}): nothing was removed`)
+  })
+  wsLog(ws, `${commits} commit${commits === 1 ? '' : 's'} on a detached HEAD kept on ${branch}`)
+  return { branch, commits }
 }
 // wsArchive's { dirty } in words, for a log: why it stays
 export const unsavedWhy = (r: { dirty?: number; subs?: string[]; ignored?: string[] }) =>

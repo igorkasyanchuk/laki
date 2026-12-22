@@ -2,13 +2,13 @@
 // wsPeek), its row busy while it goes (busyWith); an extension's gates on a ship, a merge or an archive (gated); Stop
 // all agents; Update (the base merged in) and its menu. Computed inline in App's render (r: App's values this render)
 
-import { ARCHIVE_FAILED, TRASH_FAILED, WS_TRASH_DAYS, type Gate, type GateHeld, type View, type WorkspaceView } from '../../shared/types'
+import { ARCHIVE_FAILED, type DetachedKept, TRASH_FAILED, WS_TRASH_DAYS, type Gate, type GateHeld, type View, type WorkspaceView } from '../../shared/types'
 import { hasCap } from '../../shared/caps'
 import type { Dispatch, SetStateAction } from 'react'
 import { api } from './api'
 import { type AppBase, wsName } from './appCtx'
 import { ago, prState } from './Info'
-import { forgeName, prNo, rmVerdict, shortPath } from './text'
+import { detachedSaid, forgeName, prNo, rmVerdict, shortPath } from './text'
 import { ask, askText, choose, type Fact, type MenuItem, type Verdict } from './ui'
 import { wsRiskRow } from './wsRow'
 
@@ -114,13 +114,13 @@ export function wsRemoveOf(r: WsRemoveIn) {
     const drop = w.artifacts && view?.settings?.keepStorage !== false ? { label: `Also delete its ${w.artifacts === 1 ? 'artifact' : `${w.artifacts} artifacts`}`, on: false } : undefined
     const { facts, verdict } = await rmFacts(w)
     if ((await choose(`Delete ${wsName(w)}?`, `Its tabs stop${w.kind === 'worktree' ? ', the worktree is removed (the branch stays)' : ''}.`, [{ label: 'Cancel' }, { label: 'Delete', primary: true, danger: true }], drop, undefined, facts, verdict)) !== 1) return
-    const rm = (allowLose?: true) => busyWith([w.id], 'deleting', () => call<{ trashed?: boolean } | null>('wsRm', { id: w.id, ...(drop?.on && { dropArtifacts: true }), ...(allowLose && { allowLose }) }).then(x => x ?? {}, (e: Error) => (e?.message?.includes(TRASH_FAILED) ? ('trash' as const) : undefined)))
+    const rm = (allowLose?: true) => busyWith([w.id], 'deleting', () => call<{ trashed?: boolean; detached?: DetachedKept } | null>('wsRm', { id: w.id, ...(drop?.on && { dropArtifacts: true }), ...(allowLose && { allowLose }) }).then(x => x ?? {}, (e: Error) => (e?.message?.includes(TRASH_FAILED) ? ('trash' as const) : undefined)))
     let r = await rm()
     // git couldn't keep its work in the trash (wsTrash.ts): nothing was deleted; gone for good only on a second yes
     if (r === 'trash') r = (await ask(`Delete ${wsName(w)} without the trash?`, { text: "Its uncommitted files and unpushed commits couldn't be kept (the toast says why): deleted now, they're gone for good.", ok: 'Delete anyway', danger: true })) ? await rm(true) : undefined
     if (!r || r === 'trash') return // the toast says why
     // kept in the trash (wsTrash.ts): Undo makes it again, its files and commits back
-    done(`Deleted ${wsName(w)}${w.kind === 'worktree' && w.branch ? `: its branch ${w.branch} stays` : ''}`, r.trashed ? () => void call('wsTrashRestore', { id: w.id }).then(() => done(`${wsName(w)} is back`), () => {}) : undefined)
+    done(`Deleted ${wsName(w)}${w.kind === 'worktree' && w.branch ? `: its branch ${w.branch} stays` : ''}${detachedSaid([r.detached])}`, r.trashed ? () => void call('wsTrashRestore', { id: w.id }).then(() => done(`${wsName(w)} is back`), () => {}) : undefined)
   }
   // a terminal closes as a tab does: asked only while something runs in it (an agent, a command, a server) or it keeps artifacts
   const closeTerm = async (w: WorkspaceView) => {
@@ -169,7 +169,7 @@ export function wsRemoveOf(r: WsRemoveIn) {
     const loses = !scratch && !!(pk.dirty || pk.subs || pk.ignored)
     if (!asked && !(await ask(`Archive ${wsName(w)}?`, { text: scratch ? 'Its tabs stop; its folder stays as it is. Restore it from the No project menu.' : cs ? "Its tabs stop and its codespace stops; its files stay until GitHub deletes a stopped codespace (after 30 days by default). Restore it from the project's menu." : `Its tabs stop and the worktree is removed${loses ? ', with what is only in it' : ''}; the branch stays. Restore it from the project's menu.`, ...(await rmFacts(w, true, pk)), ok: 'Archive', danger: loses && !cs }))) return
     let forced = false
-    type Got = (Peek & { held?: GateHeld[] }) | null | undefined
+    type Got = (Peek & { held?: GateHeld[]; detached?: DetachedKept }) | null | undefined
     const send = (ifClean: boolean, allowLose?: true) => busyWith([w.id], gatesOn('archive', w) && !forced ? 'checking' : 'archiving', () => call<Got>('wsArchive', { id: w.id, ifClean, force: forced, ...(allowLose && { allowLose }) }).catch(lost))
     const go = (ifClean: boolean) => async (force?: boolean): Promise<Got> => {
       forced ||= !!force
@@ -177,15 +177,15 @@ export function wsRemoveOf(r: WsRemoveIn) {
       if (x === 'lost') x = (await loseAsk([w])) ? await send(false, true) : undefined
       return x === 'lost' ? undefined : x
     }
-    const r: Got = old && asked ? { dirty: -1 } : await gated(w, 'archive', go(!old && !loses)) // what it was asked about goes
+    let r: Got = old && asked ? { dirty: -1 } : await gated(w, 'archive', go(!old && !loses)) // what it was asked about goes
     if (r === undefined) return // the toast says why, or it wasn't done
     if (r?.dirty) {
       const k = r.dirty - (r.subs?.length ?? 0) - (r.ignored?.length ?? 0) // wsArchive's count is all of them
       const lost = k > 0 ? `${k} uncommitted ${k === 1 ? 'change goes' : 'changes go'} with the worktree` : r.dirty > 0 ? 'what is only in the worktree goes with it' : 'the worktree is removed'
       if (!(await ask(`Archive ${wsName(w)}?`, { text: `Its tabs stop and ${lost} (the branch stays).`, facts: peekFacts(r), ok: 'Archive', danger: true }))) return
-      if ((await gated(w, 'archive', go(false))) === undefined) return
+      if ((r = await gated(w, 'archive', go(false))) === undefined) return
     }
-    done(`Archived ${wsName(w)}`, () => restore(w.id))
+    done(`Archived ${wsName(w)}${detachedSaid([r?.detached])}`, () => restore(w.id))
   }
   return { archive, archiveLost: lost, behindMenu, busyWith, closeTerm, gated, gatesOn, loseAsk, peekFacts, peekWs, rmFacts, rmItem, rmRow, rmWs, stopAllAsk, updateWs }
 }

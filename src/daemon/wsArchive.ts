@@ -4,7 +4,7 @@
 // loads (test/load-order.test.ts).
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { ARCHIVE_FAILED, type GateHeld, RAIL_PINS, type Tab, type Workspace } from '../shared/types.ts'
+import { ARCHIVE_FAILED, type DetachedKept, type GateHeld, RAIL_PINS, type Tab, type Workspace } from '../shared/types.ts'
 import { branchGone } from './branchTidy.ts'
 import * as cs from './codespace.ts'
 import { allocPort, callerAgent, causeEv, causeRun, changed, childEnv, dropWs, excludeWs, exec, findProject, findWs, gated, type GateOpts, git, hasRef, lakiEnv, log, projectConfig, prs, q, railTaken, save, scratchOf, sessions, setupMarker, shell, spawnTab, state, tabsOf, worktreeDo, wsLog } from './core.ts'
@@ -19,7 +19,7 @@ import { chatFile, keepChats, rmStorage } from './storage.ts'
 import { run } from './toolStop.ts'
 import { turnDrop } from './turnKeep.ts'
 import { widgetEvent } from './widgets.ts'
-import { copyIncludes, unsaved } from './worktreeOps.ts'
+import { copyIncludes, keepDetached, unsaved } from './worktreeOps.ts'
 
 // its tunnels, shares, forwarded port and terminals stopped (teardown's start, wsRepair's forget)
 function stopWs(ws: Workspace) {
@@ -38,6 +38,7 @@ const lockNo = (ws: Workspace, lock = ws.kind === 'worktree' && !ws.host && ws.c
   if (lock !== undefined && !ws.imported) throw new Error(`${ws.name ?? ws.id}'s worktree is locked${lock ? ` (${lock})` : ''}: nothing removed. Unlock it first: git worktree unlock ${ws.path}`)
 }
 async function teardown(ws: Workspace) {
+  const detached = await keepDetached(ws) // R110: first, its folder and tabs still there: a branch git can't make stops it
   stopWs(ws)
   const cfg = projectConfig(ws)
   const none: Tab = { id: '', workspace: ws.id, name: '', kind: 'shell' }
@@ -69,6 +70,7 @@ async function teardown(ws: Workspace) {
     hosts.delete(ws.host!), live.delete(ws.host!)
     void h?.then(x => x.master.kill(), () => {})
   }
+  return detached
 }
 
 // wsRm kills its tabs, runs teardown and removes the worktree; its branch goes too when Laki made it and it's merged
@@ -79,12 +81,13 @@ export async function wsRm(ref: string, o: { dropArtifacts?: boolean } = {}) { /
   // first: one left there is billed (a failure leaves the workspace, to try again); '': none for dropWs to delete
   if (ws.codespace) await cs.remove(ws.codespace).then(() => (ws.codespace = ''))
   const prMerged = prs.get(ws.id)?.state === 'MERGED' // dropWs forgets it
-  await teardown(ws)
+  const detached = await teardown(ws)
   dropWs(ws)
   rmStorage(ws, o.dropArtifacts === true)
   save()
   changed()
   if (!state.wsTrash?.some(r => r.id === ws.id && r.project === ws.project)) await branchGone(ws, { prMerged })
+  return detached
 }
 export const soonList = () => state.workspaces.filter(w => w.archived && w.soon).map(w => ({ id: w.id, name: w.name ?? w.id, what: w.soon!.what }))
 
@@ -94,7 +97,7 @@ export const soonList = () => state.workspaces.filter(w => w.archived && w.soon)
 // status' lines, and unsaved's submodules and ignored files (named, when there are some)
 // R109: files git can't keep (a repo inside with no commit, one it can't read) refuse it (ARCHIVE_FAILED), nothing
 // stopped or removed; allowLose (the user's second yes, never an agent's or an automatic archive's): archived without them
-export async function wsArchive(ref: string, o: { ifClean?: boolean; allowLose?: boolean } & GateOpts = {}): Promise<{ dirty?: number; subs?: string[]; ignored?: string[]; held?: GateHeld[] } | undefined> {
+export async function wsArchive(ref: string, o: { ifClean?: boolean; allowLose?: boolean } & GateOpts = {}): Promise<{ dirty?: number; subs?: string[]; ignored?: string[]; held?: GateHeld[]; detached?: DetachedKept } | undefined> {
   const ws = findWs(ref)
   const scratch = scratchOf(ws) // No project's: its tabs stop, its folder stays as it is (no git to keep it in)
   if (ws.kind !== 'worktree' && !scratch) throw new Error('only worktree workspaces can be archived')
@@ -121,8 +124,9 @@ export async function wsArchive(ref: string, o: { ifClean?: boolean; allowLose?:
   if (ws.codespace) await cs.stop(ws.codespace).then(async () => ((ws.csState = 'Shutdown'), (ws.csGoneAt = Date.now() + (await cs.keepMs(ws.codespace!)))))
   keepChats(ws) // its agents' chats, in case an agent deletes its own old ones
   if (prs.get(ws.id)?.state === 'MERGED' || ws.autoArchived) ws.merged = true // Disk's Tidy: an archive whose PR merged
-  await teardown(ws)
+  const detached = await teardown(ws)
   archivedNow(ws, o)
+  if (detached) return { detached }
 }
 function archivedNow(ws: Workspace, o: GateOpts) {
   ws.archived = true

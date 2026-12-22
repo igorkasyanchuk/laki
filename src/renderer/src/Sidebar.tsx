@@ -7,11 +7,11 @@ import { ToolGroup } from './TabBar'
 import { desktopElsewhere, desktopMenu, useDesktop } from './desktops'
 import { PwaBar } from './pwa'
 import type { menusOf } from './menus'
-import type { WorkspaceView, GateHeld, Stat, Project, Sep, TabView, PR, View } from '../../shared/types'
+import type { DetachedKept, WorkspaceView, GateHeld, Stat, Project, Sep, TabView, PR, View } from '../../shared/types'
 import { aiOn, capSpent, tallyOf, capText, costWords, FOLD_AFTER, GOAL_SAYS, HOME_ACCOUNT, TRASH_FAILED } from '../../shared/types'
 import { Fold, Num, ask, askText, badgesShown, cardMorph, choose, chooseRows, type IconName, type MenuItem, TAB_COLORS, colorVar, Icon, TurnTime, IconButton, Elapsed, ProjectMark, act, ScrollEdge, MidText, useFlip, Kept } from './ui'
 import { type AppBase, type AppCtx, clip, STEP_ICON, MINUTES, ONLY, prNum, span, STATE_WORDS, type Timer, TIMER_THEN, wsName , quickKind } from './appCtx'
-import { bulkRisk, ciBreak, ciShort, hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject, said, hiddenBadge } from './text'
+import { bulkRisk, detachedSaid, ciBreak, ciShort, hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject, said, hiddenBadge } from './text'
 import { bulkAnswer, type NeedsApi, NeedsList } from './Needs'
 import { reviewFileGo } from './reviewFile'
 import { secretLabel } from '../../shared/env'
@@ -96,26 +96,29 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   const archiveSome = async (ws_: WorkspaceView[]) => {
     if (!ws_.length) return
     setPicked([])
-    type Archived = { dirty?: number; subs?: string[]; ignored?: string[]; held?: GateHeld[] } | null
+    type Archived = { dirty?: number; subs?: string[]; ignored?: string[]; held?: GateHeld[]; detached?: DetachedKept } | null
+    const kept: DetachedKept[] = [] // R110
+    const went = (w: WorkspaceView, r: Archived) => (r?.held ? (held.push(w), null) : (r?.detached && kept.push(r.detached), w))
     const res = await busyWith(ws_.map(w => w.id), 'archiving', () => Promise.all(ws_.map(w => call<Archived>('wsArchive', { id: w.id, ifClean: true }).then(r => ({ w, r }), (e: Error) => ({ w, r: undefined, lost: !!archiveLost(e) })))))
     const lose = res.flatMap(x => ('lost' in x && x.lost ? [x.w] : [])) // R109: git couldn't keep their files: asked about once more, below
     const dirty = res.flatMap(x => (x.r?.dirty ? [{ w: x.w, r: x.r }] : []))
     const held = res.filter(x => x.r?.held).map(x => x.w)
-    let gone = res.filter(x => x.r && !x.r.dirty && !x.r.held).map(x => x.w)
+    let gone = res.filter(x => x.r !== undefined && !x.r?.dirty && !x.r?.held).map(x => x.w)
+    kept.push(...res.flatMap(x => (x.r?.detached ? [x.r.detached] : [])))
     // R2: wsArchive keeps their uncommitted files for Restore (archiveKeep); what it can't keep is named: a submodule's
     // own changes, ignored files, and a host's whole worktree
     const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`
     const lost = dirty.flatMap(({ w, r }) => (r.subs || r.ignored || w.host ? [`${wsName(w)}: ${[r.subs && `${n(r.subs.length, 'submodule')} with changes`, r.ignored && n(r.ignored.length, 'ignored file'), w.host && 'its uncommitted files (on a host)'].filter(Boolean).join(', ')}`] : []))
     const text = `${dirty.length === 1 ? 'Its' : 'Their'} uncommitted files are kept for Restore; the branches stay.${lost.length ? ` Lost with the worktree: ${lost.join('; ')}.` : ''}`
     if (dirty.length && (await ask(`Archive ${dirty.length === 1 ? wsName(dirty[0].w) : `${dirty.length} more`} with uncommitted changes?`, { text, ok: 'Archive', danger: lost.length > 0 }))) {
-      const more = await busyWith(dirty.map(x => x.w.id), 'archiving', () => Promise.all(dirty.map(({ w }) => call<{ held?: GateHeld[] } | null>('wsArchive', { id: w.id, ifClean: false }).then(r => (r?.held ? (held.push(w), null) : w), (e: Error) => (archiveLost(e) && lose.push(w), null)))))
+      const more = await busyWith(dirty.map(x => x.w.id), 'archiving', () => Promise.all(dirty.map(({ w }) => call<Archived>('wsArchive', { id: w.id, ifClean: false }).then(r => went(w, r), (e: Error) => (archiveLost(e) && lose.push(w), null)))))
       gone = [...gone, ...more.filter((w): w is WorkspaceView => !!w)]
     }
     if (lose.length && (await loseAsk(lose))) {
-      const more = await busyWith(lose.map(w => w.id), 'archiving', () => Promise.all(lose.map(w => call<{ held?: GateHeld[] } | null>('wsArchive', { id: w.id, ifClean: false, allowLose: true }).then(r => (r?.held ? (held.push(w), null) : w), () => null))))
+      const more = await busyWith(lose.map(w => w.id), 'archiving', () => Promise.all(lose.map(w => call<Archived>('wsArchive', { id: w.id, ifClean: false, allowLose: true }).then(r => went(w, r), () => null))))
       gone = [...gone, ...more.filter((w): w is WorkspaceView => !!w)]
     }
-    if (gone.length) done(`Archived ${several(gone)}${held.length ? `; ${held.map(wsName).join(', ')} held by an extension (archive it alone to see why)` : ''}`, () => gone.forEach(w => restore(w.id)))
+    if (gone.length) done(`Archived ${several(gone)}${detachedSaid(kept)}${held.length ? `; ${held.map(wsName).join(', ')} held by an extension (archive it alone to see why)` : ''}`, () => gone.forEach(w => restore(w.id)))
     else if (held.length) toast(`${held.map(wsName).join(', ')} held by an extension: archive it alone to see why`)
   }
   // several deleted at once (the bar's trash, or Delete with them picked): their artifacts kept (C5, as one's own
@@ -135,7 +138,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     if (wts && i === 1) return (plain.length && toast(`${plain.map(wsName).join(', ')} not archived: only a worktree workspace can be`), archiveSome(go.filter(w => w.kind === 'worktree')))
     if (i !== (wts ? 2 : 1) || !go.length) return
     setPicked([])
-    const rm = (w: WorkspaceView, allowLose?: true) => call<{ trashed?: boolean } | null>('wsRm', { id: w.id, ...(drop?.on && { dropArtifacts: true }), ...(allowLose && { allowLose }) }).then(x => x ?? {}, (e: Error) => (e?.message?.includes(TRASH_FAILED) ? ('trash' as const) : undefined))
+    const rm = (w: WorkspaceView, allowLose?: true) => call<{ trashed?: boolean; detached?: DetachedKept } | null>('wsRm', { id: w.id, ...(drop?.on && { dropArtifacts: true }), ...(allowLose && { allowLose }) }).then(x => x ?? {}, (e: Error) => (e?.message?.includes(TRASH_FAILED) ? ('trash' as const) : undefined))
     const res = await busyWith(go.map(w => w.id), 'deleting', () => Promise.all(go.map(w => rm(w))))
     const failed = go.filter((_, k) => res[k] === 'trash') // nothing of them deleted yet
     if (failed.length && (await ask(`Delete ${several(failed)} without the trash?`, { text: `${failed.map(wsName).join(', ')} couldn't be kept in Deleted workspaces (the toast says why): deleted now, their uncommitted files and unpushed commits are gone for good.`, ok: 'Delete anyway', danger: true }))) {
@@ -148,7 +151,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     const k = gone.length
     const wt = gone.some(w => w.kind === 'worktree')
     const undo = () => void Promise.all(trashed.map(w => call('wsTrashRestore', { id: w.id }).then(() => w, () => undefined))).then(b => (back => back.length && done(`${several(back)} ${back.length === 1 ? 'is' : 'are'} back`))(b.filter((w): w is WorkspaceView => !!w)))
-    done(`Deleted ${several(gone)}${drop?.on ? ` and ${k === 1 ? 'its' : 'their'} artifacts` : ''}${wt ? `: ${k === 1 ? 'its branch stays' : 'their branches stay'}` : ''}`, trashed.length ? undo : undefined)
+    done(`Deleted ${several(gone)}${drop?.on ? ` and ${k === 1 ? 'its' : 'their'} artifacts` : ''}${wt ? `: ${k === 1 ? 'its branch stays' : 'their branches stay'}` : ''}${detachedSaid(gone.map(w => (res[go.indexOf(w)] as { detached?: DetachedKept }).detached))}`, trashed.length ? undo : undefined)
   }
   const pickedMute = () => {
     const ws_ = pickedWs()

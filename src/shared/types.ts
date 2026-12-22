@@ -2495,6 +2495,7 @@ export function veiled(v: View): View {
 }
 export const WS_TRASH_DAYS = 30 // settings.wsTrashDays unset
 export const TRASH_FAILED = "couldn't be kept in the trash" // wsTrash.ts' refusal; App.tsx asks Delete anyway on it
+export type DetachedKept = { branch: string; commits: number } // R110: a removed worktree's commits on no branch, on this one now (worktreeOps.ts keepDetached)
 export const ARCHIVE_FAILED = "was not archived: its uncommitted files couldn't be kept" // R109: wsArchive.ts' refusal; the window asks Archive anyway on it
 export const CHAT_KEEP_DAYS = 365 // settings.chatKeepDays unset: Claude Code's own default is 30, after which Laki's Reader, resume and search lose a chat
 // C18: Settings' terminal history, 1,000 to 50,000 lines (5,000 unset), the daemon's headless terminals and xterm's

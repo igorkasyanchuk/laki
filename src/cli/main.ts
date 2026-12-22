@@ -971,13 +971,13 @@ async function main() {
         }
       }
       if (flags['keep-artifacts'] && flags['delete-artifacts']) throw new Error('--keep-artifacts or --delete-artifacts, not both')
-      const r = await rpc<{ held?: GateHeld[]; dirty?: number; ignored?: string[]; subs?: string[]; id?: string; path?: string } | undefined>(m, { id: rest[0], ...(cmd === 'archive' && { ifClean: !flags.force, force: !!flags.force, from: caller() }), ...(cmd === 'rm' && { from: caller(), ...(flags['delete-artifacts'] && { dropArtifacts: true }) }) }, 120000) // C5: rm keeps its artifacts (--keep-artifacts, the default) unless --delete-artifacts
+      const r = await rpc<{ held?: GateHeld[]; dirty?: number; ignored?: string[]; subs?: string[]; id?: string; path?: string; detached?: { branch: string; commits: number } } | undefined>(m, { id: rest[0], ...(cmd === 'archive' && { ifClean: !flags.force, force: !!flags.force, from: caller() }), ...(cmd === 'rm' && { from: caller(), ...(flags['delete-artifacts'] && { dropArtifacts: true }) }) }, 120000) // C5: rm keeps its artifacts (--keep-artifacts, the default) unless --delete-artifacts
       if (r?.held) held('archive', { held: r.held })
       if (cmd === 'archive' && r?.dirty) {
         out(r, `Not archived: ${r.dirty} uncommitted path${r.dirty === 1 ? '' : 's'}${r.ignored?.length ? ` (ignored files of its own: ${r.ignored.slice(0, 5).join(', ')})` : ''}${r.subs?.length ? ` (submodules: ${r.subs.join(', ')})` : ''}.\nCommit them first, or laki archive ${rest[0]} --force (you, not an agent): Restore brings uncommitted files back, not ignored ones`)
         process.exit(1)
       }
-      return out(r ?? { ok: true }, r?.id ? `${r.id}  ${r.path}` : 'ok')
+      return out(r ?? { ok: true }, r?.id ? `${r.id}  ${r.path}` : r?.detached ? `ok: ${r.detached.commits} commit${r.detached.commits === 1 ? '' : 's'} on no branch kept on ${r.detached.branch}` : 'ok')
     }
     case 'restack': {
       // a workspace whose parent's PR merged, onto that base; --all: the ones stacked on it too, in order, to the first conflict

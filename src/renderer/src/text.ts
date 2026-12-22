@@ -1089,6 +1089,9 @@ export function rmVerdict(s: RmState): { tone: 'ok' | 'warn' | 'bad'; text: stri
   return safe ? { tone: 'ok', text: `Safe to ${s.archive ? 'archive' : 'delete'}: ${safe}` } : undefined
 }
 
+// R110: the toast's tail for commits a removed worktree had on no branch (keepDetached): N commits kept on <branch>
+export const detachedSaid = (l: ({ branch: string; commits: number } | undefined)[]) => l.flatMap(d => (d ? [`; ${d.commits} commit${d.commits === 1 ? '' : 's'} kept on ${d.branch}`] : [])).join('')
+
 // U29/U30: several at once (a bulk Delete or Archive): what they come to together, over their rows (wsRow.ts); risky:
 // the rows (by index) whose own verdict isn't Safe, for Untick risky ones. Lost work first (uncommitted files that go,
 // commits not pushed, submodules, ignored files), then what to mind (open PRs, agents at work, what's kept to undo)

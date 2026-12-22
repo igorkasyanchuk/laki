@@ -87,3 +87,7 @@ can't make (a nested repo with no commit, an unreadable file) refuses the archiv
 window (*Archive anyway*, WsRemove.tsx `loseAsk`); an agent's, a bot's, Laki AI's and a trusted client's is refused.
 Automatic archives (on merge, when idle, a scheduled task's old runs, a workflow's, a fold's) leave the workspace alone
 and say why in its log.
+
+R110: commits made on a detached HEAD go on a branch of their own first (worktreeOps.ts `keepDetached`, `teardown`'s first
+step): `<branch>-detached`, `-2`, `-3` while taken, none when a branch, a remote's or a tag has them. One git can't make
+throws, so the folder stays. `wsArchive` and `wsRm` return it (`detached { branch, commits }`) for the toast.

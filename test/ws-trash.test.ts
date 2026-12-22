@@ -224,3 +224,38 @@ test("archive: files git can't keep refuse it, the folder, files and tabs as the
   assert.ok((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).archived)
   assert.ok(!existsSync(ws.path), 'its folder went')
 })
+
+// R110: commits on a detached HEAD are on no branch once the worktree goes: a branch of their own first
+test('a detached HEAD: its commits kept on <branch>-detached by archive and delete, trash on or off; none made when a branch has them', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' }).trim()
+  const heads = (sha: string) => git(rig.repo, 'for-each-ref', '--contains', sha, '--format=%(refname:short)', 'refs/heads').split('\n').filter(Boolean)
+  const loose = (at: string, f: string) => (git(at, 'checkout', '-q', '--detach'), writeFileSync(join(at, f), `${f}\n`), git(at, 'add', f), git(at, 'commit', '-qm', f), git(at, 'rev-parse', 'HEAD'))
+  // archived (clean by git status), then restored
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'loose' })
+  const one = loose(a.path, 'one.txt')
+  assert.deepEqual(heads(one), [])
+  assert.deepEqual(await rig.rpc('wsArchive', { id: a.id, ifClean: true }), { detached: { branch: `${a.branch}-detached`, commits: 1 } })
+  assert.deepEqual(heads(one), [`${a.branch}-detached`])
+  await rig.rpc('wsRestore', { id: a.id })
+  assert.deepEqual(heads(one), [`${a.branch}-detached`])
+  // deleted, kept in the trash; then restored: the first name is taken
+  const two = loose(a.path, 'two.txt')
+  assert.deepEqual(await rig.rpc('wsRm', { id: a.id }), { ok: true, trashed: true, detached: { branch: `${a.branch}-detached-2`, commits: 1 } })
+  await rig.rpc('wsTrashRestore', { id: a.id })
+  assert.deepEqual(heads(two), [`${a.branch}-detached-2`])
+  // the trash off
+  await rig.rpc('settingsSet', { wsTrashDays: 0 })
+  const three = loose(a.path, 'three.txt')
+  assert.deepEqual(await rig.rpc('wsRm', { id: a.id }), { ok: true, detached: { branch: `${a.branch}-detached-3`, commits: 1 } })
+  assert.deepEqual(heads(three), [`${a.branch}-detached-3`])
+  // on its branch, or detached where a branch is: nothing made
+  const count = () => git(rig.repo, 'for-each-ref', '--format=%(refname)', 'refs/heads').split('\n').length
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'plain' })
+  const c = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'there' })
+  git(c.path, 'checkout', '-q', '--detach')
+  const n = count()
+  for (const w of [b, c]) assert.equal((await rig.rpc('wsArchive', { id: w.id }))?.detached, undefined)
+  assert.equal(count(), n)
+})
