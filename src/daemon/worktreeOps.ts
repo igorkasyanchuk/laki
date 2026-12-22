@@ -7,7 +7,7 @@ import { chmod, copyFile, lstat, readFile, readdir, readlink, symlink } from 'no
 import { constants as fsConstants, existsSync, lstatSync, mkdirSync, readlinkSync, realpathSync, rmSync, statSync } from 'node:fs'
 import type { DetachedKept, Project, Workspace } from '../shared/types.ts'
 import { allocPort, branches, changed, exec, findProject, findWs, firstLine, git, hasRef, log, placeWs, projectConfig, SAFE_GIT, slug, state, uniqueWsId, worktreeDo, worktreesOf, wsLog } from './core.ts'
-import { gitWhy } from './files.ts'
+import { gitWhy, hiddenEdits } from './files.ts'
 import { away } from './hosts.ts'
 import { copiedKeep } from './copied.ts'
 import { run } from './toolStop.ts'
@@ -285,7 +285,8 @@ export async function unsaved(ws: Workspace) {
     seen.add(path)
   }
   const files = lines.filter(l => !isIgnored(l)).map(l => l.replace(/^\S{1,2}\s+/, '').replace(/^.* -> /, '').replace(/\/$/, '')) // XY, then the path (git()'s trim took the first line's space); a rename's new name
-  return { dirty: lines.length - mine.length, subs, ignored, files }
+  const hidden = await hiddenEdits(ws) // R113: git status says nothing of these
+  return { dirty: lines.length - mine.length + hidden.length, subs, ignored, files: [...files, ...hidden] }
 }
 // R110: commits made on a detached HEAD, which removing the worktree would leave on nothing: on a branch of their own,
 // <branch>-detached (-2, -3 while taken), before anything is stopped. None when it's on a branch, or a branch, a remote's

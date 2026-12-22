@@ -54,11 +54,40 @@ export const turnIndex = async (ws: Workspace, ext = 'index') => `${ws.host ? `$
 export const gAt = (ws: Workspace, idx: string, args: string[]) =>
   ws.host ? exec(ws, 'env', [`GIT_INDEX_FILE=${idx}`, 'git', '-c', 'core.quotePath=false', '--literal-pathspecs', ...noNested(ws, args)]).then(r => r.stdout) : g(ws, args, { ...process.env, GIT_INDEX_FILE: idx })
 const shOk = (ws: Workspace, script: string, ...a: string[]) => exec(ws, 'sh', ['-c', script, 'sh', ...a]).then(() => true, () => false)
+// a copy of the workspace's own index (not gAt: --git-path index would be Laki's)
+async function indexTo(ws: Workspace, idx: string) {
+  const src = resolve(ws.path, await git(ws, 'rev-parse', '--git-path', 'index'))
+  if (!ws.host) copyFileSync(src, idx)
+  else if (!(await shOk(ws, 'mkdir -p "$3" && chmod 700 "$3" && cp "$1" "$2"', src, idx, dirname(idx)))) throw new Error('no index')
+}
+const unhide = async (ws: Workspace, idx: string, paths: string[]) => {
+  for (const bit of ['--no-skip-worktree', '--no-assume-unchanged']) for (let i = 0; i < paths.length; i += 500) await gAt(ws, idx, ['update-index', bit, '--', ...paths.slice(i, i + 500)]) // git takes one bit a call
+}
+// R113: tracked files git was told not to look at (skip-worktree, assume-unchanged) that differ from the index all the
+// same: git status, add -A and Ship say nothing of them. Compared on a copy of the index with both bits off, the
+// workspace's own left as it is; not one outside a sparse workspace's folders, nor one that isn't there
+export async function hiddenEdits(ws: Workspace): Promise<string[]> {
+  const there = (p: string) => ws.host || !!lstatSync(join(ws.path, p), { throwIfNoEntry: false })
+  const marked = new Set((await git(ws, 'ls-files', '-v', '-z')).split('\0').filter(l => /^[Sa-z] /.test(l)).map(l => l.slice(2)).filter(p => !outOfCone(ws, p) && there(p)))
+  if (!marked.size) return []
+  const idx = await turnIndex(ws, 'hidden')
+  if (!ws.host) mkdirSync(turnDir, { recursive: true, mode: 0o700 })
+  try {
+    await indexTo(ws, idx)
+    await unhide(ws, idx, [...marked])
+    return (await gAt(ws, idx, ['diff', '--name-only', '-z', '--no-ext-diff', '--diff-filter=MT'])).split('\0').filter(p => marked.has(p)) // M, T: one deleted by hand isn't an edit
+  } finally {
+    if (ws.host) await shOk(ws, 'rm -f "$1"', idx)
+    else rmSync(idx, { force: true })
+  }
+}
 // the worktree as a tree, untracked files too (turns.ts' turns, verify.ts' Done check; Ship's, fresh: the index as it is
 // now, as git add -A would start from, what you staged by hand or took out included; a host's worktree: Ship's only)
-export function treeOf(ws: Workspace, fresh = false) {
+// hidden (archiveKeep's, R113): files whose skip-worktree and assume-unchanged bits are off here, on an index of its own:
+// the next turn's never sees them
+export function treeOf(ws: Workspace, fresh = false, hidden: string[] = []) {
   const run1 = async () => {
-    const idx = await turnIndex(ws)
+    const idx = await turnIndex(ws, hidden.length ? 'keep' : 'index')
     const gi = (...args: string[]) => gAt(ws, idx, args)
     if (ws.host) await shOk(ws, 'mkdir -p "$1" && chmod 700 "$1"', dirname(idx))
     else mkdirSync(turnDir, { recursive: true, mode: 0o700 })
@@ -66,9 +95,8 @@ export function treeOf(ws: Workspace, fresh = false) {
     let all = cone ? ['--sparse'] : [] // a new file an agent made outside them too
     if (fresh || cone || !(ws.host ? await shOk(ws, '[ -e "$1" ]', idx) : existsSync(idx)))
       try {
-        const src = resolve(ws.path, await git(ws, 'rev-parse', '--git-path', 'index')) // its stat data: add -A hashes only what changed (not gi: --git-path index would be Laki's)
-        if (!ws.host) copyFileSync(src, idx)
-        else if (!(await shOk(ws, 'cp "$1" "$2"', src, idx))) throw new Error('no index')
+        await indexTo(ws, idx) // its stat data: add -A hashes only what changed
+        await unhide(ws, idx, hidden)
       } catch {
         await gi('read-tree', 'HEAD').catch(() => {}) // a repo with no commit yet: none
         all = []
@@ -80,7 +108,9 @@ export function treeOf(ws: Workspace, fresh = false) {
     await gi('add', '-A', ...all)
     // a submodule never checked out (an empty folder, as git worktree add leaves it): nothing for add -A to take back
     for (const l of links) if (ws.host ? await shOk(ws, '[ -d "$1" ] && [ -z "$(ls -A "$1")" ]', l.path) : emptyDir(join(ws.path, l.path)) || (outOfCone(ws, l.path) && !existsSync(join(ws.path, l.path)))) await gi('update-index', '--add', '--cacheinfo', `160000,${l.sha},${l.path}`)
-    return (await gi('write-tree')).trim()
+    const tree = (await gi('write-tree')).trim()
+    if (hidden.length) rmSync(idx, { force: true })
+    return tree
   }
   const p = (lines.get(ws.id) ?? Promise.resolve()).then(run1, run1)
   lines.set(ws.id, p.catch(() => {}))
@@ -1367,7 +1397,7 @@ export const archivedRef = (ws: string) => `refs/laki/archived/${ws}`
 export async function archiveKeep(ws: Workspace, ref = archivedRef(ws.id), always = false, strict = false) {
   if (ws.host || ws.codespace !== undefined || !/^[\w.-]+$/.test(ws.id) || !existsSync(ws.path)) return false
   try {
-    const tree = await treeOf(ws, true)
+    const tree = await treeOf(ws, true, await hiddenEdits(ws))
     const head = (await g(ws, ['rev-parse', '-q', '--verify', 'HEAD']).catch(() => '')).trim()
     if (!always && head && tree === (await g(ws, ['rev-parse', `${head}^{tree}`])).trim()) {
       await g(ws, ['update-ref', '-d', ref]).catch(() => {}) // an earlier archive's, never taken back: not over this one at Restore

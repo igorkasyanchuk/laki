@@ -31,6 +31,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - *Stop all agents* stops queued messages that are just being typed in too: they stay in the queue, held. After a failed *Send all* they are separate messages again.
 - *Continue on a fresh branch* stops before it switches when a merge has a change of its own, which would not come along.
 - A password attached with `/secret` is kept exactly as typed: a space at its start or end stays.
+- Archive and delete keep your edits in files you told git not to look at (skip-worktree, assume-unchanged), and *Archive if clean* counts them.
 
 ## 0.106.0 · Dec 21, 2026
 

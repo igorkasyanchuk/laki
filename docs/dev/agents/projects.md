@@ -88,6 +88,12 @@ window (*Archive anyway*, WsRemove.tsx `loseAsk`); an agent's, a bot's, Laki AI'
 Automatic archives (on merge, when idle, a scheduled task's old runs, a workflow's, a fold's) leave the workspace alone
 and say why in its log.
 
+R113: an edit in a tracked file marked skip-worktree or assume-unchanged, which `git status` and `git add -A` leave out:
+files.ts `hiddenEdits` (`git ls-files -v`, those there and inside the workspace's folders, compared on a copy of the index
+with both bits off) adds them to `unsaved`'s `dirty` and `files` (Archive if clean, the automatic archives, the dialogs),
+and `archiveKeep` alone has them in its tree (`treeOf`'s `hidden`, on an index of its own). Ship, turns and the
+workspace's own index never do; Restore brings the edit back as a plain change, unmarked.
+
 R110: commits made on a detached HEAD go on a branch of their own first (worktreeOps.ts `keepDetached`, `teardown`'s first
 step): `<branch>-detached`, `-2`, `-3` while taken, none when a branch, a remote's or a tag has them. One git can't make
 throws, so the folder stays. `wsArchive` and `wsRm` return it (`detached { branch, commits }`) for the toast.

@@ -294,3 +294,38 @@ test('trash: a new workspace never takes the id of one in the trash; an old pair
   assert.equal(b.id, 'same')
   assert.equal(readFileSync(join(b.path, 'second.txt'), 'utf8'), 'second\n')
 })
+
+// R113: git status, git add -A and Ship say nothing of an edit in a file marked skip-worktree or assume-unchanged
+test('R113: an edit in a file git was told not to look at: Archive if clean counts it, archive and delete keep it for Restore; Ship does not have it', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const run = (at: string, ...a: string[]) => execFileSync('git', ['-C', at, ...a], { encoding: 'utf8' }).trim()
+  const files = { 'config local.yml': '--skip-worktree', 'hush.yml': '--assume-unchanged', 'same.yml': '--skip-worktree', 'gone.yml': '--skip-worktree' }
+  for (const f of Object.keys(files)) writeFileSync(join(rig.repo, f), 'theirs\n')
+  run(rig.repo, 'add', '-A')
+  run(rig.repo, 'commit', '-qm', 'configs')
+  for (const f of ['config local.yml', 'hush.yml']) {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+    for (const [name, bit] of Object.entries(files)) run(ws.path, 'update-index', bit, name)
+    rmSync(join(ws.path, 'gone.yml')) // deleted by hand: no edit
+    writeFileSync(join(ws.path, 'same.yml'), 'theirs\n') // written again, the same
+    assert.equal((await rig.rpc('wsArchive', { id: ws.id, ifClean: true }))?.dirty, undefined, 'nothing of its own')
+    await rig.rpc('wsRestore', { id: ws.id })
+    for (const [name, bit] of Object.entries(files)) run(ws.path, 'update-index', bit, name)
+    writeFileSync(join(ws.path, f), 'mine\n')
+    assert.equal(run(ws.path, 'status', '--porcelain'), '', 'git says nothing')
+    const index = run(ws.path, 'ls-files', '-v')
+    assert.deepEqual((await rig.rpc('shipDraft', { ws: ws.id })).files.map((x: any) => x.path), [])
+    assert.deepEqual(await rig.rpc('wsArchive', { id: ws.id, ifClean: true }), { dirty: 1 })
+    assert.deepEqual([(await rig.rpc('wsPeek', { id: ws.id })).dirty, run(ws.path, 'ls-files', '-v')], [1, index], 'its own index as it was')
+    await rig.rpc('wsArchive', { id: ws.id })
+    assert.ok(!existsSync(ws.path))
+    await rig.rpc('wsRestore', { id: ws.id })
+    assert.equal(readFileSync(join(ws.path, f), 'utf8'), 'mine\n')
+    // deleted: the same, marked again
+    run(ws.path, 'update-index', files[f as keyof typeof files], f)
+    assert.equal((await rig.rpc('wsRm', { id: ws.id })).trashed, true)
+    await rig.rpc('wsTrashRestore', { id: ws.id })
+    assert.equal(readFileSync(join(ws.path, f), 'utf8'), 'mine\n')
+  }
+})

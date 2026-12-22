@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { inCone, inPaths, pathsOf } from '../src/shared/paths.ts'
 import { fresh, type Rig, sleep, until } from './helpers.ts'
@@ -225,4 +225,27 @@ exec '${real}' "$@"
   }
   assert.ok(!existsSync(clash), existsSync(clash) ? `two at once:\n${readFileSync(clash, 'utf8')}` : '')
   assert.doesNotMatch(rig.out, /could not lock config file/)
+})
+
+test('R113: files outside its folders, marked by git itself, are no hidden edits; one marked by hand inside them is', async t => {
+  const rig = await fresh(t)
+  monorepo(rig)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, paths: ['apps/web'] })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'hidden' })
+  const marked = g(ws.path, 'ls-files', '-v').split('\n').filter(l => l.startsWith('S ')).map(l => l.slice(2))
+  assert.ok(marked.length > 0 && marked.every(f => !f.startsWith('apps/web/')))
+  assert.equal((await rig.rpc('wsPeek', { id: ws.id })).dirty, 0)
+  mkdirSync(join(ws.path, dirname(marked[0])), { recursive: true })
+  g(ws.path, 'config', '--worktree', 'sparse.expectFilesOutsideOfPatterns', 'true') // else git takes the mark off as the file is there
+  writeFileSync(join(ws.path, marked[0]), 'made by hand outside its folders\n')
+  assert.equal((await rig.rpc('wsPeek', { id: ws.id })).dirty, 0)
+  const own = g(ws.path, 'ls-files', 'apps/web').split('\n')[0]
+  g(ws.path, 'update-index', '--assume-unchanged', own)
+  writeFileSync(join(ws.path, own), 'mine\n')
+  assert.deepEqual(await rig.rpc('wsArchive', { id: ws.id, ifClean: true }), { dirty: 1 })
+  await rig.rpc('wsArchive', { id: ws.id })
+  await rig.rpc('wsRestore', { id: ws.id })
+  assert.equal(readFileSync(join(ws.path, own), 'utf8'), 'mine\n')
+  assert.equal(g(ws.path, 'status', '--porcelain'), `M ${own}`)
 })
