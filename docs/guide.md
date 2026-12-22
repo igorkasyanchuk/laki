@@ -4041,6 +4041,7 @@ title large at the top and small in the glass head once you scroll.
 - *Global memory*: your own rules for every project (how you like commits, tests to run, what never to do), 100 at most,
   added and edited like a project's memory: Claude and Codex get them at every start, in any project, just before that
   project's own (none with *Tell it about Laki* off). Only you add here: agents' auto-memory stays with each project.
+  Older ones past what fits at a start are muted, with a line that says how many agents don't see; so in a project's too.
 - *Storage* (General): every workspace gets a folder of its own outside the repo, `$LAKI_STORAGE_FOLDER` in each of its
   tabs (agents and shells alike): `<data>/storage/<name>-<id>`, or under the folder you set. It's made with the
   workspace's first tab and keeps its path when the workspace is renamed. Ask an agent to put screenshots, reports

@@ -3,6 +3,7 @@ import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, symlinkSync, unl
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { memoryParse, memoryText } from '../src/daemon/core.ts'
+import { memoryFit } from '../src/shared/memoryFit.ts'
 import { until, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
@@ -95,4 +96,19 @@ test("B6: a repo's .laki/memory.md or .laki as a link (to ~/.zshrc, to ~) is nev
   assert.deepEqual([(await proj()).memory, (await proj()).notes], [undefined, undefined], 'over 1 MB: not read')
   writeFileSync(join(rig.repo, '.laki/memory.md'), '- 2026-11-18 · ok1 · small\n')
   assert.deepEqual((await proj()).memory.map((m: any) => m.id), ['ok1'], 'a plain small one: read')
+})
+
+// C28: what doesn't fit an agent's start, exactly: the oldest past the budget; the lines it gets as they were
+test('C28: memoryFit: the newest that fit, the older ones left out and which; each kind apart; under the budget none', () => {
+  const m = (i: number, o: object = {}) => ({ id: `m${i}`, text: `${i} ${'x'.repeat(997)}`, at: Date.parse('2026-12-01T12:00:00Z') + i * 60000, ...o })
+  const l = Array.from({ length: 40 }, (_, i) => m(i + 100))
+  const g = memoryFit(l, 'global') // a line: "- 2026-12-01: ", 1,001 characters and its newline, 1,016 bytes: 29 in 30,000
+  assert.deepEqual([g.lines.length, g.left.length, g.left.at(-1)!.id, g.lines[0].slice(0, 18)], [29, 11, 'm110', '- 2026-12-01: 111 '])
+  assert.equal(memoryFit(l, 'mine').left.length, 40 - 23)
+  assert.deepEqual(memoryFit(l, 'learned'), { lines: [], left: [] }, 'none of them learned')
+  assert.deepEqual(memoryFit([m(1), m(2, { auto: true })], 'learned'), { lines: [`- [m2] 2026-12-01: 2 ${'x'.repeat(997)}`], left: [] })
+  assert.deepEqual(memoryFit(l.slice(0, 5), 'mine').left, [])
+  assert.equal(memoryFit(Array.from({ length: 120 }, (_, i) => ({ id: `s${i}`, text: 'short', at: 1 })), 'mine').left.length, 20, '100 of a kind at most')
+  assert.deepEqual(memoryFit([{ id: 'a', text: 'a\x00b\nc', at: 0 }, { id: 'bad' } as never], 'mine').lines, ['- 1970-01-01: ab\n  c'])
+  assert.deepEqual(memoryFit(undefined, 'global'), { lines: [], left: [] })
 })

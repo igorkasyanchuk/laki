@@ -74,8 +74,9 @@ newest first), `keptOpen` (`dir`, `file?`, `finder?`), `keptRm` (`dir` or `all`)
   false, refused past it and from an agent's tab: main.ts' `agentNo`), `memoryRm` (a learned one only); the CLI's `laki memory`, MCP's `laki_memory` and
   `laki_remember` (not Laki AI's: its `laki_memory_write` keeps the user's). `memoryNote` gives both lists to claude and
   codex at every start with Laki's note (the preset's `laki`), each item cut at 2,000 characters, the newest within
-  40,000, and how to add to it (claude's settings allow `laki memory add .` and `rm .`); before them *Global memory*
-  (`settings.memory`, Settings › Global memory: the user's own items only, the newest within `MEMORY_GLOBAL`, 20,000);
+  40,000 bytes (24,000 yours, 16,000 learned: `shared/memoryFit.ts`; its lists show the older ones left out, muted, and
+  how many, C28), and how to add to it (claude's settings allow `laki memory add .` and `rm .`); before them *Global
+  memory* (`settings.memory`, Settings › Global memory: the user's own items only, the newest within 30,000 bytes);
 - `quickNew` (`kind` shells or browsers, a browser's `url`; the sidebar's + › Terminal and Browser): the `Terminals` (`load` renames a `Shells` from 0.7) or
   `Browsers` project (`kind`, your home folder, `git: false`; made by the first one; never the home folder's own
   project: `projectAdd` and `findProject`'s path match skip it), then `wsNew` `local` `another` named `terminal <n>` (a

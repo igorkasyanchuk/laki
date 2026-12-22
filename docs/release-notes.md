@@ -33,6 +33,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A reply from the menu bar's Inbox or a notification is never typed into a permission menu: it waits in the queue, or, if the agent is gone, stays on a card.
 - Bots hear that a PR conflicts with its base, don't call it done, and can update the branch in Laki; `laki update <ws>` does it from a terminal.
 - The Reader's *Model ▾* changes a running Claude's effort too, with no restart: for this turn only, or kept.
+- Global memory and a project's Memory say how many older memories don't fit, so agents don't see them.
 
 ## 0.107.0 · Dec 22, 2026
 

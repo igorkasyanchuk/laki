@@ -3,6 +3,7 @@
 // (settings.specs, on unless turned off; the Specs page opens one) and its Settings (Settings' own project section). Notes are
 // the user's alone: kept with the project in the daemon. App.tsx passes a ProjectApi.
 import { useEffect, useState } from 'react'
+import { memoryFit } from '../../shared/memoryFit'
 import { type CompactLogLine, type Memory, type MemoryFrom, MEMORY_MAX, MEMORY_TRASH_DAYS, type Plan, type PlanKind, type Project, type ProjectConfig, type RunAction, type Schedule, type Template } from '../../shared/types'
 import { ago } from '../../shared/widget'
 import { describe } from '../../shared/when'
@@ -264,6 +265,10 @@ export function MemoryList({ memory, save, global, compact, last, bot, forAll, t
   const hit = (m: Memory) => !q.trim() || m.text.toLowerCase().includes(q.trim().toLowerCase())
   const mine = memory.filter(m => !m.auto)
   const learned = memory.filter(m => m.auto)
+  // C28: what an agent doesn't get of each list (a bot's has a budget of its own: bots.ts)
+  const cut = bot ? undefined : { yours: memoryFit(memory, global ? 'global' : 'mine').left, learned: memoryFit(memory, 'learned').left }
+  const unseen = new Set([...(cut?.yours ?? []), ...(cut?.learned ?? [])].map(m => m.id))
+  const cutLine = (l?: Memory[]) => !!l?.length && <p className="warn small">{l.length === 1 ? "1 older memory doesn't fit: agents don't see it" : `${l.length} older memories don't fit: agents don't see them`}</p>
   const full = mine.length >= MEMORY_MAX
   const add = () => draft.trim() && !full && save([...memory, { id: newId(), text: draft.trim(), at: Date.now() }]).then(() => setDraft(''), () => {})
   // a learned one kept as yours: the agents' rolling list no longer drops it
@@ -320,6 +325,7 @@ export function MemoryList({ memory, save, global, compact, last, bot, forAll, t
           {mine.length}/{MEMORY_MAX}
         </span>
       </div>
+      {cutLine(cut?.yours)}
       {!mine.length && <p className="muted small">Nothing yet.</p>}
       {!!mine.length && !mine.some(hit) && <p className="muted small">None has “{q.trim()}”.</p>}
       {[...mine].reverse().filter(hit).map(m => item(m))}
@@ -343,6 +349,7 @@ export function MemoryList({ memory, save, global, compact, last, bot, forAll, t
           </span>
         )}
       </div>
+      {cutLine(cut?.learned)}
       {(compact ? last || err : err) && ( // a bot's list: Keep it for every bot's error
         <p className={`small ${err || (last && !last.ok) ? 'field-err' : 'muted'}`}>
           {err || (last!.ok ? `Compacted ${ago(last!.at)}: ${last!.before} → ${last!.after}${last!.why === 'you' ? '' : last!.why === 'full' ? ' (it was full)' : ' (every few days)'}` : `Compacting failed ${ago(last!.at)}: ${last!.error}`)}
@@ -422,7 +429,7 @@ export function MemoryList({ memory, save, global, compact, last, bot, forAll, t
             </div>
           </div>
         ) : (
-          <div key={m.id} className="mem">
+          <div key={m.id} className={`mem${unseen.has(m.id) ? ' unseen' : ''}`} data-tip={unseen.has(m.id) ? "Doesn't fit: agents don't see it" : undefined}>
             <div className="mem-text">
               <Markdown src={m.text} />
             </div>

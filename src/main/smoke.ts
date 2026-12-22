@@ -234,6 +234,16 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['settings-layout', async () => (await clickText('.settings-view button', 'All'), await link('laki://settings/layout?spot=Rail')()), async () => !(await has('.settings-main[data-basic]')) && (await hasText('.settings-main h2', 'Layout')) && (await hasText('.settings-main h3', 'Rail'))],
     // All's list is taller than the window: it scrolls, no row squeezed under its text
     ['settings-rows', null, () => js<boolean>(`[...document.querySelectorAll('.settings-nav > button')].every(b => b.scrollHeight <= b.clientHeight + 1)`)],
+    // C28: more than fits: how many older ones agents don't see, each muted
+    ['settings-memory-cut', async () => {
+      await rpc('settingsSet', { memory: Array.from({ length: 20 }, (_, i) => ({ id: `cut${i}`, text: `Rule ${i + 1}: ${'keep commits small. '.repeat(100)}`, at: Date.now() - 86400000 * (20 - i) })) })
+      await link('laki://settings/memory')()
+      await waitFor(() => has('.settings-main .mem.unseen'), 'a memory that does not fit')
+    }, async () => {
+      const ok = await js<boolean>(`(n => n > 0 && document.querySelectorAll('.settings-main .mem.unseen').length === n)(Number(/^(\\d+) older memories don't fit/.exec([...document.querySelectorAll('.settings-main .warn')].map(e => e.textContent).find(t => t.includes("don't fit")) ?? '')?.[1]))`)
+      await js(`document.querySelector('.settings-main .mem.unseen').scrollIntoView({ block: 'center' })`)
+      return ok
+    }],
     // Terminal › Shell: the daemon's list came (the login shell first, Another path… last)
     ['settings-shell', link('laki://settings/terminal?spot=Shell'), () => js<boolean>(`[...document.querySelectorAll('.settings-main select')].some(s => s.options[0]?.textContent.startsWith('Your login shell') && s.options[s.options.length - 1].value === '…')`)],
     // Settings › Notifications: an old link to a setting General held lands there, its table drawn (6 rows and more)

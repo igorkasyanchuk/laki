@@ -5,15 +5,15 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { closeSync, constants as fsConstants, existsSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { memoryFit } from '../shared/memoryFit.ts'
 import { type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, type Project, type Workspace } from '../shared/types.ts'
 import { changed, findProject, save, state } from './core.ts'
 
 // a project's memory, for its claude and codex at every start (with Laki's note): Settings' global memory (the user's
 // rules for every project), the project's own from the user, then what agents learned (auto-memory), and how to add to
-// it. ponytail: each item cut at MEMORY_SAYS characters, the newest kept within MEMORY_NOTE bytes (MEMORY_GLOBAL for the
-// global ones; one argument: Linux takes 128 KB at most); control characters dropped (a NUL fails the spawn, TOML
-// refuses DEL)
-const MEMORY_SAYS = 2000
+// it. ponytail: each item cut, the newest kept within a budget (shared/memoryFit.ts, the lists' "don't fit" line too;
+// one argument: Linux takes 128 KB at most); control characters dropped (a NUL fails the spawn, TOML refuses DEL)
+
 // ---------- B6: a project's notes and memory in its repo (its page's Notes and Memory: In the repo), .laki/notes.md and
 // .laki/memory.md, so git shares them with teammates and your other Macs; each Mac opts in (p.inRepo, this Mac's
 // state). Switching moves nothing: Laki's own (p.notes, p.memory) stay as they were and come back when it's off. An
@@ -108,32 +108,16 @@ export function notesSet(p: Project, text: string) {
   repoWrite(p.path, REPO_NOTES, text.trim() ? `${text.slice(0, 100000).replace(/\s+$/, '')}\n` : '')
 }
 
-const MEMORY_NOTE = 40000
-const MEMORY_GLOBAL = 30000
 export const memoryNote = (p?: Project, root?: string) => Object.values(memoryParts(p, root)).filter(Boolean).join('\n\n')
 // the user's memory (theirs and what agents learned) apart from Laki's own line on how to add to it: codex gets the
 // first in a file (codexMemory)
 export function memoryParts(p?: Project, root?: string): { mem: string; how: string } {
-  const day = (t: number) => new Date(t).toISOString().slice(0, 10)
-  const item = (m: Memory) => {
-    const t = m.text.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '').trim()
-    return `- ${m.auto ? `[${m.id}] ` : ''}${day(m.at)}: ${(t.length > MEMORY_SAYS ? `${t.slice(0, MEMORY_SAYS)}…` : t).replace(/\n/g, '\n  ')}`
-  }
-  const fit = (l: Memory[], room: number) => {
-    const out: string[] = []
-    for (const m of [...l].reverse()) {
-      const s = item(m)
-      if ((room -= Buffer.byteLength(s) + 1) < 0) break
-      out.unshift(s)
-    }
-    return out
-  }
-  const global = fit((Array.isArray(state.settings?.memory) ? state.settings.memory : []).filter(m => m && typeof m.text === 'string' && Number.isFinite(m.at) && !m.auto).slice(-MEMORY_MAX), MEMORY_GLOBAL) // an imported file's: only well-formed ones
+  const global = memoryFit(state.settings?.memory, 'global').lines
   const told = global.length ? `Global memory: the user's own rules for every session in every project, newest last (follow these):\n${global.join('\n')}` : ''
   if (!p) return { mem: told, how: '' }
-  const all = memoryOf(p, root) ?? []
-  const mine = fit(all.filter(m => !m.auto).slice(-MEMORY_MAX), MEMORY_NOTE * 0.6)
-  const learned = fit(all.filter(m => m.auto).slice(-MEMORY_MAX), MEMORY_NOTE * 0.4)
+  const all = memoryOf(p, root)
+  const mine = memoryFit(all, 'mine').lines
+  const learned = memoryFit(all, 'learned').lines
   return {
     mem: [
       told,
