@@ -41,6 +41,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Laki on your phone no longer shows chat buttons only the Mac can use: Switch back and Keep after a branch change, Continue on a fresh branch, a goal's Resume, a scheduled task's Pause and Edit, Update Claude Code, Copy diagnostics.
 - The Reader's pinned list of your prompts stays open when you click its own empty area, and its search no longer runs past its edge.
 - PDF notes: a note's number leads back to its place, ⌘⏎ sends them, and Esc no longer throws away what you were typing.
+- /secret DEPLOY_TOKEN asks for the value at once: it no longer asks for the name you just typed.
 
 ## 0.106.0 · Dec 21, 2026
 

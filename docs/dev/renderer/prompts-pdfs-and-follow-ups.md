@@ -4,7 +4,7 @@ Seven small features that share the prompt box, the queue and a workspace's bran
 
 - **Attach a secret** (#1): PromptInput's + menu (a menu whenever `local` and not a bot's `vault`) has *Secret…*;
   `/secret` (or `/secret NAME`) sent from the box, or its row in the `/` list (text.ts `completions`' `secret`, picked
-  through `useComplete`'s `onSecret`), opens the same two asks: a name, then the value (ui.tsx `askText`'s `secret`: a
+  through `useComplete`'s `onSecret`), opens the same two asks: a name (text.ts `secretName`; named already: none, U97), then the value (ui.tsx `askText`'s `secret`: a
   password field). The value goes to the daemon's `secretKeep` (a 0600 file, as a pasted one's *Pass as a secret*);
   the box holds an `Img` with `secret: <name>` (a `SecretChip`), and `withImages` writes shared/secrets.ts'
   `secretNamed(path, name)` for it instead of a path. The value is never in the box, a draft or the view.

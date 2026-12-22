@@ -154,6 +154,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     await waitFor(() => has('.pdf .art-draft input'), "the note's box")
     await typeIn('.pdf .art-draft input', 'Add the Q4 total')
   }
+  // sent from the Reader's box
+  const say = async (text: string) => (await js(`(t => (Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${q(text)}), t.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.rd-box textarea'))`), await click('.rd-box button.primary')())
   // a key pressed in the PDF's view (its root, or what's named)
   const pdfKey = (k: string, sel = '.pdf', meta = false) => js(`(e => { const m = document.activeElement; if (m !== e) e.focus(); e.dispatchEvent(new KeyboardEvent('keydown', { key: ${q(k)}, metaKey: ${meta}, bubbles: true, cancelable: true })) })(document.querySelector(${q(sel)}))`)
   // E26: a workspace whose PR is merged (gh's answer for its branch), its agent up
@@ -1427,10 +1429,11 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click(row((await named('fix-cart-total')).id))()
       await readAs('Reader')
       await waitFor(() => has('.rd-box textarea'), "the Reader's box")
-      await js("(t => (Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, '/secret'), t.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.rd-box textarea'))")
-      await click('.rd-box button.primary')()
+      await say('/secret')
     }, () => hasText('.ask-box', 'Attach a secret')],
     ['secret-off', key('Escape'), async () => !(await has('.ask-box'))],
+    ['secret-named', () => say('/secret DEPLOY_TOKEN'), async () => (await hasText('.ask-box', 'Secret · DEPLOY_TOKEN')) && (await has('.ask-box input[type=password]'))], // U97: the value's dialog at once
+    ['secret-named-off', key('Escape'), async () => !(await has('.ask-box'))],
     // U96: ⌘⏎ from the note's field, twice at once: the notes in the agent's prompt, once
     ['pdf-send', async () => {
       await pdfMark()

@@ -2889,7 +2889,7 @@ window, nothing is sent to look, and a kept draft keeps it masked. Settings › 
 secret* turns it off.
 
 To give an agent a key you haven't pasted, the prompt box's + › *Secret…* (or `/secret`, `/secret DEPLOY_TOKEN` with
-its name) asks for a name, then the value, hidden as you type. It goes into such a file, a 🔒 chip with its name sits
+its name) asks for a name (not when you gave it), then the value, hidden as you type. It goes into such a file, a 🔒 chip with its name sits
 above the box (✕ removes it), and the prompt says only the name and the file's path. The Reader's box takes `/secret`
 too. For an agent on this Mac.
 

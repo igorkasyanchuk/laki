@@ -14,7 +14,7 @@ import { ago, bytes } from '../../shared/widget'
 import { api, bridge, openExternal } from './api'
 import type { ChatDraft } from './drafts'
 import { mentionText, useRefDrop } from './refDrop'
-import { type AgentCommand, botMentionsOf, completeInto, type Mention, completions, pathText, type Ref, said, type Trigger, triggerAt, withPaths } from './text'
+import { type AgentCommand, botMentionsOf, completeInto, type Mention, completions, pathText, type Ref, said, secretName, type Trigger, triggerAt, withPaths } from './text'
 import type { PromptMode, PromptRec, PromptScope } from '../../shared/promptHistory'
 import { promptModes, promptsIn, withRecent } from '../../shared/promptHistory'
 import { askText, Icon, keep, load, type MenuItem, useMenu } from './ui'
@@ -126,9 +126,10 @@ export const SecretChip = ({ name, onRemove }: { name: string; onRemove?: () => 
 // /secret in a box (DEPLOY_TOKEN after it: its name), sent: the secret's dialog instead of a message
 export const SECRET_CMD = /^\/secret(?:\s+(\S{1,60}))?\s*$/
 // its dialog: a name, then the value masked, into a 0600 file (the daemon's secretKeep, as a pasted one's Pass as a
-// secret; a host's workspace refused there): its chip, or none (Cancel). PromptInput's and the Reader's
+// secret; a host's workspace refused there): its chip, or none (Cancel). PromptInput's and the Reader's. One /secret named
+// already (U97): its value at once, the name in that dialog's title
 export async function askSecret(named: string, ws?: string): Promise<Img | undefined> {
-  const name = (await askText('Attach a secret', { text: 'Its name, as the agent will know it. Its value comes next, hidden as you type.', value: named, placeholder: 'DEPLOY_TOKEN', ok: 'Next' }))?.replace(/\s+/g, '_').slice(0, 60)
+  const name = secretName(named) || secretName(await askText('Attach a secret', { text: 'Its name, as the agent will know it. Its value comes next, hidden as you type.', placeholder: 'DEPLOY_TOKEN', ok: 'Next' }))
   if (!name) return
   const value = await askText(`Secret · ${name}`, { text: 'Its value goes into a file only you and the agent can read. The prompt carries only that file’s path.', placeholder: 'Paste or type its value', secret: true, ok: 'Attach' })
   if (!value?.trim()) return

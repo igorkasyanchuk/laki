@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { browserUrl, devServers, groupNew, menuKeys, leftClock, completeInto, completions, mentionsOf, rmVerdict, bulkRisk, withMentions, csvSep, fillTemplate, importable, initials, laterText, limitsCrossed, limitText, MAIL_OK, paletteGroups, nameOf, parseCsv, parseDuration, parseLater, parseMails, parseSize, previewAddr, previewUrl, prPill, prRef, replyText, rowFact, shortPath, templated, templatesFor, toCsv, triggerAt, wavOf, webmail, withPaths, wordTrim, wsShown, youtubeEmbed , wordDiff, promptsOf } from '../src/renderer/src/text.ts'
+import { browserUrl, devServers, groupNew, menuKeys, leftClock, completeInto, completions, mentionsOf, rmVerdict, bulkRisk, withMentions, csvSep, fillTemplate, importable, initials, laterText, limitsCrossed, limitText, MAIL_OK, paletteGroups, nameOf, parseCsv, parseDuration, parseLater, parseMails, parseSize, previewAddr, previewUrl, prPill, prRef, replyText, rowFact, shortPath, templated, templatesFor, toCsv, triggerAt, wavOf, webmail, withPaths, wordTrim, wsShown, youtubeEmbed , wordDiff, promptsOf, secretName } from '../src/renderer/src/text.ts'
+
+test('U97: a secret named after /secret needs no name dialog: its name cleaned up as one typed there', () => {
+  assert.deepEqual([secretName('DEPLOY_TOKEN'), secretName(' my  deploy key '), secretName(' \n'), secretName(undefined), secretName(null)], ['DEPLOY_TOKEN', 'my_deploy_key', '', '', ''])
+  assert.equal(secretName('x'.repeat(80)).length, 60)
+})
 
 test('prompt templates: variables, unknown ones kept, a template without {{prompt}} gets it after', () => {
   assert.equal(fillTemplate('Fix {{ prompt }} in {{project}} from {{base}}; {{who}}', { prompt: 'login', project: 'app', base: 'main' }), 'Fix login in app from main; {{who}}')
