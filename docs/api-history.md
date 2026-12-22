@@ -417,3 +417,4 @@ needs no bump: `settingsSet` keeps any field.
 408: the view's `ghOut: { [host]: since }` (gh isn't signed in where its PR scans run; `''`: this Mac), a PR's `signedOut` and the `ghOut { host }` event (R136)
 409: a bot's `focus` and a side thread's (what its chat works on), the bot's own `botFocus`, and `botThread`'s `unfocus` (the chip's ✕) (A107)
 410: `accountMove` (`agent`, `was`: the open chats on the account that was the default, restarted on the new one; `{ now, later, left }`) (C29)
+411: `chatStep` (`tab`, `id`: what one tool step returned, `{ text, cut, failed, gone }`), a tool run's `ids` and `bad` in `chatRead` (C31)

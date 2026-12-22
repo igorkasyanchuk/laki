@@ -12,7 +12,7 @@ import { costOf, type CtxLast, type Found, type Goal, guardPrice, type Parts, pa
 import { codexRateWindows } from './usage.ts'
 import { maskSecrets, SECRETS } from '../shared/secrets.ts'
 
-export type Said = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new' | 'think'; text: string; took?: number /* think: how long it thought, ms */; kid?: Kid /* #2: a codex subagent's launch (its own tool line) */; found?: Found[]; shown?: SaidShow[] /* F39: its laki_show calls */; fail?: number; stopped?: true; at?: number; end?: number; cost?: number } // F6: at, end: its first and last line's time (the transcript's); cost: on a `you`, what the turn it started cost so far (claude's usage at API prices; none: a model with no price, codex) // fail: a run of tool calls', how many failed (claude's is_error: the Reader's Hide successful keeps that run); stopped: you stopped the turn there (Esc): a prompt of yours with it had no answer (the Reader's Edit and resend); new: the Reader's line where the tab's next chat (a /clear) begins (meters.ts chatRead)
+export type Said = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new' | 'think'; text: string; took?: number /* think: how long it thought, ms */; kid?: Kid /* #2: a codex subagent's launch (its own tool line) */; found?: Found[]; shown?: SaidShow[] /* F39: its laki_show calls */; ids?: string[] /* C31, a tool run's in the Reader: each line's call id ('': none) */; bad?: number[] /* its lines whose call failed */; fail?: number; stopped?: true; at?: number; end?: number; cost?: number } // F6: at, end: its first and last line's time (the transcript's); cost: on a `you`, what the turn it started cost so far (claude's usage at API prices; none: a model with no price, codex) // fail: a run of tool calls', how many failed (claude's is_error: the Reader's Hide successful keeps that run); stopped: you stopped the turn there (Esc): a prompt of yours with it had no answer (the Reader's Edit and resend); new: the Reader's line where the tab's next chat (a /clear) begins (meters.ts chatRead)
 
 // #2: a codex subagent (spawn_agent) on its launch's line in the parent's Reader: its thread (from the call's output,
 // else meters.ts' kidsInto matches them in order), its task, its steps (each tool call: the newest KID_STEPS; more: how many
@@ -161,6 +161,7 @@ export function foundOf(kind: Found['kind'], r: unknown): Omit<Found, 'step'> | 
 // alone: everyone else's reading (sharing, search, the last answer) goes without them (sansThoughts)
 const lineAt = new WeakMap<Said[], number>() // the time of the last line read onto a list: a thought's start
 export function sansThoughts(said: Said[]): Said[] {
+  if (said.some(x => x.ids)) said = said.map(({ ids: _i, bad: _b, ...x }) => x) // C31: the Reader's too
   if (!said.some(x => x.who === 'think')) return said
   const out: Said[] = []
   for (const x of said) {
@@ -199,6 +200,17 @@ export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: M
     if (last && last.who === who && who !== 'you' && !last.kid) (last.text += (who === 'tool' ? '\n' : '\n\n') + text), at && (last.end = at)
     else out.push({ who, text, ...(at && { at }) })
   }
+  // a tool call, a line of its run; for the Reader (think) with its id, whose output it opens (C31)
+  const step = (t: string, id: unknown) => {
+    add('tool', t)
+    if (think) (out.at(-1)!.ids ??= []).push(typeof id === 'string' ? id : '')
+  }
+  const failed = (use: string) => {
+    const l = out[ids?.get(use) ?? -1]
+    if (!l) return
+    l.fail = (l.fail ?? 0) + 1
+    if (l.ids?.includes(use)) (l.bad ??= []).push(l.ids.indexOf(use))
+  }
   // F6: a claude answer's usage, at API prices, onto the message that started its turn. An answer is a line per block,
   // each with its usage so far: the last one counts, by its id (ids' "$" keys: what was counted for it)
   const spent = (j: Line) => {
@@ -230,7 +242,7 @@ export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: M
         else if (j.type === 'assistant' && x.type === 'text') add('agent', x.text)
         else if (j.type === 'assistant' && x.type === 'thinking') think && thought(x.thinking)
         else if (j.type === 'assistant' && x.type === 'tool_use') {
-          add('tool', toolLine(String(x.name), x.input))
+          step(toolLine(String(x.name), x.input), x.id)
           if (ids && typeof x.id === 'string') ids.set(x.id, out.length - 1)
           if (SHOW_TOOL.test(String(x.name)) && out.at(-1)?.who === 'tool') shows(out, x.id, x.input)
           if (typeof x.id === 'string' && (x.name === 'WebSearch' || x.name === 'Grep' || x.name === 'Glob') && out.at(-1)?.who === 'tool')
@@ -240,8 +252,7 @@ export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: M
         } else if (j.type === 'user' && x.type === 'tool_result') {
           const use = String(x.tool_use_id)
           shownEnds(out, use, x.content, !!x.is_error)
-          const at = x.is_error ? ids?.get(use) : undefined
-          if (at !== undefined && out[at]) out[at].fail = (out[at].fail ?? 0) + 1
+          if (x.is_error) failed(use)
           const sk = seeking.get(out)?.get(use)
           if (sk) seeking.get(out)!.delete(use), (f => f && out[sk.at] && (out[sk.at].found ??= []).push({ step: sk.step, ...f }))(x.is_error ? undefined : foundOf(sk.kind, j.toolUseResult))
           if (!calls?.has(use)) continue
@@ -258,8 +269,7 @@ export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: M
       const m = j.type === 'message' ? j.message : undefined
       const parts = partsIn(m?.content)
       if (m?.role === 'toolResult') {
-        const at = m.isError ? ids?.get(String(m.toolCallId)) : undefined
-        if (at !== undefined && out[at]) out[at].fail = (out[at].fail ?? 0) + 1
+        if (m.isError) failed(String(m.toolCallId))
       } else
         for (const x of parts) {
           if (m?.role === 'user' && x?.type === 'text') add('you', x.text)
@@ -267,7 +277,7 @@ export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: M
           else if (m?.role === 'assistant' && x?.type === 'text') add('agent', x.text)
           else if (m?.role === 'assistant' && x?.type === 'thinking') think && thought(x.thinking)
           else if (m?.role === 'assistant' && x?.type === 'toolCall') {
-            add('tool', toolLine(String(x.name ?? 'tool').replace(/^\w/, ch => ch.toUpperCase()), x.arguments))
+            step(toolLine(String(x.name ?? 'tool').replace(/^\w/, ch => ch.toUpperCase()), x.arguments), x.id)
             if (ids && typeof x.id === 'string') ids.set(x.id, out.length - 1)
           }
         }
@@ -290,7 +300,7 @@ export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: M
         const id = UUID.exec(typeof p.output === 'string' ? p.output : JSON.stringify(p.output ?? ''))?.[0]
         if (k && !k.id && id) k.id = id.toLowerCase()
       } else if (j.type === 'response_item' && p && ['function_call', 'custom_tool_call', 'local_shell_call'].includes(p.type ?? '')) {
-        add('tool', toolLine(p.name ?? 'shell', args(p.arguments ?? p.input ?? p.action)))
+        step(toolLine(p.name ?? 'shell', args(p.arguments ?? p.input ?? p.action)), p.call_id)
         if (SHOW_TOOL.test(String(p.name)) && out.at(-1)?.who === 'tool') shows(out, p.call_id, args(p.arguments ?? p.input))
         if (SHOW_TOOL.test(String(p.name)) && ids && typeof p.call_id === 'string') ids.set(p.call_id, out.length - 1)
       }

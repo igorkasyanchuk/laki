@@ -292,6 +292,13 @@ test("chatRead: a failed call counts on its run, a stop marks what it stopped, a
     { who: 'agent', text: 'One fails.' },
     { who: 'you', text: 'Now deploy it', stopped: true }, // no answer: the Reader's Edit and resend
   ])
+  // C31: the Reader's own read has each step's id; one's output by it, an id the chat hasn't refused, an agent refused
+  assert.deepEqual((({ ids, bad }) => [ids, bad])((await rig.rpc('chatRead', { tab: tab.id, think: true })).said[1]), [['t1', 't2'], [0]])
+  assert.deepEqual(await rig.rpc('chatStep', { tab: tab.id, id: 't1' }), { text: 'exit 1', failed: true })
+  await assert.rejects(rig.rpc('chatStep', { tab: tab.id, id: 'message' }), /no such step in its chat/)
+  await assert.rejects(rig.rpc('chatStep', { tab: tab.id, id: 't1', from: { tab: tab.id } }), /read a tab's chat/)
+  writeFileSync(join(dir, 'chat-f.jsonl'), readFileSync(join(dir, 'chat-f.jsonl'), 'utf8').split('\n').map(l => (l.includes('tool_result') ? ' '.repeat(l.length) : l)).join('\n')) // compacted: its results gone, the chat as long
+  assert.deepEqual(await rig.rpc('chatStep', { tab: tab.id, id: 't1' }), { text: '', gone: true })
   // /clear: the next chat's file, the earlier one kept above a New session line (none written yet: the line alone)
   await rig.rpc('hook', { tab: tab.id, state: 'start', payload: { session_id: 'chat-g' } })
   const b = await until(async () => (r => r.said?.at(-1)?.who === 'new' && r)(await rig.rpc('chatRead', { tab: tab.id })), 'the line')

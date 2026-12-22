@@ -49,6 +49,11 @@
 .rd-kid-report { margin: var(--sp-2) 0 0; padding: var(--sp-2) var(--sp-4); border-left: 2px solid var(--line); color: var(--fg); } /* #2: a codex subagent's report */
 .rd-tool .rd-skill { margin-left: var(--sp-2); padding: 0 var(--sp-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--fg); } /* B7: a turn that loaded a skill */ .rd-tool summary { cursor: var(--cur-act); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rd-tool pre { margin: 4px 0 0; padding: var(--sp-3) var(--sp-4); max-height: 240px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-m); font: var(--fs-1)/1.45 var(--mono); white-space: pre-wrap; }
+/* C31: each step a line that opens to what it returned */
+.rd-steps { margin: 4px 0 0; padding: var(--sp-2) var(--sp-3); max-height: 420px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-m); font: var(--fs-1)/1.45 var(--mono); }
+.rd-step-line { display: flex; align-items: baseline; gap: var(--sp-2); padding: 1px 0; cursor: var(--cur-act); } .rd-step-line:hover { color: var(--fg); }
+.rd-step-line > button { flex: none; padding: 0; border: 0; background: none; color: inherit; } .rd-step-line > span:first-of-type { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.rd-step.bad > .rd-step-line { color: var(--error); } .rd-step pre { background: var(--bg); } .rd-step > :is(.muted, .warn) { padding: var(--sp-2) var(--sp-4); }
 /* #10: a search step's results under it (Reader's FoundList): a row each, a click opens the page or the file */
 .rd-found { margin-top: var(--sp-2); }
 .rd-found ul { margin: var(--sp-1) 0 0; padding: 0; list-style: none; }

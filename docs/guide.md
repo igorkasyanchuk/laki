@@ -2946,6 +2946,9 @@ its terminal: the turn ends, the next message can go, and the command is under *
 the tab shows: *3 running* while any of the workspace's Claude Code tabs has one (*2 finished* for ten minutes after the
 last ends); a click lists them all with *Output* and *Stop*, the finished ones as *Done*.
 
+A run of steps in the Reader (*Ran 3 commands*) opens to its steps, and each step to what it returned: 200 lines at most, the
+middle left out, with secrets hidden. With a failed step, that one is marked and opens first.
+
 The model button by the Reader's box (*Opus · High ▾*: the tab's, else its profile's, *Agent picks* with none; Claude Code and Codex tabs) picks another model or effort for the next message, on the same tab:
 *This turn only* has Claude Code switch with its own `/model` and `/effort` first, then gets your words, and the ones
 before come back as that turn ends (Claude Code itself saves what either sets as its default for new sessions); *Keep*

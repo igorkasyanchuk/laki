@@ -1067,7 +1067,7 @@ const api = {
   // at most); then it reads the view as it may (state)
   viewTick: (p: { after?: number; wait?: number; on?: string }) => core.viewWait(Number.isInteger(p?.after) ? p.after! : -1, Math.max(0, Math.min(25, Number(p?.wait) || 0)) * 1000, p?.on === 'tools' ? 'tools' : 'view'),
   mcpAppCall: (p: In<typeof mcpAppCall>) => mcpAppCall(p), // an MCP App's own tool call, once you allowed it
-  bgOutput: (p: In<typeof metersMod.bgOutput>) => metersMod.bgOutput(p), // the Reader's chips: a background task's output
+  chatStep: (p: In<typeof metersMod.chatStep>) => metersMod.chatStep(p), bgOutput: (p: In<typeof metersMod.bgOutput>) => metersMod.bgOutput(p), // the Reader's chips: a background task's output
   checkAgain: (p: In<typeof checkAgain>) => checkAgain(p), // Done means checked: verify.ts
   secondOpinion: (p: In<typeof runSecondOpinion>) => runSecondOpinion(p), // another agent's read-only review of a diff: verify.ts
   opinionLast: (p: In<typeof opinionLast>) => opinionLast(p), // the workspace's last one, kept, and whether its diff changed since; sent: mark findings sent
@@ -1932,7 +1932,7 @@ async function once(c: core.Conn | undefined, cid: string, run: () => Promise<un
 }
 // the busy calls that only touch the view's own state (an agent's hooks, keys, what you looked at, a pane's size): their
 // save waits its SAVE_MS with the rest (stateSave.ts); any other call's answer comes once what it changed is written
-const SAVE_LATER = new Set(['hook', 'input', 'resize', 'seen', 'unread', 'tabFocus', 'layoutSet', 'layoutMove', 'progress', 'view', 'detach', 'ping', 'presence', 'chatRead', 'widgetLogs', 'diff', 'termHeld', 'widgetRender', 'widgetRuns', 'usage', 'usageDays', 'resources', 'alerts', 'aiState'])
+const SAVE_LATER = new Set(['hook', 'input', 'resize', 'seen', 'unread', 'tabFocus', 'layoutSet', 'layoutMove', 'progress', 'view', 'detach', 'ping', 'presence', 'chatRead', 'chatStep', 'widgetLogs', 'diff', 'termHeld', 'widgetRender', 'widgetRuns', 'usage', 'usageDays', 'resources', 'alerts', 'aiState'])
 const flushSave = () => {
   try {
     core.saveFlush()

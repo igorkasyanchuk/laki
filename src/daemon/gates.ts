@@ -209,6 +209,7 @@ export const GATES: Record<string, Gate> = {
   chatImport: { who: 'from', agent: { no: "open the user's chats as tabs (the user does, from the project's menu)" }, remote: 'full' },
   chatList: { who: 'from', agent: { no: "list the user's chats outside Laki" }, remote: 'answer', read: true },
   chatRead: { who: 'from', agent: { no: "read a tab's chat (laki screen reads what it shows)" }, remote: 'answer', read: true, telegram: 'answer' }, // telegram: a workspace card's last reply (and /find's Show more)
+  chatStep: { who: 'from', agent: { no: "read a tab's chat (laki screen reads what it shows)" }, remote: 'answer', read: true },
   chatSearch: { who: 'from', agent: { no: "search the user's chats (laki screen reads what one tab shows)" }, remote: 'answer', read: true, telegram: 'answer' }, // telegram: /find
   omniSearch: { who: 'from', agent: { no: "search the user's chats, notes, specs and every workspace's diff" }, remote: 'answer', read: true },
   checkAgain: { who: 'from', agent: { no: 'run the Done check (its scripts run as the user)' }, remote: 'full' },

@@ -1818,7 +1818,7 @@ export function App() {
     setMode: (tab, mode) => call('tabMode', { tab, mode }),
     read: (tab, v, limit) => api.call('chatRead', { tab, v, ...(limit && { limit }), think: true }), onChat: (tab, f) => api.on(m => m.ev === 'chat' && m.tab === tab && f()), // A5: told as it grows
     keys: (tab, data) => void said(api.call('input', { tab, data })), // ←/→ between its questions
-    bgOutput: (tab, id) => api.call('bgOutput', { tab, id }),
+    bgOutput: (tab, id) => api.call('bgOutput', { tab, id }), step: (tab, id) => api.call('chatStep', { tab, id }),
     appCall: (tab, id, name, args) => api.call('mcpAppCall', { tab, id, name, arguments: args }),
     send: (tab, text, files) => call('send', { target: tab, text, whenIdle: true, steer: true, ...(files?.length && { attached: files }) }), // C12: the pictures it kept, its turn's
     ...(hasCap(view, 'artifact.pick') && { artifacts: (t: TabView) => (view?.workspaces.find(w => w.id === t.workspace)?.host ? Promise.reject(new Error("Its agent runs on another machine: the artifacts on this Mac aren't there")) : api.call<ArtPick[]>('artifactPick', { ws: t.workspace })) }), // its box's Artifacts…: paths in the message, on this Mac

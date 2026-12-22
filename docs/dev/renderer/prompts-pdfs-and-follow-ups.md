@@ -66,3 +66,10 @@ V75 (pdfView.css): a mark's number has a white ring (paper is white in every the
 Reader's chip: the pick for this message, else the tab's, else its profile's (as agentCmd.ts gives `--model`), by the
 name its agent gave it (`agentModels`, an exact id only) else the id, *Agent picks* and *Default effort* with none; the
 tip has the id and *from its profile*. The Reader asks no agent for its list on its own (`modelsNow`): its menu does.
+
+**A tool step's output** (C31, API 411): `chatOf` keeps, for the Reader's read alone (`think`; `sansThoughts` takes them
+out), a run's `ids` (each line's call) and `bad` (the lines that failed); ToolSteps.tsx draws each line with an id as one
+that opens, a run with a failed one at its first. The daemon's `chatStep { tab, id }` (gates as `chatRead`'s) reads the
+output from the chat's file then, by daemon/stepOut.ts (claude, codex, pi): secrets out (`redact`), 100 lines and 10 KB
+from each end at most, the middle left out and counted; `gone` when the file has none (still running, compacted). Lines
+of a chat Laki kept, and an ACP agent's, have no id: text alone.

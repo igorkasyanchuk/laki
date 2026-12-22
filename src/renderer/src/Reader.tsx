@@ -45,6 +45,7 @@ import { outbox, outText } from './outbox'
 import { nudgeSaid, planNow } from '../../shared/todos'
 import { type Agent, CLAUDE_MODES, EFFORTS, HIDDEN, sendQueues, type TabView } from '../../shared/types'
 import { runsLabel } from '../../shared/modelLabel'
+import { type StepOut, ToolSteps } from './ToolSteps'
 import { EffortPick, ModelPicker, modelsNow } from './ModelPicker'
 import type { ArtPick, AskExplained, Found, Proof, SaidShow, TurnMark } from '../../shared/types'
 import { ArtPicker } from './ArtPick'
@@ -63,7 +64,7 @@ export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the 
   showAgain?: (tab: string, id: string) => Promise<unknown> /* F39: what a laki_show call showed, to look at only */;
   dismiss: (tab: string) => Promise<unknown>; setMode: (tab: string, mode: string) => Promise<unknown>; draft: (tab: string,
   text?: string) => Promise<{ text?: string }>; keys?: (tab: string, data: string) => void; read: (tab: string, v?: number, limit?: number) => Promise<{ none?: boolean;
-  v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean; earlier?: number; live?: boolean }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; onChat?: (tab: string, f: () => void) => () => void /* A5: the daemon's chat event */; appCall?: (tab: string,
+  v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean; earlier?: number; live?: boolean }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; step?: (tab: string, id: string) => Promise<StepOut> /* C31: a tool step's output */; onChat?: (tab: string, f: () => void) => () => void /* A5: the daemon's chat event */; appCall?: (tab: string,
   id: string, name: string, args: unknown) => Promise<unknown>; send: (tab: string, text: string, files?: string[]) => Promise<unknown>; answer: (tab: string, n: number,
   label: string, say?: string) => void; alwaysAllow?: (tab: TabView) => void; review: (tab: TabView) => void; undo: (tab: TabView) => void;
   mentions?: (tab: TabView) => Mention[]; run?: (tab: TabView, text: string, same?: boolean) => unknown; proof?: (tab: TabView) => Proof | undefined;
@@ -536,7 +537,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           ))}
           {(a => a.length > 0 && <span className="rd-allowed" data-tip={a.map(r => `${r.tool} ${r.what}: allowed by the project's rule ${r.rule}`).join('\n')}> · {a.length} allowed by rule</span>)((tab.allowed ?? []).filter(r => x.text.includes(r.what)))}
         </summary>
-        <pre>{linkify(x.text)}</pre>
+        {api.step && x.ids ? <ToolSteps text={x.text} ids={x.ids} bad={x.bad} load={id => api.step!(tab.id, id)} /> : <pre>{linkify(x.text)}</pre>}
         {x.found?.map(f => <FoundList key={f.step} f={f} line={x.text.split('\n')[f.step] ?? ''} onOpen={(path, line) => api.openAt?.(tab, known?.at && known.files.has(`${known.at}/${path}`) ? `${known.at}/${path}` : path, line) /* F6: a search's are from where it ran */} />)}
       </details>
     ) : (

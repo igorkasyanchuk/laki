@@ -36,6 +36,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Global memory and a project's Memory say how many older memories don't fit, so agents don't see them.
 - After you switch the default Claude or Codex account, Laki offers to restart the open chats on it.
 - The model buttons of New workspace and the Reader name the model the chat uses, not the word *Model*.
+- In the Reader, each tool step opens to what it returned; a failed one is marked and opens first.
 
 ## 0.107.0 · Dec 22, 2026
 

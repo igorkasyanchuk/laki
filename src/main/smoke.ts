@@ -1396,6 +1396,17 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => js<boolean>("document.querySelectorAll('.rd-kid').length === 2"), 'two subagent rows', 15000)
       await js("document.querySelector('.rd-kid')?.setAttribute('open', '')")
     }, () => js<boolean>("[...document.querySelectorAll('.rd-kid')].some(e => e.textContent.includes('At work')) && !!document.querySelector('.rd-kid-report')")],
+    // C31: a run of two steps opened, then its second: what that one returned, under its line alone
+    ['reader-step', async () => {
+      const f = join(process.env.HOME ?? '', '.codex/sessions/2026/12/02/rollout-2026-12-02T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50.jsonl')
+      const l = (payload: object) => `${JSON.stringify({ type: 'response_item', payload })}\n`
+      const ran = (id: string, cmd: string, output: string) => l({ type: 'function_call', name: 'shell', arguments: JSON.stringify({ command: cmd }), call_id: id }) + l({ type: 'function_call_output', call_id: id, output: JSON.stringify({ output, metadata: { exit_code: 0 } }) })
+      appendFileSync(f, ran('st1', 'npm run lint', 'no problems') + ran('st2', 'npm run typecheck', 'src/theme.ts\nFound 0 errors in 48 files.'))
+      await waitFor(() => hasText('.rd-tool .rd-step', 'npm run typecheck'), 'its steps')
+      await js("[...document.querySelectorAll('.rd-tool')].at(-1).querySelector('summary').click()")
+      await nap(300)
+      await js("[...document.querySelectorAll('.rd-tool')].at(-1).querySelectorAll('.rd-step-line button')[1].click()")
+    }, async () => (await hasText('.rd-tool .rd-step pre', 'Found 0 errors')) && (await js<number>("document.querySelectorAll('.rd-step pre').length")) === 1],
     // U95: the pinned prompt list stays as its own empty area and its no-match row are clicked, and goes at the chat's
     ['peek-pin', async () => {
       if (!(await has('.rd-jump'))) readerSays('user_message', 'then the settings page'), readerSays('agent_message', 'Done: it follows the theme too.')

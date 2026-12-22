@@ -10,6 +10,7 @@ import { readJson, writeAtomic } from '../shared/conn.ts'
 import { planDone } from '../shared/todos.ts'
 import { EFFORTS, partsTokens, type ChatHit, type Goal, HOME_ACCOUNT, type Parts, partsAdd, type PR, type PrCost, priceOf, type Tab, type TabView, type Today, type UsageWindow, type Workspace } from '../shared/types.ts'
 import { accountNamed, homeDir } from './accounts.ts'
+import { type StepOut, stepOut } from './stepOut.ts'
 import { broadcast, changed, chatFile, findWs, keptChat, keptOnly, log, openPath, presetOf, state, wsLog } from './core.ts'
 import { type SkillLoad, ymd } from '../shared/skillAudit.ts'
 import { type Outcome, scoreDays, scoresOf } from '../shared/scores.ts'
@@ -144,7 +145,7 @@ export function chatRead(p: { tab: string; v?: number; limit?: number; think?: b
   const all = p.think === true ? read : sansThoughts(read)
   const cut = Math.max(0, all.length - n)
   const from = cut - (r.past?.length ?? 0) // said[k] is what's sent's [k - from]: MCP Apps' at (mcpApps.ts)
-  return { v: r.v, said: all.slice(cut), ...(from !== 0 && { from }), ...(all !== read && { thin: true as const /* lines taken out: said's numbers aren't the chat's */ }), ...(cut > 0 && { earlier: cut }), ...(r.bg.bg.size > 0 && { bg: [...r.bg.bg.values()] }), ...((r.kept || r.old) && { kept: true }), ...live }
+  return { v: r.v, said: all.slice(cut), ...(from !== 0 && { from }), ...(all.length !== read.length && { thin: true as const /* lines taken out: said's numbers aren't the chat's */ }), ...(cut > 0 && { earlier: cut }), ...(r.bg.bg.size > 0 && { bg: [...r.bg.bg.values()] }), ...((r.kept || r.old) && { kept: true }), ...live }
 }
 // #2: a codex chat's subagents, its own threads (codexKids whose parent is the chat), oldest first, each with when its
 // rollout was last written; looked for every KID_LOOK, each read again as it grows (kidRead). One silent KID_QUIET isn't
@@ -222,22 +223,35 @@ export const kidEnd = (tab: Tab, thread: unknown) => typeof thread === 'string' 
 // a kept copy's chat, whole (its newest SHARE_READ): what a restored tab's agent deleted, above its New session line
 function keptSaid(agent: string, file: string): Said[] {
   try {
-    const size = statSync(file).size
-    const n = Math.min(size, SHARE_READ)
-    const buf = Buffer.allocUnsafe(n)
-    const fd = openSync(file, 'r')
-    let got = 0
-    try {
-      got = readSync(fd, buf, 0, n, size - n)
-    } finally {
-      closeSync(fd)
-    }
     const said: Said[] = []
-    chatOf(agent, buf.subarray(0, got).toString('utf8'), said)
+    chatOf(agent, endOf(file), said)
     return said.slice(-400)
   } catch {
     return []
   }
+}
+// a chat's file, its newest SHARE_READ
+function endOf(file: string): string {
+  const size = statSync(file).size
+  const n = Math.min(size, SHARE_READ)
+  const buf = Buffer.allocUnsafe(n)
+  const fd = openSync(file, 'r')
+  try {
+    return buf.subarray(0, readSync(fd, buf, 0, n, size - n)).toString('utf8')
+  } finally {
+    closeSync(fd)
+  }
+}
+
+// C31: what one tool step of a tab's chat returned (the Reader's, opened): read from the chat's file then, never sent
+// with the chat; only a step the chat has. gone: the file it was in was replaced, or has nothing for it (yet)
+export function chatStep(p: { tab: string; id: string }): StepOut {
+  const tab = state.tabs.find(t => t.id === p.tab)
+  if (!tab) throw new Error('no such tab')
+  chatRead({ tab: tab.id })
+  const r = readers.get(tab.id)
+  if (typeof p.id !== 'string' || !p.id || !r?.said.some(x => x.ids?.includes(p.id))) throw new Error('no such step in its chat')
+  return (r.file && existsSync(r.file) && stepOut(tab.preset!, endOf(r.file), p.id)) || { text: '', gone: true }
 }
 
 // what a claude tab's chat left running in the background as its process ended (its transcript read now, its last

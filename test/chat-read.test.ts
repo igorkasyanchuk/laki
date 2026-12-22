@@ -2,6 +2,7 @@
 // read a chunk at a time as a transcript grows
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { stepOut, trimmed } from '../src/daemon/stepOut.ts'
 import { chatOf, type Said, sansThoughts, showOf } from '../src/daemon/share.ts'
 
 const call = (id: string, input: object, name = 'mcp__laki__laki_show') => JSON.stringify({ type: 'assistant', timestamp: '2026-12-17T10:00:00Z', message: { id: `m${id}`, content: [{ type: 'tool_use', id, name, input }] } })
@@ -49,4 +50,43 @@ test('F39: hostile input: hidden characters, a wall of words, not strings; runs 
   assert.deepEqual(showOf(undefined), { title: 'A window', files: [] })
   const said: Said[] = [{ who: 'tool', text: 'a', shown: [{ title: '1', files: [] }] }, { who: 'think', text: 'hm' }, { who: 'tool', text: 'b', shown: [{ title: '2', files: [] }] }]
   assert.deepEqual(sansThoughts(said).map(x => x.shown?.map(s => s.title)), [['1', '2']])
+})
+
+// C31: each step of a run has its call's id for the Reader (think) and which failed; its output from the chat's file
+test('C31: a run\'s ids and failed lines, for the Reader alone; a step\'s output by its id: claude\'s, codex\'s, pi\'s', () => {
+  const FAKE = 'sk-ant-' + 'fake0'.repeat(8)
+  const use = (id: string, name: string, input: object) => ({ type: 'tool_use', id, name, input })
+  const claude = [
+    { type: 'assistant', message: { content: [use('t1', 'Bash', { command: 'npm test' }), use('t2', 'Read', { file_path: 'a.ts' })] } },
+    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', is_error: true, content: `exit 1\n\x1b[31mkey ${FAKE}\x1b[0m` }] } },
+    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't2', content: [{ type: 'text', text: 'one' }, { type: 'image', source: {} }] }] } },
+    { type: 'assistant', message: { content: [use('t3', 'Bash', { command: 'sleep 9' })] } },
+  ].map(x => JSON.stringify(x)).join('\n')
+  const said = chatOf('claude', claude, [], undefined, new Map(), true)
+  assert.deepEqual(said, [{ who: 'tool', text: 'Bash: npm test\nRead: a.ts\nBash: sleep 9', ids: ['t1', 't2', 't3'], fail: 1, bad: [0] }])
+  assert.deepEqual(sansThoughts(said), [{ who: 'tool', text: 'Bash: npm test\nRead: a.ts\nBash: sleep 9', fail: 1 }])
+  assert.equal(chatOf('claude', claude)[0].ids, undefined, 'a shared chat has none')
+  const failed = stepOut('claude', claude, 't1')!
+  assert.equal(failed.failed, true)
+  assert.match(failed.text, /^exit 1\nkey /)
+  assert.ok(!failed.text.includes(FAKE) && !failed.text.includes('\x1b'), failed.text)
+  assert.deepEqual(stepOut('claude', claude, 't2'), { text: 'one\n[an image]' })
+  assert.equal(stepOut('claude', claude, 't3'), undefined, 'still running')
+  const codex = [
+    { type: 'response_item', payload: { type: 'function_call', name: 'shell', call_id: 'c1', arguments: JSON.stringify({ command: ['ls'] }) } },
+    { type: 'response_item', payload: { type: 'function_call_output', call_id: 'c1', output: JSON.stringify({ output: 'a.ts\nb.ts\n', metadata: { exit_code: 0 } }) } },
+    { type: 'response_item', payload: { type: 'custom_tool_call_output', call_id: 'c2', output: 'Done!' } },
+  ].map(x => JSON.stringify(x)).join('\n')
+  assert.deepEqual(chatOf('codex', codex, [], undefined, new Map(), true)[0].ids, ['c1'])
+  assert.deepEqual([stepOut('codex', codex, 'c1'), stepOut('codex', codex, 'c2')], [{ text: 'a.ts\nb.ts' }, { text: 'Done!' }])
+  const pi = JSON.stringify({ type: 'message', message: { role: 'toolResult', toolCallId: 'p1', isError: true, content: [{ type: 'text', text: 'no such file' }] } })
+  assert.deepEqual(stepOut('pi', pi, 'p1'), { text: 'no such file', failed: true })
+  assert.equal(stepOut('claude', `not json t9\n${JSON.stringify({ type: 'user', message: { content: 'says t9' } })}`, 't9'), undefined, 'only a result')
+})
+test('C31: a long output: its start and its end, the middle left out and counted; long lines cut', () => {
+  const r = trimmed(Array.from({ length: 1000 }, (_, i) => `line ${i}`).join('\n'), false)
+  assert.deepEqual([r.cut, r.text.split('\n').length, r.text.split('\n')[100], r.text.split('\n').at(-1)], [800, 201, '… 800 lines left out …', 'line 999'])
+  const wide = trimmed(Array.from({ length: 30 }, () => 'x'.repeat(5000)).join('\n'), false)
+  assert.ok(Buffer.byteLength(wide.text) <= 21 << 10 && wide.cut! > 0, `${Buffer.byteLength(wide.text)} bytes`)
+  assert.deepEqual(trimmed('', false), { text: '' })
 })
