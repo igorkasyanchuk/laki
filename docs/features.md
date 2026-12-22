@@ -166,6 +166,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
   till then: the card says *Until 09:00 · don't push* with *Deny with note*, *Allow anyway* and *Clear rule*.
 - **MCP tool asks**: when an agent asks to use an MCP tool, Needs you, the notification and the notch list its arguments a
   row each (`channel: #eng`), a long one folded till *Show all*, one with characters you wouldn't see marked.
+- **MCP tool rules**: a project denies, or always asks about, an MCP tool by one of its arguments (`ask
+  linear__create_issue(team:ENG*)`), in Claude Code's tabs. Only you change them.
 - **Per-workspace tools**: ⋯ › Workspace › *Tools…* picks the MCP servers and skills a workspace's agents get; workers
   take their lead's. *Share my skills between agents* gives one agent's skills to Claude Code and Pi tabs too, and a list of them to Codex and Grok; the
   skills' audit under it shows each skill's token cost, the agents that see it, its loads (kept 90 days) and when one last loaded it, the ones not loaded in 30 days and what they cost each start, and a name two folders share.

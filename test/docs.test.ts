@@ -8,6 +8,7 @@ import { test } from 'node:test'
 import { AGENT_SETTINGS_NO, AGENT_SETTINGS_OK, OPEN, REMOTE_KEYS, REMOTE_NO, TELEGRAM_OK } from '../src/daemon/gates.ts'
 import { THEMES } from '../src/renderer/src/themes.ts'
 import { ACHIEVEMENTS } from '../src/shared/achievements.ts'
+import { mcpRuleOk } from '../src/shared/ask.ts'
 import { GROUPS } from '../src/shared/tools.ts'
 import { AGENT_NAMES, API } from '../src/shared/types.ts'
 import { BACKUP_KEEP, DATA_PLAIN, DATA_SECRETS } from '../src/daemon/dir.ts'
@@ -141,6 +142,13 @@ test('E20: no more raw fs calls on storage paths in src/daemon than test/storage
   const base = Number(read('test/storage-fs-baseline.txt').trim())
   assert.ok(n <= base, `${n} raw fs calls on a storage folder's paths in src/daemon, the baseline ${base}: go through storageIO.ts (writeNoFollow, readIn, readStorage, createIn, inRoot), or raise the baseline on purpose`)
   assert.equal(storageFsCount([...files, { name: 'new.ts', text: "writeFileSync(join(ws.storage, 'x.json'), data)" }]), n + 1, 'a new one is counted')
+})
+
+// E25: the MCP tool rules the guide and the features list show are ones Laki takes
+test("the docs' MCP tool rules are ones Settings accepts", () => {
+  const eg = ['docs/guide.md', 'docs/features.md'].flatMap(f => [...read(f).matchAll(/`(?:deny|ask)\s+([^`]+)`/g)].map(m => m[1]))
+  assert.ok(eg.length >= 3, `${eg.length} examples found`)
+  assert.deepEqual(eg.filter(x => !mcpRuleOk(x)), [])
 })
 
 // E24: a button in the chat that calls a method remote access refuses shows on a phone and only fails there. Each file and

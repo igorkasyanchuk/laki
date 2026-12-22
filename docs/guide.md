@@ -513,6 +513,16 @@ selected workspace's PR is in the status bar.
   command that names one, is always asked, and its card says *Asked because it touches `<glob>`*. A glob without `/`
   matches that name in any folder (`yarn.lock`). Suggestions are offered (migrations, `.github/**`, auth and secrets
   paths, lockfiles), none saved until you add it. Only you change the list, never an agent or a phone.
+- **MCP tool rules** (Settings › the project): deny or ask on one argument of an MCP tool, a line each, 50 at most. A
+  line is `deny` or `ask`, then the server's name, two underscores, the tool's name and the argument with what it must
+  match: `server__tool(arg:glob)`. For example `deny github__create_or_update_file(branch:main)` and
+  `ask linear__create_issue(team:ENG*)`. `*` is anything but `/`, `**` anything; a `*` alone isn't taken (it names nothing).
+  Only an argument that is text is looked at. *deny* refuses the call: the agent gets a no, you get no card, and
+  `daemon.log` has it when Claude Code had asked. *ask* always asks you, where Claude Code wouldn't (a tool you allowed
+  before, a mode that never asks) and whatever your auto-answer rules say. When both match, *deny* wins. They reach Claude Code's tabs only: Codex, Cursor and
+  the others don't tell Laki which MCP tool they call. A Claude Code tab open since before the project's first rule
+  holds only what Claude Code asks about, until it's closed and started again; on an SSH host that's always so; and while Laki's daemon isn't
+  answering, a call goes on by Claude Code's own rules. Only you change the list, on your Mac: never an agent, a bot or a phone.
 - **Rule suggestions**: allow the same kind of ask 5 times in a row in a project (a command's first words, like `npm
   run`, or a file's folder, like `src/ui/**`) and Laki asks once in its window: *You allowed npm run 5 times here: make
   it a rule?* with *Make it a rule*, *No* and *Don't suggest again*. A Deny of it starts that count over; a failed Done
