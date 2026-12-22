@@ -1,7 +1,7 @@
 // npm run test:sheet's pages (src/main/smoke.ts): each with what must show (`want`: some match visible) and what must
 // not (`not`: no match visible), checked before its picture is taken. `not` is what the page before it in the walk can
 // leave over it (the Review tab on Projects and the Reader once did); test/sheet-pages.test.ts holds every page to both
-export const SHEET_PAGES = ['projects', 'needs-you', 'reader', 'review', 'new-workspace', 'settings', 'board', 'schedule', 'schedule-scrolled', 'calendar', 'usage', 'ai', 'workflows', 'palette', 'show-image', 'show-compare', 'show-ui', 'show-form'] as const
+export const SHEET_PAGES = ['projects', 'needs-you', 'reader', 'review', 'new-workspace', 'settings', 'board', 'schedule', 'schedule-scrolled', 'calendar', 'usage', 'ai', 'workflows', 'palette', 'show-image', 'show-compare', 'show-ui', 'show-form', 'pdf-mark', 'followup-strip', 'secret-dialog'] as const
 // ponytail: PHONE by hand, the pages a phone gets to from the remote page's rail
 export const SHEET_PHONE = ['projects', 'needs-you', 'reader', 'new-workspace', 'settings', 'board'] as const
 // again with macOS's Increase contrast emulated (prefers-contrast: more): <page>-contrast, first in the sheet
@@ -28,6 +28,10 @@ const SEL: Record<string, SheetSel> = {
   'show-compare': { want: '.shown-modal .img-cmp-stack img', not: '.shown-modal .art-big' },
   'show-ui': { want: '.shown-modal .shown-ui', not: '.shown-modal .img-cmp' },
   'show-form': { want: '.shown-modal .shown-form .shown-card img', not: '.shown-modal .shown-ui' },
+  // E26
+  'pdf-mark': { want: '.pdf-page .pdf-mark', not: '.shown-modal' },
+  'followup-strip': { want: '.followup-strip', not: '.pdf' },
+  'secret-dialog': { want: '.ask-box', not: '.followup-strip, .pdf' },
 }
 // a phone's row click hides the sidebar: its workspace's tab bar instead, no rail page (the Board, its last) over it
 const PHONE: Record<string, Partial<SheetSel>> = {

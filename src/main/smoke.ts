@@ -122,6 +122,42 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     else shownAnswer.catch(() => {}) // its step says what came
   }
   const CHARTS = '# Charts\n\n```mermaid\nflowchart LR\n  cart --> pay --> done\n```\n\n```mermaid\nflowchart LR\n  cart --> --> [\n```\n'
+  // E26: the demo's reports/totals.pdf big, Box, a box dragged and a note typed (a draft of before stays as it was)
+  const pdfMark = async () => {
+    await key('Escape')()
+    const c = await named('fix-cart-total')
+    if (!(await has('.artifacts'))) {
+      await click(row(c.id))()
+      await waitFor(() => hasText('button.port-main', 'Artifacts:'), "the status bar's Artifacts")
+      await clickText('button.port-main', 'Artifacts:')
+    }
+    await waitFor(() => hasText('.artifacts .art-chip', 'Reports'), 'the chips')
+    await clickText('.artifacts .art-chip', 'Reports')
+    await waitFor(() => hasText('.artifacts .art-card', 'totals.pdf'), "the PDF's card")
+    await clickText('.artifacts .art-card', 'totals.pdf')
+    await waitFor(() => hasText('.pdf-mode button', 'Box'), "the PDF's Box button")
+    if (await has('.pdf-page .pdf-mark')) return
+    await clickText('.pdf-mode button', 'Box')
+    await waitFor(() => has('.pdf-page .pdf-draw'), 'its page to draw on')
+    const p = await js<{ x: number; y: number; w: number }>("(r => ({ x: r.x, y: r.y, w: r.width }))(document.querySelector('.pdf-page .pdf-draw').getBoundingClientRect())")
+    const at = (type: 'mouseDown' | 'mouseMove' | 'mouseUp', x: number, y: number) => w.webContents.sendInputEvent({ type, x: Math.round(p.x + x * p.w), y: Math.round(p.y + y * p.w), button: 'left', clickCount: 1, ...(type === 'mouseMove' && { modifiers: ['leftbuttondown'] as const }) })
+    at('mouseMove', 0.1, 0.08), at('mouseDown', 0.1, 0.08), await nap(60)
+    at('mouseMove', 0.3, 0.15), await nap(60), at('mouseMove', 0.45, 0.24), await nap(60)
+    at('mouseUp', 0.45, 0.24)
+    await waitFor(() => has('.pdf .art-draft input'), "the note's box")
+    await typeIn('.pdf .art-draft input', 'Add the Q4 total')
+  }
+  // E26: a workspace whose PR is merged (gh's answer for its branch), its agent up
+  const shipped = async () => {
+    const had = (await rpc<View>('state')).workspaces.find(x => x.name === 'free-shipping' || x.id === 'free-shipping')
+    if (had) return had
+    const made = await rpc('wsNew', { project: (await named('fix-cart-total')).project, preset: 'claude', name: 'free-shipping' })
+    writeFileSync(join(process.env.HOME ?? '', 'gh', `pr-${made.branch.replace(/\//g, '_')}.json`), JSON.stringify({ number: 38, state: 'MERGED', url: 'https://github.com/acme/shop/pull/38', title: 'Free shipping over $50', author: { login: 'demo' }, isDraft: false, headRefOid: 'abc138', mergeable: 'UNKNOWN', additions: 24, deletions: 3, updatedAt: new Date().toISOString(), reviews: [], statusCheckRollup: [] }))
+    await setUp(made.id)
+    await rpc('prRefresh', {})
+    await waitFor(async () => (await named('free-shipping')).pr?.state === 'MERGED', 'its PR merged', 15000)
+    return named('free-shipping')
+  }
   // E23: charts.md's charts in that theme: the good one a picture that decodes, the broken one its code and why
   let themeWas: View['settings'] | undefined
   const charts = (scheme: string) => js<boolean>(`(async () => {
@@ -298,6 +334,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, () => charts('dark')],
     ['mermaid-light', () => rpc('settingsSet', { theme: 'laki-light', themeAuto: false }), () => charts('light')],
     ['mermaid-off', async () => (await rpc('settingsSet', { theme: themeWas?.theme ?? null, themeAuto: themeWas?.themeAuto ?? null }), await key('Escape')()), async () => (await has('.artifacts .art-chip')) && !(await has('.modal'))],
+    // E26: a PDF's notes (#5): a box dragged on its page, a note typed, ready to send; not sent
+    ['pdf-mark', pdfMark, async () => (await has('.pdf-page .pdf-mark.draft')) && (await js<boolean>("[...document.querySelectorAll('.modal .buttons button.primary')].some(b => !b.disabled && b.textContent.trim() === 'Send 1 note')"))],
+    ['pdf-off', async () => (await clickText('.pdf .art-draft .grow, .pdf .art-draft button', 'Add'), await waitFor(() => has('.pdf .art-note:not(.art-draft)'), 'the note kept'), await click('.pdf .art-note button[aria-label="Take it out"]')(), await key('Escape')()), async () => !(await has('.modal'))],
     ['art-close', async () => (await clickText('.artifacts .art-chip', 'All'), await js("document.querySelector('.artifacts .art-head > .ib:last-of-type')?.click()")), async () => !(await has('.artifacts'))],
     // U25: a spec by its laki://specs link; @ in it lists the workspaces, a pick leaves @name linked (a chip), README.md
     // the link
@@ -1337,6 +1376,23 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await link('laki://new')()
     }, () => hasText('.nw-stray', 'only on your local')],
     ['base-sync', () => clickText('.nw-stray button', 'Sync'), () => hasText('.nw-stray', 'synced')],
+    // E26: its PR merged: the strip over its agent's prompt offers a fresh branch
+    ['followup-strip', async () => {
+      await key('Escape')()
+      const s = await shipped()
+      const tab = (await rpc<View>('state')).tabs.find(t => t.workspace === s.id && t.kind === 'agent')!
+      await link(`laki://ws/${s.id}?tab=${tab.id}`)()
+    }, () => js<boolean>("(s => !!s && /PR #38\\s*merged/.test(s.textContent) && !s.querySelector('button.primary').disabled)(document.querySelector('.followup-strip'))")],
+    // E26: /secret in the Reader's box: its dialog, over it
+    ['secret-dialog', async () => {
+      await key('Escape')()
+      await click(row((await named('fix-cart-total')).id))()
+      await readAs('Reader')
+      await waitFor(() => has('.rd-box textarea'), "the Reader's box")
+      await js("(t => (Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, '/secret'), t.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.rd-box textarea'))")
+      await click('.rd-box button.primary')()
+    }, () => hasText('.ask-box', 'Attach a secret')],
+    ['secret-off', key('Escape'), async () => !(await has('.ask-box'))],
     // U4, last (it empties the world): no project, Welcome; the demo's gh is signed out: its row has Sign in, what passes one line
     ['welcome', async () => {
       for (const w of (await rpc<View>('state')).workspaces) await rpc('wsRm', { id: w.id }).catch(() => {})
@@ -1410,6 +1466,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // look's glass over each (a capture has none: the window's vibrancy isn't in it)
     const wall = { bright: WALL, dark: 'radial-gradient(60% 70% at 15% 10%, #1f3a66, transparent 70%), radial-gradient(55% 60% at 85% 20%, #4a2347, transparent 70%), linear-gradient(160deg, #0d1424, #1c1026 55%, #2a1a10)' }[process.env.LAKI_SHEET_WALL ?? '']
     if (wall) await js(`document.head.insertAdjacentHTML('beforeend', ${q(`<style>html[data-wall] body::before { content: ''; display: block !important; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: ${wall} !important; }</style>`)}); document.documentElement.dataset.wall = ''`)
+    await shipped() // E26: in every look's sidebar, not only from the first follow-up page on
     // Projects again: the Review tab closed as you would (its agent's tab clicked: the review's own key opens it), then
     // the workspace's row and its Terminal
     const back = async () => {
@@ -1520,6 +1577,10 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   if (!process.env.LAKI_SMOKE_FIRST) out.push({ name: 'first-row', ok: first >= 0, ms: Math.round(first), ...(first < 0 && { why: 'no laki-sidebar mark' }) }) // Welcome has no row
   const only = process.env.LAKI_UI_STEPS ? new RegExp(process.env.LAKI_UI_STEPS) : undefined // the walk's steps named so alone, while you write one
   for (const [i, [name, go, sel]] of (process.env.LAKI_SMOKE_FIRST ? firstRun : sheet.length ? sheet : readme.length ? readme : only ? steps.filter(x => only.test(x[0])) : steps).entries()) {
+    if (process.platform !== 'darwin' && /(^|-)pdf-(mark|off)$/.test(name)) {
+      out.push({ name, ok: true, ms: 0, why: 'skipped: macOS draws the PDF' })
+      continue
+    }
     const at = Date.now()
     const seen = errors.length
     let why: string | undefined
