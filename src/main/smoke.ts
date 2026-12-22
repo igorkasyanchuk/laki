@@ -1175,6 +1175,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       writeFileSync(join(dir, 'nw-branch-menu.png'), (await w.webContents.capturePage()).toPNG())
       await clickText('.menu-item', (await named('dark-mode')).branch)
       await waitFor(async () => (await hasText('.nw-branch', 'is checked out in dark-mode')) && (await hasText('.nw-branch button', 'Open it')) && (await has('.nw-send:disabled')), 'a taken one, said')
+      await nap(400) // the menu gone, drawn
       writeFileSync(join(dir, 'nw-branch-taken.png'), (await w.webContents.capturePage()).toPNG())
       await click('.nw-top button[aria-label="Pick the branch"]')()
       await clickText('.menu-item', 'feature/login-fix')
@@ -1293,6 +1294,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => hasText('.reader .md-code-lang', 'markdown'), 'the block')
       if (!(await hasText('.reader .md-code pre', '# Release notes'))) throw new Error('not its source first')
       await clickText('.reader .md-code-seg button', 'Preview')
+      await nap(200)
+      await js("[...document.querySelectorAll('.reader .md-code-doc')].at(-1)?.scrollIntoView({ block: 'center' })") // its picture
     }, async () => (await hasText('.reader .md-code-doc h1', 'Release notes')) && (await hasText('.reader .md-code-doc strong', 'easier')) && !(await has('.reader .md-code-doc .md-code-head'))],
     // M9: a workflow run that asks you, over the agents in Needs you, answered there: its row goes, the run ends
     ['needs-flow', async () => {
