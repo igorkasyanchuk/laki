@@ -31,7 +31,8 @@ and profile in a module Map for the window's life, shared by every picker, with 
 `err`); a failure or an empty list is never kept as the answer, so the next picker to open asks again (agentModels'
 own MODELS_RETRY still spaces the CLI's runs), and *Refresh models* sends `refresh: true`, which skips it. The menu
 (`modelItems`): the filter, Favorites (settings.favModels, `<agent>:<id>`, folded by favFolded), default, the
-agent's models (each its name and line, MODEL_SAYS' price pill for claude's own, else *default* on its default),
+agent's models (each its name, line and context window, *200k* or *1M*, where models.json or its own name says one: C33, the daemon's
+`ctxSaid` on `agentModels`' answer, so models.json stays out of the bundle; MODEL_SAYS' price pill for claude's own, else *default* on its default),
 *Loading models…* or why none came back, *Another model by name…* and *Refresh models*. It is drawn again in place
 (useMenu's third: the items while it's open, its filter kept) as a list comes. `EffortPick` offers only the model's
 efforts (`effortsFor`: its own, its default's when none is picked, else the agent's fixed list). OpenRouter, an

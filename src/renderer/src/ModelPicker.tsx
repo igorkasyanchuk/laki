@@ -7,6 +7,7 @@
 // useAgentModels: one list per agent and profile for the window's life, every picker's; a failure or an empty one is
 // asked again the next time one opens (U16: never kept as none), Refresh asks the agent now
 import { type MouseEvent, useEffect, useRef, useState } from 'react'
+import { ctxSize } from '../../shared/modelLabel'
 import type { AgentModel } from '../../shared/types'
 import { modelOf, modelRows, PERM_WORDS, withinCeiling } from '../../shared/types'
 import { api } from './api'
@@ -64,7 +65,7 @@ export function modelItems(o: ModelMenu & { agent?: string; got: Models; refresh
   const key = (m: string) => `${o.agent}:${m}`
   let now = favs // what the stars set while it's open: each from the last one's list, not the menu's first
   const setFav = (m: string, on: boolean) => ((now = on ? [...now.filter(k => k !== key(m)), key(m)] : now.filter(k => k !== key(m))), void said(api.call('settingsSet', { favModels: now }), 'Favorites'))
-  const row = (m: string): MenuItem => (x => ({ label: m, mono: true, sub: x ? [x.name, x.sub].filter(Boolean).join(' · ') : MODEL_SAYS[m]?.[0], pill: MODEL_SAYS[m]?.[1] ?? (x?.def ? 'default' : undefined), tone: MODEL_SAYS[m]?.[2], hint: typed === m ? ON : undefined, ...(o.agent && { star: { on: favs.includes(key(m)), set: (on: boolean) => setFav(m, on) } }), run: () => o.pick(m) }))(o.got.items.find(y => y.id === m))
+  const row = (m: string): MenuItem => (x => ({ label: m, mono: true, sub: x ? [x.name, x.sub, x.ctx && ctxSize(x.ctx)].filter(Boolean).join(' · ') : MODEL_SAYS[m]?.[0], pill: MODEL_SAYS[m]?.[1] ?? (x?.def ? 'default' : undefined), tone: MODEL_SAYS[m]?.[2], hint: typed === m ? ON : undefined, ...(o.agent && { star: { on: favs.includes(key(m)), set: (on: boolean) => setFav(m, on) } }), run: () => o.pick(m) }))(o.got.items.find(y => y.id === m))
   const head: MenuItem[] = starred.length ? [{ label: `Favorites · ${starred.length}`, icon: folded ? 'chevronRight' : 'chevron', tip: folded ? 'Show your starred models' : 'Fold them away', run: () => void said(api.call('settingsSet', { favFolded: !folded }), 'Favorites') }, ...(folded ? [] : starred.map(row)), null] : []
   const none = o.got.status === 'loading' ? (o.got.items.length ? undefined : 'Loading models…') : (o.got.status === 'ok' || o.got.status === 'err') && !o.got.items.length ? (o.got.error ? `Couldn't list them: ${o.got.error}` : 'No models came back: check its sign-in, or Refresh') : undefined
   return [

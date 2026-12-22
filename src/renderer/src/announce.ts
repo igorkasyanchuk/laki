@@ -1,15 +1,19 @@
 // screen readers: what agents did, in words, through App's one live region (aria-live polite). useDaemon feeds it where
 // Needs you hears of a turn (heard); a line at most every SAY_EVERY, what came meanwhile merged into the next one: each
-// new ask "<workspace> needs you: <its choices>", finishes counted ("2 agents finished"). useDaemon leaves out Quiet,
+// new ask "<workspace> needs you: <its choices>", finishes counted ("2 agents finished"), one that
+// stopped without finishing by its workspace and why, more of them counted. useDaemon leaves out Quiet,
 // a hidden window, muted ones and a private workspace in Recording mode
-export type Heard = { kind: 'ask'; ws: string; choices?: string[] } | { kind: 'done' }
+export type Heard = { kind: 'ask'; ws: string; choices?: string[] } | { kind: 'done' } | { kind: 'stopped'; ws: string; why?: string } // stopped: it ended without finishing: an error, a limit, signed out (C34)
 export const SAY_EVERY = 5000
 
 // the line for what came since the last one
 export function sayLine(q: Heard[]): string {
   const asks = q.flatMap(h => (h.kind === 'ask' ? [h] : []))
-  const done = q.length - asks.length
+  const done = q.filter(h => h.kind === 'done').length
+  const stops = q.flatMap(h => (h.kind === 'stopped' ? [h] : []))
   const parts = asks.map(a => `${a.ws} needs you${a.choices?.length ? `: ${a.choices.join(', ')}` : ''}`)
+  if (stops.length === 1) parts.push(`${stops[0].ws} stopped${stops[0].why ? `: ${stops[0].why}` : ''}`)
+  else if (stops.length) parts.push(`${stops.length} agents stopped`)
   if (done) parts.push(`${done} agent${done === 1 ? '' : 's'} finished`)
   return parts.join('. ')
 }

@@ -117,8 +117,11 @@ test('an API error after your Esc is no error to go on from', async t => {
   await rig.rpc('send', { target: tab, text: 'slow one' })
   await until(async () => (await rig.tab(ws.id)).status === 'running', 'its turn')
   await rig.rpc('input', { tab, data: '\x1b' })
+  const c = await rig.connect()
   await rig.rpc('hook', { tab, state: 'failed', payload: { error: 'server_error' } })
   assert.equal((await rig.tab(ws.id)).failed, undefined)
+  assert.equal((await until(() => c.events.find((e: any) => e.ev === 'turn' && e.tab === tab), 'its end')).failed, 'you')
+  c.close()
 })
 
 test('continueOnError: once per turn, by itself, after the wait; off, never', async t => {
@@ -128,10 +131,13 @@ test('continueOnError: once per turn, by itself, after the wait; off, never', as
   await until(async () => /> /.test(await rig.screen((await rig.tab(ws.id)).id)), 'claude up')
   const tab = (await rig.tab(ws.id)).id
   const continues = async () => ((await rig.rpc('screen', { target: tab, lines: 200 })) as string).split('\n').filter(l => /^> ?continue/.test(l.trim()) || l.trim() === 'continue').length
+  const c = await rig.connect() // C34: the turn event says how it ended, for a screen reader
+  const ends = () => c.events.filter((e: any) => e.ev === 'turn' && e.failed).map((e: any) => e.failed)
   await rig.rpc('send', { target: tab, text: 'apierror off' })
   await failed(rig, ws.id)
   await sleep(600)
   assert.equal(await continues(), 0, 'off by default')
+  assert.deepEqual(ends(), ['error'])
 
   await rig.rpc('settingsSet', { continueOnError: true })
   await rig.rpc('send', { target: tab, text: 'apierror on' })
@@ -139,6 +145,8 @@ test('continueOnError: once per turn, by itself, after the wait; off, never', as
   await failed(rig, ws.id) // the continue failed too
   await sleep(600)
   assert.equal(await continues(), 1, 'once per turn')
+  assert.deepEqual(ends(), ['error', 'again', 'error'], 'Laki went on from the second')
+  c.close()
 
   // a new turn of yours: once more
   await rig.rpc('send', { target: tab, text: 'apierror yours' })

@@ -1,7 +1,8 @@
 // R17: a model's context window by its name (shared/ctxWindow.ts): a bot's Fresh chat at its %
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ctxWindow } from '../src/shared/ctxWindow.ts'
+import { ctxSaid, ctxWindow } from '../src/shared/ctxWindow.ts'
+import { ctxSize } from '../src/shared/modelLabel.ts'
 import MODELS from '../src/shared/models.json' with { type: 'json' }
 import { modelsOf } from '../scripts/prices.ts'
 
@@ -34,4 +35,13 @@ test("ctxWindow (C3): models.dev's snapshot by its id, or without a provider's p
   // the script: a first party's chat model with a window, kept ids only, the first owner's row
   const dev = { anthropic: { models: { 'claude-x-1': { limit: { context: 1e6 }, reasoning: true, tool_call: true }, 'claude-emb': { type: 'embedding', limit: { context: 8e3 } }, 'other-1': { limit: { context: 5 } } } }, someone: { models: { 'claude-y': { limit: { context: 9 } } } } }
   assert.deepEqual(modelsOf(dev, '2026-12-18').models, { 'claude-x-1': { ctx: 1e6, reasoning: true, tools: true } })
+})
+
+test('C33: ctxSaid: the table or a size in the name, none for a guess by family; ctxSize: 200k, 1M', () => {
+  const [id, row] = Object.entries(MODELS.models as Record<string, { ctx: number }>)[0]
+  assert.equal(ctxSaid(id), row.ctx)
+  assert.deepEqual([ctxSaid('opus[1m]'), ctxSaid('qwen-32k')], [1e6, 32e3])
+  for (const m of ['some-model', 'opus', '', 'gpt-5-turbo-next']) assert.equal(ctxSaid(m), undefined, m)
+  assert.equal(ctxWindow('some-model'), 200e3, 'the bots still count with 200k')
+  assert.deepEqual([200000, 1000000, 1048576, 1050000, 2000000, 262144, 128000].map(ctxSize), ['200k', '1M', '1M', '1M', '2M', '262k', '128k'])
 })

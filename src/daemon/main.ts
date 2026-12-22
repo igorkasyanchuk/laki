@@ -103,7 +103,7 @@ import { ticketTick } from './tickets.ts'
 import { agentCommands, refreshSkills, skillAudit, skills, skillsDid, skillSet } from './skill.ts'
 import { bgGet, bgSet } from './background.ts'
 import { boxAccountState, boxTokenSaved, claudeToken } from './claudeSignIn.ts'
-import { accountAdd, accountRm, accountSet, accountViews, agentModels, quotaNames, quotaSourceRm, quotaSourceSet, quotaToken, usageReset, usageWho } from './accounts.ts'
+import { ctxSaid } from '../shared/ctxWindow.ts'; import { accountAdd, accountRm, accountSet, accountViews, agentModels, quotaNames, quotaSourceRm, quotaSourceSet, quotaToken, usageReset, usageWho } from './accounts.ts'
 import { quotaUsage, usage, withForecast } from './usage.ts'
 import { chatWithApps, mcpAppCall, mcpPage } from './mcpApps.ts'
 import { planCopy, planEdit, planFile, planFileRm, planGet, planList, planNew, planPage, planRm, planSave, planUndo, planUpload, planWrite } from './plans.ts'
@@ -421,7 +421,7 @@ const api = {
   projectRm: async (p: { id: string; from?: unknown; caller?: unknown }) => (await rmAsk(p, `remove the project ${core.findProject(String(p.id ?? '')).name}`, 'Its workspaces list, notes and settings in Laki go; the folder stays.'), core.projectRm(p.id)),
   projectArchive: (p: { project: string; on?: boolean }) => core.projectArchive({ project: p.project, on: p.on !== false }),
   updateIdle: (p: In<typeof core.updateWhenIdle>) => core.updateWhenIdle({ on: p.on, caller: p.caller }),
-  agentModels: (p: In<typeof agentModels>) => agentModels({ agent: p.agent, preset: p.preset, refresh: p.refresh === true }), // refresh: asked now (A16)
+  agentModels: (p: In<typeof agentModels>) => agentModels({ agent: p.agent, preset: p.preset, refresh: p.refresh === true }).then(l => l.map(m => (ctx => (ctx ? { ...m, ctx } : m))(ctxSaid(m.id)))), // refresh: asked now (A16)
   projectSet: (p: Parameters<typeof core.projectSet>[1] & { id: string; from?: unknown; mcpRules?: unknown }) => {
     if (p.mcpRules !== undefined) (mcpRulesSet(core.findProject(p.id), p.mcpRules), core.save(), core.changed(), toolGateFlag()) // C16: its MCP rules (rpcGates: the Mac's only); claude's PreToolUse waits on them
     if (p.mcpRules !== undefined && Object.keys(p).every(k => k === 'id' || k === 'mcpRules' || k === 'from')) return { ok: true }

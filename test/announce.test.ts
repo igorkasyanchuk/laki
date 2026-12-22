@@ -12,6 +12,13 @@ test('sayLine: each ask with its workspace and choices, finishes counted', () =>
   assert.equal(sayLine([]), '')
 })
 
+test('C34: sayLine: one that stopped, its reason when there is one; several counted, beside asks and finishes', () => {
+  assert.equal(sayLine([{ kind: 'stopped', ws: 'api-fix', why: 'usage limit' }]), 'api-fix stopped: usage limit')
+  assert.equal(sayLine([{ kind: 'stopped', ws: 'api-fix' }]), 'api-fix stopped')
+  assert.equal(sayLine([{ kind: 'stopped', ws: 'a', why: 'an error' }, { kind: 'stopped', ws: 'b', why: 'signed out' }]), '2 agents stopped')
+  assert.equal(sayLine([{ kind: 'done' }, { kind: 'stopped', ws: 'api-fix', why: 'an error' }, { kind: 'ask', ws: 'web', choices: ['Yes'] }]), 'web needs you: Yes. api-fix stopped: an error. 1 agent finished')
+})
+
 test('announcer: the first at once, then one line per 5 s with what came meanwhile', () => {
   let now = 0
   const timers: { at: number; f: () => void }[] = []

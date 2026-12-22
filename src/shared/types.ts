@@ -32,7 +32,7 @@ export const agentOffSaid = (a: Agent) => `${AGENT_NAMES[a]} is turned off: Sett
 // suggest (any other goes too: a full name, provider/model for opencode)
 export const EFFORTS: Partial<Record<Agent, string[]>> = { claude: ['low', 'medium', 'high', 'xhigh', 'max'], codex: ['minimal', 'low', 'medium', 'high', 'xhigh'], gemini: ['low', 'medium', 'high', 'xhigh', 'max'], pi: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh'] }
 // a model an agent says it has (accounts.ts agentModels): its id for --model, its name and words, its efforts
-export type AgentModel = { id: string; name: string; sub?: string; efforts?: string[]; def?: boolean }
+export type AgentModel = { id: string; name: string; sub?: string; efforts?: string[]; def?: boolean; ctx?: number /* C33: its context window, when known (shared/ctxWindow.ts ctxSaid) */ }
 // a model typed into a model field (ModelPicker.tsx's): by its id, its name, else the first whose name has the
 // words typed (Neon: Gemini 4 Neon), case aside; none: not one it lists
 const modelWords = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9.]+/g, ' ').trim()} `

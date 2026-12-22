@@ -50,13 +50,13 @@ export function ToolSteps({ text, ids = [], bad = [], load }: { text: string; id
         const g = got[id]
         return (
           <div key={i} className={bad.includes(i) ? 'rd-step bad' : 'rd-step'}>
-            {/* the whole line opens it, a link in it its page: the button inside is the keyboard's and a screen reader's */}
-            <div className="rd-step-line" onClick={e => (e.target as Element).closest('a, button') || String(getSelection()) || toggle(i)}>
-              <button type="button" aria-expanded={on} aria-label={`What it returned: ${l}`} data-tip={on ? undefined : 'What it returned'} onClick={() => toggle(i)}>
+            <div className="rd-step-line">
+              <button type="button" aria-expanded={on} data-tip={on ? undefined : 'What it returned'} onClick={() => toggle(i)}>
                 <Icon name={on ? 'chevron' : 'chevronRight'} size={11} />
+                <span>{l}</span>
               </button>
-              <span>{linkify(l)}</span>
               {bad.includes(i) && <span className="rd-tool-fail">failed</span>}
+              {(u => u && <span>{linkify(u)}</span>)(/https?:\/\/[^\s"'<>]+/.exec(l)?.[0]) /* a page it read: its link, beside the button */}
             </div>
             {on && (!g ? <div className="muted small">Reading…</div> : 'err' in g ? <div className="warn small">{g.err}</div> : g.gone ? <div className="muted small">Nothing in its chat's file: still running, or the chat was compacted or replaced since</div> : <pre>{g.text ? linkify(g.text) : <span className="muted">No output</span>}</pre>)}
           </div>

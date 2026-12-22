@@ -173,17 +173,19 @@ export function useDaemon(a: DaemonCtx) {
         }
         // the phone's page on screen: a short buzz for a new ask still open, unless muted (pwa.tsx)
         const buzzed = () => viewRef.current?.settings.notify !== false && (t => t?.status === 'waiting' && !t.muted && !viewRef.current?.workspaces.find(w => w.id === t.workspace)?.muted && buzz())(viewRef.current?.tabs.find(t => t.id === m.tab))
-        // screen readers (announce.ts): a new ask still open, a finish; not in Quiet, a hidden window or a muted one (a
+        // screen readers (announce.ts): a new ask still open, a finish, a stop by an error, a limit or a sign-out (C34:
+        // not your own Stop, nor an error Laki goes on from); not in Quiet, a hidden window or a muted one (a
         // private workspace in Recording mode never gets here: hid, above)
-        const said = (kind: 'ask' | 'done') => {
+        const said = (kind: 'ask' | 'done' | 'stopped', why?: string) => {
           const v = viewRef.current
           const t = v?.tabs.find(t => t.id === m.tab)
           const w = v?.workspaces.find(w => w.id === t?.workspace)
           if (!t || !w || v?.dnd || document.visibilityState === 'hidden' || t.muted || w.muted || (kind === 'ask' && t.status !== 'waiting')) return
-          heard(kind === 'ask' ? { kind, ws: wsName(w), choices: t.ask?.options.slice(0, 4).map(o => optLabel(t.ask!, o)) } : { kind })
+          heard(kind === 'ask' ? { kind, ws: wsName(w), choices: t.ask?.options.slice(0, 4).map(o => optLabel(t.ask!, o)) } : kind === 'stopped' ? { kind, ws: wsName(w), why } : { kind })
         }
         if (m.kind === 'waiting') setTimeout(() => (post(), tell(), buzzed(), said('ask')), 800)
-        else if (m.kind === 'done') said('done')
+        else if (m.kind === 'limit' || m.kind === 'signedout' || m.failed === 'error') said('stopped', m.kind === 'limit' ? 'usage limit' : m.kind === 'signedout' ? 'signed out' : 'an error')
+        else if (m.kind === 'done' && !m.failed) said('done')
         if (m.kind !== 'waiting' && !m.checking) (post(), m.kind === 'done' && offerCheck(m.ws), tell()) // a check follows: its result notifies (the check event)
       } else if (m.ev === 'proof') {
         window.dispatchEvent(new CustomEvent('laki-proof', { detail: m })) // a checked turn: its Preview's screenshot (SidePanel's)

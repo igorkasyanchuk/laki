@@ -54,7 +54,8 @@
   `aria-atomic`): useDaemon's `turn` event, where Needs you hears of it, says a new ask still open 800 ms on
   (`<workspace> needs you: <its first 4 choices>`) and each finish; `announcer` says the first at once, then a line at most
   every `SAY_EVERY` (5 s), what came meanwhile merged by `sayLine` (asks one by one, finishes counted: *2 agents
-  finished*); each line a new node (its `key`), so the same words are read again. Nothing in Quiet (`view.dnd`), with
+  finished*; C34: a turn an error, a usage limit or a sign-out ended, *api-fix stopped: usage limit*, more counted; the
+  `turn` event's `failed`: `error`, `again` when Laki goes on by itself and `you` after your Esc, both unsaid); each line a new node (its `key`), so the same words are read again. Nothing in Quiet (`view.dnd`), with
   the window hidden (`visibilityState`), for a muted tab or workspace, and never a private workspace's in Recording mode
   (`hid`: its turn events never get there). Needs you's cards are `role="group"`, labeled with the workspace, the tab
   and what it asks (its question, else its command; a secret's label). `test/announce.test.ts`; test:ui's `say-asks`.
