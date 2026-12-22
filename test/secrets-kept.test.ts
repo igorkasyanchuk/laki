@@ -161,5 +161,5 @@ test('S80: a /secret file a message not sent yet names is kept until a day after
   assert.deepEqual(left(), [false, false, false, true, false, false], 'a repeating task keeps its own')
   await rig.rpc('scheduleRm', { id: task.id })
   assert.equal(await hours(80), 1)
-  assert.ok(!readFileSync(join(rig.data, 'daemon.log'), 'utf8').includes('fake-secret'))
+  assert.ok(!rig.out.includes('fake-secret'), 'no value in the log')
 })

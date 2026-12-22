@@ -30,21 +30,23 @@ export function followOn(tab: Tab, by: Follower | undefined, text?: string, woke
 }
 // a new tab's prompt: in its queue (its start waits: a setup script, a cap), or its first turn already
 export const followNew = (tab: Tab, by: Follower | undefined, prompt?: string) => void (prompt && followOn(tab, by, tab.queue?.[0] !== undefined && tab.queue[0].endsWith(prompt) ? tab.queue[0] : undefined, false, 0))
-// deliver typed it: its turn starts now; back: it never got there (its session ended), so it waits again
+// deliver types it: its turn starts now, and the id of the wait it armed (queue.ts' flight keeps it); back: it never got
+// there (its session ended, Stop all), so that one waits again, its message the first of those alike
 export function followTyped(tab: Tab, text: string) {
   const same = tab.follows?.filter(x => x.state === 'queued' && x.msg === keyOf(text)) ?? []
   const f = same.find(x => !x.nth) // none: the first of them was yours, the bot's comes after
   for (const x of same) if (x.nth) x.nth > 1 ? x.nth-- : delete x.nth
   if (f) (f.state = 'armed'), delete f.woke
   if (same.length) save()
+  return f?.id
 }
 // one put in front of the queue (Laki's own continue at a limit's reset): those alike behind it are one further on
 export function followAhead(tab: Tab, text: string) {
   for (const x of tab.follows ?? []) if (x.state === 'queued' && x.msg === keyOf(text)) x.nth = (x.nth ?? 0) + 1
 }
-export function followBack(tab: Tab, text: string) {
+export function followBack(tab: Tab, text: string, id?: string) {
   followAhead(tab, text)
-  const f = tab.follows?.find(x => x.state === 'armed' && x.msg === keyOf(text))
+  const f = id ? tab.follows?.find(x => x.id === id && x.state === 'armed') : undefined
   if (f) (f.state = 'queued'), delete f.nth, save()
 }
 // the queue as you left it: a message edited or moved is the same one; one taken out is told to its bot (queueMap; from:

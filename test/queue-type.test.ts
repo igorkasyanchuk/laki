@@ -79,3 +79,84 @@ test('R24: a queued message whose session ends while it is typed stays first in 
   assert.equal(tab.queue, undefined)
   assert.deepEqual(unhandled, [])
 })
+
+// R104: Stop all, or a session's end, while a queued message or Send all's is on its way
+test('R104: Stop all before the paste types nothing, before the Enter sends none; the messages are kept apart and held; a session that ends restores them, and each its own bot', async () => {
+  const { queueResume, queueSendAll, queueSet, stopAll } = await import('../src/daemon/queue.ts')
+  const { followHooks, followOn } = await import('../src/daemon/botFollow.ts')
+  const told: string[][] = []
+  followHooks.tell = (tab, _what, _quoted, _end, only) => void told.push((tab.follows ?? []).filter(f => only?.includes(f.id)).map(f => f.bot))
+  const tab = { id: 't-all', workspace: 'w', kind: 'agent', preset: 'claude', name: 'claude' } as (typeof state.tabs)[number]
+  state.tabs.push(tab)
+  const r = rtOf(tab.id)
+  const fill = (...msgs: [string, string?][]) => {
+    delete tab.follows
+    delete tab.queueHeld
+    tab.queue = []
+    for (const [text, bot] of msgs) tab.queue.push(text), followOn(tab, bot ? { bot, name: bot } : undefined, text)
+  }
+  const wrote: string[] = []
+  const gate = async () => {
+    const s = start(tab.id)
+    await ready(s)
+    const write = s.pty.write.bind(s.pty)
+    s.pty.write = (d: string | Buffer) => (wrote.push(String(d)), write(d as string))
+    wrote.length = 0
+    return s
+  }
+  const waits = () => (tab.follows ?? []).map(f => [f.bot, f.state, f.nth ?? 0])
+  let s = await gate()
+  // before the paste (another message is still being typed)
+  fill(['one', 'ann'], ['two', 'bob'])
+  r.status = 'running'
+  let open = () => {}
+  const first = typeInto(s, new Promise<string>(ok => (open = () => ok('earlier'))))
+  queueSendAll(tab.id)
+  assert.deepEqual([tab.queue, waits()], [undefined, [['ann', 'armed', 0], ['bob', 'armed', 0]]])
+  assert.deepEqual(stopAll(tab.id).stopped, [tab.id])
+  assert.deepEqual([tab.queue, tab.queueHeld, waits()], [['one', 'two'], true, [['ann', 'queued', 0], ['bob', 'queued', 0]]])
+  open()
+  await first
+  await typeInto(s, 'after') // the stopped one's place in the line is past
+  assert.ok(!wrote.some(w => /one|two/.test(w)), 'nothing of it typed')
+  // after the paste, before its Enter
+  fill(['one'], ['two'])
+  wrote.length = 0
+  queueSendAll(tab.id)
+  await until(() => wrote.some(w => w.includes('one\n\ntwo')), 'pasted')
+  stopAll(tab.id)
+  await new Promise(ok => setTimeout(ok, 400))
+  assert.ok(!wrote.includes('\r'), 'no Enter')
+  assert.deepEqual([tab.queue, tab.queueHeld], [['one', 'two'], true])
+  r.status = 'idle'
+  assert.equal(deliver(tab.id), false, 'not again on its own')
+  // a single queued one: the same; no turn began, so no Esc and it's idle again
+  fill(['solo', 'ann'])
+  wrote.length = 0
+  assert.equal(deliver(tab.id), true)
+  await until(() => wrote.some(w => w.includes('solo')), 'pasted')
+  stopAll(tab.id)
+  await new Promise(ok => setTimeout(ok, 400))
+  assert.deepEqual([wrote.filter(w => w === '\r' || w === '\x1b'), tab.queue, tab.queueHeld, r.status, waits()], [[], ['solo'], true, 'idle', [['ann', 'queued', 0]]])
+  // Resume queue sends it; once its Enter is written there is nothing to put back
+  wrote.length = 0
+  queueResume(tab.id)
+  await until(() => wrote.includes('\r'), 'sent')
+  stopAll(tab.id)
+  assert.deepEqual([tab.queue, tab.queueHeld, waits()], [undefined, undefined, [['ann', 'armed', 0]]])
+  // its session ends before the Enter: each message and each bot's wait as it was, two alike told apart
+  fill(['same'], ['same', 'bob'], ['three', 'ann'])
+  r.status = 'running'
+  queueSendAll(tab.id)
+  tab.queue = ['same'] // one more of the same meanwhile, cat's
+  followOn(tab, { bot: 'cat', name: 'cat' }, 'same')
+  s.pty.kill('SIGKILL')
+  await until(() => tab.queue?.length === 4, 'restored')
+  assert.deepEqual([tab.queue, waits()], [['same', 'same', 'three', 'same'], [['bob', 'queued', 1], ['ann', 'queued', 0], ['cat', 'queued', 2]]])
+  told.length = 0
+  queueSet({ tab: tab.id, was: tab.queue, queue: ['same', 'three', 'same'], places: [0, 2, 3] })
+  assert.deepEqual(told, [['bob']], 'only its bot, once')
+  state.tabs.splice(state.tabs.indexOf(tab), 1)
+  delete followHooks.tell
+  assert.deepEqual(unhandled, [])
+})

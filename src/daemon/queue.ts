@@ -32,9 +32,10 @@ const typing = new WeakMap<Session, Promise<unknown>>()
 export const noKeys = (t: string) => t.replace(/\x1b(\[[0-?]*[ -/]*[@-~])?/g, '').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '')
 const noPaste = new WeakSet<Session>()
 const CHATS = new Set(['claude', 'codex', 'pi']) // A1: agents whose chat Laki reads (meters.ts tailOf): no turn buffer
+// fly (R104): what Stop all cancels: read before the paste and again before its Enter, done with as that is written
 // true once it's all typed (its Enter too), false when its session ended on the way (R24) or it failed (R25: logged, so
 // it never rejects: one that did would be every later message's of the tab, and nobody's to catch)
-export function typeInto(s: Session, text: string | Promise<string>, enter = true): Promise<boolean> {
+export function typeInto(s: Session, text: string | Promise<string>, enter = true, fly?: Flight): Promise<boolean> {
   const ended = () => s.exited || !!s.killed
   const next = (typing.get(s) ?? Promise.resolve()).then(async () => {
     const t = noKeys(await text)
@@ -46,12 +47,15 @@ export function typeInto(s: Session, text: string | Promise<string>, enter = tru
       for (let i = 0; i < 40 && !s.term.modes.bracketedPasteMode && !s.exited; i++) await new Promise(r => setTimeout(r, 50))
       if (!s.term.modes.bracketedPasteMode) noPaste.add(s)
     }
+    if (fly?.stopped) return false
+    if (fly) fly.pasted = true
     if (ended() || !s.write(s.term.modes.bracketedPasteMode ? `\x1b[200~${t}\x1b[201~` : enter ? t : t.replace(/[\r\n]+/g, ' '))) return false
     if (!enter) return true
     await new Promise(r => setTimeout(r, 150))
-    if (ended()) return false
+    if (ended() || fly?.stopped) return false
     if (!CHATS.has(state.tabs.find(t => t.id === s.tab)?.preset ?? '')) s.turnMark() // A1: a message sent: its turn's lines from here (reply.ts: agents whose chat Laki doesn't read)
     if (!s.write('\r')) return false // as a separate key, so it isn't part of the paste
+    if (fly && inFlight.get(s.tab) === fly) inFlight.delete(s.tab) // sent: nothing of it to stop or put back
     if (!prompted.has(s)) prompted.set(s, Date.now())
     await new Promise(r => setTimeout(r, 50))
     return true
@@ -191,7 +195,17 @@ function promptTyped(tab: Tab, text: string) {
   checkHooks.prompt?.(tab, text)
 }
 
-const inFlight = new Set<string>() // tabs whose queued message is being typed: one at a time
+// R104: what is being typed into a tab from its queue (one message, or Send all's together), till its Enter is written: one
+// at a time a tab. Each message as it was, with the bot's wait it armed, so a session that ends on the way, or Stop all,
+// puts back exactly those. began: it starts a turn (deliver's), not one more for the turn under way
+type Flight = { msgs: { text: string; follow?: string }[]; s: Session; began: boolean; note?: string; last?: number; pasted?: true; stopped?: true }
+const inFlight = new Map<string, Flight>()
+function flyIn(tab: Tab, s: Session, msgs: string[], began: boolean) {
+  const f: Flight = { msgs: msgs.map(text => ({ text, follow: followTyped(tab, text) })), s, began, note: rtOf(tab.id).noteDue, last: lastSent.get(tab.id) }
+  inFlight.set(tab.id, f)
+  save()
+  void typeInto(s, textFor(tab, noteFirst(tab, withSiblings(tab, msgs.join('\n\n')))), true, f).then(ok => ok || undelivered(tab, f))
+}
 export function deliver(id: string) {
   const tab = state.tabs.find(t => t.id === id)
   const s = sessions.get(id)
@@ -199,43 +213,48 @@ export function deliver(id: string) {
   if (!tab?.queue?.length || tab.queueHeld || !s || s.exited || r?.status !== 'idle' || r.limit || capOver(tab.workspace) || inFlight.has(id) || riskGate.held?.(id)) return false // held: Risk Hold's Keep delivers (turns.ts)
   const msg = tab.queue.shift()!
   if (!tab.queue.length) delete tab.queue
-  followTyped(tab, msg)
-  save()
   wsLog({ id: tab.workspace }, `to ${tab.name}: a queued message typed in${tab.queue?.length ? ` (${tab.queue.length} more waiting)` : ''}: ${msg.split('\n')[0].slice(0, 120)}`)
-  const note = r.noteDue
-  inFlight.add(id)
-  const was = lastSent.get(id) // not typed in: its retry says the siblings' files again
-  void typeInto(s, textFor(tab, noteFirst(tab, withSiblings(tab, msg)))).then(ok => (inFlight.delete(id), ok || (was === undefined ? lastSent.delete(id) : lastSent.set(id, was), undelivered(tab, s, msg, note))))
+  flyIn(tab, s, [msg], true)
   promptTyped(tab, msg)
   r.status = 'running'
   changed()
   return true
 }
-// R24: its session ended before the message was all typed: first in the queue again, sent as the tab is up again
-function undelivered(tab: Tab, s: Session, msg: string, note?: string) {
+// R24: its session ended before it was all typed (or Stop all came first): its messages first in the queue again, as they
+// were, sent as the tab is up again (Stop all's: at Resume queue)
+function undelivered(tab: Tab, f: Flight) {
+  if (inFlight.get(tab.id) !== f) return // put back already (stopAll)
+  inFlight.delete(tab.id)
   if (!state.tabs.includes(tab)) return
-  tab.queue = [msg, ...(tab.queue ?? [])]
-  followBack(tab, msg)
+  for (const m of f.msgs.toReversed()) (tab.queue = [m.text, ...(tab.queue ?? [])]), followBack(tab, m.text, m.follow)
   const r = rtOf(tab.id)
-  if (note) r.noteDue ??= note
+  if (f.note) r.noteDue ??= f.note
+  if (f.last === undefined) lastSent.delete(tab.id) // its retry says the siblings' files again
+  else lastSent.set(tab.id, f.last)
   const up = sessions.get(tab.id)
   // started again meanwhile (or alive, the write failed): as input's, it goes once it settles (sweepRunning delivers)
-  if (up && !up.exited && !up.killed) r.status = 'running'
+  if (f.stopped) f.began && (r.status = 'idle')
+  else if (up && !up.exited && !up.killed) r.status = 'running'
   else if (r.status === 'running') r.status = 'idle'
   save()
-  wsLog({ id: tab.workspace }, `${tab.name}: the queued message was kept: ${up === s && !s.exited ? "it couldn't be typed" : 'its session ended'} before it was delivered: ${msg.split('\n')[0].slice(0, 120)}`)
+  const n = f.msgs.length
+  const why = f.stopped ? `Stop all came before ${f.pasted ? 'its Enter: the text is left in the prompt' : 'it was typed'}` : `${up === f.s && !f.s.exited ? "it couldn't be typed" : 'its session ended'} before it was delivered`
+  wsLog({ id: tab.workspace }, `${tab.name}: ${n > 1 ? `${n} queued messages were` : 'the queued message was'} kept: ${why}: ${f.msgs[0].text.split('\n')[0].slice(0, 120)}`)
   changed()
 }
 
 // U8: Stop all agents (⌘K, the menu): each agent turn under way gets its own interrupt key (Esc, as a long turn's Stop
-// does), nothing is killed; what was queued for it stays, held (queueHeld) until its Resume queue
+// does), nothing is killed; what was queued for it stays, held (queueHeld) until its Resume queue, and so does what is
+// being typed from it with no Enter yet (R104): put back, and one that would start a turn gets no Esc: none began
 // M20: count, from a phone, Telegram or Slack: how many you saw running and typed back; stops nothing unless it's that many
 export function stopAll(only?: string, count?: number) {
   const tabs = state.tabs.filter(t => t.kind === 'agent' && (!only || t.id === only) && rt.get(t.id)?.status === 'running' && sessions.get(t.id) && !sessions.get(t.id)!.exited)
   if (count !== undefined && count !== tabs.length) throw new Error(`${runningSay(tabs.length)} now, not ${count}: nothing stopped`)
   for (const t of tabs) {
+    const f = inFlight.get(t.id)
+    if (f) (f.stopped = true), undelivered(t, f)
     if (t.queue?.length) t.queueHeld = true
-    input(t.id, '\x1b')
+    if (!f?.began) input(t.id, '\x1b')
   }
   if (tabs.length) save(), changed()
   log(`stop all: ${tabs.map(t => t.id).join(', ') || 'none running'}`)
@@ -361,7 +380,7 @@ export async function queueNow(target: string) {
 export const sendsAlone = (t: string) => /^\s*[/!]/.test(t)
 // Send all: every queued one into the turn under way, together, as one message (its agent reads what's typed while it
 // works: steerable's claude and codex); the turn goes on, nothing is stopped. Each bot's follow of one is armed: this
-// turn's end tells it. Not typed in (its session ended): kept as one message, first in the queue
+// turn's end tells it. Not typed in (its session ended, Stop all): each first in the queue again, as it was
 export function queueSendAll(target: string) {
   const tab = resolveTarget(String(target ?? ''))
   const msgs = tab.queue ?? []
@@ -376,12 +395,9 @@ export function queueSendAll(target: string) {
   if (tab.queueHeld) throw new Error(`Stop all held ${tab.name}'s queue: Resume queue sends it`)
   if (capOver(tab.workspace)) throw new Error(`${tab.name}'s workspace is over its spend cap: its queue waits for more`)
   if (r.status !== 'running' || asleep.has(tab.id) || !s || s.exited || inFlight.has(tab.id)) throw new Error(`${tab.name} isn't working on a turn: its queue goes on its own`)
-  const text = msgs.join('\n\n')
   delete tab.queue
-  for (const m of msgs) followTyped(tab, m)
-  save()
   wsLog({ id: tab.workspace }, `to ${tab.name}: ${msgs.length} queued message${msgs.length === 1 ? '' : 's'} sent into its turn: ${msgs[0].split('\n')[0].slice(0, 120)}`)
-  void typeInto(s, textFor(tab, withSiblings(tab, text))).then(ok => ok || undelivered(tab, s, text))
+  flyIn(tab, s, msgs, false)
   changed()
   return { tab: tab.id, sent: msgs.length }
 }

@@ -23,6 +23,11 @@ Seven small features that share the prompt box, the queue and a workspace's bran
 - **Send all** (#4): queue.ts `queueSendAll` (cap `queue.all`): every queued message joined by a blank line and typed
   as one (steer, as `send`'s), only into a running turn of a `steerable` tab; refused when it waits, is at a limit, held
   by Risk Hold or Stop all, over its cap or asleep. Each bot follow of them is armed (`followTyped`).
+  R104: what's being typed from a queue (Send all's, and one message `deliver` types) is a `Flight` in queue.ts till its
+  Enter is written: each message as it was with the follow it armed. *Stop all* cancels it (`typeInto` looks before the paste
+  and before the Enter), and a session that ends does too: `undelivered` puts the messages back first in the queue, apart and
+  in order, and exactly those follows to `queued` with their `nth`. Stop all holds that queue, so after the paste nothing is
+  typed again while the text is still in the prompt; a message that would have started a turn gets no Esc: none began.
 - **PDF notes** (#5): daemon/pdf.ts draws pages with PDFKit through `osascript -l JavaScript` (macOS only; no package),
   `readHere`'s `pdf: PdfDoc`; renderer/PdfView.tsx (lazy, pdfView.css) in SidePanel's preview and Artifacts' big view
   (the strip shows the first page). Each page's lines are spans laid over its picture (`TextLayer`: font size from the
