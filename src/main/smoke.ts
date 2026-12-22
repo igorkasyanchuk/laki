@@ -121,6 +121,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     if (!('form' in o) && !('choices' in o)) await shownAnswer
     else shownAnswer.catch(() => {}) // its step says what came
   }
+  const CHARTS = '# Charts\n\n```mermaid\nflowchart LR\n  cart --> pay --> done\n```\n\n```mermaid\nflowchart LR\n  cart --> --> [\n```\n'
+  // E23: charts.md's charts in that theme: the good one a picture that decodes, the broken one its code and why
+  let themeWas: View['settings'] | undefined
+  const charts = (scheme: string) => js<boolean>(`(async () => {
+    if ((document.documentElement.style.colorScheme === 'light') !== ${scheme === 'light'}) return false
+    const imgs = [...document.querySelectorAll('.modal .md :is(img.mermaid, .mermaid img)')]
+    if (imgs.length !== 1 || !(await imgs[0].decode().then(() => imgs[0].naturalWidth > 0, () => false))) return false
+    return [...document.querySelectorAll('.modal .md .warn')].some(e => e.textContent.startsWith("Mermaid can't draw it: ") && e.previousElementSibling?.textContent.includes('cart --> --> ['))
+  })()`)
   const steps: [string, (() => Promise<unknown>) | null, string | (() => Promise<boolean>)][] = [
     // a row's words all or nothing: none visible shows under 8 characters before its ellipsis (styles.css .need-row-line)
     ['projects', null, async () => (await has('.sidebar .ws')) && js<boolean>("[...document.querySelectorAll('.need-row-last')].every(e => { const box = e.closest('.need-row-line')?.getBoundingClientRect(); const r = e.getBoundingClientRect(); return !box || !r.width || r.top >= box.bottom - 1 || e.scrollWidth <= e.clientWidth || e.clientWidth / (e.scrollWidth / e.textContent.length) >= 8 })")],
@@ -267,7 +276,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const w = await named('fix-cart-total')
       if (!w.storage) throw new Error('fix-cart-total has no storage folder')
       const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
-      for (const [f, body] of [['screenshots/home.png', png], ['screenshots/cart.png', png], ['reports/review.md', '# Review\n'], ['data/sales.csv', 'day,total\nmon,3\ntue,5\n']] as const) {
+      for (const [f, body] of [['screenshots/home.png', png], ['screenshots/cart.png', png], ['reports/review.md', '# Review\n'], ['reports/charts.md', CHARTS], ['data/sales.csv', 'day,total\nmon,3\ntue,5\n']] as const) {
         mkdirSync(join(w.storage, f, '..'), { recursive: true })
         writeFileSync(join(w.storage, f), body)
       }
@@ -278,6 +287,17 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, async () => (c => c.Screenshots >= 2 && c.Reports >= 1 && c.Data >= 1)(await chips())],
     ['art-chip-pick', () => clickText('.artifacts .art-chip', 'Screenshots'), async () => (await js<number>("document.querySelectorAll('.artifacts .art-strip .art-card').length")) === (await chips()).Screenshots && (await hasText('.artifacts .art-dir', 'screenshots'))],
     ['art-chip-data', async () => (await clickText('.artifacts .art-chip', 'Data'), await waitFor(() => has('.artifacts .art-data th'), 'the table')), () => hasText('.artifacts .art-rows', '2 rows')],
+    // E23: a ```mermaid block drawn, not only read: its picture decodes, in the dark theme and the light one; one mermaid
+    // can't read keeps its code, with why
+    ['mermaid-dark', async () => {
+      themeWas = (await rpc<View>('state')).settings
+      await rpc('settingsSet', { theme: 'laki', themeAuto: false })
+      await clickText('.artifacts .art-chip', 'Reports')
+      await waitFor(() => hasText('.artifacts .art-card', 'charts'), "charts.md's card")
+      await clickText('.artifacts .art-card', 'charts')
+    }, () => charts('dark')],
+    ['mermaid-light', () => rpc('settingsSet', { theme: 'laki-light', themeAuto: false }), () => charts('light')],
+    ['mermaid-off', async () => (await rpc('settingsSet', { theme: themeWas?.theme ?? null, themeAuto: themeWas?.themeAuto ?? null }), await key('Escape')()), async () => (await has('.artifacts .art-chip')) && !(await has('.modal'))],
     ['art-close', async () => (await clickText('.artifacts .art-chip', 'All'), await js("document.querySelector('.artifacts .art-head > .ib:last-of-type')?.click()")), async () => !(await has('.artifacts'))],
     // U25: a spec by its laki://specs link; @ in it lists the workspaces, a pick leaves @name linked (a chip), README.md
     // the link
@@ -1498,7 +1518,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   // E8: the page's start to its first sidebar row painted (main.tsx' mark): what a lazy page saves shows here
   const first = await js<number>("performance.getEntriesByName('laki-sidebar')[0]?.startTime ?? -1").catch(() => -1)
   if (!process.env.LAKI_SMOKE_FIRST) out.push({ name: 'first-row', ok: first >= 0, ms: Math.round(first), ...(first < 0 && { why: 'no laki-sidebar mark' }) }) // Welcome has no row
-  for (const [i, [name, go, sel]] of (process.env.LAKI_SMOKE_FIRST ? firstRun : sheet.length ? sheet : readme.length ? readme : steps).entries()) {
+  const only = process.env.LAKI_UI_STEPS ? new RegExp(process.env.LAKI_UI_STEPS) : undefined // the walk's steps named so alone, while you write one
+  for (const [i, [name, go, sel]] of (process.env.LAKI_SMOKE_FIRST ? firstRun : sheet.length ? sheet : readme.length ? readme : only ? steps.filter(x => only.test(x[0])) : steps).entries()) {
     const at = Date.now()
     const seen = errors.length
     let why: string | undefined

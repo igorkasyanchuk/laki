@@ -108,7 +108,7 @@ test('workspaces: a bad base, what only worktrees do, a failed restore, a gone b
   await rig.rpc('wsArchive', { id: ws.id })
   mkdirSync(ws.path)
   writeFileSync(join(ws.path, 'squatter'), '')
-  await assert.rejects(rig.rpc('wsRestore', { id: ws.id }), /git worktree add failed: [\s\S]*already exists/)
+  await assert.rejects(rig.rpc('wsRestore', { id: ws.id }), /is there already, and it isn't this workspace's worktree/)
   rmSync(ws.path, { recursive: true })
   await rig.rpc('wsRestore', { id: ws.id })
   const fork = await rig.rpc('wsFork', { id: ws.id })

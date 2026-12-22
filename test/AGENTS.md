@@ -52,7 +52,9 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
   `--laki-smoke=<dir>` (main's `uiSmoke`, smoke.ts): Projects, Reader, the Review tab, New workspace, Settings, Board, Schedule,
   AI, Workflows and ⌘K, each opened (its laki:// link, a click, a key), a selector of its own waited for, failed by
   ui.tsx' Boundary (`.boom`), a console error or a control out of place (`sticks`: past the edge of the card it's in, over
-  the one beside it, or cut in half by its box; `settings-fit` does every Settings section at 1440 and 1000 px); a screenshot each. Then the flows (E3), each done as you would (a right
+  the one beside it, or cut in half by its box; `settings-fit` does every Settings section at 1440 and 1000 px); a screenshot each. A Markdown file's Mermaid charts (E23): the good one a
+  picture that decodes, dark and light, the broken one its code and why. `LAKI_UI_STEPS='^projects$|art-|mermaid'`: only the
+  steps so named, in ~20 s, while you write one (one may need those before it). Then the flows (E3), each done as you would (a right
   click, a menu's item, a dialog's button) and waited for: archive with an uncommitted file (the dialog names it), Undo
   from the toast; the Review tab's Revert this file, Undo; F1's rewind to a kept turn and its undo; Merge on a green PR
   from ⌘K (the fake gh's log has it). It spawns Electron's binary, not `.bin/electron` (a node script: a version

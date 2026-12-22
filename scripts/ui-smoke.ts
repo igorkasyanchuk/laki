@@ -3,7 +3,8 @@
 // each page opened, a selector of its own waited for, no Boundary, no console error, a screenshot). The screenshots end
 // in dist/ui-smoke; the demo daemon is stopped and the temp folder removed, pass or fail. LAKI_DEMO_RICH=1: the rich
 // world, and the README's stills instead of the walk (main's uiSmoke readme), copied to docs/img. LAKI_UI_THEME=<theme id>:
-// the walk in that theme (laki, laki-light), not the system's. LAKI_SHEET: scripts/ui-sheet.ts' (npm run test:sheet).
+// the walk in that theme (laki, laki-light), not the system's. LAKI_UI_STEPS=<regex>: only the walk's steps it names, in
+// their order (a step may need the ones before it: name them too), for writing one. LAKI_SHEET: scripts/ui-sheet.ts' (npm run test:sheet).
 import { execFileSync, spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -79,7 +80,7 @@ async function firstRun(): Promise<{ steps: Step[]; shots: string }> {
 }
 let fr: Awaited<ReturnType<typeof firstRun>> | undefined
 try {
-  fr = process.env.LAKI_SHEET || process.env.LAKI_DEMO_RICH ? undefined : await firstRun()
+  fr = process.env.LAKI_SHEET || process.env.LAKI_DEMO_RICH || process.env.LAKI_UI_STEPS ? undefined : await firstRun()
   const demo = JSON.parse(node('scripts/demo.ts', home).trim().split('\n').pop()!) as { token?: string }
   // a new install starts without Labs: Workflows on for its step
   process.env.HOME = home
