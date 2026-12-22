@@ -1895,6 +1895,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
         notify: { type: 'string', enum: ['never', 'needs', 'always'], description: 'tell the user: never, when a run needs them or fails (needs), or always' },
         missed: { type: 'string', enum: ['skip', 'catchup'], description: 'a run the Mac slept through: skipped, or run once it wakes' },
         max_minutes: { type: 'number', description: "a run's time limit: its agent's working minutes, 1 to 1440" },
+        max_usd: { type: 'number', description: "a run's spend limit in dollars, over 0 to 1000; on a task that has one, only lower" },
         keep: { type: 'number', description: 'its run workspaces kept, the newest (0: all)' },
         keep_tabs: { type: 'number', description: 'fresh: its run tabs kept, the newest (0: all)' },
         group: str("the Scheduled page's group it's under ('': none)"),
@@ -1904,7 +1905,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     ),
     run: async a => {
       // skip: Skip next run (scheduleSkip, its own method), after any other change (a new time moves the run it skips)
-      const set = a.skip === undefined || Object.keys(a).some(x => x !== 'id' && x !== 'skip' && a[x] !== undefined) ? await rpc('scheduleSet', { id: a.id, on: a.on, when: a.when, tz: a.tz, prompt: a.prompt, name: a.name, preset: a.preset, model: a.model, effort: a.effort, ws: a.where, fresh: a.fresh, base: a.base, noSetup: a.no_setup, workflow: a.workflow, notify: a.notify, missed: a.missed, maxMinutes: a.max_minutes, keep: a.keep, keepTabs: a.keep_tabs, group: a.group }) : undefined
+      const set = a.skip === undefined || Object.keys(a).some(x => x !== 'id' && x !== 'skip' && a[x] !== undefined) ? await rpc('scheduleSet', { id: a.id, on: a.on, when: a.when, tz: a.tz, prompt: a.prompt, name: a.name, preset: a.preset, model: a.model, effort: a.effort, ws: a.where, fresh: a.fresh, base: a.base, noSetup: a.no_setup, workflow: a.workflow, notify: a.notify, missed: a.missed, maxMinutes: a.max_minutes, maxUsd: a.max_usd, keep: a.keep, keepTabs: a.keep_tabs, group: a.group }) : undefined
       return a.skip === undefined ? set : rpc('scheduleSkip', { id: a.id, ...(a.skip === false && { off: true }) })
     },
   },

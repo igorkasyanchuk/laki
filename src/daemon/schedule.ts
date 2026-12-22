@@ -17,7 +17,7 @@ import { accountFor, usageWho } from './accounts.ts'
 import { lockedNotice } from './alerts.ts'
 import { capOver, dayOver } from './cap.ts'
 import { keysLocked, onKeys, wrapping } from './keychain.ts'
-import { addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, modeNow, SAFE_GIT, onGitHub, presetNamed, presetOf, prOf, projectArchived, run, save, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
+import { addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, modeNow, SAFE_GIT, onGitHub, presetNamed, presetOf, prOf, projectArchived, run, save, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnStarts, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
 import { keptEnv } from '../shared/env.ts'
 import { fenced, fillAway, fillEvent, plain, untrusted } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
@@ -25,7 +25,7 @@ import { repoOf } from './inbound.ts'
 import { redact, redactDeep } from './share.ts'
 import { dir, inRig } from './dir.ts'
 import { usage } from './usage.ts'
-import { meterView, statusLimits } from './meters.ts'
+import { goalCost, meterRead, meterView, statusLimits } from './meters.ts'
 import { wsStat } from './files.ts'
 import { flowPhone, unheld } from './phone.ts'
 import { isLive } from './resources.ts'
@@ -177,8 +177,8 @@ const findSchedule = (id: string) => {
 }
 
 type Nulls<T> = { [K in keyof T]?: T[K] | null } // the page's: null clears a field, as ''
-type ScheduleIn = Nulls<Pick<Schedule, 'id' | 'askBot' | 'reportTo' | 'madeBy' | 'name' | 'project' | 'preset' | 'ws' | 'prompt' | 'when' | 'on' | 'workflow' | 'source' | 'widget' | 'action' | 'base' | 'noSetup' | 'group' | 'fresh' | 'notify' | 'missed' | 'onLowBattery' | 'catchUntil' | 'onlyIf' | 'trigger' | 'keep' | 'emptyGone' | 'maxMinutes' | 'after' | 'keepTabs' | 'noSecrets' | 'important' | 'tz' | 'check' | 'openPr' | 'model' | 'effort' | 'perm'>>
-const SCHEDULE_IN = ['askBot', 'reportTo', 'madeBy', 'name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 'workflow', 'source', 'widget', 'action', 'base', 'noSetup', 'group', 'fresh', 'notify', 'missed', 'onLowBattery', 'catchUntil', 'onlyIf', 'trigger', 'keep', 'emptyGone', 'maxMinutes', 'after', 'keepTabs', 'noSecrets', 'important', 'tz', 'check', 'openPr', 'model', 'effort', 'perm'] as const
+type ScheduleIn = Nulls<Pick<Schedule, 'id' | 'askBot' | 'reportTo' | 'madeBy' | 'name' | 'project' | 'preset' | 'ws' | 'prompt' | 'when' | 'on' | 'workflow' | 'source' | 'widget' | 'action' | 'base' | 'noSetup' | 'group' | 'fresh' | 'notify' | 'missed' | 'onLowBattery' | 'catchUntil' | 'onlyIf' | 'trigger' | 'keep' | 'emptyGone' | 'maxMinutes' | 'maxUsd' | 'after' | 'keepTabs' | 'noSecrets' | 'important' | 'tz' | 'check' | 'openPr' | 'model' | 'effort' | 'perm'>>
+const SCHEDULE_IN = ['askBot', 'reportTo', 'madeBy', 'name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 'workflow', 'source', 'widget', 'action', 'base', 'noSetup', 'group', 'fresh', 'notify', 'missed', 'onLowBattery', 'catchUntil', 'onlyIf', 'trigger', 'keep', 'emptyGone', 'maxMinutes', 'maxUsd', 'after', 'keepTabs', 'noSecrets', 'important', 'tz', 'check', 'openPr', 'model', 'effort', 'perm'] as const
 // workflows' files changed (workflow.ts' flowSave, flowRm: yours, Laki AI's, an agent's): the page reads them again;
 // heard: an event one heard, or a skip it counted (the Workflows page's, not every list's)
 export const flowFiles = { at: 0, heard: 0 }
@@ -365,6 +365,9 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   // workflow has its own budget, an extension's run ends at once
   if (s.maxMinutes != null && (!Number.isInteger(s.maxMinutes) || s.maxMinutes < 0 || s.maxMinutes > 1440)) throw new Error('time limit? minutes, 0 (none) to 1440')
   if (s.maxMinutes == null || s.workflow || s.widget) delete s.maxMinutes
+  // C25: what one run may spend (verify.ts goalSet's bounds)
+  if (s.maxUsd != null && (typeof s.maxUsd !== 'number' || !(s.maxUsd > 0) || s.maxUsd > 1000)) throw new Error('spend at most a run? dollars, over 0 to 1000')
+  if (s.maxUsd == null || s.workflow || s.widget || bot) delete s.maxUsd
   if (s.openPr != null && (!Number.isInteger(s.openPr) || s.openPr < 1 || s.openPr > 50)) throw new Error('its open PRs at most? 1 to 50, or none')
   if (s.openPr == null || s.widget || s.askBot) delete s.openPr // R70
   if (s.keepTabs != null && (!Number.isInteger(s.keepTabs) || s.keepTabs < 0 || s.keepTabs > 100)) throw new Error('keep how many of its tabs? 0 (all) to 100')
@@ -1509,6 +1512,7 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
     }
     // R8: over a spend cap (cap.ts): its prompt is in its tab's queue, typed in as the cap lifts; said first, not a failure
     if (r.tab && r.ws && capOver(r.ws)) r.what = `waits: over ${dayOver() ? "today's spend cap" : "its workspace's spend cap"} (${r.what})`
+    if (r.tab && s.maxUsd) r.cost0 = tabCost(r.tab)
     if (r.tab) r.state = 'running' // T1: filled in as its turns end (runEnded)
     if (head && r.tab) s.lastHead = head // T3 commits: the next run waits for newer ones
   } catch (e) {
@@ -1673,6 +1677,28 @@ const count = (n: unknown, d: number) => (Number.isInteger(n) && (n as number) >
 const maxOf = (r: ScheduleRun) => (s => s?.maxMinutes ?? count(state.settings?.scheduleMaxMinutes, MAX_MINUTES))(state.schedules?.find(x => x.id === r.schedule))
 // a tab whose queue holds something is on a turn before the run's prompt (queued for its tab: yours, say): not the run's
 // time, and never Esc'd for it
+// C25: a run's own spend, against its task's maxUsd: its tab's cost (an unpriced model's at a guess, A88) less what it was
+// as the run's own turn began (cost0: taken again while its prompt waits behind another turn, and as its first turn starts)
+const tabCost = (id: string) => (t => (t && (meterRead(t), goalCost(meterView(t).usage))) || undefined)(state.tabs.find(x => x.id === id))
+const maxUsdOf = (r: ScheduleRun) => state.schedules?.find(x => x.id === r.schedule)?.maxUsd
+function costBegins(tab: Tab) {
+  for (const r of state.runs ?? []) if (r.tab === tab.id && r.state === 'running' && r.spent === undefined && maxUsdOf(r) && delivered(r)) r.cost0 = tabCost(tab.id)
+}
+// why it's over it (undefined: it isn't); no cost known after a while at work: said once on its row, never stopped
+const COST_LATE = 2 * 60e3
+function overUsd(r: ScheduleRun): { said: string; cost: number } | undefined {
+  const max = maxUsdOf(r)
+  if (!max) return
+  const cost = tabCost(r.tab!)
+  if (!delivered(r)) return void (r.cost0 = cost)
+  if (cost === undefined) {
+    if (!r.noCost && (r.spent ?? 0) >= COST_LATE) (r.noCost = true), (r.what += ` (its $${max} limit can't be checked: its agent's cost isn't known)`), log(`scheduled run ${r.id}: its $${max} limit can't be checked, no cost known`), save(), changed()
+    return
+  }
+  if (cost < (r.cost0 ?? 0)) r.cost0 = 0 // its chat started over (/clear)
+  const spent = cost - (r.cost0 ?? 0)
+  return spent >= max ? { said: `spend limit $${max}`, cost: Math.round(spent * 1e4) / 1e4 } : undefined
+}
 const delivered = (r: ScheduleRun) => !state.tabs.find(t => t.id === r.tab)?.queue?.length
 function sample(r: ScheduleRun, now: number) {
   const from = r.clock ?? r.at
@@ -1686,13 +1712,16 @@ function timeTick(now: number) {
     if (!underWay(r)) continue // stopped with a sibling, just now
     sample(r, now) // saved with the next save (a restart's stale clock: one step not counted)
     const max = maxOf(r)
-    if (!max || (r.spent ?? 0) < max * 60e3) continue
+    const late = !!max && (r.spent ?? 0) >= max * 60e3
+    const over = late ? { said: `time limit ${max} min` } : overUsd(r)
+    if (!over) continue
     if (tabStatus(r.tab!) === 'running' && delivered(r)) input(r.tab!, '\x1b') // a wait isn't Esc'd: Esc would answer it
     const was = r.state
-    const ended = { state: 'stopped' as const, endedAt: clock(), said: `time limit ${max} min` }
+    const ended = { state: 'stopped' as const, endedAt: clock(), said: over.said }
     const others = siblings(r) // their turn is the one stopped: no end of it will come for them
     for (const x of [r, ...others]) Object.assign(x, ended)
-    log(`scheduled run ${r.id} (${r.tab}): stopped, its time limit (${max} min)`)
+    if ('cost' in over) r.cost = over.cost
+    log(`scheduled run ${r.id} (${r.tab}): stopped, its ${over.said}`)
     ranTold(r, was, true)
     for (const x of oneEach([r, ...others])) afterEnded(x) // T9
     stopped = true
@@ -2028,6 +2057,7 @@ function botEnded(id: string, text?: string, e?: unknown) {
 }
 // main.ts, as the daemon starts (not as this module loads: core's sets may not be there yet, load-order.test)
 export function runOutcomes() {
+  turnStarts.add(costBegins) // C25
   const ended = (tab: Tab, st: RunState, last?: string, limit?: boolean, goesOn?: ScheduleRun['goesOn']) => void setTimeout(() => void runEnded(tab, st, last, limit, goesOn).catch(e => log(`run ${tab.id}: ${e.message}`)), Number(process.env.LAKI_RUN_ENDED_MS) || 1500).unref?.() // its usage meter is read a second after the end
   turnEnds.add((tab, o) => unheld(tab, !o.failed && !o.limit, () => ended(tab, o.failed || o.limit ? 'failed' : 'done', o.last, !!o.limit && !o.failed, o.limit ? { why: 'limit', at: Math.max(o.limit, clock()) } : o.again ? { why: 'error', at: clock() + o.again } : undefined), () => ended(tab, 'stopped', 'you undid its held turn'))) // a held one's once you say (Risk Hold)
   turnWaits.add((tab, o) => void runEnded(tab, 'waiting', o.question).catch(e => log(`run ${tab.id}: ${e.message}`)))
@@ -2058,7 +2088,7 @@ function reportRun(r: ScheduleRun, text?: string) {
   if (!s || !to || to === 'me' || (r.ok && (r.state === undefined || r.state === 'running'))) return
   if (r.ok && r.state === 'done' && QUIET.test(text ?? r.said ?? '')) return
   const name = s.name ? stamp(s.name, r.at) : r.name
-  const how = !r.ok ? `didn't start: ${r.what}` : r.state === 'waiting' ? 'waits for an answer' : r.state === 'failed' ? 'failed' : r.state === 'stopped' ? 'stopped at its time limit' : 'is done'
+  const how = !r.ok ? `didn't start: ${r.what}` : r.state === 'waiting' ? 'waits for an answer' : r.state === 'failed' ? 'failed' : r.state === 'stopped' ? `stopped${r.said ? ` (${r.said})` : ''}` : 'is done'
   const ws = r.ws ? state.workspaces.find(w => w.id === r.ws) : undefined
   const facts = [r.pr && `PR #${r.pr.number} ${r.pr.url}`, r.diff && `${r.diff.files} files +${r.diff.add} -${r.diff.del}`, r.cost !== undefined && `$${r.cost.toFixed(2)}`].filter(Boolean).join(' · ')
   const said = redact((text ?? r.said ?? '').trim()).slice(0, 4000)

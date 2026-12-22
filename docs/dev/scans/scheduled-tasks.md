@@ -203,6 +203,14 @@ still waiting at its task's next time: a *skipped: queue* entry at its due time,
 archived: its place goes. Run now, a retry and a catch-up don't wait; an extension's fetch isn't counted. The form's
 clock chip sets the task's limit and, below it, every task's and how many at once (`SchedulesApi.settings`).
 
+A run's spend limit (C25, `maxUsd`, over 0 to 1000; dropped for a workflow, an extension and a bot's; unset: none):
+`overUsd`, looked at where the time limit is (`timeTick`) and stopping the same way, *spend limit $2* its `said` and `cost`
+what the run spent. The spend is its tab's cost (`goalCost`: a model with no price at a guess, A88; subagents too) less
+`cost0`, what it was as the run's own turn began: taken as it starts, again while its prompt waits behind another turn, and as
+its first turn starts (`costBegins`, core's `turnStarts`). No cost known after 2 minutes at work (an agent whose usage Laki
+doesn't read, both meters off): its row says the limit can't be checked (`noCost`), and it isn't stopped. An agent may lower
+a task's, never raise or clear it (rpcGates.ts).
+
 After another task (T9, `after: { task, when, perDay }`, instead of times or an event: `when` '', an empty `rule`, no
 `next`; `afterOf` as it's saved: the task there, not itself, in its project, not archived, no loop (the chain above it,
 walked), `CHAIN_MAX` 5 with the chain below it (`below`); `when: "after <name>"` is when.ts' `parseAfter`, the name or id

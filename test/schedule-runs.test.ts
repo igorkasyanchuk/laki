@@ -2,7 +2,7 @@
 // schedule.test.ts has the rest
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { until, fresh, shared } from './helpers.ts'
@@ -455,4 +455,59 @@ test('W47: a one-time task the Mac slept through runs once on wake, or is logged
   await rig.rpc('scheduleTick', { now: d.next + 2 * H + 30e3 })
   assert.equal((await runsOf(rig, d.id)).length, 0)
   assert.equal(told().length, 1)
+})
+
+// C25: a run's own spend limit, checked with its time limit: only what its tab spent since its own turn began
+test("C25: a run past its spend limit is stopped, its workspace and next time kept; earlier cost in the tab doesn't count; no known cost: said, not stopped", async t => {
+  const rig = await fresh(t, { env: { LAKI_METER_MS: '200', LAKI_RUN_ENDED_MS: '100' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'desk' })
+  const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its chat')
+  const dir = join(rig.home, '.claude/projects/-tmp-repo')
+  mkdirSync(dir, { recursive: true })
+  // opus 4.6: $25 a million output tokens; 40k: $1
+  const file = join(dir, 'chat-1.jsonl')
+  const answer = (id: string, output: number) => appendFileSync(file, `${JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { id, model: 'claude-opus-4-6', usage: { input_tokens: 0, output_tokens: output } } })}\n`)
+  answer('a', 200_000) // $5 before any run
+  await rig.rpc('hook', { tab: tab.id, state: 'start', payload: { session_id: 'chat-1' } })
+  await until(async () => (await rig.tab(ws.id)).usage?.cost === 5, 'its cost so far')
+  const task = (o: object) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: ws.id, when: 'every day at 2am', ...o })
+  for (const maxUsd of [0, -1, 1001, '2']) await assert.rejects(task({ prompt: 'x', maxUsd }), /spend at most a run\? dollars, over 0 to 1000/)
+  const s = await task({ name: 'Costly', prompt: 'slow and costly', maxUsd: 2 })
+  await rig.rpc('scheduleRun', { id: s.id })
+  const run = async () => (await runsOf(rig, s.id))[0]
+  assert.equal((await run()).tab, tab.id, 'the same tab')
+  await until(async () => (await rig.screen(tab.id)).includes('esc to interrupt'), 'at work')
+  const now = Date.now()
+  answer('b', 40_000)
+  await until(async () => (await rig.tab(ws.id)).usage?.cost === 6, '$1 of its own')
+  await rig.rpc('scheduleTick', { now: now + 30e3 })
+  assert.equal((await run()).state, 'running', '$1 of $2')
+  answer('c', 44_000)
+  await rig.rpc('scheduleTick', { now: now + 60e3 })
+  const r = await run()
+  assert.deepEqual([r.state, r.said, r.cost], ['stopped', 'spend limit $2', 2.1])
+  await until(async () => /Interrupted/.test(await rig.screen(tab.id)), 'its Esc')
+  const st = await rig.rpc('state')
+  assert.ok(st.workspaces.some((w: any) => w.id === ws.id && !w.archived), 'its workspace stays')
+  assert.ok(st.schedules.find((x: any) => x.id === s.id).next > Date.now(), 'its next time too')
+  await rig.rpc('scheduleSet', { id: s.id, on: false })
+  // no limit: as before, whatever it costs
+  await until(async () => (await rig.tab(ws.id)).status === 'idle', 'idle')
+  const free = await task({ name: 'Free', prompt: 'slow and free' })
+  await rig.rpc('scheduleRun', { id: free.id })
+  await until(async () => (await rig.tab(ws.id)).status === 'running', 'at work again')
+  answer('d', 400_000)
+  await rig.rpc('scheduleTick', { now: now + 90e3 })
+  assert.equal((await runsOf(rig, free.id))[0].state, 'running')
+  // a chat whose cost Laki doesn't know: it goes on, and its row says so
+  const dark = await task({ name: 'Dark', prompt: 'slow in the dark', ws: 'new', maxUsd: 1 })
+  await rig.rpc('scheduleRun', { id: dark.id })
+  const d = async () => (await runsOf(rig, dark.id))[0]
+  await until(async () => (await rig.screen((await d()).tab)).includes('esc to interrupt'), 'at work')
+  for (let i = 1; i < 7; i++) await rig.rpc('scheduleTick', { now: Date.now() + i * 30e3 })
+  assert.equal((await d()).state, 'running')
+  assert.match((await d()).what, /its \$1 limit can't be checked: its agent's cost isn't known\)$/)
+  // a workflow, an extension: their own budget
+  assert.equal((await rig.rpc('scheduleSet', { id: dark.id, maxUsd: null })).maxUsd, undefined)
 })

@@ -1425,7 +1425,8 @@ run fails, saying so.
 - A run stops after 60 minutes of its agent's working time (waiting for you isn't counted), as Stop would: its chat
   stays, the log says *time limit 60 min*, and it tells you. At most 2 runs go at once; one due past that waits its turn
   and starts as one ends (*waited its turn*), or is skipped if it still waits at its next time. The *stops after* chip
-  sets a task's limit, and below it every task's, how many at once and *A project's tasks due together*: *All at once*
+  sets a task's limit, a limit in dollars for one run if you want one (*Stop a run once it has spent*: its agent's and
+  subagents' cost at API prices, since its own prompt), and below it every task's, how many at once and *A project's tasks due together*: *All at once*
   (the default) or 2, 3 or 5 minutes apart, the first at once and the next in line until its time; and *Tasks due at the
   same minute*: *Spread tasks due together by up to* 5, 10, 15 or 30 min (off by default) starts every task due at one
   minute (any project's) a few minutes apart, in the list's order: n of them over N minutes, the k-th k·N/n minutes on,

@@ -124,6 +124,11 @@ test("S3, S6, S11: an agent merges no PR, flips no PR switch, changes no voice, 
   assert.deepEqual([s.theme, s.fontSize, s.memory, s.storageDir, s.notify], ['dracula', 15, undefined, undefined, undefined])
   assert.ok((await rig.rpc('agentLog', { ws: one.id })).some((l: any) => l.method === 'settingsSet' && /change that setting/.test(l.refused ?? '')), 'in the agent log')
   await assert.rejects(rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: one.id, prompt: 'go', when: 'every day at 9am', maxMinutes: 0, from }), /an agent can't turn off a scheduled task's time limit/) // T8: a task's own 0 is none too
+  // C25: a task's spend limit: an agent lowers it, never raises or clears it
+  const capped = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: one.id, prompt: 'go', when: 'every day at 9am', maxUsd: 5 })
+  for (const maxUsd of [6, 0, null, '']) await assert.rejects(rig.rpc('scheduleSet', { id: capped.id, maxUsd, from }), /an agent can't raise or clear a scheduled task's spend limit/, String(maxUsd))
+  assert.equal((await rig.rpc('scheduleSet', { id: capped.id, maxUsd: 3, from })).maxUsd, 3)
+  assert.equal((await rig.rpc('scheduleSet', { id: capped.id, name: 'Go', from })).maxUsd, 3)
   await assert.rejects(rig.rpc('tabSet', { id: other.id, muted: true, from }), /an agent can't rename, color or mute a tab that isn't its own/)
   await rig.rpc('tabSet', { id: tab, name: 'mine', from })
   await rig.rpc('tabSet', { id: other.id, muted: true })

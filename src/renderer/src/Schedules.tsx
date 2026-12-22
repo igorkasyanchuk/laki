@@ -80,7 +80,7 @@ const SAMPLES: [string, string, string, string][] = [
   ['Update dependencies', `every monday at 8:${MM}`, 'codex', 'Update the dependencies to their latest minor versions, run the tests, and open a PR with what changed.'],
   ['Check the nightly build', `every day at 7:${MM}`, 'claude', "Check last night's CI run on the main branch; if it failed, find why and propose a fix."],
 ]
-type Form = { id?: string; askBot?: string /* a bot asked instead of an agent (Bots) */; name: string; project: string; preset: string; model?: string; effort?: string /* A82: its agent's, each run */; perm?: string /* A85 */; ws: string; prompt: string; when: string; workflow?: string; source?: Schedule['source']; widget?: string; action?: string; base?: string; noSetup?: boolean; fresh?: boolean; notify?: TaskNotify; missed?: 'skip' | 'catchup'; onLowBattery?: boolean; catchUntil?: number; onlyIf?: OnlyIf; trigger?: TaskTrigger; after?: TaskAfter; keep?: number; emptyGone?: boolean; maxMinutes?: number; keepTabs?: number; noSecrets?: boolean; important?: boolean; reportTo?: string; madeBy?: string; tz?: string /* its zone as typed */; check?: string } // reportTo, madeBy (#5): where a run's end goes (unset: its maker, else you); important: on its minute, never spread; noSecrets (R6): it never waits for locked Keychain secrets
+type Form = { id?: string; askBot?: string /* a bot asked instead of an agent (Bots) */; name: string; project: string; preset: string; model?: string; effort?: string /* A82: its agent's, each run */; perm?: string /* A85 */; ws: string; prompt: string; when: string; workflow?: string; source?: Schedule['source']; widget?: string; action?: string; base?: string; noSetup?: boolean; fresh?: boolean; notify?: TaskNotify; missed?: 'skip' | 'catchup'; onLowBattery?: boolean; catchUntil?: number; onlyIf?: OnlyIf; trigger?: TaskTrigger; after?: TaskAfter; keep?: number; emptyGone?: boolean; maxMinutes?: number; maxUsd?: number /* C25 */; keepTabs?: number; noSecrets?: boolean; important?: boolean; reportTo?: string; madeBy?: string; tz?: string /* its zone as typed */; check?: string } // reportTo, madeBy (#5): where a run's end goes (unset: its maker, else you); important: on its minute, never spread; noSecrets (R6): it never waits for locked Keychain secrets
 // keepTabs: Start fresh's tabs kept (schedule.ts freshTidy); after (T9): as another task's run ends; maxMinutes (T8); trigger (T4): on an event instead of times; keep, emptyGone (T5); notify (T1), missed and catchUntil (T2), onlyIf (T3): the task's // workflow: a run of it, prompt its task; widget: an extension fetched, or its action run (prompt: its argument); base: a new workspace's (unset on a new task: the repo's main, as the new-workspace page's; '': its checkout); noSetup: its worktree without the setup script
 // a changed form as the page closed (Esc, ✕, a click elsewhere), and what it was as it opened: back as the page opens
 // again, until it's saved or discarded
@@ -343,7 +343,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
     setSaving(true)
     setErr('')
     const asks = { ...(botOn && { askBot: form.askBot ?? '' }), ...(form.askBot && { preset: null, ws: 'new' }) } // a bot's: no agent, it picks its workspaces
-    await api.set({ ...form, ...asks, name: form.name.trim() || undefined, workflow: form.workflow ?? '', widget: form.widget ?? '', action: form.action ?? '', base: offBranch ? base : '', noSetup: skip, fresh: shares && !!form.fresh, notify: form.notify ?? 'needs', missed: form.missed ?? null, onLowBattery: form.onLowBattery || null, catchUntil: form.catchUntil ?? null, onlyIf: !form.workflow && !form.widget ? (form.onlyIf ?? null) : null, trigger: evented ? form.trigger : null, ...(afterOn && { after: !evented && form.after ? form.after : null }), when: evented || (form.after && !evented) ? '' : form.when, ws: form.ws === 'parent' && !aftered ? where0(form.project) : form.ws, keep: newEach ? (form.keep ?? null) : null, emptyGone: newEach && form.emptyGone === false ? false : null, maxMinutes: !form.workflow && !form.widget ? (form.maxMinutes ?? null) : null, keepTabs: shares && form.fresh ? (form.keepTabs ?? null) : null,
+    await api.set({ ...form, ...asks, name: form.name.trim() || undefined, workflow: form.workflow ?? '', widget: form.widget ?? '', action: form.action ?? '', base: offBranch ? base : '', noSetup: skip, fresh: shares && !!form.fresh, notify: form.notify ?? 'needs', missed: form.missed ?? null, onLowBattery: form.onLowBattery || null, catchUntil: form.catchUntil ?? null, onlyIf: !form.workflow && !form.widget ? (form.onlyIf ?? null) : null, trigger: evented ? form.trigger : null, ...(afterOn && { after: !evented && form.after ? form.after : null }), when: evented || (form.after && !evented) ? '' : form.when, ws: form.ws === 'parent' && !aftered ? where0(form.project) : form.ws, keep: newEach ? (form.keep ?? null) : null, emptyGone: newEach && form.emptyGone === false ? false : null, maxMinutes: !form.workflow && !form.widget ? (form.maxMinutes ?? null) : null, maxUsd: !form.workflow && !form.widget && !form.askBot ? (form.maxUsd ?? null) : null, keepTabs: shares && form.fresh ? (form.keepTabs ?? null) : null,
       important: !evented && !form.after && !form.widget && form.important ? true : null,
       tz: undefined, check: undefined, ...(checkOn && { tz: tz ?? '', check: checks ? (form.check?.trim() ?? '') : '' }),
       ...(reportOn && { reportTo: form.reportTo ?? null }),
@@ -361,7 +361,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
     // the project's local workspace is its folder; one that's gone: what Where's menu offers, not an id it lacks
     const w = view.workspaces.find(x => x.id === s.ws && x.project === s.project && !x.archived)
     const ws = ['new', 'same', 'parent', 'local', 'local-new'].includes(s.ws) ? s.ws : w ? (w.kind === 'local' ? 'local' : w.id) : where0(s.project)
-    if (form?.id !== s.id) open({ id: s.id, ...(s.askBot && { askBot: s.askBot }), name: s.name ?? '', project: s.project, preset: s.preset, ws, prompt: s.prompt, when: s.when, base: s.base ?? '', noSetup: s.noSetup, fresh: s.fresh, ...(s.workflow && { workflow: s.workflow, source: s.source }), ...(s.widget && { widget: s.widget, action: s.action }), notify: s.notify, missed: s.missed, onLowBattery: s.onLowBattery, catchUntil: s.catchUntil, onlyIf: s.onlyIf, trigger: s.trigger, after: s.after, keep: s.keep, emptyGone: s.emptyGone, maxMinutes: s.maxMinutes, keepTabs: s.keepTabs, noSecrets: s.noSecrets, important: s.important, reportTo: s.reportTo, madeBy: s.madeBy, tz: s.tz, check: s.check, model: s.model, effort: s.effort, perm: s.perm })
+    if (form?.id !== s.id) open({ id: s.id, ...(s.askBot && { askBot: s.askBot }), name: s.name ?? '', project: s.project, preset: s.preset, ws, prompt: s.prompt, when: s.when, base: s.base ?? '', noSetup: s.noSetup, fresh: s.fresh, ...(s.workflow && { workflow: s.workflow, source: s.source }), ...(s.widget && { widget: s.widget, action: s.action }), notify: s.notify, missed: s.missed, onLowBattery: s.onLowBattery, catchUntil: s.catchUntil, onlyIf: s.onlyIf, trigger: s.trigger, after: s.after, keep: s.keep, emptyGone: s.emptyGone, maxMinutes: s.maxMinutes, maxUsd: s.maxUsd, keepTabs: s.keepTabs, noSecrets: s.noSecrets, important: s.important, reportTo: s.reportTo, madeBy: s.madeBy, tz: s.tz, check: s.check, model: s.model, effort: s.effort, perm: s.perm })
   }
   useEffect(() => void ((s => s && edit(s))(editId ? view.schedules?.find(x => x.id === editId) : undefined)), [])
   // T6: Fix on a task that's off after failing: its form, at the field that broke
@@ -430,6 +430,14 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
       { head: "Stop a run after (its agent's working time)" },
       { label: `As every task: ${mins(allMax)}`, sub: 'Below', icon: 'clock', hint: form?.maxMinutes === undefined ? ON : undefined, run: () => set({ maxMinutes: undefined }) },
       ...LIMITS.map(n => ({ label: n ? `After ${mins(n)}` : 'Never', icon: 'clock', hint: form?.maxMinutes === n ? ON : undefined, run: () => set({ maxMinutes: n }) }) as MenuItem),
+      ...(form?.askBot
+        ? []
+        : [
+            null,
+            { head: 'Stop a run once it has spent' },
+            { label: 'No spend limit', icon: 'dollar', hint: form?.maxUsd === undefined ? ON : undefined, run: () => set({ maxUsd: undefined }) } as MenuItem,
+            { label: form?.maxUsd !== undefined ? `$${form.maxUsd}…` : 'An amount…', sub: "Its agent's and subagents' cost, at API prices", icon: 'dollar', hint: form?.maxUsd !== undefined ? ON : undefined, run: () => void askText('Stop a run once it has spent', { value: String(form?.maxUsd ?? 2), placeholder: '2', text: 'Dollars, for one run. It stops as Stop does: its chat and workspace stay, the next runs go on.', ok: 'Set' }).then(v => (n => (v === null ? undefined : n > 0 && n <= 1000 ? set({ maxUsd: n }) : fail(new Error('Dollars, over 0 to 1000'))))(Number(String(v ?? '').replace(/^\$/, '')))) } as MenuItem,
+          ]),
       ...(api.settings
         ? [
             null,
@@ -893,7 +901,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
             {!form.workflow && !form.widget && (
               <button type="button" className="nw-chip" aria-haspopup="menu" data-tip="A run stops (as Stop does: its chat stays) after this much of its agent's working time; waiting for you isn't counted. Below it, every task's and how many run at once" onClick={limitMenu}>
                 <Icon name="clock" />
-                <span className="nw-chip-text">{(n => (n ? `stops after ${mins(n)}` : 'no time limit'))(form.maxMinutes ?? allMax)}</span>
+                <span className="nw-chip-text">{(n => (n ? `stops after ${mins(n)}${form.maxUsd ? ` or $${form.maxUsd}` : ''}` : form.maxUsd ? `stops at $${form.maxUsd}` : 'no time limit'))(form.maxMinutes ?? allMax)}</span>
                 <Icon name="chevron" size={11} />
               </button>
             )}

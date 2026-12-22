@@ -24,6 +24,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Agents can click and type in an app's window they just took a picture of, once you allow it: `laki screen click` and `keys`, `laki_device` over MCP. Never in a terminal, System Settings, a password manager or Laki.
 - The context meter's tip says how much of the last answer's input came from the cache, and the subagents' part of the chat's cost.
 - A Word document (`.docx`) opens as its text in Files and Artifacts: headings, lists and tables.
+- A scheduled task can have a spend limit in dollars for one run, beside its time limit.
 
 ## 0.106.0 · Dec 21, 2026
 
