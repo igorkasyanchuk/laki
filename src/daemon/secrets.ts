@@ -6,7 +6,7 @@
 // command fails and it can ask again), and an agent stopped while it waits leaves the card up to SECRET_WAIT; this Mac's workspaces only (a host has no file of Laki's)
 
 import { randomBytes, randomUUID } from 'node:crypto'
-import { closeSync, constants, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, writeSync } from 'node:fs'
+import { closeSync, constants, lstatSync, mkdirSync, lutimesSync, openSync, readdirSync, renameSync, rmSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 import { SECRET_WAIT } from '../shared/types.ts'
 import { broadcast, changed, log, rtOf, save, slug, state, storageRoot, tracked } from './core.ts'
@@ -205,7 +205,24 @@ export function secretKeep(o: { value?: unknown; label?: unknown; ws?: unknown }
   return { path }
 }
 
-// hourly: each workspace's secrets past SECRET_HOURS (tests pass now). Plain files only, never what a link names
+// S80: what's written and not sent yet (a message for later, a tab's queue and draft, a start put off, a scheduled task's
+// prompt): is a secret's file named in it, its whole path (never as the start of another's)
+function unsentNames() {
+  const texts = [
+    ...(state.laters ?? []).map(l => l.text),
+    ...state.tabs.flatMap(t => [...(t.queue ?? []), t.draft]),
+    ...state.workspaces.map(w => w.pending?.prompt),
+    ...(state.schedules ?? []).map(s => s.prompt),
+  ].filter(t => !!t)
+  const all = texts.join('\n')
+  return (path: string) => {
+    for (let i = all.indexOf(path); i >= 0; i = all.indexOf(path, i + 1)) if (!/[\w./-]/.test(all[i - 1] ?? '') && !/^(?:[\w-]|\.\w)/.test(all.slice(i + path.length, i + path.length + 2))) return true
+    return false
+  }
+}
+
+// hourly: each workspace's secrets past SECRET_HOURS (tests pass now), but one a message not sent yet names. Plain files
+// only, never what a link names
 export function secretsTidy(now = Date.now()) {
   const old = (at: string) => now - lstatSync(at).mtimeMs > SECRET_HOURS * 3600e3
   const tried = (f: () => void) => {
@@ -224,13 +241,20 @@ export function secretsTidy(now = Date.now()) {
       renameSync(was, join(secretsRoot(), `.old-${randomBytes(4).toString('hex')}`))
     })
   let n = 0
+  const named = unsentNames()
   let dirs: string[] = []
   tried(() => (dirs = readdirSync(secretsRoot())))
   for (const d of dirs) {
     const dir = join(secretsRoot(), d)
     tried(() => {
       if (!lstatSync(dir).isDirectory()) return d.startsWith('.old-') && rmSync(dir) // a link an agent left there: the link alone
-      for (const f of readdirSync(dir)) tried(() => lstatSync(join(dir, f)).isFile() && old(join(dir, f)) && (rmSync(join(dir, f)), n++))
+      for (const f of readdirSync(dir))
+        tried(() => {
+          const at = join(dir, f)
+          if (!lstatSync(at).isFile()) return
+          if (!d.startsWith('.old-') && named(at)) return lutimesSync(at, now / 1000, now / 1000) // S80: a day from when it's sent, or named no more
+          if (old(at)) rmSync(at), n++
+        })
       if (d.startsWith('.old-')) rmSync(dir, { recursive: true, force: true }) // a day old as it was moved: a folder in it too
     })
   }

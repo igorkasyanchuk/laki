@@ -2855,8 +2855,9 @@ You can send one too, while quiet or not: an artifact's menu › *Send to phone*
 
 **Secrets**: an agent that needs a token runs `laki secret "Stripe test key"` (or MCP's `laki_secret`). Its tab then
 needs you: a card under it asks for that, with a masked field. What you type goes to a 0600 file in Laki's data
-folder, one the workspace's sandboxed agents read and can't change (deleted after 24 hours), and the agent gets only the file's path, so the value never enters
-its chat or the model's context. *Refuse* says no; after 15 minutes it's a no. A whole sign-in on one card:
+folder, one the workspace's sandboxed agents read and can't change (deleted after 24 hours; one a waiting message names,
+in a queue or for later, is kept until a day after it goes, and a repeating task keeps its file as long as it names it),
+and the agent gets only the file's path, so the value never enters its chat or the model's context. *Refuse* says no; after 15 minutes it's a no. A whole sign-in on one card:
 `laki secret "Staging QA sign-in" --field email:plain --field password` asks for each (a plain one shown as typed, the
 rest masked with an eye to check them) and the agent gets `{"email": path, "password": path}`, a file each.
 

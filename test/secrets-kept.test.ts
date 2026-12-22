@@ -133,3 +133,33 @@ test("kept secrets: who got one: each give's workspace newest first, the count, 
   assert.ok(!JSON.stringify(all).includes('sk_test_given'), 'no value')
   assert.ok(!JSON.stringify(all).includes('.laki-secrets'), 'no path')
 })
+
+test('S80: a /secret file a message not sent yet names is kept until a day after it goes; one nobody names goes at 24 hours', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'claude up')
+  const secret = async (label: string, o = {}) => (await rig.rpc('secretKeep', { value: 'fake-secret', label, ws: ws.id, ...o })).path as string
+  const [later, queued, waits, repeats, nobody, prefix] = [await secret('later'), await secret('queued'), await secret('waits', { ws: undefined }), await secret('repeats'), await secret('nobody'), await secret('prefix')]
+  const hours = (n: number) => rig.rpc('secretsTidy', { now: Date.now() + n * 3600e3 })
+  const l = await rig.rpc('laterAdd', { tab: tab.id, text: `sign in with ${later}. Not ${prefix}2`, at: Date.now() + 48 * 3600e3 })
+  await rig.rpc('send', { target: tab.id, text: 'slow work' })
+  await until(async () => (await rig.tab(ws.id)).status === 'running', 'at work')
+  await rig.rpc('send', { target: tab.id, text: `then read "${queued}"`, whenIdle: true })
+  const put = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: `use ${waits}`, startAt: Date.now() + 48 * 3600e3 })
+  const task = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', prompt: `check with ${repeats}`, when: 'every day at 2am' })
+  const left = () => [later, queued, waits, repeats, nobody, prefix].map(f => existsSync(f))
+  assert.equal(await hours(25), 2, 'the one nobody names, and one that only starts another path')
+  assert.deepEqual(left(), [true, true, true, true, false, false])
+  assert.equal(readFileSync(later, 'utf8'), 'fake-secret')
+  // named no more: a day after the last look, not at once
+  await rig.rpc('laterRm', { id: l.id })
+  await rig.rpc('queueClear', { target: tab.id })
+  await rig.rpc('wsRm', { id: put.id })
+  assert.equal(await hours(26), 0)
+  assert.equal(await hours(50), 3)
+  assert.deepEqual(left(), [false, false, false, true, false, false], 'a repeating task keeps its own')
+  await rig.rpc('scheduleRm', { id: task.id })
+  assert.equal(await hours(80), 1)
+  assert.ok(!readFileSync(join(rig.data, 'daemon.log'), 'utf8').includes('fake-secret'))
+})

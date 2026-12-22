@@ -92,7 +92,7 @@ kept offered, `secretGive`'s `values` a file each, `{ paths }` back) on the tab 
 its command runs: Needs you, a notification, a phone push), panels.tsx `SecretStrip` at the pane's foot, a password
 field; `secretGive` (`id`, `value` or `refuse`; refused from an agent) writes `<data>/ws-secrets/<ws>/<slug>-<hex>`, 0600
 (S25, `secretsDirOf`: Laki's own folder, so no agent can swap a folder on the way for a link; wrapBox.ts makes it before
-a wrapped tab starts and lets it read it, never write; the file opened `O_EXCL | O_NOFOLLOW`) and the agent gets its path; `secretsTidy` (hourly) removes the plain files past 24 hours (`lstat`: a link's never followed), a storage folder's `.laki-secrets` from before 0.98 too (moved out first), `secretsDropWs` all with the workspace. ponytail: in
+a wrapped tab starts and lets it read it, never write; the file opened `O_EXCL | O_NOFOLLOW`) and the agent gets its path; `secretsTidy` (hourly) removes the plain files past 24 hours (`lstat`: a link's never followed), but one whose whole path a text not sent yet names (S80, `unsentNames`: `state.laters`, a tab's queue and draft, a start put off, a scheduled task's prompt) has its times set to now instead, so its day starts as the message goes, a storage folder's `.laki-secrets` from before 0.98 too (moved out first), `secretsDropWs` all with the workspace. ponytail: in
 memory (a restart drops an ask). Tested in `test/cli-agents.test.ts`.
 A kept one (`state.secretsKept`: `{ scope, label, at }`, its value by keychain.ts) also has `given` (each give's
 `at`, workspace id and its name as shown then, the newest `GIVEN_MAX`, 20) and `count`, set as `secretGive` gives it (or
