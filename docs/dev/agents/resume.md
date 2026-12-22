@@ -10,9 +10,11 @@ login one, or `check` one path (Settings' picker checks before it sets, so a bad
 user's alone: AGENT_SETTINGS_NO, REMOTE_KEYS.
 
 `state.json` keeps projects, workspaces, tabs and resume ids (stateSave.ts. `save` marks it changed and writes once `SAVE_MS`, 80 ms, later (one unref'd timer: a burst of hooks or a scan is one write); `saveNow` writes at once: main.ts' `call()` flushes after every RPC but `SAVE_LATER`'s busy ones (hook, input, resize, seen…), so an answer means it's on disk; `saveStop` at shutdown, before a restore's state.json moves in, and a crash's flush; a write over 20 ms counted, logged once a minute with the worst; `saveBurst` is a test's (inRig). `saveNow`: `v` stamped (`STATE_V`), fsync, rename, the folder
-fsynced; `load` copies one that reads as today's `state.json.bak-YYYY-MM-DD` (R7: one a day, the 7 newest kept), and
-moves one that doesn't to `state.json.broken-<ms>`, then loads the newest backup that reads (then 0.47's `.bak`): never
-empty over it). One with a higher `v` than this build's (a newer Laki's) is copied to `state.json.v<N>` before the first
+fsynced; `load` copies one that reads as today's `state.json.bak-YYYY-MM-DD` when that isn't there yet (R7: one a day,
+the 7 newest kept; R117: `backupToday`, stateSave.ts, hourly too with the tidy, the file as it's on disk, not while a save
+fails), and moves one that doesn't to `state.json.broken-<ms>`, then loads the newest backup that reads (`newestCopy`, then
+0.47's `.bak`): never empty over it. One that's gone while a copy is there loads it the same way (R117), saved at once, with
+a notice of the copy's date; no file and no copy: a first start). One with a higher `v` than this build's (a newer Laki's) is copied to `state.json.v<N>` before the first
 save, and the view's `newerData` puts a bar over the main area. The other stores (R7, conn.ts): `writeAtomic` writes a
 temp file of its own (pid and random), fsyncs it, renames it over (a link followed; 0600 unless a mode is given, `SHARED`: the mode there kept, a new one 0644, for the
 user's own files: specs and brainstorms, a storage folder's canvas and links, workflow and extension files, the editor's

@@ -14,15 +14,15 @@
 // core's load): state.unsaved, the view's unsavedRescue, until you put it back or discard it (dataBackup.ts stateRescue)
 // ponytail: one in the temp folder is put back by hand, as the log says: its name can't tell whose data folder it was
 import { randomBytes } from 'node:crypto'
-import { closeSync, existsSync, fsyncSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, copyFileSync, existsSync, fsyncSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { syncDir } from '../shared/conn.ts'
+import { basename, join } from 'node:path'
+import { syncDir, writeAtomic } from '../shared/conn.ts'
 import type { State, Unsaved } from '../shared/types.ts'
 import { STATE_V } from '../shared/update.ts'
 import { changed, freeBytes, log, state, statePath } from './core.ts'
 import { dir, inRig } from './dir.ts'
-import { envJson, envStash } from './envKeys.ts'
+import { envJson, envScrub, envStash } from './envKeys.ts'
 
 export const SAVE_MS = 80
 const SLOW_MS = 20
@@ -153,4 +153,59 @@ function took(ms: number) {
   if (now - slow.told < 60_000) return
   log(`state.json: ${slow.n} save${slow.n === 1 ? '' : 's'} over ${SLOW_MS} ms ${slow.told ? 'in the last minute' : 'so far'}, the worst ${Math.round(slow.worst)} ms`)
   Object.assign(slow, { n: 0, worst: 0, told: now })
+}
+
+// R7: a dated copy of each day's state.json (state.json.bak-YYYY-MM-DD), the BACKUPS newest kept; an unreadable or
+// missing state.json loads the newest that reads (then 0.47's single state.json.bak): core's load
+const BACKUPS = 7
+const BAK = /^state\.json\.bak-\d{4}-\d{2}-\d{2}$/
+export const backups = () => {
+  try {
+    return readdirSync(dir).filter(f => BAK.test(f)).sort().reverse().map(f => join(dir, f))
+  } catch {
+    return []
+  }
+}
+export const readState = (p: string): State => {
+  const s = JSON.parse(readFileSync(p, 'utf8'))
+  if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('not an object')
+  return s
+}
+export function newestCopy(): { file: string; at: number; state: State } | undefined {
+  for (const file of [...backups(), statePath + '.bak'])
+    try {
+      return { file, state: readState(file), at: statSync(file).mtimeMs }
+    } catch (e) {
+      if (existsSync(file)) log(`${basename(file)}: ${(e as Error).message}`)
+    }
+}
+// R117: today's, once: as state.json loads, and hourly while the daemon runs (main.ts' tidy; days on end without a start).
+// The file as it's on disk, never the memory: secret values are null there; not while the last save failed
+export function backupToday(now = Date.now()) {
+  try {
+    const d = new Date(now)
+    const bak = `${statePath}.bak-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    if (existsSync(bak) || !existsSync(statePath) || diskFull || saveErr) return false
+    const tmp = `${statePath}.${process.pid}.${randomBytes(4).toString('hex')}.tmp` // load clears one a crash left, as a save's
+    try {
+      copyFileSync(statePath, tmp)
+      chmodSync(tmp, 0o600)
+      renameSync(tmp, bak)
+    } finally {
+      rmSync(tmp, { force: true })
+    }
+    for (const old of backups().slice(BACKUPS)) rmSync(old, { force: true })
+    return true
+  } catch (e) {
+    log(`state.json's backup: ${(e as Error).message}`)
+    return false
+  }
+}
+// the copies written as they were: their secret values null too, the Keychain has them
+export function scrubCopies() {
+  for (const f of [...backups(), statePath + '.bak'])
+    try {
+      const s = envScrub(readFileSync(f, 'utf8'))
+      if (s) writeAtomic(f, s, 0o600) // a crash midway leaves the copy as it was, never half of one
+    } catch {} // gone, or one that won't parse: left
 }

@@ -1,7 +1,7 @@
 // state.json's writes (stateSave.ts): a burst of saves is one write; an RPC's answer comes once what it changed is on
 // disk, so a daemon killed right after it starts again with it
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -102,4 +102,41 @@ test("R6: what a stop couldn't save is offered at the next start, never loaded u
   assert.deepEqual(await rig.rpc('stateRescue', { do: 'discard' }), { discarded: dump })
   assert.deepEqual([dumps(), (await rig.rpc('state')).unsavedRescue, (await rig.rpc('state')).settings.prScan], [[], undefined, 7])
   await assert.rejects(rig.rpc('stateRescue', { do: 'discard' }), /no unsaved state/)
+})
+
+// R117: a missing state.json isn't a first start while a dated copy is there; the copy is daily while the daemon runs too
+test('R117: state.json gone: the newest daily copy that reads is loaded, saved at once and said once; a new data folder starts empty; the tick makes the day a copy, seven kept', async t => {
+  const rig = await fresh(t)
+  const state = join(rig.data, 'state.json')
+  const baks = () => readdirSync(rig.data).filter(f => /^state\.json\.bak-/.test(f)).sort()
+  assert.deepEqual([(await rig.rpc('state')).projects, baks()], [[], []], 'a first start: empty, no copy')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  assert.equal(await rig.rpc('stateCopyTick'), true)
+  assert.equal(await rig.rpc('stateCopyTick'), false, "today's is there")
+  assert.equal(statSync(join(rig.data, baks()[0])).mode & 0o777, 0o600)
+  // a day on: a new one, with what was added since
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'later' })
+  const day = 86400e3
+  assert.equal(await rig.rpc('stateCopyTick', { now: Date.now() + day }), true)
+  assert.equal(baks().length, 2)
+  assert.deepEqual(JSON.parse(readFileSync(join(rig.data, baks()[1]), 'utf8')).workspaces.map((w: any) => w.id), [ws.id])
+  for (let i = 2; i < 10; i++) await rig.rpc('stateCopyTick', { now: Date.now() + i * day })
+  assert.equal(baks().length, 7)
+  // gone, and the newest copy cut short: the one before it
+  await rig.stop()
+  rmSync(state)
+  writeFileSync(join(rig.data, baks().at(-1)!), '{"projects": [')
+  await rig.start()
+  const v = await rig.rpc('state')
+  assert.deepEqual([v.projects.map((x: any) => x.id), v.workspaces.map((x: any) => x.id)], [[p.id], [ws.id]])
+  await until(() => existsSync(state), 'saved at once')
+  const app = await rig.connect()
+  const notices = () => app.events.filter((e: any) => e.ev === 'notice' && e.title === 'Loaded from a copy')
+  await until(() => notices().length, 'the notice')
+  const said = notices()
+  assert.match(said[0].text, /state\.json was gone: this is its copy of /)
+  assert.equal(said.length, 1)
+  await rig.stop()
+  await rig.start()
+  assert.deepEqual((await rig.rpc('state')).projects.map((x: any) => x.id), [p.id])
 })

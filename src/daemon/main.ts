@@ -141,7 +141,7 @@ import { device, sim, simSweep } from './device.ts'
 import { cmdAsk, exposeAsk, fromTab, type Params, presetAsk, renameAsk, rmAsk, windowAsk, wsRmAsk } from './agentAsks.ts'
 import { devOf, devOrigins, devSocks, failsOf, FAILS_MAX, farSocks, idleLock, lock, lockedSay, lockOk, offer, OLD_PAGE, pushSub, refusedWs, saltKeep, saltOf, saltsBusy, SEALED_AGE, sealedFailed, sockDevice, UNLOCK, unlocked } from './wsGuard.ts'
 import { agentContext, agentContextOpen, mcpCheck, mcpConfirm, mcpImport } from './sees.ts'
-import { SAVE_MS, saveWrites } from './stateSave.ts'
+import { backupToday, SAVE_MS, saveWrites } from './stateSave.ts'
 import { stackFold, stackMove, stackNew, wsRestack, wsSplitApply } from './stack.ts'
 import { tabBoxOnce, tabUnboxed } from './sandboxAsk.ts'
 import { warmTick, warmTyped } from './warmCompact.ts'
@@ -303,7 +303,7 @@ core.adoptLoginPath(!!process.env.LAKI_FROM_APP) // the app's: its login shell's
 if (keychainOn()) await (st => kcWarm([...envNames(st), ...(Array.isArray(st?.settings?.inHooks) ? st.settings.inHooks.map((h: { name?: unknown }) => hookKey(String(h?.name))) : []), 'openrouter', 'endpoint', 'widget-secrets', 'telegram', ...vaultMod.vaultNames(st), ...quotaNames(st), ...keptNames(st)]))((() => { try { return JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')) } catch {} })()) // webhooks' secrets too; R2: bots' vaults, quota sources' tokens and kept secrets, never a sync spawn each later
 core.load(); scrollbackSet(core.state.settings?.scrollback); keySweep() // key files still in plain text: into the Keychain now (keychain.ts), not at their first read
 const BORN = inRig() ? structuredClone(core.state) : undefined // testReset's: the state this test daemon started with
-alertsLoad() // the notices kept, and what waited as the last daemon went (alerts.ts)
+alertsLoad(), core.copySaid() // the notices kept, and what waited as the last daemon went (alerts.ts); R117: a state.json gone or unreadable
 policyTick() // a managed policy: before any tab starts again (spawnTab checks it), then every 5 minutes
 core.writeHooks()
 ptyEarly(earlyHost)
@@ -652,6 +652,7 @@ const api = {
   secretForget: (p: In<typeof secretForget>) => secretForget(p), // Settings' kept secrets: Remove (the user's)
   secretKeep: (p: In<typeof secretKeep>) => secretKeep(p), // a prompt box's Pass as a secret: the value into a 0600 file, its path back (the user's, a phone's)
   secretsTidy: (p: { now?: number }) => secretsTidy(p.now), // tests move the clock
+  stateCopyTick: (p: { now?: number }) => backupToday(p.now), // tests'
   prAttach: (p: In<typeof prMod.prAttach>) => prMod.prAttach(p), // the app's Attach PR, related's Make primary: { ws, pr: a URL or number }
   prDetach: (p: In<typeof prMod.prDetach>) => prMod.prDetach(p), // { ws }: its linked PR to related (not its own)
   phoneTick: () => phoneMod.phoneTick(), // answers from the phone now (tests: not every 5 s)
@@ -2519,7 +2520,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('agentVersionsTick', 6 * 3600e3, () => void agentCliMod.agentVersionsTick(), { idle: 'slow' }) // A9: the agent CLIs' newest (a dot on Settings)
   setTimeout(() => void agentCliMod.agentVersionsTick(), 60e3).unref()
   inboundStart() // issue.labeled's poll, the webhook server (inbound.ts)
-  ticks.register('tidy', 3600000, () => (core.imagesTidy(), core.storageTidy(), archiveMod.archivedTidy(), widgetTrashTidy(), flowTrashTidy(), void wsTrashTidy(), noteTrashTidy(), checkTidy(), secretsTidy(), turnsTidy(), metersMod.statusTidy())) // pasted images past settings.imageDays, storage folders' files past storageDays, archived workspaces past archivedDays, deleted extensions past 30 days
+  ticks.register('tidy', 3600000, () => (core.imagesTidy(), core.storageTidy(), archiveMod.archivedTidy(), widgetTrashTidy(), flowTrashTidy(), void wsTrashTidy(), noteTrashTidy(), checkTidy(), secretsTidy(), turnsTidy(), metersMod.statusTidy(), backupToday())) // pasted images past settings.imageDays, storage folders' files past storageDays, archived workspaces past archivedDays, deleted extensions past 30 days
   setTimeout(() => (archiveMod.archivedTidy(), widgetTrashTidy(), flowTrashTidy(), void wsTrashTidy(), noteTrashTidy(), checkTidy(), void scheduleMod.pendingTick(), core.state.settings?.bgRefresh !== false && !safeOn() && prMod.scanPRs(false, undefined, 'start').catch(() => {})), 2000)
   // a test's daemon (the rig's LAKI_TEST_PARENT: its test process, which the CLI's autostart passes on too) goes with
   // it, so a test run killed midway leaves none behind

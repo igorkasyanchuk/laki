@@ -2,7 +2,7 @@
 // GATES, a row per method of api, and the sets each gate reads made from it; the settings an agent or a phone may change.
 
 // what moves Laki's clock (tests do): a far-off now would run every tidy and timer at once
-const TICKS = 'testReset gitTidyTick hookTick memoryTick reminderTick storageTidy secretsTidy phoneTick aiTick sleepTick spareTick archiveIdleTick longTurnTick watchLimits scheduleTick eventTick pendingTick remoteTick archivedTidy shareTick tunnelTick widgetTick factsTick widgetTrashTidy flowTrashTidy wsTrashTidy saveBurst flowTick'.split(' ')
+const TICKS = 'testReset gitTidyTick hookTick memoryTick reminderTick storageTidy secretsTidy stateCopyTick phoneTick aiTick sleepTick spareTick archiveIdleTick longTurnTick watchLimits scheduleTick eventTick pendingTick remoteTick archivedTidy shareTick tunnelTick widgetTick factsTick widgetTrashTidy flowTrashTidy wsTrashTidy saveBurst flowTick'.split(' ')
 const TICK = "move Laki's clock (its timers and tidies run on their own)"
 
 // GATES: every method of api, one row each, and who may call it. main.ts throws as it loads on a method with no row, a

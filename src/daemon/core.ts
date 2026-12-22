@@ -59,7 +59,7 @@ import { diagRedact as redactDiag } from '../shared/secrets.ts'
 import { agentLogDrop } from './agentLog.ts'
 import { busyLoad, worked } from './worked.ts'
 import { copiedOf } from './copied.ts'
-import { envRestore, envRetry, envScrub, envUnread } from './envKeys.ts'
+import { envRestore, envRetry, envUnread } from './envKeys.ts'
 import { keysHeld, keysLeft, keysLocked, keysWhere, onKeys, setHeadless } from './keychain.ts'
 import * as screensMod from './screens.ts'
 import { STATE_V } from '../shared/update.ts'
@@ -114,7 +114,7 @@ import { ASKS, BUSY, busyPhase, CHAT_GONE, CURSOR_ASKS, escEnded } from '../shar
 import { guardsLive } from '../shared/talk.ts'
 import { newerThanTested, TESTED } from '../shared/agentTested.ts'
 import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrapBin, wrapped, wrapSeen } from './wrapBox.ts'
-import { diskFullNow, lastSaved, rescueLook, save, saveErrNow, saveFlush, saveNow, saveStop } from './stateSave.ts'
+import { backups, backupToday, diskFullNow, lastSaved, newestCopy, readState, rescueLook, save, saveErrNow, saveFlush, saveNow, saveStop, scrubCopies } from './stateSave.ts'
 import { agentCmd, cursorHookOf, mcpOf, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
 import { checkLimit, deliver, dndNote, dndOn, fallback, send, sendMode, steerable, textFor, typeInto, varsIn } from './queue.ts'
@@ -277,11 +277,6 @@ let lastSize = { cols: 120, rows: 32 } // the newest client size: new tabs start
 
 // ---------- persistence
 
-const readState = (p: string): State => {
-  const s = JSON.parse(readFileSync(p, 'utf8'))
-  if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('not an object')
-  return s
-}
 
 // U10: a new install's defaults (an install from before keeps what it had): the base fetched from origin before a
 // worktree, the row's next-step chip, memory compaction off until you turn it on (it sends text to Laki AI's model),
@@ -298,28 +293,11 @@ export const askFrosted = { on: false } // a Mac's install from before Frosted, 
 // may not survive
 export { STATE_V } // shared/update.ts' (Go back reads it too); 2: secret values out of it (envKeys.ts), their names null
 let newerData: number | undefined
-// R7: a dated copy of each day's state as it loaded (state.json.bak-YYYY-MM-DD, today's replaced by a later start), the
-// BACKUPS newest kept; an unreadable state.json loads the newest that reads (then 0.47's single state.json.bak)
-const BACKUPS = 7
-const BAK = /^state\.json\.bak-\d{4}-\d{2}-\d{2}$/
-const backups = () => {
-  try {
-    return readdirSync(dir).filter(f => BAK.test(f)).sort().reverse().map(f => join(dir, f))
-  } catch {
-    return []
-  }
-}
-// the dated copies (and 0.47's single one) written as they were: their secret values null too, the Keychain has them
-function scrubCopies() {
-  for (const f of [...backups(), statePath + '.bak'])
-    try {
-      const s = envScrub(readFileSync(f, 'utf8'))
-      if (s) writeAtomic(f, s, 0o600) // a crash midway leaves the copy as it was, never half of one
-    } catch {} // gone, or one that won't parse: left
-}
-const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 // load's steps out of Labs: Workflows and the rail's Terminal and Browser, then Notes, then My Desk (state.coreOn: how many ran)
 const CORE_ON = [['workflows', 'railShells', 'railBrowsers'], ['notes'], ['desk']] as const
+let copyLoaded: { at: number; why: string } | undefined
+// R117: once a start, as its alerts are up (main.ts)
+export const copySaid = () => copyLoaded && void Promise.resolve(alertShow({ title: 'Loaded from a copy', text: `Laki's state.json was ${copyLoaded.why}: this is its copy of ${new Date(copyLoaded.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. What changed after that isn't in it.` }, 'notice', 'Laki')).catch(() => {})
 export function load() {
   mkdirSync(runDir, { recursive: true, mode: 0o700 })
   // save()'s temp copies a killed daemon left (each save names its own; the one before 0.69 always state.json.tmp)
@@ -329,6 +307,7 @@ export function load() {
   }
   const had = existsSync(statePath) || existsSync(statePath + '.bak') || backups().length > 0
   let from = statePath
+  let lost = had && !existsSync(statePath) ? 'gone' : '' // R117: the newest copy that reads is loaded then too
   if (existsSync(statePath)) {
     try {
       state = readState(statePath)
@@ -337,25 +316,17 @@ export function load() {
       const broken = `${statePath}.broken-${Date.now()}`
       renameSync(statePath, broken)
       log(`state.json unreadable (${(e as Error).message}): kept as ${broken}`)
-      from = ''
-      for (const b of [...backups(), statePath + '.bak'])
-        try {
-          state = readState(b)
-          from = b
-          log(`loaded ${basename(b)}`)
-          break
-        } catch (e) {
-          if (existsSync(b)) log(`${basename(b)}: ${(e as Error).message}`)
-        }
-      if (!from) log('no backup reads: starting empty')
+      lost = "one Laki couldn't read"
     }
-    try {
-      const bak = `${statePath}.bak-${today()}`
-      if (existsSync(statePath)) copyFileSync(statePath, bak), chmodSync(bak, 0o600) // today's: the last state that loaded
-      for (const old of backups().slice(BACKUPS)) rmSync(old, { force: true })
-    } catch (e) {
-      log(`state.json's backup: ${(e as Error).message}`)
-    }
+    if (!lost) backupToday()
+  }
+  if (lost) {
+    const c = newestCopy()
+    if (c) state = c.state
+    from = c?.file ?? ''
+    if (c) copyLoaded = { at: c.at, why: lost }
+    log(c ? `state.json ${lost === 'gone' ? 'is gone: ' : ''}loaded ${basename(c.file)}` : 'no backup reads: starting empty')
+    setImmediate(saveNow) // the next start has a state.json
   }
   const v = Number((state as { v?: unknown }).v) || 0
   if (from && v > STATE_V) {
