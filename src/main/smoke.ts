@@ -1326,14 +1326,16 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['reply-to-off', () => js("document.querySelector('.rd-box .rd-re button').click()"), async () => !(await has('.rd-box .rd-re')) && (await js<string>("document.querySelector('.reader .rd-box textarea').value")) === 'do this one differently'],
     // ⌘[ from the chat's own box leaves the workspace for the page before; ⌘] comes back to it
     ['reader-nav', async () => {
-      const go = (k: string) => js(`(document.querySelector('.reader .rd-box textarea') ?? window).dispatchEvent(new KeyboardEvent('keydown', { key: ${q(k)}, metaKey: true, bubbles: true, cancelable: true }))`)
-      await click('[data-rail="board"]')()
-      await waitFor(async () => !(await has('.reader .rd-box')), 'the Board')
+      const go = (k: string, from: string) => js(`document.querySelector(${q(from)}).dispatchEvent(new KeyboardEvent('keydown', { key: ${q(k)}, metaKey: true, bubbles: true, cancelable: true }))`)
+      const board = '.board' // the workspace stays drawn under it
+      await link('laki://board')()
+      await waitFor(() => has(board), 'the Board')
       await click('[data-rail="projects"]')()
-      await waitFor(() => has('.reader .rd-box textarea'), 'the chat')
-      await go('[')
-      await waitFor(async () => !(await has('.reader .rd-box')), 'the Board with ⌘[')
-      await go(']')
+      await waitFor(async () => !(await has(board)), 'the workspace')
+      await go('[', '.reader .rd-box textarea')
+      await waitFor(() => has(board), 'the Board with ⌘[')
+      await go(']', 'body')
+      await waitFor(async () => !(await has(board)), 'the workspace with ⌘]')
     }, '.reader .rd-box textarea'],
     // a Markdown block in an answer: its source first; Preview draws it, its own code with no head or Run
     ['reader-doc', async () => {
