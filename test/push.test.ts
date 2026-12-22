@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { createDecipheriv, createECDH, createPublicKey, hkdfSync, verify } from 'node:crypto'
 import { PAYLOAD_MAX, type Push, pushRequest, subOk, tapOf, tapSig, vapidNew, webPushPayload, webPushRequest } from '../src/daemon/push.ts'
-import { connect, fresh, sleep, until } from './helpers.ts'
+import { BOT_KEY, connect, fresh, sleep, until } from './helpers.ts'
 
 const p = { event: 'waiting', workspace: 'fix-login', tab: 't1', agent: 'claude', question: 'Run rm -rf build?' } as const
 
@@ -614,4 +614,33 @@ test('M3: a notification tapped with Laki open focuses that window and posts lak
   assert.deepEqual(await run({ url: 'https://new.example/#t=abc' }, ['https://laki.example/']), ['matchAll window true', 'open https://new.example/#t=abc'], 'another address: its own window')
   assert.deepEqual(await run({ url: 'javascript:alert(1)' }, []), ['matchAll window true', 'open /'], 'only an https link')
   assert.deepEqual(webPushPayload({ format: 'webpush' }, p).ws, p.workspace)
+})
+
+test("M33: a workflow's ask and its breakpoint are pushed in a workspace a bot started (its agents are muted for you, a workflow's ask it can't answer); none in one you muted", async t => {
+  const posts: any[] = []
+  const server = createServer((req, res) => {
+    let body = ''
+    req.on('data', d => (body += d)).on('end', () => (posts.push({ body, title: req.headers.title }), res.writeHead(200).end()))
+  })
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
+  t.after(() => void server.close())
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true, ai: { on: true }, webhook: { url: `http://127.0.0.1:${(server.address() as { port: number }).port}/topic`, format: 'ntfy' } })
+  await rig.rpc('flowSave', { id: 'pick', text: '# Pick\nruns in: here\n\n## start\ninput: task\nnext: q\n\n## q\nask: Ship it?\n- Yes → y\n- No → n\n\n## y\nend: success\n\n## n\nend: stopped\n' })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'its-own', bot: bot.id, botKey: BOT_KEY })
+  assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).fromBot.id, bot.id)
+  const titles = () => posts.map(x => x.title)
+  const one = await rig.rpc('flowStart', { workflow: 'pick', project: p.id, ws: ws.id, task: 'x' })
+  await until(() => titles().includes('Workflow Pick in its-own asks you'), 'its ask')
+  await rig.rpc('flowStop', { id: one.id })
+  const two = await rig.rpc('flowStart', { workflow: 'pick', project: p.id, ws: ws.id, task: 'x', breakpoints: ['q'] })
+  await until(() => titles().some(x => /^Workflow Pick in its-own paused before /.test(x)), 'its breakpoint')
+  await rig.rpc('flowStop', { id: two.id })
+  await rig.rpc('wsSet', { id: ws.id, muted: true })
+  const n = posts.length
+  await rig.rpc('flowStart', { workflow: 'pick', project: p.id, ws: ws.id, task: 'x' })
+  await sleep(500)
+  assert.equal(posts.length, n, 'yours is a mute')
 })

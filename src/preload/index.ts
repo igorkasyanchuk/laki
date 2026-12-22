@@ -229,7 +229,7 @@ contextBridge.exposeInMainWorld('laki', {
   },
   // cards on screen (ask.html): the cards in, the page's height, a choice, ×, Close all and Open out (by each card's key)
   ask: {
-    onCards: (cb: (cards: object[], colors: Record<string, string>, sum?: { today?: string; quiet?: { until: number; open?: boolean }; voice?: boolean }, cycle?: string) => void) => ipcRenderer.on('ask-cards', (_e, cards, colors, sum, cycle) => cb(cards, colors, sum, cycle)), // cycle: the app's hour cycle (ask.ts' times)
+    onCards: (cb: (cards: object[], colors: Record<string, string>, sum?: { today?: string; quiet?: { until: number; open?: boolean }; voice?: boolean; bc?: boolean /* Broadcast mode */ }, cycle?: string) => void) => ipcRenderer.on('ask-cards', (_e, cards, colors, sum, cycle) => cb(cards, colors, sum, cycle)), // cycle: the app's hour cycle (ask.ts' times)
     size: (h: number) => ipcRenderer.send('ask-size', h),
     act: (key: string, i: number, say?: string): Promise<void> => ipcRenderer.invoke('ask-act', key, i, say),
     explain: (key: string): Promise<void> => ipcRenderer.invoke('ask-explain', key), // a command ask's ? (Laki AI's words, on the card)
@@ -240,7 +240,7 @@ contextBridge.exposeInMainWorld('laki', {
     newTask: (text: string) => ipcRenderer.send('inbox-new', text), // the menu bar's Inbox: New task…, the quick bar with it
     usage: () => ipcRenderer.send('inbox-usage'), // its Today line: the Usage page
     quiet: (minutes: number) => ipcRenderer.send('inbox-quiet', minutes), // its Quiet: 30, 60 minutes, End (0)
-    reply: (key: string, text: string): Promise<{ error?: string }> => ipcRenderer.invoke('inbox-reply', key, text), // a finished one's quick reply, Laki's window left as it is
+    reply: (key: string, text: string): Promise<{ error?: string; queued?: number }> => ipcRenderer.invoke('inbox-reply', key, text), // a finished one's quick reply, Laki's window left as it is
     voiceText: (audio: string): Promise<{ text?: string; error?: string }> => ipcRenderer.invoke('inbox-voice', audio), // its mic (Settings › Voice: Cloud)
     allowSafe: (): Promise<{ allowed: number; left: number }> => ipcRenderer.invoke('inbox-allow-safe'), // its Allow N safe (main checks each again)
   },

@@ -10,7 +10,7 @@ import { SHEET_CONTRAST, SHEET_PAGES, SHEET_PHONE, sheetSel } from '../shared/sh
 import { daemonInfo, dataDir, rpc } from '../shared/conn.ts'
 import { spawnSync } from 'node:child_process'
 import type { View } from '../shared/types.ts'
-import { cards, cardWin } from './cards.ts'
+import { addCard, cards, cardWin, dropCards } from './cards.ts'
 import { moreWin, openLink, panelW, quickW, RENDERER, tellWith } from './index.ts'
 import { PREVIEW } from './guards.ts'
 import { REF_ATTR, refSel, SNAP, SNAP_MAX, type Snap, snapText } from '../shared/browserSnap.ts'
@@ -1012,7 +1012,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => c<boolean>("(CSS.highlights.get('laki-broadcast')?.size ?? 0) > 0"), 'the token covered in the card window')
       writeFileSync(join(dir, 'bubble-broadcast-window.png'), (await card!.webContents.capturePage()).toPNG())
       await c("document.querySelector('#card.pinned [data-n]').click()")
+      // B30: a card on screen too (ask.html, the Inbox's page as well), as it's drawn; off: as before, at once
+      const k = <T>(code: string) => (cardWin && !cardWin.isDestroyed() ? (cardWin.webContents.executeJavaScript(code, true) as Promise<T>) : Promise.resolve(undefined))
+      addCard({ key: 'bc', tab: '', ask: false, tone: 'info', at: Date.now(), title: 'A key', body: 'curl -d token=fake9not9real9Q8zr2LmX localhost', actions: [] })
+      await waitFor(() => k<boolean>("document.body.textContent.includes('fake9not9real') && (CSS.highlights.get('laki-broadcast')?.size ?? 0) > 0"), 'the token covered on a card')
       await rpc('settingsSet', { broadcast: false })
+      await waitFor(() => k<boolean>("document.body.textContent.includes('fake9not9real') && !CSS.highlights.get('laki-broadcast')"), 'the card uncovered as Broadcast mode goes off')
+      dropCards(x => x.key !== 'bc')
     }, async () => !pinned.tab && !(await rpc<View>('state')).tabs.some(t => t.id === ws.answered.id && t.status === 'waiting')],
     ['bubble-front', async () => setFront(true), async () => !floater?.isVisible()],
     // U5: the Ship sheet on dark-mode (notes.txt uncommitted, its PR #42 open): its file with a box, the PR's title

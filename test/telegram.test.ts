@@ -549,6 +549,15 @@ test('Only when I ask (pushOff): nothing pushed on its own, commands still answe
   // and its asks: you talk to it, so what it asks you comes
   await rig.rpc('input', { tab: tab.id, data: 'menu\r' })
   await until(() => b.of('sendMessage').some(c => /waiting for you<\/b>/.test(c.body.text) && c.body.reply_markup?.inline_keyboard?.length), "the talked-to agent's ask, with its buttons")
+  // M33: a workflow's ask in that workspace too; one elsewhere: none
+  await rig.rpc('flowSave', { id: 'pick', text: '# Pick\nruns in: here\n\n## start\ninput: task\nnext: q\n\n## q\nask: Ship {{task}}?\n- Yes → y\n- No → n\n\n## y\nend: success\n\n## n\nend: stopped\n' })
+  const { workspaces } = await rig.rpc('state')
+  const talked = workspaces.find((w: any) => w.id === tab.workspace)
+  const other = await rig.rpc('wsNew', { project: talked.project, preset: 'none', name: 'elsewhere' })
+  await rig.rpc('flowStart', { workflow: 'pick', project: talked.project, ws: other.id, task: 'the other' })
+  await rig.rpc('flowStart', { workflow: 'pick', project: talked.project, ws: talked.id, task: 'this' })
+  await until(() => b.of('sendMessage').some(c => c.body.text.includes('Ship this?')), "the talked-to workspace's workflow asks")
+  assert.ok(!b.of('sendMessage').some(c => c.body.text.includes('Ship the other?')))
 })
 
 test("P3: commands: the level's menu for this chat; /status, /screen, /diff, /quiet at answer, titles only and Recording mode kept; /new only at control; limits; the log", async t => {

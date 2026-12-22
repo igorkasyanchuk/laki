@@ -19,7 +19,7 @@ non-activating panel under `tray.getBounds()`, hidden on blur and on Esc (a clic
 it again: `inboxHid`). ask.ts in that mode: no ×, no Close all, "Nothing waits on you", then New task… (`inbox-new`: the
 quick bar with the words). Over the cards a Quiet row (`inbox-quiet`: the daemon's `dndSet`, 30 or 60 minutes, 0 `{ off }`;
 on: until when, End). A finished card's Reply opens a one-line box (`inbox-reply`: the card must be `reply`, the text 20,000
-characters at most, the daemon's `send` to its tab: Laki's window isn't shown or focused), with a mic when `voice`
+characters at most, the daemon's `send` to its tab with `whenIdle`, `steer` and `agent`: never keys into a permission menu that came up since (queued: *Queued*), never a shell; Laki's window isn't shown or focused. B31: a notification's Reply goes the same way with `words`: a question in words, no menu on screen, gets it now, as its answer; refused, a card keeps what you wrote), with a mic when `voice`
 (voiceRec.ts `recordMic`, then `inbox-voice`: the daemon's `voiceText`, only with Cloud on; the mic is let go on blur).
 What's typed survives the list being drawn again; a ResizeObserver keeps `ask-size` on the page's height. Its IPC is
 ask.html's (`ask-act`, `ask-open`, `ask-size`, `ask-close`) and these, each checked by

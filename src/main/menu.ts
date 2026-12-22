@@ -3,7 +3,7 @@
 // count, progress, menu and recent folders, and the app menu with Settings › Keys' keys (appMenu, keys); each IPC
 // handler checks its sender. index.ts calls appMenu() once everything is defined
 import { app, BrowserWindow, ipcMain, Menu, type MenuItemConstructorOptions, nativeImage, powerMonitor, screen, Tray } from 'electron'
-import { barInbox, inboxHide, inboxOpen, inboxSet } from './cards.ts'
+import { barInbox, inboxHide, inboxOpen, inboxSet, sendCards, sendInbox } from './cards.ts'
 import { type DockAgent, dockAgents, dockMenu, handoffUrl, menuModelOk, menuSymbolsOn, type NativeItem, recentOk, SHARE_IDLE, shareStep, sharingIn, withSymbols } from './guards.ts'
 import { hhmm, quietChoices, TRAY_PX, TRAY_STATES, trayBitmap, type TrayInfo, type TrayState, trayTip, trayTitle } from '../shared/tray.ts'
 import { join } from 'node:path'
@@ -67,7 +67,7 @@ let quietUntil = 0 // U8: the last badge's: quiet until (ms), its picture slashe
 export const quietOn = () => quietUntil > Date.now()
 let share = SHARE_IDLE // B2: what a screen share turned on (shareLook)
 let shareBc = false // and Broadcast mode, turned on by it
-app.whenReady().then(() => (floatHooks.bc = () => trayMenu())) // once every module is in: floater.ts and this one import each other
+app.whenReady().then(() => (floatHooks.bc = () => (trayMenu(), sendCards(), sendInbox()))) // once every module is in: floater.ts and this one import each other
 const quietSet = (o: object) => void rpc('dndSet', o).catch(() => {})
 let trayBuilt: Menu | null = null // the menu: the tray's own (a click), or a right click's with Inbox
 let lastBadgeCount: string | undefined

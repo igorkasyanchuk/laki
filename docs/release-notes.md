@@ -28,6 +28,9 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot reads a long file in parts, from any line or its end; on OpenRouter and Your endpoint it saw only the first 4,000 characters.
 - A bot's message for its agents reaches the agents, several at once, and never a shell.
 - A bot remembers what you're working on together: "add one more" means that page, file or PR, and its Done: comes with the link once it has checked every item itself.
+- A workflow that waits for you is pushed to your phone from a bot's workspace too, and to Telegram with Only when I ask when you talk to that workspace there.
+- Broadcast mode covers secrets on the cards on screen and in the menu bar's Inbox too.
+- A reply from the menu bar's Inbox or a notification is never typed into a permission menu: it waits in the queue, or, if the agent is gone, stays on a card.
 
 ## 0.107.0 · Dec 22, 2026
 

@@ -230,3 +230,35 @@ test('R118: a direct send whose session ends, or whose terminal drops it, goes f
   for (const t of [tab, sh]) state.tabs.splice(state.tabs.indexOf(t), 1)
   assert.deepEqual(unhandled, [])
 })
+
+test("B31: the Inbox's and a notification's reply (whenIdle, steer, agent): a permission menu gets none of it, queued; a question in words is answered by a notification's; a working claude takes it, a shell never", async () => {
+  const { send } = await import('../src/daemon/queue.ts')
+  const tab = { id: 't-reply', workspace: 'w', kind: 'agent', preset: 'claude', name: 'claude' } as (typeof state.tabs)[number]
+  const sh = { id: 't-reply-sh', workspace: 'w', kind: 'shell', name: 'shell' } as (typeof state.tabs)[number]
+  state.tabs.push(tab, sh)
+  const r = rtOf(tab.id)
+  const s = start(tab.id)
+  await ready(s)
+  const wrote: string[] = []
+  s.pty.write = (d: string | Buffer) => void wrote.push(String(d))
+  const flags = { whenIdle: true, steer: true, agent: true }
+  // its permission ask (its hook's), then a menu on screen with no hook's word of it
+  Object.assign(r, { status: 'waiting', perm: { tool: 'Bash', what: 'rm -rf build' } })
+  assert.deepEqual(send({ target: tab.id, text: '1', ...flags, words: true }), { tab: tab.id, queued: 1 })
+  delete r.perm
+  s.term.write('Do you want to proceed?\r\n❯ 1. Yes\r\n  2. No\r\n')
+  await until(() => s.ask(), 'its menu read')
+  assert.deepEqual(send({ target: tab.id, text: '1', ...flags, words: true }), { tab: tab.id, queued: 2 })
+  assert.deepEqual([tab.queue, wrote], [['1', '1'], []], 'nothing typed')
+  // a question in words, no menu: a notification's reply is its answer; the Inbox's (no words) waits
+  delete tab.queue
+  s.term.write('\x1b[2J\x1b[HWhich port should it use?\r\n')
+  await until(() => !s.ask(), 'no menu')
+  assert.equal(send({ target: tab.id, text: 'port 8080', ...flags }).queued, 1)
+  delete tab.queue
+  assert.equal(send({ target: tab.id, text: 'port 8080', ...flags, words: true }).sent, true)
+  await until(() => wrote.join('').includes('port 8080'), 'typed')
+  r.status = 'running'
+  assert.deepEqual(send({ target: tab.id, text: 'and the tests', ...flags }), { tab: tab.id, sent: true, steered: true })
+  assert.throws(() => send({ target: sh.id, text: 'ls', ...flags }), /isn't an agent/)
+})

@@ -16,6 +16,7 @@ import { noAt } from '../../shared/tray'
 import { askScope, OPEN_TAB, sayable } from '../../shared/ask'
 import { sayWhy, whyKey } from './sayWhy'
 import { recordMic, wavB64 } from './voiceRec'
+import { setBroadcast } from './broadcast'
 import { clock, clockPrefs } from './clock' // the app's hour cycle comes with the cards
 type Action = { text: string; label?: string; scope?: string } // scope: a standing permission's choice in full (askScope): its rule drawn whole
 type Said = 'loading' | { err: string } | { does: string; outside: boolean; undo: string; cut?: boolean }
@@ -33,12 +34,12 @@ type Bridge = {
     newTask(text: string): void
     usage(): void
     quiet(minutes: number): void
-    reply(key: string, text: string): Promise<{ error?: string }>
+    reply(key: string, text: string): Promise<{ error?: string; queued?: number }>
     voiceText(audio: string): Promise<{ text?: string; error?: string }>
     allowSafe(): Promise<{ allowed: number; left: number }>
   }
 }
-type Sum = { today?: string; quiet?: { until: number; open?: boolean }; voice?: boolean }
+type Sum = { today?: string; quiet?: { until: number; open?: boolean }; voice?: boolean; bc?: boolean }
 const bridge = (window as unknown as { laki?: Bridge }).laki?.ask
 const el = (tag: string, text = '', cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls })
 let shown: Card[] = []
@@ -151,7 +152,7 @@ function replyEl(c: Card, voice: boolean) {
       i.disabled = false
       if (r.error) return void (note.textContent = r.error)
       replying = replyText = ''
-      f.replaceChildren(el('span', 'Sent', 'reply-note'))
+      f.replaceChildren(el('span', r.queued ? 'Queued' : 'Sent', 'reply-note'))
     })
   }
   const box = el('div', '', 'reply-box')
@@ -340,6 +341,7 @@ bridge?.onCards((cards, colors, sum, cycle) => {
   // T25: a light theme's cards lifted as light-mode floats are (ask.html [data-light]: a hairline and two soft drops)
   ;(hex => hex && document.documentElement.toggleAttribute('data-light', (n => 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 150)(parseInt(hex, 16))))(/^#([0-9a-f]{6})$/i.exec(String(colors?.bg ?? ''))?.[1])
   ;[all, sumNow] = [cards, sum]
+  setBroadcast(sum?.bc === true) // before it's drawn: a secret never shows first
   draw()
 })
 function draw() {

@@ -89,7 +89,7 @@ export function textFor(tab: Tab, text: string): string | Promise<string> {
 // what it reads must not run a shell command or answer a permission prompt)
 // steer: the user's own follow-up from the app (Send later, Reader, a reply, a review comment): with its profile's Send into
 // the running turn it goes in now; Laki's own sends (PR fixes, workflows, laki ask, schedules) keep turn boundaries: queued
-export function send(p: { target: string; text: string; whenIdle?: boolean; enter?: boolean; agent?: boolean; vars?: boolean; steer?: boolean; follow?: Follower /* a bot's: told of its turn's end (botFollow.ts) */ }) {
+export function send(p: { target: string; text: string; whenIdle?: boolean; enter?: boolean; agent?: boolean; vars?: boolean; steer?: boolean; words?: boolean /* with steer: your reply to a notification's question in words (no menu on screen): typed as its answer */; follow?: Follower /* a bot's: told of its turn's end (botFollow.ts) */ }) {
   const tab = resolveTarget(p.target)
   if (p.enter !== false && tab.draft?.startsWith(HANDOFF)) tabDraft({ tab: tab.id, text: '' }) // X40: given its task (a brief's, a send): the handoff draft is moot
   if (p.vars) p = { ...p, text: varsIn(tab, p.text) } // an action's: its {{branch}}… now, queued or not
@@ -112,7 +112,8 @@ export function send(p: { target: string; text: string; whenIdle?: boolean; ente
     changed()
     return { tab: tab.id, queued: tab.queue.length, over: true }
   }
-  if (p.whenIdle || woke || (p.agent && riskGate.held?.(tab.id))) { // an agent's to a held turn: never past you
+  const words = p.words && p.steer && r.status === 'waiting' && !r.perm && !s?.ask() // B31: nothing on screen a key would pick
+  if ((p.whenIdle && !words) || woke || (p.agent && riskGate.held?.(tab.id))) { // an agent's to a held turn: never past you
     if (!tracked(tab)) throw new Error(`${tab.name} doesn't report when it's done (agents do): send it now`)
     // its profile's Send into the running turn (claude, codex, on unless false: both read what's typed while they work): typed now,
     // unless it asks something, hit a limit, is waking, or has a queue (that goes first, in order)

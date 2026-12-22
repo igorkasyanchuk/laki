@@ -73,9 +73,9 @@ ipcMain.on('notify', (e, title: string, body: string, tab: string, sound?: strin
     done()
     const t = typeof text === 'string' ? text.trim() : ''
     if (!reply || !t) return // empty: nothing sent
-    rpc('send', { target: tab, text: t.slice(0, 20000) }).then(
+    rpc('send', { target: tab, text: t.slice(0, 20000), whenIdle: true, steer: true, agent: true, words: true }).then( // B31: never keys into a menu that came up since: queued then
       () => dropCards(c => c.key !== `tab:${tab}`),
-      () => show(tab), // it moved on, or was refused: look
+      (e: Error) => addCard({ key: `reply:${tab}`, tab, ask: false, tone: 'bad', at: Date.now(), title: `Not sent: ${e.message}`, body: t.slice(0, 2000), actions: [] }), // what you wrote stays on it, Open goes there
     )
   })
   n.on('action', (_ev, i) => {
@@ -139,7 +139,7 @@ export function addCard(c: Card) {
     w.loadURL(pageURL('ask.html'))
   } else sendCards()
 }
-export const sendCards = () => (cards.length ? cardWin?.webContents.send('ask-cards', cards, floats.colors, undefined, floats.cycle) : (cardWin?.hide(), (cardAt = null)))
+export const sendCards = () => (cards.length ? cardWin?.webContents.send('ask-cards', cards, floats.colors, floats.bc === true ? { bc: true } : undefined, floats.cycle) : (cardWin?.hide(), (cardAt = null)))
 // a screen gone: the cards on one that's there (the bubbles' own listener places them; neither reads the other's)
 app.whenReady().then(() => screen.on('display-removed', () => cards.length && ((cardAt = null), sendCards()))) // their page says its height again
 export const dropCards = (keep: (c: Card) => boolean) => {
@@ -162,7 +162,7 @@ let inboxHid = 0 // when the blur hid it: the tray's own click (which blurred it
 export let barInbox = false
 const inboxSender = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => !!inboxWin && !inboxWin.isDestroyed() && e.sender === inboxWin.webContents && from(e, 'inbox')
 export const inboxHide = () => ((inboxShow = false), inboxWin?.isDestroyed() || inboxWin?.hide())
-export const sendInbox = () => inboxWin && !inboxWin.isDestroyed() && inboxWin.webContents.send('ask-cards', inboxList, floats.colors, { ...inboxSum, ...(floats.cloudVoice === true && { voice: true }) }, floats.cycle) // voice: as it is now (Settings › Voice changes no badge)
+export const sendInbox = () => inboxWin && !inboxWin.isDestroyed() && inboxWin.webContents.send('ask-cards', inboxList, floats.colors, { ...inboxSum, ...(floats.cloudVoice === true && { voice: true }), ...(floats.bc === true && { bc: true }) }, floats.cycle) // voice: as it is now (Settings › Voice changes no badge)
 const str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '')
 export function inboxOpen() {
   if (inboxWin?.isVisible() || Date.now() - inboxHid < 300) return inboxHide() // its second click closes it
@@ -207,7 +207,7 @@ ipcMain.handle('inbox-reply', async (e, key: unknown, text: unknown) => {
   if (!inboxSender(e) || !c?.reply) return { error: 'not one to reply to' }
   const t = str(text, 20001).trim()
   if (!t || t.length > 20000) return { error: t ? 'too long: 20,000 characters at most' : 'nothing to send' }
-  return rpc('send', { target: c.tab, text: t }).then(() => ({}), (err: Error) => ({ error: err.message }))
+  return rpc<{ queued?: number; steered?: boolean }>('send', { target: c.tab, text: t, whenIdle: true, steer: true, agent: true }).then(r => ({ ...(r.queued && { queued: r.queued }) }), (err: Error) => ({ error: err.message }))
 })
 // its mic: what was said, written down by the daemon (voiceText) with the engine Settings › Voice has (floats.cloudVoice:
 // Laki records, Cloud or Local Whisper; off, the Mac's dictation, which this window has no field for)

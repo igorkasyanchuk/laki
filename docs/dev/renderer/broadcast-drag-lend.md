@@ -1,6 +1,7 @@
 # Broadcast mode, workspace drags, Lend to agent, Run in background
 
-**Broadcast mode** (`broadcast.ts`, `settings.broadcast`): `setBroadcast` (App and each New Window, from the view)
+**Broadcast mode** (`broadcast.ts`, `settings.broadcast`): `setBroadcast` (App and each New Window, from the view; the
+cards on screen and the menu bar's Inbox, from `ask-cards`' `bc`, sent again as it goes on or off: `floatHooks.bc`, B30)
 puts `html.broadcast` on and a MutationObserver (and input, scroll, resize, focus) that repaints in the next frame:
 every text node but scripts, styles, textareas and terminals (R72: a line's nodes together, by the nearest ancestor
 that isn't an inline element, `lineOf`, through `spansAcross`, so highlighted code's `password`, `: ` and value tokens

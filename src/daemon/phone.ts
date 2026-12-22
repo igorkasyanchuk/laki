@@ -470,8 +470,8 @@ export function flowPhone(name: string, ws: string | undefined, what: string, te
 export const remotePage: { fn?: () => string | undefined } = {}
 export function flowAsk(run: { id: string; name: string; ws?: string; quick?: boolean /* quickWait: Telegram and Slack may answer it */ }, question: string, options: string[], show?: string) {
   const ws = run.ws ? state.workspaces.find(x => x.id === run.ws) : undefined
-  const t = rowOf(to('waiting'), 'ask') // a workflow's ask or stop: a question
-  if ((!t.hook && !t.tg && !t.sl) || mutedWs(ws) || hidden(ws) || quiet(ws, true)) return
+  const t = rowOf(to('waiting', false, run.ws), 'ask') // a workflow's ask or stop: a question; Only when I ask: in the workspace you talk to there
+  if ((!t.hook && !t.tg && !t.sl) || ownMute(ws) /* a bot's mute aside: it can't answer a workflow's ask */ || hidden(ws) || quiet(ws, true)) return
   const key = flowHooks.waitKey?.(run.id) // its block, question and choices, as phoneTick checks them
   const where = ws ? ws.name || ws.id : undefined
   send(t, { event: 'waiting', workspace: where ?? 'Laki', tab: '', agent: `Workflow ${run.name}`, title: `Workflow ${run.name}${where ? ` in ${where}` : ''} asks you`, question: [question, show].filter(Boolean).join('\n').slice(0, 500), options: options.map((label, i) => ({ n: i + 1, label })), ...((u => u && { url: u })(remotePage.fn?.())) }, key ? { flow: run.id, key } : undefined, { what: run.name, tgTaps: run.quick === true, slTaps: run.quick === true, tg: { url: undefined } }) // Telegram: buttons for a quick one (M6); the rest, a confirm's among them, its choices as text
@@ -508,9 +508,9 @@ export function phonePopup(p: { id: string; from: string; title: string; text: s
 const BRK = ['Continue', 'Step', 'Stop']
 export function flowBreakPush(run: { id: string; name: string; ws?: string; project?: string; quick?: boolean }, before: string, vars: string) {
   const ws = run.ws ? state.workspaces.find(x => x.id === run.ws) : undefined
-  const t = rowOf(to('waiting'), 'ask') // a workflow's ask or stop: a question
+  const t = rowOf(to('waiting', false, run.ws), 'ask') // as flowAsk's
   const veiled = hidden(ws) || (!!state.settings?.recording && !!state.projects.find(p => p.id === run.project)?.private)
-  if ((!t.hook && !t.tg && !t.sl) || mutedWs(ws) || veiled || quiet(ws, true)) return
+  if ((!t.hook && !t.tg && !t.sl) || ownMute(ws) || veiled || quiet(ws, true)) return
   const key = flowHooks.holdKey?.(run.id)
   const where = ws ? ws.name || ws.id : undefined
   send(t, { event: 'waiting', workspace: where ?? 'Laki', tab: '', agent: `Workflow ${run.name}`, title: `Workflow ${run.name}${where ? ` in ${where}` : ''} paused before ${before}`, question: vars.slice(0, 500), options: BRK.map((label, n) => ({ n: n + 1, label })), ...((u => u && { url: u })(remotePage.fn?.())) }, key ? { flow: run.id, brk: true, key } : undefined, { what: run.name, tgTaps: run.quick === true, slTaps: run.quick === true, tg: { url: undefined } })
