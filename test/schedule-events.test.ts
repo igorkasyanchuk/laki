@@ -454,3 +454,66 @@ test('a task whose env secret is locked (wrapped, no window to unwrap it) waits:
   assert.equal((await taskOf(rig, a.id)).again, undefined)
   assert.ok(!rig.out.includes(secret), 'in no log: names only')
 })
+
+// W48: a run Laki goes on with itself hasn't ended: the tasks after it wait for its real end
+test("W48: a run at its plan limit goes on by itself: 'done' and 'any' after it each start once, as it really ends; its tab closed at the limit: only 'any'; an API error continued counts no failure", async t => {
+  const rig = await fresh(t, { env: { LAKI_RUN_ENDED_MS: '100', LAKI_CONTINUE_MS: '1500' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { continueOnError: true, scheduleAtOnce: 1 })
+  const task = (o: object) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', when: 'every day at 2am', ...o })
+  const chain = async (prompt: string) => {
+    const a = await task({ name: prompt, prompt })
+    return { a, done: await task({ prompt: 'after', when: '', after: { task: a.id } }), any: await task({ prompt: 'after either way', when: '', after: { task: a.id, when: 'any' } }) }
+  }
+  const counts = async (c: { done: any; any: any }) => [(await runsOf(rig, c.done.id)).length, (await runsOf(rig, c.any.id)).length]
+  const goes = (id: string, why: string) => until(async () => (await runsOf(rig, id))[0]?.goesOn?.why === why && (await runsOf(rig, id))[0], `${id} goes on after its ${why}`)
+
+  const one = await chain('limit it')
+  await rig.rpc('scheduleRun', { id: one.a.id })
+  let r = await goes(one.a.id, 'limit')
+  assert.deepEqual([r.state, r.goesOn.at > Date.now() + 3600e3, r.said], ['running', true, undefined])
+  assert.deepEqual(await counts(one), [0, 0])
+  await rig.rpc('scheduleTick', { now: Date.now() + 60e3 })
+  assert.equal((await runsOf(rig, one.a.id))[0].state, 'running', 'it waits for the reset')
+  // it takes no place meanwhile: 1 at once, and another starts
+  const other = await chain('other')
+  await rig.rpc('scheduleSet', { id: other.any.id, on: false })
+  await rig.rpc('scheduleRun', { id: other.a.id })
+  await until(async () => (await runsOf(rig, other.done.id))[0]?.state === 'done', 'its place is free')
+  await rig.rpc('settingsSet', { scheduleAtOnce: 0 })
+  await rig.rpc('watchLimits', { now: Date.now() + 3 * 3600e3 })
+  await until(async () => (await runsOf(rig, one.a.id))[0].state === 'done', 'really ended')
+  await until(async () => (await counts(one)).join() === '1,1', 'both started')
+  assert.equal((await runsOf(rig, one.a.id))[0].goesOn, undefined)
+  await rig.rpc('scheduleTick', { now: Date.now() + 60e3 })
+  assert.deepEqual(await counts(one), [1, 1], 'once each')
+
+  // its tab closed while it waits
+  const two = await chain('limit again')
+  await rig.rpc('scheduleRun', { id: two.a.id })
+  r = await goes(two.a.id, 'limit')
+  await rig.rpc('tabClose', { id: r.tab })
+  await rig.rpc('scheduleTick', { now: Date.now() })
+  await until(async () => (await counts(two)).join() === '0,1', "only 'any'")
+  ;[r] = await runsOf(rig, two.a.id)
+  assert.deepEqual([r.state, r.said], ['failed', 'its tab closed after its plan limit'])
+  assert.equal((await taskOf(rig, two.a.id)).fails, undefined, 'a limit is no failure that counts')
+
+  // nothing begins past its time: failed
+  const late = await task({ name: 'Late', prompt: 'limit late' })
+  await rig.rpc('scheduleRun', { id: late.id })
+  r = await goes(late.id, 'limit')
+  await rig.rpc('scheduleTick', { now: r.goesOn.at + 9 * 60e3 })
+  assert.equal((await runsOf(rig, late.id))[0].state, 'running')
+  await rig.rpc('scheduleTick', { now: r.goesOn.at + 11 * 60e3 })
+  assert.equal((await runsOf(rig, late.id))[0].state, 'failed')
+
+  // an API error, then continue: one clean run
+  const err = await chain('apierror please')
+  await rig.rpc('scheduleTick', { now: err.a.next })
+  await goes(err.a.id, 'error')
+  assert.deepEqual(await counts(err), [0, 0])
+  await until(async () => (await runsOf(rig, err.a.id))[0].state === 'done', 'continued and ended')
+  await until(async () => (await counts(err)).join() === '1,1', 'both started')
+  assert.equal((await taskOf(rig, err.a.id)).fails, undefined)
+})

@@ -1353,7 +1353,8 @@ run fails, saying so.
   instead, or pick until when). A task that runs every N minutes or hours skips it, and the log says it was missed.
   Several that wake together start 30 s apart; not on a battery under 20%, unless its menu's *On a low battery too* is on.
 - Each run in *Runs* says how it ended once its agent's turn does: ✓ done (the agent's last line, its PR, its diff
-  and cost), ◆ waiting for you, ✗ failed; a click goes to its workspace. *Tell me* on the form: when it needs you or
+  and cost), ◆ waiting for you, ✗ failed; a click goes to its workspace. One that hit its plan limit, or an API error Laki
+  continues after, hasn't ended: *Waiting for the plan limit, goes on at 14:00*, and the tasks after it wait for its real end. *Tell me* on the form: when it needs you or
   fails (the default), always, or never: a notification (and a phone push, if set). The Calendar shows the same.
   `laki schedule log` has it too (`--json`: every field).
 - *Reports to* on the form: where each run's end goes (done, waiting, failed, with its last answer, PR, diff and

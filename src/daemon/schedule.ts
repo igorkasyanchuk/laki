@@ -1193,7 +1193,7 @@ const deadline = (s: Schedule, now: number) => Math.min(s.next ?? now + 12 * 360
 // delete: the branch stays, Restore brings it back, its log entry still links to it
 const KEEP = 5
 const working = (w: Workspace) => tabsOf(w.id).some(t => t.kind === 'agent' && ['running', 'waiting'].includes(tabStatus(t.id)))
-const keeps = (w: Workspace) => !!w.pinned || prOf(w.id)?.state === 'OPEN' || working(w)
+const keeps = (w: Workspace) => !!w.pinned || prOf(w.id)?.state === 'OPEN' || working(w) || !!state.runs?.some(r => r.goesOn && r.ws === w.id)
 const archiveRun = (w: Workspace, why: string) =>
   wsArchive(w.id, { ifClean: true }).then(
     held => (held ? false : (wsLog(w, `archived: ${why}`), true)),
@@ -1468,7 +1468,7 @@ export function freshTidy(s: Schedule, ws: string) {
   if (!keep) return
   const mine = tabsOf(ws).filter(t => t.schedule === s.id)
   for (const t of mine.slice(0, Math.max(0, mine.length - (keep - 1))))
-    if (!t.userTouched && ['idle', 'exited'].includes(tabStatus(t.id)) && !t.queue?.length) {
+    if (!t.userTouched && ['idle', 'exited'].includes(tabStatus(t.id)) && !t.queue?.length && !state.runs?.some(r => r.goesOn && r.tab === t.id)) {
       log(`scheduled task ${s.id}: its old tab ${t.id} closed (keep ${keep})`)
       closeTab(t.id)
     }
@@ -1622,9 +1622,9 @@ function sample(r: ScheduleRun, now: number) {
   if (r.tab && tabStatus(r.tab) === 'running' && delivered(r) && now > from && now - from <= STEP) r.spent = (r.spent ?? 0) + (now - from)
   r.clock = Math.max(now, from)
 }
-const timed = (r: ScheduleRun, now: number) => !!r.tab && !r.flow && (r.state === 'running' || r.state === 'waiting') && now - r.at < OUTCOME_MS
+const timed = (r: ScheduleRun, now: number) => !!r.tab && !r.flow && (r.state === 'running' || r.state === 'waiting') && recent(r, now)
 function timeTick(now: number) {
-  let stopped = false
+  let stopped = goesOnTick(now)
   for (const r of (state.runs ?? []).filter(x => timed(x, now))) {
     if (!underWay(r)) continue // stopped with a sibling, just now
     sample(r, now) // saved with the next save (a restart's stale clock: one step not counted)
@@ -1688,7 +1688,7 @@ const starting = async <T>(f: () => Promise<T>) => {
   }
 }
 const holds = (r: ScheduleRun, now: number) =>
-  r.state === 'running' && now - r.at < OUTCOME_MS && (r.flow ? !!state.flows?.some(f => f.id === r.flow && !FLOW_ENDED.includes(f.status)) : !!r.tab && state.tabs.some(t => t.id === r.tab) && !(tabStatus(r.tab) === 'idle' && r.spent))
+  r.state === 'running' && recent(r, now) && !(r.goesOn && !r.goesOn.on) && (r.flow ? !!state.flows?.some(f => f.id === r.flow && !FLOW_ENDED.includes(f.status)) : !!r.tab && state.tabs.some(t => t.id === r.tab) && !(tabStatus(r.tab) === 'idle' && r.spent))
 function full(now: number) {
   const cap = capOf()
   return cap > 0 && (state.runs ?? []).filter(r => holds(r, now)).length + begun >= cap
@@ -1801,6 +1801,7 @@ async function replyOn(r: ScheduleRun, text?: string) {
 // ---------- T1: how a run ended: its tab's turns (core's turnEnds, turnWaits), the first day after it started; each
 // end again (it resumed, it ended again). A workflow's: its run's end (scheduleFlowEnded); an extension's: at once
 const OUTCOME_MS = 24 * 3600e3
+const recent = (r: ScheduleRun, now: number) => !!r.goesOn || now - r.at < OUTCOME_MS // a weekly limit's reset may be days off
 // Events that come together for one agent's tab (a review's comments, a failed check, a push: its tasks on events) go
 // to it as one message: held GATHER_MS from the first, then typed in, or queued while it works or asks; one still
 // waiting in its queue takes the ones after it (one queued row, "n events: …"). Their runs end with its turn (runEnded):
@@ -1877,14 +1878,47 @@ export function gatherFlush() {
   gathered.clear()
   save()
 }
-const runOfTab = (tab: string, now = clock()) => state.runs?.find(r => r.tab === tab && r.state !== undefined && now - r.at < OUTCOME_MS && !unsent(r))
+const runOfTab = (tab: string, now = clock()) => state.runs?.find(r => r.tab === tab && r.state !== undefined && recent(r, now) && !unsent(r))
 const underWay = (r: ScheduleRun) => r.state === 'running' || r.state === 'waiting'
 // the other runs whose events went in its message, still under way; and runs, the first of each task: what's counted,
 // told or started once however many of a task's runs were in one message
 const siblings = (r: ScheduleRun) => (r.gatherId ? (state.runs ?? []).filter(x => x !== r && x.gatherId === r.gatherId && underWay(x)) : [])
 const oneEach = (runs: ScheduleRun[]) => runs.filter((x, i) => runs.findIndex(y => y.schedule === x.schedule) === i)
-async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean) { // limit: it ended at a plan limit (T6: not a failure that counts)
-  if (!runOfTab(tab.id)) return
+// W48: a run whose turn Laki continues itself (a plan limit's reset, settings.continueOnError) hasn't ended: it stays
+// running, goesOn on it, with no report, no failure counted and none of the tasks waiting on it started, till a turn of its
+// tab ends; its place goes meanwhile. The tab closed, or nothing begun GOES_LATE after its time: failed (each tick, so
+// through a restart)
+const GOES_LATE = 10 * 60e3
+function goesOnTick(now: number) {
+  let some = false
+  for (const r of (state.runs ?? []).filter(x => x.goesOn && x.state === 'running')) {
+    if (!underWay(r)) continue // settled with a sibling, just now
+    const g = r.goesOn!
+    const gone = !state.tabs.some(t => t.id === r.tab) || tabStatus(r.tab!) === 'exited'
+    if (!gone && !g.on && tabStatus(r.tab!) === 'running') (g.on = true), (some = true)
+    if (!gone && (g.on || now <= g.at + GOES_LATE)) continue
+    some = true
+    const what = g.why === 'limit' ? 'its plan limit' : 'an API error'
+    const all = [r, ...siblings(r)]
+    for (const x of all) Object.assign(x, { state: 'failed', endedAt: clock(), said: gone ? `its tab closed after ${what}` : `it didn't go on after ${what}` }), delete x.goesOn
+    ranTold(r, 'running')
+    for (const x of oneEach(all)) {
+      const s = state.schedules?.find(y => y.id === x.schedule)
+      if (s && !x.asked && g.why === 'error') failedRun(s, x.said!)
+      afterEnded(x)
+    }
+  }
+  return some
+}
+async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean, goesOn?: ScheduleRun['goesOn']) { // limit: it ended at a plan limit (T6: not a failure that counts)
+  const now = runOfTab(tab.id)
+  if (!now) return
+  if (goesOn && underWay(now) && isLive(tab)) {
+    for (const x of [now, ...siblings(now)]) Object.assign(x, { state: 'running', goesOn: { ...goesOn, ...(tabStatus(tab.id) === 'running' && { on: true }) } })
+    save()
+    changed()
+    return lineNext()
+  }
   const endedAt = clock()
   const d = await wsStat({ ws: tab.workspace, fresh: true }).catch(() => null) // first: the entry changes at once, whole
   const r = runOfTab(tab.id)
@@ -1897,6 +1931,8 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean) 
   // the runs whose events came in its message: as it, in the same save (told once, by this one)
   const with1 = siblings(r)
   for (const x of with1) Object.assign(x, { state: st, endedAt, ...(said && { said }) })
+  for (const x of [r, ...with1]) if (st !== 'waiting') delete x.goesOn
+  else if (x.goesOn) x.goesOn.on = true
   save()
   changed()
   ranTold(r, was, false, text)
@@ -1933,8 +1969,8 @@ function botEnded(id: string, text?: string, e?: unknown) {
 }
 // main.ts, as the daemon starts (not as this module loads: core's sets may not be there yet, load-order.test)
 export function runOutcomes() {
-  const ended = (tab: Tab, st: RunState, last?: string, limit?: boolean) => void setTimeout(() => void runEnded(tab, st, last, limit).catch(e => log(`run ${tab.id}: ${e.message}`)), Number(process.env.LAKI_RUN_ENDED_MS) || 1500).unref?.() // its usage meter is read a second after the end
-  turnEnds.add((tab, o) => unheld(tab, !o.failed && !o.limit, () => ended(tab, o.failed || o.limit ? 'failed' : 'done', o.last, !!o.limit && !o.failed), () => ended(tab, 'stopped', 'you undid its held turn'))) // a held one's once you say (Risk Hold)
+  const ended = (tab: Tab, st: RunState, last?: string, limit?: boolean, goesOn?: ScheduleRun['goesOn']) => void setTimeout(() => void runEnded(tab, st, last, limit, goesOn).catch(e => log(`run ${tab.id}: ${e.message}`)), Number(process.env.LAKI_RUN_ENDED_MS) || 1500).unref?.() // its usage meter is read a second after the end
+  turnEnds.add((tab, o) => unheld(tab, !o.failed && !o.limit, () => ended(tab, o.failed || o.limit ? 'failed' : 'done', o.last, !!o.limit && !o.failed, o.limit ? { why: 'limit', at: Math.max(o.limit, clock()) } : o.again ? { why: 'error', at: clock() + o.again } : undefined), () => ended(tab, 'stopped', 'you undid its held turn'))) // a held one's once you say (Risk Hold)
   turnWaits.add((tab, o) => void runEnded(tab, 'waiting', o.question).catch(e => log(`run ${tab.id}: ${e.message}`)))
 }
 // a workflow's run ended (workflow.ts' end): its task's log entry says how

@@ -19,6 +19,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - In a workspace a bot started, a turn Risk Hold holds and an agent failing the same command now reach you: Needs you, the notification and the phone.
 - A scheduled task that names a mode, model or effort goes on only in an agent tab that has them, else in a new tab (a Plan task no longer goes into an Auto tab).
 - A one-time scheduled task the Mac slept through runs as the Mac wakes; too late for that, you're told it didn't run.
+- A scheduled run that hits its plan limit isn't failed any more: it waits for the reset, goes on, and the tasks after it start as it really ends.
 
 ## 0.106.0 · Dec 21, 2026
 
