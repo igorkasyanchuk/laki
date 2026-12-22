@@ -31,6 +31,7 @@ import { Folded, Markdown } from './MarkdownView'
 import { LockCard, type PanelApi, type TextFound, type Thread } from './SidePanel'
 import { type SymbolAsk, SymbolPop, symbolUnder } from './SymbolPop'
 import { Ghosts, Edge, Icon, IconButton, keep as store, load, type MenuItem, Num, useMenu, act, askText, ScrollEdge } from './ui'
+import { draftKeep, draftOf, draftSend, sendingOf } from './paneDraft'
 import { fileTree, findHits, hunkNext, prName, prNo, reviewList, reviewMap, said as sayFail } from './text'
 import './review.css'
 import { NARROW } from './AppParts'
@@ -1390,7 +1391,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                   </div>
                 </>
               ) : tab === 'agent' ? (
-                <AgentPane agents={agents} send={wsApi.send} answer={onAnswer} />
+                <AgentPane ws={ws} agents={agents} send={wsApi.send} answer={onAnswer} />
               ) : tab === 'pr' && pr ? (
                 <div className="fr-pr">
                   <h3>{pr.title || prName(pr)}</h3>
@@ -1532,12 +1533,15 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
 // the Review's Agent tab: each agent of the workspace, live (its state, what it asks with its choices), and a box to
 // message it (Review's single keys skip its box)
 const STATE: Record<string, string> = { running: 'working', waiting: 'needs you', idle: 'idle', done: 'done', exited: 'ended' }
-function AgentPane({ agents, send, answer }: { agents: TabView[]; send: (tab: string, text: string) => Promise<unknown>; answer?: (tab: string, n: number) => Promise<unknown> }) {
+function AgentPane({ ws, agents, send, answer }: { ws: string; agents: TabView[]; send: (tab: string, text: string) => Promise<unknown>; answer?: (tab: string, n: number) => Promise<unknown> }) {
   const [to, setTo] = useState(agents[0]?.id)
-  const [text, setText] = useState('')
+  const [text, setText] = useState(() => draftOf(ws)) // U105: kept as the column shows another tab (paneDraft.ts)
   const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
   const a = agents.find(x => x.id === to) ?? agents[0]
-  const go = () => text.trim() && a && void send(a.id, text.trim()).then(() => setText(''), (e: Error) => setErr(e.message))
+  const wait = (p?: Promise<void>) => p && (setBusy(true), void p.then(() => setText(draftOf(ws)), (e: Error) => setErr(e.message)).finally(() => setBusy(false)))
+  useEffect(() => void wait(sendingOf(ws)), [ws])
+  const go = () => a && wait(draftSend(ws, t => send(a.id, t)))
   return (
     <div className="fr-agent">
       {agents.map(t => (
@@ -1563,9 +1567,9 @@ function AgentPane({ agents, send, answer }: { agents: TabView[]; send: (tab: st
         </div>
       ))}
       {err && <div className="warn small">{err}</div>}
-      <textarea value={text} rows={3} placeholder={a ? `Message ${a.name} (⌘⏎ sends)` : ''} aria-label="A message to the agent" onChange={e => (setText(e.target.value), setErr(''))} onKeyDown={e => e.key === 'Enter' && e.metaKey && (e.preventDefault(), go())} />
-      <button type="button" className="primary" disabled={!text.trim() || !a} onClick={go}>
-        Send to {a?.name ?? 'the agent'}
+      <textarea value={text} rows={3} placeholder={a ? `Message ${a.name} (⌘⏎ sends)` : ''} aria-label="A message to the agent" onChange={e => (draftKeep(ws, e.target.value), setText(e.target.value), setErr(''))} onKeyDown={e => e.key === 'Enter' && e.metaKey && (e.preventDefault(), go())} />
+      <button type="button" className="primary" disabled={busy || !text.trim() || !a} onClick={go}>
+        {busy ? 'Sending…' : `Send to ${a?.name ?? 'the agent'}`}
       </button>
     </div>
   )

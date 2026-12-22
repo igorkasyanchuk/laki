@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { type Rig, until, shared } from './helpers.ts'
+import { draftKeep, draftOf, draftSend, sendingOf } from '../src/renderer/src/paneDraft.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
@@ -147,4 +148,28 @@ test('A55: askedItems reads done and not done lines, markdown or not', async () 
     { done: false, text: 'its test' },
     { done: true, text: 'the docs' },
   ])
+})
+
+test("U105: the agent pane's message: kept by workspace, sent once however often it's pressed, again after a failure; what's typed meanwhile stays", async () => {
+  draftKeep('a', ' fix it ')
+  draftKeep('b', 'other')
+  const sent: string[] = []
+  let end = (_: Error | null) => {}
+  const send = (t: string) => (sent.push(t), new Promise<void>((ok, no) => (end = e => (e ? no(e) : ok()))))
+  const one = draftSend('a', send)
+  assert.equal(draftSend('a', send), undefined)
+  assert.ok(sendingOf('a'))
+  end(new Error('no agent'))
+  await assert.rejects(one!, /no agent/)
+  assert.deepEqual([sent, draftOf('a'), sendingOf('a')], [['fix it'], ' fix it ', undefined])
+  const two = draftSend('a', send)
+  end(null)
+  await two
+  assert.deepEqual([sent, draftOf('a'), draftOf('b')], [['fix it', 'fix it'], '', 'other'])
+  const three = draftSend('b', send)
+  draftKeep('b', 'other, and the docs')
+  end(null)
+  await three
+  assert.equal(draftOf('b'), 'other, and the docs')
+  assert.equal(draftSend('none', send), undefined, 'nothing to send')
 })

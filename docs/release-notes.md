@@ -49,6 +49,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - In a narrow pane the Reader's box takes two rows: Send and the mic are never pushed out of it.
 - The Ship sheet keeps what you typed when you close it: your message, title, description, reviewers and the files you left out are there as you open it again. *Use the draft* starts anew.
 - A message the Reader couldn't send comes back before what you typed meanwhile, not over it.
+- Review's message to an agent stays as you switch the side column's tabs, and a second ⌘⏎ never sends it twice.
 
 ## 0.106.0 · Dec 21, 2026
 
