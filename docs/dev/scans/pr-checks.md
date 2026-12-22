@@ -7,6 +7,9 @@ From scans.md's PRs (pr.ts, ship.ts): what Laki does with a PR's checks past rea
   call); GitLab: `glab ci retry <job>` (`labJobOf`); an outside status (neither): refused with why, named in `outside`
   when others ran. Under the project's Approve switch as prAct's `ci`; never an agent's, not Telegram's; a scan a second
   later. Info's *Re-run* beside a failed check's *Log*, *Re-run failed checks* in both PR menus (WsActions' `pr.rerun`).
+- A paused merge, rebase, cherry-pick or revert (R122, ship.ts `ship`, pr.ts `opOf`): refused, whatever the mode or
+  the caller: its tree would commit the conflict marks with one parent. The sheet has panels.tsx' `GitOpStrip` (Resolve,
+  By hand, Continue) in Ship's place, from the view's `gitOp`, scanned again as shipDraft runs. Not an SSH host's.
 - Commit trailers (ship.ts `trailersOf`, API 290): the project's `trailers` (projectSet refuses a line that isn't
   shared/prTemplate.ts `TRAILER`, or more than five), else a trusted .laki.json's (its odd lines dropped), each filled
   with `wsVars` and `{{agent}}` as the first agent tab's display name; `withTrailers` puts the ones the message lacks

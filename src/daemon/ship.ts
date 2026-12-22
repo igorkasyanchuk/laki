@@ -22,7 +22,7 @@ import { type At, agentCaller, callerAgent, causeEv, causeRun, changed, checks, 
 import { gAt, inside, treeOf, turnIndex } from './files.ts'
 import * as gitlab from './gitlab.ts'
 import { chatRead } from './meters.ts'
-import { ghLogin, pushedMaybe, repoOf, scanPRs } from './pr.ts'
+import { ghLogin, opConflicts, opOf, pushedMaybe, repoOf, scanOps, scanPRs } from './pr.ts'
 import { findSecrets, redact } from './share.ts'
 import { stackBase } from './stack.ts'
 import { ticketOf } from './tickets.ts'
@@ -327,6 +327,7 @@ async function ownersFor(ws: Workspace, files: string[]) {
 export async function shipDraft(ref: string) {
   const ws = findWs(ref)
   if (ws.kind !== 'worktree') throw new Error('ship works on worktree workspaces')
+  void scanOps() // R122: a merge paused since the last scan: the sheet's strip in Ship's place (the view's gitOp)
   const tree = await treeOf(ws, true)
   const files = await changedIn(ws, tree)
   const ahead = Number((await git(ws, 'rev-list', '--count', `${ws.base}..HEAD`).catch(() => '0')).trim()) || 0
@@ -439,6 +440,13 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   if (ws.kind !== 'worktree') throw new Error('ship works on worktree workspaces')
   if (!message?.trim()) throw new Error('a commit message is needed')
   gitGuard(ws, 'shipped') // before any git of its runs
+  // R122: git stopped in the middle of a merge (rebase, cherry-pick, revert): its tree would commit the conflict marks,
+  // with one parent. ponytail: a host's worktree isn't looked at (opOf reads this Mac's folders)
+  const op = ws.host ? undefined : opOf(ws.path)
+  if (op) {
+    const n = (await opConflicts(ws)).length
+    throw new Error(`not shipped: a ${op.kind} is paused in ${ws.name ?? ws.id} (${n} conflicted file${n === 1 ? '' : 's'}): resolve and continue it, or abort it, then ship`)
+  }
   const mode = o.mode ?? 'pr'
   if (!['commit', 'push', 'pr'].includes(mode)) throw new Error(`mode ${mode}? commit, push or pr`)
   const reviewers = (o.reviewers ?? []).map(r => String(r).trim().replace(/^@/, '')).filter(Boolean)

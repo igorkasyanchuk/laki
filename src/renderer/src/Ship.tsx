@@ -49,7 +49,7 @@ const walkSaved = (): Record<string, true> => {
   }
 }
 
-export function ShipSheet({ ws, title, busy, land, merge, held, onLine, call, onClose, onShip, onMerge, onLand, onUpdate, onOverlaps }: { ws: WorkspaceView; title: string; busy?: string; land: boolean; merge: boolean; held: TabView[] /* U50: its tabs whose last turn Risk Hold holds */; onLine: (t: TabView) => void; call: Call; onClose: () => void; onShip: (a: ShipAsk) => Promise<unknown>; onMerge: () => void; onLand: () => void; onUpdate?: () => Promise<unknown>; onOverlaps?: () => void }) {
+export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, call, onClose, onShip, onMerge, onLand, onUpdate, onOverlaps }: { ws: WorkspaceView; paused?: ReactNode /* R122: its GitOpStrip (Resolve, Continue), in Ship's place */; title: string; busy?: string; land: boolean; merge: boolean; held: TabView[] /* U50: its tabs whose last turn Risk Hold holds */; onLine: (t: TabView) => void; call: Call; onClose: () => void; onShip: (a: ShipAsk) => Promise<unknown>; onMerge: () => void; onLand: () => void; onUpdate?: () => Promise<unknown>; onOverlaps?: () => void }) {
   const [d, setD] = useState<Draft | null>(null)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
@@ -213,9 +213,10 @@ export function ShipSheet({ ws, title, busy, land, merge, held, onLine, call, on
   // when green (its switch, asked as it's turned on), by the PR as the view has it
   const first = shipPrimary(ws.pr, !!picked.length || !!d?.ahead, { merge, land }, !!ws.autoLand)
   const primary = () => (first.act === 'merge' ? (onClose(), onMerge()) : first.act === 'land' ? (onClose(), onLand()) : void go(first.act))
-  const primaryOff = !!going || updating || (first.act === 'pr' || first.act === 'push' ? nothing || !msg.trim() : false)
+  const ships = first.act === 'pr' || first.act === 'push'
+  const primaryOff = !!going || updating || (ships ? !!paused || nothing || !msg.trim() : false)
   const go = async (mode: ShipMode, allow = ok) => {
-    if (!msg.trim() || going || updating || nothing) return
+    if (!msg.trim() || going || updating || nothing || paused) return
     setGoing(mode)
     setTried(mode)
     try {
@@ -297,6 +298,7 @@ export function ShipSheet({ ws, title, busy, land, merge, held, onLine, call, on
             </button>
           ))}
         </div>
+        {paused}
         <div className={`ship-banner small ${warn ? 'warn' : 'muted'}`}>
           {notes.map((n, i) => (
             <Fragment key={i}>
@@ -366,9 +368,11 @@ export function ShipSheet({ ws, title, busy, land, merge, held, onLine, call, on
                 <span key={r} className="chip">{r}</span>
               ))}
             </span>
-            <button type="button" className="primary" disabled={primaryOff} onClick={primary} title="⌘↵">
-              {going === first.act ? (first.act === 'push' ? 'Pushing…' : 'Shipping…') : first.label}
-            </button>
+            {!(ships && paused) && (
+              <button type="button" className="primary" disabled={primaryOff} onClick={primary} title="⌘↵">
+                {going === first.act ? (first.act === 'push' ? 'Pushing…' : 'Shipping…') : first.label}
+              </button>
+            )}
           </div>
         )}
         {det !== 'peek' && <>
@@ -572,15 +576,17 @@ export function ShipSheet({ ws, title, busy, land, merge, held, onLine, call, on
         </div>
         <div className="buttons">
           <span className="spacer muted small">{busy}</span>
-          <button type="button" disabled={!!going || updating || nothing || !picked.length} onClick={() => go('commit')}>
+          <button type="button" disabled={!!going || updating || nothing || !!paused || !picked.length} onClick={() => go('commit')}>
             {going === 'commit' ? 'Committing…' : 'Commit only'}
           </button>
-          <button type="button" disabled={!!going || updating || nothing} onClick={() => go('push')}>
+          <button type="button" disabled={!!going || updating || nothing || !!paused} onClick={() => go('push')}>
             {going === 'push' ? 'Pushing…' : 'Push'}
           </button>
-          <button type="button" className="primary" disabled={primaryOff} onClick={primary} title="⌘↵">
-            {going === first.act ? (first.act === 'push' ? 'Pushing…' : 'Shipping…') : first.label}
-          </button>
+          {!(ships && paused) && (
+            <button type="button" className="primary" disabled={primaryOff} onClick={primary} title="⌘↵">
+              {going === first.act ? (first.act === 'push' ? 'Pushing…' : 'Shipping…') : first.label}
+            </button>
+          )}
         </div>
         </>}
       </div>

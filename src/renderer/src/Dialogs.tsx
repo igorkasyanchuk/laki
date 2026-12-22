@@ -26,7 +26,7 @@ import { showAside, showDrop, showNow, showOpen, showPick, showTouched } from '.
 import { QR, SharePop } from './Tunnel'
 import { ToolsDialog } from './WsTools'
 import { phoneOn } from './PanelApis'
-import { ReplyPop, About, Onboarding, moreOf, ScriptLogs, Logs, Fun, type Meme, NewWorkspace, AddProject, Prompt, GroupEdit, Modal, TimerDialog, MessageManyDialog, RemindDialog, SendLaterDialog, ProjectNotes, ImportChats, ImportWorktrees, CiLog } from './panels'
+import { GitOpStrip, ReplyPop, About, Onboarding, moreOf, ScriptLogs, Logs, Fun, type Meme, NewWorkspace, AddProject, Prompt, GroupEdit, Modal, TimerDialog, MessageManyDialog, RemindDialog, SendLaterDialog, ProjectNotes, ImportChats, ImportWorktrees, CiLog } from './panels'
 import { xterms } from './Term'
 import { LayoutBar, WidgetDialog, WidgetModal, WidgetPeek } from './Widgets'
 import { Picker } from './Picker'
@@ -929,6 +929,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
           land={prAllows(projOf(ws)?.config, 'land')}
           merge={prAllows(projOf(ws)?.config, 'merge')}
           held={view.tabs.filter(t => t.workspace === ws.id && t.riskHeld)}
+          paused={ws.gitOp && <GitOpStrip ws={ws} onAct={how => app.gitOpAct(ws, how)} onHand={bridge && hasCap(view, 'conflicts') ? () => setDialog({ conflicts: ws.id }) : undefined} />}
           onLine={t => (reviewGo(ws), reviewFileGo(ws.id, t.riskHeld!.file, t.riskHeld!.n))}
           onMerge={() => void prAct(ws, 'merge')}
           onLand={() => void setAuto(ws, 'autoLand', true)}

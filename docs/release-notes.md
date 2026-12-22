@@ -14,6 +14,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An agent can't change a project's MCP tool rules, its *Messages between agents* or its sidebar groups any more: they're yours, in Laki's window.
 - A deleted workspace's artifacts stay where they are when they can't be moved to *Artifacts of deleted workspaces* (a disk that isn't there, a full one), and Laki says where. They were deleted for good.
 - A delete that can't remove the whole folder keeps the workspace in *Deleted workspaces* and names the folder still there. Its kept files were lost with it.
+- Ship waits while git is stopped in the middle of a merge, a rebase, a cherry-pick or a revert: it shows Resolve and Continue instead. It committed the conflict marks before.
 
 ## 0.107.0 · Dec 22, 2026
 
