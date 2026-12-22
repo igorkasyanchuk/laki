@@ -36,8 +36,8 @@ import { modelsKnown, usageWho } from './accounts.ts'
 import { outcomesOf, statusLimits } from './meters.ts'
 import { usage } from './usage.ts'
 import { aiCard, aiCardDone, aiCardNow, aiWake } from './ai.ts'
-import { botDir, botMade, botNow, botReport, findBot, setBatchesOf, turnChat } from './bots.ts'
-import { changed, exec, findProject, firstLine, input, log, presets, rtOf, send, settingUp, startsAskless, state, turnEnds, turnStarts, wsNew } from './core.ts'
+import { botDir, botMade, botNow, botReport, botStepAsk, findBot, setBatchesOf, turnChat } from './bots.ts'
+import { changed, exec, findProject, firstLine, input, log, presets, rtOf, send, settingUp, startsAskless, state, turnEnds, turnStarts, turnWaits, wsNew } from './core.ts'
 import { sleptIn } from './flowSleep.ts'
 import { SILENT_MS, stuckHooks } from './stuck.ts'
 import { batchHooks, unheld } from './phone.ts'
@@ -572,6 +572,8 @@ export function batchesWire() {
   batchHooks.runs = ws => [...all.values()].some(l => l.some(b => !ended(b) && b.steps.some(x => x.workspaceId === ws))) // phone.ts botQuiet: muted for you while it runs
   turnEnds.add((tab, o) => unheld(tab, !o.failed && !o.limit, () => onTurnEnd(tab, o))) // a held one's once it's kept (Risk Hold)
   turnStarts.add(tab => (at => at && !at.x.began && ((at.x.began = true), save(at.b.bot)))(stepAt(tab)))
+  // A89: a worker's question: its bot hears it (its ends are the batch's to tell)
+  turnWaits.add((tab, o) => (at => at && botStepAsk(at.b.bot, tab, `your batch ${JSON.stringify(at.b.title)}, step ${JSON.stringify(at.x.title)}: its agent asks, and its step waits (laki_answer, if it's a choice you may make; else it's the user's):`, o))(stepAt(tab)))
   stuckHooks.step = stepStuck
   setBatchesOf(viewOf)
   let ids: string[] = []

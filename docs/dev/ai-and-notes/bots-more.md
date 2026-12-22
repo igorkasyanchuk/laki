@@ -169,6 +169,10 @@ R31: `botBatchCancel` stops each running step's turn as its Stop does (Esc in it
 one still starting is stopped once `start` has its tab), marks it `stopped` with its `end`, and says how many stopped
 and which workspaces stay (a Laki line; the card's *Cancel* says it as its pick's answer); `ended1` hears no end of a
 cancelled batch, so a late turn end never starts its reduce.
+A89: a running step's question comes to its bot though its workspace is unfollowed (`turnWaits` in `batchesWire`, bots.ts
+`botStepAsk`): one event naming the batch, the step, the workspace and the tab, the question and its choices fenced; once
+a wait (`Runtime.waitAt`), dropped in `botsWake` when that wait is over before the bot reads it. `laki_answer` takes that
+workspace (it's the bot's: `fromBot.id`). One it can't answer, or a bot that's off: not muted (phone.ts `botQuiet`).
 A30: a step's `schema` (JSON Schema, an object or its text; `schemaProblems` refuses one that can't be checked): its
 prompt asks for that JSON, `typed` checks its file, else its last answer (`schemaCheck`, as a workflow block's: X22), and
 sends it what was wrong once (`fixed`); again wrong, it failed with why (*Retry failed* starts it anew). Its reduce finds

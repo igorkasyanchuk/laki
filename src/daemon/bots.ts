@@ -908,7 +908,7 @@ export const turnMay = (b: Bot, chat: string) => !!wake && !wake.busy(chat) && !
 // thread: the chat its message came from; follow: the waits it ends (botFollow.ts); tries, next: RETRY's; out: in a turn now
 // hold: A42: kept for that join's one wake; to: its thread's chat ('': the main one), over its own
 // cut: R75: a line saying how many older ones went past EVENTS_MAX; lost: how many never reached it (evLost)
-type Ev = { id: string; hold?: string; to?: string; ws: string; text: string; at: number; stand?: true; with?: true; thread?: string; follow?: string[]; tries?: number; next?: number; out?: true; cut?: number; lost?: number }
+type Ev = { id: string; hold?: string; to?: string; ws: string; text: string; at: number; stand?: true; with?: true; thread?: string; follow?: string[]; tries?: number; next?: number; out?: true; cut?: number; lost?: number; ask?: { tab: string; at: number } /* A89: a batch worker's question: gone once that wait is over */ }
 const pending = new Map<string, Ev[]>()
 const evFile = (id: string) => join(botDir(id), 'events.json')
 const EVENTS_DAYS = 7
@@ -1111,6 +1111,18 @@ export function botReport(id: string, what: string, quoted?: string, thread?: st
   setImmediate(botsWake)
   return true
 }
+// a wait's words for a bot: the question, its choices (a choice question's own words: its hook says only the tool's name)
+const askText = (tab: Tab, o: { question: string; options: { n: number; label: string }[] }) => [(rtOf(tab.id).perm?.tool === 'AskUserQuestion' && sessions.get(tab.id)?.ask()?.question) || o.question, ...o.options.map(x => `${x.n}. ${x.label}`)].join('\n')
+// A89: its batch's worker asks (botBatch.ts): its workspace isn't followed (the batch tells each end), so its question is
+// told here, once a wait, and dropped if that wait ends before the bot reads it (botsWake)
+export function botStepAsk(id: string, tab: Tab, what: string, o: Parameters<typeof askText>[1]) {
+  const ws = state.workspaces.find(w => w.id === tab.workspace && !w.archived)
+  const at = rtOf(tab.id).waitAt
+  if (!ws || !at || !liveBot(id) || state.settings?.bots !== true || pending.get(id)?.some(e => e.ask?.tab === tab.id && e.ask.at === at)) return
+  evAdd(id, { ws: ws.id, with: true, ask: { tab: tab.id, at }, text: `- ${where(ws)}, workspace ${ws.id}, tab ${tab.id}: ${what}${quoteOf(askText(tab, o))}`, ...(ws.fromBot?.thread && { thread: ws.fromBot.thread }) })
+  setImmediate(botsWake)
+}
+const askOver = (e: Ev) => !!e.ask && !e.out && rtOf(e.ask.tab).waitAt !== e.ask.at
 const capSaid = new Map<string, string>() // bot id → the day it said its spend a day is reached
 const doneAsked = new Set<string>() // R10: bots asked once to say more of a Done: (its answer taken as it is)
 const refusedSaid = new Map<string, string>() // bot id → the refusal it said last (no key…), once till one goes
@@ -1305,7 +1317,7 @@ export function botsWire(w: BotWake) {
     const goes = o.limit ? `hit its usage limit; Laki goes on with it ${o.limit > Date.now() ? `at ${hhmm(o.limit)}` : 'as that resets'}` : o.again ? `stopped on an API error; Laki sends continue in ${o.again < 90_000 ? `${Math.max(1, Math.round(o.again / 1000))} s` : `${Math.round(o.again / 60_000)} min`}` : undefined
     event(tab.workspace, `${agentOf(tab)} ${goes ?? (o.failed ? 'stopped on an error' : 'ended its turn')}${artGrew(tab.workspace)}${o.last ? '. Its last answer:' : ''}`, o.last, undefined, goes ? 'working' : 'done', tab.id, undefined, undefined, !goes && !o.failed)
   }, () => undid(tab)))
-  turnWaits.add((tab, o) => event(tab.workspace, `${agentOf(tab)} asks the user (its tab waits):`, [o.question, ...o.options.map(x => `${x.n}. ${x.label}`)].join('\n'), undefined, 'ask', tab.id))
+  turnWaits.add((tab, o) => event(tab.workspace, `${agentOf(tab)} asks the user (its tab waits):`, askText(tab, o), undefined, 'ask', tab.id))
   // a tick later: a check said at once (settingUp) is said inside verify's turnEnds listener, before this one's lasts
   checkEnds.add((ws, tab, status, text) =>
     setImmediate(() => unheld(tab, status === 'passed' || status === 'skipped', () => {
@@ -1493,7 +1505,9 @@ export function botsWake() {
       continue
     }
     if (b.off) continue // R64: off, it keeps what it hadn't heard (nothing new comes meanwhile): told once it's on
-    const may = (e: Ev) => !e.out && !e.hold && !(e.next && e.next > Date.now())
+    const past = list.filter(askOver)
+    if (past.length) evDone(id, past)
+    const may = (e: Ev) => !e.out && !e.hold && !askOver(e) && !(e.next && e.next > Date.now())
     let all = list.filter(may)
     if (!all.length || (restTill(b, now()) && !shown.has(id))) continue
     if (all.some(e => e.lost)) botsCatchUp(id), (all = (pending.get(id) ?? []).filter(may)) // R75: where they stand now // K5, L7: its quiet hours: its wake-ups wait till they end (botsTick); you, other bots and workflows still reach it

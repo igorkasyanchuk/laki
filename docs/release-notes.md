@@ -14,6 +14,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Finish sync keeps workflows, extensions and settings you changed while a conflict waited.
 - Notes you haven't sent yet on a PDF, a picture or a video stay when you switch files, tabs or workspaces and come back.
 - Spend caps count a model Laki has no price for at the dearest price of its kind (shown with ~), and Laki asks for its price once. Opus 5.6, Sonnet 5.6 and GPT-6 to 6.3 have their prices and context windows.
+- A bot hears its batch's agents when one asks a question, and answers it when you let it; before, nobody did.
 
 ## 0.106.0 · Dec 21, 2026
 

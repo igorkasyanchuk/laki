@@ -548,3 +548,40 @@ test('R98: a retried step loses paused, limitAt and began; stepActive counts fro
   x.at = 10_000
   assert.equal(stepActive(x, 70_000, () => 0), 60_000, 'from the new start, nothing of the old pauses')
 })
+
+// A89: a worker's question reaches its bot: its workspace is unfollowed (the batch tells its ends) yet muted for you
+test('A89: a batch worker’s question comes to its bot once, its answer resumes the step; a bot that can’t answer: not muted', async t => {
+  const queue: object[] = []
+  const or = await openrouter(t, [], () => queue.shift() ?? reply({ content: 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Planner' })
+  await rig.rpc('botSet', { id: bot.id, answerAgents: true })
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
+  const saved = () => JSON.parse(readFileSync(join(rig.data, 'bots', bot.id, 'batches.json'), 'utf8')).at(-1)
+  const muted = async (ws: string) => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws).mutedBy
+  queue.push(call('laki_bot_plan', { project: p.id, title: 'Paint', steps: [{ title: 'Pick', prompt: 'quiz' }] }), reply({ content: 'Card.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'paint' })
+  const card = await until(async () => (await chat()).findLast((m: any) => m.ask?.act?.kind === 'batch'), 'its card')
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
+  const x = await until(() => (s => s?.tabId && s)(saved().steps[0]), 'its worker')
+  const lines = async () => (await chat()).filter((m: any) => /your batch "Paint", step "Pick": its agent asks/.test(m.text ?? ''))
+  await until(async () => (await lines()).length === 1, 'the question in its chat')
+  const said = (await lines())[0].text
+  assert.ok(said.includes(x.workspaceId) && said.includes(x.tabId) && /Which color\?/.test(said) && /1\. /.test(said), said)
+  await until(async () => (await muted(x.workspaceId)) === 'bot', 'muted: the bot can answer')
+  // it can't answer: yours, so not muted
+  await rig.rpc('botSet', { id: bot.id, answerAgents: false })
+  assert.equal(await muted(x.workspaceId), undefined)
+  await rig.rpc('botSet', { id: bot.id, answerAgents: true })
+  // its answer, though it doesn't follow that workspace
+  queue.push(call('laki_answer', { ws: x.workspaceId, tab: x.tabId, n: 1 }), reply({ content: 'Answered.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'answer it' })
+  await until(async () => (await rig.rpc('state')).tabs.find((y: any) => y.id === x.tabId).status !== 'waiting', 'the worker goes on')
+  await rig.rpc('hook', { tab: x.tabId, state: 'done', payload: { last_assistant_message: 'painted' } })
+  await until(() => saved().steps[0].status === 'done', 'its step done')
+  assert.equal((await lines()).length, 1, 'told once')
+})
