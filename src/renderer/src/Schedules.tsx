@@ -12,7 +12,7 @@ import type { HookRow } from '../../shared/hookMap'
 import { ago } from '../../shared/widget'
 import { bothClocks, describe, nearTimes, nextRun, parseAfter, parseWhen, partsOf, type Rule, stamp, wsTitle, zoneName, zoneOf } from '../../shared/when'
 import { CheckFirst, type CheckTest } from './CheckFirst'
-import { runIcon, runLine } from './runs'
+import { needsRetry, runFailed, runIcon, runLine, runMissed } from './runs'
 import { EVENT_WORDS, triggerWords } from './triggerWords'
 import { ask, askText, cardOpen, choose, escapes, Icon, IconButton, type IconName, keep, load, type MenuItem, ON, Page, ScrollEdge, Switch, useMenu, act } from './ui'
 import './stats.css'
@@ -558,7 +558,9 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
               : set({ onlyIf: k === 'commits' ? { kind: 'commits' } : { kind: 'prs', what: k.slice(4) as 'failing' | 'review' | 'any' } }),
       }) as MenuItem),
     ])
-  const failed = runs.filter(r => !r.ok).length
+  const failed = runs.filter(runFailed).length
+  const missed = runs.filter(runMissed).length
+  const retry = needsRetry(runs, schedules)
   const next = schedules.reduce((m, x) => (x.on && x.next && (!m || x.next < m) ? x.next : m), 0) // the soonest; 0: none on
   const logged = hideSkips ? runs.filter(r => !r.skipped) : runs
   const shown = allRuns ? logged : logged.slice(0, RUNS)
@@ -1144,6 +1146,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
               <span className="muted small">
                 {runs.length}
                 {failed > 0 && <span className="sched-failed"> · {failed} failed</span>}
+                {missed > 0 && ` · ${missed} missed`}
               </span>
             )}
             {runs.some(r => r.skipped) && (
@@ -1152,6 +1155,31 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
               </button>
             )}
           </div>
+          {retry.length > 0 && (
+            <div className="sched-list sched-retry" role="group" aria-label="Needs retry">
+              <div className="sched-run muted small">Needs retry</div>
+              {retry.map(r => {
+                const s = schedules.find(x => x.id === r.schedule)!
+                return (
+                  <div key={r.id} className="sched-run failed">
+                    <span className="sched-run-dot">
+                      <Icon name={runMissed(r) ? 'clock' : 'x'} size={11} />
+                    </span>
+                    <b>{titleOf(s)}</b>
+                    <span className="muted" data-tip={runLine(r)}>
+                      {runLine(r)}
+                    </span>
+                    <button type="button" className="small" data-tip="Run it now" disabled={busy.includes(s.id)} onClick={() => void run(s)}>
+                      Retry
+                    </button>
+                    <span className="sched-run-at" data-tip={at(r.at)}>
+                      {ago(r.at)}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          )}
           {!runs.length ? (
             <p className="muted small">{only && view.runs?.length ? 'None for this project.' : 'None yet.'}</p>
           ) : (

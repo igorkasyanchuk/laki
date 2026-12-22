@@ -14,3 +14,14 @@ export const runLine = (r: ScheduleRun) =>
     : r.goesOn && !r.goesOn.on
       ? `Waiting ${r.goesOn.why === 'limit' ? 'for the plan limit' : 'after an API error'}, goes on at ${when(r.goesOn.at)}`
       : r.what
+
+// C26: what needs a retry: each task's newest run (a skip and a held one passed over), when that failed or was missed
+// (the Mac asleep: schedule.ts missedRun's words). runs: newest first, as the view has them; a gone or archived task's: none
+export const runMissed = (r: ScheduleRun) => !r.ok && r.what.startsWith('missed:')
+const real = (r: ScheduleRun) => !r.skipped && !r.held
+export const runFailed = (r: ScheduleRun) => real(r) && !runMissed(r) && (!r.ok || r.state === 'failed')
+export function needsRetry(runs: ScheduleRun[], tasks: { id: string; archived?: number }[]): ScheduleRun[] {
+  const seen = new Set<string>()
+  const newest = runs.filter(r => real(r) && !seen.has(r.schedule) && !!seen.add(r.schedule))
+  return newest.filter(r => (runMissed(r) || runFailed(r)) && tasks.some(t => t.id === r.schedule && !t.archived))
+}

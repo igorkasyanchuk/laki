@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { needsRetry, runFailed, runMissed } from '../src/renderer/src/runs.ts'
 import { until, fresh, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
@@ -510,4 +511,24 @@ test("C25: a run past its spend limit is stopped, its workspace and next time ke
   assert.match((await d()).what, /its \$1 limit can't be checked: its agent's cost isn't known\)$/)
   // a workflow, an extension: their own budget
   assert.equal((await rig.rpc('scheduleSet', { id: dark.id, maxUsd: null })).maxUsd, undefined)
+})
+
+test('C26: Needs retry: each task whose newest run failed or was missed, once; one that ran well since, a skip and a held run are not', () => {
+  const run = (schedule: string, o: object) => ({ id: `${schedule}-${Math.random()}`, schedule, name: schedule, at: 1, ok: true, what: 'started', ...o })
+  const failed = { ok: false, what: 'base gone not found' }
+  const missed = { ok: false, what: 'missed: the Mac woke after 10:00' }
+  const skip = { skipped: true, what: 'skipped: no new commits' }
+  const held = { held: { kind: 'push', words: 'a push' }, what: 'held: a push' }
+  const runs = [
+    run('fails', skip), run('fails', failed), run('fails', failed), // newest first: the skip after it changes nothing
+    run('turn', { state: 'failed', said: 'API error' }),
+    run('late', missed),
+    run('fixed', { state: 'done' }), run('fixed', failed),
+    run('skips', skip), run('skips', { ok: false, ...skip }),
+    run('fork', held),
+    run('gone', failed), run('old', missed),
+  ] as Parameters<typeof needsRetry>[0]
+  const tasks = [...['fails', 'turn', 'late', 'fixed', 'skips', 'fork'].map(id => ({ id })), { id: 'old', archived: 5 }]
+  assert.deepEqual(needsRetry(runs, tasks).map(r => [r.schedule, runMissed(r)]), [['fails', false], ['turn', false], ['late', true]])
+  assert.deepEqual([runs.filter(runFailed).length, runs.filter(runMissed).length], [5, 2], 'counted apart')
 })

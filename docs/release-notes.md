@@ -25,6 +25,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The context meter's tip says how much of the last answer's input came from the cache, and the subagents' part of the chat's cost.
 - A Word document (`.docx`) opens as its text in Files and Artifacts: headings, lists and tables.
 - A scheduled task can have a spend limit in dollars for one run, beside its time limit.
+- Schedules: *Needs retry* over the runs has each task whose last run failed or was missed, with why and *Retry*; the head counts missed runs apart from failed ones.
 
 ## 0.106.0 · Dec 21, 2026
 
