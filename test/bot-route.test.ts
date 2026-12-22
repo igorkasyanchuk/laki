@@ -31,6 +31,19 @@ test('A26: routeSure: the box’s thread (you), a Mentioned: workspace of an ope
   assert.deepEqual(routeParse(b, '{"to":"bot","bot":"b2"}'), { to: 'bot', bot: 'b2', by: 'ai', sure: true })
 })
 
+test('A107: routeSure by what a thread works on: named, or a short follow-up that fits one, no model; one that fits two asks (Never ask me: the latest)', () => {
+  const focus = (title: string, at: number) => ({ kind: 'file' as const, ref: `/x/${title}`, title, items: [], at })
+  const b = { id: 'b1', name: 'Lead', about: '', threads: [{ id: 't1', title: 'One', at: 1, focus: focus('Backlog', 2) }, { id: 't2', title: 'Two', at: 1 }] } as Bot
+  assert.deepEqual(routeSure(b, 'the backlog needs a row on limits'), { to: 'thread', thread: 't1', by: 'rule', why: 'it names what that thread works on' })
+  assert.equal(routeSure(b, 'add one more')?.thread, 't1')
+  assert.equal(routeSure(b, 'how is the weather?'), undefined, 'not about it: the model’s')
+  assert.deepEqual(routeSure({ ...b, threads: [{ id: 't1', title: 'One', at: 1 }], focus: focus('Site', 1) }, 'add one more'), { to: 'here', by: 'rule' })
+  const two = { ...b, threads: [b.threads![0], { ...b.threads![1], focus: focus('Notes', 5) }] }
+  assert.deepEqual(routeSure(two, 'and one more'), { to: 'thread', thread: 't2', by: 'rule', sure: false, rank: ['t2', 't1'] })
+  assert.equal(routeSure({ ...two, never: true }, 'and one more')?.sure, undefined)
+  assert.equal(routeSure({ ...two, never: true }, 'and one more')?.thread, 't2')
+})
+
 test('A26: a router bot: its message to the named thread (no turn here), bad JSON, an unknown id and a slow one here, not sure a card, Send elsewhere; Entry point off never asks', async t => {
   let route: object | string = { to: 'here' }
   const isRouter = (body: any) => String(body.messages?.[0]?.content ?? '').startsWith('You route one message')

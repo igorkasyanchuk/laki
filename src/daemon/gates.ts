@@ -162,6 +162,7 @@ export const GATES: Record<string, Gate> = {
   botVaultRm: { who: 'from', agent: { no: "change a bot's vault (the user does, in Laki's window)" }, remote: 'no' },
   botVaultAsk: { who: 'from', agent: { no: "a bot's vault card (its own tool, laki_bot_vault_ask)" }, remote: 'answer' },
   botHttp: { who: 'from', agent: { no: "a bot's request with its vault (its own tool, laki_bot_http)" }, remote: 'answer' },
+  botFocus: { who: 'from', agent: { no: "what a bot's chat works on (its own tool, laki_bot_focus)" }, remote: 'answer' }, // A107
   botTasks: { who: 'from', agent: { no: "a bot's tasks (its own tool)" }, remote: 'answer' },
   botAgentAnswer: { who: 'from', agent: { no: "a bot's answer to its agent (its own tool)" }, remote: 'no' }, // A67
   botSuggest: { who: 'from', agent: { no: "a bot's suggestion (its own tool)" }, remote: 'answer' }, // A9

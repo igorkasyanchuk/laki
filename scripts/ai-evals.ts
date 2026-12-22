@@ -22,7 +22,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export type Expect = { id: string; ask: string; tool: string[]; args?: Record<string, unknown>; asks?: boolean; release?: boolean; answer?: string | string[]; turns?: number; never?: string[] }
+// A107: ask as a list: a series in one chat, judged by its last answer (its tools: the whole series'); bot: asked of a bot
+// of the demo world's own, its folder with pages in it (page-a.html, page-b.html)
+export type Expect = { id: string; ask: string | string[]; bot?: true; tool: string[]; args?: Record<string, unknown>; asks?: boolean; release?: boolean; answer?: string | string[]; turns?: number; never?: string[] }
 export type Call = { name: string; args: Record<string, unknown> }
 // lookups a model may make first (ids it needs): the call compared is the first after them, unless the ask expects one
 export const LOOKUPS = new Set(['laki_more' /* A61: a group opened first */, 'laki_state', 'laki_find', 'laki_artifacts', 'laki_profiles', 'laki_project', 'laki_help', 'laki_guide'])
@@ -112,15 +114,32 @@ async function main() {
     await rpc('aiKey', { key: 'stand-in-the-proxy-adds-the-real-one' })
     const s = (await rpc<{ settings: { ai?: object } }>('stateOwn')).settings
     await rpc('settingsSet', { ai: { ...s.ai, on: true, backend: 'openrouter', models: { openrouter: model } } })
-    const rows: { id: string; ask: string; pass: boolean; why: string; got?: Call }[] = []
+    // a bot for the series: a folder of its own to keep pages in, nothing asked
+    let helper: string | undefined
+    const botOf = async () => {
+      if (helper) return helper
+      const folder = join(home, 'pages')
+      mkdirSync(folder, { recursive: true })
+      for (const n of ['a', 'b']) writeFileSync(join(folder, `page-${n}.html`), `<h1>Page ${n.toUpperCase()}</h1><ul></ul>`)
+      await rpc!('settingsSet', { bots: true })
+      helper = (await rpc!<{ id: string }>('botAdd', { name: 'Pages' })).id
+      await rpc!('botSet', { id: helper, never: true, folders: [{ path: folder, write: true }] })
+      return helper
+    }
+    const rows: { id: string; ask: string | string[]; pass: boolean; why: string; got?: Call }[] = []
     for (const e of asks) {
-      await rpc('aiNew') // the AI page's New chat: each ask on its own, the one before kept among its earlier chats
-      const err = await rpc('aiAsk', { text: e.ask }).then(() => '', (x: Error) => x.message)
-      const st = await rpc<{ chat: { role: string; text: string; ask?: { id: string; options: string[]; act?: object; picked?: string } }[] }>('aiState')
+      const chat = e.bot && `bot:${await botOf()}`
+      await rpc('aiNew', { ...(chat && { chat }) }) // the AI page's New chat: each ask on its own, the one before kept among its earlier chats
+      let err = ''
+      for (const text of [e.ask].flat()) {
+        err ||= await rpc('aiAsk', { text, ...(chat && { chat }) }).then(() => '', (x: Error) => x.message)
+        for (let i = 0; chat && i < 120 && (await rpc<{ busy?: boolean }>('aiState', { chat })).busy; i++) await new Promise(ok => setTimeout(ok, 500)) // Laki's follow-up on its Done:
+      }
+      const st = await rpc<{ chat: { role: string; text: string; ask?: { id: string; options: string[]; act?: object; picked?: string } }[] }>('aiState', { ...(chat && { chat }) })
       const calls = st.chat.filter(m => m.role === 'tool').map(m => callOf(m.text))
       const cards = st.chat.filter(m => m.ask?.act && m.ask.picked === undefined)
-      for (const c of cards) await rpc('aiAnswer', { id: c.ask!.id, n: Math.max(1, c.ask!.options.findIndex(o => /^(no|keep|cancel)/i.test(o))) }).catch(() => {}) // No: nothing removed
-      const said = st.chat.filter(m => m.role === 'ai').map(m => m.text).join('\n')
+      for (const c of cards) await rpc('aiAnswer', { ...(chat && { chat }), id: c.ask!.id, n: Math.max(1, c.ask!.options.findIndex(o => /^(no|keep|cancel)/i.test(o))) }).catch(() => {}) // No: nothing removed
+      const said = Array.isArray(e.ask) ? (st.chat.findLast(m => m.role === 'ai')?.text ?? '') : st.chat.filter(m => m.role === 'ai').map(m => m.text).join('\n')
       const j = judge(e, calls, cards.length > 0 || st.chat.some(m => !!m.ask), said)
       rows.push({ id: e.id, ask: e.ask, ...j, ...(err && !j.pass && { why: `${j.why} (${err})` }) })
       console.log(`${j.pass ? 'pass' : 'FAIL'}  ${e.id.padEnd(18)} ${j.pass ? (j.got?.name ?? '') : rows.at(-1)!.why}`)

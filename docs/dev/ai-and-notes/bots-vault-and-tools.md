@@ -55,3 +55,19 @@ its screen, asleep and woken. A queued message removed by you is told. Gone once
 it loads.
 
 What it hasn't read (R57) and behind a question (R58): [bots-more.md](bots-more.md).
+
+**What a chat works on** (A107: `Bot.focus`, `BotThread.focus`; `shared/botFocus.ts` pure, `daemon/botFocus.ts`,
+`test/bot-focus.test.ts`): one target `{ kind, ref, title, items }`, kept with the bot (a fresh chat, a restart), its
+own for each thread. `laki_bot_focus` (`botFocus`, one of BOT_OWN): *set*, *add*, *clear* and an item *dropped* only in
+the user's own turn (`aiTurn(chat).own`: a page's, an agent's or an event's words never move it); *mark done* needs
+`proof`, words the daemon finds in the result: the file or spec read then, else what the bot opened itself this turn
+(`focusSaw`, by the turn's signal: `botHttp`, `browse`, `artifactRead`…, never `state` or a screen, an agent's words are
+there). `cleanLink` drops a link's user info and token-like values; `secretsIn` refuses a secret. Each result has
+`brief`, what an agent is given. `botSystem(b, chat)` has it with the rules (`focusSays`, fenced). As a turn ends
+(ai.ts, before its answer is said) `focusTurn` keeps a thing the user asked for that the model forgot (`addsItem`: cue
+words) and gives a Done: with everything checked its address and count. `against` (bots.ts) is what stands against a
+Done: its workspaces (A68), then `focusFact`; a wake-up's and, since, the user's own turn's (`botTurnEnd`) are held by
+one follow-up (`holdDone`), and the messenger chat gets the Done: that passed, not the held one. `routeSure` sends a
+message that names a target, or a short follow-up that fits one, there with no model; one that fits several is the
+not-sure card (the latest, with Never ask me). Its line over the box: Bots.tsx `BotFocusLine`, ✕ is `botThread`'s
+`unfocus`.

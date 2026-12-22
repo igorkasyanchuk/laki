@@ -27,6 +27,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's files keep their names in any language, and two of them no longer replace each other.
 - A bot reads a long file in parts, from any line or its end; on OpenRouter and Your endpoint it saw only the first 4,000 characters.
 - A bot's message for its agents reaches the agents, several at once, and never a shell.
+- A bot remembers what you're working on together: "add one more" means that page, file or PR, and its Done: comes with the link once it has checked every item itself.
 
 ## 0.107.0 · Dec 22, 2026
 

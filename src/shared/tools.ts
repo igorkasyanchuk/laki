@@ -42,7 +42,7 @@ export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   specs: { words: "specs and brainstorms; a Spec's item ticked", tools: ['laki_plans', 'laki_plan_read', 'laki_plan_new', 'laki_plan_write', 'laki_plan_edit', 'laki_spec_done'] },
   flows: { words: 'workflows: list, write, run', tools: ['laki_workflows', 'laki_workflow_write', 'laki_workflow_run', 'laki_workflow_runs'] },
   memory: { words: "Laki's memory and a project's notes", tools: ['laki_memory', 'laki_remember', 'laki_memory_write', 'laki_notes_write'] },
-  bot: { words: "a bot's own: its memory, check-ins, tasks, workspaces, routines, folders, artifacts, other bots, its vault", tools: ['laki_bot_remember', 'laki_answer', 'laki_bot_allow', 'laki_bot_wake', 'laki_bot_tasks', 'laki_bot_suggest', 'laki_bot_workspaces', 'laki_bot_message', 'laki_bot_routine', 'laki_bot_new', 'laki_bot_files', 'laki_bot_read', 'laki_bot_write', 'laki_bot_artifact', 'laki_bot_run', 'laki_bot_vault', 'laki_bot_vault_ask', 'laki_bot_http', 'laki_bot_plan'] },
+  bot: { words: "a bot's own: its memory, check-ins, tasks, workspaces, routines, folders, artifacts, other bots, its vault", tools: ['laki_bot_remember', 'laki_answer', 'laki_bot_allow', 'laki_bot_wake', 'laki_bot_tasks', 'laki_bot_focus', 'laki_bot_suggest', 'laki_bot_workspaces', 'laki_bot_message', 'laki_bot_routine', 'laki_bot_new', 'laki_bot_files', 'laki_bot_read', 'laki_bot_write', 'laki_bot_artifact', 'laki_bot_run', 'laki_bot_vault', 'laki_bot_vault_ask', 'laki_bot_http', 'laki_bot_plan'] },
   browser: { words: 'the agent browser, the iOS Simulator and the canvas', tools: ['laki_browser', 'laki_device', 'laki_canvas'] },
   laki: { words: "Laki AI's and bots': spend, Laki's health, git history, issues, a PR's comments, checks and labels, search, the user's notes and To-dos", tools: LAKI_TOOLS },
   settings: { words: "Laki's settings and its guide, found by words; Laki AI's screenshots and apps", tools: ['laki_settings_find', 'laki_help', 'laki_screenshot', 'laki_open_app'] },
@@ -50,7 +50,7 @@ export const GROUPS: Record<string, { words: string; tools: string[] }> = {
 // the tools an agent that loads MCP tools lazily (agy) gets up front: tools/list's _meta "antigravity/alwaysLoad" (laki
 // mcp); the rest it finds and calls by agy's call_mcp_tool (daemon/aiAcp.ts). Their schemas stay under 24 KB together
 // (test/cli-more.test.ts): each one here is context in every turn
-export const ALWAYS_LOAD = new Set([...GROUPS.core.tools, 'laki_new_tab', 'laki_stop', 'laki_find', 'laki_project', ...GROUPS.bot.tools.filter(n => n !== 'laki_bot_plan' && n !== 'laki_bot_new' && n !== 'laki_answer')]) // W8's, laki_bot_new's and A67's laki_answer: past 24 KB (A21's diet took laki_bot_suggest back in)
+export const ALWAYS_LOAD = new Set([...GROUPS.core.tools, 'laki_new_tab', 'laki_stop', 'laki_find', 'laki_project', ...GROUPS.bot.tools.filter(n => n !== 'laki_bot_plan' && n !== 'laki_bot_new' && n !== 'laki_bot_focus' && n !== 'laki_answer')]) // W8's, laki_bot_new's, A107's and A67's laki_answer: past 24 KB (A21's diet took laki_bot_suggest back in)
 // a bot's chat's only (its group), and Laki AI's (a bot's too): laki mcp and ai.ts list them there alone
 export const botOnly = (name: string) => GROUPS.bot.tools.includes(name)
 export const aiOnly = (name: string) => name === 'laki_pr_merge' || name === 'laki_ship' || name === 'laki_relay' || LAKI_TOOLS.includes(name)
@@ -478,7 +478,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'Canvas',
     does: 'write',
     description:
-      "Frames at real sizes in the workspace's Canvas tab, sandboxed: screens for the user to review at once. put: frames, each { name, html (a page that stands alone: CSS inline, pictures as data: URLs or a CDN) or path (a live route of its dev server, /checkout), size (phone 390x844 by default, tablet, laptop, desktop or WxH), title, x, y } (a name again replaces it in place), and edges [{ from, to, label }]: arrows. read: frames (with name: its HTML). rm: names. shot: a PNG's path at its size (app open), overflow if taller. keep: into the Artifacts. export: canvas.html. comments: the user's numbered pins.",
+      "Frames at real sizes in the workspace's Canvas tab, sandboxed: screens for the user to review at once. put: frames, each { name, html (a page that stands alone: CSS inline, pictures as data:) or path (a live route of its dev server, /checkout), size (phone 390x844 by default, tablet, laptop, desktop or WxH), title, x, y } (a name again replaces it in place), and edges [{ from, to, label }]: arrows. read: frames (with name: its HTML). rm: names. shot: a PNG's path at its size (app open), overflow if taller. keep: into the Artifacts. export: canvas.html. comments: the user's numbered pins.",
     inputSchema: obj(
       {
         op: { type: 'string', enum: ['put', 'read', 'rm', 'shot', 'keep', 'export', 'comments'] },
@@ -503,7 +503,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'iOS Simulator and app windows',
     does: 'write', world: true,
     description:
-      "See and drive what isn't a web page, on this Mac: shot screenshots the booted iOS Simulator, or with app that app's front window (a PNG's path, in points); windows lists the windows on screen. In the simulator, with idb: tap and swipe where the screenshot shows a thing, type into the focused field, describe (its accessibility tree: labels, frames). In an app's window, by app and the id its screenshot came with, for 2 minutes after it: click, and keys (text, or one key); the user is asked first. Never a terminal, System Settings or a password manager.",
+      "See and drive what isn't a web page, on this Mac: shot screenshots the booted iOS Simulator, or with app that app's front window (a PNG's path, in points); windows lists those on screen. In the simulator, with idb: tap, swipe, type into the focused field, describe (its accessibility tree). In an app's window, by app and the id its screenshot came with, for 2 minutes after it: click, and keys (text, or one key); the user is asked first. Never a terminal, System Settings or a password manager.",
     inputSchema: obj(
       {
         op: { type: 'string', enum: [...DEVICE_OPS] },
@@ -562,7 +562,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_ask_agent',
     title: 'Ask another agent',
     does: 'write', world: true,
-    description: "Ask another agent something and wait for its answer: the question goes in when its turn ends (saying who asks), and its reply comes back as this tool's result. target: @name (laki_name), <ws>/<tab> or a workspace id. Another workspace's agent: the user is asked first. A tool call that may time out sooner (codex's MCP calls: 60 s unless tool_timeout_sec says more) can run `laki ask <target> \"<question>\"` in a shell instead.",
+    description: "Ask another agent something and wait for its answer: the question goes in when its turn ends (saying who asks), and its reply comes back as this tool's result. target: @name (laki_name), <ws>/<tab> or a workspace id. Another workspace's agent: the user is asked first. A call that may time out sooner (codex's MCP calls: 60 s) can run `laki ask <target> \"<question>\"` in a shell instead.",
     inputSchema: obj({ target: str('@name, <ws>/<tab> or a workspace id'), question: str('what you want to know or want it to do'), wait_minutes: { type: 'number', description: 'how long to wait for the answer (default 15)' } }, ['target', 'question']),
     run: a => askAgent(rpc, String(a.target), String(a.question), process.env.LAKI_TAB, a.wait_minutes, who),
   },
@@ -758,7 +758,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_relay',
     title: "The user's words to an agent (Laki AI)",
     does: 'write', world: true,
-    description: "Laki AI and bots only, for what only a workspace's agent can do (a fix, a force-push it proposed, a migration): Laki types the user's own message from this turn into its prompt, verbatim, as theirs (once a message; a workspace you started or one their message names). card: true instead shows your text on one Send card, sent as theirs on Send. Never write that the user approved something: an agent rightly refuses a claim an AI wrote.",
+    description: "Laki AI and bots only, for what only a workspace's agent can do (a fix, a force-push it proposed, a migration): Laki types the user's own message from this turn into its prompt, verbatim, as theirs (once a message; a workspace you started or their message names). card: true shows your text on one Send card, sent as theirs. Never write that the user approved something: an agent rightly refuses a claim an AI wrote.",
     inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), card: { type: 'boolean', description: 'show text on a Send card' }, text: str('card: the exact words to show') }, ['target']),
     run: a => rpc('aiRelay', { target: a.target, card: a.card === true, text: a.text }),
   },
@@ -925,6 +925,14 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     description: `A bot's own task list (its Tasks tab): add, set (text, state, pri: high first), done, give to another bot, list. Waiting: say on what (waitOn) and a note (waitNote). ${BOT_TASKS} at most; done ones go after 30 days. Done waits while its workspaces' agents work, their PR is open or a check-in names it; force with why marks it anyway.`,
     inputSchema: obj({ op: { type: 'string', enum: ['add', 'set', 'done', 'give', 'list'] }, after: { type: 'array', items: { type: 'string' }, description: 'add, set: task ids it waits on (5 at most; [] none)' }, spec: str('add, set: its spec, project/slug'), pri: { type: 'string', enum: ['high', 'normal', 'low'] }, to: str('give: the bot'), id: str('set, done: its id'), text: str('add, set: the task'), state: { type: 'string', enum: ['open', 'waiting', 'done'] }, waitOn: { type: 'string', enum: ['agent', 'ci', 'review', 'you', 'time'], description: 'waiting: on what' }, waitNote: str('waiting: a short note, 80 characters'), ws: { type: 'array', items: { type: 'string' }, description: "the workspaces it's about" }, force: { type: 'boolean', description: 'done with its work open' }, why: str('with force: why (20+ characters)') }, ['op']),
     run: a => rpc('botTasks', { op: a.op, id: a.id, text: a.text, state: a.state, pri: a.pri, to: a.to, waitOn: a.waitOn, waitNote: a.waitNote, ws: a.ws, force: a.force, why: a.why, after: a.after, spec: a.spec }),
+  },
+  {
+    name: 'laki_bot_focus',
+    title: 'What this chat works on (a bot)',
+    does: 'write',
+    description: "What this chat of a bot works on: one page, file, spec, workspace or PR, and what the user asked for in it. set (the same ref keeps its items), add items, mark ids done (proof: words you saw in the result) or missing, show, clear. Returns the brief for an agent.",
+    inputSchema: obj({ op: { type: 'string', enum: ['set', 'add', 'mark', 'show', 'clear'] }, kind: { type: 'string', enum: ['link', 'file', 'spec', 'workspace', 'pr'] }, ref: str('its URL, path, project/slug, id or #12'), title: { type: 'string' }, items: { type: 'array', items: { type: 'string' } }, ids: { type: 'array', items: { type: 'string' } }, state: { type: 'string', enum: ['done', 'missing', 'open', 'dropped'] }, proof: { type: 'string' } }, ['op']),
+    run: a => rpc('botFocus', { op: a.op, kind: a.kind, ref: a.ref, title: a.title, items: a.items, ids: a.ids, state: a.state, proof: a.proof }),
   },
   {
     name: 'laki_bot_plan',
@@ -1200,7 +1208,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_extension_write',
     title: 'Write an extension',
     does: 'delete',
-    description: "Make an extension, or change one Laki AI made or the user let it edit (an ask in its page's chat): its files in Laki's extensions folder (never the user's other ones). Files left out stay as they are. Saved turned off (one that was on stays on when what it runs is the same: the note says): link its page, [its name](laki://settings/widgets/<id>), where the user turns it on, and say what its fetch runs.",
+    description: "Make an extension, or change one Laki AI made or the user let it edit (an ask in its page's chat): its files in Laki's extensions folder (never the user's other ones). Files left out stay. Saved turned off (one that was on stays on when what it runs is the same): link its page, [its name](laki://settings/widgets/<id>), where the user turns it on, and say what its fetch runs.",
     inputSchema: obj(
       {
         id: str('a new id for a new one: lowercase letters, digits and dashes (e.g. ny-clock)'),
@@ -1302,7 +1310,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_plan_edit',
     title: 'Change a spec',
     does: 'write',
-    description: `Change a spec's or a brainstorm's brief (its README.md, the user's text): when the user asks, or to tick a step you finished (- [ ] to - [x]). edits: each find in it exactly once (from laki_plan_read), replaced by replace; or text: its whole new body, Markdown, no # title line; title: a new title. Its headings start at ##. The user sees it change in the editor and can undo it. A drawing in it: a \`\`\`diagram block, laki_guide('diagram').`,
+    description: `Change a spec's or a brainstorm's brief (its README.md, the user's text): when the user asks, or to tick a step you finished (- [ ] to - [x]). edits: each find in it exactly once (from laki_plan_read), replaced by replace; or text: its whole new body, Markdown, headings from ##, no # title line; title: a new one. The user can undo it. A drawing in it: a \`\`\`diagram block, laki_guide('diagram').`,
     inputSchema: obj(
       {
         project: str('its project id'), kind: { type: 'string', enum: ['spec', 'brainstorm'] }, slug: str('its slug'),
@@ -1599,7 +1607,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_archive',
     title: 'Ask to archive',
     does: 'delete',
-    description: "Ask the user to archive a workspace (when they want it closed or done with): its agents and shells stop and its worktree is removed; its branch and uncommitted changes are kept, and Archived in the sidebar restores it. They see Yes / No buttons and Laki archives it on Yes; you never do. Several at once (ids): ONE question listing them, a box each, one Yes for the ticked ones; never a call per workspace. A worktree workspace only (a project's own folder can't be). End your turn after it.",
+    description: "Ask the user to archive a workspace (when they want it closed or done with): its agents and shells stop and its worktree is removed; its branch and uncommitted changes are kept, and Archived in the sidebar restores it. They see Yes / No buttons and Laki archives it on Yes. Several at once (ids): ONE question, a box each; never a call per workspace. A worktree workspace only (a project's own folder can't be). End your turn after it.",
     inputSchema: obj({ id: str('the workspace id, from laki_state'), ids: { type: 'array', items: { type: 'string' }, description: 'several workspace ids at once, instead of id' } }),
     run: async a => (({ left, ...s }) => askedOf(rpc('aiQuestion', { act: { kind: 'archive', ...s } }), left))(several(a)),
   },
@@ -1608,7 +1616,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_delete',
     title: 'Ask to delete a workspace',
     does: 'delete',
-    description: "Ask the user to delete a workspace for good: its worktree, its branch and its uncommitted work go (Laki says what it would lose). They see Yes / No and Laki deletes it on Yes; you never do. Several at once (ids): ONE question listing them with what each would lose, a box each, one Yes for the ticked ones; never a call per workspace. Only when they ask to delete; to close one they may want back, laki_archive. End your turn after it.",
+    description: "Ask the user to delete a workspace for good: its worktree, its branch and its uncommitted work go (Laki says what it would lose). They see Yes / No and Laki deletes it on Yes. Several at once (ids): ONE question with what each would lose, a box each; never a call per workspace. Only when they ask to delete; to close one they may want back, laki_archive. End your turn after it.",
     inputSchema: obj({ id: str('the workspace id, from laki_state'), ids: { type: 'array', items: { type: 'string' }, description: 'several workspace ids at once, instead of id' } }),
     run: async a => {
       const { id, ids, left } = several(a)
@@ -1636,7 +1644,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_screenshot',
     title: 'Screenshot',
     does: 'read', world: true,
-    description: "Take a screenshot and look at it: of an app's frontmost window by the app's name (Safari, Xcode, Laki itself…), of the booted iOS Simulator's screen (of: simulator), or of the whole screen (of: screen, only when the user asks you to look at their screen). An app's window only when the user named that app or asked you to look at something; otherwise ask first with laki_ask. The user sees it in the chat and you get it as a picture; a page of a workspace's dev server is laki_browser's.",
+    description: "Take a screenshot and look at it: of an app's frontmost window by the app's name (Safari, Xcode, Laki itself…), of the booted iOS Simulator's screen (of: simulator), or of the whole screen (of: screen, only when the user asks you to look at their screen). An app's window only when the user named it or asked you to look; otherwise ask first with laki_ask. The user sees it in the chat; a dev server's page is laki_browser's.",
     inputSchema: obj({ of: str("an app's name, simulator, or screen (the default)") }),
     run: a => rpc('aiShot', { of: a.of }, 60000),
   },
@@ -1644,7 +1652,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_open_app',
     title: 'Open an app',
     does: 'write', world: true,
-    description: 'Open an app on the Mac by its name (Safari, Xcode, Docker…), a web address in the browser, or in that app. Only when the user asks you to open or start it, and only a site they named (or localhost): another one, give them the link to click, or ask first with laki_ask. A workspace in their editor, Finder or terminal is laki_open_in; a project\'s own app (its dev server) is laki_script.',
+    description: 'Open an app on the Mac by its name (Safari, Xcode, Docker…), a web address in the browser, or in that app. Only when the user asks, and only a site they named (or localhost): for another, give them the link to click. A workspace in their editor, Finder or terminal is laki_open_in; a project\'s own app (its dev server) is laki_script.',
     inputSchema: obj({ app: str("the app's name"), url: str('a web address (http or https)') }),
     run: a => rpc('aiOpenApp', { app: a.app, url: a.url }, 20000),
   },
@@ -1652,7 +1660,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_help',
     title: 'Laki guide',
     does: 'read',
-    description: "Laki's own guide, the parts about a question: how something in Laki works, where it is, what a word of Laki's means (projects, workspaces, groups, tabs, base branch, Ship, archive and restore, Reader, Changes and Review, PR switches, workflows, extensions, scheduled tasks, remote access, keys, the CLI). Call it before answering a how-to about Laki from memory, and before telling the user Laki can't do something. Ask in a few words that the guide would use.",
+    description: "Laki's own guide, the parts about a question: how something in Laki works, where it is, what a word of Laki's means (Ship, base branch, Reader, PR switches, extensions, keys, the CLI…). Call it before a how-to about Laki from memory, and before saying Laki can't do something. Ask in a few of the guide's words.",
     inputSchema: obj({ question: str('what to look up, in a few words') }, ['question']),
     max: 9000,
     run: a => rpc('aiHelp', { question: a.question }),
@@ -1661,7 +1669,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_script',
     title: "Run a project's script",
     does: 'write', world: true,
-    description: "Start one of a project's scripts in a workspace, as the status bar's Run does: run (its dev server, in the workspace's dev tab: \"start the app\"), or test, lint, format, setup, each in a tab of its own. Only the commands the user set for the project (laki_state's workspace has run: true when there is one). Deploy is the user's own to start (the status bar's Run ▾ › Deploy… asks them first). Its output: laki_screen on the tab a moment later; its page: laki_browser.",
+    description: "Start one of a project's scripts in a workspace, as the status bar's Run does: run (its dev server, in the workspace's dev tab: \"start the app\"), or test, lint, format, setup, each in a tab of its own. Only commands the user set for the project (laki_state's run: true when there is one). Deploy is the user's own to start (Run ▾ › Deploy…). Its output: laki_screen on the tab a moment later; its page: laki_browser.",
     inputSchema: obj({ ws: str('the workspace id'), script: { type: 'string', enum: ['run', 'test', 'lint', 'format', 'setup'] } }, ['ws']),
     run: async a => {
       if (a.script === 'deploy') throw new Error("deploy is the user's own to start: Run ▾ › Deploy… in the status bar, which asks them first")
@@ -1840,7 +1848,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_panes',
     title: 'Panes',
     does: 'write',
-    description: "A workspace's tabs as the app shows them: a tab can hold several panes (sessions) split side by side or stacked. list (the default): each tab, its panes and their split (a | b side by side, a / b stacked); split: move a pane beside another one, into its tab (edge: right, left, bottom, top); separate: a pane to a tab of its own; focus: show a tab. A new pane: laki_new_tab or laki_shell with beside; closing one: laki_remove.",
+    description: "A workspace's tabs and the panes (sessions) split in them. list (the default): each tab's panes and their split (a | b side by side, a / b stacked); split: move a pane beside another one, into its tab (edge: right, left, bottom, top); separate: a pane to a tab of its own; focus: show a tab. A new pane: laki_new_tab or laki_shell with beside; closing one: laki_remove.",
     inputSchema: obj({ act: { type: 'string', enum: ['list', 'split', 'separate', 'focus'] }, ws: str('list: a workspace id'), tab: str('split, separate, focus: the pane (a tab id)'), beside: str('split: the one it goes beside'), edge: { type: 'string', enum: ['right', 'left', 'bottom', 'top'], description: 'split: which side (default right)' } }),
     run: async a => {
       const act = a.act || 'list'
@@ -1943,7 +1951,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_timer',
     title: 'Timers',
     does: 'write', world: true,
-    description: "Laki's timers in the sidebar (they live in its window): act timer (a countdown of minutes, a note of what it's for; important when the user says it matters), remind (minutes and a workspace id: a notification), send (minutes, an agent tab's id and text: typed in once it's idle), stopwatch (counts up), list (with ids), stop (by id).",
+    description: "Laki's timers in the sidebar: act timer (minutes, a note; important when the user says it matters), remind (minutes and a workspace id: a notification), send (minutes, an agent tab's id and text: typed in once it's idle), stopwatch (counts up), list (with ids), stop (by id).",
     inputSchema: obj({ act: { type: 'string', enum: ['timer', 'remind', 'send', 'stopwatch', 'list', 'stop'] }, minutes: { type: 'number', description: 'how long, in minutes (0.5: 30 seconds)' }, note: str('what it is for: on its bar and as it rings'), ws: str("remind: the workspace's id"), tab: str("send: the agent tab's id"), text: str('send: the message'), important: { type: 'boolean', description: 'timer: a card on screen as it ends, over every app, until closed' }, id: str('stop: its id, from list') }, ['act']),
     run: a => rpc('timer', a),
   },
@@ -1959,7 +1967,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_settings_find',
     title: 'Find a setting',
     does: 'read',
-    description: "Where a setting of Laki's is: its place in Settings (⌘,), a laki:// link that opens it lit, and the current values of settings whose names match; a setting that assumes agent know-how also has help (what it does, when to turn it on, what it costs). Use it when the user asks where to change something, how something is set now or what a setting is for, then answer with the place and its link. It changes nothing.",
+    description: "Where a setting of Laki's is: its place in Settings (⌘,), a laki:// link that opens it lit, and the current values of settings whose names match; a setting that assumes agent know-how also has help (what it does, when to turn it on, what it costs). For where to change something, how it's set now or what it's for: answer with the place and its link. It changes nothing.",
     inputSchema: obj({ q: str('what the user is after, in a few words: dark theme, copy on select, notification sound') }, ['q']),
     run: async a => {
       const words = String(a.q ?? '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 1)

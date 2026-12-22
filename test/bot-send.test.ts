@@ -24,6 +24,7 @@ test('laki_send to two agents: each gets it once, the shells beside them nothing
   const bot = await rig.rpc('botAdd', { name: 'Runner', projects: [p.id] })
   // a call of its own on your word: what the tool answered
   const does = async (name: string, args: object) => {
+    await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its own wake-up over')
     const n = or.hits.length
     await rig.rpc('botAsk', { id: bot.id, text: `CALL ${JSON.stringify({ name, args })}` })
     return text(or.hits.slice(n).map(h => h.body.messages.at(-1)).find((m: any) => m.role === 'tool'))

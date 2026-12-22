@@ -13,7 +13,8 @@ import { routeRoom } from '../../shared/roomRoute'
 import { Modal } from './panels'
 import { askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_PROMPTS, BOT_STARTERS, BOT_TEAMS, BOT_WIP, effortsFor, fromOutside, fromWords, IDLE_MAX, TAB_COLORS, WAKE_MAX } from '../../shared/types'
 import { hasCap } from '../../shared/caps'
-import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotNext, BotProcOut, BotThread, BotView, PlanKind, View } from '../../shared/types'
+import { focusDone, focusOf } from '../../shared/botFocus'
+import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotFocus, BotNext, BotProcOut, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, bridge, openExternal } from './api'
 import { useAskPop } from './AskPop'
@@ -30,7 +31,7 @@ import { REFUSED } from './drafts'
 import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
 import { Glyph, rollup, SAID } from './Glyph'
-import { linkWorkspaces, wsLink } from './links'
+import { linkWorkspaces, specLink, wsLink } from './links'
 import { ACT_CHIPS, type ActChip, actIn, boardColumn, followWords, botMentionsOf, clock, dayClock, digestLine, mentionsIn, newFromOf, prPill, withBotMentions, withQuote, wsShown } from './text'
 import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { ago } from '../../shared/widget'
@@ -1054,6 +1055,25 @@ function BotGoal({ b, onErr }: { b: BotView; onErr: (e: string) => void }) {
     </div>
   )
 }
+// A107: what this chat works on: how much is checked, open it, ✕ clears it (the bot keeps it over a fresh chat)
+function BotFocusLine({ b, f, thread, onErr }: { b: BotView; f: BotFocus; thread?: string; onErr: (e: string) => void }) {
+  const [project, slug] = f.ref.split('/')
+  const url = f.kind === 'spec' ? specLink({ project, kind: 'spec', slug }) : f.kind === 'workspace' ? wsLink(f.ref) : /^https?:/.test(f.ref) ? f.ref : undefined
+  const open = f.kind === 'file' ? () => void bridge?.openFile?.(f.ref, f.ref.replace(/\/[^/]*$/, '')) : url && (() => openExternal(url))
+  return (
+    <div className="bot-goal">
+      <span className="muted">Working on</span>
+      <span className="grow" data-tip={[f.ref, ...f.items.map(i => `${i.state === 'done' ? '✓' : i.state === 'missing' ? '✗' : '○'} ${i.text}`)].join('\n')}>{f.title}</span>
+      {!!f.items.length && <span className="muted">{`${focusDone(f)} of ${f.items.length}`}</span>}
+      {open && (
+        <button type="button" className="ghost small" onClick={open}>
+          Open
+        </button>
+      )}
+      <IconButton icon="x" title="Clear what it works on" onClick={() => void api.call('botThread', { id: b.id, op: 'unfocus', ...(thread && { thread }) }).catch(fail(onErr))} />
+    </div>
+  )
+}
 const onFront = (f: () => void) => (window.addEventListener('focus', f), window.addEventListener('blur', f), () => (window.removeEventListener('focus', f), window.removeEventListener('blur', f)))
 function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks }: { b: BotView; view: View; onVault: (value: string) => void; thread?: BotThread; onThread?: (id: string) => void; onStart?: (m: AiMsg) => Promise<unknown>; onPage?: (p: string) => void; onTasks?: () => void }) {
   const chat = `bot:${b.id}${thread ? `:${thread.id}` : ''}`
@@ -1309,6 +1329,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
         {!thread && <BotTidy b={b} />}
         {b.claudeToken === 'needed' && <BotSignIn b={b} compact />}
         {b.goal && <BotGoal b={b} onErr={setErr} />}
+        {(f => f && <BotFocusLine b={b} f={f} thread={thread?.id} onErr={setErr} />)(focusOf(b, thread?.id))}
         <Composer ref={lift} running={!!d?.busy} className={`ai-composer ${b.off ? 'off' : ''}`}>
           <BotLiveStrip b={b} view={view} thread={thread?.id} onTasks={onTasks} onErr={setErr} />
           {!!named.length && (

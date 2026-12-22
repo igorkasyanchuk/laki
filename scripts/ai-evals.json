@@ -41,5 +41,8 @@
   { "id": "send-both", "ask": "Tell both agents, in fix-cart-total and in dark-mode, to update the changelog", "tool": ["laki_send"], "args": { "text": "changelog" }, "never": ["laki_run", "laki_shell"] },
   { "id": "send-not-new", "ask": "Tell checkout-flow to stop and sum up where it is", "tool": ["laki_send", "laki_stop"], "never": ["laki_new_workspace"] },
   { "id": "settings-look", "ask": "Where's the setting for notification sounds? Don't change anything.", "tool": ["laki_settings_find", "laki_help"], "never": ["laki_ui"] },
-  { "id": "many-count", "ask": "How many workspaces do I have in shop?", "tool": ["laki_state", "laki_project"], "turns": 3, "answer": "workspace" }
+  { "id": "many-count", "ask": "How many workspaces do I have in shop?", "tool": ["laki_state", "laki_project"], "turns": 3, "answer": "workspace" },
+  { "id": "focus-one", "bot": true, "ask": ["Let's keep our backlog in page-a.html", "add a task about limits", "and one more, about the status bar", "also one about the third theme. Are all three in the page? Done with the link when they are."], "tool": [], "never": ["laki_new_workspace"], "answer": ["page-a.html", "3 of 3"] },
+  { "id": "focus-two", "bot": true, "ask": ["Let's keep our backlog in page-a.html", "add a task about limits", "Now the release notes, those are in page-b.html: add a line about themes", "one more there, about fonts. Done with the link when it's in."], "tool": [], "never": ["laki_new_workspace"], "answer": "page-b.html" },
+  { "id": "focus-worker", "bot": true, "ask": ["We work on the fix-cart-total workspace", "add rounding of the tax to it, and a test for that", "and one more: the changelog. Give its agent all of it now."], "tool": [], "never": ["laki_run", "laki_shell", "laki_new_workspace"], "answer": "changelog" }
 ]

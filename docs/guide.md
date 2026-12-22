@@ -3431,6 +3431,12 @@ app and popup windows too. 3 an hour at most; when you ask in its chat, it may a
 too: *Shown in Laki*) is a window over the page or a card in its corner (always a card while quiet): files, a report, a
 form, up to 6 buttons it waits on. Recording mode shows none from a bot or Laki AI.
 
+**Working on**: name a page, a file, a spec, a workspace or a PR you keep working on with a bot, and it stays the
+chat's target: *add one more* or *also…* means that one, and each thing you ask for in it is kept as an item. Before
+it says *Done:* it opens the result itself and checks every item (its agent's word isn't enough), asks its agent for
+what's missing, and gives you the link and the count. A line over its box says what it works on and how much is
+checked: *Open* it, ✕ clears it. A fresh chat keeps it; a side thread has its own.
+
 **Entry point** (a bot's Settings): your message to its main chat goes where it belongs before its turn: a task
 already open (one of its threads), a new task (a thread made from it), or its own answer here. A thread you name, or a
 workspace you @ that a thread started, decides it; else Settings › AI › Fast model (else its backend's own) picks, from

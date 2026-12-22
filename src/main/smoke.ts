@@ -680,6 +680,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => js<boolean>("document.querySelectorAll('.bot-live-task').length === 2"), 'both tasks')
     }, async () => (await hasText('.bot-live-head', '2 tasks waiting, not on you')) && (await hasText('.bot-live-task', 'waits on a time: at 11:00')) && !(await has('.bot-live[data-tone="waiting"]'))],
     ['bots-waits-done', () => js("document.querySelector('.bot-live-task [aria-label=\"Mark done\"]').click()"), () => hasText('.bot-live-head', '1 task waiting, not on you')],
+    // A107: what its chat works on, over its box: the target and how much is checked; ✕ clears it
+    ['bots-focus', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      await botSays(helper.bot, 'The cart it is.', { name: 'laki_bot_focus', args: { op: 'set', kind: 'workspace', ref: helper.ws, title: 'The cart total', items: ['round the tax', 'a test for it', 'the changelog'] } })
+    }, async () => (await hasText('.bot-goal', 'Working on')) && (await hasText('.bot-goal', 'The cart total')) && (await hasText('.bot-goal', '0 of 3'))],
+    ['bots-focus-clear', () => js("document.querySelector('.bot-goal [aria-label=\"Clear what it works on\"]').click()"), async () => !(await hasText('.bot-goal', 'Working on'))],
     // U127: Created by in the status bar follows the open tab: the bot's, an agent's helper, yours; none in the tab bar
     ['made-by', async () => {
       if (!helper) throw new Error('bots-work made no bot')

@@ -42,6 +42,7 @@ import { changed, checks, findProject, findWs, log, prOf, rtOf, save, state } fr
 import { todoListAdd } from './notes.ts'
 import { keepIn } from './pasted.ts'
 import { specRef } from './plans.ts'
+import { botFocus, focusSaw } from './botFocus.ts'
 
 // Laki AI's tool calls made in this process (main.ts aiRpcOf: a bot's chat on OpenRouter or an endpoint): their params,
 // which a request's never are
@@ -387,7 +388,7 @@ const expand = (p: string) => (p === '~' || p.startsWith('~/') ? join(homedir(),
 const within = (root: string, p: string) => p === root || p.startsWith(root.endsWith(sep) ? root : root + sep)
 // a path of its: inside one of its folders (write: a Read & write one) or its own folder, after realpath (one not there
 // yet: its parent's); relative: to its first folder
-function pathIn(b: Bot, p: unknown, o: { write?: boolean; own?: boolean } = {}) {
+export function pathIn(b: Bot, p: unknown, o: { write?: boolean; own?: boolean } = {}) {
   const raw = expand(String(p ?? '').trim())
   if (!raw) throw new Error('a path')
   const abs = isAbsolute(raw) ? raw : join(b.folders?.[0]?.path ?? botDir(b.id), raw)
@@ -1053,6 +1054,7 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
 // main.ts' api: these methods as they are (GATES has each one's row)
 // main.ts' call, once a bot's tool call went: a workspace it started is its own (botMade); a send goes in its Activity
 export function botCalled(bot: string, method: string, params: { target?: unknown; mode?: unknown } | undefined, r: unknown, chat?: string) {
+  focusSaw(turnChat(bot, chat), method, r) // A107
   if (method === 'wsNew' || method === 'wsFan') for (const w of [r].flat() as { id?: string }[]) botMade(w, bot, chat)
   if (method !== 'send') return
   const tab = (r as { tab?: string } | undefined)?.tab // @name, ws/tab: the tab it went to
@@ -1189,4 +1191,4 @@ export function botTidyAnswer(p: { id?: string; yes?: boolean }) {
   }
   return { applied: p.yes === true }
 }
-export const botWorkApi = { botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }
+export const botWorkApi = { botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }

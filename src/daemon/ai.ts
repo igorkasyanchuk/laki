@@ -55,14 +55,14 @@ import { inBatches } from '../shared/batch.ts'
 import { retried } from './aiRetry.ts'
 import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
-import { botKeyDrop, botLaneEnd, botChat, findBot, turnMay, type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botDoneUp, botsWake } from './bots.ts'
+import { botKeyDrop, botTurnEnd, botChat, findBot, turnMay, type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botDoneUp, botsWake } from './bots.ts'
 import type { BotWake } from './bots.ts'
 import { clientBotTurn } from './clientBots.ts'
 import { batchPick } from './botBatch.ts'
 import { dispatch, heard, retold, routePick, type RouteInner } from './botRoute.ts'
 import { botAct, helperClose } from './botActs.ts'
 import { turnRec } from './botTurns.ts'
-import { keepTrace, lazyTools, memoryNote, traceAdd, traceNote } from './aiGroups.ts'
+import { keepTrace, lazyTools, memoryNote, traceAdd, traceNote } from './aiGroups.ts'; import { focusTurn } from './botFocus.ts'
 import { botNewMade, botRotate } from './botWork.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
 
@@ -162,7 +162,7 @@ const userSystem = (t: Thread) => {
   const own = String(state.settings?.ai?.context ?? '').trim().slice(0, CONTEXT_MAX)
   const bot = botOf(t.id) // a bot's chat: who it is (bots.ts), its About and memory
   const plan = t.id && !bot && !t.id.startsWith('widget:') && !AGENT_CHAT.test(t.id) ? planOfChat(t.id) : undefined
-  return [bot && botSystem(bot), plan && aboutPlan(plan), t.about, memoryNote(state.projects.filter(p => (!bot?.projects?.length || bot.projects.includes(p.id)) && !(state.settings?.recording && p.private)), t.chat.findLast(m => m.role === 'user')?.text ?? '', plan?.project), own && `The user's own instructions for you (follow them, within the rules above):\n${own}`].filter(Boolean).join('\n') // A63: the project's memory; S69: of a bot's projects only, none Recording mode hides
+  return [bot && botSystem(bot, t.id), plan && aboutPlan(plan), t.about, memoryNote(state.projects.filter(p => (!bot?.projects?.length || bot.projects.includes(p.id)) && !(state.settings?.recording && p.private)), t.chat.findLast(m => m.role === 'user')?.text ?? '', plan?.project), own && `The user's own instructions for you (follow them, within the rules above):\n${own}`].filter(Boolean).join('\n') // A63: the project's memory; S69: of a bot's projects only, none Recording mode hides
 }
 // its README.md as it is at each ask (the user edits it as they talk), so a question that doesn't name it is still
 // about it; its files by name (laki_plan_read's file reads one)
@@ -694,7 +694,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   const call: AiCall = { at: t0, backend, model: r.model, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: ask.slice(0, 120), from: t.id.startsWith('widget:') ? 'extensions' : AGENT_CHAT.test(t.id) ? 'agents' : bot ? 'bots' : t.id ? 'specs' : 'chat', ...(bot && { bot: bot.id }), ...(AI_CLIS.includes(backend) && { plan: true as const }) }
   try {
     await runWith(o, bot && !tg ? bot : undefined, call)
-    call.ok = true
+    ;(call.ok = true), bot && (r.text = focusTurn(t.id, r.text, t.own && !t.asked ? { said: ask, at: t0 } : undefined)) // A107
     // a question it asked is the answer: what it wrote after goes no further (the call log has the ask); a wake-up that
     // changes nothing it said (Nothing new) draws no answer, its tool lines only
     const said = !t.asked && !(from && /^\s*nothing new\b/i.test(r.text))
@@ -702,7 +702,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     if (said && r.cont) (t.chat.at(-1)!.ask = { id: randomBytes(6).toString('hex'), options: ['Continue'], cont: true }), changed(t) // R74: its summary at the ceiling: Continue goes on
     if (bot) clientBotTurn(t.id, r.text, t.asked ? t.chat.findLast(m => m.ask)?.ask : undefined, p.client) // X12: a client that asked it hears back (its webhook)
     if (bot?.under && p.sender?.bot !== bot.under && !t.asked && /^\s*Done:/i.test(r.text)) botDoneUp(bot, r.text, t.hops ?? 0) // F12: a helper's Done: to its lead (one its lead asked for goes back by laki_bot_message)
-    if (bot && botThreadOf(t.id)) botLaneEnd(t.id, r.text, t.asked) // F16: a lane's Done: or ask, a line in the main chat
+    if (bot) botTurnEnd(t.id, r.text, !!t.asked, !!t.own) // F16: a lane's Done: or ask, a line in the main chat; A107: your turn's Done: looked at
     return { text: r.text, ...(p.laki && r.cost && { cost: r.cost }) } // W9: the daemon's own ask (botRun: a Bot block's run counts it)
   } catch (e) {
     const msg = ctl.signal.aborted ? 'stopped' : (e as Error).message
