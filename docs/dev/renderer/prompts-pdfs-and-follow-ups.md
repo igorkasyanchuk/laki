@@ -4,7 +4,8 @@ Seven small features that share the prompt box, the queue and a workspace's bran
 
 - **Attach a secret** (#1): PromptInput's + menu (a menu whenever `local` and not a bot's `vault`) has *Secret…*;
   `/secret` (or `/secret NAME`) sent from the box, or its row in the `/` list (text.ts `completions`' `secret`, picked
-  through `useComplete`'s `onSecret`), opens the same two asks: a name (text.ts `secretName`; named already: none, U97), then the value (ui.tsx `askText`'s `secret`: a
+  through `useComplete`'s `onSecret`), opens the same two asks: a name (text.ts `secretName`; named already: none, U97; what looks
+  like a secret itself is never taken as a name), then the value (ui.tsx `askText`'s `secret`: a
   password field). The value goes to the daemon's `secretKeep` (a 0600 file, as a pasted one's *Pass as a secret*);
   the box holds an `Img` with `secret: <name>` (a `SecretChip`), and `withImages` writes shared/secrets.ts'
   `secretNamed(path, name)` for it instead of a path. The value is never in the box, a draft or the view.
@@ -45,9 +46,10 @@ Seven small features that share the prompt box, the queue and a workspace's bran
   written) outlive a switch of file, tab or workspace (U101, noteKeep.ts, MediaNotes.tsx' too): a Map by workspace,
   storage or workspace, and path, in memory until they're sent or removed; a PDF that got shorter loses only the notes on
   pages it no longer has. A saved note's number and page is a button that scrolls its mark into view and lights it
-  (`goTo`, `.pdf-mark.lit`). Keys on its root (U96, `keys`; focused as it opens in a dialog, never beside a terminal): ⌘⏎
+  (`goTo`, `.pdf-mark.lit`). Keys on its root (U96, `keys`; focused as it opens in a dialog, never beside a terminal, and again when a note
+  added or taken out leaves nothing focused): ⌘⏎
   sends (once: `sending`), t and b, + − 0, none of them with ⌘, ⌃ or ⌥ or from a field; Esc in a field with words leaves
-  it and keeps them, the next one takes the note out, the next is the big view's.
+  it and keeps them, the next one (`left`) takes the note out, any other is the big view's, the note kept.
 - **Named from its picture** (#7): daemon/naming.ts (`titleFrom` moved there from core.ts): `noPics` takes pictures'
   paths out of a new workspace's words; `picShort` (pictures and 3 words or fewer, no name typed) sets `picName`, and
   agentCmd.ts adds `PIC_NOTE` to its agent's start note; core's `wsSet`, on an agent's rename while `picName`, calls

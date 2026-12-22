@@ -8,7 +8,7 @@ import { type ImproveAt, useImprove } from './Improve'
 import { type ActionFile, type ArtPick, FILE_MAX, stripHidden, type Template, templatesFor, type View } from '../../shared/types'
 import { ArtPicker } from './ArtPick'
 import { sendIs } from '../../shared/keys'
-import { maskSecrets, secretNamed } from '../../shared/secrets'
+import { maskSecrets, secretNamed, secretsIn } from '../../shared/secrets'
 import { linesOf, longPaste, pastedFile, plainKey, richPaste } from './paste'
 import { ago, bytes } from '../../shared/widget'
 import { api, bridge, openExternal } from './api'
@@ -127,9 +127,10 @@ export const SecretChip = ({ name, onRemove }: { name: string; onRemove?: () => 
 export const SECRET_CMD = /^\/secret(?:\s+(\S{1,60}))?\s*$/
 // its dialog: a name, then the value masked, into a 0600 file (the daemon's secretKeep, as a pasted one's Pass as a
 // secret; a host's workspace refused there): its chip, or none (Cancel). PromptInput's and the Reader's. One /secret named
-// already (U97): its value at once, the name in that dialog's title
+// already (U97): its value at once, the name in that dialog's title; its value typed there by mistake never becomes the
+// name, which the prompt says: asked for one
 export async function askSecret(named: string, ws?: string): Promise<Img | undefined> {
-  const name = secretName(named) || secretName(await askText('Attach a secret', { text: 'Its name, as the agent will know it. Its value comes next, hidden as you type.', placeholder: 'DEPLOY_TOKEN', ok: 'Next' }))
+  const name = (!secretsIn(named).length && secretName(named)) || secretName(await askText('Attach a secret', { text: 'Its name, as the agent will know it. Its value comes next, hidden as you type.', placeholder: 'DEPLOY_TOKEN', ok: 'Next' }))
   if (!name) return
   const value = await askText(`Secret · ${name}`, { text: 'Its value goes into a file only you and the agent can read. The prompt carries only that file’s path.', placeholder: 'Paste or type its value', secret: true, ok: 'Attach' })
   if (!value?.trim()) return

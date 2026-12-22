@@ -45,9 +45,9 @@ export function draftPut<D>(m: Drafts<D>, project: string, d: D | undefined, at 
   return Object.fromEntries(Object.entries(all).sort(([, a], [, b]) => (b.at ?? 0) - (a.at ?? 0)).slice(0, DRAFTS_MAX))
 }
 export const draftNewest = <D>(m: Drafts<D>) => Object.values(m).sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0]
-// a workspace's name from what was typed, not the template around it (as the daemons do: its first words)
 // a secret's name as the agent will know it (/secret, PromptInput.tsx askSecret); '' none
 export const secretName = (s?: string | null) => (s ?? '').trim().replace(/\s+/g, '_').slice(0, 60)
+// a workspace's name from what was typed, not the template around it (as the daemons do: its first words)
 export const nameOf = (prompt: string) => taskTitle(prompt, 4) || undefined // its words, no links, paths or please
 
 // the prompt an agent gets: the text, then each pasted image's or attached file's path on a line of its own, in quotes

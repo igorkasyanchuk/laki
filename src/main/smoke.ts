@@ -354,10 +354,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await pdfKey('Escape', '.pdf .art-draft input')
       await pdfKey('+'), await pdfKey('t')
     }, () => js<boolean>("document.querySelector('.pdf .art-draft input')?.value === 'Add the Q4 total' && document.activeElement?.matches('.pdf') && !!document.querySelector('.modal') && document.querySelector('.pdf-mode button.on')?.textContent.trim() === 'Text' && document.querySelector('.pdf-bar .mono').textContent.trim() === '125%'")],
-    // its number leads back to its place, from the other page
+    // Esc not right after that one leaves the words be; added with Enter, the keys go on (nothing to click first); its
+    // number leads back to its place, from the other page
     ['pdf-goto', async () => {
+      await js("document.querySelector('.pdf').addEventListener('keydown', e => e.key === 'Escape' && e.stopPropagation(), { once: true })") // not the big view's this time
+      await pdfKey('Escape')
       await pdfKey('0')
-      await clickText('.pdf .art-draft button', 'Add')
+      if (!(await js<boolean>("document.querySelector('.pdf .art-draft input')?.value === 'Add the Q4 total'"))) throw new Error('one Esc outside the field took the words')
+      await pdfKey('Enter', '.pdf .art-draft input')
+      await waitFor(() => js<boolean>("!!document.querySelector('.pdf .art-note .pdf-goto') && document.activeElement?.matches('.pdf')"), 'the note added, the focus on the PDF')
       await js("document.querySelector('.pdf-scroll').scrollTo(0, 1e6)")
       await waitFor(() => hasText('.pdf-bar', 'page 2 / 2'), 'the second page')
       await click('.pdf .art-note .pdf-goto')()
@@ -1488,6 +1493,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, () => hasText('.ask-box', 'Attach a secret')],
     ['secret-off', key('Escape'), async () => !(await has('.ask-box'))],
     ['secret-named', () => say('/secret DEPLOY_TOKEN'), async () => (await hasText('.ask-box', 'Secret · DEPLOY_TOKEN')) && (await has('.ask-box input[type=password]'))], // U97: the value's dialog at once
+    ['secret-pasted', async () => (await key('Escape')(), await say(`/secret ghp_${'fake'.repeat(9)}`), (await has('.ask-box')) || (await click('.rd-box button.primary')())), () => hasText('.ask-box', 'Attach a secret')], // a key where its name goes: asked for a name
     ['secret-named-off', key('Escape'), async () => !(await has('.ask-box'))],
     // U96: ⌘⏎ from the note's field, twice at once: the notes in the agent's prompt, once
     ['pdf-send', async () => {
