@@ -1399,6 +1399,23 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click('.rd-jump button[aria-label="Your next prompt"]')()
       await nap(600)
     }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll')) && !document.querySelector('.rd-end')")],
+    // U106: one long line wraps: the box grows with it, up to 8 lines, and the chat stays at its end
+    ['reader-grow', async () => {
+      const box = () => js<number>("document.querySelector('.reader .rd-box textarea').clientHeight")
+      const type = (t: string) => js(`(t => (t.focus(), Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${q(t)}), t.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.reader .rd-box textarea'))`)
+      const one = await box()
+      await type('one long line that wraps '.repeat(12))
+      await nap(300)
+      const some = await box()
+      await type('one long line that wraps '.repeat(120))
+      await nap(300)
+      const most = await box()
+      if (!(some > one * 1.8 && most > some && most < one * 9)) throw new Error(`${one}, ${some}, ${most} px high`)
+      if (!(await js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll'))"))) throw new Error('the chat left its end')
+      await type('one long line that wraps '.repeat(12))
+      await nap(300)
+    }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll'))")],
+    ['reader-grow-off', () => js("(t => (Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ''), t.dispatchEvent(new Event('input', { bubbles: true })), t.blur()))(document.querySelector('.reader .rd-box textarea'))"), '.reader .rd-box textarea'],
     // U39: words selected in an agent's message: Reply under them as the mouse lets go (SelPill.tsx ReaderReply); a press hides it
     ['reader-reply', () => js("(() => { const p = [...document.querySelectorAll('.reader .rd-agent')].flatMap(e => [...e.querySelectorAll('p, li')]).find(e => e.textContent.trim().length > 3 && e.getBoundingClientRect().height); if (!p) return; const r = document.createRange(); r.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(r); const b = p.getBoundingClientRect(); p.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: b.left + 20, clientY: b.bottom })) })()"), '.reader .term-reply button'],
     ['reader-reply-off', () => js("document.querySelector('.reader .rd-agent')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), getSelection().removeAllRanges()"), () => js<boolean>("!document.querySelector('.reader .term-reply')")],

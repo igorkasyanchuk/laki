@@ -14,7 +14,9 @@ below the top, and with none left to the chat's end (`laki-reader-end`). U102: t
 since (text.ts `latestSays`), and a click goes back and stays there (`toEnd`: the glide a running chat has, a jump under
 Motion: None or past a page). What you send pins too unless `look.scroll` is false (`sendsToEnd`: the box, ⌥ on a quick reply,
 a phone's chips). U104: a send that fails puts its text back before what you typed since (`unsentInto`), its pictures first.
-Which Reader: the one with the focus, else the first in sight; none, the keys go on. #8's Tools… is
+U106: its box grows with what's
+typed, wrapped lines too, up to 8 (reader.css `field-sizing`; without it `rows`, its own lines, up to 6), and `fabOver`'s
+ResizeObserver keeps a pinned chat at its end as it does. Which Reader: the one with the focus, else the first in sight; none, the keys go on. #8's Tools… is
 `WsTools.tsx`, #1's card `Elicit.tsx`.
 
 - **The Ship sheet's words, kept** (U103): what you changed in `Ship.tsx` (the fields that differ from the draft they were

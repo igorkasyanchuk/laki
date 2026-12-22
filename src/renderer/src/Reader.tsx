@@ -108,6 +108,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
       m.style.setProperty('--fab-over', `${Math.round(m.getBoundingClientRect().bottom - top + 10)}px`)
       r.style.setProperty('--rd-w', `${r.clientWidth}px`) // the pane's: the prompt list never wider (reader.css .rd-peek)
       r.style.setProperty('--rd-dock', `${Math.round(r.getBoundingClientRect().bottom - top)}px`)
+      if (pinned.current && scroll.current && !glide.current.frame) toEnd(scroll.current, false) // U106: the box grew over the chat's end: still at it
     }
     const ro = new ResizeObserver(set)
     ro.observe(b)
@@ -773,7 +774,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           <textarea
             ref={box}
             value={text}
-            rows={Math.min(6, text.split('\n').length)}
+            rows={Math.min(6, text.split('\n').length)} // no field-sizing (reader.css): its own lines only
             className={ghost ? 'rd-ghost' : undefined}
             placeholder={ghost ?? (tab.status === 'running' ? `Message ${tab.name}: it reads it when this turn ends` : `Message ${tab.name}`)}
             data-tip={ghost ? 'Laki AI\'s guess at your next message · Tab takes it, Esc hides it' : undefined}

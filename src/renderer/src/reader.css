@@ -91,6 +91,10 @@
 .rd-out-head { display: flex; align-items: center; gap: var(--sp-4); }
 .rd-out-text { margin: 0; max-height: 220px; overflow: auto; white-space: pre-wrap; font-family: var(--mono); font-size: var(--fs-2); }
 .rd-box textarea { flex: 1; resize: none; padding: var(--sp-4) var(--sp-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--fg); font: inherit; }
+/* U106: it grows with its lines, a wrapped one's too, up to 8 (its rows count only where field-sizing isn't known); its
+   placeholder keeps one line, but Laki AI's guess, shown whole */
+.rd-box textarea { field-sizing: content; max-height: calc(8lh + 2 * var(--sp-4)); overflow-y: auto; }
+.rd-box textarea:placeholder-shown:not(.rd-ghost) { field-sizing: fixed; }
 .rd-box textarea:focus { outline: none; border-color: var(--accent); }
 .rd-box textarea:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
 /* M4: a phone's box (.narrow): the field across the top row, the mode chip, the buttons and Send (at the right) on a

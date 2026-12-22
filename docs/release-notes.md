@@ -21,6 +21,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Rewind, Undo, Update and *Move onto* wait while an agent asks you something: its turn isn't over, so its files don't move under it.
 - A scheduled run that hits its spend or time limit while its agent waits for a permission really stops once you answer: the card says Allow runs this step only.
 - When GitHub's `gh` is signed out, Laki says so: one notification and a bar with *Sign in*, on this Mac or an SSH host. Before, PRs and checks just stopped updating.
+- The Reader's message box grows as a long line wraps, up to 8 lines, and the chat stays at its end.
+- A closed browser page opens again with ⇧⌘T and Undo.
 
 ## 0.107.0 · Dec 22, 2026
 
