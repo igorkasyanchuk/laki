@@ -71,3 +71,10 @@ one follow-up (`holdDone`), and the messenger chat gets the Done: that passed, n
 message that names a target, or a short follow-up that fits one, there with no model; one that fits several is the
 not-sure card (the latest, with Never ask me). Its line over the box: Bots.tsx `BotFocusLine`, ✕ is `botThread`'s
 `unfocus`.
+
+**A PR that conflicts** (W53): pr.ts `prEvents` tells `prChanges` `pr.conflict` once a head (`Seen.conflictHead`; UNKNOWN,
+as after a push, changes nothing; the first scan after a restart only notes it; not while the workspace's own Fix
+conflicts, `autoMerge`, sends it to its agent): a bot's alone, no extension's event. bots.ts says it as work still open;
+`doneFacts` holds a Done: by it after failing checks; `laki_bot_workspaces` and `laki_state` have `conflict: true`.
+`laki_update_branch` and `laki update <ws>` call `wsUpdate` with `fetch` (the remote's base first; `already`: nothing
+new), a bot's only for a workspace it started (`botScope`).

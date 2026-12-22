@@ -369,7 +369,7 @@ test('laki mcp: the core tools and laki_more; a group on ask, with list_changed;
   assert.deepEqual(names(by[2]).sort(), [...GROUPS.core.tools.filter(n => plain.includes(n)), 'laki_more'].sort(), 'the core group and laki_more')
   assert.deepEqual([by[3].result.isError, by[3].result.content[0].text], [true, 'laki_schedules is in the schedule group: call laki_more with group "schedule" first, then laki_schedules'], 'an unlisted tool: refused, as it is listed')
   assert.ok(!by[8].result.isError, `its group opened, it runs: ${by[8].result.content[0].text}`)
-  assert.equal(by[4].result.content[0].text, 'prs: laki_attach_pr, laki_pr_draft')
+  assert.equal(by[4].result.content[0].text, 'prs: laki_attach_pr, laki_pr_draft, laki_update_branch')
   assert.equal(all.filter(m => m.method === 'notifications/tools/list_changed').length, 2)
   assert.ok(names(by[5]).includes('laki_pr_draft') && !names(by[5]).includes('laki_schedules'), 'the group asked for, no other')
   assert.equal(by[6].result.isError, true)

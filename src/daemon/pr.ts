@@ -770,18 +770,20 @@ async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
 // the extensions' pr.* events (widget.json's on): each change once, from what the last scan saw of the workspace's PR
 // (null: none). The first scan since the daemon started only notes it: a restart replays nothing. Checks failed and
 // passed once per head commit (failHead, passHead: a re-run's pending in between doesn't fire it again)
-type Seen = { number: number; state: string; failHead?: string; passHead?: string; approved: string[]; changes: string[] }
+type Seen = { number: number; state: string; conflictHead?: string /* W53: UNKNOWN keeps it */; failHead?: string; passHead?: string; approved: string[]; changes: string[] }
 export const prSeen = new Map<string, Seen | null>()
 function prEvents(ws: Workspace, pr: PR) {
   const was = prSeen.get(ws.id)
   const same = !!was && was.number === pr.number
-  const now: Seen = { number: pr.number, state: pr.state, failHead: pr.checks === 'fail' ? pr.head : same ? was.failHead : undefined, passHead: pr.checks === 'pass' ? pr.head : same ? was.passHead : undefined, approved: pr.approved ?? [], changes: pr.changes ?? [] }
+  const now: Seen = { number: pr.number, state: pr.state, conflictHead: pr.conflict ? pr.head : same ? was.conflictHead : undefined, failHead: pr.checks === 'fail' ? pr.head : same ? was.failHead : undefined, passHead: pr.checks === 'pass' ? pr.head : same ? was.passHead : undefined, approved: pr.approved ?? [], changes: pr.changes ?? [] }
   prSeen.set(ws.id, now)
   if (was === undefined) return
   const fire = (e: Parameters<typeof widgetEvent>[0], extra: Record<string, unknown> = {}) => (widgetEvent(e, { pr: { number: pr.number, url: pr.url, title: pr.title, draft: !!pr.draft }, ...extra }, ws.id), prChanges.forEach(f => f(ws, e, pr, extra))) // and Bots' (bots.ts)
   if (!same) fire('pr.opened')
   if (now.failHead && now.failHead !== (same ? was.failHead : undefined)) fire('pr.checks.failed', { failing: (pr.list ?? []).filter(c => c.state === 'fail').slice(0, 50).map(c => ({ name: c.name, url: c.url })) })
   if (now.passHead && now.passHead !== (same ? was.passHead : undefined)) fire('pr.checks.passed')
+  // W53: a bot's alone (no extension's event), and not while its own Fix conflicts switch sends it to the agent
+  if (pr.state === 'OPEN' && now.conflictHead && now.conflictHead !== (same ? was.conflictHead : undefined) && !ws.autoMerge) prChanges.forEach(f => f(ws, 'pr.conflict', pr, {}))
   if (same && (now.approved.some(n => !was.approved.includes(n)) || now.changes.some(n => !was.changes.includes(n)))) fire('pr.review', { approved: now.approved, changes: now.changes })
   if (same && was.state !== pr.state && pr.state === 'MERGED') fire('pr.merged')
   if (same && was.state !== pr.state && pr.state === 'CLOSED') fire('pr.closed')
@@ -1039,7 +1041,7 @@ export function atWork(ws: Workspace, what: string, but?: string) {
 // outside any sandbox)
 // resolve, continue, abort: a paused rebase, merge, cherry-pick or revert (gitOps): its conflicted files to its agent, or
 // git <kind> --continue (no editor: GIT_EDITOR=true) or --abort, no hooks
-export async function wsUpdate(o: { ws: string; how?: unknown; from?: { tab?: string } }) {
+export async function wsUpdate(o: { ws: string; how?: unknown; fetch?: boolean /* W53: laki_update_branch, laki update: the remote's base first */; from?: { tab?: string } }) {
   const ws = findWs(o.ws)
   const busy = () => atWork(ws, 'update', o.from?.tab)
   if (o.how === 'resolve' || o.how === 'continue' || o.how === 'abort') {
@@ -1062,6 +1064,9 @@ export async function wsUpdate(o: { ws: string; how?: unknown; from?: { tab?: st
   }
   if (ws.kind !== 'worktree' || !ws.base) throw new Error(`${ws.id} has no base branch to update from`)
   gitGuard(ws, 'updated') // a planted rebase todo or submodule config: before its git runs
+  const remote = o.fetch === true && /^origin\/(.+)/.exec(ws.base)?.[1]
+  if (remote) await git(ws, ...SAFE_GIT, 'fetch', 'origin', remote).catch(e => { throw new Error(`fetching ${ws.base}: ${firstLine((e as { stderr?: string }).stderr || (e as Error).message)}`) })
+  if (o.fetch && (await git(ws, 'rev-list', '--count', `HEAD..${ws.base}`)) === '0') return { already: true }
   if (o.how === 'rebase') {
     busy()
     await git(ws, ...SAFE_GIT, 'rebase', ws.base).catch(async e => {

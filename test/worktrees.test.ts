@@ -982,7 +982,8 @@ test("F8: behind its base: the count, a clean update merges, a conflicting one g
   g(rig.repo, 'add', '-A')
   g(rig.repo, 'commit', '-qm', 'base moves')
   assert.deepEqual((({ behind, ahead, clean }) => [behind, ahead, clean])(await stat()), [1, 0, true])
-  assert.deepEqual(await rig.rpc('wsUpdate', { ws: ws.id }), { merged: true })
+  assert.deepEqual(await rig.rpc('wsUpdate', { ws: ws.id, fetch: true }), { merged: true })
+  assert.deepEqual(await rig.rpc('wsUpdate', { ws: ws.id, fetch: true }), { already: true }) // W53: laki_update_branch says so
   assert.equal(readFileSync(join(ws.path, 'base.txt'), 'utf8'), 'one\n')
   assert.equal((await stat()).behind, undefined)
   // both change the same line: not clean, over to the agent

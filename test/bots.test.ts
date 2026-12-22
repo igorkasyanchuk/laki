@@ -1298,6 +1298,48 @@ test('A68: a Done: with a good line while its PR checks fail: the contradiction 
   assert.notEqual((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).fromBot.stopped, true, 'still followed')
 })
 
+// W53: its PR's conflict wakes it once a head, never on GitHub's UNKNOWN after a push, never while Fix conflicts has it
+test('W53: a PR that conflicts: told once a head, none on UNKNOWN, held against its Done:, shown in its workspaces; laki_update_branch only for one it started', async t => {
+  const DONE = 'Done: the login form checks its fields in src/login.ts, PR #17 has the tests.'
+  const last = (h: any) => JSON.stringify(h.body.messages.at(-1))
+  const or = await openrouter(t, [], (b: any) => reply({ content: JSON.stringify(b.messages.at(-1)).includes('Not done yet') ? 'Noted.' : DONE }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_PR_SCAN_MS: '150' } })
+  mkdirSync(rig.env.FAKE_GH)
+  const pr = (head: string, mergeable: string) => writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 17, title: 'Login', state: 'OPEN', url: 'https://github.com/o/r/pull/17', headRefOid: head, baseRefName: 'main', mergeable, statusCheckRollup: [] }))
+  pr('h1', 'MERGEABLE')
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const as = { bot: bot.id, botKey: BOT_KEY }
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'login', ...as })
+  const scan = async (head: string, conflict?: boolean) => (await rig.rpc('prRefresh', { ws: ws.id }), until(async () => (x => x?.head === head && x.conflict === conflict)((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).pr), `head ${head}`))
+  const told = () => or.hits.filter(h => /What happened[^]*PR #17 conflicts with main/.test(last(h))).length
+  await scan('h1', false)
+  pr('h1', 'CONFLICTING')
+  await scan('h1', true)
+  await until(() => told() === 1, 'told')
+  await until(() => or.hits.some(h => last(h).includes('Not done yet: PR #17 conflicts with its base (login)')), 'its Done: held')
+  assert.equal((await rig.rpc('botWorkspaces', as)).find((w: any) => w.id === ws.id).pr.conflict, true)
+  pr('h1', 'UNKNOWN')
+  await scan('h1')
+  pr('h1', 'CONFLICTING')
+  await scan('h1', true)
+  await sleep(500)
+  assert.equal(told(), 1, 'once a head')
+  pr('h2', 'CONFLICTING')
+  await scan('h2', true)
+  await until(() => told() === 2, 'its next push still conflicts')
+  await rig.rpc('wsSet', { id: ws.id, autoMerge: true })
+  pr('h3', 'CONFLICTING')
+  await scan('h3', true)
+  await sleep(500)
+  assert.equal(told(), 2, 'Fix conflicts has it')
+  const mine = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'mine' })
+  await assert.rejects(rig.rpc('wsUpdate', { ws: mine.id, fetch: true, ...as }), /only a workspace you started/)
+  assert.ok(await rig.rpc('wsUpdate', { ws: ws.id, fetch: true, ...as }).then((r: any) => r.already || r.merged, (e: Error) => /fetching|no base branch|at work/.test(e.message)))
+})
+
 // W31: a wake that finds its workspace moved (its diff here) isn't idle: 10 of them, each after a new file, keep following
 test('W31: 10 wake-ups with a changing diff keep following; idleMax set and checked', async t => {
   const or = await openrouter(t, [], () => reply({ content: 'Looking.' }))

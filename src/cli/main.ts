@@ -27,7 +27,7 @@ import type { Spend, TimeSpent } from '../shared/spend.ts'
 import { completion } from './completion.ts'
 import { can } from './can.ts'
 import { splitText } from '../shared/split.ts'
-import { askAgent, browseSteps, groupDefaults, guideOf, GUIDES, newWsKit, parseWait, sentLine, specRan, state, stepsSay, waitTabs } from '../shared/tools.ts'
+import { type UpdateDone, updatedLine, askAgent, browseSteps, groupDefaults, guideOf, GUIDES, newWsKit, parseWait, sentLine, specRan, state, stepsSay, waitTabs } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
 import { blockName, boolTests, check, filesFinder, FLOW_ENDED, fixtureVars, parse, pathDiff, simPath, type FixtureExpect, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
 import { logSays } from '../shared/pageLog.ts'
@@ -1412,7 +1412,14 @@ async function main() {
     }
     case 'update': {
       // laki update --when-idle [--off]: Laki updates itself once no agent works or asks (the app first, then its daemon)
-      if (!flags['when-idle']) throw new Error('usage: laki update --when-idle [--off]')
+      // laki update <ws|.> [--rebase]: its base, fetched, merged into its branch (W53)
+      if (rest[0]) {
+        const ws = rest[0] === '.' ? process.env.LAKI_WORKSPACE : rest[0]
+        if (!ws) throw new Error('laki update .: only in a Laki tab ($LAKI_WORKSPACE): name the workspace')
+        const r: UpdateDone = await rpc('wsUpdate', { ws, fetch: true, ...(flags.rebase && { how: 'rebase' }), from: caller() }, 180000)
+        return out(r, updatedLine(r))
+      }
+      if (!flags['when-idle']) throw new Error('usage: laki update <ws|.> [--rebase] | --when-idle [--off]')
       const r = await rpc('updateIdle', { on: !flags.off, caller: caller() })
       return out(r, r ? 'Laki updates once no agent works or asks: the app first, then its daemon (tabs resume)' : 'Update when idle: off')
     }

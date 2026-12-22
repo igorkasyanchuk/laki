@@ -36,7 +36,7 @@ export const LAKI_TOOLS = ['laki_usage', 'laki_health', 'laki_git', 'laki_issues
 export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   core: { words: 'state, a new workspace, a message, a screen, wait, a diff, ask the user, alerts, progress, plan limits, tell your bot, the guides', tools: ['laki_guide', 'laki_state', 'laki_new_workspace', 'laki_suggest', 'laki_send', 'laki_screen', 'laki_wait', 'laki_diff', 'laki_ask', 'laki_ask_agent', 'laki_alert', 'laki_progress', 'laki_secret', 'laki_limits', 'laki_tell_bot'] },
   sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, consult an agent, model stats, notices, showing the user files, pages and forms', tools: ['laki_consult', 'laki_review_note', 'laki_inbox', 'laki_shared', 'laki_model_stats', 'laki_artifacts', 'laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_show', 'laki_ui', 'laki_script', 'laki_restore'] },
-  prs: { words: "pull requests: a workspace's PR, its draft, the PR list, be woken by its checks, merge or review; Laki AI's merge, ship and the user's words to an agent", tools: ['laki_attach_pr', 'laki_pr_draft', 'laki_prs', 'laki_wait_on', 'laki_pr_merge', 'laki_ship', 'laki_relay'] },
+  prs: { words: "pull requests: a workspace's PR, its draft, the PR list, be woken by its checks, merge or review; Laki AI's merge, ship and the user's words to an agent", tools: ['laki_attach_pr', 'laki_pr_draft', 'laki_update_branch', 'laki_prs', 'laki_wait_on', 'laki_pr_merge', 'laki_ship', 'laki_relay'] },
   schedule: { words: 'scheduled tasks, reminders, timers, to-dos', tools: ['laki_schedules', 'laki_schedule_add', 'laki_schedule_set', 'laki_reminder', 'laki_timer', 'laki_todo_add'] },
   widgets: { words: 'extensions (widgets): list, read, write, check, logs, events, their tools', tools: ['laki_extensions', 'laki_extension_set', 'laki_extension_guide', 'laki_extension_read', 'laki_extension_write', 'laki_extension_check', 'laki_extension_logs', 'laki_extension_emit', 'laki_extension_tools', 'laki_extension_call', 'laki_extension_on'] },
   specs: { words: "specs and brainstorms; a Spec's item ticked", tools: ['laki_plans', 'laki_plan_read', 'laki_plan_new', 'laki_plan_write', 'laki_plan_edit', 'laki_spec_done'] },
@@ -187,7 +187,7 @@ function shape(v: View, fence?: boolean) {
   return {
     projects: v.projects.map(p => ({ id: p.id, name: p.name, path: p.path, host: p.host, git: p.git !== false, kind: p.kind, groups: p.seps?.length ? p.seps.map(s => s.name || 'Unnamed group') : undefined, groupTemplates: (t => (Object.keys(t).length ? t : undefined))(Object.fromEntries((p.seps ?? []).filter(s => s.template).map(s => [s.name || 'Unnamed group', s.template!]))), groupAgents: (t => (Object.keys(t).length ? t : undefined))(Object.fromEntries((p.seps ?? []).filter(s => s.preset && v.presets.some(x => x.name === s.preset && !x.off)).map(s => [s.name || 'Unnamed group', s.preset!]))) })), // kind: shells (the Terminals project) or browsers, the user's own; groups: the sidebar's, laki_new_workspace's group; groupTemplates and groupAgents: a group's prompt template and agent, which a new workspace in it starts with
     workspaces: live
-      .map(w => ({ id: w.id, name: w.name, project: w.project, group: groupOf.get(w.id), kind: w.kind, created: when(w.created), active: when(activeOf(w, v.tabs)), branch: f(w.branch), path: w.path, host: w.host, port: w.port, ports: w.ports, pr: w.pr && { number: w.pr.number, state: w.pr.state, url: w.pr.url, title: f(w.pr.title), author: w.pr.author, mine: w.pr.mine, draft: w.pr.draft, checks: w.pr.checks || undefined, review: w.pr.review, updated: w.pr.updated }, related: w.related, from: live.some(x => x.id === w.from) ? w.from : undefined, createdBy: live.some(x => x.id === w.from) ? creatorOf(w, v.tabs) : undefined, tabs: layoutOf(w.id) })), // related: other PRs and issues it's about; from: the workspace that started it; createdBy: its agent's tab ({ id, label: @name or its name }); tabs: its tabs with splits, as the app shows them
+      .map(w => ({ id: w.id, name: w.name, project: w.project, group: groupOf.get(w.id), kind: w.kind, created: when(w.created), active: when(activeOf(w, v.tabs)), branch: f(w.branch), path: w.path, host: w.host, port: w.port, ports: w.ports, pr: w.pr && { number: w.pr.number, state: w.pr.state, url: w.pr.url, title: f(w.pr.title), author: w.pr.author, mine: w.pr.mine, draft: w.pr.draft, checks: w.pr.checks || undefined, conflict: w.pr.conflict || undefined, review: w.pr.review, updated: w.pr.updated }, related: w.related, from: live.some(x => x.id === w.from) ? w.from : undefined, createdBy: live.some(x => x.id === w.from) ? creatorOf(w, v.tabs) : undefined, tabs: layoutOf(w.id) })), // related: other PRs and issues it's about; from: the workspace that started it; createdBy: its agent's tab ({ id, label: @name or its name }); tabs: its tabs with splits, as the app shows them
     tabs: v.tabs.map(t => ({ id: t.id, workspace: t.workspace, name: t.name, alias: t.alias && `@${t.alias}`, kind: t.kind, agent: t.kind === 'agent' ? t.preset : undefined, status: t.status, code: t.code, done: t.done, queued: t.queue?.length || undefined, last: f(t.last?.slice(0, 500)) })),
   }
 }
@@ -200,7 +200,7 @@ function compactState(v: View, fence?: boolean) {
   const out = [`Projects: ${v.projects.map(p => `${p.name} [${p.id}]`).join(', ') || 'none'}${v.scoped ? ' (only the projects you may use: your Settings › Projects)' : ''}`]
   let n = 0
   for (const w of live) {
-    const line = `- ${w.name ?? w.id} [${w.id}] in ${pname.get(w.project) ?? w.project}${w.branch ? `, ${f(w.branch)}` : ''}${w.pr ? `, PR #${w.pr.number} ${w.pr.state.toLowerCase()}` : ''}: ${v.tabs.filter(t => t.workspace === w.id).map(tabLine).join(' · ') || 'no tabs'}`
+    const line = `- ${w.name ?? w.id} [${w.id}] in ${pname.get(w.project) ?? w.project}${w.branch ? `, ${f(w.branch)}` : ''}${w.pr ? `, PR #${w.pr.number} ${w.pr.state.toLowerCase()}${w.pr.conflict ? ' conflicts' : ''}` : ''}: ${v.tabs.filter(t => t.workspace === w.id).map(tabLine).join(' · ') || 'no tabs'}`
     if (out.join('\n').length + line.length > STATE_FIT) break
     out.push(line)
     n++
@@ -586,9 +586,17 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_pr_draft',
     title: 'PR draft or ready',
     does: 'write', world: true,
-    description: "A workspace's PR back to a draft (draft: true: it went ready too early) or ready for review (draft: false). An agent may for its own workspace's PR only.",
-    inputSchema: obj({ ws: str('a workspace id'), draft: { type: 'boolean', description: 'true: a draft; false: ready for review' } }, ['ws', 'draft']),
+    description: "A workspace's PR back to a draft (draft: true) or ready for review (false). An agent: its own workspace's only.",
+    inputSchema: obj({ ws: str('a workspace id'), draft: { type: 'boolean' } }, ['ws', 'draft']),
     run: async a => ((await rpc('prDraft', { ws: a.ws, draft: a.draft === true }, 60000)).draft ? 'a draft now' : 'ready for review now'),
+  },
+  {
+    name: 'laki_update_branch',
+    title: 'Update a branch',
+    does: 'write', world: true,
+    description: "Merge the newest base into a workspace's branch (rebase: onto it), here, not pushed; conflicts go to its agent. Yours, a worker's, or one you (a bot) started.",
+    inputSchema: obj({ ws: { type: 'string' }, rebase: { type: 'boolean' } }, ['ws']),
+    run: async a => updatedLine(await rpc<UpdateDone>('wsUpdate', { ws: a.ws, fetch: true, ...(a.rebase === true && { how: 'rebase' }) }, 180000)),
   },
   {
     name: 'laki_progress',
@@ -1065,7 +1073,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_pr_merge',
     title: "Merge a workspace's PR (Laki AI)",
     does: 'write', world: true,
-    description: "Laki AI and bots only: Laki merges a workspace's PR, as its status bar's Merge does (the project's Pull requests settings, the user's gates, the head its last scan saw). At once when the user's own message says so (or it's a bot's own turn: a routine, a check-in); else the user gets one card. Failing checks: a merge-anyway card; running: merge when they pass. Never ask the workspace's agent to merge.",
+    description: "Laki AI and bots only: Laki merges a workspace's PR, as its Merge does (the project's settings, the user's gates). At once when the user's own message says so (or a bot's own turn's); else the user gets one card. Failing checks: a merge-anyway card; running: merge when they pass. Never ask the workspace's agent to merge.",
     inputSchema: obj({ ws: str("the workspace's id"), method: { type: 'string', enum: ['squash', 'merge', 'rebase'], description: "default: the project's last" } }, ['ws']),
     run: a => rpc('aiMerge', { ws: a.ws, method: a.method }),
   },
@@ -1073,7 +1081,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_ship',
     title: 'Ship a workspace (Laki AI)',
     does: 'write', world: true,
-    description: "Laki AI and bots only: Laki ships a workspace (commit, push, open its PR), as its Ship does, with its secret check and the user's gates. At once when the user's own message says so (or it's a bot's own turn: a routine, a check-in); else one card. Held or a secret found: say it once in plain words, never retry.",
+    description: "Laki AI and bots only: Laki ships a workspace (commit, push, open its PR), as its Ship does, with its secret check and the user's gates. At once when the user's own message says so (or a bot's own turn's); else one card. Held or a secret found: say it once in plain words, never retry.",
     inputSchema: obj({ ws: str("the workspace's id"), message: str('the commit message (default: its name)') }, ['ws']),
     run: a => rpc('aiShip', { ws: a.ws, message: a.message }),
   },
@@ -1354,7 +1362,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_workflow_write',
     title: 'Write a workflow',
     does: 'delete',
-    description: `Write a workflow for the user (yours: in Laki for any project; or a project's: in its repo's .laki/workflows). The whole file. To change one: its whole file from laki_workflows with its id, edited, written back with the same id (and project, for a project's). The user reads it in Laki and runs it first: one you wrote, laki_workflow_run refuses until they save it there. Read laki_guide('workflow') first: the format and every block.`,
+    description: `Write a workflow for the user (yours: in Laki for any project; or a project's: in its repo's .laki/workflows). The whole file. To change one: its file from laki_workflows, edited, written back with the same id (and project). The user reads and saves it in Laki first: laki_workflow_run refuses until then. Read laki_guide('workflow') first: the format and every block.`,
     inputSchema: obj({ id: str('its file name: letters, digits, - _'), text: str('the whole Markdown file'), project: str('a project id: saved in that repo; default: yours') }, ['id', 'text']),
     run: async a => {
       const w = await rpc('flowSave', { id: a.id, text: a.text, source: a.project ? 'project' : 'yours', project: a.project || undefined, by: 'agent' })
@@ -1428,6 +1436,9 @@ async function promptOf(rpc: Rpc, project: string, prompt: string, template?: st
   return templated(await named(templates, template, 'template'), prompt, { project: p?.name, base, pr: pr ? prRef(String(pr)) : undefined }) // as the new-workspace page fills one
 }
 
+// W53: what an update of a branch did (laki_update_branch, laki update <ws>)
+export type UpdateDone = { merged?: boolean; rebased?: boolean; already?: boolean; told?: boolean }
+export const updatedLine = (r: UpdateDone) => (r.already ? 'it has its whole base already' : r.merged ? 'its base merged in: push it' : r.rebased ? 'rebased onto its base: push it (its remote branch needs a force)' : 'merging its base conflicts: handed to its agent')
 // A106: who a message goes to: a workspace's one agent at its tab id (several: named, for the model to pick; none: said),
 // a tab as named. One this view hasn't (an @name, one it isn't shown): the daemon's to find, or refuse; never a shell
 function agentIn(v: View, ref: string): { tab: string } | { error: string } {
@@ -1695,7 +1706,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_ui',
     title: "Move Laki's window",
     does: 'write',
-    description: "Move the user's Laki window, when they ask: show (a workspace or a tab: it's selected, any page closed), link (open a page: laki://board, laki://schedules, laki://ai, laki://help, laki://settings or laki://settings/<section> as laki_settings_find gives it, laki://ws/<id>; a link selects, never runs anything), full_screen (on: the tab alone, the window full screen; on false: back), panel (the side panel's tab; none shuts it), close (the open page, or full screen). A tab's split or a new pane: laki_panes.",
+    description: "Move the user's Laki window, when they ask: show (a workspace or a tab: it's selected, any page closed), link (open a page: laki://board, schedules, ai, help, settings, settings/<section> as laki_settings_find gives it, ws/<id>; a link never runs anything), full_screen (on: the tab alone, the window full screen; on false: back), panel (the side panel's tab; none shuts it), close (the open page, or full screen). A tab's split or a new pane: laki_panes.",
     inputSchema: obj({ do: { type: 'string', enum: ['show', 'link', 'full_screen', 'panel', 'close'] }, ws: str('show: a workspace id (its agent tab)'), tab: str('show: a tab id'), link: str('a laki:// link'), on: { type: 'boolean', description: 'full_screen' }, panel: { type: 'string', enum: ['info', 'files', 'changes', 'commits', 'issue', 'canvas', 'review', 'preview', 'side', 'none'] } }, ['do']),
     run: a => rpc('uiDo', a),
   },

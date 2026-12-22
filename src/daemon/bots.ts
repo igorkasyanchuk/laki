@@ -636,7 +636,7 @@ export const BOT_WHERE: Record<string, Where> = {
   tabConsult: (p, at) => at.ws(p.ws), // A17: the workspace whose folder the agent reads
   planCopy: (p, at) => at.project(p.to), // A23: the project it copies its page into (its own page: main.ts)
   ...Object.fromEntries(
-    ['aiMerge', 'aiShip', 'aiRelay', 'wsNew', 'wsFan', 'wsSet', 'wsRestore', 'tabNew', 'tabSet', 'send', 'input', 'stopAll', 'layoutMove', 'run', 'quickNew', 'briefCheck', 'wakeOn', 'browse', 'openIn', 'prAttach', 'prDraft', 'memoryAdd', 'todoAdd', 'reminderAdd', 'timer', 'planEdit', 'planNew', 'planWrite', 'flowStart', 'suggest', 'widgetEmit', 'portKill', 'issueComment', 'prRerun', 'prSay', 'prLabel', 'resourceStop', 'noteNew', 'noteSave', 'todoListSave'].map(m => [m, 'keys'] as const), // L1's: a ws; the last four BOT_WIDE refuses first
+    ['aiMerge', 'aiShip', 'aiRelay', 'wsNew', 'wsFan', 'wsSet', 'wsUpdate', 'wsRestore', 'tabNew', 'tabSet', 'send', 'input', 'stopAll', 'layoutMove', 'run', 'quickNew', 'briefCheck', 'wakeOn', 'browse', 'openIn', 'prAttach', 'prDraft', 'memoryAdd', 'todoAdd', 'reminderAdd', 'timer', 'planEdit', 'planNew', 'planWrite', 'flowStart', 'suggest', 'widgetEmit', 'portKill', 'issueComment', 'prRerun', 'prSay', 'prLabel', 'resourceStop', 'noteNew', 'noteSave', 'todoListSave'].map(m => [m, 'keys'] as const), // L1's: a ws; the last four BOT_WIDE refuses first
   ),
   ...Object.fromEntries(['shared', 'canvasPut', 'canvasRm', 'canvasShot', 'canvasKeep', 'canvasExport'].map(m => [m, (p: Record<string, unknown>, at: At) => each(p.ws, at.ws)] as const)), // its frames' ids aren't workspaces
   // naming no project (this Mac's apps, a simulator, Laki's update, a secret, extensions): a kept bot's refused
@@ -665,6 +665,7 @@ export function botScope(method: string, p: Record<string, unknown>) {
   if (method === 'botOwnerSet' || method === 'botOwnerKeep') throw new Error("About you is the user's to write (Bots › About you): tell them the line, they keep it for every bot") // A11: never a bot's, kept to its projects or not
   if (method === 'wsNew' || method === 'wsFan') botWip(b, method === 'wsFan' && Array.isArray(p.presets) ? new Set(p.presets.map(x => String(x).trim()).filter(Boolean)).size : 1) // wsFan's own count (core.ts)
   if (b.projects?.length && BOT_WIDE.has(method)) throw new Error(`${b.name} is kept to ${b.projects.map(x => state.projects.find(q => q.id === x)?.name ?? x).join(', ')}: ${method} is every project's (the user's notes, To-dos, spend, search, this Mac's processes and disk)`) // L1: whatever else it names
+  if (method === 'wsUpdate' && findWs(String(p.ws)).fromBot?.id !== b.id) throw new Error('only a workspace you started: message this one\'s agent (laki_send)') // W53
   if (!b.projects?.length || p.project === botChat(b.id)) return // its own pages (plans.ts)
   const got = new Set<string>()
   const ws = (ref: unknown) => {
@@ -757,7 +758,7 @@ function against(b: Bot, chat: string, also: string[] = []) {
   const followed = state.workspaces.filter(w => w.fromBot?.id === b.id && !w.fromBot.stopped && !w.fromBot.unfollowed && wokenChat(b, { ws: w.id }) === chat)
   const doneWs = [...new Set([...also, ...followed.map(w => w.id)])].flatMap(x => (w => (w ? [w] : []))(state.workspaces.find(y => y.id === x)))
   const named = (w: Workspace, s: string) => state.tabs.filter(t => t.workspace === w.id && tracked(t) && rtOf(t.id).status === s).map(t => t.name)
-  const stands = (w: Workspace) => ({ name: wsShown(w), pr: (pr => pr && { number: pr.number, checks: pr.checks })(prOf(w.id)), check: checks.get(w.id)?.status, running: named(w, 'running'), waiting: named(w, 'waiting') })
+  const stands = (w: Workspace) => ({ name: wsShown(w), pr: (pr => pr && { number: pr.number, checks: pr.checks, conflict: pr.state === 'OPEN' && pr.conflict })(prOf(w.id)), check: checks.get(w.id)?.status, running: named(w, 'running'), waiting: named(w, 'waiting') })
   const f = focusOf(b, botThreadOf(chat))
   return { fact: doneFacts(doneWs.map(stands), f), told: doneFacts(doneWs.filter(w => !phoneHidden(w)).map(stands), state.settings?.recording ? undefined : f) }
 }
@@ -1372,8 +1373,8 @@ export function botsWire(w: BotWake) {
     if (ev === 'pr.closed') blockerFailed(ws.id, `${n} was closed unmerged`) // W6
     const names = (k: string) => (Array.isArray(extra[k]) ? (extra[k] as { name?: string }[]).map(x => x.name ?? x).join(', ') : '')
     if (ev === 'pr.checks.failed') return event(ws.id, `${n}'s checks failed:`, names('failing')) // its CI's names: the repo's, quoted
-    const what = { 'pr.opened': `${n} opened`, 'pr.checks.passed': `${n}'s checks passed`, 'pr.review': `${n}'s review: ${[names('approved') && `approved by ${names('approved')}`, names('changes') && `changes asked by ${names('changes')}`].filter(Boolean).join('; ') || 'changed'}`, 'pr.merged': `${n} merged`, 'pr.closed': `${n} closed` }[ev]
-    if (what) event(ws.id, what, undefined, undefined, undefined, undefined, undefined, undefined, ev !== 'pr.closed')
+    const what = { 'pr.opened': `${n} opened`, 'pr.conflict': `${n} conflicts with ${pr.base ?? 'its base'}: not done (laki_update_branch, or tell its agent)`, 'pr.checks.passed': `${n}'s checks passed`, 'pr.review': `${n}'s review: ${[names('approved') && `approved by ${names('approved')}`, names('changes') && `changes asked by ${names('changes')}`].filter(Boolean).join('; ') || 'changed'}`, 'pr.merged': `${n} merged`, 'pr.closed': `${n} closed` }[ev]
+    if (what) event(ws.id, what, undefined, undefined, undefined, undefined, undefined, undefined, ev !== 'pr.closed' && ev !== 'pr.conflict')
   })
 }
 // what a restart didn't hear (lasts are memory only; its events are kept: evLoad): where each workspace a bot started
@@ -1425,7 +1426,7 @@ function standing(ws: Workspace, tabs: Tab[], whole: boolean) {
   const c = whole ? checks.get(ws.id) : undefined
   if (c && c.status !== 'checking') says.push(`its Done check ${c.status === 'passed' ? 'passed' : c.status === 'failed' ? 'failed' : 'failed again and is over to the user'}`)
   const pr = whole ? prOf(ws.id) : undefined
-  if (pr) says.push(`PR #${pr.number} ${/merged/i.test(pr.state) ? 'merged' : /closed/i.test(pr.state) ? 'closed' : pr.checks === 'fail' ? 'open, its checks failed' : pr.checks === 'pass' ? 'open, its checks passed' : 'open'}`)
+  if (pr) says.push(`PR #${pr.number} ${/merged/i.test(pr.state) ? 'merged' : /closed/i.test(pr.state) ? 'closed' : pr.conflict ? `open, conflicts with ${pr.base ?? 'its base'}` : pr.checks === 'fail' ? 'open, its checks failed' : pr.checks === 'pass' ? 'open, its checks passed' : 'open'}`)
   return says.length ? { what: `${says.join('; ')}${quotes.length ? '. Quoted:' : ''}`, quoted: quotes.join('\n\n') } : undefined
 }
 // R15: Pause all (settings.botsPaused, in state.json): nothing of a bot's own goes. botsWake holds its workspaces'
