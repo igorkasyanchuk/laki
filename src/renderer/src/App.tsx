@@ -1202,7 +1202,7 @@ export function App() {
     const [c, rest] = closedPop(closed.current, which)
     closedSet(rest)
     if (!c) return
-    const w = await call<WorkspaceView>('quickNew', { kind: 'browsers', ...(c.url && { url: c.url }), project: c.project }).catch(() => null) // the toast says why
+    const w = await call<WorkspaceView>('quickNew', { kind: 'browsers', ...(c.url && { url: c.url }) }).catch(() => null) // the toast says why
     if (!w) return closedSet(closedPush(closed.current, c)) // not opened: ⇧⌘T can try it again
     showNew(w.id)
     if (c.name || c.color || c.pinned) await call('wsSet', { id: w.id, ...(c.name && { name: c.name }), ...(c.color && { color: c.color }), ...(c.pinned && { pinned: true }) }).catch(() => {})

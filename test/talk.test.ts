@@ -526,7 +526,7 @@ test('liveQueue: one that fails ends the live words: only it and what came after
   let off = 0
   const q = liveQueue<string>({ on: () => {}, cancel: () => off++, send: async p => (sent.push(p), await wait(1), p === 'b' ? Promise.reject(new Error('429')) : heardAs(p)) })
   q.add('a'), q.add('b', true), q.add('c')
-  await wait(15)
+  for (let i = 0; i < 400 && !q.failed(); i++) await wait(5) // a loaded Mac's timers come late, together
   assert.equal(q.failed(), true)
   q.add('d')
   assert.deepEqual(await q.stop(), { text: 'a', usd: 0, tail: 100, rest: { p: 'b', over: true } })
