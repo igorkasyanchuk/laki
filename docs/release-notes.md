@@ -32,8 +32,10 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Broadcast mode covers secrets on the cards on screen and in the menu bar's Inbox too.
 - A reply from the menu bar's Inbox or a notification is never typed into a permission menu: it waits in the queue, or, if the agent is gone, stays on a card.
 - Bots hear that a PR conflicts with its base, don't call it done, and can update the branch in Laki; `laki update <ws>` does it from a terminal.
-- The Reader's *Model ▾* changes a running Claude's effort too, with no restart: for this turn only, or kept.
+- The Reader's model button changes a running Claude's effort too, with no restart: for this turn only, or kept.
 - Global memory and a project's Memory say how many older memories don't fit, so agents don't see them.
+- After you switch the default Claude or Codex account, Laki offers to restart the open chats on it.
+- The model buttons of New workspace and the Reader name the model the chat uses, not the word *Model*.
 
 ## 0.107.0 · Dec 22, 2026
 

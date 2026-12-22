@@ -552,6 +552,7 @@ export const GATES: Record<string, Gate> = {
   flakyFix: { who: 'from', agent: { no: "suggest a flaky test's fix from Settings (the user does; an agent says laki suggest)" }, remote: 'full' },
   suggestAnswer: { who: 'from', agent: { no: 'start or dismiss a suggested task (the user picks, on its card)' }, remote: 'full' },
   tabAccount: { who: 'from', agent: { no: "move a tab to another of the user's accounts (the user does, from the tab)" }, remote: 'no' },
+  accountMove: { who: 'from', agent: { no: "move tabs to another of the user's accounts (the user does, as they switch)" }, remote: 'no' },
   tabBell: { who: 'from', agent: { no: "set a bell (you do: laki bell, a tab's menu)" }, remote: 'full' },
   tabClose: { who: 'from', agent: 'own', remote: 'full' },
   tabDraft: { who: 'from', agent: 'own', remote: 'answer' },

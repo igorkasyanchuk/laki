@@ -865,7 +865,7 @@ const api = {
   wakeDismiss: (p: In<typeof wakeDismiss>) => wakeDismiss(p), // { tab }: the Continue-after-sleep offer gone (its Continue or Dismiss)
   contextParts: (p: In<typeof contextParts>) => contextParts(p), // { tab }: what fills a claude tab's context (the context meter's What fills it)
   skillOpen: (p: In<typeof metersMod.skillOpen>) => metersMod.skillOpen(p), // B7: a skill a tab's chat loaded, its SKILL.md in the editor // A9: each agent CLI's version, the newest, how it updates
-  tabAccount: (p: In<typeof core.tabAccount>) => core.tabAccount(p),
+  tabAccount: (p: In<typeof core.tabAccount>) => core.tabAccount(p), accountMove: (p: In<typeof core.accountMove>) => core.accountMove(p),
   resources: () => resourcesMod.resources(),
   shareStart: (p: In<typeof remoteMod.shareStart>) => remoteMod.shareStart(p), // a tab's read-only page, for anyone with its link
   shareStop: (p: { tab: string }) => remoteMod.stopShares({ tab: core.resolveTarget(String(p.tab ?? '')).id }),

@@ -1,4 +1,5 @@
 // ⌘K: the palette (Palette) and what App puts in it (paletteItems: built as it shows, from what appCtx.ts says it reads)
+import { accountSwitched } from './accountMove'
 import { BRIEF, BRIEFS } from '../../shared/brief'
 import type { AppCtx } from './appCtx'
 import { desktopGo, desktopNew, desktopNow, desktopsOn } from './desktops'
@@ -425,6 +426,6 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
   // the default account for new sessions (Settings › Agents & profiles)
   for (const agent of ['claude', 'codex'] as const)
     for (const x of accountsOf(agent))
-      if ((settings.accountUse?.[agent] ?? HOME_ACCOUNT) !== x.id) a({ label: `Switch ${AGENT_NAMES[agent]} to ${x.name}`, icon: 'agent', hint: 'new sessions', run: () => call('settingsSet', { accountUse: { ...settings.accountUse, [agent]: x.id } }).then(() => toast(`New ${AGENT_NAMES[agent]} sessions start on ${x.name}`, undefined, undefined, true), () => {}) })
+      if ((settings.accountUse?.[agent] ?? HOME_ACCOUNT) !== x.id) a({ label: `Switch ${AGENT_NAMES[agent]} to ${x.name}`, icon: 'agent', hint: 'new sessions', run: () => (was => call('settingsSet', { accountUse: { ...settings.accountUse, [agent]: x.id } }).then(() => accountSwitched(view!, call, toast, agent, was, x.name), () => {}) /* call says why */)(settings.accountUse?.[agent] ?? HOME_ACCOUNT) })
   return items
 }

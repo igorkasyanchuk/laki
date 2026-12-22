@@ -44,7 +44,8 @@ import { quickReplies, selReplies } from '../../shared/nextStep'
 import { outbox, outText } from './outbox'
 import { nudgeSaid, planNow } from '../../shared/todos'
 import { type Agent, CLAUDE_MODES, EFFORTS, HIDDEN, sendQueues, type TabView } from '../../shared/types'
-import { EffortPick, ModelPicker } from './ModelPicker'
+import { runsLabel } from '../../shared/modelLabel'
+import { EffortPick, ModelPicker, modelsNow } from './ModelPicker'
 import type { ArtPick, AskExplained, Found, Proof, SaidShow, TurnMark } from '../../shared/types'
 import { ArtPicker } from './ArtPick'
 
@@ -76,7 +77,7 @@ export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the 
 // the agents whose chats Laki reads (meters.ts' tailOf)
 export const readable = (t?: TabView) => !!t && t.kind === 'agent' && (t.preset === 'claude' || t.preset === 'codex' || t.preset === 'pi' || t.preset === 'acp') // acp: an ACP agent's (Labs), the Reader only; pi: its session file (share.ts chatOf)
 // Settings › Appearance's: which tool calls show (text.ts readerShown), and whether sending scrolls to the latest (on unless false)
-export type ReaderLook = { thoughts?: boolean /* settings.thinking: a chat's thoughts shown (unset: yes) */; tools?: 'ok' | 'final'; scroll?: boolean; times?: boolean; cold?: boolean; quick?: unknown /* settings.selReplies */ } // times: F6, on unless false; cold: C4's line, on unless false
+export type ReaderLook = { profile?: { model?: string; effort?: string } /* C30: its tab's profile's */; thoughts?: boolean /* settings.thinking: a chat's thoughts shown (unset: yes) */; tools?: 'ok' | 'final'; scroll?: boolean; times?: boolean; cold?: boolean; quick?: unknown /* settings.selReplies */ } // times: F6, on unless false; cold: C4's line, on unless false
 
 // a running claude's permission modes (the chip, a tab's menu): the one on ticked, Bypass red, and greyed with why when it can't be had
 export const modeItems = (tab: TabView, set: (mode: string) => unknown): MenuItem[] =>
@@ -340,6 +341,8 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   // turnModel.ts), this turn only or kept on the tab (a restart too); codex's from its next restart only: kept
   const [tm, setTm] = useState<{ open?: boolean; model?: string; effort?: string; keep?: boolean; err?: string }>({})
   const liveModel = tab.preset === 'claude'
+  const runsModel = runsLabel('model', { said: modelsNow(tab.preset).items, pick: tm.model, tab: tab.model, profile: look.profile?.model }) // C30
+  const runsEffort = runsLabel('effort', { pick: tm.effort, tab: tab.effort, profile: look.profile?.effort })
   const send = () => {
     const t = text.trim()
     const sec = SECRET_CMD.exec(t) // #1: /secret (NAME): its dialog, a chip, nothing sent yet
@@ -818,8 +821,8 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           {arts && api.artifacts && <ArtPicker load={() => api.artifacts!(tab)} onClose={() => setArts(false)} onPick={l => (setArts(false), setText(v => `${v}${v && !/\s$/.test(v) ? ' ' : ''}${l.map(a => pathText(a.path)).join(' ')} `), box.current?.focus())} />}
           {imp.button}
           {(tab.preset === 'claude' || tab.preset === 'codex') && (
-            <button type="button" className={`rd-chip${tm.model || tm.effort ? ' on' : ''}`} aria-expanded={!!tm.open} data-tip="Another model or effort for the next message" onMouseDown={e => e.preventDefault()} onClick={() => setTm(x => ({ ...x, open: !x.open, err: undefined }))}>
-              {tm.model || tm.effort ? [tm.model, tm.effort].filter(Boolean).join(' · ') : 'Model'} ▾
+            <button type="button" className={`rd-chip${tm.model || tm.effort ? ' on' : ''}`} aria-expanded={!!tm.open} data-tip={`Its model: ${runsModel.tip}; effort: ${runsEffort.tip}. Another for the next message`} onMouseDown={e => e.preventDefault()} onClick={() => setTm(x => ({ ...x, open: !x.open, err: undefined }))}>
+              {[runsModel.text, runsEffort.set && runsEffort.text].filter(Boolean).join(' · ')} ▾
             </button>
           )}
           {tm.open && (

@@ -730,6 +730,21 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // place more: an extension's item in the foot's ⋯ menu, with Video, Meme and Timer (ui-smoke.ts' Docs)
     ['more-menu', click('.foot-more'), () => hasText('.menu-item', 'Docs')],
     ['palette', async () => (await key('Escape')(), await key('k', true)()), '.palette-input'],
+    // C29: the default account switched from ⌘K: the open chats still on the one before, and Restart them (not pressed:
+    // later steps need their agents as they are)
+    ['account-switch', async () => {
+      const a = await rpc<{ id: string }>('accountAdd', { agent: 'claude', name: 'Work' })
+      await waitFor(async () => !!(await rpc<View>('state')).settings.accounts?.some(x => x.id === a.id), 'the account')
+      await typeIn('.palette-input', 'Switch Claude')
+      await waitFor(() => hasText('.palette-item', 'Switch Claude Code to Work'), 'its item')
+      await clickText('.palette-item', 'Switch Claude Code to Work')
+      await waitFor(() => hasText('.toast', 'still on the account before'), 'the toast')
+      ws.account = a as View['workspaces'][number]
+    }, async () => (await hasText('.toast-undo', 'Restart them')) && (await rpc<View>('state')).settings.accountUse?.claude === ws.account.id],
+    ['account-switch-back', async () => {
+      await rpc('settingsSet', { accountUse: {} })
+      await rpc('accountRm', { id: ws.account.id })
+    }, async () => !(await rpc<View>('state')).settings.accounts?.length],
     // F5: the Preview of a workspace's dev server (localhost) has Pick; then the side panel shut again
     ['preview-pick', async () => {
       await key('Escape')()
@@ -1292,14 +1307,14 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['model-star', async () => {
       await key('Escape')()
       await link('laki://new')()
-      await waitFor(() => has('.nw-pick[data-tip="Its model"]'), 'the model picker')
-      await click('.nw-pick[data-tip="Its model"]')()
+      await waitFor(() => has('.nw-pick[data-tip^="Its model"]'), 'the model picker')
+      await click('.nw-pick[data-tip^="Its model"]')()
       await waitFor(() => js<boolean>("document.querySelectorAll('.menu-star').length > 1"), 'stars in the menu')
       await js("document.querySelectorAll('.menu-star')[1].click()")
       await js("(b => b?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))(document.querySelector('.menu-backdrop'))") // the menu shut, New workspace stays
       await waitFor(async () => !(await has('.menu')), 'the menu shut')
       await waitFor(async () => !!(await rpc<View>('state')).settings.favModels?.length, 'favModels saved')
-      await click('.nw-pick[data-tip="Its model"]')()
+      await click('.nw-pick[data-tip^="Its model"]')()
     }, async () => (await hasText('.menu-item', 'Favorites · 1')) && (await hasText('.menu-item', 'Refresh models'))],
     ['model-star-off', async () => (await key('Escape')(), await rpc('settingsSet', { favModels: [] })), async () => !(await has('.menu'))],
     // New workspace: the row over the prompt is where it's made only; the agent and the template are in the prompt's

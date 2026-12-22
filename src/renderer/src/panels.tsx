@@ -24,6 +24,7 @@ import { Backdrop } from './Backdrop'
 import type { Snap, SnapRow } from './snapshot'
 import { type Complete, Composer, completeOf, type Img, type Inserted, type Inserts, PromptInput, useComplete, withImages } from './PromptInput'
 import { hc, dayClock, clock, leftClock, said as sayFail, draftNewest, draftPut, draftsOf, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, quoteOf, templated, templatesFor, withPaths } from './text'
+import { runsLabel } from '../../shared/modelLabel'
 import { ModelPicker, useAgentModels, useModelMenu } from './ModelPicker'
 import { AcctBadge, AGENT_COLORS, ask, colorVar, copyImage, escapes, layerMoved, Icon, IconButton, type IconName, keep, load, markOf, type MenuItem, ON, Page, ProjectMark, Switch, useMenu, act } from './ui'
 
@@ -1234,7 +1235,8 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
       ],
     )
   const other = OTHER_AGENTS.find(o => o[0] === p.preset)
-  const cap = (x: string) => x[0].toUpperCase() + x.slice(1)
+  const runsModel = runsLabel('model', { said, pick: typed, profile: prof?.model }) // C30
+  const runsEffort = runsLabel('effort', { pick: p.effort, profile: prof?.effort })
   // the prompt's toolbar, after +: who does it (the agent, its model, effort and permission mode), then the template.
   // The row over the prompt is only where it's made.
   const agentPick = (
@@ -1256,13 +1258,13 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
       {agentPick}
       {canModel && (
         <>
-          <button type="button" className="nw-pick" aria-haspopup="menu" data-grow-menu data-tip="Its model" onClick={modelMenu}>
-            <span>{typed ? (models.includes(typed) ? cap(typed) : typed) : 'Model'}</span>
+          <button type="button" className="nw-pick" aria-haspopup="menu" data-grow-menu data-tip={`Its model: ${runsModel.tip}`} onClick={modelMenu}>
+            <span>{runsModel.text}</span>
             <Icon name="chevron" size={11} />
           </button>
           {!!efforts?.length && (
-            <button type="button" className="nw-pick" aria-haspopup="menu" data-tip={p.effort ? 'How hard it thinks' : "How hard it thinks: the agent's default"} onClick={effortMenu}>
-              <span>{p.effort ? cap(p.effort) : 'Effort'}</span>
+            <button type="button" className="nw-pick" aria-haspopup="menu" data-tip={`How hard it thinks: ${runsEffort.tip}`} onClick={effortMenu}>
+              <span>{runsEffort.text}</span>
               <Icon name="chevron" size={11} />
             </button>
           )}

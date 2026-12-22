@@ -1,0 +1,14 @@
+// C30: what a model or effort button says (the new workspace page's, the Reader's chip), pure: the pick for this
+// message, else the tab's own, else its profile's, in the order --model takes them (agentCmd.ts); none: the agent's.
+// A model by the name its agent gave it (agentModels), the id in the tip
+import type { AgentModel } from './types.ts'
+
+const cap = (s: string) => (/^[a-z]+$/.test(s) ? s[0].toUpperCase() + s.slice(1) : s) // opus, high; an id stays as it is
+export function runsLabel(what: 'model' | 'effort', o: { said?: AgentModel[]; pick?: string; tab?: string; profile?: string }): { text: string; tip: string; set: boolean } {
+  const from = [['pick', o.pick], ['tab', o.tab], ['profile', o.profile]].find(x => x[1]?.trim())
+  if (!from) return what === 'model' ? { text: 'Agent picks', tip: 'the one the agent picks', set: false } : { text: 'Default effort', tip: "the model's own", set: false }
+  const id = from[1]!.trim()
+  const text = (what === 'model' && o.said?.find(m => m.id === id)?.name) || cap(id)
+  const whose = from[0] === 'profile' ? 'from its profile' : ''
+  return { text, tip: [id, whose].filter(Boolean).join(', '), set: true }
+}

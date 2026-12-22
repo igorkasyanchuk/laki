@@ -3,6 +3,7 @@
 // over everything (Ship, Check overlaps, the timers', renames, a project's notes…). App renders them with what
 // appCtx.ts says they read.
 import { linkOptions, nodeState, specMentions } from './nodeState'
+import { accountSwitched } from './accountMove'
 import { BRIEF } from '../../shared/brief'
 import type { Call, ParamsOf } from '../../shared/api'
 import { reviewFileGo } from './reviewFile'
@@ -168,6 +169,7 @@ export function Pages({ app }: { app: AppCtx }) {
       return call('accountRm', { id: a.id })
     },
     token: (account, token) => call('accountToken', { account, token }), test: hasCap(view, 'account.tokenTest') ? account => api.call<{ ms: number }>('accountTokenTest', { account }) : undefined,
+    switched: (agent, was, name) => view && accountSwitched(view, call, toast, agent, was, name, true),
     login: a => call<WorkspaceView>('accountLogin', { id: a.id, agent: a.agent }).then(w => (setDialog(null), showNew(w.id))),
   }
   // the Artifacts in the side panel's Files (the strip's ⋯ › Open in Files)

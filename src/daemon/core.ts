@@ -30,7 +30,7 @@ import { envAllowOf, envSplit } from '../shared/env.ts'
 import { AGENT_NAMES, agentBin, LIMIT_AGENTS, endpointOk, MASK, type TurnMark, LABS, CLAUDE_MODES, claudeMode, type NativeSeen,
   SEP_WHERE, type SepWhere, actionSlug, againOnEnter, checkOk, type CheckRun, type Proof, type Agent, AGENTS, ALIAS, ANSWER_WHY, answerOk, API,
   type Doctor, doctorRows, doctorText, EFFORTS, FAST, SUBAGENTS, subagentsCheck, GOAL_SAYS, type GoalState, type ClosedTab, flowsOn, type Gate,
-  isAccountAgent, isAgent, latin, nonLatin, type LogLine, type Memory, MEMORY_MAX, neverAsks, codexBoxed, PERM_WORDS, permInArgs, permOfArgs, withinCeiling,
+  type AccountAgent, isAccountAgent, isAgent, latin, nonLatin, type LogLine, type Memory, MEMORY_MAX, neverAsks, codexBoxed, PERM_WORDS, permInArgs, permOfArgs, withinCeiling,
   PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, NET_OK, NET_NO, netEntryOk, type PR, type PRAllow, prAllows, PR_OFF, prefixOk, RESET_AGENTS, type Preset,
   ownPriceOk, priceYours, prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
   type Sep, type Settings, SLEEP_AFTER, specsOn, botsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
@@ -52,7 +52,8 @@ import { pictureIn } from './picture.ts'
 import { clientName } from './clients.ts'
 import * as agentCliMod from './agentCli.ts'
 import { botsView } from './bots.ts'
-import { accountEnv, accountFor, accountIds, accountNamed, accounts, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
+import { accountStays } from '../shared/accountMove.ts'
+import { accountEnv, accountFor, accountIds, accountNamed, accounts, accountUsed, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
 import { permSecrets, redact, transcriptOf } from './share.ts'
 import { mailDrop } from './mailbox.ts'; import { turnDrop } from './turnKeep.ts' // A78: a removed workspace's mail; R93: a tab's long-turn files
 import { diagRedact as redactDiag } from '../shared/secrets.ts'
@@ -4243,11 +4244,49 @@ export function tabAccount(p: { tab: string; account: string }) {
   if (findWs(t.workspace).host) throw new Error(`${t.name} runs on an SSH host: its sign-in is that machine's`)
   if (!accountIds(t.preset).includes(p.account)) throw new Error(`no ${t.preset} account ${p.account}`)
   t.account = p.account
+  t.accountOwn = true
   save()
   spawnTab(t, { resume: true })
   changed()
   return t
 }
+
+// C29: the default account changed: the open chats on the one before (shared accountStays) go on on the new one. An
+// idle one restarts now, one at work as its turn ends (accountLate), one asking you is left and named; one not running
+// starts there next time. ponytail: those at work kept in memory only: a daemon restart forgets them
+const moving = new Map<string, { agent: AccountAgent; was: string }>()
+export function accountMove(p: { agent: string; was: string }) {
+  const { agent, was } = p
+  if (!isAccountAgent(agent)) throw new Error('accounts are for claude or codex')
+  const to = accountUsed(agent)
+  const o = { now: 0, later: 0, left: [] as string[] }
+  if (to === was) return o
+  for (const t of accountStays({ tabs: state.tabs, workspaces: state.workspaces, presets: presets() }, agent, String(was))) {
+    const status = rtOf(t.id).status
+    if (status === 'waiting') o.left.push(t.name)
+    else if (status === 'running') moving.set(t.id, { agent, was }), o.later++
+    else accountGo(t, to), o.now++
+  }
+  save(), changed()
+  return o
+}
+function accountGo(t: Tab, to: string) {
+  t.account = to
+  const s = sessions.get(t.id)
+  if (s && !s.exited) spawnTab(t, { resume: true })
+}
+// a tick later: what else hears a turn's end reads the session it ended in; one at work again by then (a queued message): as that ends
+turnEnds.add(tab => {
+  const m = moving.get(tab.id)
+  if (m)
+    setTimeout(() => {
+      const [t] = accountStays({ tabs: state.tabs.filter(t => t.id === tab.id), workspaces: state.workspaces, presets: presets() }, m.agent, m.was)
+      const to = accountUsed(m.agent)
+      if (t && to !== m.was && rtOf(t.id).status === 'running') return
+      moving.delete(tab.id)
+      if (t && to !== m.was && rtOf(t.id).status !== 'waiting') accountGo(t, to), save(), changed()
+    }, 500)
+})
 
 // Sign in: a new terminal running the agent's login in the account's folder (its own: the agent's), as you'd type it
 export async function accountLogin(p: { id: string; agent: string }) {

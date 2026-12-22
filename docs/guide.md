@@ -2946,7 +2946,7 @@ its terminal: the turn ends, the next message can go, and the command is under *
 the tab shows: *3 running* while any of the workspace's Claude Code tabs has one (*2 finished* for ten minutes after the
 last ends); a click lists them all with *Output* and *Stop*, the finished ones as *Done*.
 
-The Reader's *Model ▾* (Claude Code and Codex tabs) picks another model or effort for the next message, on the same tab:
+The model button by the Reader's box (*Opus · High ▾*: the tab's, else its profile's, *Agent picks* with none; Claude Code and Codex tabs) picks another model or effort for the next message, on the same tab:
 *This turn only* has Claude Code switch with its own `/model` and `/effort` first, then gets your words, and the ones
 before come back as that turn ends (Claude Code itself saves what either sets as its default for new sessions); *Keep*
 puts them on the tab, so a restart starts with them too. Codex's, and those of a Claude Code too old for `/effort`,
@@ -3984,7 +3984,9 @@ title large at the top and small in the glass head once you scroll.
   back. A tab that stays at its limit says why on its row: *At its plan limit on Work until 14:00, and it doesn't switch:*
   every other account is at its limit too (the first frees at …), the others are paused, no other account is in the
   order, or the switch failed. ⌘K's *Switch Claude Code to …* and the plan limits' popup (*Use*) change the
-  default too. The ring in the status bar shows each agent's default account; its popup lists them all. Each added
+  default too. After any of them a note says how many open chats are still on the account before; its *Restart them*
+  moves them: idle ones now, one at work as its turn ends, one asking you something stays and is named. Not a tab or a
+  profile you picked the account for, nor one on an SSH host. The ring in the status bar shows each agent's default account; its popup lists them all. Each added
   account's badge (its two letters on its color, set beside it here) is on its tabs, its row in that popup, the
   *Restart on another account* menu and the new-workspace agent menu's profiles that use it. Removing one
   removes its folder and Claude's Keychain item for it; its chats stay.

@@ -2,6 +2,7 @@
  "FROM": [
   "accountAdd",
   "accountLogin",
+  "accountMove",
   "accountRm",
   "accountSet",
   "accountToken",
@@ -909,6 +910,7 @@
  "ANSWER_NO": [
   "accountAdd",
   "accountLogin",
+  "accountMove",
   "accountRm",
   "accountSet",
   "accountToken",
@@ -1762,6 +1764,7 @@
  "AGENT_NO": {
   "accountAdd": "add or sign in to one of the user's accounts",
   "accountLogin": "add or sign in to one of the user's accounts",
+  "accountMove": "move tabs to another of the user's accounts (the user does, as they switch)",
   "accountRm": "remove one of the user's accounts (its sign-in goes with it)",
   "accountSet": "rename one of the user's accounts",
   "accountToken": "set a claude account's sign-in token (the user's)",
@@ -2646,6 +2649,7 @@
  "REMOTE_NO": [
   "accountAdd",
   "accountLogin",
+  "accountMove",
   "accountRm",
   "accountSet",
   "accountToken",

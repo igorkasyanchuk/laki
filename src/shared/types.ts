@@ -924,6 +924,7 @@ export type Tab = {
   bgTold?: string[] // the background tasks a restart's note named (core's bgGone): their ends never come, so not named again
   stuckTold?: string // #3: the last stuck stretch told to its lead (daemon/stuck.ts' key: its kind and turn), never twice
   account?: string // the account it started on (claude, codex: an Account's id or HOME_ACCOUNT), kept for restarts and resumes
+  accountOwn?: true // you picked it for this tab (Restart on another account): a new default leaves it (C29)
   again?: { cwd?: string; cmd?: string; run?: boolean } // what a shell ran as the daemon stopped (keepShells), back at its next start; a Run tab's: start it again
   titled?: boolean // its name says what it's for (given, renamed, or its first prompt's words): no prompt renames it
   draft?: string // what's typed in its Reader's box and not sent (never in the view: its drafted says there's one; tabDraft reads it)
@@ -2426,7 +2427,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 409
+export const API = 410
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

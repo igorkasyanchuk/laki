@@ -61,3 +61,8 @@ Seven small features that share the prompt box, the queue and a workspace's bran
   click anywhere else closes it (its search's blur); one on its own empty area doesn't take the focus (U95).
 
 V75 (pdfView.css): a mark's number has a white ring (paper is white in every theme), so it reads on a colored page; in Frosted the bar is one `--f-fill` pill, no blur, `--panel` under Reduce transparency.
+
+**What a model button says** (C30, shared/modelLabel.ts `runsLabel`, pure): the new-workspace page's two buttons and the
+Reader's chip: the pick for this message, else the tab's, else its profile's (as agentCmd.ts gives `--model`), by the
+name its agent gave it (`agentModels`, an exact id only) else the id, *Agent picks* and *Default effort* with none; the
+tip has the id and *from its profile*. The Reader asks no agent for its list on its own (`modelsNow`): its menu does.

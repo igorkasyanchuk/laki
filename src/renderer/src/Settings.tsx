@@ -2996,7 +2996,7 @@ export function SettingsPage(p: {
                     </details>
                   )}
                   {isAccountAgent(agent) && p.accounts && (
-                    <AccountsBlock agent={agent} api={p.accounts} views={accts} usage={usage} use={accts.find(v => v.agent === agent && v.default)?.id ?? HOME_ACCOUNT} onUse={id => (set({ accountUse: { ...s.accountUse, [agent]: id } }), setAccts(v => v.map(x => (x.agent === agent ? { ...x, default: x.id === id } : x))))} reload={loadAccts} fallback={s.limitFallback?.[agent]} onFallback={ids => set({ limitFallback: { ...s.limitFallback, [agent]: ids } })} paused={s.limitFallbackPaused} onPause={ids => set({ limitFallbackPaused: ids })} />
+                    <AccountsBlock agent={agent} api={p.accounts} views={accts} usage={usage} use={accts.find(v => v.agent === agent && v.default)?.id ?? HOME_ACCOUNT} onUse={id => (p.accounts!.switched(agent, accts.find(v => v.agent === agent && v.default)?.id ?? HOME_ACCOUNT, accts.find(v => v.agent === agent && v.id === id)?.name ?? ''), set({ accountUse: { ...s.accountUse, [agent]: id } }), setAccts(v => v.map(x => (x.agent === agent ? { ...x, default: x.id === id } : x))))} reload={loadAccts} fallback={s.limitFallback?.[agent]} onFallback={ids => set({ limitFallback: { ...s.limitFallback, [agent]: ids } })} paused={s.limitFallbackPaused} onPause={ids => set({ limitFallbackPaused: ids })} />
                   )}
                   {presets.map((pr, i) =>
                     pr.agent !== agent ? null : (

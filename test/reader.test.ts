@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, sleep, until } from './helpers.ts'
 import { matchesIn, stepTo } from '../src/renderer/src/findText.ts'
+import { runsLabel } from '../src/shared/modelLabel.ts'
 import { latestSays, leftAt, picsIn, sendsToEnd, unsentInto } from '../src/renderer/src/text.ts'
 
 const line = (o: object) => JSON.stringify(o) + '\n'
@@ -585,4 +586,17 @@ test("U102: the way back to the chat's end: none at it, Latest above it, New rep
 
 test('U104: a message that failed to send goes back before what was typed meanwhile', () => {
   assert.deepEqual([unsentInto('fix it', ''), unsentInto('fix it', ' \n'), unsentInto('fix it\n', 'and the docs'), unsentInto(' ', 'and the docs'), unsentInto('', '')], ['fix it', 'fix it', 'fix it\n\nand the docs', 'and the docs', ''])
+})
+
+// C30: a model button names the model: the message's pick, else the tab's, else its profile's, else the agent's own
+test('C30: runsLabel: the pick, then the tab\'s, then the profile\'s (said in the tip), none; an unknown id as it is; the effort the same', () => {
+  const said = [{ id: 'opus', name: 'Opus 5.6' }, { id: 'gpt-5.5-codex', name: 'GPT-5.5 Codex' }]
+  const m = (o: object) => runsLabel('model', { said, ...o })
+  assert.deepEqual(m({ pick: 'gpt-5.5-codex', tab: 'opus', profile: 'haiku' }), { text: 'GPT-5.5 Codex', tip: 'gpt-5.5-codex', set: true })
+  assert.deepEqual(m({ pick: ' ', tab: 'opus', profile: 'haiku' }), { text: 'Opus 5.6', tip: 'opus', set: true })
+  assert.deepEqual(m({ profile: 'haiku' }), { text: 'Haiku', tip: 'haiku, from its profile', set: true })
+  assert.deepEqual(m({}), { text: 'Agent picks', tip: 'the one the agent picks', set: false })
+  assert.equal(m({ tab: 'gpt-5.5' }).text, 'gpt-5.5', 'not one it lists: never another whose name has the words')
+  const e = (o: object) => runsLabel('effort', o)
+  assert.deepEqual([e({ pick: 'high', profile: 'low' }), e({ profile: 'low' }), e({})], [{ text: 'High', tip: 'high', set: true }, { text: 'Low', tip: 'low, from its profile', set: true }, { text: 'Default effort', tip: "the model's own", set: false }])
 })

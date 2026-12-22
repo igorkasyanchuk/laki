@@ -6,7 +6,9 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { until, shared, fresh } from './helpers.ts'
+import { movedLine } from '../src/renderer/src/accountMove.ts'
+import { accountStays } from '../src/shared/accountMove.ts'
+import { until, shared, sleep, fresh } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
@@ -143,4 +145,51 @@ test("a claude account's sandbox sign-in: needed, set with a setup-token, its ke
   assert.equal((await home()).boxSign, 'needed')
   await rig.rpc('settingsSet', { env: { ANTHROPIC_API_KEY: 'fake-secret' } })
   assert.equal((await home()).boxSign, 'env')
+})
+
+// C29: the open chats a new default leaves behind (pure), and Restart them: idle ones now, one at work as its turn
+// ends, one asking you left
+test('C29: accountStays: the agent\'s tabs on the account before; not a host\'s, a picked one, a profile\'s, another agent\'s', () => {
+  const t = (id: string, o: object = {}) => ({ id, workspace: 'w', preset: 'claude', profile: 'claude', account: 'home', ...o })
+  const tabs = [t('a'), t('b', { account: undefined }), t('own', { accountOwn: true }), t('moved', { account: 'x1' }), t('host', { workspace: 'h' }), t('prof', { profile: 'work' }), t('cx', { preset: 'codex' }), t('old', { workspace: 'arch' })]
+  const o = { tabs, workspaces: [{ id: 'w' }, { id: 'h', host: 'box' }, { id: 'arch', archived: true }] as any, presets: [{ name: 'claude' }, { name: 'work', account: 'home' }] }
+  assert.deepEqual(accountStays(o, 'claude', 'home').map(x => x.id), ['a', 'b'])
+  assert.deepEqual(accountStays(o, 'claude', 'x1').map(x => x.id), ['moved'])
+  assert.equal(movedLine({ now: 2, later: 1, left: ['api'] }, 'Work'), '2 open chats on Work now; 1 open chat there once its turn ends; left as it is, asking you: api')
+  assert.equal(movedLine({ now: 0, later: 0, left: [] }, 'Work'), 'Already on Work')
+})
+
+test('C29: accountMove: idle chats resume on the new default now, one at work after its turn, one asking is left and named; a picked one stays', async t => {
+  const rig = await fresh(t)
+  const a = await rig.rpc('accountAdd', { agent: 'claude', name: 'Work' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'one' })
+  const tabs = async () => (await rig.rpc('state')).tabs.filter((x: any) => x.workspace === ws.id)
+  const first = await until(() => rig.tab(ws.id), 'its agent')
+  const mk = async (prompt: string) => (await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', prompt })).id as string
+  const ids = { one: first.id, two: await mk('two'), work: await mk('three'), ask: await mk('four'), own: await mk('five') }
+  await until(async () => (l => l.length === 5 && l.every((x: any) => x.status === 'idle' && x.resumeId))(await tabs()), 'all idle', 20000)
+  await rig.rpc('tabAccount', { tab: ids.own, account: 'home' }) // picked, though it's the default now
+  await until(async () => (await tabs()).find((x: any) => x.id === ids.own).status === 'idle', 'picked')
+  await rig.rpc('hook', { tab: ids.work, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('hook', { tab: ids.ask, state: 'waiting', payload: { hook_event_name: 'Notification', message: 'Claude needs your permission' } })
+  const chats = Object.fromEntries((await tabs()).map((x: any) => [x.id, x.resumeId]))
+  await rig.rpc('settingsSet', { accountUse: { claude: a.id } })
+  await assert.rejects(rig.rpc('accountMove', { agent: 'claude', was: 'home', from: { tab: ids.one } }), /move tabs to another/)
+  const r = await rig.rpc('accountMove', { agent: 'claude', was: 'home' })
+  assert.deepEqual([r.now, r.later, r.left.length], [2, 1, 1])
+  const runs = (id: string) => rig.fakeLog().filter(l => l.bin === 'claude' && l.tab === id)
+  for (const id of [ids.one, ids.two]) {
+    const run = await until(() => runs(id)[1], 'started again')
+    assert.equal(run.env.CLAUDE_CONFIG_DIR, a.dir)
+    assert.ok(run.args.includes(chats[id]), 'the same chat')
+  }
+  await sleep(300)
+  assert.equal(runs(ids.work).length, 1, 'at work: not yet')
+  await rig.rpc('hook', { tab: ids.work, state: 'done', payload: { hook_event_name: 'Stop', last_assistant_message: 'Done.' } })
+  assert.equal((await until(() => runs(ids.work)[1], 'after its turn')).env.CLAUDE_CONFIG_DIR, a.dir)
+  const now = Object.fromEntries((await tabs()).map((x: any) => [x.id, x.account]))
+  assert.deepEqual([now[ids.ask], now[ids.own]], ['home', 'home'])
+  assert.deepEqual([runs(ids.ask).length, runs(ids.own).length], [1, 2], 'left as they are (the picked one: its own restart)')
+  assert.deepEqual(await rig.rpc('accountMove', { agent: 'claude', was: a.id }), { now: 0, later: 0, left: [] }, 'the default itself: nothing to move')
 })

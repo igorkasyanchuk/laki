@@ -416,3 +416,4 @@ needs no bump: `settingsSet` keeps any field.
 407: `files`' `lines: path` (`{ lines }`: how many lines that file has, for `@app.ts#10-25` in a prompt box; none when it isn't a text or is over 20 MB) and an HTML artifact page's `?pinch=1` (a pinch zooms it in the viewer); `wsNew`'s `branch` (an existing local branch checked out as it is, no new one; refused while a worktree has it) and `branches`' `out` (where each checked-out one is: its folder, its workspace) and `of`, `base` (`ahead`: how far that one is ahead)
 408: the view's `ghOut: { [host]: since }` (gh isn't signed in where its PR scans run; `''`: this Mac), a PR's `signedOut` and the `ghOut { host }` event (R136)
 409: a bot's `focus` and a side thread's (what its chat works on), the bot's own `botFocus`, and `botThread`'s `unfocus` (the chip's ✕) (A107)
+410: `accountMove` (`agent`, `was`: the open chats on the account that was the default, restarted on the new one; `{ now, later, left }`) (C29)
