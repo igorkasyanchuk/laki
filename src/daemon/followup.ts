@@ -5,12 +5,13 @@
 // R106: an agent at work or waiting for you holds it; looked at again after the fetches (which may take a minute): the
 // same branch, the same commit, nothing uncommitted, no agent busy, else nothing is switched; one at a time a workspace;
 // a rollback git refuses says where the workspace really is
+// R105: a merge isn't picked, so one that changes something of its own (a conflict's resolution, an edit in it) stops it all
+// before any switch: never left behind unsaid
 // In core's cycle: nothing here reads another module's binding as it loads
 import { changed, exec, findProject, findWs, firstLine, git, hasRef, prs, rtOf, SAFE_GIT, save, tabsOf, tracked, wsLog } from './core.ts'
-import { moveBranch, relate } from './pr.ts'
+import { moveBranch, relate, switching as going } from './pr.ts'
 import { followupOf, type Workspace } from '../shared/types.ts'
 
-const going = new Set<string>() // workspaces being continued now
 export async function wsFollowup(p: { ws: string }) {
   const w = findWs(String(p.ws ?? ''))
   if (going.has(w.id)) throw new Error(`${w.name ?? w.id} is being continued already`)
@@ -56,13 +57,21 @@ async function followup(w: Workspace) {
   // the PR's head not here (pushed from elsewhere: Update branch, a suggestion, a squash merge's): GitHub keeps it
   const head = pr.state === 'MERGED' && pr.head
   if (head && !(await git(w, 'cat-file', '-e', `${head}^{commit}`).then(() => true, () => false))) await exec(w, 'git', [...SAFE_GIT, 'fetch', '--quiet', 'origin', `refs/pull/${pr.number}/head`], { timeout: 60000 }).catch(e => wsLog(w, `follow-up: git fetch the PR's head: ${firstLine(e)}`))
-  const after = (
-    await git(w, 'rev-list', '--reverse', '--no-merges', at, `^${base}`, ...(head ? [`^${head}`] : [])).catch(e => {
-      throw new Error(`couldn't tell which commits came after PR #${pr.number} (${firstLine(e)}): still on ${was}`) // never a branch without them
-    })
-  )
-    .split('\n')
-    .filter(Boolean)
+  const range = async (...how: string[]) =>
+    (
+      await git(w, 'rev-list', ...how, at, `^${base}`, ...(head ? [`^${head}`] : [])).catch(e => {
+        throw new Error(`couldn't tell which commits came after PR #${pr.number} (${firstLine(e)}): still on ${was}`) // never a branch without them
+      })
+    )
+      .split('\n')
+      .filter(Boolean)
+  const after = await range('--reverse', '--no-merges')
+  for (const line of await range('--merges', '--parents')) {
+    // git makes the merge again (a conflict, or a git before 2.38: an error): another tree than its own, it was edited
+    const [c, ...ps] = line.split(' ')
+    const again = ps.length === 2 ? await git(w, ...SAFE_GIT, 'merge-tree', '--write-tree', ps[0], ps[1]).then(s => s.trim(), () => '') : ''
+    if (!again || again !== (await git(w, 'rev-parse', `${c}^{tree}`)).trim()) throw new Error(`merge ${c.slice(0, 7)} has changes of its own, or Laki can't tell: they wouldn't come along. Still on ${was}: put them in a commit after it, or start the new branch by hand`)
+  }
   await still(at)
   await git(w, ...SAFE_GIT, 'checkout', '-q', '--no-track', '-b', b, base, '--').catch(e => {
     throw new Error(`git checkout -b ${b} ${base}: ${firstLine(e)}`)

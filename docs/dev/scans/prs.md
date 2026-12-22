@@ -145,4 +145,4 @@ text (an HTML page's `htmlText`: scripts, styles and tags out) fenced as data un
 
 C21: a review message (pr.ts `reviewMessage`, automatic or Fix › Review) ends with the issue its workspace was started from (`ws.issue`: its title and, since C21, its words, kept cut to 4,000 characters at `laki new --issue`), fenced as data; a workspace from no issue gets the message as before.
 
-R106: *Continue on a fresh branch* (followup.ts) never switches under an agent at work or waiting, and looks again after its fetches: [prompts-pdfs-and-follow-ups.md](../renderer/prompts-pdfs-and-follow-ups.md).
+R106: *Continue on a fresh branch* (followup.ts) never switches under an agent at work or waiting, and looks again after its fetches. R105: it cherry-picks no merges, so each merge in the range is made again (`git merge-tree --write-tree` of its two parents) and must be the same tree; another (an edit in the merge, a resolved conflict), more parents, or a git without it refuses before any switch: [prompts-pdfs-and-follow-ups.md](../renderer/prompts-pdfs-and-follow-ups.md).

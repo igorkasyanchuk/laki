@@ -583,6 +583,51 @@ test("#3: Continue on a fresh branch: a merged PR's workspace goes on off the ne
   assert.ok(git(rig.repo, 'branch', '--list', was).toString().includes(was), 'the merged branch stays')
 })
 
+// R105: a merge isn't cherry-picked: one with an edit of its own is never left behind unsaid
+test('R105: Continue on a fresh branch: refused on a merge with a change of its own, or a resolved conflict, the branch as it was; a clean merge and a line of commits still go', async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '3600000' } }) // scans when asked only
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  writeFileSync(join(gh, 'pr.json'), 'no pull requests found')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const out = (at: string, ...a: string[]) => git(at, ...a).toString().trim()
+  const commit = (at: string, f: string, text: string) => (writeFileSync(join(at, f), `${text}\n`), git(at, 'add', f), git(at, 'commit', '-qm', `${f}: ${text}`))
+  const closed = async (n: number) => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+    writeFileSync(join(gh, `pr-${ws.branch.replace(/\//g, '_')}.json`), JSON.stringify({ number: n, state: 'CLOSED', url: `https://github.com/o/r/pull/${n}`, headRefOid: 'x', baseRefName: ws.base, statusCheckRollup: [] }))
+    commit(ws.path, `own${n}.txt`, 'mine')
+    commit(rig.repo, `base${n}.txt`, 'theirs')
+    return ws
+  }
+  const seen = async (ws: any) => (await rig.rpc('prRefresh'), await until(async () => (await wsOf(rig, ws.id)).pr?.state === 'CLOSED', 'its PR closed'))
+  // the base merged in, a file added in the merge itself
+  const a = await closed(1)
+  git(a.path, 'merge', '-q', '--no-commit', '--no-ff', a.base)
+  writeFileSync(join(a.path, 'only-in-merge.txt'), 'x\n')
+  git(a.path, 'add', '-A')
+  git(a.path, 'commit', '-qm', 'merge with an edit')
+  await seen(a)
+  const at = out(a.path, 'rev-parse', 'HEAD')
+  await assert.rejects(rig.rpc('wsFollowup', { ws: a.id }), new RegExp(`merge ${at.slice(0, 7)} has changes of its own.*Still on ${a.branch}`))
+  assert.deepEqual([out(a.path, 'branch', '--show-current'), out(a.path, 'rev-parse', 'HEAD'), out(rig.repo, 'branch', '--list', `${a.branch}-followup`)], [a.branch, at, ''])
+  // a conflict resolved in the merge
+  const c = await closed(2)
+  commit(c.path, 'clash.txt', 'mine')
+  commit(rig.repo, 'clash.txt', 'theirs')
+  assert.throws(() => execFileSync('git', ['merge', '-q', c.base], { cwd: c.path, stdio: 'ignore' }))
+  commit(c.path, 'clash.txt', 'both')
+  await seen(c)
+  await assert.rejects(rig.rpc('wsFollowup', { ws: c.id }), /has changes of its own/)
+  assert.equal(out(c.path, 'branch', '--show-current'), c.branch)
+  // a clean merge of the base: nothing of its own, its commits come along
+  const b = await closed(3)
+  git(b.path, 'merge', '-q', '--no-edit', '--no-ff', b.base)
+  commit(b.path, 'later.txt', 'mine')
+  await seen(b)
+  assert.equal((await rig.rpc('wsFollowup', { ws: b.id })).carried, 2)
+  assert.deepEqual(out(b.path, 'log', '--format=%s', `${b.base}..HEAD`).split('\n'), ['later.txt: mine', 'own3.txt: mine'])
+})
+
 // R106: what changes while it fetches is looked at again before the switch; a rollback git refuses says where it is
 test('R106: Continue on a fresh branch: held while an agent waits; a turn or a commit during its fetch switches nothing; two at once run once; a failed rollback says the real branch', async t => {
   const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '3600000' } }) // scans when asked only
