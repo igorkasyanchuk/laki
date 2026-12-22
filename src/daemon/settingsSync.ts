@@ -3,10 +3,12 @@
 // settings without this Mac's own: LOCAL), workflows/ and widgets/. A sync, only when you ask: what's here written
 // into the clone and committed, then (unless Only send) the repo's merged in and read back here, then (unless Only bring
 // in) pushed. A conflict is never resolved on its own: it waits in the clone (its files) for Finish (after you or an
-// agent fix them) or Undo the pull. A value that looks like a secret stops it before the commit, unless sent anyway.
+// agent fix them) or Undo the pull. What changed here meanwhile (R112: while a conflict waited or a fetch ran) is merged
+// in too before anything is read back. A value that looks like a secret stops it before the commit, unless sent anyway.
 // S33: a link and a secret's file (.env, a .pem, a .key) are never taken, either way, and what's here of them stays; git
 // there makes no link and runs no hook.
 // The user's alone: gates.ts
+import { createHash } from 'node:crypto'
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
@@ -41,15 +43,30 @@ const net = (...args: string[]) => exec(at(), 'git', [...GIT, ...args], NET).the
 const sorted = (v: unknown): unknown => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted((v as Record<string, unknown>)[k])])) : v)
 
 // what's here, into the clone: one key a line or so, sorted, so two Macs' changes to different settings merge
+const settingsText = () => `${JSON.stringify(sorted(Object.fromEntries(Object.entries(state.settings ?? {}).filter(([k, v]) => synced(k) && v !== undefined))), null, 2)}\n`
 function writeOut() {
-  const s = Object.fromEntries(Object.entries(state.settings ?? {}).filter(([k, v]) => synced(k) && v !== undefined))
   rmSync(join(syncDir(), 'settings.json'), { force: true }) // a link an older clone has there: never written through
-  writeFileSync(join(syncDir(), 'settings.json'), `${JSON.stringify(sorted(s), null, 2)}\n`)
+  writeFileSync(join(syncDir(), 'settings.json'), settingsText())
   for (const [name, from] of folders()) {
     const to = join(syncDir(), name)
     rmSync(to, { recursive: true, force: true })
     if (existsSync(from)) copy(from, to)
   }
+}
+// what writeOut would write, as one hash: the same as at the last look, nothing here changed since
+function hereKey() {
+  const h = createHash('sha1').update(settingsText())
+  const walk = (d: string, rel: string) => {
+    for (const n of readdirSync(d).sort()) {
+      const f = join(d, n)
+      if (SKIP.has(n) || left(f)) continue
+      h.update(`\0${rel}/${n}\0`)
+      if (isDir(f)) walk(f, `${rel}/${n}`)
+      else h.update(readFileSync(f))
+    }
+  }
+  for (const [name, from] of folders()) if (existsSync(from)) walk(from, name)
+  return h.digest('hex')
 }
 // the clone's, here: its settings over ours (a synced one it lacks: gone), its workflows and extensions for ours
 function readIn() {
@@ -123,7 +140,8 @@ async function push() {
     throw new Error(/rejected|fetch first|non-fast-forward/.test(e.message) ? 'The repo has newer changes: Sync now or Only bring in first' : `git push: ${e.message.split('\n').find(l => /fatal|error/.test(l)) ?? e.message}`)
   })
 }
-const done = (o: object = {}) => ((state.sync = { ...state.sync!, at: Date.now(), mode: undefined }), save(), { ...o, ...syncView() })
+const done = (o: object = {}) => ((state.sync = { ...state.sync!, at: Date.now(), mode: undefined, mine: undefined, was: undefined }), save(), { ...o, ...syncView() })
+const head = (ref = 'HEAD') => git(at(), 'rev-parse', '--verify', '--quiet', ref).catch(() => '')
 export const syncView = () => (state.sync ? { repo: state.sync.repo, branch: branch(), at: state.sync.at, dir: syncDir() } : { repo: undefined })
 
 // one call at a time: a status's writeOut between another's writeOut and add -A would commit its folders half copied
@@ -191,8 +209,10 @@ async function setup(p: { repo?: string; create?: string; first?: 'merge' | 'the
     stop()
     throw new Error(`This looks like a secret: ${secrets.map(x => `${x.kind} in ${x.file}`).join(', ')}. Nothing was sent: change it, then connect again`)
   }
+  const mine = await head()
   await git(at(), 'checkout', '-q', '-f', b)
-  return mergeIn('both', 'laki-here')
+  state.sync = { ...state.sync!, mine }
+  return mergeIn('both', 'laki-here', p.send)
 }
 const stop = () => (rmSync(syncDir(), { recursive: true, force: true }), (state.sync = undefined), save())
 function stopped() {
@@ -201,20 +221,63 @@ function stopped() {
   return { repo: undefined }
 }
 
-async function mergeIn(mode: 'both' | 'pull', ref: string) {
-  const ok = await git(at(), ...(await who()), 'merge', '-q', '--no-edit', '--allow-unrelated-histories', ref).then(() => true, () => false)
-  if (!ok) {
-    const files = await conflicts()
-    if (!files.length) throw new Error('git merge failed: see the clone in Settings › Sync')
-    state.sync = { ...state.sync!, mode }
-    save()
-    log(`sync: a conflict in ${files.join(', ')}`)
-    return { ...syncView(), conflicts: files }
+// ref merged in: undefined, or the files in conflict, left in the clone
+async function merge(mode: 'both' | 'pull', ref: string) {
+  if (await git(at(), ...(await who()), 'merge', '-q', '--no-edit', '--allow-unrelated-histories', ref).then(() => true, () => false)) return
+  const files = await conflicts()
+  if (!files.length) throw new Error('git merge failed: see the clone in Settings › Sync')
+  state.sync = { ...state.sync!, mode }
+  save()
+  log(`sync: a conflict in ${files.join(', ')}`)
+  return files
+}
+async function mergeIn(mode: 'both' | 'pull', ref: string, send?: boolean) {
+  save() // state.sync's mine
+  const files = await merge(mode, ref)
+  return files ? { ...syncView(), conflicts: files } : finish(mode, send)
+}
+
+// R112: the merge made, before it's read in: what changed here since this Mac's commit (state.sync.mine) goes in first,
+// as a commit on top of it (a branch of its own, laki-since; never laki-here, the first connect's) merged as any other:
+// a conflict waits again, a secret stops it as commit()'s does, nothing here touched. Looked at again until nothing has
+// changed since the last look: no await between that and readIn. Stopped on the way (a secret, a crash): the next sync goes on here
+async function finish(mode: 'both' | 'pull', send?: boolean) {
+  for (let n = 0; ; n++) {
+    const key = hereKey()
+    const r = await since(mode, send)
+    if (r) return { ...syncView(), ...r }
+    if (hereKey() === key) break
+    if (n === 9) throw new Error('Your settings, workflows or extensions kept changing meanwhile: Sync now again')
   }
-  if (ref === 'laki-here') await git(at(), 'branch', '-q', '-D', 'laki-here').catch(() => {})
   readIn()
+  await git(at(), 'branch', '-q', '-D', 'laki-here').catch(() => {})
   if (mode === 'both') await push()
   return done()
+}
+async function since(mode: 'both' | 'pull', send?: boolean) {
+  const mine = state.sync?.mine
+  if (!mine) return
+  await git(at(), 'checkout', '-q', '-f', '-B', 'laki-since', mine)
+  let made = ''
+  let found: ReturnType<typeof secretsOf> = []
+  try {
+    writeOut()
+    await git(at(), 'add', '-A')
+    if (await git(at(), 'status', '--porcelain')) {
+      found = send ? [] : secretsOf(await git(at(), 'diff', '--cached', '-U0'))
+      if (!found.length) await git(at(), ...(await who()), 'commit', '-q', '-m', `Laki on ${hostname()}, meanwhile`), (made = await head())
+    }
+  } finally {
+    await git(at(), 'reset', '-q', '--hard')
+    await git(at(), 'checkout', '-q', '-f', branch())
+  }
+  const files = made ? await merge(mode, 'laki-since') : undefined
+  await git(at(), 'branch', '-q', '-D', 'laki-since')
+  if (found.length) return { mine: true, secrets: found }
+  if (!made) return
+  state.sync = { ...state.sync!, mine: made } // in the merge now: the next look starts from it
+  save()
+  return files && { conflicts: files }
 }
 
 // Sync now (both), Only bring in (pull), Only send (push); send: past the secret check (Send anyway)
@@ -222,6 +285,9 @@ async function run(p: { mode?: 'both' | 'pull' | 'push'; send?: boolean }) {
   if (!state.sync || !existsSync(syncDir())) throw new Error('Not syncing: connect a repo in Settings › General › Sync')
   if (merging()) throw new Error('A conflict waits: Finish sync or Undo the pull first')
   const mode = p.mode ?? 'both'
+  if ((await git(at(), 'symbolic-ref', '-q', '--short', 'HEAD').catch(() => '')) === 'laki-since') await git(at(), 'checkout', '-q', '-f', branch()) // a crash amid since()
+  // a merge made and not read in yet (stopped at a secret, or by a crash): this Mac's data over it would undo theirs
+  if (state.sync.mine && (await head()) !== state.sync.mine) return finish(mode === 'pull' ? 'pull' : 'both', p.send)
   const secrets = await commit(p.send)
   if (secrets) return { ...syncView(), mine: true, secrets }
   if (mode === 'push') {
@@ -231,7 +297,9 @@ async function run(p: { mode?: 'both' | 'pull' | 'push'; send?: boolean }) {
   await net('fetch', '-q', 'origin')
   const has = await git(at(), 'rev-parse', '--verify', '--quiet', `origin/${branch()}`).then(Boolean, () => false)
   if (!has) return mode === 'both' ? (await push(), done()) : done()
-  return mergeIn(mode, `origin/${branch()}`)
+  const mine = await head()
+  state.sync = { ...state.sync, mine, was: mine }
+  return mergeIn(mode, `origin/${branch()}`, p.send)
 }
 
 // after a conflict: finish (its files fixed, by you or an agent: no marks left, settings.json reads) or undo (as before the pull)
@@ -244,6 +312,9 @@ async function resolve(p: { undo?: boolean }) {
     const first = await git(at(), 'rev-parse', '--verify', '--quiet', 'refs/heads/laki-here').then(Boolean, () => false)
     await git(at(), 'merge', '--abort')
     if (first) return stopped()
+    // R112: a conflict with what changed here meanwhile: theirs was merged already, and goes too (left there, the next
+    // sync's commit of this Mac's data would undo it for the other Mac)
+    if (state.sync?.was) await git(at(), 'reset', '-q', '--hard', state.sync.was)
     return done()
   }
   const left = (await git(at(), 'grep', '-l', '-E', '^(<<<<<<<|>>>>>>>) ').catch(() => '')).split('\n').filter(Boolean)
@@ -253,10 +324,9 @@ async function resolve(p: { undo?: boolean }) {
   } catch (e) {
     throw new Error(`settings.json doesn't read: ${(e as Error).message}`)
   }
+  // a conflict from before an update: the commit it was made from, this Mac's then
+  state.sync = { ...state.sync!, mine: state.sync?.mine ?? ((await head('refs/heads/laki-here')) || (await head())) }
   await git(at(), 'add', '-A')
   await git(at(), ...(await who()), 'commit', '-q', '--no-edit')
-  await git(at(), 'branch', '-q', '-D', 'laki-here').catch(() => {})
-  readIn()
-  if (mode === 'both') await push()
-  return done()
+  return finish(mode)
 }
