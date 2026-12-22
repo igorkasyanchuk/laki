@@ -32,7 +32,17 @@ the webview under it at no height (`.web-body.gone`); a click loads `http://loca
 A Browsers page's camera (`BrowserPane` `shot`, preload's `pageShot`, main's `page-shot`: the app window's own webview
 only; what's in sight by `capturePage`, the whole page by `wholePage`, DevTools' protocol `Page.captureScreenshot`
 `captureBeyondViewport`, 16384 CSS pixels tall at most, refused with its DevTools open), copied (`ClipboardItem`) or
-saved as `~/Downloads/<host>-<date>-<time>.png` (`-2`… when taken), its path back for App's toast (*Open*).
+saved as `~/Downloads/<host>-<date>-<time>.png` (`-2`… when taken), its path back for the toast (Body.tsx
+`shotSaved`): *Attach to chat* (the newest of `laki.visits` with a live agent, `dropAgent`; read by `imageRead`, kept by
+`imageSave`, then its Reader's box by `giveDraftPic` or its terminal's prompt by `toPrompt`; over 10 MB: its own path),
+*Open* and *Reveal in Finder* (a toast's `more`: buttons after its first).
+A pinch zooms a page (`shared/pinch.ts`): `pinchPage` runs in the page (`preload/page.ts` for every `<webview>`: Browsers,
+the Preview, Compare sizes, the Canvas's live frames; an HTML artifact's sandboxed frame by the daemon's `?pinch=1`, `PINCH`)
+and only says how the view stands (`laki-pinch` to its host, `artPinch` by postMessage); `renderer/src/pinch.ts` scales the
+frame's element in its box, 1 to 3 times, the numbers held to it. A wheel with ctrlKey is the pinch, one the page takes
+itself (a map) is left to it; two fingers move the view, at its edge the page scrolls; under 1.05 it settles at 1. The page's
+layout, its ⌘± zoom and its screenshots stay as they are. Not Electron's `setVisualZoomLevelLimits`: Chromium gives a pinch
+over a page inside a window to the window.
 A Browsers workspace's page (`Browser.tsx` `BrowserPane`, over `.term-wrap` in place of the terminals; App's `browsed`:
 ones opened since start stay mounted, `visibility: hidden`) is a `<webview>` in `persist:browser`: main's
 `will-attach-webview` lets it start on any http(s) page, `did-attach-webview` turns a link to a new tab into a load in

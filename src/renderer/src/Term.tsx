@@ -56,7 +56,7 @@ const filePath = (uri: string) => {
 const PIC = /(?<=^|[\s'"`(\[<])\.{0,2}\/?(?:[\w@%+.-]+\/)*[\w@%+-][\w@%+.-]*\.(?:png|jpe?g|gif|webp|svg|bmp|avif)(?![\w/])/gi
 // any other file's: a path with a folder in it (src/app.ts, ./lib/x.go, an absolute one), or a bare name with a line
 // (App.tsx:42); its line (and column) after it. ponytail: a site's path in plain text (example.com/a.md) reads as one too
-const CODE = /(?<=^|[\s'"`(\[<])(?:\.{0,2}\/?(?:[\w@%+.-]+\/)+[\w@%+-][\w@%+.-]*\.[A-Za-z]\w{0,9}|[\w@%+-][\w@%+.-]*\.[A-Za-z]\w{0,9}(?=:\d))(?::(\d+)(?::\d+)?)?(?![\w/])/g
+const CODE = /(?<=^|[\s'"`(\[<])(?:\.{0,2}\/?(?:[\w@%+.-]+\/)+[\w@%+-][\w@%+.-]*\.[A-Za-z]\w{0,9}|[\w@%+-][\w@%+.-]*\.[A-Za-z]\w{0,9}(?=:\d))(?::(\d+)(?::\d+|-\d+)?)?(?![\w/])/g
 const PICTURE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)(:|$)/i
 
 export function Term({

@@ -155,7 +155,7 @@ function Code({ text, lang }: { text: string; lang?: string }) {
   const chat = useContext(InChat)
   const run = useContext(RunCode)
   const [copied, setCopied] = useState(false)
-  const [shown, setShown] = useState(false) // a whole page: its preview instead of the code
+  const [shown, setShown] = useState(false) // a whole page's or a Markdown block's: its preview instead of the code
   const pre = (
     <pre>
       <code>
@@ -171,7 +171,9 @@ function Code({ text, lang }: { text: string; lang?: string }) {
   if (!chat) return pre
   const n = text.replace(/\n$/, '').split('\n').length
   const page = (lang === 'html' || lang === 'htm') && wholePage(text)
-  // a chat's block: a head with its language and lines, Copy (a check a moment after) and Run; a whole HTML page, Code | Preview
+  const doc = /^(md|markdown)$/i.test(lang ?? '') && !!text.trim()
+  // a chat's block: a head with its language and lines, Copy (a check a moment after) and Run; a whole HTML page or a
+  // Markdown text (release notes, a README's draft), Code | Preview, the code first; Copy is the code's either way
   return (
     <div className="md-code">
       <div className="md-code-head">
@@ -180,12 +182,12 @@ function Code({ text, lang }: { text: string; lang?: string }) {
           {n} line{n === 1 ? '' : 's'}
         </span>
         <span className="grow" />
-        {page && (
+        {(page || doc) && (
           <span className="seg md-code-seg">
-            <button type="button" className={shown ? '' : 'on'} onClick={() => setShown(false)}>
+            <button type="button" className={shown ? '' : 'on'} aria-pressed={!shown} onClick={() => setShown(false)}>
               Code
             </button>
-            <button type="button" className={shown ? 'on' : ''} data-tip="The page drawn here: no scripts, and it loads nothing by itself" onClick={() => setShown(true)}>
+            <button type="button" className={shown ? 'on' : ''} aria-pressed={shown} data-tip={page ? 'The page drawn here: no scripts, and it loads nothing by itself' : 'The text as it reads, its Markdown drawn'} onClick={() => setShown(true)}>
               Preview
             </button>
           </span>
@@ -199,10 +201,21 @@ function Code({ text, lang }: { text: string; lang?: string }) {
           <Icon name={copied ? 'check' : 'copy'} size={12} /> {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
-      {page && shown ? <iframe className="md-code-page" title="The page's preview" sandbox="" srcDoc={sealed(text)} /> : pre}
+      {page && shown ? <iframe className="md-code-page" title="The page's preview" sandbox="" srcDoc={sealed(text)} /> : doc && shown ? <DocShown text={text} /> : pre}
     </div>
   )
 }
+// a Markdown block drawn, as a file's preview is: what's in it is text to read, not the chat's (its own code has no Run,
+// a diff isn't a change it proposes, a laki-ui block stays code)
+const DocShown = ({ text }: { text: string }) => (
+  <InChat.Provider value={false}>
+    <UiBlocks.Provider value={undefined}>
+      <div className="md-code-doc">
+        <Markdown src={text} html />
+      </div>
+    </UiBlocks.Provider>
+  </InChat.Provider>
+)
 // a ```diff block in a chat: red and green lines, each file's name, the numbers its @@ heads give (text.ts' proposalOf);
 // nothing is applied: it's what the agent proposes. Elsewhere, or not a diff, plain code
 function DiffBlock({ text, lang }: { text: string; lang: string }) {

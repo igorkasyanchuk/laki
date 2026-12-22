@@ -11,6 +11,7 @@ import { navTry } from './pageNav'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { bridge } from './api'
 import { loadSays } from '../../shared/cert'
+import { pinchWebview } from './pinch'
 import { browserUrl } from './text'
 import type { DevServer } from './text'
 import { IconButton, useMenu } from './ui'
@@ -78,6 +79,7 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, serv
     v.setAttribute('partition', 'persist:browser')
     v.setAttribute('allowpopups', '') // main opens a popup's page here
     v.className = 'web-view'
+    pinchWebview(v)
     let title = ''
     const at = (e: { url: string }) => {
       setErr('')

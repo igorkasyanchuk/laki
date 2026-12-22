@@ -988,9 +988,16 @@ const spaced = (before: string, ms: Pick<Mention, 'label' | 'token'>[]) => {
   const q = at < 0 ? '' : before.slice(at + 1)
   return (at === 0 || /\s/.test(before[at - 1] ?? '')) && q.length <= 60 && /\s/.test(q) && q.trim() && !/[\n#]/.test(q) && ms.some(x => mentionHit(x, q.toLowerCase())) ? ['', '', '@', q] : null
 }
+// a file's lines after its name, @src/app.ts#10-25 or #42 (a box of files only): the words before it, and the range, its
+// smaller number first; # alone, none yet
+export function lineRange(q: string): { q: string; from?: number; to?: number } | undefined {
+  const m = /#(\d*)(?:-(\d*))?$/.exec(q)
+  const [a, b] = m ? [Number(m[1]), Number(m[2] ?? 0)].filter(Boolean).sort((x, y) => x - y) : []
+  return m ? { q: q.slice(0, m.index), ...(a && { from: a, to: b ?? a }) } : undefined
+}
 export function triggerAt(v: string, caret: number, ms?: Pick<Mention, 'label' | 'token'>[]): Trigger | null {
   const before = v.slice(0, caret)
-  const m = /(^|\s)([@#])([^\s@#]*)$/.exec(before) ?? (ms && spaced(before, ms))
+  const m = /(^|\s)([@#])([^\s@#]*)$/.exec(before) ?? (ms ? spaced(before, ms) : /(^|\s)(@)([^\s@#]+#\d*(?:-\d*)?)$/.exec(before))
   // T17: not inside `code` or a ``` block (an odd count of backticks before it), where an @ is the text's own
   if (m && m[2] === '@' && (before.match(/`/g)?.length ?? 0) % 2) return null
   if (m) return { ch: m[2] as '@' | '#', q: m[3], from: caret - m[3].length - 1 }
@@ -1017,13 +1024,14 @@ function mentionRows(ms: Mention[], q: string, max: number) {
   return hits.filter(m => keep.has(m)).map(m => ({ label: m.label, sub: `${m.sub} · @${m.token}`, value: `@${m.token}`, group: group(m), ...(m.off && { off: m.off }) }))
 }
 export type AgentCommand = { name: string; sub: string; skill?: boolean; plugin?: string; builtin?: boolean } // the daemon's agentCommands: /name (codex's skills $name)
-export function completions(t: Trigger, o: { files?: string[]; changed?: string[]; refs?: Ref[]; templates?: Template[]; commands?: AgentCommand[]; mentions?: Mention[]; secret?: boolean }, max = 8): { label: string; hits?: number[]; sub?: string; value: string; template?: Template; group?: string; off?: string; blocked?: number; secret?: true }[] {
+export function completions(t: Trigger, o: { files?: string[]; changed?: string[]; refs?: Ref[]; templates?: Template[]; commands?: AgentCommand[]; mentions?: Mention[]; secret?: boolean; lines?: Record<string, number> /* files' line counts, the ones read */ }, max = 8): { label: string; hits?: number[]; sub?: string; value: string; template?: Template; group?: string; off?: string; blocked?: number; secret?: true; file?: string /* with a line range: the file's path alone */; range?: string; past?: number /* its lines: the range starts after them, left out */ }[] {
   const q = t.q.toLowerCase()
   if (t.ch === '@' && o.mentions) return mentionRows(o.mentions, q, Math.max(max, 12)) // Reader's: workspaces and projects; a bot's chat's and Laki AI's: bots too
   if (t.ch === '@') {
     const changed = new Set(o.changed ?? [])
-    const all = [...(o.changed ?? []).filter(f => (o.files ?? []).includes(f) || !o.files), ...(o.files ?? []).filter(f => !changed.has(f)), ...(q ? foldersOf(o.files ?? []) : [])] // T17: folders too, once something's typed
-    return findFiles(q, all, max, 50).map(f => ({ hits: f.hits.filter(h => h >= f.path.slice(0, -1).lastIndexOf('/') + 1).map(h => h - f.path.slice(0, -1).lastIndexOf('/') - 1), label: f.path.slice(f.path.slice(0, -1).lastIndexOf('/') + 1), sub: `${f.path.slice(0, -1).includes('/') ? f.path.slice(0, f.path.slice(0, -1).lastIndexOf('/')) : ''}${changed.has(f.path) ? (f.path.includes('/') ? ' · changed' : 'changed') : ''}`, value: f.path }))
+    const at = lineRange(q)
+    const all = [...(o.changed ?? []).filter(f => (o.files ?? []).includes(f) || !o.files), ...(o.files ?? []).filter(f => !changed.has(f)), ...(q && !at ? foldersOf(o.files ?? []) : [])] // T17: folders too, once something's typed (a folder has no lines)
+    return findFiles(at?.q ?? q, all, max, 50).map(f => ({ hits: f.hits.filter(h => h >= f.path.slice(0, -1).lastIndexOf('/') + 1).map(h => h - f.path.slice(0, -1).lastIndexOf('/') - 1), label: f.path.slice(f.path.slice(0, -1).lastIndexOf('/') + 1), sub: `${f.path.slice(0, -1).includes('/') ? f.path.slice(0, f.path.slice(0, -1).lastIndexOf('/')) : ''}${changed.has(f.path) ? (f.path.includes('/') ? ' · changed' : 'changed') : ''}`, value: f.path, ...(at?.from && inLines(f.path, at.from, at.to!, o.lines?.[f.path])) }))
   }
   if (t.ch === '#') {
     const words = q.replace(/^#/, '').split(/\s+/).filter(Boolean)
@@ -1038,6 +1046,13 @@ export function completions(t: Trigger, o: { files?: string[]; changed?: string[
   const tpl = (o.templates ?? []).filter(x => x.name.toLowerCase().includes(q)).map(x => ({ label: `/${x.name}`, sub: `${x.repo ? 'repo · ' : ''}${x.text.split('\n')[0].slice(0, 60)}`, value: x.text, template: x }))
   const cmd = (o.commands ?? []).filter(c => c.name.toLowerCase().replace(/^\$/, '').includes(q)).map(c => (n => ({ label: n, sub: [c.builtin ? 'built-in' : c.plugin ? `${c.plugin} plugin${c.skill ? ' skill' : ''}` : c.skill ? 'skill' : 'command', c.sub].filter(Boolean).join(' · '), value: n }))(c.name.startsWith('$') ? c.name : `/${c.name}`))
   return [...own, ...tpl, ...cmd].slice(0, max)
+}
+// the path with its range as answers write one (src/app.ts:10-25), no further than the file's end (n: its lines, read);
+// one that starts past it: the path alone
+function inLines(path: string, from: number, to: number, n = Infinity) {
+  if (from > n) return { file: path, past: n }
+  const range = from === Math.min(to, n) ? `:${from}` : `:${from}-${Math.min(to, n)}`
+  return { file: path, range, value: `${path}${range}` }
 }
 // a pick put in: the trigger's word replaced by a path or URL and a space, or by a template's text, the caret where
 // its {{prompt}} was (else at its end)
@@ -1592,14 +1607,14 @@ export const sealed = (s: string, scripts = false) =>
 // one (/Users/me/app/src/a.ts: the Reader maps it into the workspace); a bare name only with an extension (app.ts).
 // Not a URL, a flag or a sentence
 export function pathAt(s: string): { path: string; line?: number } | undefined {
-  const m = /^(?:\.\/)?(\/?(?:[\w@.+-]+\/)*[\w@+-][\w@.+-]*?)(?::(\d+)(?::\d+)?|#L(\d+)(?:-L?\d+)?)?$/.exec(s.trim())
+  const m = /^(?:\.\/)?(\/?(?:[\w@.+-]+\/)*[\w@+-][\w@.+-]*?)(?::(\d+)(?::\d+|-\d+)?|#L(\d+)(?:-L?\d+)?)?$/.exec(s.trim())
   if (!m || /^\.+$/.test(m[1]) || (!m[1].includes('/') && !/\.\w{1,8}$/.test(m[1]))) return undefined
   const line = Number(m[2] ?? m[3]) || undefined
   return { path: m[1], ...(line && { line }) }
 }
 // a bare path in prose: a / in it (an absolute one too), ending in a letter or digit (a sentence's full stop after it
 // isn't the path's); never inside a URL
-export const BARE_PATH = /(?<![\w/.:@-])(?:\.\/|\/)?[\w@.+-]+(?:\/[\w@.+-]+)+(?::\d+(?::\d+)?)?(?<=[\w])(?![\w/])/g
+export const BARE_PATH = /(?<![\w/.:@-])(?:\.\/|\/)?[\w@.+-]+(?:\/[\w@.+-]+)+(?::\d+(?::\d+|-\d+)?)?(?<=[\w])(?![\w/])/g
 // #5: each project's badge letters, distinct across them: a picked one first, then the name's first two letters or
 // digits (orca: OR), else its first with a later one (OC, OA), else with any (OB…); upper case
 export function badgeLetters(ps: { id: string; name: string; letters?: string }[]) {

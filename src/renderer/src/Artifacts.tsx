@@ -12,6 +12,7 @@ import { agentsOwn, type ArtChip, artPick, CHIPS, csvHead, lakiRows } from './ar
 import { recentGroups } from './fold'
 import { Markdown, outlineItems } from './MarkdownView'
 import { Modal, VIEWED } from './panels'
+import { pinched } from './pinch'
 import { BigPic, closeTo, type FileAct, FileCard, Icon, IconButton, type MenuItem, openFrom, useMenu } from './ui'
 const MediaNotes = lazy(() => import('./MediaNotes').then(m => ({ default: m.MediaNotes }))) // #7: loads as Comment is pressed (npm run size)
 const DocView = lazy(() => import('./DocView')) // C24
@@ -84,7 +85,12 @@ function useArtComment(path: string, page: string | undefined, onComment?: (text
     setSending(true)
     onComment(artNotes(path, all, wt)).then(() => (setMarks([]), setDraft(null), setCommenting(false)), () => {}).finally(() => setSending(false))
   }
-  const pageNow = page && commenting ? `${page}${page.includes('?') ? '&' : '?'}pick=1` : page
+  const pageNow = page && `${page}${page.includes('?') ? '&' : '?'}pinch=1${commenting ? '&pick=1' : ''}`
+  useEffect(() => {
+    const f = (e: MessageEvent) => e.data?.laki === 'artPinch' && frame.current && e.source === frame.current.contentWindow && pinched(frame.current, e.data)
+    window.addEventListener('message', f)
+    return () => window.removeEventListener('message', f)
+  }, [])
   useEffect(() => (setCommenting(false), setMarks([]), setDraft(null)), [path])
   const notes = commenting && (
     <div className="art-notes">

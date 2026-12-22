@@ -734,6 +734,9 @@ test('an SSH host: hostSync follows the branch, sleep refused, diff and stats, a
   assert.deepEqual(await rig.rpc('fileRead', { ws: fw.id, path: 'img.png' }), { size: 4, image: `data:image/png;base64,${Buffer.from('png!').toString('base64')}` })
   assert.deepEqual(await rig.rpc('fileRead', { ws: fw.id, path: 'huge.png' }), { size: (10 << 20) + 1 })
   assert.deepEqual(await rig.rpc('fileRead', { ws: fw.id, path: 'bin.dat' }), { size: 3 })
+  writeFileSync(join(plain, 'three.txt'), '1\n2\n3')
+  assert.equal((await rig.rpc('files', { ws: fw.id, lines: 'three.txt' })).lines, 3) // counted there
+  assert.equal((await rig.rpc('files', { ws: fw.id, lines: 'nope.txt' })).lines, undefined)
   assert.deepEqual(await rig.rpc('fileRead', { ws: fw.id, path: 'a.txt' }), { size: 2, text: 'a\n' })
   await assert.rejects(rig.rpc('fileRead', { ws: fw.id, path: 'nope.png' }), /nope\.png isn't a file/)
 

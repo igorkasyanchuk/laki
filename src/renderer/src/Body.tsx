@@ -37,7 +37,8 @@ import { colorOf, wsName } from './appCtx'
 import { hasCap } from '../../shared/caps'
 import { isCopilot, isCursor, notInstalled, tabAgent } from '../../shared/install'
 import { completeOf, keepFile } from './PromptInput'
-import { devServers, pendingWords, prNo, readyReopens, replyText, shipPrimary } from './text'
+import { giveDraftPic } from './drafts'
+import { devServers, pathText, pendingWords, prNo, readyReopens, replyText, shipPrimary } from './text'
 import { selReplies } from '../../shared/nextStep'
 import { resize, tabsOf } from '../../shared/layout'
 import { reviewQueue } from '../../shared/nextStep'
@@ -93,7 +94,7 @@ portraitMark()
 portrait.addEventListener('change', portraitMark)
 export function bodyOf(app: AppCtx) {
   const { phoneAt } = app
-  const { artsIn, attachable, browsed, byId, call, checkHid, ciLog, closeFile, closePreview, closeTabs, copy, detachPr, dialog, done, fail, finds, floated, floatTab, full, git, group, groups, guests, hookHid, infoOf, inReader, kh, kt, label, labelApi, laterCancel, laterChange, laterNow, live, narrow, newTabActions, newWs, noBar, openIn, openProject, ownWidgets, pageSeen, paneDeps, panelApi,
+  const { artsIn, attachable, browsed, byId, call, checkHid, ciLog, closeFile, closePreview, closeTabs, copy, detachPr, dialog, done, dropAgent, fail, finds, floated, floatTab, full, git, group, groups, guests, hookHid, infoOf, inReader, kh, kt, label, labelApi, laterCancel, laterChange, laterNow, live, narrow, newTabActions, newWs, noBar, openIn, openProject, ownWidgets, pageSeen, paneDeps, panelApi,
     panelHost, setNewFor, setNewInit, showNew, panelShown, panelKept, panelTab, panelW, paneNow, prAct, previewed, previewW, prFix, gitOpAct, project, queueRemove, queueSave, quickNew, railKind, readerLive, readSwitch, replyTo, reviewApi, reviewGo, reviewOn, reviewTight, ring, selectTab, setArtsIn, setAuto, setCheckHid, setArtView, artPage, setDialog, setGroups, setHookHid, setOpenFiles, setPanelOpen, setPanelTab, setPanelW, setPreviewW, setReply, setReveal, setReviewTight, setShownFile, setTimer, settings, setWsId, sizeOf, start, statKey, tab, cmdMenu, openMenu, tabMenu, tabsAt, theme, timers, toast, turnLive, view, welcomeRun, widgetApi, workerAsks, ws, wsFiles, wsTabMenu, drag } = app
   // FullReview's head button (and its bar once every file is viewed): this workspace's Ship primary by name (shipPrimary), opening the Ship
   // sheet, whose own primary (⌘↵) knows what's unpushed (its draft's ahead: the view's stat doesn't), so a Merge never
@@ -132,6 +133,26 @@ export function bodyOf(app: AppCtx) {
     const undo = gone.length ? () => void Promise.all(gone.map(id => app.restore(id))) : undefined
     if (kept.length) toast(`Archived ${gone.length}; kept (uncommitted changes, or held): ${kept.map(name).join(', ')}`, undo)
     else done(`Archived ${gone.length}`, undo)
+  }
+  // a Browsers page's screenshot, saved: Attach to chat puts it in the prompt of the workspace you were last in that has
+  // an agent running (sent by you), kept as a pasted picture is; none: Open alone
+  const shotSaved = (path: string) => {
+    const w = load<string[]>('laki.visits', []).flatMap(id => live.find(x => x.id === id) ?? []).find(x => x.browser === undefined && !x.term && dropAgent(x))
+    const attach = async (to: WorkspaceView) => {
+      const t = dropAgent(to)
+      if (!t) throw new Error(`No agent runs in ${wsName(to)} any more`)
+      const { image } = await api.call('imageRead', { path })
+      if (!image && to.host) throw new Error('over 10 MB: too big to send to its host')
+      const kept = image ? await api.call<string>('imageSave', { data: image.slice(image.indexOf(',') + 1), ext: 'png', ws: to.id }) : path
+      if (!inReader(t.id)) return void (await panelApi(to).toPrompt(`${pathText(kept)} `))
+      giveDraftPic(t.id, { path: kept, url: image })
+      selectTab(t.id)
+    }
+    const open = { label: 'Open', run: () => void bridge?.openPath?.(path) }
+    const more = bridge?.reveal ? [{ label: 'Reveal in Finder', run: () => void bridge?.reveal?.(path) }] : []
+    const says = `Saved to Downloads: ${path.split('/').pop()}`
+    if (w) toast(says, () => void attach(w).catch(fail), 'Attach to chat', true, false, 12_000, [open, ...more])
+    else toast(says, open.run, open.label, true, false, undefined, more)
   }
   // Lend to agent (Browser.tsx): the workspaces with an agent tab, each by its agent and name; the one this page is lent to
   const lendOf = (browser: string) => {
@@ -284,7 +305,7 @@ export function bodyOf(app: AppCtx) {
             )}
             {browsed.flatMap(id => {
               const w = live.find(x => x.id === id)
-              return w?.browser !== undefined ? [<BrowserPane key={id} lend={lendOf(id)} onErr={m => toast(m)} servers={/^(about:blank)?$/.test(w.browser) ? devServers(live, pid => view.projects.find(p => p.id === pid)?.name ?? '', wsName) : undefined} onGuest={g => (g ? guests.current.set(id, g) : guests.current.delete(id))} url={w.browser} hidden={id !== ws?.id || !!dialog} onPage={(url, title) => pageSeen(id, url, title)} onOpen={openExternal} onShot={r => (r.error ? toast(`No screenshot: ${r.error}`) : r.path ? toast(`Saved to Downloads: ${r.path.split('/').pop()}`, () => void bridge?.openPath?.(r.path!), 'Open', true) : done('Screenshot copied'))} />] : []
+              return w?.browser !== undefined ? [<BrowserPane key={id} lend={lendOf(id)} onErr={m => toast(m)} servers={/^(about:blank)?$/.test(w.browser) ? devServers(live, pid => view.projects.find(p => p.id === pid)?.name ?? '', wsName) : undefined} onGuest={g => (g ? guests.current.set(id, g) : guests.current.delete(id))} url={w.browser} hidden={id !== ws?.id || !!dialog} onPage={(url, title) => pageSeen(id, url, title)} onOpen={openExternal} onShot={r => (r.error ? toast(`No screenshot: ${r.error}`) : r.path ? shotSaved(r.path) : done('Screenshot copied'))} />] : []
             })}
             {reviewOn && ws && <Suspense fallback={null}><FullReview key={ws.id} ws={ws.id} unpushed={{ commits: ws.stat?.toPr ?? 0, dirty: ws.stat?.dirty ?? 0 }} conflicts={conflictsOf(ws)} project={ws.project} base={ws.base} branch={ws.branch} pr={ws.pr} linked={ws.prLinked} empty={!ws.stat?.files} worktree={ws.kind === 'worktree'} api={reviewApi(ws)} stat={statKey} notesAt={ws.notesAt} caps={!settings.design || settings.design === 'classic' || settings.design === 'frosted'} onOpen={openExternal} onTight={() => setReviewTight(true)} next={() => (q => q[0] && { name: wsName(q[0]), files: q[0].stat?.files, pr: q[0].pr?.state === 'OPEN' ? `${prNo(q[0].pr)} ${q[0].pr.checks === 'pass' ? 'checks pass' : q[0].pr.checks === 'fail' ? 'checks fail' : 'in review'}` : 'no PR', more: q.length - 1, key: kh('reviewNext'), go: () => reviewGo(q[0]) })(reviewQueue(view, ws.id))} primary={() => reviewPrimary(ws)}
               agents={view?.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent')} onAnswer={(tab, n) => call('answer', { tab, n })} phone={(at => at ? () => setDialog({ phoneAt: at, name: wsName(ws) }) : undefined)(phoneAt(ws.id, 'changes'))} /></Suspense>}

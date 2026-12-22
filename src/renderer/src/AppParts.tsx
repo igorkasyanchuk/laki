@@ -530,12 +530,12 @@ export function useToasts() {
   // a busy one (an action running) or none: the busy one goes, a new one comes with no timer of its own
   const setNote = (n: Omit<Toast, 'id' | 'at'> | null) => setNotes(l => [...l.filter(x => !x.busy), ...(n ? [{ ...n, id: ++noteN.current, at: Date.now() }] : [])])
   // err: an error's (V2: the red edge only for those)
-  const toast = (text: string, undo?: () => void, label?: string, ok?: boolean, err?: boolean, ms?: number) => {
+  const toast = (text: string, undo?: () => void, label?: string, ok?: boolean, err?: boolean, ms?: number, more?: Toast['more']) => {
     const id = ++noteN.current
     const at = Date.now()
     recent.add({ id, at, text, undo, label, err }) // U41: ⌘K's Recent actions has it after the toast is gone
     const kept = recent.get().some(x => x.id === id && x.undo)
-    setNotes(l => [...l.filter(x => !x.busy && x.text !== text), { id, at, text, undo: kept ? () => void recent.undo(id).then(why => why && fail(new Error(why))) : undo, label, ok, err }]) // the same words again: once, its timer anew
+    setNotes(l => [...l.filter(x => !x.busy && x.text !== text), { id, at, text, undo: kept ? () => void recent.undo(id).then(why => why && fail(new Error(why))) : undo, label, ok, err, more }]) // the same words again: once, its timer anew
     setTimeout(() => setNotes(l => l.filter(x => x.id !== id)), ms ?? (undo ? 8000 : 6000)) // each its own
   }
   const done = (text: string, undo?: () => void) => toast(text, undo, undefined, true) // a success, with a check

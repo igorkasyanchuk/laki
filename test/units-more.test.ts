@@ -2137,6 +2137,8 @@ test('#8: a path in an answer: in backticks or bare in prose, its line, never a 
   const { pathAt, BARE_PATH } = await import('../src/renderer/src/text.ts')
   assert.deepEqual(pathAt('src/app.ts:42'), { path: 'src/app.ts', line: 42 })
   assert.deepEqual(pathAt('./src/app.ts:42:7'), { path: 'src/app.ts', line: 42 })
+  assert.deepEqual(pathAt('src/app.ts:10-25'), { path: 'src/app.ts', line: 10 })
+  assert.deepEqual('see src/app.ts:10-25, then src/b.ts:3'.match(BARE_PATH), ['src/app.ts:10-25', 'src/b.ts:3'])
   assert.deepEqual(pathAt('src/app.ts#L9-L12'), { path: 'src/app.ts', line: 9 })
   assert.deepEqual(pathAt('README.md'), { path: 'README.md' })
   assert.deepEqual(pathAt('docs/guide'), { path: 'docs/guide' })

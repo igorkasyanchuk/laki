@@ -1567,7 +1567,7 @@ html[data-motion='none'] .lift { transform: none; }
 .pi-label { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .pi-sub { color: var(--muted); font-size: var(--fs-2); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
 .pi-group { padding: var(--sp-2) var(--sp-4) var(--sp-1); color: var(--muted); font-size: var(--fs-1); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; } /* U21: @'s kinds */
-.pi-off { flex: none; padding: 0 var(--sp-2); border-radius: var(--r-pill); font-size: var(--fs-1); color: var(--waiting); background: color-mix(in srgb, var(--waiting) 14%, transparent); }
+.pi-range { flex: none; margin-left: calc(-1 * var(--sp-3)); color: var(--accent-ink); font-family: var(--mono); font-size: var(--fs-2); } .pi-off { flex: none; padding: 0 var(--sp-2); border-radius: var(--r-pill); font-size: var(--fs-1); color: var(--waiting); background: color-mix(in srgb, var(--waiting) 14%, transparent); }
 .pi-foot { padding: var(--sp-2) var(--sp-4) var(--sp-1); color: var(--muted); font-size: var(--fs-1); border-top: 1px solid var(--line); margin-top: 2px; }
 .prompt-input textarea { color: var(--fg); font-size: var(--fs-3); }
 .prompt-images { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
@@ -1933,7 +1933,7 @@ html[data-diff='quiet'] .dl-del .dl-mk { color: var(--del); }
 .browser-pane { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
 .browser-pane.hidden { visibility: hidden; pointer-events: none; }
 .browser-pane .web-tools input { flex: 1; min-width: 0; }
-.web-host { flex: 1; display: flex; min-width: 0; }
+.web-host { flex: 1; display: flex; min-width: 0; overflow: hidden; }
 /* a size: the page at that width and height, scaled down to the panel, centered at its top */
 .web-body.sized { justify-content: center; align-items: flex-start; padding-top: var(--sp-4); background: var(--side); }
 .web-body.sized .web-host { flex: none; transform-origin: top center; outline: 1px solid var(--line); }
@@ -2989,7 +2989,7 @@ button[data-scope='broad'] .choice-rule, button[data-scope='broad'] .choice-plai
 html.away .dim-panes .pane.multi:not(.active) .pane-body { opacity: 1; } /* the window in the background: it's greyed whole already */
 /* the toast's Undo */
 .toast.has-undo { display: flex; align-items: center; gap: var(--sp-5); border-color: var(--line); }
-.toast-undo { flex: none; border: none; background: none; color: var(--accent-ink); font-weight: 600; padding: var(--sp-1) var(--sp-2); }
+.toast-undo { flex: none; border: none; background: none; color: var(--accent-ink); font-weight: 600; padding: var(--sp-1) var(--sp-2); } .toast-undo.more { color: var(--muted); font-weight: 400; } .toast-undo.more:hover { color: var(--fg); } .toast.has-more { flex-wrap: wrap; row-gap: var(--sp-1); } .toast.has-more > span:first-of-type { flex: 1 1 calc(100% - 40px); } /* several buttons: a line of their own */
 .toast.ok { display: flex; align-items: center; gap: var(--sp-4); }
 .toast.ok > svg { flex: none; color: var(--done); }
 .toast.err { border-color: var(--error); } /* V2: an error's red edge; a plain toast is neutral */
@@ -3404,7 +3404,7 @@ form.shown-reply input { flex: 1; min-width: 0; }
 .art-note .art-sel { flex: 0 1 auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .art-note input { flex: 1; min-width: 0; }
 .md-code-seg button { height: auto; min-height: 0; padding: 0 var(--sp-3); font-size: inherit; line-height: 1.6; } /* a whole page's Code | Preview */
-.md-code-page { display: block; width: 100%; height: 360px; resize: vertical; border: 1px solid var(--line); border-radius: 0 0 var(--r-m) var(--r-m); background: #fff; } /* its own colors, a browser's white under them */
+.md-code-page { display: block; width: 100%; height: 360px; resize: vertical; border: 1px solid var(--line); border-radius: 0 0 var(--r-m) var(--r-m); background: #fff; } /* its own colors, a browser's white under them */ .md-code-doc { contain: inline-size; padding: var(--sp-3) var(--sp-5); border: 1px solid var(--line); border-radius: 0 0 var(--r-m) var(--r-m); } /* a Markdown block's: as wide as the chat, not as its longest line */
 .menu-item.off { opacity: 0.45; cursor: default; }
 .term-reply { position: fixed; z-index: 9; /* over the terminal (xterm's layers go to 8), under dialogs and pages */ display: inline-flex; align-items: center; height: 24px; padding: 0 var(--sp-2); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--panel); box-shadow: var(--lift-2); }
 .term-reply > button { display: inline-flex; align-items: center; gap: var(--sp-3); height: 18px; padding: 0 var(--sp-3); border: none; border-radius: var(--r-pill); background: none; color: var(--fg); font: 600 var(--fs-2) var(--ui-font); white-space: nowrap; cursor: var(--cur-act); }

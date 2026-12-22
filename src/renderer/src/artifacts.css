@@ -22,7 +22,7 @@
 .art-crumb { min-height: 0; padding: 0 var(--sp-1); background: none; border: none; font: inherit; color: var(--muted); cursor: var(--cur-act); }
 .art-crumb:hover:not(:disabled) { background: none; color: var(--fg); text-decoration: underline; }
 .art-crumb:disabled { opacity: 1; color: var(--fg); cursor: default; }
-.art-big:has(> .art-frame) { align-items: stretch; }
+.art-big:has(> .art-frame) { align-items: stretch; overflow: hidden; } /* a pinched page (pinch.ts) stays in its box */
 .art-frame { flex: 1; width: 100%; border: 1px solid var(--line); border-radius: var(--r-l); background: #fff; }
 .art-big { flex: 1; min-height: 120px; overflow: auto; display: flex; align-items: flex-start; justify-content: center; margin-bottom: 8px; }
 /* the big view: most of the window, a picture as large as fits */

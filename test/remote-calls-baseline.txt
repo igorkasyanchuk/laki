@@ -2,6 +2,7 @@
 # phone never meets it: checked by hand, one a line, <file> <method>: why
 Body.tsx branchCard: the strip's buttons only with the window's bridge
 Body.tsx goalSet: Resume only with the bridge (Clear is allowed)
+Body.tsx imageRead: a saved screenshot's Attach to chat: its camera is there only with the bridge
 Body.tsx scheduleSet: Pause, Resume and Edit in the strip's menu only with the bridge
 Body.tsx tabPath: asked only with the bridge; without it a path is under the workspace's folder
 Body.tsx wsFollowup: the strip only with the bridge

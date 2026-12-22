@@ -28,6 +28,7 @@ import { ago, type AutoKey, type Check, type FixWhat, type LabelApi, type PRAct,
 import { type actionsFor, COMPARE, csvSep, type Fitted, fitSizes, jsonOf, fileTree, forgeName, prName, findFiles, parseCsv, parseSize, type Moved, type Picked, pickPrompt, pickWords, previewAddr, previewUrl, type RunAction, SIZES, type Suggestion, toCsv } from './text'
 import { slideAgain } from './slide'
 import { navTry } from './pageNav'
+import { pinchOf, pinchWebview } from './pinch'
 import { Ghosts, ask, askText, type FileAct, FileCard, Icon, IconButton, type IconName, keep, keyTip, load, type MenuItem, ON, useMenu, act, ScrollEdge } from './ui'
 
 export type { IssueView } from './Issue'
@@ -1247,6 +1248,7 @@ function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url
     v.setAttribute('src', url)
     v.setAttribute('partition', 'persist:preview') // its own cookies, kept: a dev app's sign-in stays
     v.className = 'web-view'
+    pinchWebview(v)
     const at = (e: { url: string }) => {
       setUrl(e.url)
       setErr('')
@@ -1383,7 +1385,7 @@ function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url
         <div className="web-host" ref={host} style={main ? { position: 'absolute', left: main.x, top: CAP_H, width: main.w, height: main.h, transform: `scale(${main.k})`, transformOrigin: 'top left', outlineColor: 'var(--accent)' } : size ? { width: size.w, height: size.h, transform: `scale(${k})` } : undefined}>
           {!bridge && <iframe key={n} className="web-view" src={url} title="Preview" />}
         </div>
-        {picked && <PickBox {...picked} api={api} at={pickAt(picked.p, host.current, stage.current, k)} onClose={() => setPicked(null)} />}
+        {picked && <PickBox {...picked} api={api} at={pickAt(picked.p, view.current ?? host.current, stage.current, k * pinchOf(view.current))} onClose={() => setPicked(null)} />}
       </div>
     </>
   )

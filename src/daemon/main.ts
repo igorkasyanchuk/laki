@@ -749,7 +749,7 @@ const api = {
   baseBranches: (p: { ws: string }) => filesMod.baseBranches(p.ws), // Changes' base menu
   wsBase: (p: In<typeof filesMod.wsBase>) => filesMod.wsBase(p),
   wsCapRaise: (p: In<typeof wsCapRaise>) => wsCapRaise(p), // Needs you's Raise +$n and Continue on a workspace over its cap or today's (cap.ts)
-  files: (p: { ws: string; project?: string; ignored?: boolean; under?: string }) => filesMod.files(p.ws, p.project, { ignored: p.ignored === true, ...(typeof p.under === 'string' && { under: p.under }) }),
+  files: (p: { ws: string; project?: string; ignored?: boolean; under?: string; lines?: string }) => filesMod.files(p.ws, p.project, { ignored: p.ignored === true, ...(typeof p.under === 'string' && { under: p.under }), ...(typeof p.lines === 'string' && { lines: p.lines }) }),
   fileNew: (p: In<typeof filesMod.fileNew>) => filesMod.fileNew(p),
   fileRead: (p: In<typeof filesMod.fileRead>) => filesMod.fileRead(p),
   toolPic: (p: In<typeof toolPic>) => toolPic(p), // C11: a picture its agent read or took, for the Reader's tool line (showFile.ts)

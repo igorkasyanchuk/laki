@@ -32,7 +32,8 @@ Which Reader: the one with the focus, else the first in sight; none, the keys go
   WebSearch pages, Grep's and Glob's files) are `FoundList` rows under it: a page opens in the browser, a file in the
   side panel at its first match (`openAt`); `ai-shimmer` on the last row while the tab runs; a chat's code block
   (`MarkdownView.tsx` `Code` with `InChat`) has `.md-code-head` (its language, lines, ▷ Run, Copy with a check; a whole
-  HTML page, Code | Preview: `.md-code-page`, `sandbox=""`, `text.ts` `sealed`); its paths (`pathAt`, `BARE_PATH`; none
+  HTML page, Code | Preview: `.md-code-page`, `sandbox=""`, `text.ts` `sealed`; a `md`/`markdown` one too: `DocShown`,
+  read as a file's preview is, outside `InChat` and `UiBlocks`); its paths (`pathAt`, `BARE_PATH`; none
   in a link's words) are `.md-file` links where `FileRefs` knows the files (the Reader's `ReaderApi.files`, read again
   every 15 s at most as it says more), a click opens the Preview at the line (`openAt`), ⌘-click the editor; a new
   `.rd-agent` or `.rd-you` comes in by `@starting-style` (180 ms); prose keeps 68ch (`.rd-agent .md` p, li…).

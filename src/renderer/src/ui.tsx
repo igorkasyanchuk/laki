@@ -1945,7 +1945,7 @@ export function useToastLift() {
 // behind it (smaller, lower, fainter), the rest kept but hidden and out of the keyboard's reach; the mouse on it or
 // the keyboard in it opens the column, with Close all, and it closes 600 ms after. Each keeps its own timer (App's).
 // A polite live region: each is read once as it comes. Motion: Off, the plain column
-export type Toast = { id: number; at: number; text: string; undo?: () => void; label?: string; ok?: boolean; busy?: boolean; err?: boolean }
+export type Toast = { id: number; at: number; text: string; undo?: () => void; label?: string; ok?: boolean; busy?: boolean; err?: boolean; more?: { label: string; run: () => void }[] } // more: other ways on, after its first button
 export function Toasts({ toasts, drop, Busy }: { toasts: Toast[]; drop: (id?: number) => void; Busy: ReactNode }) {
   const [open, setOpen] = useState(false)
   const shut = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -1959,7 +1959,7 @@ export function Toasts({ toasts, drop, Busy }: { toasts: Toast[]; drop: (id?: nu
   const el = (
     <div className={`toasts${stacked ? ' stacked' : ''}`} role="status" aria-live="polite" onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={e => !e.currentTarget.contains(e.relatedTarget as Node) && hide()}>
       {list.map((t, i) => (
-        <div key={t.id} className={`toast ${t.undo ? 'has-undo' : ''} ${t.ok || t.busy ? 'ok' : ''} ${t.err ? 'err' : ''}${stacked && i === 0 ? ' front' : ''}`} style={{ '--i': Math.min(i, 3) } as CSSProperties} inert={stacked && i > 0 ? true : undefined} role={t.err ? 'alert' : undefined /* an error interrupts, as before the stack */}>
+        <div key={t.id} className={`toast ${t.undo ? 'has-undo' : ''} ${t.more?.length ? 'has-more' : ''} ${t.ok || t.busy ? 'ok' : ''} ${t.err ? 'err' : ''}${stacked && i === 0 ? ' front' : ''}`} style={{ '--i': Math.min(i, 3) } as CSSProperties} inert={stacked && i > 0 ? true : undefined} role={t.err ? 'alert' : undefined /* an error interrupts, as before the stack */}>
           {t.ok && <Icon name="check" size={14} />}
           {t.busy && Busy}
           <span>{t.text}</span>
@@ -1968,6 +1968,11 @@ export function Toasts({ toasts, drop, Busy }: { toasts: Toast[]; drop: (id?: nu
               {t.label ?? 'Undo'}
             </button>
           )}
+          {t.more?.map(m => (
+            <button key={m.label} className="toast-undo more" onClick={() => (drop(t.id), m.run())}>
+              {m.label}
+            </button>
+          ))}
           {stacked && i === 0 && <span className="toast-count" aria-hidden="true">+{list.length - 1}</span>}
         </div>
       ))}

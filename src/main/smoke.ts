@@ -78,6 +78,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   let schedId = '' // a task that runs in checkout-flow: its tab's pill // several questions' (the fake claude's quizzes)
   const fakeLog = () => (f => (existsSync(f) ? readFileSync(f, 'utf8') : ''))(join(process.env.HOME ?? '', 'fake.log'))
   const ws: Record<string, View['workspaces'][number]> = {}
+  let webPage: Server | undefined // shot-saved's page
   let wfNodes = 0 // W33's: the phone editor's blocks before + Block
   let before = 0 // the quick bar's step: workspaces before it sends
   let clipWas: string | undefined // the osc52 step's: the clipboard before it, put back after, pass or fail
@@ -124,6 +125,11 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   const CHARTS = '# Charts\n\n```mermaid\nflowchart LR\n  cart --> pay --> done\n```\n\n```mermaid\nflowchart LR\n  cart --> --> [\n```\n'
   // a click of the mouse itself (focus, blur and mousedown as yours), not an element's click()
   const mouse = (type: 'mouseDown' | 'mouseMove' | 'mouseUp', x: number, y: number, held = false) => w.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1, ...(held && { modifiers: ['leftbuttondown'] }) })
+  // a trackpad's pinch at a point of a page, as Chromium gives it: a wheel with ctrlKey, in a few steps
+  const pinch = async (wc: Electron.WebContents, x: number, y: number, by: number) => {
+    for (let i = 0; i < 4; i++) wc.sendInputEvent({ type: 'mouseWheel', x: Math.round(x), y: Math.round(y), deltaX: 0, deltaY: by, canScroll: true, modifiers: ['control'] }), await nap(40)
+    await nap(300)
+  }
   const press = async (sel: string, dx = 4, dy = 4) => {
     const p = await js<{ x: number; y: number }>(`(r => ({ x: r.x, y: r.y }))(document.querySelector(${q(sel)}).getBoundingClientRect())`)
     w.webContents.focus(), mouse('mouseMove', p.x + dx, p.y + dy), mouse('mouseDown', p.x + dx, p.y + dy), mouse('mouseUp', p.x + dx, p.y + dy)
@@ -1012,6 +1018,19 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }],
     // S18: Allow for this report: the bar gone, the page loaded again with the host (.invalid: no request leaves)
     ['art-allow', () => clickText('.art-hosts button', 'Allow for this report'), async () => !(await has('.art-hosts')) && (await has('iframe.art-frame[src*="/worktree/"]'))],
+    // a pinch over the page enlarges it in its box, its layout as it was, and back
+    ['art-pinch', async () => {
+      // in the frame itself: sendInputEvent gives a wheel to the window's own page only
+      const inFrame = async (by: number) => {
+        const f = w.webContents.mainFrame.framesInSubtree.find(f => f.url.includes('/worktree/'))!
+        for (let i = 0; i < 4; i++) await f.executeJavaScript(`dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, cancelable: true, deltaY: ${by}, clientX: 60, clientY: 40 }))`)
+        await nap(300)
+      }
+      await inFrame(-25)
+      ws.pinched = { ...(await named('dark-mode')), name: await js<string>("document.querySelector('iframe.art-frame').style.scale") }
+      writeFileSync(join(dir, 'art-pinched.png'), (await w.webContents.capturePage()).toPNG())
+      await inFrame(50)
+    }, async () => Number(ws.pinched?.name) > 1.2 && (await js<string>("document.querySelector('iframe.art-frame').style.scale")) === ''],
     ['view-as-page-back', () => clickText('.modal button', 'Back'), async () => !(await has('iframe.art-frame'))],
     // Outline: a Markdown file in Files, its headings under Go to heading…, a raw <h2> among them
     ['outline', async () => {
@@ -1134,6 +1153,20 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await clickText('.menu-item', 'code review')
     }, async () => (await hasText('.nw-composer > .template-preview', 'Run advanced code review for https://github.com/acme/shop/pull/12')) && (await has('.nw-composer .prompt-tools .nw-agent')) && !(await has('.nw-top .nw-agent'))],
     ['nw-template-off', async () => (await clickText('.nw-foot button', 'Clear'), await rpc('settingsSet', { templates: [] })), async () => !(await has('.template-preview'))],
+    // @file#from-to: the range in the row and what goes in; past the file's end, said, and the file alone
+    ['at-lines', async () => {
+      const type = async (t: string) => (await js(`(t => (t.focus(), Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${q(t)}), t.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.nw-composer textarea'))`), await nap(150))
+      const enter = () => js("document.querySelector('.nw-composer textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))")
+      await type('see @READ#900')
+      await waitFor(() => hasText('.pi-row.on .pi-off', 'the whole file goes in'), 'past its end, said')
+      await enter()
+      await waitFor(() => js<boolean>("document.querySelector('.nw-composer textarea').value === 'see README.md '"), 'the file alone')
+      await type('see @READ#1-2')
+      await waitFor(() => hasText('.pi-row.on .pi-range', ':1'), 'its range')
+      writeFileSync(join(dir, 'at-lines-row.png'), (await w.webContents.capturePage()).toPNG())
+      await enter()
+    }, () => js<boolean>("/^see README\\.md:1(-2)? $/.test(document.querySelector('.nw-composer textarea').value)")],
+    ['at-lines-off', async () => (await clickText('.nw-foot button', 'Clear'), await key('Escape')()), async () => !(await has('.nw-composer'))],
     // #2: a codex chat's subagents in the Reader: each launch a row of its own (its task, its steps, its report), one done,
     // one at work; the rollouts written as codex writes them (a child's session_meta names its parent)
     ['reader-kids', async () => {
@@ -1203,6 +1236,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // U39: words selected in an agent's message: Reply under them as the mouse lets go (SelPill.tsx ReaderReply); a press hides it
     ['reader-reply', () => js("(() => { const p = [...document.querySelectorAll('.reader .rd-agent')].flatMap(e => [...e.querySelectorAll('p, li')]).find(e => e.textContent.trim().length > 3 && e.getBoundingClientRect().height); if (!p) return; const r = document.createRange(); r.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(r); const b = p.getBoundingClientRect(); p.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: b.left + 20, clientY: b.bottom })) })()"), '.reader .term-reply button'],
     ['reader-reply-off', () => js("document.querySelector('.reader .rd-agent')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), getSelection().removeAllRanges()"), () => js<boolean>("!document.querySelector('.reader .term-reply')")],
+    // a Markdown block in an answer: its source first; Preview draws it, its own code with no head or Run
+    ['reader-doc', async () => {
+      readerSays('agent_message', 'The release notes:\n\n```markdown\n# Release notes\n\nThis update makes setup **easier**.\n\n- Run the setup command\n- `npm test` passes\n\n~~~sh\nnpm test\n~~~\n```\n')
+      await waitFor(() => hasText('.reader .md-code-lang', 'markdown'), 'the block')
+      if (!(await hasText('.reader .md-code pre', '# Release notes'))) throw new Error('not its source first')
+      await clickText('.reader .md-code-seg button', 'Preview')
+    }, async () => (await hasText('.reader .md-code-doc h1', 'Release notes')) && (await hasText('.reader .md-code-doc strong', 'easier')) && !(await has('.reader .md-code-doc .md-code-head'))],
     // M9: a workflow run that asks you, over the agents in Needs you, answered there: its row goes, the run ends
     ['needs-flow', async () => {
       await rpc('settingsSet', { workflows: true })
@@ -1513,6 +1553,39 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['secret-named', () => say('/secret DEPLOY_TOKEN'), async () => (await hasText('.ask-box', 'Secret · DEPLOY_TOKEN')) && (await has('.ask-box input[type=password]'))], // U97: the value's dialog at once
     ['secret-pasted', async () => (await key('Escape')(), await say(`/secret github_pat_${'fake'.repeat(20)}`), (await has('.ask-box')) || (await click('.rd-box button.primary')())), () => hasText('.ask-box', 'Attach a secret')], // a key where its name goes, long as they are: asked for a name
     ['secret-named-off', key('Escape'), async () => !(await has('.ask-box'))],
+    // a Browsers page's screenshot saved (into the walk's folder, never your Downloads): its toast attaches it to the
+    // Reader's box you were last in, as a thumbnail, not sent
+    ['web-page', async () => {
+      webPage = createServer((_q, r) => void r.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>Totals</title><body style="margin:0;height:3000px;font:16px sans-serif;background:#fff"><h1>Cart totals</h1><p id=p>Small print</p>'))
+      await new Promise<void>(r => webPage!.listen(0, '127.0.0.1', r))
+      const t = await rpc<{ id: string }>('quickNew', { kind: 'browsers', url: `http://127.0.0.1:${(webPage.address() as AddressInfo).port}/` })
+      ws.web = await named(t.id)
+      await nap(600) // the window's view has it
+      await waitFor(async () => (await link(`laki://ws/${t.id}`)(), await nap(300), has('.browser-pane:not(.hidden) webview')), 'the page')
+      await waitFor(() => js<boolean>("document.querySelector('.browser-pane:not(.hidden) webview')?.getTitle?.() === 'Totals'"), 'it loaded')
+    }, () => js<boolean>("!!document.querySelector('.browser-pane:not(.hidden) webview')")],
+    // a pinch enlarges it around the fingers, two fingers move it, its layout and zoom as they were
+    ['web-pinch', async () => {
+      const page = webContents.getAllWebContents().find(x => x.getType() === 'webview' && x.getTitle() === 'Totals')!
+      const look = () => page.executeJavaScript('[innerWidth, document.querySelector("#p").offsetTop, scrollY].join()') as Promise<string>
+      const style = () => js<string>("(s => `${s.scale} ${s.translate}`)(document.querySelector('.browser-pane:not(.hidden) webview').style)")
+      const was = await look()
+      await pinch(page, 200, 100, 30)
+      const [zoomed, at] = [await style(), await look()]
+      writeFileSync(join(dir, 'web-pinched.png'), (await w.webContents.capturePage()).toPNG())
+      page.sendInputEvent({ type: 'mouseWheel', x: 200, y: 100, deltaX: -60, deltaY: -60, canScroll: true })
+      await nap(300)
+      if (!(Number(zoomed.split(' ')[0]) > 1.5) || at !== was) throw new Error(`pinched: ${zoomed}; the page ${was}, then ${at}`)
+      if ((await style()) === zoomed || (await look()) !== was) throw new Error(`two fingers: ${await style()}; the page ${await look()}`)
+      await pinch(page, 200, 100, -60)
+    }, () => js<boolean>("document.querySelector('.browser-pane:not(.hidden) webview').style.scale === ''")],
+    ['shot-saved', async () => {
+      app.setPath('downloads', dir)
+      await click('.browser-pane:not(.hidden) .web-tools [aria-label^="Screenshot"]')()
+      await waitFor(() => hasText('[role=menu] [role^=menuitem]', 'Save to Downloads'), 'its menu')
+      await clickText('[role=menu] [role^=menuitem]', 'Save to Downloads')
+    }, async () => (await hasText('.toast button', 'Attach to chat')) && (await hasText('.toast button', 'Open')) && (await hasText('.toast button', 'Reveal in Finder'))],
+    ['shot-attach', () => clickText('.toast button', 'Attach to chat'), () => js<boolean>("!!document.querySelector('.rd-box')?.closest('.reader')?.querySelector('.rd-images img')")],
     // U96: ⌘⏎ from the note's field, twice at once: the notes in the agent's prompt, once
     ['pdf-send', async () => {
       await pdfMark()

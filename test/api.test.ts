@@ -374,6 +374,15 @@ test('files: a plain folder\'s (no dependencies), git\'s renamed, deleted and ad
   const f = await rig.rpc('files', { ws: nw.id })
   assert.deepEqual({ ...f, files: f.files.sort() }, { files: ['a.md', 'docs/b.md'], changed: {}, cut: false })
   await assert.rejects(rig.rpc('fileRead', { ws: nw.id, path: 'docs' }), /docs isn't a file/)
+  // @a.md#10-25: a file's line count, of a workspace's or a project's; none for a folder, a binary, outside or not there
+  writeFileSync(join(nw.path, 'five.txt'), '1\n2\n3\n4\n5')
+  writeFileSync(join(nw.path, 'two.txt'), '1\n2\n')
+  writeFileSync(join(nw.path, 'bin.dat'), 'a\0b\n')
+  writeFileSync(join(nw.path, 'none.txt'), '')
+  const count = async (path: string, o: object = { ws: nw.id }) => (await rig.rpc('files', { ...o, lines: path })).lines
+  assert.deepEqual([await count('five.txt'), await count('two.txt'), await count('none.txt'), await count('bin.dat'), await count('docs'), await count('../../x'), await count('nope.md')], [5, 2, 0, undefined, undefined, undefined, undefined])
+  writeFileSync(join(plain, 'three.txt'), '1\n2\n3\n')
+  assert.equal(await count('three.txt', { project: np.id }), 3)
 
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })

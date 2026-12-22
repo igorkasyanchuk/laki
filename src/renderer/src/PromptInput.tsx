@@ -14,7 +14,7 @@ import { ago, bytes } from '../../shared/widget'
 import { api, bridge, openExternal } from './api'
 import type { ChatDraft } from './drafts'
 import { mentionText, useRefDrop } from './refDrop'
-import { type AgentCommand, botMentionsOf, completeInto, type Mention, completions, pathText, type Ref, said, secretName, type Trigger, triggerAt, withPaths } from './text'
+import { type AgentCommand, botMentionsOf, completeInto, lineRange, type Mention, completions, pathText, type Ref, said, secretName, type Trigger, triggerAt, withPaths } from './text'
 import type { PromptMode, PromptRec, PromptScope } from '../../shared/promptHistory'
 import { promptModes, promptsIn, withRecent } from '../../shared/promptHistory'
 import { askText, Icon, keep, load, type MenuItem, useMenu } from './ui'
@@ -196,6 +196,7 @@ export async function keepFile(f: File, save: (base64: string, ext: string) => P
 export type Complete = {
   key?: string // whose they are (a workspace's, a project's): another's are read anew
   files?: () => Promise<{ files: string[]; changed?: string[] }>
+  lines?: (path: string) => Promise<number | undefined> // how many lines one of them has (@app.ts#10-25); undefined: not known
   refs?: () => Promise<Ref[]>
   templates?: () => Template[]
   commands?: () => Promise<AgentCommand[]> // the agent's own commands and skills, under the templates
@@ -211,7 +212,7 @@ export function useComplete(box: RefObject<HTMLTextAreaElement | null>, complete
   const list = useId()
   const [shut, setShut] = useState(-1)
   const [lit, setLit] = useState(0)
-  const [got, setGot] = useState<{ files?: string[]; changed?: string[]; refs?: Ref[]; commands?: AgentCommand[]; err?: string; loading?: boolean }>({})
+  const [got, setGot] = useState<{ files?: string[]; changed?: string[]; refs?: Ref[]; commands?: AgentCommand[]; lines?: Record<string, number>; err?: string; loading?: boolean }>({})
   const read = useRef<Record<string, number>>({})
   const whose = complete?.key ?? ''
   const now = useRef(whose)
@@ -226,7 +227,8 @@ export function useComplete(box: RefObject<HTMLTextAreaElement | null>, complete
     const t = el.selectionStart === el.selectionEnd ? triggerAt(el.value, el.selectionStart, complete.mentions?.()) : null // U21: a name's space keeps @ open
     const next = t && source(t) ? t : null
     if (!next) setShut(-1) // a space, or the caret out of it: the next one opens again
-    if (next?.from !== trig?.from || next?.q !== trig?.q) setLit(0)
+    const words = (t: Trigger | null) => t && ((t.ch === '@' && lineRange(t.q)?.q) || t.q) // a line range typed after it: the row lit stays
+    if (next?.from !== trig?.from || words(next) !== words(trig)) setLit(0)
     setTrig(next)
   }
   useEffect(() => {
@@ -244,6 +246,14 @@ export function useComplete(box: RefObject<HTMLTextAreaElement | null>, complete
   useEffect(() => setGot(g => (g.commands ? { ...g, commands: undefined } : g)), [complete?.agent]) // another agent picked: not the last one's
   const shown = trig && trig.from !== shut ? trig : null
   const rows = shown ? completions(shown, { ...got, mentions: shown.ch === '@' ? complete?.mentions?.() : undefined, templates: shown.ch === '/' ? complete?.templates?.() : undefined, commands: shown.ch === '/' ? got.commands : undefined, secret: !!onSecret }) : []
+  // the lit file's lines, once a range is typed after it: one past its end isn't put in
+  const lined = rows[Math.min(lit, rows.length - 1)]?.file
+  useEffect(() => {
+    if (!lined || !complete?.lines || Date.now() - (read.current[`lines:${lined}`] ?? 0) < 60_000) return
+    read.current[`lines:${lined}`] = Date.now()
+    const of = whose
+    complete.lines(lined).then(n => n !== undefined && now.current === of && setGot(g => ({ ...g, lines: { ...g.lines, [lined]: n } })), () => {}) // not known: the range goes in as typed
+  }, [lined, whose])
   const pick = (r: (typeof rows)[number]) => {
     const el = box.current
     if (!el || !shown) return
@@ -270,6 +280,8 @@ export function useComplete(box: RefObject<HTMLTextAreaElement | null>, complete
           {r.group && r.group !== rows[i - 1]?.group && <div className="pi-group" role="presentation">{r.group /* U21: @'s kinds */}</div>}
           <div id={`${list}-${i}`} role="option" aria-selected={i === lit} className={`pi-row ${i === lit ? 'on' : ''}`} onMouseEnter={() => setLit(i)} onClick={() => pick(r)}>
             <span className="pi-label">{r.hits?.length ? [...r.label].map((ch, k) => (r.hits!.includes(k) ? <b key={k}>{ch}</b> : ch)) : r.label /* T17: what matched, bold */}</span>
+            {r.range && <span className="pi-range">{r.range}</span>}
+            {r.past !== undefined && <span className="pi-off">Has {r.past} line{r.past === 1 ? '' : 's'}: the whole file goes in</span>}
             {r.off && <span className="pi-off" data-tip={r.off}>outside Projects</span>}
             {!!r.blocked && <span className="pi-off" data-tip={`Blocked by ${r.blocked} open issue${r.blocked === 1 ? '' : 's'}`}>Blocked</span>}
             {r.sub && <span className="pi-sub">{r.sub}</span>}
@@ -297,6 +309,7 @@ export function completeOf(view: View | null, o: { ws?: string; project?: string
     key: w?.id ?? proj.id,
     agent: o.agent,
     files: w || o.files ? () => api.call<{ files: string[]; changed: Record<string, string> }>('files', w ? { ws: w.id } : { project: proj.id }).then(r => ({ files: r.files, changed: Object.keys(r.changed) })) : undefined,
+    lines: path => api.call<{ lines?: number }>('files', { ...(w ? { ws: w.id } : { project: proj.id }), lines: path }).then(r => r.lines),
     refs:
       proj.git !== false
         ? () =>

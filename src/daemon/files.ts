@@ -856,10 +856,23 @@ const MAX_FILES = 50000
 // project: its own folder's instead (the new-workspace page's @ completion, before there's a workspace)
 // ignored: what git ignores too (Files' Show ignored files), a wholly ignored folder as one entry ending in /;
 // under: such a folder's own entries, one level (opened in Files: node_modules lists nothing until then)
-export async function files(ref: string, project?: string, more: { ignored?: boolean; under?: string } = {}) {
+// lines: that file's line count alone (@app.ts#10-25 in a prompt box); not a text, over 20 MB or unreadable: none
+async function linesOf(ws: Workspace, path: string): Promise<number | undefined> {
+  const abs = inside(ws, path)
+  if (ws.host) return (n => (n.trim() ? Number(n) : undefined))((await exec(ws, 'sh', ['-c', 'awk "END{print NR}" < "$1"', 'sh', abs])).stdout)
+  const st = statSync(abs)
+  if (!st.isFile() || st.size > 20 << 20) return undefined
+  const buf = readFileSync(abs)
+  if (buf.subarray(0, 8000).includes(0)) return undefined
+  let n = buf.length && buf.at(-1) !== 10 ? 1 : 0
+  for (let i = buf.indexOf(10); i >= 0; i = buf.indexOf(10, i + 1)) n++
+  return n
+}
+export async function files(ref: string, project?: string, more: { ignored?: boolean; under?: string; lines?: string } = {}) {
   const ws = project ? (p => ({ path: p.path, host: p.host, project: p.id }))(findProject(project)) : findWs(ref)
   // Terminals and Browsers: your home folder, whose walk would be junk and macOS's prompts (Desktop, Documents…)
   if (state.projects.find(p => p.id === ws.project)?.kind) return { files: [], changed: {}, cut: false }
+  if (more.lines !== undefined) return { files: [], changed: {}, cut: false, lines: await linesOf(ws as Workspace, more.lines).catch(() => undefined) }
   if (more.under !== undefined) return { files: await oneLevel(ws as Workspace, more.under), changed: {}, cut: false }
   if (ws.host && state.projects.find(p => p.id === ws.project)?.git === false) {
     const skip = [...SKIP_DIRS].flatMap((d, i) => [...(i ? ['-o'] : []), '-name', d])

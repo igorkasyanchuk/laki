@@ -6,6 +6,7 @@ import { type RefObject, useEffect, useRef } from 'react'
 import type { WebviewTag } from 'electron'
 import { isDevUrl } from '../../shared/cert'
 import { bridge } from './api'
+import { pinchWebview } from './pinch'
 import type { Fitted } from './text'
 import './compareFrames.css'
 
@@ -85,6 +86,7 @@ function Other({ url, first, again, at }: { url: string; first: string; again: n
     v.setAttribute('src', isDevUrl(want.current) ? want.current : first)
     v.setAttribute('partition', 'persist:preview')
     v.className = 'web-view'
+    pinchWebview(v)
     v.addEventListener('dom-ready', () => {
       if (ready.current) return
       ready.current = true

@@ -635,8 +635,11 @@ selected workspace's PR is in the status bar.
     covers it).
   - A right click on a page: open or copy a link, copy an image or text, back, forward, reload, *Inspect Element*; the
     `</>` button opens its developer tools.
+  - A trackpad pinch enlarges the page around your fingers, up to 3 times, and two fingers move it; its layout stays as
+    it is. The Preview and an HTML artifact's page do too.
   - The camera button takes a screenshot of what's in sight or of the whole page (up to 16,384 pixels tall), copied or
-    saved in Downloads (`<site>-<date>-<time>.png`; *Open* in the toast). The whole page needs its developer tools
+    saved in Downloads (`<site>-<date>-<time>.png`): the toast's *Attach to chat* puts it in the prompt of the workspace
+    you were last in (one with an agent running), ready for your words, beside *Open* and *Reveal in Finder*. The whole page needs its developer tools
     closed.
   - Terminals and Browsers are projects like the others: drag them, fold them, remove them (your home folder stays),
     though the new-workspace page leaves them out and Files lists nothing for them (your home folder). ⌘K has *New
@@ -1913,7 +1916,8 @@ workspace is never hidden: a folded project or group holding it, or the one you 
   size (✕ takes it off): Laki keeps a copy for the agent to open, for as long as pasted images (Settings › AI); a path
   with a space goes in quotes. A file over 25 MB (a picture over 20 MB) goes as its own path when the agent is on this
   Mac, a chip with its size the agent reads from disk; for an SSH host or a codespace it's refused. A folder dropped in is its path, typed where the cursor is. A workspace's row dragged from the sidebar onto the Reader's box (or a bot's) puts in its `@` mention, as the `@` list does; the box lights up under it. A PR's chip dragged in puts its URL, an artifact's card its file. Laki AI takes images only;
-- `@` (at the start or after a space) finds a file of the project, the changed ones first, and puts its path in; `#` an
+- `@` (at the start or after a space) finds a file of the project, the changed ones first, and puts its path in; a line or lines after it, `@app#42` or
+  `@app#10-25`, point the agent at just those (`src/app.ts:10-25` goes in, no further than the file's end); `#` an
   open PR or issue of its repo (`#42 Fix cart total · PR`; an issue's row also says who is assigned and the PRs that
   close it, `issue · @ann · #45 draft`), by number or words, and puts its link in (a fork with `origin` and `upstream`:
   both repos' PRs and issues, each row starting with its `owner/repo`, which you can type too: `#upstream 42`); `/` at the start

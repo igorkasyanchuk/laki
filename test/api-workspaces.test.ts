@@ -533,6 +533,10 @@ test('Artifacts: the files in a workspace storage folder, hidden ones not counte
   const picking = await (await fetch(`http://127.0.0.1:${port}/artifact/${widgetKey}/${w.id}/site/index.html?pick=1`)).text()
   assert.ok(picking.startsWith(`${ART_SHIM}<link rel="stylesheet" href="a.css"><h1>hi</h1><script>`) && picking.includes("laki: 'artPick'"))
   assert.equal(await (await fetch(`http://127.0.0.1:${port}/artifact/${widgetKey}/${w.id}/site/a.css?pick=1`)).text(), 'h1 { color: red }')
+  // its pinch: the page says how it's zoomed, with Comment's picker or without; a stylesheet never
+  const pinching = await (await fetch(`http://127.0.0.1:${port}/artifact/${widgetKey}/${w.id}/site/index.html?pinch=1&pick=1`)).text()
+  assert.match(pinching, /<h1>hi<\/h1><script>\(function pinchPage[^]*artPinch[^]*<\/script><script>[^]*artPick/) // the daemon's build spaces it its own way
+  assert.equal(await (await fetch(`http://127.0.0.1:${port}/artifact/${widgetKey}/${w.id}/site/a.css?pinch=1`)).text(), 'h1 { color: red }')
   const css = await fetch(`http://127.0.0.1:${port}/artifact/${widgetKey}/${w.id}/site/a.css`)
   assert.equal(css.headers.get('content-type'), 'text/css')
   assert.equal(css.headers.get('access-control-allow-origin'), null) // CORS only for its sandboxed page (Origin null)

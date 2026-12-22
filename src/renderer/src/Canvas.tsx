@@ -12,6 +12,7 @@ import type { WebviewTag } from 'electron'
 import { bridge } from './api'
 import { useLoad } from './Diff'
 import { Icon, IconButton, ON, useMenu } from './ui'
+import { pinchWebview } from './pinch'
 import { type Guide, snap } from './snap'
 import './canvas.css'
 
@@ -46,6 +47,7 @@ function LiveFrame({ url, w, h, title }: { url: string; w: number; h: number; ti
     v.setAttribute('src', url)
     v.setAttribute('partition', 'persist:preview')
     v.setAttribute('title', title)
+    pinchWebview(v)
     v.style.width = `${w}px`
     v.style.height = `${h}px`
     host.current.appendChild(v)

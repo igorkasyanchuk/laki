@@ -21,6 +21,7 @@
 [data-look='frosted'] .cv-frame { border-radius: var(--r-s); box-shadow: 0 0 0 1px var(--f-edge), var(--f-lift, var(--lift-2)); } /* an artboard stays white: only its lift is glass's */
 
 /* F48: a live route (LiveFrame's webview, mouse only while live), the arrows between frames, Comment mode's pins */
+.cv-live { overflow: hidden; }
 .cv-live > webview { display: block; pointer-events: none; }
 .cv-frame.live .cv-live > webview { pointer-events: auto; }
 .cv-live-off { padding: var(--sp-4); }

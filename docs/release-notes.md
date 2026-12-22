@@ -59,6 +59,10 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Frosted: the Reader's ▲▼ and prompt list are one capsule.
 - Frosted: Usage's tiles and chart are glass cards, as in Settings.
 - *Keep the screen on*, under *Keep the Mac awake while agents work* (Settings › Git & worktrees): the screen doesn't turn off or lock either while agents work or wait for you.
+- `@app#10-25` in a prompt box points the agent at those lines of the file (`src/app.ts:10-25`); a range past its end is left out, and says so.
+- A Markdown block in an agent's answer (release notes, a README's draft) has *Code | Preview*: the text as it reads; *Copy* still copies its source.
+- A Browsers screenshot saved to Downloads has *Attach to chat*: into the prompt of the workspace you were last in, ready for your words; *Reveal in Finder* too.
+- Pinch on a trackpad to enlarge a page in Browsers, the Preview or an HTML artifact, up to 3 times around your fingers; two fingers move it.
 
 ## 0.106.0 · Dec 21, 2026
 

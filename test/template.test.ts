@@ -555,6 +555,22 @@ test('prompt completion: @ and # after a space, / at a line\'s start; the rows; 
   assert.deepEqual(completions({ ch: '/', q: '', from: 0 }, { templates, secret: true }).map(r => r.label), ['/secret', '/Review', '/Tests'])
   assert.deepEqual(completions({ ch: '/', q: '', from: 0 }, { templates }).map(r => r.label), ['/Review', '/Tests'])
   assert.deepEqual(completions({ ch: '/', q: 'rev', from: 0 }, { templates }).map(r => r.label), ['/Review'])
+  // a file's lines after its name: in the row and what goes in, as answers write them (src/app.ts:10-25); no folders then
+  assert.deepEqual(triggerAt('see @app#10-25', 14), { ch: '@', q: 'app#10-25', from: 4 })
+  assert.deepEqual(['@app#', '@app#4', '@app#4-'].map(v => triggerAt(v, v.length)?.q), ['app#', 'app#4', 'app#4-'])
+  assert.equal(triggerAt('@app#x', 6), null)
+  assert.equal(triggerAt('@app#4', 6, []), null) // a box of mentions has no files
+  const put = (q: string, lines?: Record<string, number>) => (r => [r.value, r.range, r.past])(completions({ ch: '@', q, from: 0 }, { files, lines })[0])
+  assert.deepEqual(put('app#'), ['src/app.js', undefined, undefined])
+  assert.deepEqual(put('app#42'), ['src/app.js:42', ':42', undefined])
+  assert.deepEqual(put('app#10-25'), ['src/app.js:10-25', ':10-25', undefined])
+  assert.deepEqual(put('app#25-10'), ['src/app.js:10-25', ':10-25', undefined])
+  assert.deepEqual(put('app#10-'), ['src/app.js:10', ':10', undefined])
+  assert.deepEqual(put('app#0'), ['src/app.js', undefined, undefined])
+  assert.deepEqual(put('app#10-25', { 'src/app.js': 12 }), ['src/app.js:10-12', ':10-12', undefined]) // no further than its end
+  assert.deepEqual(put('app#12-25', { 'src/app.js': 12 }), ['src/app.js:12', ':12', undefined])
+  assert.deepEqual(put('app#40', { 'src/app.js': 12 }), ['src/app.js', undefined, 12]) // past it: the file alone, said
+  assert.ok(completions({ ch: '@', q: 'src#4', from: 0 }, { files }).every(r => !r.label.endsWith('/')))
   // a path or URL and a space; a template's text, the caret at its {{prompt}}, else at its end
   assert.deepEqual(completeInto('fix @ca now', { ch: '@', q: 'ca', from: 4 }, 7, 'src/cart.js'), { value: 'fix src/cart.js now', caret: 16 })
   assert.deepEqual(completeInto('@ca', { ch: '@', q: 'ca', from: 0 }, 3, 'src/cart.js'), { value: 'src/cart.js ', caret: 12 })
