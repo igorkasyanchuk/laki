@@ -167,7 +167,7 @@ agent running or waiting; one tidy at a time per task (`tidying`); the rest are 
 fresh: `wsStat`'s `fresh`) is archived then, and its log entry says so. Archive only: the branch and Restore stay.
 
 A failed run (T6, `settle`, not Run now's): a transient one (`TRANSIENT`: the network, a fetch, a lock, busy) gets
-`again: { at: +5 min }` and `retry` on its entry, run by `scheduleTick` (*tried again: …*) once: a second failure
+`again: { at: +5 min }` (`defer`, W49 below) and `retry` on its entry, run by `scheduleTick` (*tried again: …*) once: a second failure
 counts. At its agent's plan limit (`limitOf`: claude's, codex's usage at or past `usageAt`, `resetOf`'s reset) a run
 waits for the reset (`again`, why `limit`: *its plan limit reset: …*) if that's before its `deadline` (its next time,
 that day's `catchUntil`), else *skipped: plan limit*. `fails` counts failed runs in a row (a failed start, an agent that
@@ -179,6 +179,15 @@ Its own PRs open at most (R70, `Schedule.openPr`, 1 to 50; unset: no cap): `runS
 made (`Workspace.schedule`) whose PR the scan last saw `OPEN` (`prOf`: no gh call of its own), and at `openPr` or more
 the run is a skip (`ok`, `skipped`, *skipped: 2 of its PRs open (1 at most), waiting for review*), never a failure, so
 `fails` doesn't count it; Run now runs anyway. A workspace it didn't make never counts. `test/schedule.test.ts`.
+Events while a run is put off (W49): the limit, a retry and locked secrets all go through `defer`, which keeps `at` and
+`why` on the task's `again` and puts the event in line there (`again.events`, by the run whose row logged it, redacted and
+cut as a day limit's: `keptEvent`; an older state's one `again.event` is read too: `waitingOn`), 20 at most
+(`EVENTS_WAIT`): past it the event stays on its own row, `held` (*line full*, *Run it*). Its time come, `againGo` starts the
+oldest, then the rest one by one while a place is free (`why: 'line'`; `lineTick` goes on with them as a run ends and after
+a restart; an event that comes meanwhile goes behind them). An event leaves the line only as its run is logged. The runs a
+day count the events waiting and the runs they started, never the rows that put them off (`retry`). Edited, off or
+archived: *skipped: 3 waiting events dropped (edited)* in the log (`dropWaiting`). The view has no event of the line.
+
 A run's time limit and the runs going at once (T8, `timeTick` and `lineTick`, each `scheduleTick` before the due
 ones): an agent run's `spent` is its agent's working time, sampled (`sample`, at `clock`) only while its tab is
 `running` (a wait for you isn't counted; a step over `STEP`, 2 min, is the Mac asleep, not counted either). Past its

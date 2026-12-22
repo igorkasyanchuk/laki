@@ -394,18 +394,21 @@ test("T4 comment on a PR's diff lines (a review comment): read past 100 a tick b
   assert.match(r[0].what, /^held: \/laki on PR #9's diff by me, from a fork: it runs only when you start it/)
 })
 
+// a window that wraps the Keychain's values (kcWrap), the fake way: reversed, in base64
+const fakeWrap = (op: string, v: string) => (op === 'wrap' ? Buffer.from([...v].reverse().join('')).toString('base64') : [...Buffer.from(v, 'base64').toString()].reverse().join(''))
+const wrapped = async (rig: Rig) => {
+  const app = await connect(rig)
+  app.ws.on('message', raw => (m => m.ev === 'kcWrap' && void app.call('kcWrapped', { req: m.req, value: fakeWrap(m.op, m.value) }))(JSON.parse(String(raw))))
+  await app.call('kcWrapper', {})
+  await app.call('kcWrapper', { on: true })
+  return app
+}
+
 test('a task whose env secret is locked (wrapped, no window to unwrap it) waits: no tab; it starts by itself as a window unwraps it', async t => {
   const rig = await fresh(t, { env: { LAKI_KEYCHAIN: '1' } })
   writeFileSync(join(rig.home, 'bin', 'security'), readFileSync(new URL('./fakes/keychain-security', import.meta.url), 'utf8'), { mode: 0o755 })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
-  const fake = (op: string, v: string) => (op === 'wrap' ? Buffer.from([...v].reverse().join('')).toString('base64') : [...Buffer.from(v, 'base64').toString()].reverse().join(''))
-  const wrapper = async () => {
-    const app = await connect(rig)
-    app.ws.on('message', raw => (m => m.ev === 'kcWrap' && void app.call('kcWrapped', { req: m.req, value: fake(m.op, m.value) }))(JSON.parse(String(raw))))
-    await app.call('kcWrapper', {})
-    await app.call('kcWrapper', { on: true })
-    return app
-  }
+  const wrapper = () => wrapped(rig)
   const secret = 'fake-locked-secret-1234567890'
   const first = await wrapper()
   await rig.rpc('settingsSet', { env: { GH_TOKEN: secret, NPM_TOKEN: 'npm_fakeLockedToken0987654321' } })
@@ -516,4 +519,87 @@ test("W48: a run at its plan limit goes on by itself: 'done' and 'any' after it 
   await until(async () => (await runsOf(rig, err.a.id))[0].state === 'done', 'continued and ended')
   await until(async () => (await counts(err)).join() === '1,1', 'both started')
   assert.equal((await taskOf(rig, err.a.id)).fails, undefined)
+})
+
+// W49: events that come while their task's run is put off (a plan limit, locked secrets) wait in line: none is lost
+const hooked = async (rig: Rig, o: object = {}) => {
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const k = await rig.rpc('hookAdd', { name: 'in', kind: 'key', signed: false })
+  const s = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', name: 'Hook', prompt: 'hooked', trigger: { event: 'webhook', hook: 'in', gap: 0, perDay: 50 }, ...o })
+  const post = async (n: number) => {
+    const before = (await runsOf(rig, s.id)).length
+    const port = (await until(async () => (x => x.port && x)(await rig.rpc('hookList')), 'its server')).port
+    assert.equal((await fetch(`http://127.0.0.1:${port}/hook/in`, { method: 'POST', body: `body-${n}-`, headers: { 'x-laki-key': k.secret } })).status, 202)
+    await until(async () => (await runsOf(rig, s.id)).length > before, `event ${n} logged`)
+  }
+  const bodies = async () => (await runsOf(rig, s.id)).filter(r => r.tab).reverse().map(r => /body-\d+-/.exec(promptOf(rig, r.tab))?.[0])
+  return { p, s, post, bodies }
+}
+
+test('W49: three webhooks at a plan limit, a restart, then the reset: three runs, in order, one at a time', async t => {
+  let used = 97
+  const reset = Date.now() + 3600e3
+  const srv = createServer((q, r) => {
+    if (q.url !== '/api/oauth/usage') return void r.writeHead(404).end()
+    r.writeHead(200, { 'content-type': 'application/json' })
+    r.end(JSON.stringify({ five_hour: { utilization: used, resets_at: new Date(reset).toISOString() }, seven_day: { utilization: 20, resets_at: new Date(reset + 86400e3).toISOString() } }))
+  })
+  await new Promise<void>(r => srv.listen(0, '127.0.0.1', r))
+  t.after(() => srv.close())
+  const rig = await fresh(t, { env: { LAKI_USAGE_API: `http://127.0.0.1:${(srv.address() as AddressInfo).port}`, LAKI_RUN_ENDED_MS: '100' } })
+  mkdirSync(join(rig.home, '.claude'), { recursive: true })
+  writeFileSync(join(rig.home, 'keychain'), JSON.stringify({ claudeAiOauth: { accessToken: 'tok', expiresAt: Date.now() + 3_600_000, subscriptionType: 'max' } }))
+  await rig.rpc('settingsSet', { usage: { claude: true }, scheduleAtOnce: 1 })
+  const { s, post, bodies } = await hooked(rig)
+  for (const n of [1, 2, 3]) await post(n)
+  assert.deepEqual((await runsOf(rig, s.id)).map(r => [r.retry, r.tab]), Array(3).fill([reset, undefined]))
+  const seen = (await taskOf(rig, s.id)).again
+  assert.deepEqual([seen.why, seen.events, seen.event], ['limit', undefined, undefined], 'the view has no bodies')
+  await rig.stop()
+  await rig.start()
+  used = 3
+  await rig.rpc('scheduleTick', { now: reset + 1000 })
+  await until(async () => (await bodies()).filter(Boolean).length === 3, 'three runs')
+  assert.deepEqual(await bodies(), ['body-1-', 'body-2-', 'body-3-'])
+  assert.equal((await taskOf(rig, s.id)).again, undefined)
+  await until(async () => (await runsOf(rig, s.id)).filter(r => r.tab).every(r => r.state === 'done'), 'ended')
+  assert.equal((await runsOf(rig, s.id)).filter(r => r.tab && r.retry === undefined).length, 3, 'three for the day')
+})
+
+test('W49: past 20 waiting the event stays on its row, held for a click; turned off, the log says how many went', async t => {
+  const rig = await fresh(t)
+  mkdirSync(join(rig.repo, '.git', 'refs', 'heads', 'laki'), { recursive: true })
+  const { s, post, bodies } = await hooked(rig)
+  // each start fails on git's lock: tried again 5 minutes on
+  const lock = join(rig.repo, '.git', 'refs', 'heads', 'laki', 'hook.lock')
+  writeFileSync(lock, '')
+  for (let n = 1; n <= 21; n++) await post(n)
+  const rows = await runsOf(rig, s.id)
+  assert.equal(rows.filter(r => r.retry).length, 20)
+  assert.deepEqual([rows[0].held?.body, rows[0].retry], ['body-21-', undefined])
+  assert.match(rows[0].what, /held, 20 events wait already$/)
+  await rig.rpc('scheduleSet', { id: s.id, on: false })
+  assert.equal((await runsOf(rig, s.id))[0].what, 'skipped: 20 waiting events dropped (turned off)')
+  rmSync(lock)
+  await rig.rpc('scheduleRelease', { run: rows[0].id })
+  await until(async () => (await bodies()).join() === 'body-21-', 'started by a click')
+})
+
+test('W49: three webhooks while its secret is locked: three runs, in order, as a window unwraps it', async t => {
+  const rig = await fresh(t, { env: { LAKI_KEYCHAIN: '1' } })
+  writeFileSync(join(rig.home, 'bin', 'security'), readFileSync(new URL('./fakes/keychain-security', import.meta.url), 'utf8'), { mode: 0o755 })
+  const wrapper = await wrapped(rig)
+  await rig.rpc('settingsSet', { env: { GH_TOKEN: 'fake-locked-secret-1234567890' } })
+  await until(() => readFileSync(join(rig.home, 'keychain', 'Laki AI__env:GH_TOKEN'), 'utf8').startsWith('v10:'), 'wrapped')
+  wrapper.ws.close()
+  await rig.stop()
+  await rig.start()
+  await until(async () => (await rig.rpc('state')).secretsLocked?.length === 1, 'locked')
+  const { s, post, bodies } = await hooked(rig)
+  for (const n of [1, 2, 3]) await post(n)
+  assert.equal((await bodies()).length, 0)
+  await wrapped(rig)
+  await until(async () => (await bodies()).filter(Boolean).length === 3, 'three runs')
+  assert.deepEqual(await bodies(), ['body-1-', 'body-2-', 'body-3-'])
+  assert.equal((await taskOf(rig, s.id)).again, undefined)
 })
