@@ -1734,6 +1734,14 @@ const lineNext = () => void lineTick().catch(e => log(`scheduled tasks: ${firstL
 const catches = (s: Schedule) => (s.missed ?? (Math.max(...partsOf(s.rule).map(p => p.times.length)) <= 2 ? 'catchup' : 'skip')) === 'catchup'
 export const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 const missedRun = (s: Schedule, at: number, why: string) => logRun({ id: randomUUID().slice(0, 8), schedule: s.id, project: s.project, name: runName(s, at), at, ok: false, what: `missed: ${why}` })
+// W47: past its catch-up's time: a task that runs once never will by itself, so you're told, as of a failed run
+function missedLate(s: Schedule, at: number, until: number) {
+  const why = `the Mac woke after ${hhmm(until)}`
+  const r = missedRun(s, at, why)
+  if (!s.rule.once) return
+  broadcast({ ev: 'scheduled', run: r.id, project: s.project, state: 'failed', name: r.name, text: `${r.name} didn't run: ${why}. It was to run once: run it now or give it a new time` })
+  flowPhone(r.name, undefined, "didn't run", why, 'Scheduled')
+}
 // a due time the Mac slept through: its latest one (the ones before it only logged) waits to run, before catchUntil (that
 // day's, after the due time) or the task's next time; past that, or a task that skips: missed
 function missed(s: Schedule, at: number, now: number) {
@@ -1744,16 +1752,16 @@ function missed(s: Schedule, at: number, now: number) {
   if (s.catchUntil !== undefined) day.setHours(0, s.catchUntil, 0, 0)
   if (s.catchUntil !== undefined && day.getTime() <= latest) day.setDate(day.getDate() + 1)
   const until = s.catchUntil !== undefined ? day.getTime() : (s.next ?? latest + 12 * 3600e3)
-  if (now >= until) return void missedRun(s, latest, `the Mac woke after ${hhmm(until)}`)
+  if (now >= until) return missedLate(s, latest, until)
   s.catchup = { due: latest, until }
   save()
   changed()
 }
-// one a tick: the oldest catch-up waiting runs (one past its time: missed); on a battery under 20% (pmset's, the
+// one a tick: the oldest catch-up waiting runs (one past its time: missed; a once task's too, off since it came due: going); on a battery under 20% (pmset's, the
 // Mac's only) only one whose task says so (onLowBattery), the others wait
 async function catchTick(now: number) {
-  const waiting = (state.schedules ?? []).filter(s => s.catchup && s.on !== false && !s.archived).sort((a, b) => a.catchup!.due - b.catchup!.due)
-  for (const s of waiting.filter(x => now >= x.catchup!.until)) missedRun(s, s.catchup!.due, `the Mac woke after ${hhmm(s.catchup!.until)}`), delete s.catchup
+  const waiting = (state.schedules ?? []).filter(s => s.catchup && going(s)).sort((a, b) => a.catchup!.due - b.catchup!.due)
+  for (const s of waiting.filter(x => now >= x.catchup!.until)) missedLate(s, s.catchup!.due, s.catchup!.until), delete s.catchup
   if (!waiting.some(x => x.catchup)) return
   const low = await lowBattery() // the next tick looks again, until its time is up
   const s = waiting.find(x => x.catchup && (x.onLowBattery || !low))

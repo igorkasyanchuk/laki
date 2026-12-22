@@ -87,7 +87,8 @@ A run the Mac slept through (T2): `missed` (a due time over `MISSED_AFTER` late)
 now, until `catchUntil` (minutes after midnight, that day's after the due time) or its next time; past it, or a `skip`
 task: a `missed:` run is logged. `catchTick` (each tick, after the due ones) runs the oldest one waiting
 (`runSchedule`'s `late`: *after wake (due 02:00): …*), one a tick, so several 30 s apart; one past its `until` is
-logged missed. `lowBattery` (pmset: discharging under 20%) holds it a tick; never in tests. ponytail: no per-task
+logged missed. A task that runs once is off since it came due: `going` still takes its catch-up (W47), and one missed for
+good is told as a failed run is (`missedLate`: the `scheduled` event and the phone). `lowBattery` (pmset: discharging under 20%) holds it a tick; never in tests. ponytail: no per-task
 override of the battery rule yet.
 
 A run condition (T3, `onlyIf`, an agent's task only: a workflow or an extension decides for itself; Run now skips it):
