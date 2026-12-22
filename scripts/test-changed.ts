@@ -38,7 +38,7 @@ export const INDIRECT: Record<string, string[]> = {
   'src/daemon/folderMove.ts': ['test/worktrees.test.ts'],
   'src/daemon/mcpApps.ts': ['test/reader.test.ts', 'test/bot-powers.test.ts'],
   'src/daemon/rpcGates.ts': ['test/agent-gates.test.ts', 'test/gates-snapshot.test.ts'],
-  'src/daemon/sheetWorker.ts': ['test/sheet.test.ts'],
+  'src/daemon/sheetWorker.ts': ['test/sheet.test.ts', 'test/slides.test.ts', 'test/doc.test.ts'],
   'src/daemon/verify.ts': ['test/check.test.ts'],
   'src/daemon/widgetFiles.ts': ['test/widget-edit.test.ts'],
 }

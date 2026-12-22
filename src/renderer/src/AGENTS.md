@@ -173,6 +173,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/jsonTree.ts` | JsonView's finding and paths, with no React: `jsonPath`, `jsonFind` (what a filter keeps of a tree), `rowsWith`, `unfoldAll` |
 | `src/renderer/src/PairWifi.tsx` | the Simulator's Pair a phone over Wi-Fi (lazy): the QR code for Android's Wireless debugging, its steps and state (`sim` pair, paired, unpair) |
 | `src/renderer/src/PdfView.tsx` | #5: a PDF's pages (lazy, `pdfView.css`) in the file preview and Artifacts: each page's picture with its lines laid over it to select; Text or Box, a numbered note each, *Send n notes* as one message (`artPick.ts` `pdfNotes`); zoom, its place kept per path |
+| `src/renderer/src/DocView.tsx` | a `.docx`'s text (lazy, `doc.css`) in the file preview and Artifacts |
 | `src/renderer/src/SlidesView.tsx` | a `.pptx`'s slides (lazy, `slides.css`) in the file preview and Artifacts: a click picks an element, its note goes to the agent |
 | `src/renderer/src/SettingsProject.tsx` | a project's settings (its scripts, env, folders, templates, actions), and the fields Settings' global sections share with it. Settings.tsx re-exports it. |
 | `src/renderer/src/SettingsResources.tsx` | Settings › Resources: Laki and each tab by memory and CPU, with their processes, and when idle agents sleep. Settings.tsx re-exports it. |

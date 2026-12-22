@@ -1722,6 +1722,8 @@ A PowerPoint deck (`.pptx`, up to 50 MB) shows as its slides, read only: text, s
 label for a chart, SmartArt or an embedded object. A click picks a text box, shape or table (outlined); a note under the
 slide goes to the agent with the deck, the slide, what you picked and its words (*Send to the agent*, ⌘⏎). The first
 100 slides show; an old `.ppt` or an encrypted deck says to open it in its app. Artifacts show a deck the same way.
+A Word document (`.docx`, up to 50 MB) shows as its text, read only: headings, paragraphs, lists and tables, without its
+pictures and with deleted text left out. An old `.doc` or an encrypted one says to open it in its app.
 A PDF (up to 50 MB, on a Mac) shows as its pages, drawn by macOS, the first 30 of them, with − and + to zoom. To comment:
 *Text* (select words on a page) or *Box* (drag one on a page), then say what to change; each note is numbered on its
 page, and *Send n notes* gives them to the agent in one message, each with its page and the words quoted (a box: the

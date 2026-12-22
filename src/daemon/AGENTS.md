@@ -81,6 +81,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/flowSchema.ts` | a workflow block's schema (X22): an agent's answer checked (`agentAnswer`), an AI call's and a bot's two tries (`typedSend`), the variables they give |
 | `src/daemon/sheet.ts` | an Excel workbook's sheets as tables (fileRead's `sheets`): the zip through node's zlib, values, dates by their style, each part once and 96 MB in all; pure; run in a worker (`sheetWorker.ts`, files.ts' `sheetsOf`: 3 s, 256 MB) |
 | `src/daemon/settingsSync.ts` | Settings › General › Sync, `laki sync`: settings, workflows and extensions through a private git repo (a clone in `<data>/sync`): connect or create (gh, private only), Sync now / Only bring in / Only send, a conflict left for Finish or Undo, a secret-looking value stops the commit |
+| `src/daemon/doc.ts` | a Word document's text (fileRead's `doc`, in sheetWorker): headings, paragraphs, list items, table rows, on sheet.ts' unzip |
 | `src/daemon/slides.ts` | a PowerPoint deck's slides (fileRead's `slides`, in sheetWorker): text, shapes, pictures, tables placed from layout and master, on sheet.ts' unzip |
 | `src/daemon/drafts.ts` | ⌘K's Drafts, `laki drafts`: every live tab's unsent box text, sent (whenIdle) or deleted, several at once |
 | `src/daemon/lead.ts` | `wsLead`, `laki worker attach/detach`: a workspace made by hand joins an agent tab's workers or leaves them (no cycle, one lead) |

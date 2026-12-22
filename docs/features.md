@@ -67,6 +67,7 @@ short version.
   a filter over either, *Fold all* and *Unfold*, a summary strip, a double click for one record as pretty JSON with *Copy JSON* and *Copy path* (its JSONPath); *Load all* past 512 KB, up to 32 MB.
 - **PowerPoint**: a `.pptx` opens as its slides (text, shapes, pictures, tables); click a box, write a note, and the
   agent gets it with the slide and the box's words.
+- **Word**: a `.docx` opens as its text (headings, lists, tables), in Files and Artifacts.
 - **PDF**: a PDF opens as its pages (in Files and Artifacts, on a Mac); select words or drag a box on a page, write a
   note, and the agent gets all of them in one message with each page and the words quoted.
 - **Drafts**: ⌘K › *Drafts* lists the text left unsent in every tab's box, this workspace's or all: edit it in its

@@ -22,6 +22,7 @@ import { dir } from './dir.ts'
 import { away, broken, hostUp, live, sshIn } from './hosts.ts'
 import { diffFiles } from './pr.ts'
 import { type Sheet, SHEET_MAX, TOO_BIG } from './sheet.ts'
+import { type Doc, DOC_MAX } from './doc.ts'
 import { type Deck, SLIDES_MAX } from './slides.ts'
 import { PDF_MAX, pdfOf } from './pdf.ts'
 import { type DbAsk, DB_MAX, isDb } from './db.ts'
@@ -1015,20 +1016,21 @@ function sheetWorker() {
   for (const p of [join(here, 'sheetWorker.js'), join(here, '../sheetWorker.js'), join(here, 'sheetWorker.ts')]) if (existsSync(p)) return p
   throw new Error('sheet worker not found')
 }
-let sheetLine: Promise<unknown> = Promise.resolve() // one workbook (or deck) at a time: never several 256 MB workers at once
+let sheetLine: Promise<unknown> = Promise.resolve() // one workbook (or deck, or document) at a time: never several 256 MB workers at once
 export function sheetsOf(path: string): Promise<Sheet[]>
 export function sheetsOf(path: string, kind: 'slides'): Promise<Deck>
-export function sheetsOf(path: string, kind?: 'slides') {
+export function sheetsOf(path: string, kind: 'doc'): Promise<Doc>
+export function sheetsOf(path: string, kind?: 'slides' | 'doc') {
   const p = sheetLine.then(() => sheetRead(path, kind))
   sheetLine = p.catch(() => {})
   return p
 }
-function sheetRead(path: string, kind?: 'slides') {
-  return new Promise<Sheet[] | Deck>((res, rej) => {
+function sheetRead(path: string, kind?: 'slides' | 'doc') {
+  return new Promise<Sheet[] | Deck | Doc>((res, rej) => {
     const w = new Worker(sheetWorker(), { workerData: { path, kind }, resourceLimits: { maxOldGenerationSizeMb: 256 } })
     const big = () => rej(new Error(TOO_BIG))
     const t = setTimeout(() => (big(), void w.terminate()), SHEET_MS)
-    w.once('message', (m: { sheets?: Sheet[]; slides?: Deck; err?: string }) => (m.sheets ? res(m.sheets) : m.slides ? res(m.slides) : rej(new Error(m.err))))
+    w.once('message', (m: { sheets?: Sheet[]; slides?: Deck; doc?: Doc; err?: string }) => (m.sheets || m.slides || m.doc ? res((m.sheets ?? m.slides ?? m.doc)!) : rej(new Error(m.err))))
     w.once('error', (e: NodeJS.ErrnoException) => (e.code === 'ERR_WORKER_OUT_OF_MEMORY' ? big() : rej(e)))
     w.once('exit', () => (clearTimeout(t), big())) // a settled promise ignores it
   })
@@ -1272,6 +1274,17 @@ export async function readHere(abs: string, o: { path?: string; media?: boolean;
       return { size: st.size, slides: await sheetsOf(abs, 'slides') }
     } catch (e) {
       return { size: st.size, why: (e as Error).message }
+    }
+  // C24: a Word document's text (doc.ts, in the same worker); a .doc, an encrypted one or one past its limits: a file
+  // card that says why
+  if (/\.doc$/i.test(abs)) return { size: st.size, why: 'A .doc of old: save it as .docx to see it here' }
+  if (/\.doc[xm]$/i.test(abs))
+    try {
+      if (st.size > DOC_MAX) throw new Error(TOO_BIG)
+      return { size: st.size, doc: await sheetsOf(abs, 'doc') }
+    } catch (e) {
+      const m = (e as Error).message
+      return { size: st.size, why: m === TOO_BIG ? 'Too big to show here' : m === 'not a zip' ? 'Not a Word document: nothing to show' : m }
     }
   // #5: a PDF's pages, drawn by macOS (pdf.ts), to see and comment on; off a Mac, or one it can't draw: a file card
   if (/\.pdf$/i.test(abs) && process.platform === 'darwin' && st.size <= PDF_MAX)

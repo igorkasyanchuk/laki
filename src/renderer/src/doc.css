@@ -1,0 +1,2 @@
+/* C24: a Word document's text (DocView.tsx, its own chunk): Markdown's look (.md); its line breaks and tabs kept */
+.doc-text { padding: var(--sp-3); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }

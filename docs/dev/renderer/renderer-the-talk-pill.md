@@ -272,7 +272,13 @@
   part outside the deck (`partOf`) or an unknown type: a label), tables, a label for a chart, SmartArt or object; `SLIDES`
   100, `ELS` 400 a slide, `NODES` 200k (`cut`). A `.ppt` or an OLE file (an encrypted `.pptx`): `why`. `SlidesView.tsx`
   (lazy, `slides.css`) draws them in `cqw` units; a click picks an element and its note goes out as a file comment
-  (`FileNote.where`: *slide n, its label*). The Artifacts gallery's big view draws them too. A SQLite database (#1: `.sqlite`, `.sqlite3`, `.db`,
+  (`FileNote.where`: *slide n, its label*). The Artifacts gallery's big view draws them too. A Word
+  document (C24: `.docx`, `.docm`, `DOC_MAX` 50 MB): fileRead's `doc` (`daemon/doc.ts` `readDoc`, the same worker, `kind:
+  'doc'`): blocks in order, a heading (its style's name or outline level, so a localized id too), a paragraph, a list item, a
+  table's row; no pictures, macros, link addresses, comments or headers; deleted (`delText`) and moved-away text and a box's
+  second copy (`Fallback`) left out; `DOC_BLOCKS` 5,000 or 500,000 characters (`cut`). A `.doc`, an encrypted one, a zip without
+  `word/document.xml` or one past the limits: `why`. `DocView.tsx` (lazy, `doc.css`, on Markdown's `.md`) draws it as
+  React text, never the file's markup; the gallery its first lines, then all of it big. A SQLite database (#1: `.sqlite`, `.sqlite3`, `.db`,
   `.db3` with SQLite's header, 2 GB at most; `daemon/db.ts`) comes with its tables (`fileRead`'s `db`; each count stops
   past `DB_COUNT_MAX`, 10,000: `more`, *10,000+ rows*), and `DbView`
   asks `dbRead` (FilePreview's `db`, the `file.db` cap) for a table's rows (`DB_ROWS`, sorted by a column's head,
