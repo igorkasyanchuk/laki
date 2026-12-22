@@ -464,3 +464,16 @@ test('V78: the small floats share the menus’ and dialogs’ edge and corners i
   assert.match(css, /\[data-look='frosted'\] \.ai-float, \[data-look='frosted'\] \.ai-float > \.ai-window \{ border-radius: var\(--f-float-r\); \}/)
   for (const l of css.split('\n')) if (/backdrop-filter: (?!none)/.test(l)) for (const c of [...small.filter(x => x !== '.ws-peek'), ...big]) assert.ok(!l.includes(c), `a blur for ${c}: ${l.slice(0, 120)}`)
 })
+
+// V79: Frosted draws its checkboxes and radios; each state has a rule, all in the look's own scope and none in forced colors
+test('V79: a checkbox and a radio are drawn in Frosted, each state with a rule', () => {
+  const css = sheet('looks/frosted.css')
+  const from = css.indexOf('@media (forced-colors: none) {')
+  const block = css.slice(from, css.indexOf('\n}', from))
+  assert.match(block, /appearance: none;[^}]*width: 14px; min-width: 14px; height: 14px;/)
+  for (const s of [':checked', ':indeterminate', ':disabled', ':focus-visible']) assert.match(block, new RegExp(`\\[data-look='frosted'\\] input[^{]*${s}[^{]*\\{`), s)
+  assert.match(block, /html\.contrast\[data-look='frosted'\] input[^{]*\{ border-width: 1px; \}/)
+  assert.match(block, /@media \(prefers-contrast: more\) \{ \[data-look='frosted'\] input[^{]*\{ border-width: 1px; \} \}/)
+  for (const l of block.split('\n').slice(1)) assert.ok(l.includes("[data-look='frosted'] input"), `in the look's scope: ${l.slice(0, 80)}`)
+  for (const l of block.split('\n').slice(1)) assert.ok(l.includes(':not(.shown-radio'), `never a hidden one: ${l.slice(0, 80)}`)
+})

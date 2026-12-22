@@ -232,6 +232,23 @@
 :where([data-look='frosted']) input:where(:not([type='radio'], [type='checkbox'], [type='range'])):focus, :where([data-look='frosted']) select:focus, :where([data-look='frosted']) textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--f-ring); }
 [data-look='frosted'] .menu-filter { box-shadow: none; }
 [data-look='frosted'] :is(.chip-field input, .chips-input input, .finder > input, .ff-bar > input, .sp-tools input, .fr-filter input, .notes-find input, .tunnel-host input, .nw-chip-input, .nw-composer textarea, .pin-boxes input, .csv-input) { box-shadow: none; background-color: transparent; } /* over html.glass' tint */
+/* V79: a checkbox and a radio as part of the look: a 14px sunk well with a hairline, the accent and a mark once on, a
+   dash while mixed. --f-mark: the mark's color as <html> has it, beside --on-fill. Not the hidden ones (.shown-radio: its
+   card is what's picked) nor a component's own (Mantine's); forced colors: the system's */
+[data-look='frosted'] { --f-mark: var(--accent-fg); }
+@media (forced-colors: none) {
+  [data-look='frosted'] input:is([type='checkbox'], [type='radio']):not(.shown-radio, [class*='mantine']) { appearance: none; position: relative; display: inline-block; vertical-align: -1px; line-height: 0; box-sizing: border-box; flex: none; width: 14px; min-width: 14px; height: 14px; padding: 0; border: 0 solid var(--fg); border-radius: var(--rs, 4px); background: var(--f-well-up); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 40%, transparent); }
+  [data-look='frosted'] input:is([type='checkbox'], [type='radio']):not(.shown-radio, [class*='mantine'])::after { content: ''; display: inline-block; height: 100%; } /* its bottom edge the baseline its label sits on, as the system's, whatever its margin */
+  [data-look='frosted'] input[type='radio']:not(.shown-radio, [class*='mantine']) { border-radius: 50%; corner-shape: round; }
+  [data-look='frosted'] input:is([type='checkbox'], [type='radio']):not(.shown-radio, [class*='mantine']):checked, [data-look='frosted'] input[type='checkbox']:not(.shown-radio, [class*='mantine']):indeterminate { background: var(--on-fill); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25); }
+  [data-look='frosted'] input[type='checkbox']:not(.shown-radio, [class*='mantine']):checked::before { content: ''; box-sizing: border-box; position: absolute; left: 50%; top: 45%; width: 5px; height: 9px; translate: -50% -50%; border: solid var(--f-mark); border-width: 0 1.75px 1.75px 0; rotate: 42deg; }
+  [data-look='frosted'] input[type='checkbox']:not(.shown-radio, [class*='mantine']):indeterminate::before { content: ''; position: absolute; left: 50%; top: 50%; box-sizing: border-box; width: 8px; height: 2px; translate: -50% -50%; border: none; background: var(--f-mark); rotate: none; }
+  [data-look='frosted'] input[type='radio']:not(.shown-radio, [class*='mantine']):checked::before { content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; translate: -50% -50%; border-radius: 50%; background: var(--f-mark); }
+  [data-look='frosted'] input:is([type='checkbox'], [type='radio']):not(.shown-radio, [class*='mantine']):focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent); outline-offset: 1px; }
+  [data-look='frosted'] input:is([type='checkbox'], [type='radio']):not(.shown-radio, [class*='mantine']):disabled { opacity: var(--disabled-o, 0.5); }
+  html.contrast[data-look='frosted'] input:is([type='checkbox'], [type='radio']):not(.shown-radio, [class*='mantine']) { border-width: 1px; }
+  @media (prefers-contrast: more) { [data-look='frosted'] input:is([type='checkbox'], [type='radio']):not(.shown-radio, [class*='mantine']) { border-width: 1px; } }
+}
 /* a select is a Mac pop-up button, as the font picker (.pick-btn) beside it: filled and raised; only what you type in is recessed */
 [data-look='frosted'] select:not([multiple], [size]) { border-color: transparent; background-color: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-up); }
 [data-look='frosted'] select:not([multiple], [size]):hover { background-color: var(--f-fill-up); }

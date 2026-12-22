@@ -55,6 +55,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Frosted: the strips over the prompt (the queue, a plan, a check) are rounded cards.
 - Frosted with Increase contrast or High contrast: the workspace you're in, its tab and ⌘K's row have a ring, so they never look like a hover.
 - Frosted: peeks, help cards, What's new and Laki AI's window have the same edge and corners as menus and dialogs.
+- Frosted has its own checkboxes and radio buttons.
 
 ## 0.106.0 · Dec 21, 2026
 
