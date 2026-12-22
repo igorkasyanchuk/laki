@@ -17,6 +17,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot hears its batch's agents when one asks a question, and answers it when you let it; before, nobody did.
 - A paused, snoozed, off or over-its-limit bot no longer mutes its workspaces: their questions reach you and your phone.
 - In a workspace a bot started, a turn Risk Hold holds and an agent failing the same command now reach you: Needs you, the notification and the phone.
+- A scheduled task that names a mode, model or effort goes on only in an agent tab that has them, else in a new tab (a Plan task no longer goes into an Auto tab).
 
 ## 0.106.0 · Dec 21, 2026
 

@@ -1314,7 +1314,7 @@ run fails, saying so.
   *In its folder, a new session each run*: the
   project's own checkout or folder, a new agent and sidebar row every run; *In its folder, one session*: the same
   agent gets every run; or one of the project's workspaces: its running agent of that kind gets the prompt, queued
-  while it works, or a new tab starts; for these three, *Continue* (the agent there gets it) or *Start fresh* (a new
+  while it works, or a new tab starts (also when the task names a mode, model or effort that agent isn't in); for these three, *Continue* (the agent there gets it) or *Start fresh* (a new
   agent tab each run, its last 3 kept by default (its *keeps its last … tabs* chip: 1 to 10, or all): an older one closes as a
   new one opens, but never one you typed in or answered, one at work or one asking; `--fresh`)), the base branch a new workspace starts off (its chip: the repo's main on a new
   task, any branch typed or picked; empty, the one the project has checked out; a branch gone by the time it runs fails

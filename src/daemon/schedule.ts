@@ -17,7 +17,7 @@ import { accountFor, usageWho } from './accounts.ts'
 import { lockedNotice } from './alerts.ts'
 import { capOver, dayOver } from './cap.ts'
 import { keysLocked, onKeys, wrapping } from './keychain.ts'
-import { addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, SAFE_GIT, onGitHub, presetNamed, prOf, projectArchived, run, save, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
+import { addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, modeNow, SAFE_GIT, onGitHub, presetNamed, presetOf, prOf, projectArchived, run, save, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
 import { keptEnv } from '../shared/env.ts'
 import { fenced, fillAway, fillEvent, plain, untrusted } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
@@ -1239,6 +1239,17 @@ function startPerm(s: Schedule): string | undefined {
   return perm
 }
 
+// W44: what keeps a run out of a live tab of its profile (undefined: nothing): a mode, model or effort its task names and the
+// tab hasn't (a mode Laki can't read isn't the one named), or a mode above the ceiling
+function unlike(s: Schedule, t: Tab): string | undefined {
+  const pr = presetOf(t)
+  const mode = modeNow(t)
+  const want = permClamp(s.perm, `scheduled task ${s.id}`)
+  if ((want && mode !== want) || !withinCeiling(mode, state.settings?.agentPermMax)) return 'mode'
+  if (s.model && s.model !== (t.model ?? pr?.model)) return 'model'
+  if (s.effort && s.effort !== (t.effort ?? pr?.effort)) return 'effort'
+}
+
 // one run: a new workspace with the agent and the prompt, or the prompt to the workspace's agent. asked: Run now (its
 // condition isn't checked: you asked); late: a catch-up's words (T2), before what it did
 export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boolean; late?: string; event?: TaskEventIn; again?: boolean } = {}): Promise<ScheduleRun> {
@@ -1413,7 +1424,8 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
       if (ws.archived) throw new Error(`${ws.id} is archived`)
       r.ws = ws.id
       if (s.fresh) freshTidy(s, ws.id)
-      const live = s.fresh ? undefined : tabsOf(ws.id).find(t => t.kind === 'agent' && (t.profile ?? t.preset) === s.preset && isLive(t))
+      const its = s.fresh ? [] : tabsOf(ws.id).filter(t => t.kind === 'agent' && (t.profile ?? t.preset) === s.preset && isLive(t))
+      const live = its.find(t => !unlike(s, t))
       if (live) {
         r.tab = live.id
         if (o.event && tracked(live)) r.what = gatherTo(live, r, o.event.words, prompt) // events that come together: one message
@@ -1425,7 +1437,7 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
         const t = addTab(ws.id, { preset: s.preset, prompt, vars: true, model: s.model, effort: s.effort, perm: startPerm(s) }) // A82, A83, S77
         if (s.fresh) (t.schedule = s.id), save()
         r.tab = t.id
-        r.what = `started ${s.fresh ? 'fresh ' : ''}in a new tab, ${t.name}`
+        r.what = `started ${s.fresh ? 'fresh ' : ''}in a new tab, ${t.name}${its.length ? ` (${its[0].name} there has another ${unlike(s, its[0])})` : ''}`
       }
     }
     // R8: over a spend cap (cap.ts): its prompt is in its tab's queue, typed in as the cap lifts; said first, not a failure

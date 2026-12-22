@@ -1079,3 +1079,32 @@ test('S77: a scheduled run under the permission ceiling, its profile in Bypass t
   await rig.rpc('scheduleSet', { id: calm.id, preset: 'calm' })
   assert.equal(modeOf(await started(calm.id)), 'bypassPermissions')
 })
+
+// W44: Continue goes on in a live tab only when it's in the mode, model and effort the task names
+test('W44: a Plan task never goes into an Auto tab: a new tab in Plan, then that one; no mode named: the first tab', async t => {
+  const rig = await fresh(t, { env: { FAKE_MODE_LINE: '1' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'desk', perm: 'acceptEdits' })
+  const first = await until(async () => (x => x?.mode === 'acceptEdits' && x)(await rig.tab(ws.id)), 'in Accept edits')
+  const set = (o: object) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: ws.id, when: 'every day at 2am', ...o })
+  const plain = await set({ name: 'Any', prompt: 'any mode' })
+  const plan = await set({ name: 'Plan', prompt: 'plan it', perm: 'plan' })
+  const a = await rig.rpc('scheduleRun', { id: plain.id })
+  assert.equal(a.tab, first.id)
+  const b = await rig.rpc('scheduleRun', { id: plan.id })
+  assert.notEqual(b.tab, first.id)
+  assert.match(b.what, /^started in a new tab, claude.* \(claude.* there has another mode\)$/)
+  const tabs = async () => (await rig.rpc('state')).tabs
+  await until(async () => (await tabs()).find((x: any) => x.id === b.tab).mode === 'plan', 'in Plan')
+  assert.ok(!(await rig.screen(first.id)).includes('plan it'), 'the other tab got nothing')
+  assert.equal((await rig.rpc('scheduleRun', { id: plan.id })).tab, b.tab, 'the Plan one goes on')
+  assert.equal((await rig.rpc('scheduleRun', { id: plain.id })).tab, first.id)
+  // its mode changed since: no longer the one the task names
+  await until(async () => (await tabs()).find((x: any) => x.id === b.tab).status === 'idle', 'free')
+  await rig.rpc('tabMode', { tab: b.tab, mode: 'acceptEdits' })
+  const c = await rig.rpc('scheduleRun', { id: plan.id })
+  assert.ok(c.tab !== b.tab && c.tab !== first.id, c.what)
+  // another model
+  const d = await rig.rpc('scheduleRun', { id: (await set({ name: 'Haiku', prompt: 'small', model: 'haiku' })).id })
+  assert.match(d.what, /there has another model\)$/)
+})

@@ -2753,6 +2753,16 @@ function tabFilesGone(id: string) {
 // T1: a running tab whose agent never asks: started so (its mode, its profile's mode or flags) or switched to Bypass since
 // (tabMode's rt mode): a message to it is as strong as a command (main.ts' clientNo)
 export const tabNeverAsks = (t: Tab) => (pr => neverAsks(t.preset, t.perm ?? pr?.perm, ownArgs(t.preset, pr?.args)) || rt.get(t.id)?.mode === 'bypassPermissions')(presetOf(t))
+// the mode a tab is in now: a claude's as its footer shows it (undefined while it can't be read), else the one it started
+// in: its profile's flags', its own pick, its profile's
+export function modeNow(t: Tab): string | undefined {
+  const r = rt.get(t.id)
+  if (r?.modeUnknown) return
+  if (r?.mode) return r.mode
+  const pr = presetOf(t)
+  const args = ownArgs(t.preset, pr?.args)
+  return permInArgs(t.preset, args) ? permOfArgs(t.preset, args) : t.perm || pr?.perm
+}
 export function bypassNo(t: Tab) {
   if (policy()?.bypass === false) return 'Your managed policy requires approvals'
   if (sandboxed(t)) return 'Its sandbox rules this out'
