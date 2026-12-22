@@ -336,10 +336,10 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     else put()
   }
   const reply = (who: 'you' | 'agent', words: string) => setRe(replyTo(who, words)) // Reply on a message: the strip over the box; the bar focuses it
-  // U66: another model or effort for the next message (claude's /model, typed first by the daemon: turnModel.ts), this
-  // turn only or kept on the tab (a restart too); an effort, or codex's model, from its next restart only: kept
+  // U66: another model or effort for the next message (claude's /model and /effort, typed first by the daemon:
+  // turnModel.ts), this turn only or kept on the tab (a restart too); codex's from its next restart only: kept
   const [tm, setTm] = useState<{ open?: boolean; model?: string; effort?: string; keep?: boolean; err?: string }>({})
-  const liveModel = tab.preset === 'claude' && !tm.effort
+  const liveModel = tab.preset === 'claude'
   const send = () => {
     const t = text.trim()
     const sec = SECRET_CMD.exec(t) // #1: /secret (NAME): its dialog, a chip, nothing sent yet
@@ -827,7 +827,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
               <ModelPicker agent={tab.preset} value={tm.model} onChange={model => setTm(x => ({ ...x, model, err: undefined }))} placeholder="as it is" label="Model for the next message" />
               <EffortPick efforts={EFFORTS[tab.preset as Agent]} value={tm.effort} onChange={effort => setTm(x => ({ ...x, effort, err: undefined }))} none="effort as it is" />
               <span className="seg" role="group" aria-label="How long">
-                <button type="button" className={liveModel && !tm.keep ? 'on' : ''} disabled={!liveModel} data-tip={liveModel ? 'Its /model now, the one before back as the turn ends' : 'Only claude changes its model as it runs, and no agent its effort: Keep, from its next restart'} onClick={() => setTm(x => ({ ...x, keep: false }))}>This turn only</button>
+                <button type="button" className={liveModel && !tm.keep ? 'on' : ''} disabled={!liveModel} data-tip={liveModel ? 'Its /model and /effort now, the ones before back as the turn ends (Claude saves each as its default for new sessions)' : 'Only Claude changes them as it runs: Keep, from its next restart'} onClick={() => setTm(x => ({ ...x, keep: false }))}>This turn only</button>
                 <button type="button" className={tm.keep || !liveModel ? 'on' : ''} data-tip="Kept on the tab: a restart starts with it" onClick={() => setTm(x => ({ ...x, keep: true }))}>Keep</button>
               </span>
               {tm.err && <span className="warn small">{tm.err}</span>}

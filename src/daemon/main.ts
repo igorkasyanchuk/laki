@@ -121,7 +121,7 @@ import { prArtifacts } from './prArtifacts.ts'
 import { contextParts } from './contextParts.ts'
 import { wakeDismiss, wakeMark } from './wakeOffer.ts'
 import { browserLend, lendTick, lendTurnEnd } from './browse.ts'
-import { modelBack, sendWith } from './turnModel.ts'
+import { sendWith, turnBack } from './turnModel.ts'
 import { capTick, wsCapRaise } from './cap.ts'
 import { suggest, suggestAnswer } from './suggest.ts'
 import { flakeClear, flakeSuggestNow } from './flaky.ts'
@@ -1715,7 +1715,7 @@ core.turnEnds.add(lendTurnEnd) // S61: a Browsers tab lent for a turn goes back 
 stuckHooks.limit = (t, reset) => phoneMod.limitPhone(t, reset) // X49: a plan limit to the phone, with Continue on the paired agent
 phoneMod.limitGo.fn = tab => limitGoOn({ tab })
 phoneMod.limitGo.pair = t => limitPair(t)?.name
-core.turnEnds.add(modelBack) // U66: a model for one turn: the one before typed again
+core.turnEnds.add(turnBack) // U66, C27: a model or effort for one turn: the one before typed again
 // M12, M14: a reply in a card's thread: a held turn's Keep, or an ask's no with its words (Slack's gate, as its every call's)
 slackMod.slackHooks.card = (channel, ts) => {
   const a = phoneMod.askOfSlack(channel, ts)

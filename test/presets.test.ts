@@ -951,8 +951,8 @@ test('an agent installed while the daemon runs is among the presets within FOUND
 })
 
 // U66: another model for one send on a live claude: its own /model typed first, the message after its screen says so,
-// the one before typed back as the turn ends; no tab added, no profile written. Keep writes it on the tab; an effort,
-// or a model for an agent with no /model, only from its next restart
+// the one before typed back as the turn ends; no tab added, no profile written. Keep writes it on the tab (an effort:
+// C27, agent-switches.test.ts)
 test('U66: a model for one send: /model first, then the message, then back; no new tab, the profile as it was; keep stays on the tab', async t => {
   const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -964,7 +964,6 @@ test('U66: a model for one send: /model first, then the message, then back; no n
   const presets = JSON.stringify(before.presets)
   await assert.rejects(rig.rpc('send', { target: tab.id, text: 'x', model: 'gpt-9' }), /no model gpt-9 for claude/)
   await assert.rejects(rig.rpc('send', { target: tab.id, text: 'x', effort: 'turbo' }), /no effort turbo/)
-  await assert.rejects(rig.rpc('send', { target: tab.id, text: 'x', effort: 'high' }), /from its next restart only: keep it/)
   const r = await rig.rpc('send', { target: tab.id, text: 'hello there', model: 'haiku' })
   assert.equal(r.model, 'now')
   await until(async () => /answer: hello there/.test(await rig.screen(tab.id)), 'the message after the model')

@@ -1,16 +1,20 @@
 // U66: the next message on an agent tab with another model or effort, without a new workspace or a profile written.
-// A running claude takes its own /model command, typed before the message once its screen says the model is set (the
-// window's model chip, Slack's and Telegram's !model); "this turn only" types the one before back as that turn ends.
-// keep writes model and effort on the tab, so a restart starts with them (agentCmd.ts' flags). An agent with no such
-// command (codex, and every effort) takes them from its next restart only: keep, or it's refused.
-// ponytail: claude's /model only; codex's /model is a picker, and an effort has no command to type
+// A running claude takes its own /model and /effort (C27) commands, typed before the message once its screen says each
+// is set (the window's model chip, Slack's and Telegram's !model, !effort); "this turn only" types the ones before back
+// as that turn ends. keep writes model and effort on the tab, so a restart starts with them (agentCmd.ts' flags). An
+// agent with no such command (codex, a claude too old for /effort) takes them from its next restart only: keep, or it's
+// refused. Claude itself saves what either command sets as its default for new sessions (tried on 2.1.356; max is the
+// session's only): put back, that's the one before
+// ponytail: claude's own only; codex's /model is a picker
 import { EFFORTS, MODELS, type Agent, type Tab } from '../shared/types.ts'
-import { changed, presetOf, resolveTarget, rtOf, save, sessions, tracked, typeInto } from './core.ts'
+import { changed, presetOf, resolveTarget, rtOf, save, sessions, tracked, typeInto, wsLog } from './core.ts'
+import { statusOf } from './meters.ts'
 
 const MODEL_ID = /^[\w.:/@[\]-]{1,80}$/
-const SET = /Set model to|model set to/i // claude's confirm
+const SET = { model: /Set model to|model set to/i, effort: /Set effort level to|Effort level set to/i } // claude's confirms
+type Kind = keyof typeof SET
 export const WAIT_MS = Number(process.env.LAKI_MODEL_WAIT_MS) || 6000
-const back = new Map<string, string>() // a tab's model to type again as its turn ends (this turn only)
+const back = new Map<string, { model?: string; effort?: string }>() // a tab's, to type again as its turn ends (this turn only)
 
 // a model or effort for this agent, or why not (the words go to Slack, Telegram, the window as they are)
 export function turnPick(preset: string | undefined, o: { model?: unknown; effort?: unknown }) {
@@ -28,49 +32,74 @@ export async function sendWith<R extends object>(p: { target: string; model?: un
   if (!tracked(tab)) throw new Error(`${tab.name} isn't an agent: a model is an agent's`)
   const { model, effort } = turnPick(tab.preset, p)
   const keep = p.keep === true
-  const live = !!model && tab.preset === 'claude'
-  if (!keep && (!live || effort)) throw new Error(`${tab.name} takes ${model && !live ? 'that model' : 'an effort'} from its next restart only: keep it`)
+  const claude = tab.preset === 'claude'
+  if (!keep && !claude) throw new Error(later(tab, model ? 'that model' : 'an effort'))
+  const was = effort && !keep ? effortNow(tab) : undefined
+  if (effort && !keep && !was) throw new Error(later(tab, 'an effort')) // nothing to put back: not known yet
   if (keep) {
     if (model) tab.model = model === 'default' ? undefined : model
     if (effort) tab.effort = effort
     save(), changed()
   }
-  if (live) await liveModel(tab, model!, keep)
+  let now = false // the effort, taken as it runs
   let r: R
   try {
+    if (claude && model) await liveSet(tab, 'model', model, keep ? undefined : tab.model || presetOf(tab)?.model?.trim() || 'default')
+    if (claude && effort)
+      now = await liveSet(tab, 'effort', effort, was).then(
+        () => true,
+        e => { if (!keep) throw e; return false }, // kept: its next restart has it
+      )
     r = await go()
   } catch (e) {
-    modelBack(tab) // nothing went: this turn's model typed back now, not left on till some later turn ends
+    turnBack(tab) // nothing went: this turn's typed back now, not left on till some later turn ends
     throw e
   }
-  return { ...r, ...(model && { model: live ? 'now' : 'next restart' }), ...(effort && { effort: 'next restart' }) }
+  return { ...r, ...(model && { model: claude ? 'now' : 'next restart' }), ...(effort && { effort: now ? 'now' : 'next restart' }) }
 }
+const later = (tab: Tab, what: string) => `${tab.name} takes ${what} from its next restart only: keep it`
+// the effort it runs with: its status line's, else the one it was started with
+const effortNow = (tab: Tab) => statusOf(tab)?.effort ?? (tab.effort || presetOf(tab)?.effort?.trim() || undefined)
 
-async function liveModel(tab: Tab, model: string, keep: boolean) {
+// one of claude's own commands typed into it, idle, and its screen's word that it's set; was: what to put back after
+async function liveSet(tab: Tab, kind: Kind, to: string, was?: string) {
   const s = sessions.get(tab.id)
   if (!s || s.exited) throw new Error(`${tab.name} isn't running`)
-  if (rtOf(tab.id).status !== 'idle') throw new Error(`${tab.name} is ${rtOf(tab.id).status === 'waiting' ? 'asking you something' : 'working'}: change its model when it's idle`)
+  if (rtOf(tab.id).status !== 'idle') throw new Error(`${tab.name} is ${rtOf(tab.id).status === 'waiting' ? 'asking you something' : 'working'}: change its ${kind} when it's idle`)
+  if (!(await typed(tab, kind, to))) throw new Error(kind === 'effort' ? later(tab, 'an effort') : `${tab.name} didn't say its model was set: nothing sent`)
+  if (was) back.set(tab.id, { [kind]: was, ...back.get(tab.id) }) // the first one before stays
+  else delete back.get(tab.id)?.[kind] // kept: nothing to put back
+}
+async function typed(tab: Tab, kind: Kind, to: string) {
+  const s = sessions.get(tab.id)!
   // its confirm, a new one: a Set model line already on screen (an earlier /model) says nothing about this one
-  const sets = () => s.screenText(40).split('\n').slice(-12).filter(l => SET.test(l))
+  const sets = () => s.screenText(40).split('\n').slice(-12).filter(l => SET[kind].test(l))
   const was = sets()
-  typeInto(s, `/model ${model}`)
-  for (let t = 0; t < WAIT_MS; t += 100) {
+  typeInto(s, `/${kind} ${to}`)
+  for (let t = 0; t < WAIT_MS && !s.exited; t += 100) {
     await new Promise(ok => setTimeout(ok, 100))
     const now = sets()
-    if (now.length > was.length || (now.length > 0 && now.at(-1) !== was.at(-1))) {
-      if (!keep && !back.has(tab.id)) back.set(tab.id, tab.model || presetOf(tab)?.model?.trim() || 'default')
-      return
-    }
+    if (now.length > was.length || (now.length > 0 && now.at(-1) !== was.at(-1))) return true
   }
-  throw new Error(`${tab.name} didn't say its model was set: nothing sent`)
+  return false
 }
-// this turn only: the model before, typed again as the turn ends (main.ts adds it to core's turnEnds)
-export function modelBack(tab: Tab) {
-  const m = back.get(tab.id)
-  if (!m) return
-  back.delete(tab.id)
-  const s = sessions.get(tab.id)
-  if (s && !s.exited) setTimeout(() => !s.exited && rtOf(tab.id).status === 'idle' && typeInto(s, `/model ${m}`), 300)
+// this turn only: the model and effort before, typed again as the turn ends, one after the other (main.ts adds it to
+// core's turnEnds). One at work again by then (a queued message) gets them as that turn ends
+export function turnBack(tab: Tab) {
+  const b = back.get(tab.id)
+  if (!b) return
+  setTimeout(async () => {
+    for (const kind of ['model', 'effort'] as const) {
+      const s = sessions.get(tab.id)
+      if (!s || s.exited) return void back.delete(tab.id)
+      if (rtOf(tab.id).status !== 'idle' || back.get(tab.id) !== b) return
+      const to = b[kind]
+      if (!to) continue
+      delete b[kind]
+      if (!(await typed(tab, kind, to))) wsLog({ id: tab.workspace }, `${tab.name} didn't say its ${kind} is back to ${to}`)
+    }
+    if (back.get(tab.id) === b) back.delete(tab.id)
+  }, 300)
 }
 // Slack's and Telegram's: a message's leading !model <name> and !effort <level> taken off it, for send's model and effort
 // (this turn only); the rest goes on as the message. The names are checked by send (turnPick): an unknown one is said back

@@ -172,10 +172,13 @@ there: each change of status comes with `changed()`), for the turn timers (`sett
 **A model for one message** (U66, `daemon/turnModel.ts`): `send`'s `model`, `effort` and `keep` (the Reader's *Model ▾*,
 Slack's and Telegram's leading `!model` / `!effort`, `turnPrefix`) go through `sendWith`: `turnPick` checks them (claude's
 `MODELS` or a `claude-…` id, `EFFORTS[preset]`), keep writes them on the tab (agentCmd.ts' flags at its next start), and
-for a live idle claude it types its own `/model <name>` and waits for its screen's *Set model to* (`LAKI_MODEL_WAIT_MS`)
-before the message; this turn only keeps the one before (the tab's, its profile's, else `default`) and `modelBack`
-(core's `turnEnds`) types it back as the turn ends. Codex's `/model` is a picker and no agent has a command for its effort,
-so those need keep (from the next restart). No tab is added and no profile written. `test/presets.test.ts`,
+for a live idle claude it types its own `/model <name>` and `/effort <level>` (C27) and waits for its screen's *Set model
+to*, *Set effort level to* (`LAKI_MODEL_WAIT_MS`) before the message; this turn only keeps the ones before (the model: the
+tab's, its profile's, else `default`; the effort: its status line's, `statusOf().effort`, else the tab's, its profile's;
+not known: refused) and `turnBack` (core's `turnEnds`) types them back as the turn ends, or a queued one's after it.
+Claude 2.1.356 says *Set effort level to high (saved as your default for new sessions)* (max: this session only) and
+writes it in its own settings, as `/model` does: put back, that's the one before. A claude that says nothing in time, and
+codex, whose `/model` is a picker, need keep (from the next restart). No tab is added and no profile written. `test/presets.test.ts`,
 `test/slack.test.ts`, `test/telegram.test.ts`.
 
 A86 (codex 0.179 calls `-c`/`--config` deprecated): agentCli.ts' `codex-help` probe reads `codex --help`; where it lists

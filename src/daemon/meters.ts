@@ -8,7 +8,7 @@ import { basename, dirname, join, relative, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { planDone } from '../shared/todos.ts'
-import { partsTokens, type ChatHit, type Goal, HOME_ACCOUNT, type Parts, partsAdd, type PR, type PrCost, priceOf, type Tab, type TabView, type Today, type UsageWindow, type Workspace } from '../shared/types.ts'
+import { EFFORTS, partsTokens, type ChatHit, type Goal, HOME_ACCOUNT, type Parts, partsAdd, type PR, type PrCost, priceOf, type Tab, type TabView, type Today, type UsageWindow, type Workspace } from '../shared/types.ts'
 import { accountNamed, homeDir } from './accounts.ts'
 import { broadcast, changed, chatFile, findWs, keptChat, keptOnly, log, openPath, presetOf, state, wsLog } from './core.ts'
 import { type SkillLoad, ymd } from '../shared/skillAudit.ts'
@@ -942,7 +942,7 @@ export const statusDir = join(dir, 'statusline')
 export const statusSh = join(dir, 'statusline.sh')
 export const STATUS_FRESH = 10 * 60_000
 export const statusOn = () => state.settings?.statusBridge !== false
-type Line = { mtime: number; session?: string; used?: number; pct?: number; max?: number; limits: UsageWindow[] }
+type Line = { mtime: number; session?: string; effort?: string /* C27: what it runs with */; used?: number; pct?: number; max?: number; limits: UsageWindow[] }
 const lines = new Map<string, Line>()
 // a tab's, read again only when it changed (an mtime of its own); none: not written, or the setting off
 export function statusOf(t: Tab): Line | undefined {
@@ -960,6 +960,7 @@ export function statusOf(t: Tab): Line | undefined {
   const line: Line = {
     mtime,
     session: typeof j?.session_id === 'string' ? j.session_id : undefined,
+    effort: EFFORTS.claude!.find(e => e === j?.effort?.level),
     used: u && typeof u === 'object' ? (num(u.input_tokens) ?? 0) + (num(u.cache_creation_input_tokens) ?? 0) + (num(u.cache_read_input_tokens) ?? 0) : undefined,
     pct: num(cw?.used_percentage),
     max: num(cw?.context_window_size) || undefined,
