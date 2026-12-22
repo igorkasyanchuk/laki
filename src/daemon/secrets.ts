@@ -135,6 +135,14 @@ export function secretAsk(o: { label?: unknown; fields?: unknown; from?: { tab?:
   })
 }
 
+// a value as you typed or pasted it (R107): one trailing newline off (a copy's), nothing else, a space at its end kept
+function asTyped(v: unknown, none: string) {
+  const s = typeof v === 'string' ? v.replace(/\r?\n$/, '') : ''
+  if (!s.trim()) throw new Error(none)
+  if (s.length > SECRET_MAX) throw new Error(`longer than ${SECRET_MAX >> 10} KB`)
+  return s
+}
+
 // your answer (the card's): the value into its file, or no. saved: the one kept for it (its card said so); keep: this
 // value kept for next time, for the ask's project or for all projects
 export async function secretGive(o: { id?: string; value?: unknown; values?: unknown; refuse?: boolean; saved?: unknown; keep?: unknown }) {
@@ -144,10 +152,7 @@ export async function secretGive(o: { id?: string; value?: unknown; values?: unk
   if (a.fields) {
     // #7: every field's value, each in its own file
     const vs = o.values && typeof o.values === 'object' ? (o.values as Record<string, unknown>) : {}
-    const got = a.fields.map(f => ({ f, v: typeof vs[f.name] === 'string' ? (vs[f.name] as string).replace(/\r?\n$/, '') : '' }))
-    const empty = got.find(g => !g.v)
-    if (empty) throw new Error(`${empty.f.name} is empty: type it, or Refuse`)
-    if (got.some(g => g.v.length > SECRET_MAX)) throw new Error(`longer than ${SECRET_MAX >> 10} KB`)
+    const got = a.fields.map(f => ({ f, v: asTyped(vs[f.name], `${f.name} is empty: type it, or Refuse`) }))
     const paths = Object.fromEntries(got.map(g => [g.f.name, writeSecret(a.ws, `${a.label} ${g.f.name}`, g.v)]))
     log(`secret: ${a.label} (${a.fields.map(f => f.name).join(', ')}) for ${a.tab} in ${secretsDirOf(a.ws)}`) // the paths, never the values
     a.done({ paths })
@@ -155,9 +160,8 @@ export async function secretGive(o: { id?: string; value?: unknown; values?: unk
   }
   const k = o.saved === true ? keptFor(a.project, a.label) : undefined
   if (o.saved === true && !k) throw new Error('none is kept for it any more: type it')
-  const value = k ? keyRead(keyOf(k).name, keyOf(k).file) : typeof o.value === 'string' ? o.value.replace(/\r?\n$/, '') : ''
-  if (!value) throw new Error(k ? "the kept one can't be read (the Keychain didn't answer?): type it" : 'empty: type it, or Refuse')
-  if (value.length > SECRET_MAX) throw new Error(`longer than ${SECRET_MAX >> 10} KB`)
+  const value = k ? keyRead(keyOf(k).name, keyOf(k).file) : asTyped(o.value, 'empty: type it, or Refuse')
+  if (!value) throw new Error("the kept one can't be read (the Keychain didn't answer?): type it")
   if (!k && (o.keep === 'project' || o.keep === 'all')) {
     if (o.keep === 'project' && !a.project) throw new Error('its workspace has no project: keep it for all projects')
     await keep(o.keep === 'all' ? '*' : a.project!, a.label, value)
@@ -193,9 +197,7 @@ function writeSecret(ws: string, label: string, value: string) {
 // others (no workspace yet, a new one's prompt: _new), its path back for the prompt; the value is never logged, in the
 // view or sent back. The user's, a phone's (gates.ts); never an agent's
 export function secretKeep(o: { value?: unknown; label?: unknown; ws?: unknown }) {
-  const value = typeof o.value === 'string' ? o.value.trim() : ''
-  if (!value) throw new Error('empty: nothing to keep')
-  if (value.length > SECRET_MAX) throw new Error(`longer than ${SECRET_MAX >> 10} KB`)
+  const value = asTyped(o.value, 'empty: nothing to keep')
   const label = String(o.label ?? 'secret').replace(/[\x00-\x1f\x7f]+/g, ' ').trim().slice(0, 80) || 'secret'
   const ws = o.ws ? state.workspaces.find(w => w.id === o.ws) : undefined
   if (o.ws && !ws) throw new Error(`no workspace ${String(o.ws)}`)

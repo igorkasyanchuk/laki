@@ -449,7 +449,7 @@ test("Pass as a secret: a pasted secret into a 0600 file of the workspace's, the
   const [s] = secretsIn(typed)
   assert.equal(s.kind, 'GitHub token')
   await assert.rejects(rig.rpc('secretKeep', { value, label: s.kind, ws: ws.id, from: { ws: ws.id, tab: tab.id } }), /an agent can't keep a secret from a prompt box/)
-  await assert.rejects(rig.rpc('secretKeep', { value: ' ', ws: ws.id }), /empty/)
+  for (const blank of [' ', '\n', ' \n\t']) await assert.rejects(rig.rpc('secretKeep', { value: blank, ws: ws.id }), /empty/)
   const { path } = await rig.rpc('secretKeep', { value, label: s.kind, ws: ws.id })
   assert.ok(path.startsWith(join(rig.data, 'ws-secrets', ws.id, 'github-token-')), path)
   assert.equal(readFileSync(path, 'utf8'), value)
@@ -465,6 +465,14 @@ test("Pass as a secret: a pasted secret into a 0600 file of the workspace's, the
   const { secretNamed } = await import('../src/shared/secrets.ts')
   const att = await rig.rpc('secretKeep', { value: 'not-a-real-deploy-key', label: 'DEPLOY_TOKEN', ws: ws.id })
   assert.equal(readFileSync(att.path, 'utf8'), 'not-a-real-deploy-key')
+  // R107: as typed: a space at either end stays, one trailing newline goes
+  const spaced = '  fake secret\twith spaces '
+  for (const [value, kept] of [[spaced, spaced], [`${spaced}\n`, spaced], [`${spaced}\r\n`, spaced], ['fake\n\n', 'fake\n']]) {
+    const k = await rig.rpc('secretKeep', { value, label: 'SPACED', ws: ws.id })
+    assert.deepEqual([readFileSync(k.path, 'utf8'), statSync(k.path).mode & 0o777], [kept, 0o600])
+  }
+  await assert.rejects(rig.rpc('secretKeep', { value: ` ${'x'.repeat(64 << 10)}`, ws: ws.id }), /longer than 64 KB/)
+  assert.ok(!rig.out.includes('fake secret') && !JSON.stringify(await rig.rpc('state')).includes('fake secret'), 'in no log or view')
   assert.equal(secretNamed(att.path, 'DEPLOY_TOKEN'), `The secret DEPLOY_TOKEN is in the file ${att.path}; read it from there and never print it.`)
   // no workspace yet (a new one's prompt): a folder for those
   const root = await rig.rpc('secretKeep', { value, label: 'token' })

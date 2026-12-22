@@ -30,6 +30,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A secret's file (`/secret`, *Pass as a secret*) that a waiting message names is kept until a day after it goes, not deleted 24 hours after it was written.
 - *Stop all agents* stops queued messages that are just being typed in too: they stay in the queue, held. After a failed *Send all* they are separate messages again.
 - *Continue on a fresh branch* stops before it switches when a merge has a change of its own, which would not come along.
+- A password attached with `/secret` is kept exactly as typed: a space at its start or end stays.
 
 ## 0.106.0 · Dec 21, 2026
 

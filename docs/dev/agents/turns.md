@@ -106,7 +106,7 @@ AI's, the Board's) and the Reader's box, the phone's too): `shared/secrets.ts` `
 plus `PAIR`, the generic `password=` pairs with an entropy check; a UUID, a 40-hex hash, a base64 picture never match)
 runs in the window as the text changes; a line under the box names the kind, the value `maskSecret`ed (first 4, last
 3), *Send as it is* (that exact text, a `Set` in memory) and *Pass as a secret*: `secretKeep` (`value`, `label`, `ws`;
-refused from an agent; a phone's) writes it with `secretGive`'s `writeSecret` beside the workspace's others
+refused from an agent; a phone's) writes it as it was typed (R107, `asTyped`, `secretGive`'s too: one trailing newline off, blank refused) with `secretGive`'s `writeSecret` beside the workspace's others
 (no `ws`, a new workspace's prompt: `ws-secrets/_new`, tidied with the rest; a wrapped tab reads the one its first prompt names, `keptNamed`) and `secretLine` replaces the value
 with its path. ⏎ with the line showing arms it (`guard`), ⏎ again sends: never blocked. Drafts are kept
 `maskSecrets`ed (`useDraft`'s localStorage, `tabDraft`). `fileRead` with `storage` refuses a `.laki-secrets` path:
