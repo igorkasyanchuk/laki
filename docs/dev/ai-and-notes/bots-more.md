@@ -173,6 +173,10 @@ A89: a running step's question comes to its bot though its workspace is unfollow
 `botStepAsk`): one event naming the batch, the step, the workspace and the tab, the question and its choices fenced; once
 a wait (`Runtime.waitAt`), dropped in `botsWake` when that wait is over before the bot reads it. `laki_answer` takes that
 workspace (it's the bot's: `fromBot.id`). One it can't answer, or a bot that's off: not muted (phone.ts `botQuiet`).
+A90: a bot's workspaces are muted for you (phone.ts `botQuiet`) only while it can hear them: `hearHooks.hears`, bots.ts
+`botHears`: on, bots not paused, no snooze or quiet hours (`restTill`), under its Spend a day. An ask its mute kept from
+the phone (`quietAsks`: its words and the wait's start) goes out once when it stops hearing while that wait still stands
+(`prune`, with each view); Do not disturb and your own mute as ever; heard again, muted again, no second push.
 A30: a step's `schema` (JSON Schema, an object or its text; `schemaProblems` refuses one that can't be checked): its
 prompt asks for that JSON, `typed` checks its file, else its last answer (`schemaCheck`, as a workflow block's: X22), and
 sends it what was wrong once (`fixed`); again wrong, it failed with why (*Retry failed* starts it anew). Its reduce finds

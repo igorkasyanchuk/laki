@@ -10,7 +10,7 @@ import { botCant, denyOf, groupAsks, secretText, type WaitKind, waitKind } from 
 import type { Ask } from '../shared/types.ts'
 import { badgeOf } from '../shared/nextStep.ts'
 import { plainLines } from '../shared/island.ts'
-import { ALERT_WAIT, answerOk, botsOn, type PopupView, pushOn, type Tab, type TabView, type Webhook, type Workspace } from '../shared/types.ts'
+import { ALERT_WAIT, answerOk, type Bot, botsOn, type PopupView, pushOn, type Tab, type TabView, type Webhook, type Workspace } from '../shared/types.ts'
 import type { RiskLine } from '../shared/walk.ts'
 import { answered } from './askStreak.ts'
 import { answer, changed, log, rtOf, save, sessions, state, statusOf, tabView, touched, view } from './core.ts'
@@ -113,17 +113,34 @@ function groupOf(tab: Tab, a: Ask) {
 // a muted workspace, or one of a muted project (Mute project): yours; mutedWs: or one its bot hears (botQuiet)
 export const ownMute = (ws?: Workspace) => !!ws && (!!ws.muted || !!state.projects.find(p => p.id === ws.project)?.muted)
 export const mutedWs = (ws?: Workspace) => ownMute(ws) || (!!ws && botQuiet(ws))
+export const hearHooks: { hears?: (b: Bot) => boolean } = {} // A90: bots.ts botHears: a bot off, paused, resting or past its spend a day hears nothing
 export const batchHooks: { runs?: (ws: string) => boolean } = {} // botBatch.ts: a batch not ended has a step there
 // a workspace a bot started and still follows is muted for you (its Settings' Muted for you, on unless turned off): the
 // bot hears its agents' asks and finishes. Not while one of them waits on what that bot can't answer (shared/ask.ts
-// botCant), nor once you unmuted it (muted: false) or the bot let it go (stopped, unfollowed, off, deleted, Bots off)
+// botCant), nor once you unmuted it (muted: false) or the bot let it go (stopped, unfollowed, off, deleted, Bots off), nor
+// while it hears nothing itself (hearHooks: paused, snoozed, its quiet hours, past its spend a day)
 export function botQuiet(ws: Workspace, tabs?: readonly TabView[]) {
   const fb = ws.fromBot
   if (ws.muted !== undefined || !fb || fb.stopped || (fb.unfollowed && !(fb.batch && batchHooks.runs?.(ws.id))) || !botsOn(state.settings)) return false // a batch's: while it runs, the batch tells its bot
   const b = state.bots?.find(x => x.id === fb.id && !x.off)
-  if (!b || b.muteWs === false) return false
+  if (!b || b.muteWs === false || hearHooks.hears?.(b) === false) return false
   const waits = tabs ? tabs.filter(t => t.status === 'waiting') : state.tabs.filter(t => t.workspace === ws.id && statusOf(t) === 'waiting').map(t => tabView(t, 'waiting'))
   return !waits.some(t => (tool => (tool ? tool !== 'AskUserQuestion' || !b.answerAgents : botCant(t, !!b.answerAgents)))(rtOf(t.id).perm?.tool)) // its hook's ask, its menu read or not
+}
+// A90: the asks a bot's mute kept from the phone (tab: its words and the wait's start, noted as the view has it): one whose bot stops hearing while it
+// still waits is pushed then, once (looked at with each view: prune). ponytail: in memory, a restart forgets them
+const quietAsks = new Map<string, { text: string; at?: number }>()
+function quietOver() {
+  for (const [id, a] of quietAsks) {
+    const t = state.tabs.find(x => x.id === id)
+    const ws = t && state.workspaces.find(w => w.id === t.workspace && !w.archived)
+    const at = t && rtOf(id).waitAt
+    a.at ??= at
+    const over = !ws || !at || at !== a.at
+    if (!over && botQuiet(ws)) continue
+    quietAsks.delete(id)
+    if (!over) phone(t!, 'waiting', a.text)
+  }
 }
 // M7: a finished turn's riskiest changed line (turns.ts, from the diff it reads for the turn's card anyway), waited for at
 // most RISK_MS: the push says it when there is one, and never waits longer for it. None: nothing tracks that tab's turns
@@ -147,6 +164,7 @@ export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = f
   const ws = state.workspaces.find(x => x.id === tab.workspace)
   if (quiet(ws, kind === 'waiting')) return // U8: Do not disturb: an important workspace's ask only
   const t = to(kind, bell, tab.workspace)
+  if (kind === 'waiting' && !bell && ws && !ownMute(ws) && botQuiet(ws)) quietAsks.set(tab.id, { text })
   if ((!t.hook && !t.tg && !t.sl) || pushed.get(tab.id) === kind || (!bell && (tab.muted || mutedWs(ws))) || hidden(ws)) return
   pushed.set(tab.id, kind)
   // #1: at the Mac a turn's end shows there only; an ask goes to the phone only if it still waits after pushAfter (you
@@ -292,7 +310,7 @@ let tapFor = '' // the webhook tapCursor is for: another one (Settings changed m
 const tapStart = (w: Webhook) => ((tapFor = `${w.format}|${w.url}`), (tapCursor = String(Math.floor(Date.now() / 1000) - 5)))
 // the asks past their day, or no longer on screen as pushed: their taps dropped, Telegram's messages edited (core's
 // changed() runs it as the view changes: an ask answered on the Mac says so on the phone at once)
-export const prune = () => awaiting.forEach((a, k) => (a.until < Date.now() || !stillAsks(a)) && gone(k))
+export const prune = () => (quietOver(), awaiting.forEach((a, k) => (a.until < Date.now() || !stillAsks(a)) && gone(k)))
 function listen(w: Webhook) {
   if (w.format === 'webpush') return prune() // its taps come to /tap: nothing to poll; the stale ones go as each new one comes
   if (tapStop) return

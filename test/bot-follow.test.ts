@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { orderOf, queueMap } from '../src/shared/queueMap.ts'
@@ -515,4 +516,67 @@ test("a bot's workspace: muted for you, but for a permission; its bot's switch a
   assert.equal(JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).workspaces.find((w: any) => w.id === ws.id).muted, false)
   await rig.rpc('wsSet', { id: ws.id, muted: true })
   assert.deepEqual(await seen(), [true, ''])
+})
+
+// a webhook's pushes (json), as they come
+async function pushes(t: TestContext) {
+  const got: { event: string; tab: string; message?: string }[] = []
+  const srv = createServer(async (q, r) => {
+    let body = ''
+    for await (const c of q) body += c
+    got.push(JSON.parse(body))
+    r.end('ok')
+  })
+  await new Promise<void>(ok => srv.listen(0, '127.0.0.1', ok))
+  t.after(() => srv.close())
+  return { got, webhook: { url: `http://127.0.0.1:${(srv.address() as { port: number }).port}/topic`, format: 'json' } }
+}
+
+// A90: a bot's workspaces are muted for you only while that bot can hear them (phone.ts botQuiet, bots.ts botHears)
+test('A90: a bot paused, snoozed or past its spend a day mutes nothing: the ask that waits is pushed once; muted again after', async t => {
+  let cost = 0
+  const { rig, p, bot, as } = await world(t, { LAKI_PUSH_WAIT_MS: '100', LAKI_METER_MS: '200' }, () => reply({ content: 'Seen.' }, { prompt_tokens: 10, completion_tokens: 1, cost }))
+  const { got, webhook } = await pushes(t)
+  await rig.rpc('settingsSet', { webhook })
+  await rig.rpc('botSet', { id: bot.id, answerAgents: true })
+  const muted = async (ws: string) => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws).mutedBy === 'bot'
+  // an agent's choice question, the bot's to answer: muted, no push
+  const asks = async (name: string) => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name, prompt: 'quiz', ...as })
+    const tab = (await until(() => rig.tab(ws.id), 'its agent')).id as string
+    await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab)?.ask?.options?.length, `${name} asks`)
+    await sleep(500)
+    assert.equal(await muted(ws.id), true, name)
+    assert.equal(got.filter(x => x.tab === tab).length, 0, `${name}: muted`)
+    return { ws: ws.id as string, tab }
+  }
+  const once = async (tab: string) => (await until(() => got.some(x => x.tab === tab), 'its push'), await sleep(400), assert.equal(got.filter(x => x.tab === tab).length, 1))
+  const a = await asks('paused')
+  await rig.rpc('botsPause', { on: true })
+  await once(a.tab)
+  assert.equal(await muted(a.ws), false)
+  await rig.rpc('botsPause', { on: false })
+  assert.equal(await muted(a.ws), true)
+  await rig.rpc('botsPause', { on: true }) // the same wait: no second push
+  await rig.rpc('botsPause', { on: false })
+  await once(a.tab)
+
+  const b = await asks('snoozed')
+  await rig.rpc('botSet', { id: bot.id, snooze: Date.now() + 3600e3 })
+  await once(b.tab)
+  assert.equal(await muted(b.ws), false)
+  await rig.rpc('botSet', { id: bot.id, snooze: 0 })
+  assert.equal(await muted(b.ws), true)
+
+  // past its spend a day (its own ask's dollars)
+  const c = await asks('spent')
+  await rig.rpc('botSet', { id: bot.id, cap: 0.5 })
+  cost = 1
+  await rig.rpc('botAsk', { id: bot.id, text: 'spend' })
+  await once(c.tab)
+  assert.equal(await muted(c.ws), false)
+  await rig.rpc('botSet', { id: bot.id, cap: null })
+  assert.equal(await muted(c.ws), true)
+  await once(c.tab)
+  assert.equal(got.filter(x => [a.tab, b.tab, c.tab].includes(x.tab)).length, 3, 'one push each')
 })

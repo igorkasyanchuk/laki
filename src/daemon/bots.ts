@@ -31,7 +31,7 @@ import { DONE_ASK, DONE_FACT, doneFacts, doneOk } from '../shared/botDone.ts'
 import { stats } from './files.ts'
 import { plainLine } from '../shared/island.ts'
 import { trashRoot } from './archive.ts'
-import { botPhone, hidden as phoneHidden, unheld } from './phone.ts'
+import { botPhone, hearHooks, hidden as phoneHidden, unheld } from './phone.ts'
 import { tgWsGone } from './telegram.ts'
 import { type FollowEnd, type Follower, followHooks, followOn, followsOff, followsRead } from './botFollow.ts'
 import { hhmm } from './schedule.ts'
@@ -113,6 +113,9 @@ export function botMay(b: Bot) {
   const at = botCapToday(b)
   if (at !== undefined && spent >= at) throw new Error(`${b.name} spent ${guess ? '~' : ''}$${spent.toFixed(2)} of its $${at} a day (its asks and its workspaces' agents): more tomorrow, or raise Spend a day in its Settings`)
 }
+
+// A90: it can hear its workspaces now: on, no Pause all, no snooze or quiet hours, under its spend a day (phone.ts botQuiet)
+export const botHears = (b: Bot) => !b.off && !botsPaused() && !restTill(b, now()) && (at => at === undefined || botSpent(b) < at)(botCapToday(b))
 
 const spentToday = (b: Bot) => (b.spent?.day === dayOf(now()) ? b.spent.usd : 0)
 // Settings › Limits: today's and this month's dollars and tokens, its own asks (ai.ts aiUsage's rows) and its workspaces'
@@ -1303,6 +1306,7 @@ const undid = (tab: Tab) => event(tab.workspace, `${agentOf(tab)}'s turn was hel
 // work, a line said in a chat); the moments that wake one
 export function botsWire(w: BotWake) {
   wake = w
+  hearHooks.hears = botHears
   evLoad()
   setImmediate(asksBack) // R103: once main.ts has wired askHooks
   // a turn held as the last daemon went (turns.ts restoreHeldTurns): told once you say
