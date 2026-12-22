@@ -13,7 +13,7 @@ import { archiveBack, archivedHead, archivedRef, archiveHas, archiveHead, archiv
 import { SAFE_GIT, worktreeLock } from './gitFence.ts'
 import { pruneSafe } from './gitTidy.ts'
 import { broken, forward, hosts, hostScript, hostUp, live, mac, making, readHostCfgs, sshIn } from './hosts.ts'
-import { headOf } from './pr.ts'
+import { headOf, opOf } from './pr.ts'
 import { stopShares, stopTunnels } from './remote.ts'
 import { asleep } from './resources.ts'
 import { ranOf, scriptLog } from './scriptLogs.ts'
@@ -171,6 +171,9 @@ async function archive(ws: Workspace, o: { ifClean?: boolean; allowLose?: boolea
   if (ws.kind !== 'worktree' && !scratch) throw new Error('only worktree workspaces can be archived')
   lockNo(ws)
   if (scratch) return (h => h ?? void (stopWs(ws), archivedNow(ws, o)))(await gated('archive', ws, o))
+  // R128: what git keeps of a paused merge or rebase is in the worktree's own git dir: gone with it, a Restore has only its files
+  const op = !ws.host && ws.codespace === undefined && existsSync(ws.path) ? opOf(ws.path) : undefined
+  if (op) throw new Error(`${ws.name ?? ws.id} was not archived: a ${op.kind} is paused in it. Continue or abort it first. Nothing was removed`)
   if (ws.codespace === '') throw new Error(making.has(ws.id) ? 'its codespace is still being made' : 'it has no codespace (making it failed): delete it')
   if (ws.host && ws.codespace === undefined) await hostUp(ws.host) // else teardown leaves the worktree there, and Restore fails on it
   if (o.ifClean && ws.codespace === undefined && (ws.host || existsSync(ws.path))) { // a stopped codespace keeps its files
@@ -265,10 +268,12 @@ export const filesBack = (ws: Workspace, ref?: string): Promise<string | undefin
       if (e.unrestored) ws.unrestored = e.unrestored
       save()
       wsLog(ws, `restore: ${e.message}`)
-      void Promise.resolve(alertShow({ title: 'Files not restored', text: `${ws.name ?? ws.id}: its uncommitted files didn't come back (${e.unrestored?.why ?? e.message}). Laki keeps them: Try again is on the workspace.`, to: ws.id }, 'notice', 'Laki')).catch(() => {})
+      if (state.workspaces.includes(ws)) unrestoredSay(ws, e.message) // one from the trash isn't there yet: wsTrashRestore's, once it is
       return e.message
     },
   )
+export const unrestoredSay = (ws: Workspace, why: string) =>
+  void Promise.resolve(alertShow({ title: 'Files not restored', text: `${ws.name ?? ws.id}: its uncommitted files didn't come back (${ws.unrestored?.why ?? why}). Laki keeps them: Try again is on the workspace.`, to: ws.id }, 'notice', 'Laki')).catch(() => {})
 // its card's Try again, once what was in the way is gone; dismiss: put right by hand, the card goes (git keeps them till
 // the trash's days end). The user's (gates.ts)
 export async function wsFilesBack(o: { ws: string; dismiss?: boolean }) {
@@ -289,9 +294,11 @@ export async function wsFilesBack(o: { ws: string; dismiss?: boolean }) {
 
 // R116: at its path already: its own worktree, sound and on its branch, is what a Restore cut short (the daemon stopped)
 // left, gone on with; anything else is refused in words, never written over. An empty folder is git's to fill
-async function leftThere(proj: Project, ws: Workspace) {
+export async function leftThere(proj: Project, ws: Workspace) {
   if (proj.host || !existsSync(ws.path) || (statSync(ws.path).isDirectory() && !readdirSync(ws.path).length)) return false
   const no = (what: string) => new Error(`${ws.path} is there already, ${what}: Laki won't write over it. Move it away, then restore again`)
+  const its = state.workspaces.find(w => w.id !== ws.id && !w.archived && w.path === ws.path)
+  if (its) throw no(`the workspace ${its.name ?? its.id}'s`)
   const real = realpathSync(ws.path)
   const listed = (await git(proj, 'worktree', 'list', '--porcelain')).split('\n').some(l => l.startsWith('worktree ') && (p => p === real || (existsSync(p) && realpathSync(p) === real))(l.slice(9)))
   if (!listed || brokenOf({ ...ws, archived: false })) throw no("and it isn't this workspace's worktree")
@@ -331,8 +338,8 @@ async function restore(ws: Workspace) {
   }
   if (ws.codespace) await hostUp(ws.host!, true).catch(() => {}) // started again (connect's csUp): hostUp refuses an archived one's otherwise
   if (ws.host) await readHostCfgs(ws)
-  else if (proj.kind !== 'scratch') await copyIncludes(proj, ws) // archiving took them with the worktree
   if (proj.kind !== 'scratch') await filesBack(ws)
+  if (!ws.host && proj.kind !== 'scratch') await copyIncludes(proj, ws) // archiving took them with the worktree. R130: after its own files: the checkout's copy never stands in their way
   if (!proj.host && proj.git !== false) await git(proj, 'update-ref', '-d', archivedHead(ws.id)).catch(() => {})
   ws.archived = false
   ws.archivedAt = undefined

@@ -41,6 +41,9 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The model menu shows each model's context window where it's known.
 - Screen readers hear that an agent stopped, and why: an error, a usage limit or a sign-out.
 - One damaged look setting (from an agent, a synced repo or a file) no longer keeps Laki's window from opening.
+- A workspace with a merge or rebase paused in it is no longer archived: continue or abort it first. Delete names it.
+- Restore puts a workspace's own files back before the ones copied from your checkout, which could stand in their way.
+- A Restore from Deleted workspaces cut short by a restart goes on when you press it again.
 
 ## 0.107.0 · Dec 22, 2026
 

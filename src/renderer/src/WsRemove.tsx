@@ -56,7 +56,7 @@ export function wsRemoveOf(r: WsRemoveIn) {
   }
   // what Delete takes with it, said first, a line each: where it is, uncommitted files, commits not pushed, its PR, agents
   // at work, servers, the storage folder's files; the daemon's git counts (wsPeek) are waited for 1.5 s at most
-  type Peek = { dirty?: number; ahead?: number; unpushed?: number; subs?: string[]; ignored?: string[]; files?: string[] }
+  type Peek = { dirty?: number; ahead?: number; unpushed?: number; subs?: string[]; ignored?: string[]; files?: string[]; op?: string }
   // and what git status doesn't count (the daemon's `unsaved`): uncommitted work inside a submodule, ignored files your
   // checkout hasn't got the same. Archive's second question (wsArchive's { dirty }) lists them too
   const few = (a: string[]) => `${a.slice(0, 3).join(', ')}${a.length > 3 ? ` and ${a.length - 3} more` : ''}`
@@ -90,6 +90,7 @@ export function wsRemoveOf(r: WsRemoveIn) {
     if (pk.dirty !== undefined) facts.push({ label: 'Changes', icon: 'changes', tone: pk.dirty ? (stops || kept ? 'warn' : 'bad') : 'ok', value: pk.dirty ? `${n(pk.dirty, 'uncommitted file')}${pk.files?.length ? ` (${few(pk.files)})` : ''}: ${stops ? 'kept in the stopped codespace' : kept || 'lost'}` : 'none uncommitted' })
     if (trash && away && (pk.dirty || pk.unpushed)) facts.push({ label: 'Not kept', icon: 'trash', tone: 'warn', value: `${w.host ? `on ${w.host}` : 'in a codespace'}: nothing goes to Deleted workspaces, there's no Undo` })
     facts.push(...peekFacts(pk, stops, !!kept))
+    if (pk.op) facts.push({ label: 'Paused', icon: 'gitMerge', tone: 'bad', value: `a ${pk.op}: ${archive ? 'continue or abort it first' : "lost, Undo doesn't bring it back"}` })
     if (pk.ahead) facts.push({ label: 'Commits', icon: 'gitCommit', tone: pk.unpushed ? 'warn' : 'ok', value: `${n(pk.ahead, 'commit')} not in ${w.base}${pk.unpushed ? `, ${pk.unpushed} not pushed` : ', all pushed'} (on the branch)` })
     if (pr) facts.push({ label: pr.forge === 'gitlab' ? 'MR' : 'PR', icon: merged ? 'gitMerge' : 'pr', pr: prState(pr), chip: merged ? 'Merged' : pr.draft && open ? 'Draft' : open ? 'Open' : 'Closed', value: `${prNo(pr)}${pr.title ? ` · ${pr.title}` : ''} (stays on ${forgeName(pr)})` })
     if (pr?.author) facts.push({ label: 'Author', icon: 'user', value: `${pr.author}${pr.mine ? ' (you)' : ''}` })
@@ -100,14 +101,14 @@ export function wsRemoveOf(r: WsRemoveIn) {
     const kids = view?.workspaces.filter(x => x.parent === w.id && !x.archived) ?? []
     if (kids.length) facts.push({ label: 'On top of it', icon: 'gitBranch', tone: 'warn', value: `${kids.map(wsName).join(', ')}: ${kids.length === 1 ? 'its' : 'their'} base stays ${w.branch} (keep the branch for them)` })
     facts.push({ label: 'Created', icon: 'clock', value: ago(w.created) })
-    const verdict = rmVerdict({ archive, kept: (archive || !!kept) && !w.host && w.codespace === undefined, trash: kept ? trash : undefined, kids: kids.length, cs: stops, worktree: w.kind === 'worktree', dirty: pk.dirty, subs: pk.subs?.length, ignored: pk.ignored?.length, ahead: pk.ahead, unpushed: pk.unpushed, lost: !stops, pr, busy: busy.length, artifacts: w.artifacts ?? 0, keptArts })
+    const verdict = rmVerdict({ archive, kept: (archive || !!kept) && !w.host && w.codespace === undefined, trash: kept ? trash : undefined, kids: kids.length, cs: stops, worktree: w.kind === 'worktree', dirty: pk.dirty, subs: pk.subs?.length, ignored: pk.ignored?.length, op: pk.op, ahead: pk.ahead, unpushed: pk.unpushed, lost: !stops, pr, busy: busy.length, artifacts: w.artifacts ?? 0, keptArts })
     return { facts, verdict }
   }
   // U29: one of several in the sidebar's bulk Delete or Archive: rmFacts' inputs as a row (wsRow.ts) and its RmState
   const rmRow = async (w: WorkspaceView, archive: boolean, pk?: Peek) => {
     pk ??= await peekWs(w)
     const v = view ?? { tabs: [], workspaces: [], projects: [], settings: undefined, caps: undefined, api: undefined }
-    return wsRiskRow(w, v as Pick<View, 'tabs' | 'workspaces' | 'projects' | 'settings' | 'caps' | 'api'>, archive, { dirty: pk.dirty, ahead: pk.ahead, unpushed: pk.unpushed, subs: pk.subs?.length, ignored: pk.ignored?.length })
+    return wsRiskRow(w, v as Pick<View, 'tabs' | 'workspaces' | 'projects' | 'settings' | 'caps' | 'api'>, archive, { dirty: pk.dirty, ahead: pk.ahead, unpushed: pk.unpushed, subs: pk.subs?.length, ignored: pk.ignored?.length, op: pk.op })
   }
   const rmWs = async (w: WorkspaceView) => {
     // C5: its artifacts are kept (Settings › Resources › Artifacts of deleted workspaces) unless this is ticked

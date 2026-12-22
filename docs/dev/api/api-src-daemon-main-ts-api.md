@@ -94,3 +94,6 @@ path })` (botWork.ts, BOT_OWN, BOT_WHERE by its ws): a copy to `artifacts/from/<
 A23: `planCopy({ page: { project, kind, slug }, to, kind? })`: a page (a bot's) copied into a project's specs; the
 result is the new Plan with `prompt` for a spec. `botTasks`' `spec` ("project/slug").
 
+`wsSet` is all or nothing (R129), as `projectSet`'s `projectDraft`: every field is checked (the icon, `browser`, merge
+when green, a name that is text, a color of `TAB_COLORS` or none, a later start's prompt of `DRAFT_MAX` at most) before
+the first is written. A new field's check goes above that line.

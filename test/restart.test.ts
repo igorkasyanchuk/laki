@@ -1,7 +1,7 @@
 // A daemon that starts again: one at a time, agents resumed, shells brought back, archive and restore, a broken state.json;
 // a test's daemon gone with its test process.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { get } from 'node:http'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -593,4 +593,37 @@ test("#S1: a saved screen's tail starts at a line: no half escape sequence or ch
   assert.equal(screenTail(`${'x'.repeat(20)}12 apples`, 9), '12 apples', 'digits that are text stay')
   for (const n of [5, 9, 11, 12, 15]) assert.ok(Buffer.byteLength(screenTail(long, n)) <= n && !/^[[0-9;:]+m|^\x1b(?!\[[0-9;]*m)/.test(screenTail(long, n)), `no raw fragment at ${n}`)
   assert.equal(screenTail(`ab\n${'ж'.repeat(3)}`, 5), 'жж', 'no line break, a cut through a character: from the first whole one')
+})
+
+// R131: what a Restore from Deleted workspaces cut by a restart leaves: its worktree made, its record still in the trash
+test('R131: a trash Restore cut half way goes on from its own worktree: files, queue and tab back, the record gone; another folder there is refused', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const gone = async (name: string) => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name })
+    await until(async () => /> /.test(await rig.screen((await rig.tab(ws.id)).id)), 'claude up')
+    writeFileSync(join(ws.path, 'wip.txt'), 'only here\n')
+    await rig.rpc('send', { target: ws.id, text: 'slow one' })
+    await until(async () => (await rig.tab(ws.id)).status === 'running', 'its turn')
+    await rig.rpc('send', { target: ws.id, text: 'and then this', whenIdle: true })
+    assert.equal((await rig.rpc('wsRm', { id: ws.id })).trashed, true)
+    return ws
+  }
+  const ws = await gone('cut')
+  const other = await gone('foreign')
+  await rig.stop()
+  execFileSync('git', ['-C', rig.repo, 'worktree', 'add', '-q', ws.path, ws.branch])
+  mkdirSync(other.path, { recursive: true })
+  writeFileSync(join(other.path, 'theirs.txt'), 'theirs\n')
+  await rig.start()
+  const [a, b] = await Promise.all([rig.rpc('wsTrashRestore', { id: ws.id }), rig.rpc('wsTrashRestore', { id: ws.id }).catch(() => undefined)])
+  if (b) assert.equal(a.id, b.id, 'asked twice: one Restore')
+  assert.equal(readFileSync(join(ws.path, 'wip.txt'), 'utf8'), 'only here\n')
+  const s = await rig.rpc('state')
+  assert.equal(s.workspaces.filter((w: any) => w.path === ws.path).length, 1)
+  assert.deepEqual((await rig.tab(ws.id)).queue, ['and then this'])
+  assert.deepEqual((await rig.rpc('wsTrashList')).map((r: any) => r.id), [other.id])
+  await assert.rejects(rig.rpc('wsTrashRestore', { id: other.id }), /is there already, and it isn't this workspace's worktree/)
+  assert.equal(readFileSync(join(other.path, 'theirs.txt'), 'utf8'), 'theirs\n')
+  assert.ok(!existsSync(join(other.path, 'wip.txt')))
 })

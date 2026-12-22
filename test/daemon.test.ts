@@ -762,3 +762,30 @@ test("U20: an agent's helper is stamped so; idle, it sleeps after 5 minutes whil
   assert.deepEqual(await rig.rpc('sleepTick', { now: min(6) }), [])
   assert.deepEqual((await rig.rpc('sleepTick', { now: min(481) })).sort(), [lead, h.id, mine.id, h2.id, h3.id].sort(), 'past 8 hours: all')
 })
+
+// R129: every field is checked before the first is written: a refused call leaves nothing half changed for the next save
+test('R129: wsSet is all or nothing: one bad field and none of the others is kept; a good call sets them all', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'whole' })
+  const now = async () => (({ name, color, icon, waitingOn, autoLand }) => ({ name, color, icon, waitingOn, autoLand }))((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id))
+  await rig.rpc('wsSet', { id: ws.id, color: 'blue', icon: 'star' })
+  const was = await now()
+  await rig.rpc('projectSet', { id: p.id, config: { pr: { land: false } } })
+  const bad: [object, RegExp][] = [
+    [{ icon: 'zap', autoLand: true }, /merge when green is off/],
+    [{ color: 'red', name: 5 }, /a workspace's name is text/],
+    [{ color: {} }, /a workspace's color: red, .*none/],
+    [{ waitingOn: 'Ann', color: 'violet' }, /a workspace's color/],
+    [{ icon: 'zap', browser: 'https://example.invalid' }, /browser: a Browsers workspace/],
+  ]
+  for (const [o, why] of bad) await assert.rejects(rig.rpc('wsSet', { id: ws.id, ...o }), why)
+  assert.deepEqual(await now(), was)
+  await rig.rpc('projectSet', { id: p.id, config: { pr: { land: true } } })
+  await rig.rpc('wsSet', { id: ws.id, icon: 'zap', color: 'red', name: 'All of it', waitingOn: 'Ann', autoLand: true })
+  const { waitingOn, ...rest } = await now()
+  assert.deepEqual(rest, { name: 'All of it', color: 'red', icon: 'zap', autoLand: true })
+  assert.equal(waitingOn.text, 'Ann')
+  await rig.rpc('wsSet', { id: ws.id, color: 'none' })
+  assert.equal((await now()).color, undefined)
+})

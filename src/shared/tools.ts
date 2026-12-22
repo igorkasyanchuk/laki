@@ -1555,11 +1555,11 @@ export const wsLoseParts = (p: { dirty?: number; unpushed?: number; subs?: strin
   ...(p.ignored?.length && { ignored: p.ignored.length }),
 })
 export async function wsLose(rpc: Rpc, id: string, v?: View) { // v: the state, when the caller has it (several: read once)
-  type Peek = { dirty?: number; unpushed?: number; subs?: string[]; ignored?: string[] }
+  type Peek = { dirty?: number; unpushed?: number; subs?: string[]; ignored?: string[]; op?: string }
   const p = await rpc<Peek>('wsPeek', { id }).catch(() => ({}) as Peek)
   const archived = (v ?? (await rpc<View>('state'))).workspaces.find(w => w.id === id)?.archived // wsPeek has nothing on one: what Archive kept for Restore goes
   const n = (k: number, one: string) => `${k} ${one}${k > 1 ? 's' : ''}`
-  return [p.dirty && n(p.dirty, 'uncommitted file'), p.unpushed && `${n(p.unpushed, 'commit')} not pushed`, p.subs?.length && 'submodule changes', p.ignored?.length && n(p.ignored.length, 'ignored file'), archived && 'what Archive kept for Restore'].filter(Boolean).join(', ')
+  return [p.dirty && n(p.dirty, 'uncommitted file'), p.unpushed && `${n(p.unpushed, 'commit')} not pushed`, p.subs?.length && 'submodule changes', p.ignored?.length && n(p.ignored.length, 'ignored file'), p.op && `the ${p.op} paused in it`, archived && 'what Archive kept for Restore'].filter(Boolean).join(', ')
 }
 // the skill's tools: Laki AI's only (laki mcp gives them when LAKI_AI_SKILL is set: its claude -p or codex exec)
 export const skillTools = (rpc: Rpc): Tool[] => [

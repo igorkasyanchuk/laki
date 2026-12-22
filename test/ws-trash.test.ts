@@ -225,6 +225,73 @@ test("archive: files git can't keep refuse it, the folder, files and tabs as the
   assert.ok(!existsSync(ws.path), 'its folder went')
 })
 
+// R130: its own files first, the checkout's copy (settings.copyUntracked) only where it has none: with its branch moved on,
+// the copy stood in their way
+test('R130: Restore puts its own notes.txt back, not the checkout’s, its branch moved meanwhile; from the archive and the trash', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { copyUntracked: true })
+  t.after(() => rig.rpc('settingsSet', { copyUntracked: undefined }).catch(() => {}))
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8', stdio: 'pipe' }).trim()
+  writeFileSync(join(rig.repo, 'notes.txt'), 'the checkout’s\n')
+  writeFileSync(join(rig.repo, 'local.env'), 'KEY=fake-one\n')
+  t.after(() => ['notes.txt', 'local.env'].forEach(f => rmSync(join(rig.repo, f), { force: true })))
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'copies' })
+  await until(() => existsSync(join(ws.path, 'notes.txt')), 'the copy')
+  writeFileSync(join(ws.path, 'notes.txt'), 'its own\n')
+  // a commit on its branch while it's away, made without a checkout of it
+  const move = () => git(rig.repo, 'update-ref', `refs/heads/${ws.branch}`, git(rig.repo, 'commit-tree', `${ws.branch}^{tree}`, '-p', ws.branch, '-m', 'meanwhile'))
+  const back = async () => {
+    const w = (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id)
+    assert.equal(w.unrestored, undefined)
+    assert.equal(readFileSync(join(ws.path, 'notes.txt'), 'utf8'), 'its own\n')
+    assert.equal(readFileSync(join(ws.path, 'local.env'), 'utf8'), 'KEY=fake-one\n')
+  }
+  await rig.rpc('wsArchive', { id: ws.id })
+  move()
+  await rig.rpc('wsRestore', { id: ws.id })
+  await back()
+  assert.equal((await rig.rpc('wsRm', { id: ws.id })).trashed, true)
+  move()
+  await rig.rpc('wsTrashRestore', { id: ws.id })
+  await back()
+})
+
+// R128: a merge or a rebase git paused is in the worktree's own git dir: it would go with the folder
+test('R128: an archive is refused while a merge or a rebase is paused, its tabs running; aborted, it archives; a delete names it', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, GIT_SEQUENCE_EDITOR: 'sed -i.bak s/^pick/edit/' } }).trim()
+  const add = (at: string, f: string, text: string) => (writeFileSync(join(at, f), text), git(at, 'add', f), git(at, 'commit', '-qm', `${f} ${text}`))
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'merging' })
+  const tab = await until(() => rig.tab(a.id), 'its agent')
+  const gitDir = git(a.path, 'rev-parse', '--absolute-git-dir')
+  git(a.path, 'checkout', '-qb', 'other')
+  add(a.path, 'one.txt', 'theirs')
+  git(a.path, 'checkout', '-q', a.branch)
+  add(a.path, 'one.txt', 'ours')
+  assert.throws(() => git(a.path, 'merge', 'other'))
+  await assert.rejects(rig.rpc('wsArchive', { id: a.id }), /merging was not archived: a merge is paused in it\. Continue or abort it first\. Nothing was removed/)
+  assert.ok(existsSync(join(gitDir, 'MERGE_HEAD')))
+  assert.equal((await rig.rpc('wsPeek', { id: a.id })).op, 'merge')
+  const s = await rig.rpc('state')
+  assert.ok(!s.workspaces.find((w: any) => w.id === a.id).archived)
+  assert.notEqual(s.tabs.find((x: any) => x.id === tab.id).status, 'exited', 'its tab still runs')
+  git(a.path, 'merge', '--abort')
+  await rig.rpc('wsArchive', { id: a.id })
+  assert.ok((await rig.rpc('state')).workspaces.find((w: any) => w.id === a.id).archived)
+  // a rebase stopped at edit: nothing uncommitted, so Archive if clean would have taken it
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'editing' })
+  add(b.path, 'two.txt', '1')
+  add(b.path, 'two.txt', '2')
+  git(b.path, 'rebase', '-i', 'HEAD~2')
+  assert.equal(git(b.path, 'status', '--porcelain'), '', 'clean')
+  await assert.rejects(rig.rpc('wsArchive', { id: b.id, ifClean: true }), /a rebase is paused in it/)
+  assert.ok(existsSync(b.path))
+  await rig.rpc('wsRm', { id: b.id }) // a delete is still yours to say
+  assert.ok(!existsSync(b.path))
+})
+
 // R110: commits on a detached HEAD are on no branch once the worktree goes: a branch of their own first
 test('a detached HEAD: its commits kept on <branch>-detached by archive and delete, trash on or off; none made when a branch has them', async t => {
   const rig = await world(t)
@@ -544,7 +611,7 @@ test('trash: a delete that fails half way keeps what it kept; a locked one is re
   assert.ok(!(await rig.rpc('state')).workspaces.some((w: any) => w.id === ws.id), 'deleted all the same')
   assert.ok(hasRef(rig.repo, `refs/laki/trash/${ws.id}`))
   assert.ok((await rig.rpc('wsTrashList')).some((r: any) => r.id === ws.id))
-  await assert.rejects(rig.rpc('wsTrashRestore', { id: ws.id }), /a folder is at .* now/)
+  await assert.rejects(rig.rpc('wsTrashRestore', { id: ws.id }), /is there already, and it isn't this workspace's worktree/)
   renameSync(ws.path, `${ws.path}-left`)
   await rig.rpc('wsTrashRestore', { id: ws.id })
   assert.equal(readFileSync(join(ws.path, 'wip.txt'), 'utf8'), 'only here\n')

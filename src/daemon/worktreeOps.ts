@@ -5,14 +5,14 @@
 import { basename, dirname, isAbsolute, join, sep } from 'node:path'
 import { chmod, copyFile, lstat, readFile, readdir, readlink, symlink } from 'node:fs/promises'
 import { constants as fsConstants, existsSync, lstatSync, mkdirSync, readlinkSync, realpathSync, rmSync, statSync } from 'node:fs'
-import type { DetachedKept, Project, Workspace } from '../shared/types.ts'
+import type { DetachedKept, GitOp, Project, Workspace } from '../shared/types.ts'
 import { allocPort, branches, changed, exec, findProject, findWs, firstLine, git, hasRef, log, placeWs, projectConfig, SAFE_GIT, slug, state, uniqueWsId, worktreeDo, worktreesOf, wsLog } from './core.ts'
 import { gitWhy, hiddenEdits } from './files.ts'
 import { away } from './hosts.ts'
 import { copiedKeep } from './copied.ts'
 import { run } from './toolStop.ts'
 import { save } from './stateSave.ts'
-import { scanPRs } from './pr.ts'
+import { opOf, scanPRs } from './pr.ts'
 import { awayFrom, sparseAdd, sparseAs } from './sparse.ts'
 import { widgetEvent } from './widgets.ts'
 // worktrees made outside Laki (git worktree list): the project's ⋯ › Import worktrees… lists them, worktreeImport makes
@@ -153,7 +153,11 @@ export async function spareTake(proj: Project, path: string, branch: string, bas
 export const spareTick = () => void state.projects.map(p => (state.settings?.spareWorktree ? spareMake(p) : spareDrop(p)).catch(() => {}))
 
 export async function copyIncludes(proj: Project, ws: Workspace) {
-  const skip = await awayFrom(ws).catch(() => () => false) // F6
+  const far = await awayFrom(ws).catch(() => () => false) // F6
+  // R130: a Restore whose files didn't come back: none of them (nor a folder with one), or Try again finds them in its way
+  const held = new Set<string>()
+  if (ws.unrestored) for (const f of (await git(ws, 'ls-tree', '-r', '-z', '--name-only', ws.unrestored.ref).catch(() => '')).split('\0').filter(Boolean)) for (let d = f; d !== '.'; d = dirname(d)) held.add(d)
+  const skip = (rel: string) => far(rel) || held.has(rel)
   await cloneDirs(proj, ws, skip)
   const list = projectConfig(ws).copy
   const pats = (Array.isArray(list) ? list : []).filter((p): p is string => typeof p === 'string' && !!p.trim()).map(p => `--exclude=${p.trim()}`)
@@ -209,7 +213,7 @@ export async function copyIncludes(proj: Project, ws: Workspace) {
 // what deleting a worktree workspace takes with it, for the app's question: its uncommitted paths (the folder goes), its
 // commits not in the base and, of those, the ones on no remote (the branch keeps them); a git that fails, or a local one,
 // says nothing of it. subs, ignored: unsaved's, only when there are some
-export async function wsPeek(ref: string): Promise<{ dirty?: number; ahead?: number; unpushed?: number; subs?: string[]; ignored?: string[]; files?: string[]; hidden?: number /* of dirty, the ones git status and Ship say nothing of (R113) */ }> {
+export async function wsPeek(ref: string): Promise<{ dirty?: number; ahead?: number; unpushed?: number; subs?: string[]; ignored?: string[]; files?: string[]; hidden?: number /* of dirty, the ones git status and Ship say nothing of (R113) */; op?: GitOp['kind'] /* R128: paused in it: its steps left go, whatever is kept */ }> {
   const ws = findWs(ref)
   if (ws.kind !== 'worktree' || ws.archived || away(ws) || state.projects.find(p => p.id === ws.project)?.git === false || !(ws.host || existsSync(ws.path))) return {}
   const count = (args: string[]) => git(ws, ...args).then(s => Number(s) || 0, () => undefined)
@@ -219,7 +223,8 @@ export async function wsPeek(ref: string): Promise<{ dirty?: number; ahead?: num
     count(['rev-list', '--count', 'HEAD', '--not', ws.base, '--remotes']),
   ])
   const files = left?.files.filter(f => !left.subs.includes(f)).slice(0, 10) // E3: the dialog names them (a submodule's line is subs')
-  return { dirty: left?.dirty, ahead, unpushed, ...(left?.subs.length && { subs: left.subs }), ...(left?.ignored.length && { ignored: left.ignored }), ...(files?.length && { files }), ...(left?.hidden && { hidden: left.hidden }) }
+  const op = ws.host ? undefined : opOf(ws.path)?.kind
+  return { dirty: left?.dirty, ahead, unpushed, ...(op && { op }), ...(left?.subs.length && { subs: left.subs }), ...(left?.ignored.length && { ignored: left.ignored }), ...(files?.length && { files }), ...(left?.hidden && { hidden: left.hidden }) }
 }
 
 // what goes with a removed worktree: `dirty`, git status' lines (untracked ones whatever your status.showUntrackedFiles

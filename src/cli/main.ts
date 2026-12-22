@@ -965,7 +965,7 @@ async function main() {
       if (cmd === 'rm' && !flags.force) {
         // it couldn't look: said, nothing deleted; an agent's of another workspace (not its to read): wsRm's question to you names what goes
         const n = await rpc('wsPeek', { id: rest[0] }).catch(e => (/^an agent can read its own/.test(String(e?.message)) ? undefined : Promise.reject(e)))
-        const lost = [n?.dirty && `${n.dirty} uncommitted path${n.dirty === 1 ? '' : 's'}`, n?.unpushed && `${n.unpushed} commit${n.unpushed === 1 ? '' : 's'} on no remote`].filter(Boolean)
+        const lost = [n?.dirty && `${n.dirty} uncommitted path${n.dirty === 1 ? '' : 's'}`, n?.unpushed && `${n.unpushed} commit${n.unpushed === 1 ? '' : 's'} on no remote`, n?.op && `the ${n.op} paused in it`].filter(Boolean)
         if (lost.length) {
           out(n, `Not deleted: ${lost.join(', ')} would go with it.\nlaki rm ${rest[0]} --force deletes it anyway`)
           process.exit(1)

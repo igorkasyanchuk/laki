@@ -20,7 +20,7 @@ import { archivedRef, archiveKeep, gitWhy, unrestoredTidy } from './files.ts'
 import { branchGone } from './branchTidy.ts'
 import { asleep } from './resources.ts'
 import { transcriptOf } from './share.ts'
-import { begun, filesBack, mayStop, startAgain, stopWsWait } from './wsArchive.ts'
+import { begun, filesBack, leftThere, mayStop, startAgain, stopWsWait, unrestoredSay } from './wsArchive.ts'
 
 const DAY = 86400e3
 export const trashRef = (id: string) => `refs/laki/trash/${id}`
@@ -114,22 +114,36 @@ const recOf = (id: unknown) => {
   return r
 }
 
-export async function wsTrashRestore(o: { id: string }) {
+const restoring = new Map<string, Promise<Workspace>>() // asked twice at once: one Restore (as wsArchive.ts')
+export function wsTrashRestore(o: { id: string }): Promise<Workspace> {
   const r = recOf(o.id)
+  const p = restoring.get(r.id) ?? fromTrash(r).finally(() => restoring.delete(r.id))
+  restoring.set(r.id, p)
+  return p
+}
+// R131: a restart in the middle of it leaves its worktree there and its record here: asked again, it goes on from that
+async function fromTrash(r: WsTrashed) {
   const proj = findProject(r.project)
   const ref = trashRef(r.id)
-  if (!(await hasRef(proj, ref))) throw new Error(`its kept files are gone from ${proj.name}'s repo (${ref})`)
-  if (existsSync(r.path)) throw new Error(`a folder is at ${r.path} now: Laki won't make the worktree over it`)
-  // its branch, or made again at the commit it was on (a branch deleted since)
-  if (!(await hasRef(proj, `refs/heads/${r.branch}`))) await git(proj, 'branch', r.branch, `${ref}^`)
-  await sparseAdd(proj, r.paths, r.path, r.branch).catch(e => {
-    throw new Error(`git worktree add failed: ${gitWhy(e)}`)
-  })
   const id = state.workspaces.some(w => w.id === r.id) ? await uniqueWsId(r.id, proj) : r.id
-  const ws: Workspace = { id, project: proj.id, path: r.path, branch: r.branch, base: r.base, kind: 'worktree', port: allocPort(), created: Date.now(), ...(r.unrestored && { unrestored: r.unrestored }), ...(r.name && { name: r.name }), ...(r.madeBranch && { madeBranch: true }), ...(r.imported && { imported: true }), ...(r.paths && { paths: r.paths }) }
-  state.workspaces.push(ws)
+  const ws: Workspace = { id, project: proj.id, path: r.path, branch: r.branch, base: r.base, kind: 'worktree', port: 0, created: Date.now(), ...(r.unrestored && { unrestored: r.unrestored }), ...(r.name && { name: r.name }), ...(r.madeBranch && { madeBranch: true }), ...(r.imported && { imported: true }), ...(r.paths && { paths: r.paths }) }
+  const there = await leftThere(proj, ws)
+  // no ref beside its own worktree: cut right after its files came back
+  if (!there && !(await hasRef(proj, ref))) throw new Error(`its kept files are gone from ${proj.name}'s repo (${ref})`)
+  if (!there) {
+    // its branch, or made again at the commit it was on (a branch deleted since)
+    if (!(await hasRef(proj, `refs/heads/${r.branch}`))) await git(proj, 'branch', r.branch, `${ref}^`)
+    await sparseAdd(proj, r.paths, r.path, r.branch).catch(e => {
+      throw new Error(`git worktree add failed: ${gitWhy(e)}`)
+    })
+  }
+  const lost = await filesBack(ws, ref) // back: its ref goes too
+  if (ws.unrestored) (r.unrestored = ws.unrestored), save() // where they are now, should it be cut here
   await copyIncludes(proj, ws).catch(() => {}) // .env and the like: they went with the worktree
-  await filesBack(ws, ref) // back: its ref goes too
+  while (state.workspaces.some(w => w.id === ws.id)) ws.id = await uniqueWsId(r.id, proj) // taken meanwhile
+  // in the state at once with its tabs, its record out: no await from here to the save
+  ws.port = allocPort()
+  state.workspaces.push(ws)
   for (const k of r.tabs ?? []) {
     const agent = k.preset === 'claude' || k.preset === 'codex' ? k.preset : undefined
     const account = k.account === HOME_ACCOUNT || accountNamed(k.account) ? k.account : undefined // its chat is in that account's folder (a gone one: the agent's own)
@@ -144,6 +158,7 @@ export async function wsTrashRestore(o: { id: string }) {
   wsLog(ws, `restored from the trash${r.tabs?.length ? ` with ${r.tabs.length} agent tab${r.tabs.length > 1 ? 's' : ''}, asleep` : ''}`)
   save()
   changed()
+  if (lost) unrestoredSay(ws, lost)
   return ws
 }
 

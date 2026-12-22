@@ -43,13 +43,15 @@ function keep(ws: Workspace, r: Record<string, Rec>) {
 export function copiedKeep(proj: Project, ws: Workspace, rels: Iterable<string>) {
   if (proj.host || ws.codespace !== undefined || ws.id.endsWith('.spare')) return
   const r: Record<string, Rec> = {}
+  const was = recsOf(ws)
   for (const rel of rels) {
     if (Object.keys(r).length >= MAX) break
     const s = plain(join(proj.path, rel))
     const h = s && s.size <= BIG ? hashOf(join(ws.path, rel)) : undefined
     if (s && h && h === hashOf(join(proj.path, rel))) r[rel] = { hash: h, size: s.size, mtime: s.mtimeMs }
+    else if (h && was?.[rel]) r[rel] = was[rel] // yours, put back by a Restore: still followed from the copy it began as
   }
-  if (Object.keys(r).length || recsOf(ws)) keep(ws, r)
+  if (Object.keys(r).length || was) keep(ws, r)
 }
 
 // each minute (main.ts' ticks): every live local worktree's copied files against its checkout's

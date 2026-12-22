@@ -2485,10 +2485,15 @@ export function wsSet(o: { waitingOn?: string | null; id: string; color?: string
   if (o.pending?.at !== undefined) startCheck(o.pending.at, w.pending!.preset, presetNamed(w.pending!.preset)?.agent ?? w.pending!.preset)
   if (o.railPin && !w.railPin && railTaken() >= RAIL_PINS) throw new Error(`the rail holds ${RAIL_PINS}: unpin one first`)
   if (o.icon !== undefined && o.icon !== '' && !isIconName(o.icon) && !emojiOf(o.icon)) throw new Error("a workspace's icon is an icon's name or an emoji")
-  if (o.icon !== undefined) w.icon = isIconName(o.icon) ? o.icon : emojiOf(o.icon) // '': none, its initials again
   if (o.browser !== undefined && (w.browser === undefined || !URL_OK.test(o.browser))) throw new Error('browser: a Browsers workspace and an http(s) page')
-  if (o.browser !== undefined) w.browser = o.browser
   if (o.autoLand && !prAllows(state.projects.find(p => p.id === w.project)?.config, 'land')) throw new Error("merge when green is off for this project: its settings' Pull requests")
+  if (o.name !== undefined && typeof o.name !== 'string') throw new Error("a workspace's name is text")
+  if (o.color && o.color !== 'none' && !TAB_COLORS.includes(o.color)) throw new Error(`a workspace's color: ${TAB_COLORS.join(', ')} or none`)
+  const say = o.pending?.prompt
+  if (say !== undefined && (typeof say !== 'string' || say.length > DRAFT_MAX)) throw new Error(`its prompt: text, ${DRAFT_MAX.toLocaleString('en')} characters at most`)
+  // R129: every check is above, the first change here: a refused call changes nothing
+  if (o.icon !== undefined) w.icon = isIconName(o.icon) ? o.icon : emojiOf(o.icon) // '': none, its initials again
+  if (o.browser !== undefined) w.browser = o.browser
   if (typeof o.unrelate === 'string') unrelate(w, o.unrelate) // the info panel's ✕ on a related link: one at a time
   if (cap) capSet(w, cap) // cap.ts; an agent's only a lower one (main.ts' agentNo)
   // Waiting on… (its ⋯, laki wait-on): one line, '' or null none; turn() clears it as its agent asks or starts anew
@@ -2524,7 +2529,7 @@ export function wsSet(o: { waitingOn?: string | null; id: string; color?: string
     const p = w.pending!
     if (o.pending.at === 'limit') Object.assign(p, { limit: true, at: undefined, failed: undefined })
     else if (o.pending.at !== undefined) Object.assign(p, { at: o.pending.at, limit: undefined, failed: undefined })
-    if (typeof o.pending.prompt === 'string') p.prompt = o.pending.prompt
+    if (say !== undefined) p.prompt = say
     if (p.limit) void pendingTick()
   }
   if (o.start) startPending(w, Date.now(), true)

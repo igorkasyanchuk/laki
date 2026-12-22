@@ -90,6 +90,10 @@ parent of `refs/laki/archived/<id>`; neither: an error naming where its files ar
 drops both (`archiveDrop`). `branchGone` keeps a branch another workspace, an archived one or a trash record needs
 (`taken`, `mergedOf`'s too), said in the log.
 
+An archive is refused while git has a merge, rebase, cherry-pick or revert paused in it (R128: pr.ts `opOf`; its state is
+in the worktree's own git dir, gone with it), before a tab stops; the automatic ones log it. A delete isn't: `wsPeek`'s
+`op` names it in every delete question.
+
 A delete or an archive whose folder can't be removed whole (R121: another user's file, a folder with no write in it)
 goes on: `teardown` logs it and returns the path (`left`), which the toast and the CLI name; its files are in the trash's
 ref or the archive's. `untrash` takes that copy back only when the delete stopped before anything went (a lock, a

@@ -67,9 +67,9 @@ export async function wsRmAsk(p: Params) {
   const by = core.agentCaller(p.from)
   if (!by) return
   const ws = core.findWs(String(p.id ?? ''))
-  const n = (await core.wsPeek(ws.id).catch(() => ({}))) as { dirty?: number; ahead?: number; unpushed?: number }
-  if (ws.from === by && ws.id !== by && !n.dirty && !n.unpushed) return // R1: its own worker, with nothing only there
-  const lost = [n.dirty ? `${n.dirty} uncommitted file${n.dirty === 1 ? '' : 's'}` : '', n.unpushed ? `${n.unpushed} commit${n.unpushed === 1 ? '' : 's'} on no remote` : ''].filter(Boolean).join(', ')
+  const n = (await core.wsPeek(ws.id).catch(() => ({}))) as { dirty?: number; ahead?: number; unpushed?: number; op?: string }
+  if (ws.from === by && ws.id !== by && !n.dirty && !n.unpushed && !n.op) return // R1: its own worker, with nothing only there
+  const lost = [n.dirty ? `${n.dirty} uncommitted file${n.dirty === 1 ? '' : 's'}` : '', n.unpushed ? `${n.unpushed} commit${n.unpushed === 1 ? '' : 's'} on no remote` : '', n.op ? `the ${n.op} paused in it` : ''].filter(Boolean).join(', ')
   await rmAsk(p, `delete the workspace ${ws.name ?? ws.id}`, `Its folder and its tabs go${ws.id === by ? ' (its own: the agent ends with it)' : ''}.${lost ? ` With it: ${lost}.` : ''}`)
 }
 // an agent's look at other apps' windows (laki screen windows, laki screen shot <app>: Laki's Screen Recording, past

@@ -110,7 +110,11 @@ R116: `wsRestore` runs once however often it's asked (`restoring`, by workspace)
 daemon stopped after `git worktree add`): a folder at its path that the repo lists as a worktree, soundly linked
 (`brokenOf`) and on its branch (`leftThere`; one whose files weren't checked out yet gets them). Any other folder there is
 refused in words, untouched. The later steps are safe to repeat: `copyIncludes` skips what's there, `archiveBack` with no ref
-does nothing.
+does nothing. `wsTrashRestore` too (R131): `leftThere` with the workspace its record makes, which joins the state with its
+tabs, its record out, only once its files are back, in one save.
+
+R130: a Restore puts the workspace's own files back first, then `copyIncludes`, which fills what's missing (its unrestored
+ones and their folders left out, so *Try again* finds nothing in its way).
 
 R110: commits made on a detached HEAD go on a branch of their own first (worktreeOps.ts `keepDetached`, `teardown`'s first
 step): `<branch>-detached`, `-2`, `-3` while taken, none when a branch, a remote's or a tag has them. One git can't make
