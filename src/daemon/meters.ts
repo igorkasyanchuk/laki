@@ -15,7 +15,7 @@ import { type SkillLoad, ymd } from '../shared/skillAudit.ts'
 import { type Outcome, scoreDays, scoresOf } from '../shared/scores.ts'
 import { type Spend, type SpendEntry, spendBreakdown, spendEntries, timeBreakdown, type TimeSpent } from '../shared/spend.ts'
 import { dir, inRig } from './dir.ts'
-import { type BgRead, bgOf, type BgTask, type ByModel, chatOf, dayOf, type Kid, kidOf, daysRows, isOld, type McpCall, type Meter, meterCost, meterNew, meterOf, num, type Owns, type Row, rowCost, rowTokens, partsMax, piDir, type Said, sansThoughts, transcriptOf, type UseRec } from './share.ts'
+import { type BgRead, bgOf, type BgTask, type ByModel, chatOf, dayOf, type Kid, kidOf, daysRows, isOld, type McpCall, type Meter, meterCost, meterNew, meterOf, num, type Owns, type Row, rowCost, rowGuess, rowTokens, partsMax, piDir, type Said, sansThoughts, transcriptOf, type UseRec } from './share.ts'
 export type { McpCall }
 import { claudeWindows } from './usage.ts'
 import { acpChat } from './acp.ts'
@@ -499,11 +499,14 @@ export function goalOf(tab: Tab): Goal | undefined {
   const r = meters.get(tab.id)
   return r?.file?.endsWith(`${tab.resumeId}.jsonl`) ? r.m.goal : undefined
 }
+// a chat's dollars against a cap: what's priced and the guess of what isn't (A88)
+export const goalCost = (u?: { cost?: number; costGuess?: number }) => (u?.cost === undefined && !u?.costGuess ? undefined : (u.cost ?? 0) + (u.costGuess ?? 0))
 // a reached or failed goal leaves the banner as you send the next prompt (a working or paused one stays)
-export const ownGoal = (t: Tab, cost?: number): Goal => {
+export const ownGoal = (t: Tab, u: { cost?: number; costGuess?: number }): Goal => {
   const g = t.goalRun!
+  const cost = goalCost(u)
   const spent = cost === undefined ? undefined : Math.max(0, cost - (g.cost0 ?? 0))
-  return { text: g.text, state: g.state, at: g.at, own: true, check: g.check, turns: g.turns, maxTurns: g.maxTurns, ...(spent !== undefined && { spent: Math.round(spent * 100) / 100 }), ...(g.maxUsd && { maxUsd: g.maxUsd }), ...(g.why && { why: g.why }) }
+  return { text: g.text, state: g.state, at: g.at, own: true, check: g.check, turns: g.turns, maxTurns: g.maxTurns, ...(spent !== undefined && { spent: Math.round(spent * 100) / 100, ...(u.costGuess && { est: true as const }) }), ...(g.maxUsd && { maxUsd: g.maxUsd }), ...(g.why && { why: g.why }) }
 }
 export function goalSeen(tab: Tab) {
   const m = meters.get(tab.id)?.m
@@ -511,17 +514,25 @@ export function goalSeen(tab: Tab) {
 }
 
 // W2: what a tab's chat cost so far at API prices (its meter, read on now: look, its transcript looked for at once), the
-// workflows' agent turns; undefined: unknown (not claude or codex, a host's, no transcript yet, no price for its model)
-export function chatCost(tab: Tab, look = false): number | undefined {
+// workflows' agent turns; undefined: unknown (not claude or codex, a host's, no transcript yet, no price for its model).
+// guard: a budget's, its unpriced models' guess in it (A88)
+export function chatCost(tab: Tab, look = false, guard = false): number | undefined {
   if (meterRead(tab, look)) changed()
   const r = meters.get(tab.id)
   const c = r?.file?.endsWith(`${tab.resumeId}.jsonl`) ? meterCost((r.sum ?? r.m).by) : undefined
-  return c?.priced ? c.cost : undefined
+  return c?.priced || (guard && c?.guess) ? c.cost + (guard ? c.guess : 0) : undefined
+}
+// a tab's tokens of models with no price, by model (core.ts closeTab keeps them for its workspace's cap)
+export function unpricedOf(tab: Tab): ByModel | undefined {
+  const r = meters.get(tab.id)
+  const by = r?.file?.endsWith(`${tab.resumeId}.jsonl`) ? (r.sum ?? r.m).by : {}
+  const none = Object.keys(meterCost(by).none)
+  return none.length ? Object.fromEntries(none.map(m => [m, { ...by[m] }])) : undefined
 }
 // what the chat's lines from before since cost (a forked chat's parent's, copied in; a tab whose transcript wasn't found
 // as its turn began), so a turn counts only its own; its other transcripts' too, and the answers it owns only, as its
 // meter counts. ponytail: the whole transcripts read, once per such turn; by each line's timestamp
-export function chatCostBefore(tab: Tab, since: number): number | undefined {
+export function chatCostBefore(tab: Tab, since: number, guard = false): number | undefined {
   const r = meters.get(tab.id)
   const f = r?.file
   if (!f?.endsWith(`${tab.resumeId}.jsonl`) || !tab.preset) return
@@ -538,7 +549,8 @@ export function chatCostBefore(tab: Tab, since: number): number | undefined {
       continue
     }
     const old = text.split('\n').filter(l => (t => Number.isFinite(t) && t < since)(Date.parse(/"timestamp":"([^"]+)"/.exec(l)?.[1] ?? '')))
-    cost += meterCost(meterOf(tab.preset, old.join('\n'), meterNew(), Date.now(), owns).by).cost
+    const c = meterCost(meterOf(tab.preset, old.join('\n'), meterNew(), Date.now(), owns).by)
+    cost += c.cost + (guard ? c.guess : 0)
   }
   return cost
 }
@@ -707,11 +719,13 @@ const rowsOf = (keep: (c: KeptChat) => boolean = () => true) => daysRows(Object.
 // Bots: a chat of a workspace a bot started counts toward the bot (Usage's Bots, its Spend a day), kept in the ledger
 const botMark = (c: KeptChat, id: string) => (b => b && ((c.bot = b), todo.add(id), daysLater()))(state.workspaces.find(w => w.id === c.ws)?.fromBot?.id)
 // its workspaces' agents: today's dollars (cap.ts botTick), and the ledger's rows since a day (Settings › Limits)
+// guess: its unpriced models' tokens as its Spend a day counts them (A88)
 export function botToday(id: string) {
   todayFlush()
   let usd = 0
-  for (const c of Object.values(spentNow().chats)) if (c.bot === id) for (const [model, r] of Object.entries(c.models)) usd += rowCost(model, r) ?? 0
-  return Math.round(usd * 100) / 100
+  let guess = 0
+  for (const c of Object.values(spentNow().chats)) if (c.bot === id) for (const [model, r] of Object.entries(c.models)) (usd += rowCost(model, r) ?? 0), (guess += rowGuess(model, r))
+  return { usd: Math.round(usd * 100) / 100, guess: Math.round(guess * 100) / 100 }
 }
 export const botDays = (id: string, since: string) => rowsOf(c => c.bot === id).filter(r => r.day >= since)
 // A19: a project's outcomes (none named: all) of the last days
@@ -912,9 +926,10 @@ export function meterView(t: Tab): Pick<TabView, 'context' | 'usage' | 'plan' | 
   const c = sum && sum.tokens > 0 ? meterCost(sum.by) : undefined
   const cost = c?.priced ? Math.round(c.cost * 1e4) / 1e4 : undefined
   const none = c && Object.keys(c.none)
-  const goal = t.goalRun ? ownGoal(t, cost) : m?.goal // A1b: Laki's
+  const costGuess = c?.guess ? Math.round(c.guess * 1e4) / 1e4 : undefined
+  const goal = t.goalRun ? ownGoal(t, { cost, costGuess }) : m?.goal // A1b: Laki's
   const warm = warmedOf(t)
-  return { ...(warm && { warmed: warm }), ...(goal && { goal }), ...(m?.skills?.length && { skills: m.skills }), ...(m?.retry && { retry: m.retry }), ...(bg && (now.length || bg.done?.n) && { background: { now, done: bg.done?.n ?? 0, last: bg.done?.last ?? [], ...(bg.done?.at && { at: bg.done.at }) } }), ...(m?.plan && !(m.plan.stale && planDone(m.plan)) && state.settings?.livePlan !== false && { plan: m.plan }), ...(used !== undefined && max && { context: { used, max, ...(m?.last && { last: m.last }) } }), ...(sum && sum.tokens > 0 && { usage: { tokens: sum.tokens, ...(cost !== undefined && { cost }), ...(none?.length && { unpriced: none }) } }) }
+  return { ...(warm && { warmed: warm }), ...(goal && { goal }), ...(m?.skills?.length && { skills: m.skills }), ...(m?.retry && { retry: m.retry }), ...(bg && (now.length || bg.done?.n) && { background: { now, done: bg.done?.n ?? 0, last: bg.done?.last ?? [], ...(bg.done?.at && { at: bg.done.at }) } }), ...(m?.plan && !(m.plan.stale && planDone(m.plan)) && state.settings?.livePlan !== false && { plan: m.plan }), ...(used !== undefined && max && { context: { used, max, ...(m?.last && { last: m.last }) } }), ...(sum && sum.tokens > 0 && { usage: { tokens: sum.tokens, ...(cost !== undefined && { cost }), ...(none?.length && { unpriced: none }), ...(costGuess && { costGuess }) } }) }
 }
 
 // ---------- Claude's status line (settings.statusBridge, on unless false): claude pipes a JSON of its own numbers to
@@ -993,18 +1008,20 @@ export function statusTidy() {
   for (const f of existsSync(statusDir) ? readdirSync(statusDir) : []) if (!live.has(f.replace(/(\.\d+)?\.(json|tmp)$/, ''))) rmSync(join(statusDir, f), { force: true })
 }
 
-// today's, the workspaces that used most first (5); unpriced: the models with no price, their tokens
-export function todayView(): Today | undefined {
+// today's, the workspaces that used most first (5; all: every one, the burn cap's); unpriced: the models with no price,
+// their tokens; costGuess: what the caps count those at (A88)
+export function todayView(all = false): Today | undefined {
   todayFlush()
   const chats = Object.values(spentNow().chats)
   if (!chats.length) return
   const wsById = new Map(state.workspaces.map(y => [y.id, y]))
   const privProj = new Set(state.projects.filter(p => p.private).map(p => p.id))
-  const ws = new Map<string, { ws: string; name?: string; tokens: number; cost: number }>()
+  const ws = new Map<string, Today['ws'][number]>()
   const none = new Map<string, number>()
+  let guess = 0
   let tokens = 0
   let cost = 0
-  const out = { tokens: 0, cost: 0 } // the chats no Laki tab ran
+  const out: { tokens: number; cost: number; costGuess?: number } = { tokens: 0, cost: 0 } // the chats no Laki tab ran
   for (const c of chats) {
     let w = out
     if (c.ws) {
@@ -1018,11 +1035,14 @@ export function todayView(): Today | undefined {
       const n = rowTokens(r)
       const usd = rowCost(model, r)
       ;(w.tokens += n), (tokens += n)
-      if (usd === undefined || (model && isOld(r) && !usd && !priceOf(model))) none.set(model, (none.get(model) ?? 0) + n)
-      else (w.cost += usd), (cost += usd)
+      if (usd === undefined || (model && isOld(r) && !usd && !priceOf(model))) {
+        none.set(model, (none.get(model) ?? 0) + n)
+        const g = rowGuess(model, r)
+        if (g) (guess += g), (w.costGuess = (w.costGuess ?? 0) + g)
+      } else (w.cost += usd), (cost += usd)
     }
   }
-  return { tokens, cost: Math.round(cost * 100) / 100, ws: [...ws.values()].sort((a, b) => b.cost - a.cost || b.tokens - a.tokens).slice(0, 5).map(w => ({ ...w, cost: Math.round(w.cost * 100) / 100 })), ...(out.tokens > 0 && { out: { tokens: out.tokens, cost: Math.round(out.cost * 100) / 100 } }), ...(none.size && { unpriced: [...none].map(([model, tokens]) => ({ model, tokens })).sort((a, b) => b.tokens - a.tokens) }) }
+  return { tokens, cost: Math.round(cost * 100) / 100, ws: [...ws.values()].sort((a, b) => b.cost - a.cost || b.tokens - a.tokens).slice(0, all ? undefined : 5).map(w => ({ ...w, cost: Math.round(w.cost * 100) / 100 })), ...(guess > 0 && { costGuess: Math.round(guess * 100) / 100 }), ...(out.tokens > 0 && { out: { tokens: out.tokens, cost: Math.round(out.cost * 100) / 100 } }), ...(none.size && { unpriced: [...none].map(([model, tokens]) => ({ model, tokens })).sort((a, b) => b.tokens - a.tokens) }) }
 }
 
 // Search chats (⇧⌘F, ⌘K): every claude and codex chat Laki knows: its workspaces' agent tabs (an archived one's too) and

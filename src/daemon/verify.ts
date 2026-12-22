@@ -25,7 +25,7 @@ import { diff, treeOf } from './files.ts'
 import { weakenedIn } from './ship.ts'
 import { killGroup } from './resources.ts'
 import { phone, riskTold } from './phone.ts'
-import { goalOf, meterView, outcomeAdd } from './meters.ts'
+import { goalCost, goalOf, meterView, outcomeAdd } from './meters.ts'
 import { aiOnce } from './ai.ts'
 import { isolationEnv } from '../shared/isolation.ts'
 import { pixelDiff, pngPixels } from '../shared/pixelDiff.ts'
@@ -512,7 +512,7 @@ export function goalSet(o: { tab: string; text?: string; check?: string; maxTurn
     const maxTurns = o.maxTurns ?? GOAL_TURNS
     if (!Number.isInteger(maxTurns) || maxTurns < 1 || maxTurns > 100) throw new Error('turns at most? 1 to 100')
     if (o.maxUsd != null && (typeof o.maxUsd !== 'number' || !(o.maxUsd > 0) || o.maxUsd > 1000)) throw new Error('spend at most? dollars, over 0 to 1000')
-    const cost = meterView(t).usage?.cost
+    const cost = goalCost(meterView(t).usage)
     t.goalRun = { text, check, maxTurns, ...(o.maxUsd != null && { maxUsd: o.maxUsd }), state: 'working', at: Date.now(), turns: 0, ...(cost !== undefined && { cost0: cost }) }
   }
   const g = t.goalRun!
@@ -571,10 +571,10 @@ async function goalEnd(tab: Tab, o: { limit?: number; failed: boolean }) {
     const hash = createHash('sha256').update(r.out).digest('hex').slice(0, 16)
     g.same = hash === g.outHash ? (g.same ?? 1) + 1 : 1
     g.outHash = hash
-    const spent = goalOf(tab)?.spent
+    const { spent, est } = goalOf(tab) ?? {}
     if (g.same >= SAME_MAX) return goalStop(tab, ws, 'failed', `${g.check} failed the same way ${SAME_MAX} turns in a row`)
     if (g.turns >= g.maxTurns) return goalStop(tab, ws, 'failed', `${g.check} still fails after ${g.turns} turns, its most`)
-    if (g.maxUsd && spent !== undefined && spent >= g.maxUsd) return goalStop(tab, ws, 'budget', `spent $${spent.toFixed(2)} of its $${g.maxUsd}`)
+    if (g.maxUsd && spent !== undefined && spent >= g.maxUsd) return goalStop(tab, ws, 'budget', `spent ${est ? '~' : ''}$${spent.toFixed(2)} of its $${g.maxUsd}`)
     save()
     changed()
     const words = `${g.check} (${cmd}) ${r.late ? `took over ${STEP_MIN} minutes` : `exited with ${r.code}`}`

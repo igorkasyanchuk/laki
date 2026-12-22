@@ -89,7 +89,7 @@ import { bgHold, bgHoldScan } from './bgHold.ts'
 import { nudgeHold, nudgeTaken } from './nudge.ts'
 import { followGone, followStopped } from './botFollow.ts'
 import { mcpShareStop, mcpShareWhere } from './mcpShare.ts'
-import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView } from './meters.ts'
+import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView, unpricedOf } from './meters.ts'
 import { scanNow } from './usageScan.ts'
 import { resetsSeen } from './usage.ts'
 import { burnView, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, promptWaits, wsCost } from './cap.ts'
@@ -2715,6 +2715,8 @@ export function closeTab(id: string, keep?: { cwd?: string }) {
   const spent = t.kind === 'agent' ? meterView(t).usage?.cost : undefined // its chat's cost stays in its workspace's cap (cap.ts)
   const host = spent && state.workspaces.find(w => w.id === t.workspace)
   if (host) host.spentClosed = Math.round(((host.spentClosed ?? 0) + spent) * 1e4) / 1e4
+  const none = t.kind === 'agent' && t.resumeId ? unpricedOf(t) : undefined // A88: its unpriced models' tokens too
+  if (none) (w => w && ((w.noneClosed ??= {})[t.resumeId!] = none))(state.workspaces.find(w => w.id === t.workspace))
   const ws = keep && (t.kind === 'agent' || t.kind === 'shell') ? state.workspaces.find(w => w.id === t.workspace) : undefined
   ;(w => w && hostTabGone(w, t))(state.workspaces.find(w => w.id === t.workspace)) // #2: its session on the host too
   if (ws) {
@@ -2892,6 +2894,7 @@ export function tabReopen(p: { ws: string; index?: number; from?: { ws?: unknown
     agentNoCmd({ preset, cmd: c.cmd, perm: c.perm, sandbox: c.sandbox })
     if (c.sandbox === false) throw new Error("an agent can't start an agent outside its profile's sandbox: it's the user's (ask them)") // main.ts agentNo's for tabNew
   }
+  if (!fresh && c.resumeId) delete ws.noneClosed?.[c.resumeId]
   if (c.spent && !fresh && c.resumeId) ws.spentClosed = Math.max(0, Math.round(((ws.spentClosed ?? 0) - c.spent) * 1e4) / 1e4) // its chat's meter counts it again
   const tab = addTab(ws.id, c.kind === 'shell' ? { kind: 'shell', name: c.name, cwd: c.cwd, agent: by } : { preset, cmd: c.cmd, name: c.name, resume: fresh ? undefined : c.resumeId, model: c.model, effort: c.effort, perm: c.perm, fast: c.fast, subagents: c.subagents, sandbox: c.sandbox, account: c.account, agent: by })
   if (c.draft) state.tabs.find(t => t.id === tab.id)!.draft = c.draft

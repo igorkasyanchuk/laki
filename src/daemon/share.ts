@@ -8,7 +8,7 @@ import { basename, join } from 'node:path'
 import type { AskSecret } from '../shared/ask.ts'
 import { esc, imgsAsLinks, markdownHtml } from '../shared/markdown.ts'
 import { planFrom, type TabPlan } from '../shared/todos.ts'
-import { costOf, type CtxLast, type Found, type Goal, type Parts, partsAdd, partsOf, partsTokens, priceOf, type GoalState, HIDDEN, type Retry, type SaidShow, type SecretFound, type UsageWindow } from '../shared/types.ts'
+import { costOf, type CtxLast, type Found, type Goal, guardPrice, type Parts, partsAdd, partsOf, partsTokens, priceOf, type GoalState, HIDDEN, type Retry, type SaidShow, type SecretFound, type UsageWindow } from '../shared/types.ts'
 import { codexRateWindows } from './usage.ts'
 import { maskSecrets, SECRETS } from '../shared/secrets.ts'
 
@@ -394,17 +394,20 @@ export function usageParts(model: string | undefined, u: Record<string, any>): P
   return partsOf(model, { in: num(u.input_tokens), out: num(u.output_tokens), w5: w - w1, w1, rd: num(u.cache_read_input_tokens) }, u.speed === 'fast')
 }
 export const answerKey = (a: string, b?: string) => createHash('sha256').update(b ? `${a}\0${b}` : a).digest('base64url').slice(0, 11) // 11 characters: 66 bits
-// parts by model at today's prices: what the priced cost, the tokens of each model with no price (none)
+// parts by model at today's prices: what the priced cost, the tokens of each model with no price (none) and their dollars
+// as a cap counts them (guess: guardPrice's)
+export const guessOf = (model: string, p: Parts) => costOf(model, p, guardPrice(model))!
 export function meterCost(by: ByModel) {
   let cost = 0
+  let guess = 0
   let priced = false
   const none: Record<string, number> = {}
   for (const [model, p] of Object.entries(by)) {
     const c = costOf(model, p)
-    if (c === undefined) (none[model] = (none[model] ?? 0) + partsTokens(p))
+    if (c === undefined) (none[model] = (none[model] ?? 0) + partsTokens(p)), (guess += guessOf(model, p))
     else (cost += c), (priced = true)
   }
-  return { cost, priced, none }
+  return { cost, priced, none, guess }
 }
 // B7: a skill the chat loaded: its name, its folder once the transcript says it (claude's "Base directory for this
 // skill:" line, or the SKILL.md a tool read)
@@ -602,6 +605,8 @@ export type Row = { p: Parts } | { tokens: number; cost?: number; own?: true }
 export const isOld = (r: Row) => !('p' in r) && !r.own
 export const rowTokens = (r: Row) => ('p' in r ? partsTokens(r.p) : (r.tokens ?? 0))
 export const rowCost = (model: string, r: Row) => ('p' in r ? costOf(model, r.p) : r.cost)
+// A88: a cap's: what a row with no price counts as (its parts' only: a bare count's dollars are its agent's to say)
+export const rowGuess = (model: string, r: Row) => ('p' in r && costOf(model, r.p) === undefined ? guessOf(model, r.p) : 0)
 // where: a chat no Laki tab ran (ws ''), named by its folder (meters.ts whereOf); host: the SSH host it ran on (its
 // workspace's, or its folder's host:path: usageScan.ts hostScan), none on this Mac
 export function daysRows(chats: Record<string, { ws: string; bot?: string; agent: string; days: Record<string, Record<string, Row>>; dir?: string }>, where: (dir?: string) => string = () => '', hostOf: (c: { ws: string; dir?: string }) => string | undefined = () => undefined) {

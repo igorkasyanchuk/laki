@@ -1449,7 +1449,8 @@ in, else *Outside Laki · <its last two folders>*. *In Laki*, *Outside Laki* or 
 Your SSH hosts' Claude Code and Codex chats count too, once an hour while Laki is connected to the host (it never
 connects just for this; only what changed there is read, and only the numbers are kept): *Hosts* shows each host's,
 this Mac's or every machine's.
-A model with no price says *no price for <model>* with *Set price*: its rates (USD per million tokens) or *the same
+Spend caps count a model with no price at the dearest price of its kind and show the sum with ~; Laki asks for its price
+once. A model with no price says *no price for <model>* with *Set price*: its rates (USD per million tokens) or *the same
 as* a priced model; Settings › Usage › *Model prices* lists yours, and the days kept re-price at once. A bar a day
 (*$* or *Tokens*) stacked by agent, each in its color with a legend (Laki AI is one); the total, a day's average, and
 what used the most; *Where it went*: each workspace (its project, or *archived*, or *A deleted workspace*) and each of

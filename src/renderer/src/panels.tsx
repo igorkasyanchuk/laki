@@ -2740,7 +2740,7 @@ function OwnGoal({ g, onAct }: { g: NonNullable<TabView['goal']>; onAct: (act: '
         <span className="queue-what" data-tip={[g.text, g.why, `met when ${g.check} passes`].filter(Boolean).join(' · ')}>{g.text}</span>
         <span className="muted small">
           turn {g.turns} of {g.maxTurns}
-          {g.spent !== undefined && ` · $${g.spent.toFixed(2)}${g.maxUsd ? ` of $${g.maxUsd}` : ''}`}
+          {g.spent !== undefined && ` · ${g.est ? '~' : ''}$${g.spent.toFixed(2)}${g.maxUsd ? ` of $${g.maxUsd}` : ''}`}
         </span>
         {left && (
           <button type="button" onClick={() => onAct('resume')} data-tip="Sends it the goal again">

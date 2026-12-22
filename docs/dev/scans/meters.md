@@ -40,11 +40,11 @@ they're read (`meterCost`: the priced cost, the tokens of each model with no pri
 Settings › Usage › Model prices and the Usage page's *Set price* on a *no price for <model>*: `{ in, out, rd?, w5?, w1? }`
 USD per million, or `{ as: '<model>' }` priced as that one, three hops at most; `ownPriceOk` checks them in `settingsSet`;
 core.ts sets `priceYours.of`; a kept day re-prices at once, its rows keeping parts), then `shared/prices.json`
-(`npm run prices`, scripts/prices.ts: LiteLLM's table, the claude-*, gpt-5*, grok-*, gemini-*, glm-*, kimi-* and MiniMax-*
+(`npm run prices`, scripts/prices.ts: LiteLLM's table, the claude-*, gpt-5* and later, grok-*, gemini-*, glm-*, kimi-* and MiniMax-*
 chat rows, a first party's own (`xai/`, `zai/`, `moonshot/`, `minimax/` dropped) over a reseller's same id, dated), then
 `types.ts` `PRICE_OWN` over a row field by field (retired claude ids old chats name, Sonnet 4 and 4.5's rates past 200K,
 fast mode's 2x on Opus 5.5, Opus 5, Opus 4.8, Fable 5.2 and Mythos 5.2); by the exact model id, never a family guess: a
-model with no row is unpriced. `costOf`: a 1-hour write 2x input and a 5-minute one 1.25x unless the row says; a
+model with no row is unpriced (its guess for the caps: below, A88). `costOf`: a 1-hour write 2x input and a 5-minute one 1.25x unless the row says; a
 request whose whole input (cache too) is past the row's `long.above` (Haiku 5.5's 100K, Sonnet 4/4.5's 200K, gpt-5.4,
 5.5 and 5.6's 272K) at those rates, every token of it (codex's: its own request's, `last_token_usage.input_tokens`, not
 what the totals grew by, which can be several requests: a rollout read from its middle, its first `token_count` read);
@@ -171,10 +171,17 @@ count (Grok's and OpenCode's price; agy's no cost: no price); `{ tokens, cost }`
 `input` (the cache's share: Usage.tsx *From cache*). `test/meter.test.ts`: the prices, a 1-hour write, fast mode, long
 prompts, the fixtures' models all priced (`test/fixtures/transcripts`), a re-price of a kept day (`PRICE_OWN` changed), a
 subagent and a spawned codex thread (`test/fixtures/transcripts`), a fork's copy once over a restart.
+**No price is never free (A88)**: `types.ts` `guardPrice(model)` is `priceOf`, else the dearest row of its family by name
+(opus, sonnet, haiku, fable, gpt, grok, gemini), else of the table. `meterCost`'s `guess`, `usage.costGuess`,
+`todayView`'s `costGuess`, `botToday`'s and a run's `costGuess` carry those dollars beside the cost, never in it; every
+cap and budget (a workspace's, the daily, a bot's Spend a day, the burn cap, a goal's and a workflow's `$`) compares both
+summed and shows it as `~$`. A closed tab's unpriced tokens stay as parts (`Workspace.noneClosed`), so a price set later
+(`settings.prices`) replaces the guess everywhere at once. `priceTick`: one notice a model, ever (`State.priceTold`), with
+*Set price*. The Usage page and Today keep listing the model as unpriced.
 A workspace's spend cap (`daemon/cap.ts`; `Workspace.cap` as `Cap` `{ usd?, tokens? }`, `{}` none; unset: its first agent
 tab's profile's `cap`, else its project's, else `Settings.cap`, the default (Settings › Notifications): `capOf`; `capParse`: a number or `$5`, `2M tokens`; `wsNew`'s and `laki new`'s
 `cap`, `wsSet`'s, `projectSet`'s, `presetSave`'s): `capView` sums its agent tabs' `meterView` usage (their subagents' and spawned threads' too), dollars of a priced
-chat and tokens of an unpriced one, `unpriced` the models with no price (the tip's *no price for …*: `capSpent`) (the view's `spend`: `share`, the larger part spent; `measured` false when nothing it
+chat and tokens of an unpriced one, `unpriced` the models with no price (the tip's *no price for …: estimated*: `capSpent`) (the view's `spend`: `share`, the larger part spent; `measured` false when nothing it
 has counts against it: *not measured*). `capTick` after each `meterTick`: at 80% one notice (`capTold`, reset as the cap
 changes), at 100% `capOver`, a push (`flowPhone`) and one notice with *Add $5 again* (the cap doubled), *Leave it
 stopped*, *Remove the cap* (`alertShow`'s `mac`: those two refused to remote access at Answer only, main.ts' ANSWER

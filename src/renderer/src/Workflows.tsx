@@ -2096,7 +2096,7 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
       <div className="wf-meters">
         <Meter label="Agent turns" now={r.turns} max={r.flow.turns ?? TURNS} say={`${r.turns} of ${r.flow.turns ?? TURNS}`} />
         <Meter label="Working time" now={r.spent ?? 0} max={r.budget?.ms} say={`${dur(r.spent ?? 0)}${r.budget?.ms ? ` of ${minutes(r.budget.ms)}` : ''}`} tip="Not while it waits for you, a usage limit or its turn" />
-        <Meter label="Cost" now={r.cost ?? 0} max={r.budget?.usd} say={`${dollars(r.cost ?? 0)}${r.budget?.usd ? ` of ${dollars(r.budget.usd)}` : ''}${r.uncounted?.length ? ` + agents not counted: ${r.uncounted.join(', ')}` : ''}`} tip={`What it would cost ${PRICED}${r.uncounted?.length ? `; ${r.uncounted.join(', ')}’s turns have no cost Laki can read` : ''}`} />
+        <Meter label="Cost" now={(r.cost ?? 0) + (r.budget?.usd ? (r.costGuess ?? 0) : 0)} max={r.budget?.usd} say={`${r.budget?.usd && r.costGuess ? '~' : ''}${dollars((r.cost ?? 0) + (r.budget?.usd ? (r.costGuess ?? 0) : 0))}${r.budget?.usd ? ` of ${dollars(r.budget.usd)}` : ''}${r.uncounted?.length ? ` + agents not counted: ${r.uncounted.join(', ')}` : ''}`} tip={`What it would cost ${PRICED}${r.uncounted?.length ? `; ${r.uncounted.join(', ')}’s turns have no cost Laki can read` : ''}`} />
       </div>
       {r.status === 'waiting' && r.wait?.kind === 'timer' && (
         <div className="wf-ask">

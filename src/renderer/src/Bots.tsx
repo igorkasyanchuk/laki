@@ -381,7 +381,7 @@ export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }
                 )}
                 {b.over && ( // U89: only when it's over its spend a day; Spend & details (its ⋯) and its Settings show the rest
                   <button type="button" className={`bot-spend${b.over ? ' over' : ''}`} data-tip={`Spent today: its asks and its workspaces' agents${b.capDay !== undefined ? `, of its $${b.capDay} a day` : ''}. A click opens its Settings`} onClick={() => setTab('settings')}>
-                    ${(b.spentDay ?? 0).toFixed(2)}
+                    {b.spentEst && '~'}${(b.spentDay ?? 0).toFixed(2)}
                     {b.capDay !== undefined && (
                       <span className="bot-spend-bar" aria-hidden="true">
                         <i style={{ width: `${Math.min(100, ((b.spentDay ?? 0) / Math.max(b.capDay, 0.01)) * 100)}%` }} />
@@ -434,7 +434,7 @@ export function BotsPage({ at, thread: threadAt, view, onClose, onPick, onSpec }
           <BotCost b={cb} />
           {cb.capDay !== undefined && (
             <p className="bot-spend-cap muted small">
-              {`$${(cb.spentDay ?? 0).toFixed(2)} of its $${cb.capDay} a day`}
+              {`${cb.spentEst ? '~' : ''}$${(cb.spentDay ?? 0).toFixed(2)} of its $${cb.capDay} a day`}
               <span className="bot-spend-bar" aria-hidden="true">
                 <i style={{ width: `${Math.min(100, ((cb.spentDay ?? 0) / Math.max(cb.capDay, 0.01)) * 100)}%` }} />
               </span>

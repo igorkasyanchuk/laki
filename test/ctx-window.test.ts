@@ -28,6 +28,7 @@ test("ctxWindow (C3): models.dev's snapshot by its id, or without a provider's p
   assert.equal(ctxWindow(id), row.ctx, id)
   assert.equal(ctxWindow(`openrouter/${id}`), row.ctx, 'a provider prefix dropped')
   assert.ok(/^\d{4}-\d\d-\d\d$/.test(MODELS.date), 'dated')
+  assert.deepEqual(['claude-opus-5-6', 'claude-sonnet-5-6', 'gpt-6.3-astra'].map(m => ctxWindow(m)), [1e6, 1e6, 1050e3], 'A88')
   assert.equal(ctxWindow('nobody/made-up-model-64k'), 64e3, 'unknown: the name rules')
   assert.equal(ctxWindow('made-up-model'), 200e3)
   // the script: a first party's chat model with a window, kept ids only, the first owner's row

@@ -5,7 +5,9 @@
 // it's over (core's send and deliver). Only you raise or remove one: an agent may lower it (main.ts' agentNo), remote
 // access at Answer only can't change it (wsSet's keys) nor pick a choice that raises it (alerts.ts' mac). A workflow's
 // own budget holds in its runs too: whichever ends first stops it. core.ts imports it; capTick runs after meterTick.
-// A closed tab's cost stays in the sum (Workspace.spentClosed, core.ts closeTab; tokens of an unpriced one don't).
+// A closed tab's cost stays in the sum (Workspace.spentClosed, noneClosed: core.ts closeTab).
+// A88: a model with no price never counts as free: every cap here adds its guess (costGuess: types.ts guardPrice, the
+// dearest of its family), shown as ~, and one notice a model asks for its price (priceTick)
 // Settings.cap: the cap of a workspace with none of its own, its profile's or its project's. Settings.dayCap: today's
 // spend of every agent (meters.ts todayView) past it marks each workspace with a turn running over (capDay) and holds
 // every send, until tomorrow or you add to today's (wsCapRaise, the notice's choice). wsCapRaise: Needs you's Raise and
@@ -15,9 +17,9 @@ import type { View } from '../shared/types.ts'
 import { type Cap, type CapView, capSpent, capText, COST_WARN, type CostLevel, type CostWarn, type Bot, type Project, type Tab, type TabView, type Workspace } from '../shared/types.ts'
 import { alertShow } from './alerts.ts'
 import { now as clock } from '../shared/clock.ts'
-import { changed, findWs, input, log, presetOf, queueResume, rtOf, save, send, sessions, state, wsLog } from './core.ts'
+import { broadcast, changed, findWs, input, log, presetOf, queueResume, rtOf, save, send, sessions, state, wsLog } from './core.ts'
 import { botToday, meterView, todayView } from './meters.ts'
-import { dayOf } from './share.ts'
+import { dayOf, meterCost } from './share.ts'
 import { flowPhone } from './phone.ts'
 
 const WARN = 0.8
@@ -66,21 +68,36 @@ export function capView(w: Workspace, tabs?: readonly TabView[], proj?: Project)
   let tokens = 0
   let priced = usd > 0
   let counted = false
-  const none = new Set<string>() // models with no price: their tokens count in neither (the tip says so)
+  const none = new Set<string>() // models with no price: at a guess (A88; the tip says so)
+  let guess = 0
+  for (const by of Object.values(w.noneClosed ?? {})) {
+    const c = meterCost(by)
+    if (c.priced) (usd += c.cost), (priced = true) // one you set since
+    guess += c.guess
+    for (const m of Object.keys(c.none)) none.add(m)
+  }
   for (const t of tabs ? tabs.filter(x => x.kind === 'agent') : agents(w)) {
     const u = tabs ? (t as TabView).usage : meterView(t).usage
     if (u?.cost !== undefined) (usd += u.cost), (priced = true)
     else if (u?.tokens) (tokens += u.tokens), (counted = true)
+    guess += u?.costGuess ?? 0
     for (const m of u?.unpriced ?? []) none.add(m)
   }
+  if (guess && cap.usd) (usd += guess), (priced = true)
   const parts = [cap.usd && priced ? usd / cap.usd : undefined, cap.tokens && counted ? tokens / cap.tokens : undefined].filter((x): x is number => x !== undefined)
-  return { cap, ...(priced && { usd: Math.round(usd * 100) / 100 }), ...(counted && { tokens }), measured: parts.length > 0, ...(parts.length && { share: Math.max(...parts) }), ...(none.size && { unpriced: [...none] }) }
+  return { cap, ...(priced && { usd: Math.round(usd * 100) / 100 }), ...(guess > 0 && cap.usd && { guess: Math.round(guess * 100) / 100 }), ...(counted && (cap.tokens || !guess) && { tokens }), measured: parts.length > 0, ...(parts.length && { share: Math.max(...parts) }), ...(none.size && { unpriced: [...none] }) }
 }
 export const capOver = (ws?: string) => !!ws && (!!state.workspaces.find(w => w.id === ws)?.capOver || dayOver() || burnOver())
 const today = () => dayOf(clock())
 // a bot's Spend a day (Bot.cap): its own asks (bots.ts botSpend) and its workspaces' agents today (meters.ts botToday:
 // the ledger's, a deleted workspace's too); at: with today's raise
-export const botSpent = (b: Bot) => Math.round(((b.spent?.day === today() ? b.spent.usd : 0) + botToday(b.id)) * 100) / 100
+export const botSpent = (b: Bot) => botSpendToday(b).usd
+// guess: some of it a guess (A88)
+export function botSpendToday(b: Bot) {
+  const t = botToday(b.id)
+  return { usd: Math.round(((b.spent?.day === today() ? b.spent.usd : 0) + t.usd + t.guess) * 100) / 100, guess: t.guess > 0 }
+}
+const about = (usd: number, guess: unknown) => `${guess ? '~' : ''}$${usd.toFixed(2)}`
 export const botCapToday = (b: Bot) => (b.cap === undefined ? undefined : b.cap + (b.capToday?.day === today() ? (b.capToday.add ?? 0) : 0))
 export const dayOver = () => !!state.capDay?.over && state.capDay.day === today()
 // X48: a swarm's burn. Each meter tick, a workspace's spend today that moved is a record ({ at, usd, ws }); burnOf sums
@@ -92,7 +109,7 @@ export const dayOver = () => !!state.capDay?.over && state.capDay.day === today(
 // ponytail: kept in memory: a daemon restart lifts it (and its marks: burnTick)
 export const BURN_MS = 10 * 60e3
 export const BURN_CAP = 15
-export type Burn = { at: number; usd: number; ws: string }
+export type Burn = { at: number; usd: number; ws: string; guess?: boolean }
 export const burnOf = (evs: readonly Pick<Burn, 'at' | 'usd'>[], now: number) => Math.round(evs.reduce((n, e) => (e.at > now - BURN_MS && e.at <= now ? n + e.usd : n), 0) * 100) / 100
 export const burnPause = (done: number, all: number, cap: number) => cap > 0 && (done >= cap || all >= cap * 2)
 let burns: Burn[] = []
@@ -103,10 +120,11 @@ export const burnOver = () => burnAt > 0
 export const burnView = () => burnSeen
 function burnTick(now = Date.now()) {
   const cap = state.settings?.burnCap ?? BURN_CAP
-  for (const w of todayView()?.ws ?? []) {
+  for (const w of todayView(true)?.ws ?? []) {
     const was = spentWs.get(w.ws)
-    if (was !== undefined && w.cost > was) burns.push({ at: now, usd: w.cost - was, ws: w.ws })
-    spentWs.set(w.ws, w.cost)
+    const usd = w.cost + (w.costGuess ?? 0)
+    if (was !== undefined && usd > was) burns.push({ at: now, usd: usd - was, ws: w.ws, ...(w.costGuess && { guess: true }) })
+    spentWs.set(w.ws, usd)
   }
   burns = burns.filter(e => e.at > now - BURN_MS)
   const flying = new Set(state.workspaces.filter(w => agents(w).some(t => rtOf(t.id).status === 'running')).map(w => w.id))
@@ -120,7 +138,7 @@ function burnTick(now = Date.now()) {
     burnSeen = { ...burnSeen!, over: now }
     log(`the last 10 minutes' spend $${all.toFixed(2)}: past the burn cap ($${cap}), new turns paused`)
     const go = 'Go on'
-    const text = `Agents spent $${all.toFixed(2)} in 10 minutes, past your $${cap}: new turns are paused, and running ones stop as their tool call ends.`
+    const text = `Agents spent ${about(all, burns.some(e => e.guess))} in 10 minutes, past your $${cap}: new turns are paused, and running ones stop as their tool call ends.`
     flowPhone('Laki', undefined, 'paused a fast burn', text, 'Workspace')
     const at = now // its own pause's Go on only: one lifted since and paused again isn't this notice's
     void Promise.resolve(alertShow({ text, choices: [go, LEAVE] }, 'notice', 'Laki', undefined, [go]))
@@ -256,7 +274,25 @@ export function capTick() {
   dayTick()
   burnTick()
   botTick()
+  priceTick()
   costRead = state.settings?.contextMeter !== false || state.settings?.costs !== false // both off: meterTick read nothing, so turning one on later is a first read too
+}
+
+// A88: a model with no price an agent used today while a cap holds: one notice, ever, with Set price. Once you set it the
+// real one counts at the next tick (meterCost, rowCost read it now)
+const PRICE = 'Set price'
+function priceTick() {
+  const s = state.settings
+  if (!((s?.burnCap ?? BURN_CAP) > 0 || s?.dayCap || state.bots?.some(b => b.cap !== undefined) || state.workspaces.some(w => !w.archived && capOf(w)?.usd))) return
+  for (const { model } of todayView()?.unpriced ?? []) {
+    if (!model || model === 'unknown' || state.priceTold?.includes(model)) continue
+    state.priceTold = [...(state.priceTold ?? []), model].slice(-200)
+    save()
+    log(`no price for ${model}: the caps count it at a dear one's`)
+    void Promise.resolve(alertShow({ title: 'A model with no price', text: `Laki has no price for ${model}, so your spend caps count it at the dearest price of its kind. Set its price and they count that.`, choices: [PRICE, 'Later'] }, 'notice', 'Laki', undefined, [PRICE]))
+      .then(a => a && 'choice' in a && a.choice === PRICE && broadcast({ ev: 'ui', do: 'link', link: 'laki://settings/usage?spot=Model%20prices' }))
+      .catch(e => log(`${model}'s price notice: ${(e as Error).message}`))
+  }
 }
 
 const stopped = new Map<string, number>() // tab → the capOver its Esc was for: once each
@@ -309,21 +345,22 @@ function over(w: Workspace, v: CapView) {
 
 // Settings.dayCap against today's spend: over, each workspace with a turn running is marked (capDay) and stopped, a notice
 // with a choice and a push; a new day, a raise past it or the cap gone lifts it
+const daySpent = () => (t => ({ usd: Math.round(((t?.cost ?? 0) + (t?.costGuess ?? 0)) * 100) / 100, guess: !!t?.costGuess }))(todayView())
 function dayTick() {
   const day = today()
   const cap = state.settings?.dayCap
   if (state.capDay && (state.capDay.day !== day || !cap)) return dayLift()
   if (!cap) return
   const d = (state.capDay ??= { day })
-  const usd = todayView()?.cost ?? 0
+  const { usd, guess } = daySpent()
   const at = cap + (d.add ?? 0)
   if (!d.over && usd >= at) {
     d.over = Date.now()
     save()
     changed()
-    log(`today's spend $${usd.toFixed(2)}: over the daily cap ($${at})`)
+    log(`today's spend ${about(usd, guess)}: over the daily cap ($${at})`)
     const add = `Add $${cap} today`
-    const text = `Agents spent $${usd.toFixed(2)} today, your daily cap of $${at}: their turns are stopped, and what you send waits.`
+    const text = `Agents spent ${about(usd, guess)} today, your daily cap of $${at}: their turns are stopped, and what you send waits.`
     flowPhone('Laki', undefined, 'is over its daily cap', text, 'Workspace')
     void Promise.resolve(alertShow({ text, choices: [add, LEAVE] }, 'notice', 'Laki', undefined, [add]))
       .then(a => a && 'choice' in a && a.choice === add && dayOver() && dayRaise(cap))
@@ -344,7 +381,7 @@ function dayLift() {
 function dayRaise(usd: number) {
   const d = (state.capDay ??= { day: today() })
   d.add = Math.round(((d.add ?? 0) + usd) * 100) / 100
-  if ((todayView()?.cost ?? 0) < (state.settings?.dayCap ?? 0) + d.add) (d.over = undefined), dayEnd()
+  if (daySpent().usd < (state.settings?.dayCap ?? 0) + d.add) (d.over = undefined), dayEnd()
   save()
   changed()
 }
@@ -373,11 +410,11 @@ function botTick() {
       if (b.capToday?.over) (b.capToday.over = undefined), botLift(b.id), save(), changed()
       continue
     }
-    const usd = botSpent(b)
+    const { usd, guess } = botSpendToday(b)
     const d = b.capToday
     if (usd < at) {
       if (d?.over) (d.over = undefined), botLift(b.id, true), save(), changed()
-      else if (usd >= at * WARN && !d?.told) (b.capToday = { ...d, day, told: true }), save(), botTell(b, `${b.name} has spent $${usd.toFixed(2)} of its $${at} a day (its asks and its workspaces' agents).`)
+      else if (usd >= at * WARN && !d?.told) (b.capToday = { ...d, day, told: true }), save(), botTell(b, `${b.name} has spent ${about(usd, guess)} of its $${at} a day (its asks and its workspaces' agents).`)
       continue
     }
     if (!d?.over) {
@@ -387,7 +424,7 @@ function botTick() {
       changed()
       log(`bot ${b.id}: over its spend a day ($${at})`)
       const add = `Add $${b.cap} today`
-      const text = `${b.name} spent $${usd.toFixed(2)} of its $${at} a day: it answers no more today, its workspaces' agents are stopped, and what you send them waits.`
+      const text = `${b.name} spent ${about(usd, guess)} of its $${at} a day: it answers no more today, its workspaces' agents are stopped, and what you send them waits.`
       flowPhone(b.name, undefined, 'is over its spend a day', text, 'Workspace')
       botTell(b, text, [add, LEAVE], [add], a => a === add && botRaise(b.id, b.cap!, true))
     }

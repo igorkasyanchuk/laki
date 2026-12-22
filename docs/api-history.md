@@ -407,3 +407,4 @@ needs no bump: `settingsSet` keeps any field.
 398: the `tool.result` extension event (claude's PostToolUse and PostToolUseFailure, every tool's): `tool`, `error`, a masked `summary` cut to 2,000 characters; only for an extension that answers it, never a workflow's start (C20)
 399: a bot's `muteWs` (botSet; false: its workspaces notify you), wsView's `mutedBy: 'bot'` (phone.ts botQuiet: a workspace a bot started and follows is muted for you, but for what it can't answer); wsSet `muted: false` kept on a bot's workspace
 400: `wsArchive` refuses (`ARCHIVE_FAILED`) when git can't keep the worktree's uncommitted files, nothing stopped or removed; `allowLose` (the user's alone) archives it all the same (R109)
+401: a tab's `usage.costGuess`, `today.costGuess`, a workspace's `spend.guess`, a bot's `spentEst`, a goal's `est` and a run's `costGuess`: what models with no price are counted at in every cap and budget (types.ts `guardPrice`), shown as ~ (A88)

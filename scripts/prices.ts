@@ -1,5 +1,5 @@
 // npm run prices: LiteLLM's model price table (model_prices_and_context_window.json) into src/shared/prices.json, the
-// rows Laki prices transcripts by (src/shared/types.ts costOf): claude-*, gpt-5*, grok-*, gemini-*, glm-*, kimi-* and
+// rows Laki prices transcripts by (src/shared/types.ts costOf): claude-*, gpt-5* and later, grok-*, gemini-*, glm-*, kimi-* and
 // MiniMax-* chat models (a first party's own row, its provider's prefix dropped: xAI's "xai/", z.ai's "zai/", Moonshot's
 // "moonshot/", MiniMax's "minimax/": the ids their APIs say in a transcript's message.model, glm-5.1, kimi-k2.6, MiniMax-M2.5), each with its input, output, cache read, 5-minute and 1-hour cache write and a long prompt's
 // rates (above_200k, above_272k…: the first such line), USD per million tokens; sorted, with the date. The app never
@@ -15,7 +15,7 @@ const OUT = join(import.meta.dirname, '..', 'src', 'shared', 'prices.json')
 const MODELS_URL = 'https://models.dev/api.json'
 const MODELS_OUT = join(import.meta.dirname, '..', 'src', 'shared', 'models.json')
 const OWNERS = ['anthropic', 'openai', 'xai', 'google', 'zai', 'moonshotai', 'minimax'] // the first parties: their own ids, as a transcript says them
-const KEEP = /^(claude-|gpt-5|grok-|gemini-|glm-|kimi-|MiniMax-)/
+const KEEP = /^(claude-|gpt-([5-9]|\d{2})(?!\d)|grok-|gemini-|glm-|kimi-|MiniMax-)/
 const FIRST: Record<string, string> = { 'xai/': 'grok-', 'zai/': 'glm-', 'moonshot/': 'kimi-', 'minimax/': 'MiniMax-' } // a provider's own prefix: the ids it keeps
 
 type Row = Record<string, unknown>

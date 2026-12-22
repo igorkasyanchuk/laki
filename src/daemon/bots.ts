@@ -37,7 +37,7 @@ import { type FollowEnd, type Follower, followHooks, followOn, followsOff, follo
 import { hhmm } from './schedule.ts'
 import { agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, prChanges, prOf, presets, railTaken, resolveTarget, rtOf, save, sessions, state, tracked, turnEnds, turnWaits, wsRm } from './core.ts'
 import { chatRead } from './meters.ts'
-import { botCapToday, botSpent } from './cap.ts'
+import { botCapToday, botSpendToday, botSpent } from './cap.ts'
 import { dayOf, redact } from './share.ts'
 import { vaultDrop } from './botVault.ts'
 import { dir, inRig } from './dir.ts'
@@ -109,9 +109,9 @@ export function botMay(b: Bot) {
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
   if (!aiOn(state.settings)) throw new Error('Laki AI is off: Settings › AI (bots run on it)')
   if (b.off) throw new Error(`${b.name} is off: turn it on in its Settings`)
-  const spent = botSpent(b)
+  const { usd: spent, guess } = botSpendToday(b)
   const at = botCapToday(b)
-  if (at !== undefined && spent >= at) throw new Error(`${b.name} spent $${spent.toFixed(2)} of its $${at} a day (its asks and its workspaces' agents): more tomorrow, or raise Spend a day in its Settings`)
+  if (at !== undefined && spent >= at) throw new Error(`${b.name} spent ${guess ? '~' : ''}$${spent.toFixed(2)} of its $${at} a day (its asks and its workspaces' agents): more tomorrow, or raise Spend a day in its Settings`)
 }
 
 const spentToday = (b: Bot) => (b.spent?.day === dayOf(now()) ? b.spent.usd : 0)
@@ -848,9 +848,9 @@ export function botsView(): BotView[] | undefined {
     const batches = batchesOf(b.id) // W8
     const procs = procsView(b.id)
     const qt = restTill(b, now()) // K5, L7
-    const spentDay = botSpent(b) // L4: the bar's meter
+    const { usd: spentDay, guess } = botSpendToday(b) // L4: the bar's meter
     const capDay = botCapToday(b)
-    return { ...b, tasks, ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
+    return { ...b, tasks, ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay, ...(guess && { spentEst: true as const }) }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
       state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((w => w && { waits: w })(botsPaused() ? undefined : waitingOf(b))), ...((m => m && { ask: askCardOf(m) })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))) }
   })
 }

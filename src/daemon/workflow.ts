@@ -1266,30 +1266,34 @@ const send = (tab: string, text: string) => coreSend({ target: tab, text, whenId
 // A shared or resumed session counts only this turn's. fresh: a new chat (nothing yet)
 function metered(r: FlowRun, b: Block, tab: Tab, fresh: boolean) {
   if (r.meter) counted(r) // one before it, left without its end (Try again, a stall's skip): its cost so far
-  const from = fresh ? 0 : chatCost(tab, true)
-  r.meter = { block: b.id, tab: tab.id, since: Date.now(), ...(from !== undefined && { from }) }
+  r.meter = { block: b.id, tab: tab.id, since: Date.now(), ...(fresh ? { from: 0, fromAll: 0 } : turnFrom(tab)) }
 }
-// the turn under way: what it cost so far (undefined: unknown, an agent Laki can't price)
-function turnCost(r: FlowRun, look = false) {
+// a chat's cost as a turn starts: its priced models' (from), and with its unpriced ones' guess (fromAll: the budget's, A88)
+const turnFrom = (tab: Tab) => ({ from: chatCost(tab, true), fromAll: chatCost(tab, false, true) })
+// the turn under way: what it cost so far (undefined: unknown, an agent Laki can't price); guard: with that guess in it
+function turnCost(r: FlowRun, look = false, guard = false) {
   const m = r.meter
   const t = m && tabOf(m.tab)
   if (!m || !t) return
-  const now = chatCost(t, look)
+  const now = chatCost(t, look, guard)
   if (now === undefined) return
-  m.from ??= chatCostBefore(t, m.since)
-  return m.from === undefined ? undefined : Math.max(0, now - m.from)
+  const k = guard ? 'fromAll' : 'from'
+  m[k] ??= chatCostBefore(t, m.since, guard)
+  return m[k] === undefined ? undefined : Math.max(0, now - m[k])
 }
 // its turn ended (or the run left it): the cost into the run's and steps.<id>.cost; an agent with none to read named
 function counted(r: FlowRun) {
   const m = r.meter!
   const b = blockOf(r, m.block)
   const c = turnCost(r, true)
+  const guess = Math.max(0, (turnCost(r, false, true) ?? 0) - (c ?? 0))
   delete r.meter
   if (!b) return
+  if (guess > 1e-9) r.costGuess = (r.costGuess ?? 0) + guess
   if (c === undefined) {
     const ag = agentOf(b.agent)
     if (!(r.uncounted ?? []).includes(ag)) r.uncounted = [...(r.uncounted ?? []), ag]
-    return say(r, `${blockName(b)}: its turn's cost unknown (${ag}): not counted`)
+    return say(r, `${blockName(b)}: its turn's cost unknown (${ag}): ${guess ? `~${dollars(guess)} toward the budget` : 'not counted'}`)
   }
   r.cost = (r.cost ?? 0) + c
   r.vars[`steps.${b.id}.cost`] = String(+c.toFixed(6))
@@ -1297,6 +1301,8 @@ function counted(r: FlowRun) {
 }
 // what it spent: its AI calls', decisions' and agents' ended turns', and the one under way
 const costNow = (r: FlowRun) => (r.cost ?? 0) + (turnCost(r) ?? 0) + parCost(r) // a parallel's agents' turns under way too
+// its budget's: with what models with no price are counted at (A88); a span and the page show costNow
+const budgetNow = (r: FlowRun) => (r.cost ?? 0) + (r.costGuess ?? 0) + (turnCost(r, false, true) ?? 0) + parCost(r, true)
 const budgetAsked = (w?: FlowWait) => w?.kind === 'stuck' && !!w.options[0]?.startsWith('Give it ')
 
 // a held one's (Risk Hold) once it's kept; undone, its run waits for the agent's next turn
@@ -1309,7 +1315,7 @@ function turnOver(tab: Tab, o: { last?: string; limit?: number; failed: boolean 
     if (!live(r) || !w || !(w.kind === 'agent' || w.kind === 'agent-ask' || w.kind === 'limit' || w.kind === 'stuck') || !w.tab || w.tab !== tab.id) continue
     const b = blockOf(r, r.cur)!
     if (w.kind === 'agent' && w.queued !== undefined && tab.queue?.includes(w.queued)) {
-      if (r.meter?.tab === tab.id) Object.assign(r.meter, { since: Date.now(), from: chatCost(tab, true) }) // a turn before ours: ours still queued, its cost from here (W2)
+      if (r.meter?.tab === tab.id) Object.assign(r.meter, { since: Date.now(), ...turnFrom(tab) }) // a turn before ours: ours still queued, its cost from here (W2)
       continue
     }
     if (o.limit) {
@@ -1521,6 +1527,7 @@ async function parallel(r: FlowRun, b: Block, vars: Record<string, string>) {
         got = { exit: c.kind === 'run' ? 'fail' : 'error', why: why(e, min), vars: {} }
       }
       if (got.cost) r.cost = (r.cost ?? 0) + got.cost // spent, even when it was stopped meanwhile
+      if (got.guess) r.costGuess = (r.costGuess ?? 0) + got.guess
       spanEnd(r, sp, Date.now(), got.cost ?? 0)
       if (!mine()) return
       keepVars(r, c, got.vars)
@@ -1550,7 +1557,7 @@ const parLimited = (t: string) => parLimit.has(t) && tabStatus(t) !== 'running'
 // the same block still at work isn't counted meanwhile
 const parAsks = (r: FlowRun) => (s => !!s?.size && [...s].every(t => tabStatus(t) === 'waiting' || parLimited(t)))(parTabs.get(r.id))
 const parLimits = (r: FlowRun) => (s => !!s?.size && [...s].every(parLimited))(parTabs.get(r.id))
-const parCost = (r: FlowRun) => [...(parTabs.get(r.id) ?? [])].reduce((n, id) => n + ((t => (t && chatCost(t, false)) ?? 0)(tabOf(id))), 0)
+const parCost = (r: FlowRun, guard = false) => [...(parTabs.get(r.id) ?? [])].reduce((n, id) => n + ((t => (t && chatCost(t, false, guard)) ?? 0)(tabOf(id))), 0)
 let closing = false // the daemon stops: its agents' tabs are left as they are, for the restart (flowStopAll)
 // Esc to a tab once it's drawn (a stop right as it started: its first keys would be lost), 10 s at most
 const escDrawn = (id: string, n = 0): void => void (drawing(id) && n < 40 ? setTimeout(() => escDrawn(id, n + 1), 250) : ['running', 'waiting'].includes(tabStatus(id) ?? '') && coreInput(id, '\x1b'))
@@ -1588,8 +1595,10 @@ function agentSend(r: FlowRun, par: Block, b: Block, ws: Workspace, vars: Record
         mine.delete(tab.id)
         if (!mine.size) parTabs.delete(r.id)
         if (at[b.id] === tab.id) delete at[b.id]
-        const cost = (t => t && chatCost(t, true))(tabOf(tab.id))
-        ok({ ...g, ...(cost !== undefined && { cost }) })
+        const at0 = tabOf(tab.id)
+        const cost = at0 && chatCost(at0, true)
+        const guess = ((at0 && chatCost(at0, false, true)) ?? 0) - (cost ?? 0)
+        ok({ ...g, ...(cost !== undefined && { cost }), ...(guess > 1e-9 && { guess }) })
       }
       const late = (): void => void (riskGate.held?.(tab.id) ? wind(5000) : (escDrawn(tab.id), done({ exit: 'error', why: `no answer after ${min} min`, vars: {} }))) // held (Risk Hold): your time, not its
       const wind = (ms: number, f = late) => (clearTimeout(clock), (clock = setTimeout(f, Math.min(ms, 2 ** 31 - 1))), clock.unref()) // setTimeout's most: past it, it would fire at once
@@ -1796,7 +1805,7 @@ function outs(r: FlowRun, b: Block, text: string) {
 // the block first (what's wrong throws: the run asks you), then gives what sends it
 
 // what a request gave: its exit and why, the variables it sets, the text out: reads, what a decision isn't sure of
-type Got = { exit: string; why: string; vars: Record<string, string>; text?: string; unsure?: string[]; cost?: number } // cost: the call's (USD), the run's r.cost
+type Got = { exit: string; why: string; vars: Record<string, string>; text?: string; unsure?: string[]; cost?: number; guess?: number } // cost: the call's (USD), the run's r.cost; guess: its models' with no price, the budget's alone (A88)
 type Send = (signal: AbortSignal, say: (line: string, detail?: string) => void) => Promise<Got>
 
 // a request under way for this run: its signal (the block's timeout, or a stop), and whether it still counts
@@ -2237,7 +2246,7 @@ export async function flowAnswer(o: { id: string; n: number; text?: string; q?: 
     // its budget, past: half of its first one more than it used (a turn may run past it), this run only; the block
     // again, its visit and turns as they were; an agent's turn still under way goes on instead (W2)
     const base = r.flow.budget ?? r.budget
-    if (label.includes('$')) r.budget.usd = Math.max(r.budget.usd ?? 0, costNow(r)) + (base.usd ?? 0) / 2
+    if (label.includes('$')) r.budget.usd = Math.max(r.budget.usd ?? 0, budgetNow(r)) + (base.usd ?? 0) / 2
     else r.budget.ms = Math.max(r.budget.ms ?? 0, r.spent ?? 0) + (base.ms ?? 0) / 2
     say(r, `its budget: ${budgetText(r.budget)} now`)
     decide(r, b, 'again', `you: ${label}`, true)
@@ -2275,7 +2284,7 @@ function spend(r: FlowRun, now = Date.now()): 'time' | 'money' | undefined {
   sample(r, now)
   if (!r.budget || r.dry || r.sim) return
   if (r.budget.ms && (r.spent ?? 0) >= r.budget.ms) return 'time'
-  if (r.budget.usd && costNow(r) >= r.budget.usd) return 'money'
+  if (r.budget.usd && budgetNow(r) >= r.budget.usd) return 'money'
 }
 // it asks as the turns limit does: Give it more (half the run's first budget, this run only) or Stop the run
 // more: an agent's turn under way (W2): it goes on meanwhile, its turn's end still taken; Stop the run stops it (Esc)
@@ -2283,7 +2292,7 @@ function budgetAsk(r: FlowRun, b: Block, more?: { tab: string; used: number }) {
   const over = spend(r)
   const base = r.flow.budget ?? r.budget ?? {}
   if (over === 'time') stuck(r, b, `its budget: ${minutes(r.budget!.ms!)} used`, [`Give it ${minutes(base.ms! / 2)} more`, 'Stop the run'], more)
-  else if (over === 'money') stuck(r, b, `its budget: ${dollars(r.budget!.usd!)} spent on AI calls and agents' turns`, [`Give it ${dollars(base.usd! / 2)} more`, 'Stop the run'], more)
+  else if (over === 'money') stuck(r, b, `its budget: ${budgetNow(r) - costNow(r) > 1e-9 ? '~' : ''}${dollars(r.budget!.usd!)} spent on AI calls and agents' turns`, [`Give it ${dollars(base.usd! / 2)} more`, 'Stop the run'], more)
 }
 
 // stuck's Try again: the block again, its count and the turns given back
@@ -2583,7 +2592,7 @@ export function flowTick(at?: number, slept?: number /* tests: the Mac slept thi
       budgetAsk(r, b, { tab: w.tab, used: usedOf(w, now) })
       continue
     }
-    if (b && w?.kind === 'stuck' && w.tab && !w.capped && budgetAsked(w) && r.budget?.usd && !r.dry && costNow(r) >= 2 * r.budget.usd && tabStatus(w.tab) === 'running') {
+    if (b && w?.kind === 'stuck' && w.tab && !w.capped && budgetAsked(w) && r.budget?.usd && !r.dry && budgetNow(r) >= 2 * r.budget.usd && tabStatus(w.tab) === 'running') {
       coreInput(w.tab, '\x1b')
       w.capped = true
       say(r, `${blockName(b)}: past twice its budget (${dollars(2 * r.budget.usd)}): its turn stopped`)

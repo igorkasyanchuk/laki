@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { dayOf, type Meter, meterCost, meterNew, meterOf } from '../src/daemon/share.ts'
-import { costOf, PRICE_OWN, partsOf, partsTokens, pricesDate, priceOf } from '../src/shared/types.ts'
+import { costOf, guardPrice, PRICE_OWN, partsOf, partsTokens, pricesDate, priceOf, priceYours } from '../src/shared/types.ts'
 import { fresh, sleep, until } from './helpers.ts'
 
 const line = (o: object) => `${JSON.stringify(o)}\n`
@@ -31,7 +31,7 @@ test('prices: exact model ids (prices.json, then PRICE_OWN); a model with no row
   near(costOf('claude-haiku-4-5-20251001', { out: 1e6 }), 5)
   near(costOf('claude-opus-4-1-20250805', { in: 1e6 }), 15, "a retired id, Laki's own row")
   near(costOf('claude-sonnet-4-5-20250929', { in: 1e6, rd: 1e6 }), 3.3)
-  for (const [m, i, o, r] of [['gpt-5.3-codex', 1.75, 14, 0.175], ['gpt-5.4', 2.5, 15, 0.25], ['gpt-5.4-mini', 0.75, 4.5, 0.075], ['gpt-5.4-nano', 0.2, 1.25, 0.02], ['gpt-5.5', 5, 30, 0.5], ['gpt-5.6-sol', 4, 20, 0.4], ['gpt-5.6-terra', 2, 12, 0.2]] as const) {
+  for (const [m, i, o, r] of [['gpt-5.3-codex', 1.75, 14, 0.175], ['gpt-5.4', 2.5, 15, 0.25], ['gpt-5.4-mini', 0.75, 4.5, 0.075], ['gpt-5.4-nano', 0.2, 1.25, 0.02], ['gpt-5.5', 5, 30, 0.5], ['gpt-5.6-sol', 5, 30, 0.5], ['gpt-6.3-astra', 8, 40, 0.4], ['gpt-5.6-terra', 2, 12, 0.2]] as const) {
     near(costOf(m, { in: 1e6 }), i, m)
     near(costOf(m, { out: 1e6 }), o, m)
     near(costOf(m, { rd: 1e6 }), r, m)
@@ -48,7 +48,7 @@ test('prices: a long prompt at its own rates, by each request’s whole input; f
   const big = partsOf('claude-haiku-5-5', { in: 50_000, rd: 60_000, out: 1000 }) // 110K with its cache
   assert.deepEqual(big, { inL: 50_000, rdL: 60_000, outL: 1000 })
   near(costOf('claude-haiku-5-5', big), (0.5 * 50_000 + 0.05 * 60_000 + 2.5 * 1000) / 1e6, 'haiku 5.5 past 100K')
-  for (const [m, i, o] of [['gpt-5.4', 5, 22.5], ['gpt-5.5', 10, 45], ['gpt-5.6-sol', 8, 30], ['gpt-5.6-terra', 4, 18]] as const) near(costOf(m, partsOf(m, { in: 300_000, out: 1e6 })), i * 0.3 + o, `${m} past 272K`)
+  for (const [m, i, o] of [['gpt-5.4', 5, 22.5], ['gpt-5.5', 10, 45], ['gpt-5.6-sol', 10, 45], ['gpt-6.3-astra', 16, 60], ['gpt-5.6-terra', 4, 18]] as const) near(costOf(m, partsOf(m, { in: 300_000, out: 1e6 })), i * 0.3 + o, `${m} past 272K`)
   near(costOf('gpt-5.4', partsOf('gpt-5.4', { in: 272_000, out: 1e6 })), 2.5 * 0.272 + 15, 'gpt-5.4 at 272K')
   near(costOf('claude-sonnet-4-5', partsOf('claude-sonnet-4-5', { in: 150_000, w5: 60_000, out: 1e6 })), 6 * 0.15 + 7.5 * 0.06 + 22.5, 'sonnet 4.5 past 200K')
   near(costOf('claude-sonnet-4-20250514', partsOf('claude-sonnet-4-20250514', { in: 250_000 })), 6 * 0.25, 'sonnet 4 past 200K')
@@ -961,4 +961,64 @@ test("cost warning: a workspace past yellow, then red: colored, told once each; 
   // its project's own: off there
   await rig.rpc('projectSet', { id: p.id, costWarn: { on: false } })
   assert.deepEqual(await cost(), { usd: 2.05 })
+})
+
+// A88: a cap never counts a model with no price as free
+test('prices (A88): guardPrice is the model’s own, else the dearest of its family by name, else of the table; priceOf stays none', () => {
+  near(costOf('claude-opus-5-6', { in: 1e6, out: 1e6 }), 24)
+  near(costOf('claude-sonnet-5-6', { in: 1e6, out: 1e6 }), 12)
+  assert.deepEqual(guardPrice('claude-opus-5-6'), priceOf('claude-opus-5-6'))
+  assert.equal(priceOf('claude-opus-9-9'), undefined)
+  assert.deepEqual([guardPrice('claude-opus-9-9').in, guardPrice('claude-opus-9-9').out], [15, 75], 'opus 4’s')
+  assert.ok(guardPrice('claude-haiku-9').out < guardPrice('claude-sonnet-9').out)
+  const top = guardPrice('no-such-family')
+  for (const m of ['gpt-99', 'grok-99', 'gemini-99', 'claude-fable-99', undefined]) assert.ok(guardPrice(m).in + guardPrice(m).out <= top.in + top.out, m)
+  const by = { 'claude-opus-9-9': { in: 1e6 }, 'claude-opus-5-6': { in: 1e6 } }
+  assert.deepEqual(meterCost(by), { cost: 4, priced: true, none: { 'claude-opus-9-9': 1e6 }, guess: 15 })
+  priceYours.of = () => ({ 'claude-opus-9-9': { in: 1, out: 2 } })
+  try {
+    assert.deepEqual(meterCost(by), { cost: 5, priced: true, none: {}, guess: 0 }, 'your price, set later')
+  } finally {
+    priceYours.of = undefined
+  }
+})
+
+test('A88: an unpriced model trips a workspace cap and the daily one at a guess (~), Usage lists it unpriced; one notice asks its price; a price set replaces the guess, a closed tab’s too', async t => {
+  const rig = await fresh(t, { env: { LAKI_METER_MS: '200' } })
+  await rig.rpc('settingsSet', { burnCap: 0 })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its chat')
+  const w = async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id)
+  const app = await rig.connect()
+  await rig.rpc('wsSet', { id: ws.id, cap: 1 })
+  const dir = join(rig.home, '.claude/projects/-tmp-repo')
+  mkdirSync(dir, { recursive: true })
+  // 20k out at opus 4's $75: ~$1.50
+  writeFileSync(join(dir, 'chat-1.jsonl'), line({ type: 'assistant', timestamp: new Date().toISOString(), message: { id: 'a', model: 'claude-opus-9-9', usage: { input_tokens: 0, output_tokens: 20000 } } }))
+  await rig.rpc('hook', { tab: tab.id, state: 'start', payload: { session_id: 'chat-1' } })
+  const over = await until(async () => (x => x.capOver && x)(await w()), 'over its cap')
+  assert.deepEqual([over.spend.usd, over.spend.guess, over.spend.unpriced], [1.5, 1.5, ['claude-opus-9-9']])
+  const u = (await rig.tab(ws.id)).usage
+  assert.deepEqual([u.cost, u.costGuess, u.unpriced], [undefined, 1.5, ['claude-opus-9-9']], 'never a cost')
+  const notice = await until(() => app.events.find(e => e.ev === 'notice' && /spend cap: its agents are stopped/.test(e.text)), 'its notice')
+  assert.match(notice.text, /spent ~\$1\.50 \(no price for claude-opus-9-9: estimated\) of its \$1 spend cap/)
+  const ask = await until(() => app.events.find(e => e.ev === 'notice' && e.title === 'A model with no price'), 'the price asked')
+  assert.deepEqual(ask.choices, ['Set price', 'Later'])
+  // the daily cap
+  await rig.rpc('settingsSet', { dayCap: 1 })
+  await until(() => app.events.find(e => e.ev === 'notice' && /Agents spent ~\$1\.50 today, your daily cap of \$1/.test(e.text)), 'the daily cap')
+  const s = await rig.rpc('state')
+  assert.deepEqual([s.today.cost, s.today.unpriced], [0, [{ model: 'claude-opus-9-9', tokens: 20000 }]])
+  assert.deepEqual((await rig.rpc('usageDays')).rows.map((r: any) => [r.model, r.cost, r.priced]), [['claude-opus-9-9', 0, false]])
+  await rig.rpc('settingsSet', { dayCap: 100 })
+  // closed: its guess stays in the cap; its price set: the real one
+  await rig.rpc('tabNew', { ws: ws.id, preset: 'shell' })
+  await rig.rpc('tabClose', { id: tab.id })
+  assert.deepEqual((x => [x.usd, x.guess])((await w()).spend), [1.5, 1.5])
+  await rig.rpc('settingsSet', { prices: { 'claude-opus-9-9': { in: 5, out: 25 } } })
+  const spend = (await w()).spend
+  assert.deepEqual([spend.usd, spend.guess, spend.unpriced], [0.5, undefined, undefined])
+  assert.equal((await rig.rpc('usageDays')).rows[0].cost, 0.5)
+  assert.equal(app.events.filter(e => e.ev === 'notice' && e.title === 'A model with no price').length, 1, 'once')
 })
