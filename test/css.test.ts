@@ -487,3 +487,10 @@ test('V80: the Reader prompt buttons are one capsule in Frosted', () => {
   assert.match(css, /\[data-look='frosted'\] \.rd-jump > button \{ border: none; border-radius: var\(--r-in\);[^}]*color: var\(--muted\); \}/)
   assert.match(css, /\.rd-jump > button:is\(:hover, :focus-visible, \.on\) \{[^}]*color: var\(--fg\); \}/)
 })
+
+// V81: Usage's tiles and chart are Settings' glass cards in Frosted, with no blur
+test('V81: Usage’s tiles and chart take Frosted’s card', () => {
+  const css = sheet('usage.css')
+  assert.match(css, /\[data-look='frosted'\] :is\(\.usage-tiles > div, \.usage-chart\) \{ border-color: var\(--f-edge\); border-radius: var\(--rs, 14px\); background: var\(--f-fill\); box-shadow: inset 0 1px 0 var\(--f-hi\), var\(--f-up\); \}/)
+  assert.doesNotMatch(css, /backdrop-filter/)
+})

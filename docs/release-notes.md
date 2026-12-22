@@ -57,6 +57,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Frosted: peeks, help cards, What's new and Laki AI's window have the same edge and corners as menus and dialogs.
 - Frosted has its own checkboxes and radio buttons.
 - Frosted: the Reader's ▲▼ and prompt list are one capsule.
+- Frosted: Usage's tiles and chart are glass cards, as in Settings.
 
 ## 0.106.0 · Dec 21, 2026
 

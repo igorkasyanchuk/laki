@@ -288,3 +288,5 @@ one draws the whole page again. On 231 files and 19,427 lines (dev build): open 
 12,000; a 36,000 px scroll 20 s of the main thread, then 0.45 s.
 
 V66: an empty workspace's page (panels.tsx `Ready`) shows the tabs closed there (its Reopen actions, icon undo) under a small Recently closed heading, apart from the start cards and quieter (`.ready-start.quiet`); each card is keyed by label and place, so two closed tabs of one name both show. Frosted fills the start cards as glass; with corner-shape they are squircles. ui-smoke's `ready-reopens` checks it.
+
+V81: in Frosted Usage's tiles and chart are Settings' glass cards (`--f-fill`, `--f-edge`, 14px corners, the lit top), in usage.css; no blur.
