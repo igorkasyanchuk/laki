@@ -1,4 +1,4 @@
-import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { keyFor, keyMap, keyShow } from '../../shared/keys'
 import { followupOf, NO_PROJECT, profileOn, aiOn as aiOnOf } from '../../shared/types'
@@ -2912,11 +2912,12 @@ export function BranchStrip({ ws, onAct }: { ws: { id: string; name?: string; br
 }
 // #3: its workspace's PR merged or closed, over each agent tab's prompt: the next message can start on a fresh branch
 // off the newest base (followup.ts wsFollowup) instead of on top of the merged one; Keep this branch hides it for that
-// PR. Continue waits while an agent works or waits for you, or files are uncommitted (its tip says which)
+// PR. Continue waits while an agent works or waits for you, or files are uncommitted (the card says which: U100)
 const FOLLOWUP_KEPT = 'laki.followupKept' // workspace → the PR number whose card Keep this branch hid
 export function FollowupStrip({ ws, busy: working, onGo }: { ws: { id: string; branch: string; base: string; pr?: { number: number; state: string }; stat?: { dirty?: number } }; busy?: 'running' | 'waiting'; onGo: () => Promise<unknown> }) {
   const [busy, setBusy] = useState(false)
   const [kept, setKept] = useState(() => load<Record<string, number>>(FOLLOWUP_KEPT, {})[ws.id])
+  const why = useId()
   if (!ws.pr || (ws.pr.state !== 'MERGED' && ws.pr.state !== 'CLOSED') || kept === ws.pr.number) return null
   const n = ws.pr.number
   const onKeep = () => (keep(FOLLOWUP_KEPT, Object.fromEntries(Object.entries({ ...load<Record<string, number>>(FOLLOWUP_KEPT, {}), [ws.id]: n }).slice(-200))), setKept(n))
@@ -2927,9 +2928,9 @@ export function FollowupStrip({ ws, busy: working, onGo }: { ws: { id: string; b
       <div className="queue-head">
         <Icon name="gitBranch" size={13} />
         <span className="queue-what">
-          PR #{ws.pr.number} {ws.pr.state === 'MERGED' ? 'merged' : 'closed'}. The next message can start on <span className="mono">{followupOf(ws.branch)}</span>, from <span className="mono">{ws.base.replace(/^origin\//, '')}</span>.
+          PR #{ws.pr.number} {ws.pr.state === 'MERGED' ? 'merged' : 'closed'}. The next message can start on <span className="mono">{followupOf(ws.branch)}</span>, from <span className="mono">{ws.base.replace(/^origin\//, '')}</span>. <span id={why} className="followup-why">{no || 'Commits made after the PR come along'}.</span>
         </span>
-        <button type="button" className="primary" disabled={busy || !!no} data-tip={no || 'A new branch off the newest base; commits made after the PR come along, and the next Ship opens a new PR'} onClick={() => (setBusy(true), void onGo().finally(() => setBusy(false)))}>
+        <button type="button" className="primary" disabled={busy || !!no} aria-describedby={why} data-tip={no || 'A new branch off the newest base; commits made after the PR come along, and the next Ship opens a new PR'} onClick={() => (setBusy(true), void onGo().finally(() => setBusy(false)))}>
           Continue on a fresh branch
         </button>
         <button type="button" disabled={busy} data-tip="Go on on this branch: this PR's card doesn't show again" onClick={onKeep}>

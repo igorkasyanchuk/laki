@@ -1443,7 +1443,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const s = await shipped()
       const tab = (await rpc<View>('state')).tabs.find(t => t.workspace === s.id && t.kind === 'agent')!
       await link(`laki://ws/${s.id}?tab=${tab.id}`)()
-    }, () => js<boolean>("(s => !!s && /PR #38\\s*merged/.test(s.textContent) && !s.querySelector('button.primary').disabled)(document.querySelector('.followup-strip'))")],
+    }, () => js<boolean>("(s => !!s && /PR #38\\s*merged/.test(s.textContent) && !s.querySelector('button.primary').disabled && document.getElementById(s.querySelector('button.primary').getAttribute('aria-describedby'))?.textContent === 'Commits made after the PR come along.')(document.querySelector('.followup-strip'))")],
+    // U100: a file not committed: Continue waits, the card says why; narrow, its words wrap and its buttons stay whole
+    ['followup-waits', async () => {
+      writeFileSync(join((await shipped()).path, 'draft.txt'), 'not yet')
+      await rpc('settingsSet', { diffStat: !!(await rpc<View>('state')).settings.diffStat }) // counted now, not at the next scan
+      await waitFor(() => js<boolean>("document.querySelector('.followup-strip button.primary')?.disabled"), 'Continue off', 20000)
+      await js("document.querySelector('.followup-strip').style.width = '300px'")
+    }, () => js<boolean>("(s => /Commit or stash its 1 uncommitted file first\\./.test(s.querySelector('.followup-why').textContent) && s.querySelector('.queue-what').scrollWidth <= s.querySelector('.queue-what').clientWidth && [...s.querySelectorAll('button')].every(b => b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().right <= s.getBoundingClientRect().right))(document.querySelector('.followup-strip'))")],
+    ['followup-again', async () => (rmSync(join((await shipped()).path, 'draft.txt')), await rpc('settingsSet', { diffStat: !!(await rpc<View>('state')).settings.diffStat }), await js("document.querySelector('.followup-strip').style.width = ''"), await waitFor(() => js<boolean>("document.querySelector('.followup-strip button.primary')?.disabled === false"), 'Continue on again', 20000)), '.followup-strip'],
     // E26: /secret in the Reader's box: its dialog, over it
     ['secret-dialog', async () => {
       await key('Escape')()

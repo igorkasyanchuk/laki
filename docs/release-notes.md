@@ -44,6 +44,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - /secret DEPLOY_TOKEN asks for the value at once: it no longer asks for the name you just typed.
 - The queue under a tab: *Stop and send* says it stops the turn, *Send all* has its count, and says why when a /command or a ! line keeps it off.
 - A bot's Artifacts: Copy says Copied, ← → step through its files, and Esc closes the file.
+- *Continue on a fresh branch* says on its card why it waits: an agent at work, a question, or files not committed.
 
 ## 0.106.0 · Dec 21, 2026
 
