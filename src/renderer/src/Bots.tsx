@@ -22,7 +22,9 @@ import type { ChatUi } from './UiBlock'
 import { BackendPick, useModels } from './SettingsAgents'
 import { ModelPicker } from './ModelPicker'
 import { MemoryList } from './Project'
-import { BotTurnView, BotArtifacts, BotBatches, BotCost, BotFind, BotPromptsEdit, BotQuietEdit, BotStorage, promptOf, BotPages, PageChips, RouteChip, Unsent, WAIT_ON, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotTerm, BotTools, BotVault, vaultFill } from './BotTabs'
+import { BOT_CARDS, type BotFieldId } from './botFields'
+import { Group, Says } from './SettingsKit'
+import { BotTurnView, BotField, BotArtifacts, BotBatches, BotCost, BotFind, BotPromptsEdit, BotQuietEdit, BotStorage, promptOf, BotPages, PageChips, RouteChip, Unsent, WAIT_ON, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotTerm, BotTools, BotVault, vaultFill } from './BotTabs'
 import { Grouped } from './Schedules'
 import { REFUSED } from './drafts'
 import { wsName } from './appCtx'
@@ -1380,6 +1382,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
   const [part, setPart] = useState<Part>(() => (vaultFill.v ? 'vault' : 'general')) // the box's Save to vault… opens its Vault
   const set = (o: object) => (setErr(''), api.call('botSet', { id: b.id, ...o }).catch(fail(setErr)))
   const blur = (k: string, was: unknown) => (e: { currentTarget: { value: string } }) => e.currentTarget.value.trim() !== String(was ?? '') && void set({ [k]: e.currentTarget.value })
+  const num = (k: string, was: unknown) => (e: { currentTarget: { value: string } }) => e.currentTarget.value !== String(was ?? '') && void set({ [k]: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })
   const backend = b.backend ?? view.settings.ai?.backend ?? 'openrouter'
   const said = useModels(backend, b.preset)
   const efforts = effortsFor(said, backend, b.model) // the model's own, else the agent's
@@ -1387,9 +1390,214 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
   const mine = b.projects ?? []
   const tasks = (view.schedules ?? []).filter(s => s.askBot === b.id && !s.archived)
   const others = (view.bots ?? []).filter(x => x.id !== b.id)
+  // a switch: its name and what it does beside it, what it opens under it
+  const flip = (name: string, on: boolean, put: (on: boolean) => void, hint: string, more?: ReactNode) => (
+    <div className="bot-field">
+      <Switch className="switch-row" on={on} onChange={put}>
+        <Says title={name} hint={hint} />
+      </Switch>
+      {more}
+    </div>
+  )
+  // U130: each field's control, under its name in botFields.ts' BOT_CARDS; null: nothing to set now
+  const fields: Record<BotFieldId, (name: string) => ReactNode> = {
+    name: name => (
+      <BotField name={name}>
+        <div className="bot-runs">
+          <IconPick b={b} onPick={icon => void set({ icon: icon ?? null, face: null })} onFace={on => void set({ face: on || null })} />
+          <input defaultValue={b.name} maxLength={40} aria-label="Name" onBlur={blur('name', b.name)} />
+        </div>
+      </BotField>
+    ),
+    color: name => (
+      <BotField name={name}>
+        <div className="bot-colors" role="radiogroup" aria-label={name}>
+          {TAB_COLORS.map(c => (
+            <button key={c} type="button" role="radio" aria-checked={b.color === c} aria-label={c} className={`bot-color${b.color === c ? ' on' : ''}`} style={colorVar(c)} onClick={() => void set({ color: b.color === c ? null : c })} />
+          ))}
+        </div>
+      </BotField>
+    ),
+    group: name => (
+      <BotField name={name} says="Where the list shows it: pick a group, or type a new one's name. Empty: none.">
+        {by => (
+          <>
+            <input {...by} list="bot-groups" defaultValue={b.group ?? ''} maxLength={40} placeholder="Reviews" onBlur={blur('group', b.group)} />
+            <datalist id="bot-groups">
+              {groups.map(g => (
+                <option key={g} value={g} />
+              ))}
+            </datalist>
+          </>
+        )}
+      </BotField>
+    ),
+    about: name => (
+      <BotField name={name} says="Who it is and how it works: what it does, what it leaves to you.">
+        {by => <textarea {...by} defaultValue={b.about} rows={5} placeholder="You review the team's PRs: read the diff, run its tests, say what's risky" onBlur={blur('about', b.about)} />}
+      </BotField>
+    ),
+    goal: name => (
+      <BotField name={name} says="What it works toward, in every turn.">
+        {by => <input {...by} defaultValue={b.goal ?? ''} maxLength={BOT_GOAL_MAX} placeholder="The v2 API shipped by Friday" onBlur={blur('goal', b.goal)} />}
+      </BotField>
+    ),
+    instructions: name => (
+      <BotField name={name} says="Its rules: how to report, what never to do, when to ask you first.">
+        {by => <textarea {...by} defaultValue={b.instructions ?? ''} rows={5} placeholder="Report in three lines. Never merge on a Friday." onBlur={blur('instructions', b.instructions)} />}
+      </BotField>
+    ),
+    prompts: name => <BotPromptsEdit b={b} name={name} />,
+    tasks: name => (
+      <BotField name={name} says={tasks.length ? 'Each asks it in its chat at its times.' : 'None: Scheduled tasks › New, Run with › this bot.'}>
+        {tasks.map(s => (
+          <button key={s.id} type="button" className="bot-work-open" onClick={() => openExternal(`laki://schedules?edit=${encodeURIComponent(s.id)}`)}>
+            <Icon name="clock" size={12} />
+            <b>{s.name || s.prompt.split('\n')[0]}</b>
+            <span className="muted small bot-wakes">{s.on && s.next ? `next ${dayClock(s.next)}` : (s.pausedWhy ?? 'off')}</span>
+          </button>
+        ))}
+      </BotField>
+    ),
+    never: name =>
+      flip(name, !!b.never, on => void set({ never: on }), b.never
+        ? 'It decides by its instructions and memory and says what it chose. A delete, a failing PR and a secret stay yours.'
+        : 'It ships, merges a green PR and archives on its own, and asks you about the rest. "Never ask me" in its chat turns this on.'),
+    alerts: name => (
+      <BotField name={name} says="What it may show you on its own (a wake-up, a routine), 3 an hour at most. When you ask it in its chat, it may always.">
+        {by => (
+          <select {...by} value={b.alerts ?? 'notice'} onChange={e => void set({ alerts: e.target.value })}>
+            <option value="off">Off</option>
+            <option value="notice">Notices only</option>
+            <option value="all">Alerts &amp; popups</option>
+          </select>
+        )}
+      </BotField>
+    ),
+    // K6: your notifications for it
+    notify: name => (
+      <BotField name={name} says="Your Mac's notifications for it. Its chat and the Board show it all the same.">
+        {by => (
+          <select {...by} value={b.notify ?? 'all'} onChange={e => void set({ notify: e.target.value })}>
+            <option value="all">Questions and Done</option>
+            <option value="asks">Questions only</option>
+            <option value="off">Off</option>
+          </select>
+        )}
+      </BotField>
+    ),
+    quiet: name => <BotQuietEdit b={b} name={name} />,
+    // A67: it picks an answer to its own agents' choice questions (never a permission)
+    answerAgents: name => flip(`${name}: it answers them`, !!b.answerAgents, on => void set({ answerAgents: on }), 'A choice an agent asks in a workspace it started; a permission is always yours. Its Activity lists each, with Change.'),
+    // its workspaces quiet for you: it hears their agents (daemon phone.ts botQuiet)
+    muteWs: name => flip(`${name}: muted for you`, b.muteWs !== false, on => void set({ muteWs: on }), "It hears when their agents finish. You hear only what it can't answer: a permission, a plan, a secret, a form (a choice too, unless it answers them). Unmute one in its menu."),
+    router: name =>
+      flip(`${name}: send each message where it belongs`, !!b.router, on => void set({ router: on }), "Before its turn, your message goes to a task already open, a new task, or its answer here. Decided by Settings › AI › Fast model, else its backend's own.",
+        b.router && (
+          <BotField name="Dispatch rules" says="Where a message goes, in your words.">
+            {by => (
+              <textarea
+                {...by}
+                className="bot-routes"
+                rows={3}
+                placeholder={'Anything about payments is a new task in shop.\nQuestions about a PR go to the task that made it.'}
+                defaultValue={b.routes ?? ''}
+                maxLength={2000}
+                onBlur={e => e.target.value !== (b.routes ?? '') && void set({ routes: e.target.value })}
+              />
+            )}
+          </BotField>
+        )),
+    inbox: name => flip(`${name}: accept files from its workspaces`, !!b.inbox, on => void set({ inbox: on }), 'Their agents may send files with what they tell it (5 a time, 50 MB a workspace): Artifacts › Inbox. Copies; its vault, memory and settings stay out of reach.'),
+    talk: name =>
+      others.length > 0 && (
+        <BotField name={name} says="Who may message it, and whom it may message.">
+          <label className="bot-check">
+            <input type="checkbox" checked={!b.talk?.closed} onChange={e => void set({ talk: { ...b.talk, closed: !e.target.checked } })} /> Other bots may message it
+          </label>
+          <select aria-label="It may message" value={b.talk?.to ? 'some' : 'all'} onChange={e => void set({ talk: { ...b.talk, to: e.target.value === 'some' ? [] : undefined } })}>
+            <option value="all">It may message every bot</option>
+            <option value="some">It may message the ticked ones</option>
+          </select>
+          {b.talk?.to &&
+            others.map(x => (
+              <label key={x.id} className="bot-check">
+                <input type="checkbox" checked={b.talk!.to!.includes(x.id)} onChange={e => void set({ talk: { ...b.talk, to: e.target.checked ? [...b.talk!.to!, x.id] : b.talk!.to!.filter(y => y !== x.id) } })} /> {x.name}
+              </label>
+            ))}
+        </BotField>
+      ),
+    rotate: name => <BotFresh b={b} name={name} />,
+    model: name => (
+      <BotField name={name} says="Its agent, model and effort; unset, Settings › AI's.">
+        <div className="bot-runs">
+          <BackendPick label="" value={{ backend: b.backend, preset: b.preset }} inherit={`As Settings › AI (${view.settings.ai?.preset ?? BACKENDS[view.settings.ai?.backend ?? 'openrouter']})`} onPick={v => void set({ backend: v.backend ?? null, preset: v.preset ?? null, effort: null })} />
+          <ModelPicker agent={backend} preset={b.preset} value={b.model} placeholder="its model (its profile's, else Settings › AI's)" onChange={model => void set({ model: model ?? '' })} />
+          {!!efforts?.length && (
+            <select value={b.effort ?? ''} onChange={e => void set({ effort: e.target.value || null })} aria-label="Effort">
+              <option value="">effort: Settings › AI's</option>
+              {efforts.map(x => (
+                <option key={x} value={x}>
+                  {x}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      </BotField>
+    ),
+    wakeModel: name => (
+      <BotField name={name} says="Its own turns (its workspaces' news, check-ins, routines, other bots') run on it; yours on the one above. A cheaper one saves its spend.">
+        <ModelPicker agent={backend} preset={b.preset} value={b.wakeModel} label={name} placeholder="the one above" onChange={m => void set({ wakeModel: m ?? '' })} />
+      </BotField>
+    ),
+    claudeToken: () => b.claudeToken && <BotSignIn b={b} />,
+    fallbacks: name => <BotFallbacks b={b} set={set} name={name} />,
+    projects: name => (
+      <BotField name={name} says={mine.length ? 'It acts only in these.' : 'None ticked: it acts in every project.'}>
+        {projects.map(p => (
+          <label key={p.id} className="bot-check">
+            <input type="checkbox" checked={mine.includes(p.id)} onChange={e => void set({ projects: e.target.checked ? [...mine, p.id] : mine.filter(x => x !== p.id) })} /> {p.name}
+          </label>
+        ))}
+      </BotField>
+    ),
+    cap: name => (
+      <BotField name={name} says="Over it, it answers no more that day and its workspaces wait. Empty: no limit.">
+        {by => (
+          <span className="bot-cap">
+            $<input {...by} type="number" min={0.01} max={1000} step={0.5} defaultValue={b.cap ?? ''} placeholder="5" onBlur={num('cap', b.cap)} />
+          </span>
+        )}
+      </BotField>
+    ),
+    cost: name => (
+      <BotField name={name}>
+        <BotCost b={b} />
+      </BotField>
+    ),
+    idleMax: name => (
+      <BotField name={name} says="Wake-ups in a row that find nothing moved in a workspace it started (its diff, its PR, its tasks): then it stops following it.">
+        {by => <input {...by} type="number" min={1} max={WAKE_MAX} step={1} defaultValue={b.idleMax ?? IDLE_MAX} onBlur={num('idleMax', b.idleMax ?? IDLE_MAX)} />}
+      </BotField>
+    ),
+    wip: name => (
+      <BotField name={name} says="Its own workspaces with an agent at work or asking: one more waits. Yours never count.">
+        {by => <input {...by} type="number" min={1} max={10} step={1} defaultValue={b.wip ?? BOT_WIP} onBlur={num('wip', b.wip ?? BOT_WIP)} />}
+      </BotField>
+    ),
+    storage: name => hasCap(view, 'bot.files') && <BotStorage b={b} name={name} />,
+  }
   return (
     <div className="ai-thread">
-      <div className="ai-col bot-form">
+      <div className="ai-col bot-form bot-set">
+        <div className="bot-set-head">
+          <BotIcon b={b} size={18} />
+          <h2>{b.name}</h2>
+          <Switch on={!b.off} onChange={on => void set({ off: !on })}>
+            On: it takes tasks
+          </Switch>
+        </div>
         <div className="seg bot-parts" role="tablist" aria-label="Settings">
           {PARTS.map(([k, label]) => (
             <button key={k} role="tab" aria-selected={part === k} className={part === k ? 'on' : ''} onClick={() => setPart(k)}>
@@ -1397,199 +1605,19 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
             </button>
           ))}
         </div>
-        {part === 'general' && (
-          <>
-            <div className="bot-field">
-              <span>Name and icon</span>
-              <div className="bot-runs">
-                <IconPick b={b} onPick={icon => void set({ icon: icon ?? null, face: null })} onFace={on => void set({ face: on || null })} />
-                <input defaultValue={b.name} maxLength={40} aria-label="Name" onBlur={blur('name', b.name)} />
-              </div>
-            </div>
-            <div className="bot-field">
-              <span>Color</span>
-              <div className="bot-colors" role="radiogroup" aria-label="Color">
-                {TAB_COLORS.map(c => (
-                  <button key={c} type="button" role="radio" aria-checked={b.color === c} aria-label={c} className={`bot-color${b.color === c ? ' on' : ''}`} style={colorVar(c)} onClick={() => void set({ color: b.color === c ? null : c })} />
-                ))}
-              </div>
-            </div>
-            <label>
-              <span>Group</span>
-              <input list="bot-groups" defaultValue={b.group ?? ''} maxLength={40} placeholder="none: pick one, or type a new name" onBlur={blur('group', b.group)} />
-              <datalist id="bot-groups">
-                {groups.map(g => (
-                  <option key={g} value={g} />
-                ))}
-              </datalist>
-            </label>
-            <label>
-              <span>About</span>
-              <textarea defaultValue={b.about} rows={5} placeholder="Who it is and how it works: what it does, what it leaves to you" onBlur={blur('about', b.about)} />
-            </label>
-            <label>
-              <span>Goal</span>
-              <input defaultValue={b.goal ?? ''} maxLength={BOT_GOAL_MAX} placeholder="What it works toward, in every turn: the v2 API shipped by Friday" onBlur={blur('goal', b.goal)} />
-            </label>
-            <label>
-              <span>Instructions</span>
-              <textarea defaultValue={b.instructions ?? ''} rows={5} placeholder="Its rules: how to report, what never to do, when to ask you first" onBlur={blur('instructions', b.instructions)} />
-            </label>
-            <BotPromptsEdit b={b} />
-            <div className="bot-field">
-              <span>Scheduled tasks</span>
-              <div className="bot-projects">
-                {tasks.map(s => (
-                  <button key={s.id} type="button" className="bot-work-open" onClick={() => openExternal(`laki://schedules?edit=${encodeURIComponent(s.id)}`)}>
-                    <Icon name="clock" size={12} />
-                    <b>{s.name || s.prompt.split('\n')[0]}</b>
-                    <span className="muted small bot-wakes">{s.on && s.next ? `next ${dayClock(s.next)}` : (s.pausedWhy ?? 'off')}</span>
-                  </button>
-                ))}
-                <span className="muted small">{tasks.length ? 'Each asks it in its chat at its times.' : 'None: Scheduled tasks › New, Run with › this bot.'}</span>
-              </div>
-            </div>
-            <div className="bot-field">
-              <span>Asking you</span>
-              <div className="bot-projects">
-                <Switch className="switch-row" on={!!b.never} onChange={on => void set({ never: on })}>
-                  <span>Never ask me</span>
-                </Switch>
-                <span className="muted small">
-                  {b.never
-                    ? 'It decides by its instructions and memory and says what it chose. A delete, a failing PR and a secret stay yours.'
-                    : 'It ships, merges a green PR and archives on its own, and asks you about the rest. "Never ask me" in its chat turns this on.'}
-                </span>
-              </div>
-            </div>
-            <div className="bot-field">
-              <span>Alerts &amp; popups</span>
-              <div className="bot-projects">
-                <select aria-label="Alerts & popups" value={b.alerts ?? 'notice'} onChange={e => void set({ alerts: e.target.value })}>
-                  <option value="off">Off</option>
-                  <option value="notice">Notices only</option>
-                  <option value="all">Alerts &amp; popups</option>
-                </select>
-                <span className="muted small">What it may show you on its own (a wake-up, a routine), 3 an hour at most. When you ask it in its chat, it may always.</span>
-              </div>
-            </div>
-            <BotQuietEdit b={b} />
-            <div className="bot-field">
-              <span>Inbox</span>
-              <div className="bot-projects">
-                <Switch className="switch-row" on={!!b.inbox} onChange={on => void set({ inbox: on })}>
-                  <span>Accept files from its workspaces</span>
-                </Switch>
-                <span className="muted small">Their agents may send files with what they tell it (5 a time, 50 MB a workspace): Artifacts › Inbox. Copies; its vault, memory and settings stay out of reach.</span>
-              </div>
-            </div>
-            <div className="bot-field">
-              <span>Entry point</span>
-              <div className="bot-projects">
-                <Switch className="switch-row" on={!!b.router} onChange={on => void set({ router: on })}>
-                  <span>Send each message where it belongs</span>
-                </Switch>
-                <span className="muted small">Before its turn, your message goes to a task already open, a new task, or its answer here. Decided by Settings › AI › Fast model, else its backend's own.</span>
-                {b.router && (
-                  <textarea
-                    className="bot-routes"
-                    rows={3}
-                    aria-label="Dispatch rules"
-                    placeholder={'Dispatch rules, your words. For example:\nAnything about payments is a new task in shop.\nQuestions about a PR go to the task that made it.'}
-                    defaultValue={b.routes ?? ''}
-                    maxLength={2000}
-                    onBlur={e => e.target.value !== (b.routes ?? '') && void set({ routes: e.target.value })}
-                  />
-                )}
-              </div>
-            </div>
-            {others.length > 0 && (
-              <div className="bot-field">
-                <span>Other bots</span>
-                <div className="bot-projects">
-                  <label className="bot-check">
-                    <input type="checkbox" checked={!b.talk?.closed} onChange={e => void set({ talk: { ...b.talk, closed: !e.target.checked } })} /> Other bots may message it
-                  </label>
-                  <select aria-label="It may message" value={b.talk?.to ? 'some' : 'all'} onChange={e => void set({ talk: { ...b.talk, to: e.target.value === 'some' ? [] : undefined } })}>
-                    <option value="all">It may message every bot</option>
-                    <option value="some">It may message the ticked ones</option>
-                  </select>
-                  {b.talk?.to &&
-                    others.map(x => (
-                      <label key={x.id} className="bot-check">
-                        <input type="checkbox" checked={b.talk!.to!.includes(x.id)} onChange={e => void set({ talk: { ...b.talk, to: e.target.checked ? [...b.talk!.to!, x.id] : b.talk!.to!.filter(y => y !== x.id) } })} /> {x.name}
-                      </label>
-                    ))}
-                </div>
-              </div>
-            )}
-            <BotFresh b={b} />
-            <Switch className="switch-row" on={!b.off} onChange={on => void set({ off: !on })}>
-              <span>On: it takes tasks</span>
-            </Switch>
-          </>
-        )}
-        {part === 'runs' && (
-          <div className="bot-field">
-            <span>Runs with</span>
-            <div className="bot-runs">
-              <BackendPick label="" value={{ backend: b.backend, preset: b.preset }} inherit={`As Settings › AI (${view.settings.ai?.preset ?? BACKENDS[view.settings.ai?.backend ?? 'openrouter']})`} onPick={v => void set({ backend: v.backend ?? null, preset: v.preset ?? null, effort: null })} />
-              <ModelPicker agent={backend} preset={b.preset} value={b.model} placeholder="its model (its profile's, else Settings › AI's)" onChange={model => void set({ model: model ?? '' })} />
-              {!!efforts?.length && (
-                <select value={b.effort ?? ''} onChange={e => void set({ effort: e.target.value || null })} aria-label="Effort">
-                  <option value="">effort: Settings › AI's</option>
-                  {efforts.map(x => (
-                    <option key={x} value={x}>
-                      {x}
-                    </option>
+        {(part === 'general' || part === 'runs' || part === 'limits') &&
+          BOT_CARDS[part].map(c => {
+            const shown = (Object.entries(c.fields) as [BotFieldId, string][]).map(([k, name]) => [k, fields[k](name)] as const).filter(x => x[1])
+            return (
+              !!shown.length && (
+                <Group key={c.title} title={c.title}>
+                  {shown.map(([k, el]) => (
+                    <Fragment key={k}>{el}</Fragment>
                   ))}
-                </select>
-              )}
-            </div>
-          </div>
-        )}
-        {part === 'runs' && (
-          <div className="bot-field">
-            <span>Wake-up model</span>
-            <div className="bot-projects">
-              <ModelPicker agent={backend} preset={b.preset} value={b.wakeModel} placeholder="the one above" onChange={m => void set({ wakeModel: m ?? '' })} />
-              <span className="muted small">Its own turns (its workspaces' news, check-ins, routines, other bots') run on it; yours on the one above. A cheaper one saves its spend.</span>
-            </div>
-          </div>
-        )}
-        {part === 'runs' && <BotSignIn b={b} />}
-        {part === 'runs' && <BotFallbacks b={b} set={set} />}
-        {part === 'limits' && (
-          <>
-            <div className="bot-field">
-              <span>Projects</span>
-              <div className="bot-projects">
-                {projects.map(p => (
-                  <label key={p.id} className="bot-check">
-                    <input type="checkbox" checked={mine.includes(p.id)} onChange={e => void set({ projects: e.target.checked ? [...mine, p.id] : mine.filter(x => x !== p.id) })} /> {p.name}
-                  </label>
-                ))}
-                <span className="muted small">{mine.length ? 'It acts only in these.' : 'None ticked: it acts in every project.'}</span>
-              </div>
-            </div>
-            <label>
-              <span>Spend a day</span>
-              <span className="bot-cap">
-                $<input type="number" min={0.01} max={1000} step={0.5} defaultValue={b.cap ?? ''} placeholder="no limit" onBlur={e => e.currentTarget.value !== String(b.cap ?? '') && void set({ cap: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })} />
-              </span>
-            </label>
-            <label>
-              <span>Idle wake-ups</span>
-              <input type="number" min={1} max={WAKE_MAX} step={1} defaultValue={b.idleMax ?? IDLE_MAX} title="Wake-ups in a row that find nothing moved in a workspace it started (its diff, its PR, its tasks): then it stops following it" onBlur={e => e.currentTarget.value !== String(b.idleMax ?? IDLE_MAX) && void set({ idleMax: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })} />
-            </label>
-            <label>
-              <span>Workspaces at once</span>
-              <input type="number" min={1} max={10} step={1} defaultValue={b.wip ?? BOT_WIP} title="Its own workspaces with an agent at work or asking: one more waits (yours never count)" onBlur={e => e.currentTarget.value !== String(b.wip ?? BOT_WIP) && void set({ wip: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })} />
-            </label>
-            <BotCost b={b} />
-            {hasCap(view, 'bot.files') && <BotStorage b={b} />}
-          </>
-        )}
+                </Group>
+              )
+            )
+          })}
         {part === 'folders' && <BotFolders b={b} />}
         {part === 'perms' && <BotPermissions b={b} permMax={view.settings.agentPermMax} />}
         {part === 'vault' && <BotVault b={b} />}
@@ -1602,14 +1630,16 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
 
 // R16: Runs with's fallbacks, in order: a turn goes on the next one when its backend is at its plan's limit (ai.ts
 // runWith), back on its own once it resets
-function BotFallbacks({ b, set }: { b: BotView; set: (o: object) => Promise<unknown> }) {
+function BotFallbacks({ b, set, name }: { b: BotView; set: (o: object) => Promise<unknown>; name: string }) {
   const fs = b.fallbacks ?? []
   const put = (next: BotFallback[]) => void set({ fallbacks: next.length ? next : null })
   const at = (i: number, f: BotFallback) => put(fs.map((x, j) => (j === i ? f : x)))
   const on = b.limited && b.fallbacks?.[b.limited.on]
+  const says = on
+    ? `On ${BACKENDS[on.backend]} until ${new Date(b.limited!.until).toLocaleString([], { ...(b.limited!.until - Date.now() > 20 * 3600e3 && { weekday: 'short' }), hour: 'numeric', minute: '2-digit' })}: its own is at its limit.`
+    : "When its backend is at its plan's limit, a turn goes on the next one here, then back."
   return (
-    <div className="bot-field">
-      <span>At its limit</span>
+    <BotField name={name} says={says}>
       <div className="bot-fallbacks">
         {fs.map((f, i) => (
           <div key={`${i}:${f.backend}:${f.preset ?? ''}:${f.model ?? ''}`} className="bot-runs">
@@ -1628,9 +1658,8 @@ function BotFallbacks({ b, set }: { b: BotView; set: (o: object) => Promise<unkn
             Add a fallback
           </button>
         )}
-        <span className="muted small">{on ? `On ${BACKENDS[on.backend]} until ${new Date(b.limited!.until).toLocaleString([], { ...(b.limited!.until - Date.now() > 20 * 3600e3 && { weekday: 'short' }), hour: 'numeric', minute: '2-digit' })}: its own is at its limit.` : "When its backend is at its plan's limit, a turn goes on the next one here, then back."}</span>
       </div>
-    </div>
+    </BotField>
   )
 }
 

@@ -141,9 +141,7 @@ and its composer, `botAsk` with `queue`; **Tasks**: `BotTasks`, then `BotRoutine
 no Compact; **Terminal**: `BotTerm`, a `Term` on the shell of its own workspace in Terminals, made by `quickNew` with
 project `bot:<id>` (refused to agents, clients and remote access, as any `bot:` project): `Workspace.botTerm`, its path
 `botDir(id)`; one a bot, made anew once its shell has ended, gone with the bot (`botRm`)) and ⋯ (`botMenu`: Settings, Move to group, Pin to the top, Pin to the rail, Turn off, Delete… after a
-confirm). **Settings** (Back to chat): General (`IconPick`: *Character* on or off, then ui.tsx `iconItems` in a menu; an icon picked clears `face`; name, color, group (a
-datalist of the groups, or a new name), About, Instructions, its scheduled tasks, On), Runs with (`BackendPick`,
-model, effort; R16: At its limit, `BotFallbacks`), Limits (Projects, Spend a day with today's). The rail (`Chrome.tsx` `botPins`, after the specs' pins,
+confirm). **Settings**: [bot-settings.md](bot-settings.md). The rail (`Chrome.tsx` `botPins`, after the specs' pins,
 in `RAIL_PINS`' places: `core.ts` `railTaken` counts `railPin` bots while Bots are on): its icon and color, a dot while
 it works, asks or has news; a click opens it, a right click unpins or colors it. *New bot*: three starters
 (`BOT_STARTERS`: Maintainer, Reviewer, Release helper) fill in a name, an icon, an About and Instructions (`rules`) to

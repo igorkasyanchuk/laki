@@ -1,9 +1,9 @@
 // npm run test:sheet's pages (src/main/smoke.ts): each with what must show (`want`: some match visible) and what must
 // not (`not`: no match visible), checked before its picture is taken. `not` is what the page before it in the walk can
 // leave over it (the Review tab on Projects and the Reader once did); test/sheet-pages.test.ts holds every page to both
-export const SHEET_PAGES = ['projects', 'needs-you', 'reader', 'review', 'new-workspace', 'settings', 'board', 'schedule', 'schedule-scrolled', 'calendar', 'usage', 'ai', 'workflows', 'palette', 'show-image', 'show-compare', 'show-ui', 'show-form', 'pdf-mark', 'followup-strip', 'secret-dialog'] as const
+export const SHEET_PAGES = ['projects', 'needs-you', 'reader', 'review', 'new-workspace', 'settings', 'board', 'schedule', 'schedule-scrolled', 'calendar', 'usage', 'ai', 'bot-settings', 'workflows', 'palette', 'show-image', 'show-compare', 'show-ui', 'show-form', 'pdf-mark', 'followup-strip', 'secret-dialog'] as const
 // ponytail: PHONE by hand, the pages a phone gets to from the remote page's rail
-export const SHEET_PHONE = ['projects', 'needs-you', 'reader', 'new-workspace', 'settings', 'board'] as const
+export const SHEET_PHONE = ['projects', 'needs-you', 'reader', 'new-workspace', 'settings', 'board', 'bot-settings'] as const
 // again with macOS's Increase contrast emulated (prefers-contrast: more): <page>-contrast, first in the sheet
 export const SHEET_CONTRAST = ['projects', 'reader', 'settings'] as const
 
@@ -21,6 +21,7 @@ const SEL: Record<string, SheetSel> = {
   calendar: { want: '.cal-main', not: '.sched-row, .ghosts, .palette-input' }, // a reminder in it
   usage: { want: '.usage-table', not: '.cal-main' }, // By model: the demo's chat's rows
   ai: { want: '.ai-page', not: '.sched-row, .ghosts' },
+  'bot-settings': { want: '.bot-set .set-group', not: '.palette-input, .ask-box' }, // U130
   workflows: { want: '.wf-page, .sched-empty', not: '.ai-page' },
   palette: { want: '.palette-input', not: '.ask-box' },
   // E15: agents' windows over the page

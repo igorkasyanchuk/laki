@@ -77,6 +77,22 @@
 .bot-form > label, .bot-field { display: flex; flex-direction: column; gap: var(--sp-2); }
 .bot-form > label > span:first-child, .bot-field > span:first-child { font-size: var(--fs-2); font-weight: 600; color: var(--muted); }
 .bot-form textarea { resize: vertical; font: inherit; }
+/* U130: a bot's Settings: cards (SettingsKit's Group) of fields, each its name, what it does, then its control. What it
+   does: a step toward the text (test/contrast.test.ts SAYS) */
+.bot-set { gap: var(--sp-6); }
+.bot-set-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+.bot-set-head > h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-5); overflow-wrap: anywhere; }
+.bot-set .set-head h3 { font-size: var(--fs-4); }
+.bot-set .bot-field > span:first-child, .bot-set .switch-text > span:first-child { font-size: var(--fs-3); font-weight: 600; color: var(--fg); }
+.bot-set :is(.bot-says, .muted.small, .switch-text > .muted) { font-size: var(--fs-2); line-height: 1.45; max-width: 65ch; color: color-mix(in srgb, var(--fg) 45%, var(--muted)); }
+.bot-set .switch-row { padding: 0; }
+.bot-set .switch-text { gap: var(--sp-2); }
+.bot-set .bot-field .bot-field { margin-top: var(--sp-3); }
+.bot-set input[type='number'] { max-width: 160px; }
+@media (max-width: 700px) {
+  .bot-set :is(input:not([type='checkbox'], [type='time']), select, textarea, .model-pick, .bot-runs > *) { width: 100%; max-width: none; }
+  .bot-set .bot-runs > :is(.bot-icon-pick, input[type='time'], .icon, .muted) { width: auto; }
+}
 .bot-icon-pick { display: inline-flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); }
 .bot-bar > .seg, .bot-parts { flex: none; }
 .bot-parts { align-self: flex-start; }

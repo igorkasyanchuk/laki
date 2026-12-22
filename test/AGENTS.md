@@ -93,3 +93,4 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
 | `test/creator.test.ts` | U127: the status bar's Created by (shared/types.ts `madeBy`): the open tab's maker, else its workspace's |
 | `test/term-links.test.ts` | U126: renderer termLinks.ts: the rail's pick, a web address' click |
 | `test/page-auto.test.ts` | U128: renderer pageAuto.ts: which page previews run by themselves |
+| `test/bot-settings.test.ts` | U130: a bot's Settings: each field in one card, named, none lost, saved over the same RPC |

@@ -5,7 +5,7 @@
 // Full behind a typed FULL; its sites; Always for this bot)
 import type { Call } from '../../shared/api'
 import { TIDY_ACTION } from '../../shared/memoryTidy'
-import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
 import type { AiMsg, BotTurnLine, Plan, Preset, ProjectConfig } from '../../shared/types'
 import { fenced } from '../../shared/fence'
@@ -22,11 +22,32 @@ import { FONT_SIZE, termLook } from './settingsBase'
 import type { AppSettings } from './Settings'
 import { Term } from './Term'
 import { paintKey, paintOf, transparent } from './themes'
+import { Says } from './SettingsKit'
 import { ask, askText, Icon, IconButton, ScrollEdge, Switch, useMenu } from './ui'
 import { triggerWords } from './triggerWords' // W7: a routine on an event
 
 const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
 const set = (b: BotView, o: Record<string, unknown>, err: (e: string) => void) => (err(''), api.call('botSet', { id: b.id, ...o }).catch(fail(err)))
+
+// U130: a field of its Settings: its name, what it does, then its control. One control: a function given its aria
+// (its name and what it does); more than one: a group named so
+export type By = { 'aria-labelledby': string; 'aria-describedby'?: string }
+export function BotField({ name, says, children }: { name: string; says?: ReactNode; children: ReactNode | ((by: By) => ReactNode) }) {
+  const id = useId()
+  const by: By = { 'aria-labelledby': id, ...(says && { 'aria-describedby': `${id}s` }) }
+  const one = typeof children === 'function'
+  return (
+    <div className="bot-field" {...(!one && { role: 'group', ...by })}>
+      <span id={id}>{name}</span>
+      {says && (
+        <span id={`${id}s`} className="bot-says">
+          {says}
+        </span>
+      )}
+      {one ? children(by) : children}
+    </div>
+  )
+}
 
 // Tasks: open and waiting first, done ones folded; check-ins under them
 // U13: what a waiting task waits on (its own word, or the view's guess from its workspaces), its note, how long; on you
@@ -737,18 +758,17 @@ export function BotPermissions({ b, permMax }: { b: BotView; permMax?: string })
 // ended, read here (Previous chats: botChats, its turns) or deleted
 type Fresh = '' | 'at' | 'turns' | 'context'
 const FRESH: Record<Exclude<Fresh, ''>, [string, string | number]> = { at: ['Daily at', '04:00'], turns: ['After a number of turns', 40], context: ['At a share of its context', 70] }
-export function BotFresh({ b }: { b: BotView }) {
+export function BotFresh({ b, name }: { b: BotView; name: string }) {
   const [err, setErr] = useState('')
   const r = b.rotate
   const mode: Fresh = r?.at ? 'at' : r?.turns ? 'turns' : r?.context ? 'context' : ''
   const put = (m: Fresh, v?: string | number, sum = !!r?.summarize) => set(b, { rotate: m ? { ...(m === mode && r), [m]: v ?? FRESH[m][1], summarize: sum } : null }, setErr) // its value or summary: the CLI's other conditions kept
   const now = mode && (r?.[mode] ?? FRESH[mode][1])
   return (
-    <div className="bot-field">
-      <span>Fresh chat</span>
+    <BotField name={name} says="Only while it's idle and asks you nothing. Its tasks, check-ins and routines stay; the old chat is under Previous chats.">
       <div className="bot-projects">
         <div className="bot-runs">
-          <select aria-label="Fresh chat" value={mode} onChange={e => void put(e.target.value as Fresh)}>
+          <select aria-label={name} value={mode} onChange={e => void put(e.target.value as Fresh)}>
             <option value="">Never: one long chat</option>
             {(Object.keys(FRESH) as Exclude<Fresh, ''>[]).map(k => (
               <option key={k} value={k}>
@@ -765,11 +785,10 @@ export function BotFresh({ b }: { b: BotView }) {
             <input type="checkbox" checked={!!r?.summarize} onChange={e => void put(mode, now, e.target.checked)} /> Keep a summary of the old chat in its memory
           </label>
         )}
-        <span className="muted small">Only while it's idle and asks you nothing. Its tasks, check-ins and routines stay; the old chat is under Previous chats.</span>
         {err && <span className="err small">{err}</span>}
         <BotPrevious b={b} />
       </div>
-    </div>
+    </BotField>
   )
 }
 function BotPrevious({ b }: { b: BotView }) {
@@ -1118,7 +1137,7 @@ function PrevChat({ b, chat, k, q, at, onClose }: { b: BotView; chat: AiMsg[]; k
 }
 
 // K4: Quick prompts (its Settings › General): a label and what it sends; chips over its box
-export function BotPromptsEdit({ b }: { b: BotView }) {
+export function BotPromptsEdit({ b, name }: { b: BotView; name: string }) {
   const [err, setErr] = useState('')
   // the list as you left it, at once (two quick removes never bring one back); the view's again as it comes
   const [list, setList] = useState(b.prompts ?? [])
@@ -1128,8 +1147,7 @@ export function BotPromptsEdit({ b }: { b: BotView }) {
     if (t?.trim()) void save([...list, promptOf(t)])
   })
   return (
-    <div className="bot-field">
-      <span>Quick prompts</span>
+    <BotField name={name} says="Chips over its box: a click sends it, ⌥-click puts it in the box first.">
       <div className="bot-projects">
         {list.map((p, i) => (
           <div key={i} className="bot-runs">
@@ -1143,15 +1161,14 @@ export function BotPromptsEdit({ b }: { b: BotView }) {
             + Add a quick prompt
           </button>
         )}
-        <span className="muted small">Chips over its box: a click sends it, ⌥-click puts it in the box first.</span>
         {err && <span className="err small">{err}</span>}
       </div>
-    </div>
+    </BotField>
   )
 }
 
-// K5: Quiet hours: from and to (local), or none; K6: your notifications for it
-export function BotQuietEdit({ b }: { b: BotView }) {
+// K5: Quiet hours: from and to (local), or none
+export function BotQuietEdit({ b, name }: { b: BotView; name: string }) {
   const [err, setErr] = useState('')
   const q = b.quiet
   // both fields as they are now, on either's blur: a quick From then To never undoes the From
@@ -1162,56 +1179,19 @@ export function BotQuietEdit({ b }: { b: BotView }) {
     if (from && to && (from !== q?.from || to !== q?.to)) void set(b, { quiet: { from, to } }, setErr)
   }
   return (
-    <>
-      <div className="bot-field">
-        <span>Quiet hours</span>
-        <div className="bot-projects">
-          <Switch className="switch-row" on={!!q} onChange={on => void set(b, { quiet: on ? { from: '22:00', to: '08:00' } : null }, setErr)}>
-            <span>It doesn't wake on its own at night</span>
-          </Switch>
-          {q && (
-            <div className="bot-runs">
-              <input ref={fromEl} type="time" aria-label="From" defaultValue={q.from} onBlur={both} />
-              <span className="muted small">to</span>
-              <input ref={toEl} type="time" aria-label="To" defaultValue={q.to} onBlur={both} />
-            </div>
-          )}
-          <span className="muted small">{q ? `${b.quietTill ? `Quiet now, till ${b.quietTill}. ` : ''}Its workspaces' news and check-ins wait till then, its routines are skipped. You, other bots and workflows still reach it.` : 'Off: it works on its own at any hour.'}</span>
+    <div className="bot-field">
+      <Switch className="switch-row" on={!!q} onChange={on => void set(b, { quiet: on ? { from: '22:00', to: '08:00' } : null }, setErr)}>
+        <Says title={name} hint={q ? `${b.quietTill ? `Quiet now, till ${b.quietTill}. ` : ''}Its workspaces' news and check-ins wait till then, its routines are skipped. You, other bots and workflows still reach it.` : "On, it doesn't wake on its own at night. Off: it works at any hour."} />
+      </Switch>
+      {q && (
+        <div className="bot-runs">
+          <input ref={fromEl} type="time" aria-label="Quiet from" defaultValue={q.from} onBlur={both} />
+          <span className="muted small">to</span>
+          <input ref={toEl} type="time" aria-label="Quiet to" defaultValue={q.to} onBlur={both} />
         </div>
-      </div>
-      <div className="bot-field">
-        <span>Notifications</span>
-        <div className="bot-projects">
-          <select aria-label="Notifications" value={b.notify ?? 'all'} onChange={e => void set(b, { notify: e.target.value }, setErr)}>
-            <option value="all">Questions and Done</option>
-            <option value="asks">Questions only</option>
-            <option value="off">Off</option>
-          </select>
-          <span className="muted small">Your Mac's notifications for it. Its chat and the Board show it all the same.</span>
-        </div>
-      </div>
-      {/* A67: it picks an answer to its own agents' choice questions (never a permission) */}
-      <div className="bot-field">
-        <span>Its agents' questions</span>
-        <div className="bot-projects">
-          <Switch className="switch-row" on={!!b.answerAgents} onChange={on => void set(b, { answerAgents: on }, setErr)}>
-            <span>It answers them</span>
-          </Switch>
-          <span className="muted small">A choice an agent asks in a workspace it started; a permission is always yours. Its Activity lists each, with Change.</span>
-        </div>
-      </div>
-      {/* its workspaces quiet for you: it hears their agents (daemon phone.ts botQuiet) */}
-      <div className="bot-field">
-        <span>Its workspaces</span>
-        <div className="bot-projects">
-          <Switch className="switch-row" on={b.muteWs !== false} onChange={on => void set(b, { muteWs: on }, setErr)}>
-            <span>Muted for you</span>
-          </Switch>
-          <span className="muted small">It hears when their agents finish. You hear only what it can't answer: a permission, a plan, a secret, a form (a choice too, with It answers them off). Unmute one in its menu.</span>
-        </div>
-      </div>
+      )}
       {err && <span className="err small">{err}</span>}
-    </>
+    </div>
   )
 }
 
@@ -1228,7 +1208,7 @@ const b64 = (f: File) =>
 // L10: Storage (Settings › Limits): its folder by part, a bar of them, Delete previous chats, Show in Finder
 type Disk = { chat: number; threads: number; previous: number; artifacts: number; inbox: number; work: number; other: number; total: number; path: string }
 const size = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.ceil(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
-export function BotStorage({ b }: { b: BotView }) {
+export function BotStorage({ b, name }: { b: BotView; name: string }) {
   const [d, setD] = useState<Disk>()
   const [err, setErr] = useState('')
   const load = () => void api.call<Disk>('botDisk', { id: b.id }).then(setD, fail(setErr))
@@ -1240,8 +1220,7 @@ export function BotStorage({ b }: { b: BotView }) {
   if (!d) return err ? <span className="err small">{err}</span> : null
   const rows = ([['Chat', d.chat], ['Threads', d.threads], ['Previous chats', d.previous], ['Artifacts', d.artifacts], ['Inbox', d.inbox], ['Work folder', d.work], ['The rest', d.other]] as const).filter(([, n]) => n > 0)
   return (
-    <div className="bot-field">
-      <span>Storage</span>
+    <BotField name={name}>
       <div className="bot-projects">
         <div className="bot-disk" role="img" aria-label={rows.map(([k, n]) => `${k} ${size(n)}`).join(', ')}>
           {rows.map(([k, n]) => (
@@ -1269,7 +1248,7 @@ export function BotStorage({ b }: { b: BotView }) {
         </div>
         {err && <span className="err small">{err}</span>}
       </div>
-    </div>
+    </BotField>
   )
 }
 

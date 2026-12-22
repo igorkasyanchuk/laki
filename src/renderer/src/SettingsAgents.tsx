@@ -57,7 +57,7 @@ export function BackendPick({ value, onPick, inherit, label = 'Backend' }: { val
     <>
       <label>
         {label}
-        <select value={id} onChange={e => (r => onPick(r && r.backend !== 'pi' ? { backend: r.backend, preset: r.preset } : {}))(rows.find(x => x.id === e.target.value))}>
+        <select value={id} aria-label={label ? undefined : 'Backend'} onChange={e => (r => onPick(r && r.backend !== 'pi' ? { backend: r.backend, preset: r.preset } : {}))(rows.find(x => x.id === e.target.value))}>
           {inherit !== undefined && <option value="">{inherit}</option>}
           {!row && id && <option value={id}>{value.preset ?? BACKENDS[value.backend!]}</option>}
           {rows.filter(r => r.backend === 'openrouter' || r.backend === 'endpoint').map(opt)}

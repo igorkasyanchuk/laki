@@ -1084,8 +1084,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const rows = async () => (await rpc<View>('state')).workspaces.filter(x => x.browser === url)
       try {
         const b = await rpc<{ id: string }>('quickNew', { kind: 'browsers', url })
-        await link(`laki://ws/${b.id}`)()
-        await waitFor(async () => (await was()) === '', 'its page')
+        await waitFor(async () => (await link(`laki://ws/${b.id}`)(), await nap(300), (await was()) === ''), 'its page') // again until the window's view has it
         await pick(row(b.id), 'Delete browser, keep session')
         await waitFor(async () => !(await rows()).length, 'it deleted')
         w.webContents.reload()
@@ -1111,8 +1110,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const v = await rpc<View>('state')
       for (const x of v.workspaces.filter(x => !x.archived && v.projects.find(p => p.id === x.project)?.kind === 'shells')) await rpc('wsRm', { id: x.id })
       const b = await rpc<{ id: string }>('quickNew', { kind: 'browsers', url: 'about:blank' })
-      await link(`laki://ws/${b.id}`)()
-      await waitFor(() => has('.browser-pane:not(.hidden)'), 'the page')
+      await waitFor(async () => (await link(`laki://ws/${b.id}`)(), await nap(300), has('.browser-pane:not(.hidden)')), 'the page') // again until the window's view has it
       await click('[data-rail="shells"]')()
       await waitFor(() => hasText('.main .empty', 'No terminals open.'), 'the empty view')
       if (await has('.browser-pane:not(.hidden)')) throw new Error('the browser stayed')
@@ -1690,7 +1688,32 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, async () => (await has('.bots-page .ai-composer textarea')) && !(await has('.pi-complete'))],
     ['bot-pins', async () => (botAi?.close(), await rpc('botSet', { id: (await rpc<View>('state')).bots![0].id, pinned: true, railPin: true }), await waitFor(() => has('.rail-pin[aria-label^="Reviewer"]'), 'its rail pin')), () => js<boolean>("!!document.querySelector('.bots-pinned .bot-row .glyph') && !document.querySelector('.settings-page[aria-label=\"Bots\"] > .settings-head [aria-label^=\"Close\"]') && document.querySelector('.main')?.dataset.flush === ''")],
     ['bot-memory', () => clickText('.bot-bar [role=tab]', 'Memory'), () => has('.bot-mem-tab .mem-new textarea')],
-    ['bot-settings', () => clickText('.bot-bar [role=tab]', 'Settings'), () => hasText('.bot-parts [role=tab]', 'Runs with')], // a tab of its own
+    ['bot-settings', async () => {
+      if (!(await has('.bot-bar'))) { // test:sheet's page: no walk before it
+        const id = (await rpc<View>('state')).bots?.[0]?.id ?? (await rpc<{ id: string }>('botAdd', { name: 'Reviewer', about: 'Reads the open PRs and says what is risky.' })).id
+        await waitFor(async () => (await link(`laki://bots/${id}`)(), await nap(300), has('.bot-bar')), 'its page')
+      }
+      await clickText('.bot-bar [role=tab]', 'Settings') // a tab of its own
+    }, () => hasText('.bot-parts [role=tab]', 'Runs with')],
+    // U130: each part: every control named, every aria-describedby at text in sight; Never ask me on and off, saved
+    ['bot-settings-parts', async () => {
+      const never = async () => !!(await rpc<View>('state')).bots![0].never
+      for (const want of [true, false]) await clickText('.bot-set [role=switch]', 'Never ask me'), await waitFor(async () => (await never()) === want, `Never ask me ${want ? 'on' : 'off'}`)
+      for (const part of ['Runs with', 'Limits', 'Folders', 'Permissions', 'Vault', 'Tools', 'General']) {
+        await clickText('.bot-parts [role=tab]', part)
+        await waitFor(() => hasText('.bot-parts [aria-selected=true]', part), part)
+        await nap(200)
+        const bad = await js<string[]>(`(() => {
+          const text = ids => (ids ?? '').split(' ').map(id => document.getElementById(id)?.innerText ?? '').join(' ').trim()
+          const named = e => e.getAttribute('aria-label') || text(e.getAttribute('aria-labelledby')) || [...(e.labels ?? [])].some(l => l.innerText.trim()) || (e.role === 'switch' && e.innerText.trim())
+          return [...document.querySelectorAll('.bot-set :is(input, select, textarea, [role=switch], [aria-describedby])')]
+            .filter(e => (e.matches('input, select, textarea, [role=switch]') && !named(e)) || (e.hasAttribute('aria-describedby') && !text(e.getAttribute('aria-describedby'))))
+            .map(e => e.outerHTML.slice(0, 120))
+        })()`)
+        if (bad.length) throw new Error(`${part}: no name or no text: ${bad.join(' | ')}`)
+        if (await js<boolean>("(e => e.scrollWidth > e.clientWidth + 1)(document.querySelector('.bot-set').parentElement)")) throw new Error(`${part} scrolls sideways`)
+      }
+    }, () => hasText('.bot-set .set-head h3', 'Asking and alerts')],
     ['bot-rm', async () => (await click('.bot-bar [aria-label^="Group, pins"]')(), await clickText('[role=menu] [role^=menuitem]', 'Delete'), await answer('Delete')), async () => !(await rpc<View>('state')).bots?.length],
     // U23: Bots' rail button again keeps Bots (its aria-current page); Projects' leaves it
     ['bots-again', click('[data-rail="bots"]'), async () => (await has('.bots-page')) && (await has('[data-rail="bots"][aria-current="page"]'))],
@@ -1931,6 +1954,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // look's glass over each (a capture has none: the window's vibrancy isn't in it)
     const wall = { bright: WALL, dark: 'radial-gradient(60% 70% at 15% 10%, #1f3a66, transparent 70%), radial-gradient(55% 60% at 85% 20%, #4a2347, transparent 70%), linear-gradient(160deg, #0d1424, #1c1026 55%, #2a1a10)' }[process.env.LAKI_SHEET_WALL ?? '']
     if (wall) await js(`document.head.insertAdjacentHTML('beforeend', ${q(`<style>html[data-wall] body::before { content: ''; display: block !important; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: ${wall} !important; }</style>`)}); document.documentElement.dataset.wall = ''`)
+    await rpc('settingsSet', { bots: true }) // bot-settings: the rail the same on every page
     await shipped() // E26: in every look's sidebar, not only from the first follow-up page on
     // Projects again: the Review tab closed as you would (its agent's tab clicked: the review's own key opens it), then
     // the workspace's row and its Terminal

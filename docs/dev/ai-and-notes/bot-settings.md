@@ -1,0 +1,19 @@
+# A bot's Settings
+
+U130: `Bots.tsx` `BotSettings`: its icon, name and On over the parts (`PARTS`: General, Runs with, Limits, Folders,
+Permissions, Vault, Tools). General, Runs with and Limits are cards (SettingsKit's `Group`, its heading an `h3`) of
+fields: `botFields.ts` `BOT_CARDS` says which field is in which card and its name, `BotSettings`' `fields` draws each
+one's control (a falsy one isn't shown: no other bots, no sign-in needed; a card with none goes too).
+`test/bot-settings.test.ts` holds each field to one card, none lost. A new field: a line in `BOT_CARDS`, its control.
+
+`BotTabs.tsx` `BotField`: the name, what it does (`.bot-says`), then the control. One control is a function given its
+`aria-labelledby` and `aria-describedby`; several are a named group. A switch: `flip`, SettingsKit's `Says` in the
+switch, so both are its name. A placeholder is only an example. The explanation's color is 45% of the text in the
+hints' (`bots.css`; `test/contrast.test.ts` `SAYS`: 7:1 in Midnight, Laki and Laki light, 4.5:1 elsewhere). The rules
+are under `.bot-set`: *New bot* and the team form share `.bot-form` and stay as they were.
+
+General: `IconPick` (*Character* on or off, then ui.tsx `iconItems` in a menu; an icon picked clears `face`), the group
+a datalist of the groups or a new name; Quick prompts `BotPromptsEdit`, Quiet hours `BotQuietEdit`, Fresh chat
+`BotFresh`. Runs with: `BackendPick`, model, effort; the wake-up model; `BotSignIn`; R16's `BotFallbacks`. Limits:
+Projects, Spend a day with `BotCost`, Idle wake-ups, Workspaces at once, `BotStorage`. Smoke's `bot-settings-parts` walks every part: each control named, each
+explanation in sight; test:sheet has the page (`bot-settings`, the phone's too).

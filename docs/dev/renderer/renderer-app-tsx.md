@@ -317,7 +317,7 @@
     (`.rail`, `railW` as `--rail-w` on `.app`, `.rail-on`) left of the sidebar: a `railButton` per `RAIL` kind (a project's
     `kind`, none: projects) with `railSays` (`needsYou`'s count, a dot while a tab `spins`), Board and Schedule (`runFailed`: a
     red dot) right after Projects, and AI (when on) over Settings at its bottom, which leave the list's `.side-foot` (Video, Meme, Timer stay, under App's `footButtons` ⋯ menu; one in use, a video or a timer, its own button too); Schedule's and Board's pages hide the list (`listOff`: the aside `hidden`, `.list-off`); the list is `listed`, that kind's projects, and `inList` its pinned (a filter: all). An
-    effect on the selected workspace sets the kind (`lastIn`: each kind's last, for `railTo`; none open: none, `railPick`); below `.rail-sep`,
+    effect on the picked one sets it (`lastIn`: each kind's last, for `railTo`; none open: `railPick`); below `.rail-sep`,
     `railPins` (`pinButton`: `initials` in the workspace's color, a terminal's or browser's icon, `needsYou`'s count; never lit, its kind's button is; a
     right click is `wsMenu`); `moveWs`
     keeps to the list; `SideHandle` `at`. Its settings: `railLabels` (off, the default:

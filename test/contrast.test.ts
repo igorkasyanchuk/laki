@@ -21,6 +21,7 @@ const PAIRS: [string, string, number][] = [
 ]
 const WS_MIX = 0.08 // styles.css' --ws-mix: the workspace's color in the glass
 const WS_HINT = 0.35 // and how far a tinted capsule's hints go toward its text
+const SAYS = 0.45 // bots.css' .bot-says: how far it goes from the hints' color toward the text
 const PROJ_MIX = 0.05 // styles.css' --proj-mix: the project's color in the sidebar and the capsules, under the workspace's
 const rgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
 const hex = (c: number[]) => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')
@@ -53,6 +54,9 @@ test('contrast: every theme is readable', () => {
     const on = (what: string, color: string, bgs: string[], min: number) => bgs.forEach(b => need(what, color, b, min))
     on('fg', c.fg, [...bg, ...side], 4.5)
     on('muted', c.muted, [...bg, ...side, ...rail], 4.5)
+    // U130: a bot's Settings' explanations (bots.css .bot-says: 45% of the text in the hints' color), on the page and a card
+    const says = hex(rgb(c.fg).map((x, i) => x * SAYS + rgb(c.muted)[i] * (1 - SAYS)))
+    on('a bot setting explained', says, [...bg, c.panel], !t.c || /^laki/.test(t.id) ? 7 : 4.5)
     for (const k of ['running', 'waiting', 'done', 'error']) on(k, c[k], [...bg, ...side], 4.5)
     // the text a step above its hints
     need('fg over muted', c.fg, c.muted, 1.3)
