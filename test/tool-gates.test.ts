@@ -169,3 +169,32 @@ test("C16: an MCP ask rule never skips an extension's tool gate: its deny wins, 
   await rig.rpc('widgetSet', { id: 'nodel', on: false })
   await rig.rpc('projectSet', { id: p.id, mcpRules: null })
 })
+
+// S81: a project's MCP rules, its Messages between agents and its groups (their mode) are the user's: no agent, sandboxed
+// or not, and no caller but the window changes them; what's kept and the hook's flag stay as they were
+test('S81: an agent and the CLI change no MCP rules, team messages or groups', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 's81' })
+  const tab = await until(async () => await rig.tab(ws.id), 'its tab')
+  const boxed = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', sandbox: true })
+  const rules = [{ act: 'deny', rule: 'github__delete_repo(name:acme/*)' }]
+  const seps = [{ id: 'sep-one', name: 'Careful', perm: 'plan' }]
+  await rig.rpc('projectSet', { id: p.id, mcpRules: rules, teamMessages: 'ask', seps })
+  const was = async () => (x => [x.mcpRules, x.teamMessages, x.seps])((await rig.rpc('state')).projects.find((x: any) => x.id === p.id))
+  const kept = await was()
+  assert.deepEqual(kept, [rules, 'ask', seps])
+  const flag = join(rig.data, 'tool-gates')
+  assert.ok(existsSync(flag))
+  for (const id of [tab.id, boxed.id])
+    for (const [o, no] of [[{ mcpRules: null }, /MCP tool rules/], [{ mcpRules: [] }, /MCP tool rules/], [{ teamMessages: 'family' }, /Messages between agents/], [{ seps: [] }, /sidebar groups/], [{ seps: [{ ...seps[0], perm: 'auto' }] }, /sidebar groups/]] as const)
+      await assert.rejects(rig.rpc('projectSet', { id: p.id, ...o, from: { ws: ws.id, tab: id } }), no)
+  // the CLI's token, saying nothing of who calls: the rules and a group's mode are the window's; a group renamed is fine
+  const { port, token } = rig.info()
+  const plain = (o: object) => fetch(`http://127.0.0.1:${port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ method: 'projectSet', params: { id: p.id, ...o } }) }).then(x => x.json())
+  for (const o of [{ mcpRules: null }, { seps: [{ ...seps[0], perm: 'auto' }] }, { seps: [...seps, { id: 'sep-two', name: 'New', perm: 'auto' }] }]) assert.match(String((await plain(o)).error), /only Laki's window/)
+  assert.deepEqual(await was(), kept)
+  assert.ok(existsSync(flag), 'the hook still waits')
+  assert.doesNotMatch(String((await plain({ seps: [{ ...seps[0], name: 'Slow' }] })).error), /only Laki's window/) // it may still ask who's calling
+  await rig.rpc('projectSet', { id: p.id, mcpRules: null, teamMessages: 'family', seps: [] })
+})

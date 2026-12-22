@@ -6,7 +6,7 @@
 // alertShow, Laki's own) naming the workspace, the agent and what it asks, with Open tab, and Allow and Deny for a short
 // permission ask read whole; once per wait, none under Do not disturb, a muted or hidden workspace (Recording mode);
 // closed as the tab stops waiting
-import { type Agent, codexBoxed, isAgent, PERM_RANK, PERM_WORDS, permRank, PERMS, type RunAction, type Tab, type View, withinCeiling } from '../shared/types.ts'
+import { type Agent, codexBoxed, isAgent, PERM_RANK, PERM_WORDS, permRank, PERMS, type RunAction, type Sep, type Tab, type View, withinCeiling } from '../shared/types.ts'
 import { OPEN_TAB, waitKind } from '../shared/ask.ts'
 import { alertClose, alertShow } from './alerts.ts'
 import { answer, broadcast, changed, clients, leadMode, log, presetNamed, save, sessions, startsAskless, state, tabStatus, turnWaits, view } from './core.ts'
@@ -67,6 +67,9 @@ export function permWrites(method: string, p: Record<string, unknown>): boolean 
   if (method === 'settingsSet') return ('agentPermMax' in p && p.agentPermMax !== state.settings?.agentPermMax) || ('actions' in p && actionPerms(p.actions) !== actionPerms(state.settings?.actions))
   if (method === 'scheduleSet') return 'perm' in p && (p.perm ?? undefined) !== (typeof p.id === 'string' ? state.schedules?.find(s => s.id === p.id)?.perm : undefined)
   if (method === 'botSet') return 'perm' in p && (p.perm ?? undefined) !== state.bots?.find(b => b.id === p.id)?.perm
+  // S81: a project's MCP rules, and a group's mode (one kept or cleared by its removal is fine: a phone may move groups)
+  if (method === 'projectSet' && p.mcpRules !== undefined) return true
+  if (method === 'projectSet' && Array.isArray(p.seps) && (was => (p.seps as (Partial<Sep> | null)[]).some(s => (s?.perm ?? undefined) !== was?.find(x => x.id === s?.id)?.perm))(state.projects.find(x => x.id === p.id)?.seps)) return true
   if (method === 'projectSet' && p.config && typeof p.config === 'object' && 'actions' in p.config) return actionPerms((p.config as { actions?: unknown }).actions) !== actionPerms(state.projects.find(x => x.id === p.id)?.config?.actions)
   return false
 }

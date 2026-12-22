@@ -954,7 +954,7 @@ export function ProjectSection(p: {
       {/* A64: a lead and its workers message each other unasked unless this is off */}
       <Group title="Messages between agents" hint="An agent's message to another workspace asks you first; within a family (a lead and the workers it started) it doesn't">
         <div className="setting-box">
-          <Switch className="switch-row" on={p.project.teamMessages !== 'ask'} onChange={v => void api.call('projectSet', { id: p.project.id, teamMessages: v ? 'family' : 'ask' }).catch(unansweredFail)}>
+          <Switch className="switch-row" disabled={!bridge} tip={bridge ? undefined : 'Set it on the Mac itself'} on={p.project.teamMessages !== 'ask'} onChange={v => void api.call('projectSet', { id: p.project.id, teamMessages: v ? 'family' : 'ask' }).catch(unansweredFail)}>
             <Says title="A lead and its workers talk without asking" hint="On by default. Off: every message between workspaces waits for your Allow" />
           </Switch>
         </div>

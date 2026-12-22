@@ -32,7 +32,7 @@ export const remoteNo = (method: string, p: Params) =>
   (method === 'widgetSet' && (p?.on === true || p?.net === true || p?.source !== undefined)) ||
   (method === 'settingsSet' && changes(p, k => REMOTE_KEYS.test(k))) ||
   (method === 'shareStart' && Number(p?.hours ?? 0) === 0) || (method === 'ship' && p?.allowHooks !== undefined) || // S8: the branch's hooks, the Mac's own yes
-  (method === 'projectSet' && (scriptsChange(p) || p?.allow !== undefined || p?.alwaysAsk !== undefined || p?.mcpRules !== undefined)) || // C16: its MCP rules too // F14: a project's auto-answer rules, F15: its Always ask for: the Mac's own
+  (method === 'projectSet' && (scriptsChange(p) || p?.allow !== undefined || p?.alwaysAsk !== undefined || p?.mcpRules !== undefined || p?.teamMessages !== undefined)) || // C16: its MCP rules too; A64: whether a family's messages ask // F14: a project's auto-answer rules, F15: its Always ask for: the Mac's own
   (method === 'alertAnswer' && alertMacOnly(p) && BOUND_PICKS.includes(String(p?.choice))) // T13: a bound client's Revoke or Allow this program
 export const BOUND_PICKS = ['Revoke', 'Allow this program']
 // a workspace Recording mode hides is none to a caller outside it (an agent of another workspace; a trusted client, with
@@ -220,6 +220,7 @@ export function agentNo(method: string, p: Params) {
   else if (method === 'presetSave' && p.set && typeof p.set === 'object' && 'wrap' in p.set) notAgent(p, "change a profile's wrapper sandbox")
   else if (method === 'projectSet' && p.allow !== undefined) notAgent(p, "change a project's auto-answer rules (what Laki allows for every agent: the user's, in Settings)")
   else if (method === 'projectSet' && p.alwaysAsk !== undefined) notAgent(p, "change what a project always asks for (the user's, in Settings)")
+  else if (method === 'projectSet' && (p.mcpRules !== undefined || p.teamMessages !== undefined || p.seps !== undefined)) notAgent(p, `change a project's ${p.mcpRules !== undefined ? 'MCP tool rules' : p.teamMessages !== undefined ? 'Messages between agents' : 'sidebar groups (what a new workspace there starts with)'} (the user's)`) // S81
   else if (method === 'projectSet' && p.paths !== undefined) notAgent(p, "change which folders of the repo a project is (the user's, in Settings)")
   else if (method === 'projectSet' && p.costWarn !== undefined) notAgent(p, "change a project's cost warning (the user's, in Settings)")
   else if (method === 'projectSet' && p.keepRunning !== undefined) notAgent(p, "change whether a host's tabs keep running (the user's, in Settings)")
