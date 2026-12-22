@@ -377,7 +377,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
       return (
         <div className="art-md">
           <Suspense fallback={null}>
-            <PdfView key={f.path} path={f.path} doc={c.pdf} here="storage" onSend={a.comment} />
+            <PdfView key={f.path} ws={ws} path={f.path} doc={c.pdf} here="storage" onSend={a.comment} />
           </Suspense>
         </div>
       )
@@ -622,7 +622,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
         <Modal title={`${linkOf(at.path)?.title ?? at.path} · ${i + 1} of ${here.length}`} onClose={() => closeTo(() => setBig(null))} wide loose>
           {mc ? (
             <Suspense fallback={<span className="muted small">Loading…</span>}>
-              <MediaNotes key={at.path} path={at.path} src={mc.src} video={mc.video} shot={a.shot} onSend={t => a.comment!(t)} onStop={() => setMc(null)} />
+              <MediaNotes key={at.path} ws={ws} path={at.path} src={mc.src} video={mc.video} shot={a.shot} onSend={t => a.comment!(t)} onStop={() => setMc(null)} />
             </Suspense>
           ) : (
             <div className="art-big" data-zoom onContextMenu={e => rightClick(e, at)}>

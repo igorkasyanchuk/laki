@@ -1853,6 +1853,8 @@ function DbView({ tables, read, onCopy }: { tables: DbTable[]; read: (q: object)
 export type FileNote = { path: string; line: number; startLine?: number; quote: string; body: string; where?: string /* #8: a slide's element, not a line */ }
 export const fileNoteText = (c: FileNote) => `About ${c.path}, ${c.where ? c.where : c.startLine ? `lines ${c.startLine}-${c.line}` : `line ${c.line}`}: \`${c.quote.replace(/\s+/g, ' ').replace(/`/g, "'").slice(0, 300)}\`\n\n${c.body}`
 export function FilePreview(p: {
+  ws: string
+  storage?: boolean // one of its artifacts, not a file of the workspace
   path: string
   line?: number
   load: (o?: { all?: boolean }) => Promise<FileContent> // all: a JSON or JSONL file's Load all (32 MB, not 512 KB)
@@ -2083,7 +2085,7 @@ export function FilePreview(p: {
         )}
         {!!f?.pdf?.pages.length && (
           <Suspense fallback={null}>
-            <PdfView key={p.path} path={p.path} doc={f.pdf} here="workspace" onSend={p.comment?.text} />
+            <PdfView key={p.path} ws={p.ws} path={p.path} doc={f.pdf} here={p.storage ? 'storage' : 'workspace'} onSend={p.comment?.text} />
           </Suspense>
         )}
         {f?.db && p.db && <DbView key={p.path} tables={f.db.tables} read={p.db} onCopy={t => void navigator.clipboard.writeText(t)} />}

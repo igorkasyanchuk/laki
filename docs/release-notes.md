@@ -12,6 +12,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Commits made on a detached HEAD are kept on a branch of their own (<branch>-detached) when a workspace is archived or deleted.
 - Deleting a workspace with the same name as one in Deleted workspaces no longer replaces the first one's kept files.
 - Finish sync keeps workflows, extensions and settings you changed while a conflict waited.
+- Notes you haven't sent yet on a PDF, a picture or a video stay when you switch files, tabs or workspaces and come back.
 
 ## 0.106.0 · Dec 21, 2026
 

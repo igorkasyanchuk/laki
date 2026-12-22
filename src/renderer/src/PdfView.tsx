@@ -6,13 +6,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type PdfMark, pdfNotes } from '../../shared/artPick'
 import type { PdfDoc, PdfPage } from '../../daemon/pdf'
+import { noteKey, notesDrop, notesKeep, notesOf, onPages } from './noteKeep'
 import { Icon, IconButton } from './ui'
 import './pdfView.css'
 
 type Box = { x: number; y: number; w: number; h: number }
 type Draft = Omit<PdfMark, 'note'> & { note: string }
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2]
-const scrolled = new Map<string, number>() // a PDF's place, by its path, while the window is open
+const scrolled = new Map<string, number>() // a PDF's place, by its noteKey, while the window is open
 // the lines a box covers (by their middles), in reading order: what it quotes
 const linesIn = (p: PdfPage, b: Box) => p.lines.filter(l => l.x + l.w / 2 >= b.x && l.x + l.w / 2 <= b.x + b.w && l.y + l.h / 2 >= b.y && l.y + l.h / 2 <= b.y + b.h).map(l => l.t).join(' ')
 
@@ -39,9 +40,12 @@ function TextLayer({ page }: { page: PdfPage }) {
   )
 }
 
-export default function PdfView({ path, doc, here, onSend }: { path: string; doc: PdfDoc; here: 'storage' | 'workspace'; onSend?: (text: string) => Promise<unknown> }) {
-  const [marks, setMarks] = useState<PdfMark[]>([])
-  const [draft, setDraft] = useState<Draft | null>(null)
+// keyed by its path where it's shown: another file is another PdfView, its unsent notes taken up again (noteKeep.ts)
+export default function PdfView({ ws, path, doc, here, onSend }: { ws: string; path: string; doc: PdfDoc; here: 'storage' | 'workspace'; onSend?: (text: string) => Promise<unknown> }) {
+  const key = noteKey(ws, here, path)
+  const [was] = useState(() => onPages(notesOf<PdfMark>(key), doc.count))
+  const [marks, setMarks] = useState<PdfMark[]>(was.marks)
+  const [draft, setDraft] = useState<Draft | null>(was.draft)
   const [mode, setMode] = useState<'text' | 'box'>('text')
   const [zoom, setZoom] = useState(1)
   const [drag, setDrag] = useState<(Box & { page: number }) | null>(null)
@@ -51,8 +55,14 @@ export default function PdfView({ path, doc, here, onSend }: { path: string; doc
   const [sent, setSent] = useState('')
   const scroll = useRef<HTMLDivElement>(null)
   const from = useRef<{ page: number; x: number; y: number } | null>(null)
-  useEffect(() => (setMarks([]), setDraft(null), setSent('')), [path])
-  useLayoutEffect(() => void (scroll.current && (scroll.current.scrollTop = scrolled.get(path) ?? 0)), [path])
+  useEffect(() => notesKeep(key, { marks, draft }), [key, marks, draft])
+  useEffect(() => {
+    // the file changed: notes on pages it no longer has go, the others stay
+    const left = onPages({ marks, draft }, doc.count)
+    if (left.marks.length < marks.length) setMarks(left.marks)
+    if (draft && !left.draft) setDraft(null)
+  }, [doc.count])
+  useLayoutEffect(() => void (scroll.current && (scroll.current.scrollTop = scrolled.get(key) ?? 0)), [key])
   const next = () => Math.max(0, draft?.n ?? 0, ...marks.map(m => m.n)) + 1
   const keepDraft = () => draft?.note.trim() && setMarks(m => [...m, draft])
   const start = (page: number, b: Box, quote?: string) => (keepDraft(), setSent(''), setDraft({ n: next(), page, ...b, ...(quote && { quote }), note: '' }))
@@ -89,6 +99,7 @@ export default function PdfView({ path, doc, here, onSend }: { path: string; doc
     setErr('')
     try {
       await onSend(pdfNotes(path, here, all))
+      notesDrop(key) // also when this view is gone by now
       setMarks([])
       setDraft(null)
       setSent(`Sent ${all.length} note${all.length === 1 ? '' : 's'}`)
@@ -101,7 +112,7 @@ export default function PdfView({ path, doc, here, onSend }: { path: string; doc
   const mark = (m: { n?: number } & Box, cls = '') => <span key={m.n ?? 'drag'} className={`pdf-mark ${cls}`} style={{ left: `${m.x * 100}%`, top: `${m.y * 100}%`, width: `${m.w * 100}%`, height: `${m.h * 100}%` }}>{m.n !== undefined && <b className="art-n">{m.n}</b>}</span>
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const s = e.currentTarget
-    scrolled.set(path, s.scrollTop)
+    scrolled.set(key, s.scrollTop)
     const mid = s.getBoundingClientRect().top + s.clientHeight / 3
     const pg = [...s.querySelectorAll<HTMLElement>('.pdf-page')].find(p => p.getBoundingClientRect().bottom > mid)
     if (pg) setNow(Number(pg.dataset.n))

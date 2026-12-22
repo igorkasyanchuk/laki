@@ -534,6 +534,8 @@ export function PanelWindow() {
       {shown ? (
         <FilePreview
           key={shown.n}
+          ws={ws}
+          storage={!!shown.storage}
           path={shown.path}
           line={shown.line}
           load={o => api.call<FileContent>('fileRead', { ws, path: shown.path, storage: shown.storage, media: true, ...o })}

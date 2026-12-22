@@ -324,6 +324,8 @@ export function bodyOf(app: AppCtx) {
             ) : (
             <FilePreview
               key={previewed.n}
+              ws={ws.id}
+              storage={!!previewed.storage}
               path={previewed.path}
               line={previewed.line}
               load={o => api.call<FileContent>('fileRead', { ws: ws.id, path: previewed.path, storage: previewed.storage, media: true, ...o })}

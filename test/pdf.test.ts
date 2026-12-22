@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { pdfNotes } from '../src/shared/artPick.ts'
+import { noteKey, notesDrop, notesKeep, notesOf, onPages } from '../src/renderer/src/noteKeep.ts'
+import { type PdfMark, pdfNotes } from '../src/shared/artPick.ts'
 import { shared } from './helpers.ts'
 
 const world = shared()
@@ -46,4 +47,22 @@ test("a PDF's notes: each on its page, the words quoted or the box's place", () 
     ]),
     'Notes on the PDF report.pdf (in $LAKI_STORAGE_FOLDER), each on a page:\n1. page 2, "Q4 is missing": add Q4\n2. page 3, a box near the bottom right (x 70%–90%, y 80%–90%): the axis label is cut off',
   )
+})
+
+test('U101: unsent notes kept per workspace, place and file; sent or emptied, gone; a shorter PDF keeps those on its pages', () => {
+  const m = (n: number, page: number, note = 'x'): PdfMark => ({ n, page, x: 0, y: 0, w: 0.1, h: 0.1, note })
+  const none = { marks: [], draft: null }
+  const a = noteKey('w1', 'storage', 'report.pdf')
+  notesKeep(a, { marks: [m(1, 1), m(2, 5)], draft: m(3, 5, 'half writ') })
+  assert.deepEqual(notesOf(a), { marks: [m(1, 1), m(2, 5)], draft: m(3, 5, 'half writ') })
+  for (const other of [noteKey('w2', 'storage', 'report.pdf'), noteKey('w1', 'workspace', 'report.pdf'), noteKey('w1', 'storage', 'other.pdf')]) assert.deepEqual(notesOf(other), none)
+  assert.deepEqual(onPages(notesOf<PdfMark>(a), 3), { marks: [m(1, 1)], draft: null })
+  assert.deepEqual(onPages(notesOf<PdfMark>(a), 5), notesOf(a))
+  notesKeep(a, { marks: [m(1, 1)], draft: m(2, 1, ' ') }) // a mark with nothing written is no draft
+  assert.deepEqual(notesOf(a), { marks: [m(1, 1)], draft: null })
+  notesDrop(a) // sent
+  assert.deepEqual(notesOf(a), none)
+  notesKeep(a, { marks: [m(1, 1)], draft: null })
+  notesKeep(a, none) // the last one removed by hand
+  assert.deepEqual(notesOf(a), none)
 })

@@ -238,7 +238,7 @@ async function mergeIn(mode: 'both' | 'pull', ref: string, send?: boolean) {
 }
 
 // R112: the merge made, before it's read in: what changed here since this Mac's commit (state.sync.mine) goes in first,
-// as a commit on top of it (a branch of its own, laki-since; never laki-here, the first connect's) merged as any other:
+// as a commit on top of it (a branch of its own, laki-since; never laki-here, the first connect's) merged like the rest:
 // a conflict waits again, a secret stops it as commit()'s does, nothing here touched. Looked at again until nothing has
 // changed since the last look: no await between that and readIn. Stopped on the way (a secret, a crash): the next sync goes on here
 async function finish(mode: 'both' | 'pull', send?: boolean) {

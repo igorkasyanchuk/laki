@@ -4,6 +4,7 @@
 // with its marks, saved (shot: imageSave's path) and named in one message with where each note is (artPick.ts mediaNotes)
 import { useEffect, useRef, useState } from 'react'
 import { clock, type MediaMark, mediaNotes } from '../../shared/artPick'
+import { noteKey, notesDrop, notesKeep, notesOf } from './noteKeep'
 import { Icon, IconButton } from './ui'
 import './mediaNotes.css'
 
@@ -11,9 +12,12 @@ type Draft = Omit<MediaMark, 'note'> & { note: string }
 const NEAR = 0.3 // s: a video's marks show on the frame this close to their time
 const MAX_W = 1600 // px: a frame's picture at most this wide
 
-export function MediaNotes({ path, src, video, shot, onSend, onStop }: { path: string; src: string; video: boolean; shot?: (png: string) => Promise<string>; onSend: (text: string) => Promise<unknown>; onStop: () => void }) {
-  const [marks, setMarks] = useState<MediaMark[]>([])
-  const [draft, setDraft] = useState<Draft | null>(null)
+// keyed by its path where it's shown: another file is another one, its unsent notes taken up again (noteKeep.ts)
+export function MediaNotes({ ws, path, src, video, shot, onSend, onStop }: { ws: string; path: string; src: string; video: boolean; shot?: (png: string) => Promise<string>; onSend: (text: string) => Promise<unknown>; onStop: () => void }) {
+  const key = noteKey(ws, 'storage', path)
+  const [was] = useState(() => notesOf<MediaMark>(key))
+  const [marks, setMarks] = useState<MediaMark[]>(was.marks)
+  const [draft, setDraft] = useState<Draft | null>(was.draft)
   const [drag, setDrag] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
   const [t, setT] = useState(0)
   const [dur, setDur] = useState(0)
@@ -23,7 +27,7 @@ export function MediaNotes({ path, src, video, shot, onSend, onStop }: { path: s
   const media = useRef<HTMLVideoElement & HTMLImageElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const from = useRef<{ x: number; y: number } | null>(null)
-  useEffect(() => (setMarks([]), setDraft(null)), [path])
+  useEffect(() => notesKeep(key, { marks, draft }), [key, marks, draft])
   const next = () => Math.max(0, draft?.n ?? 0, ...marks.map(m => m.n)) + 1
   const at = (e: { clientX: number; clientY: number }) => {
     const r = stage.current!.getBoundingClientRect()
@@ -95,6 +99,7 @@ export function MediaNotes({ path, src, video, shot, onSend, onStop }: { path: s
       const shots: { path: string; ns: number[] }[] = []
       if (shot) for (const g of groups) shots.push({ path: await shot(await frame(g.ms, g.s)), ns: g.ms.map(m => m.n) })
       await onSend(mediaNotes(path, video, all, shots))
+      notesDrop(key) // also when this view is gone by now
       setMarks([])
       setDraft(null)
     } catch (e) {
