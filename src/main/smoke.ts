@@ -1165,6 +1165,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click('.nw-top .nw-pick[data-tip^="A worktree of its own"]')()
       await waitFor(() => hasText('.menu-item', 'Existing branch'), 'Existing branch')
       await clickText('.menu-item', 'Existing branch')
+      await nap(500) // the page was open before the branch was made: it reads them again now
       await click('.nw-top button[aria-label="Pick the branch"]')()
       await waitFor(async () => (await hasText('.menu-item', 'existing, reuse')) && (await hasText('.menu-item', 'checked out in dark-mode')), 'the branches, each with where it is')
       await nap(300) // grown whole
