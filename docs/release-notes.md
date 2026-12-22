@@ -53,6 +53,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Frosted: the Reader's list of your prompts looks like every other menu.
 - A note's number on a PDF has a light ring, so it reads on a dark or blue page.
 - Frosted: the strips over the prompt (the queue, a plan, a check) are rounded cards.
+- Frosted with Increase contrast or High contrast: the workspace you're in, its tab and ⌘K's row have a ring, so they never look like a hover.
 
 ## 0.106.0 · Dec 21, 2026
 

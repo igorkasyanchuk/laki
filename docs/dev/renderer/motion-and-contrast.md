@@ -5,7 +5,8 @@
   otherwise), a 2px focus ring (`:where(:focus-visible)`); `--muted` and `--line` toward `--fg` stay themes.ts'
   (`MORE_CONTRAST`, html.contrast). Statuses are shapes (Glyph.tsx), a Quiet diff keeps its signs. test:sheet's
   `<page>-contrast` pictures (shared/sheetPages.ts `SHEET_CONTRAST`: Projects, Reader, Settings) emulate it through the
-  DevTools protocol (smoke.ts `contrast`, `Emulation.setEmulatedMedia`).
+  DevTools protocol (smoke.ts `contrast`, `Emulation.setEmulatedMedia`). V77: there and under `html.contrast`, Frosted's
+  picked row, tab and ⌘K item have a 2px ring in the accent, on the `::before` where the pick slides (looks/frosted.css).
 - **Status marks** (V7b, Glyph.tsx `data-fx`): done grows in (a stroked check draws itself), needs you bounces 3px on
   `--spring`, an error shakes 3px twice, all three at the default motion.
 - **A PR merged** while its row is drawn: `motion.ts` `sweepNow` (a row's first state only noted), Sidebar's `.ws-sweep`

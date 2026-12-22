@@ -435,3 +435,17 @@ test('V76: Frosted draws the prompt strips as cards, solid under Reduce transpar
   assert.match(css, new RegExp(`html\\.contrast\\[data-look='frosted'\\] ${solid}`))
   for (const r of css.replace(/\/\*[\s\S]*?\*\//g, '').match(/[^{}]*\.queue-strip[^{}]*\{[^}]*\}/g) ?? []) assert.doesNotMatch(r, /backdrop-filter:/)
 })
+
+// V77: with more contrast a pick has a ring in the accent: the row, the tab, ⌘K's item, or the fill that slides under them
+test('V77: Frosted rings what is picked under more contrast, in both scopes and nowhere else', () => {
+  const css = sheet('looks/frosted.css')
+  const ring = 'box-shadow: inset 0 0 0 2px var(--accent);'
+  const [cls, media] = [css.slice(css.indexOf('/* V77')).split('@media (prefers-contrast: more) {')[0], css.slice(css.indexOf('/* V77')).split('@media (prefers-contrast: more) {')[1]?.split('\n}')[0] ?? '']
+  for (const [at, part] of [["html.contrast[data-look='frosted']", cls], ["html[data-look='frosted']", media]])
+    for (const rule of [
+      `${at} :is(.ws.sel:not(.ws-picked), :is(.tabbar > .tab-list > .tab, .tabstrip .tab).sel, .palette-item.sel) { ${ring} }`,
+      `${at} :is(.project-ws.slid > .ws:not(.ws-picked), .tab-list.slid > .tab, .palette-list.slid .palette-item).sel { box-shadow: none; }`,
+      `${at} :is(.project-ws, .tab-list, .palette-list).slid::before { ${ring} }`,
+    ]) assert.ok(part.includes(rule), rule)
+  assert.equal(css.split(ring).length - 1, 4, 'the ring in those four rules only')
+})
