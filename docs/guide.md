@@ -1728,8 +1728,9 @@ A Word document (`.docx`, up to 50 MB) shows as its text, read only: headings, p
 pictures and with deleted text left out. An old `.doc` or an encrypted one says to open it in its app.
 A PDF (up to 50 MB, on a Mac) shows as its pages, drawn by macOS, the first 30 of them, with − and + to zoom. To comment:
 *Text* (select words on a page) or *Box* (drag one on a page), then say what to change; each note is numbered on its
-page, and *Send n notes* gives them to the agent in one message, each with its page and the words quoted (a box: the
-words in it, else where it is). Artifacts show a PDF the same way, its first page as its card's picture; a locked or
+page, and *Send n notes* gives them to the agent in one message, each with its page and place, then the words quoted (a
+box's are the words in it) apart, marked as the PDF's text and not yours. A note shows its quote: click it to read it all,
+the x beside it leaves it out. Artifacts show a PDF the same way, its first page as its card's picture; a locked or
 broken one says so on its file card.
 A SQLite database (`db/development.sqlite3`, an app's `.db`) opens as its tables, each with its row count (*10,000+*
 past that): a click

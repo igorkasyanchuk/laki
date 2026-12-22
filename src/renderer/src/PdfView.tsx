@@ -4,7 +4,7 @@
 // the words quoted or the place (artPick.ts pdfNotes). Marks sit by fractions of the page, so they follow the zoom; where
 // you were in each PDF is kept while the window is open. Lazy: its own chunk, with its CSS
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { type PdfMark, pdfNotes } from '../../shared/artPick'
+import { type PdfMark, pdfNotes, pdfQuote } from '../../shared/artPick'
 import type { PdfDoc, PdfPage } from '../../daemon/pdf'
 import { noteKey, notesDrop, notesKeep, notesOf, onPages } from './noteKeep'
 import { Icon, IconButton } from './ui'
@@ -37,6 +37,22 @@ function TextLayer({ page }: { page: PdfPage }) {
         </span>
       ))}
     </div>
+  )
+}
+
+// S79: a note's quoted words as they're sent (the same cut), on one line; a click opens them whole, the x drops them and
+// keeps the box
+function Quote({ text, onDrop }: { text?: string; onDrop: () => void }) {
+  const [open, setOpen] = useState(false)
+  const q = pdfQuote(text)
+  if (!q) return null
+  return (
+    <span className={`pdf-quote ${open ? 'open' : ''}`}>
+      <button type="button" className="art-sel" aria-expanded={open} data-tip={open ? undefined : 'Sent as text from the PDF, apart from your note'} onClick={() => setOpen(o => !o)}>
+        “{q}”
+      </button>
+      <IconButton icon="x" title="Leave the quote out" onClick={onDrop} />
+    </span>
   )
 }
 
@@ -163,6 +179,7 @@ export default function PdfView({ ws, path, doc, here, onSend }: { ws: string; p
               <div key={m.n} className="art-note">
                 <b className="art-n">{m.n}</b>
                 <span className="muted small">p. {m.page}</span>
+                <Quote text={m.quote} onDrop={() => setMarks(x => x.map(y => (y.n === m.n ? { ...y, quote: undefined } : y)))} />
                 <span className="grow">{m.note}</span>
                 <IconButton icon="x" title="Take it out" onClick={() => setMarks(x => x.filter(y => y.n !== m.n))} />
               </div>
@@ -170,7 +187,8 @@ export default function PdfView({ ws, path, doc, here, onSend }: { ws: string; p
             {draft && (
               <div className="art-note art-draft">
                 <b className="art-n">{draft.n}</b>
-                <span className="art-sel" title={draft.quote}>p. {draft.page}{draft.quote ? ` · “${draft.quote.length > 40 ? `${draft.quote.slice(0, 40)}…` : draft.quote}”` : ''}</span>
+                <span className="muted small">p. {draft.page}</span>
+                <Quote key={draft.n} text={draft.quote} onDrop={() => setDraft({ ...draft, quote: undefined })} />
                 <input autoFocus value={draft.note} placeholder="What to change here…" onChange={e => setDraft({ ...draft, note: e.target.value })} onKeyDown={e => (e.key === 'Enter' ? (e.preventDefault(), draft.note.trim() && (setMarks(m => [...m, draft]), setDraft(null))) : e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), setDraft(null)))} />
                 <button type="button" disabled={!draft.note.trim()} onClick={() => (setMarks(m => [...m, draft]), setDraft(null))}>
                   Add
@@ -181,7 +199,7 @@ export default function PdfView({ ws, path, doc, here, onSend }: { ws: string; p
             {sent && !count && <span className="muted small">{sent}</span>}
           </div>
           <div className="buttons">
-            <button className="primary" disabled={!count || busy} onClick={() => void send()} data-tip="Each note with its page and the words quoted (or where the box is), into the workspace's agent's prompt">
+            <button className="primary" disabled={!count || busy} onClick={() => void send()} data-tip="Each note with its page and place, the words quoted after them, into the workspace's agent's prompt">
               <Icon name="message" size={12} /> {busy ? 'Sending…' : `Send ${count || ''} note${count === 1 ? '' : 's'}`.replace('  ', ' ')}
             </button>
           </div>

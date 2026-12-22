@@ -27,7 +27,10 @@ Seven small features that share the prompt box, the queue and a workspace's bran
   `readHere`'s `pdf: PdfDoc`; renderer/PdfView.tsx (lazy, pdfView.css) in SidePanel's preview and Artifacts' big view
   (the strip shows the first page). Each page's lines are spans laid over its picture (`TextLayer`: font size from the
   line's height in `cqw`, `scaleX` to its width), so a native selection quotes the PDF's own words; Box mode quotes the
-  lines whose middles a box covers. shared/artPick.ts `pdfNotes` makes the one message. Unsent notes (and the one being
+  lines whose middles a box covers. shared/artPick.ts `pdfNotes` makes the one message: the
+  user's notes by number, each with its page and place, then the quoted words by the same numbers in one block headed by
+  `untrusted` and `fenced` (S79; none quoted: no block), each cut at 300 characters (`pdfQuote`, what the note's row shows
+  too: one line, a click opens it, its x drops it and keeps the box). Unsent notes (and the one being
   written) outlive a switch of file, tab or workspace (U101, noteKeep.ts, MediaNotes.tsx' too): a Map by workspace,
   storage or workspace, and path, in memory until they're sent or removed; a PDF that got shorter loses only the notes on
   pages it no longer has.

@@ -26,6 +26,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A Word document (`.docx`) opens as its text in Files and Artifacts: headings, lists and tables.
 - A scheduled task can have a spend limit in dollars for one run, beside its time limit.
 - Schedules: *Needs retry* over the runs has each task whose last run failed or was missed, with why and *Retry*; the head counts missed runs apart from failed ones.
+- Notes on a PDF send its quoted words apart from yours, marked as the PDF's text; a note shows its quote, and an x leaves it out.
 
 ## 0.106.0 · Dec 21, 2026
 

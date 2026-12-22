@@ -1,3 +1,5 @@
+import { fenced, untrusted } from './fence.ts'
+
 // #3: Comment on parts of an HTML artifact. The daemon adds ART_PICK to the page it serves the app's viewer with
 // ?pick=1 (main.ts artifactPage): a hover outline, and a click on an element (its own click held back) numbers it on the
 // page and tells the viewer its selector, markup and text by postMessage. The page is sandboxed (an opaque origin): the
@@ -93,9 +95,14 @@ export function mediaNotes(path: string, video: boolean, marks: MediaMark[], sho
 // #5: notes on a PDF (PdfView.tsx): each on a page, on text selected there (its words quoted) or a box drawn on it
 // (its place as a picture's, and the lines of text in it quoted), said in words for the agent in one message
 export type PdfMark = { n: number; page: number; x: number; y: number; w: number; h: number; quote?: string; note: string }
+// the quote as it's sent and shown (S79): one line, 300 characters at most
+export const pdfQuote = (q?: string) => (t => (t.length > 300 ? `${t.slice(0, 300)}…` : t))((q ?? '').replace(/\s+/g, ' ').trim())
+// S79: what you wrote first, by number; the PDF's own words apart, by the same numbers, fenced and said to be outside text
 export function pdfNotes(path: string, here: 'storage' | 'workspace', marks: PdfMark[]) {
+  const quotes = marks.flatMap(m => (q => (q ? [`${m.n}. ${q}`] : []))(pdfQuote(m.quote)))
   return [
     `Notes on the PDF ${path} (in ${here === 'storage' ? '$LAKI_STORAGE_FOLDER' : 'this workspace'}), each on a page:`,
-    ...marks.map(m => (q => `${m.n}. page ${m.page}, ${q ? `"${q.length > 300 ? `${q.slice(0, 300)}…` : q}"` : whereOf(m)}: ${m.note.trim()}`)(m.quote?.replace(/\s+/g, ' ').trim())),
+    ...marks.map(m => `${m.n}. page ${m.page}, ${whereOf(m)}: ${m.note.trim()}`),
+    ...(quotes.length ? ['', untrusted("The PDF's words there, by the same numbers"), fenced(quotes.join('\n'))] : []),
   ].join('\n')
 }
