@@ -73,3 +73,9 @@ that opens, a run with a failed one at its first. The daemon's `chatStep { tab, 
 output from the chat's file then, by daemon/stepOut.ts (claude, codex, pi): secrets out (`redact`), 100 lines and 10 KB
 from each end at most, the middle left out and counted; `gone` when the file has none (still running, compacted). Lines
 of a chat Laki kept, and an ACP agent's, have no id: text alone.
+
+**How the Files viewer shows a file** (C32): text.ts `viewModes(path)`: the switch in its head (Rendered, Table, Tree or
+Page beside Raw or Source), the localStorage key of the last one picked and what it opens as. HTML opens as Source; Page
+is an `<iframe sandbox="">` of text.ts `sealed` (no script, nothing from the network, data: only), made only then, and
+`pageAsks` says when the page wants files it can't load there. A cut file (past 512 KB) shows its source alone. *View as
+page* (the menu, Changes) is another thing: the page live, with its scripts and files, in the artifacts' viewer.

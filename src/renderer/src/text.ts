@@ -1612,6 +1612,21 @@ export const wholePage = (s: string) => /^\s*(<!doctype html|<html[\s>])/i.test(
 export const sealed = (s: string, scripts = false) =>
   s.replace(/http-equiv\s*=\s*(["']?)refresh\1/gi, 'data-refresh').replace(/(<(?:a|area|form)\b[^>]*?\s)target\s*=/gi, '$1data-target=').replace(/<!doctype html[^>]*>|<html[^>]*>|<head[^>]*>/i, m => `${m}<meta http-equiv="Content-Security-Policy" content="default-src 'none';${scripts ? " script-src 'unsafe-inline';" : ''} style-src 'unsafe-inline'; img-src data:; font-src data:"><base target="_blank">`)
 
+// C32: a page that asks for more than it holds: a picture, a style, a script or a frame of a path or an address, none of
+// which the sealed frame loads (a data: URL and an #id do)
+export const pageAsks = (s: string) => /<(?:img|script|iframe|video|audio|source|embed)\b[^>]*?\ssrc\s*=\s*(?!["']?\s*data:)["']?[^"'\s>]|<link\b(?=[^>]*\brel\s*=\s*["']?(?:stylesheet|preload|modulepreload))[^>]*?\shref\s*=\s*["']?(?!data:)[^"'\s>]|url\(\s*["']?(?!data:|#|["'])[^)\s]|@import\b/i.test(s)
+// the two ways the Files viewer shows a file (SidePanel's FileView): drawn or as its source, the last one picked kept by
+// kind (key); first: what it opens as until one is picked (a page's frame loads only once Page is picked)
+export type ViewModes = { kind: 'md' | 'csv' | 'json' | 'jsonl' | 'html'; key: string; shown: string; source: string; first: 'raw' | 'rendered' }
+export function viewModes(path: string): ViewModes | undefined {
+  const ext = /\.(\w+)$/.exec(path)?.[1].toLowerCase() ?? ''
+  if (['md', 'markdown', 'mdx'].includes(ext)) return { kind: 'md', key: 'laki.md', shown: 'Rendered', source: 'Raw', first: 'rendered' }
+  if (ext === 'csv' || ext === 'tsv') return { kind: 'csv', key: 'laki.csv', shown: 'Table', source: 'Raw', first: 'rendered' }
+  if (ext === 'json') return { kind: 'json', key: 'laki.json', shown: 'Tree', source: 'Raw', first: 'rendered' }
+  if (ext === 'jsonl' || ext === 'ndjson') return { kind: 'jsonl', key: 'laki.json', shown: 'Table', source: 'Raw', first: 'rendered' }
+  if (ext === 'html' || ext === 'htm') return { kind: 'html', key: 'laki.html', shown: 'Page', source: 'Source', first: 'raw' }
+}
+
 // #8: a file's path as an agent writes it: src/app.ts, ./a/b.md, src/app.ts:42 (:42:7), src/app.ts#L42, an absolute
 // one (/Users/me/app/src/a.ts: the Reader maps it into the workspace); a bare name only with an extension (app.ts).
 // Not a URL, a flag or a sentence

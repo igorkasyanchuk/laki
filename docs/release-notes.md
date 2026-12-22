@@ -37,6 +37,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - After you switch the default Claude or Codex account, Laki offers to restart the open chats on it.
 - The model buttons of New workspace and the Reader name the model the chat uses, not the word *Model*.
 - In the Reader, each tool step opens to what it returned; a failed one is marked and opens first.
+- An HTML file in Files shows as its source or as a page.
 
 ## 0.107.0 · Dec 22, 2026
 

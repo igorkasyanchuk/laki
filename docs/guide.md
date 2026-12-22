@@ -163,7 +163,7 @@ changing it: [AGENTS.md](../AGENTS.md).
   and review comments, its PR's *Artifacts* (the reports GitHub keeps on its head commit, an audit or a test summary:
   Markdown drawn, HTML as its source with *Preview* in a sandbox; *Send to agent* puts one in the agent's box as a draft, fenced as data, to read and send; agents read them with `laki pr . --artifacts`), and a browser preview of its dev server (a screenshot, or a picked element's selector,
   HTML, CSS and screenshot, goes to the agent), and a booted iOS Simulator or Android emulator live, to tap and type
-  in (Settings › Simulators turns it on). Markdown files preview rendered or raw; changed images show before and after. ⌘P finds a file by name.
+  in (Settings › Simulators turns it on). Markdown files preview rendered or raw; an HTML file as its source or a page (no scripts, nothing from other files or the web, with *Open in browser* for those); changed images show before and after. ⌘P finds a file by name.
 - **Agent browser**: `laki browser` (and MCP's `laki_browser`) lets an agent open its dev server in a hidden
   browser of the app's, take screenshots, read the page, and do what a person does: click, fill in fields, hover a
   menu open, press a key (Enter, Escape, ⌘K as `Meta+K`), scroll a list, pick from a dropdown, tick a box, drag a

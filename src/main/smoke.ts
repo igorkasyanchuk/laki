@@ -1215,6 +1215,14 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => hasText('.pv-head button', 'Outline'), 'its Outline')
       await clickText('.pv-head button', 'Outline')
     }, async () => (await has('.menu .menu-filter')) && (await hasText('.menu-item', 'Rollout')) && (await hasText('.menu-item', 'Colors'))],
+    // C32: an HTML file: its source first, no frame; Page: a sealed one, and a line that its own files don't load there
+    ['html-page', async () => {
+      await key('Escape')()
+      await link(`laki://ws/${(await named('dark-mode')).id}/file?path=emails/welcome.html`)()
+      await waitFor(() => hasText('.pv-head .seg button', 'Source'), 'its Source | Page')
+      if (await has('.pv-page')) throw new Error('a frame before Page was picked')
+      await clickText('.pv-head .seg button', 'Page')
+    }, () => js<boolean>("document.querySelector('.pv-page')?.getAttribute('sandbox') === '' && !!document.querySelector('.pv-paged .muted')?.textContent.includes('load here')")],
     // the tab bar's overflow: a workspace with 9 tabs in a 1000px window shows +n, and the selected tab among the shown
     ['tab-overflow', async () => {
       const w = await named('checkout-flow')

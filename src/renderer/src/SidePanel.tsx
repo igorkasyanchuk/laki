@@ -25,7 +25,7 @@ import type { PdfDoc } from '../../daemon/pdf'
 import type { Coverage } from '../../shared/lcov'
 import { useCoverage } from './Covered'
 import { ago, type AutoKey, type Check, type FixWhat, type LabelApi, type PRAct, PRSection, type WsInfo } from './Info'
-import { type actionsFor, COMPARE, csvSep, type Fitted, fitSizes, jsonOf, fileTree, forgeName, prName, findFiles, parseCsv, parseSize, type Moved, type Picked, pickPrompt, pickWords, previewAddr, previewUrl, type RunAction, SIZES, type Suggestion, toCsv } from './text'
+import { type actionsFor, COMPARE, csvSep, type Fitted, fitSizes, jsonOf, fileTree, forgeName, prName, findFiles, pageAsks, sealed, viewModes, parseCsv, parseSize, type Moved, type Picked, pickPrompt, pickWords, previewAddr, previewUrl, type RunAction, SIZES, type Suggestion, toCsv } from './text'
 import { slideAgain } from './slide'
 import { navTry } from './pageNav'
 import { pinchOf, pinchWebview } from './pinch'
@@ -1920,8 +1920,8 @@ export function FilePreview(p: {
   }, [p.path, n])
   // #7: JSON as a tree, JSONL as a table; Load all reads up to 32 MB for them alone (Raw and edit keep the 512 KB start)
   const [full, setFull] = useState<FileContent | null>(null)
-  const json = /\.json$/i.test(p.path)
-  const jsonl = /\.(jsonl|ndjson)$/i.test(p.path)
+  const vm = viewModes(p.path)
+  const [json, jsonl] = [vm?.kind === 'json', vm?.kind === 'jsonl']
   const jf = full ?? f
   const jshown = useMemo(() => ((json || jsonl) && jf?.text !== undefined ? jsonOf(jf.text, jsonl, jf.cut, !!full) : undefined), [jf, json, jsonl])
   const loadAll = () => void load.current({ all: true }).then(setFull, e => setErr(String(e?.message ?? e)))
@@ -1970,12 +1970,12 @@ export function FilePreview(p: {
   const [saveSoon, setSaveSoon] = useState(0) // the table's ⌘S: after the render that has the cell it was typed in
   useEffect(() => void (saveSoon && save()), [saveSoon])
   // Markdown: Rendered or Raw (the last one picked; a jump to a line: Raw); CSV: Table or Raw, the same way (laki.csv)
-  const md = /\.(md|markdown|mdx)$/i.test(p.path)
-  const csv = /\.(csv|tsv)$/i.test(p.path)
-  const modeKey = csv ? 'laki.csv' : json || jsonl ? 'laki.json' : 'laki.md'
-  const [mode, setMode] = useState<'raw' | 'rendered'>(() => (p.line ? 'raw' : (localStore(modeKey) as 'raw') || 'rendered'))
+  // C32: HTML Source or Page, a sealed frame (a chat's page block's: no script, nothing from the network); a cut one its source
+  const [md, csv, html] = [vm?.kind === 'md', vm?.kind === 'csv', vm?.kind === 'html']
+  const modeKey = vm?.key ?? 'laki.md'
+  const [mode, setMode] = useState<'raw' | 'rendered'>(() => (p.line ? 'raw' : (localStore(modeKey) as 'raw') || vm?.first || 'rendered'))
   const jsonView = !!jshown && !jshown.why
-  const rendered = (md || csv || jsonView) && mode === 'rendered' && f?.text !== undefined && !(csv && f.cut) // a cut CSV: Raw only; JSON its tree or table when it has one
+  const rendered = (md || csv || html || jsonView) && mode === 'rendered' && f?.text !== undefined && !((csv || html) && f.cut) // a cut CSV: Raw only; JSON its tree or table when it has one
   const table = csv && rendered
   useEffect(() => void (p.edit && table && body.current?.focus({ preventScroll: true })), [!!p.edit, table]) // ⌘S and Esc from the start
   const pickMode = (m: typeof mode) => (setMode(m), localStore(modeKey, m))
@@ -2011,13 +2011,13 @@ export function FilePreview(p: {
             Load all
           </button>
         )}
-        {(md || csv || jshown) && f?.text !== undefined && !(csv && f.cut) && (
+        {(md || csv || html || jshown) && f?.text !== undefined && !((csv || html) && f.cut) && (
           <div className="seg small">
             <button className={rendered ? 'on' : ''} disabled={!!jshown?.why} data-tip={jshown?.why} onClick={() => pickMode('rendered')}>
-              {csv || jsonl ? 'Table' : json ? 'Tree' : 'Rendered'}
+              {vm!.shown}
             </button>
             <button className={!rendered ? 'on' : ''} onClick={() => pickMode('raw')}>
-              Raw
+              {vm!.source}
             </button>
           </div>
         )}
@@ -2073,14 +2073,20 @@ export function FilePreview(p: {
           }}
         />
       ) : (
-      <div className="pv-body" ref={body}>
+      <div className={html && rendered ? 'pv-body pv-paged' : 'pv-body'} ref={body}>
         {err && <div className="warn small pad">{err}</div>}
         {f?.image && (
           <div className="pv-image">
             <img src={f.image} alt={p.path} />
           </div>
         )}
-        {rendered && (table ? <CsvTable path={p.path} text={f.text!} edit={false} onText={() => {}} /> : jsonView ? <Suspense fallback={null}><JsonView shown={jshown!} size={jf!.size} cut={jf!.cut} /></Suspense> : <Markdown src={f.text!} html />)}
+        {html && rendered && pageAsks(f.text!) && (
+          <div className="muted small pad">
+            Pictures, styles and scripts from other files or the web don't load here.{bridge && p.onDefault && <> <button type="button" className="link small" onClick={p.onDefault}>Open in browser</button></>}
+          </div>
+        )}
+        {html && rendered && <iframe className="pv-page" title={`${name} as a page`} sandbox="" srcDoc={sealed(f.text!)} />}
+        {rendered && !html && (table ? <CsvTable path={p.path} text={f.text!} edit={false} onText={() => {}} /> : jsonView ? <Suspense fallback={null}><JsonView shown={jshown!} size={jf!.size} cut={jf!.cut} /></Suspense> : <Markdown src={f.text!} html />)}
         {page && (page.rows.length ? <CsvTable path={p.path} text="" grid={page.rows} edit={false} onText={() => {}} /> : <div className="muted small pad">{page.name} is empty.</div>)}
         {f?.slides && (
           <Suspense fallback={null}>

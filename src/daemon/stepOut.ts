@@ -7,6 +7,8 @@ const LINES = 200
 const BYTES = 20 << 10
 export type StepOut = { text: string; cut?: number /* lines left out of the middle */; failed?: true; gone?: true }
 
+// a transcript's line, as far as it's read here; each field checked where it's used
+type Line = { type?: unknown; message?: { role?: unknown; toolCallId?: unknown; isError?: unknown; content?: unknown }; payload?: { type?: unknown; call_id?: unknown; output?: unknown } }
 const textOf = (c: unknown): string =>
   typeof c === 'string' ? c : Array.isArray(c) ? c.map(x => (typeof x?.text === 'string' ? x.text : x?.type === 'image' || x?.type === 'input_image' ? '[an image]' : '')).filter(Boolean).join('\n') : c === undefined || c === null ? '' : JSON.stringify(c, null, 2)
 // codex's shell answers { output, metadata }, as a string
@@ -20,7 +22,7 @@ const codexOut = (o: unknown): string => {
 export function stepOut(agent: string, jsonl: string, id: string): StepOut | undefined {
   for (const line of jsonl.split('\n')) {
     if (!line.includes(id)) continue
-    let j: any
+    let j: Line | null
     try {
       j = JSON.parse(line)
     } catch {
@@ -30,10 +32,10 @@ export function stepOut(agent: string, jsonl: string, id: string): StepOut | und
       const r = j?.type === 'user' && Array.isArray(j.message?.content) && j.message.content.find((x: { type?: unknown; tool_use_id?: unknown } | null) => x?.type === 'tool_result' && x.tool_use_id === id)
       if (r) return trimmed(textOf(r.content), !!r.is_error)
     } else if (agent === 'pi') {
-      const m = j?.type === 'message' && j.message
+      const m = j?.type === 'message' ? j.message : undefined
       if (m?.role === 'toolResult' && m.toolCallId === id) return trimmed(textOf(m.content), !!m.isError)
     } else {
-      const p = j?.type === 'response_item' && j.payload
+      const p = j?.type === 'response_item' ? j.payload : undefined
       if (typeof p?.type === 'string' && p.type.endsWith('_call_output') && p.call_id === id) return trimmed(codexOut(p.output), false)
     }
   }
