@@ -58,6 +58,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Frosted has its own checkboxes and radio buttons.
 - Frosted: the Reader's ▲▼ and prompt list are one capsule.
 - Frosted: Usage's tiles and chart are glass cards, as in Settings.
+- *Keep the screen on*, under *Keep the Mac awake while agents work* (Settings › Git & worktrees): the screen doesn't turn off or lock either while agents work or wait for you.
 
 ## 0.106.0 · Dec 21, 2026
 

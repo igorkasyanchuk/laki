@@ -210,8 +210,19 @@ test('keepAwake: caffeinate while an agent works or waits for you, stopped once 
   await until(() => log().at(-1) === 'caffeinate stopped', 'stopped as the turn ends')
   await rig.rpc('hook', { tab: tab.id, state: 'running' })
   await until(() => log().length === 3, 'again')
+  // Keep the screen on: the same hold with the display's (-d), taken again as the switch changes; none without the hold
+  await rig.rpc('settingsSet', { keepScreenOn: true })
+  await until(() => log().some(l => /^caffeinate -di -w \d+$/.test(l)) && log().filter(l => l === 'caffeinate stopped').length === 2, 'the display held too, the first one let go')
+  await rig.rpc('settingsSet', { keepScreenOn: false })
+  await until(() => log().filter(l => l === 'caffeinate stopped').length === 3 && log().filter(l => l.startsWith('caffeinate -i ')).length === 3, 'the Mac alone again')
+  await rig.rpc('settingsSet', { keepScreenOn: true })
+  await until(() => log().filter(l => l.startsWith('caffeinate -di ')).length === 2, 'and both')
   await rig.rpc('settingsSet', { keepAwake: false })
-  await until(() => log().at(-1) === 'caffeinate stopped', 'stopped as the switch goes off')
+  await until(() => log().filter(l => l === 'caffeinate stopped').length === 5, 'stopped as the switch goes off')
+  const n = log().length
+  await rig.rpc('settingsSet', { fontSize: 14 })
+  await sleep(300)
+  assert.equal(log().length, n) // the screen's switch alone holds nothing
 })
 
 test('whenDone: once what was going is done, a countdown, then the Mac sleeps and the setting goes off', async t => {

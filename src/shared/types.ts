@@ -1284,6 +1284,7 @@ export type Settings = {
   prQuiet?: number // minutes between a quiet PR's checks: merged yet, a review, a new check (unset: PR_QUIET; never under prScan's)
   bgRefresh?: boolean // PR checks on their own (each prScan minutes, a turn's end); off: only Refresh PR status (unset: on)
   keepAwake?: boolean // the Mac doesn't sleep while an agent works or waits for you (core's keepAwake: caffeinate -i; unset: off)
+  keepScreenOn?: boolean // while keepAwake holds it, the screen stays on too (caffeinate -d; unset: off)
   turnsKept?: number // F1: how many turns' snapshots a workspace keeps on disk (unset: 50; 0: none; at most 500), 14 days at most
   turnChanges?: boolean // each claude or codex turn's changes, from a snapshot of the worktree as it starts and ends (turns.ts; unset: on)
   warmCompact?: boolean // C4: Notifications › Compact before the cache goes cold: an idle big Claude chat sent /compact once, 2 minutes before (warmCompact.ts; off unless true)

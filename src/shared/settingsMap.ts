@@ -281,6 +281,7 @@ export const FIND: [string, string, string?][] = [
   ['general', 'Specs & Brainstorms', 'pages spec specs brainstorm requirements notion ideas prototypes diagrams mind map'],
   ['general', 'Workflows', 'pages workflow flow flows blocks graph automation pipeline runs decisions'],
   ['git', 'Keep the Mac awake while agents work', 'sleep caffeinate power battery idle awake'],
+  ['git', 'Keep the screen on', 'display monitor sleep lock dim awake caffeinate screensaver'],
   ['git', "Each turn's changes", 'turn undo card reader this turn snapshot edited files review'],
   ['git', 'When everything is done', 'sleep lock shut down shutdown power off overnight night finished all done countdown'],
   ['git', 'Done check', 'verify test lint format review checked before done second opinion'],

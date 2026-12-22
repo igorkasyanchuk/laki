@@ -272,6 +272,7 @@ export type AppSettings = Paint & {
   prStuckChecks?: number // #3: hours a check runs before its PR is stuck (unset: PR_STUCK_CHECKS; 0: never)
   bgRefresh?: boolean // PR checks on their own (unset: on)
   keepAwake?: boolean // the Mac awake while agents work or wait (unset: off)
+  keepScreenOn?: boolean // and its screen on (unset: off)
   turnChanges?: boolean // each turn's changes: the Reader's card, This turn, Undo (unset: on)
   turnsKept?: number // F1: turns kept per workspace (unset: 50; 0: none)
   nextPrompt?: boolean // as a turn ends, its next prompt guessed for the Reader's box (unset: off)
@@ -1301,8 +1302,13 @@ export function SettingsPage(p: {
                 </Switch>
                 {s.ptyHost && p.ptyHostOff && <p className="hint">Off for now: {p.ptyHostOff}. New tabs run inside Laki{p.ptyInDaemon ? `: ${p.ptyInDaemon} terminal${p.ptyInDaemon === 1 ? '' : 's'} there would stop if Laki's daemon restarts (back on as the older host's last one ends)` : ''}.</p>}
                 <Switch className="switch-row" on={s.keepAwake === true} onChange={v => set({ keepAwake: v })}>
-                  <Says title="Keep the Mac awake while agents work" hint="While an agent works or waits for your answer, the Mac doesn't go to sleep, on battery too. The screen still turns off and locks as usual, and closing the lid still sleeps it" />
+                  <Says title="Keep the Mac awake while agents work" hint="While an agent works or waits for your answer, the Mac doesn't go to sleep, on battery too. Closing the lid still sleeps it" />
                 </Switch>
+                {s.keepAwake === true && (
+                  <Switch className="switch-row sub" on={s.keepScreenOn === true} onChange={v => set({ keepScreenOn: v })}>
+                    <Says title="Keep the screen on" hint="Off: the screen turns off and locks as usual while the Mac stays awake" />
+                  </Switch>
+                )}
                 <label className="switch-row">
                   <select value={s.whenDone ?? 'off'} onChange={e => set({ whenDone: e.target.value as WhenDone })}>
                     {WHEN_DONE_SAYS.map(([k, t]) => (

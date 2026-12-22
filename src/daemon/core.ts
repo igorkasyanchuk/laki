@@ -989,9 +989,11 @@ export const broadcast = (msg: unknown) => clients.forEach(c => c.send(msg))
 
 // settings.keepAwake: the Mac doesn't sleep while an agent works or waits for you (caffeinate -i: the screen may still
 // sleep and lock, the lid still sleeps it; -w: it ends with the daemon, a crash too); D8: while remote access runs
-// (remote.ts remoteAwake). One process for every reason held. Set at each view (changed()).
+// (remote.ts remoteAwake). settings.keepScreenOn: the agents' hold keeps the display on too (-d), remote access's never.
+// One process for every reason held. Set at each view (changed()).
 // ponytail: macOS's caffeinate only; elsewhere none is found, said once
 let awake: ChildProcess | undefined
+let awakeScreen = false // the running one holds the display
 let noCaffeinate = false
 const awakeFor = new Set<'agents' | 'remote'>()
 function keepAwake(why: 'agents' | 'remote', want: boolean) {
@@ -999,9 +1001,12 @@ function keepAwake(why: 'agents' | 'remote', want: boolean) {
   if (want) awakeFor.add(why)
   else awakeFor.delete(why)
   const on = awakeFor.size > 0 && !noCaffeinate
-  if (on === !!awake) return
-  if (!on) return void (awake?.kill(), (awake = undefined))
-  const p = spawn('caffeinate', ['-i', '-w', String(process.pid)], { stdio: 'ignore' })
+  const screen = on && awakeFor.has('agents') && state.settings?.keepScreenOn === true
+  if (on === !!awake && screen === awakeScreen) return
+  awake?.kill()
+  awakeScreen = screen
+  if (!on) return void (awake = undefined)
+  const p = spawn('caffeinate', [screen ? '-di' : '-i', '-w', String(process.pid)], { stdio: 'ignore' })
   p.on('error', e => ((noCaffeinate = true), log(`keep awake: ${e.message}`)))
   p.on('exit', () => awake === p && (awake = undefined))
   awake = p
