@@ -951,6 +951,9 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 .status .sb-branch:hover { color: var(--fg); background: none; }
 .status .sb-flow { display: inline-flex; align-items: center; gap: var(--sp-3); flex: 0 1 auto; min-width: 0; max-width: 34ch; white-space: nowrap; line-height: 20px; padding: 0; border: none; background: none; color: inherit; }
 .status .sb-flow:hover { color: var(--fg); background: none; }
+.status .created-by { display: inline-flex; align-items: center; gap: var(--sp-2); flex: 0 1 auto; min-width: 0; max-width: 34ch; line-height: 20px; padding: 0; border: none; background: none; color: inherit; } /* who made the open tab or its workspace: its name cut before the branch or the PR */
+.status .created-by > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .status .created-by svg { flex: none; }
+.status .created-by b, .status button.created-by:hover { color: var(--fg); font-weight: 600; background: none; }
 .status .sb-turns { flex: none; gap: var(--sp-2); } /* an .sb-flow: the bar's own button */
 .status .sb-flow-icon { display: grid; flex: none; }
 .status .sb-flow-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -1507,9 +1510,6 @@ button.nw-chip:hover, .nw-chip.on { background: var(--hover); }
 .plan-acts { display: flex; flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-3) var(--sp-5) var(--sp-4); }
 .worker-asks { overflow-y: auto; } /* WorkerAsks: its workers' questions, a block each */
 .worker-asks .plan-ask:last-child { border-bottom: 0; }
-.created-by { flex: none; align-self: center; display: inline-flex; align-items: center; gap: var(--sp-2); max-width: 240px; margin: 0 4px 0 8px; padding: var(--sp-1) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-pill); background: none; color: var(--muted); font-size: var(--fs-2); white-space: nowrap; cursor: var(--cur-act); } /* the tab bar's Created by @lead */
-.created-by b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg); font-weight: 600; }
-.created-by:hover { border-color: var(--accent); color: var(--fg); }
 .ws-plan { flex: none; font-size: var(--fs-1); font-variant-numeric: tabular-nums; color: var(--muted); padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); line-height: 15px; } /* its plan's n/m on the sidebar row */
 .queue-head { flex: none; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--pane-r) var(--sp-2) var(--pane-x); color: var(--muted); } /* its icon on the terminal's text edge, its words on --pane-x2 */
 .queue-head > .icon-svg { width: var(--pane-icon); flex: none; }

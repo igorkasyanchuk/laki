@@ -2116,7 +2116,7 @@ export function App() {
     allows, attachable, foldStack, ciLog, detachPr, flowMenu, flowsHere, groupMoves, infoOf, labelApi, laterCancel,
     laterChange, laterNow, prAct, prFix, prMenu, refreshPR, runFlow, setAuto, shortBranch, workerAsks, gitOpAct, gitOpItems, stuckItems,
   } = wsActionsOf({
-    call, checking, copy, done, flowItems, flowsOn, fold, folded, gated, rawKind, setDialog, settings, toast, view, viewNow: () => viewRef.current,
+    call, checking, copy, done, flowItems, flowsOn, fold, folded, gated, rawKind, setDialog, settings, tab, toast, view, viewNow: () => viewRef.current,
   })
   // App's side of extensions (AppWidgets.tsx), after fold as wsActionsOf: railColor and railColors are the rail's (below), read only in handlers
   const {

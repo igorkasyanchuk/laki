@@ -661,6 +661,22 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => js<boolean>("document.querySelectorAll('.bot-live-task').length === 2"), 'both tasks')
     }, async () => (await hasText('.bot-live-head', '2 tasks waiting, not on you')) && (await hasText('.bot-live-task', 'waits on a time: at 11:00')) && !(await has('.bot-live[data-tone="waiting"]'))],
     ['bots-waits-done', () => js("document.querySelector('.bot-live-task [aria-label=\"Mark done\"]').click()"), () => hasText('.bot-live-head', '1 task waiting, not on you')],
+    // U127: Created by in the status bar follows the open tab: the bot's, an agent's helper, yours; none in the tab bar
+    ['made-by', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      const cw = await named('fix-cart-total')
+      const lead = (await rpc<View>('state')).tabs.find(t => t.workspace === cw.id && t.kind === 'agent')!
+      await botSays(helper.bot, 'Opened.', { name: 'laki_new_tab', args: { ws: cw.id, preset: 'claude', name: 'bots-own' } })
+      const his = (await rpc<View>('state')).tabs.find(t => t.byBot === helper!.bot && t.workspace === cw.id)
+      if (!his) throw new Error('its turn opened no tab')
+      const its = await rpc<{ id: string }>('tabNew', { ws: cw.id, preset: 'claude', name: 'agents-own', from: { tab: lead.id } } as never)
+      const by = (words: string) => async () => (await hasText('.status .created-by', words)) && !(await hasText('.tabbar', 'Created by'))
+      for (const [tab, words] of [[his.id, 'Created by Helper'], [its.id, `Created by ${lead.alias ? `@${lead.alias}` : lead.name}`], [his.id, 'Created by Helper']]) await link(`laki://ws/${cw.id}?tab=${tab}`)(), await waitFor(by(words), words)
+      await link(`laki://ws/${cw.id}?tab=${lead.id}`)()
+      await waitFor(async () => !(await has('.status .created-by')), 'no Created by on your own tab')
+      for (const id of [his.id, its.id]) await rpc('tabClose', { id })
+      await link(`laki://bots/${helper.bot}`)()
+    }, '.bots-page .ai-composer'],
     // U30: its laki_delete of three of the demo's workspaces: a row each (branch → base, project, PR, what it would lose),
     // their sum over them; left unanswered (workflows' botRm ends it); after bots-board, whose Helper waits
     ['ai-bulk-delete', async () => {

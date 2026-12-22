@@ -2071,6 +2071,24 @@ export type PRStuck = { kind: 'review' | 'checks'; since: number; check?: string
 // Created by: the tab whose agent started a workspace (its fromTab: laki new, /laki:orchestrate), as its @name, else
 // its name, while it's open; none: undefined (Info and laki ls then name its workspace, from)
 export const creatorOf = (w: { fromTab?: string }, tabs: { id: string; name: string; alias?: string }[]) => (t => t && { id: t.id, label: t.alias ? `@${t.alias}` : t.name })(w.fromTab ? tabs.find(t => t.id === w.fromTab) : undefined)
+// the status bar's Created by: who made the open tab (a bot, or the agent whose tab opened it), else who started its
+// workspace (an agent, a bot, a trusted client); of: which of the two the words are about; tab, ws, bot: where a click
+// goes. An agent's tab that closed: its workspace's name; a bot's name now, else as it was then; yours: undefined
+export type MadeBy = { kind: 'bot' | 'agent' | 'client'; of: 'tab' | 'workspace'; name: string; bot?: string; tab?: string; ws?: string }
+type MadeWs = Pick<Workspace, 'id' | 'name' | 'archived' | 'from' | 'fromTab' | 'fromBot' | 'client'> & { pr?: { number: number; title?: string } }
+export function madeBy(ws: MadeWs, tab: Pick<Tab, 'byBot' | 'parentTab'> | undefined, v: { tabs: Pick<Tab, 'id' | 'name' | 'alias' | 'workspace'>[]; workspaces: MadeWs[]; bots?: { id: string; name: string }[] }): MadeBy | undefined {
+  const bot = (of: MadeBy['of'], id?: string, was?: string): MadeBy | undefined => (name => (id && name ? { kind: 'bot', of, name, bot: id } : undefined))(v.bots?.find(b => b.id === id)?.name ?? was)
+  const parent = creatorOf({ fromTab: tab?.parentTab }, v.tabs)
+  const from = v.workspaces.find(w => w.id === ws.from && !w.archived)
+  const by = from && creatorOf(ws, v.tabs)
+  return (
+    bot('tab', tab?.byBot, ws.fromBot?.id === tab?.byBot ? ws.fromBot?.name : undefined) ??
+    (parent && { kind: 'agent', of: 'tab', name: parent.label, tab: parent.id, ws: v.tabs.find(t => t.id === parent.id)!.workspace }) ??
+    (from && { kind: 'agent', of: 'workspace', name: by?.label ?? wsShown(from), tab: by?.id, ws: from.id }) ??
+    bot('workspace', ws.fromBot?.id, ws.fromBot?.name) ??
+    (ws.client ? { kind: 'client', of: 'workspace', name: ws.client } : undefined)
+  )
+}
 export type Ask = { injected?: true /* S56: untrusted words were just in its terminal (shared/fence.ts looksInjected): no standing choice offered */; guard?: { id: string; note: string; until: number } /* S60: a rule for the night it hits (daemon/tempGuards.ts guardFor) */; options: { n: number; label: string }[]; at: number; question?: string; tool?: string; what?: string; rule?: string; diff?: string; args?: { name: string; value: string }[]; cmd?: string; cut?: true; cwd?: string; out?: true; secrets?: { kind: string; redacted: string }[] /* X1: ask.ts AskSecret */; steps?: boolean; qs?: { label: string; done?: true }[]; cur?: number } // cmd, cut, cwd, out: a Bash ask's whole command and the folder it runs in (permOf); steps: one of several questions on one card (claude's ← … → tabs over the menu: ←/→ go between them, answers kept), qs: its questions (each tab's name, done: answered), cur: the current one's index (qs.length: Submit; none: unknown); at: the marked option's n; question: the line or two above the menu; tool, what, rule, diff: claude's PermissionRequest (shared/ask.ts permOf): the tool (an MCP tool's server), what it touches in a line, the "don't ask again" rule its menu offers, an Edit's or Write's change (permDiff: ' ', '-', '+' lines)
 // asleep: an idle agent whose process Laki ended to free memory (settings.sleepAfter); a look, a key or a message resumes it
 // progress: the agent's estimate of its task (laki progress), until its turn ends

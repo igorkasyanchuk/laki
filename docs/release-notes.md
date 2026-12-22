@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- *Created by* moved from the tab bar to the status bar and follows the open tab: a bot's or an agent's tab in your workspace names who opened it.
+
 ## 0.107.0 · Dec 22, 2026
 
 - ⌘[ and ⌘] go back and forward between your workspaces, a bot and the Bots page's Board, from a chat's message box too.

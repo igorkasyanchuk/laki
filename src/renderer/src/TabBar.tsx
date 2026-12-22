@@ -9,9 +9,9 @@ import type { AppBase, AppCtx } from './appCtx'
 import { type RoleLayout, type SavedLayout, type Role, fillRoles, tabsOf, toRoles, LAYOUT_PRESETS, allAgents } from '../../shared/layout'
 import { type PanelTab, RunButton } from './SidePanel'
 import { AcctBadge, askText, type MenuItem, markOf, ON, Icon, colorVar, TurnTime, IconButton, act, MidText, titleDbl, Kept, useFlip } from './ui'
-import { type TabView, GOAL_SAYS, HOME_ACCOUNT, PERMS, creatorOf } from '../../shared/types'
+import { type TabView, GOAL_SAYS, HOME_ACCOUNT, PERMS } from '../../shared/types'
 import { ctxPct, ctxText, usageText, level, levelWord, Ring } from './Usage'
-import { colorOf, tabGlyph, wsName } from './appCtx'
+import { colorOf, tabGlyph } from './appCtx'
 import { timeLeft } from './Tunnel'
 import { retrying, retryText, tipName } from './text'
 import { Glyph, rollup } from './Glyph'
@@ -354,7 +354,7 @@ export function toolbarHere(app: AppCtx): ToolbarItem[] {
 // button hidden, or its group folded for room (collapseOf, from the right, whole), is an item in ⋯. A right click on
 // the bar's empty room: Customize toolbar… (the sheet, ToolbarSheet.tsx)
 export function TabBar({ app }: { app: AppCtx }) {
-  const { call, readSwitch, devRunning, devTab, editorName, editScripts, inReader, kh, kt, layoutMenu, live, narrow, openInItems, openMenu, ownWidgets, panelShown, panelTab, project, run, runMenu, selectTab, sendLater, setDialog, setRead, setReveal, setSharing, setSideOpen, setWsId, settings, sideOpen, tab, tabsAt, toggleFull, togglePanel, view, widgetApi, ws, wsMore } = app
+  const { call, readSwitch, devRunning, devTab, editorName, editScripts, inReader, kh, kt, layoutMenu, narrow, openInItems, openMenu, ownWidgets, panelShown, panelTab, project, run, runMenu, sendLater, setDialog, setRead, setSharing, setSideOpen, settings, sideOpen, tab, tabsAt, toggleFull, togglePanel, view, widgetApi, ws, wsMore } = app
   const bar = useRef<HTMLDivElement>(null)
   const [barW, setBarW] = useState(0)
   const briefs = useBriefs(ws?.id, tab?.kind === 'agent' && briefsHere(view, ws)) // Brief's menu: the list as last read
@@ -414,21 +414,6 @@ export function TabBar({ app }: { app: AppCtx }) {
     <div className="tabbar drag" data-tabbar ref={bar} onContextMenu={customize} onDoubleClick={titleDbl}>
       {!sideOpen && <IconButton icon="sidebar" title={kt('Show sidebar', 'sidebar')} keyId="sidebar" className="nodrag side-show" onClick={() => setSideOpen(true)} />}
       {tabsAt === 'top' && <TabList app={app} />}
-      {ws && !narrow && (f => f && (by => (
-        <button type="button" className="nodrag created-by" data-tip={`Its agent started this workspace: ${by ? `${by.label} in ` : ''}${wsName(f)} · a click goes there`} onClick={() => (setReveal(r => [...r, f.id]), by ? selectTab({ id: by.id, workspace: f.id }) : setWsId(f.id))}>
-          <Icon name="agent" size={12} /> Created by <b>{by?.label ?? wsName(f)}</b>
-        </button>
-      ))(creatorOf(ws, view.tabs)))(live.find(x => x.id === ws.from))}
-      {ws && !narrow && !ws.from && ws.fromBot && (
-        <button type="button" className="nodrag created-by" data-tip={`A bot started this workspace (Bots): ${ws.fromBot.name} · a click opens its chat`} onClick={() => setDialog({ bots: ws.fromBot!.id })}>
-          <Icon name="robot" size={12} /> Created by <b>{ws.fromBot.name}</b>
-        </button>
-      )}
-      {ws && !narrow && !ws.from && !ws.fromBot && ws.client && (
-        <span className="nodrag created-by" data-tip={`A trusted client started this workspace (laki client): ${ws.client}`}>
-          <Icon name="agent" size={12} /> Created by <b>{ws.client}</b>
-        </span>
-      )}
       {tabsAt !== 'top' && <span className="spacer" />}
       {inBar.has('reader') && BTN.reader.node() /* the Terminal | Reader switch: a capsule of its own (U2: a split pane has it in its header) */}
       {capsulesOf(groups.filter(g => !folded.has(g.id) && g.id !== 'ext').map(g => ({ ...g, ids: g.ids.filter(id => id !== 'reader') }))).map(c => (

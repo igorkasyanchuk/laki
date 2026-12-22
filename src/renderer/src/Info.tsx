@@ -4,7 +4,7 @@
 import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import type { ConsultRecord } from '../../shared/types'
 import { api } from './api'
-import { type AgentDid, jobOf, runOf, tallyOf, MERGE_METHODS, type MergeMethod, type PRLabel, type PRPerm, type PRStuck } from '../../shared/types'
+import { type AgentDid, jobOf, runOf, tallyOf, type MadeBy, MERGE_METHODS, type MergeMethod, type PRLabel, type PRPerm, type PRStuck } from '../../shared/types'
 import { Folded } from './MarkdownView'
 import { ciBreak, ciShort, prName, prNo, shortPath } from './text'
 import { hhmm } from '../../shared/tray'
@@ -80,6 +80,7 @@ export type WsInfo = {
   client?: string // T1: the trusted client that started it (laki client)
   fromBot?: { id: string; name: string } // Bots: the bot that started it
   copied?: { behind: string[]; diverged: string[] } // copied.ts: copied files (.env…) the checkout changed since
+  tabBy?: MadeBy // who made its open tab (types.ts madeBy), when that's not you
 }
 export type AutoKey = 'autoFix' | 'autoReview' | 'autoMerge' | 'autoLand'
 export type FixWhat = 'ci' | 'review' | 'conflict' // what prFix sends
@@ -702,6 +703,13 @@ export function InfoTab(p: {
             </Row>
           ))}
           {w.created ? <Row k="created" tip={new Date(w.created).toLocaleString()}>{ago(w.created)}</Row> : null}
+          {w.tabBy && (
+            <Row k="tab by" tip={`${w.tabBy.bot ? 'A bot' : 'An agent'} opened the tab you're in`}>
+              <a href="#" onClick={e => (e.preventDefault(), w.tabBy!.bot ? p.onOpen(`laki://bots/${encodeURIComponent(w.tabBy!.bot)}`) : p.onTab?.(w.tabBy!.ws!, w.tabBy!.tab!))}>
+                {w.tabBy.name}
+              </a>
+            </Row>
+          )}
           {!w.from && w.fromBot && (
             <Row k="created by" tip="A bot started this one (Bots): a click opens its chat">
               <a href="#" onClick={e => (e.preventDefault(), p.onOpen(`laki://bots/${encodeURIComponent(w.fromBot!.id)}`))}>

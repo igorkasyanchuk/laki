@@ -2061,8 +2061,9 @@ turning one on asks you in Claude's prompt first. `/laki:orchestrate <the work>`
 parallel, a workspace each, and coordinates them to one result (the orchestrator skill's guide); only you start it,
 and its `laki` commands (`ls`, `new`, `tab`, `send`, `screen`, `diff`, `progress`) run without asking.
 
-A workspace an agent started (`laki new`, `/laki:new`, `/laki:orchestrate`) says *Created by @lead* in its tab bar
-(the tab's `laki name`, else its name; a click goes to that tab), in Info and in `laki ls`. A workspace you started
+A workspace an agent started (`laki new`, `/laki:new`, `/laki:orchestrate`) says *Created by @lead* in the status bar
+(the tab's `laki name`, else its name; a click goes to that tab), in Info and in `laki ls`. It follows the open tab: one
+a bot or another agent opened names that one, in a workspace of yours too (Info: *tab by*). A workspace you started
 yourself can join one later: its ⋯ › *Make it a worker of…* picks an agent tab (those with workers first), and that
 agent is told once that it joined; *Detach from its lead* lets it go (`laki worker attach <ws> --lead <tab|@name>`,
 `laki worker detach <ws>`). Not one that has a lead already, nor a lead under its own worker. The tab that started
@@ -4971,7 +4972,7 @@ What it may do:
 Never, whatever its scopes: settings, profiles, secrets, scheduled tasks, extensions, answering an ask, remote access, other
 clients, `--force` (a held ship, archive, rm or merge stays held), a cloud workspace; and anything that asks you in the
 app first still asks. In Recording mode a private workspace is none to a client, by any id, as to an agent. What it starts says
-*Created by Grok Bot* (the tab bar, Info, `laki ls`), and each call it makes that changes something or is refused is a line
+*Created by Grok Bot* (the status bar, Info, `laki ls`), and each call it makes that changes something or is refused is a line
 in daemon.log (`client Grok Bot: wsNew (project myrepo, preset claude, name test)`), with names and ids, never a prompt.
 
 A webhook (`laki client add ci-bot --scopes bot,botAnswer --webhook https://ci.example.com/laki`, https only; `rotate

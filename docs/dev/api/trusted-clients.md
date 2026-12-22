@@ -95,7 +95,7 @@ such an app with a capability of its own: a token that names it and says what it
 - **Recording mode.** `state` is `recorded()` for a client (`byClient`); `clientHidden` runs `hiddenNo` (turnsSeen's
   rule, with no workspace of its own) on the workspace a call names (a send's or screen's target, its `ws` or `id`) and
   refuses a private project for a new workspace, in a missing one's words.
-- **Identity.** `wsNew` keeps `ws.client` (its label then): Created by in the tab bar and Info, `laki ls`; its prompt
+- **Identity.** `wsNew` keeps `ws.client` (its label then): Created by in the status bar and Info, `laki ls`; its prompt
   and its sends aren't your prompt history (`yours`, `agentSend`). `clientLine`: daemon.log gets `client <label>:
   <method> (<agentWhat>)` for each call that changed something or was refused (reads aren't logged, as agentLog).
 - **laki mcp.** For a client (`asClient`), `tools/list` and `tools/call` keep to `CLIENT_TOOLS` (`laki_state`,

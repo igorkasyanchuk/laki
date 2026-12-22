@@ -3,7 +3,7 @@
 // App's render (r: App's values this render), as they were in App
 import { ago, AUTO_LABEL, AUTO_SAYS, type AutoKey, type Check, ciText, type FixWhat, type LabelApi, MERGE_WORDS, type PRAct, REVIEW, type WsInfo } from './Info'
 import { ask, askText, choose, type Fact, type MenuItem, moveIds, type Verdict } from './ui'
-import { creatorOf, FOLD_AFTER, type Gate, jobOf, type MergeMethod, newGroupRows, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, prefixOk, type PRLabel, rowsOf, type Settings, type View, type WorkspaceView } from '../../shared/types'
+import { creatorOf, FOLD_AFTER, type Gate, jobOf, madeBy, type MergeMethod, newGroupRows, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, prefixOk, type PRLabel, rowsOf, type Settings, type TabView, type View, type WorkspaceView } from '../../shared/types'
 import type { WorkflowItem } from '../../shared/workflow'
 import { type Worker, workerOf } from './workers'
 import { bridge, openExternal } from './api'
@@ -27,13 +27,14 @@ export type WsActionsIn = {
   rawKind: (w: WorkspaceView) => RailKind
   setDialog: Dispatch<SetStateAction<Dialog>>
   settings: Settings
+  tab: TabView | null // the open one
   toast: (text: string, undo?: () => void, label?: string, ok?: boolean, err?: boolean, ms?: number) => void
   view: View | null
   viewNow: () => View | null // the view as it is now (App's viewRef): after a prompt, not this render's
 }
 
 export function wsActionsOf(r: WsActionsIn) {
-  const { call, checking, copy, done, flowItems, flowsOn, fold, folded, gated, rawKind, setDialog, settings, toast, view, viewNow } = r
+  const { call, checking, copy, done, flowItems, flowsOn, fold, folded, gated, rawKind, setDialog, settings, tab, toast, view, viewNow } = r
   // right click on a workspace in the sidebar
   // a delayed start (wsNew startAt): its agent now, at another time (when.ts parseAt's words, or limit), or never
   // C7: Fold the stack into this workspace: the list asked first (dry), then folded; all or nothing (daemon stackFold)
@@ -113,6 +114,7 @@ export function wsActionsOf(r: WsActionsIn) {
       ...w,
       checking: checking === `merge:${w.id}`,
       from: from && { id: from.id, name: wsName(from), tab: creatorOf(w, view?.tabs ?? []) },
+      tabBy: view && tab?.workspace === w.id ? (by => (by?.of === 'tab' ? by : undefined))(madeBy(w, tab, view)) : undefined,
       started: view?.workspaces.filter(x => x.from === w.id && !x.archived).map(x => ({ id: x.id, name: wsName(x) })),
       allow: { approve: prAllows(cfg, 'approve'), close: prAllows(cfg, 'close'), merge: prAllows(cfg, 'merge'), land: prAllows(cfg, 'land'), revert: prAllows(cfg, 'revert') && hasCap(view, 'pr.revert'), optional: prAllows(cfg, 'optional') },
       method: cfg?.mergeMethod,

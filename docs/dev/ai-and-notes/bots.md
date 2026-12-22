@@ -151,8 +151,9 @@ edit. The rail's *Bots* is a rail page like the others (`settingsBase.ts` `RAIL_
 ordered and folded in Settings › Appearance › Rail; its count: the ones asking you, else a dot for unread; a phone at
 answer has it, as the AI page; the foot's buttons without the rail too). ⌘K: *Bots*, *New bot…*, *Bot: <name>*.
 A bot that asks: a row in Needs you (`Needs.tsx` `BotAskRow`, *Open its chat*) and a notification named for it
-(`botAsks.ts` `useBotAsks`, once per ask; the ones asking as the window opens aren't said again). A workspace's Info and its tab
-bar's *Created by <bot>* (`TabBar.tsx`, as an agent's workers have) open its chat. Its icon: an emoji or an icon's
+(`botAsks.ts` `useBotAsks`, once per ask; the ones asking as the window opens aren't said again). A workspace's Info and the status
+bar's *Created by <bot>* (`StatusBar.tsx`, `madeBy` in shared/types.ts: the open tab's maker, `byBot` then `parentTab`,
+else its workspace's, `from`, `fromBot`, `client`; U127, `test/creator.test.ts`) open its chat. Its icon: an emoji or an icon's
 name (`shared/icons.ts`).
 
 **Its own work** (`daemon/botWork.ts`; each tool its own chat's: main.ts `BOT_OWN` gives call()'s `bot`, none refused

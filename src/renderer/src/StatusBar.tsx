@@ -2,7 +2,7 @@
 import type { AppCtx } from './appCtx'
 import { type AgentUsage, cachedText, ctxItems, ctxPct, ctxText, level, levelWord, UsageButton, usageText } from './Usage'
 import type { CtxParts } from '../../shared/types'
-import { type AiCredits, aiOn, costWords, DISK_LOW, type MachineLoad, type WorkspaceView } from '../../shared/types'
+import { type AiCredits, aiOn, costWords, DISK_LOW, type MachineLoad, madeBy, type WorkspaceView } from '../../shared/types'
 import { BgButton } from './BgTasks'
 import { WorkspacePulse } from './WorkspacePulse'
 import { FLOW_ENDED } from '../../shared/flowWords'
@@ -112,13 +112,18 @@ function LoadPill({ load, onSleep, openMenu }: { load?: MachineLoad; onSleep: (t
 }
 
 export function statusBarOf(app: AppCtx) {
-  const { reviewGo, achAll, achKept, achMore, achN, AI_TIP, aiDock, aiFab, aiFloat, attachable, behindMenu, branchFull, call, cfgSheet, connected, costsOn, ctxOn, dialog, dock, fail, flowsOn, fly, footButtons, gallery, git, infoOf, kt, labels, limits, noBar, openMenu, openPort, ownWidgets, pageBar, ports, portStop, portUp, prMenu, stuckItems, problem, project, rail, readerApi, setAiFloat, setAuto, setBranchFull, setDialog, selectTab, settings, shortBranch, tab, toast, toAi, toggleArtifacts, toSettings, tracked, tunnelApi, turnApi, upd, view, wideBar, widgetApi, ws, narrow } = app
+  const { reviewGo, achAll, achKept, achMore, achN, AI_TIP, aiDock, aiFab, aiFloat, attachable, behindMenu, branchFull, call, cfgSheet, connected, costsOn, ctxOn, dialog, dock, fail, flowsOn, fly, footButtons, gallery, git, infoOf, kt, labels, limits, noBar, openMenu, openPort, ownWidgets, pageBar, ports, portStop, portUp, prMenu, stuckItems, problem, project, rail, readerApi, setAiFloat, setAuto, setBranchFull, setDialog, setReveal, setWsId, selectTab, settings, shortBranch, tab, toast, toAi, toggleArtifacts, toSettings, tracked, tunnelApi, turnApi, upd, view, wideBar, widgetApi, ws, narrow } = app
   // #C1: the files merging its base in conflicts in, each opening in its Review tab; a lock file: regenerate it
   const conflictItems = (w: WorkspaceView): MenuItem[] => [
     { head: `Conflicts with ${w.base}` },
     ...(w.stat?.conflicts ?? []).map(c => ({ label: c.path, icon: 'conflict' as const, sub: `${c.places} place${c.places === 1 ? '' : 's'} · ${c.kind}${LOCKFILE.test(c.path) ? ' · a lock file: regenerate it' : ''}`, run: () => (reviewGo(w), reviewFileGo(w.id, c.path)) })),
     ...(w.stat?.conflictsMore ? [{ head: `and ${w.stat.conflictsMore} more` }] : []),
   ]
+  // who made the open tab, else its workspace (types.ts madeBy): the bar's Created by, a phone's ⋯
+  const made = ws && ws.browser === undefined && !pageBar ? madeBy(ws, tab?.workspace === ws.id ? tab : undefined, view) : undefined
+  const madeTip = made && (made.kind === 'client' ? `A trusted client started this workspace (laki client): ${made.name}` : made.kind === 'bot' ? `A bot started this ${made.of} (Bots): ${made.name} · a click opens its chat` : `An agent started this ${made.of}: ${made.name}${(w => (made.tab && w && w.id !== ws!.id ? ` in ${wsName(w)}` : ''))(view.workspaces.find(w => w.id === made.ws))} · a click goes there`)
+  const madeGo = made && (made.bot ? () => setDialog({ bots: made.bot! }) : made.ws ? () => (setReveal(r => [...r, made.ws!]), made.tab ? selectTab({ id: made.tab, workspace: made.ws! }) : setWsId(made.ws!)) : undefined)
+  const madeIn = made && <><Icon name={made.kind === 'bot' ? 'robot' : 'agent'} size={11} /><span>Created by <b>{made.name}</b></span></>
   const show = view && !(noBar && connected) && (ws?.browser === undefined || !connected || wideBar) // a browser page: none, unless something's wrong (the wide bar: always)
   if (!show) return show
   // M5: a phone: the branch (cut to fit), its PR's number and checks, and ⋯ with the rest, so nothing's cut mid-icon
@@ -131,6 +136,7 @@ export function statusBarOf(app: AppCtx) {
       ...(w && git && w.stat?.conflicts?.length ? conflictItems(w) : []),
       ...(w?.gitOp && bridge && hasCap(view, 'conflicts') ? [{ label: `${opWords(w.gitOp)}: ${opLeft(w.gitOp)}`, icon: 'conflict' as const, sub: 'Resolve them here', run: () => setDialog({ conflicts: w.id }) }] : []),
       ...(w?.pr?.stuck ? stuckItems(w) : []),
+      ...(made ? [{ label: `Created by ${made.name}`, icon: made.kind === 'bot' ? ('robot' as const) : ('agent' as const), sub: `this ${made.of}`, run: () => madeGo?.() }] : []),
       ...(w?.artifacts && w.storage ? [{ label: `Artifacts: ${w.artifacts}`, icon: 'folder' as const, run: toggleArtifacts }] : []),
       ...(w && !project?.kind && portUp ? [{ label: `Open $PORT ${w.port}`, icon: 'globe' as const, run: () => openPort(w.port) }] : []),
       ...(tracked.length > 0 ? [{ label: 'Plan limits', icon: 'activity' as const, run: () => setDialog('usage') }] : []),
@@ -276,6 +282,7 @@ export function statusBarOf(app: AppCtx) {
                 </button>
               )}
               {ws.setup && <span className="warn-soft">setup running…</span>}
+              {made && (madeGo ? <button type="button" className="created-by" data-tip={madeTip} onClick={madeGo}>{madeIn}</button> : <span className="created-by" data-tip={madeTip}>{madeIn}</span>)}
             </>
           )}
           {!!ws?.artifacts && ws.storage && !pageBar && ( // the files its agents keep for you ($LAKI_STORAGE_FOLDER): shown here; Finder and Files from the strip's ⋯
