@@ -37,7 +37,7 @@ import { tookText } from '../../shared/island'
 import type { TimeSpent } from '../../shared/spend'
 import { Trim, type TrimApi } from './Spend'
 import { coldCache } from '../../shared/types'
-import { lastStep, latestSays, type LeftAt, leftAt, type Mention, pathText, picsIn, promptsOf, saidTime, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, sendsToEnd, silentFor, toolSummary, quoteOf, withMentions } from './text'
+import { lastStep, latestSays, type LeftAt, leftAt, type Mention, pathText, picsIn, promptsOf, saidTime, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, sendsToEnd, silentFor, toolSummary, quoteOf, unsentInto, withMentions } from './text'
 import { sendIs } from '../../shared/keys'
 import { optLabel, ruleFrom } from '../../shared/ask'
 import { quickReplies, selReplies } from '../../shared/nextStep'
@@ -326,7 +326,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   const quickReply = (words: string, reply: string, now: boolean) => {
     const msg = [quoteOf(words), reply].filter(Boolean).join('\n\n')
     const put = () => (setText(v => [v.trimEnd(), msg].filter(Boolean).join('\n\n')), box.current?.focus())
-    if (now) sendsToEnd(look) && pin(true), void api.send(tab.id, msg).catch(put)
+    if (now) sendsToEnd(look) && pin(true), void api.send(tab.id, msg).catch(() => (setText(v => unsentInto(msg, v)), box.current?.focus()))
     else put()
   }
   // U66: another model or effort for the next message (claude's /model, typed first by the daemon: turnModel.ts), this
@@ -346,7 +346,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     const turn = tm.model || tm.effort ? { ...(tm.model && { model: tm.model }), ...(tm.effort && { effort: tm.effort }), keep: !!tm.keep || !liveModel } : undefined
     if (turn) setTm({})
     const files = was.filter(i => !i.secret).map(i => i.path) // C12: its turn's (askedFiles); a secret's file never
-    void (turn ? daemon.call('send', { target: tab.id, text: msg, ...(files.length && { attached: files }), ...turn }) : api.send(tab.id, msg, files)).catch((e: Error) => (setText(t), setImgs(was), turn && setTm({ ...turn, open: true, err: e.message })))
+    void (turn ? daemon.call('send', { target: tab.id, text: msg, ...(files.length && { attached: files }), ...turn }) : api.send(tab.id, msg, files)).catch((e: Error) => (setText(v => unsentInto(t, v)), setImgs(x => [...was, ...x]), turn && setTm({ ...turn, open: true, err: e.message })))
   }
   // Send and next: sent now, or false (nothing to send, a pasted secret's line shown first); App's key asks by
   // laki-send-next on the box (canceled: stay), the Send menu by api.next
@@ -711,7 +711,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           <div className="rd-quick" role="group" aria-label="Quick replies">
             {/* yours: on the words selected in an answer, else the text alone; in the box, to send */}
             {mine.map((r, i) => <button key={`m${i}`} type="button" className="rd-chip" onPointerDown={e => e.preventDefault() /* the selection stays */} onClick={() => quickReply((s => (s?.tab === tab.id ? s.text : ''))(readerSel()), r.text, false)}>{r.icon} {r.text.length > 24 ? `${r.text.slice(0, 23)}…` : r.text}</button>)}
-            {q.map(r => <button key={r.label} type="button" className="rd-chip" onClick={() => (sendsToEnd(look) && pin(true), void api.send(tab.id, r.text).catch(() => setText(r.text)))}>{r.label}</button>)}
+            {q.map(r => <button key={r.label} type="button" className="rd-chip" onClick={() => (sendsToEnd(look) && pin(true), void api.send(tab.id, r.text).catch(() => setText(v => unsentInto(r.text, v))))}>{r.label}</button>)}
           </div>
         ))(quickReplies(tab))}
         {silent > 0 && !retrying(tab) && !tab.compacting && (

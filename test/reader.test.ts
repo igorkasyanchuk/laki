@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, sleep, until } from './helpers.ts'
 import { matchesIn, stepTo } from '../src/renderer/src/findText.ts'
-import { latestSays, leftAt, picsIn, sendsToEnd } from '../src/renderer/src/text.ts'
+import { latestSays, leftAt, picsIn, sendsToEnd, unsentInto } from '../src/renderer/src/text.ts'
 
 const line = (o: object) => JSON.stringify(o) + '\n'
 
@@ -581,4 +581,8 @@ test("U102: the way back to the chat's end: none at it, Latest above it, New rep
   assert.equal(latestSays(leftAt(said, 400), [...said, { who: 'agent', text: 'more' }], 401), 'New reply', 'the ones not loaded counted')
   assert.equal(latestSays(leftAt(said, 9), said, 2), 'Latest', 'a new, shorter chat')
   assert.deepEqual([{}, { scroll: true }, { scroll: false }].map(sendsToEnd), [true, true, false])
+})
+
+test('U104: a message that failed to send goes back before what was typed meanwhile', () => {
+  assert.deepEqual([unsentInto('fix it', ''), unsentInto('fix it', ' \n'), unsentInto('fix it\n', 'and the docs'), unsentInto(' ', 'and the docs'), unsentInto('', '')], ['fix it', 'fix it', 'fix it\n\nand the docs', 'and the docs', ''])
 })

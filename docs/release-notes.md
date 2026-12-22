@@ -48,6 +48,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - In the Reader, scroll up and a button leads back to the end: *Latest*, or *New reply* once the agent has said more. ⌥⌘↓ past your last prompt goes there too. A long answer no longer stops short of its end.
 - In a narrow pane the Reader's box takes two rows: Send and the mic are never pushed out of it.
 - The Ship sheet keeps what you typed when you close it: your message, title, description, reviewers and the files you left out are there as you open it again. *Use the draft* starts anew.
+- A message the Reader couldn't send comes back before what you typed meanwhile, not over it.
 
 ## 0.106.0 · Dec 21, 2026
 

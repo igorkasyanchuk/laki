@@ -1226,6 +1226,8 @@ export function latestSays(left: LeftAt | null, said: ReaderLine[], total: numbe
   const last = said[next - 1]
   return said.slice(next).some(x => x.who === 'agent') || (last?.who === 'agent' && last.text.length > left.len) ? 'New reply' : 'Latest'
 }
+// U104: a message that wasn't sent, back in the box before what you typed meanwhile
+export const unsentInto = (unsent: string, now: string) => (!now.trim() ? unsent : !unsent.trim() ? now : `${unsent.trimEnd()}\n\n${now}`)
 // what you send takes the Reader to its end, unless Settings turned that off: you stay where you were reading
 export const sendsToEnd = (look: { scroll?: boolean }) => look.scroll !== false
 export function readerShown(said: ReaderLine[], tools: 'ok' | 'final' | undefined, running: boolean) {
