@@ -416,3 +416,12 @@ test('V74: the prompt list has the menus’ surface in Frosted', () => {
   assert.match(css, /\[data-look='frosted'\] \.rd-peek \{ --r-out: var\(--f-menu-r\); \}/)
   assert.match(css, /\.rd-peek :is\(li, \.rd-peek-q\) \{ border-color: transparent; border-radius: var\(--r-in\); \}/)
 })
+
+// V75: a PDF note's number on any color of a page; Frosted's PDF bar a flat pill, solid under Reduce transparency
+test('V75: a PDF mark has a light ring, the PDF bar a surface in Frosted with no blur', () => {
+  const css = sheet('pdfView.css')
+  assert.match(css, /\.pdf-mark > \.art-n \{[^}]*box-shadow: 0 0 0 2px #fff;/)
+  assert.match(css, /\[data-look='frosted'\] \.pdf-bar \{[^}]*border-radius: var\(--r-pill\); background: var\(--f-fill\); \}/)
+  assert.match(css, /prefers-reduced-transparency: reduce\) \{ \[data-look='frosted'\] \.pdf-bar \{ background: var\(--panel\); \} \}/)
+  assert.doesNotMatch(css, /backdrop-filter/)
+})

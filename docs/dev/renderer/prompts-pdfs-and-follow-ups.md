@@ -59,3 +59,5 @@ Seven small features that share the prompt box, the queue and a workspace's bran
   button with its search focused); text.ts `promptsOf(said, q)`, newest first, each prompt's first agent answer as its
   reply. A pick scrolls to `.rd-you[data-i]` and lights it (`rd-hit`); the chat doesn't move while you browse. Pinned, a
   click anywhere else closes it (its search's blur); one on its own empty area doesn't take the focus (U95).
+
+V75 (pdfView.css): a mark's number has a white ring (paper is white in every theme), so it reads on a colored page; in Frosted the bar is one `--f-fill` pill, no blur, `--panel` under Reduce transparency.

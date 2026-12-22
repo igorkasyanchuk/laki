@@ -15,7 +15,10 @@
 .pdf-mark { transition: background var(--t-slow) var(--ease-out); } .pdf-mark.lit { background: color-mix(in srgb, var(--accent) 34%, transparent); outline: 2px solid var(--accent); outline-offset: var(--sp-1); } /* U96: a note's number led here */
 .pdf:focus { outline: none; }
 .pdf-goto { display: inline-flex; align-items: center; gap: var(--sp-2); height: auto; padding: 0; border: 0; background: none; color: inherit; font: inherit; } .pdf-goto:hover .muted { color: var(--fg); text-decoration: underline; }
-.pdf-mark > .art-n { position: absolute; left: calc(-1 * var(--sp-4)); top: calc(-1 * var(--sp-4)); display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--accent); color: var(--accent-fg, #fff); font-size: var(--fs-1); line-height: 1; }
+.pdf-mark > .art-n { position: absolute; left: calc(-1 * var(--sp-4)); top: calc(-1 * var(--sp-4)); display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--accent); color: var(--accent-fg, #fff); font-size: var(--fs-1); line-height: 1; box-shadow: 0 0 0 2px #fff; } /* V75: a light ring, so it reads on any color of the page: paper is white in every theme */
+/* V75: Frosted's bar, one pill; flat over the pages, so no blur */
+[data-look='frosted'] .pdf-bar { padding: var(--sp-2) var(--sp-4); border-radius: var(--r-pill); background: var(--f-fill); }
+@media (prefers-reduced-transparency: reduce) { [data-look='frosted'] .pdf-bar { background: var(--panel); } }
 .pdf-quote { display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; max-width: 45%; } /* S79 */
 .pdf-quote .art-sel { max-width: none; min-width: 0; padding: 0; border: 0; background: none; text-align: start; font-size: inherit; }
 .pdf-quote.open { max-width: 60%; }

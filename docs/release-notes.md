@@ -51,6 +51,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A message the Reader couldn't send comes back before what you typed meanwhile, not over it.
 - Review's message to an agent stays as you switch the side column's tabs, and a second ⌘⏎ never sends it twice.
 - Frosted: the Reader's list of your prompts looks like every other menu.
+- A note's number on a PDF has a light ring, so it reads on a dark or blue page.
 
 ## 0.106.0 · Dec 21, 2026
 
