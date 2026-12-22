@@ -234,6 +234,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // Terminal › Shell: the daemon's list came (the login shell first, Another path… last)
     ['settings-shell', link('laki://settings/terminal?spot=Shell'), () => js<boolean>(`[...document.querySelectorAll('.settings-main select')].some(s => s.options[0]?.textContent.startsWith('Your login shell') && s.options[s.options.length - 1].value === '…')`)],
     // Settings › Notifications: an old link to a setting General held lands there, its table drawn (6 rows and more)
+    // Keep the screen on: under Keep the Mac awake while agents work, and only while that's on
+    ['settings-screen', async () => (await rpc('settingsSet', { keepAwake: true, keepScreenOn: true }), await link('laki://settings/git?spot=Keep the screen on')()), () => hasText('.settings-main .switch-row.sub', 'Keep the screen on')],
+    ['settings-screen-off', () => clickText('.settings-main .switch-row', 'Keep the Mac awake'), async () => !(await hasText('.settings-main .switch-row.sub', 'Keep the screen on'))],
     ['settings-notify', link('laki://settings/general?spot=Quiet'), async () => (await hasText('.settings-nav > button.on', 'Notifications')) && (await js<number>("document.querySelectorAll('.nt-table tbody tr').length")) >= 6],
     // every section of Settings, its rows that fold open and the talk key's drawn: nothing past its card nor over the next
     // (sticks, below), at this width and in a narrow window with a wide font (Quiet's Start and Speak's Try ran past it)
@@ -1182,6 +1185,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['at-lines', async () => {
       const type = async (t: string) => (await js(`(t => (t.focus(), Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${q(t)}), t.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.nw-composer textarea'))`), await nap(150))
       const enter = () => js("document.querySelector('.nw-composer textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))")
+      await link('laki://new')()
+      await waitFor(() => has('.nw-composer textarea'), 'the page')
       await type('see @READ#900')
       await waitFor(() => hasText('.pi-row.on .pi-off', 'the whole file goes in'), 'past its end, said')
       await enter()
