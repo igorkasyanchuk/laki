@@ -92,7 +92,7 @@ export const api = () => {
 // (0600; none for a local server). OpenRouter's own parts (cache marks, usage.include, x-title, its prices) stay out:
 // its calls aren't priced
 const endpointKeyPath = join(dir, 'ai-endpoint-key')
-const readEndpointKey = () => keyRead('endpoint', endpointKeyPath)
+const readEndpointKey = () => keyRead('endpoint', endpointKeyPath).trim()
 keyFiles(() => [['openrouter', keyPath], ['endpoint', endpointKeyPath]]) // keychain.ts keySweep's
 export async function aiEndpointKey(o: { key?: string | null }) {
   const key = o.key?.trim()
@@ -225,7 +225,7 @@ const toolsFor = (to: Rpc, chat: string, rpc = aiRpc(to, chat)) => [...tools(rpc
 // ---------- the key: a file only you can read, never in state.json or the view
 
 export const hasKey = () => !!readKey()
-export const readKey = () => keyRead('openrouter', keyPath)
+export const readKey = () => keyRead('openrouter', keyPath).trim()
 export async function aiKey(o: { key?: string | null }) {
   const key = o.key?.trim()
   credits = undefined // Usage's credits: the next ask is the new key's, or none

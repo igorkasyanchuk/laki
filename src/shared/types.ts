@@ -848,6 +848,8 @@ export const RUN_SCRIPTS = ['test', 'lint', 'format', 'deploy'] as const
 // the windows open, and the simulator's hands through idb
 export const DEVICE_OPS = ['shot', 'windows', 'tap', 'swipe', 'type', 'describe', 'click', 'keys'] as const // click, keys (C22): in one app window just shot, as the user allows
 export const HAND_KEYS = { return: 36, tab: 48, space: 49, delete: 51, escape: 53, left: 123, right: 124, down: 125, up: 126 } as const // keys' own names, each a Mac key code
+// R133: the key events a text is typed with: a character whole (an emoji: both its UTF-16 units in one), a newline and a tab their keys
+export const handStrokes = (text: string): (string | number)[] => Array.from(text, ch => (ch === '\n' ? HAND_KEYS.return : ch === '\t' ? HAND_KEYS.tab : ch))
 export const handOp = (op: unknown) => op === 'click' || op === 'keys'
 // the side panel's Simulator (daemon/device.ts' sim): booted iOS Simulators and adb's Android devices, a frame of one, a
 // screenshot for an agent (shot: its path, an iOS one in points), input (keys: device.ts' IOS_KEYS, DROID_KEYS), and

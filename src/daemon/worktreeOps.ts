@@ -3,7 +3,7 @@
 // CORE_MAX); core re-exports what other modules import from it. In core's cycle: nothing here reads another module's
 // binding as it loads (test/load-order.test.ts).
 import { basename, dirname, isAbsolute, join, sep } from 'node:path'
-import { chmod, copyFile, lstat, readFile, readdir, readlink, symlink } from 'node:fs/promises'
+import { chmod, copyFile, lstat, readFile, readdir, readlink, rm, symlink } from 'node:fs/promises'
 import { constants as fsConstants, existsSync, lstatSync, mkdirSync, readlinkSync, realpathSync, rmSync, statSync } from 'node:fs'
 import type { DetachedKept, GitOp, Project, Workspace } from '../shared/types.ts'
 import { allocPort, branches, changed, exec, findProject, findWs, firstLine, git, hasRef, log, placeWs, projectConfig, SAFE_GIT, slug, state, uniqueWsId, worktreeDo, worktreesOf, wsLog } from './core.ts'
@@ -76,6 +76,7 @@ export const within = (root: string, p: string) => p === root || p.startsWith(ro
 // ones a package manager fills (CLONE_DIRS), where the repo's root has them. One cp -c -R each (APFS's clonefile; Linux:
 // --reflink=auto): no bytes copied until either side writes; on a filesystem without clones cp copies, by itself. A
 // folder git has files of is in the worktree already and is left; links inside stay links (cp -R doesn't follow them)
+// ponytail: a daemon that dies during a cp leaves the part it had copied: delete that folder yourself
 // ponytail: its time in the workspace's log and daemon.log, not its size (a du of node_modules takes as long as the clone)
 export const CLONE_DIRS = ['node_modules', '.venv', 'venv', 'vendor/bundle', 'target', 'Pods', '.gradle']
 async function cloneDirs(proj: Project, ws: Workspace, skip: (rel: string) => boolean) {
@@ -83,6 +84,7 @@ async function cloneDirs(proj: Project, ws: Workspace, skip: (rel: string) => bo
   const list = [...new Set([...(Array.isArray(own) ? own : []).filter((p): p is string => typeof p === 'string'), ...(state.settings?.cloneDeps ? CLONE_DIRS : [])].map(p => p.trim().replace(/\/+$/, '')).filter(Boolean))]
   for (const rel of list) {
     const began = Date.now()
+    let part = '' // R134: the copy as it's made, nothing of the worktree's own: gone again if cp fails half way
     try {
       if (isAbsolute(rel) || rel.split('/').includes('..') || skip(rel)) continue
       const root = realpathSync(proj.path)
@@ -94,12 +96,16 @@ async function cloneDirs(proj: Project, ws: Workspace, skip: (rel: string) => bo
       while (!existsSync(up)) up = dirname(up)
       if (!within(root, realpathSync(src)) || !within(to, realpathSync(up))) continue
       mkdirSync(dirname(dst), { recursive: true })
+      part = dst
       await run('cp', process.platform === 'darwin' ? ['-cR', src, dst] : ['--reflink=auto', '-R', src, dst], { timeout: 10 * 60_000 })
       ws.cloned = [...new Set([...(ws.cloned ?? []), rel])]
       wsLog(ws, `cloned ${rel} in ${Date.now() - began} ms`)
       log(`cloned ${rel} into ${ws.id} in ${Date.now() - began} ms`)
     } catch (e) {
       log(`clone into ${ws.id}: ${rel}: ${firstLine(e)}`)
+      if (!part) continue
+      const left = await rm(part, { recursive: true, force: true }).then(() => '', () => `; a part of it is left at ${part}: delete it first`)
+      wsLog(ws, `${rel} wasn't copied from your checkout (${firstLine(e)}): install it as usual${left}`)
     }
   }
 }

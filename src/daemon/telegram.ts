@@ -35,7 +35,7 @@ const STALE = 120_000 // an update older than this (Telegram keeps them a day): 
 const PAIR_MS = Number(process.env.LAKI_TG_PAIR_MS) || 10 * 60_000 // tests' shorter
 const KEY = 'telegram'
 const keyFile = () => join(dir, 'telegram-token')
-const token = () => keyRead(KEY, keyFile())
+const token = () => keyRead(KEY, keyFile()).trim()
 keyFiles(() => [[KEY, keyFile()]]) // keychain.ts keySweep's
 const T = (): Telegram => (state.telegram ??= {})
 const RANK: Record<TgLevel, number> = { notify: 0, answer: 1, control: 2 }

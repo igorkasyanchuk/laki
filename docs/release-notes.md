@@ -44,6 +44,9 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A workspace with a merge or rebase paused in it is no longer archived: continue or abort it first. Delete names it.
 - Restore puts a workspace's own files back before the ones copied from your checkout, which could stand in their way.
 - A Restore from Deleted workspaces cut short by a restart goes on when you press it again.
+- A secret kept for next time comes back as you typed it, spaces at its ends too.
+- An emoji an agent types in a Mac app arrives whole.
+- A dependency folder that couldn't be copied whole into a new workspace is no longer left half there, so its setup installs it.
 
 ## 0.107.0 · Dec 22, 2026
 

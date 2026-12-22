@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { cpSync, existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { until, shared } from './helpers.ts'
+import { fresh, until, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
@@ -162,4 +162,31 @@ test('S80: a /secret file a message not sent yet names is kept until a day after
   await rig.rpc('scheduleRm', { id: task.id })
   assert.equal(await hours(80), 1)
   assert.ok(!rig.out.includes('fake-secret'), 'no value in the log')
+})
+
+// R132: with no Keychain (the rig) a kept value waits in a file: read back after a restart as it was typed
+test('R132: a kept secret with blanks at its ends, or of several lines, is given after a restart byte for byte', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const ask = async (label: string) => {
+    const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'claude up')
+    const asked = rig.rpc('secretAsk', { label, from: { tab: tab.id } })
+    asked.catch(() => {})
+    return { asked, card: await until(async () => (await rig.tab(ws.id)).secret, 'the card') }
+  }
+  const values = { Blanks: ' fake pa ss ', Lines: '  fake first\nfake second\n  ' }
+  for (const [label, value] of Object.entries(values)) {
+    const { asked, card } = await ask(label)
+    await rig.rpc('secretGive', { id: card.id, value, keep: 'project' })
+    assert.equal(readFileSync((await asked).path, 'utf8'), value, label)
+  }
+  await rig.stop()
+  await rig.start()
+  for (const [label, value] of Object.entries(values)) {
+    const { asked, card } = await ask(label)
+    assert.equal(card.saved, 'project')
+    await rig.rpc('secretGive', { id: card.id, saved: true })
+    assert.equal(readFileSync((await asked).path, 'utf8'), value, `${label}, after the restart`)
+  }
 })

@@ -20,7 +20,7 @@ export const BOX_LOCKED = "claude's token is in your Keychain, wrapped: Laki's w
 export const CONSULT_SIGN_IN = 'Sandboxed consult cannot read macOS Keychain. Add a setup-token in Settings > Agents & profiles (claude setup-token) or use laki ask.'
 const slot = (account: string): [string, string] => [`claude-token:${account}`, join(dir, `claude-token-${account.replace(/[^\w.-]/g, '_')}`)]
 keyFiles(() => accountIds('claude').map(slot)) // keychain.ts keySweep's
-const tokenOf = (account: string) => keyRead(...slot(account))
+const tokenOf = (account: string) => keyRead(...slot(account)).trim()
 const own = (env: Record<string, string | undefined>) => CLAUDE_AUTH_ENV.some(k => !!env[k])
 
 // what a sandboxed claude's env adds to sign in (add: {} when it needs nothing: not a Mac, or its env has a way; else its

@@ -397,7 +397,7 @@ export const claudeVersion = () => has.v
 const quotaKey = (id: string) => [`quota-${id}`, join(dir, `quota-${id}.key`)] as const
 keyFiles(() => readdirSync(dir).flatMap(f => (m => (m ? [[...quotaKey(m[1])] as [string, string]] : []))(/^quota-(q[0-9a-f]{8})\.key$/.exec(f)))) // keychain.ts keySweep's
 export const quotaNames = (st?: { settings?: { quotaSources?: { id: string }[] } }) => (Array.isArray(st?.settings?.quotaSources) ? st.settings.quotaSources : []).map(q => quotaKey(String(q?.id))[0]) // R2: main.ts' kcWarm (state.json as read: never a throw at start)
-export const quotaToken = (id: string) => (/^q[0-9a-f]{8}$/.test(id) ? keyRead(...quotaKey(id)) : '')
+export const quotaToken = (id: string) => (/^q[0-9a-f]{8}$/.test(id) ? keyRead(...quotaKey(id)).trim() : '')
 export function quotaSourceSet(p: { id?: unknown; name?: unknown; url?: unknown; token?: unknown }): QuotaSource {
   const list = state.settings?.quotaSources ?? []
   const was = p.id === undefined ? undefined : list.find(s => s.id === p.id)

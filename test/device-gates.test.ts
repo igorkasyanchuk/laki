@@ -196,7 +196,7 @@ test('click and keys go to the window just shot, once allowed; no recent shot, a
   ;[ask, r] = await allow({ op: 'keys', app: 'Notes', window: 1, text: 'fake-typed-words' }, 'always')
   assert.match(ask.text, /^It types:\n\nfake-typed-words$/)
   await rig.rpc('device', { op: 'keys', app: 'Notes', window: 1, key: 'return', from })
-  assert.deepEqual(hands().slice(1).map(({ text, code }) => text ?? code), ['fake-typed-words', 36])
+  assert.deepEqual(hands().slice(1).map(({ strokes, code }) => strokes?.join('') ?? code), ['fake-typed-words', 36])
   assert.match(rig.out, /device: an agent \(\S+\) typed in Notes/)
   assert.ok(!rig.out.includes('fake-typed-words'), 'in no log')
   await assert.rejects(rig.rpc('device', { op: 'keys', app: 'Notes', window: 1, key: 'cmd+q', from }), /key: return, tab/)

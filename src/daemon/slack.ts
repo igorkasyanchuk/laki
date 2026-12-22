@@ -27,7 +27,7 @@ const PAIR_MS = Number(process.env.LAKI_SLACK_PAIR_MS) || 10 * 60_000
 const FILE_MAX = 20 << 20 // as Telegram's
 const KEYS = { app: 'slack-app', bot: 'slack-bot' } as const
 const fileOf = (k: keyof typeof KEYS) => join(dir, `${KEYS[k]}-token`)
-const tok = (k: keyof typeof KEYS) => keyRead(KEYS[k], fileOf(k))
+const tok = (k: keyof typeof KEYS) => keyRead(KEYS[k], fileOf(k)).trim()
 keyFiles(() => (Object.keys(KEYS) as (keyof typeof KEYS)[]).map(k => [KEYS[k], fileOf(k)]))
 const S = (): Slack => (state.slack ??= {})
 export const APP_TOKEN = /^xapp-[\w-]{20,200}$/

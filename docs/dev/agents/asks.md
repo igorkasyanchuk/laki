@@ -119,5 +119,6 @@ it: the window is one this tab shot in the last 2 minutes (`shotsOf`), the same 
 to that app's front window; never Laki, a terminal, System Settings, a password manager, the login window or a system
 prompt (`HAND_NO` by name, `HAND_NO_ID` by bundle id: names are in the Mac's language), whoever asks; never in Recording
 mode, never from remote access (`gates.ts`) or a sandboxed agent (`boxNo`). The events go to that app's process alone
-(CoreGraphics' `CGEventPostToPid`, by JXA), what's sent on osascript's stdin (an argument shows in `ps`). The daemon's log
+(CoreGraphics' `CGEventPostToPid`, by JXA), what's sent on osascript's stdin (an argument shows in `ps`), a text as
+`handStrokes`: one event per character, an emoji's two units together (R133). The daemon's log
 and the workspace's say *clicked in Notes*, *typed in Notes*, never the text.

@@ -165,7 +165,7 @@
   `.git/worktrees/<id>/commondir`); tested with a logging `git` in the rig's `$HOME/bin` (`test/worktrees.test.ts`);
 - whole folders first (F7, `cloneDirs`, called by `copyIncludes`): `.laki.json`'s `clone` and, with `settings.cloneDeps`,
   `CLONE_DIRS` at the repo's root, each one `cp -cR` (Linux `--reflink=auto -R`), skipped when the worktree has the
-  folder or a link leads out. The spare (`settings.spareWorktree`, `spareMake`/`spareTake`/`spareDrop`, `spareTick` every
+  folder or a link leads out; one whose cp fails is removed again and the workspace's log says to install it (R134). The spare (`settings.spareWorktree`, `spareMake`/`spareTake`/`spareDrop`, `spareTick` every
   10 minutes): `<worktrees>/<project>/.spare`, detached at the checkout's HEAD with those files in; `wsNew` takes it with
   `git worktree move` and `git switch -c <branch> <base>` (not for a PR, a host, a repo with `.gitmodules`), then makes
   the next; any failure falls back to `worktree add`.

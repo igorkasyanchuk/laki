@@ -65,6 +65,10 @@ its dated copies are saved without it at once (`scrubCopies`). `laki backup` wri
 `secrets` names them and says the values stay in this Mac's Keychain (on another Mac: set each again). A diagnostics
 bundle and the logs never have a value (`keysWhere`'s names), the view only in your own window (main.ts' `masked`).
 
+**Its file** (no Keychain, or a value it can't take: several lines) has the value and one newline; `fileOf` takes that newline
+off and nothing else (R132), so a kept secret reads back as typed. The app's own keys (Laki AI's, Slack's, Telegram's, a quota's,
+Claude's sign-in) may have been pasted in by hand: they're trimmed where they're read.
+
 **The sweep** (keychain.ts `keySweep`, `keyFiles`): each module that keeps a key in a file registers its names and files
 (ai.ts' `ai-key` and `ai-endpoint-key`, telegram.ts, widgets.ts, accounts.ts' quota keys, inbound.ts' webhooks,
 botVault.ts' vaults, envKeys.ts' env values, secrets.ts' kept secrets). As the daemon starts (main.ts, after the state

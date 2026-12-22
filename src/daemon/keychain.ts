@@ -116,9 +116,11 @@ function wrapNow(name: string, value: string) {
 const kept = new Map<string, string>()
 const retry = new Map<string, number>() // a read the Keychain didn't answer: when to ask it again
 const where = new Map<string, string>() // name → Keychain, or file (and why, when the Keychain failed)
+// R132: as it was typed, but for the newline keyStore ends it with (as kcGet); blanks alone: no value. A key someone may
+// have pasted into its file by hand is trimmed where it's used (ai.ts, slack.ts, telegram.ts…)
 const fileOf = (path: string) => {
   try {
-    return readFileSync(path, 'utf8').trim()
+    return (v => (v.trim() ? v : ''))(readFileSync(path, 'utf8').replace(/\r?\n$/, ''))
   } catch {
     return ''
   }

@@ -11,7 +11,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { homedir, tmpdir, totalmem } from 'node:os'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
-import { DEVICE_OPS, droidTexts, HAND_KEYS, handOp, HIDDEN, SIM_OPS, type SimCheck, type SimDev } from '../shared/types.ts'
+import { DEVICE_OPS, droidTexts, HAND_KEYS, handOp, handStrokes, HIDDEN, SIM_OPS, type SimCheck, type SimDev } from '../shared/types.ts'
 import { changed, imageSave, log, onPath, state, wsLog } from './core.ts'
 import { memLevel } from './resources.ts'
 
@@ -165,19 +165,21 @@ export async function handWindow(p: { op?: unknown; app?: unknown; window?: unkn
   return w
 }
 // to that app's process alone, never through the screen's own pointer and keyboard. What it sends comes on stdin: an
-// argument shows in ps. CGEventSetWindowLocation is not in the SDK's headers: without it a click lands nowhere
+// argument shows in ps. CGEventSetWindowLocation is not in the SDK's headers: without it a click lands nowhere. A character's
+// UTF-16 units (0x94000100: little endian, no mark) go as bytes: JXA's Ref to a short holds one, half an emoji
 // ponytail: the left button once, no shortcuts (a key has no modifiers); add them when an agent needs one
 const HAND = `ObjC.import('Foundation')
 ObjC.import('CoreGraphics')
 ObjC.bindFunction('AXIsProcessTrusted', ['bool', []])
 ObjC.bindFunction('CGEventSetWindowLocation', ['void', ['void *', 'double', 'double']])
+ObjC.bindFunction('CGEventKeyboardSetUnicodeString', ['void', ['void *', 'unsigned long', 'void *']])
 const o = JSON.parse($.NSString.alloc.initWithDataEncoding($.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile, 4).js)
 const src = $.CGEventSourceCreate(1)
 const post = e => { $.CGEventPostToPid(o.pid, e); delay(0.01) }
 const press = (code, ch) => [true, false].forEach(down => {
   const e = $.CGEventCreateKeyboardEvent(src, code, down)
   $.CGEventSetFlags(e, 0)
-  if (ch) { const u = Ref('unsigned short'); u[0] = ch.charCodeAt(0); $.CGEventKeyboardSetUnicodeString(e, 1, u) }
+  if (ch) $.CGEventKeyboardSetUnicodeString(e, ch.length, $(ch).dataUsingEncoding(0x94000100).bytes)
   post(e)
 })
 if (!$.AXIsProcessTrusted()) 'no access'
@@ -190,11 +192,11 @@ else {
     post(e)
   })
   if (o.code) press(o.code)
-  for (const ch of (o.text || '').split('')) ch === '\\n' ? press(36) : ch === '\\t' ? press(48) : press(0, ch)
+  for (const k of o.strokes || []) typeof k === 'number' ? press(k) : press(0, k)
   'ok'
 }`
 async function hand(w: Win, p: { op: string; x?: unknown; y?: unknown; text?: unknown; key?: unknown }) {
-  const what = p.op === 'click' ? { at: { x: Number(num(p.x, 'x')), y: Number(num(p.y, 'y')) } } : p.key ? { code: HAND_KEYS[String(p.key) as keyof typeof HAND_KEYS] } : { text: String(p.text) }
+  const what = p.op === 'click' ? { at: { x: Number(num(p.x, 'x')), y: Number(num(p.y, 'y')) } } : p.key ? { code: HAND_KEYS[String(p.key) as keyof typeof HAND_KEYS] } : { strokes: handStrokes(String(p.text)) }
   const going = run('osascript', ['-l', 'JavaScript', '-e', HAND], { timeout: 30000 })
   going.child.stdin?.on('error', () => {}) // gone before it read: its own exit says why
   going.child.stdin?.end(JSON.stringify({ pid: w.pid, id: w.id, x: w.x, y: w.y, ...what }))

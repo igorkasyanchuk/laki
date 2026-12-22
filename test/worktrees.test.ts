@@ -1043,6 +1043,24 @@ test('F7: dependency folders are cloned whole into a new worktree; a spare workt
   await until(() => !existsSync(spare), 'the spare removed with the setting')
 })
 
+// R134: a cp that fails half way (a folder it can't read here; a full disk, the timeout) leaves no part behind, which a
+// setup script would take for an install, and the workspace's log says so
+test('R134: a dependency folder that could not be cloned whole is not left half there; the log names it, the others are cloned', { skip: process.getuid?.() === 0 && 'root reads any folder' }, async t => {
+  const rig = await fresh(t)
+  writeFileSync(join(rig.repo, '.gitignore'), 'deps\nfine\n')
+  for (const d of ['deps/a', 'deps/shut', 'deps/z', 'fine/a']) mkdirSync(join(rig.repo, d), { recursive: true }), writeFileSync(join(rig.repo, d, 'x.js'), 'x\n')
+  writeFileSync(join(rig.repo, '.laki.json'), JSON.stringify({ clone: ['deps', 'fine'] }))
+  execFileSync('git', ['add', '.gitignore', '.laki.json'], { cwd: rig.repo })
+  execFileSync('git', ['commit', '-qm', 'clone'], { cwd: rig.repo })
+  await rig.rpc('settingsSet', { devMode: true }) // the workspace's log
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  chmodSync(join(rig.repo, 'deps/shut'), 0)
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'half' }).finally(() => chmodSync(join(rig.repo, 'deps/shut'), 0o700)) // before the rig's own cleanup
+  assert.ok(!existsSync(join(ws.path, 'deps')), 'no part of it')
+  assert.ok(existsSync(join(ws.path, 'fine/a/x.js')))
+  const log = JSON.stringify(await rig.rpc('logs', { key: `ws:${ws.id}` }))
+  assert.match(log, /deps wasn't copied from your checkout \(.*shut.*\): install it as usual/)
+})
 
 // a repo's hooks (core.hooksPath, as husky's) never run as Laki makes a workspace: the spare worktree's moves and
 // switch, nor gh pr checkout's git (its env: GIT_CONFIG_COUNT), a fork's PR too
