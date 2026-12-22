@@ -138,8 +138,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     w.webContents.focus(), mouse('mouseMove', p.x + dx, p.y + dy), mouse('mouseDown', p.x + dx, p.y + dy), mouse('mouseUp', p.x + dx, p.y + dy)
     await nap(150)
   }
-  // E26: the demo's reports/totals.pdf big, Box, a box dragged and a note typed (a draft of before stays as it was)
-  const pdfMark = async () => {
+  // one of fix-cart-total's reports, big
+  const report = async (file: string) => {
     await key('Escape')()
     const c = await named('fix-cart-total')
     if (!(await has('.artifacts'))) {
@@ -150,8 +150,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }
     await waitFor(() => hasText('.artifacts .art-chip', 'Reports'), 'the chips')
     await clickText('.artifacts .art-chip', 'Reports')
-    await waitFor(() => hasText('.artifacts .art-card', 'totals.pdf'), "the PDF's card")
-    await clickText('.artifacts .art-card', 'totals.pdf')
+    await waitFor(() => hasText('.artifacts .art-card', file), `${file}'s card`)
+    await clickText('.artifacts .art-card', file)
+  }
+  // E26: the demo's reports/totals.pdf big, Box, a box dragged and a note typed (a draft of before stays as it was)
+  const pdfMark = async () => {
+    await report('totals.pdf')
     await waitFor(() => hasText('.pdf-mode button', 'Box'), "the PDF's Box button")
     if (await has('.pdf-page .pdf-mark')) return
     await clickText('.pdf-mode button', 'Box')
@@ -397,6 +401,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click('.pdf .art-note .pdf-goto')()
     }, () => js<boolean>("(() => { const m = document.querySelector('.pdf-mark.lit')?.getBoundingClientRect(), s = document.querySelector('.pdf-scroll').getBoundingClientRect(); return !!m && m.top >= s.top && m.bottom <= s.bottom })()")],
     ['pdf-off', async () => (await click('.pdf .art-note button[aria-label="Take it out"]')(), await key('Escape')()), async () => !(await has('.modal'))],
+    // C24, E29: a Word document's text: its heading, its items, its table
+    ['art-doc', () => report('plan.docx'), async () => (await hasText('.modal .doc-text h1', 'Q4 plan')) && (await js<boolean>("document.querySelectorAll('.modal .doc-text ul li').length === 2 && document.querySelectorAll('.modal .doc-text table td').length === 4"))],
+    ['art-doc-off', key('Escape'), async () => !(await has('.modal'))],
     ['art-close', async () => (await clickText('.artifacts .art-chip', 'All'), await js("document.querySelector('.artifacts .art-head > .ib:last-of-type')?.click()")), async () => !(await has('.artifacts'))],
     // U25: a spec by its laki://specs link; @ in it lists the workspaces, a pick leaves @name linked (a chip), README.md
     // the link
@@ -436,6 +443,27 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await js("document.querySelector('.settings-page > .page-body')?.scrollTo(0, 200)")
     }, () => js<boolean>("(p => !!p?.hasAttribute('data-scrolled') && getComputedStyle(p.querySelector('.settings-head > .page-title-s')).opacity === '1' && getComputedStyle(p.querySelector('.page-title-l')).opacity === '0')(document.querySelector('.settings-page'))")],
     ['schedule-title-off', () => rpc('settingsSet', { design: designWas }), async () => (await rpc<View>('state')).settings.design === designWas],
+    // C26, E29: a task whose last run failed (a branch that's gone): Needs retry, first on the page, its Retry
+    ['sched-retry', async () => {
+      const v = await rpc<View>('state')
+      const id = v.schedules?.find(s => s.name === 'Backport fixes')?.id ?? (await rpc<{ id: string }>('scheduleSet', { project: (await named('fix-cart-total')).project, preset: 'claude', ws: 'new', base: 'release/gone', prompt: 'Backport the fixes', when: 'fridays at 5pm', name: 'Backport fixes' })).id
+      if (!v.runs?.some(r => r.schedule === id)) await rpc('scheduleRun', { id })
+      await link('laki://schedules')()
+      await waitFor(() => hasText('.sched-retry', 'Backport fixes'), 'its row')
+    }, async () => (await hasText('.sched-retry', 'Needs retry')) && (await hasText('.sched-retry button', 'Retry'))],
+    // C25: its spend limit, from the time limit's menu; saved
+    ['sched-spend', async () => {
+      await js("[...document.querySelectorAll('.sched-row .sched-main')].find(b => b.textContent.includes('Backport fixes'))?.click()")
+      await waitFor(() => has('.sched-form'), 'its form')
+      await js("[...document.querySelectorAll('.sched-form .nw-chip')].find(b => /time limit|stops after/.test(b.textContent))?.click()")
+      await waitFor(() => item('An amount…', true), 'An amount…')
+      await waitFor(() => has('.ask-box input'), 'its dialog')
+      await typeIn('.ask-box input', '2')
+      await click('.ask-box button.primary')()
+      await waitFor(() => hasText('.sched-form .nw-chip-text', '$2'), 'the limit on the form')
+      await clickText('.sched-form button.primary', 'Save')
+    }, async () => (await rpc<View>('state')).schedules?.find(s => s.name === 'Backport fixes')?.maxUsd === 2],
+    ['sched-retry-off', async () => rpc('scheduleRm', { id: (await rpc<View>('state')).schedules!.find(s => s.name === 'Backport fixes')!.id }), async () => !(await has('.sched-retry'))],
     // the Calendar (⌘K's item; the rail's More): this week with a reminder in it (made once, 10 minutes ahead)
     ['calendar', async () => {
       await key('Escape')()

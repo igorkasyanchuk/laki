@@ -14,7 +14,7 @@
 // E18: an ask may also want words in the answer (answer: one or a list, any case), at most so many tool calls in all
 // (turns, lookups too; 0: none), and tools never called (never); tool [] judges by those alone. --many: a world of 40
 // workspaces (scripts/demo.ts' LAKI_DEMO_MANY), for asks about a long list
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -114,6 +114,10 @@ async function main() {
     await rpc('aiKey', { key: 'stand-in-the-proxy-adds-the-real-one' })
     const s = (await rpc<{ settings: { ai?: object } }>('stateOwn')).settings
     await rpc('settingsSet', { ai: { ...s.ai, on: true, backend: 'openrouter', models: { openrouter: model } } })
+    // E29: what two of the asks name: a scheduled task (off: it never runs), a branch
+    const shop = (await rpc<{ projects: { id: string; name: string; path: string }[] }>('stateOwn')).projects.find(p => p.name === 'shop')!
+    execFileSync('git', ['-C', shop.path, 'branch', '-f', 'release/2.0'])
+    await rpc('scheduleSet', { project: shop.id, preset: 'claude', ws: 'new', name: 'Nightly tests', prompt: 'Run the tests, fix what fails', when: 'every day at 2am', on: false })
     // a bot for the series: a folder of its own to keep pages in, nothing asked
     let helper: string | undefined
     const botOf = async () => {

@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { crc32, deflateSync } from 'node:zlib'
 import { pdf } from '../test/onePdf.ts'
+import { zip } from '../test/zip.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const home = process.argv[2] ?? mkdtempSync('/tmp/laki-demo-')
@@ -125,7 +126,15 @@ writeFileSync(join(a.path, 'src/cart.test.js'), "import { total } from './cart.j
 await rpc('run', { ws: a.id })
 // what its agents kept: the status bar's Artifacts
 const kept = (await rpc<{ workspaces: { id: string; storage?: string }[] }>('state')).workspaces.find(w => w.id === a.id)?.storage
-if (kept) for (const [f, text] of [['smoke/report.md', '# Smoke test\n\nAll pages load.\n'], ['smoke/home.txt', 'home ok\n'], ['links.md', '- https://example.invalid/artifact\n'], ['reports/totals.pdf', pdf(2)]]) mkdirSync(dirname(join(kept, f)), { recursive: true }), writeFileSync(join(kept, f), text)
+// a Word document (the walk's art-doc): a heading, two items, a table
+function docx() {
+  const p = (t: string, pr = '') => `<w:p><w:pPr>${pr}</w:pPr><w:r><w:t>${t}</w:t></w:r></w:p>`
+  const li = (t: string) => p(t, '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>')
+  const row = (...c: string[]) => `<w:tr>${c.map(x => `<w:tc>${p(x)}</w:tc>`).join('')}</w:tr>`
+  const body = `${p('Q4 plan', '<w:outlineLvl w:val="0"/>')}${p('What the shop ships before the holidays.')}${li('Coupons at checkout')}${li('Dark mode')}<w:tbl>${row('Month', 'Orders')}${row('October', '1,204')}</w:tbl>`
+  return zip({ 'word/document.xml': `<?xml version="1.0"?><w:document xmlns:w="w"><w:body>${body}</w:body></w:document>` })
+}
+if (kept) for (const [f, text] of [['smoke/report.md', '# Smoke test\n\nAll pages load.\n'], ['smoke/home.txt', 'home ok\n'], ['links.md', '- https://example.invalid/artifact\n'], ['reports/totals.pdf', pdf(2)], ['reports/plan.docx', docx()]]) mkdirSync(dirname(join(kept, f)), { recursive: true }), writeFileSync(join(kept, f), text)
 // a page's two screenshots, before and after (laki_show: the evals' and test:ui's): a bar, a card, its button moved
 function png(w: number, h: number, at: (x: number, y: number) => [number, number, number]) {
   const raw = Buffer.concat(Array.from({ length: h }, (_, y) => Buffer.from([0, ...Array.from({ length: w }, (_, x) => at(x, y)).flat()])))

@@ -16,7 +16,8 @@ Split by topic, word for word: read the file for the part you change, and keep i
 - Evals (`scripts/ai-evals.ts`, `npm run eval:ai`): each ask of `scripts/ai-evals.json` sent to a demo world's daemon
   (`--many`: 40 workspaces, `LAKI_DEMO_MANY`) through a key-adding proxy; `judge` wants its first tool (after lookups)
   and `args`, and E18's optional `answer` (words in the model's own reply, any case), `turns` (tool calls in all, at
-  most) and `never` (tools it mustn't call); `tool: []` is judged by those alone. test/ai-evals-judge.test.ts
+  most) and `never` (tools it mustn't call); `tool: []` is judged by those alone. Two asks name a task and a branch the script adds
+  to the demo world (*Nightly tests*, off; `release/2.0`). test/ai-evals-judge.test.ts
 - [Keys in the Keychain (`keychain.ts`)](ai-and-notes/keys-in-the-keychain.md): `keyRead(name, path)` and `keyWrite(name, path, key)` keep Laki AI's two keys (`openrouter`, `endpoint`):
 
 R98: a bot batch step tried again (botBatch.ts `retryReset`) starts clean: its last try's time-limit pauses (`paused`, `limitAt`) and its typed-again mark (`began`) go with its workspace and times, so its limit counts from its new start and a restart types its prompt again; its plan, schema, preset, model and effort stay.

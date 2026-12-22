@@ -1,7 +1,7 @@
 // npm run test:sheet's pages (src/main/smoke.ts): each with what must show (`want`: some match visible) and what must
 // not (`not`: no match visible), checked before its picture is taken. `not` is what the page before it in the walk can
 // leave over it (the Review tab on Projects and the Reader once did); test/sheet-pages.test.ts holds every page to both
-export const SHEET_PAGES = ['projects', 'needs-you', 'reader', 'review', 'new-workspace', 'settings', 'board', 'schedule', 'schedule-scrolled', 'calendar', 'usage', 'ai', 'bot-settings', 'workflows', 'palette', 'show-image', 'show-compare', 'show-ui', 'show-form', 'pdf-mark', 'followup-strip', 'secret-dialog'] as const
+export const SHEET_PAGES = ['projects', 'needs-you', 'reader', 'review', 'new-workspace', 'settings', 'board', 'schedule', 'schedule-scrolled', 'sched-retry', 'calendar', 'usage', 'ai', 'bot-settings', 'workflows', 'palette', 'show-image', 'show-compare', 'show-ui', 'show-form', 'pdf-mark', 'art-doc', 'followup-strip', 'secret-dialog'] as const
 // ponytail: PHONE by hand, the pages a phone gets to from the remote page's rail
 export const SHEET_PHONE = ['projects', 'needs-you', 'reader', 'new-workspace', 'settings', 'board', 'bot-settings'] as const
 // again with macOS's Increase contrast emulated (prefers-contrast: more): <page>-contrast, first in the sheet
@@ -18,6 +18,7 @@ const SEL: Record<string, SheetSel> = {
   board: { want: '.board', not: '.palette-input, .ask-box' }, // a Page: .settings-page itself
   schedule: { want: '.sched-empty, .sched-row, .ghosts', not: '.board' },
   'schedule-scrolled': { want: '.settings-page[data-scrolled] > .settings-head > .page-title-s', not: '.board' }, // its title small in the head
+  'sched-retry': { want: '.sched-retry button', not: '.board, .cal-main' }, // E29: a failed run's row
   calendar: { want: '.cal-main', not: '.sched-row, .ghosts, .palette-input' }, // a reminder in it
   usage: { want: '.usage-table', not: '.cal-main' }, // By model: the demo's chat's rows
   ai: { want: '.ai-page', not: '.sched-row, .ghosts' },
@@ -31,7 +32,8 @@ const SEL: Record<string, SheetSel> = {
   'show-form': { want: '.shown-modal .shown-form .shown-card img', not: '.shown-modal .shown-ui' },
   // E26
   'pdf-mark': { want: '.pdf-page .pdf-mark', not: '.shown-modal' },
-  'followup-strip': { want: '.followup-strip', not: '.pdf' },
+  'art-doc': { want: '.modal .doc-text table td', not: '.pdf' }, // E29: a Word document's text
+  'followup-strip': { want: '.followup-strip', not: '.pdf, .doc-text' },
   'secret-dialog': { want: '.ask-box', not: '.followup-strip, .pdf' },
 }
 // a phone's row click hides the sidebar: its workspace's tab bar instead, no rail page (the Board, its last) over it
