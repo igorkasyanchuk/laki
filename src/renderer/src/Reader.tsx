@@ -17,6 +17,7 @@ import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
 import { ask, BigPic, closeTo, Icon, IconButton, type MenuItem, ON, openFrom, ScrollEdge, useMenu, useNear } from './ui'
 import { clock } from './clock'
+import { holdAt, readAt, readKeep, readPlaces } from './places'
 import { replySays, splitReply, typedOf, withReply } from '../../shared/promptHistory'
 import { UserMsgActions } from './UserMsg'
 import { still } from './motion'
@@ -141,7 +142,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   const [keptBy, setKeptBy] = useState(false) // its chat (or an earlier one) read from Laki's copy: the agent deleted its own
   // Load earlier: this tab's newest `n` messages (unset: the daemon's 400), `earlier` more above them; anchor: the
   // distance from the bottom as it asked, kept once they come (the page doesn't jump)
-  const [wider, setWider] = useState<{ tab: string; n: number }>()
+  const [wider, setWider] = useState(() => (n => (n ? { tab: tab.id, n } : undefined))(readPlaces.get(tab.id)?.limit))
   const limit = wider?.tab === tab.id ? wider.n : undefined
   const [earlier, setEarlier] = useState(0)
   const anchor = useRef<number>(undefined)
@@ -255,10 +256,28 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   // under it), else at once; none under Motion: None or Reduce motion. Its own scrolls keep it pinned (glideAt: where it
   // put it); one of yours meanwhile ends it (onScroll)
   const glide = useRef({ frame: 0, at: -1 })
+  // U108: the first message in sight and where, kept as this Reader goes (places.ts)
+  const placed = useRef(false)
+  const readNow = useRef({ said, earlier, left: away, limit })
+  useLayoutEffect(() => void (readNow.current = { said, earlier, left: away, limit }))
+  useLayoutEffect(() => () => {
+    const s = scroll.current
+    const { said, ...now } = readNow.current
+    if (!s?.clientHeight || !said) return
+    const top = s.getBoundingClientRect().top
+    const el = [...s.querySelectorAll<HTMLElement>('[data-i]')].find(x => x.getBoundingClientRect().bottom > top)
+    readKeep(tab.id, pinned.current, el && { i: Number(el.dataset.i), off: el.getBoundingClientRect().top - top }, { said, ...now })
+  }, [tab.id])
   useLayoutEffect(() => {
     const s = scroll.current
     if (s && anchor.current !== undefined) return void ((s.scrollTop = s.scrollHeight - anchor.current), (anchor.current = undefined))
     touched.current = false
+    if (s && said && !placed.current) {
+      placed.current = true // U108: back on this tab: where you were reading it, unless that was its end or is gone
+      const p = readPlaces.get(tab.id)
+      const el = s.querySelector<HTMLElement>(`[data-i="${readAt(p, said, earlier)}"]`)
+      if (p && el) return (pinned.current = false), setAway(p.left), holdAt(s, el, p.off)
+    }
     if (!s || !pinned.current) return
     toEnd(s, tab.status === 'running')
     return () => cancelAnimationFrame(glide.current.frame)

@@ -220,6 +220,22 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await size(1440, 460)
     }, () => js<boolean>("(() => { const m = document.querySelector('.full-review :is(.cmap, .fr-map)'), d = document.querySelector('.full-review .fr-diff'); if (!m || !d || !m.querySelector('i')) return false; if (d.scrollTop > 0) return true; const r = m.getBoundingClientRect(); m.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: r.left + 2, clientY: r.bottom - 4 })); m.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 })); return false })()")], // a press near its bottom scrolls there (the next look sees it)
     ['review-map-off', async () => (await js("document.querySelectorAll('.full-review .fr-diff > *').forEach(e => (e.style.zoom = ''))"), await size(1440, 900)), '.full-review'],
+    // U108: the Review scrolled, another workspace and back: the same file where it was
+    ['review-place', async () => {
+      const top = () => js<string>("(b => b && (t => (e => (e ? `${e.querySelector('[data-file]').dataset.file}:${Math.round(e.getBoundingClientRect().top - t)}` : ''))([...b.querySelectorAll('section.fr-file')].findLast(e => e.getBoundingClientRect().top <= t + 8)))(b.getBoundingClientRect().top))(document.querySelector('.full-review .fr-diff'))")
+      const here = await js<string>("document.querySelector('[data-row^=\"ws:\"].on, [data-row^=\"ws:\"][aria-current]')?.dataset.row ?? ''")
+      await size(1440, 300)
+      await js("document.querySelector('.full-review .fr-diff').scrollTo(0, 260)")
+      await nap(300)
+      const was = await top()
+      if (!was || was.endsWith(':0')) throw new Error(`the diff didn't scroll: ${was}`)
+      await click(row((await named('dark-mode')).id))()
+      await waitFor(async () => (await top()) !== was, 'the other workspace')
+      await click(here ? `[data-row="${here}"]` : row((await named('fix-cart-total')).id))()
+      const [f, y] = was.split(':')
+      await waitFor(async () => (([a, b]) => a === f && Math.abs(Number(b) - Number(y)) < 3)(((await top()) ?? '').split(':')), `${was} again`)
+    }, '.full-review'],
+    ['review-place-off', async () => (await js("document.querySelector('.full-review .fr-diff').scrollTo(0, 0)"), await size(1440, 900)), '.full-review'],
     // T18: two columns (its key's event) once the diff has 900px (the files and the comments folded away): each changed
     // line's row has an old and a new cell; then one again
     ['review-split', async () => {
@@ -1485,6 +1501,23 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click('.rd-jump button[aria-label="Your next prompt"]')()
       await nap(600)
     }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll')) && !document.querySelector('.rd-end')")],
+    // U108: scrolled up, another workspace and back: the same message where it was
+    ['reader-place', async () => {
+      const top = () => js<string>("(t => (e => (e ? `${e.dataset.i}:${Math.round(e.getBoundingClientRect().top - t)}` : ''))([...document.querySelectorAll('.reader-scroll [data-i]')].find(e => e.getBoundingClientRect().bottom > t)))(document.querySelector('.reader-scroll').getBoundingClientRect().top)")
+      await js("(s => s.scrollTo(0, Math.max(0, s.scrollHeight - s.clientHeight - 700)))(document.querySelector('.reader-scroll'))")
+      await waitFor(() => has('.rd-end'), 'scrolled up')
+      await nap(300)
+      const was = await top()
+      await click(row((await named('checkout-flow')).id))()
+      await waitFor(async () => (await top().catch(() => '')) !== was, 'the other workspace')
+      await nap(300)
+      await click(row((await named('dark-mode')).id))()
+      const [i, y] = was.split(':').map(Number)
+      await waitFor(async () => (([a, b]) => a === i && Math.abs(b - y) < 3)((await top().catch(() => '')).split(':').map(Number)), `the message of before (${was})`)
+      if (!(await has('.rd-end'))) throw new Error('no way back to the end')
+      await click('.rd-end')()
+      await nap(600)
+    }, async () => !(await has('.rd-end'))],
     // U107: Reply on the last answer puts a strip over the box: the chat stays at its end
     ['reader-reply-end', async () => {
       const at = () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll'))")

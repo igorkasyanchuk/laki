@@ -224,6 +224,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/ask-pop.css` | AskPop.tsx' card: what it asks scrolls between its head and its choices (the App chunk's, as ship.css) |
 | `src/renderer/src/diagramMove.ts` | V40: `lerpPositions`: a diagram's nodes between two layouts (Tidy, undo, redo: diagram.tsx' `glide`), pure |
 | `src/renderer/src/popBig.css` | V36: the frame of an element opened over the window in the top layer (`.pop-big.big`: a My Desk tile, a bot's page card), its backdrop's fade |
+| `src/renderer/src/places.ts` | U108: where you read in a tab's Reader and a workspace's Review, kept in memory while the page is away (`readKeep`, `readAt`, `reviewAt`), put back by `holdAt` |
 | `src/renderer/src/reviewFile.ts` | #C1: a file to open in the Review tab (the status bar's conflicts list): kept until that workspace's Review shows it (FullReview reads it as its files come), and said by an event to one open already |
 | `src/renderer/src/runs.ts` | a scheduled task's run in a glyph and words (the Schedules page's log, the Calendar): small, so neither page pulls in the other |
 | `src/renderer/src/sayWhy.ts` | *No, with a note* on the windows with no React (B12: the pinned card, the island, the reply window, the cards on screen, the menu bar's Inbox): ✎ beside the no, its line, N |

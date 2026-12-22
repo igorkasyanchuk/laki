@@ -35,6 +35,7 @@ import { draftKeep, draftOf, draftSend, sendingOf } from './paneDraft'
 import { fileTree, findHits, hunkNext, prName, prNo, reviewList, reviewMap, said as sayFail } from './text'
 import './review.css'
 import { NARROW } from './AppParts'
+import { holdAt, reviewAt, reviewPlaces } from './places'
 import { reviewFile } from './reviewFile'
 import { ReviewMap } from './ReviewMap'
 import { CovTotal, useCoverage, useDiffCov } from './Covered'
@@ -562,6 +563,26 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
   }
   const go = (p: string) => (setCur(p), body.current?.querySelector<HTMLElement>(`[data-file="${CSS.escape(p)}"]`)?.scrollIntoView({ block: 'start' }))
   const pinGo = (p: string) => (pin(p), setTimeout(() => go(p), 0)) // the lists move: the file stays in view
+  // U108: back on this workspace: the file you were on, where it was, once it's drawn (5 s at most, as below); kept as it goes
+  useLayoutEffect(() => {
+    const p = reviewAt(ws, reviewFile)
+    let t = 0
+    const look = (n = 0) => {
+      const el = p && body.current?.querySelector<HTMLElement>(`[data-file="${CSS.escape(p.path)}"]`)?.closest('section')
+      if (el) return !body.current!.scrollTop && !reviewFile.path && (setCur(p.path), holdAt(body.current!, el, p.off))
+      if (p && n < 50) t = window.setTimeout(() => look(n + 1), 100)
+    }
+    look()
+    return () => {
+      clearTimeout(t)
+      const box = body.current
+      const path = box?.clientHeight && spy()
+      const el = path && box!.querySelector<HTMLElement>(`[data-file="${CSS.escape(path)}"]`)?.closest('section')
+      if (!el) return
+      if (box!.scrollTop) reviewPlaces.set(ws, { path, off: el.getBoundingClientRect().top - box!.getBoundingClientRect().top })
+      else reviewPlaces.delete(ws)
+    }
+  }, [ws])
   // #C1: a file the status bar's conflicts list opened here: shown once its section is drawn (5 s at most)
   useEffect(() => {
     let t = 0

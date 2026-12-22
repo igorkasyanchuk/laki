@@ -20,6 +20,11 @@ ResizeObserver keeps a pinned chat at its end as it does; U107: a second one on 
 over the box, a picture that loads), until you click in the chat (`touched`: what you opened stays put). Which Reader: the one with the focus, else the first in sight; none, the keys go on. #8's Tools… is
 `WsTools.tsx`, #1's card `Elicit.tsx`.
 
+- **Where you were reading** (U108, `places.ts`, this window's memory only): a Reader going away keeps the first message in
+  sight and its offset (`readKeep`; at its end: nothing), with Latest / New reply's count and how much of the chat was loaded;
+  the tab's next Reader puts it back with its first words drawn (`readAt`: gone, the end; `holdAt`, a few frames: heights
+  above come as they're drawn). A search's jump goes after it, so it wins. FullReview keeps its file at the top the same
+  way, by workspace; a file asked for (`reviewFile.ts`) wins (`reviewAt`).
 - **The Ship sheet's words, kept** (U103): what you changed in `Ship.tsx` (the fields that differ from the draft they were
   typed on, the files left out) is kept by workspace, in memory, and laid over the next `shipDraft`: text.ts `shipKept`,
   `shipEdited`, `shipOver`. Never the picks that let a secret or a changed hook through. Dropped by *Use the draft*, or

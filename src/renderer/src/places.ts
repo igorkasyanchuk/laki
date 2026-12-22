@@ -1,0 +1,28 @@
+// U108: where you read in a chat (by tab) and in a Review (by workspace), kept while its page is away: in this window's
+// memory only
+import type { LeftAt, ReaderLine } from './text.ts'
+
+// n: the message at the top, counted from the chat's first (the ones not loaded too); text: how it starts; off: its top
+// from the frame's, px; left, limit: the Reader's own (Latest / New reply, Load earlier)
+export type ReadPlace = { n: number; text: string; off: number; left: LeftAt | null; limit?: number }
+export const readPlaces = new Map<string, ReadPlace>()
+
+// a tab's Reader going away: at its end it keeps nothing. top: the first message in sight (its place in said) and its offset
+export function readKeep(tab: string, pinned: boolean, top: { i: number; off: number } | undefined, now: { said: ReaderLine[]; earlier: number; left: LeftAt | null; limit?: number }) {
+  if (pinned || !top || !now.said[top.i]) return void readPlaces.delete(tab)
+  readPlaces.set(tab, { n: now.earlier + top.i, text: now.said[top.i].text.slice(0, 80), off: top.off, left: now.left, ...(now.limit && { limit: now.limit }) })
+}
+// its message among the ones loaded now; -1: it's gone, so the chat's end
+export const readAt = (p: ReadPlace | undefined, said: ReaderLine[], earlier: number) => (p && said[p.n - earlier]?.text.startsWith(p.text) ? p.n - earlier : -1)
+
+// a Review's file at the top and its offset; a file asked for (reviewFile.ts) goes first
+export type ReviewPlace = { path: string; off: number }
+export const reviewPlaces = new Map<string, ReviewPlace>()
+export const reviewAt = (ws: string, asked: { ws: string; path: string }) => (asked.ws === ws && asked.path ? undefined : reviewPlaces.get(ws))
+
+// a box scrolled so that el's top is off px from its own, for a few frames: what's above has its height only once drawn
+// (content-visibility)
+export function holdAt(box: HTMLElement, el: HTMLElement, off: number, frames = 5) {
+  box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - off
+  if (frames > 0) requestAnimationFrame(() => el.isConnected && holdAt(box, el, off, frames - 1))
+}

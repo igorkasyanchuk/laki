@@ -1,0 +1,42 @@
+// U108: the reading place kept over a change of tab or workspace (places.ts)
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { readAt, readKeep, readPlaces, reviewAt, reviewPlaces } from '../src/renderer/src/places.ts'
+import { latestSays, leftAt, type ReaderLine } from '../src/renderer/src/text.ts'
+
+const said: ReaderLine[] = [
+  { who: 'you', text: 'fix the cart' },
+  { who: 'agent', text: 'Fixed.' },
+  { who: 'you', text: 'and the total' },
+  { who: 'agent', text: 'Done too.' },
+]
+
+test('a chat scrolled up keeps its message and offset; one at its end keeps nothing', () => {
+  const now = { said, earlier: 10, left: leftAt(said, 14) }
+  readKeep('t1', false, { i: 1, off: -12 }, now)
+  const p = readPlaces.get('t1')!
+  assert.deepEqual([p.n, p.text, p.off], [11, 'Fixed.', -12])
+  assert.equal(readAt(p, said, 10), 1)
+  assert.equal(readAt(p, said.slice(1), 11), 0, 'more of the chat above it now')
+  readKeep('t1', true, { i: 1, off: -12 }, now)
+  assert.equal(readPlaces.has('t1'), false)
+  assert.equal(readAt(undefined, said, 10), -1)
+})
+
+test('a message that is gone: the end; an answer meanwhile: New reply', () => {
+  readKeep('t2', false, { i: 1, off: 0 }, { said, earlier: 0, left: leftAt(said, 4) })
+  const p = readPlaces.get('t2')!
+  assert.equal(readAt(p, [{ who: 'you', text: 'a new chat' }], 0), -1)
+  assert.equal(readAt(p, [said[0], { who: 'agent', text: 'Other words' }], 0), -1)
+  const more: ReaderLine[] = [...said, { who: 'agent', text: 'One more thing.' }]
+  assert.equal(readAt(p, more, 0), 1)
+  assert.equal(latestSays(p.left, said, 4), 'Latest')
+  assert.equal(latestSays(p.left, more, 5), 'New reply')
+})
+
+test("a Review's place: a file asked for goes first", () => {
+  reviewPlaces.set('w1', { path: 'b.ts', off: -40 })
+  assert.deepEqual(reviewAt('w1', { ws: '', path: '' }), { path: 'b.ts', off: -40 })
+  assert.deepEqual(reviewAt('w1', { ws: 'w2', path: 'a.ts' }), { path: 'b.ts', off: -40 })
+  assert.equal(reviewAt('w1', { ws: 'w1', path: 'a.ts' }), undefined)
+})
