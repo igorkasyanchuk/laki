@@ -103,3 +103,5 @@
   in their tip and `aria-keyshortcuts`.
 
 V73: the pointer's light (ui.tsx `LIT_FROST`) reaches an empty workspace's start cards (`.ready-start`, not the first), My Desk's tiles (`.desk-tile`) and Conflicts' cards (`.cf-place`), each sheet's gradient under the motion and transparency guards; My Desk's resize grip draws its lines in the accent on hover, a drop slot's corners a squircle.
+
+V74: the Reader's prompt list (`.rd-peek`) is in Frosted's lists that draw `.menu` (edge, fill, rim, corners, blur and its guards); its rows and field take `--r-in`, the lit row `--f-well-up` with no bar, the field `--f-well`.

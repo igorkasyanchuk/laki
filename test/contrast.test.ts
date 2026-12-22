@@ -248,7 +248,7 @@ test("Glass › Strength: clear, regular and tinted start at 56, 72 and 88%; any
   // Frosted's floats in glass: by --surface-a (whose text the test above reads), more than it, never a fixed alpha;
   // solid under Reduce transparency (the media query), and no backdrop-filter of their own
   const frosted = readFileSync(new URL('../src/renderer/src/looks/frosted.css', import.meta.url), 'utf8')
-  assert.match(frosted, /@media \(prefers-reduced-transparency: no-preference\) \{\n {2}\[data-look='frosted'\]\.glass :is\(\.menu, \.modal, \.tunnel-pop, \.toast, \.shown-pop\) \{ background: color-mix\(in srgb, var\(--panel\) min\(100%, calc\(var\(--surface-a\) \+ \d+%\)\), transparent\); \}/)
+  assert.match(frosted, /@media \(prefers-reduced-transparency: no-preference\) \{\n {2}\[data-look='frosted'\]\.glass :is\(\.menu, \.modal, \.tunnel-pop, \.toast, \.shown-pop[^)]*\) \{ background: color-mix\(in srgb, var\(--panel\) min\(100%, calc\(var\(--surface-a\) \+ \d+%\)\), transparent\); \}/)
   assert.doesNotMatch(frosted, /:is\(\.menu, \.modal, \.tunnel-pop, \.toast, \.shown-pop\) \{[^}]*backdrop-filter/, 'no blur of their own')
   assert.match(frosted, /\.glass:not\(\.vibrant\) \.app\[data-dz\] :is\(\.rail, \.sidebar, \.side-strip\) \{ backdrop-filter: blur\(var\(--sp-6\)\) saturate\(1\.6\); \}/, "the rail's blur stays")
 })

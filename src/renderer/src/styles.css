@@ -4329,7 +4329,7 @@ html[data-motion='none'] .num-roll .num-out { visibility: hidden; }
 
 /* concentric corners (the convention by the --r-* tokens): each container's --r-out and --pad, its --r-in */
 .modal { --r-out: var(--r-window); --pad: var(--sp-5); }
-.menu { --r-out: var(--r-window); --pad: var(--mp); }
+.menu { --r-out: var(--r-window); --pad: var(--mp); } .rd-peek { --r-out: var(--r-window); --pad: var(--sp-1); }
 .palette-list { --r-out: var(--r-window); --pad: calc(var(--sp-5) + var(--sp-1)); } /* the modal's padding and the items' own margin */
 .actions.capsule, .reader-switch.capsule { --r-out: var(--r-pill); --pad: var(--sp-1); }
 .status .sb-group { --r-out: var(--r-pill); --pad: 0px; }
@@ -4338,7 +4338,7 @@ html[data-motion='none'] .num-roll .num-out { visibility: hidden; }
 .set-group { --r-out: var(--r-panel); --pad: var(--sp-6); }
 .board-col { --r-out: var(--radius); --pad: var(--sp-4); }
 .rd-turn { --r-out: var(--r-l); --pad: var(--sp-4); } /* a Reader turn's card */
-:is(.modal, .menu, .palette-list, .actions.capsule, .reader-switch.capsule, .status .sb-group, .need, .sidebar, .side-panel, .set-group, .board-col, .rd-turn) { --r-in: max(var(--r-xs), calc(var(--r-out) - var(--pad))); }
+:is(.modal, .menu, .rd-peek, .palette-list, .actions.capsule, .reader-switch.capsule, .status .sb-group, .need, .sidebar, .side-panel, .set-group, .board-col, .rd-turn) { --r-in: max(var(--r-xs), calc(var(--r-out) - var(--pad))); }
 .status .sb-group > button { border-radius: var(--r-in); }
 
 /* a page's head turns to glass as it scrolls (scroll-driven, no script): Settings and every Page (Board, Schedule,

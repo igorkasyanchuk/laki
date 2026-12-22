@@ -408,3 +408,11 @@ test('V73: the cursor light reaches the start cards, desk tiles and conflict car
   }
   assert.match(sheet('desk.css'), /\.desk-size:hover \{/)
 })
+
+// V74: the Reader's prompt list is one of the menus in Frosted: in every rule that draws .menu's surface
+test('V74: the prompt list has the menus’ surface in Frosted', () => {
+  const css = sheet('looks/frosted.css')
+  for (const m of css.match(/:is\(\.menu, [^)]*\.toast\b[^)]*\)[^{]*\{/g) ?? []) assert.ok(m.includes('.rd-peek'), `a surface rule for .menu and not .rd-peek: ${m}`)
+  assert.match(css, /\[data-look='frosted'\] \.rd-peek \{ --r-out: var\(--f-menu-r\); \}/)
+  assert.match(css, /\.rd-peek :is\(li, \.rd-peek-q\) \{ border-color: transparent; border-radius: var\(--r-in\); \}/)
+})
