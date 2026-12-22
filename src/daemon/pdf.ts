@@ -1,8 +1,8 @@
 // #5: a PDF's pages for its big view and its comments (PdfView.tsx): each page drawn by macOS's own PDFKit (through
 // osascript's JavaScript, nothing installed), as a JPEG PDF_W wide, with its lines of text and where each sits on the
 // page (fractions of it, from the top left), so a box or a selection there can quote them. The first PDF_PAGES only.
-// Off a Mac, or one PDFKit can't open (locked, broken): none, its file card as before. The last few kept by path,
-// time and size. A page at most 3 times as tall as it's wide is drawn whole (a taller one: narrower). ponytail: a
+// Off a Mac, or one PDFKit can't open (locked, broken): none, its file card as before. The finished ones kept by path,
+// time and size, up to PDF_KEEP of them, the oldest out first; two drawn at a time, the rest in line (R108). A page at most 3 times as tall as it's wide is drawn whole (a taller one: narrower). ponytail: a
 // rotated page (90, 180 or 270) has no lines, so no words to select there (a box still marks it)
 import type { Stats } from 'node:fs'
 import { run } from './toolStop.ts'
@@ -14,10 +14,12 @@ export const PDF_MAX = 50 << 20 // the file
 export const PDF_PAGES = 30
 const PDF_W = 1100
 const LINES_MAX = 600 // a page's
+const PDF_KEEP = 64 << 20 // of finished ones, in characters: their pictures and lines
+const PDF_JOBS = 2 // osascripts at once
 
 const SCRIPT = `ObjC.import('Quartz'); ObjC.import('AppKit')
 function run(argv) {
-  const [path, max, width] = [argv[0], Number(argv[1]), Number(argv[2])]
+  const [path, max, width, most] = [argv[0], Number(argv[1]), Number(argv[2]), Number(argv[3])]
   const doc = $.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(path))
   if (doc.isNil()) throw new Error('not a PDF it can read')
   if (doc.isLocked) throw new Error('locked with a password')
@@ -34,7 +36,7 @@ function run(argv) {
     const all = page.numberOfCharacters && !rotated ? page.selectionForRange($.NSMakeRange(0, page.numberOfCharacters)) : $()
     if (!all.isNil()) {
       const ls = all.selectionsByLine
-      for (let k = 0; k < ls.count; k++) {
+      for (let k = 0; k < ls.count && lines.length < most; k++) {
         const s = ls.objectAtIndex(k)
         const t = s.string.js
         if (!t || !t.trim()) continue
@@ -48,15 +50,33 @@ function run(argv) {
   return JSON.stringify({ count: doc.pageCount, pages })
 }`
 
-const kept = new Map<string, Promise<PdfDoc>>()
+const kept = new Map<string, { doc: PdfDoc; size: number }>()
+const pending = new Map<string, Promise<PdfDoc>>() // asked again meanwhile: the same one
+let jobs = 0
+const line: (() => void)[] = [] // waiting for a place, in order
+async function placed<T>(f: () => Promise<T>) {
+  if (jobs >= PDF_JOBS) await new Promise<void>(go => line.push(go)) // its place is handed over, never counted twice
+  else jobs++
+  try {
+    return await f()
+  } finally {
+    const next = line.shift()
+    if (next) next()
+    else jobs--
+  }
+}
+const draw = (abs: string) => run('osascript', ['-l', 'JavaScript', '-e', SCRIPT, abs, String(PDF_PAGES), String(PDF_W), String(LINES_MAX)], { timeout: 60000, maxBuffer: 128 << 20 }).then(r => String(r.stdout))
 const unit = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0)
-export function pdfOf(abs: string, st: Stats): Promise<PdfDoc> {
+// runner, keep: the tests' own
+export function pdfOf(abs: string, st: Pick<Stats, 'mtimeMs' | 'size'>, runner: (abs: string) => Promise<string> = draw, keep = PDF_KEEP): Promise<PdfDoc> {
   const key = `${abs}\n${st.mtimeMs}\n${st.size}`
   const had = kept.get(key)
-  if (had) return had
-  const doc = run('osascript', ['-l', 'JavaScript', '-e', SCRIPT, abs, String(PDF_PAGES), String(PDF_W)], { timeout: 60000, maxBuffer: 128 << 20 })
+  if (had) return Promise.resolve(had.doc)
+  const same = pending.get(key)
+  if (same) return same
+  const doc = placed(() => runner(abs))
     .then(r => {
-      const d = JSON.parse(String(r.stdout)) as PdfDoc
+      const d = JSON.parse(r) as PdfDoc
       return {
         count: Number(d.count) || 0,
         pages: (Array.isArray(d.pages) ? d.pages : []).map(p => ({
@@ -69,11 +89,20 @@ export function pdfOf(abs: string, st: Stats): Promise<PdfDoc> {
         })),
       }
     })
+    .then(doc => {
+      const size = doc.pages.reduce((n, p) => p.lines.reduce((m, l) => m + l.t.length, n + p.image.length), 0)
+      if (size <= keep) kept.set(key, { doc, size })
+      for (let all = [...kept.values()].reduce((n, x) => n + x.size, 0); all > keep; ) {
+        const [old, x] = kept.entries().next().value!
+        kept.delete(old)
+        all -= x.size
+      }
+      return doc
+    })
     .catch(e => {
-      kept.delete(key)
       throw new Error(/locked with a password|not a PDF it can read/.exec(String((e as { stderr?: unknown }).stderr ?? (e as Error).message))?.[0] ?? "macOS couldn't draw its pages")
     })
-  kept.set(key, doc)
-  if (kept.size > 4) kept.delete(kept.keys().next().value!)
+    .finally(() => pending.delete(key))
+  pending.set(key, doc)
   return doc
 }

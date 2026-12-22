@@ -29,6 +29,7 @@ Seven small features that share the prompt box, the queue and a workspace's bran
   in order, and exactly those follows to `queued` with their `nth`. Stop all holds that queue, so after the paste nothing is
   typed again while the text is still in the prompt; a message that would have started a turn gets no Esc: none began.
 - **PDF notes** (#5): daemon/pdf.ts draws pages with PDFKit through `osascript -l JavaScript` (macOS only; no package),
+  two PDFs at a time and the rest in line, the same one asked twice drawn once, finished ones kept up to 64 MB (R108),
   `readHere`'s `pdf: PdfDoc`; renderer/PdfView.tsx (lazy, pdfView.css) in SidePanel's preview and Artifacts' big view
   (the strip shows the first page). Each page's lines are spans laid over its picture (`TextLayer`: font size from the
   line's height in `cqw`, `scaleX` to its width), so a native selection quotes the PDF's own words; Box mode quotes the

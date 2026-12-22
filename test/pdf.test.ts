@@ -5,8 +5,9 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { noteKey, notesDrop, notesKeep, notesOf, onPages } from '../src/renderer/src/noteKeep.ts'
+import { pdfOf } from '../src/daemon/pdf.ts'
 import { type PdfMark, pdfNotes, pdfQuote } from '../src/shared/artPick.ts'
-import { shared } from './helpers.ts'
+import { shared, until } from './helpers.ts'
 
 const world = shared()
 
@@ -72,4 +73,44 @@ test('U101: unsent notes kept per workspace, place and file; sent or emptied, go
   notesKeep(a, { marks: [m(1, 1)], draft: null })
   notesKeep(a, none) // the last one removed by hand
   assert.deepEqual(notesOf(a), none)
+})
+
+test('R108: at most two PDFs drawn at once, the rest in order; the same one asked twice drawn once; a failed one frees its place; kept up to a budget', async () => {
+  const st = { mtimeMs: 1, size: 1 }
+  const ran: string[] = []
+  const open = new Map<string, { ok: () => void; no: (e: Error) => void }>()
+  let now = 0
+  let most = 0
+  const doc = (n: number) => JSON.stringify({ count: 1, pages: [{ n: 1, w: 1, h: 1, image: 'x'.repeat(n), lines: [{ t: 'word', x: 0, y: 0, w: 1, h: 1 }] }] })
+  const runner = (abs: string) => {
+    ran.push(abs)
+    most = Math.max(most, ++now)
+    return new Promise<string>((ok, no) => open.set(abs, { ok: () => ok(doc(36)), no })).finally(() => now--)
+  }
+  const ask = (abs: string, keep = 100) => pdfOf(abs, st, runner, keep) // 40 characters each: two kept
+  const all = ['a', 'b', 'c', 'd', 'e', 'a'].map(x => ask(x))
+  const failed = assert.rejects(all[1], /couldn't draw its pages/)
+  await until(() => ran.length === 2, 'two started')
+  assert.deepEqual(ran, ['a', 'b'])
+  open.get('b')!.no(new Error('boom'))
+  await failed
+  await until(() => ran.length === 3, "its place is the third one's")
+  for (const x of ['a', 'c', 'd', 'e']) await until(() => open.has(x), x), open.get(x)!.ok()
+  assert.equal((await all[5]).pages[0].lines[0].t, 'word')
+  await Promise.all([all[2], all[3], all[4]])
+  assert.deepEqual([ran, most], [['a', 'b', 'c', 'd', 'e'], 2])
+  // the failed one again; the newest two are kept, an older one is drawn again; one over the budget isn't kept
+  const again = ask('b')
+  await until(() => ran.length === 6, 'tried again')
+  open.get('b')!.ok()
+  await again
+  await Promise.all([ask('e'), ask('b')])
+  assert.equal(ran.length, 6, 'both kept')
+  for (const n of [7, 8]) {
+    const big = pdfOf('big', st, async abs => (ran.push(abs), doc(500)), 100)
+    assert.equal((await big).pages[0].image.length, 500)
+    assert.equal(ran.length, n, 'given, not kept')
+  }
+  await ask('e')
+  assert.equal(ran.length, 8, 'and it pushed none out')
 })
