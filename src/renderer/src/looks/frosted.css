@@ -555,3 +555,8 @@ html.contrast[data-look='frosted'] :is(.project-ws, .tab-list, .palette-list).sl
   html[data-look='frosted'] :is(.project-ws.slid > .ws:not(.ws-picked), .tab-list.slid > .tab, .palette-list.slid .palette-item).sel { box-shadow: none; }
   html[data-look='frosted'] :is(.project-ws, .tab-list, .palette-list).slid::before { box-shadow: inset 0 0 0 2px var(--accent); }
 }
+/* V80: the Reader's ▲▼ and prompt list (reader.css .rd-jump) one upright capsule, its buttons concentric pills: quiet by
+   their icons' color, not by fading the group (the list opens out of it). No blur: the chat scrolls under it */
+[data-look='frosted'] .rd-jump { --r-out: var(--r-pill); --pad: var(--sp-1); --r-in: max(var(--r-xs), calc(var(--r-out) - var(--pad))); gap: 0; padding: var(--pad); border-radius: var(--r-out); background: var(--cap-bg); box-shadow: var(--cap-lift, var(--lift-1)); opacity: 1; }
+[data-look='frosted'] .rd-jump > button { border: none; border-radius: var(--r-in); corner-shape: round; background: none; color: var(--muted); }
+[data-look='frosted'] .rd-jump > button:is(:hover, :focus-visible, .on) { background: var(--f-well); color: var(--fg); }

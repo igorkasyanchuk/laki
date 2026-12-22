@@ -477,3 +477,13 @@ test('V79: a checkbox and a radio are drawn in Frosted, each state with a rule',
   for (const l of block.split('\n').slice(1)) assert.ok(l.includes("[data-look='frosted'] input"), `in the look's scope: ${l.slice(0, 80)}`)
   for (const l of block.split('\n').slice(1)) assert.ok(l.includes(':not(.shown-radio'), `never a hidden one: ${l.slice(0, 80)}`)
 })
+
+// V80: the Reader's ▲▼ and prompt list one capsule in Frosted, quiet by color, never clipped (its list opens out of it)
+test('V80: the Reader prompt buttons are one capsule in Frosted', () => {
+  const css = sheet('looks/frosted.css')
+  const group = /\[data-look='frosted'\] \.rd-jump \{([^}]*)\}/.exec(css)?.[1] ?? ''
+  for (const s of ['background: var(--cap-bg);', 'box-shadow: var(--cap-lift, var(--lift-1));', '--r-out: var(--r-pill);', 'opacity: 1;']) assert.ok(group.includes(s), s)
+  assert.doesNotMatch(group, /backdrop-filter|overflow|\d+px/)
+  assert.match(css, /\[data-look='frosted'\] \.rd-jump > button \{ border: none; border-radius: var\(--r-in\);[^}]*color: var\(--muted\); \}/)
+  assert.match(css, /\.rd-jump > button:is\(:hover, :focus-visible, \.on\) \{[^}]*color: var\(--fg\); \}/)
+})

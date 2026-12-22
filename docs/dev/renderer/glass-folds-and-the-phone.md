@@ -111,3 +111,5 @@ V76: in Frosted the strips over the prompt (`.queue-strip`: the queue, a plan, a
 V78: Frosted's small floats (a link's and a workspace's peek, New workspace's Start menu, `@`'s list, the page picker, an achievement) have the menus' edge, fill, rim and `--f-menu-r`; What's new and a help card the dialogs' and `--f-float-r`. No blur of their own is added: in full glass they are solid under the rim. A workspace's peek keeps its color on its left edge. Laki AI's window takes `--f-float-r`, its fill opaque.
 
 V79: Frosted draws its own checkboxes and radios (`appearance: none`, 14px, `--on-fill` and a mark in `--f-mark`, the accent's text color, a dash while mixed), their baseline the box's bottom edge as the system's (an empty `::after`). Not the hidden `.shown-radio`, not Mantine's; a border in `--fg` with more contrast; forced colors: the system's.
+
+V80: the Reader's ▲▼ and prompt list button (`.rd-jump`) are one upright capsule in Frosted (`--cap-bg`, solid where that is), its buttons concentric; at rest their icons are `--muted`, the group itself never faded, so the list that opens out of it isn't either.
