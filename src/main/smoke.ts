@@ -204,7 +204,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['review', click('.review-tab'), '.full-review'],
     // U63: a line's comment box opens off the diff's flow (FullReview.tsx CommentPop): the diff no taller for it; the
     // same line's click closes it
-    ['review-comment', () => js("(d => (window.__h0 = d.scrollHeight, d.querySelector('.dl-add')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))))(document.querySelector('.full-review .fr-diff'))"), () => js<boolean>("!!document.querySelector('.fr-cpop .dl-comment textarea') && document.querySelector('.full-review .fr-diff').scrollHeight <= window.__h0")],
+    ['review-comment', async () => (await waitFor(() => has('.full-review .fr-diff .dl-add'), 'the diff'), await nap(300), await js("(d => (window.__h0 = d.scrollHeight, d.querySelector('.dl-add')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))))(document.querySelector('.full-review .fr-diff'))")), () => js<boolean>("!!document.querySelector('.fr-cpop .dl-comment textarea') && document.querySelector('.full-review .fr-diff').scrollHeight <= window.__h0")],
     ['review-comment-off', () => js("document.querySelector('.full-review .fr-diff .dl-add')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))"), () => js<boolean>("!document.querySelector('.fr-cpop')")],
     // the change map (Diff.tsx ChangeMap) beside a diff taller than its scroller: a press near its bottom scrolls there
     ['review-map', async () => {
@@ -235,7 +235,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['settings-shell', link('laki://settings/terminal?spot=Shell'), () => js<boolean>(`[...document.querySelectorAll('.settings-main select')].some(s => s.options[0]?.textContent.startsWith('Your login shell') && s.options[s.options.length - 1].value === '…')`)],
     // Settings › Notifications: an old link to a setting General held lands there, its table drawn (6 rows and more)
     // Keep the screen on: under Keep the Mac awake while agents work, and only while that's on
-    ['settings-screen', async () => (await rpc('settingsSet', { keepAwake: true, keepScreenOn: true }), await link('laki://settings/git?spot=Keep the screen on')()), () => hasText('.settings-main .switch-row.sub', 'Keep the screen on')],
+    ['settings-screen', async () => {
+      await link('laki://settings/git?spot=Keep the Mac awake while agents work')()
+      await waitFor(() => hasText('.settings-main .switch-row', 'Keep the Mac awake'), 'Git & worktrees')
+      await clickText('.settings-main .switch-row', 'Keep the Mac awake')
+      await waitFor(() => hasText('.settings-main .switch-row.sub', 'Keep the screen on'), 'its row')
+      await clickText('.settings-main .switch-row.sub', 'Keep the screen on')
+    }, () => hasText('.settings-main .switch-row.sub[aria-checked="true"]', 'Keep the screen on')],
     ['settings-screen-off', () => clickText('.settings-main .switch-row', 'Keep the Mac awake'), async () => !(await hasText('.settings-main .switch-row.sub', 'Keep the screen on'))],
     ['settings-notify', link('laki://settings/general?spot=Quiet'), async () => (await hasText('.settings-nav > button.on', 'Notifications')) && (await js<number>("document.querySelectorAll('.nt-table tbody tr').length")) >= 6],
     // every section of Settings, its rows that fold open and the talk key's drawn: nothing past its card nor over the next
