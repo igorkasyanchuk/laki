@@ -268,6 +268,12 @@ test("gh isn't signed in: said once, its PR as of the last good scan, not GitHub
   writeFileSync(join(gh, 'pr.json'), good)
   await rig.rpc('prRefresh')
   assert.deepEqual(await prs(), [[6, undefined, false], [6, undefined, false]])
+  // out again, then none of its workspaces left: nothing there is scanned to clear the bar
+  writeFileSync(join(gh, 'pr.json'), 'To get started with GitHub CLI, please run:  gh auth login')
+  await rig.rpc('prRefresh')
+  assert.ok((await st()).ghOut)
+  for (const w of (await st()).workspaces) await rig.rpc('wsRm', { id: w.id })
+  assert.equal((await st()).ghOut, undefined)
 })
 
 test('autoFix and autoReview: they wait for an agent; CI goes over to you after 3 fixes in a row; a pass starts over', async t => {

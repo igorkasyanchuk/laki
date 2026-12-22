@@ -31,7 +31,7 @@ const plain = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' '
 // the words quoted are in what was read, whatever marks and tags are between them
 export const quotedIn = (proof: string, text: string) => plain(proof).trim().length >= 3 && [text, text.replace(/<[^<>]*>/g, ' ')].some(t => plain(t).includes(plain(proof)))
 // a message that names it: its address, or its title's words
-export const namesFocus = (text: string, f: BotFocus) => text.includes(f.ref) || (plain(f.title).trim().length >= 4 && plain(text).includes(plain(f.title)))
+export const namesFocus = (text: string, f: BotFocus) => text.includes(f.ref) || (f.kind === 'pr' && (n => !!n && new RegExp(`#${n}\\b`).test(text))(/\/(\d+)\/?$/.exec(f.ref)?.[1])) || (plain(f.title).trim().length >= 4 && plain(text).includes(plain(f.title)))
 
 // what's against a Done: its items not checked, by name
 export function focusFact(f?: BotFocus): string | undefined {

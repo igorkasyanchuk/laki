@@ -911,7 +911,7 @@ export function view(): View {
     ...(flowsOn(state.settings) && { flows: state.flows?.map(flowView), flowFiles: flowFiles.at, flowHeard: flowFiles.heard }),
     ...(flowsOn(state.settings) && (p => p.length && { pausedFlows: p })(pausedFlows(state.flowStats))),
     api: API,
-    ...(state.ghOut && Object.keys(state.ghOut).length > 0 && { ghOut: state.ghOut }),
+    ...(state.ghOut && (o => Object.keys(o).length > 0 && { ghOut: o })(Object.fromEntries(Object.entries(state.ghOut).filter(([h]) => state.workspaces.some(w => !w.archived && (w.host ?? '') === h))))), // none of its workspaces left: nothing scans there to clear it
     ...(state.unsaved && { unsavedRescue: state.unsaved }), ...(diskFullNow() && { diskFull: diskFullNow() }), ...(saveErrNow() && { saveErr: saveErrNow() }),
     ...(machine.load && { load: { ...machine.load, heavy: machine.load.heavy.filter(h => !recHidden(h.ws)) } }), // Recording mode: a private one's name not in its menu
     ...(envUnread() && { envUnread: envUnread() }), ...(keysLocked().length && { secretsLocked: keysLocked() }), ...(keysLeft().length && { secretsLeft: keysLeft() }), ...(keysHeld().length && { secretsHeld: keysHeld() }), // names only (keychain.ts)
@@ -4247,13 +4247,13 @@ async function shellScan() {
 
 // Restart on another account: the tab's chat again on that account (the chats are shared: accounts.ts SHARED). A
 // turn at work stops (the app asks first)
-export function tabAccount(p: { tab: string; account: string }) {
+export function tabAccount(p: { tab: string; account: string }, own = false) { // own: you picked it (Auto fallback's: not)
   const t = findTab(p.tab)
   if (!isAccountAgent(t.preset)) throw new Error(`${t.name} isn't claude or codex: no accounts`)
   if (findWs(t.workspace).host) throw new Error(`${t.name} runs on an SSH host: its sign-in is that machine's`)
   if (!accountIds(t.preset).includes(p.account)) throw new Error(`no ${t.preset} account ${p.account}`)
   t.account = p.account
-  t.accountOwn = true
+  if (own) t.accountOwn = true
   save()
   spawnTab(t, { resume: true })
   changed()

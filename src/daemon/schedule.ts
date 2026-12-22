@@ -583,7 +583,7 @@ async function onlyIfCheck(s: Schedule, now: number): Promise<{ skip?: string; c
   const since = state.runs?.find(r => r.schedule === s.id && r.ok && !r.skipped && r.tab)?.at ?? 0 // its last run that started an agent
   if (o.kind === 'commits') {
     const base = s.base || (await branches(p.id)).main || 'HEAD'
-    await git(p, ...SAFE_GIT, 'fetch', '--quiet', 'origin', base).catch(() => {}) // none (no origin, offline): the local branch as it is
+    await git(p, ...SAFE_GIT, 'fetch', '--quiet', 'origin', base === 'HEAD' ? base : `refs/heads/${base}`).catch(() => {}) // none (no origin, offline): the local branch as it is
     const head = await git(p, 'rev-parse', '--verify', '--quiet', `origin/${base}^{commit}`).catch(() => git(p, 'rev-parse', '--verify', `${base}^{commit}`))
     if (s.lastHead && head === s.lastHead) return { skip: `no new commits on ${base}`, check: '' }
     return { head, check: head.slice(0, 12) }

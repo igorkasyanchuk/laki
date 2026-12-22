@@ -15,7 +15,7 @@ variable set to `~/.claude` would read another Keychain item). `linkShared` link
 todos, plans, skills, plugins, commands, agents, hooks, output-styles, settings.json, CLAUDE.md, keybindings.json; codex: sessions, archived_sessions,
 skills, prompts, config.toml, AGENTS.md) from the agent's own folder, at its making and each start, so a chat resumes on
 any account (claude's missing folders made in `~/.claude` first; `~/.codex` is never written: only what's there). `spawnTab` keeps `tab.account` (`accountFor`: its own, else its profile's, else `settings.accountUse`, else
-home; a removed one: home); `tabAccount` (a tab's right click › *Restart on another account*) sets it, marks it `accountOwn` and resumes.
+home; a removed one: home); `tabAccount` (a tab's right click › *Restart on another account*) sets it, marks it `accountOwn` (the window's call; Auto fallback's move doesn't) and resumes.
 C29: after the default changed, accountMove.ts' `accountSwitched` (⌘K, Settings) counts the open chats still on the one
 before (shared `accountStays`: not a host's, an `accountOwn` one, or one whose profile has an account) in one toast; its
 *Restart them* is the daemon's `accountMove` (`{ agent, was }` → `{ now, later, left }`): idle ones resume there now, one

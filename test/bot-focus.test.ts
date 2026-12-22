@@ -29,6 +29,8 @@ test('A107: the words that go on with it, a link without its token, words quoted
   assert.equal(focusFact({ ...f, items: f.items.map(i => ({ ...i, state: i.state === 'open' ? 'missing' as const : i.state })) }), '1 of 2 items missing (status bar)')
   assert.equal(focusFact({ ...f, items: [f.items[0]] }), undefined)
   assert.ok(namesFocus('put it in the backlog', f) && namesFocus('see https://x.dev/a', f) && !namesFocus('put it there', f))
+  const pr: BotFocus = { ...f, kind: 'pr', ref: 'https://github.com/o/r/pull/12', title: 'Search' }
+  assert.ok(namesFocus('look at #12 again', pr) && !namesFocus('look at #123', pr))
 })
 
 async function world(t: Parameters<typeof fresh>[0]) {
@@ -130,4 +132,20 @@ test('A107: a new subject changes it; a restart, a fresh chat and a side thread;
   await ask('the key for it', [call('laki_bot_focus', { op: 'add', items: [`the key sk-ant-${'api03-Ab1'.repeat(6)}`] }), body => (assert.match(last(body), /failed: a secret in it/), say('No.'))])
   await ask('forget the row', [body => call('laki_bot_focus', { op: 'mark', ids: [idOf(body, 'new row')], state: 'dropped' }), say('Gone.')])
   assert.deepEqual((await me()).focus.items, [])
+})
+
+test("A107: a PR said as #7 is kept by its URL: another project's #7 never proves it, and one that fits two is asked for", async t => {
+  const { or, rig, p, ask, me } = await world(t)
+  await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'one' })
+  await ask('work on PR #7', [call('laki_bot_focus', { op: 'set', kind: 'pr', ref: '#7' }), say('No PR yet.')])
+  assert.equal((await me()).focus, undefined)
+  assert.match(last(or.hits.at(-1)!.body), /no workspace has PR #7: give its URL/)
+  await rig.rpc('prRefresh')
+  await ask('work on PR #7', [call('laki_bot_focus', { op: 'set', kind: 'pr', ref: '#7' }), say('That PR.')])
+  assert.deepEqual((f => [f.ref, f.title])((await me()).focus), ['https://github.com/o/r/pull/7', 'PR #7'])
+  const two = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'two' })
+  writeFileSync(join(rig.home, 'gh', `pr-${two.branch.replace(/\//g, '_')}.json`), JSON.stringify({ number: 7, title: 'Other', state: 'OPEN', url: 'https://github.com/o/other/pull/7', statusCheckRollup: [] }))
+  await rig.rpc('prRefresh')
+  await ask('no, #7', [call('laki_bot_focus', { op: 'set', kind: 'pr', ref: '#7' }), say('Which?')])
+  assert.match(last(or.hits.at(-1)!.body), /several PRs are #7, give its URL/)
 })

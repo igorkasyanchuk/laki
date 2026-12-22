@@ -186,6 +186,7 @@ test('C29: accountMove: idle chats resume on the new default now, one at work af
   }
   await sleep(300)
   assert.equal(runs(ids.work).length, 1, 'at work: not yet')
+  assert.equal((await tabs()).find((x: any) => x.id === ids.own).accountOwn, true)
   await rig.rpc('hook', { tab: ids.work, state: 'done', payload: { hook_event_name: 'Stop', last_assistant_message: 'Done.' } })
   assert.equal((await until(() => runs(ids.work)[1], 'after its turn')).env.CLAUDE_CONFIG_DIR, a.dir)
   const now = Object.fromEntries((await tabs()).map((x: any) => [x.id, x.account]))

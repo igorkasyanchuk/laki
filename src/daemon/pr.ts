@@ -1065,7 +1065,8 @@ export async function wsUpdate(o: { ws: string; how?: unknown; fetch?: boolean /
   if (ws.kind !== 'worktree' || !ws.base) throw new Error(`${ws.id} has no base branch to update from`)
   gitGuard(ws, 'updated') // a planted rebase todo or submodule config: before its git runs
   const remote = o.fetch === true && /^origin\/(.+)/.exec(ws.base)?.[1]
-  if (remote) await git(ws, ...SAFE_GIT, 'fetch', 'origin', remote).catch(e => { throw new Error(`fetching ${ws.base}: ${firstLine((e as { stderr?: string }).stderr || (e as Error).message)}`) })
+  // refs/heads/: a branch may be named --upload-pack=…, which git would read as an option and run
+  if (remote) await git(ws, ...SAFE_GIT, 'fetch', 'origin', `refs/heads/${remote}`).catch(e => { throw new Error(`fetching ${ws.base}: ${firstLine((e as { stderr?: string }).stderr || (e as Error).message)}`) })
   if (o.fetch && (await git(ws, 'rev-list', '--count', `HEAD..${ws.base}`)) === '0') return { already: true }
   if (o.how === 'rebase') {
     busy()
@@ -1691,7 +1692,7 @@ async function queueStep(project: string) {
       if (pr.behind) {
         set('updating')
         const base = ws.base.replace(/^origin\//, '')
-        await git(ws, ...SAFE_GIT, 'fetch', 'origin', base).catch(() => '')
+        await git(ws, ...SAFE_GIT, 'fetch', 'origin', `refs/heads/${base}`).catch(() => '')
         if ((await mergeClean(ws)) === false) return stop(`it's behind ${base}, and merging ${base} in conflicts`)
         const up = await wsUpdate({ ws: ws.id }).then(() => '', e => (e as Error).message)
         if (up) return stop(`it's behind ${base}: ${up}`)

@@ -28,7 +28,7 @@ export function focusSaw(chat: string | undefined, method: string, r: unknown) {
 function resultOf(f: BotFocus, chat: string): string[] {
   if (f.kind === 'file') return existsSync(f.ref) && statSync(f.ref).size <= FILE_MAX ? [readFileSync(f.ref, 'utf8')] : []
   if (f.kind === 'spec') return (([project, slug]) => [planGet({ project, kind: 'spec', slug }).markdown])(f.ref.split('/'))
-  const pr = f.kind === 'pr' && state.workspaces.map(w => prOf(w.id)).find(p => p && (p.url === f.ref || `#${p.number}` === f.ref))
+  const pr = f.kind === 'pr' && state.workspaces.map(w => prOf(w.id)).find(p => p?.url === f.ref)
   return [...(seen.get(aiTurn(chat).signal as AbortSignal) ?? []), ...(pr ? [JSON.stringify(pr)] : [])]
 }
 // its address, checked and as it's kept
@@ -38,7 +38,11 @@ function refOf(b: Bot, kind: BotFocus['kind'], ref: string) {
   if (kind === 'spec') return ref.startsWith(`${botChat(b.id)}/`) ? ref : (s => `${s.project}/${s.slug}`)(specRef(ref))
   if (kind === 'workspace') return findWs(ref).id
   if (!/^(#\d+|https:\/\/\S+)$/.test(ref)) throw new Error('ref: the PR as #12 or its URL')
-  return ref.startsWith('#') ? ref : cleanLink(ref)
+  if (!ref.startsWith('#')) return cleanLink(ref)
+  // by its URL: two projects may each have a #12
+  const urls = [...new Set(state.workspaces.filter(w => !b.projects?.length || b.projects.includes(w.project)).flatMap(w => (p => (p && `#${p.number}` === ref ? [p.url] : []))(prOf(w.id))))]
+  if (urls.length !== 1) throw new Error(urls.length ? `several PRs are ${ref}, give its URL: ${urls.join(', ')}` : `no workspace has PR ${ref}: give its URL`)
+  return cleanLink(urls[0])
 }
 
 export function botFocus(o: { bot?: string; botChat?: string; op?: string; kind?: string; ref?: string; title?: string; items?: unknown; ids?: unknown; state?: string; proof?: string }) {
@@ -62,7 +66,7 @@ export function botFocus(o: { bot?: string; botChat?: string; op?: string; kind?
     const ref = refOf(b, kind, one(o.ref, 500))
     const same = at.focus?.kind === kind && at.focus.ref === ref ? at.focus : undefined
     const f: BotFocus = same ?? { kind, ref, title: '', items: [], at: Date.now() }
-    const title = one(o.title, 80) || f.title || ref.split('/').filter(Boolean).at(-1)! // its last part: a file's name
+    const title = one(o.title, 80) || f.title || ((x: string) => (kind === 'pr' ? `PR #${x}` : x))(ref.split('/').filter(Boolean).at(-1)!) // its last part: a file's name
     safe(title, ref, ...items)
     more(f)
     Object.assign(f, { title, at: Date.now() })

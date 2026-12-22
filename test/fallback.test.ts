@@ -32,7 +32,7 @@ test('auto fallback: at its plan limit a tab goes on on the next account in the 
   assert.equal(runs()[1].env.CLAUDE_CONFIG_DIR, work.dir)
   assert.match(runs()[1].args.join(' '), new RegExp(`--resume ${tab.resumeId}`)) // the same chat
   const on = await until(async () => (x => x.last === 'answer: continue' && x)(await rig.tab(ws.id)), 'it went on')
-  assert.deepEqual([on.limit, on.account], [undefined, work.id])
+  assert.deepEqual([on.limit, on.account, on.accountOwn], [undefined, work.id, undefined]) // Laki's move, not your pick (C29)
   // Work at its limit too (its reset at the default's time: another account's, so fresh): Spare; then Spare's: the
   // default and Work are still at theirs, so it waits
   await rig.rpc('hook', { tab: tab.id, state: 'failed', payload: limit(3) })

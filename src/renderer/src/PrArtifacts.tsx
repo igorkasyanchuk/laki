@@ -69,7 +69,7 @@ function Art({ a, draft }: { a: PrArtifact; draft?: Draft }) {
             {preview ? 'Source' : 'Preview'}
           </button>
           {send}
-          {preview && auto && !page.live ? <div ref={setBox} className="pr-art-frame waits" aria-hidden /> : preview ? <iframe ref={setBox} className="pr-art-frame" title={a.name} sandbox="allow-scripts" srcDoc={sealed(wholePage(a.body) ? a.body : `<!doctype html>${a.body}`, true)} /> : <pre className="pr-art-src">{a.body}</pre>}
+          {preview ? <div ref={setBox}>{auto && !page.live ? <div className="pr-art-frame waits" aria-hidden /> : <iframe className="pr-art-frame" title={a.name} sandbox="allow-scripts" srcDoc={sealed(wholePage(a.body) ? a.body : `<!doctype html>${a.body}`, true)} />}</div> : <pre className="pr-art-src">{a.body}</pre>}
         </>
       )}
     </details>

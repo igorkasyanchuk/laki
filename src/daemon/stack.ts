@@ -86,7 +86,7 @@ export async function wsRestack(o: { ws: string; from?: { tab?: string } }, was?
   // origin's when the local one is behind it (core's synced rule); offline or no origin: the local one as it is. A
   // followed parent's branch: the local one, just moved
   const remote = onto.startsWith('origin/') ? onto : `origin/${onto}`
-  if (!follow) await git(ws, ...SAFE_GIT, 'fetch', '--quiet', 'origin', remote.slice('origin/'.length)).catch(() => {})
+  if (!follow) await git(ws, ...SAFE_GIT, 'fetch', '--quiet', 'origin', `refs/heads/${remote.slice('origin/'.length)}`).catch(() => {})
   const target = !follow && onto !== remote && (await has(remote)) && (await git(ws, 'merge-base', '--is-ancestor', onto, remote).then(() => true, () => false)) ? remote : onto
   if (!merges && !tip) throw new Error(`where ${ws.name ?? ws.id} left ${parent?.name ?? 'its parent'} isn't known: rebase it yourself (git rebase --onto ${onto} <its parent's last commit>)`)
   const stop = async (how: string, e: unknown) => {

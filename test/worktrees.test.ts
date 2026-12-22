@@ -969,6 +969,21 @@ test("Change base: a worktree's diff against another branch; its own branch, an 
   assert.deepEqual(await files(), ['a.txt', 'mine.txt'])
 })
 
+test('W53: a base branch named as a git option is fetched as a branch: what it names never runs', async t => {
+  const rig = await fresh(t)
+  const g = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8' })
+  const bare = join(rig.home, 'origin.git')
+  g(rig.home, 'clone', '-q', '--bare', rig.repo, bare)
+  g(bare, 'update-ref', 'refs/heads/--upload-pack=./x', 'HEAD')
+  g(rig.repo, 'remote', 'add', 'origin', bare)
+  g(rig.repo, 'fetch', '-q', 'origin')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'odd', base: 'origin/--upload-pack=./x' })
+  writeFileSync(join(ws.path, 'x'), '#!/bin/sh\ntouch ran\nexit 1\n', { mode: 0o755 })
+  assert.deepEqual(await rig.rpc('wsUpdate', { ws: ws.id, fetch: true }), { already: true })
+  assert.equal(existsSync(join(ws.path, 'ran')), false)
+})
+
 test("F8: behind its base: the count, a clean update merges, a conflicting one goes to its agent; a rebase put back when it stops; an agent: its own workspace's", async t => {
   const rig = await fresh(t)
   const g = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8' })
