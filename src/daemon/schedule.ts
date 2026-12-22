@@ -1889,7 +1889,7 @@ async function replyOn(r: ScheduleRun, text?: string) {
 // ---------- T1: how a run ended: its tab's turns (core's turnEnds, turnWaits), the first day after it started; each
 // end again (it resumed, it ended again). A workflow's: its run's end (scheduleFlowEnded); an extension's: at once
 const OUTCOME_MS = 24 * 3600e3
-const recent = (r: ScheduleRun, now: number) => !!r.goesOn || now - r.at < OUTCOME_MS // a weekly limit's reset may be days off
+const recent = (r: ScheduleRun, now: number) => now - Math.max(r.at, r.goesOn?.at ?? 0) < OUTCOME_MS // one that goes on: a day from then (a weekly limit's reset may be days off)
 // Events that come together for one agent's tab (a review's comments, a failed check, a push: its tasks on events) go
 // to it as one message: held GATHER_MS from the first, then typed in, or queued while it works or asks; one still
 // waiting in its queue takes the ones after it (one queued row, "n events: …"). Their runs end with its turn (runEnded):
@@ -1984,6 +1984,12 @@ function goesOnTick(now: number) {
     const g = r.goesOn!
     const gone = !state.tabs.some(t => t.id === r.tab) || tabStatus(r.tab!) === 'exited'
     if (!gone && !g.on && tabStatus(r.tab!) === 'running') (g.on = true), (some = true)
+    // it went on and you stopped it (Esc ends no turn): a day after, it holds its tab and workspace no more, nothing told
+    if (!gone && g.on && !recent(r, now) && tabStatus(r.tab!) === 'idle') {
+      for (const x of [r, ...siblings(r)]) Object.assign(x, { state: 'stopped', endedAt: clock(), said: 'interrupted' }), delete x.goesOn
+      some = true
+      continue
+    }
     if (!gone && (g.on || now <= g.at + GOES_LATE)) continue
     some = true
     const what = g.why === 'limit' ? 'its plan limit' : 'an API error'

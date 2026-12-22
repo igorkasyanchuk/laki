@@ -452,6 +452,7 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   // nothing to commit and no commit the base hasn't: gh would open no PR (no commits between them), so said here, before
   // any gate runs
   const pk = await wsPeek(ws.id)
+  if (pk.dirty) pk.dirty -= pk.hidden ?? 0 // R113: edits git was told not to look at aren't in its commit
   if (pk.dirty === 0 && pk.ahead === 0) throw new Error(`nothing to ship: no changes, and no commits that ${ws.base} doesn't have`)
   if (mode === 'commit' && pk.dirty === 0) throw new Error('nothing to commit: no uncommitted changes')
   if (files && !files.length && pk.ahead === 0) throw new Error(`nothing to ship: no files picked, and no commits that ${ws.base} doesn't have`)

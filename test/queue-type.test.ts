@@ -13,7 +13,7 @@ mkdirSync(join(home, 'data'))
 const core = await import('../src/daemon/core.ts')
 core.load()
 const { rtOf, sessions, state } = core // state: as loaded
-const { deliver, typeInto } = await import('../src/daemon/queue.ts')
+const { deliver, noteFirst, typeInto } = await import('../src/daemon/queue.ts')
 const { Session } = await import('../src/daemon/session.ts')
 const unhandled: unknown[] = []
 process.on('unhandledRejection', e => unhandled.push(e))
@@ -47,6 +47,14 @@ test('R25: a message that fails (its text, the terminal) resolves false and the 
   assert.equal(await typeInto(s, 'nobody'), false)
   assert.equal(s.write('x'), false)
   assert.deepEqual(unhandled, [])
+})
+
+test("the project's note goes before words, never before a /command or a ! line: the next message has it", () => {
+  const tab = { id: 't-note' } as (typeof state.tabs)[number]
+  rtOf(tab.id).noteDue = 'a note'
+  assert.deepEqual([noteFirst(tab, '/status'), noteFirst(tab, '!ls')], ['/status', '!ls'])
+  assert.match(noteFirst(tab, 'hello'), /a note[^]*hello$/)
+  assert.equal(noteFirst(tab, 'again'), 'again')
 })
 
 test('R24: a queued message whose session ends while it is typed stays first in the queue, and goes once the tab is up again', async () => {

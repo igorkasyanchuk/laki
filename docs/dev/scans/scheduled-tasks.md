@@ -50,7 +50,8 @@ updates it. A turn Laki goes on with itself (W48: `turnEnds`' `limit`, or `again
 stays `running` with `goesOn: { why, at, on? }` (`on`: it has begun), no report, no failure counted, none of the tasks after
 it started, no place at once taken, its tab and workspace never tidied away; the next turn's end clears it and settles the
 run. Its tab closed, or nothing begun 10 minutes past `at` (`GOES_LATE`): failed (`goesOnTick`, each tick, so through a
-restart), and what waits on *any* starts then. A run with one is looked at past its first day (`recent`: a weekly limit).
+restart), and what waits on *any* starts then. It went on and you stopped it (an Esc ends no turn): *stopped* a day past
+`at`, nothing told or started. A run with one is looked at past its first day (`recent`: a weekly limit).
 The row: *Waiting for the plan limit, goes on at 14:00*. A workflow's run (`flow`: its id) ends by workflow.ts' `finish` calling `scheduleFlowEnded`; an extension's
 is `done` or `failed` at once. `ranTold`: extensions' `schedule.done` (`task`, `state`, `said`, `pr`, `diff`, `cost`) on
 each, and as the state changes, by the task's `notify` (unset `needs`: waiting or failed; `always`: done too; `never`)

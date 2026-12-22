@@ -21,6 +21,7 @@ test('readDoc: headings by style, paragraphs, items, table rows; markup in the t
         '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs></w:pPr><w:r><w:t>One</w:t><w:tab/><w:t>two</w:t><w:br/><w:t>&lt;b&gt;bold&lt;/b&gt;</w:t></w:r><w:del><w:r><w:delText>gone</w:delText></w:r></w:del><w:ins><w:r><w:t>!</w:t></w:r></w:ins></w:p>' +
         '<w:p/><w:p><w:r><w:t>  </w:t></w:r></w:p>' +
         p('first', style('Bul')) +
+        p('Restyled', `${style('1')}<w:pPrChange w:id="1" w:author="A"><w:pPr>${style('Bul')}<w:outlineLvl w:val="4"/></w:pPr></w:pPrChange>`) + // tracked: what it was before
         p('nested', '<w:numPr><w:ilvl w:val="1"/><w:numId w:val="2"/></w:numPr>') +
         '<w:moveFrom><w:r><w:t>moved</w:t></w:r></w:moveFrom>' +
         `<w:tbl><w:tr><w:tc>${p('Region')}</w:tc><w:tc>${p('Sales')}${p('net')}</w:tc></w:tr><w:tr><w:tc>${p('EU')}</w:tc><w:tc><w:tbl><w:tr><w:tc>${p('4')}</w:tc><w:tc>${p('2')}</w:tc></w:tr></w:tbl></w:tc></w:tr></w:tbl>` +
@@ -34,6 +35,7 @@ test('readDoc: headings by style, paragraphs, items, table rows; markup in the t
       { k: 'h', t: 'By its level', n: 3 },
       { k: 'p', t: 'One\ttwo\n<b>bold</b>!' },
       { k: 'li', t: 'first' },
+      { k: 'h', t: 'Restyled', n: 1 },
       { k: 'li', t: 'nested', n: 1 },
       { k: 'row', cells: ['Region', 'Sales\nnet'] },
       { k: 'row', cells: ['EU', '4\n2'] },

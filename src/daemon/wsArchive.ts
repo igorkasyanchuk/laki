@@ -46,13 +46,42 @@ export async function mayStop(ws: Workspace) {
 // its files are kept (wsArchive, wsTrash.ts trashKeep). Never under worktreeDo: other worktrees' calls go on
 export async function stopWsWait(ws: Workspace) {
   const all = tabsOf(ws.id).flatMap(t => sessions.get(t.id) ?? [])
+  wasUp.set(ws, new Set(tabsOf(ws.id).flatMap(t => (asleep.has(t.id) || sessions.get(t.id)?.exited !== false ? [] : [t.id]))))
   stopWs(ws)
   for (const end = Date.now() + 6000; all.some(s => !s.exited) && Date.now() < end; ) await new Promise(ok => setTimeout(ok, 25))
 }
-// it stays after all (its files couldn't be kept once it was stopped): its tabs again, their chats resumed
+const wasUp = new WeakMap<Workspace, Set<string>>() // its tabs that ran as it was stopped
+// it stays after all (its files couldn't be kept once it was stopped): its tabs that ran again, their chats resumed, the
+// other agents asleep till you look; as after a restart (restoreAll), never a Deploy's, Ship's or setup's: its command
+// would run twice. One that can't start says why itself
 export function startAgain(ws: Workspace) {
   detachedAs.delete(ws)
-  for (const t of tabsOf(ws.id)) if (!sessions.has(t.id)) spawnTab(t, { resume: true })
+  const ran = wasUp.get(ws)
+  state.tabs = state.tabs.filter(t => t.workspace !== ws.id || t.kind === 'agent' || t.kind === 'shell' || (t.kind === 'dev' && ran?.has(t.id)))
+  for (const t of tabsOf(ws.id)) {
+    if (sessions.has(t.id)) continue
+    if (!ran?.has(t.id)) asleep.add(t.id)
+    else
+      try {
+        spawnTab(t, { resume: true })
+      } catch (e) {
+        log(`${ws.id}: ${t.name} not started again: ${(e as Error).message}`)
+      }
+  }
+  save()
+  changed()
+}
+// one archive, delete or restore of a workspace at a time: each waits for its terminals (R114), and another one meanwhile
+// would remove the worktree under it, and keep what is left of it over the good copy
+const leaving = new Set<string>()
+export async function alone<T>(ws: Workspace, f: () => Promise<T>): Promise<T> {
+  if (leaving.has(ws.id) || restoring.has(ws.id)) throw new Error(`${ws.name ?? ws.id} is being ${restoring.has(ws.id) ? 'restored' : 'archived or deleted'} already`)
+  leaving.add(ws.id)
+  try {
+    return await f()
+  } finally {
+    leaving.delete(ws.id)
+  }
 }
 // a worktree you locked (git worktree lock) is yours to keep: deleting or archiving it is refused before anything stops
 // (an imported one's folder is never deleted: git refuses, its record goes)
@@ -119,8 +148,12 @@ export const soonList = () => state.workspaces.filter(w => w.archived && w.soon)
 // status' lines, and unsaved's submodules and ignored files (named, when there are some)
 // R109: files git can't keep (a repo inside with no commit, one it can't read) refuse it (ARCHIVE_FAILED), nothing
 // stopped or removed; allowLose (the user's second yes, never an agent's or an automatic archive's): archived without them
-export async function wsArchive(ref: string, o: { ifClean?: boolean; allowLose?: boolean } & GateOpts = {}): Promise<{ dirty?: number; subs?: string[]; ignored?: string[]; held?: GateHeld[]; detached?: DetachedKept } | undefined> {
+type Archived = { dirty?: number; subs?: string[]; ignored?: string[]; held?: GateHeld[]; detached?: DetachedKept } | undefined
+export async function wsArchive(ref: string, o: { ifClean?: boolean; allowLose?: boolean } & GateOpts = {}): Promise<Archived> {
   const ws = findWs(ref)
+  return alone(ws, () => archive(ws, o))
+}
+async function archive(ws: Workspace, o: { ifClean?: boolean; allowLose?: boolean } & GateOpts): Promise<Archived> {
   const scratch = scratchOf(ws) // No project's: its tabs stop, its folder stays as it is (no git to keep it in)
   if (ws.kind !== 'worktree' && !scratch) throw new Error('only worktree workspaces can be archived')
   lockNo(ws)

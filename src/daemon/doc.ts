@@ -46,7 +46,7 @@ export function readDoc(buf: Buffer): Doc {
   const ps: P[] = [] // a text box's paragraphs are inside another's
   let row: string[] | undefined
   let tables = 0
-  let skip = '' // inside: text moved away, or a box's second copy for an old Word
+  let skip = '' // inside: text moved away, a box's second copy for an old Word, or a paragraph's settings before a tracked change
   let deep = 0
   let run = 0
   let inT = false
@@ -60,7 +60,7 @@ export function readDoc(buf: Buffer): Doc {
     if (inT && !skip && p) p.t += unxml(text)
     if (name === 't') return void (inT = kind === 'open')
     if (skip) return void (name === skip && kind !== 'self' && (deep += kind === 'open' ? 1 : -1) === 0 && (skip = ''))
-    if ((name === 'moveFrom' || name === 'Fallback') && kind === 'open') return void ((skip = name), (deep = 1))
+    if ((name === 'moveFrom' || name === 'Fallback' || name === 'pPrChange') && kind === 'open') return void ((skip = name), (deep = 1))
     if (name === 'tbl') return void (kind !== 'self' && (tables += kind === 'open' ? 1 : -1))
     if (name === 'tr' && tables === 1) {
       if (kind === 'open') row = []

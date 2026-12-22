@@ -182,7 +182,7 @@ export async function sendMode(p: Parameters<typeof send>[0], mode: (typeof SEND
 // agy's new chat started with no prompt: the first message Laki types carries the note (agentCmd's noteDue), once
 export function noteFirst(tab: Tab, text: string) {
   const r = rtOf(tab.id)
-  if (!r.noteDue) return text
+  if (!r.noteDue || sendsAlone(text)) return text // a /command or a ! line: never a word before it (the next message has it)
   const note = r.noteDue
   delete r.noteDue
   return memoryFirst(note, text)

@@ -70,7 +70,7 @@ export async function hiddenEdits(ws: Workspace): Promise<string[]> {
   const there = (p: string) => ws.host || !!lstatSync(join(ws.path, p), { throwIfNoEntry: false })
   const marked = new Set((await git(ws, 'ls-files', '-v', '-z')).split('\0').filter(l => /^[Sa-z] /.test(l)).map(l => l.slice(2)).filter(p => !outOfCone(ws, p) && there(p)))
   if (!marked.size) return []
-  const idx = await turnIndex(ws, 'hidden')
+  const idx = await turnIndex(ws, `hidden-${randomBytes(4).toString('hex')}`) // a look's own: the window's (wsPeek) may still run beside an archive's
   if (!ws.host) mkdirSync(turnDir, { recursive: true, mode: 0o700 })
   try {
     await indexTo(ws, idx)

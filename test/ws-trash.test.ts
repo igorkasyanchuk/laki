@@ -316,6 +316,9 @@ test('R113: an edit in a file git was told not to look at: Archive if clean coun
     assert.equal(run(ws.path, 'status', '--porcelain'), '', 'git says nothing')
     const index = run(ws.path, 'ls-files', '-v')
     assert.deepEqual((await rig.rpc('shipDraft', { ws: ws.id })).files.map((x: any) => x.path), [])
+    await assert.rejects(rig.rpc('ship', { ws: ws.id, message: 'x' }), /nothing to ship: no changes/)
+    // looked at by several at once: each sees it
+    assert.deepEqual((await Promise.all(Array.from({ length: 6 }, () => rig.rpc('wsPeek', { id: ws.id })))).map((x: any) => x.dirty), Array(6).fill(1))
     assert.deepEqual(await rig.rpc('wsArchive', { id: ws.id, ifClean: true }), { dirty: 1 })
     assert.deepEqual([(await rig.rpc('wsPeek', { id: ws.id })).dirty, run(ws.path, 'ls-files', '-v')], [1, index], 'its own index as it was')
     await rig.rpc('wsArchive', { id: ws.id })
@@ -360,6 +363,51 @@ test('R114: what a tab still writes as its workspace is archived or deleted is i
   await rig.rpc('wsTrashRestore', { id: ws.id })
   assert.ok(mine() >= b.at + 20)
   assert.equal(mine(), b.out())
+})
+
+// one at a time: another archive or delete, while the first waits for its terminals, would remove the worktree under it
+test('two archives or deletes of a workspace at once: the second is refused, the files kept once', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'twice' })
+  writeFileSync(join(ws.path, 'mine.txt'), 'only here\n')
+  const up = async () => {
+    const tab = await rig.rpc('tabNew', { ws: ws.id, kind: 'shell' })
+    await until(async () => (await rig.screen(tab.id)).trim(), 'its prompt')
+    await rig.rpc('input', { tab: tab.id, data: `exec sh -c 'trap "sleep 1; exit" HUP; echo is-up; while :; do sleep 0.05; done'\r` }) // a second to end
+    await until(async () => /^is-up/m.test(await rig.screen(tab.id)), 'it runs')
+  }
+  for (const [first, back] of [['wsArchive', 'wsRestore'], ['wsRm', 'wsTrashRestore']]) {
+    await up()
+    const going = rig.rpc(first, { id: ws.id })
+    await new Promise(ok => setTimeout(ok, 300))
+    for (const m of ['wsArchive', 'wsRm']) await assert.rejects(rig.rpc(m, { id: ws.id }), /twice is being archived or deleted already/)
+    await going
+    assert.ok(!existsSync(ws.path))
+    await rig.rpc(back, { id: ws.id })
+    assert.equal(readFileSync(join(ws.path, 'mine.txt'), 'utf8'), 'only here\n')
+  }
+})
+
+test('an archive refused once its tabs were stopped starts again what ran, never a setup or a script that had ended', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ran = join(rig.home, 'setup-ran')
+  await rig.rpc('projectSet', { id: p.id, config: { setup: `echo x >> '${ran}'` } })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'refused' })
+  await until(() => existsSync(ran), 'its setup ran')
+  writeFileSync(join(ws.path, 'mine.txt'), 'only here\n')
+  const tab = await rig.rpc('tabNew', { ws: ws.id, kind: 'shell' })
+  await until(async () => (await rig.screen(tab.id)).trim(), 'its prompt')
+  // told to stop, it leaves a repo with no commit there: git add refuses the second look
+  await rig.rpc('input', { tab: tab.id, data: `exec sh -c 'trap "git init -q inner; exit" HUP; echo is-up; while :; do sleep 0.05; done'\r` })
+  await until(async () => /^is-up/m.test(await rig.screen(tab.id)), 'it runs')
+  await assert.rejects(rig.rpc('wsArchive', { id: ws.id }), /refused was not archived: its uncommitted files couldn't be kept/)
+  await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)?.status === 'idle', 'its shell is back')
+  await new Promise(ok => setTimeout(ok, 500))
+  assert.equal(readFileSync(ran, 'utf8'), 'x\n', 'the setup ran once')
+  await rig.rpc('projectSet', { id: p.id, config: { setup: '' } })
+  await rig.rpc('wsArchive', { id: ws.id, allowLose: true })
 })
 
 // R115: a Restore git can't finish: the files stay in git under a ref of their own, the workspace says so till they're back

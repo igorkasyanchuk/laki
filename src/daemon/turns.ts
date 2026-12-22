@@ -675,9 +675,9 @@ export function turnsTidy() {
   const live = new Set(state.workspaces.filter(w => !w.archived).map(w => `${w.id}.index`))
   const here = new Set(state.workspaces.map(w => `${w.id}.json`)) // F1: kept turns stay while the workspace does, archived too
   // S22: a running ship's files (its index, hooks copy, sums: the script reads them to its end); a restack's hooks copy
-  // (its push, pre-push running) changed in the last hour
+  // (its push, pre-push running) changed in the last hour, and an index an archive or a peek elsewhere reads (R113)
   const shipping = state.tabs.filter(t => t.kind === 'ship' && sessions.get(t.id)?.exited === false).map(t => `${t.workspace}.ship`)
-  const busy = (f: string) => shipping.some(s => f === s || f.startsWith(`${s}.`)) || (f.endsWith('.hooks') && (statSync(join(turnDir, f), { throwIfNoEntry: false })?.mtimeMs ?? 0) > Date.now() - 3600e3)
+  const busy = (f: string) => shipping.some(s => f === s || f.startsWith(`${s}.`)) || (/\.(hooks|(keep|hidden-\w+)(\.lock)?)$/.test(f) && (statSync(join(turnDir, f), { throwIfNoEntry: false })?.mtimeMs ?? 0) > Date.now() - 3600e3)
   for (const f of existsSync(turnDir) ? readdirSync(turnDir) : []) {
     if (f === 'inflight.json') fly(m => { for (const id of Object.keys(m)) if (!state.tabs.some(t => t.id === id)) delete m[id] }) // R3: closed tabs'
     else if (f.endsWith('.json')) {

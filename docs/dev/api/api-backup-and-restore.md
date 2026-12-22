@@ -219,7 +219,7 @@
   right before any `readIn`, `finish` writes this Mac's data out again on a branch from it (`laki-since`): what changed
   since goes through the secret check, is committed there and merged in (a conflict waits again, nothing here touched), and
   `hereKey` is the same as at that look, with no await before `readIn`. A merge not read in yet (a secret, a crash) is
-  finished by the next `syncRun`; `undo` goes back to `state.sync.was`, before the pull. `syncStatus` (`fetch`) says `theirs` (origin ahead) and `mine`
+  finished by the next `syncRun`; once read in, `mine` and `was` go before the push, so after a refused push the next sync fetches; `undo` goes back to `state.sync.was`, before the pull. `syncStatus` (`fetch`) says `theirs` (origin ahead) and `mine`
   (uncommitted or ahead). The five run one at a time (`one`: a status's writeOut mid-way through a sync's commit would
   send its folders half copied); `readIn` leaves a managed policy's settings out (`policySettings` refuses them). Git runs with `GIT_TERMINAL_PROMPT=0` (ssh as the user set it up), 2 minutes at most; a Mac with no
   git identity commits as Laki. The user's alone (gates.ts, agent no, remote no). `test/settings-sync.test.ts`.

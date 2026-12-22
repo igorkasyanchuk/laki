@@ -209,7 +209,7 @@ export async function copyIncludes(proj: Project, ws: Workspace) {
 // what deleting a worktree workspace takes with it, for the app's question: its uncommitted paths (the folder goes), its
 // commits not in the base and, of those, the ones on no remote (the branch keeps them); a git that fails, or a local one,
 // says nothing of it. subs, ignored: unsaved's, only when there are some
-export async function wsPeek(ref: string): Promise<{ dirty?: number; ahead?: number; unpushed?: number; subs?: string[]; ignored?: string[]; files?: string[] }> {
+export async function wsPeek(ref: string): Promise<{ dirty?: number; ahead?: number; unpushed?: number; subs?: string[]; ignored?: string[]; files?: string[]; hidden?: number /* of dirty, the ones git status and Ship say nothing of (R113) */ }> {
   const ws = findWs(ref)
   if (ws.kind !== 'worktree' || ws.archived || away(ws) || state.projects.find(p => p.id === ws.project)?.git === false || !(ws.host || existsSync(ws.path))) return {}
   const count = (args: string[]) => git(ws, ...args).then(s => Number(s) || 0, () => undefined)
@@ -219,7 +219,7 @@ export async function wsPeek(ref: string): Promise<{ dirty?: number; ahead?: num
     count(['rev-list', '--count', 'HEAD', '--not', ws.base, '--remotes']),
   ])
   const files = left?.files.filter(f => !left.subs.includes(f)).slice(0, 10) // E3: the dialog names them (a submodule's line is subs')
-  return { dirty: left?.dirty, ahead, unpushed, ...(left?.subs.length && { subs: left.subs }), ...(left?.ignored.length && { ignored: left.ignored }), ...(files?.length && { files }) }
+  return { dirty: left?.dirty, ahead, unpushed, ...(left?.subs.length && { subs: left.subs }), ...(left?.ignored.length && { ignored: left.ignored }), ...(files?.length && { files }), ...(left?.hidden && { hidden: left.hidden }) }
 }
 
 // what goes with a removed worktree: `dirty`, git status' lines (untracked ones whatever your status.showUntrackedFiles
@@ -286,7 +286,7 @@ export async function unsaved(ws: Workspace) {
   }
   const files = lines.filter(l => !isIgnored(l)).map(l => l.replace(/^\S{1,2}\s+/, '').replace(/^.* -> /, '').replace(/\/$/, '')) // XY, then the path (git()'s trim took the first line's space); a rename's new name
   const hidden = await hiddenEdits(ws) // R113: git status says nothing of these
-  return { dirty: lines.length - mine.length + hidden.length, subs, ignored, files: [...files, ...hidden] }
+  return { dirty: lines.length - mine.length + hidden.length, subs, ignored, files: [...files, ...hidden], hidden: hidden.length }
 }
 // R110: commits made on a detached HEAD, which removing the worktree would leave on nothing: on a branch of their own,
 // <branch>-detached (-2, -3 while taken), before anything is stopped. None when it's on a branch, or a branch, a remote's

@@ -90,14 +90,15 @@ and say why in its log.
 
 R113: an edit in a tracked file marked skip-worktree or assume-unchanged, which `git status` and `git add -A` leave out:
 files.ts `hiddenEdits` (`git ls-files -v`, those there and inside the workspace's folders, compared on a copy of the index
-with both bits off) adds them to `unsaved`'s `dirty` and `files` (Archive if clean, the automatic archives, the dialogs),
-and `archiveKeep` alone has them in its tree (`treeOf`'s `hidden`, on an index of its own). Ship, turns and the
-workspace's own index never do; Restore brings the edit back as a plain change, unmarked.
+with both bits off, each look on a copy of its own name) adds them to `unsaved`'s `dirty` and `files` (Archive if clean, the automatic archives, the dialogs),
+and `archiveKeep` alone has them in its tree (`treeOf`'s `hidden`, on an index of its own). Ship (it takes `wsPeek`'s
+`hidden` off `dirty`), turns and the workspace's own index never do; Restore brings the edit back as a plain change, unmarked.
 
 R114: the copy Restore brings back is taken twice, by `wsArchive` and by a delete's `trashKeep`: once with the tabs still
 running, to see that git can keep it at all, then `stopWsWait` (each tab's session ended, 6 s at most) and once more, so what
-an agent, a dev server or a shell wrote last is in it. The second one failing removes nothing and starts the tabs again
-(`startAgain`). What may refuse it otherwise (a locked worktree, R110's branch) is asked before anything stops (`mayStop`).
+an agent, a dev server or a shell wrote last is in it. The second one failing removes nothing and starts the tabs that ran
+again (`startAgain`: as after a restart, never a setup's, a Ship's or a script's; the other agents asleep). One of these at a
+time on a workspace (`alone`, `wsArchive` and the `wsRm` call): another one meanwhile is refused. What may refuse it otherwise (a locked worktree, R110's branch) is asked before anything stops (`mayStop`).
 
 R115: a Restore whose files git can't put back (`archiveBack`: a conflict with commits the branch got meanwhile, its markers
 left; a file in the way) moves their ref to `refs/laki/unrestored/<ws>-<time>`, read back before the old one goes, so no

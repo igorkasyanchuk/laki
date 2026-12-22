@@ -250,6 +250,9 @@ async function finish(mode: 'both' | 'pull', send?: boolean) {
     if (n === 9) throw new Error('Your settings, workflows or extensions kept changing meanwhile: Sync now again')
   }
   readIn()
+  // read in: nothing to go on with, so a push that's refused leaves a next sync that fetches
+  state.sync = { ...state.sync!, mode: undefined, mine: undefined, was: undefined }
+  save()
   await git(at(), 'branch', '-q', '-D', 'laki-here').catch(() => {})
   if (mode === 'both') await push()
   return done()

@@ -511,6 +511,22 @@ test("W48: a run at its plan limit goes on by itself: 'done' and 'any' after it 
   await rig.rpc('scheduleTick', { now: r.goesOn.at + 11 * 60e3 })
   assert.equal((await runsOf(rig, late.id))[0].state, 'failed')
 
+  // it goes on and you stop it (Esc ends no turn): running for a day after its reset, then stopped, nothing after it started
+  const esc = await chain('limit then esc')
+  await rig.rpc('scheduleRun', { id: esc.a.id })
+  r = await goes(esc.a.id, 'limit')
+  const at = r.goesOn.at
+  await rig.rpc('input', { tab: r.tab, data: 'tick\r' })
+  await until(async () => (await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === r.tab).status === 'running', 'it works')
+  await rig.rpc('scheduleTick', { now: Date.now() })
+  await rig.rpc('input', { tab: r.tab, data: '\x1b' })
+  await until(async () => (await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === r.tab).status === 'idle', 'stopped')
+  await rig.rpc('scheduleTick', { now: at + 23 * 3600e3 })
+  assert.equal((await runsOf(rig, esc.a.id))[0].state, 'running')
+  await rig.rpc('scheduleTick', { now: at + 25 * 3600e3 })
+  ;[r] = await runsOf(rig, esc.a.id)
+  assert.deepEqual([r.state, r.goesOn, await counts(esc)], ['stopped', undefined, [0, 0]])
+
   // an API error, then continue: one clean run
   const err = await chain('apierror please')
   await rig.rpc('scheduleTick', { now: err.a.next })
