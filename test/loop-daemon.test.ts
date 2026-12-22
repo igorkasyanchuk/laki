@@ -27,6 +27,7 @@ test('loop: a claude tab failing the same command gets one mark and one Needs yo
   assert.equal(v.tabs.filter((x: any) => x.loop).length, 1)
   assert.deepEqual(v.tabs.filter(needsTab).map((x: any) => x.id), [tab.id], 'one Needs you entry')
   assert.equal(v.tabs.find((x: any) => x.id === tab.id).loop.cmd, 'npm test')
+  await until(() => app.events.some(e => e.ev === 'loop'), 'told')
   assert.equal(app.events.filter(e => e.ev === 'loop').length, 1, 'told once')
   // Let it work: none again this turn
   await rig.rpc('failDismiss', { tab: tab.id })
@@ -39,5 +40,5 @@ test('loop: a claude tab failing the same command gets one mark and one Needs yo
   await until(async () => (await rig.tab(ws.id)).loop?.n === 3, 'a new spell')
   await hook('PostToolUse', { tool_name: 'Bash', tool_input: { command: 'npm test' } })
   assert.equal(await loop(), undefined, 'it works now')
-  assert.equal(app.events.filter(e => e.ev === 'loop').length, 2)
+  await until(() => app.events.filter(e => e.ev === 'loop').length === 2, 'told again')
 })
