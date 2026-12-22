@@ -735,6 +735,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['account-switch', async () => {
       const a = await rpc<{ id: string }>('accountAdd', { agent: 'claude', name: 'Work' })
       await waitFor(async () => !!(await rpc<View>('state')).settings.accounts?.some(x => x.id === a.id), 'the account')
+      if (!(await has('.palette-input'))) await key('k', true)()
+      await waitFor(() => has('.palette-input'), 'the palette')
       await typeIn('.palette-input', 'Switch Claude')
       await waitFor(() => hasText('.palette-item', 'Switch Claude Code to Work'), 'its item')
       await clickText('.palette-item', 'Switch Claude Code to Work')
