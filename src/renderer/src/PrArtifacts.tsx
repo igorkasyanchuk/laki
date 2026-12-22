@@ -6,6 +6,7 @@
 import { useState } from 'react'
 import type { PrArtifact } from '../../shared/types'
 import { artifactDraft } from '../../shared/fence'
+import { AutoPages, autoPages, useAutoPage } from './AutoPages'
 import { api } from './api'
 import { useLoad } from './Diff'
 import { Markdown } from './MarkdownView'
@@ -31,14 +32,17 @@ export function PrArtifacts({ ws, onBack, onOpen, draft }: { ws: string; onBack:
       <div className="sp-body">
         {err && <div className="warn small pad">{err}</div>}
         {d && !d.list.length && <div className="muted small pad">No artifacts on its head commit. A workflow attaches them (an audit, a test summary); they show here as it does.</div>}
-        {d?.list.map(a => <Art key={a.n} a={a} draft={draft} />)}
+        <AutoPages>{d?.list.map(a => <Art key={a.n} a={a} draft={draft} />)}</AutoPages>
       </div>
     </>
   )
 }
 
 function Art({ a, draft }: { a: PrArtifact; draft?: Draft }) {
-  const [preview, setPreview] = useState(false)
+  const [auto] = useState(autoPages) // U128: its page runs by itself once in sight; a phone: at Preview
+  const [preview, setPreview] = useState(auto)
+  const [box, setBox] = useState<Element | null>(null)
+  const page = useAutoPage(box, auto && preview)
   const [err, setErr] = useState('')
   const send = draft && (
     <button type="button" className="small" disabled={!draft.to} data-tip={draft.to ? `A draft in ${draft.to}'s box: its text as data, and "Fix what it found". Nothing is sent` : 'No agent here: start one first'} onClick={() => void draft.put(artifactDraft(a)).then(() => setErr(''), (e: Error) => setErr(e.message))}>
@@ -65,7 +69,7 @@ function Art({ a, draft }: { a: PrArtifact; draft?: Draft }) {
             {preview ? 'Source' : 'Preview'}
           </button>
           {send}
-          {preview ? <iframe className="pr-art-frame" title={a.name} sandbox="allow-scripts" srcDoc={sealed(wholePage(a.body) ? a.body : `<!doctype html>${a.body}`, true)} /> : <pre className="pr-art-src">{a.body}</pre>}
+          {preview && auto && !page.live ? <div ref={setBox} className="pr-art-frame waits" aria-hidden /> : preview ? <iframe ref={setBox} className="pr-art-frame" title={a.name} sandbox="allow-scripts" srcDoc={sealed(wholePage(a.body) ? a.body : `<!doctype html>${a.body}`, true)} /> : <pre className="pr-art-src">{a.body}</pre>}
         </>
       )}
     </details>

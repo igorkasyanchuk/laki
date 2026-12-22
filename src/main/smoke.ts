@@ -538,10 +538,29 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       mkdirSync(join(dataDir(), 'bots', helper.bot, 'artifacts'), { recursive: true })
       writeFileSync(join(dataDir(), 'bots', helper.bot, 'artifacts', 'demo.html'), '<h1>Demo</h1>')
       await botSays(helper.bot, 'Saved the page:\n\n`artifacts/demo.html`')
-      await waitFor(() => has('.bot-page-card .bot-page-run'), 'the page card')
-      if (await has('.bot-page-card iframe')) throw new Error('a frame before Run')
-      await click('.bot-page-card .bot-page-run')()
+      await waitFor(() => has('.bot-page-card'), 'the page card') // U128: its frame by itself, no click
     }, () => js<boolean>("!!document.querySelector('.bot-page-card iframe[sandbox=\"allow-scripts\"]')?.src.includes('/bot-page/')")],
+    // U128: a chat with four pages apart: the ones in sight run with no click, three at most, one far above doesn't till
+    // it's scrolled to; none while the chat's tab isn't shown
+    ['bots-page-auto', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      for (const n of [1, 2, 3, 4]) writeFileSync(join(dataDir(), 'bots', helper.bot, 'artifacts', `page-${n}.html`), `<h1>Page ${n}</h1>`)
+      const gap = Array.from({ length: 24 }, (_, i) => `Line ${i}.`).join('\n\n')
+      await botSays(helper.bot, [1, 2, 3, 4].map(n => `\`artifacts/page-${n}.html\`\n\n${gap}`).join('\n\n'))
+      const live = () => js<string[]>("[...document.querySelectorAll('.bot-page-card iframe')].map(f => f.title)")
+      const to = (n: number) => js(`[...document.querySelectorAll('.bot-page-card')].find(c => c.textContent.includes('page-${n}.html'))?.scrollIntoView({ block: 'center' })`)
+      await waitFor(async () => (await js<number>("document.querySelectorAll('.bot-page-card').length")) >= 5, 'the four cards')
+      await to(4)
+      await waitFor(async () => (await live()).includes('page-4.html'), 'the one in sight running')
+      if ((await live()).includes('page-1.html')) throw new Error('one far above runs')
+      await to(1)
+      await waitFor(async () => (await live()).includes('page-1.html'), 'it, scrolled to')
+      await waitFor(async () => !(await live()).includes('page-4.html'), 'the one left behind stopped')
+      if ((await live()).length > 3) throw new Error(`${(await live()).length} run`)
+      await clickText('.bots-page .seg button', 'Artifacts')
+      await waitFor(async () => !(await live()).length, 'none with its tab away')
+      await clickText('.bots-page .seg button', 'Chat')
+    }, async () => (await js<number>("document.querySelectorAll('.bot-page-card iframe').length")) <= 3],
     ['bots-page-big', async () => {
       await clickText('.bots-page .seg button', 'Artifacts')
       await waitFor(() => hasText('.bot-art-open', 'demo.html'), 'its page in Artifacts')

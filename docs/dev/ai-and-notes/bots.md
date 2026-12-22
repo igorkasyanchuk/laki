@@ -221,7 +221,10 @@ page; background, text and `color-scheme` only for one with no background of its
 (`BotPageModal`: U69, the shared Modal over the whole window, `aria-modal`, Close focused, the focus back as it closes;
 a frame keeps the theme it was made with, and once the window's differs, pageRuns.ts `themeStale`, its bar shows *Theme
 changed · Reload*: `useThemeNow` reads `colorsNow` again as the root's theme attributes change), and in its chat (MarkdownView's `LoneRefs`: a paragraph that is only a link or a backticked path,
-`shared/markdown.ts` `loneRef`) a card (`PageCard`) whose frame is made only at Run (`PageRuns`: 2 at once; R77: a third asks
+`shared/markdown.ts` `loneRef`) a card (`PageCard`) whose frame is made by itself while the card is in sight (U128:
+`AutoPages.tsx`, `pageAuto.ts` `autoLive`: 3 at once, the nearest the middle; one you touched stays, one you stopped waits for its
+Run; `ui.tsx` `useVisible`: 200px about it, 150 ms, none while the tab or the window is hidden). On a phone or with reduced data only
+at Run (`PageRuns`: 2 at once; R77: a third asks
 which to stop, inline in its card: pageRuns.ts `runOrAsk`, `runInstead`; `ponytail:` by count; U77: asked from Open, its
 buttons say *Stop & open <name>* and the page opens full size once one is stopped, `stopPick`); Open shows that card as a popover in the top layer, its frame never moved in the DOM, so
 the page keeps its state (Esc: back); Reload is a new key on the frame, and the box resizes by CSS; no postMessage bridge. **Files** with a message or `laki_send { files }` are copies (`filesTo`;

@@ -2,6 +2,7 @@
 // Markdown page (ArtifactView; ArtifactPane inside a popup: ShownBody.tsx). Out of panels.tsx: loaded as one opens
 import { Fragment, lazy, type MouseEvent, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { type ArtBlocked, artHostOk, artSay } from '../../shared/artHosts'
+import { AutoPages, autoPages, AutoThumb } from './AutoPages'
 import { type ArtMark, artNotes, pickOf } from '../../shared/artPick'
 import { ago } from '../../shared/widget'
 import type { Doc } from '../../daemon/doc'
@@ -271,6 +272,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
   const [gallery, setGallery] = useState(false) // Larger: every one here big, with its details; the big view over it, back to it as that closes
   const [dir, setDir] = useState('') // the folder shown, '' the storage folder itself
   const [seen, setSeen] = useState<Record<string, Seen>>({}) // each file's content, by path and time: read once
+  const [auto] = useState(autoPages) // U128: a page runs by itself (not on a phone)
   const asked = useRef(new Set<string>())
   const api = useRef(a)
   api.current = a
@@ -319,9 +321,9 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
     asked.current.add(key(f))
     api.current.read(f.path).then(c => setSeen(s => ({ ...s, [key(f)]: c })), e => setSeen(s => ({ ...s, [key(f)]: { error: String(e?.message ?? e) } })))
   }
-  // ponytail: previews for the newest 60 of 2 MB or less (a picture comes whole); the rest load as they're opened
+  // a preview of one of 2 MB or less (a picture comes whole), read as its card comes in sight (AutoThumb); the rest as they're opened
   // a PDF's read draws its pages (the daemon's pdf.ts): only as it's shown big, its first page the card's picture then
-  useEffect(() => void here?.slice(0, 60).forEach(f => f.size <= 2 << 20 && !linkOf(f.path) && !PDF.test(f.path) && need(f)), [here])
+  const peek = (f: Artifact) => void (f.size <= 2 << 20 && !linkOf(f.path) && !PDF.test(f.path) && need(f))
   const i = here && big !== null ? here.findIndex(f => f.path === big) : -1
   const at = here && i >= 0 ? here[i] : null
   const step = (d: number) => here?.length && i >= 0 && setBig(here[(i + d + here.length) % here.length].path)
@@ -431,12 +433,13 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
       )
     return <span className="art-ext">{f.path.includes('.') ? f.path.split('.').pop() : 'file'}</span>
   }
-  // a page live, scaled down, no clicks, loaded as it scrolls in: the newest max of them (each runs its scripts), again
-  // as it's written anew. ponytail: the strip's 8 and Larger's 24 by count, not by what each page costs
-  const live = (f: Artifact, k: number, max: number) => (page => page && <iframe key={`${f.path}:${f.at}`} className="art-gframe" onLoad={e => e.currentTarget.classList.add('painted')} title={f.path} sandbox="allow-scripts" tabIndex={-1} loading="lazy" src={page} />)(!linkOf(f.path) && HTML.test(f.path) && k < max ? a.page?.(f.path) : undefined)
-  // Larger's previews: a page live (the newest 24), more of a text's lines
-  const wideLook = (f: Artifact, k: number) => {
-    const page = live(f, k, 24)
+  // a page live, scaled down, no clicks, while its card is in sight (U128: AutoPages, each runs its scripts), again as it's
+  // written anew. ponytail: the strip's 8 at once and Larger's 24 by count, not by what each page costs
+  const live = (f: Artifact, on: boolean) => (page => page && <iframe key={`${f.path}:${f.at}`} className="art-gframe" onLoad={e => e.currentTarget.classList.add('painted')} title={f.path} sandbox="allow-scripts" tabIndex={-1} loading="lazy" src={page} />)(on && pageOf(f) ? a.page?.(f.path) : undefined)
+  const pageOf = (f: Artifact) => auto && !linkOf(f.path) && HTML.test(f.path) && !!a.page
+  // Larger's previews: a page live, more of a text's lines
+  const wideLook = (f: Artifact, on: boolean) => {
+    const page = live(f, on)
     if (page) return page
     const c = seen[key(f)]
     return c && !('error' in c) && c.text !== undefined && !linkOf(f.path) && !/\.(csv|tsv)$/i.test(f.path) ? <pre>{c.text.split('\n').slice(0, 40).join('\n')}</pre> : look(f)
@@ -559,6 +562,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
         )}
         <IconButton icon="x" title="Close" onClick={onClose} />
       </div>
+      <AutoPages max={8}>
       <div className="art-strip">
         {err && <span className="warn small">{err}</span>}
         {files && !files.length && !links.length && <span className="muted small">Nothing kept yet</span>}
@@ -583,7 +587,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
             <span className="art-name">{name}</span>
           </button>
         ))}
-        {chip !== 'laki' && here?.map((f, k) => {
+        {chip !== 'laki' && here?.map(f => {
           const open = (el: HTMLElement) => (linkOf(f.path) ? go(linkOf(f.path)!.url) : openFrom(el, () => setBig(f.path)))
           return (
             // a div: a page's live preview is an iframe, which a button can't hold (Enter opens it, Space too or Quick Look)
@@ -598,16 +602,18 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
               onKeyDown={e => (e.key === ' ' && a.quick && !linkOf(f.path) ? (e.preventDefault(), a.quick(f.path)) : (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(e.currentTarget)))}
               {...(a.drag && !linkOf(f.path) && { draggable: true, onDragStart: (e: React.DragEvent) => (e.preventDefault(), a.drag!(f.path)) })}
             >
-              <span className="art-thumb">{live(f, k, 8) || look(f)}</span>
+              <AutoThumb key={`${f.at}`} page={pageOf(f)} onSeen={() => peek(f)}>{on => live(f, on) || look(f)}</AutoThumb>
               <span className="art-name">{linkOf(f.path)?.title ?? f.path.split('/').pop()}</span>
               {flat && folderOf(f.path) && <span className="art-dir">{folderOf(f.path)}</span>}
             </div>
           )
         })}
       </div>
+      </AutoPages>
       {gallery && !at && here && (
         <Modal title={`Artifacts${dir && !flat ? ` / ${dir}` : ''} · ${here.length + folders.length}`} onClose={() => setGallery(false)} wide loose>
           {tools && <div className="art-tools">{tools}</div>}
+          <AutoPages max={24}>
           <div className="art-gallery">
             {dir && !flat && (
               <button type="button" className="art-gcard dir" onClick={() => setDir(dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/')) : '')}>
@@ -623,21 +629,22 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
                 <span className="art-gmeta">Folder · {x.n} {x.n === 1 ? 'file' : 'files'} · {ago(x.at)}</span>
               </button>
             ))}
-            {/* by day (the sidebar's Recent groups), each card's live preview by its place in the whole list */}
-            {(idx => recentGroups(here, f => f.at, () => false).map(g => (
+            {/* by day (the sidebar's Recent groups) */}
+            {recentGroups(here, f => f.at, () => false).map(g => (
               <Fragment key={g.id}>
                 <h4 className="art-day">{g.label}</h4>
-                {g.ws.map(f => (k => (
+                {g.ws.map(f => (
               // a div: a page's preview is an iframe, which a button can't hold
               <div key={f.path} role="button" tabIndex={0} className="art-gcard" data-tip={linkOf(f.path) ? linkOf(f.path)!.url : `${f.path} · ${new Date(f.at).toLocaleString()}`} onClick={() => openOne(f)} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openOne(f))} onContextMenu={e => rightClick(e, f)}>
-                <span className="art-thumb">{wideLook(f, k)}</span>
+                <AutoThumb key={`${f.at}`} page={pageOf(f)} onSeen={() => peek(f)}>{on => wideLook(f, on)}</AutoThumb>
                 <span className="art-gname">{linkOf(f.path)?.title ?? f.path.split('/').pop()}</span>
                 <span className="art-gmeta">{details(f)}</span>
               </div>
-                ))(idx.get(f.path) ?? 0))}
+                ))}
               </Fragment>
-            )))(new Map(here.map((f, k) => [f.path, k])))}
+            ))}
           </div>
+          </AutoPages>
         </Modal>
       )}
       {at && here && (

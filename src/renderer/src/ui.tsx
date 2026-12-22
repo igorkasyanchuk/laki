@@ -905,6 +905,22 @@ export function useNear(): [(el: Element | null) => void, boolean] {
   }, [el, near])
   return [setEl, near]
 }
+// U128: true while the element is in sight (200px about it) and on is; false as its tab, page or window hides. One in
+// sight as it's drawn counts at once (the observer's first call), after 150 ms: a fast scroll past starts nothing
+export function useVisible(el: Element | null, on = true): boolean {
+  const [seen, setSeen] = useState(false)
+  useEffect(() => {
+    if (!el || !on) return
+    let t: ReturnType<typeof setTimeout> | undefined
+    let near = false
+    const set = () => (clearTimeout(t), near && document.visibilityState !== 'hidden' ? void (t = setTimeout(() => setSeen(true), 150)) : setSeen(false))
+    const o = new IntersectionObserver(es => ((near = !!es.at(-1)?.isIntersecting), set()), { rootMargin: '200px', scrollMargin: '200px' } as IntersectionObserverInit)
+    o.observe(el)
+    document.addEventListener('visibilitychange', set)
+    return () => (clearTimeout(t), o.disconnect(), document.removeEventListener('visibilitychange', set), setSeen(false))
+  }, [el, on])
+  return seen
+}
 // a page scrolled well down (its body, or a list of its own): ↑ back to the top. Its frame takes onScroll (capture: a
 // scroll doesn't bubble) and draws the button (Page, Settings, Help)
 export function useToTop(): [(e: { target: EventTarget }) => void, ReactNode] {

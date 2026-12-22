@@ -2,10 +2,12 @@
 // botPage gives its address to the window alone), in a frame with sandbox="allow-scripts" only (an opaque origin: no
 // cookies, no storage, no token of the app's) and a CSP that lets nothing out. No postMessage bridge: the app sends the
 // page nothing and listens to nothing from it. In a bot's chat a line that is only its path is a card; its frame is made
-// at Run, never by itself (a page in an old message or one a wake-up brought runs nothing)
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+// by itself while the card is in sight, a few at most (U128: AutoPages.tsx, pageAuto.ts), so one in an old message or a
+// wake-up's runs only as you look at it, with what's above to hold it. On a phone, or with reduced data, at its Run
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { api, bridge, daemonBase } from './api'
+import { AutoPages, autoPages, useAutoPage } from './AutoPages'
 import { hexOf } from './color'
 import { pageQuery } from '../../shared/pageTheme'
 import { type PageRun, type RunAsk, RUNS, runInstead, runOrAsk, stopPick, themeStale } from './pageRuns'
@@ -102,7 +104,8 @@ export function BotPageModal({ bot, info: at, onClose }: { bot: string; info: Pa
   )
 }
 
-// at most RUNS frames live in a thread (pageRuns.ts): a third Run asks which of the two to stop (R77)
+// at most RUNS frames live in a thread (pageRuns.ts): a third Run asks which of the two to stop (R77); a phone's: with a
+// mouse they run by themselves (AutoPages)
 type RunsCtx = { on: PageRun[]; run: (r: PageRun) => PageRun[] | undefined; instead: (stop: string, r: PageRun) => void; stop: (k: string) => void }
 const Runs = createContext<RunsCtx | undefined>(undefined)
 export function PageRuns({ children }: { children: React.ReactNode }) {
@@ -110,7 +113,7 @@ export function PageRuns({ children }: { children: React.ReactNode }) {
   const run = (r: PageRun) => (x => ('ask' in x ? x.ask : void setOn(x.on)))(runOrAsk(on, r))
   const instead = (stop: string, r: PageRun) => setOn(o => runInstead(o, stop, r))
   const stop = (k: string) => setOn(o => o.filter(x => x.k !== k))
-  return <Runs.Provider value={{ on, run, instead, stop }}>{children}</Runs.Provider>
+  return <Runs.Provider value={{ on, run, instead, stop }}><AutoPages>{children}</AutoPages></Runs.Provider>
 }
 
 const folder = (p: string) => p.replace(/\/[^/]*$/, '')
@@ -124,13 +127,17 @@ export function PageCard({ bot, path, fallback }: { bot: string; path: string; f
   const runs = useContext(Runs)
   const k = useId()
   const card = useRef<HTMLDivElement>(null)
+  const [el, setEl] = useState<HTMLDivElement | null>(null)
+  const setCard = useCallback((x: HTMLDivElement | null) => ((card.current = x), setEl(x)), [])
+  const [auto] = useState(autoPages)
+  const own = useAutoPage(el, auto)
   const [open, setOpen] = useState(false)
   const [ask, setAsk] = useState<RunAsk>() // R77: the running ones, one to stop for this; U77: and whether Open asked
-  const on = !!runs?.on.some(x => x.k === k)
+  const on = auto ? own.live : !!runs?.on.some(x => x.k === k)
   const [made, setMade] = useState<string>() // U69: its frame's theme, and the window's now
   const themeNow = useThemeNow(on)
   const me = { k, name: info?.name ?? path }
-  const run = (open = false) => (x => (x ? setAsk({ list: x, open }) : (setAsk(undefined), open && setOpen(true))))(runs?.run(me))
+  const run = (open = false) => auto ? (own.run(), open && setOpen(true)) : (x => (x ? setAsk({ list: x, open }) : (setAsk(undefined), open && setOpen(true))))(runs?.run(me))
   const big = on && open
   const was = useRef<DOMRect>(undefined) // V36: where it was as Open was pressed: it grows from there, and back
   useLayoutEffect(() => {
@@ -141,7 +148,7 @@ export function PageCard({ bot, path, fallback }: { bot: string; path: string; f
   const close = () => popoverCollapse(card.current, () => flushSync(() => setOpen(false)))
   if (!info) return <>{fallback}</>
   return (
-    <div ref={card} className={`bot-page-card pop-big ${big ? 'big' : ''}`} popover={big ? 'manual' : undefined} role={big ? 'dialog' : undefined} aria-label={big ? info.name : undefined} tabIndex={-1}>
+    <div ref={setCard} className={`bot-page-card pop-big ${big ? 'big' : ''}`} popover={big ? 'manual' : undefined} role={big ? 'dialog' : undefined} aria-label={big ? info.name : undefined} tabIndex={-1}>
       {big && <OnEscape run={close} />}
       <div className="bot-page-head">
         <Icon name="globe" size={13} />
@@ -150,9 +157,9 @@ export function PageCard({ bot, path, fallback }: { bot: string; path: string; f
         <span className="grow" />
         <Stale on={on && themeStale(made, themeNow)} reload={reload} />
         {on && <IconButton icon="refresh" title="Reload the page" onClick={reload} />}
-        {on && !big && <IconButton icon="stop" title="Stop the page" onClick={() => runs?.stop(k)} />}
+        {on && !big && <IconButton icon="stop" title="Stop the page" onClick={() => (auto ? own.stop() : runs?.stop(k))} />}
         {!big && (
-          <button type="button" className="small" onClick={() => ((was.current = card.current?.getBoundingClientRect()), on ? setOpen(true) : run(true))}>
+          <button type="button" className="small" onClick={() => ((was.current = card.current?.getBoundingClientRect()), on && !auto ? setOpen(true) : run(true))}>
             Open
           </button>
         )}
@@ -178,6 +185,8 @@ export function PageCard({ bot, path, fallback }: { bot: string; path: string; f
             </button>
           </div>
         </div>
+      ) : auto && !own.stopped ? (
+        <div className="bot-page-run waits" aria-hidden />
       ) : (
         <button type="button" className="bot-page-run" onClick={() => (setOpen(false), run())} aria-label={`Run ${info.name}`}>
           <Icon name="run" size={14} /> Run

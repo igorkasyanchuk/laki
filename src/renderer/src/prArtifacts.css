@@ -3,3 +3,4 @@
 .pr-art summary { cursor: pointer; }
 .pr-art-src { max-height: 360px; overflow: auto; white-space: pre-wrap; font-size: var(--fs-1); }
 .pr-art-frame { width: 100%; height: 480px; border: 1px solid var(--line); border-radius: var(--r-s); background: #fff; }
+.pr-art-frame.waits { background: var(--hover); }

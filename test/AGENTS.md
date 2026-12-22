@@ -92,3 +92,4 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
 | `test/resume.test.ts` | shared/resume.ts: each agent's resume command |
 | `test/creator.test.ts` | U127: the status bar's Created by (shared/types.ts `madeBy`): the open tab's maker, else its workspace's |
 | `test/term-links.test.ts` | U126: renderer termLinks.ts: the rail's pick, a web address' click |
+| `test/page-auto.test.ts` | U128: renderer pageAuto.ts: which page previews run by themselves |

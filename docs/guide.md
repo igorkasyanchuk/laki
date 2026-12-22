@@ -3240,8 +3240,8 @@ bot's own PRs and pushes never wake it); a routine it proposes itself is a card 
 plan is a card over its message box (dropped lines struck through, merged ones and the line they become): *Yes* applies
 all of it, *No* nothing. It never touches your lines, and doesn't run while *Never ask me* is on. **Artifacts**
 lists its files and its workspaces' by day, each with when it was added: a text file reads in place, over the list (× closes it), a page of its own opens big in Laki (a sandboxed frame: no requests out, × or Esc closes), *Show in Finder*,
-Delete (its own). A page it links or names by its path on a line of its own in an answer is a card in its chat: *Run* starts it in place
-(two at a time: a third asks which of the two to stop), *Open* shows it over the whole window and Esc brings it back, the page kept as you left it; *Reload* starts it again, and its bottom edge drags to make it taller; a page runs offline (one that asks for the web says so). It also keeps pages of its own, specs and brainstorms (`laki plan … --bot <name>`). Settings ›
+Delete (its own). A page it links or names by its path on a line of its own in an answer is a card in its chat. It runs in place
+while it's in sight, three at a time; one you clicked in stays, and *Stop* ends one till its *Run* (on a phone each waits for *Run*). *Open* shows it over the whole window and Esc brings it back, the page kept as you left it; *Reload* starts it again, and its bottom edge drags to make it taller; a page runs offline (one that asks for the web says so). It also keeps pages of its own, specs and brainstorms (`laki plan … --bot <name>`). Settings ›
 **Folders** gives it folders to read, or *Read & write* (never `/`, your home or Laki's data folder); a delete or move
 there is a card. It can message another bot (Settings › General › *Other bots*: none may message it, or it may message
 only the ones ticked), 50 a day, at most 3 hand-offs in a chain; such a message is never your word.
@@ -4039,7 +4039,7 @@ title large at the top and small in the glass head once you scroll.
   workspace's first tab and keeps its path when the workspace is renamed. Ask an agent to put screenshots, reports
   or exports there; *Info*'s *Storage* opens it, and the status bar's *Artifacts: n* (the files in it, hidden
   ones not counted; none at 0) shows them here (⌘⇧A shows or hides them): a strip of previews over the status bar, newest
-  first (an HTML page live, scaled down: the newest 8); click one for a big view (images, text, Markdown rendered, an HTML page in a frame), ← and → for the others. Its folders come first:
+  first (an HTML page live, scaled down, as it comes in sight); click one for a big view (images, text, Markdown rendered, an HTML page in a frame), ← and → for the others. Its folders come first:
   click one to go in, the path at the top (or ←) to go back out. *Larger* (the strip's ⤢) shows them all big in a
   window of their own: a grid of cards, an HTML page live (scaled down), a picture, a text's first 40 lines, each with
   its kind, size, lines and age under it (its path and time on hover), by day (Today, Yesterday, Last 7 days…); click one for its big view, which goes back to

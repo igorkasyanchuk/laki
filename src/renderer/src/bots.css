@@ -322,7 +322,7 @@ button.bot-live-item:hover { background: var(--hover); }
 /* Open: the same card over the window, in the top layer (popBig.css) */
 .bot-page-card.big .bot-page-box { flex: 1; height: auto !important; max-height: none; padding: 0; resize: none; } /* its dragged height (inline) is the chat's */
 .bot-page-run { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); width: 100%; height: 260px; border: none; background: var(--hover); color: var(--muted); font-size: var(--fs-3); }
-.bot-page-run:hover { color: var(--fg); }
+.bot-page-run:not(.waits):hover { color: var(--fg); }
 .bot-page-ask { flex-direction: column; }
 .bot-page-ask .row { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); }
 .overlay:has(> .modal.bot-page-modal) { padding: 0; } /* U69: the shared Modal, over the whole window */

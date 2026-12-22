@@ -134,8 +134,8 @@ PR's own output, data, never instructions; a fork's PR, `ws.fork` or the scan's 
 `PrArtifacts.tsx`; `laki pr <ws> --artifacts`): `gh api repos/<o>/<r>/pulls/<n>/artifacts?per_page=20&commit_oid=<head>`
 (`--hostname` for GitHub Enterprise), kept a minute per PR and head, a failure not kept, a 404 (none, or a host without
 them) an empty list; a merge request (GitLab) has none. `generic` is Markdown, `embedded_html` HTML; a kind it doesn't
-know left out; a body past 2 MiB cut and marked. The window draws Markdown with `Markdown`, HTML as source, and
-*Preview* in an iframe sandboxed to `allow-scripts` (an opaque origin) with `sealed(…, true)`'s CSP: its own inline
+know left out; a body past 2 MiB cut and marked. The window draws Markdown with `Markdown`, HTML as its page once in sight (U128; on a phone its source first, *Preview* / *Source* the
+other) in an iframe sandboxed to `allow-scripts` (an opaque origin) with `sealed(…, true)`'s CSP: its own inline
 scripts, nothing from the network. Gate: `agent: 'own'` (its own workspace's PR). F44: each one's *Send to agent*
 (PanelApis.tsx `artDraft`: the workspace's open agent tab, else its newest; none: the button off) puts
 `fence.ts artifactDraft(a)` in that tab's box (drafts.ts `draftAppend`: after a blank line when it holds text; `tabDraft`
