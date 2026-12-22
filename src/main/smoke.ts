@@ -1485,6 +1485,16 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click('.rd-jump button[aria-label="Your next prompt"]')()
       await nap(600)
     }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll')) && !document.querySelector('.rd-end')")],
+    // U107: Reply on the last answer puts a strip over the box: the chat stays at its end
+    ['reader-reply-end', async () => {
+      const at = () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll'))")
+      if (!(await at())) throw new Error('not at its end before')
+      await js("[...document.querySelectorAll('.reader .rd-agent .msg-acts button[aria-label^=\"Reply\"]')].at(-1).click()")
+      await waitFor(() => has('.rd-box .rd-re'), 'the strip')
+      await nap(300)
+      if (!(await at())) throw new Error('its last lines are under the strip')
+      await click('.rd-box .rd-re [aria-label^="Not a reply"]')()
+    }, async () => !(await has('.rd-box .rd-re'))],
     // U106: one long line wraps: the box grows with it, up to 8 lines, and the chat stays at its end
     ['reader-grow', async () => {
       const box = () => js<number>("document.querySelector('.reader .rd-box textarea').clientHeight")

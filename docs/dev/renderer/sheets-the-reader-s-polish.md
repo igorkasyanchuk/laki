@@ -16,7 +16,8 @@ Motion: None or past a page). What you send pins too unless `look.scroll` is fal
 a phone's chips). U104: a send that fails puts its text back before what you typed since (`unsentInto`), its pictures first.
 U106: its box grows with what's
 typed, wrapped lines too, up to 8 (reader.css `field-sizing`; without it `rows`, its own lines, up to 6), and `fabOver`'s
-ResizeObserver keeps a pinned chat at its end as it does. Which Reader: the one with the focus, else the first in sight; none, the keys go on. #8's Tools… is
+ResizeObserver keeps a pinned chat at its end as it does; U107: a second one on the chat's frame and column too (a strip
+over the box, a picture that loads), until you click in the chat (`touched`: what you opened stays put). Which Reader: the one with the focus, else the first in sight; none, the keys go on. #8's Tools… is
 `WsTools.tsx`, #1's card `Elicit.tsx`.
 
 - **The Ship sheet's words, kept** (U103): what you changed in `Ship.tsx` (the fields that differ from the draft they were

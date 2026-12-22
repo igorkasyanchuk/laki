@@ -51,6 +51,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Changes with many new files opens without starting a hundred gits at once, and a scan of many workspaces' PRs too.
 - A change of one bot sends that bot to your window and phone, not every bot with its tasks.
 - On a phone, buttons that only work on the Mac (change a scheduled task, a bot's secrets, repair a folder, expose a port…) are off or say so, instead of failing on a tap.
+- A chat at its end stays there when a picture, a queued message or a Reply takes room under it.
 
 ## 0.107.0 · Dec 22, 2026
 

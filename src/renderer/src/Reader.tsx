@@ -115,8 +115,13 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     const ro = new ResizeObserver(set)
     ro.observe(b)
     ro.observe(m)
+    // U107: a strip over the box (a picture, the queue) takes the chat's room, or the chat grows by itself (a picture in it
+    // loads): a pinned one stays at its end. Not when you opened something in it: that stays where you clicked
+    const grown = new ResizeObserver(() => pinned.current && !touched.current && anchor.current === undefined && scroll.current && !glide.current.frame && toEnd(scroll.current, false))
+    for (const x of [scroll.current, scroll.current?.querySelector('.reader-col')]) if (x) grown.observe(x)
     return () => {
       ro.disconnect()
+      grown.disconnect()
       m.style.removeProperty('--fab-over')
       r.style.removeProperty('--rd-dock')
     }
@@ -186,6 +191,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
       <Icon name="mic" />
     </button>
   )
+  const touched = useRef(false) // U107: you clicked in the chat since its last words: what opens there isn't scrolled away
   const pinned = useRef(true) // at the bottom: it stays there as the chat grows
   // U102: the same as state, for the button back to the end: null at it, else where the chat ended then
   const [away, setAway] = useState<LeftAt | null>(null)
@@ -252,6 +258,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   useLayoutEffect(() => {
     const s = scroll.current
     if (s && anchor.current !== undefined) return void ((s.scrollTop = s.scrollHeight - anchor.current), (anchor.current = undefined))
+    touched.current = false
     if (!s || !pinned.current) return
     toEnd(s, tab.status === 'running')
     return () => cancelAnimationFrame(glide.current.frame)
@@ -613,6 +620,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
         <div
           className="reader-col"
           role="presentation" // a mouse's shortcut only: the picture shows in the message either way
+          onClickCapture={() => (touched.current = true)}
           onClick={e => {
             const img = e.target instanceof HTMLImageElement && !e.target.closest('a') && e.target.closest('.md') ? e.target : null
             if (img) openFrom(img, () => setBig({ src: img.currentSrc || img.src, alt: img.alt }))
