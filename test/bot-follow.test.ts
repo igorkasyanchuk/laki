@@ -580,3 +580,53 @@ test('A90: a bot paused, snoozed or past its spend a day mutes nothing: the ask 
   await once(c.tab)
   assert.equal(got.filter(x => [a.tab, b.tab, c.tab].includes(x.tab)).length, 3, 'one push each')
 })
+
+// M31: what a bot can't decide in its workspace is yours: a turn Risk Hold holds, an agent failing the same command
+test('M31: a held turn and a loop in a bot’s workspace are pushed and lift its mute while they last; one you muted: neither', async t => {
+  const { rig, p, as, hook, turn } = await world(t, { LAKI_PUSH_WAIT_MS: '100' })
+  const { got, webhook } = await pushes(t)
+  await rig.rpc('settingsSet', { webhook, riskHold: ['DROP TABLE'] })
+  const view = async (id: string) => (await rig.rpc('state')).workspaces.find((w: any) => w.id === id)
+  const start = async (name: string) => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name, ...as })
+    const tab = (await until(() => rig.tab(ws.id), 'its agent')).id as string
+    await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab).status === 'idle', `${name} up`)
+    return { ws, tab }
+  }
+  const held = async ({ ws, tab }: { ws: any; tab: string }) => {
+    await turn(tab)
+    await sleep(300)
+    writeFileSync(join(ws.path, 'drop.ts'), "db.run('DROP TABLE users')\n")
+    await hook(tab, 'idle', { hook_event_name: 'Stop', last_assistant_message: 'Migrated.' })
+    return (await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab).riskHeld, 'held')).at as number
+  }
+  const loops = async (tab: string) => {
+    await turn(tab)
+    for (let i = 0; i < 3; i++) await hook(tab, 'running', { hook_event_name: 'PostToolUseFailure', tool_name: 'Bash', tool_input: { command: 'npm test' }, error: 'Exit code 1\n2 failing' })
+    await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab).loop, 'loops')
+  }
+  const of = (tab: string) => got.filter(x => x.tab === tab).map(x => x.event)
+
+  const a = await start('its')
+  assert.equal((await view(a.ws.id)).mutedBy, 'bot')
+  const at = await held(a)
+  await until(() => of(a.tab).length === 1, 'the held turn pushed')
+  assert.equal((await view(a.ws.id)).muted ?? false, false)
+  await rig.rpc('riskKeep', { tab: a.tab, at })
+  await until(async () => (await view(a.ws.id)).mutedBy === 'bot', 'kept: muted again')
+  await sleep(300)
+  assert.deepEqual(of(a.tab), ['waiting'], "its end stays the bot's")
+  await loops(a.tab)
+  await until(() => of(a.tab).includes('loop'), 'the loop pushed')
+  assert.equal((await view(a.ws.id)).muted ?? false, false)
+  await hook(a.tab, 'done', { last_assistant_message: 'gave up' })
+  await until(async () => (await view(a.ws.id)).mutedBy === 'bot', 'its turn over: muted again')
+
+  const b = await start('yours')
+  await rig.rpc('wsSet', { id: b.ws.id, muted: true })
+  await held(b)
+  await sleep(400)
+  await loops(b.tab)
+  await sleep(400)
+  assert.deepEqual(of(b.tab), [], 'your own mute')
+})

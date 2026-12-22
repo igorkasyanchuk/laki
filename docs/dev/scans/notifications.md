@@ -256,7 +256,8 @@ the `wait` row's macOS switch.
 **A held turn on the phone** (M12): turns.ts `hold` calls phone.ts `phoneHeld` (the webhook, Telegram, Slack): an `Awaits` with `held`
 (its `riskHeld.at`), one choice, *Keep* (`riskGate.keep`: turns.ts `riskKeep`), and a `note` that Undo is the Mac's (`UNDO_SAYS`;
 `turnUndo` is Full's: a second choice is refused and the push stays). Where no tap comes back it goes with no choice to read.
-The done push comes as it's kept (`riskTold`). A Telegram reply, or one in the Slack card's thread, that says keep or undo is the same tap.
+In a bot's workspace a held turn, as a loop, is yours: `botQuiet` mutes nothing while a tab there has `riskHeld` or `loop`
+(M31); a turn that only runs long stays muted there. The done push comes as it's kept (`riskTold`). A Telegram reply, or one in the Slack card's thread, that says keep or undo is the same tap.
 
 **No, and why** (M14): words go with a no from an *Answer only* page, Telegram, Slack and a Web Push notification's reply field
 (`Push.deny`; `/tap`'s lines after the first). rpcGates.ts `saysNo` is the one check, at each of those gates: the choice is the one

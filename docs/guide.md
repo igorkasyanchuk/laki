@@ -3164,7 +3164,7 @@ agent's turn ending, asking you, a failed Done check, its PR's checks or review 
 its tasks; Settings › *Idle wake-ups*), 40 at most (then it says so: *say continue*), stops at its spend a day, and says *Done:* once when the task is done (a notification); a *Done:* while its
 PR's checks fail, its Done check failed or an agent still works gets one line from Laki saying so, and it keeps following. Stop stops it
 following; your next message starts it again. A workspace it starts is muted for you while it follows it (a muted mark by its name):
-the bot hears when its agents finish or ask, you don't; you hear only what it can't answer (a permission, a plan, a secret, a form, and
+the bot hears when its agents finish or ask, you don't; you hear only what it can't answer (a permission, a plan, a secret, a form, a turn Risk Hold holds, an agent failing the same command, and
 a choice too with *It answers them* off), as any other ask, until it's answered. While the bot can't hear (off, *Pause all*, snoozed, its quiet hours,
 past its spend a day) nothing is muted, and what waits already goes to your phone. Its Settings › *Its workspaces* › *Muted for you* off,
 or *Unmute notifications* in a workspace's menu, and you hear them all. Its **Workspaces** tab lists the workspaces it started, by project: each

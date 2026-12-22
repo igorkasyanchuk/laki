@@ -118,12 +118,15 @@ export const batchHooks: { runs?: (ws: string) => boolean } = {} // botBatch.ts:
 // a workspace a bot started and still follows is muted for you (its Settings' Muted for you, on unless turned off): the
 // bot hears its agents' asks and finishes. Not while one of them waits on what that bot can't answer (shared/ask.ts
 // botCant), nor once you unmuted it (muted: false) or the bot let it go (stopped, unfollowed, off, deleted, Bots off), nor
-// while it hears nothing itself (hearHooks: paused, snoozed, its quiet hours, past its spend a day)
+// while it hears nothing itself (hearHooks: paused, snoozed, its quiet hours, past its spend a day), nor while a turn of
+// it is held (Risk Hold) or an agent there loops
 export function botQuiet(ws: Workspace, tabs?: readonly TabView[]) {
   const fb = ws.fromBot
   if (ws.muted !== undefined || !fb || fb.stopped || (fb.unfollowed && !(fb.batch && batchHooks.runs?.(ws.id))) || !botsOn(state.settings)) return false // a batch's: while it runs, the batch tells its bot
   const b = state.bots?.find(x => x.id === fb.id && !x.off)
   if (!b || b.muteWs === false || hearHooks.hears?.(b) === false) return false
+  // M31: a turn Risk Hold holds, an agent failing the same command: yours to decide, never the bot's
+  if (tabs ? tabs.some(t => t.riskHeld || t.loop) : state.tabs.some(t => t.workspace === ws.id && (t.riskHeld || (rtOf(t.id).loop && rtOf(t.id).status === 'running')))) return false
   const waits = tabs ? tabs.filter(t => t.status === 'waiting') : state.tabs.filter(t => t.workspace === ws.id && statusOf(t) === 'waiting').map(t => tabView(t, 'waiting'))
   return !waits.some(t => (tool => (tool ? tool !== 'AskUserQuestion' || !b.answerAgents : botCant(t, !!b.answerAgents)))(rtOf(t.id).perm?.tool)) // its hook's ask, its menu read or not
 }
