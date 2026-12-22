@@ -10,7 +10,7 @@ import { rpc } from '../shared/conn.ts'
 import { cardPick } from '../shared/talk.ts'
 import type { Peek } from '../shared/tray.ts'
 import { answerCall, changedPath, inboxCards } from '../shared/tray.ts'
-import { bulkOk, bulkPick } from '../shared/ask.ts'
+import { bulkOk, bulkPick, OPEN_TAB } from '../shared/ask.ts'
 import { from, fromApp, isMore, mac, notifyLog, openLink, pageURL, quickWin, show, win } from './index.ts'
 import { tray } from './menu.ts'
 
@@ -257,7 +257,10 @@ ipcMain.handle('ask-act', async (e, key: unknown, i: unknown, say: unknown) => {
   if (!c || !a) return
   if (c.heard) unheard() // a click: the spoken answer waiting on it doesn't go
   try {
-    if (a.alert) await rpc('alertAnswer', { id: a.alert.id, choice: a.alert.choice, ...(c.note && typeof say === 'string' && { note: say }) })
+    if (a.alert) {
+      await rpc('alertAnswer', { id: a.alert.id, choice: a.alert.choice, ...(c.note && typeof say === 'string' && { note: say }) })
+      if (c.tab && a.alert.choice === OPEN_TAB) app.focus({ steal: true }), show(c.tab) // the daemon only selects it: Laki forward too
+    }
     else if (a.flow) await rpc('flowAnswer', a.flow)
     else await rpc('answer', answerCall(c.tab, a, say))
     if (inboxSender(e)) (inboxList = inboxList.filter(x => x !== c)), sendInbox()
@@ -320,17 +323,17 @@ ipcMain.handle('ask-explain', async (e, key: unknown) => {
   }
   send()
 })
-// closed: a laki alert that waits hears it (no choice)
-const closed = (c: Card) => c.key.startsWith('alert:') && void rpc('alertAnswer', { id: c.key.slice(6) }).catch(() => {})
+// closed: a laki alert that waits hears it (no choice), and that you opened its tab instead
+const closed = (c: Card, opened = false) => c.key.startsWith('alert:') && void rpc('alertAnswer', { id: c.key.slice(6), ...(opened && { opened }) }).catch(() => {})
 ipcMain.on('ask-close', (e, key: unknown) => (inboxSender(e) ? inboxHide() : (c => c && (closed(c), dropCards(x => x !== c)))(cardOf(e, key))))
-ipcMain.on('ask-close-all', e => (inboxSender(e) ? inboxHide() : cardSender(e) && (cards.forEach(closed), dropCards(() => false))))
+ipcMain.on('ask-close-all', e => (inboxSender(e) ? inboxHide() : cardSender(e) && (cards.forEach(c => closed(c)), dropCards(() => false))))
 ipcMain.on('ask-open', (e, key: unknown, risk?: unknown) => {
   const c = cardOf(e, key)
   if (!c) return
   const file = risk === true && c.tab ? changedPath(c.peek?.risk?.file) : undefined // U44: its risk line clicked: that file in Changes
   if (file) return inboxSender(e) && inboxHide(), app.focus({ steal: true }), show(c.tab, 'changes', file)
   if (inboxSender(e)) return void (inboxHide(), app.focus({ steal: true }), c.to ? openLink(c.to) : show(c.tab || undefined))
-  if (!c.actions.length) dropCards(x => x !== c) // one with choices stays: it's answered there
+  if (c.tab || !c.actions.length) closed(c, true), dropCards(x => x !== c) // you're where it's about; one with choices and no tab stays: it's answered there only
   app.focus({ steal: true })
   show(c.tab || undefined)
 })

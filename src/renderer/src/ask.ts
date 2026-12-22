@@ -13,7 +13,7 @@ import { imgsAsLinks, lineBreaks, markdownHtml } from '../../shared/markdown'
 import type { Peek } from '../../shared/tray'
 import type { RiskLine } from '../../shared/walk'
 import { noAt } from '../../shared/tray'
-import { askScope, sayable } from '../../shared/ask'
+import { askScope, OPEN_TAB, sayable } from '../../shared/ask'
 import { sayWhy, whyKey } from './sayWhy'
 import { recordMic, wavB64 } from './voiceRec'
 import { clock, clockPrefs } from './clock' // the app's hour cycle comes with the cards
@@ -312,7 +312,7 @@ function cardEl(c: Card, voice = false) {
   const foot = el('div', '', 'foot')
   const waits = c.tone === 'ask'
   foot.append(el('span', c.error ?? (waits ? (c.actions.length ? 'Waiting for you' : `Waiting for you: ${c.tab ? 'its tab' : 'Laki'} has the choices`) : clock(c.at)), c.error ? 'err' : ''))
-  const open = el('button', c.tab ? 'Open tab' : c.to ? 'Open its run' : 'Open Laki', 'open')
+  const open = el('button', c.tab ? OPEN_TAB : c.to ? 'Open its run' : 'Open Laki', 'open')
   open.onclick = () => bridge?.open(c.key)
   if (inbox && c.peek) {
     const p = el('button', peeks.has(c.key) ? 'Less' : 'Peek', 'open')
@@ -326,7 +326,7 @@ function cardEl(c: Card, voice = false) {
     r.onclick = () => replyTo(c)
     foot.append(r)
   }
-  foot.append(open)
+  if (!c.actions.some(a => a.text === OPEN_TAB)) foot.append(open) // one of its choices does it
   box.append(foot)
   if (inbox && c.reply && replying === c.key) box.append(replyEl(c, voice))
   return box

@@ -34,7 +34,7 @@ import { hidden, phonePopup, POPUP_TAPS, popupHooks } from './phone.ts'
 
 const CHOICES = 6
 const picId = (id: string) => `${id}-pic` // an alert's picture, as popupFile reads it: no popup's id, so closing its window answers nothing
-type Answer = { open?: true /* A69: a stay window's: it's still up */; id: string; choice?: string; note?: string /* U57: your words with the pick */; values?: Record<string, string | number | boolean> /* a form's */; value?: unknown /* a live page's, a ui control's */; action?: string /* the ui control's */; closed?: true; timedOut?: true }
+type Answer = { opened?: true /* closed: they opened its tab instead */; open?: true /* A69: a stay window's: it's still up */; id: string; choice?: string; note?: string /* U57: your words with the pick */; values?: Record<string, string | number | boolean> /* a form's */; value?: unknown /* a live page's, a ui control's */; action?: string /* the ui control's */; closed?: true; timedOut?: true }
 const waits = new Map<string, { settle: (a: Answer) => void /* A69: answered, the window kept */; choices: string[]; finish: (a: Answer) => void; mac?: string[]; ev: Ev; own?: boolean; note?: true }>()
 type Ev = Record<string, unknown> & { id: string; title: string; text: string; tab?: string; to?: { ws: string; tab?: string; name: string } }
 // what it says as you'd read it: nothing HIDDEN (a direction or zero-width character would make a choice look like another)
@@ -466,7 +466,7 @@ export function noticesTo(c: Conn) {
 export const alertClose = (id: string) => void waits.get(id)?.finish({ id, closed: true })
 export const alertMacOnly = (o: { id?: unknown; choice?: unknown }) => !!waits.get(String(o?.id))?.mac?.includes(String(o?.choice))
 // your answer, from the card: a choice, or none (×, Close all)
-export function alertAnswer(o: { id?: unknown; choice?: unknown; note?: unknown }) {
+export function alertAnswer(o: { id?: unknown; choice?: unknown; note?: unknown; opened?: unknown /* closed by its Open tab */ }) {
   const w = waits.get(String(o.id))
   if (!w) return (o.choice !== undefined && popups.has(String(o.id)) ? false : close(String(o.id))) ? { ok: true } : { gone: true } // a notice closed, or a stay window's ×; a choice for one that waits no more (Updating): gone; or shown only, or it stopped waiting
   if (o.choice !== undefined && !w.choices.includes(o.choice as string)) throw new Error('not one of its choices')
@@ -477,7 +477,7 @@ export function alertAnswer(o: { id?: unknown; choice?: unknown; note?: unknown 
     if (HIDDEN.test(note)) throw new Error('the note has characters you can\'t see: type it again')
   }
   if (o.choice !== undefined && popups.get(String(o.id))?.stay === true) return w.settle({ id: String(o.id), choice: o.choice as string, ...(note && { note }), open: true }), busy(String(o.id)), { ok: true, open: true } // R96: a stay window's choice: it stays (× still closes it)
-  w.finish(o.choice !== undefined ? { id: String(o.id), choice: o.choice as string, ...(note && { note }) } : { id: String(o.id), closed: true })
+  w.finish(o.choice !== undefined ? { id: String(o.id), choice: o.choice as string, ...(note && { note }) } : { id: String(o.id), closed: true, ...(o.opened === true && { opened: true as const }) })
   return { ok: true }
 }
 

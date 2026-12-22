@@ -10,6 +10,7 @@ import { SHEET_CONTRAST, SHEET_PAGES, SHEET_PHONE, sheetSel } from '../shared/sh
 import { daemonInfo, dataDir, rpc } from '../shared/conn.ts'
 import { spawnSync } from 'node:child_process'
 import type { View } from '../shared/types.ts'
+import { cards, cardWin } from './cards.ts'
 import { moreWin, openLink, panelW, quickW, RENDERER, tellWith } from './index.ts'
 import { PREVIEW } from './guards.ts'
 import { REF_ATTR, refSel, SNAP, SNAP_MAX, type Snap, snapText } from '../shared/browserSnap.ts'
@@ -84,7 +85,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   let clipWas: string | undefined // the osc52 step's: the clipboard before it, put back after, pass or fail
   let clipDone = false
   let swiped = '' // row-swipe's tab
-  let designWas: View['settings']['design'] = 'classic' // schedule-title's: the design before it
+  let designWas: View['settings']['design'] = 'classic' // schedule-title's and tab-fill's: the design before it
+  let tabNames: { id: string; name: string }[] = [] // tab-fill's: as they were
   let calWas: boolean | undefined // calendar's: the Calendar page's switch before it, put back by usage
   let specsWas: boolean | undefined // spec-mention's: Specs' switch before it, put back after
   let mention = { project: '', slug: '' } // spec-mention's spec
@@ -1336,6 +1338,62 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => has(board), 'the Board with ⌘[')
       await go(']', 'body')
       await waitFor(async () => !(await has(board)), 'the workspace with ⌘]')
+    }, '.reader .rd-box textarea'],
+    // Frosted's fill under the open tab follows it as a title changes its size, or an earlier tab's: never over the +
+    ['tab-fill', async () => {
+      designWas = (await rpc<View>('state')).settings.design ?? 'classic'
+      const ids = await js<string[]>("[...document.querySelectorAll('.tabbar .tab-list > .tab[data-flip]')].map(t => t.dataset.flip)")
+      const sel = ids.indexOf(await js<string>("document.querySelector('.tabbar .tab-list > .tab.sel').dataset.flip"))
+      const on = () => js<{ off: number; wide: number; plus: number }>(`(() => {
+        const g = document.querySelector('.tabbar .tab-list.slid'), t = g?.querySelector(':scope > .tab.sel'), f = g && getComputedStyle(g, '::before')
+        if (!f) return { off: 999, wide: 999, plus: 999 }
+        const left = g.getBoundingClientRect().left + g.clientLeft - g.scrollLeft + parseFloat(f.translate), r = t.getBoundingClientRect()
+        return { off: Math.abs(left - r.left), wide: Math.abs(parseFloat(f.width) - r.width), plus: left + parseFloat(f.width) - g.querySelector('.newtab-btn').getBoundingClientRect().left }
+      })()`)
+      const fits = async () => (x => x.off < 1.5 && x.wide < 1.5 && x.plus <= 1)(await on())
+      const follows = async (what: string) => { try { await waitFor(fits, what, 3000) } catch (e) { throw new Error(`${(e as Error).message}: ${JSON.stringify(await on())}`) } }
+      const tabs = (await rpc<View>('state')).tabs
+      const [first, open] = [ids[sel - 1], ids[sel]].map(id => tabs.find(t => t.id === id)!) // the open one and the one before it
+      const name = async (t: { id: string }, to: string) => (await rpc('tabSet', { id: t.id, name: to }), await waitFor(() => hasText('.tabbar .tab-list > .tab', to), to))
+      await rpc('settingsSet', { design: 'frosted' })
+      await waitFor(() => js<boolean>("document.documentElement.dataset.look === 'frosted'"), 'Frosted')
+      for (const t of [first, open]) await click(`.tabbar .tab-list > .tab[data-flip="${t.id}"]`)(), await nap(500)
+      await follows('the fill under the picked tab')
+      await name(open, 'a much longer tab title')
+      await follows('the fill as wide as a longer title')
+      await name(open, 'short')
+      await follows('the fill as narrow as a shorter title')
+      await name(first, 'a longer first title')
+      await follows('the fill moved with the tab')
+      tabNames = [first, open].map(t => ({ id: t.id, name: t.name }))
+    }, '.tab-list.slid'],
+    ['tab-fill-off', async () => { for (const t of tabNames) await rpc('tabSet', t); await rpc('settingsSet', { design: designWas }) }, async () => (v => v.settings.design === designWas && tabNames.every(n => v.tabs.some(t => t.id === n.id && t.name === n.name)))(await rpc<View>('state'))],
+    // a card on screen: Open tab goes to its tab and closes it, one with choices too (its caller hears opened); a card
+    // whose choice is Open tab has that button once
+    ['card-open', async () => {
+      const on = () => js<string>("document.querySelector('.tabbar .tab-list > .tab.sel')?.dataset.flip ?? ''")
+      const ids = await js<string[]>("[...document.querySelectorAll('.tabbar .tab-list > .tab[data-flip]')].map(t => t.dataset.flip)")
+      const here = await on()
+      const other = ids.find(x => x !== here)!
+      const c = <T>(code: string) => (cardWin && !cardWin.isDestroyed() ? (cardWin.webContents.executeJavaScript(code, true) as Promise<T>) : Promise.resolve(undefined))
+      const card = async (choices: string[], button: string) => {
+        const said = rpc<{ closed?: boolean; opened?: boolean; choice?: string }>('alertShow', { text: 'Deploy it now?', choices, from: { tab: other } })
+        await waitFor(() => c<boolean>("!!document.querySelector('.card .title')"), 'its card')
+        const opens = await c<number>("[...document.querySelectorAll('.card button')].filter(b => b.textContent === 'Open tab').length")
+        if (opens !== 1) throw new Error(`${opens} Open tab buttons`)
+        await nap(400) // its page's fade in
+        writeFileSync(join(dir, 'card-window.png'), (await cardWin!.webContents.capturePage()).toPNG())
+        await c(`document.querySelector(${q(button)}).click()`)
+        await waitFor(async () => (await on()) === other, 'its tab')
+        await waitFor(async () => !cards.length && !cardWin?.isVisible(), 'the card gone')
+        await click(`.tabbar .tab-list > .tab[data-flip="${here}"]`)()
+        await waitFor(async () => (await on()) === here, 'the tab before')
+        return said
+      }
+      const a = await card(['Ship', 'Wait'], '.card .foot .open')
+      if (!a.closed || !a.opened) throw new Error(`its caller heard ${JSON.stringify(a)}`)
+      const b = await card(['Open tab', 'Allow', 'Deny'], '.card .opts button')
+      if (b.choice !== 'Open tab') throw new Error(`its caller heard ${JSON.stringify(b)}`)
     }, '.reader .rd-box textarea'],
     // a Markdown block in an answer: its source first; Preview draws it, its own code with no head or Run
     ['reader-doc', async () => {

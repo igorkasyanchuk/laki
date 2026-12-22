@@ -1427,10 +1427,10 @@ async function main() {
       // until closed); with choices it waits for the pick and prints it (exit 1: closed or no answer in ALERT_WAIT)
       if (!rest.length) throw new Error('usage: laki alert <text> [--title t] [--choice A --choice B] [--image <file>] [--progress "60 Uploading"] [--note], e.g. laki alert "Tests pass: ship it?" --choice Ship --choice Wait')
       const image = typeof flags.image === 'string' && flags.image ? resolve(flags.image.replace(/^~(?=\/|$)/, homedir())) : undefined // from here
-      const r: { shown?: boolean; choice?: string; note?: string; closed?: boolean } = await rpc('alertShow', { text: rest.join(' '), title: flags.title, choices, image, progress: flags.progress, note: flags.note === true, from: caller() }, ALERT_WAIT + 30_000)
+      const r: { shown?: boolean; choice?: string; note?: string; closed?: boolean; opened?: boolean } = await rpc('alertShow', { text: rest.join(' '), title: flags.title, choices, image, progress: flags.progress, note: flags.note === true, from: caller() }, ALERT_WAIT + 30_000)
       if (r.shown) return out(r, 'shown')
       if (r.choice) return out(r, r.note ? `${r.choice}\n${r.note}` : r.choice)
-      throw new Error(r.closed ? 'the user closed it without a choice' : `no answer in ${ALERT_WAIT / 60_000} minutes`)
+      throw new Error(r.opened ? "the user opened this tab instead of picking: ask them here" : r.closed ? 'the user closed it without a choice' : `no answer in ${ALERT_WAIT / 60_000} minutes`)
     }
     case 'notice': {
       // laki notice <text…> [--title t] [--choice A]… [--to <workspace[/tab]|@name>]: a card in Laki's window (bottom

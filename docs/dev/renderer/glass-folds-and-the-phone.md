@@ -4,9 +4,9 @@
   their pick `.sel`; a project's rows in the default look and Frosted (`LISTS_IN`: every other look styles `.ws.sel` its
   own way), not with the sidebar's cards; the tab bar's in Frosted only (the default's open tab is an underline in the
   tab's own color, no fill to slide). The fill is the group's `::before` (styles.css; Frosted's capsule in
-  looks/frosted.css, with the stretch as it travels), its corners the pick's own (`--ind-r`). A tab or row come, gone or
+  looks/frosted.css, with the stretch as it travels), its corners the pick's own (`--ind-r`, their shape `--ind-c`). A tab or row come, gone or
   moved (a drag, another workspace's tabs) puts it back without moving, once rows gliding there (useFlip's animate())
-  have landed, so it never flies across lists.
+  have landed, so it never flies across lists; so does an item's own size (a tab's new title: `ro` watches each).
 - **Liquid thumb** (Frosted, looks/frosted.css `f-drip`): mid-move (slide.ts' `data-moving`, 180 ms) the segmented
   control's and Settings' sections' thumb leaves a drop of the accent where it was (a box-shadow at `--ind-dx`/`--ind-dy`,
   slide.ts' old place less the new, on the same spring as the move, so it stays put while it shrinks); main.tsx'

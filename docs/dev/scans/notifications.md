@@ -56,7 +56,8 @@ instead of a `Notification` (its sound through `afplay`, Glass by default): `car
 pointer was on as the first came (`cardAt`, kept while it shows), sized by its page (ask.html, ask.ts: `ask-size`). A
 card per `key` (a tab's: its newer ask or finish replaces it; else its own), the newest on top, 20 at most; `ask-act`
 answers its menu as the notification would (`answer`, its n and label: refused once the menu changed, then said on the
-card), `ask-open` shows its tab (or Laki), `ask-close` and `ask-close-all` drop them; App sends the tabs that wait
+card), `ask-open` shows its tab (or Laki) and drops the card (a waiting alert's `alertAnswer` with `opened`; one with
+choices and no tab stays), `ask-close` and `ask-close-all` drop them; App sends the tabs that wait
 (`asking`, once there's a view), and an ask whose tab no longer waits goes. An extension's tool ask stays a
 notification.
 
@@ -290,7 +291,7 @@ shown back, then taken as typed words.
 A83: agentWaits.ts `waitCardsWire` (turnWaits): a bot's, a helper's (parentTab, helper) or a bot-started workspace's agent
 that waits on what its bot may not answer (waitKind perm, a plan, a secret, a form) puts one alertShow card on screen at
 once (Laki's own: no rate), any other wait after `settings.waitCardAfter` minutes (unset: 2); its text names the tab,
-the workspace and the ask; Open tab (the `focus` event), Allow and Deny for a permission ask read whole (`answer` first
+the workspace and the ask; Open tab (the `focus` event; main brings Laki forward, shared/ask.ts `OPEN_TAB`), Allow and Deny for a permission ask read whole (`answer` first
 or last); none under Do not disturb, a muted or a hidden workspace; once per wait; `alertClose` closes it as the tab
 stops waiting (checked each second).
 

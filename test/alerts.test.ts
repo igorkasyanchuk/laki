@@ -44,6 +44,15 @@ test('laki alert: a card for the app (none open: refused); with choices it waits
   const r2 = await cli2
   assert.equal(r2.code, 1)
   assert.match(r2.err, /closed it without a choice/)
+
+  // closed by its Open tab: the caller hears you're there, to ask in the tab
+  const cli3 = rig.cli('alert', 'Which one?', '--choice', 'A', '--choice', 'B')
+  const q3 = await until(() => ws.events.find(e => e.ev === 'alert' && e.text === 'Which one?'), 'the third')
+  await rig.rpc('alertAnswer', { id: q3.id, opened: true })
+  const r3 = await cli3
+  assert.equal(r3.code, 1)
+  assert.match(r3.err, /opened this tab instead of picking/)
+  await until(() => ws.events.some(e => e.ev === 'alertDone' && e.id === q3.id), 'its card goes too')
 })
 
 test('laki alert: none from a workspace Recording mode hides (its words would be on screen)', async t => {

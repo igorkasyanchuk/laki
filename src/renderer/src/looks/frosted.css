@@ -207,7 +207,7 @@
 }
 [data-look='frosted'] .tab-list.slid > .tab.sel { background: transparent; box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--tab-c, transparent) 22%, transparent); }
 [data-look='frosted'] .project-ws.slid > .ws.sel:not(.ws-picked) { background-color: transparent; box-shadow: none; }
-@supports (corner-shape: squircle) { [data-look='frosted'] :is(.tab-list, .project-ws).slid::before { corner-shape: squircle; } }
+@supports (corner-shape: squircle) { [data-look='frosted'] :is(.tab-list, .project-ws).slid::before { corner-shape: var(--ind-c); } }
 /* controls: filled, borderless, a lit top; the accent's blue where it's on */
 :where([data-look='frosted']) button { border-color: transparent; background: linear-gradient(var(--f-hi) 0 1px, transparent 1px) var(--f-well); /* the lit top in the background: a button drawn without one has none */ transition: background-color 0.12s, filter 0.12s; }
 :where([data-look='frosted']) button:where(:not(.link)):hover { background: linear-gradient(var(--f-hi) 0 1px, transparent 1px) var(--f-well-up); } /* a plain button grey in both modes: a white one on a white group has no edge (--f-up is the raised ones') */

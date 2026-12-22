@@ -7,7 +7,7 @@
 // permission ask read whole; once per wait, none under Do not disturb, a muted or hidden workspace (Recording mode);
 // closed as the tab stops waiting
 import { type Agent, codexBoxed, isAgent, PERM_RANK, PERM_WORDS, permRank, PERMS, type RunAction, type Tab, type View, withinCeiling } from '../shared/types.ts'
-import { waitKind } from '../shared/ask.ts'
+import { OPEN_TAB, waitKind } from '../shared/ask.ts'
 import { alertClose, alertShow } from './alerts.ts'
 import { answer, broadcast, changed, clients, leadMode, log, presetNamed, save, sessions, startsAskless, state, tabStatus, turnWaits, view } from './core.ts'
 import { ownArgs } from './loginShell.ts'
@@ -91,11 +91,11 @@ function show(t: Tab, question: string) {
   const short = !!ask?.tool && !!ask.what && !ask.what.endsWith('…') && ask.what.length <= ALLOW_MAX && (ask.options?.length ?? 0) !== 1 // Allow and Deny: its first and last
   const text = `${t.name} in ${ws?.name ?? t.workspace} waits for you: ${(ask?.what ? `${ask.tool ?? ''} ${ask.what}` : question).trim().slice(0, 400)}`
   try {
-    const r = alertShow({ text, title: 'An agent waits for you', choices: ['Open tab', ...(short ? ['Allow', 'Deny'] : [])], from: { tab: t.id, ws: t.workspace } }, 'alert', 'Laki')
+    const r = alertShow({ text, title: 'An agent waits for you', choices: [OPEN_TAB, ...(short ? ['Allow', 'Deny'] : [])], from: { tab: t.id, ws: t.workspace } }, 'alert', 'Laki')
     if (!(r instanceof Promise)) return
     void r.then(a => {
       cards.delete(t.id)
-      if (a.choice === 'Open tab') broadcast({ ev: 'focus', tab: t.id })
+      if (a.choice === OPEN_TAB) broadcast({ ev: 'focus', tab: t.id })
       else if ((a.choice === 'Allow' || a.choice === 'Deny') && tabStatus(t.id) === 'waiting') void answer({ tab: t.id, pick: a.choice === 'Allow' ? 'first' : 'last' }).catch(e => log(`wait card ${t.id}: ${(e as Error).message}`))
     })
     c.id = r.id ?? undefined

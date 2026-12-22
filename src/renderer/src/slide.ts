@@ -3,13 +3,13 @@
 // group's pick is a solid fill of its own, standing still). One MutationObserver for the window (class and aria changes
 // on a group's items, read only there); a group is drawn so only from its first change on, starting where the old pick
 // was, so nothing slides as a page first draws or as a group's items come. An item come or gone, a change of its size
-// (Density, the zoom) or the window's puts them back without moving. Motion: Off / Reduce motion: styles.css' catch-all.
+// (a tab's new title, Density, the zoom) or the window's puts them back without moving. Motion: Off / Reduce motion: styles.css' catch-all.
 // The rail's list too, down it: its fill is the pick's icon's (.rail-icon), not the whole button with its word. In
 // Frosted a segmented control's pick, Settings' section and My Desk's tab (V37, desk.css) slide too (looks/frosted.css: a thumb on the spring, a
 // moment's stretch as it travels: data-moving, the rail's and the Reader's switch too); every other look keeps their fills standing still. A project's
 // workspace row's pick (.sel) slides in the default look and Frosted, the tab bar's in Frosted (its capsule: the
 // default's open tab is an underline in its own color, no fill), drawn as the list's ::before by styles.css and
-// looks/frosted.css (its corners the pick's own: --ind-r); every other look draws its own. A tab or
+// looks/frosted.css (its corners the pick's own: --ind-r, --ind-c); every other look draws its own. A tab or
 // row come, gone or moved (a drag, another workspace's tabs) puts it back without moving, once rows gliding there
 // (useFlip) have landed
 import { animateSpring, springStop } from './spring.ts'
@@ -66,15 +66,23 @@ function landed(t: HTMLElement) {
   return r
 }
 
-function place(g: HTMLElement, el: Element | null | undefined, still: boolean) {
-  if (!el) return g.classList.remove('slid')
-  const t = ((g.matches('.rail-list') && el.querySelector<HTMLElement>(':scope > .rail-icon')) || el) as HTMLElement
+const targetOf = (g: HTMLElement, el: Element) => ((g.matches('.rail-list') && el.querySelector<HTMLElement>(':scope > .rail-icon')) || el) as HTMLElement
+// where the fill goes for a pick: x, y, width and height in the group's own px. Rects are on screen, zoomed (Settings'
+// zoom: its text size, Pages size, ⌘+), and the px set are zoomed again inside it: back to its own px, else the fill
+// lands short of the pick by that much. Its size from layout and its place from its center: a pressed button is scaled
+// down (styles.css :active) as the click picks it
+function boxOf(g: HTMLElement, t: HTMLElement) {
   const a = g.getBoundingClientRect()
   const b = landed(t)
-  // rects are on screen, zoomed (Settings' zoom: its text size, Pages size, ⌘+), and the px set here are zoomed again
-  // inside it: back to the group's own px, else the fill lands short of the pick by that much. Its size from layout
-  // and its place from its center: a pressed button is scaled down (styles.css :active) as the click picks it
   const z = a.width / g.offsetWidth || 1
+  return [(b.left + b.width / 2 - a.left) / z - t.offsetWidth / 2 - g.clientLeft + g.scrollLeft, (b.top + b.height / 2 - a.top) / z - t.offsetHeight / 2 - g.clientTop + g.scrollTop, t.offsetWidth, t.offsetHeight]
+}
+const VARS = ['--ind-x', '--ind-y', '--ind-w', '--ind-h']
+
+function place(g: HTMLElement, el: Element | null | undefined, still: boolean) {
+  if (!el) return g.classList.remove('slid')
+  const t = targetOf(g, el)
+  const box = boxOf(g, t)
   const target = [g.style.getPropertyValue('--ind-x'), g.style.getPropertyValue('--ind-y')].map(v => parseFloat(v) || 0)
   const was = still ? target : fillAt(g, target) // a click while it slides: on from where it is, no jump back
   // V8: and at its speed (spring.ts): retargeted mid-way, a spring takes over from the CSS transition (whose new one
@@ -83,11 +91,8 @@ function place(g: HTMLElement, el: Element | null | undefined, still: boolean) {
   const vel = retarget ? speedOf(g, was) : undefined
   if (still) springStop(g, 'translate', '::before')
   if (still) g.setAttribute('data-still', '')
-  g.style.setProperty('--ind-x', `${(b.left + b.width / 2 - a.left) / z - t.offsetWidth / 2 - g.clientLeft + g.scrollLeft}px`)
-  g.style.setProperty('--ind-y', `${(b.top + b.height / 2 - a.top) / z - t.offsetHeight / 2 - g.clientTop + g.scrollTop}px`)
-  g.style.setProperty('--ind-w', `${t.offsetWidth}px`)
-  g.style.setProperty('--ind-h', `${t.offsetHeight}px`)
-  if (g.matches(LISTS)) g.style.setProperty('--ind-r', getComputedStyle(t).borderRadius)
+  VARS.forEach((v, i) => g.style.setProperty(v, `${box[i]}px`))
+  if (g.matches(LISTS)) (cs => (g.style.setProperty('--ind-r', cs.borderRadius), g.style.setProperty('--ind-c', cs.getPropertyValue('corner-top-left-shape') || 'round')))(getComputedStyle(t)) // a pill's fill a pill: a squircle's corners stuck out of it
   if (still) void g.offsetWidth, g.removeAttribute('data-still') // drawn there at once, then free to move
   else {
     const [dx, dy] = [parseFloat(g.style.getPropertyValue('--ind-x')) - was[0], parseFloat(g.style.getPropertyValue('--ind-y')) - was[1]]
@@ -143,15 +148,23 @@ export const slideAgain = (g: HTMLElement): void => {
 export function slideStart() {
   // V12: another choice of a segmented control picked: the trackpad taps (haptic.ts, its own gap); the one on: none
   addEventListener('click', e => (e.target as Element | null)?.closest?.(`.seg > :not(${PICKED.replace(':scope > :is(', '').slice(0, -1)})`) && haptic('alignment'), true)
+  // a group's size and its items' own: a tab whose title got shorter (the bar as wide as before) kept a fill over the +,
+  // and one before the pick moved it from under its fill
   const sizes = new WeakMap<Element, string>() // its first report is its size as observed: not a change (the first slide plays)
-  const ro = new ResizeObserver(es =>
-    es.forEach(e => {
+  const ro = new ResizeObserver(es => {
+    const seen = new Set<HTMLElement>()
+    for (const e of es) {
       const was = sizes.get(e.target)
       sizes.set(e.target, `${e.contentRect.width}x${e.contentRect.height}`)
-      if (was !== undefined && was !== sizes.get(e.target)) slideAgain(e.target as HTMLElement)
-    }),
-  )
-  const items = new MutationObserver(ms => new Set(ms.map(m => ((m.target as HTMLElement).closest('.palette-list') ?? m.target) as HTMLElement)).forEach(slideAgain)) // an item came or went: the others moved (⌘K's filter: its pick gone, the pill too)
+      const g = (e.target.classList.contains('slid') ? e.target : e.target.parentElement) as HTMLElement | null
+      if (g && was !== undefined && was !== sizes.get(e.target)) seen.add(g)
+    }
+    // the pick made just now sized its tabs anew (its ×): its slide goes there already, on it goes
+    for (const g of seen) if (off(g)) slideAgain(g)
+  })
+  const off = (g: HTMLElement) => (p => !p || boxOf(g, targetOf(g, p)).some((n, i) => Math.abs(n - parseFloat(g.style.getPropertyValue(VARS[i]))) > 0.5))(pickOf(g))
+  const watch = (g: HTMLElement) => !g.matches('.palette-list') && [...g.children].forEach(c => ro.observe(c)) // ⌘K's rows are all one height
+  const items = new MutationObserver(ms => new Set(ms.map(m => ((m.target as HTMLElement).closest('.palette-list') ?? m.target) as HTMLElement)).forEach(g => (slideAgain(g), watch(g)))) // an item came or went: the others moved (⌘K's filter: its pick gone, the pill too)
   new MutationObserver(ms => {
     const seen = new Set<HTMLElement>()
     for (const m of ms) {
@@ -170,6 +183,7 @@ export function slideStart() {
         g.classList.add('slid')
         ro.observe(g) // ponytail: never unobserved; a group gone is dropped with its element
         items.observe(g, { childList: true, subtree: g.matches('.palette-list') })
+        watch(g)
       }
       place(g, pickOf(g), false) // after React's commit already: the new pick is there
     }

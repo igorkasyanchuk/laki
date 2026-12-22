@@ -1,5 +1,7 @@
 import type { Ask } from './types.ts'
 
+export const OPEN_TAB = 'Open tab' // a card's way to its tab: its foot's button, or one of its choices (agentWaits.ts)
+
 // a waiting agent's numbered menu at the bottom of its screen (claude's, codex's, agy's permission prompts and
 // questions): the last run of "1. …", "2. …" lines, one of them highlighted (❯ › > ● before its number; a menu always
 // has one, a numbered list in an answer doesn't); box borders (│) aside. cursor: the line the terminal's cursor is on,

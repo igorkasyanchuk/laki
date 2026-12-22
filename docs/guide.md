@@ -2820,7 +2820,8 @@ Settings › Notifications › *Cache went cold* turns it off.
 **Important alerts**: ask an agent for one ("show me an important alert in this question using Laki") and it runs
 `laki alert "Deploy to production now?" --choice Deploy --choice "Not yet"` (or MCP's `laki_alert`): a card at the
 bottom right of your screen, over every app, with a button per choice; your pick goes back to the agent, which goes
-on by it (× says no choice; after 30 minutes it stops waiting). Without choices it just tells you something, and it goes
+on by it (× says no choice; after 30 minutes it stops waiting). *Open tab* goes to the agent's tab and closes the card:
+the agent hears you came instead of picking. Without choices it just tells you something, and it goes
 by itself once you look at the tab it came from. It can carry a picture (`--image shot.png`: click it for the whole one in
 Laki, the card still waiting), how far along something is (`--progress "60 Uploading"`) and, with `--note`, a ✎ beside each
 choice: your words go back with the pick. Its text is Markdown: links open in your browser, **bold**, `code` and
