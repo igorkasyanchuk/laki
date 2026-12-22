@@ -1919,7 +1919,7 @@ export type StudioChat = { id: string; title: string; at: number; busy: boolean 
 // that goes first (its id, when it expires, the server's own words for it); Use reset spends that one (accounts.ts usageReset)
 export type Resets = { n: number; id?: string; expires?: number; title?: string; about?: string }
 export const RESET_AGENTS = ['codex'] // whose resets Laki reads and spends: their own app server's (Claude Code has no command for it)
-export type UsageWindow = { label: string; used: number; resets?: number; note?: string; left?: number /* minutes until 100% at the pace of its last readings (shared/forecast.ts) */ }
+export type UsageWindow = { label: string; used: number; mins?: number /* the window's length in minutes, never the time left: their order (usage.ts byLength) */; resets?: number; note?: string; left?: number /* minutes until 100% at the pace of its last readings (shared/forecast.ts) */ }
 // an agent's limits; error: why there are none (signed out…); at: when they were read
 // account: whose (an Account's id or HOME_ACCOUNT), name to tell them apart, default: the one new sessions use
 export type AgentUsage = { agent: string; plan?: string; windows: UsageWindow[]; error?: string; at: number; next?: number; account?: string; name?: string; default?: boolean; source?: 'own' | 'endpoint' | 'quota'; resets?: Resets } // agent 'quota', source 'quota': a quota source's account (usage.ts quotaUsage), name its source's and its own // source (R4): the agent's own numbers (its status line, its transcript) or its usage endpoint's // at: when its numbers were read; next: told to wait, asked again then (its numbers the last ones, from at)

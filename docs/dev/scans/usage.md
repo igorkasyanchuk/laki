@@ -120,6 +120,5 @@ server leaves out skipped. Antigravity unless `usage.gemini` is false: agy's own
 `AGY_CLI_DISABLE_AUTO_UPDATE=true`, 30 s; `agy --version` first (kept 6 hours), under 1.1.11 not run (its /usage took a
 model turn then); never `--disable-slash-commands` (that sends /usage as a billed prompt). `agyRead`: the JSON line
 among log noise; a reply with turns or a conversation id (`billed`) stops asking until the daemon restarts;
-`agyWindows`: a window per group's bucket (`5-hour · Gemini`, `Weekly · Claude and GPT`), disabled ones out, the 5-hour
-ones first (the ring reads a row's first). Measured: 3.4 s, 0.6 s of CPU, every 5 minutes while the window asks.
+`agyWindows`: a window per group's bucket (`5-hour · Gemini`, `Weekly · Claude and GPT`), disabled ones out. U129: every account's windows leave usage.ts by length, `byLength` (a window's `mins`; the account's before a model's, an unknown length, then an amount last), so the ring's (a row's first) is the shortest. Measured: 3.4 s, 0.6 s of CPU, every 5 minutes while the window asks.
 Tests: `test/usage.test.ts`, the fake agy's `--version` and `-p /usage` (`FAKE_AGY_VERSION`, `FAKE_AGY_USAGE`).

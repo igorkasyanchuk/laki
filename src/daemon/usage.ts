@@ -73,12 +73,21 @@ async function get(url: string, headers: Record<string, string>, expired: string
   return r.json().catch(() => Promise.reject(new Error('Unexpected answer from the server'))) // a captive portal's page
 }
 
+// U129: an account's windows from the shortest to the longest, by their length (mins), never by what's left or used: the
+// account's own before a model's of the same length, then ones whose length nobody said, an amount (a note) last. The
+// status bar's ring reads the first. usage() and quotaGet call it, so every reader gets one order
+const WEEK = 7 * 24 * 60, MONTH = 30 * 24 * 60
+export const byLength = (ws: UsageWindow[]): UsageWindow[] => {
+  const key = (w: UsageWindow) => [w.note ? 1 : 0, w.mins ?? Infinity, w.label.includes(' · ') ? 1 : 0]
+  return [...ws].sort((a, b) => ((x, y) => x[0] - y[0] || (x[1] === y[1] ? 0 : x[1] - y[1]) || x[2] - y[2])(key(a), key(b)))
+}
+
 // ---------- Claude Code: /api/oauth/usage
 
 export function claudeWindows(u: any): UsageWindow[] {
   const out: UsageWindow[] = []
   const add = (label: string, used: unknown, resets?: number, note?: string) => {
-    if (typeof used === 'number' && !out.some(w => w.label === label)) out.push({ label, used: pct(used), resets, note })
+    if (typeof used === 'number' && !out.some(w => w.label === label)) out.push({ label, used: pct(used), ...(!note && { mins: label === '5-hour' ? 300 : WEEK }), resets, note })
   }
   add('5-hour', u?.five_hour?.utilization, when(u?.five_hour?.resets_at))
   add('Weekly', u?.seven_day?.utilization, when(u?.seven_day?.resets_at))
@@ -231,6 +240,7 @@ const span = (secs: unknown) => {
   const h = Math.round(secs / 3600)
   return h === 168 ? 'Weekly' : h >= 24 && h % 24 === 0 ? `${h / 24}-day` : `${h}-hour`
 }
+const minsOf = (secs: unknown) => (typeof secs === 'number' && secs > 0 ? { mins: Math.round(secs / 60) } : {})
 
 // R4: Codex's own numbers, documented in its transcript: a token_count event's rate_limits (meters.ts' meterOf), at: its time
 export function codexRateWindows(rl: any, at: number): UsageWindow[] {
@@ -238,7 +248,8 @@ export function codexRateWindows(rl: any, at: number): UsageWindow[] {
   for (const w of [rl?.primary, rl?.secondary]) {
     if (typeof w?.used_percent !== 'number') continue
     const resets = typeof w.resets_at === 'number' ? w.resets_at * 1000 : typeof w.resets_in_seconds === 'number' ? at + w.resets_in_seconds * 1000 : undefined
-    out.push({ label: span(typeof w.window_minutes === 'number' ? w.window_minutes * 60 : undefined), used: pct(w.used_percent), resets })
+    const secs = typeof w.window_minutes === 'number' ? w.window_minutes * 60 : undefined
+    out.push({ label: span(secs), used: pct(w.used_percent), ...minsOf(secs), resets })
   }
   return out
 }
@@ -253,8 +264,8 @@ export function codexAppWindows(r: AppLimits): UsageWindow[] {
   const add = (l: AppLimit | undefined, name?: string) => {
     for (const w of [l?.primary, l?.secondary]) {
       if (typeof w?.usedPercent !== 'number') continue
-      const label = span(typeof w.windowDurationMins === 'number' ? w.windowDurationMins * 60 : undefined)
-      out.push({ label: name ? `${label} · ${name}` : label, used: pct(w.usedPercent), resets: typeof w.resetsAt === 'number' ? w.resetsAt * 1000 : undefined })
+      const secs = typeof w.windowDurationMins === 'number' ? w.windowDurationMins * 60 : undefined
+      out.push({ label: name ? `${span(secs)} · ${name}` : span(secs), used: pct(w.usedPercent), ...minsOf(secs), resets: typeof w.resetsAt === 'number' ? w.resetsAt * 1000 : undefined })
     }
   }
   const main = r?.rateLimits
@@ -268,7 +279,7 @@ export function codexWindows(u: any, now = Date.now()): UsageWindow[] {
   const add = (w: any, name?: string) => {
     if (typeof w?.used_percent !== 'number') return
     const resets = typeof w.reset_at === 'number' ? w.reset_at * 1000 : typeof w.reset_after_seconds === 'number' ? now + w.reset_after_seconds * 1000 : undefined
-    out.push({ label: name ? `${span(w.limit_window_seconds)} · ${name}` : span(w.limit_window_seconds), used: pct(w.used_percent), resets })
+    out.push({ label: name ? `${span(w.limit_window_seconds)} · ${name}` : span(w.limit_window_seconds), used: pct(w.used_percent), ...minsOf(w.limit_window_seconds), resets })
   }
   add(u?.rate_limit?.primary_window)
   add(u?.rate_limit?.secondary_window)
@@ -376,10 +387,10 @@ export function grokWindows(u: unknown): UsageWindow[] {
   const money = (v: unknown) => (x => num(typeof x === 'string' ? Number.parseFloat(x) : x))(obj(v).val)
   const out: UsageWindow[] = []
   const week = num(c.creditUsagePercent)
-  if (week !== undefined) out.push({ label: 'Weekly', used: pct(Math.min(100, week)), resets })
+  if (week !== undefined) out.push({ label: 'Weekly', used: pct(Math.min(100, week)), mins: WEEK, resets })
   const limit = money(c.monthlyLimit)
   const used = money(c.used)
-  if (limit && limit > 0 && used !== undefined) out.push({ label: 'Monthly', used: pct(Math.min(100, (used / limit) * 100)), resets })
+  if (limit && limit > 0 && used !== undefined) out.push({ label: 'Monthly', used: pct(Math.min(100, (used / limit) * 100)), mins: MONTH, resets })
   return out
 }
 
@@ -439,7 +450,7 @@ export function agyRead(stdout: string): { windows?: UsageWindow[]; error?: stri
   return {}
 }
 
-// each group's buckets (its week, its 5 hours), the 5-hour ones first: the ring reads a row's first window
+// each group's buckets (its week, its 5 hours), in its order: byLength puts the 5-hour ones first
 export function agyWindows(d: unknown): UsageWindow[] {
   const out: UsageWindow[] = []
   for (const g of list(obj(d).groups).map(obj)) {
@@ -448,10 +459,10 @@ export function agyWindows(d: unknown): UsageWindow[] {
       const left = num(b.remaining_fraction)
       if (b.disabled === true || left === undefined) continue // disabled: not metered
       const span = b.window === '5h' ? '5-hour' : b.window === 'weekly' ? 'Weekly' : str(b.name) || 'Limit'
-      out.push({ label: group ? `${span} · ${group}` : span, used: pct((1 - Math.min(1, Math.max(0, left))) * 100), resets: when(b.reset_time) })
+      out.push({ label: group ? `${span} · ${group}` : span, used: pct((1 - Math.min(1, Math.max(0, left))) * 100), ...(b.window === '5h' ? { mins: 300 } : b.window === 'weekly' ? { mins: WEEK } : {}), resets: when(b.reset_time) })
     }
   }
-  return out.sort((a, b) => Number(!a.label.startsWith('5-hour')) - Number(!b.label.startsWith('5-hour')))
+  return out
 }
 
 async function gemini(): Promise<Got> {
@@ -489,6 +500,7 @@ async function gemini(): Promise<Got> {
 // moved to <host>"), the token never sent there. At most QUOTA_MAX sources, accounts and windows each.
 // No reader of Laki's own takes another app's token (Copilot, Cursor, z.ai…): a quota source covers them
 const KIND: Record<string, string> = { session: 'Session', weekly: 'Weekly', monthly: 'Monthly', other: 'Limit' }
+const KIND_MINS: Record<string, number> = { session: 300, weekly: WEEK, monthly: MONTH }
 export function quotaRead(doc: unknown): { accounts: { id: string; label: string; windows: UsageWindow[] }[] } | { error: string } {
   const d = obj(doc)
   const bad = (why: string) => ({ error: `Not a quota document Laki reads: ${why}` })
@@ -502,7 +514,7 @@ export function quotaRead(doc: unknown): { accounts: { id: string; label: string
     for (const w of a.windows.slice(0, QUOTA_MAX).map(obj)) {
       const used = num(w.usedPercent)
       if (used === undefined || !Object.hasOwn(KIND, String(w.kind))) return bad('a window with no usedPercent or kind')
-      windows.push({ label: (str(w.label)?.trim() || KIND[String(w.kind)]).slice(0, 40), used: pct(Math.min(100, used)), resets: when(w.resetsAt) })
+      windows.push({ label: (str(w.label)?.trim() || KIND[String(w.kind)]).slice(0, 40), used: pct(Math.min(100, used)), ...(KIND_MINS[String(w.kind)] && { mins: KIND_MINS[String(w.kind)] }), resets: when(w.resetsAt) })
     }
     accounts.push({ id: id.slice(0, 80), label: (str(a.label)?.trim() || id).slice(0, 80), windows })
   }
@@ -541,7 +553,7 @@ export async function quotaGet(s: QuotaSource, token: string, get?: Get): Promis
     }
     const r = quotaRead(doc)
     if ('error' in r) return [row({ error: r.error })]
-    return r.accounts.map(a => row({ account: `${s.id}:${a.id}`, name: `${s.name} · ${a.label}`, windows: a.windows, ...(!a.windows.length && { error: 'No limits said' }) }))
+    return r.accounts.map(a => row({ account: `${s.id}:${a.id}`, name: `${s.name} · ${a.label}`, windows: byLength(a.windows), ...(!a.windows.length && { error: 'No limits said' }) }))
   } catch (e) {
     return [row({ error: failed(e) })]
   }
@@ -599,7 +611,7 @@ export function usage(on: Record<string, boolean> = {}, who: Who[] = [], now = D
   return Promise.all(
     who.filter(w => LOADERS[w.agent] && (asksOf(on, w.agent) || SAYS[w.agent])).map(w => {
       const key = `${w.agent}:${w.dir ?? ''}`
-      const mine = (r: Omit<AgentUsage, 'account' | 'name' | 'default'>): AgentUsage => ({ ...r, account: w.account, name: w.name, default: w.default })
+      const mine = (r: Omit<AgentUsage, 'account' | 'name' | 'default'>): AgentUsage => ({ ...r, windows: byLength(r.windows), account: w.account, name: w.name, default: w.default })
       const asks = asksOf(on, w.agent)
       const said = own?.(w, now, !asks)
       if (!said && !asks) return Promise.resolve(mine({ agent: w.agent, windows: [], at: now, error: SAYS[w.agent], source: 'own' }))

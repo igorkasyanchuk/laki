@@ -9,6 +9,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A browser's ⋯ has *Delete browser, keep session*: its row goes, your sign-ins stay, and ＋ › *Browser* › *Kept* opens it again at the same address, after a restart too.
 - A click on a terminal shows that terminal and puts the keyboard in it, its row already selected too. The rail's *Terminal* with none open says so and never leaves a browser there, a hidden page can't come to the front, and a web address in a terminal opens on ⌘-click only.
 - Page previews run by themselves as they come in sight: in a bot's chat, the Artifacts strip and *Larger*, and a PR's artifacts. No *Run* to click; the ones you scroll past stop. On a phone a tap still starts each.
+- Plan limits are listed from the shortest window to the longest for every subscription, so the status bar's ring is always the shortest one's (the 5-hour before the week).
 
 ## 0.107.0 · Dec 22, 2026
 

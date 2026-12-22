@@ -5,10 +5,23 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { agyRead, base, claudeWindows, codexAppWindows, codexResets, codexWindows, grokCred, grokWindows, waitOf } from '../src/daemon/usage.ts'
+import { agyRead, base, byLength, claudeWindows, codexAppWindows, codexResets, codexWindows, grokCred, grokWindows, waitOf } from '../src/daemon/usage.ts'
 import { tools } from '../src/shared/tools.ts'
 import { dayKey, daysBefore, toMidnight } from '../src/shared/day.ts'
 import { fresh, until } from './helpers.ts'
+
+// U129: the shortest first, by a window's length, not its reset or its use: the ring reads the first
+test('byLength: 5-hour, daily, weekly, monthly; the account’s before a model’s; an unknown length, then an amount last', () => {
+  const w = (label: string, mins?: number, o = {}) => ({ label, used: 1, ...(mins && { mins }), ...o })
+  const labels = (l: Parameters<typeof byLength>[0]) => byLength(l).map(x => x.label)
+  assert.deepEqual(labels([w('Extra usage', undefined, { note: '$1 of $5' }), w('Weekly', 10080, { resets: 1, used: 99 }), w('Limit'), w('Monthly', 43200), w('5-hour', 300, { resets: 9 }), w('1-day', 1440)]), ['5-hour', '1-day', 'Weekly', 'Monthly', 'Limit', 'Extra usage'])
+  const spark = (p: number, s: number) => ({ limitName: 'Spark', primary: { usedPercent: 1, windowDurationMins: p }, secondary: { usedPercent: 2, windowDurationMins: s } })
+  assert.deepEqual(labels(codexAppWindows({ rateLimits: { limitId: 'codex', ...spark(300, 10080), limitName: null }, rateLimitsByLimitId: { spark: spark(300, 10080) } })), ['5-hour', '5-hour · Spark', 'Weekly', 'Weekly · Spark'])
+  assert.deepEqual(labels(codexAppWindows({ rateLimits: spark(10080, 300) })), ['5-hour', 'Weekly'], 'a weekly primary')
+  assert.deepEqual(labels(codexWindows({ rate_limit: { primary_window: { used_percent: 1, limit_window_seconds: 604800 }, secondary_window: { used_percent: 2, limit_window_seconds: 18000 } } })), ['5-hour', 'Weekly'])
+  const line = claudeWindows({ seven_day: { utilization: 50 } }), endpoint = claudeWindows({ five_hour: { utilization: 7 }, seven_day: { utilization: 49 } })
+  assert.deepEqual(byLength([...line, endpoint[0]]).map(x => [x.label, x.used]), [['5-hour', 7], ['Weekly', 50]], 'its status line says the week only')
+})
 
 test('usage: the windows of Claude and Codex answers', () => {
   assert.deepEqual(
@@ -20,9 +33,9 @@ test('usage: the windows of Claude and Codex answers', () => {
       extra_usage: { is_enabled: true, used_credits: 1230, monthly_limit: 5000 },
     }),
     [
-      { label: '5-hour', used: 41, resets: Date.parse('2026-10-03T15:00:00Z'), note: undefined },
-      { label: 'Weekly', used: 6, resets: undefined, note: undefined },
-      { label: 'Weekly · Fable', used: 12, resets: undefined, note: undefined },
+      { label: '5-hour', used: 41, mins: 300, resets: Date.parse('2026-10-03T15:00:00Z'), note: undefined },
+      { label: 'Weekly', used: 6, mins: 10080, resets: undefined, note: undefined },
+      { label: 'Weekly · Fable', used: 12, mins: 10080, resets: undefined, note: undefined },
       { label: 'Extra usage', used: 25, resets: undefined, note: '$12.30 of $50/mo' },
     ],
   )
@@ -31,9 +44,9 @@ test('usage: the windows of Claude and Codex answers', () => {
   // codex app-server's account/rateLimits/read (0.171.0's): its main limit, then each other one by its name
   const main = { limitId: 'codex', primary: { usedPercent: 13, windowDurationMins: 43200, resetsAt: 1796416139 }, secondary: null, planType: 'free' }
   assert.deepEqual(codexAppWindows({ rateLimits: main, rateLimitsByLimitId: { codex: main, spark: { limitId: 'spark', limitName: 'GPT-5.3-Codex-Spark', primary: { usedPercent: 2.6, windowDurationMins: 300 } }, other: { primary: { usedPercent: 1, windowDurationMins: 10080 } } } }), [
-    { label: '30-day', used: 13, resets: 1796416139000 },
-    { label: '5-hour · GPT-5.3-Codex-Spark', used: 3, resets: undefined },
-    { label: 'Weekly · other', used: 1, resets: undefined },
+    { label: '30-day', used: 13, mins: 43200, resets: 1796416139000 },
+    { label: '5-hour · GPT-5.3-Codex-Spark', used: 3, mins: 300, resets: undefined },
+    { label: 'Weekly · other', used: 1, mins: 10080, resets: undefined },
   ])
   assert.deepEqual([codexAppWindows({}), codexAppWindows(null)], [[], []])
   assert.deepEqual(
@@ -45,9 +58,9 @@ test('usage: the windows of Claude and Codex answers', () => {
       5000,
     ),
     [
-      { label: '5-hour', used: 41, resets: 1_000_000 },
-      { label: 'Weekly', used: 6, resets: 65_000 },
-      { label: '2-day · codex-spark', used: 3, resets: undefined },
+      { label: '5-hour', used: 41, mins: 300, resets: 1_000_000 },
+      { label: 'Weekly', used: 6, mins: 10080, resets: 65_000 },
+      { label: '2-day · codex-spark', used: 3, mins: 2880, resets: undefined },
     ],
   )
 })
@@ -268,8 +281,8 @@ test('usage: Grok’s sign-in and billing view; agy’s /usage reply, a turn it 
   assert.equal(grokCred({ 'https://other.example': { key: 'o' } })?.key, 'o')
   assert.equal(grokCred({ 'https://auth.x.ai': { key: '' } }), undefined)
   assert.equal(grokCred(null), undefined)
-  assert.deepEqual(grokWindows({ config: { creditUsagePercent: 41.6, currentPeriod: { end: '2026-11-29T00:00:00Z' } } }), [{ label: 'Weekly', used: 42, resets: Date.parse('2026-11-29T00:00:00Z') }])
-  assert.deepEqual(grokWindows({ monthlyLimit: { val: '50' }, used: { val: 12.5 }, billingPeriodEnd: '2026-12-01T00:00:00Z' }), [{ label: 'Monthly', used: 25, resets: Date.parse('2026-12-01T00:00:00Z') }])
+  assert.deepEqual(grokWindows({ config: { creditUsagePercent: 41.6, currentPeriod: { end: '2026-11-29T00:00:00Z' } } }), [{ label: 'Weekly', used: 42, mins: 10080, resets: Date.parse('2026-11-29T00:00:00Z') }])
+  assert.deepEqual(grokWindows({ monthlyLimit: { val: '50' }, used: { val: 12.5 }, billingPeriodEnd: '2026-12-01T00:00:00Z' }), [{ label: 'Monthly', used: 25, mins: 43200, resets: Date.parse('2026-12-01T00:00:00Z') }])
   assert.deepEqual(grokWindows({ config: { monthlyLimit: { val: '0' }, used: { val: '3' } } }), [], 'no limit: no percent')
   assert.deepEqual(grokWindows({}), [])
 
@@ -281,8 +294,8 @@ test('usage: Grok’s sign-in and billing view; agy’s /usage reply, a turn it 
   ]
   const real = { conversation_id: '', status: 'SUCCESS', num_turns: 0, command: { name: 'usage', data: { groups } } }
   const r = agyRead(`agy: a log line\n${JSON.stringify(real)}\n`)
-  assert.deepEqual(r.windows?.map(w => [w.label, w.used]), [['5-hour · Gemini', 0], ['5-hour · Claude and GPT', 50], ['Weekly · Gemini', 5], ['Weekly · Claude and GPT', 0], ['Weekly · Gemini 4 Argon', 0]])
-  assert.equal(r.windows?.[0].resets, Date.parse('2026-11-22T13:27:41Z'))
+  assert.deepEqual(byLength(r.windows!).map(w => [w.label, w.used]), [['5-hour · Gemini', 0], ['5-hour · Claude and GPT', 50], ['Weekly · Gemini', 5], ['Weekly · Claude and GPT', 0], ['Weekly · Gemini 4 Argon', 0]])
+  assert.equal(byLength(r.windows!)[0].resets, Date.parse('2026-11-22T13:27:41Z'))
   assert.deepEqual(agyRead(JSON.stringify({ ...real, num_turns: 1 })), { billed: true }, 'a turn: billed, never asked again')
   assert.deepEqual(agyRead(JSON.stringify({ ...real, conversation_id: 'c1' })), { billed: true })
   assert.deepEqual(agyRead(JSON.stringify({ status: 'ERROR', error: 'not logged in' })), { error: 'not logged in' })
@@ -450,7 +463,7 @@ test('usage: Claude Code’s get_usage: windows, plan, the per-model weeks and s
 
 test('usage: a quota source in T3 Code’s format: each account a row, another version an error; its token sent, never kept in state.json', async t => {
   const auth: string[] = []
-  const doc = { version: 1, accounts: [{ id: 'primary', label: 'My coding plan', providerInstanceId: 'work-codex', windows: [{ id: 'monthly', kind: 'monthly', label: 'Monthly budget', usedPercent: 35, resetsAt: '2026-12-01T00:00:00Z' }] }] }
+  const doc = { version: 1, accounts: [{ id: 'primary', label: 'My coding plan', providerInstanceId: 'work-codex', windows: [{ id: 'monthly', kind: 'monthly', label: 'Monthly budget', usedPercent: 35, resetsAt: '2026-12-01T00:00:00Z' }] }, { id: 'all', label: 'All', windows: [{ kind: 'other', usedPercent: 1 }, { kind: 'monthly', usedPercent: 2 }, { kind: 'weekly', usedPercent: 3 }, { kind: 'session', usedPercent: 4 }] }] }
   const srv = createServer((q, r) => (auth.push(String(q.headers.authorization ?? '')), r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(q.url === '/bad' ? { ...doc, version: 2 } : doc))))
   await new Promise<void>(r => srv.listen(0, '127.0.0.1', r))
   t.after(() => srv.close())
@@ -462,6 +475,7 @@ test('usage: a quota source in T3 Code’s format: each account a row, another v
   const rows = (await rig.rpc('usage')).filter((x: any) => x.agent === 'quota')
   assert.deepEqual(rows.map((x: any) => [x.name, x.source, x.error, x.windows.map((w: any) => [w.label, w.used, w.resets])]), [
     ['Hub · My coding plan', 'quota', undefined, [['Monthly budget', 35, Date.parse('2026-12-01T00:00:00Z')]]],
+    ['Hub · All', 'quota', undefined, [['Session', 4, undefined], ['Weekly', 3, undefined], ['Monthly', 2, undefined], ['Limit', 1, undefined]]], // U129: by length, an unknown one last
     ['Other', 'quota', 'Not a quota document Laki reads: version 2, not 1', []],
   ])
   assert.deepEqual(auth.sort(), ['', `Bearer ${token}`].sort(), 'the token sent to its own source only')
