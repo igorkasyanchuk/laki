@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import { createServer as createUnixServer } from 'node:net'
 import { test } from 'node:test'
 import { execFileSync } from 'node:child_process'
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AGENT_KEY_ENV, envAllowOf, envSplit, secretLooking } from '../src/shared/env.ts'
@@ -16,7 +16,8 @@ import { INDIRECT, pickTests, resolveModule, uiOnly, unmapped } from '../scripts
 import { MAP_TESTS, mapOf, mergeMap, ran } from '../scripts/test-map.ts'
 import { debtOf, SECURITY } from '../scripts/debt.ts'
 import { DATA_SECRETS } from '../src/daemon/dir.ts'
-import { statFiles } from '../src/daemon/files.ts'
+import { scanStats, statFiles, stats } from '../src/daemon/files.ts'
+import { state } from '../src/daemon/core.ts'
 import { fillTemplate as fillPrTemplate } from '../src/shared/prTemplate.ts'
 import { bgDoneOf, imageFit, imageSides, movedBlocks, quoteOf, findHits, paletteKey, foldersOf, fuzzyFiles, hunkNext, lastStep, shipPrimary, silentFor, toolSummary, midCut, pickProject, readerShown, retrying, retryText, reviewList, triggerAt } from '../src/renderer/src/text.ts'
 import { FIND, findKey, freshOf } from '../src/shared/settingsMap.ts'
@@ -2867,4 +2868,43 @@ test('V70: the new sliding groups are in slide.ts and draw their capsule in Fros
     assert.ok(GROUP.split(', ').includes(g), g)
     assert.ok(readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8').includes(`[data-look='frosted'] ${g}.slid::before`), `${f}: its capsule`)
   }
+})
+
+test('R139: a timer tick while the diff size scan runs is dropped, a workspace named gets one more pass, first; a new file is read again only as it changes', async t => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'laki-stats-')))
+  const was = { workspaces: state.workspaces, projects: state.projects, settings: state.settings, path: process.env.PATH }
+  t.after(() => ((state.workspaces = was.workspaces), (state.projects = was.projects), (state.settings = was.settings), (process.env.PATH = was.path), stats.clear(), rmSync(dir, { recursive: true, force: true })))
+  t.mock.method(globalThis, 'setTimeout', () => ({ unref() {} })) // changed()'s: no view of this half a state
+  const repo = join(dir, 'repo')
+  const git = (...a: string[]) => execFileSync('/usr/bin/git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: repo })
+  mkdirSync(repo)
+  git('init', '-q', '-b', 'main'), git('commit', '-q', '--allow-empty', '-m', 'one')
+  const ids = ['one', 'two']
+  for (const x of ids) git('worktree', 'add', '-q', '-b', x, join(dir, x))
+  // each numstat (one a workspace a pass) noted, and slow
+  mkdirSync(join(dir, 'bin'))
+  writeFileSync(join(dir, 'bin/git'), `#!/bin/sh\ncase "$*" in *--numstat*) basename "$PWD" >> '${dir}/passes'; sleep 0.2;; esac\nexec /usr/bin/git "$@"\n`, { mode: 0o755 })
+  process.env.PATH = `${join(dir, 'bin')}:${process.env.PATH}`
+  const passes = () => (existsSync(join(dir, 'passes')) ? readFileSync(join(dir, 'passes'), 'utf8').trim().split('\n') : [])
+  state.projects = [{ id: 'p', name: 'p', path: repo }] as typeof state.projects
+  state.workspaces = ids.map(id => ({ id, project: 'p', kind: 'worktree', path: join(dir, id), branch: id, base: 'main', created: 0 })) as unknown as typeof state.workspaces
+  state.settings = { diffStat: true }
+  const file = (i: number) => join(dir, 'one', `n${i}.txt`)
+  for (let i = 0; i < 50; i++) writeFileSync(file(i), 'a\nb\n')
+  const scan = scanStats()
+  await scanStats(), await scanStats()
+  await scan
+  assert.deepEqual(passes(), ['one', 'two'], 'two ticks meanwhile: no second pass')
+  assert.equal(stats.get('one')?.add, 100)
+  // unreadable now (its size and time as they were): a second read would count nothing
+  for (let i = 0; i < 50; i++) chmodSync(file(i), 0)
+  const again = scanStats()
+  await scanStats('two'), await scanStats()
+  await again
+  assert.deepEqual(passes().slice(2), ['one', 'two', 'two', 'one'], 'the one asked for: one more pass, first')
+  assert.equal(stats.get('one')?.add, 100, 'none read again')
+  chmodSync(file(3), 0o644)
+  writeFileSync(file(3), 'a\nb\nc\n')
+  await scanStats()
+  assert.equal(stats.get('one')?.add, 101)
 })

@@ -7,7 +7,7 @@ import { denyOf } from '../shared/ask.ts'
 import { alertMacOnly } from './alerts.ts'
 import { capRaises } from './cap.ts'
 import { fromTab, type Params } from './agentAsks.ts'
-import { AGENT_NO, AGENT_SETTINGS_OK, FROM, REMOTE_KEYS, REMOTE_NO } from './gates.ts'
+import { AGENT_NO, AGENT_PROJECT_OK, AGENT_SETTINGS_OK, AGENT_WS_OK, FROM, REMOTE_KEYS, REMOTE_NO } from './gates.ts'
 import { handOp, HIDDEN, isAgent, MASK, type Tab, type Workspace } from '../shared/types.ts'
 import { wrapBin } from './wrapBox.ts'
 import { wakeOff } from './wakeOn.ts'
@@ -198,6 +198,8 @@ function readsOwn(method: string, p: Params, me: string) {
   if (p.tab !== undefined && !check(String(p.tab), core.findWs(core.findTab(String(p.tab)).workspace))) throw no()
 }
 const PLAN_OWN = new Set(['planEdit', 'planFile', 'planFileRm', 'planGet', 'planList', 'planNew', 'planRm', 'planSave', 'planUndo', 'planUpload', 'planWrite'])
+// E27: a field of a projectSet or a wsSet that isn't an agent's to change (one nobody listed among them)
+const notOurs = (method: string, p: Params) => Object.keys(p ?? {}).find(k => p[k] !== undefined && !['id', 'from', 'caller'].includes(k) && !(method === 'wsSet' ? AGENT_WS_OK : AGENT_PROJECT_OK).has(k))
 export function agentNo(method: string, p: Params) {
   if (method === 'input') stringOnly(p.data, 'data')
   if (method === 'send') stringOnly(p.text, 'text')
@@ -240,6 +242,7 @@ export function agentNo(method: string, p: Params) {
   else if (method === 'tabDraft') notAgent(p, "read or change what the user is typing")
   else if (method === 'prAct' && (p.act === 'approve' || p.act === 'close' || p.act === 'merge' || p.act === 'revert' || p.act === 'ci' || p.act === 'nudge')) notAgent(p, p.act === 'ci' ? "approve a fork PR's held CI runs as you (its code would run in your CI)" : p.act === 'nudge' ? 'ask reviewers again as you' : `${p.act} a PR as you${p.act === 'merge' ? ' (turn on Merge when green yourself)' : ''}`) // S3: merge too: code into the base with no one reading it
   else if (method === 'wsSet' && ['autoFix', 'autoReview', 'autoMerge', 'autoLand'].some(k => p[k] !== undefined)) notAgent(p, "turn a workspace's PR switches on or off (Fix CI, Address reviews, Merge when green: the user's, in the status bar)")
+  else if ((method === 'projectSet' || method === 'wsSet') && notOurs(method, p)) notAgent(p, `change a ${method === 'wsSet' ? 'workspace' : 'project'}'s ${notOurs(method, p)}`) // E27: after the ones above, which say more
   else if (method === 'prDraft' && core.agentCaller(p.from) && core.agentCaller(p.from) !== core.findWs(String(p.ws ?? '')).id) throw new Error("an agent can draft or ready its own workspace's PR only")
   else if ((method === 'prAttach' || method === 'prDetach' || method === 'prLabel') && core.agentCaller(p.from) && core.agentCaller(p.from) !== core.findWs(String(p.ws ?? '')).id) throw new Error("an agent can attach, detach or label its own workspace's PR only") // S5
   else if (method === 'shipBody' && core.agentCaller(p.from) && core.agentCaller(p.from) !== core.findWs(String(p.ws ?? '')).id) throw new Error("an agent can update its own workspace's PR description only") // S5; replace: never an agent's (ship.ts)

@@ -110,7 +110,8 @@ started itself is its own to delete; no window: refused); `fileWrite`, `fileNew`
 `fileApp`; S7) never (a page it wrote would run outside Laki); `tunnelStart` asks in the app (`exposeAsk`: a `toolAsk`
 with `cross: 'expose'`, who and how long shown, once only) unless the project has an `expose`, which remote.ts'
 `exposeRule` holds every caller to. A sandboxed agent (`boxNo`) is refused the file edits and the removes outright. An agent's
-`settingsSet` is an allow-list (`agentSettingsNo`): it may change only gates.ts' `AGENT_SETTINGS_OK`, how Laki looks and
+`projectSet` and `wsSet` are allow-lists too (E27, `AGENT_PROJECT_OK`, `AGENT_WS_OK`; a field in no list is refused, and
+`test/settings-gates.test.ts` fails on it). `settingsSet` is an allow-list (`agentSettingsNo`): it may change only gates.ts' `AGENT_SETTINGS_OK`, how Laki looks and
 is laid out (theme, fonts, accent, corners, density, glass, icons, the sidebar's and the rail's rows and buttons, where
 the tabs are, the status bar, saved layouts, the Reader's switch); any other key that differs from the saved one is
 refused through `notAgent` (so it's in the workspace's agent log), one sent back unchanged goes through, and a key

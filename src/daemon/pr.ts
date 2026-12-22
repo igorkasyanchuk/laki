@@ -1060,7 +1060,7 @@ export async function wsUpdate(o: { ws: string; how?: unknown; fetch?: boolean /
     // GIT_EDITOR, not core.editor: one in Laki's environment (started from your shell) wins over core.editor and would wait
     await exec(ws, 'git', [...SAFE_GIT, op.kind, `--${o.how}`], { env: { ...process.env, GIT_EDITOR: 'true' }, timeout: 120_000 }).catch(e => {
       throw new Error(`git ${op.kind} --${o.how}: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`)
-    }).finally(() => (void scanOps(), void scanStats())) // stopped again on the next commit's conflicts: shown now too
+    }).finally(() => (void scanOps(), void scanStats(ws.id))) // stopped again on the next commit's conflicts: shown now too
     wsLog(ws, `git ${what}: ${o.how === 'abort' ? 'aborted' : 'continued'}`)
     return { [o.how === 'abort' ? 'aborted' : 'continued']: op.kind }
   }
@@ -1077,7 +1077,7 @@ export async function wsUpdate(o: { ws: string; how?: unknown; fetch?: boolean /
       throw new Error(`rebase onto ${ws.base} stopped (put back as it was): ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`)
     })
     wsLog(ws, `update: rebased onto ${ws.base}`)
-    void scanStats()
+    void scanStats(ws.id)
     return { rebased: true }
   }
   if ((await mergeClean(ws)) === false) return { ...tellAgent(ws, `This branch is behind ${ws.base}, and merging it in conflicts. Merge it in (git merge ${ws.base}; no rebase, no force push), resolve the conflicts keeping what both sides meant, run what you can locally, commit the merge, then say what you changed.` + (await conflictLines(ws))), told: true }
@@ -1087,7 +1087,7 @@ export async function wsUpdate(o: { ws: string; how?: unknown; fetch?: boolean /
     throw new Error(`merging ${ws.base} in: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`)
   })
   wsLog(ws, `update: merged ${ws.base} in`)
-  void scanStats()
+  void scanStats(ws.id)
   return { merged: true }
 }
 

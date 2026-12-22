@@ -1080,7 +1080,7 @@ export function setView(c: Conn, v: { tab: string | null; tabs?: string[]; focus
   if (here && v.shown !== false && queued.size) void agentCliMod.probesReady().then(() => tabsOf(here).forEach(t => restoreNow(t.id)))
   if (hidden && v.shown !== false) widgetTick() // the window's back: what fell due meanwhile
   else if (v.shown !== false && here !== wsWas) widgetTick(undefined, 'select') // another workspace: its extensions' instances, if stale
-  if (v.shown !== false && (hidden || viewWs(v) !== statWas)) void scanStats() // the Review tab's diff size for the workspace now on screen
+  if (v.shown !== false && (hidden || viewWs(v) !== statWas)) void scanStats(viewWs(v) ?? undefined) // the Review tab's diff size for the workspace now on screen
   if (!v.focused) return
   for (const id of shown(v)) {
     const r = rt.get(id)
@@ -2610,7 +2610,7 @@ export function settingsSet(o: Settings, own = false) {
   setIconLook(lookOf(state.settings)); if ('scrollback' in o) scrollbackSet(state.settings.scrollback, sessions.values()) // the widgets' icons, so the app asks for their HTML again; C18: the history's lines
   save()
   changed()
-  if ('diffStat' in o || 'fullReview' in o) void scanStats() // its numbers now, not at the next scan
+  if ('diffStat' in o || 'fullReview' in o) void scanStats('') // its numbers now, not at the next scan
   if ('radar' in o) void scanOverlaps()
   if ('statusBridge' in o || 'storageDir' in o || 'chatKeepDays' in o || 'thinking' in o) writeHooks() // claude's settings files with or without the status line; S6: the sandbox's storage folder
   if (dirs(state.settings) !== dirsWere) scanWidgets() // the folders added or taken out, dev mode's (an agent's) too

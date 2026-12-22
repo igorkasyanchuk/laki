@@ -733,6 +733,16 @@ accounts accountUse mcpApps limitFallback limitFallbackPaused templates actions 
 remoteLevel remoteWrong remoteDeviceDays diffStat doneCheck readerTools sendKey nextStep livePlan radar fullReview aiEndpoint menuBarClick hoverFocus closeNoAsk wsUrls storageDir keepStorage storageDays tmExclude spotlightExclude worktrees syncBase prPrompts prScan prQuiet prStuckReview prStuckChecks bgRefresh keepAwake keepScreenOn turnsKept turnChanges nextPrompt whenDone copyIgnored copyUntracked cloneDeps ptyHost ptyHostAsked spareWorktree \
 archivedDays prTries prBots browserBudget sleepAfter helperSleepAfter webhook inHooks continueOnError todoNudge selReplies riskHold bgHold coldHint warmCompact outProxy allowHeadless longTurn costWarn cap dayCap burnCap mcp archiveMerged archiveIdle archiveIdleKeepPR menuBar trayState floater floaterRecent floaterRecentHours floaterVoiceTo floaterMax floaterCards hideFloats floaterDone floaterAt floaterFollow islandOn notchWidth floaterNew floaterMenu widgetDirs widgetDev widgetDevAgent imageDays artifactsIn memory memoryCompact workHours flowVars progress \
 keys cmdKeys pickerKey hotkeyOn hotkey shotAsk shotKey quickOn quickKey allowOn allowKey denyOn denyKey tellOn tellKey talkOn talkTo talkKey talkCards talkConvo talkHold tgAi updateCheck recording broadcast autoRecording background modelEfforts favModels favFolded simSleep simBudget updateDelay devMode widgetAgent widgetLogs widgetHours ai voice achievements statusBridge loginAsked frostedAsked termClip'.split(' '))
+// E27: an agent's projectSet and wsSet, as its settingsSet: a field in neither is refused, and test/settings-gates.test.ts
+// fails on it. How a project or a workspace is named, looks and is sorted; cap: a lower one only (rpcGates.ts); asked:
+// your yes is asked for (renameAsk). The user's: what runs (config, a later start), what agents may do (allow, alwaysAsk,
+// mcpRules, teamMessages, the PR switches, paths), spend, what reaches the user (muted, important) or a camera (private),
+// what every agent is told (memory), a Browsers page
+export const AGENT_PROJECT_OK = new Set(['name', 'rows', 'notes', 'sort', 'color', 'icon', 'letters', 'picture'])
+export const AGENT_PROJECT_NO = new Set(['config', 'memory', 'inRepo', 'private', 'muted', 'cap', 'costWarn', 'allow', 'alwaysAsk', 'mcpRules', 'teamMessages', 'seps', 'paths', 'keepRunning'])
+export const AGENT_WS_OK = new Set(['name', 'asked', 'auto', 'color', 'icon', 'pinned', 'railPin', 'waitingOn', 'unrelate', 'cap'])
+export const AGENT_WS_NO = new Set(['autoFix', 'autoReview', 'autoMerge', 'autoLand', 'muted', 'important', 'private', 'pending', 'start', 'browser'])
+
 // remote access's page (a phone): what it needs from there, not what outlives its session or opens Laki wider (M4):
 // outProxy: where Laki's own requests go (a proxy there reads them); allowHeadless: secrets kept plain in the Keychain
 // settings it may send back unchanged (Settings saves them all), not change; customCss: every window's look (it could

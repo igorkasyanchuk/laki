@@ -247,7 +247,7 @@ export async function wsBase(o: { ws: string; base: string }) {
   ws.base = base
   save()
   changed()
-  void scanStats() // its diff size against the new base now
+  void scanStats(ws.id) // its diff size against the new base now
   return { base }
 }
 
@@ -550,11 +550,29 @@ export async function newText(w: Workspace, f: string): Promise<string | undefin
   }
 }
 
+// R139: a new file's lines, read again only as its size or time moves. ponytail: NEW_KEPT at most, the oldest out: past
+// that many new files at once each scan reads them all again, as before
+const NEW_KEPT = 2000
+const newKept = new Map<string, { size: number; at: number; n: number }>() // by '<workspace>\0<path>'
+async function newLines(w: Workspace, f: string): Promise<number> {
+  const key = `${w.id}\0${f}`
+  const s = w.host ? undefined : await lstat(join(w.path, f)).catch(() => undefined)
+  const had = newKept.get(key)
+  if (!s?.isFile()) return newKept.delete(key), 0
+  if (had?.size === s.size && had.at === s.mtimeMs) return had.n
+  const t = await newText(w, f)
+  const n = t ? t.split('\n').length - (t.endsWith('\n') ? 1 : 0) : 0
+  newKept.delete(key)
+  newKept.set(key, { size: s.size, at: s.mtimeMs, n })
+  if (newKept.size > NEW_KEPT) newKept.delete(newKept.keys().next().value!)
+  return n
+}
+
 // the sidebar's +/-: diff's numbers without its text, for each live git workspace; one scan at a time
 export const stats = new Map<string, Stat>()
 const FP_FILES = 500
 let statting = false
-let restat = false // asked for while one ran: again after it
+const restat = new Set<string>() // asked for while one ran: one more pass after it, those workspaces first
 async function statOf(w: Workspace): Promise<Stat> {
   // --no-optional-locks: a scan never holds index.lock while an agent or you commit
   const from = await diffBase(w)
@@ -581,8 +599,7 @@ async function statOf(w: Workspace): Promise<Stat> {
   st.files += fresh.length
   st.made! += fresh.length
   for (const f of fresh.slice(0, NEW_FILES)) {
-    const t = await newText(w, f)
-    if (t) st.add += t.split('\n').length - (t.endsWith('\n') ? 1 : 0)
+    st.add += await newLines(w, f)
   }
   // A4: a mark of the diff's content, so a watcher (laki mcp's subscribers) sees an edit that keeps every number above: the
   // blobs git names, the status, and for what git hasn't hashed (the worktree's own edits: a zero id; new files) each
@@ -755,8 +772,10 @@ export async function splitPlan(o: { ws: string }) {
 // a window's workspace for the Review tab: its view's ws, else (none, or null: a page over it, an SSH host's) its tab's
 export const viewWs = (v: Conn['view']) => v && (v.ws ?? state.tabs.find(t => t.id === v.tab)?.workspace)
 const onScreen = () => new Set([...clients].filter(c => c.view?.shown !== false).map(c => viewWs(c.view)))
-export async function scanStats(): Promise<void> {
-  if (statting) return void (restat = true)
+// ask: a workspace whose numbers are wanted now ('': every one's); none: the timer's, dropped while a scan runs (R139:
+// a repo slower than the timer had one pass right after another)
+export async function scanStats(ask?: string, first = new Set<string>()): Promise<void> {
+  if (statting) return void (ask !== undefined && restat.add(ask))
   statting = true
   try {
     await brokenScan().catch(e => log(`broken worktrees: ${(e as Error).message}`))
@@ -767,7 +786,9 @@ export async function scanStats(): Promise<void> {
     const seen = !all && state.settings?.fullReview !== false ? onScreen() : undefined
     const wanted = (w: Workspace) => !w.archived && !away(w) && (all || !!w.race || !!seen?.has(w.id) || (!!w.fromBot && !w.fromBot.stopped && !w.fromBot.unfollowed) /* W31: its bot's idle count */) && state.projects.find(p => p.id === w.project)?.git !== false
     for (const id of stats.keys()) if (!state.workspaces.some(w => w.id === id && wanted(w))) (stats.delete(id), changed())
-    for (const w of state.workspaces) {
+    const ids = new Set(state.workspaces.filter(w => !w.archived).map(w => w.id))
+    for (const k of newKept.keys()) if (!ids.has(k.split('\0')[0])) newKept.delete(k)
+    for (const w of [...state.workspaces].sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)))) {
       if (!wanted(w) || (!w.host && !existsSync(w.path))) continue
       const s = await statOf(w).catch(() => undefined)
       if (JSON.stringify(s) === JSON.stringify(stats.get(w.id))) continue
@@ -777,7 +798,10 @@ export async function scanStats(): Promise<void> {
   } finally {
     statting = false
   }
-  if (restat) (restat = false), await scanStats()
+  if (!restat.size) return
+  const next = new Set(restat)
+  restat.clear()
+  await scanStats('', next)
 }
 
 // ---------- Collision radar (settings.radar, off unless true; overlapCheck: one workspace's now, asked from its menu):

@@ -122,7 +122,7 @@ export async function wsRestack(o: { ws: string; from?: { tab?: string } }, was?
   wsLog(ws, `restack: ${merges ? 'merged' : 'rebased'} onto ${target}${pushed ? ', pushed' : ''}`)
   save()
   changed()
-  void scanStats()
+  void scanStats(ws.id)
   return { base: onto, ...(pushed ? { pushed: true } : {}), ...((held || rejected) && { held: `not pushed: ${held ? `${held}. Ship it to look and push` : rejected}` }) }
 }
 
@@ -239,7 +239,7 @@ export async function wsSplitApply(o: { ws: string; layers?: unknown }, make: (p
   wsLog(w, `split into ${made.length} stacked workspaces: ${made.map(x => x.name ?? x.id).join(', ')}`)
   save()
   changed()
-  void scanStats()
+  void scanStats(w.id)
   return { ws: w.id, made: made.map((x, i) => ({ ws: x.id, name: x.name ?? x.id, branch: x.branch, title: titles[i], files: layers[i].length, commit: commits[i] })) }
 }
 
@@ -298,7 +298,7 @@ export async function stackFold(o: { ws: string; dry?: boolean; from?: { tab?: s
     wsLog(ws, `fold: ${commits} commit${commits === 1 ? '' : 's'} folded in here, not pushed: the stacked workspaces and their PRs are left as they are`)
     save()
     changed()
-    void scanStats()
+    void scanStats(ws.id)
     return { into: ws.id, folded: [], commits, held: `not pushed${held || rejected ? `: ${held ?? rejected}` : ''}. Push it (Ship), then fold again to close the others` }
   }
   const into = mine ? `#${mine.number}` : ws.branch
@@ -312,7 +312,7 @@ export async function stackFold(o: { ws: string; dry?: boolean; from?: { tab?: s
   wsLog(ws, `fold: ${commits} commit${commits === 1 ? '' : 's'} of ${kids.length} stacked workspace${kids.length === 1 ? '' : 's'} folded in${pushed ? ', pushed' : ''}`)
   save()
   changed()
-  void scanStats()
+  void scanStats(ws.id)
   if (mine) void scanPRs()
   return { into: ws.id, folded: list, commits, ...(pushed && { pushed: true }), ...((held || left.length > 0) && { held: [held && `not pushed: ${held}. Ship it to look and push`, ...left].filter(Boolean).join('; ') }) }
 }

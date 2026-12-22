@@ -120,7 +120,7 @@ export async function conflictReopen(o: { ws: string; path: string }) {
   if (was?.before) writeFileSync(inside(ws, path), was.before)
   kept.delete(keptKey(ws, path))
   wsLog(ws, `git ${op.kind}: ${path} conflicted again (Reopen)`)
-  void scanOps(), void scanStats()
+  void scanOps(), void scanStats(ws.id)
   return { left: (await opConflicts(ws)).length }
 }
 
@@ -157,7 +157,7 @@ export async function conflictApply(o: { ws: string; path: string; was: string; 
   kept.set(keptKey(ws, path), { before, at: await stagedOf(ws, path) })
   if (kept.size > KEPT) kept.delete(kept.keys().next().value!)
   wsLog(ws, `git ${op.kind}: ${path} resolved by hand${o.side ? ` (${o.side === 'mine' ? 'yours' : 'theirs'}, whole)` : ''}`)
-  void scanOps(), void scanStats()
+  void scanOps(), void scanStats(ws.id)
   return { left: (await opConflicts(ws)).length }
 }
 
