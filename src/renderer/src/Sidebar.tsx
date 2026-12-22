@@ -15,7 +15,7 @@ import { bulkRisk, detachedSaid, leftSaid, ciBreak, ciShort, hc, clock, leftCloc
 import { bulkAnswer, type NeedsApi, NeedsList } from './Needs'
 import { reviewFileGo } from './reviewFile'
 import { secretLabel } from '../../shared/env'
-import { api, openExternal } from './api'
+import { api, bridge, openExternal } from './api'
 import { rollup, Glyph } from './Glyph'
 import { type Collision, spanText } from '../../shared/overlap'
 import { type CSSProperties, type DragEvent, type KeyboardEvent as ReactKey, useEffect, useLayoutEffect, useRef, useState } from 'react'
