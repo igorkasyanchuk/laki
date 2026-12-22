@@ -40,6 +40,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An HTML file in Files shows as its source or as a page.
 - The model menu shows each model's context window where it's known.
 - Screen readers hear that an agent stopped, and why: an error, a usage limit or a sign-out.
+- One damaged look setting (from an agent, a synced repo or a file) no longer keeps Laki's window from opening.
 
 ## 0.107.0 · Dec 22, 2026
 

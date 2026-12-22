@@ -15,7 +15,7 @@ import { basename, join } from 'node:path'
 import { READS_ENV, secretsIn } from '../shared/secrets.ts'
 import { SECRET_ENV } from '../shared/env.ts'
 import type { Settings } from '../shared/types.ts'
-import { exec, git as gitAt, log, save, settingsSet, state } from './core.ts'
+import { exec, git as gitAt, log, save, settingsOk, settingsSet, state } from './core.ts'
 import { dir } from './dir.ts'
 import { SAFE_GIT, safeGitEnv } from './gitFence.ts'
 import { policy } from './policy.ts'
@@ -76,6 +76,14 @@ function readIn() {
     const managed = policy()?.settings ?? {} // your organization's: as its policy has them, never the repo's (settingsSet refuses)
     const patch: Record<string, unknown> = Object.fromEntries(Object.entries(theirs).filter(([k]) => synced(k) && !(k in managed)))
     for (const k of Object.keys(state.settings ?? {})) if (synced(k) && !(k in managed) && !(k in patch)) patch[k] = undefined
+    // a value it can't take (another version's, a hand edit): that one stays as it is here, the rest comes in
+    for (const [k, v] of Object.entries(patch))
+      try {
+        settingsOk({ [k]: v } as Settings)
+      } catch (e) {
+        delete patch[k]
+        log(`settings sync: ${k} left as it is here: ${(e as Error).message}`)
+      }
     settingsSet(patch as Settings)
   }
   for (const [name, into] of folders()) {

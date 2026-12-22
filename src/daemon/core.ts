@@ -53,6 +53,7 @@ import { clientName } from './clients.ts'
 import * as agentCliMod from './agentCli.ts'
 import { botsView } from './bots.ts'
 import { accountStays } from '../shared/accountMove.ts'
+import { shapeNo } from '../shared/settingsShape.ts'
 import { accountEnv, accountFor, accountIds, accountNamed, accounts, accountUsed, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
 import { permSecrets, redact, transcriptOf } from './share.ts'
 import { mailDrop } from './mailbox.ts'; import { turnDrop } from './turnKeep.ts' // A78: a removed workspace's mail; R93: a tab's long-turn files
@@ -343,6 +344,7 @@ export function load() {
   }
   if ((state.unsaved = rescueLook(state.unsaved))) log(`what the last stop couldn't save is in ${state.unsaved.file}: the window offers it`) // R6
   state.projects ??= []
+  for (let no = shapeNo(state.settings); no; no = shapeNo(state.settings)) delete (state.settings as Record<string, unknown>)[no.key], log(`settings left out, ${no.why}`) // S82: else the window can't open
   state.workspaces ??= []
   busyLoad(from ? (() => { try { return statSync(from).mtimeMs } catch { return Date.now() } })() : Date.now()) // the agents' last stretch each: one open then closed at that save
   state.tabs ??= []
@@ -2569,6 +2571,8 @@ export function reorder(o: { projects?: string[]; workspaces?: string[] }) {
 // S26: the patch as it would be kept, or refused: nothing changed yet (main.ts asks it before a secret is stored)
 export function settingsOk(o: Settings, own = false): Settings {
   policySettings(o as Record<string, unknown>) // a managed one only as the policy has it
+  const no = shapeNo(o)
+  if (no) throw new Error(no.why) // S82: the window reads these as they are
   if (o.webhook?.answer && !answerOk(o.webhook)) throw new Error(`Answer from the phone: ${ANSWER_WHY}`)
   if ((o.webhook?.format as string) === 'telegram') throw new Error('Telegram has its own section now: Settings › Telegram (a bot of yours, paired with your chat)')
   if (o.aiEndpoint) o = { ...o, aiEndpoint: String(o.aiEndpoint.url ?? '').trim() ? { url: endpointOk(o.aiEndpoint.url), model: String(o.aiEndpoint.model ?? '').trim().slice(0, 200) } : undefined } // https, or http on this Mac; no credentials. No URL: none

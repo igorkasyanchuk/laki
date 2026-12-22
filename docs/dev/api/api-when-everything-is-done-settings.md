@@ -174,3 +174,9 @@ newest first), `keptOpen` (`dir`, `file?`, `finder?`), `keptRm` (`dir` or `all`)
   on the internet only, `artHostOk`, 50 at most; kept in memory by page, 500 pages, until the daemon restarts); both in
   FROM, `AGENT_NO` (an agent's page can't widen its own CSP), `REMOTE_OK` and answer level (the phone's viewer). Always:
   `settingsSet { artifactHosts }` (names only, lowercased, once, 200; `AGENT_SETTINGS_NO`).
+
+S82: the look settings the window reads as they are (`railHide`, `railOrder`, `toolbar`, `layouts`, `railPlans`,
+`deskTiles`, `rowMarks`, `railColors`…) have a shape in shared/settingsShape.ts (`shapeNo`): `settingsOk` refuses another
+one, naming the key; `load` leaves such a key out of a state.json and logs it, so the window opens; settingsSync.ts'
+`readIn` skips any key `settingsOk` refuses, logged, and takes the rest. A new list or object an agent may set
+(gates.ts `AGENT_SETTINGS_OK`) gets a row there.
