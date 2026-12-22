@@ -136,7 +136,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     if (!(await has('.artifacts'))) {
       await click(row(c.id))()
       await waitFor(() => hasText('button.port-main', 'Artifacts:'), "the status bar's Artifacts")
-      await clickText('button.port-main', 'Artifacts:')
+      await nap(300) // open there from before: its button would close it
+      if (!(await has('.artifacts'))) await clickText('button.port-main', 'Artifacts:')
     }
     await waitFor(() => hasText('.artifacts .art-chip', 'Reports'), 'the chips')
     await clickText('.artifacts .art-chip', 'Reports')
