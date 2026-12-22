@@ -171,3 +171,22 @@ test("F41: net list's localhost ports: a listed one reached, another refused; no
   assert.deepEqual([reach(undefined, open), reach(undefined, shut)], [true, true], 'no port named: every one')
   assert.ok(!wrapProfile({ agent: 'gemini', worktree: root, home: root, tmp: [], net: 'list', ports: [open] }).text.includes('localhost:*'))
 })
+
+// R97: a Keychain write from a wrapped agent or a shared MCP server fails at once: macOS never shows its "Keychain Not
+// Found" window (Reset To Defaults) for it. A HOME of its own, so never your Keychain; the rules first, as without them
+// the real run would show the window
+test('R97: no macOS Keychain dialog from a sandbox: its services refused, the TLS one let through', { skip: process.platform !== 'darwin' && 'macOS: sandbox-exec' }, async t => {
+  const { mcpProfile, wrapProfile } = await import('../src/shared/wrap.ts')
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'laki-kc-')))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  mkdirSync(join(root, 'home/Library/Keychains'), { recursive: true })
+  const home = join(root, 'home')
+  for (const p of [wrapProfile({ agent: 'gemini', worktree: root, home, tmp: [] }), mcpProfile({ home, data: join(root, 'data') })]) {
+    const rule = p.text.split(/\n(?=\()/).find(r => r.startsWith('(deny mach-lookup')) ?? ''
+    for (const n of ['com.apple.authd', 'com.apple.SecurityAgent', 'com.apple.security.agent']) assert.ok(rule.includes(`(global-name "${n}")`), n)
+    assert.ok(!p.text.includes('trustd'), 'certificate checks')
+    const w = spawnSync('/usr/bin/sandbox-exec', [...p.params, '-p', p.text, '/usr/bin/security', 'add-generic-password', '-a', 'probe', '-s', 'laki-throwaway', '-w', 'fake-secret'], { encoding: 'utf8', timeout: 20_000, env: { ...process.env, HOME: home } })
+    assert.equal(w.signal, null, 'it never waits on a window')
+    assert.notEqual(w.status, 0, w.stderr)
+  }
+})

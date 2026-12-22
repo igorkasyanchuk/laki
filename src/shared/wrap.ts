@@ -78,6 +78,11 @@ export type WrapIn = {
 // as bwrap's --unshare-pid does on Linux: never whisper-server, the daemon or another tab's. (deny signal (target others))
 // alone stops nothing on macOS 27, and (target pgrp) or (target children) lets it out: checked with sandbox-exec
 const OWN_SIGNALS = ['(deny signal)', '(allow signal (target same-sandbox))']
+// R97: no window of macOS's from in here: with the Keychain's files unreadable, a write to it asks authd for a new one,
+// and authd shows "Keychain Not Found", whose Reset To Defaults empties your real one. Refused, the write fails at once.
+// The names a live sandbox-exec probe on macOS 27 hit (authd, for the client: the dialog is SecurityAgent's); never
+// trustd.agent (TLS certificates), nor securityd and secd: not needed
+const NO_DIALOG = `(deny mach-lookup\n  ${['com.apple.authd', 'com.apple.SecurityAgent', 'com.apple.security.agent'].map(n => `(global-name "${n}")`).join(' ')})`
 export function wrapProfile(o: WrapIn): { text: string; params: string[] } {
   const params: string[] = []
   const ref = (path: string, kind: 'subpath' | 'literal' | 'path-literal' = 'subpath') => {
@@ -104,6 +109,7 @@ export function wrapProfile(o: WrapIn): { text: string; params: string[] } {
     '(version 1)',
     '(allow default)',
     ...OWN_SIGNALS,
+    NO_DIALOG,
     '(deny file-write*)',
     `(allow file-write*\n  ${[...writes, ...own].join('\n  ')}\n  (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (literal "/dev/ptmx")\n  (regex #"^/dev/tty") (regex #"^/dev/fd/"))`,
     // its .git (a worktree's file, a checkout's folder) isn't its to write: it names the git folder and the config that
@@ -147,7 +153,7 @@ export function mcpProfile(o: { home: string; data: string; ptySock?: string }):
   const h = (rel: string) => `${o.home.replace(/\/+$/, '')}/${rel}`
   const reads = [...SECRET_HOME, ...SECRET_FILES, ...Object.values(AGENT_WRITES).flat()].map(rel => ref(h(rel), kindOf(rel)))
   const data = ref(o.data)
-  const text = ['(version 1)', '(allow default)', ...OWN_SIGNALS, `(deny file-read-data ${data})`, `(deny file-read*\n  ${reads.join('\n  ')})`, `(deny file-read-data\n  ${reads.join('\n  ')})`, `(deny network-outbound (remote unix-socket ${data}))`, ...(o.ptySock ? [`(deny network-outbound (remote unix-socket ${ref(o.ptySock, 'path-literal')}))`] : []), ''].join('\n')
+  const text = ['(version 1)', '(allow default)', ...OWN_SIGNALS, NO_DIALOG, `(deny file-read-data ${data})`, `(deny file-read*\n  ${reads.join('\n  ')})`, `(deny file-read-data\n  ${reads.join('\n  ')})`, `(deny network-outbound (remote unix-socket ${data}))`, ...(o.ptySock ? [`(deny network-outbound (remote unix-socket ${ref(o.ptySock, 'path-literal')}))`] : []), ''].join('\n')
   return { text, params }
 }
 // S13: the Linux wrapper (a profile's wrap there): bubblewrap's arguments for the same rules, its mounts in order (a

@@ -265,7 +265,8 @@ a turn or a revert starts the count over. Only you change the globs; a phone can
   other agents' settings or Laki's secret files (another tab's keys among them); a shared MCP server's sandbox reads none
   of these either (the list: `src/shared/wrap.ts` `SECRET_HOME`, `SECRET_FILES`). So npm there uses the public registry
   (a private one's settings go in the project's own `.npmrc`), and git push over https gets no password from a
-  credential store or `.netrc`. Every path goes in as a parameter, never into the profile's text. Its
+  credential store or `.netrc`. macOS's authorization services are refused there too, so a write to the Keychain fails at
+  once and never raises the system's *Keychain Not Found* window. Every path goes in as a parameter, never into the profile's text. Its
   *Network* on *Listed hosts* denies every connection but this Mac's, and its `HTTPS_PROXY` is a proxy in the daemon
   (127.0.0.1, a password per tab) that lets it reach only that list (the project's registries, GitHub, its model, what
   you allowed: only you can allow a host), on any port of a listed host (the list is hosts only; a port net.connect won't
