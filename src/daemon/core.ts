@@ -15,7 +15,7 @@ import { accessSync, chmodSync, constants as fsConstants, copyFileSync, existsSy
 import { homedir, release, userInfo } from 'node:os'
 import type { ElicitView } from '../shared/elicit.ts'
 import { ELICIT_HOOK_S, elicitDrop, elicitWait } from './elicit.ts'
-import { ranOf, scriptLog } from './scriptLogs.ts'
+import { scriptLog } from './scriptLogs.ts'
 import { subsInit } from './submodules.ts'
 import { teamHold, teamHook, teamSweep } from './team.ts'
 import { type AllowRule, allowRuleOf, alwaysAskOf, type Perm, permOf, rulePattern, sayable, standing, TELL_WHY, waitKind } from '../shared/ask.ts'
@@ -30,7 +30,7 @@ import { envAllowOf, envSplit } from '../shared/env.ts'
 import { AGENT_NAMES, agentBin, LIMIT_AGENTS, endpointOk, MASK, type TurnMark, LABS, CLAUDE_MODES, claudeMode, type NativeSeen,
   SEP_WHERE, type SepWhere, actionSlug, againOnEnter, checkOk, type CheckRun, type Proof, type Agent, AGENTS, ALIAS, ANSWER_WHY, answerOk, API,
   type Doctor, doctorRows, doctorText, EFFORTS, FAST, SUBAGENTS, subagentsCheck, GOAL_SAYS, type GoalState, type ClosedTab, flowsOn, type Gate,
-  type GateHeld, isAccountAgent, isAgent, latin, nonLatin, type LogLine, type Memory, MEMORY_MAX, neverAsks, codexBoxed, PERM_WORDS, permInArgs, permOfArgs, withinCeiling,
+  isAccountAgent, isAgent, latin, nonLatin, type LogLine, type Memory, MEMORY_MAX, neverAsks, codexBoxed, PERM_WORDS, permInArgs, permOfArgs, withinCeiling,
   PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, NET_OK, NET_NO, netEntryOk, type PR, type PRAllow, prAllows, PR_OFF, prefixOk, RESET_AGENTS, type Preset,
   ownPriceOk, priceYours, prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
   type Sep, type Settings, SLEEP_AFTER, specsOn, botsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
@@ -57,7 +57,6 @@ import { permSecrets, redact, transcriptOf } from './share.ts'
 import { mailDrop } from './mailbox.ts'; import { turnDrop } from './turnKeep.ts' // A78: a removed workspace's mail; R93: a tab's long-turn files
 import { diagRedact as redactDiag } from '../shared/secrets.ts'
 import { agentLogDrop } from './agentLog.ts'
-import { branchGone } from './branchTidy.ts'
 import { busyLoad, worked } from './worked.ts'
 import { copiedOf } from './copied.ts'
 import { envRestore, envRetry, envScrub, envUnread } from './envKeys.ts'
@@ -94,9 +93,9 @@ import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, met
 import { scanNow } from './usageScan.ts'
 import { resetsSeen } from './usage.ts'
 import { burnView, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, promptWaits, wsCost } from './cap.ts'
-import { reviewDrop, undoDrop, archiveBack, archiveDrop, archiveHas, archiveKeep, brokenOf, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
+import { reviewDrop, undoDrop, archiveDrop, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
-import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hostPorts, hosts, hostScript, hostTab, hostTabGone, hostUp, live, mac, making, readHostCfg, readHostCfgs, slot, sshIn, sshOpts } from './hosts.ts'
+import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hostPorts, hosts, hostTab, hostTabGone, hostUp, readHostCfg, readHostCfgs, slot, sshOpts } from './hosts.ts'
 import { ghRepos, gitOps, headOf, prFromSaid, prSeen, prSoon, relate, retry, scanPRs, unrelate } from './pr.ts'
 import { ticketOf } from './tickets.ts'
 import { managedView, policy, policyAgent, policySettings, policyTick } from './policy.ts'
@@ -120,9 +119,11 @@ import { agentCmd, cursorHookOf, mcpOf, promptLater, ungated } from './agentCmd.
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
 import { checkLimit, deliver, dndNote, dndOn, fallback, send, sendMode, steerable, textFor, typeInto, varsIn } from './queue.ts'
 import { noPics, picBranch, picShort, titleFrom } from './naming.ts' // a workspace's and a tab's names from prompts, #7's pictures
-import { copyIncludes, spareDrop, spareMake, spareTake, unsaved } from './worktreeOps.ts'
+import { copyIncludes, spareDrop, spareMake, spareTake } from './worktreeOps.ts'
+import { soonList, wsRm } from './wsArchive.ts'
 export * from './queue.ts' // send, the queue, Quiet, limits' continue (queue.ts), as other modules import them from here
 export * from './worktreeOps.ts' // a new worktree's copies, the spare, import, wsPeek (worktreeOps.ts), as other modules import them from here
+export * from './wsArchive.ts' // a workspace archived, restored, deleted, repaired (wsArchive.ts), as other modules import them from here
 export * from './callers.ts' // who's calling (callers.ts), as other modules import it from here
 export * from './layouts.ts' // layouts and uiDo (layouts.ts), as other modules import them from here
 export { APPS, apps, BROWSERS, openIn, openPath } from './openIn.ts' // Open in's, as other modules import them from here
@@ -130,9 +131,9 @@ export { diskFullNow, save, saveErrNow, saveFlush, saveNow, saveStop } // state.
 export { hookSpool, netProxyUp, realOf, sandboxBin, WRAP_MISSING, wrapped } // the wrapper sandbox's, as other modules import them from here
 import { inRepo, memoryOf, memorySet, notesOf, notesSet } from './projectMemory.ts'
 export { REPO_MEMORY, REPO_NOTES, byTab, inRepo, memoryAdd, memoryNote, memoryOf, memoryParse, memoryParts, memoryRm, memoryRoot, memorySet, memoryText, notesOf, notesSet } from './projectMemory.ts' // a project's memory and notes (projectMemory.ts), as other modules import them from here
-import { bareSet, bareWhy, gitGuard, gitTampered, gitWrites, SAFE_GIT, safeGitEnv, worktreeLock } from './gitFence.ts'
+import { bareSet, bareWhy, gitGuard, gitTampered, gitWrites, SAFE_GIT, safeGitEnv } from './gitFence.ts'
 export { gitGuard, gitTampered, gitWrites, SAFE_GIT } // a sandboxed agent's git folders (gitFence.ts), as other modules import them from here
-import { chatFile, keepChats, rmStorage, storageOf, storageRoot } from './storage.ts'
+import { rmStorage, storageOf, storageRoot } from './storage.ts'
 import { lendsView, peek } from './browse.ts'
 import { run } from './toolStop.ts'
 import { wsProxyOn, wsProxyUrl } from './wsProxy.ts'
@@ -1546,7 +1547,7 @@ export function worktreesOf(proj: Project) {
   return own ? resolve(proj.path, tilde(own)) : root ? join(resolve(homedir(), tilde(root)), proj.id) : join(dir, 'worktrees', proj.id)
 }
 
-const setupMarker = (ws: Workspace) => join(runDir, `${ws.id}.setup`)
+export const setupMarker = (ws: Workspace) => join(runDir, `${ws.id}.setup`)
 export const settingUp = (ws: Workspace) => existsSync(setupMarker(ws)) // its setup script runs (agents wait for it)
 
 // backup.ts: a worktree out of Time Machine (settings.tmExclude) and its folder out of Spotlight (spotlightExclude), on a
@@ -1554,7 +1555,7 @@ export const settingUp = (ws: Workspace) => existsSync(setupMarker(ws)) // its s
 // marked (the doctor says it)
 export const spotWhy = new Map<string, string>()
 const excludable = (w: Workspace) => process.platform === 'darwin' && w.kind === 'worktree' && !w.host && w.codespace === undefined && !w.archived
-async function excludeWs(ws: Workspace, proj: Project) {
+export async function excludeWs(ws: Workspace, proj: Project) {
   if (!excludable(ws)) return
   if (state.settings?.tmExclude) await tmSet(ws.path, true, m => log(`${ws.id}: ${m}`))
   if (state.settings?.spotlightExclude) spotMark(proj, true)
@@ -3290,56 +3291,6 @@ export async function projectTrust(o: { id: string; hash?: string }) {
   return { hash, trusted: true }
 }
 
-// its tunnels, shares, forwarded port and terminals stopped (teardown's start, wsRepair's forget)
-function stopWs(ws: Workspace) {
-  stopTunnels(ws.id)
-  stopShares({ ws: ws.id })
-  forward(ws, false)
-  for (const t of tabsOf(ws.id)) {
-    sessions.get(t.id)?.kill()
-    sessions.delete(t.id)
-    asleep.delete(t.id)
-  }
-}
-// a worktree you locked (git worktree lock) is yours to keep: deleting or archiving it is refused before anything stops
-// (an imported one's folder is never deleted: git refuses, its record goes)
-const lockNo = (ws: Workspace, lock = ws.kind === 'worktree' && !ws.host && ws.codespace === undefined ? worktreeLock(ws.path) : undefined) => {
-  if (lock !== undefined && !ws.imported) throw new Error(`${ws.name ?? ws.id}'s worktree is locked${lock ? ` (${lock})` : ''}: nothing removed. Unlock it first: git worktree unlock ${ws.path}`)
-}
-async function teardown(ws: Workspace) {
-  stopWs(ws)
-  const cfg = projectConfig(ws)
-  const none: Tab = { id: '', workspace: ws.id, name: '', kind: 'shell' }
-  // a worktree's, as setup is: a local workspace is the project's own folder, which other sessions (and you) still use
-  const at = Date.now()
-  const ran = (code: number | null, text: string) => scriptLog(ws, 'teardown', cfg.teardown!, at, code, text)
-  if (cfg.teardown && ws.kind === 'worktree' && ws.host && ws.codespace === undefined) // a codespace's: its stop or delete
-    await hostUp(ws.host)
-      .then(h => sshIn(ws.host!, 'sh -s', hostScript(ws, lakiEnv(ws, none, {}, h.dir), `exec "$SHELL" -lc ${q(cfg.teardown!)}`)))
-      .then(out => ran(0, out), e => ran(typeof e.code === 'number' ? e.code : null, ranOf(e)))
-  else if (cfg.teardown && ws.kind === 'worktree' && existsSync(ws.path))
-    await run(shell, ['-lc', cfg.teardown], { cwd: wsDir(ws), env: childEnv(ws, none), timeout: 60000 }).then(r => ran(0, ranOf(r)), e => ran(typeof e.code === 'number' ? e.code : null, ranOf(e)))
-  if (ws.kind === 'worktree' && ws.codespace === undefined) {
-    const proj = state.projects.find(p => p.id === ws.project)
-    // one locked since lockNo looked: git refuses, and its folder stays (a failure for any other reason, a submodule's: removed below)
-    if (proj) await worktreeDo(proj, () => git(proj, 'worktree', 'remove', '--force', ws.path)).catch((e: { stderr?: string }) => lockNo(ws, /locked working tree/.test(String(e.stderr)) ? '' : undefined))
-    // what git didn't remove: only a folder Laki made. An imported one's is git's alone to remove, which checks it's
-    // that repo's worktree (its .git file points back): .git/worktrees/<x>/gitdir, which any agent can write, may name
-    // any folder of yours (~/Documents), and git worktree list then shows it
-    if (!ws.host) ws.imported || rmSync(ws.path, { recursive: true, force: true })
-    else if (ws.path.includes(`/.laki-host/${mac()}/worktrees/`)) await exec({ host: ws.host, path: '/' }, 'rm', ['-rf', '--', ws.path]).catch(() => {}) // only one Laki made
-    // after the dir is gone: drops the registration a failed remove left, which would block re-adding the branch
-    if (proj) await worktreeDo(proj, () => git(proj, 'worktree', 'prune')).catch(() => {})
-  }
-  rmSync(setupMarker(ws), { force: true })
-  if (ws.codespace !== undefined) {
-    // its connection, nothing else's: the next use connects anew (and starts it: Restore)
-    const h = hosts.get(ws.host!)
-    hosts.delete(ws.host!), live.delete(ws.host!)
-    void h?.then(x => x.master.kill(), () => {})
-  }
-}
-
 export const saidTried = new Map<string, string>() // prFromSaid's: the PR link each workspace's agents named last, tried
 export function dropWs(ws: Workspace) {
   widgetEvent('workspace.removed', {}, ws.id) // its payload now, while it's there
@@ -3370,145 +3321,6 @@ export function dropWs(ws: Workspace) {
   if (walks) rmSync(walks, { force: true }) // R13: its Walk throughs
   undoDrop(ws.id) // the Changes tab's undo records
   agentLogDrop(ws.id) // what its agents did (agentLog.ts)
-}
-
-// wsRm kills its tabs, runs teardown and removes the worktree; its branch goes too when Laki made it and it's merged
-// (branchTidy.ts), unless the trash keeps the workspace (wsTrash.ts: its record goes later, and the branch then)
-export async function wsRm(ref: string, o: { dropArtifacts?: boolean } = {}) { // dropArtifacts (C5): Also delete its artifacts
-  const ws = findWs(ref)
-  lockNo(ws)
-  // first: one left there is billed (a failure leaves the workspace, to try again); '': none for dropWs to delete
-  if (ws.codespace) await cs.remove(ws.codespace).then(() => (ws.codespace = ''))
-  const prMerged = prs.get(ws.id)?.state === 'MERGED' // dropWs forgets it
-  await teardown(ws)
-  dropWs(ws)
-  rmStorage(ws, o.dropArtifacts === true)
-  save()
-  changed()
-  if (!state.wsTrash?.some(r => r.id === ws.id && r.project === ws.project)) await branchGone(ws, { prMerged })
-}
-export const soonList = () => state.workspaces.filter(w => w.archived && w.soon).map(w => ({ id: w.id, name: w.name ?? w.id, what: w.soon!.what }))
-
-// wsArchive is wsRm that keeps the workspace's record (branch, agents' resume ids) for wsRestore.
-// ifClean: only with nothing uncommitted (archiving removes the worktree; R2 keeps its uncommitted files for Restore,
-// not ignored ones or a submodule's), else how many paths are:
-// status' lines, and unsaved's submodules and ignored files (named, when there are some)
-export async function wsArchive(ref: string, o: { ifClean?: boolean } & GateOpts = {}): Promise<{ dirty?: number; subs?: string[]; ignored?: string[]; held?: GateHeld[] } | undefined> {
-  const ws = findWs(ref)
-  const scratch = scratchOf(ws) // No project's: its tabs stop, its folder stays as it is (no git to keep it in)
-  if (ws.kind !== 'worktree' && !scratch) throw new Error('only worktree workspaces can be archived')
-  lockNo(ws)
-  if (scratch) return (h => h ?? void (stopWs(ws), archivedNow(ws, o)))(await gated('archive', ws, o))
-  if (ws.codespace === '') throw new Error(making.has(ws.id) ? 'its codespace is still being made' : 'it has no codespace (making it failed): delete it')
-  if (ws.host && ws.codespace === undefined) await hostUp(ws.host) // else teardown leaves the worktree there, and Restore fails on it
-  if (o.ifClean && ws.codespace === undefined && (ws.host || existsSync(ws.path))) { // a stopped codespace keeps its files
-    const u = await unsaved(ws)
-    const dirty = u.dirty + u.subs.length + u.ignored.length
-    if (dirty) return { dirty, ...(u.subs.length && { subs: u.subs }), ...(u.ignored.length && { ignored: u.ignored }) }
-  }
-  const h = await gated('archive', ws, o)
-  if (h) return h
-  // stopped, its files kept for Restore. GitHub deletes a stopped one after its retention period (30 days by default),
-  // its uncommitted and unpushed work with it: the app's archive ask says so (text.ts rmVerdict's cs), and a week before
-  // (csGoneAt, archive.ts' hourly check) Needs you does
-  if (ws.codespace) await cs.stop(ws.codespace).then(async () => ((ws.csState = 'Shutdown'), (ws.csGoneAt = Date.now() + (await cs.keepMs(ws.codespace!)))))
-  await archiveKeep(ws) // R2: its uncommitted files, for Restore
-  keepChats(ws) // its agents' chats, in case an agent deletes its own old ones
-  if (prs.get(ws.id)?.state === 'MERGED' || ws.autoArchived) ws.merged = true // Disk's Tidy: an archive whose PR merged
-  await teardown(ws)
-  archivedNow(ws, o)
-}
-function archivedNow(ws: Workspace, o: GateOpts) {
-  ws.archived = true
-  ws.archivedAt = Date.now()
-  for (const c of ws.closed ?? []) turnDrop(ws.storage, c.tab); delete ws.closed // ⇧⌘T's: gone with it (R93: their long-turn files too)
-  ws.port = 0
-  stopTunnels(ws.id) // one started during the teardown
-  stopShares({ ws: ws.id })
-  state.tabs = state.tabs.filter(t => t.workspace !== ws.id || t.kind === 'agent' || t.kind === 'shell')
-  for (const t of state.tabs) if (t.workspace === ws.id) delete t.alias // an @name is a working agent's: free again
-  save()
-  changed()
-  widgetEvent('workspace.archived', causeRun(o), ws.id, undefined, causeEv(callerAgent(o.from) ?? o.agent, o))
-}
-
-// T13: a broken worktree repaired (the user's: AGENT_NO, REMOTE_NO). recreate: gone, its branch checked out again at
-// its path (never over a folder there now), the archive's saved copy of its files put back, else said lost; relink:
-// unlinked or moved, git worktree repair; forget: archived as it is, the branch and a folder still there left alone
-// (imported: teardown and Disk's Tidy never remove it). git in the project's repo only, no hooks, no fsmonitor; an SSH
-// host's or a codespace's is found, not repaired
-export async function wsRepair(o: { ws: string; how?: unknown } & GateOpts) {
-  const w = findWs(o.ws)
-  const b = w.host ? broken.get(w.id) : brokenOf(w)
-  if (!b) throw new Error(`${w.name ?? w.id}'s worktree isn't broken`)
-  if (w.host) throw new Error(`its worktree is on ${w.host}: Laki finds it broken there, but doesn't repair it`)
-  const proj = findProject(w.project)
-  if (proj.host || !existsSync(join(proj.path, '.git'))) throw new Error(`the project's repo isn't at ${proj.path}`)
-  const gitErr = (what: string) => (e: { stderr?: unknown; message: string }) => {
-    throw new Error(`git worktree ${what} failed: ${String(e.stderr || e.message).trim()}`)
-  }
-  let lost: string | undefined
-  if (o.how === 'forget') {
-    stopWs(w)
-    if (existsSync(w.path)) w.imported = true
-    await worktreeDo(proj, () => git(proj, ...SAFE_GIT, 'worktree', 'prune')).catch(() => {})
-    broken.delete(w.id)
-    wsLog(w, `broken worktree (${b.kind}): archived as it is`)
-    archivedNow(w, o)
-    return { fixed: 'forget', ...(w.imported && existsSync(w.path) && { kept: w.path }) }
-  } else if (o.how === 'recreate') {
-    if (existsSync(w.path)) throw new Error(`a folder is at ${w.path} now: Laki won't make the worktree over it`)
-    if (!(await hasRef(proj, `refs/heads/${w.branch}`))) throw new Error(`its branch ${w.branch} is gone too: nothing to check out`)
-    await worktreeDo(proj, () => git(proj, ...SAFE_GIT, 'worktree', 'prune')).catch(gitErr('prune'))
-    await sparseAdd(proj, w.paths, w.path, w.branch).catch(gitErr('add'))
-    if (await archiveHas(proj.path, w.id)) await archiveBack(w).catch(e => (lost = `its saved files didn't come back (${(e as Error).message}): git has them at refs/laki/archived/${w.id}`))
-    else lost = `uncommitted files, if it had any: it's back at ${w.branch}'s last commit`
-  } else if (o.how === 'relink') {
-    if (b.kind === 'gone') throw new Error('its folder is gone: recreate it')
-    // it exits 1 as it says what it repaired (".git file broken"): the link, read again, says whether it worked
-    const said = await worktreeDo(proj, () => git(proj, ...SAFE_GIT, 'worktree', 'repair', w.path)).then(() => '', e => String(e.stderr || e.message).trim())
-    const still = brokenOf(w)
-    if (still) throw new Error(`git worktree repair didn't fix it: ${said || still.detail}`)
-  } else throw new Error('how? recreate, relink or forget')
-  broken.delete(w.id)
-  wsLog(w, `broken worktree (${b.kind}): ${o.how}${lost ? `; lost: ${lost}` : ''}`)
-  changed()
-  return { fixed: o.how, ...(lost && { lost }) }
-}
-
-export async function wsRestore(ref: string) {
-  const ws = findWs(ref)
-  if (!ws.archived) return ws
-  const proj = findProject(ws.project)
-  if (proj.kind === 'scratch') mkdirSync(ws.path, { recursive: true, mode: 0o700 }) // No project's: its folder, as it was
-  else if (ws.codespace === undefined)
-    await sparseAdd(proj, ws.paths, ws.path, ws.branch).catch(e => {
-      throw new Error(`git worktree add failed: ${String(e.stderr || e.message).trim()}`)
-    })
-  if (ws.codespace) await hostUp(ws.host!, true).catch(() => {}) // started again (connect's csUp): hostUp refuses an archived one's otherwise
-  if (ws.host) await readHostCfgs(ws)
-  else if (proj.kind !== 'scratch') await copyIncludes(proj, ws) // archiving took them with the worktree
-  if (proj.kind !== 'scratch') await archiveBack(ws).catch(e => wsLog(ws, `restore: its uncommitted files didn't come back (${(e as Error).message}): git has them at refs/laki/archived/${ws.id}`))
-  ws.archived = false
-  ws.archivedAt = undefined
-  broken.delete(ws.id) // a scan between archive's teardown and its archived flag marked it gone: away, wsPeek saw nothing and rm asked nothing
-  delete ws.soon
-  delete ws.csGoneAt
-  delete ws.csSoon
-  void excludeWs(ws, proj) // its folder is new: out of Time Machine again (excludable: not archived any more)
-  ws.touchedAt = Date.now() // archive when idle: a full period from here, so an Undo stays undone
-  if (ws.railPin && railTaken() > RAIL_PINS) ws.railPin = undefined // the rail filled up meanwhile
-  ws.port = allocPort()
-  save()
-  forward(ws)
-  if (ws.codespace) void hostUp(ws.host!).catch(() => {}) // a failed start above: tried again, its tabs or none
-  // a chat the agent deleted meanwhile can't be resumed: a new one, Laki's copy of the old shown above it (keptOnly)
-  for (const t of tabsOf(ws.id)) if (t.kept && t.kept === t.resumeId && chatFile(t)?.kept) (delete t.resumeId), wsLog(ws, `restore: ${t.name}'s chat is gone from ${t.preset}'s folder: a new session, the old one shown from Laki's copy`)
-  save()
-  for (const t of tabsOf(ws.id)) spawnTab(t, { resume: true })
-  changed()
-  widgetEvent('workspace.restored', {}, ws.id)
-  return ws
 }
 
 // wsFork: a new workspace from this one's branch, its Claude chat forked (--fork-session).
