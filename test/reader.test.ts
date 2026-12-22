@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, sleep, until } from './helpers.ts'
 import { matchesIn, stepTo } from '../src/renderer/src/findText.ts'
-import { picsIn } from '../src/renderer/src/text.ts'
+import { latestSays, leftAt, picsIn, sendsToEnd } from '../src/renderer/src/text.ts'
 
 const line = (o: object) => JSON.stringify(o) + '\n'
 
@@ -568,4 +568,17 @@ test("toolPic: the workspace's own picture as a data URL; outside it, through a 
   symlinkSync(away, join(rig.data, 'images', me.id, 'out.png'))
   for (const path of [theirs, global, join(rig.data, 'images', me.id, 'out.png'), join(rig.data, 'images', me.id, 'none.png')])
     await assert.rejects(rig.rpc('toolPic', { ws: me.id, path }), /not a picture of this workspace/, path)
+})
+
+test("U102: the way back to the chat's end: none at it, Latest above it, New reply once the agent said more; Settings' off keeps your place", () => {
+  const said = [{ who: 'you' as const, text: 'go' }, { who: 'agent' as const, text: 'done' }]
+  const at = leftAt(said, 2)
+  assert.equal(latestSays(null, said, 2), '')
+  assert.equal(latestSays(at, said, 2), 'Latest')
+  assert.equal(latestSays(at, [...said, { who: 'tool', text: 'Read: a.ts' }], 3), 'Latest', 'a step is no reply')
+  assert.equal(latestSays(at, [...said, { who: 'tool', text: 'Read: a.ts' }, { who: 'agent', text: 'more' }], 4), 'New reply')
+  assert.equal(latestSays(at, [said[0], { who: 'agent', text: 'done\n\nmore' }], 2), 'New reply', 'joined to its last message')
+  assert.equal(latestSays(leftAt(said, 400), [...said, { who: 'agent', text: 'more' }], 401), 'New reply', 'the ones not loaded counted')
+  assert.equal(latestSays(leftAt(said, 9), said, 2), 'Latest', 'a new, shorter chat')
+  assert.deepEqual([{}, { scroll: true }, { scroll: false }].map(sendsToEnd), [true, true, false])
 })

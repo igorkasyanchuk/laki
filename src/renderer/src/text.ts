@@ -1215,6 +1215,19 @@ export function runText(text: string) {
   return lines.flatMap(l => ((keep, cont) => ((more = keep && l.endsWith('\\')), keep ? [cont ? l.replace(/^> /, '') : l.replace(cmd, '')] : []))(more || cmd.test(l), more)).join('\n')
 }
 export const isPage = (path: string) => /\.html?$/i.test(path) // View as page: an HTML file
+// U102: where the chat ended as you scrolled up in the Reader: how many messages (the ones not loaded counted too), and the
+// last one's length, as an agent's next words join its last message
+export type LeftAt = { n: number; len: number }
+export const leftAt = (said: ReaderLine[], total: number): LeftAt => ({ n: total, len: said.at(-1)?.text.length ?? 0 })
+// its way back to the end: nothing at it (left: null), New reply once the agent said something since, else Latest
+export function latestSays(left: LeftAt | null, said: ReaderLine[], total: number) {
+  if (!left) return ''
+  const next = Math.max(0, said.length - total + left.n) // the first one since
+  const last = said[next - 1]
+  return said.slice(next).some(x => x.who === 'agent') || (last?.who === 'agent' && last.text.length > left.len) ? 'New reply' : 'Latest'
+}
+// what you send takes the Reader to its end, unless Settings turned that off: you stay where you were reading
+export const sendsToEnd = (look: { scroll?: boolean }) => look.scroll !== false
 export function readerShown(said: ReaderLine[], tools: 'ok' | 'final' | undefined, running: boolean) {
   return said.map((x, i) => {
     if (!tools || x.who === 'you' || x.who === 'new' || x.who === 'screen' || (running && i === said.length - 1)) return true

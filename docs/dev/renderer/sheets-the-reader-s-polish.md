@@ -9,7 +9,11 @@ None or Reduce motion.
 
 #4 Your prompts in a long chat: `Reader.tsx` `promptJump` (⌥⌘↑ / ⌥⌘↓, Settings › Keys' `prevPrompt`, `nextPrompt`; the
 faint ▲▼ `.rd-jump` once you've sent two): up goes to the `.rd-you` cut off at the top or the one before, down to the next
-below the top. Which Reader: the one with the focus, else the first in sight; none, the keys go on. #8's Tools… is
+below the top, and with none left to the chat's end (`laki-reader-end`). U102: the end is one place, `pin` (the `pinned` ref and
+`away`, its state): scrolled over 40px up, `.rd-end` over the box says *Latest*, or *New reply* once the agent said something
+since (text.ts `latestSays`), and a click goes back and stays there (`toEnd`: the glide a running chat has, a jump under
+Motion: None or past a page). What you send pins too unless `look.scroll` is false (`sendsToEnd`: the box, ⌥ on a quick reply,
+a phone's chips). Which Reader: the one with the focus, else the first in sight; none, the keys go on. #8's Tools… is
 `WsTools.tsx`, #1's card `Elicit.tsx`.
 
 - **A sheet's push-back**: `panels.tsx` `Modal` counts the open ones in `sheets` and sets `html[data-sheet]` (not for a

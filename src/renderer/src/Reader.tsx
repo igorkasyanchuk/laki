@@ -37,7 +37,7 @@ import { tookText } from '../../shared/island'
 import type { TimeSpent } from '../../shared/spend'
 import { Trim, type TrimApi } from './Spend'
 import { coldCache } from '../../shared/types'
-import { lastStep, type Mention, pathText, picsIn, promptsOf, saidTime, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, silentFor, toolSummary, quoteOf, withMentions } from './text'
+import { lastStep, latestSays, type LeftAt, leftAt, type Mention, pathText, picsIn, promptsOf, saidTime, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, sendsToEnd, silentFor, toolSummary, quoteOf, withMentions } from './text'
 import { sendIs } from '../../shared/keys'
 import { optLabel, ruleFrom } from '../../shared/ask'
 import { quickReplies, selReplies } from '../../shared/nextStep'
@@ -179,6 +179,13 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     </button>
   )
   const pinned = useRef(true) // at the bottom: it stays there as the chat grows
+  // U102: the same as state, for the button back to the end: null at it, else where the chat ended then
+  const [away, setAway] = useState<LeftAt | null>(null)
+  const pin = (on: boolean) => {
+    if (on === pinned.current) return
+    pinned.current = on
+    setAway(on ? null : leftAt(said ?? [], (said?.length ?? 0) + earlier))
+  }
   // #8: the list of your prompts by the ▲▼ (PromptPeek): opened by a hover (hover), or its button (typed: its search
   // has the keys); a pick scrolls there and outlines it
   const [peek, setPeek] = useState<false | 'hover' | 'typed'>(false)
@@ -190,7 +197,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     const sc = scroll.current
     const el = sc?.querySelector<HTMLElement>(`.rd-you[data-i="${i}"]`)
     if (!sc || !el) return
-    pinned.current = false
+    pin(false)
     sc.dataset.jumped = '1' // as promptJump's: its scroll unpins the Reader
     el.scrollIntoView({ block: 'center' })
     el.classList.add('rd-hit')
@@ -238,20 +245,33 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     const s = scroll.current
     if (s && anchor.current !== undefined) return void ((s.scrollTop = s.scrollHeight - anchor.current), (anchor.current = undefined))
     if (!s || !pinned.current) return
-    cancelAnimationFrame(glide.current.frame)
-    const from = s.scrollTop
-    if (tab.status !== 'running' || still() || s.scrollHeight - s.clientHeight - from > s.clientHeight) return void ((glide.current.at = -1), (s.scrollTop = s.scrollHeight)) // a page or more away: a jump
-    const ms = parseFloat(getComputedStyle(s).getPropertyValue('--t-spring-soft')) || 350
-    const t0 = performance.now()
-    const step = (t: number) => {
-      const k = Math.min(1, (t - t0) / ms)
-      s.scrollTop = from + (s.scrollHeight - s.clientHeight - from) * (1 - (1 - k) ** 3)
-      glide.current.at = s.scrollTop
-      glide.current.frame = k < 1 ? requestAnimationFrame(step) : 0
-    }
-    glide.current.frame = requestAnimationFrame(step)
+    toEnd(s, tab.status === 'running')
     return () => cancelAnimationFrame(glide.current.frame)
   }, [said, tab.status])
+  function toEnd(s: HTMLElement, soft: boolean) {
+    cancelAnimationFrame(glide.current.frame), (glide.current.frame = 0) // 0: none, or onScroll takes your scroll to the top for a glide's own
+    const from = s.scrollTop
+    const jump = !soft || still() || s.scrollHeight - s.clientHeight - from > s.clientHeight // a page or more away: a jump
+    const ms = jump ? 0 : parseFloat(getComputedStyle(s).getPropertyValue('--t-spring-soft')) || 350
+    const t0 = performance.now()
+    let after = 4 // frames more at the end: a long answer has its height only once painted (.rd-agent's content-visibility)
+    const step = (t: number) => {
+      const k = ms ? Math.min(1, (t - t0) / ms) : 1
+      s.scrollTop = from + (s.scrollHeight - s.clientHeight - from) * (1 - (1 - k) ** 3)
+      glide.current.at = s.scrollTop
+      glide.current.frame = k < 1 || after-- > 0 ? requestAnimationFrame(step) : 0
+    }
+    if (jump) step(t0)
+    else glide.current.frame = requestAnimationFrame(step)
+  }
+  // U102: back to the end, and it stays there again: the button's click, and ▼ (⌥⌘↓) past your last prompt (promptJump)
+  const back = () => scroll.current && (delete scroll.current.dataset.jumped, pin(true), toEnd(scroll.current, true))
+  useEffect(() => {
+    const s = scroll.current
+    s?.addEventListener('laki-reader-end', back)
+    return () => s?.removeEventListener('laki-reader-end', back)
+  })
+  const latest = latestSays(away, said ?? [], (said?.length ?? 0) + earlier)
   const more = () => {
     const s = scroll.current
     if (s) anchor.current = s.scrollHeight - s.scrollTop
@@ -306,7 +326,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   const quickReply = (words: string, reply: string, now: boolean) => {
     const msg = [quoteOf(words), reply].filter(Boolean).join('\n\n')
     const put = () => (setText(v => [v.trimEnd(), msg].filter(Boolean).join('\n\n')), box.current?.focus())
-    if (now) (pinned.current = true), void api.send(tab.id, msg).catch(put)
+    if (now) sendsToEnd(look) && pin(true), void api.send(tab.id, msg).catch(put)
     else put()
   }
   // U66: another model or effort for the next message (claude's /model, typed first by the daemon: turnModel.ts), this
@@ -321,7 +341,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     const was = imgs
     setText('')
     setImgs([])
-    if (look.scroll !== false) pinned.current = true // off: you stay where you were reading
+    if (sendsToEnd(look)) pin(true)
     const msg = withImages(withMentions(t, api.mentions?.(tab) ?? []), was) // a line for each @ it names
     const turn = tm.model || tm.effort ? { ...(tm.model && { model: tm.model }), ...(tm.effort && { effort: tm.effort }), keep: !!tm.keep || !liveModel } : undefined
     if (turn) setTm({})
@@ -428,7 +448,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     let f = i // its hidden run's first line (flush's key)
     while (f > 0 && !shown[f - 1]) f--
     if (!shown[i]) setOpened(o => new Set(o).add(f))
-    pinned.current = false
+    pin(false)
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         const el = scroll.current?.querySelector<HTMLElement>(`[data-i="${i}"]`)
@@ -570,7 +590,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
         const s = e.currentTarget
         if (glide.current.frame && Math.abs(s.scrollTop - glide.current.at) <= 1) return // the glide's own
         cancelAnimationFrame(glide.current.frame), (glide.current.frame = 0)
-        pinned.current = !s.dataset.jumped && s.scrollHeight - s.scrollTop - s.clientHeight < 40
+        pin(!s.dataset.jumped && s.scrollHeight - s.scrollTop - s.clientHeight < 40)
         delete s.dataset.jumped
       }}>
         <ScrollEdge glass />
@@ -638,6 +658,13 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           )}
         </div>
       </div>
+      {latest && ( // no height of its own, out of the scroll: over the box's top edge (frosted.css knows it stands between them)
+        <div className="rd-end">
+          <button type="button" className={latest === 'Latest' ? 'rd-chip' : 'rd-chip new'} data-tip="To the end of the chat, and stay there" onClick={() => (back(), !phone && box.current?.focus({ preventScroll: true }))}>
+            <Icon name="arrowDown" size={12} /> {latest}
+          </button>
+        </div>
+      )}
       {outBox}
       {chips}
       {menu}
@@ -684,7 +711,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           <div className="rd-quick" role="group" aria-label="Quick replies">
             {/* yours: on the words selected in an answer, else the text alone; in the box, to send */}
             {mine.map((r, i) => <button key={`m${i}`} type="button" className="rd-chip" onPointerDown={e => e.preventDefault() /* the selection stays */} onClick={() => quickReply((s => (s?.tab === tab.id ? s.text : ''))(readerSel()), r.text, false)}>{r.icon} {r.text.length > 24 ? `${r.text.slice(0, 23)}…` : r.text}</button>)}
-            {q.map(r => <button key={r.label} type="button" className="rd-chip" onClick={() => ((pinned.current = true), void api.send(tab.id, r.text).catch(() => setText(r.text)))}>{r.label}</button>)}
+            {q.map(r => <button key={r.label} type="button" className="rd-chip" onClick={() => (sendsToEnd(look) && pin(true), void api.send(tab.id, r.text).catch(() => setText(r.text)))}>{r.label}</button>)}
           </div>
         ))(quickReplies(tab))}
         {silent > 0 && !retrying(tab) && !tab.compacting && (
@@ -1014,7 +1041,8 @@ function PromptPeek({ said, typed, onPin, onLeave, onPick, onClose }: { said: Sa
 }
 
 // ⌥⌘↑ / ⌥⌘↓ and the Reader's ▲▼: to your previous or next prompt. Up: the one cut off at the top, or the one before it.
-// Which Reader: the one with the focus, else the first in sight. None: false (the keys go on)
+// Down with none left (or the end reached): to the end of the chat, as its Latest button (U102). Which Reader: the one
+// with the focus, else the first in sight. None: false (the keys go on)
 export function promptJump(dir: -1 | 1, from?: Element | null): false | (() => void) {
   const all = [...document.querySelectorAll<HTMLElement>('.reader-scroll')].filter(x => x.offsetParent)
   const sc = from?.closest('.reader')?.querySelector<HTMLElement>('.reader-scroll') ?? all.find(x => x.contains(document.activeElement)) ?? all[0]
@@ -1022,8 +1050,9 @@ export function promptJump(dir: -1 | 1, from?: Element | null): false | (() => v
   return () => {
     const top = sc.getBoundingClientRect().top
     const yous = [...sc.querySelectorAll<HTMLElement>('.rd-you')].map(el => ({ el, y: el.getBoundingClientRect().top - top }))
-    const to = dir < 0 ? yous.filter(x => x.y < -4).at(-1) : yous.find(x => x.y > 4)
-    if (!to) return
+    const end = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 2
+    const to = dir < 0 ? yous.filter(x => x.y < -4).at(-1) : end ? undefined : yous.find(x => x.y > 4)
+    if (!to) return void (dir > 0 && sc.dispatchEvent(new Event('laki-reader-end')))
     sc.dataset.jumped = '1' // its scroll unpins the Reader (onScroll), or near the bottom it'd snap back there
     to.el.scrollIntoView({ block: 'start' })
     to.el.classList.add('rd-hit')

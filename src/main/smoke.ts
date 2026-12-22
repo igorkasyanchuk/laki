@@ -154,6 +154,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     await waitFor(() => has('.pdf .art-draft input'), "the note's box")
     await typeIn('.pdf .art-draft input', 'Add the Q4 total')
   }
+  // a line more in reader-kids' chat
+  const readerSays = (type: 'user_message' | 'agent_message', message: string) => appendFileSync(join(process.env.HOME ?? '', '.codex/sessions/2026/12/02/rollout-2026-12-02T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50.jsonl'), `${JSON.stringify({ type: 'event_msg', payload: { type, message } })}\n`)
   // sent from the Reader's box
   const say = async (text: string) => (await js(`(t => (Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${q(text)}), t.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.rd-box textarea'))`), await click('.rd-box button.primary')())
   // a key pressed in the PDF's view (its root, or what's named)
@@ -1135,12 +1137,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => js<boolean>("document.querySelectorAll('.rd-kid').length === 2"), 'two subagent rows', 15000)
       await js("document.querySelector('.rd-kid')?.setAttribute('open', '')")
     }, () => js<boolean>("[...document.querySelectorAll('.rd-kid')].some(e => e.textContent.includes('At work')) && !!document.querySelector('.rd-kid-report')")],
-    // U39: words selected in an agent's message: Reply under them as the mouse lets go (SelPill.tsx ReaderReply); a press hides it
     // U95: the pinned prompt list stays as its own empty area and its no-match row are clicked, and goes at the chat's
     ['peek-pin', async () => {
-      const f = join(process.env.HOME ?? '', '.codex/sessions/2026/12/02/rollout-2026-12-02T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50.jsonl') // reader-kids' chat
-      const l = (type: string, message: string) => `${JSON.stringify({ type: 'event_msg', payload: { type, message } })}\n`
-      if (!(await has('.rd-jump'))) appendFileSync(f, l('user_message', 'then the settings page') + l('agent_message', 'Done: it follows the theme too.'))
+      if (!(await has('.rd-jump'))) readerSays('user_message', 'then the settings page'), readerSays('agent_message', 'Done: it follows the theme too.')
       await waitFor(() => has('.rd-jump'), 'its ▲▼ (two prompts)')
       await click('.rd-jump button[aria-label="Your prompts"]')()
       await waitFor(() => js<boolean>("document.activeElement?.matches('.rd-peek-q')"), 'its search focused')
@@ -1152,6 +1151,33 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await press('.rd-peek-none')
     }, () => js<boolean>("!!document.querySelector('.rd-peek-none') && document.activeElement?.matches('.rd-peek-q')")],
     ['peek-leave', () => press('.reader-scroll', 30, 30), async () => !(await has('.rd-peek'))],
+    // U102: scrolled up, a button back to the end; New reply once the agent said more; a click goes there and stays
+    ['reader-latest', async () => {
+      readerSays('user_message', 'show me every token')
+      for (let i = 0; i < 40; i++) readerSays('agent_message', `Token ${i}: a color, its dark one and where it is used.`)
+      await waitFor(() => hasText('.reader .rd-agent', 'Token 39'), 'a long chat')
+      await nap(500)
+      if (!(await js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll'))"))) throw new Error('it stopped short of its end') // a long answer's height comes as it's painted
+      await js("document.querySelector('.reader-scroll').scrollTo(0, 0)")
+    }, () => hasText('.rd-end button', 'Latest')],
+    ['reader-new-reply', async () => {
+      readerSays('agent_message', 'One more: the focus ring.')
+      await waitFor(() => hasText('.rd-end button', 'New reply'), 'New reply')
+      if (await js<boolean>("document.querySelector('.reader-scroll').scrollTop > 0")) throw new Error('it left the place you were reading')
+      await click('.rd-end button')()
+      await waitFor(async () => !(await has('.rd-end')), 'the button gone')
+      readerSays('agent_message', 'And the caret.')
+      await waitFor(() => hasText('.reader .rd-agent', 'And the caret.'), 'the last one')
+      await nap(500)
+    }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll')) && !document.querySelector('.rd-end')")],
+    // ▼ with no prompt after it: the end too
+    ['reader-next-end', async () => {
+      await js("document.querySelector('.reader-scroll').scrollTo(0, document.querySelector('.reader-scroll').scrollHeight - 1200)")
+      await waitFor(() => has('.rd-end'), 'scrolled up')
+      await click('.rd-jump button[aria-label="Your next prompt"]')()
+      await nap(600)
+    }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll')) && !document.querySelector('.rd-end')")],
+    // U39: words selected in an agent's message: Reply under them as the mouse lets go (SelPill.tsx ReaderReply); a press hides it
     ['reader-reply', () => js("(() => { const p = [...document.querySelectorAll('.reader .rd-agent')].flatMap(e => [...e.querySelectorAll('p, li')]).find(e => e.textContent.trim().length > 3 && e.getBoundingClientRect().height); if (!p) return; const r = document.createRange(); r.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(r); const b = p.getBoundingClientRect(); p.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: b.left + 20, clientY: b.bottom })) })()"), '.reader .term-reply button'],
     ['reader-reply-off', () => js("document.querySelector('.reader .rd-agent')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), getSelection().removeAllRanges()"), () => js<boolean>("!document.querySelector('.reader .term-reply')")],
     // M9: a workflow run that asks you, over the agents in Needs you, answered there: its row goes, the run ends

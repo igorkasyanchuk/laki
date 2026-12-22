@@ -128,8 +128,8 @@
   html:not(.opaque, .glass-full)[data-look='frosted'] .page-body::before { content: ''; position: sticky; top: 0; z-index: 2; flex: none; height: 40px; margin: -28px 0 -12px; pointer-events: none; backdrop-filter: blur(12px) saturate(1.5); mask-image: linear-gradient(#000 45%, transparent); opacity: 0; animation: f-cap linear both; animation-timeline: scroll(nearest); animation-range: 0 32px; }
   /* the Reader's box floats over the chat's foot, blurring what scrolls under it (Reader.tsx' --rd-dock: its room, the
      last message's padding), when nothing stands between them (an ask, a hint, quick replies: it stays below) */
-  html:not(.opaque, .glass-full)[data-look='frosted'] .reader-scroll:has(+ .rd-box) { margin-bottom: calc(-1 * var(--rd-dock, 0px)); }
-  html:not(.opaque, .glass-full)[data-look='frosted'] .reader-scroll:has(+ .rd-box) .reader-col { padding-bottom: calc(var(--rd-dock, 0px) + var(--sp-4)); }
+  html:not(.opaque, .glass-full)[data-look='frosted'] .reader-scroll:has(+ .rd-box, + .rd-end + .rd-box) { margin-bottom: calc(-1 * var(--rd-dock, 0px)); }
+  html:not(.opaque, .glass-full)[data-look='frosted'] .reader-scroll:has(+ .rd-box, + .rd-end + .rd-box) .reader-col { padding-bottom: calc(var(--rd-dock, 0px) + var(--sp-4)); }
   html:not(.opaque, .glass-full)[data-look='frosted'] .composer.capsule { z-index: 1; backdrop-filter: blur(22px) saturate(1.6); box-shadow: inset 0 1px 0 var(--cap-spec), var(--cap-lift, var(--lift-2)); }
   html:not(.opaque, .glass-full)[data-look='frosted'] .composer.capsule:focus-within { box-shadow: inset 0 1px 0 var(--cap-spec), 0 0 0 2px color-mix(in oklch, var(--cap-ring, var(--accent)) 35%, transparent), var(--cap-lift, var(--lift-2)); }
 }
