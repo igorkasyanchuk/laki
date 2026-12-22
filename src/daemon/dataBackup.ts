@@ -106,8 +106,15 @@ function tar(args: string[], ms = 10 * 60_000, env: NodeJS.ProcessEnv = {}): Pro
     p.stdout.setEncoding('utf8').on('data', d => (out += d)) // its file names: a character split between two reads kept whole
     p.stderr.setEncoding('utf8').on('data', d => (err += d))
     p.on('error', e => rej(new Error(`tar: ${e.message}`)))
-    p.on('close', code => (code === 0 ? res(out) : rej(new Error(`tar: ${err.trim().split('\n')[0] || `exit ${code}`}`))))
+    p.on('close', code => (code === 0 ? res(out) : rej(Object.assign(new Error(`tar: ${err.trim().split('\n')[0] || `exit ${code}`}`), { code, stderr: err }))))
   })
+}
+// R119: GNU tar exits 1 when a file was written to (a bot's log) or went while it read it, the archive whole: how many,
+// when that's all it said (LC_ALL=C: in English); undefined: another reason
+export function changedOnly(e: { code?: unknown; stderr?: unknown }): number | undefined {
+  const said = String(e.stderr ?? '').split('\n').filter(l => l.trim())
+  const files = said.filter(l => /: (?:file changed as we read it|File removed before we read it)$/.test(l))
+  if (e.code === 1 && files.length && said.every(l => files.includes(l) || /: Exiting with failure status due to previous errors$/.test(l))) return files.length
 }
 const fileIn = (file: unknown) => {
   if (typeof file !== 'string' || !isAbsolute(file)) throw new Error('give the archive as a full path (laki backup resolves it)')
@@ -146,7 +153,13 @@ export async function dataBackup(p: { file?: unknown; artifacts?: unknown; dryRu
     for (const folder of new Set(theirs.map(x => x.folder))) symlinkSync(folder, join(stage, 'storage', basename(folder)))
     writeFileSync(join(stage, 'list'), ['manifest.json', ...theirs.map(x => join('storage', basename(x.folder), x.file))].map(n => `${n}\0`).join('')) // read first (bsdtar), so before any name: the manifest leads
     closeSync(openSync(part, 'wx', 0o600)) // its mode before tar writes: state.json has your settings' env, the webhook
-    await tar(['-czf', part, ...SKIP.flatMap(x => ['--exclude', x]), '-C', stage, '--null', '-T', join(stage, 'list'), 'state.json', ...(rest.length ? ['-C', dir, ...rest] : [])], art && 3600_000)
+    await tar(['-czf', part, ...SKIP.flatMap(x => ['--exclude', x]), '-C', stage, '--null', '-T', join(stage, 'list'), 'state.json', ...(rest.length ? ['-C', dir, ...rest] : [])], art && 3600_000, { LC_ALL: 'C' }).catch(async e => {
+      const n = changedOnly(e)
+      if (!n) throw e
+      const names = (await tar(['-tzf', part])).split('\n') // whole: read to its end
+      if (!['manifest.json', 'state.json'].every(f => names.includes(f))) throw e
+      log(`backup: ${n} file${n === 1 ? '' : 's'} changed while it was made: each is in as it was read`)
+    })
     renameSync(part, file)
     log(`backup: ${file}`)
     return { file, bytes: statSync(file).size, manifest }

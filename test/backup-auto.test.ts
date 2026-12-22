@@ -271,3 +271,29 @@ test("R44: extensions' data, workflows' history and browser recordings in a back
   assert.equal(readFileSync(D('widget-data', 'clock.kv.json'), 'utf8'), '{"streak":8}')
   assert.ok(existsSync(D('workflow-history', 'yours-x', '1.md')) && existsSync(join(store, 'flows', 'login.json')) && existsSync(join(store, 'reports', 'new.md')))
 })
+
+// R119: GNU tar's exit 1: a log grew while it was read, the archive whole. bsdtar (macOS') says nothing of it, so a tar of
+// the test's own, the system's behind it, says it
+test("R119: a backup is kept when tar only says a file changed as it was read, and restores; any other word or code is refused, nothing left", async t => {
+  const rig = await fresh(t)
+  const says = join(rig.home, 'tar-says')
+  writeFileSync(join(rig.home, 'bin', 'tar'), `#!/bin/sh
+/usr/bin/tar "$@" || exit
+case "$1" in -czf) [ "$LC_ALL" = C ] || exit 9; [ -f '${says}' ] || exit 0; tail -n +2 '${says}' >&2; exit $(head -1 '${says}');; esac
+`, { mode: 0o755 })
+  await rig.rpc('projectAdd', { path: rig.repo })
+  writeFileSync(join(rig.data, 'notes.md'), 'x')
+  const changed = 'tar: ./bots/a/acts.jsonl: file changed as we read it'
+  const file = (n: number) => join(rig.home, `b${n}.tgz`)
+  const make = (n: number, code: number, ...lines: string[]) => (writeFileSync(says, [code, ...lines, ''].join('\n')), rig.rpc('dataBackup', { file: file(n) }))
+  await make(1, 1, changed, 'tar: ./x\\303\\251.tmp: File removed before we read it', 'tar: Exiting with failure status due to previous errors')
+  assert.ok(execFileSync('tar', ['-tzf', file(1)], { encoding: 'utf8' }).includes('state.json'))
+  assert.match(rig.out, /backup: 2 files changed while it was made/)
+  for (const [n, code, ...lines] of [[2, 2, changed], [3, 1, changed, 'tar: ./state.json: Cannot open: Permission denied'], [4, 1], [5, 1, 'tar: Exiting with failure status due to previous errors']] as [number, number, ...string[]][]) {
+    await assert.rejects(make(n, code, ...lines), /tar: /, `${code} ${lines.join(' · ')}`)
+    assert.deepEqual(readdirSync(rig.home).filter(f => f.startsWith(`b${n}.tgz`)), [], 'no file left')
+  }
+  rmSync(says)
+  const r = await rig.rpc('dataRestore', { file: file(1), dryRun: true })
+  assert.equal(r.manifest.counts.projects, 1)
+})

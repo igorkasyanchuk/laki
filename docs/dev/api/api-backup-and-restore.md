@@ -1,5 +1,7 @@
 - Backup and restore (dataBackup.ts; Settings › General › Backup's `BackupField`, `laki backup`, `laki restore <file.tgz>`):
-  `dataBackup` (`file`, a full path, never one already there): the system's `tar -czf`, the archive 0600: `manifest.json`
+  `dataBackup` (`file`, a full path, never one already there): the system's `tar -czf`, the archive 0600 (R119: GNU tar's exit 1 is taken when `LC_ALL=C` words say only that files changed or went as they were
+  read, `changedOnly`, and `tar -t` then reads it to its end with manifest.json and state.json in it; how many is logged; any
+  other word or code: refused, the part file gone. A restore takes no code but 0): `manifest.json`
   first (`laki`, `stateV`: core.ts' `STATE_V`, `made`, `counts`), then `state.json` (the state in memory, without
   `remote`, `remoteDevices`, `tunnels`: this Mac's), and dir.ts' `BACKUP_KEEP` (notes, To-dos, plans, workflows,
   widgets, Laki AI's chats, prompts.json, review-notes: the Review tab's unsent comments, `counts.reviewComments`; bots:
