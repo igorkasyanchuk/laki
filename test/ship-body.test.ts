@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
+import { shipEdited, shipOver } from '../src/renderer/src/text.ts'
 
 test("Update description: an unchanged diff offers nothing, a grown one does; a hand-edited body stays until the user picks", async t => {
   const rig = await fresh(t)
@@ -154,4 +155,14 @@ test("commit trailers: a project's lines end Ship's commit once, {{agent}} fille
   assert.deepEqual(trailers(), all)
   await ship(`Add b\n\n${so}`, 'b.txt')
   assert.deepEqual(trailers(), all, 'the one it had, once')
+})
+
+test('U103: the Ship sheet opened again: your title and body over the new draft, the rest as the draft says; a file gone is dropped, a new one ticked', () => {
+  const draft = { message: 'Add a', title: 'Add a', body: '', base: 'main', reviewers: '', draft: false, off: [] }
+  const kept = shipEdited({ ...draft, title: 'A total', body: 'Why', off: ['gone.txt', 'b.txt'] }, draft)
+  assert.deepEqual(kept, { title: 'A total', body: 'Why', off: ['gone.txt', 'b.txt'] })
+  const next = { ...draft, message: 'Add a and c', title: 'Add a and c' }
+  assert.deepEqual(shipOver(next, kept, ['a.txt', 'b.txt', 'c.txt']), { ...next, title: 'A total', body: 'Why', off: ['b.txt'] })
+  assert.deepEqual([shipEdited(draft, draft), shipOver(next, {}, ['a.txt'])], [{}, next])
+  assert.deepEqual(shipEdited({ ...draft, draft: true, reviewers: 'ann' }, draft), { draft: true, reviewers: 'ann' })
 })

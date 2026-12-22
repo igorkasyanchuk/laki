@@ -16,6 +16,11 @@ Motion: None or past a page). What you send pins too unless `look.scroll` is fal
 a phone's chips). Which Reader: the one with the focus, else the first in sight; none, the keys go on. #8's Tools… is
 `WsTools.tsx`, #1's card `Elicit.tsx`.
 
+- **The Ship sheet's words, kept** (U103): what you changed in `Ship.tsx` (the fields that differ from the draft they were
+  typed on, the files left out) is kept by workspace, in memory, and laid over the next `shipDraft`: text.ts `shipKept`,
+  `shipEdited`, `shipOver`. Never the picks that let a secret or a changed hook through. Dropped by *Use the draft*, or
+  once the ship's tab ended well (Dialogs' `shipped`), so one that fails keeps them; a file with a hunk left out comes back
+  unticked.
 - **A sheet's push-back**: `panels.tsx` `Modal` counts the open ones in `sheets` and sets `html[data-sheet]` (not for a
   Modal inside `.app > aside` or `main`: it would sink with them); styles.css scales `.app > aside` (toward its right
   edge) and `.app > main` (toward its left) to 0.992 with `brightness(0.92)` on `--spring-soft`, inside the

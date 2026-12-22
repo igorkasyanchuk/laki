@@ -927,6 +927,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
           land={prAllows(projOf(ws)?.config, 'land')}
           merge={prAllows(projOf(ws)?.config, 'merge')}
           held={view.tabs.filter(t => t.workspace === ws.id && t.riskHeld)}
+          shipped={id => (t => !t || t.code === 0)(view.tabs.find(t => t.id === id))}
           onLine={t => (reviewGo(ws), reviewFileGo(ws.id, t.riskHeld!.file, t.riskHeld!.n))}
           onMerge={() => void prAct(ws, 'merge')}
           onLand={() => void setAuto(ws, 'autoLand', true)}
@@ -941,6 +942,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
             if (a.mode === 'pr') for (const [k, v] of [['autoLand', autoLand], ['autoFix', autoFix]] as const) if (!!ws[k] !== v) call('wsSet', { id: ws.id, [k]: v }).catch(() => {})
             setDialog(null)
             selectTab(t)
+            return t
           }}
         />
       )}

@@ -13,7 +13,7 @@ import { lineDiff } from '../../shared/ask'
 import { type Weakened, weakenedLine } from '../../shared/shipTests'
 import { trailersToAdd, withCloses, withoutCloses } from '../../shared/prTemplate'
 import { Modal } from './panels'
-import { dragHeight, flickTo, nearestOf, shipPrimary } from './text'
+import { dragHeight, flickTo, nearestOf, shipEdited, type ShipFields, shipKept, shipOver, shipPrimary } from './text'
 import { ChipsInput } from './ChipsInput'
 import { QuickCheck } from './QuickCheck'
 import './ship.css'
@@ -49,7 +49,7 @@ const walkSaved = (): Record<string, true> => {
   }
 }
 
-export function ShipSheet({ ws, title, busy, land, merge, held, onLine, call, onClose, onShip, onMerge, onLand, onUpdate, onOverlaps }: { ws: WorkspaceView; title: string; busy?: string; land: boolean; merge: boolean; held: TabView[] /* U50: its tabs whose last turn Risk Hold holds */; onLine: (t: TabView) => void; call: Call; onClose: () => void; onShip: (a: ShipAsk) => Promise<unknown>; onMerge: () => void; onLand: () => void; onUpdate?: () => Promise<unknown>; onOverlaps?: () => void }) {
+export function ShipSheet({ ws, title, busy, land, merge, held, shipped, onLine, call, onClose, onShip, onMerge, onLand, onUpdate, onOverlaps }: { ws: WorkspaceView; title: string; busy?: string; land: boolean; merge: boolean; shipped: (tab: string) => boolean /* that ship ended well, or its tab is closed */; held: TabView[] /* U50: its tabs whose last turn Risk Hold holds */; onLine: (t: TabView) => void; call: Call; onClose: () => void; onShip: (a: ShipAsk) => Promise<unknown>; onMerge: () => void; onLand: () => void; onUpdate?: () => Promise<unknown>; onOverlaps?: () => void }) {
   const [d, setD] = useState<Draft | null>(null)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
@@ -157,12 +157,39 @@ export function ShipSheet({ ws, title, busy, land, merge, held, onLine, call, on
   const [splitWhy, setSplitWhy] = useState('')
   // the files and their diff (the uncommitted one at once: a file's peek shows it, and its Read with care marks); again
   // after an update: the files and the finds anew, what you typed and ticked kept (a file new since: ticked)
+  const [fresh, setFresh] = useState<ShipFields>() // U103: the draft as it came; what differs from it is yours, kept
+  const [again, setAgain] = useState(false) // yours from before are in it
+  const fill = (x: Draft, f: ShipFields) => {
+    setMsg(f.message), setPrTitle(f.title), setBody(f.body), setBase(f.base), setReviewers(f.reviewers), setDraft(f.draft)
+    setOn(new Set(x.files.map(y => y.path).filter(p => !f.off.includes(p))))
+    setCloseOn(!!x.closes && withCloses(f.body, x.closes.number) === f.body)
+    setProofOn(!!x.checked && f.body.includes(x.checked))
+  }
+  const opened = (x: Draft) => {
+    const body = (b => (x.closes ? withCloses(b, x.closes.number) : b))(x.proof === 'yes' && x.checked ? withProof(x.body, x.checked) : x.body)
+    const f: ShipFields = { message: x.message, title: x.title, body, base: x.base, reviewers: (x.owners ?? []).join(','), draft: false, off: [] }
+    const was = shipKept.get(ws.id)
+    if (was?.tab && shipped(was.tab)) shipKept.delete(ws.id) // it went: the next one starts anew
+    const mine = shipKept.get(ws.id)?.fields ?? {}
+    setD(x), setFresh(f), setFound(x.secrets ?? []), setHooks(x.hooks ?? [])
+    const over = shipOver(f, mine, x.files.map(y => y.path))
+    fill(x, over), setAgain(Object.keys(shipEdited(over, f)).length > 0)
+  }
+  useEffect(() => {
+    if (!fresh || !d) return
+    // a file with a hunk left out: left out whole next time (its boxes aren't kept), or that hunk would go
+    const off = d.files.map(f => f.path).filter(p => !on.has(p) || !!cut.get(p)?.size)
+    const fields = shipEdited({ message: msg, title: prTitle, body, base, reviewers, draft, off }, fresh)
+    const was = shipKept.get(ws.id) // opened again as that ship runs, nothing changed: still its words
+    if (Object.keys(fields).length) shipKept.set(ws.id, was?.tab && JSON.stringify(was.fields) === JSON.stringify(fields) ? was : { fields })
+    else shipKept.delete(ws.id)
+  }, [fresh, d, msg, prTitle, body, base, reviewers, draft, on, cut])
   const load = (again = false) => {
     call<Draft>('shipDraft', { ws: ws.id }).then(
       x =>
         again
           ? (setOn(o => new Set(x.files.map(f => f.path).filter(p => o.has(p) || !d?.files.some(f => f.path === p)))), setD(x), setFound(x.secrets ?? []))
-          : (setD(x), setReviewers((x.owners ?? []).join(',')), setMsg(x.message), setPrTitle(x.title), setBody((b => (x.closes ? withCloses(b, x.closes.number) : b))(x.proof === 'yes' && x.checked ? withProof(x.body, x.checked) : x.body)), setCloseOn(!!x.closes), setProofOn(x.proof === 'yes'), setBase(x.base), setOn(new Set(x.files.map(f => f.path))), setFound(x.secrets ?? []), setHooks(x.hooks ?? [])),
+          : opened(x),
       e => setErr(String(e?.message ?? e)),
     )
     call<{ diff: string }>('diff', { ws: ws.id, uncommitted: true }).then(r => (setDiffs(diffByFile(r.diff)), setRisks(risksOf(r.diff))), () => setDiffs(new Map()))
@@ -196,6 +223,8 @@ export function ShipSheet({ ws, title, busy, land, merge, held, onLine, call, on
       const r = await onShip({ message: msg.trim(), files: picked.map(f => f.path), ...(Object.keys(hunks).length && { hunks }), title: prTitle.trim() || undefined, body, draft, base: base.trim() && base.trim() !== d?.base ? base.trim() : undefined, reviewers: reviewers.split(/[\s,]+/).filter(Boolean), mode, autoLand, autoFix, ...(allow.size && { allowSecrets: [...allow] }), ...(hookPick && { allowHooks: hookPick === 'run' ? true : 'skip' }), proof: false /* the section is in the body, as you left it */, ...(walkOn && d?.walk && { walk: true }) })
       const again = (r as { secrets?: SecretFound[] } | undefined)?.secrets
       if (again) setFound(again)
+      const tab = (r as { id?: string } | undefined)?.id
+      if (tab && shipKept.has(ws.id)) shipKept.set(ws.id, { ...shipKept.get(ws.id)!, tab }) // until it went well: a hook or a push that fails keeps your words
       const hk = (r as { hooks?: string[] } | undefined)?.hooks
       if (hk) setHooks(hk), setDet('full')
     } catch (e) {
@@ -488,6 +517,14 @@ export function ShipSheet({ ws, title, busy, land, merge, held, onLine, call, on
                 </button>
               )}
             </div>
+            {again && (
+              <div className="small muted ship-again">
+                Your words from before are in it.{' '}
+                <button type="button" className="link" onClick={() => (fresh && d && fill(d, fresh), setCut(new Map()), setMine(null), setAgain(false))} data-tip="Laki's draft of what's here now instead">
+                  Use the draft
+                </button>
+              </div>
+            )}
             <label className="small muted">Commit message</label>
             <input autoFocus value={msg} onChange={e => setMsg(e.target.value)} placeholder="Commit message" />
             {(l => l.length > 0 && <div className="small muted mono" data-tip="The project's Commit trailers, at the commit message's end">+ {l.join(' · ')}</div>)(trailersToAdd(msg, d?.trailers ?? []))}

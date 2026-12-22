@@ -929,10 +929,26 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // drafted, Push to PR (the main button follows the PR)
     ['ship-sheet', async () => {
       await key('Escape')()
+      ws.dark ??= await named('dark-mode')
+      if (!existsSync(join(ws.dark.path, 'notes.txt'))) writeFileSync(join(ws.dark.path, 'notes.txt'), 'mine\n') // flow-archive-asks' (these steps alone)
       await click(row(ws.dark.id))()
       await waitFor(() => has('.tabbar [aria-label^="Ship:"]'), 'the Ship button')
       await click('.tabbar [aria-label^="Ship:"]')()
     }, async () => (await hasText('.ship-file', 'notes.txt')) && (await js<string>("document.querySelector('.ship-form input')?.value ?? ''")) !== '' && (await hasText('.ship button.primary', 'Push to PR'))],
+    // U103: a title typed, the sheet closed and opened again: it's there, said so; Use the draft: Laki's again
+    ['ship-again', async () => {
+      const title = '.ship-form input[placeholder^="From the commits"]'
+      const open = async () => (await waitFor(async () => !(await has('.ship-form')), 'the sheet closed'), await click('.tabbar [aria-label^="Ship:"]')(), await waitFor(() => js<boolean>(`!!document.querySelector(${q(title)})?.value`), 'its draft'))
+      await open()
+      const was = await js<string>(`document.querySelector(${q(title)}).value`)
+      await typeIn(title, 'My own title')
+      await click('.ship-file input[type=checkbox]')()
+      await key('Escape')(), await nap(150), await key('Escape')() // words typed: the first one asks
+      await open()
+      await waitFor(() => js<boolean>(`document.querySelector(${q(title)})?.value === 'My own title' && document.querySelector('.ship-file input[type=checkbox]')?.checked === false`), 'your title and the file left out')
+      await clickText('.ship-again button', 'Use the draft')
+      await waitFor(() => js<boolean>(`document.querySelector(${q(title)})?.value === ${q(was)}`), "Laki's title")
+    }, async () => !(await has('.ship-again')) && (await js<boolean>("document.querySelector('.ship-file input[type=checkbox]').checked"))],
     // Ship's Update from <base>: dark-mode one commit behind main (an empty commit on main, the stat scan's ↓1), the
     // button's merge, the banner up to date with main again, the sheet still open
     ['ship-behind', async () => {

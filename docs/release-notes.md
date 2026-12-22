@@ -47,6 +47,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - *Continue on a fresh branch* says on its card why it waits: an agent at work, a question, or files not committed.
 - In the Reader, scroll up and a button leads back to the end: *Latest*, or *New reply* once the agent has said more. ⌥⌘↓ past your last prompt goes there too. A long answer no longer stops short of its end.
 - In a narrow pane the Reader's box takes two rows: Send and the mic are never pushed out of it.
+- The Ship sheet keeps what you typed when you close it: your message, title, description, reviewers and the files you left out are there as you open it again. *Use the draft* starts anew.
 
 ## 0.106.0 · Dec 21, 2026
 

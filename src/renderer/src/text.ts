@@ -1737,3 +1737,16 @@ export function followWords(fb: { wakes?: number; idle?: number; stopped?: true;
 // closed over a day ago (⇧⌘T, the + menu and ⌘K keep every one)
 export const READY_REOPEN = 3
 export const readyReopens = (closed: { at: number }[] = [], now = Date.now()) => closed.slice(0, READY_REOPEN).filter(c => now - c.at < 864e5).length
+
+// U103: what you changed in the Ship sheet, by workspace, laid over the next draft as it's opened again (Ship.tsx): only
+// the fields that differ from the draft they were typed on; off: files left out. Never what let a secret or a changed hook
+// through: asked each time. In memory, gone with a window reload. tab: shipped with, by that tab: dropped once it went well
+export type ShipFields = { message: string; title: string; body: string; base: string; reviewers: string; draft: boolean; off: string[] }
+export type ShipKept = { fields: Partial<ShipFields>; tab?: string }
+export const shipKept = new Map<string, ShipKept>()
+export const shipEdited = (now: ShipFields, fresh: ShipFields) =>
+  Object.fromEntries(Object.entries(now).filter(([k, v]) => String(v) !== String(fresh[k as keyof ShipFields]))) as Partial<ShipFields>
+// a file that's gone or new meanwhile: as the draft says (gone, or ticked)
+export function shipOver(fresh: ShipFields, kept: Partial<ShipFields>, files: string[]): ShipFields {
+  return { ...fresh, ...kept, off: (kept.off ?? fresh.off).filter(p => files.includes(p)) }
+}
