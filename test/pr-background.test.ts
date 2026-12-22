@@ -230,7 +230,7 @@ test('P1: a branch on no remote is still asked once every UNPUSHED_EVERY (a PR o
 // P3: a branch on a remote with no PR: the timer asks gh again only once its remote head moves, or UNPUSHED_EVERY on;
 // an event (a pick) asks at once
 test("P3: a pushed branch with no PR: one 'pr view' over ten timer scans, one more as its remote head moves and after UNPUSHED_EVERY; a pick finds a new PR at once", async t => {
-  const rig = await fresh(t, { env: { LAKI_PR_BG: '1', LAKI_PR_SCAN_MS: '200', LAKI_PR_NONE_MS: '300', LAKI_PR_UNPUSHED_MS: '3000', LAKI_PR_PICK_MS: '1' } })
+  const rig = await fresh(t, { env: { LAKI_PR_BG: '1', LAKI_PR_SCAN_MS: '200', LAKI_PR_NONE_MS: '300', LAKI_PR_UNPUSHED_MS: '9000' /* past the waits below, on a busy Mac too */, LAKI_PR_PICK_MS: '1' } })
   mkdirSync(rig.env.FAKE_GH)
   writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found')
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -255,7 +255,7 @@ test("P3: a pushed branch with no PR: one 'pr view' over ten timer scans, one mo
   await until(() => views() === n + 1, 'asked as its head moved', 3000)
   await sleep(1500)
   assert.equal(views(), n + 1, 'once')
-  await until(() => views() === n + 2, 'asked again UNPUSHED_EVERY on', 4000)
+  await until(() => views() === n + 2, 'asked again UNPUSHED_EVERY on', 13000)
   // a PR opened on GitHub for it: a pick (an event) finds it at once
   writeFileSync(join(rig.env.FAKE_GH, `pr-${ws.branch.replace(/\//g, '_')}.json`), JSON.stringify({ number: 7, state: 'OPEN', url: 'https://github.com/o/r/pull/7', headRefName: ws.branch, mergeable: 'MERGEABLE', statusCheckRollup: [] }))
   await rig.rpc('prRefresh', { ws: ws.id })

@@ -38,6 +38,7 @@ for v in $(env | sed -nE 's/^(LAKI_[A-Za-z0-9_]*|PORT|TERM_PROGRAM|COLORTERM|OPE
 # FAKE_SSH_SESSION: the command in a process group of its own (as sshd's setsid makes one): this ssh ended here (a
 # kill of its group) leaves it running, as on a real host
 if [ -n "$FAKE_SSH_SESSION" ]; then perl -e 'setpgrp(0, 0); exec @ARGV' /bin/sh -c "$*" <&0 & c=$!; wait $c; exit $?; fi
-# FAKE_SSH_DROP: a USR1 drops it as a lost connection would (exit 255), its command HUPed (its stdin kept: a tty)
-if [ -n "$FAKE_SSH_DROP" ]; then /bin/sh -c "$*" <&0 & c=$!; trap 'kill -HUP $c 2>/dev/null; exit 255' USR1; wait $c; exit $?; fi
+# FAKE_SSH_DROP: a USR1 drops it as a lost connection would (exit 255), its command HUPed (its stdin kept: a tty) and
+# waited for: a real host's last words (tmux leaving its screen) never come after ssh has gone
+if [ -n "$FAKE_SSH_DROP" ]; then /bin/sh -c "$*" <&0 & c=$!; trap 'kill -HUP $c 2>/dev/null; wait $c; exit 255' USR1; wait $c; exit $?; fi
 exec /bin/sh -c "$*"
