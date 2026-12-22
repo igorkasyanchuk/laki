@@ -125,7 +125,7 @@ writeFileSync(join(a.path, 'src/cart.test.js'), "import { total } from './cart.j
 await rpc('run', { ws: a.id })
 // what its agents kept: the status bar's Artifacts
 const kept = (await rpc<{ workspaces: { id: string; storage?: string }[] }>('state')).workspaces.find(w => w.id === a.id)?.storage
-if (kept) for (const [f, text] of [['smoke/report.md', '# Smoke test\n\nAll pages load.\n'], ['smoke/home.txt', 'home ok\n'], ['links.md', '- https://example.invalid/artifact\n'], ['reports/totals.pdf', pdf()]]) mkdirSync(dirname(join(kept, f)), { recursive: true }), writeFileSync(join(kept, f), text)
+if (kept) for (const [f, text] of [['smoke/report.md', '# Smoke test\n\nAll pages load.\n'], ['smoke/home.txt', 'home ok\n'], ['links.md', '- https://example.invalid/artifact\n'], ['reports/totals.pdf', pdf(2)]]) mkdirSync(dirname(join(kept, f)), { recursive: true }), writeFileSync(join(kept, f), text)
 // a page's two screenshots, before and after (laki_show: the evals' and test:ui's): a bar, a card, its button moved
 function png(w: number, h: number, at: (x: number, y: number) => [number, number, number]) {
   const raw = Buffer.concat(Array.from({ length: h }, (_, y) => Buffer.from([0, ...Array.from({ length: w }, (_, x) => at(x, y)).flat()])))

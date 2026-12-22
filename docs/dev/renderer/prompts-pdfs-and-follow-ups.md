@@ -44,7 +44,10 @@ Seven small features that share the prompt box, the queue and a workspace's bran
   too: one line, a click opens it, its x drops it and keeps the box). Unsent notes (and the one being
   written) outlive a switch of file, tab or workspace (U101, noteKeep.ts, MediaNotes.tsx' too): a Map by workspace,
   storage or workspace, and path, in memory until they're sent or removed; a PDF that got shorter loses only the notes on
-  pages it no longer has.
+  pages it no longer has. A saved note's number and page is a button that scrolls its mark into view and lights it
+  (`goTo`, `.pdf-mark.lit`). Keys on its root (U96, `keys`; focused as it opens in a dialog, never beside a terminal): ⌘⏎
+  sends (once: `sending`), t and b, + − 0, none of them with ⌘, ⌃ or ⌥ or from a field; Esc in a field with words leaves
+  it and keeps them, the next one takes the note out, the next is the big view's.
 - **Named from its picture** (#7): daemon/naming.ts (`titleFrom` moved there from core.ts): `noPics` takes pictures'
   paths out of a new workspace's words; `picShort` (pictures and 3 words or fewer, no name typed) sets `picName`, and
   agentCmd.ts adds `PIC_NOTE` to its agent's start note; core's `wsSet`, on an agent's rename while `picName`, calls

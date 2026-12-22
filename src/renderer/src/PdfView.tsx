@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type PdfMark, pdfNotes, pdfQuote } from '../../shared/artPick'
 import type { PdfDoc, PdfPage } from '../../daemon/pdf'
 import { noteKey, notesDrop, notesKeep, notesOf, onPages } from './noteKeep'
+import { still } from './motion'
 import { Icon, IconButton } from './ui'
 import './pdfView.css'
 
@@ -69,6 +70,9 @@ export default function PdfView({ ws, path, doc, here, onSend }: { ws: string; p
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [sent, setSent] = useState('')
+  const [lit, setLit] = useState<number>() // U96: the mark a note's number led to, lit for a moment
+  const root = useRef<HTMLDivElement>(null)
+  const sending = useRef(false)
   const scroll = useRef<HTMLDivElement>(null)
   const from = useRef<{ page: number; x: number; y: number } | null>(null)
   useEffect(() => notesKeep(key, { marks, draft }), [key, marks, draft])
@@ -79,6 +83,21 @@ export default function PdfView({ ws, path, doc, here, onSend }: { ws: string; p
     if (draft && !left.draft) setDraft(null)
   }, [doc.count])
   useLayoutEffect(() => void (scroll.current && (scroll.current.scrollTop = scrolled.get(key) ?? 0)), [key])
+  // shown big (a dialog of its own): its keys work at once; beside a terminal, once you're in it
+  useEffect(() => void (root.current?.closest('.modal') && !root.current.contains(document.activeElement) && root.current.focus({ preventScroll: true })), [])
+  useEffect(() => {
+    if (lit === undefined) return
+    const t = setTimeout(() => setLit(undefined), 1200)
+    return () => clearTimeout(t)
+  }, [lit])
+  const goTo = (n: number) => {
+    const s = scroll.current
+    const el = s?.querySelector(`[data-mark="${n}"]`)
+    if (!s || !el) return
+    const [r, box] = [el.getBoundingClientRect(), s.getBoundingClientRect()]
+    s.scrollTo({ top: s.scrollTop + r.top - box.top - s.clientHeight / 3, left: s.scrollLeft + r.left - box.left - s.clientWidth / 3, behavior: still() ? 'auto' : 'smooth' })
+    setLit(n)
+  }
   const next = () => Math.max(0, draft?.n ?? 0, ...marks.map(m => m.n)) + 1
   const keepDraft = () => draft?.note.trim() && setMarks(m => [...m, draft])
   const start = (page: number, b: Box, quote?: string) => (keepDraft(), setSent(''), setDraft({ n: next(), page, ...b, ...(quote && { quote }), note: '' }))
@@ -110,7 +129,8 @@ export default function PdfView({ ws, path, doc, here, onSend }: { ws: string; p
   }
   const send = async () => {
     const all = draft?.note.trim() ? [...marks, draft] : marks
-    if (!all.length || busy || !onSend) return
+    if (!all.length || sending.current || !onSend) return
+    sending.current = true // a second ⌘⏎ before it's drawn busy sends nothing
     setBusy(true)
     setErr('')
     try {
@@ -122,10 +142,11 @@ export default function PdfView({ ws, path, doc, here, onSend }: { ws: string; p
     } catch (e) {
       setErr(String((e as Error)?.message ?? e))
     } finally {
+      sending.current = false
       setBusy(false)
     }
   }
-  const mark = (m: { n?: number } & Box, cls = '') => <span key={m.n ?? 'drag'} className={`pdf-mark ${cls}`} style={{ left: `${m.x * 100}%`, top: `${m.y * 100}%`, width: `${m.w * 100}%`, height: `${m.h * 100}%` }}>{m.n !== undefined && <b className="art-n">{m.n}</b>}</span>
+  const mark = (m: { n?: number } & Box, cls = '') => <span key={m.n ?? 'drag'} data-mark={m.n} className={`pdf-mark ${cls} ${m.n !== undefined && m.n === lit ? 'lit' : ''}`} style={{ left: `${m.x * 100}%`, top: `${m.y * 100}%`, width: `${m.w * 100}%`, height: `${m.h * 100}%` }}>{m.n !== undefined && <b className="art-n">{m.n}</b>}</span>
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const s = e.currentTarget
     scrolled.set(key, s.scrollTop)
@@ -135,8 +156,22 @@ export default function PdfView({ ws, path, doc, here, onSend }: { ws: string; p
   }
   const count = marks.length + (draft?.note.trim() ? 1 : 0)
   const zi = ZOOMS.indexOf(zoom)
+  // U96: ⌘⏎ sends, also from the note's field; outside a field t, b: Text, Box, + − 0: the zoom, Esc: the note being
+  // written goes (its own Esc left the field, its words kept), then the big view's as before
+  const keys = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing) return
+    const took = () => (e.preventDefault(), e.stopPropagation())
+    if (e.key === 'Enter' && e.metaKey && !e.ctrlKey && !e.altKey) return took(), void (!e.repeat && send())
+    if (e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest('input, textarea, select, [contenteditable]')) return
+    if (e.key === 'Escape' && draft) return took(), setDraft(null)
+    const k = e.key.toLowerCase()
+    if (onSend && (k === 't' || k === 'b')) return took(), setMode(k === 't' ? 'text' : 'box')
+    if (k === '+' || k === '=') return took(), setZoom(ZOOMS[Math.min(ZOOMS.length - 1, zi + 1)])
+    if (k === '-') return took(), setZoom(ZOOMS[Math.max(0, zi - 1)])
+    if (k === '0') return took(), setZoom(1)
+  }
   return (
-    <div className="pdf">
+    <div className="pdf" ref={root} tabIndex={-1} role="group" aria-label="The PDF" onKeyDown={keys}>
       <div className="pdf-bar">
         <span className="muted small">
           page {now} / {doc.count}
@@ -177,8 +212,10 @@ export default function PdfView({ ws, path, doc, here, onSend }: { ws: string; p
             {!marks.length && !draft && <span className="muted small">{mode === 'text' ? 'Select words on a page' : 'Drag a box on a page'}, then say what to change there. The notes go to the agent in one message, each with its page and the words quoted.</span>}
             {marks.map(m => (
               <div key={m.n} className="art-note">
-                <b className="art-n">{m.n}</b>
-                <span className="muted small">p. {m.page}</span>
+                <button type="button" className="pdf-goto" data-tip="Show its place on the page" aria-label={`Note ${m.n}, page ${m.page}: show its place`} onClick={() => goTo(m.n)}>
+                  <b className="art-n">{m.n}</b>
+                  <span className="muted small">p. {m.page}</span>
+                </button>
                 <Quote text={m.quote} onDrop={() => setMarks(x => x.map(y => (y.n === m.n ? { ...y, quote: undefined } : y)))} />
                 <span className="grow">{m.note}</span>
                 <IconButton icon="x" title="Take it out" onClick={() => setMarks(x => x.filter(y => y.n !== m.n))} />
@@ -189,7 +226,7 @@ export default function PdfView({ ws, path, doc, here, onSend }: { ws: string; p
                 <b className="art-n">{draft.n}</b>
                 <span className="muted small">p. {draft.page}</span>
                 <Quote key={draft.n} text={draft.quote} onDrop={() => setDraft({ ...draft, quote: undefined })} />
-                <input autoFocus value={draft.note} placeholder="What to change here…" onChange={e => setDraft({ ...draft, note: e.target.value })} onKeyDown={e => (e.key === 'Enter' ? (e.preventDefault(), draft.note.trim() && (setMarks(m => [...m, draft]), setDraft(null))) : e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), setDraft(null)))} />
+                <input autoFocus value={draft.note} placeholder="What to change here…" onChange={e => setDraft({ ...draft, note: e.target.value })} onKeyDown={e => (e.key === 'Enter' && !e.metaKey ? (e.preventDefault(), draft.note.trim() && (setMarks(m => [...m, draft]), setDraft(null))) : e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), draft.note.trim() ? root.current?.focus({ preventScroll: true }) : setDraft(null)))} />
                 <button type="button" disabled={!draft.note.trim()} onClick={() => (setMarks(m => [...m, draft]), setDraft(null))}>
                   Add
                 </button>
