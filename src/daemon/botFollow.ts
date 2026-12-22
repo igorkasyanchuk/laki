@@ -21,17 +21,20 @@ const keyOf = (text: string) => createHash('sha1').update(text).digest('hex').sl
 // alike there are told apart by their order (nth, 0 left out; R63): nth, else the last of them, just put in
 export function followOn(tab: Tab, by: Follower | undefined, text?: string, woke = false, nth = Math.max(0, (tab.queue ?? []).filter(t => t === text).length - 1)) {
   if (!by) return
+  const id = randomUUID().slice(0, 8)
   const same = (f: BotFollow) => f.bot === by.bot && f.thread === by.thread && f.state === 'armed'
   // one into a turn it waits on already (steer), or typed over one that never ended: one end tells both
   const old = text === undefined ? tab.follows?.find(same) : undefined
   if (old) old.at = Date.now()
-  else tab.follows = [...(tab.follows ?? []), { id: randomUUID().slice(0, 8), ...by, state: text === undefined ? ('armed' as const) : ('queued' as const), ...(text !== undefined && { msg: keyOf(text), ...(nth && { nth }) }), ...(woke && { woke: true as const }), at: Date.now() }].slice(-FOLLOWS_MAX)
+  else tab.follows = [...(tab.follows ?? []), { id, ...by, state: text === undefined ? ('armed' as const) : ('queued' as const), ...(text !== undefined && { msg: keyOf(text), ...(nth && { nth }) }), ...(woke && { woke: true as const }), at: Date.now() }].slice(-FOLLOWS_MAX)
   save()
+  return old ? undefined : id
 }
 // a new tab's prompt: in its queue (its start waits: a setup script, a cap), or its first turn already
 export const followNew = (tab: Tab, by: Follower | undefined, prompt?: string) => void (prompt && followOn(tab, by, tab.queue?.[0] !== undefined && tab.queue[0].endsWith(prompt) ? tab.queue[0] : undefined, false, 0))
 // deliver types it: its turn starts now, and the id of the wait it armed (queue.ts' flight keeps it); back: it never got
-// there (its session ended, Stop all), so that one waits again, its message the first of those alike
+// there (its session ended, Stop all), so that one waits again, its message the first of those alike; by: one that took
+// an armed wait along (or whose own is over by now) gets one of its own
 export function followTyped(tab: Tab, text: string) {
   const same = tab.follows?.filter(x => x.state === 'queued' && x.msg === keyOf(text)) ?? []
   const f = same.find(x => !x.nth) // none: the first of them was yours, the bot's comes after
@@ -44,10 +47,11 @@ export function followTyped(tab: Tab, text: string) {
 export function followAhead(tab: Tab, text: string) {
   for (const x of tab.follows ?? []) if (x.state === 'queued' && x.msg === keyOf(text)) x.nth = (x.nth ?? 0) + 1
 }
-export function followBack(tab: Tab, text: string, id?: string) {
+export function followBack(tab: Tab, text: string, id?: string, by?: Follower) {
   followAhead(tab, text)
   const f = id ? tab.follows?.find(x => x.id === id && x.state === 'armed') : undefined
-  if (f) (f.state = 'queued'), delete f.nth, save()
+  if (f) (f.state = 'queued'), (f.msg = keyOf(text)), delete f.nth, save()
+  else if (by) followOn(tab, by, text, false, 0)
 }
 // the queue as you left it: a message edited or moved is the same one; one taken out is told to its bot (queueMap; from:
 // each one's old place, as the strip says)

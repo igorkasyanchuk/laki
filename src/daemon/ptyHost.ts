@@ -112,11 +112,13 @@ export class HostPty {
   onExit(f: (e: Exit) => void) {
     this.exits.push(f)
   }
-  write(d: string) {
-    if (!lost() && !this.waiting) return post({ op: 'write', id: this.id, data: d })
-    if (this.cut || this.typedBytes + d.length > HOLD_MAX) return void (this.cut || ((this.cut = true), log(`${this.id}: over 64 KB typed while the connection was down: the rest dropped`))) // once cut, all after it too: never a later key without what came before
+  // false: dropped
+  write(d: string): boolean {
+    if (!lost() && !this.waiting) return post({ op: 'write', id: this.id, data: d }), true
+    if (this.cut || this.typedBytes + d.length > HOLD_MAX) return this.cut || ((this.cut = true), log(`${this.id}: over 64 KB typed while the connection was down: the rest dropped`)), false // once cut, all after it too: never a later key without what came before
     this.typed.push(d)
     this.typedBytes += d.length
+    return true
   }
   resize(cols: number, rows: number) {
     if (lost() || this.waiting) return void (this.size = [cols, rows]) // the last one, sent once it's back

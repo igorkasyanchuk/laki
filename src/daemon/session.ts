@@ -20,7 +20,7 @@ export type Client = { id: number; send(msg: unknown): void }
 
 // what a Session needs of its terminal: node-pty's, or the pty host's (ptyHost.ts' HostPty, whose group signals the
 // whole job there: this process isn't its parent's)
-export type Pty = { pid: number; write(d: string): void; resize(cols: number, rows: number): void; kill(signal?: string): void; onData(f: (d: string) => void): unknown; onExit(f: (e: { exitCode: number; signal?: number }) => void): unknown; group?(signal: string): void }
+export type Pty = { pid: number; write(d: string): void | boolean /* false: dropped (R118) */; resize(cols: number, rows: number): void; kill(signal?: string): void; onData(f: (d: string) => void): unknown; onExit(f: (e: { exitCode: number; signal?: number }) => void): unknown; group?(signal: string): void }
 export type PtyOpts = { file: string; args: string[]; cwd: string; env: Record<string, string>; cols: number; rows: number }
 
 // C18: Settings' history (core sets it at its load and as it changes; a live terminal's too)
@@ -275,8 +275,7 @@ export class Session {
     if (this.exited) return false
     if (!this.started) return (this.typed ??= []).push(data) > 0
     try {
-      this.pty.write(data)
-      return true
+      return this.pty.write(data) !== false
     } catch {
       return false // closing under it (R25): its exit says so itself
     }

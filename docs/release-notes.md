@@ -36,6 +36,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A *Restore* that can't bring back a workspace's uncommitted files keeps them safe and says so on the workspace, with *Try again*.
 - *Restore* of an archived workspace goes on where one cut short by a restart stopped, instead of failing for good.
 - Laki starts from its newest daily copy when its state file is missing, and says so; the copy is made every day, not only at a start.
+- A message sent to an agent, now or *Send later*, is not lost when the agent ends while it is typed: it goes first in its queue.
 
 ## 0.106.0 · Dec 21, 2026
 

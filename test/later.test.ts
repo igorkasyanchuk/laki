@@ -40,3 +40,20 @@ test('send later: sent by the daemon with no window, a closed tab kept as failed
   await rig.rpc('laterRm', { id: c.id })
   assert.deepEqual(await laters(), [])
 })
+
+// R118: later.ts has dropped its own copy by the time it's typed
+test('send later: its agent killed as it is typed: first in the queue, sent once as the tab is up again', async t => {
+  const rig = await fresh(t, { env: { LAKI_LATER_MS: '200' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'its agent')
+  const pid = (await rig.rpc('resources')).tabs.find((x: any) => x.tab === tab.id).procs.find((x: any) => /claude/.test(x.cmd)).pid
+  await rig.rpc('laterAdd', { tab: tab.id, text: 'hello later', at: Date.now() })
+  process.kill(pid, 'SIGKILL')
+  await until(async () => (await rig.tab(ws.id)).queue, 'kept')
+  assert.deepEqual([(await rig.tab(ws.id)).queue, (await rig.rpc('state')).laters ?? []], [['hello later'], []])
+  await rig.rpc('input', { tab: tab.id, data: '\r' }) // started again
+  await until(async () => (await rig.tab(ws.id)).last === 'answer: hello later', 'sent')
+  assert.equal((await rig.tab(ws.id)).queue, undefined)
+  assert.equal((await rig.screen(tab.id)).split('answer: hello later').length, 2, 'once')
+})

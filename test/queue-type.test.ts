@@ -160,3 +160,54 @@ test('R104: Stop all before the paste types nothing, before the Enter sends none
   delete followHooks.tell
   assert.deepEqual(unhandled, [])
 })
+
+// R118: a message sent straight to an agent (no queue) is as safe as a queued one; a shell's is never kept
+test('R118: a direct send whose session ends, or whose terminal drops it, goes first in the queue, once, its bot waiting on it there; a shell command does not', async () => {
+  const { send } = await import('../src/daemon/queue.ts')
+  const tab = { id: 't-direct', workspace: 'w', kind: 'agent', preset: 'claude', name: 'claude' } as (typeof state.tabs)[number]
+  state.tabs.push(tab)
+  const r = rtOf(tab.id)
+  const by = { bot: 'ann', name: 'Ann' }
+  const waits = () => (tab.follows ?? []).map(f => [f.bot, f.state])
+  // idle, whose turn it would start; two at once, in order
+  Object.assign(r, { status: 'idle', noteDue: 'a note' })
+  let s = start(tab.id)
+  await ready(s)
+  assert.deepEqual(send({ target: tab.id, text: 'do this', follow: by }), { tab: tab.id, sent: true })
+  send({ target: tab.id, text: 'and that' })
+  assert.deepEqual([r.status, r.noteDue, waits()], ['running', undefined, [['ann', 'armed']]])
+  s.pty.kill('SIGKILL')
+  await until(() => tab.queue, 'kept')
+  assert.deepEqual([tab.queue, r.status, r.noteDue, waits()], [['do this', 'and that'], 'idle', 'a note', [['ann', 'queued']]])
+  await new Promise(ok => setTimeout(ok, 300))
+  assert.equal(tab.queue!.length, 2, 'never twice')
+  // its tab up again: typed in, once
+  s = start(tab.id)
+  await ready(s)
+  assert.equal(deliver(tab.id), true)
+  await until(() => s.screenText(12).split('do this').length > 2, 'typed in')
+  assert.deepEqual([tab.queue, waits()], [['and that'], [['ann', 'armed']]])
+  // into a running turn (steer), the terminal drops it: no Enter after a cut text; in the queue, on the bot's one wait
+  delete tab.queue
+  r.status = 'running'
+  await new Promise(ok => setTimeout(ok, 300))
+  const wrote: string[] = []
+  s.pty.write = (d: string | Buffer) => (wrote.push(String(d)), false) as unknown as void
+  assert.deepEqual(send({ target: tab.id, text: 'mind the gap', whenIdle: true, steer: true, follow: by }), { tab: tab.id, sent: true, steered: true })
+  await until(() => tab.queue, 'kept')
+  assert.deepEqual([tab.queue, wrote.length, r.status, waits()], [['mind the gap'], 1, 'running', [['ann', 'armed'], ['ann', 'queued']]])
+  // a shell tab, and a text left in the prompt: as they were
+  const sh = { id: 't-shell', workspace: 'w', kind: 'shell', name: 'zsh' } as (typeof state.tabs)[number]
+  state.tabs.push(sh)
+  const z = start(sh.id)
+  await ready(z)
+  send({ target: sh.id, text: 'rm important' })
+  delete tab.queue
+  send({ target: tab.id, text: 'half a thought', enter: false })
+  z.pty.kill('SIGKILL'), s.pty.kill('SIGKILL')
+  await until(() => z.exited && s.exited, 'both ended')
+  await new Promise(ok => setTimeout(ok, 300))
+  assert.deepEqual([sh.queue, tab.queue], [undefined, undefined])
+  for (const t of [tab, sh]) state.tabs.splice(state.tabs.indexOf(t), 1)
+  assert.deepEqual(unhandled, [])
+})

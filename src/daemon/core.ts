@@ -117,7 +117,7 @@ import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrap
 import { backups, backupToday, diskFullNow, lastSaved, newestCopy, readState, rescueLook, save, saveErrNow, saveFlush, saveNow, saveStop, scrubCopies } from './stateSave.ts'
 import { agentCmd, cursorHookOf, mcpOf, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
-import { checkLimit, deliver, dndNote, dndOn, fallback, send, sendMode, steerable, textFor, typeInto, varsIn } from './queue.ts'
+import { checkLimit, deliver, dndNote, dndOn, fallback, send, sendMode, sessionEnded, steerable, textFor, typeInto, varsIn } from './queue.ts'
 import { noPics, picBranch, picShort, titleFrom } from './naming.ts' // a workspace's and a tab's names from prompts, #7's pictures
 import { copyIncludes, spareDrop, spareMake, spareTake } from './worktreeOps.ts'
 import { soonList, wsRm } from './wsArchive.ts'
@@ -2021,6 +2021,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   r.since = undefined // a turn started by a prompt, not by Enter (input): it always notifies
   r.done = false
   s.onExit = code => {
+    if (sessions.get(tab.id) === s) sessionEnded(tab, s) // R118: what was being typed into it, in its queue again
     if (sessions.get(tab.id) === s && tab.kind === 'agent' && rtOf(tab.id).status === 'running' && !asleep.has(tab.id)) stuck(tab, 'exited', { code }) // #3: died mid-turn (one we ended isn't in sessions)
     if (tab.kind === 'setup') rmSync(setupMarker(ws), { force: true }), s.term.write('', () => scriptLog(ws, 'setup', tab.cmd ?? '', born, code, s.allText().replace(/\s*\[process exited[^\]]*\]\s*$/, ''))) // less the session's own exit line
     // one we ended (close, restart, wake, archive, shutdown) is no longer in sessions: not this tab's end any more
@@ -3898,7 +3899,7 @@ function interrupted(id: string, s: Session) {
       r.status = 'idle'
       r.escAt = r.perm = r.held = r.permCmd = r.permCut = undefined // the ask is over, as every hook but a wait says (turn)
       followStopped(state.tabs.find(t => t.id === id)), changed()
-    }, ms)
+    }, ms).unref()
 }
 
 export function resize(id: string, cols: number, rows: number, c?: Client) {
