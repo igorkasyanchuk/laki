@@ -179,6 +179,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/notes.ts` | notes and To-dos: one JSON file each, their pasted files, the list with search |
 | `src/daemon/plans.ts` | specs and brainstorms: their folders, the editor's save, files, agents' output, a prototype's page |
 | `src/daemon/workflow.ts` | workflows: the sources, the engine (runs, decisions, asks, agents' turns, commands, PR waits), resume |
+| `src/daemon/flowCost.ts` | a workflow run's money: its agents' turns' cost (`turnCost`, a parallel's `parTabs`), `costNow` shown, `budgetNow` what its $ budget compares (A88) |
 | `src/daemon/flowSleep.ts` | W24: the Mac asleep is nobody's time: naps from presence's slept and late ticks with no CPU (`napAdd`, `napTick`), taken off workflow stall clocks and run time (`awake`) |
 | `src/daemon/prArtifacts.ts` | A workspace's PR's artifacts: the reports GitHub keeps on its head commit (`gh api …/pulls/<n>/artifacts?commit_oid=`), Markdown and HTML, cut past 2 MiB, kept a minute per head, never polled (`prArtifacts`: Changes › Artifacts, laki pr --artifacts) |
 | `src/daemon/keychain.ts` | Laki AI's keys in the macOS Keychain (`/usr/bin/security`, a signed release, the default data folder), else their 0600 files; a file moved in once it reads back the same; wrapped (`v10:`, main's safeStorage) through an app window that can (`setWrapper`: main.ts' `kcWrap`), plain without one; `keysWhere` for the diagnostics |

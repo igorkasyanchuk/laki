@@ -38,7 +38,7 @@ import { aiComplete, aiDecide } from './ai.ts'
 import { botMade, botMay, botReport, botRun, botsPaused } from './bots.ts'
 import { eventHooks, eventWs, HOPS_MAX, widgetEvent, widgetUse } from './widgets.ts'
 import { abortAfter, copyTree, move, readCapped, readJson, SHARED, writeAtomic } from '../shared/conn.ts'
-import { chatCost, chatCostBefore } from './meters.ts'
+import { budgetNow, chatSpent, costNow, parTabs, turnCost, turnFrom } from './flowCost.ts'
 import { isolationEnv } from '../shared/isolation.ts'
 import { safeOn, safeSeen } from './safe.ts'
 import { hostScript, hostUp, live as hostLive, sshOpts } from './hosts.ts'
@@ -1268,19 +1268,6 @@ function metered(r: FlowRun, b: Block, tab: Tab, fresh: boolean) {
   if (r.meter) counted(r) // one before it, left without its end (Try again, a stall's skip): its cost so far
   r.meter = { block: b.id, tab: tab.id, since: Date.now(), ...(fresh ? { from: 0, fromAll: 0 } : turnFrom(tab)) }
 }
-// a chat's cost as a turn starts: its priced models' (from), and with its unpriced ones' guess (fromAll: the budget's, A88)
-const turnFrom = (tab: Tab) => ({ from: chatCost(tab, true), fromAll: chatCost(tab, false, true) })
-// the turn under way: what it cost so far (undefined: unknown, an agent Laki can't price); guard: with that guess in it
-function turnCost(r: FlowRun, look = false, guard = false) {
-  const m = r.meter
-  const t = m && tabOf(m.tab)
-  if (!m || !t) return
-  const now = chatCost(t, look, guard)
-  if (now === undefined) return
-  const k = guard ? 'fromAll' : 'from'
-  m[k] ??= chatCostBefore(t, m.since, guard)
-  return m[k] === undefined ? undefined : Math.max(0, now - m[k])
-}
 // its turn ended (or the run left it): the cost into the run's and steps.<id>.cost; an agent with none to read named
 function counted(r: FlowRun) {
   const m = r.meter!
@@ -1299,10 +1286,6 @@ function counted(r: FlowRun) {
   r.vars[`steps.${b.id}.cost`] = String(+c.toFixed(6))
   say(r, `${blockName(b)}: its turn cost ${dollars(c)} at API prices (${dollars(r.cost)} so far)`)
 }
-// what it spent: its AI calls', decisions' and agents' ended turns', and the one under way
-const costNow = (r: FlowRun) => (r.cost ?? 0) + (turnCost(r) ?? 0) + parCost(r) // a parallel's agents' turns under way too
-// its budget's: with what models with no price are counted at (A88); a span and the page show costNow
-const budgetNow = (r: FlowRun) => (r.cost ?? 0) + (r.costGuess ?? 0) + (turnCost(r, false, true) ?? 0) + parCost(r, true)
 const budgetAsked = (w?: FlowWait) => w?.kind === 'stuck' && !!w.options[0]?.startsWith('Give it ')
 
 // a held one's (Risk Hold) once it's kept; undone, its run waits for the agent's next turn
@@ -1548,7 +1531,6 @@ async function parallel(r: FlowRun, b: Block, vars: Record<string, string>) {
 // prompt is told to finish (RESUMED), a new chat in that tab gets the prompt again, only a tab that's gone is made anew
 // (chat: its chat as Laki came back; undefined: no restart). At its usage limit it waits in its tab: core types continue
 // as the limit resets (watchLimits), that turn's end is its answer, and its timeout starts over from the reset
-const parTabs = new Map<string, Set<string>>() // a parallel's agents at work, by run
 const parEnds = new Map<string, (o: { last?: string; limit?: number; failed: boolean }) => void>() // by tab
 const parLimit = new Set<string>() // its agents waiting out a usage limit, by tab (until its tab runs again)
 const parLimited = (t: string) => parLimit.has(t) && tabStatus(t) !== 'running'
@@ -1557,7 +1539,6 @@ const parLimited = (t: string) => parLimit.has(t) && tabStatus(t) !== 'running'
 // the same block still at work isn't counted meanwhile
 const parAsks = (r: FlowRun) => (s => !!s?.size && [...s].every(t => tabStatus(t) === 'waiting' || parLimited(t)))(parTabs.get(r.id))
 const parLimits = (r: FlowRun) => (s => !!s?.size && [...s].every(parLimited))(parTabs.get(r.id))
-const parCost = (r: FlowRun, guard = false) => [...(parTabs.get(r.id) ?? [])].reduce((n, id) => n + ((t => (t && chatCost(t, false, guard)) ?? 0)(tabOf(id))), 0)
 let closing = false // the daemon stops: its agents' tabs are left as they are, for the restart (flowStopAll)
 // Esc to a tab once it's drawn (a stop right as it started: its first keys would be lost), 10 s at most
 const escDrawn = (id: string, n = 0): void => void (drawing(id) && n < 40 ? setTimeout(() => escDrawn(id, n + 1), 250) : ['running', 'waiting'].includes(tabStatus(id) ?? '') && coreInput(id, '\x1b'))
@@ -1595,10 +1576,7 @@ function agentSend(r: FlowRun, par: Block, b: Block, ws: Workspace, vars: Record
         mine.delete(tab.id)
         if (!mine.size) parTabs.delete(r.id)
         if (at[b.id] === tab.id) delete at[b.id]
-        const at0 = tabOf(tab.id)
-        const cost = at0 && chatCost(at0, true)
-        const guess = ((at0 && chatCost(at0, false, true)) ?? 0) - (cost ?? 0)
-        ok({ ...g, ...(cost !== undefined && { cost }), ...(guess > 1e-9 && { guess }) })
+        ok({ ...g, ...chatSpent(tab.id) })
       }
       const late = (): void => void (riskGate.held?.(tab.id) ? wind(5000) : (escDrawn(tab.id), done({ exit: 'error', why: `no answer after ${min} min`, vars: {} }))) // held (Risk Hold): your time, not its
       const wind = (ms: number, f = late) => (clearTimeout(clock), (clock = setTimeout(f, Math.min(ms, 2 ** 31 - 1))), clock.unref()) // setTimeout's most: past it, it would fire at once
