@@ -764,7 +764,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const tab = (await rpc<View>('state')).tabs.find(t => t.workspace === ws.co.id && t.kind === 'agent')!
       if (!(await rpc<unknown[]>('turnList', { tab: tab.id })).length) {
         await rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'add pay()' } }) // a turn as claude's hooks say it
-        await nap(300)
+        await nap(1000) // its snapshot first
         writeFileSync(checkout(), 'export const pay = () => true\n')
         await rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Done.' } })
         await waitFor(async () => (await rpc<unknown[]>('turnList', { tab: tab.id })).length, 'a kept turn')
