@@ -96,6 +96,18 @@ export function mainOf(app: AppCtx) {
             )}
           </div>
         )}
+        {connected && ws?.unrestored && !ws.archived && ( // R115: a Restore whose files git couldn't put back
+          <div className="stale-bar" role="alert">
+            <Icon name="alertCircle" size={16} />
+            <span>
+              <b>Its uncommitted files didn't come back:</b> {ws.unrestored.why}. Laki keeps them: clear what's in the way, then try again.
+            </span>
+            <button onClick={() => void api.call('wsFilesBack', { ws: ws.id }).then(() => toast('Its files are back'), fail)}>Try again</button>
+            <button className="ghost" data-tip={`Put right by hand. Git keeps them at ${ws.unrestored.ref} for as long as deleted workspaces`} onClick={() => void api.call('wsFilesBack', { ws: ws.id, dismiss: true }).catch(fail)}>
+              Dismiss
+            </button>
+          </div>
+        )}
         {connected && view.diskFull && (
           <div className="stale-bar" role="alert">
             <Icon name="alertCircle" size={16} />

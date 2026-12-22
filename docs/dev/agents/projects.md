@@ -99,6 +99,12 @@ running, to see that git can keep it at all, then `stopWsWait` (each tab's sessi
 an agent, a dev server or a shell wrote last is in it. The second one failing removes nothing and starts the tabs again
 (`startAgain`). What may refuse it otherwise (a locked worktree, R110's branch) is asked before anything stops (`mayStop`).
 
+R115: a Restore whose files git can't put back (`archiveBack`: a conflict with commits the branch got meanwhile, its markers
+left; a file in the way) moves their ref to `refs/laki/unrestored/<ws>-<time>`, read back before the old one goes, so no
+later archive writes over it. `filesBack` (`wsRestore`, `wsRepair`'s Recreate, `wsTrashRestore`) sets `Workspace.unrestored`
+(`ref`, `why`, `at`) and says it once as a notice; the workspace's bar has *Try again* (`wsFilesBack`, the user's: refused
+over a file that changed since, named) and *Dismiss* (the bar goes, the ref stays). The refs go with `wsTrashDays` only.
+
 R110: commits made on a detached HEAD go on a branch of their own first (worktreeOps.ts `keepDetached`, `teardown`'s first
 step): `<branch>-detached`, `-2`, `-3` while taken, none when a branch, a remote's or a tag has them. One git can't make
 throws, so the folder stays. `wsArchive` and `wsRm` return it (`detached { branch, commits }`) for the toast.

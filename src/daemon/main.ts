@@ -1089,6 +1089,7 @@ const api = {
   flowTrash: () => flowTrash(), // laki flow trash
   flowTrashTidy: (p: { now?: number }) => flowTrashTidy(p.now), // tests move the clock
   wsTrashList: () => wsTrashList(), // Settings › Resources › Deleted workspaces
+  wsFilesBack: (p: In<typeof core.wsFilesBack>) => core.wsFilesBack(p), // R115: files a Restore couldn't put back, tried again; dismiss: its card goes
   wsTrashRestore: (p: In<typeof wsTrashRestore>) => wsTrashRestore(p), // its Restore, the delete toast's Undo
   wsTrashRm: (p: In<typeof wsTrashRm>) => wsTrashRm(p), // its Delete, Delete all
   wsTrashTidy: (p: { now?: number }) => wsTrashTidy(p.now), // tests move the clock

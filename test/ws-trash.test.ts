@@ -361,3 +361,72 @@ test('R114: what a tab still writes as its workspace is archived or deleted is i
   assert.ok(mine() >= b.at + 20)
   assert.equal(mine(), b.out())
 })
+
+// R115: a Restore git can't finish: the files stay in git under a ref of their own, the workspace says so till they're back
+test("R115: a Restore whose files don't come back keeps them at a ref no later archive touches; Try again, once what was in the way is gone; the trash's days end it", async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8', stdio: 'pipe' }).trim()
+  const now = async (id: string) => (await rig.rpc('state')).workspaces.find((w: any) => w.id === id)
+  const kept = (id: string) => git(rig.repo, 'for-each-ref', '--format=%(refname)', `refs/laki/unrestored/${id}-*`).split('\n').filter(Boolean)
+  // meanwhile its branch gets a file where the kept one's folder must go
+  const block = (branch: string) => {
+    const at = join(rig.home, `elsewhere-${Math.random().toString(36).slice(2)}`)
+    git(rig.repo, 'worktree', 'add', '-q', at, branch)
+    writeFileSync(join(at, 'cfg'), 'a file\n')
+    git(at, 'add', 'cfg')
+    git(at, 'commit', '-qm', 'cfg is a file now')
+    git(rig.repo, 'worktree', 'remove', '--force', at)
+  }
+  const make = async (name: string) => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name })
+    mkdirSync(join(ws.path, 'cfg'))
+    writeFileSync(join(ws.path, 'cfg/x.txt'), 'only here\n')
+    return ws
+  }
+  const app = await rig.connect()
+  const ws = await make('stuck')
+  const at = git(ws.path, 'rev-parse', 'HEAD')
+  await rig.rpc('wsArchive', { id: ws.id })
+  block(ws.branch)
+  await rig.rpc('wsRestore', { id: ws.id })
+  const [ref] = kept(ws.id)
+  const u = (await now(ws.id)).unrestored
+  assert.equal(u.ref, ref)
+  assert.match(u.why, /could not apply|conflict|cfg/i)
+  assert.ok(!hasRef(rig.repo, `refs/laki/archived/${ws.id}`), 'moved, not copied')
+  await until(() => app.events.some(e => e.ev === 'notice' && /stuck: its uncommitted files didn't come back/.test(e.text)), 'said once')
+  // archived and restored again, with other files of its own: that one's left alone
+  git(ws.path, 'reset', '-q', '--hard'), git(ws.path, 'clean', '-qfd')
+  writeFileSync(join(ws.path, 'later.txt'), 'later\n')
+  await rig.rpc('wsArchive', { id: ws.id })
+  await rig.rpc('wsRestore', { id: ws.id })
+  assert.equal(readFileSync(join(ws.path, 'later.txt'), 'utf8'), 'later\n')
+  assert.deepEqual([kept(ws.id), (await now(ws.id)).unrestored.ref], [[ref], ref])
+  // Try again: the user's; still in the way: refused, all kept
+  const tab = (await until(() => rig.tab(ws.id), 'its agent')).id
+  await assert.rejects(rig.rpc('wsFilesBack', { ws: ws.id, from: { ws: ws.id, tab } }), /an agent can't put back a workspace's files/)
+  await assert.rejects(rig.rpc('wsFilesBack', { ws: ws.id }), /its uncommitted files didn't come back/)
+  assert.deepEqual(kept(ws.id), [ref])
+  // the cause gone; a file of that name written here since: never over it
+  git(ws.path, 'reset', '-q', '--hard', at), git(ws.path, 'clean', '-qfd')
+  mkdirSync(join(ws.path, 'cfg'))
+  writeFileSync(join(ws.path, 'cfg/x.txt'), 'newer\n')
+  await assert.rejects(rig.rpc('wsFilesBack', { ws: ws.id }), /cfg\/x\.txt changed here since: commit or move it first/)
+  assert.equal(readFileSync(join(ws.path, 'cfg/x.txt'), 'utf8'), 'newer\n')
+  rmSync(join(ws.path, 'cfg'), { recursive: true })
+  await rig.rpc('wsFilesBack', { ws: ws.id })
+  assert.equal(readFileSync(join(ws.path, 'cfg/x.txt'), 'utf8'), 'only here\n')
+  assert.deepEqual([kept(ws.id), (await now(ws.id)).unrestored], [[], undefined])
+  // the trash's Restore: its record goes, the files don't; past the trash's days they do
+  const gone = await make('binned')
+  assert.equal((await rig.rpc('wsRm', { id: gone.id })).trashed, true)
+  block(gone.branch)
+  await rig.rpc('wsTrashRestore', { id: gone.id })
+  assert.equal(kept(gone.id).length, 1)
+  assert.equal((await now(gone.id)).unrestored.ref, kept(gone.id)[0])
+  await rig.rpc('wsTrashTidy', { now: Date.now() + 29 * 86400e3 })
+  assert.equal(kept(gone.id).length, 1, 'within 30 days')
+  await rig.rpc('wsTrashTidy', { now: Date.now() + 31 * 86400e3 })
+  assert.deepEqual([kept(gone.id), (await now(gone.id)).unrestored], [[], undefined])
+})

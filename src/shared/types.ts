@@ -661,6 +661,7 @@ export type Workspace = {
   csSoon?: boolean // within a week of csGoneAt (archive.ts, hourly): Needs you says so, with Start and stop (csKeep) or Delete
   csError?: string // why making or starting it failed
   pending?: Pending // its agent starts later
+  unrestored?: Unrestored // R115: files of its archive (or the trash) that a Restore couldn't put back: its card, Try again (wsFilesBack)
   closed?: ClosedTab[] // the tabs you closed here, newest first, CLOSED_MAX (core.ts) at most: ⇧⌘T, the + menu
 }
 
@@ -1994,7 +1995,8 @@ export type WsGone = { id: string; name?: string; project: string; created: numb
 // deleted then with none (how). cost: none when not known (a deleted one the ledger has no rows of); priced false: some
 // of its tokens have no price; part: made before the ledger's first day (USAGE_KEEP), its first days not in it
 export type PrCost = { ws: string; name: string; agent: string; cost?: number; priced: boolean; part?: true; took?: number; how?: 'archived' | 'deleted'; at: number }
-export type WsTrashed = { id: string; name?: string; project: string; branch: string; base: string; path: string; deletedAt: number; dirty?: number; unpushed?: number; tabs?: TrashedTab[] /* its agent tabs, made again asleep on Restore */; madeBranch?: true; imported?: true; paths?: string[]; prMerged?: true /* the workspace's, for its branch once dropped (branchTidy.ts branchGone) */ }
+export type Unrestored = { ref: string; why: string; at: number } // where git keeps them, git's own reason
+export type WsTrashed = { unrestored?: Unrestored; id: string; name?: string; project: string; branch: string; base: string; path: string; deletedAt: number; dirty?: number; unpushed?: number; tabs?: TrashedTab[] /* its agent tabs, made again asleep on Restore */; madeBranch?: true; imported?: true; paths?: string[]; prMerged?: true /* the workspace's, for its branch once dropped (branchTidy.ts branchGone) */ }
 // its model, effort, mode (perm), sandbox and fast as the tab had them; its queue held (queueHeld) when it comes back, so
 // nothing sends on its own as it wakes; its Reader draft
 export type TrashedTab = { kind: 'agent'; name: string; preset?: string; profile?: string; account?: string; resumeId?: string; usedAt?: number; model?: string; effort?: string; perm?: string; sandbox?: boolean; fast?: boolean; subagents?: number; queue?: string[]; draft?: string }
@@ -2402,7 +2404,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 405
+export const API = 406
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

@@ -4,7 +4,8 @@
 // loads (test/load-order.test.ts).
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { ARCHIVE_FAILED, type DetachedKept, type GateHeld, RAIL_PINS, type Tab, type Workspace } from '../shared/types.ts'
+import { ARCHIVE_FAILED, type DetachedKept, type GateHeld, RAIL_PINS, type Tab, type Unrestored, type Workspace } from '../shared/types.ts'
+import { alertShow } from './alerts.ts'
 import { branchGone } from './branchTidy.ts'
 import * as cs from './codespace.ts'
 import { allocPort, callerAgent, causeEv, causeRun, changed, childEnv, dropWs, excludeWs, exec, findProject, findWs, gated, type GateOpts, git, hasRef, lakiEnv, log, projectConfig, prs, q, railTaken, save, scratchOf, sessions, setupMarker, shell, spawnTab, state, tabsOf, worktreeDo, wsLog } from './core.ts'
@@ -194,7 +195,7 @@ export async function wsRepair(o: { ws: string; how?: unknown } & GateOpts) {
     if (!(await hasRef(proj, `refs/heads/${w.branch}`))) throw new Error(`its branch ${w.branch} is gone too: nothing to check out`)
     await worktreeDo(proj, () => git(proj, ...SAFE_GIT, 'worktree', 'prune')).catch(gitErr('prune'))
     await sparseAdd(proj, w.paths, w.path, w.branch).catch(gitErr('add'))
-    if (await archiveHas(proj.path, w.id)) await archiveBack(w).catch(e => (lost = `its saved files didn't come back (${(e as Error).message}): git has them at refs/laki/archived/${w.id}`))
+    if (await archiveHas(proj.path, w.id)) lost = await filesBack(w)
     else lost = `uncommitted files, if it had any: it's back at ${w.branch}'s last commit`
   } else if (o.how === 'relink') {
     if (b.kind === 'gone') throw new Error('its folder is gone: recreate it')
@@ -209,6 +210,36 @@ export async function wsRepair(o: { ws: string; how?: unknown } & GateOpts) {
   return { fixed: o.how, ...(lost && { lost }) }
 }
 
+// R115: its kept files put back; what git couldn't stays on the workspace (its card), said once
+export const filesBack = (ws: Workspace, ref?: string): Promise<string | undefined> =>
+  archiveBack(ws, ref).then(
+    () => undefined,
+    (e: Error & { unrestored?: Unrestored }) => {
+      if (e.unrestored) ws.unrestored = e.unrestored
+      save()
+      wsLog(ws, `restore: ${e.message}`)
+      void Promise.resolve(alertShow({ title: 'Files not restored', text: `${ws.name ?? ws.id}: its uncommitted files didn't come back (${e.unrestored?.why ?? e.message}). Laki keeps them: Try again is on the workspace.`, to: ws.id }, 'notice', 'Laki')).catch(() => {})
+      return e.message
+    },
+  )
+// its card's Try again, once what was in the way is gone; dismiss: put right by hand, the card goes (git keeps them till
+// the trash's days end). The user's (gates.ts)
+export async function wsFilesBack(o: { ws: string; dismiss?: boolean }) {
+  const ws = findWs(o.ws)
+  const u = ws.unrestored
+  if (!u) throw new Error(`${ws.name ?? ws.id} has no files to put back`)
+  if (ws.archived) throw new Error(`${ws.name ?? ws.id} is archived: restore it first`)
+  if (o.dismiss !== true)
+    await archiveBack(ws, u.ref).catch((e: Error & { unrestored?: Unrestored }) => {
+      if (e.unrestored) (ws.unrestored = e.unrestored), save(), changed()
+      throw e
+    })
+  delete ws.unrestored
+  save()
+  changed()
+  return { ok: true }
+}
+
 export async function wsRestore(ref: string) {
   const ws = findWs(ref)
   if (!ws.archived) return ws
@@ -221,7 +252,7 @@ export async function wsRestore(ref: string) {
   if (ws.codespace) await hostUp(ws.host!, true).catch(() => {}) // started again (connect's csUp): hostUp refuses an archived one's otherwise
   if (ws.host) await readHostCfgs(ws)
   else if (proj.kind !== 'scratch') await copyIncludes(proj, ws) // archiving took them with the worktree
-  if (proj.kind !== 'scratch') await archiveBack(ws).catch(e => wsLog(ws, `restore: its uncommitted files didn't come back (${(e as Error).message}): git has them at refs/laki/archived/${ws.id}`))
+  if (proj.kind !== 'scratch') await filesBack(ws)
   ws.archived = false
   ws.archivedAt = undefined
   broken.delete(ws.id) // a scan between archive's teardown and its archived flag marked it gone: away, wsPeek saw nothing and rm asked nothing

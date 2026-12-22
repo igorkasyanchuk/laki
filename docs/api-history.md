@@ -412,3 +412,4 @@ needs no bump: `settingsSet` keeps any field.
 403: a tab's `context.last.cached` (the last answer's input read from the cache, 0 to 1) and `usage.subs: { tokens, cost? }` (its subagents' part), for the context meter's tip (C23)
 404: `fileRead`'s `doc: { blocks, cut? }` (a `.docx`'s headings, paragraphs, list items and table rows as text), drawn by Files and Artifacts (C24)
 405: a scheduled task's `maxUsd` (what one run may spend) and a run's `cost0`, `noCost` (C25): the run stopped at it says *spend limit $2*
+406: a workspace's `unrestored: { ref, why, at }` (files a Restore couldn't put back) and `wsFilesBack { ws, dismiss? }` (try again, or the card goes; the user's) (R115)

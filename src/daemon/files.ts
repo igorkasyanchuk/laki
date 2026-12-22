@@ -1391,12 +1391,14 @@ export const gitWhy = (e: unknown) => {
 // R2: an archived workspace's files as they were (uncommitted and new ones; not ignored ones, nor a submodule's own
 // changes: the app's question names those) under refs/laki/archived/<ws> in its repo. Restore puts them back, deleting
 // the workspace drops them. ponytail: local worktrees only; a host's is archived as before
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904' // git's own, of nothing
 export const archivedRef = (ws: string) => `refs/laki/archived/${ws}`
 // ref: another place for it (a deleted workspace's trash: wsTrash.ts); always: kept with nothing uncommitted too, its
 // parent (HEAD) then holding the branch's commits
 export async function archiveKeep(ws: Workspace, ref = archivedRef(ws.id), always = false, strict = false) {
   if (ws.host || ws.codespace !== undefined || !/^[\w.-]+$/.test(ws.id) || !existsSync(ws.path)) return false
   try {
+    if (ws.unrestored?.ref === ref) throw new Error(`${ref} still has files a Restore couldn't put back`) // R115: git couldn't move them away then
     const tree = await treeOf(ws, true, await hiddenEdits(ws))
     const head = (await g(ws, ['rev-parse', '-q', '--verify', 'HEAD']).catch(() => '')).trim()
     if (!always && head && tree === (await g(ws, ['rev-parse', `${head}^{tree}`])).trim()) {
@@ -1413,17 +1415,43 @@ export async function archiveKeep(ws: Workspace, ref = archivedRef(ws.id), alway
     return false
   }
 }
+// R115: one that fails (a conflict's markers left, a file in the way) keeps them safe: the ref moves to one of its own,
+// refs/laki/unrestored/<ws>-<time>, which no later archive writes over and only the trash's days end (wsTrash.ts), and the
+// error says where and why (unrestored). Tried again from there (wsFilesBack), never over what changed here since
+const UNRESTORED = 'refs/laki/unrestored/'
 export async function archiveBack(ws: Workspace, ref = archivedRef(ws.id)) {
   if (ws.host || ws.codespace !== undefined) return
-  if (!(await g(ws, ['rev-parse', '-q', '--verify', ref]).catch(() => '')).trim()) return
   const at = (r: string) => g(ws, ['rev-parse', '-q', '--verify', r]).then(s => s.trim(), () => '')
-  const [was, head] = [await at(`${ref}^`), await at('HEAD')]
-  // the branch moved while it was archived: its changes on top of what's there now (conflicts as markers, the ref kept),
-  // not the older tree over the newer commits
-  if (was && head && was !== head) await g(ws, ['cherry-pick', '-n', ref]).finally(() => g(ws, ['reset', '-q']).catch(() => {}))
-  else await g(ws, ['restore', `--source=${ref}`, '--worktree', '--', '.']) // no-overlay (restore's default): a tracked file the ref lacks (deleted before the archive) is removed, as cherry-pick's delete is above
+  const sha = await at(ref)
+  if (!sha) return
+  const again = ref.startsWith(UNRESTORED)
+  try {
+    const [was, head] = [await at(`${ref}^`), await at('HEAD')]
+    // the branch moved while it was archived: its changes on top of what's there now (conflicts as markers, the ref kept),
+    // not the older tree over the newer commits
+    if (was && head && was !== head) await g(ws, ['cherry-pick', '-n', ref]).finally(() => g(ws, ['reset', '-q']).catch(() => {}))
+    else {
+      if (again) {
+        const now = await treeOf(ws, true, await hiddenEdits(ws))
+        const differ = async (a: string, b: string) => new Set((await g(ws, ['diff', '--name-only', '--no-renames', '-z', a, b])).split('\0').filter(Boolean))
+        const [its, kept] = [await differ(was || EMPTY_TREE, now), await differ(ref, now)]
+        const new1 = [...its].filter(p => kept.has(p))
+        if (new1.length) throw new Error(`${new1.slice(0, 3).join(', ')}${new1.length > 3 ? ` and ${new1.length - 3} more` : ''} changed here since: commit or move ${new1.length > 1 ? 'them' : 'it'} first`)
+      }
+      await g(ws, ['restore', `--source=${ref}`, '--worktree', '--', '.']) // no-overlay (restore's default): a tracked file the ref lacks (deleted before the archive) is removed, as cherry-pick's delete is above
+    }
+  } catch (e) {
+    const unrestored = { ref, why: gitWhy(e), at: Date.now() }
+    const to = `${UNRESTORED}${ws.id}-${unrestored.at}`
+    if (!again && (await g(ws, ['update-ref', to, sha]).then(() => at(to), () => '')) === sha) (unrestored.ref = to), await g(ws, ['update-ref', '-d', ref, sha]).catch(() => {})
+    throw Object.assign(new Error(`its uncommitted files didn't come back (${unrestored.why}): git has them at ${unrestored.ref}`), { unrestored })
+  }
   await g(ws, ['update-ref', '-d', ref]).catch(() => {})
   wsLog(ws, 'restored with its uncommitted files as they were')
+}
+// its days over (wsTrashTidy): by the time in its name
+export async function unrestoredTidy(repo: string, before: number) {
+  for (const ref of (await repoGit(repo, ['for-each-ref', '--format=%(refname)', UNRESTORED])).split('\n')) if (Number(/-(\d{13})$/.exec(ref)?.[1] ?? Infinity) < before) await repoGit(repo, ['update-ref', '-d', ref])
 }
 // R8: an archived workspace's kept files before it's deleted (archivedTidy): there at all, and as a patch git apply takes
 // (--binary: pictures too), against the commit it was archived on (none: from nothing)
@@ -1431,7 +1459,7 @@ const repoGit = (repo: string, args: string[]) => new Promise<string>((ok, no) =
 export const archiveHas = (repo: string, ws: string) => (/^[\w.-]+$/.test(ws) && existsSync(repo) ? repoGit(repo, ['rev-parse', '-q', '--verify', archivedRef(ws)]).then(s => !!s.trim(), () => false) : Promise.resolve(false))
 export async function archivePatch(repo: string, ws: string) {
   const ref = archivedRef(ws)
-  const parent = (await repoGit(repo, ['rev-parse', '-q', '--verify', `${ref}^`]).catch(() => '')).trim() || '4b825dc642cb6eb9a060e54bf8d69288fbee4904' // git's empty tree
+  const parent = (await repoGit(repo, ['rev-parse', '-q', '--verify', `${ref}^`]).catch(() => '')).trim() || EMPTY_TREE
   return repoGit(repo, ['-c', 'core.quotePath=false', 'diff', '--binary', '--no-color', '--no-ext-diff', parent, ref])
 }
 export const reviewDrop = (repo: string, ws: string) => void (/^[\w.-]+$/.test(ws) && existsSync(repo) && execFile('git', ['-C', repo, 'update-ref', '-d', `refs/laki/reviewed/${ws}`], () => {})) // R11: Since I reviewed's mark, gone with its workspace
