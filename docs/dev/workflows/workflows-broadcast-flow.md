@@ -72,7 +72,8 @@ run's `budget` and `flow.budget` (its first: *Give it more* sets it to half of t
 what passed while `running` since `clock` (not waiting, paused or queued; ponytail: a few seconds off per change);
 `spend` (none for a dry run) past `budget.ms` or `costNow` past `budget.usd`: `budgetAsk`, a stuck with *Give it <half>
 more* and *Stop the run*, at `enter` and in `flowTick` (only what stops and runs again: a command, a checks wait, a
-retry's wait; an AI call, a webhook or ship: the next block asks; an agent's turn: below). `cost`:
+retry's wait; an AI call, a webhook or ship: the next block asks; an agent's turn: below). The sums (`turnCost`, `costNow`,
+`budgetNow`, `chatSpent`) are flowCost.ts'. `cost`:
 `Got.cost` (llm, decide) through `sent`, and agents' turns (W2): `metered` as `agent()` sends (`r.meter`: the block, its
 tab, `since`, `from`: meters.ts' `chatCost`, the tab's meter read on, the cost meters' `costOf` prices; 0 for a new chat;
 none for a fork or a chat not found yet: `chatCostBefore`, its lines older than `since`, read once), `counted` as the

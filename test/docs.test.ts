@@ -341,7 +341,7 @@ test("each folder's AGENTS.md names every source file in it, and no row names a 
   const root = new URL('..', import.meta.url).pathname
   for (const d of ['bin', 'scripts', 'src/cli', 'src/daemon', 'src/main', 'src/preload', 'src/ptyhost', 'src/renderer/src', 'src/shared']) {
     const md = read(`${d}/AGENTS.md`)
-    const files = readdirSync(join(root, d), { withFileTypes: true }).filter(e => e.isFile() && /\.(tsx?|mjs|sh|swift|json)$/.test(e.name)).map(e => e.name)
+    const files = readdirSync(join(root, d), { withFileTypes: true }).filter(e => e.isFile() && /\.(tsx?|css|mjs|sh|swift|json)$/.test(e.name)).map(e => e.name)
     assert.deepEqual(files.filter(f => !new RegExp(`[\`/ (]${f.replace(/\./g, '\\.')}\\b`).test(md)), [], `${d}/AGENTS.md: add a row (| \`${d}/<file>\` | what |)`)
     const rows = [...md.matchAll(/^\| `([^`]+)` \|/gm)].map(m => m[1]).filter(f => !f.endsWith('/'))
     assert.deepEqual(rows.filter(f => !existsSync(join(root, f))), [], `${d}/AGENTS.md: rows for files that are gone`)

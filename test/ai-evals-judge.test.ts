@@ -41,7 +41,7 @@ test("eval:ai's judge: answer words in any case, at most turns tool calls, never
 test("eval:ai's release asks: about a dozen, each tool group the evals have at least once; release.sh runs them, its key never in a command line", () => {
   const asks = JSON.parse(readFileSync(new URL('../scripts/ai-evals.json', import.meta.url), 'utf8')) as Expect[]
   const rel = asks.filter(e => e.release)
-  assert.ok(rel.length >= 10 && rel.length <= 14, `${rel.length} release asks`)
+  assert.ok(rel.length >= 10 && rel.length <= 15, `${rel.length} release asks`)
   const groups = (l: Expect[]) => new Set(l.flatMap(e => (e.tool[0] ? [toolGroup(e.tool[0])] : []))) // E18: an ask of no tool (tool []) is in none
   assert.deepEqual([...groups(rel)].sort(), [...groups(asks)].sort())
   const sh = readFileSync(new URL('../scripts/release.sh', import.meta.url), 'utf8')

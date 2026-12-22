@@ -40,8 +40,14 @@ short version.
   only) with the likely cause, such as `"disableAllHooks": true` in a settings file; Settings › Agents & profiles shows
   each agent's last hook.
 - **Tidy on its own**: worktrees nobody touched for 3 to 30 days archived with Undo (off by default), never one with unsaved work or anything running. A deleted worktree with uncommitted files or unpushed commits keeps them 30 days: *Undo* on the delete, *Restore* in Settings › Resources › Deleted workspaces. A deleted workspace's branch goes too once it's merged (`git branch -d`, never one with work of its own or checked out elsewhere), and Settings › Resources › Disk's *Clean up merged…* lists Laki's merged branches left from before, to delete on OK.
+- **Nothing lost on an archive**: when git can't keep a workspace's uncommitted files, it isn't archived: Laki names why,
+  and *Archive anyway* asks once more. An automatic archive or an agent's leaves it alone.
 - **No project**: a workspace for something not in a repo yet (`laki new --no-project`), in a folder of its own and the
   sidebar's *No project* group; ⋯ › *Make it a project…* when it grows.
+- **On a branch you have**: a new workspace on one of your local branches as it is (*Existing branch*, or
+  `laki new --branch`), no new branch made.
+- **Back and forward**: ⌘[ and ⌘] go through the pages, workspaces, bots and the Bots page's Board you were on, the last
+  25, from a chat's message box too.
 - **Flip back**: ⌃Tab goes to the workspace you were in before (Tab again with ⌃ held: further back); ⌘K's *Recent* lists
   the workspaces you last opened from anywhere, and breaks ties in typed results.
 - **Part of a monorepo**: a project can be some folders of a repo (`apps/web`, `packages/ui`): its worktrees check out only those and the root files, agents and scripts start in the first, Changes and Review show them first with *Whole repo* a click away.
@@ -181,6 +187,9 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **Scheduled tasks spread out**: *Spread tasks due together by up to N min* starts the tasks due at the same minute a
   few minutes apart, in the list's order (*9:00, starts 9:04 (spread)*); an important one keeps its minute. A new
   task's suggested times are on a random minute.
+- **A run's spend limit**: *Stop a run once it has spent* $2: a scheduled run's agent, its subagents with it, stops there
+  (as *Stop* does: its chat stays), beside its time limit.
+- **Needs retry**: over the Scheduled list, each task whose last run failed or was missed, with why and *Retry*.
 - **Check first**: a command or a repo's script before a scheduled task: what it prints is `{{check.output}}` in the
   prompt, and nothing printed (or exit 78) starts no agent. A repo script that changed since asks for your trust again.
 - **A scheduled task's own time zone**: *weekdays at 9:00* in New York, with both places' times on its row.
@@ -208,6 +217,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **Cursor** (`cursor-agent`, Cursor's CLI) in its own terminal: its model (`cursor-agent models` lists them), its permission modes (Auto-review, Plan, Run everything), its turns, last answer and chat id from Laki's own plugin (loaded by `--plugin-dir`; `~/.cursor` is never written), its approval menus answered from Needs you and the phone, its chat resumed after sleep or a restart.
 - **Antigravity** (Google's `agy`, Gemini CLI's successor) as the gemini agent: its model, effort and permission modes (`--mode`), its status from what it tells the terminal (OSC 7501), its chat resumed by the id it prints as it exits.
 - **Skills loaded**: a click on the status bar's context meter lists the skills a Claude Code or Codex chat loaded, in order; one opens its SKILL.md.
+- **What the cache spared**: the context meter's tip says how much of the last answer's input came from the cache (cheap;
+  near 0% after a break) and, with costs on, what the chat's subagents cost of the whole.
 - **What fills the context**: the context meter's *What fills it* (Claude Code): one bar and a row per part, the system
   prompt and tools, skills, attachments, the conversation and what's free; Claude's own `/context` figures when it ran,
   else an estimate, marked.
@@ -288,6 +299,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
   `$ … $` inside a sentence; "$5 and $10" stays text.
 - **Markdown files as they read**: the eye on a `.md` file in Changes and the Review tab shows the diff rendered:
   blocks added green, removed red and struck, changed ones with their words marked; a click on one comments on it.
+- **Code | Preview**: a Markdown block or a page in an answer, as its code or drawn: the page in a frame with no scripts and
+  nothing from the web.
 
 ## Notifications
 
@@ -313,6 +326,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
 
 - **Typing that keeps up on slow SSH links**: Settings › Terminal › *Predict typing on SSH tabs* (Auto: past 30 ms of
   echo) shows what you type at once, underlined, until the host's echo draws it.
+- **A page's screenshot to an agent**: a saved one's toast has *Attach to chat*: it goes in the prompt of the workspace you
+  were last in, ready for your words.
 - **Sign-ins from your browser**: Chrome, Arc, Brave, Edge, Safari or Firefox's cookies, for every site or a few, into
   Laki's Browsers and the Preview (a Browser page's ⋯, Settings › Security, `laki browser import`), so staging and admin
   pages are signed in before an agent tests them; Google's stay put, the agent browser keeps none.

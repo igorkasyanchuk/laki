@@ -2734,6 +2734,8 @@ A code block in an answer has *Copy* on hover, and a shell's (`sh`, `bash`, `zsh
 shell tab opens in the workspace with the command typed, several lines as one paste, a `$ ` prompt at a line's
 start left out (and, in a block with `$ ` lines, what the commands printed); nothing runs until you press ⏎ there.
 A plain one (no language, or `text`) has it too when it reads as commands: up to 3 lines, none written as a sentence.
+A Markdown block (`md`, `markdown`) and a whole HTML page have *Code | Preview* in their head: Preview draws it there, the
+page in a frame with no scripts and nothing from the web.
 Laki AI's and a bot's chats have *▷ Run* as well: the shell tab opens in the workspace open now, the page closed to
 show it.
 A table (in Reader, an answer or any rendered Markdown) has a copy button on hover: *Copy as Markdown*, *Copy as CSV*
