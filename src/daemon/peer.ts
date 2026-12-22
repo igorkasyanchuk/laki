@@ -1,7 +1,7 @@
 // M5 on Linux (core.ts' tabOfPeer): who's at the other end of a local connection, by /proc. Its own module: the tests
 // read a made-up /proc through it, and core.ts can't be imported alone
 import { readdir, readFile, readlink } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 // lsof and ps often aren't there: the client's socket in /proc/net/tcp (its port, ours at the other end,
 // established), then the process holding that socket's inode among its fds. Only this user's processes are readable,
@@ -18,6 +18,10 @@ export async function procPeer(port: number, ours: number, proc = '/proc') {
 }
 // a process's parent: /proc/<pid>/stat's, after its name (which may hold spaces and parentheses): state, ppid
 export const procParent = async (pid: number, proc = '/proc') => Number((await readFile(join(proc, String(pid), 'stat'), 'utf8').catch(() => '')).replace(/^[^]*\) /, '').split(' ')[1]) || 0
+// a program's name to show: node 24 names its main thread, so on Linux every node's name (comm: lsof's and ps' too) is
+// MainThread; then what it runs, /proc/<pid>/exe's (a program replaced since says so after its path)
+export const progName = async (pid: number, comm: string, proc = '/proc') =>
+  comm === 'MainThread' ? basename((await readlink(join(proc, String(pid), 'exe')).catch(() => comm)).replace(/ \(deleted\)$/, '')) : comm
 // S1: a process's controlling terminal: /proc/<pid>/stat's tty_nr (the field after the session's), '' for none
 export const procTty = async (pid: number, proc = '/proc') => (n => (n && n !== '0' ? n : ''))((await readFile(join(proc, String(pid), 'stat'), 'utf8').catch(() => '')).replace(/^[^]*\) /, '').split(' ')[4])
 // S1: a process's session: its leader's pid (the session id) and when that one started (stat's starttime, in ticks)

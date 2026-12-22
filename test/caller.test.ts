@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { procListens, procParent, procPeer } from '../src/daemon/peer.ts'
+import { procListens, procParent, procPeer, progName } from '../src/daemon/peer.ts'
 import { spawn } from 'node:child_process'
 import { connect, fresh, pty, seen, sleep, until, shared } from './helpers.ts'
 
@@ -284,6 +284,9 @@ test("M5 on Linux: the caller's process by /proc (its socket's inode among a pro
   assert.equal(await procParent(78, proc), 0)
   assert.equal(await procPeer(0xc351, 0x1f90, proc), undefined, 'not established (TIME_WAIT)')
   assert.equal(await procPeer(0xc352, 0x1f90, proc), undefined, 'no such socket')
+  // node 24 names its main thread: what it runs, else the name as it is
+  symlinkSync('/usr/local/bin/node (deleted)', join(proc, '77', 'exe'))
+  assert.deepEqual(await Promise.all([progName(77, 'MainThread', proc), progName(77, 'ruby', proc), progName(10, 'MainThread', proc)]), ['node', 'ruby', 'MainThread'])
   // S29: every listener on a port is that process
   const any = '0'.repeat(32)
   writeFileSync(join(proc, 'net', 'tcp'), ['  sl', row('0100007F:1F91', '00000000:0000', '0A', '4242'), row('0100007F:1F92', '0100007F:C350', '01', '4242')].join('\n'))

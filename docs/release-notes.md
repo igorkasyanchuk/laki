@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- On Linux, a dev server on Node 24 shows as *node* beside its port, no longer as *MainThread*.
+
 ## 0.107.0 · Dec 22, 2026
 
 - ⌘[ and ⌘] go back and forward between your workspaces, a bot and the Bots page's Board, from a chat's message box too.
