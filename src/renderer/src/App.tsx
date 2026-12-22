@@ -81,7 +81,7 @@ import { extCfgOf } from './ExtCfg'
 import { docOf, hiddenNames, useWinTitle, veiledWs } from './winTitle'
 import { releaseNotes } from './releaseNotes'
 import { clockPrefs } from './clock'
-import { type ClosedPage, closedPop, closedPush } from './closedPages'
+import { type ClosedPage, closedPop, closedPush, KEPT_KEY, keptLoad } from './closedPages'
 import { routeLink, useBgUrl, useFolderDrop } from './appRoutes'
 import { useFloats } from './appFloats'
 import { usePageZoom } from './pageZoom'
@@ -1168,7 +1168,7 @@ export function App() {
   const [checking, setChecking] = useState<string>() // `<step>:<ws>`: its gates run (gated)
   // Delete, Close, Archive and their questions, gates, Stop all, Update (WsRemove.tsx); restore, isTerm: below, called later
   const { archive, archiveLost, behindMenu, busyWith, gated, loseAsk, rmItem, rmRow, rmWs, stopAllAsk, updateWs } = wsRemoveOf({
-    call, done, isTerm: w => isTerm(w), restore: id => restore(id), setChecking, setGoing, toast, view, viewNow: () => viewRef.current,
+    call, closePage: w => closePage(w), done, isTerm: w => isTerm(w), restore: id => restore(id), setChecking, setGoing, toast, view, viewNow: () => viewRef.current,
   })
   useEffect(() => {
     if (!picked.length) return
@@ -1179,7 +1179,10 @@ export function App() {
   useEffect(() => setPicked(p => (p.some(id => !live.some(w => w.id === id)) ? p.filter(id => live.some(w => w.id === id)) : p)), [live]) // archived or deleted meanwhile
   // a Browsers page closes (⌘W) as a browser's tab does: no question, the next one of its project selected; Undo (or
   // ⇧⌘T on a Browsers page: reopenPage) opens it again, its name, color, group and pin too (closedPages.ts, the last 10)
-  const closed = useRef<ClosedPage[]>([])
+  const closed = useRef<ClosedPage[]>(null!)
+  closed.current ??= keptLoad(load(KEPT_KEY, []))
+  const closedSet = (l: ClosedPage[]) => ((closed.current = l), store(KEPT_KEY, l.length ? l : undefined))
+  const keptPages = { list: () => [...closed.current].reverse(), forget: (p: ClosedPage) => closedSet(closed.current.filter(x => x !== p)) }
   const closePage = async (w: WorkspaceView) => {
     if (going[w.id]) return // a held ⌘W: it's on its way
     const i = order.findIndex(x => x.id === w.id)
@@ -1189,17 +1192,17 @@ export function App() {
     const group = ids.slice(0, ids.indexOf(w.id)).reverse().find(x => !!p?.seps?.some(s => s.id === x))
     const kept: ClosedPage = { project: w.project, ...(w.browser && { url: w.browser }), ...(w.named && w.name && { name: w.name }), ...(w.color && { color: w.color }), ...(group && { group }), ...(w.pinned && { pinned: true }) }
     if (!(await busyWith([w.id], 'closing', () => call('wsRm', { id: w.id }).then(() => true, () => false)))) return
-    closed.current = closedPush(closed.current, kept)
+    closedSet(closedPush(closed.current, kept))
     if (next) setReveal(r => [...r, next.id]), setWsId(next.id) // in a folded group: it opens
     done(`Closed ${wsName(w)}`, () => void reopenPage(kept))
   }
   // that closed page (an Undo's), else the newest: made again, then its name, color and pin (wsSet) and its group (reorder)
   const reopenPage = async (which?: ClosedPage) => {
     const [c, rest] = closedPop(closed.current, which)
-    closed.current = rest
+    closedSet(rest)
     if (!c) return
     const w = await call<WorkspaceView>('quickNew', { kind: 'browsers', ...(c.url && { url: c.url }), project: c.project }).catch(() => null) // the toast says why
-    if (!w) return void (closed.current = closedPush(closed.current, c)) // not opened: ⇧⌘T can try it again
+    if (!w) return closedSet(closedPush(closed.current, c)) // not opened: ⇧⌘T can try it again
     showNew(w.id)
     if (c.name || c.color || c.pinned) await call('wsSet', { id: w.id, ...(c.name && { name: c.name }), ...(c.color && { color: c.color }), ...(c.pinned && { pinned: true }) }).catch(() => {})
     const v = viewRef.current
@@ -2167,7 +2170,7 @@ export function App() {
   const appBase: AppBase = {
     budgetSaid, accountsOf, achAll, achHidden, achKept, achN, achRef, achSet, addTimer, aiDock, aiNames, allows, anchor, apps,
     archive, artMenu, artPage, artView, asFile, attachable, bgUrl, busyWith, byId, call, calOn, canLater, cfgSheet,
-    checking, closePage, reopenPage, closePreview, closeTabs, reopenTab, stopAllAsk, copy, copyTab, costsOn, ctxLook, ctxOn, deskOn, devRunning, devTab,
+    checking, closePage, reopenPage, keptPages, closePreview, closeTabs, reopenTab, stopAllAsk, copy, copyTab, costsOn, ctxLook, ctxOn, deskOn, devRunning, devTab,
     dialog, dock, done, doStep, dropAgent, dropOn, dropProps, earn, editLayout, editor, editorName, editScripts, extCfg,
     extInserts, extItems, extMenus, extModal, extOn, extRun, extWs, fail, find, findIn, fitFoot, floated, floatTab,
     flowItems, flowMenu, flowsHere, flowsOn, fold, folded, fontSize, footButtons, forkWs, full, artAt, gallery, gated, git,

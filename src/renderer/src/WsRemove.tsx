@@ -12,7 +12,7 @@ import { detachedSaid, forgeName, prNo, rmVerdict, shortPath } from './text'
 import { ask, askText, choose, type Fact, type MenuItem, type Verdict } from './ui'
 import { wsRiskRow } from './wsRow'
 
-export type WsRemoveIn = Pick<AppBase, 'call' | 'done' | 'isTerm' | 'restore' | 'toast'> & {
+export type WsRemoveIn = Pick<AppBase, 'call' | 'closePage' | 'done' | 'isTerm' | 'restore' | 'toast'> & {
   setChecking: Dispatch<SetStateAction<string | undefined>>
   setGoing: Dispatch<SetStateAction<Record<string, string>>>
   view: View | null
@@ -20,7 +20,7 @@ export type WsRemoveIn = Pick<AppBase, 'call' | 'done' | 'isTerm' | 'restore' | 
 }
 
 export function wsRemoveOf(r: WsRemoveIn) {
-  const { call, done, isTerm, restore, setChecking, setGoing, toast, view, viewNow } = r
+  const { call, closePage, done, isTerm, restore, setChecking, setGoing, toast, view, viewNow } = r
   // U8: Stop all agents (⌘K, the File menu, a key of yours): the turns under way named, asked once, then each gets Esc
   const stopAllAsk = async () => {
     const v = viewNow()
@@ -129,7 +129,7 @@ export function wsRemoveOf(r: WsRemoveIn) {
     if (!(await busyWith([w.id], 'closing', () => call('wsRm', { id: w.id }).then(() => true, () => false)))) return
     done(`Closed ${wsName(w)}`)
   }
-  const rmItem = (w: WorkspaceView): MenuItem => (isTerm(w) ? { label: 'Close terminal', icon: 'x', key: 'x', danger: true, tip: 'Ends its shells and removes it', run: () => closeTerm(w) } : { label: 'Delete workspace', icon: 'trash', key: 'd', danger: true, tip: w.kind === 'worktree' ? 'Removes it and its worktree; its branch stays' : 'Removes it from Laki; its folder stays', run: () => rmWs(w) })
+  const rmItem = (w: WorkspaceView): MenuItem => (isTerm(w) ? { label: 'Close terminal', icon: 'x', key: 'x', danger: true, tip: 'Ends its shells and removes it', run: () => closeTerm(w) } : w.browser !== undefined ? { label: 'Delete browser, keep session', icon: 'trash', key: 'd', danger: true, tip: 'Its row goes. Its address and your sign-ins stay: open it again from + › Browser', run: () => closePage(w) } : { label: 'Delete workspace', icon: 'trash', key: 'd', danger: true, tip: w.kind === 'worktree' ? 'Removes it and its worktree; its branch stays' : 'Removes it from Laki; its folder stays', run: () => rmWs(w) })
   // an extension's gates on a ship, a merge or an archive: Checking… on its button while they run (checking: the step and
   // workspace; an archive's row says it, busyWith); a hold says what held it, each by its icon, then Do it anyway (asked
   // first) or the agent's fix, shown to change first. f(force) makes the call; undefined: failed (the toast says), or not done

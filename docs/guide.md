@@ -600,6 +600,10 @@ selected workspace's PR is in the status bar.
   GitHub) gets a small window of its own. Google accounts sign in too: on Google's sign-in pages the browser says it's
   Firefox, which Google lets in; if Google turns it down anyway, the sign-in opens in your own browser and the page says
   so. A page you opened stays loaded as you move to other workspaces.
+  - *Delete browser, keep session* (its ⋯, a right click, or ⌘W) takes the row away and asks nothing. Your session stays:
+    the sites you're signed in to and what they stored, shared by all your browsers. Its address, name, color and group
+    are kept too: ＋ › *Browser* › *Kept* lists the last 10, a click opens one again, × forgets it. To sign out of a site,
+    sign out on the site.
   - A site behind a password (HTTP auth: a staging site, a router, a dev server) asks for a username and password in
     a card over the page (*Wrong username or password* on a retry; a proxy's keeps the default); a page's `prompt()`
     asks in the same kind of card (its message, its default text, *Cancel* and *OK*). Both in the Preview too. The

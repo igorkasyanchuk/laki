@@ -31,6 +31,7 @@ import { snoozeTimes, usualText } from '../../shared/nextStep'
 import { useRowSwipe } from './swipe'
 import type { SpendView } from './Spend'
 import { hasCap } from '../../shared/caps'
+import { keptName } from './closedPages'
 import { fresh, sweepNow } from './motion'
 import { foldRows, recentGroups } from './fold'
 import { dockRows, dockSum, workerOf } from './workers'
@@ -59,7 +60,7 @@ const secretWaits = (view: View) =>
     .map(x => ({ ...x, again: { ...x.again!, names: x.again!.names?.map(n => secretLabel(n, id => view.projects.find(p => p.id === id)?.name ?? id)) } }))
 
 export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
-  const { anchor, archiveLost, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, kh, kindOf, live, loseAsk, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, restart, restore, reviewGo, ring, rmRow, rows, selectTab, setShows, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsAt, wsMenu } = app
+  const { anchor, archiveLost, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, keptPages, kh, kindOf, live, loseAsk, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, reopenPage, restart, restore, reviewGo, ring, rmRow, rows, selectTab, setShows, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsAt, wsMenu } = app
   const peekAt = (id?: string, el?: HTMLElement) => {
     clearTimeout(peekTimer.current)
     peekTimer.current = window.setTimeout(() => {
@@ -205,7 +206,15 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   const addMenu = (): MenuItem[] => [
     { label: 'Project folder…', icon: 'folderPlus', hint: '⌘O', key: 'p', run: openProject },
     { label: 'Terminal', icon: 'terminal', key: 't', hint: 'in your home folder', run: () => quickNew('shells') },
-    { label: 'Browser', icon: 'globe', key: 'b', hint: 'any website', run: () => quickNew('browsers') },
+    // F77: the ones deleted, each kept with its address (not in Recording mode; a browser elsewhere has no pages)
+    (kept => (kept.length ? {
+      label: 'Browser', icon: 'globe' as const, key: 'b', hint: 'any website',
+      items: [
+        { label: 'New browser', icon: 'plus' as const, key: 'n', run: () => quickNew('browsers') },
+        { head: 'Kept' },
+        ...kept.map(k => ({ label: keptName(k), icon: 'globe' as const, tip: `Opens ${k.url ?? 'an empty page'} again`, run: () => reopenPage(k), close: { label: 'Forget it. Your sign-ins stay: all browsers share them', run: () => keptPages.forget(k) } })),
+      ],
+    } : { label: 'Browser', icon: 'globe' as const, key: 'b', hint: 'any website', run: () => quickNew('browsers') }))(bridge && !settings.recording ? keptPages.list() : []),
   ]
   const plusMenu = (p: Project, place?: string): MenuItem[] => [
     { label: 'New workspace', icon: 'plus', key: 'n', hint: place ? undefined : kh('newWs'), run: () => newWs(p.id, place ? { place } : undefined) },

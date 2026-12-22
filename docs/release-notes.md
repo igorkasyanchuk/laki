@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - *Created by* moved from the tab bar to the status bar and follows the open tab: a bot's or an agent's tab in your workspace names who opened it.
+- A browser's ⋯ has *Delete browser, keep session*: its row goes, your sign-ins stay, and ＋ › *Browser* › *Kept* opens it again at the same address, after a restart too.
 
 ## 0.107.0 · Dec 22, 2026
 

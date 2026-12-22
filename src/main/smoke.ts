@@ -1053,6 +1053,39 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await nap(1500)
       await waitFor(() => has('.sidebar, .welcome'), 'the window again')
     }, async () => !(await has('.whats-new'))],
+    // F77: a browser deleted keeps its session: after a reload + › Browser › Kept opens the same address, its cookie sent
+    // and its localStorage there; Kept once
+    ['browser-kept', async () => {
+      const cookies: string[] = []
+      const server = createServer((q, r) => (q.url === '/kept' && cookies.push(q.headers.cookie ?? ''), r.writeHead(200, { 'content-type': 'text/html', 'set-cookie': 'laki_smoke=1; Max-Age=600' }).end("<title>Kept page</title><script>window.was = localStorage.kept ?? ''; localStorage.kept = 'yes'</script>"))).listen(0, '127.0.0.1')
+      await new Promise(ok => server.once('listening', ok))
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/kept`
+      const page = () => webContents.getAllWebContents().find(x => x.getType() === 'webview' && x.getURL() === url)
+      const was = () => page()?.executeJavaScript('window.was').catch(() => undefined)
+      const rows = async () => (await rpc<View>('state')).workspaces.filter(x => x.browser === url)
+      try {
+        const b = await rpc<{ id: string }>('quickNew', { kind: 'browsers', url })
+        await link(`laki://ws/${b.id}`)()
+        await waitFor(async () => (await was()) === '', 'its page')
+        await pick(row(b.id), 'Delete browser, keep session')
+        await waitFor(async () => !(await rows()).length, 'it deleted')
+        w.webContents.reload()
+        await nap(1500)
+        await waitFor(() => has('.sidebar'), 'the window again')
+        await click('.sidebar [aria-label="Add a project, a terminal or a browser"]')()
+        await waitFor(() => hasText('.menu-item', 'Browser'), 'the + menu')
+        await clickText('.menu-item', 'Browser')
+        await waitFor(() => hasText('.menu-item', '127.0.0.1'), 'it under Kept')
+        await clickText('.menu-item', '127.0.0.1')
+        await waitFor(async () => (await was()) === 'yes', 'the page with what it stored')
+        if (cookies.at(-1) !== 'laki_smoke=1') throw new Error(`the cookie didn't come back: ${cookies.join(' | ')}`)
+        const again = await rows()
+        if (again.length !== 1 || (await js<number>("JSON.parse(localStorage.getItem('laki.closedPages') ?? '[]').length"))) throw new Error('not opened once')
+        await rpc('wsRm', { id: again[0].id })
+      } finally {
+        server.close()
+      }
+    }, async () => true],
     // View as page: a changed HTML file of the worktree by its 🌐 in Changes: the sandboxed frame from GET /worktree,
     // its CSS and script beside it loaded (asked of the frame's own document); Back closes it
     ['view-as-page', async () => {
