@@ -513,6 +513,50 @@ test("C25: a run past its spend limit is stopped, its workspace and next time ke
   assert.equal((await rig.rpc('scheduleSet', { id: dark.id, maxUsd: null })).maxUsd, undefined)
 })
 
+// R127: Esc would answer the ask, so none is sent; the turn it goes on with after your answer is stopped at the next tick
+test('R127: a run over its limit while its agent waits for you: stopped, no Esc; answered, it gets one; your own prompt after it never does', async t => {
+  const rig = await fresh(t, { env: { LAKI_METER_MS: '200', LAKI_RUN_ENDED_MS: '100' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const dir = join(rig.home, '.claude/projects/-tmp-repo')
+  mkdirSync(dir, { recursive: true })
+  const esc = async (tab: string) => /Interrupted/.test(await rig.screen(tab))
+  const wait = { hook_event_name: 'Notification', message: 'Claude needs your permission to use Bash' }
+  const cases = await Promise.all((['time its', 'time yours', 'spend its', 'spend yours'] as const).map(async c => {
+    const [kind, whose] = c.split(' ')
+    const name = `${kind}-${whose}`
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name })
+    const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its chat')
+    writeFileSync(join(dir, `${name}.jsonl`), '')
+    await rig.rpc('hook', { tab: tab.id, state: 'start', payload: { session_id: name } })
+    const s = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: ws.id, when: 'every day at 2am', prompt: 'slow', ...(kind === 'time' ? { maxMinutes: 2 } : { maxUsd: 1 }) })
+    await rig.rpc('scheduleRun', { id: s.id })
+    await until(async () => (await rig.screen(tab.id)).includes('esc to interrupt'), 'at work')
+    return { name, kind, yours: whose === 'yours', s: s.id, tab: tab.id, st: () => rig.tab(ws.id), run: async () => (await runsOf(rig, s.id))[0], hook: (state: string, payload: object) => rig.rpc('hook', { tab: tab.id, state, payload }) }
+  }))
+  const now = Date.now()
+  const tick = (n: number) => rig.rpc('scheduleTick', { now: now + n * 30e3 })
+  for (const n of [1, 2, 3]) await tick(n)
+  for (const c of cases) {
+    await c.hook('waiting', wait)
+    await until(async () => (await c.st()).status === 'waiting', 'it waits')
+    assert.equal((await c.st()).limitUp, undefined)
+    // over it while it waits: its limit lowered, or its cost read late
+    if (c.kind === 'time') await rig.rpc('scheduleSet', { id: c.s, maxMinutes: 1 })
+    else appendFileSync(join(dir, `${c.name}.jsonl`), `${JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { id: c.name, model: 'claude-opus-4-6', usage: { input_tokens: 0, output_tokens: 80_000 } } })}\n`)
+  }
+  for (const c of cases) {
+    await until(async () => (await tick(4), (await c.run()).state === 'stopped'), `${c.name} stopped`)
+    const said = c.kind === 'time' ? 'time limit 1 min' : 'spend limit $1'
+    assert.deepEqual([(await c.run()).said, (await c.run()).escLater, (await c.st()).limitUp, (await c.st()).status, await esc(c.tab)], [said, true, said, 'waiting', false], c.name)
+    if (c.yours) await c.hook('idle', { hook_event_name: 'Stop', last_assistant_message: 'no' }), await c.hook('running', { hook_event_name: 'UserPromptSubmit', prompt: 'something of mine' })
+    else await c.hook('running', { hook_event_name: 'PostToolUse', tool_name: 'Bash' })
+    await until(async () => (await c.st()).status === 'running', 'it goes on')
+  }
+  await tick(5)
+  for (const c of cases.filter(c => !c.yours)) await until(() => esc(c.tab), `${c.name}: its Esc`)
+  for (const c of cases) assert.deepEqual([await esc(c.tab), (await c.run()).escLater, (await c.run()).state], [!c.yours, undefined, 'stopped'], c.name)
+})
+
 test('C26: Needs retry: each task whose newest run failed or was missed, once; one that ran well since, a skip and a held run are not', () => {
   const run = (schedule: string, o: object) => ({ id: `${schedule}-${Math.random()}`, schedule, name: schedule, at: 1, ok: true, what: 'started', ...o })
   const failed = { ok: false, what: 'base gone not found' }

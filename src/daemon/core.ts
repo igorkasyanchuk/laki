@@ -94,7 +94,7 @@ import { scanNow } from './usageScan.ts'
 import { resetsSeen } from './usage.ts'
 import { burnView, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, promptWaits, wsCost } from './cap.ts'
 import { reviewDrop, undoDrop, archiveDrop, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
-import { flowFiles, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
+import { flowFiles, limitUp, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
 import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hostPorts, hosts, hostTab, hostTabGone, hostUp, readHostCfg, readHostCfgs, slot, sshOpts } from './hosts.ts'
 import { ghRepos, gitOps, headOf, prFromSaid, prSeen, prSoon, relate, retry, scanPRs, unrelate } from './pr.ts'
 import { ticketOf } from './tickets.ts'
@@ -747,6 +747,7 @@ export function tabView(t: Tab, status: Status): TabView {
     // what it may do, and what holds it
     ...(r.allowed && { allowed: r.allowed }),
     ...(r.held && waiting && { held: r.held }),
+    ...(waiting && limitUp(t.id) && { limitUp: limitUp(t.id) }),
     ...(t.draft && { drafted: true }),
     ...(uncovered(t) && { ungated: true }),
     ...(r.staleSecrets && status !== 'exited' && { staleSecrets: true }),

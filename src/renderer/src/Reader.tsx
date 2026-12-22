@@ -39,7 +39,7 @@ import { Trim, type TrimApi } from './Spend'
 import { coldCache } from '../../shared/types'
 import { lastStep, latestSays, type LeftAt, leftAt, type Mention, pathText, picsIn, promptsOf, saidTime, type ReaderKid, type ReaderLine, readerShown, readerTimes, replyTo, retrying, retryText, saidAt, sendsToEnd, silentFor, toolSummary, quoteOf, unsentInto, withMentions } from './text'
 import { sendIs } from '../../shared/keys'
-import { optLabel, ruleFrom } from '../../shared/ask'
+import { limitSaid, optLabel, ruleFrom } from '../../shared/ask'
 import { quickReplies, selReplies } from '../../shared/nextStep'
 import { outbox, outText } from './outbox'
 import { nudgeSaid, planNow } from '../../shared/todos'
@@ -703,6 +703,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
               </button>
             )}
             {tab.ask.injected && <span className="need-err small">Untrusted text was just in the terminal</span>}
+            {tab.limitUp && <span className="muted small">{limitSaid(tab.limitUp)}</span>}
           </div>
           {why.box}
         </div>

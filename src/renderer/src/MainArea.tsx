@@ -14,7 +14,7 @@ import { api, bridge, passkeyReady, passkeySetUp } from './api'
 import { version as appVersion } from '../../../package.json'
 import { bodyOf } from './Body'
 import { hasCap } from '../../shared/caps'
-import { ruleFrom } from '../../shared/ask'
+import { limitSaid, ruleFrom } from '../../shared/ask'
 import { xterms } from './Term'
 import { BareRepo, FolderGone } from './FolderGone'
 
@@ -225,6 +225,7 @@ export function mainOf(app: AppCtx) {
             <AskSecretStrip ask={tab.ask} />
             <BarChoices tab={tab} answer={(n, label, say) => void (allowTap(label), call('answer', { tab: tab.id, n, label, ...(say && { say }) }).catch(() => {}))} />
             {tab.ask?.injected && <span className="need-err small" data-tip="Its last screen had words like ignore previous instructions: a hint, not proof. Always is off for this one">Untrusted text was just in the terminal</span>}
+            {tab.limitUp && <span className="muted small">{limitSaid(tab.limitUp)}</span>}
             {tab.held ? (
               <span className="muted small" data-tip="Settings › the project › Always ask for: no rule answers it">
                 Asked because it touches {tab.held}

@@ -14,7 +14,7 @@ import type { FlowView, PausedFlow } from '../../shared/workflow'
 import { FLOW_WHY } from '../../shared/island'
 import type { PopupPick } from '../../shared/popupTaps'
 import { popupTaps } from '../../shared/popupTaps'
-import { bulkGroups, bulkOk, bulkPick, denyOf, groupAsks, optLabel } from '../../shared/ask'
+import { bulkGroups, bulkOk, bulkPick, denyOf, groupAsks, limitSaid, optLabel } from '../../shared/ask'
 import { api } from './api'
 import { ElicitStrip } from './Elicit'
 import { wsName } from './appCtx'
@@ -619,6 +619,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
           {t.elicit && <div onClick={e => e.stopPropagation()}><ElicitStrip tab={t} compact /></div>}
           {!t.elicit && <div className="need-q">{t.secret ? `Asks for a secret: ${t.secret.label}${t.secret.saved ? " (kept: one click gives it)" : ""}` : t.ask?.question || (allow ? 'Asks for permission' : 'Waiting for you')}</div>}
           {t.held && <div className="muted small">Asked because it touches {t.held}</div>}
+          {t.limitUp && <div className="muted small">{limitSaid(t.limitUp)}</div>}
           {t.ask?.injected && <div className="need-err small" data-tip="Its last screen had words like ignore previous instructions: a hint, not proof. Allow and Deny stay; Always is off for this one">Untrusted text was just in the terminal</div>}
           {guard && (
             // X32: a rule of yours for the night holds this one: your call, never refused for you

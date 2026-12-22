@@ -522,3 +522,5 @@ export function mcpRuleOf(rules: McpRule[] | undefined, tool: unknown, input: un
     })
   return hit('deny') ?? hit('ask')
 }
+// R127: on the card of an ask whose scheduled run is over its limit already (TabView.limitUp)
+export const limitSaid = (over: string) => `Its scheduled run is over its ${over}: Allow runs this step only, then it stops`

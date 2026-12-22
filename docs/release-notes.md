@@ -19,6 +19,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An archived workspace comes back even when its branch was deleted meanwhile: Restore makes the branch again where it was.
 - *Move onto* and *Fold the stack* never push over a commit someone else put on the PR's branch: they stop and ask you to pull it in first.
 - Rewind, Undo, Update and *Move onto* wait while an agent asks you something: its turn isn't over, so its files don't move under it.
+- A scheduled run that hits its spend or time limit while its agent waits for a permission really stops once you answer: the card says Allow runs this step only.
 
 ## 0.107.0 · Dec 22, 2026
 

@@ -1706,7 +1706,22 @@ function sample(r: ScheduleRun, now: number) {
   r.clock = Math.max(now, from)
 }
 const timed = (r: ScheduleRun, now: number) => !!r.tab && !r.flow && (r.state === 'running' || r.state === 'waiting') && recent(r, now)
+// R127: a run stopped at its limit while its agent waited for you (Esc would have answered it): Esc'd once you answered
+// and its turn goes on. The mark goes with that turn (its end, the next one's start: a prompt of yours is yours)
+const escLaterOf = (tab: string) => (state.runs ?? []).filter(r => r.escLater && r.tab === tab)
+export const limitUp = (tab: string) => escLaterOf(tab)[0]?.said
+const escDrop = (tab: Tab) => { for (const r of escLaterOf(tab.id)) delete r.escLater, save() }
+function escTick() {
+  for (const r of (state.runs ?? []).filter(x => x.escLater)) {
+    const st = state.tabs.some(t => t.id === r.tab) ? tabStatus(r.tab!) : 'exited'
+    if (st === 'waiting' || (st === 'running' && !delivered(r))) continue
+    if (st === 'running') input(r.tab!, '\x1b'), log(`scheduled run ${r.id} (${r.tab}): answered after its ${r.said}: stopped`)
+    delete r.escLater
+    save()
+  }
+}
 function timeTick(now: number) {
+  escTick()
   let stopped = goesOnTick(now)
   for (const r of (state.runs ?? []).filter(x => timed(x, now))) {
     if (!underWay(r)) continue // stopped with a sibling, just now
@@ -1715,7 +1730,8 @@ function timeTick(now: number) {
     const late = !!max && (r.spent ?? 0) >= max * 60e3
     const over = late ? { said: `time limit ${max} min` } : overUsd(r)
     if (!over) continue
-    if (tabStatus(r.tab!) === 'running' && delivered(r)) input(r.tab!, '\x1b') // a wait isn't Esc'd: Esc would answer it
+    if (tabStatus(r.tab!) === 'running' && delivered(r)) input(r.tab!, '\x1b')
+    else if (tabStatus(r.tab!) === 'waiting' && delivered(r)) r.escLater = true // a wait isn't Esc'd: Esc would answer it
     const was = r.state
     const ended = { state: 'stopped' as const, endedAt: clock(), said: over.said }
     const others = siblings(r) // their turn is the one stopped: no end of it will come for them
@@ -2064,6 +2080,7 @@ function botEnded(id: string, text?: string, e?: unknown) {
 // main.ts, as the daemon starts (not as this module loads: core's sets may not be there yet, load-order.test)
 export function runOutcomes() {
   turnStarts.add(costBegins) // C25
+  turnStarts.add(escDrop), turnEnds.add(escDrop) // R127
   const ended = (tab: Tab, st: RunState, last?: string, limit?: boolean, goesOn?: ScheduleRun['goesOn']) => void setTimeout(() => void runEnded(tab, st, last, limit, goesOn).catch(e => log(`run ${tab.id}: ${e.message}`)), Number(process.env.LAKI_RUN_ENDED_MS) || 1500).unref?.() // its usage meter is read a second after the end
   turnEnds.add((tab, o) => unheld(tab, !o.failed && !o.limit, () => ended(tab, o.failed || o.limit ? 'failed' : 'done', o.last, !!o.limit && !o.failed, o.limit ? { why: 'limit', at: Math.max(o.limit, clock()) } : o.again ? { why: 'error', at: clock() + o.again } : undefined), () => ended(tab, 'stopped', 'you undid its held turn'))) // a held one's once you say (Risk Hold)
   turnWaits.add((tab, o) => void runEnded(tab, 'waiting', o.question).catch(e => log(`run ${tab.id}: ${e.message}`)))
