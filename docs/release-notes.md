@@ -32,6 +32,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - *Continue on a fresh branch* stops before it switches when a merge has a change of its own, which would not come along.
 - A password attached with `/secret` is kept exactly as typed: a space at its start or end stays.
 - Archive and delete keep your edits in files you told git not to look at (skip-worktree, assume-unchanged), and *Archive if clean* counts them.
+- Archive and delete stop a workspace's tabs before they take the copy *Restore* brings back, so the last thing an agent or a dev server wrote is in it.
 
 ## 0.106.0 · Dec 21, 2026
 

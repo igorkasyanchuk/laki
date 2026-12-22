@@ -329,3 +329,35 @@ test('R113: an edit in a file git was told not to look at: Archive if clean coun
     assert.equal(readFileSync(join(ws.path, f), 'utf8'), 'mine\n')
   }
 })
+
+// R114: the kept copy is taken once its tabs have ended, not while they still write
+test('R114: what a tab still writes as its workspace is archived or deleted is in the copy Restore brings back', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  // counts into a file of the worktree and one outside it, always the pair; told to stop (SIGHUP), it takes a moment more
+  const script = join(rig.home, 'count.sh')
+  writeFileSync(script, "trap 'n=0' HUP\ni=0 n=-1\nwhile [ $n -ne 20 ]; do i=$((i+1)); echo $i > mine.txt; echo $i > \"$1\"; [ $n -ge 0 ] && n=$((n+1)); sleep 0.02; done\n")
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'count' })
+  const count = async (name: string) => {
+    const out = join(rig.home, name)
+    const tab = await rig.rpc('tabNew', { ws: ws.id, kind: 'shell' })
+    await until(async () => (await rig.screen(tab.id)).trim(), 'its prompt')
+    await rig.rpc('input', { tab: tab.id, data: `exec sh '${script}' '${out}'\r` })
+    await until(() => existsSync(out) && Number(readFileSync(out, 'utf8')) > 5, 'it counts')
+    return { out: () => Number(readFileSync(out, 'utf8')), at: Number(readFileSync(out, 'utf8')) }
+  }
+  const mine = () => Number(readFileSync(join(ws.path, 'mine.txt'), 'utf8'))
+  const a = await count('archived.txt')
+  await rig.rpc('wsArchive', { id: ws.id })
+  assert.ok(!existsSync(ws.path))
+  await rig.rpc('wsRestore', { id: ws.id })
+  assert.ok(mine() >= a.at + 20, 'its last writes too')
+  assert.equal(mine(), a.out())
+  rmSync(join(ws.path, 'mine.txt'))
+  const b = await count('deleted.txt')
+  assert.equal((await rig.rpc('wsRm', { id: ws.id })).trashed, true)
+  assert.equal((await rig.rpc('wsTrashList')).filter((r: any) => r.id.startsWith(ws.id)).length, 1, 'one record')
+  await rig.rpc('wsTrashRestore', { id: ws.id })
+  assert.ok(mine() >= b.at + 20)
+  assert.equal(mine(), b.out())
+})

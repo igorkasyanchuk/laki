@@ -20,6 +20,7 @@ import { archiveBack, archivedRef, archiveKeep, gitWhy } from './files.ts'
 import { branchGone } from './branchTidy.ts'
 import { asleep } from './resources.ts'
 import { transcriptOf } from './share.ts'
+import { mayStop, startAgain, stopWsWait } from './wsArchive.ts'
 
 const DAY = 86400e3
 export const trashRef = (id: string) => `refs/laki/trash/${id}`
@@ -48,11 +49,18 @@ const refAt = (repo: string, ref: string) => repoGit(repo, ['rev-parse', '-q', '
 
 // wsRm's, before its teardown: kept (true), or nothing to keep (false: the trash off, not a local worktree, its folder
 // gone, nothing uncommitted or unpushed). Work of its own that git couldn't keep (a ref it can't write, a locked repo)
-// throws, so the delete stops with its folder still there, unless the user said to lose it (allowLose)
+// throws, so the delete stops with its folder still there, unless the user said to lose it (allowLose). R114: looked at
+// and kept once before anything stops, then again once its tabs have ended: what they still wrote is in it
 export async function trashKeep(ws: Workspace, o: { allowLose?: boolean } = {}): Promise<boolean> {
   const proj = state.projects.find(p => p.id === ws.project)
   if (!trashDays() || ws.kind !== 'worktree' || ws.host || ws.codespace !== undefined || !proj || proj.host || proj.git === false || !/^[\w.-]+$/.test(ws.id)) return false
   let n: { dirty?: number; unpushed?: number } = {}
+  let stopped = false
+  if (!ws.archived) {
+    if (!existsSync(ws.path)) return false // its folder gone: nothing here to keep
+    if (ws.imported && !existsSync(join(ws.path, '.git'))) return false // made outside Laki, git can't see it: git won't remove it, so it stays (core.ts wsRm)
+    await mayStop(ws)
+  }
   try {
     if (ws.archived) {
       // its files went as it was archived: what that kept moves here (dropWs deletes the archive's ref)
@@ -60,17 +68,24 @@ export async function trashKeep(ws: Workspace, o: { allowLose?: boolean } = {}):
       await aside(ws.id)
       await repoGit(proj.path, ['update-ref', trashRef(ws.id), archivedRef(ws.id)])
     } else {
-      if (!existsSync(ws.path)) return false // its folder gone: nothing here to keep
-      if (ws.imported && !existsSync(join(ws.path, '.git'))) return false // made outside Laki, git can't see it: git won't remove it, so it stays (core.ts wsRm)
-      n = await wsPeek(ws.id).catch(() => ({}))
-      if (n.dirty === 0 && n.unpushed === 0) return false // nothing of its own; a count git couldn't make: kept all the same
-      await aside(ws.id)
-      await archiveKeep(ws, trashRef(ws.id), true, true)
+      const own = async () => ((n = await wsPeek(ws.id).catch(() => ({}))), n.dirty !== 0 || n.unpushed !== 0) // a count git couldn't make: kept all the same
+      const keep = () => archiveKeep(ws, trashRef(ws.id), true, true)
+      const had = await own()
+      if (had) await aside(ws.id), await keep()
+      await stopWsWait(ws)
+      stopped = true
+      if (await own()) {
+        if (!had) await aside(ws.id)
+        await keep()
+      } else {
+        if (had) await repoGit(proj.path, ['update-ref', '-d', trashRef(ws.id)]).catch(() => {})
+        return false // nothing of its own
+      }
     }
   } catch (e) {
     const why = `${ws.name ?? ws.id}'s uncommitted files and unpushed commits ${TRASH_FAILED} (git: ${gitWhy(e)})`
     log(`trash: ${why}${o.allowLose ? ': deleted all the same, as asked' : ''}`)
-    if (!o.allowLose) throw new Error(`${why}: nothing was deleted`)
+    if (!o.allowLose) throw (stopped && startAgain(ws), new Error(`${why}: nothing was deleted`))
     return false
   }
   try {

@@ -94,6 +94,11 @@ with both bits off) adds them to `unsaved`'s `dirty` and `files` (Archive if cle
 and `archiveKeep` alone has them in its tree (`treeOf`'s `hidden`, on an index of its own). Ship, turns and the
 workspace's own index never do; Restore brings the edit back as a plain change, unmarked.
 
+R114: the copy Restore brings back is taken twice, by `wsArchive` and by a delete's `trashKeep`: once with the tabs still
+running, to see that git can keep it at all, then `stopWsWait` (each tab's session ended, 6 s at most) and once more, so what
+an agent, a dev server or a shell wrote last is in it. The second one failing removes nothing and starts the tabs again
+(`startAgain`). What may refuse it otherwise (a locked worktree, R110's branch) is asked before anything stops (`mayStop`).
+
 R110: commits made on a detached HEAD go on a branch of their own first (worktreeOps.ts `keepDetached`, `teardown`'s first
 step): `<branch>-detached`, `-2`, `-3` while taken, none when a branch, a remote's or a tag has them. One git can't make
 throws, so the folder stays. `wsArchive` and `wsRm` return it (`detached { branch, commits }`) for the toast.

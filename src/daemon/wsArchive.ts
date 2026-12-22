@@ -32,13 +32,33 @@ function stopWs(ws: Workspace) {
     asleep.delete(t.id)
   }
 }
+// what may refuse it, asked with its tabs still running (R114): a lock, a detached HEAD's branch git can't make (R110:
+// teardown says which was made)
+const detachedAs = new WeakMap<Workspace, DetachedKept>()
+export async function mayStop(ws: Workspace) {
+  lockNo(ws)
+  const kept = await keepDetached(ws)
+  if (kept) detachedAs.set(ws, kept)
+}
+// R114: stopped, and each of its terminals ended (6 s at most: kill escalates after 5), so nothing writes in its folder as
+// its files are kept (wsArchive, wsTrash.ts trashKeep). Never under worktreeDo: other worktrees' calls go on
+export async function stopWsWait(ws: Workspace) {
+  const all = tabsOf(ws.id).flatMap(t => sessions.get(t.id) ?? [])
+  stopWs(ws)
+  for (const end = Date.now() + 6000; all.some(s => !s.exited) && Date.now() < end; ) await new Promise(ok => setTimeout(ok, 25))
+}
+// it stays after all (its files couldn't be kept once it was stopped): its tabs again, their chats resumed
+export function startAgain(ws: Workspace) {
+  detachedAs.delete(ws)
+  for (const t of tabsOf(ws.id)) if (!sessions.has(t.id)) spawnTab(t, { resume: true })
+}
 // a worktree you locked (git worktree lock) is yours to keep: deleting or archiving it is refused before anything stops
 // (an imported one's folder is never deleted: git refuses, its record goes)
 const lockNo = (ws: Workspace, lock = ws.kind === 'worktree' && !ws.host && ws.codespace === undefined ? worktreeLock(ws.path) : undefined) => {
   if (lock !== undefined && !ws.imported) throw new Error(`${ws.name ?? ws.id}'s worktree is locked${lock ? ` (${lock})` : ''}: nothing removed. Unlock it first: git worktree unlock ${ws.path}`)
 }
 async function teardown(ws: Workspace) {
-  const detached = await keepDetached(ws) // R110: first, its folder and tabs still there: a branch git can't make stops it
+  const detached = (await keepDetached(ws)) ?? detachedAs.get(ws) // R110: first, its folder and tabs still there: a branch git can't make stops it
   stopWs(ws)
   const cfg = projectConfig(ws)
   const none: Tab = { id: '', workspace: ws.id, name: '', kind: 'shell' }
@@ -112,12 +132,15 @@ export async function wsArchive(ref: string, o: { ifClean?: boolean; allowLose?:
   }
   const h = await gated('archive', ws, o)
   if (h) return h
-  // R2: its uncommitted files, for Restore, before anything stops
-  await archiveKeep(ws, undefined, false, true).catch(e => {
-    const why = `${ws.name ?? ws.id} ${ARCHIVE_FAILED} (${gitWhy(e)})`
-    if (!o.allowLose) throw new Error(`${why}. Nothing was deleted`)
-    log(`${why}: archived all the same, as asked`), wsLog(ws, 'archive: without its uncommitted files, as you asked')
-  })
+  // R2: its uncommitted files, for Restore: before anything stops, to see that git can, and again once all of it has (R114)
+  const keep = (stopped = false) =>
+    archiveKeep(ws, undefined, false, true).catch(e => {
+      const why = `${ws.name ?? ws.id} ${ARCHIVE_FAILED} (${gitWhy(e)})`
+      if (!o.allowLose) throw (stopped && startAgain(ws), new Error(`${why}. Nothing was deleted`))
+      log(`${why}: archived all the same, as asked`), wsLog(ws, 'archive: without its uncommitted files, as you asked')
+    })
+  await keep()
+  if (!ws.host && ws.codespace === undefined && existsSync(ws.path)) await mayStop(ws), await stopWsWait(ws), await keep(true)
   // stopped, its files kept for Restore. GitHub deletes a stopped one after its retention period (30 days by default),
   // its uncommitted and unpushed work with it: the app's archive ask says so (text.ts rmVerdict's cs), and a week before
   // (csGoneAt, archive.ts' hourly check) Needs you does
