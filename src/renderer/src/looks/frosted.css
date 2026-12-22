@@ -378,6 +378,8 @@ html:is(.glass-full, .mac26-glass)[data-look='frosted'] { --panel-blur: none; } 
   html.glass-full[data-look='frosted'] .composer.capsule:focus-within { box-shadow: 0 0 0 2px color-mix(in oklch, var(--cap-ring, var(--accent)) 35%, transparent), var(--gf-lift); }
   html.glass-full[data-look='frosted'] .composer.capsule[data-run]:not(:focus-within) { box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 1px color-mix(in oklch, var(--accent) 40%, transparent), 0 0 22px -6px color-mix(in oklch, var(--accent) 55%, transparent), var(--gf-lift); } /* its agent at work: the ring, as without glass-full */
 }
+/* Increase contrast: no blur there (styles.css), so what floats is solid (after full glass' own rule, as strong) */
+@media (prefers-contrast: more) { html[data-look][data-look][data-look='frosted'] :is(.menu, .modal, .tunnel-pop, .toast, .shown-pop, .rd-peek, .link-peek, .ws-peek, .nw-start-pop, .pi-complete, .web-pick, .ach-toast, .whats-new, .help-card) { --lit-fill: linear-gradient(var(--panel), var(--panel)); background: var(--lit-fill) padding-box, var(--lg-rim) border-box; } }
 /* a row whose agent works (Sidebar.tsx data-run): a short pill of light on its leading edge in the running color,
    breathing in and out; still (lit, no breath) under Motion: None or Reduce motion, paused with the window away. It
    sits over the row's own edge bar, takes no room and repaints only itself, never a terminal */
@@ -543,6 +545,10 @@ html[data-motion='none'][data-look='frosted'] :is(.seg, .settings-nav).slid::bef
 [data-look='frosted'] .queue-strip { margin: 0 var(--sp-3) var(--sp-3); border-top: none; border-radius: var(--r-l); background: var(--f-fill-up); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-up); }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { [data-look='frosted'] .queue-strip { border: 1px solid var(--line); background: var(--side); } }
 html.contrast[data-look='frosted'] .queue-strip { border: 1px solid var(--line); background: var(--side); }
+/* a Done check that failed keeps its red: a line round the card */
+[data-look='frosted'] .queue-strip:is(.s-failed, .s-over) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--error) 45%, var(--line)), var(--f-up); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { [data-look='frosted'] .queue-strip:is(.s-failed, .s-over) { border-color: var(--error); } }
+html.contrast[data-look='frosted'] .queue-strip:is(.s-failed, .s-over) { border-color: var(--error); }
 @supports (corner-shape: squircle) { [data-look='frosted'] .queue-strip { corner-shape: squircle; } }
 /* V77: more contrast (Settings' High contrast, macOS's Increase contrast): what's picked has a ring in the accent, so it
    never reads as a hover: the workspace you're in, its tab, ⌘K's row. Where the pick slides the ring is on the sliding

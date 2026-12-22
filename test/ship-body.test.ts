@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
-import { shipEdited, shipOver } from '../src/renderer/src/text.ts'
+import { proofRenewed, shipDone, shipEdited, type ShipKept, shipOver } from '../src/renderer/src/text.ts'
 
 test("Update description: an unchanged diff offers nothing, a grown one does; a hand-edited body stays until the user picks", async t => {
   const rig = await fresh(t)
@@ -165,4 +165,14 @@ test('U103: the Ship sheet opened again: your title and body over the new draft,
   assert.deepEqual(shipOver(next, kept, ['a.txt', 'b.txt', 'c.txt']), { ...next, title: 'A total', body: 'Why', off: ['b.txt'] })
   assert.deepEqual([shipEdited(draft, draft), shipOver(next, {}, ['a.txt'])], [{}, next])
   assert.deepEqual(shipEdited({ ...draft, draft: true, reviewers: 'ann' }, draft), { draft: true, reviewers: 'ann' })
+})
+
+test("U103: the kept words go with a ship that ended well, never with one that failed or whose tab was closed; the Done check's section is the current one", () => {
+  const kept = new Map<string, ShipKept>([['a', { fields: { title: 'A' }, tab: 't1' }], ['b', { fields: { title: 'B' }, tab: 't2' }], ['c', { fields: { title: 'C' } }]])
+  shipDone([{ id: 't1' }, { id: 't2' }], kept) // both at work
+  assert.equal(kept.size, 3)
+  shipDone([{ id: 't1', code: 0 }, { id: 't2', code: 1 }], kept)
+  shipDone([], kept) // both tabs closed
+  assert.deepEqual([...kept.keys()], ['b', 'c'])
+  assert.deepEqual([proofRenewed('Why\n\n4 passed', '4 passed', '5 passed for $5'), proofRenewed('Why\n\n4 passed', '4 passed')], ['Why\n\n5 passed for $5', 'Why'])
 })

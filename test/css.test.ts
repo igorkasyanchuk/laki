@@ -494,3 +494,19 @@ test('V81: Usage’s tiles and chart take Frosted’s card', () => {
   assert.match(css, /\[data-look='frosted'\] :is\(\.usage-tiles > div, \.usage-chart\) \{ border-color: var\(--f-edge\); border-radius: var\(--rs, 14px\); background: var\(--f-fill\); box-shadow: inset 0 1px 0 var\(--f-hi\), var\(--f-up\); \}/)
   assert.doesNotMatch(css, /backdrop-filter/)
 })
+
+// no blur under Increase contrast (styles.css): every float is solid there, in full glass too (its rule after, as strong)
+test('Frosted: what floats is solid under Increase contrast', () => {
+  const css = sheet('looks/frosted.css')
+  const l = css.split('\n').find(x => x.startsWith("@media (prefers-contrast: more) { html[data-look][data-look][data-look='frosted'] :is(.menu,")) ?? ''
+  assert.match(l, /--lit-fill: linear-gradient\(var\(--panel\), var\(--panel\)\); background: var\(--lit-fill\) padding-box/)
+  const all = css.split('\n').find(x => x.includes('{ border: 1px solid var(--f-edge); background: color-mix(in srgb, var(--panel)')) ?? ''
+  for (const c of all.match(/\.[a-z-]+(?=[,)])/g) ?? []) assert.ok(l.includes(c), c)
+  assert.ok(css.indexOf(l) > css.indexOf('backdrop-filter: var(--overlay-blur)'), 'after full glass')
+})
+
+test('Frosted: a Done check that failed keeps a red line round its card', () => {
+  const css = sheet('looks/frosted.css')
+  assert.match(css, /\[data-look='frosted'\] \.queue-strip:is\(\.s-failed, \.s-over\) \{ box-shadow: inset 0 0 0 1px color-mix\(in srgb, var\(--error\)/)
+  assert.match(css, /html\.contrast\[data-look='frosted'\] \.queue-strip:is\(\.s-failed, \.s-over\) \{ border-color: var\(--error\); \}/)
+})

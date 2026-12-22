@@ -1743,8 +1743,9 @@ export const readyReopens = (closed: { at: number }[] = [], now = Date.now()) =>
 // U103: what you changed in the Ship sheet, by workspace, laid over the next draft as it's opened again (Ship.tsx): only
 // the fields that differ from the draft they were typed on; off: files left out. Never what let a secret or a changed hook
 // through: asked each time. In memory, gone with a window reload. tab: shipped with, by that tab: dropped once it went well
+// (shipDone); proof: the Done check's section in the body as it was then
 export type ShipFields = { message: string; title: string; body: string; base: string; reviewers: string; draft: boolean; off: string[] }
-export type ShipKept = { fields: Partial<ShipFields>; tab?: string }
+export type ShipKept = { fields: Partial<ShipFields>; tab?: string; proof?: string }
 export const shipKept = new Map<string, ShipKept>()
 export const shipEdited = (now: ShipFields, fresh: ShipFields) =>
   Object.fromEntries(Object.entries(now).filter(([k, v]) => String(v) !== String(fresh[k as keyof ShipFields]))) as Partial<ShipFields>
@@ -1752,3 +1753,10 @@ export const shipEdited = (now: ShipFields, fresh: ShipFields) =>
 export function shipOver(fresh: ShipFields, kept: Partial<ShipFields>, files: string[]): ShipFields {
   return { ...fresh, ...kept, off: (kept.off ?? fresh.off).filter(p => files.includes(p)) }
 }
+// the view's tabs, as they come (Dialogs): a ship's that ended well takes its words along; one that failed keeps them, also
+// once you close its tab
+export function shipDone(tabs: { id: string; code?: number }[], kept = shipKept) {
+  for (const [ws, k] of kept) if (k.tab && tabs.some(t => t.id === k.tab && t.code === 0)) kept.delete(ws)
+}
+// a kept body's old Done check section swapped for the one that's current now, or taken out: a PR never says more than was checked
+export const proofRenewed = (body: string, was: string, now?: string) => (now ? body.replace(was, () => now) : body.replace(was, '').trimEnd())

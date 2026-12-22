@@ -20,8 +20,9 @@ Which Reader: the one with the focus, else the first in sight; none, the keys go
 - **The Ship sheet's words, kept** (U103): what you changed in `Ship.tsx` (the fields that differ from the draft they were
   typed on, the files left out) is kept by workspace, in memory, and laid over the next `shipDraft`: text.ts `shipKept`,
   `shipEdited`, `shipOver`. Never the picks that let a secret or a changed hook through. Dropped by *Use the draft*, or
-  once the ship's tab ended well (Dialogs' `shipped`), so one that fails keeps them; a file with a hunk left out comes back
-  unticked.
+  once the ship's tab is seen to end well (`shipDone`, Dialogs), so one that fails keeps them, also with its tab closed; a
+  file with a hunk left out comes back unticked. The Done check's section in a kept body is swapped for the current one, or
+  taken out (`proofRenewed`).
 - **A sheet's push-back**: `panels.tsx` `Modal` counts the open ones in `sheets` and sets `html[data-sheet]` (not for a
   Modal inside `.app > aside` or `main`: it would sink with them); styles.css scales `.app > aside` (toward its right
   edge) and `.app > main` (toward its left) to 0.992 with `brightness(0.92)` on `--spring-soft`, inside the

@@ -106,6 +106,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
       setPaneW(r.clientWidth) // your long messages measure again as it changes (You), hidden (0) and shown again too; the same width: no render
       const top = b.getBoundingClientRect().top
       m.style.setProperty('--fab-over', `${Math.round(m.getBoundingClientRect().bottom - top + 10)}px`)
+      r.style.setProperty('--rd-w', `${r.clientWidth}px`) // the pane's: the prompt list never wider (reader.css .rd-peek)
       r.style.setProperty('--rd-dock', `${Math.round(r.getBoundingClientRect().bottom - top)}px`)
     }
     const ro = new ResizeObserver(set)

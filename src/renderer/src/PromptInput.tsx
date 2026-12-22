@@ -124,7 +124,7 @@ export const SecretChip = ({ name, onRemove }: { name: string; onRemove?: () => 
   </span>
 )
 // /secret in a box (DEPLOY_TOKEN after it: its name), sent: the secret's dialog instead of a message
-export const SECRET_CMD = /^\/secret(?:\s+(\S{1,60}))?\s*$/
+export const SECRET_CMD = /^\/secret(?:\s+(\S+))?\s*$/
 // its dialog: a name, then the value masked, into a 0600 file (the daemon's secretKeep, as a pasted one's Pass as a
 // secret; a host's workspace refused there): its chip, or none (Cancel). PromptInput's and the Reader's. One /secret named
 // already (U97): its value at once, the name in that dialog's title; its value typed there by mistake never becomes the

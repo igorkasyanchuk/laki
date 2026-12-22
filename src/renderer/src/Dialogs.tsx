@@ -35,7 +35,7 @@ import { aiCompleteOf, completeOf, redrawn, withImages } from './PromptInput'
 import { specPrompt, planTemplates } from '../../shared/plans'
 import { BirdPage } from './Bird'
 import { AchievementsPage } from './Achievements'
-import { clock, nameOf, said, youtubeEmbed, mergeActions, parseDuration, templatesFor } from './text'
+import { clock, nameOf, said, shipDone, youtubeEmbed, mergeActions, parseDuration, templatesFor } from './text'
 import { ComparePage } from './Compare'
 import { spanText, type Collision } from '../../shared/overlap'
 import { Palette, paletteItems } from './Palette'
@@ -822,6 +822,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
     setRead(h.tab, 'reader')
     selectTab(h.tab)
   }
+  useEffect(() => shipDone(view.tabs), [view.tabs]) // U103: the Ship sheet's kept words go with the ship that went well
   const [cloning, setCloning] = useState(false)
   const [cloneLine, setCloneLine] = useState('') // git's own progress, as it clones (the daemon's cloneProgress)
   useEffect(() => (cloning ? api.on(m => m.ev === 'cloneProgress' && setCloneLine(String(m.line))) : setCloneLine('')), [cloning])
@@ -927,7 +928,6 @@ export function Dialogs({ app }: { app: AppCtx }) {
           land={prAllows(projOf(ws)?.config, 'land')}
           merge={prAllows(projOf(ws)?.config, 'merge')}
           held={view.tabs.filter(t => t.workspace === ws.id && t.riskHeld)}
-          shipped={id => (t => !t || t.code === 0)(view.tabs.find(t => t.id === id))}
           onLine={t => (reviewGo(ws), reviewFileGo(ws.id, t.riskHeld!.file, t.riskHeld!.n))}
           onMerge={() => void prAct(ws, 'merge')}
           onLand={() => void setAuto(ws, 'autoLand', true)}

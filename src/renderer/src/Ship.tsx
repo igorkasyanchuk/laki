@@ -13,7 +13,7 @@ import { lineDiff } from '../../shared/ask'
 import { type Weakened, weakenedLine } from '../../shared/shipTests'
 import { trailersToAdd, withCloses, withoutCloses } from '../../shared/prTemplate'
 import { Modal } from './panels'
-import { dragHeight, flickTo, nearestOf, shipEdited, type ShipFields, shipKept, shipOver, shipPrimary } from './text'
+import { dragHeight, flickTo, nearestOf, proofRenewed, shipEdited, type ShipFields, shipKept, shipOver, shipPrimary } from './text'
 import { ChipsInput } from './ChipsInput'
 import { QuickCheck } from './QuickCheck'
 import './ship.css'
@@ -49,7 +49,7 @@ const walkSaved = (): Record<string, true> => {
   }
 }
 
-export function ShipSheet({ ws, title, busy, land, merge, held, shipped, onLine, call, onClose, onShip, onMerge, onLand, onUpdate, onOverlaps }: { ws: WorkspaceView; title: string; busy?: string; land: boolean; merge: boolean; shipped: (tab: string) => boolean /* that ship ended well, or its tab is closed */; held: TabView[] /* U50: its tabs whose last turn Risk Hold holds */; onLine: (t: TabView) => void; call: Call; onClose: () => void; onShip: (a: ShipAsk) => Promise<unknown>; onMerge: () => void; onLand: () => void; onUpdate?: () => Promise<unknown>; onOverlaps?: () => void }) {
+export function ShipSheet({ ws, title, busy, land, merge, held, onLine, call, onClose, onShip, onMerge, onLand, onUpdate, onOverlaps }: { ws: WorkspaceView; title: string; busy?: string; land: boolean; merge: boolean; held: TabView[] /* U50: its tabs whose last turn Risk Hold holds */; onLine: (t: TabView) => void; call: Call; onClose: () => void; onShip: (a: ShipAsk) => Promise<unknown>; onMerge: () => void; onLand: () => void; onUpdate?: () => Promise<unknown>; onOverlaps?: () => void }) {
   const [d, setD] = useState<Draft | null>(null)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
@@ -169,8 +169,7 @@ export function ShipSheet({ ws, title, busy, land, merge, held, shipped, onLine,
     const body = (b => (x.closes ? withCloses(b, x.closes.number) : b))(x.proof === 'yes' && x.checked ? withProof(x.body, x.checked) : x.body)
     const f: ShipFields = { message: x.message, title: x.title, body, base: x.base, reviewers: (x.owners ?? []).join(','), draft: false, off: [] }
     const was = shipKept.get(ws.id)
-    if (was?.tab && shipped(was.tab)) shipKept.delete(ws.id) // it went: the next one starts anew
-    const mine = shipKept.get(ws.id)?.fields ?? {}
+    const mine = { ...was?.fields, ...(was?.fields.body !== undefined && was.proof && { body: proofRenewed(was.fields.body, was.proof, x.proof === 'yes' || x.checked === was.proof ? x.checked : undefined) }) }
     setD(x), setFresh(f), setFound(x.secrets ?? []), setHooks(x.hooks ?? [])
     const over = shipOver(f, mine, x.files.map(y => y.path))
     fill(x, over), setAgain(Object.keys(shipEdited(over, f)).length > 0)
@@ -181,7 +180,8 @@ export function ShipSheet({ ws, title, busy, land, merge, held, shipped, onLine,
     const off = d.files.map(f => f.path).filter(p => !on.has(p) || !!cut.get(p)?.size)
     const fields = shipEdited({ message: msg, title: prTitle, body, base, reviewers, draft, off }, fresh)
     const was = shipKept.get(ws.id) // opened again as that ship runs, nothing changed: still its words
-    if (Object.keys(fields).length) shipKept.set(ws.id, was?.tab && JSON.stringify(was.fields) === JSON.stringify(fields) ? was : { fields })
+    const proof = [d.checked, was?.proof].find(p => p && body.includes(p)) // what Laki checked, as it says now: renewed when it's opened again
+    if (Object.keys(fields).length) shipKept.set(ws.id, was?.tab && JSON.stringify(was.fields) === JSON.stringify(fields) ? was : { fields, proof })
     else shipKept.delete(ws.id)
   }, [fresh, d, msg, prTitle, body, base, reviewers, draft, on, cut])
   const load = (again = false) => {

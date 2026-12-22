@@ -958,8 +958,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(async () => (await named('dark-mode')).stat?.behind === 1, 'dark-mode 1 behind main', 120_000) // the stat scan's 10 s, every 5th tick idle (a Mac untouched 10 minutes: a release's; once past 60 s): in the act, not the check's 8
     }, async () => (await named('dark-mode')).stat?.behind === 1],
     ['ship-update', async () => {
-      // the sheet opened again (the bubble steps' tab focus can close the last one meanwhile)
+      // the sheet opened again (the bubble steps' tab focus can close the last one meanwhile), the last one faded out first
       await key('Escape')()
+      await waitFor(async () => !(await has('.ship-form')), 'the last sheet gone')
       await click(row(ws.dark.id))()
       await waitFor(() => has('.tabbar [aria-label^="Ship:"]'), 'the Ship button')
       await click('.tabbar [aria-label^="Ship:"]')()
@@ -1509,7 +1510,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, () => hasText('.ask-box', 'Attach a secret')],
     ['secret-off', key('Escape'), async () => !(await has('.ask-box'))],
     ['secret-named', () => say('/secret DEPLOY_TOKEN'), async () => (await hasText('.ask-box', 'Secret · DEPLOY_TOKEN')) && (await has('.ask-box input[type=password]'))], // U97: the value's dialog at once
-    ['secret-pasted', async () => (await key('Escape')(), await say(`/secret ghp_${'fake'.repeat(9)}`), (await has('.ask-box')) || (await click('.rd-box button.primary')())), () => hasText('.ask-box', 'Attach a secret')], // a key where its name goes: asked for a name
+    ['secret-pasted', async () => (await key('Escape')(), await say(`/secret github_pat_${'fake'.repeat(20)}`), (await has('.ask-box')) || (await click('.rd-box button.primary')())), () => hasText('.ask-box', 'Attach a secret')], // a key where its name goes, long as they are: asked for a name
     ['secret-named-off', key('Escape'), async () => !(await has('.ask-box'))],
     // U96: ⌘⏎ from the note's field, twice at once: the notes in the agent's prompt, once
     ['pdf-send', async () => {
