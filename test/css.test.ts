@@ -449,3 +449,18 @@ test('V77: Frosted rings what is picked under more contrast, in both scopes and 
     ]) assert.ok(part.includes(rule), rule)
   assert.equal(css.split(ring).length - 1, 4, 'the ring in those four rules only')
 })
+
+// V78: every float in Frosted has the menus' or the dialogs' edge and corners; none gets a blur of its own by it
+test('V78: the small floats share the menus’ and dialogs’ edge and corners in Frosted', () => {
+  const css = sheet('looks/frosted.css')
+  const small = ['.link-peek', '.ws-peek', '.nw-start-pop', '.pi-complete', '.web-pick', '.ach-toast']
+  const big = ['.whats-new', '.help-card']
+  const rule = (body: string) => css.split('\n').find(l => l.includes(body)) ?? ''
+  for (const c of [...small, ...big])
+    for (const body of ['{ border: 1px solid var(--f-edge); background: color-mix(in srgb, var(--panel)', '{ --lg-fill: color-mix(in srgb, var(--panel) min(100%, calc(var(--surface-a) + 22%))', '{ --lg-fill: color-mix(in srgb, var(--panel) min(100%, calc(var(--surface-a) + 8%))', '{ box-shadow: inset 0 1px 0 var(--f-hi), var(--f-lift); }', '{ --lit-fill: linear-gradient(var(--panel), var(--panel)); background: var(--lit-fill) padding-box, var(--lg-rim) border-box; box-shadow: var(--gf-lift); }'])
+      assert.ok(rule(body).includes(c), `${c}: ${body}`)
+  for (const c of small) assert.ok(rule('{ border-radius: var(--f-menu-r); }').includes(c), c)
+  for (const c of big) assert.ok(rule('{ border-radius: var(--f-float-r); }').includes(c), c)
+  assert.match(css, /\[data-look='frosted'\] \.ai-float, \[data-look='frosted'\] \.ai-float > \.ai-window \{ border-radius: var\(--f-float-r\); \}/)
+  for (const l of css.split('\n')) if (/backdrop-filter: (?!none)/.test(l)) for (const c of [...small.filter(x => x !== '.ws-peek'), ...big]) assert.ok(!l.includes(c), `a blur for ${c}: ${l.slice(0, 120)}`)
+})

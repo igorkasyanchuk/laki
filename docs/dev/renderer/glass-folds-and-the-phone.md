@@ -107,3 +107,5 @@ V73: the pointer's light (ui.tsx `LIT_FROST`) reaches an empty workspace's start
 V74: the Reader's prompt list (`.rd-peek`) is in Frosted's lists that draw `.menu` (edge, fill, rim, corners, blur and its guards); its rows and field take `--r-in`, the lit row `--f-well-up` with no bar, the field `--f-well`.
 
 V76: in Frosted the strips over the prompt (`.queue-strip`: the queue, a plan, a check, a sign-in) are inset cards (`--f-fill-up`, `--r-l`, one gap under each, so two stacked never double it), no blur beside a terminal; `--side` with a `--line` border under Reduce transparency, Increase contrast and High contrast.
+
+V78: Frosted's small floats (a link's and a workspace's peek, New workspace's Start menu, `@`'s list, the page picker, an achievement) have the menus' edge, fill, rim and `--f-menu-r`; What's new and a help card the dialogs' and `--f-float-r`. No blur of their own is added: in full glass they are solid under the rim. A workspace's peek keeps its color on its left edge. Laki AI's window takes `--f-float-r`, its fill opaque.
