@@ -1155,7 +1155,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => has('.rd-peek-none'), 'no match')
       await press('.rd-peek-none')
     }, () => js<boolean>("!!document.querySelector('.rd-peek-none') && document.activeElement?.matches('.rd-peek-q')")],
-    ['peek-leave', () => press('.reader-scroll', 30, 30), async () => !(await has('.rd-peek'))],
+    ['peek-leave', async () => press('.reader-scroll', 30, await js<number>("document.querySelector('.reader-scroll').clientHeight - 60")), async () => !(await has('.rd-peek'))],
     // U102: scrolled up, a button back to the end; New reply once the agent said more; a click goes there and stays
     ['reader-latest', async () => {
       readerSays('user_message', 'show me every token')

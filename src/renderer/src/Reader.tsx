@@ -574,7 +574,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     <FileRefs.Provider value={fileRefs}>
     <PinLink.Provider value={pinLink}>
     <GhRepo.Provider value={ghRepo}>
-    <div className={fading ? 'reader rd-live' : 'reader'} data-reader={tab.id}>
+    <div className={fading ? 'reader rd-live' : 'reader'} data-reader={tab.id} data-tight={paneW > 0 && paneW < 520 ? '' : undefined /* a narrow pane: the box in two rows, as a phone's */}>
       <ReaderReply scroll={scroll} quick={mine} onQuick={quickReply} onReply={onReply} onSelection={onSelection} />
       {(said?.filter(x => x.who === 'you').length ?? 0) > 1 && (
         <div className="rd-jump" onMouseEnter={() => peekSoon(true)} onMouseLeave={() => peekSoon(false)}>
