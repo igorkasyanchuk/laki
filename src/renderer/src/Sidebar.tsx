@@ -370,7 +370,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         onPointerDown={e => (clearTimeout(peekTimer.current), L().setPeek(null), !pin && !L().find && L().rows.start(e, 'ws', w.id, w.project)) /* filtered: the order isn't all there */}
         onPointerEnter={e => e.pointerType === 'mouse' && !e.buttons && !narrow && !quickKind(proj?.kind) && L().peekAt(w.id, e.currentTarget) /* Terminals and Browsers: no port, PR or agent to tell of */}
         onPointerLeave={() => L().peekAt()}
-        onClick={e => ((e.metaKey || e.shiftKey) && !narrow && pickable(w) ? L().pickRow(w, e) : (L().setWsId(w.id), (!pin && !L().find && L().rows.dragged()) || (L().setPicked([]), L().setDialog(null)), narrow && L().setSideOpen(false))) /* ⌘ and ⇧: picked; a page over the main area (Settings, the new-workspace page…) gives way to it, and the picks go, not at a drag's end */}
+        onClick={e => ((e.metaKey || e.shiftKey) && !narrow && pickable(w) ? L().pickRow(w, e) : (L().setWsId(w.id), (!pin && !L().find && L().rows.dragged()) || (L().setPicked([]), L().setDialog(null)), narrow && L().setSideOpen(false), (w.term || quickKind(proj?.kind)) && L().termFocus())) /* ⌘ and ⇧: picked; a page over the main area (Settings, the new-workspace page…) gives way to it, and the picks go, not at a drag's end */}
         onDoubleClick={e => !(e.metaKey || e.shiftKey) && L().setDialog({ renameWs: w.id })}
         onContextMenu={e => L().wsTabMenu(e, L().wsMenu(w))}
         {...dropLive(w)}

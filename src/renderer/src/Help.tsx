@@ -47,7 +47,7 @@ const keysOf = (m: KeyMap, g: GlobalKeys): [string, string][] => {
     ['⌘S', "save the file you're editing in the preview"],
     ['⌘⇧O', "a Markdown file's outline in the preview (Go to heading…)"],
     ['⌘⏎ / ⇧⏎', "a new line in an agent's prompt, also one started in a terminal tab"],
-    ['⌘-click', "a file or folder link in a terminal: a file of the workspace in the preview, a folder in Finder. A web address shown as it is opens on a click, or on ⌘-click in an app that takes the mouse (Codex); a link behind words (Claude Code's) on ⌘-click only. Hover a link to see where it goes: a GitHub PR or issue shows its card, a picture's path or link the picture"],
+    ['⌘-click', "a file or folder link in a terminal: a file of the workspace in the preview, a folder in Finder. A web address opens on ⌘-click too: a plain click only puts the keyboard in the terminal. Hover a link to see where it goes: a GitHub PR or issue shows its card, a picture's path or link the picture"],
     ['select · Reply', "in a terminal: the pill under the selected text quotes it to that tab's agent (not in a plain shell) with your words; ⏎ puts both in its prompt, ⌘⏎ sends them"],
     ['select · ⌥', 'the pill offers more: a new workspace, a new agent tab here or Laki AI, with the selected text as the prompt'],
     ['⌘-click a file path', "in a terminal's text (src/app.ts:42): Laki's preview at that line; ⌘⌥-click your editor (Settings › Terminal swaps them)"],

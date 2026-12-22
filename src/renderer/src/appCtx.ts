@@ -313,6 +313,7 @@ export type AppBase = {
   project: Project | undefined
   projOf: (w?: { project: string } | null) => Project | undefined
   quickNew: (kind: "browsers" | "shells", url?: string | undefined, front?: boolean, at?: { project: string; place?: string | undefined } | undefined) => Promise<void>
+  termFocus: () => void // the keyboard to the terminal shown (U126), after the paint; nothing open over it
   termType: (cmd: string, project?: string) => Promise<void>
   radarKey: (w: WorkspaceView, c: Collision) => string
   radarOf: (w: WorkspaceView) => Collision[]

@@ -228,7 +228,7 @@ app.on('web-contents-created', (_e, wc) => {
       // a new tab (a middle click or ⌘-click: in the background; target=_blank: in front) is a Browsers workspace of its
       // own, which the app makes (browser-tab); anything else loads here (a failed load shows in the page)
       if (web(url))
-        disposition === 'background-tab' || disposition === 'foreground-tab' ? wc.send('browser-tab', url, disposition === 'foreground-tab') : guest.loadURL(url).catch(() => {})
+        disposition === 'background-tab' || disposition === 'foreground-tab' ? wc.send('browser-tab', url, disposition === 'foreground-tab', guest.id) : guest.loadURL(url).catch(() => {})
       return { action: 'deny' }
     })
     // the popup itself opens no more windows: its links to a new one load in it

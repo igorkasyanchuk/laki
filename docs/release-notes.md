@@ -7,6 +7,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 - *Created by* moved from the tab bar to the status bar and follows the open tab: a bot's or an agent's tab in your workspace names who opened it.
 - A browser's ⋯ has *Delete browser, keep session*: its row goes, your sign-ins stay, and ＋ › *Browser* › *Kept* opens it again at the same address, after a restart too.
+- A click on a terminal shows that terminal and puts the keyboard in it, its row already selected too. The rail's *Terminal* with none open says so and never leaves a browser there, a hidden page can't come to the front, and a web address in a terminal opens on ⌘-click only.
 
 ## 0.107.0 · Dec 22, 2026
 

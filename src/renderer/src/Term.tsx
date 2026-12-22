@@ -25,6 +25,7 @@ import type { SelReply } from '../../shared/nextStep'
 import { still } from './motion'
 import { glideCursor, glideTheme } from './termCursor'
 import { cellRange, wrappedLine } from './termLines'
+import { urlOpens } from './termLinks'
 import { osc52, pasteSafe } from '../../shared/osc52'
 import { cmdsIn, termCmds } from './termCmds'
 import { termBroadcast } from './termBc'
@@ -207,8 +208,8 @@ export function Term({
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
-    // a plain URL (its words are its address): a click, ⌘-click when an app has the mouse (codex opens its own: `ours`)
-    term.loadAddon(new WebLinksAddon((e, uri) => ours(e) && openLink(uri), { hover: (e, uri) => ((over = true), !peekOn(e, uri) && box.current && (box.current.title = uri)), leave: () => ((over = false), peekOff(), box.current && (box.current.title = '')) }))
+    // a plain URL (its words are its address): ⌘-click, a tap in a browser elsewhere (termLinks.ts urlOpens)
+    term.loadAddon(new WebLinksAddon((e, uri) => urlOpens(e, !!bridge) && openLink(uri), { hover: (e, uri) => ((over = true), !peekOn(e, uri) && box.current && (box.current.title = bridge ? `${uri}\n⌘-click to open` : uri)), leave: () => ((over = false), peekOff(), box.current && (box.current.title = '')) }))
     term.registerLinkProvider({
       provideLinks: (y, cb) => {
         // the whole line row y is in: a path wrapped over rows is one link on each of them (termLines.ts)
@@ -247,10 +248,8 @@ export function Term({
     term.loadAddon(search)
     term.open(box.current!)
     // ⌘-click on a link with the mouse captured: the link's ours, and the app never hears of it (it would open it too: two
-    // tabs). xterm's link handler is on .xterm-screen, its mouse report on .xterm above it: stop the press in between. In
-    // a browser elsewhere (a phone) a tap is ours too: the app's would open on the Mac
+    // tabs). xterm's link handler is on .xterm-screen, its mouse report on .xterm above it: stop the press in between
     const tracked = () => term.modes.mouseTrackingMode !== 'none'
-    const ours = (e: MouseEvent) => e.metaKey || !tracked() || !bridge
     // #8: a sign-in link whose callback is this machine's localhost: on an SSH host's tab the daemon catches it here
     // for the host first (mcpRelay.ts), then it opens; a phone's browser can't take it: no relay there
     const openLink = (uri: string) => void (bridge && /[?&]redirect_uri=http(%3A|:)(%2F|\/){2}(localhost|127\.0\.0\.1)/i.test(uri) ? api.call('mcpRelay', { tab, url: uri }).catch(e => void ask("This sign-in can't finish on the host", { text: (e as Error).message, ok: 'OK' })) : Promise.resolve()).finally(() => openExternal(uri))

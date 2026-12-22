@@ -81,6 +81,7 @@ import { extCfgOf } from './ExtCfg'
 import { docOf, hiddenNames, useWinTitle, veiledWs } from './winTitle'
 import { releaseNotes } from './releaseNotes'
 import { clockPrefs } from './clock'
+import { railPick } from './termLinks'
 import { type ClosedPage, closedPop, closedPush, KEPT_KEY, keptLoad } from './closedPages'
 import { routeLink, useBgUrl, useFolderDrop } from './appRoutes'
 import { useFloats } from './appFloats'
@@ -1617,8 +1618,20 @@ export function App() {
   const railGo = (k: RailKind) => {
     setRailKind(k)
     setDialog(null) // a page over the main area gives way, as a row's click does
-    const to = live.find(w => w.id === lastIn.current[k]) ?? order.find(w => kindOf(w) === k)
-    if (to) setWsId(to.id)
+    const to = railPick(k, live, order, lastIn.current[k], kindOf)
+    if (!to) shownWs.current = null // none of its kind: its empty view (Body), not the one shown till now
+    setWsId(to ?? '')
+    termFocus()
+  }
+  // U126: a click on a terminal's row, its tab or the rail's Terminal: the keyboard goes to it, shown already or not (Term
+  // takes it only as it comes to the front); not with a dialog, a menu or a field open meanwhile, nor on a phone
+  const termFocus = () => {
+    if (narrow) return
+    requestAnimationFrame(() => {
+      const t = viewRef.current?.tabs.find(x => x.id === shownTab.current)
+      const at = document.activeElement
+      if (t?.kind === 'shell' && !document.querySelector('.overlay, .menu, .settings-page') && !(at?.matches('input, textarea, [contenteditable="true"]') && !at.closest('.xterm'))) xterms.get(t.id)?.focus()
+    })
   }
   useEffect(() => void requestAnimationFrame(fit), [theme, settings.uiFont, settings.sideLook?.labels, settings.fun, settings.videoButton, settings.timerButton, settings.statusBar, sideOpen, !!view, rail]) // a new font, a button more or less (the rail takes two): measured again
   const tracked = Object.keys(USAGE_AGENTS) // the status bar's plan limits
@@ -2022,7 +2035,9 @@ export function App() {
   const quickRef = useRef(quickNew)
   quickRef.current = quickNew
   useEffect(() => {
-    bridge?.onBrowserTab?.((url, front) => void quickRef.current('browsers', url, front))
+    // from: the page it came from: in front only from the one you see (U126: a page hidden behind a terminal opened over it)
+    const shown = (from?: number) => from === undefined || [...document.querySelectorAll<HTMLElement & { getWebContentsId?: () => number }>('.browser-pane:not(.hidden) webview')].some(v => { try { return v.getWebContentsId?.() === from } catch { return false } })
+    bridge?.onBrowserTab?.((url, front, from) => void quickRef.current('browsers', url, front && shown(from)))
     const browse = (e: Event) => void quickRef.current('browsers', String((e as CustomEvent).detail)) // X10: a server's page (RemoteServers.tsx)
     window.addEventListener('laki-browse', browse)
     return () => window.removeEventListener('laki-browse', browse)
@@ -2191,7 +2206,7 @@ export function App() {
     shownWidgets, showPanel, sideOpen, sideW, sortedRows, lastAt, sortItems, specsOn, split, stale, staleMin, start, statKey,
     stepItem, stepOf, stepsOn, strip, tab, tabByWs, tabsAt, targets, termIn, termsOk, termWhere, timers, tint, toast,
     todosOn, toggleArtifacts, toggleFull, togglePanel, toSettings, touch, travel, video, view, waits, watches,
-    whereNow, wideBar, widgetApi, ws, wsActions, phoneAt, wsAt, wsHere, wsMore, zoom, cur,
+    termFocus, whereNow, wideBar, widgetApi, ws, wsActions, phoneAt, wsAt, wsHere, wsMore, zoom, cur,
     AI_TIP, achMore, aiFab, aiFloat, behindMenu, branchFull, connected, fly, infoOf, limits, noBar, pageBar, portStop, portUp, ports, problem, readerApi, setBranchFull, shortBranch, toAi, tracked, tunnelApi, turnApi, upd,
     artsIn, browsed, checkHid, ciLog, closeFile, detachPr, finds, guests, sound, muteWs, hookHid, label, labelApi, pageSeen, paneDeps, paneNow, previewW, queueRemove, queueSave, readerLive, reviewApi, reviewTight, setCheckHid, setHookHid, setOpenFiles, setPreviewW, setReviewTight, setShownFile, sizeOf, theme, turnLive, welcomeRun, workerAsks, wsFiles,
     drag,

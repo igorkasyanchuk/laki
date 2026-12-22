@@ -39,7 +39,7 @@ type Bridge = {
   browse?(r: object): Promise<unknown>
   onFocusTab(cb: (tab: string, panel?: string, file?: string) => void): void // file: one of the changes (U44)
   onEarn?(cb: (id: string) => void): void
-  onBrowserTab?(cb: (url: string, front: boolean) => void): void // a Browsers page's link to a new tab: front, or in the background
+  onBrowserTab?(cb: (url: string, front: boolean, from?: number) => void): void // a Browsers page's link to a new tab: front, or in the background; from: that page (its webContents' id)
   onSwipe?(cb: (dir: 'left' | 'right') => void): void // macOS: a trackpad's swipe between pages: left back, right forward
   onBrowserKey?(cb: (key: string) => void): void // a Browsers page's new or close tab (the page gets keys, not the app) or a menu bar item: a shared/keys.ts id, else a ⌘ key
   pickFolder(): Promise<string | null>

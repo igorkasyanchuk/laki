@@ -1086,6 +1086,37 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
         server.close()
       }
     }, async () => true],
+    // U126: the rail's Terminal with a browser open and no terminal: the empty view, no page left behind it; then two
+    // terminals and a browser: a click on a terminal's row, the one shown already too, puts the keyboard in that one only
+    ['term-rail', async () => {
+      const v = await rpc<View>('state')
+      for (const x of v.workspaces.filter(x => !x.archived && v.projects.find(p => p.id === x.project)?.kind === 'shells')) await rpc('wsRm', { id: x.id })
+      const b = await rpc<{ id: string }>('quickNew', { kind: 'browsers', url: 'about:blank' })
+      await link(`laki://ws/${b.id}`)()
+      await waitFor(() => has('.browser-pane:not(.hidden)'), 'the page')
+      await click('[data-rail="shells"]')()
+      await waitFor(() => hasText('.main .empty', 'No terminals open.'), 'the empty view')
+      if (await has('.browser-pane:not(.hidden)')) throw new Error('the browser stayed')
+      const mk = async () => (x => ({ ...x, tab: '' }))(await rpc<{ id: string }>('quickNew', { kind: 'shells' }))
+      const two = [await mk(), await mk()]
+      for (const x of two) await waitFor(async () => (x.tab = (await rpc<View>('state')).tabs.find(t => t.workspace === x.id)?.id ?? ''), 'its shell')
+      const type = async (text: string) => { for (const c of text) (w.webContents.sendInputEvent({ type: 'char', keyCode: c }), await nap(30)) }
+      const screen = (x: { tab: string }) => rpc<string>('screen', { target: x.tab, lines: 30 })
+      const said = [['one', 0], ['two', 1], ['three', 1], ['four', 0]] as const // three: the row selected already
+      await click('[data-rail="browsers"]')()
+      for (const [word, i] of said) {
+        await click('[data-rail="shells"]')()
+        await waitFor(() => has(row(two[i].id)), 'its row')
+        await js("document.activeElement?.blur()")
+        await click(row(two[i].id))()
+        await nap(400)
+        await type(word)
+        await waitFor(async () => (await screen(two[i])).includes(word), `${word} in its terminal`)
+        if ((await screen(two[1 - i])).includes(word)) throw new Error(`${word} reached the other terminal too`)
+      }
+      for (const x of [...two, b]) await rpc('wsRm', { id: x.id })
+      await click('[data-rail="projects"]')()
+    }, async () => true],
     // View as page: a changed HTML file of the worktree by its 🌐 in Changes: the sandboxed frame from GET /worktree,
     // its CSS and script beside it loaded (asked of the frame's own document); Back closes it
     ['view-as-page', async () => {

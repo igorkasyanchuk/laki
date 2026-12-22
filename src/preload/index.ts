@@ -15,7 +15,7 @@ contextBridge.exposeInMainWorld('laki', {
   onFocusTab: (cb: (tab: string, panel?: string, file?: string) => void) => ipcRenderer.on('focus-tab', (_e, tab: string, panel?: string, file?: string) => cb(tab, panel, file)), // panel: changes (the island's Review)
   onEarn: (cb: (id: string) => void) => void ipcRenderer.on('earn', (_e, id: string) => cb(id)), // an achievement main saw: the global hotkey, a bubble's click
   onFront: (cb: (on: boolean) => void) => ipcRenderer.on('front', (_e, on: boolean) => cb(on)), // Laki in front of other apps, or not
-  onBrowserTab: (cb: (url: string, front: boolean) => void) => ipcRenderer.on('browser-tab', (_e, url: string, front: boolean) => cb(url, front)), // a Browsers page's link to a new tab
+  onBrowserTab: (cb: (url: string, front: boolean, from?: number) => void) => ipcRenderer.on('browser-tab', (_e, url: string, front: boolean, from?: number) => cb(url, front, from)), // a Browsers page's link to a new tab
   onPageAsk: (cb: (ask: object) => void, end: (id: number) => void) => (ipcRenderer.on('page-ask', (_e, a: object) => cb(a)), ipcRenderer.on('page-ask-end', (_e, id: number) => end(id))), // #3: a page's sign-in or prompt(), and its end
   pageAnswer: (id: number, v: unknown): Promise<boolean> => ipcRenderer.invoke('page-answer', id, v),
   onSwipe: (cb: (dir: 'left' | 'right') => void) => ipcRenderer.on('swipe', (_e, dir: unknown) => (dir === 'left' || dir === 'right') && cb(dir)), // macOS: a trackpad's swipe between pages (main's swipe)

@@ -240,7 +240,7 @@ export function TabList({ app }: { app: AppCtx }) {
             data-flip={ts[0]?.id}
             className={`tab nodrag ${g === group && !reviewOn ? 'sel' : ''}${ts.some(t => t.asleep) ? ' asleep' : ''}${ts.length && ts.every(t => t.kind === 'agent' && t.status === 'exited') ? ' ended' : ''}${isNew ? ' v-new' : ''}`}
             style={colorVar(colorOf(ts[0]))}
-            {...act(() => L().selectGroup(g))}
+            {...act(() => (L().selectGroup(g), L().termFocus()))}
             onDoubleClick={() => ts[0] && L().setDialog({ rename: ts[0].id })}
             onContextMenu={e => L().wsTabMenu(e, L().tabMenu(tabsOf(g)))}
             onPointerDown={e => !narrow && ts[0] && L().start(e, ts[0].id, true) /* a phone: no splits, tabs in their order */}

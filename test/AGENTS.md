@@ -91,3 +91,4 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
 | `test/agent-switches.test.ts` | Max subagents at once, Codex's background compaction, Show thinking (the Reader's read and everyone else's), `laki tab --session` |
 | `test/resume.test.ts` | shared/resume.ts: each agent's resume command |
 | `test/creator.test.ts` | U127: the status bar's Created by (shared/types.ts `madeBy`): the open tab's maker, else its workspace's |
+| `test/term-links.test.ts` | U126: renderer termLinks.ts: the rail's pick, a web address' click |

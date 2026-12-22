@@ -156,8 +156,8 @@
   queries unless it is the responder. xterm takes `allowTransparency` only as it opens, so App keys each
   `Term` on `transparent()`: turning glass on or off remounts the terminals. A keypress whose keydown it didn't see is dropped: Enter that closed a
   dialog (and so focused the terminal) would type a stray ⏎. On window focus or a page turning visible it sends
-  its size again, so a look is enough to get it back after a phone. Links: a plain URL (WebLinksAddon) opens on a click (with the mouse
-  captured, `?1000h`…: only on ⌘-click, and a ⌘-press on a link (`over`, the link providers' hover) is kept from the
+  its size again, so a look is enough to get it back after a phone. Links: a plain URL (WebLinksAddon) opens on ⌘-click (U126, termLinks.ts
+  `urlOpens`: a plain click only takes the keyboard; with the mouse captured, `?1000h`…, a ⌘-press on a link (`over`, the link providers' hover) is kept from the
   app's mouse report by `.xterm-screen`'s listener: codex opens its links itself, two tabs otherwise; in a browser
   elsewhere, no `bridge`, a tap too); an OSC 8 http(s) one only on ⌘-click (L13: its words aren't its address; a tap
   with no `bridge`); every link's address in the `title` on hover; `file://` (or a

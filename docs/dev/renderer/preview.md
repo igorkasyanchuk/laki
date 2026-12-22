@@ -48,7 +48,7 @@ ones opened since start stay mounted, `visibility: hidden`) is a `<webview>` in 
 `will-attach-webview` lets it start on any http(s) page, `did-attach-webview` turns a link to a new tab into a load in
 place and gives a `window.open` popup (`disposition` new-window: a sign-in's) a small sandboxed window in the same
 session, its opener kept (`allowpopups` plus `setWindowOpenHandler`), a link to a new tab (`disposition` background-tab: a middle click or ⌘-click, or the menu's *Open Link in New Tab*;
-foreground-tab: target=_blank, selected) goes to the app as `browser-tab` (preload's `onBrowserTab`), App's `quickNew`
+foreground-tab: target=_blank, selected only when that page is the one you see, U126) goes to the app as `browser-tab` (preload's `onBrowserTab`, with the page's webContents id), App's `quickNew`
 with its `url`: a Browsers workspace of its own (a page that plays sound: main's `audio-state-changed` as `browser-audio`,
 App's `sound` by workspace, a speaker on its sidebar row, `.ws-sound`, that mutes it through `browser-mute`; muted, it
 keeps the speaker till unmuted), named by its host until its title (⌘T or the tab bar's + there: an
