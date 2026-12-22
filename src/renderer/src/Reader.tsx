@@ -997,10 +997,10 @@ function PromptPeek({ said, typed, onPin, onLeave, onPick, onClose }: { said: Sa
     else if (e.key === 'Escape') e.preventDefault(), e.stopPropagation(), onClose()
   }
   return (
-    <div className="rd-peek" role="dialog" aria-label="Your prompts" onBlur={e => typed && !e.currentTarget.parentElement?.contains(e.relatedTarget) && onLeave() /* not to its ▲▼ or list button: they toggle it */}>
+    <div className="rd-peek" role="dialog" aria-label="Your prompts" onBlur={e => typed && !e.currentTarget.parentElement?.contains(e.relatedTarget) && onLeave() /* not to its ▲▼ or list button: they toggle it */} onMouseDown={e => (e.target as Element).closest('input') || e.preventDefault() /* U95: the search keeps the focus: a click on its own empty area leaves it open */}>
       <ol ref={list} className="rd-peek-list" role="listbox" aria-label="Your prompts, newest first">
         {rows.map((r, k) => (
-          <li key={r.i} role="option" aria-selected={k === lit} className={k === lit ? 'on' : undefined} onMouseEnter={() => setLit(k)} onMouseDown={e => e.preventDefault()} onClick={() => onPick(r.i)}>
+          <li key={r.i} role="option" aria-selected={k === lit} className={k === lit ? 'on' : undefined} onMouseEnter={() => setLit(k)} onClick={() => onPick(r.i)}>
             {r.at && <span className="rd-peek-when">{saidTime(r.at)}</span>}
             <span className="rd-peek-text">{r.text}</span>
             {r.reply && <span className="rd-peek-reply">{r.reply}</span>}

@@ -122,6 +122,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     else shownAnswer.catch(() => {}) // its step says what came
   }
   const CHARTS = '# Charts\n\n```mermaid\nflowchart LR\n  cart --> pay --> done\n```\n\n```mermaid\nflowchart LR\n  cart --> --> [\n```\n'
+  // a click of the mouse itself (focus, blur and mousedown as yours), not an element's click()
+  const mouse = (type: 'mouseDown' | 'mouseMove' | 'mouseUp', x: number, y: number, held = false) => w.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1, ...(held && { modifiers: ['leftbuttondown'] }) })
+  const press = async (sel: string, dx = 4, dy = 4) => {
+    const p = await js<{ x: number; y: number }>(`(r => ({ x: r.x, y: r.y }))(document.querySelector(${q(sel)}).getBoundingClientRect())`)
+    w.webContents.focus(), mouse('mouseMove', p.x + dx, p.y + dy), mouse('mouseDown', p.x + dx, p.y + dy), mouse('mouseUp', p.x + dx, p.y + dy)
+    await nap(150)
+  }
   // E26: the demo's reports/totals.pdf big, Box, a box dragged and a note typed (a draft of before stays as it was)
   const pdfMark = async () => {
     await key('Escape')()
@@ -140,7 +147,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     await clickText('.pdf-mode button', 'Box')
     await waitFor(() => has('.pdf-page .pdf-draw'), 'its page to draw on')
     const p = await js<{ x: number; y: number; w: number }>("(r => ({ x: r.x, y: r.y, w: r.width }))(document.querySelector('.pdf-page .pdf-draw').getBoundingClientRect())")
-    const at = (type: 'mouseDown' | 'mouseMove' | 'mouseUp', x: number, y: number) => w.webContents.sendInputEvent({ type, x: Math.round(p.x + x * p.w), y: Math.round(p.y + y * p.w), button: 'left', clickCount: 1, ...(type === 'mouseMove' && { modifiers: ['leftbuttondown'] as const }) })
+    const at = (type: 'mouseDown' | 'mouseMove' | 'mouseUp', x: number, y: number) => mouse(type, p.x + x * p.w, p.y + y * p.w, type === 'mouseMove')
     at('mouseMove', 0.1, 0.08), at('mouseDown', 0.1, 0.08), await nap(60)
     at('mouseMove', 0.3, 0.15), await nap(60), at('mouseMove', 0.45, 0.24), await nap(60)
     at('mouseUp', 0.45, 0.24)
@@ -1085,12 +1092,28 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await rpc('hook', { tab: tab.id, state: 'done', payload: { 'thread-id': me, 'input-messages': ['add a dark mode: check the tests and the docs first'] } })
       await waitFor(async () => (await rpc<View>('state')).tabs.find(t => t.id === tab.id)?.resumeId === me, 'its chat named')
       await link(`laki://ws/${dm.id}?tab=${tab.id}`)()
-      await waitFor(() => has('.reader-switch button:last-child'), 'its Reader switch')
+      await waitFor(() => js<boolean>(`document.querySelector('.pane.active')?.dataset.pane === ${q(tab.id)} && !!document.querySelector('.reader-switch')`), 'its Reader switch')
       await click('.reader-switch button:last-child')()
       await waitFor(() => js<boolean>("document.querySelectorAll('.rd-kid').length === 2"), 'two subagent rows', 15000)
       await js("document.querySelector('.rd-kid')?.setAttribute('open', '')")
     }, () => js<boolean>("[...document.querySelectorAll('.rd-kid')].some(e => e.textContent.includes('At work')) && !!document.querySelector('.rd-kid-report')")],
     // U39: words selected in an agent's message: Reply under them as the mouse lets go (SelPill.tsx ReaderReply); a press hides it
+    // U95: the pinned prompt list stays as its own empty area and its no-match row are clicked, and goes at the chat's
+    ['peek-pin', async () => {
+      const f = join(process.env.HOME ?? '', '.codex/sessions/2026/12/02/rollout-2026-12-02T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50.jsonl') // reader-kids' chat
+      const l = (type: string, message: string) => `${JSON.stringify({ type: 'event_msg', payload: { type, message } })}\n`
+      if (!(await has('.rd-jump'))) appendFileSync(f, l('user_message', 'then the settings page') + l('agent_message', 'Done: it follows the theme too.'))
+      await waitFor(() => has('.rd-jump'), 'its ▲▼ (two prompts)')
+      await click('.rd-jump button[aria-label="Your prompts"]')()
+      await waitFor(() => js<boolean>("document.activeElement?.matches('.rd-peek-q')"), 'its search focused')
+      if (!(await js<boolean>("(r => document.elementFromPoint(r.x - 1, r.y + 6)?.className === 'rd-peek')(document.querySelector('.rd-peek-q').getBoundingClientRect())"))) throw new Error('no empty area by its search')
+      await press('.rd-peek-q', -1, 6)
+      if (!(await has('.rd-peek'))) throw new Error('its padding closed it')
+      await typeIn('.rd-peek-q', 'zzz')
+      await waitFor(() => has('.rd-peek-none'), 'no match')
+      await press('.rd-peek-none')
+    }, () => js<boolean>("!!document.querySelector('.rd-peek-none') && document.activeElement?.matches('.rd-peek-q')")],
+    ['peek-leave', () => press('.reader-scroll', 30, 30), async () => !(await has('.rd-peek'))],
     ['reader-reply', () => js("(() => { const p = [...document.querySelectorAll('.reader .rd-agent')].flatMap(e => [...e.querySelectorAll('p, li')]).find(e => e.textContent.trim().length > 3 && e.getBoundingClientRect().height); if (!p) return; const r = document.createRange(); r.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(r); const b = p.getBoundingClientRect(); p.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: b.left + 20, clientY: b.bottom })) })()"), '.reader .term-reply button'],
     ['reader-reply-off', () => js("document.querySelector('.reader .rd-agent')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), getSelection().removeAllRanges()"), () => js<boolean>("!document.querySelector('.reader .term-reply')")],
     // M9: a workflow run that asks you, over the agents in Needs you, answered there: its row goes, the run ends

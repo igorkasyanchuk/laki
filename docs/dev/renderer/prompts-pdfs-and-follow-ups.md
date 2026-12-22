@@ -52,4 +52,5 @@ Seven small features that share the prompt box, the queue and a workspace's bran
   no PR.
 - **Your prompts** (#8): Reader.tsx `PromptPeek` beside the `.rd-jump` ▲▼ (a hover opens it after 300 ms, the list
   button with its search focused); text.ts `promptsOf(said, q)`, newest first, each prompt's first agent answer as its
-  reply. A pick scrolls to `.rd-you[data-i]` and lights it (`rd-hit`); the chat doesn't move while you browse.
+  reply. A pick scrolls to `.rd-you[data-i]` and lights it (`rd-hit`); the chat doesn't move while you browse. Pinned, a
+  click anywhere else closes it (its search's blur); one on its own empty area doesn't take the focus (U95).

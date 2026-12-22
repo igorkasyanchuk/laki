@@ -17,7 +17,7 @@
 .rd-peek-text { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--fg); }
 .rd-peek-reply { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .rd-peek-list .rd-peek-none { color: var(--muted); cursor: default; }
-.rd-peek-q { margin: var(--sp-1); height: var(--h-m); padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-s); background: var(--bg); color: var(--fg); font-size: var(--fs-2); }
+.rd-peek-q { width: auto; margin: var(--sp-1); height: var(--h-m); padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-s); background: var(--bg); color: var(--fg); font-size: var(--fs-2); }
 /* #25: the chat's measure, ~74 characters (--rd-measure, the box's too); a code block, a table, a diagram or a formula
    wider than it grows to the pane's width (less its gutters, 1080px at most), centered on the column, never narrower */
 .reader { --rd-measure: 74ch; }
