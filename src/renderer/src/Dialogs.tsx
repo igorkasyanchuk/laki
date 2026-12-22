@@ -736,7 +736,7 @@ export function Pages({ app }: { app: AppCtx }) {
             setNewInit(undefined)
             setNewImages([])
           }}
-          onShow={id => (setWsId(id), setDialog(null))}
+          onShow={id => (setWsId(id), setDialog(null), setNewFor(undefined), setNewInit(undefined), setNewImages([]))}
           onCreate={async p => {
             // a row in the sidebar meanwhile (it stays when Esc closes the page: the workspace is still coming)
             const key = ++made.current.key

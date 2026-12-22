@@ -16,16 +16,16 @@ test('kept turns: three survive a restart, each diff its own; rewind, and a rewi
   const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'claude up')
   const file = (name: string) => join(ws.path, name)
   const read = (name: string) => (existsSync(file(name)) ? readFileSync(file(name), 'utf8') : null)
-  const turn = async (prompt: string, edit: () => void) => {
+  const turn = async (prompt: string, edit: () => void, said = prompt.split('\n')[0]) => {
     await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt } })
     await sleep(300) // its snapshot first, as claude's first tool call comes after the hook
     edit()
     await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Done.' } })
-    await until(async () => (await rig.rpc('turnList', { ws: ws.id })).at(-1)?.prompt === prompt.split('\n')[0], `turn kept: ${prompt}`)
+    await until(async () => (await rig.rpc('turnList', { ws: ws.id })).at(-1)?.prompt === said, `turn kept: ${prompt}`)
   }
   await turn('add a\nand more words', () => writeFileSync(file('a.txt'), 'one\n'))
   await turn('change a, add b', () => (writeFileSync(file('a.txt'), 'one\ntwo\n'), writeFileSync(file('b.txt'), 'b\n')))
-  await turn('drop b', () => rmSync(file('b.txt')))
+  await turn('Replying to your earlier message:\n> Done.\n\ndrop b', () => rmSync(file('b.txt')), 'drop b') // a reply: your words, not its quote
   // a turn that changes nothing isn't kept
   await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'nothing' } })
   await sleep(300) // its snapshot first, as claude's first tool call comes after the hook

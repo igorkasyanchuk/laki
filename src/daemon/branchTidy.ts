@@ -8,7 +8,7 @@
 // listed with its rule. Not on an SSH host or a codespace (ponytail: the list is this Mac's projects only)
 import type { MergedBranch, Project, Workspace } from '../shared/types.ts'
 import { prefixOk } from '../shared/types.ts'
-import { git, hasRef, log, ownPrefix, prs, state } from './core.ts'
+import { git, hasRef, log, ownPrefix, prs, state, worktreeDo } from './core.ts'
 import { SAFE_GIT } from './gitFence.ts'
 
 const local = (p?: Project): p is Project => !!p && !p.host && !p.kind && p.git !== false
@@ -24,6 +24,7 @@ const checkedOut = async (p: Project) =>
   new Map(
     (await git(p, 'worktree', 'list', '--porcelain').catch(() => ''))
       .split('\n\n')
+      .filter(b => !/^prunable\b/m.test(b)) // its folder is gone (deleted by hand): git lists it till a prune
       .flatMap(b => (m => (m ? [[m[2], m[1]] as const] : []))(/^worktree (.+)\n(?:.+\n)*?branch refs\/heads\/(.+)$/m.exec(b))),
   )
 // where each is, for the new-workspace page: its folder, and the workspace that has it (a worktree's, or the folder's own)
@@ -39,6 +40,7 @@ export async function branchFree(p: Project, asked: string) {
   if (!b || !(await git(p, 'for-each-ref', '--format=%(refname)', `refs/heads/${b}`)).split('\n').includes(`refs/heads/${b}`)) throw new Error(`no local branch ${b || '(empty)'} in ${p.name}`)
   const at = (await branchesOut(p))[b]
   if (at) throw new Error(at.ws ? `branch ${b} is already checked out in workspace ${at.ws}` : `branch ${b} is checked out in ${at.path}: switch that folder to another branch first`)
+  await worktreeDo(p, () => git(p, ...SAFE_GIT, 'worktree', 'prune')).catch(() => {}) // one whose folder is gone still holds its branch
   return b
 }
 

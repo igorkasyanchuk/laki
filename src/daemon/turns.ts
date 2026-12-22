@@ -19,6 +19,7 @@ import { type HoldEnd, phoneHeld, phoneLong, riskGate, turnRisk } from './phone.
 import { widgetEvent } from './widgets.ts'
 import { dir } from './dir.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
+import { typedOf } from '../shared/promptHistory.ts'
 import { HIDDEN_RISK, holdLine, isTestPath, matchesRiskHold, type RiskLine, riskWeight, riskWords, topRiskLine } from '../shared/walk.ts'
 import { diff, genMark, g as gHere, gStdin, inside, treeOf, turnDir } from './files.ts'
 import { chunked } from './ship.ts'
@@ -513,7 +514,7 @@ type Kept = { repo: string; next: number; turns: TurnKept[] }
 const keptFile = (ws: string) => join(turnDir, `${ws}.json`)
 const refOf = (ws: string, n: number, side: 'before' | 'after') => `refs/laki/turns/${ws}/${n}/${side}`
 const keepN = () => (n => (Number.isFinite(n) && n >= 0 ? Math.min(500, Math.floor(n)) : 50))(Number(state.settings?.turnsKept ?? 50))
-const firstLine = (s?: string) => (s ?? '').trim().split('\n')[0].slice(0, 160) || undefined
+const firstLine = (s?: string) => typedOf(s ?? '').trim().split('\n')[0].slice(0, 160) || undefined // your words: a reply's quote left out
 const readKept = (ws: Workspace): Kept => readJson<Kept>(keptFile(ws.id)) ?? { repo: state.projects.find(p => p.id === ws.project)?.path ?? ws.path, next: 1, turns: [] }
 // the turn's cost so far, as the Reader has it (claude's usage at API prices: share.ts chatOf)
 const costOf = (tab: Tab) => {

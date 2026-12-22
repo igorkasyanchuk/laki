@@ -95,7 +95,8 @@ test('a merged PR archives its workspace once it is clean (archiveMerged), not w
   const again = await rig.rpc('wsNew', { project: p.id, preset: 'none', branch: ws.branch })
   await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === again.id)?.pr?.state === 'MERGED', 'scanned again')
   await scans()
-  assert.ok(!(await rig.rpc('state')).workspaces.find((w: any) => w.id === again.id).archived, 'made after the merge')
+  const it = (await rig.rpc('state')).workspaces.find((w: any) => w.id === again.id)
+  assert.deepEqual([!!it.archived, it.mergedAt], [false, undefined], 'made after the merge: not its own')
   c.close()
 })
 

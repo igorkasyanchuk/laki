@@ -106,6 +106,12 @@ test("workspaces: on an existing local branch: its commits and upstream as they 
   for (const o of [{ local: true }, { pr: '7' }, { codespace: '' }]) await assert.rejects(New({ branch: 'laki/kept', ...o }), /an existing branch needs a worktree of its own/)
   await assert.rejects(rig.rpc('wsFan', { project: p.id, presets: ['claude', 'codex'], branch: 'laki/kept', prompt: 'x' }), /a race can't start from an existing branch/)
   await assert.rejects(New({ branch: 'laki/kept', on: again.id }), /on top of another workspace: a new branch, not an existing one/)
+  // a worktree whose folder was deleted by hand holds its branch only till a prune
+  g(rig.repo, 'branch', 'by-hand')
+  g(rig.repo, 'worktree', 'add', '-q', join(rig.home, 'by-hand'), 'by-hand')
+  rmSync(join(rig.home, 'by-hand'), { recursive: true })
+  assert.equal((await rig.rpc('branches', { project: p.id })).out['by-hand'], undefined)
+  assert.equal((await New({ branch: 'by-hand' })).branch, 'by-hand')
   // the main branch itself: against origin's copy, else its own commits would never show; nothing moves it
   g(rig.repo, 'update-ref', `refs/remotes/origin/${main}`, main)
   g(rig.repo, 'switch', '-qc', 'topic')

@@ -8,6 +8,7 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import type { Tab, Workspace } from '../shared/types.ts'
 import { taskTitle } from '../shared/types.ts'
+import { typedOf } from '../shared/promptHistory.ts'
 import { branchPrefix, changed, firstLine, freeName, git, hasRef, save, slug, state, wsLog } from './core.ts'
 import { moveBranch } from './pr.ts'
 
@@ -50,7 +51,7 @@ function untitled(w: Workspace) {
 // untitled workspace the prompt names the workspace instead (a host's tabs never: its running hook sends no payload)
 export function titleFrom(tab: Tab, prompt: unknown) {
   if (tab.titled || tab.kind !== 'agent' || typeof prompt !== 'string') return
-  const task = taskTitle(noPics(prompt)) // #7: a picture's path names nothing
+  const task = taskTitle(noPics(typedOf(prompt))) // #7: a picture's path names nothing, nor a reply's quote
   if (!task || /^\/\S*$/.test(task)) return // a bare /command (/clear, /model) says nothing of the task
   const ws = state.workspaces.find(w => w.id === tab.workspace)
   if (ws && untitled(ws)) return void ((ws.name = task), (ws.untitled = undefined), (tab.titled = true), save()) // the tab keeps its agent's name, as a workspace's first agent does

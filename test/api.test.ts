@@ -92,7 +92,7 @@ test("tabs: named by their task: a prompt's words, the first prompt typed, a com
   const prompt = (text: string) => rig.rpc('hook', { tab: cl.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: text } })
   await prompt('/clear') // a bare command says nothing
   assert.equal((await rig.tab(ws.id, 'claude 2')).id, cl.id)
-  await prompt('can you add dark mode to the settings page')
+  await prompt('Replying to my earlier message:\n> the cart is slow\n\ncan you add dark mode to the settings page') // a reply carried to it
   assert.ok(await rig.tab(ws.id, 'claude: add dark mode to the settings'))
   await prompt('now something else')
   assert.ok(await rig.tab(ws.id, 'claude: add dark mode to the settings'))

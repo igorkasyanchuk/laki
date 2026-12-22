@@ -77,8 +77,7 @@ function useArtComment(path: string, page: string | undefined, onComment?: (text
   // and a page with no pinch script (one its own link went to: the daemon adds it to the viewer's page) is as large as it is
   const hi = useRef(false)
   const load = () => {
-    if (!hi.current && frame.current) unpinched(frame.current)
-    hi.current = false
+    setTimeout(() => (hi.current || (frame.current && unpinched(frame.current)), (hi.current = false)), 200) // its word may come just after the load
     if (commenting) frame.current?.contentWindow?.postMessage({ laki: 'artBase', n: Math.max(0, draft?.n ?? 0, ...marks.map(m => m.n)) }, '*')
   }
   const addDraft = () => draft?.note.trim() && (setMarks(m => [...m, draft]), setDraft(null))
