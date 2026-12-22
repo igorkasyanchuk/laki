@@ -50,6 +50,9 @@ export async function branchFree(p: Project, asked: string) {
   return b
 }
 
+// R124: the branches a workspace (an archived one too) or a trash record comes back on, each with who needs it
+const taken = (p: Project) => new Map([...(state.wsTrash ?? []).filter(r => r.project === p.id).map(r => [r.branch, `${r.name ?? r.id} in Deleted workspaces`] as const), ...state.workspaces.filter(w => w.project === p.id).map(w => [w.branch, `${w.archived ? 'archived workspace' : 'workspace'} ${w.name ?? w.id}`] as const)])
+
 // wsRm's, once its worktree is gone: its branch, when Laki made it and it's merged. Logged either way, never thrown
 export async function branchGone(ws: Pick<Workspace, 'id' | 'project' | 'branch' | 'base' | 'kind' | 'madeBranch' | 'imported' | 'codespace' | 'merged' | 'mergedAt'>, o: { prMerged?: boolean } = {}) {
   const p = state.projects.find(x => x.id === ws.project)
@@ -58,6 +61,8 @@ export async function branchGone(ws: Pick<Workspace, 'id' | 'project' | 'branch'
   if (!rule) return
   try {
     if (!(await hasRef(p, `refs/heads/${ws.branch}`))) return
+    const by = taken(p).get(ws.branch)
+    if (by) return log(`${ws.id}: its branch ${ws.branch} kept: ${by} needs it`)
     if ((await checkedOut(p)).has(ws.branch)) return log(`${ws.id}: its branch ${ws.branch} is checked out in another worktree: kept`)
     const prMerged = o.prMerged || !!ws.merged || !!ws.mergedAt || prs.get(ws.id)?.state === 'MERGED'
     const inBase = await git(p, 'merge-base', '--is-ancestor', `refs/heads/${ws.branch}`, ws.base).then(() => true, () => false)
@@ -76,9 +81,9 @@ export async function branchGone(ws: Pick<Workspace, 'id' | 'project' | 'branch'
 async function mergedOf(p: Project): Promise<MergedBranch[]> {
   const bases = ['HEAD', ...((await hasRef(p, 'refs/remotes/origin/HEAD')) ? ['refs/remotes/origin/HEAD'] : [])]
   const merged = new Set((await Promise.all(bases.map(b => git(p, 'branch', '--merged', b, '--format=%(refname:short)').catch(() => '')))).flatMap(o => o.split('\n')).filter(Boolean))
-  const taken = new Set([...state.workspaces.filter(w => w.project === p.id).map(w => w.branch), ...(state.wsTrash ?? []).filter(r => r.project === p.id).map(r => r.branch)])
+  const its = taken(p)
   const out = await checkedOut(p)
-  return [...merged].filter(b => !taken.has(b) && !out.has(b)).flatMap(b => (rule => (rule ? [{ project: p.id, branch: b, rule }] : []))(prefixRule(p, b))).sort((a, b) => a.branch.localeCompare(b.branch))
+  return [...merged].filter(b => !its.has(b) && !out.has(b)).flatMap(b => (rule => (rule ? [{ project: p.id, branch: b, rule }] : []))(prefixRule(p, b))).sort((a, b) => a.branch.localeCompare(b.branch))
 }
 // Settings › Resources' Clean up merged…: dry, the list; else each of the names given (or all) that is still on it,
 // deleted with git branch -d. The user's only (gates.ts)

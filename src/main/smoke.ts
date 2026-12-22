@@ -1089,7 +1089,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
         await waitFor(async () => !(await rows()).length, 'it deleted')
         w.webContents.reload()
         await nap(1500)
-        const plus = '.sidebar [aria-label="Add a project, a terminal or a browser"]'
+        const plus = '[aria-label="Add a project, a terminal or a browser"]'
         await waitFor(async () => (await hasText('.menu-item', 'Browser')) || (await js(`document.querySelector(${q(plus)})?.click()`), await nap(300), hasText('.menu-item', 'Browser')), 'the window again, its + menu')
         await clickText('.menu-item', 'Browser')
         await waitFor(() => hasText('.menu-item', '127.0.0.1'), 'it under Kept')

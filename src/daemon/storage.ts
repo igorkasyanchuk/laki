@@ -5,11 +5,11 @@
 // In core's cycle: nothing here reads another module's binding as it loads (test/load-order.test.ts).
 import { counted, LAKI_FILES, LAKI_OWN, SCRATCH, SCRATCH_DAYS } from '../shared/storage.ts'
 import { randomBytes } from 'node:crypto'
-import { chmodSync, closeSync, constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
-import { copyTree } from '../shared/conn.ts'
+import { move as moveFile } from '../shared/conn.ts'
 import { STORAGE_DAYS } from '../shared/types.ts'
 import type { Tab, Workspace } from '../shared/types.ts'
 import { accountNamed, homeDir } from './accounts.ts'
@@ -170,35 +170,25 @@ export const storageFull = (ws: Workspace) => !!ws.storage && basename(ws.storag
 // its artifacts) or settings.keepStorage false, in <storage>/.kept/<its folder> with who it was (KEPT_META): Artifacts
 // of deleted workspaces (artifacts.ts keptList); its kept chats go (Laki's copy of the agent's), its proof stays. One
 // with nothing of its own goes. R120: one that can't be moved (its storageDir a volume that isn't mounted, a full disk)
-// stays where it is, said in the log and a notice: never deleted, only a copy cut short is
+// stays where it is, said in the log and a notice: never deleted, only a copy cut short is (conn.ts move)
 export const keptRoot = () => join(storageRoot(), '.kept')
 export const KEPT_META = '.laki-kept.json'
 export function rmStorage(ws: Workspace, drop = false) {
   if (!ws.storage || !basename(ws.storage).includes(ws.id)) return
   if (!drop && state.settings?.keepStorage !== false && storageFull(ws)) {
-    let moved = ''
-    let part = ''
+    let to = ''
     try {
-      let to = join(keptRoot(), basename(ws.storage))
+      to = join(keptRoot(), basename(ws.storage))
       if (existsSync(to)) to = `${to}-${Date.now()}` // deleted before (restored, deleted again)
       mkdirSync(keptRoot(), { recursive: true, mode: 0o700 })
-      try {
-        renameSync(ws.storage, to)
-        moved = to
-      } catch (e) { // another volume: a copy, then the old one goes (conn.ts move, but knowing which of the two failed)
-        if ((e as NodeJS.ErrnoException).code !== 'EXDEV') throw e
-        copyTree(ws.storage, (part = to))
-        moved = to
-        rmSync(ws.storage, { recursive: true, force: true })
-      }
+      moveFile(ws.storage, to)
       rmSync(join(to, 'chats'), { recursive: true, force: true })
       rmSync(join(to, SCRATCH), { recursive: true, force: true }) // F14: in-between files, never kept
       rmSync(join(to, SECRETS_DIR), { recursive: true, force: true }) // laki secret's tokens: never kept (secretsTidy doesn't look in .kept)
       writeFileSync(join(to, KEPT_META), JSON.stringify({ id: ws.id, name: ws.name ?? ws.id, project: ws.project, ...(ws.branch && { branch: ws.branch }), deleted: Date.now() }), { mode: 0o600 })
       return log(`${ws.id}: its artifacts kept in ${to}`)
     } catch (e) {
-      if (moved) return log(`${ws.id}: its artifacts kept in ${moved}, but not tidied (${(e as Error).message})`) // its chats, secrets or who it was
-      if (part) rmSync(part, { recursive: true, force: true })
+      if (existsSync(to)) return log(`${ws.id}: its artifacts kept in ${to}, but not tidied (${(e as Error).message})`) // its chats, secrets or who it was
       log(`${ws.id}: its artifacts couldn't be moved to ${keptRoot()} (${(e as Error).message}): left in ${ws.storage}`)
       if (!hidden(ws)) void Promise.resolve(alertShow({ title: 'Artifacts not moved', text: `${ws.name ?? ws.id} is deleted, but its artifacts couldn't be moved to Artifacts of deleted workspaces. They are still in ${ws.storage}` }, 'notice', 'Laki'))
       return

@@ -564,3 +564,48 @@ test('trash: a delete that fails half way keeps what it kept; a locked one is re
   assert.ok(!(await rig.rpc('wsTrashList')).some((r: any) => r.id === lock.id))
   execFileSync('git', ['-C', rig.repo, 'worktree', 'unlock', lock.path])
 })
+
+// R124: Restore of an archived workspace whose branch is gone, with files of its own, with none, and from an archive made
+// before Laki kept its head; Laki itself keeps a branch an archived one needs
+test('archive: Restore makes a deleted branch again where it was; a branch an archived workspace needs stays', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-C', cwd, ...a], { encoding: 'utf8', env: rig.env, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+  const made = async (name: string, wip: boolean) => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name })
+    writeFileSync(join(ws.path, `${name}.txt`), 'committed\n')
+    git(ws.path, 'add', '.'), git(ws.path, 'commit', '-qm', name)
+    if (wip) writeFileSync(join(ws.path, 'wip.txt'), 'only here\n')
+    return { ...ws, head: git(ws.path, 'rev-parse', 'HEAD') }
+  }
+  for (const [name, wip, old] of [['bg-wip', true, false], ['bg-clean', false, false], ['bg-old', true, true]] as const) {
+    const ws = await made(name, wip)
+    await rig.rpc('wsArchive', { id: ws.id })
+    assert.equal(git(rig.repo, 'rev-parse', `refs/laki/archived-head/${ws.id}`), ws.head)
+    if (old) git(rig.repo, 'update-ref', '-d', `refs/laki/archived-head/${ws.id}`)
+    git(rig.repo, 'branch', '-D', ws.branch)
+    const back = await rig.rpc('wsRestore', { id: ws.id })
+    assert.equal(git(back.path, 'rev-parse', 'HEAD'), ws.head, name)
+    assert.equal(git(back.path, 'branch', '--show-current'), ws.branch)
+    if (wip) assert.equal(readFileSync(join(back.path, 'wip.txt'), 'utf8'), 'only here\n')
+    assert.ok(!hasRef(rig.repo, `refs/laki/archived-head/${ws.id}`), 'its ref went with Restore')
+  }
+  // neither ref: said, with nothing made
+  const lost = await made('bg-lost', false)
+  await rig.rpc('wsArchive', { id: lost.id })
+  git(rig.repo, 'update-ref', '-d', `refs/laki/archived-head/${lost.id}`), git(rig.repo, 'branch', '-D', lost.branch)
+  await assert.rejects(rig.rpc('wsRestore', { id: lost.id }), new RegExp(`its branch ${lost.branch} is gone, and git has no commit it was on`))
+  // archived A; B made on A's branch, merged and deleted: the branch stays, and A comes back
+  const a = await made('bg-a', false)
+  await rig.rpc('wsArchive', { id: a.id })
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'bg-b', branch: a.branch })
+  git(rig.repo, 'merge', '-q', '--no-edit', a.branch)
+  await rig.rpc('wsRm', { id: b.id })
+  assert.ok(hasRef(rig.repo, `refs/heads/${a.branch}`), 'kept for the archived one')
+  assert.equal(git((await rig.rpc('wsRestore', { id: a.id })).path, 'rev-parse', 'HEAD'), a.head)
+  // an archive deleted for good: its head's ref too
+  const c = await made('bg-c', false)
+  await rig.rpc('wsArchive', { id: c.id })
+  await rig.rpc('wsRm', { id: c.id })
+  await until(() => !hasRef(rig.repo, `refs/laki/archived-head/${c.id}`), 'its ref gone')
+})

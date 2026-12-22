@@ -84,6 +84,12 @@ volume unplugged: its index and HEAD are in the record a prune drops); the works
 its own record alone. A new workspace on an existing branch (`branchFree`) prunes nothing: the branch of a live
 workspace whose folder is away is refused, naming it; any other worktree's record that holds it goes, that one only.
 
+R124: an archived local worktree's commit is kept at `refs/laki/archived-head/<id>` (files.ts `archiveHead`), files of
+its own or not; Restore (`branchBack`) makes its branch there again when it's gone (an archive from before: at the
+parent of `refs/laki/archived/<id>`; neither: an error naming where its files are), then drops it; the archive's delete
+drops both (`archiveDrop`). `branchGone` keeps a branch another workspace, an archived one or a trash record needs
+(`taken`, `mergedOf`'s too), said in the log.
+
 A delete or an archive whose folder can't be removed whole (R121: another user's file, a folder with no write in it)
 goes on: `teardown` logs it and returns the path (`left`), which the toast and the CLI name; its files are in the trash's
 ref or the archive's. `untrash` takes that copy back only when the delete stopped before anything went (a lock, a

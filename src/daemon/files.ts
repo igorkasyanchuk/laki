@@ -1406,6 +1406,14 @@ export const gitWhy = (e: unknown) => {
 // the workspace drops them. ponytail: local worktrees only; a host's is archived as before
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904' // git's own, of nothing
 export const archivedRef = (ws: string) => `refs/laki/archived/${ws}`
+// R124: the commit its branch was on, whether it had uncommitted files or not: Restore makes the branch there again when
+// it's gone; dropped with archivedRef, and by a Restore. Not among what an archive "has" (hasSaved): no change of its own
+export const archivedHead = (ws: string) => `refs/laki/archived-head/${ws}`
+export async function archiveHead(ws: Workspace) {
+  if (ws.host || ws.codespace !== undefined || !/^[\w.-]+$/.test(ws.id)) return
+  const at = (r: string) => g(ws, ['update-ref', archivedHead(ws.id), r])
+  await at(`refs/heads/${ws.branch}`).catch(() => at('HEAD')).catch(e => wsLog(ws, `archive: ${archivedHead(ws.id)} not written: ${gitWhy(e)}`))
+}
 // ref: another place for it (a deleted workspace's trash: wsTrash.ts); always: kept with nothing uncommitted too, its
 // parent (HEAD) then holding the branch's commits
 export async function archiveKeep(ws: Workspace, ref = archivedRef(ws.id), always = false, strict = false) {
@@ -1476,7 +1484,7 @@ export async function archivePatch(repo: string, ws: string) {
   return repoGit(repo, ['-c', 'core.quotePath=false', 'diff', '--binary', '--no-color', '--no-ext-diff', parent, ref])
 }
 export const reviewDrop = (repo: string, ws: string) => void (/^[\w.-]+$/.test(ws) && existsSync(repo) && execFile('git', ['-C', repo, 'update-ref', '-d', `refs/laki/reviewed/${ws}`], () => {})) // R11: Since I reviewed's mark, gone with its workspace
-export const archiveDrop = (repo: string, ws: string) => void (/^[\w.-]+$/.test(ws) && existsSync(repo) && execFile('git', ['-C', repo, 'update-ref', '-d', archivedRef(ws)], () => {}))
+export const archiveDrop = (repo: string, ws: string) => void (/^[\w.-]+$/.test(ws) && existsSync(repo) && [archivedRef(ws), archivedHead(ws)].forEach(r => execFile('git', ['-C', repo, 'update-ref', '-d', r], () => {})))
 
 // browser upload's files: each a file in the workspace or its artifacts folder (links followed: a link out is refused),
 // FILE_MAX at most, as their real paths; a relative one is the workspace's. Never a terminal's workspace (your home folder)

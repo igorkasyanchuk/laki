@@ -449,8 +449,14 @@ export function move(from: string, to: string) {
     renameSync(from, to)
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'EXDEV') throw e
-    copyTree(from, to)
-    rmSync(from, { recursive: true, force: true })
+    const had = existsSync(to)
+    try {
+      copyTree(from, to)
+    } catch (x) {
+      if (!had) rmSync(to, { recursive: true, force: true }) // cut short (a full disk): never taken for the whole
+      throw x
+    }
+    rmSync(from, { recursive: true, force: true }) // throws: the copy is whole, what's left of the old one stays
   }
 }
 

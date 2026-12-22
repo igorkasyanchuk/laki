@@ -9,7 +9,7 @@ import { alertShow } from './alerts.ts'
 import { branchGone } from './branchTidy.ts'
 import * as cs from './codespace.ts'
 import { allocPort, callerAgent, causeEv, causeRun, changed, childEnv, dropWs, excludeWs, exec, findProject, findWs, gated, type GateOpts, git, hasRef, lakiEnv, log, projectConfig, prs, q, railTaken, save, scratchOf, sessions, setupMarker, shell, spawnTab, state, tabsOf, worktreeDo, wsLog } from './core.ts'
-import { archiveBack, archiveHas, archiveKeep, brokenOf, gitWhy } from './files.ts'
+import { archiveBack, archivedHead, archivedRef, archiveHas, archiveHead, archiveKeep, brokenOf, gitWhy } from './files.ts'
 import { SAFE_GIT, worktreeLock } from './gitFence.ts'
 import { pruneSafe } from './gitTidy.ts'
 import { broken, forward, hosts, hostScript, hostUp, live, mac, making, readHostCfgs, sshIn } from './hosts.ts'
@@ -188,7 +188,7 @@ async function archive(ws: Workspace, o: { ifClean?: boolean; allowLose?: boolea
       log(`${why}: archived all the same, as asked`), wsLog(ws, 'archive: without its uncommitted files, as you asked')
     })
   await keep()
-  if (!ws.host && ws.codespace === undefined && existsSync(ws.path)) await mayStop(ws), await stopWsWait(ws), await keep(true)
+  if (!ws.host && ws.codespace === undefined && existsSync(ws.path)) await mayStop(ws), await stopWsWait(ws), await keep(true), await archiveHead(ws)
   // stopped, its files kept for Restore. GitHub deletes a stopped one after its retention period (30 days by default),
   // its uncommitted and unpushed work with it: the app's archive ask says so (text.ts rmVerdict's cs), and a week before
   // (csGoneAt, archive.ts' hourly check) Needs you does
@@ -302,6 +302,14 @@ async function leftThere(proj: Project, ws: Workspace) {
   wsLog(ws, 'restore: its worktree was there already (a restore cut short): gone on with')
   return true
 }
+// R124: its branch deleted since: made again where it was as it was archived (an archive from before archived-head: its
+// kept files' commit has it as its parent)
+async function branchBack(proj: Project, ws: Workspace) {
+  if (proj.host || (await hasRef(proj, `refs/heads/${ws.branch}`))) return
+  for (const at of [archivedHead(ws.id), `${archivedRef(ws.id)}^`])
+    if (await hasRef(proj, at)) return void (await git(proj, 'branch', '--no-track', ws.branch, at), wsLog(ws, `restore: its branch ${ws.branch} was gone: made again at ${at}`))
+  throw new Error(`its branch ${ws.branch} is gone, and git has no commit it was on${(await archiveHas(proj.path, ws.id)) ? `. Its files are still at ${archivedRef(ws.id)} in ${proj.name}'s repo` : ''}`)
+}
 const restoring = new Map<string, Promise<Workspace>>() // R116: asked twice at once: one Restore
 export async function wsRestore(ref: string): Promise<Workspace> {
   const ws = findWs(ref)
@@ -315,14 +323,17 @@ export async function wsRestore(ref: string): Promise<Workspace> {
 async function restore(ws: Workspace) {
   const proj = findProject(ws.project)
   if (proj.kind === 'scratch') mkdirSync(ws.path, { recursive: true, mode: 0o700 }) // No project's: its folder, as it was
-  else if (ws.codespace === undefined && !(await leftThere(proj, ws)))
+  else if (ws.codespace === undefined && !(await leftThere(proj, ws))) {
+    await branchBack(proj, ws)
     await sparseAdd(proj, ws.paths, ws.path, ws.branch).catch(e => {
       throw new Error(`git worktree add failed: ${gitWhy(e)}`)
     })
+  }
   if (ws.codespace) await hostUp(ws.host!, true).catch(() => {}) // started again (connect's csUp): hostUp refuses an archived one's otherwise
   if (ws.host) await readHostCfgs(ws)
   else if (proj.kind !== 'scratch') await copyIncludes(proj, ws) // archiving took them with the worktree
   if (proj.kind !== 'scratch') await filesBack(ws)
+  if (!proj.host && proj.git !== false) await git(proj, 'update-ref', '-d', archivedHead(ws.id)).catch(() => {})
   ws.archived = false
   ws.archivedAt = undefined
   broken.delete(ws.id) // a scan between archive's teardown and its archived flag marked it gone: away, wsPeek saw nothing and rm asked nothing
