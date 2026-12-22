@@ -1013,3 +1013,69 @@ test('A85: the permission ceiling: a scheduled codex under it, agents refused ab
   await win.call('permCeiling', { max: null })
   assert.equal((await rig.rpc('state')).settings.agentPermMax, undefined)
 })
+
+// S77: whatever a task's profile says, its run starts under the ceiling, or not at all; a bot's task never starts an agent
+// that never asks, saved or run
+test('S77: a scheduled run under the permission ceiling, its profile in Bypass too; a bot never schedules one that never asks', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('presetSave', { name: 'wild', add: true, set: { agent: 'claude', perm: 'bypassPermissions' } })
+  await rig.rpc('presetSave', { name: 'flags', add: true, set: { agent: 'claude', args: '--dangerously-skip-permissions' } })
+  await rig.rpc('presetSave', { name: 'edits', add: true, set: { agent: 'claude', args: '--permission-mode acceptEdits' } })
+  const claudes = () => (existsSync(join(rig.home, 'fake.log')) ? rig.fakeLog() : []).filter((l: any) => l.bin === 'claude' && l.args.join(' ').includes('--settings')).map((l: any) => l.args as string[])
+  const modeOf = (a: string[]) => (i => (i < 0 ? undefined : a[i + 1]))(a.indexOf('--permission-mode'))
+  const add = (preset: string, more = {}) => rig.rpc('scheduleSet', { project: p.id, when: 'every day at 9am', prompt: `nightly ${preset}`, preset, ...more })
+  const started = async (id: string) => {
+    const n = claudes().length
+    const r = await rig.rpc('scheduleRun', { id })
+    assert.equal(r.ok, true, r.what)
+    return until(() => claudes()[n], 'its claude')
+  }
+  // no ceiling: a task of yours as it is
+  const wild = await add('wild')
+  assert.equal(modeOf(await started(wild.id)), 'bypassPermissions')
+  // Plan, no mode of its own: in Plan, in a new workspace and in a new tab of its folder
+  await rig.rpc('permCeiling', { max: 'plan' })
+  assert.equal(modeOf(await started(wild.id)), 'plan')
+  const local = await add('wild', { ws: 'local', fresh: true })
+  assert.equal(modeOf(await started(local.id)), 'plan')
+  // its flags win over any mode: never started, a failed run that says why
+  for (const name of ['flags', 'edits']) {
+    const s = await add(name)
+    const n = [claudes().length, (await rig.rpc('state')).workspaces.length]
+    const r = await rig.rpc('scheduleRun', { id: s.id })
+    assert.equal(r.ok, false)
+    assert.match(r.what, /not started: its agent runs above the permission ceiling \(Plan/)
+    await sleep(300) // nothing starts
+    assert.deepEqual([claudes().length, (await rig.rpc('state')).workspaces.length], n)
+  }
+  // Ask, a stored auto: no mode at all, the agent's own asking; the profile's Bypass isn't inherited either
+  await rig.rpc('permCeiling', { max: null })
+  const auto = await add('wild', { perm: 'auto' })
+  await rig.rpc('permCeiling', { max: 'ask' })
+  assert.equal(modeOf(await started(auto.id)), undefined)
+  assert.equal(modeOf(await started(wild.id)), undefined)
+  // a bot's: refused as it's set, new or changed, whatever the ceiling lowers it to
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Night' })
+  const by = { bot: bot.id, botKey: BOT_KEY }
+  for (const max of ['ask', null]) {
+    await rig.rpc('permCeiling', { max })
+    for (const preset of ['wild', 'flags']) await assert.rejects(add(preset, by), /a bot can't start an agent .*: the user starts it/)
+    await assert.rejects(rig.rpc('scheduleSet', { id: wild.id, prompt: 'its own words', ...by }), /a bot can't start an agent (that never asks|above the permission ceiling)/)
+  }
+  // …and at its run: one it saved while its profile still asked
+  await rig.rpc('presetSave', { name: 'calm', add: true, set: { agent: 'claude' } })
+  const calm = await add('calm', by)
+  assert.equal(modeOf(await started(calm.id)), undefined)
+  await rig.rpc('presetSave', { name: 'calm', set: { agent: 'claude', perm: 'bypassPermissions' } })
+  const n = claudes().length
+  const r = await rig.rpc('scheduleRun', { id: calm.id })
+  assert.equal(r.ok, false)
+  assert.match(r.what, /a bot can't start an agent that never asks/)
+  await sleep(300) // nothing starts
+  assert.equal(claudes().length, n)
+  // yours again once you name its agent: as any task of yours
+  await rig.rpc('scheduleSet', { id: calm.id, preset: 'calm' })
+  assert.equal(modeOf(await started(calm.id)), 'bypassPermissions')
+})

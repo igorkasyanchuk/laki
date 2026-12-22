@@ -1,6 +1,6 @@
 // prompts for later: the board's to-dos, the calendar's reminders and scheduled tasks. core.ts imports it, and its users import it directly.
 
-import { permClamp } from './agentWaits.ts'
+import { permClamp, runPerm } from './agentWaits.ts'
 import { TIDY_ACTION } from '../shared/memoryTidy.ts'
 import { now as clock } from '../shared/clock.ts' // the rig's LAKI_NOW, Date.now() otherwise
 import { createHash, randomUUID } from 'node:crypto'
@@ -17,7 +17,7 @@ import { accountFor, usageWho } from './accounts.ts'
 import { lockedNotice } from './alerts.ts'
 import { capOver, dayOver } from './cap.ts'
 import { keysLocked, onKeys, wrapping } from './keychain.ts'
-import { addTab, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, SAFE_GIT, onGitHub, presetNamed, prOf, projectArchived, run, save, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
+import { addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, SAFE_GIT, onGitHub, presetNamed, prOf, projectArchived, run, save, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
 import { keptEnv } from '../shared/env.ts'
 import { fenced, fillAway, fillEvent, plain, untrusted } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
@@ -217,7 +217,7 @@ export const botTask = (p: { id?: unknown; askBot?: unknown; reportTo?: unknown 
   const old = typeof p.id === 'string' ? state.schedules?.find(x => x.id === p.id) : undefined
   return !!p.askBot || String(p.reportTo ?? '').startsWith('bot:') || !!old?.askBot || !!old?.reportTo?.startsWith('bot:')
 }
-export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: 'off' }): Schedule {
+export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: 'off'; fromBot?: string | null /* S77: the bot whose call this is (main.ts' word, nobody else's); null: yours, naming its agent: no bot's any more */ }): Schedule {
   const old = o.id ? findSchedule(o.id) : undefined
   if (o.archived !== undefined && typeof o.archived !== 'boolean') throw new Error('archived? true or false')
   if (o.archived && !old) throw new Error('archive which task? (its id)')
@@ -374,6 +374,10 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   if (s.on) delete s.fails, delete s.pausedWhy, delete s.pausedField
   delete s.again
   s.name = s.name?.trim() || undefined
+  // S77: a bot's, new or changed: never an agent that never asks (whatever the ceiling lowers it to), nor one above it
+  if (o.fromBot) s.fromBot = o.fromBot
+  else if (o.fromBot === null) delete s.fromBot
+  if (o.fromBot && !bot && !s.workflow && !s.widget && (startsAskless(s, 'auto') || startsAskless({ preset: s.preset, perm: runPerm(s.preset, s.perm) }))) throw new Error(`a bot can't start an agent ${askless()}: the user starts it`)
   // T4: on an event instead of a clock (no times, no next); what it heard starts over when the event changes
   const trig = aft ? undefined : triggerOf(s.trigger, s) // after another task: its old event goes (one trigger a task)
   const what = (t?: TaskTrigger) => JSON.stringify([t?.event, t?.branch, t?.label])
@@ -1226,6 +1230,15 @@ async function emptyGone(r: ScheduleRun, d: { files: number; dirty?: number } | 
   changed()
 }
 
+// S77: the mode its agent starts in, on both ways a run starts one: under the ceiling (its profile's mode too), and none at
+// all when its agent would still be above it (its profile's flags win), nor one that never asks for a task a bot made
+function startPerm(s: Schedule): string | undefined {
+  s.perm = permClamp(s.perm, `scheduled task ${s.id}`) // A85: stored lower where it was above
+  const perm = runPerm(s.preset, s.perm, `scheduled task ${s.id}`)
+  if ((state.settings?.agentPermMax || s.fromBot) && startsAskless({ preset: s.preset, perm })) throw new Error(s.fromBot ? `a bot can't start an agent ${askless()}: the user starts it` : `not started: its agent runs ${askless()}`)
+  return perm
+}
+
 // one run: a new workspace with the agent and the prompt, or the prompt to the workspace's agent. asked: Run now (its
 // condition isn't checked: you asked); late: a catch-up's words (T2), before what it did
 export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boolean; late?: string; event?: TaskEventIn; again?: boolean } = {}): Promise<ScheduleRun> {
@@ -1373,11 +1386,12 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
       // run's, or one after its workspace was archived or deleted; the runs after go there)
       const title = wsTitle(s, now)
       // its base branch gone: wsNew refuses it, so the run fails and says so (never off another branch)
+      const perm = startPerm(s)
       if (s.ws === 'same' && sameMaking.has(s.id)) throw new Error('skipped: its first run is still making its workspace')
       if (s.ws === 'same') sameMaking.add(s.id)
       const pr = o.event?.kind.startsWith('pr.') && plain(o.event.url) // T4: a PR's event: the PR is its workspace's link
       const onPr = s.ws !== 'local-new' && prUrl // a /laki comment on a PR: a worktree on its branch
-      const ws = await wsNew({ project: s.project, preset: s.preset, prompt, name: title, vars: true, model: s.model, effort: s.effort, perm: (s.perm = permClamp(s.perm, `scheduled task ${s.id}`)), ...(s.ws !== 'local-new' && s.base && { base: s.base }), ...(s.ws !== 'local-new' && s.noSetup && { noSetup: true }), ...(s.ws === 'local-new' && { local: true, another: true }), ...(onPr ? { pr: onPr } : pr && { linked: pr, guessed: true }), ...(o.event && { outside: true }) }).finally(() => sameMaking.delete(s.id))
+      const ws = await wsNew({ project: s.project, preset: s.preset, prompt, name: title, vars: true, model: s.model, effort: s.effort, perm, ...(s.ws !== 'local-new' && s.base && { base: s.base }), ...(s.ws !== 'local-new' && s.noSetup && { noSetup: true }), ...(s.ws === 'local-new' && { local: true, another: true }), ...(onPr ? { pr: onPr } : pr && { linked: pr, guessed: true }), ...(o.event && { outside: true }) }).finally(() => sameMaking.delete(s.id))
       // on the task as it is now: one edited while its workspace was made is another object (scheduleSet replaces it), and
       // one moved elsewhere meanwhile takes none
       const cur = state.schedules?.find(x => x.id === s.id)
@@ -1408,7 +1422,7 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
           r.what = 'queued' in sent ? `queued for its tab, ${live.name} (it was working)` : `sent to its tab, ${live.name}`
         }
       } else {
-        const t = addTab(ws.id, { preset: s.preset, prompt, vars: true, model: s.model, effort: s.effort, perm: (s.perm = permClamp(s.perm, `scheduled task ${s.id}`)) }) // A82, A83, A85: under the ceiling, lowered where it was above
+        const t = addTab(ws.id, { preset: s.preset, prompt, vars: true, model: s.model, effort: s.effort, perm: startPerm(s) }) // A82, A83, S77
         if (s.fresh) (t.schedule = s.id), save()
         r.tab = t.id
         r.what = `started ${s.fresh ? 'fresh ' : ''}in a new tab, ${t.name}`

@@ -193,9 +193,9 @@ gets `settings.codexAgentPerm` (unset: auto; acceptEdits only where boxed, else 
 **The permission ceiling** (A85): `settings.agentPermMax`, set only by the window's `permCeiling { max, confirm }` (Bypass
 permissions typed BYPASS; main.ts refuses `permWrites` from any other caller: an agent, a bot's turn, the CLI, MCP, remote
 access). `PERM_RANK` orders plan, ask, acceptEdits, auto, bypassPermissions; `startsAskless` then refuses what ranks above
-it (what never asks ranks as bypass, codex's boxed Accept edits as acceptEdits), unset: the old rule (none that never
+it (what never asks ranks as bypass, codex's boxed Accept edits as acceptEdits, a mode a profile's own flags set as that mode: `permOfArgs`), unset: the old rule (none that never
 asks). Stored modes, the window's alone: `Bot.perm` (the agents a bot starts: agentWaits.ts `agentPerm`), a scheduled
-task's `perm`, a `RunAction.perm`, each lowered to the ceiling at its next use (`permClamp`, a log line); a batch step's
+task's `perm` (its profile's mode too: `runPerm`, S77), a `RunAction.perm`, each lowered to the ceiling at its next use (`permClamp`, a log line); a batch step's
 `perm` (from the bot, within the ceiling), else its bot's, else the codex default.
 
 **MCP tool rules** (C16): a project's `mcpRules`, `{ act: deny | ask, rule: server__tool(arg:glob) }` (shared/ask.ts `mcpRuleOk`: never a bare *, a chained or risky value; `mcpRuleOf`: deny wins over ask), set only from the Mac (projectSet, rpcGates' MAC_ONLY; Settings › the project › MCP tool rules). At a PermissionRequest (mcpRules.ts): a deny answers its no as your click would (`denyOf`), no card, a line in daemon.log and the workspace's log; an ask holds it (`held`), so no allow rule, streak or hotkey answers it. At PreToolUse too, so a tool Claude Code would run unasked (allowed before, a mode that never asks) is held: while any project has MCP rules the tool-gates flag is on (widgetEvents.ts `toolGateFlag`), claude's hook waits for Laki's answer, and `toolGate` answers a deny with `permissionDecision: deny`, an ask with `ask`, before any extension's gate. ponytail: Laki not answering lets the call through, as a gate that isn't failClosed.

@@ -260,3 +260,5 @@ U71, the list's keyboard (Schedules.tsx `Grouped`, the Workflows page's too): a 
 `contextmenu` at its corner, so its menu (*Move to group* for the picked ones) opens as a right click's.
 
 A85: a task's `perm` is the window's alone (not laki_schedule_add's), under `settings.agentPermMax`: lowered to it at its next run, said in the log.
+
+S77: the profile's mode too (schedule.ts `startPerm`, agentWaits.ts `runPerm`): a run whose task's or profile's mode is above the ceiling starts in the ceiling's, passed always ('' for Ask: the agent's own asking, never the profile's mode); a profile whose flags still go above it (`startsAskless`: flags win, `permOfArgs`) starts nothing, a failed run with why. No ceiling: a task of yours as it is. A bot's `scheduleSet` of an agent that never asks is refused, new or changed; `Schedule.fromBot` (main.ts' word; you naming its agent in the window clears it) keeps its runs to the same.

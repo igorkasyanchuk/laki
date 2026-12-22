@@ -1986,6 +1986,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (method === 'send' && params && typeof params === 'object' && 'files' in params) params = { ...params, files: undefined, ...(bot && { text: `${params.text ?? ''}${botWork.botSendFiles(bot, params.target, params.files)}` }) } // a bot's files, copied where an agent reads them; anyone else's: dropped
     if ((bot || ai) && method === 'scheduleSet' && params?.check !== undefined) throw new Error("only the user sets or drops a scheduled task's check: its script runs as them") // W18
     if (bot && method === 'scheduleSet' && scheduleMod.botTask(params ?? {})) throw new Error("a bot can't make or change a task that asks a bot or reports to one: the user does") // nor schedule itself
+    if (method === 'scheduleSet' && params && typeof params === 'object') params = { ...params, fromBot: bot ?? (app && !ai && params.preset !== undefined && !core.agentCaller(params.from) ? null : undefined) } // S77: main's own word: whose task it is
     if (method === 'ticketMint' && !(app && sock && (inRig() || (process.platform === 'darwin' && (await core.appPeer(sock.remotePort ?? 0)))))) throw new Error("only Laki's app makes a Touch ID ticket, as it asks for Touch ID")
     params = ticketNo(method, params)
     if (sock && method === 'hook') await hookWho(sock, params ?? {}, known, app)

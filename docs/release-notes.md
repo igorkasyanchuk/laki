@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - A sandboxed agent (agy and others) no longer raises macOS's Keychain Not Found window with its Reset To Defaults button.
+- A scheduled task keeps to the permission ceiling even when its profile is in Bypass permissions, and a bot can't schedule an agent that never asks.
 
 ## 0.106.0 · Dec 21, 2026
 

@@ -37,6 +37,17 @@ export function permClamp(perm: string | undefined, what: string): string | unde
   log(`${what}: its mode ${perm} is above the permission ceiling (${max}): ${to ?? 'its agent asks'} this run`)
   return to
 }
+// S77: the mode a scheduled run starts in: its task's, else its profile's, held to the ceiling, always said when either is
+// above it ('': the agent's own asking), so a profile's mode is never inherited past it; undefined: the profile's, as it is.
+// No ceiling: the task's as it is. A profile's flags win over any mode: startsAskless is asked with this one after
+export function runPerm(preset: string, perm: string | undefined, what?: string): string | undefined {
+  const max = state.settings?.agentPermMax
+  const pr = presetNamed(preset)
+  if (withinCeiling(perm ?? pr?.perm, max)) return perm
+  const to = max && PERMS[(pr?.agent ?? preset) as Agent]?.some(x => x[0] === max) ? max : ''
+  if (what) log(`${what}: its mode ${perm ?? pr?.perm ?? 'ask'} is above the permission ceiling (${max}): ${to || 'its agent asks'} this run`)
+  return to
+}
 // A85: the ceiling, the window's alone (main.ts refuses any other caller): Bypass permissions typed (BYPASS); null clears
 export function permCeiling(p: { max?: unknown; confirm?: unknown }) {
   const max = p.max === null || p.max === undefined || p.max === '' ? undefined : String(p.max)
