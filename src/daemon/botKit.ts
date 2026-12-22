@@ -92,17 +92,24 @@ export async function botSearch(o: { id: string; q: string }) {
   return hits.sort((x, y) => y.at - x.at).slice(0, 50)
 }
 
+// A95: a file's name kept as it is in any script (composed: macOS hands some back decomposed), the rest a dash; and a
+// place for it in a folder: a taken name -2, -3. ponytail: 120 characters: a CJK name that long is over Linux's 255 bytes
+export const fileSafe = (v: unknown) => basename(String(v ?? '')).normalize('NFC').replace(/[^\p{L}\p{M}\p{N}_.@ -]+/gu, '-').replace(/^[-.]+/, '').slice(0, 120)
+export function freeIn(folder: string, name: string) {
+  let to = join(folder, name)
+  for (let i = 2; existsSync(to); i++) to = join(folder, name.replace(/(\.[^.]*)?$/, x => `-${i}${x}`))
+  return to
+}
+
 // L9: Add files… (its Artifacts tab, a drop on it): yours, copied into its artifacts as from/you/<day>/<name> (a taken
 // name: -2, -3), FILE_MAX each; it reads them with its artifacts tools, as a workspace's kept ones
 export function botFileAdd(o: { id: string; name: string; data: string }) {
   const b = findBot(o.id)
   const buf = typeof o.data === 'string' ? Buffer.from(o.data, 'base64') : null
   if (!buf || buf.length > FILE_MAX) throw new Error(`a file up to ${FILE_MAX >> 20} MB`)
-  const name = basename(String(o.name ?? '')).replace(/[^\p{L}\p{N}_.@ -]+/gu, '-').replace(/^[-.]+/, '').slice(0, 120) || 'file'
   const day = join(botDir(b.id), 'artifacts', 'from', 'you', new Date(now()).toISOString().slice(0, 10))
   mkdirSync(day, { recursive: true, mode: 0o700 })
-  let to = join(day, name)
-  for (let i = 2; existsSync(to); i++) to = join(day, name.replace(/(\.[^.]*)?$/, x => `-${i}${x}`))
+  const to = freeIn(day, fileSafe(o.name) || 'file')
   writeFileSync(to, buf, { mode: 0o600, flag: 'wx' }) // wx: never through a link left there
   changed()
   return { saved: to }

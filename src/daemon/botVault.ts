@@ -12,8 +12,8 @@ import { now } from '../shared/clock.ts'
 import type { Bot } from '../shared/types.ts'
 import { aiCard, aiTurn } from './ai.ts'
 import { botAct, vaultLast } from './botActs.ts'
-import { botChat, botDir, findBot, turnChat } from './bots.ts'
-import { changed, save, state } from './core.ts'
+import { botDir, findBot, turnChat } from './bots.ts'
+import { changed, log, save, state } from './core.ts'
 import { keyFiles, keyRead, keysWhere, keyWrite, keyWriteSafe } from './keychain.ts'
 import { MAX_TEXT } from './files.ts'
 import { fetchPublic, loopHost, ownPorts } from './netAddr.ts'
@@ -112,7 +112,7 @@ export const vaultSaved = (id: string, name: string, since: number) => !!state.b
 export async function botHttp(o: { bot?: string; botChat?: string; method?: string; url?: string; headers?: Record<string, unknown>; body?: string }) {
   if (typeof o.bot !== 'string' || !o.bot) throw new Error("only in a bot's chat")
   const b = findBot(o.bot)
-  const signal = aiTurn(turnChat(b.id, o.botChat)).signal // Stop ends it
+  const { signal, own } = aiTurn(turnChat(b.id, o.botChat)) // Stop ends it; A94: its own chat's, a thread's or a lane's, read once: it may have ended by the time the answer comes
   const method = String(o.method ?? 'GET').toUpperCase()
   if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].includes(method)) throw new Error('method: GET, POST, PUT, PATCH, DELETE or HEAD')
   const headers = Object.fromEntries(Object.entries(o.headers && typeof o.headers === 'object' ? o.headers : {}).map(([k, v]) => [String(k), String(v)]))
@@ -132,17 +132,19 @@ export async function botHttp(o: { bot?: string; botChat?: string; method?: stri
     if (!named.length) return
     const u = URL.canParse(at) ? new URL(at) : undefined
     const http = { method, host: all(u?.host ?? ''), path: all(u?.pathname ?? ''), names: named, status, ...(why && { why: all(why).slice(0, 200) }), redirects: hops }
-    botAct(b.id, { kind: 'vault-http', label: `${method} ${http.host}${http.path} with ${named.join(', ')}: ${status === 'refused' ? `refused, ${http.why}` : status}${hops ? ` (${hops} redirect${hops === 1 ? '' : 's'})` : ''}`, origin: aiTurn(botChat(b.id)).own ? 'your message' : 'on its own', http })
+    botAct(b.id, { kind: 'vault-http', label: `${method} ${http.host}${http.path} with ${named.join(', ')}: ${status === 'refused' ? `refused, ${http.why}` : status}${hops ? ` (${hops} redirect${hops === 1 ? '' : 's'})` : ''}`, origin: own ? 'your message' : 'on its own', http })
   }
   let last = String(o.url ?? '')
+  const r = await httpGo().catch((e: Error) => {
+    audit('refused', last, e.message)
+    throw new Error(all(e.message)) // S76: a fetch error may carry a value
+  })
   try {
-    const r = await httpGo()
     audit(r.status, last)
-    return r
   } catch (e) {
-    audit('refused', last, (e as Error).message)
-    throw new Error(all((e as Error).message)) // S76: a fetch error may carry a value
+    log(`bot ${b.id}: a vault request not in its Activity: ${all((e as Error).message)}`) // A94: it was sent: never an error to try again
   }
+  return r
   async function httpGo() {
     if ([...Object.keys(headers), String(o.url ?? '')].some(s => HAS_REF.test(s))) throw new Error('a secret goes in a header or the body, never the address')
     for (const n of used) if (!b.vault?.some(v => v.name === n)) throw new Error(`no secret ${n} in its vault: the user adds it (Settings › Vault)`)

@@ -32,6 +32,7 @@ import { execGroup, killGroup, own } from './resources.ts'
 import { MAX_TEXT, MEDIA_MAX } from './files.ts'
 import { realOf } from './wrapBox.ts'
 import { artFile, artifactList, artifacts, artNo, links } from './artifacts.ts'
+import { fileSafe, freeIn } from './botKit.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
 import { botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, unblocked } from './bots.ts'
@@ -487,14 +488,14 @@ export function botFileAct(o: { id?: string; op?: string; path?: string; to?: st
 // ---------- artifacts: the files a bot keeps (<its folder>/artifacts), from text or a file of its folders or artifacts;
 // files another bot sent it under from/<sender>/<day>/
 export const artDir = (id: string) => join(botDir(id), 'artifacts')
-const safeName = (v: unknown) => basename(String(v ?? '')).replace(/[^\w.@ -]+/g, '-').replace(/^[-.]+/, '').slice(0, 120)
 export function botArtifact(o: { bot?: string; name?: string; text?: string; path?: string }) {
   const b = mine(o.bot)
-  const name = safeName(o.name ?? (o.path ? basename(String(o.path)) : ''))
+  const asked = basename(String(o.name ?? o.path ?? '')).normalize('NFC')
+  const name = fileSafe(asked)
   if (!name) throw new Error('a file name (name)')
   if (name.toLowerCase() === 'inbox') throw new Error('not its inbox: another name') // A25
   mkdirSync(artDir(b.id), { recursive: true, mode: 0o700 })
-  const to = join(artDir(b.id), name)
+  const to = name === asked ? join(artDir(b.id), name) : freeIn(artDir(b.id), name) // A95: the same name again replaces it; one cleaned to another's never does
   if (o.path !== undefined) {
     const from = pathIn(b, o.path, { own: true })
     if (statSync(from).size > FILE_MAX) throw new Error(`over ${FILE_MAX >> 20} MB`)
@@ -564,9 +565,7 @@ export function inboxTake(b: Bot, ws: Workspace, files: unknown) {
   const day = join(box, new Date(now()).toISOString().slice(0, 10))
   mkdirSync(day, { recursive: true, mode: 0o700 })
   return from.map(f => {
-    const name = safeName(basename(f.real)) || 'file'
-    let to = join(day, name)
-    for (let i = 2; existsSync(to); i++) to = join(day, name.replace(/(\.[^.]*)?$/, x => `-${i}${x}`))
+    const to = freeIn(day, fileSafe(f.real) || 'file')
     copyFileSync(f.real, to)
     chmodSync(to, 0o600)
     return { name: basename(to), size: f.size, path: relative(artDir(b.id), to), abs: to }
@@ -577,7 +576,7 @@ function inboxOf(b: Bot, ws: Workspace) {
   const r = inboxRoot(b.id)
   mkdirSync(r, { recursive: true, mode: 0o700 })
   const had = readdirSync(r).find(d => d === ws.id || d.endsWith(`-${ws.id}`))
-  return join(r, had ?? (s => (s && s !== ws.id ? `${s}-${ws.id}` : ws.id))(safeName(wsShown(ws)).replace(/\s+/g, '-').toLowerCase().slice(0, 40)))
+  return join(r, had ?? (s => (s && s !== ws.id ? `${s}-${ws.id}` : ws.id))(fileSafe(wsShown(ws)).replace(/\s+/g, '-').toLowerCase().slice(0, 40)))
 }
 // Keep: an inbox file into its own artifacts (a taken name: -2, -3); Delete is botArtifactRm's
 export function botInboxKeep(o: { id?: string; path?: string }) {
@@ -596,11 +595,9 @@ export function botKeep(o: { bot?: string; ws?: string; path?: string }) {
   const ws = findWs(String(o.ws ?? ''))
   const from = artFile(ws.storage, o.path)
   if (statSync(from).size > FILE_MAX) throw new Error(`over ${FILE_MAX >> 20} MB`)
-  const day = join(artDir(b.id), 'from', (n => (n && n.toLowerCase() !== 'you' ? n : ws.id))(safeName(wsShown(ws))), new Date(now()).toISOString().slice(0, 10)) // from/you: the files you added (L9)
+  const day = join(artDir(b.id), 'from', (n => (n && n.toLowerCase() !== 'you' ? n : ws.id))(fileSafe(wsShown(ws))), new Date(now()).toISOString().slice(0, 10)) // from/you: the files you added (L9)
   mkdirSync(day, { recursive: true, mode: 0o700 })
-  const name = safeName(basename(from)) || 'file'
-  let to = join(day, name)
-  for (let i = 2; existsSync(to); i++) to = join(day, name.replace(/(\.[^.]*)?$/, x => `-${i}${x}`))
+  const to = freeIn(day, fileSafe(from) || 'file')
   copyFileSync(from, to)
   return done({ saved: to })
 }
@@ -740,7 +737,7 @@ export function botPageHttp(path: string, theme = new URLSearchParams()): { code
 // ---------- files with a message: copies, never links (ponytail: a big file is copied each time), from its artifacts, its
 // folders or files sent to it; FILES_MAX a send, each at most FILE_MAX; a page's folder goes whole
 const FILES_MAX = 10
-const botFrom = (to: Bot, from: Bot) => join(artDir(to.id), 'from', safeName(from.name) || from.id, new Date(now()).toISOString().slice(0, 10))
+const botFrom = (to: Bot, from: Bot) => join(artDir(to.id), 'from', fileSafe(from.name) || from.id, new Date(now()).toISOString().slice(0, 10))
 export function filesTo(b: Bot, into: string, v: unknown): string[] {
   if (v === undefined || v === null || (Array.isArray(v) && !v.length)) return []
   const list = (Array.isArray(v) ? v : [v]).map(String)

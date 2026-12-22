@@ -23,6 +23,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - When GitHub's `gh` is signed out, Laki says so: one notification and a bar with *Sign in*, on this Mac or an SSH host. Before, PRs and checks just stopped updating.
 - The Reader's message box grows as a long line wraps, up to 8 lines, and the chat stays at its end.
 - A closed browser page opens again with ⇧⌘T and Undo.
+- A bot's request with a Vault secret works from its side threads too: it went out, but the bot got an error and could send it twice.
+- A bot's files keep their names in any language, and two of them no longer replace each other.
 
 ## 0.107.0 · Dec 22, 2026
 

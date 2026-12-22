@@ -2,11 +2,12 @@
 // (a routine's turn on it, yours on the main one), a search of its chats, Export, Import (a profile and a project not
 // here left out, routines off) and Duplicate (with your memory lines)
 import assert from 'node:assert/strict'
-import { writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { quietTill, restTill } from '../src/shared/types.ts'
-import { fresh, openrouter, reply, until } from './helpers.ts'
+import { fileSafe } from '../src/daemon/botKit.ts'
+import { BOT_KEY, fresh, openrouter, reply, until } from './helpers.ts'
 
 test('quietTill: inside, outside, past midnight, unset or the same', () => {
   const at = (h: number, m = 0) => new Date(2026, 11, 14, h, m).getTime()
@@ -179,4 +180,23 @@ test('bot files: snooze, add files, storage, a quick prompt added, spend in the 
   assert.equal(w.quiet, undefined)
   assert.equal(w.snooze, undefined)
   assert.equal(w.capDay, undefined)
+})
+
+test("A95: a bot's files named in any script keep their names; two that clean to one name are two files; the same name again replaces it", async t => {
+  // Cyrillic; Japanese; accented, decomposed as macOS hands it; Thai with its marks; out of the folder, hidden
+  for (const [asked, got] of [['\u0417\u0432\u0456\u0442.md', '\u0417\u0432\u0456\u0442.md'], ['\u5831\u544a.html', '\u5831\u544a.html'], ['re\u0301sume\u0301.md', 'r\u00e9sum\u00e9.md'], ['\u0e17\u0e35\u0e48.txt', '\u0e17\u0e35\u0e48.txt'], ['../x', 'x'], ['.hidden', 'hidden'], ['a:b?.md', 'a-b-.md'], ['..', '']]) assert.equal(fileSafe(asked), got)
+  const rig = await fresh(t)
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const save = async (name: string, text: string) => (await rig.rpc('botArtifact', { bot: bot.id, botKey: BOT_KEY, name, text })).saved.split('/').at(-1)
+  const files = [['\u0417\u0432\u0456\u0442.md', 'one'], ['\u041e\u0433\u043b\u044f\u0434.md', 'two'], ['Q1: plan.md', 'three'], ['Q1? plan.md', 'four']]
+  const saved: string[] = []
+  for (const [name, text] of files) saved.push(await save(name, text))
+  assert.deepEqual(saved, ['\u0417\u0432\u0456\u0442.md', '\u041e\u0433\u043b\u044f\u0434.md', 'Q1- plan.md', 'Q1- plan-2.md'])
+  const dir = join(rig.data, 'bots', bot.id, 'artifacts')
+  assert.deepEqual(saved.map(f => readFileSync(join(dir, f), 'utf8')), files.map(f => f[1]), 'each its own text')
+  assert.equal(await save(files[0][0], 'again'), saved[0])
+  assert.equal(readFileSync(join(dir, saved[0]), 'utf8'), 'again')
+  assert.equal(readdirSync(dir).filter(f => f.endsWith('.md')).length, 4)
+  await assert.rejects(save('inbox', 'x'), /not its inbox/)
 })

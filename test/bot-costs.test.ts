@@ -165,6 +165,19 @@ test("a bot's vault: the value to no AI, chat, log or file of Laki's; laki_bot_h
   await rig.rpc('botAsk', { id: bot.id, text: 'plain' })
   await idle()
   assert.equal((await vaultActs()).length, 1, 'no secret: not logged')
+  // A94: from a side thread, the main chat idle: sent once, its answer told, one line; a refused one says why
+  const th = await rig.rpc('botThread', { id: bot.id, op: 'new', title: 'Side' })
+  const before = seen.length
+  const post = { url: `http://127.0.0.1:${port}/echo`, method: 'POST', headers: { Authorization: 'Bearer {{vault:GH_TOKEN}}' }, body: 'x' }
+  or.answers.push(call('laki_bot_http', post), reply({ content: 'Posted.' }))
+  assert.deepEqual(await rig.rpc('botAsk', { id: bot.id, thread: th.id, text: 'post it' }), { text: 'Posted.' })
+  assert.match(toolSaid(), /"status":200/)
+  assert.equal(seen.length, before + 1, 'once')
+  assert.deepEqual((await vaultActs()).filter((a: any) => a.http.method === 'POST').map((a: any) => [a.http.status, a.origin]), [[200, 'your message']])
+  or.answers.push(call('laki_bot_http', { ...post, url: `http://localhost:${port}/echo` }), reply({ content: 'No.' }))
+  await rig.rpc('botAsk', { id: bot.id, thread: th.id, text: 'and there' })
+  assert.match(toolSaid(), /localhost is none of its vault's sites/)
+  assert.deepEqual([seen.length, (await vaultActs()).filter((a: any) => a.http.method === 'POST' && a.http.status === 'refused').length], [before + 1, 1])
   // a redirect on its site is followed; off it, not; another host, plain http to one not local, the address: refused
   const refused = async (args: object, why: RegExp) => {
     or.answers.push(call('laki_bot_http', args), reply({ content: 'ok' }))

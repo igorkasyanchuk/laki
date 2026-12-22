@@ -9,7 +9,7 @@ but `botHttp` is refused (call()); the `vault` card's Save needs the window's `b
 where to allow it (a site that keeps what it's sent, a gist or an issue, would publish it). Only the window sets it
 (`botVaultSet`'s `body`: Settings › Vault's tick, or the card's in `Ai.tsx`, which sends the card's name, note and sites
 only: `botVaultAsk` never carries the bot's word for it). S76: `botHttp` keeps the values `fill` put in this request
-(`filled`, in memory for the call) and masks them as well as the vault's current ones (`all`) in the URL, the
+(A94: its Stop and its Activity's origin are the turn's that asked, a thread's or a lane's too, read once as it starts; a line that can't be written never makes a sent request an error; `filled`, in memory for the call) and masks them as well as the vault's current ones (`all`) in the URL, the
 Content-Type, the body, its Activity line and any error; `botVaultSet` refuses a value under 4 characters (`scrubOne`
 skips those). Tested in `test/bot-costs.test.ts`.
 **Its own tools** (A13, `botTools.ts`): `Bot.tools` (`BOT_TOOLS`; a name, `url` or `cmd` and `args`, `token`: a vault
