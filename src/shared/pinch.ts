@@ -24,7 +24,7 @@ export function pinchPage(say: (v: PinchView) => void, max: number) {
   const wheel = (e: WheelEvent) => {
     if (e.defaultPrevented) return
     if (e.ctrlKey) {
-      if (z > 1) e.preventDefault()
+      if (z > 1 && e.cancelable) e.preventDefault() // the rest of a pinch whose first wasn't stopped can't be: an error in the page's console
       const z1 = Math.min(max, Math.max(1, z * Math.exp(-Math.max(-50, Math.min(50, e.deltaY)) / 100)))
       set(z1, x + (e.clientX / innerWidth) * (z - z1), y + (e.clientY / innerHeight) * (z - z1))
       clearTimeout(end)
@@ -34,4 +34,5 @@ export function pinchPage(say: (v: PinchView) => void, max: number) {
   addEventListener('wheel', wheel, { passive: true })
   say({ z, x, y }) // a new page starts as it is
 }
-export const PINCH = `<script>(${pinchPage})(v => parent !== window && parent.postMessage({ laki: 'artPinch', z: v.z, x: v.x, y: v.y }, '*'), ${PINCH_MAX})</script>`
+// hi: the page has it (Artifacts.tsx: one with none, a link's, is drawn as it is)
+export const PINCH = `<script>parent !== window && (parent.postMessage({ laki: 'artPinch', hi: true }, '*'), (${pinchPage})(v => parent.postMessage({ laki: 'artPinch', z: v.z, x: v.x, y: v.y }, '*'), ${PINCH_MAX}))</script>`

@@ -957,6 +957,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
   useEffect(() => {
     if (!onBranch) return
     const read = () => void api.call('branches', { project: p.project }).then(r => (setBranches(r.branches), setOut(r.out)), () => {}) // background: made or switched in a terminal meanwhile
+    read()
     window.addEventListener('focus', read)
     return () => window.removeEventListener('focus', read)
   }, [onBranch, p.project])
@@ -1044,7 +1045,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
       setRivals(theirs.rivals ?? [])
       setPrev(theirs.prev)
       setTplName(theirs.tpl ?? '')
-      return setP(x => ({ ...x, ...theirs.p, ...(!ok && { preset: x.preset, model: x.model, effort: x.effort, perm: x.perm, fast: x.fast, sandbox: x.sandbox }), project: id, noSetup: undefined, ...picked }))
+      return setP(x => ({ ...x, branch: undefined, ...theirs.p, ...(!ok && { preset: x.preset, model: x.model, effort: x.effort, perm: x.perm, fast: x.fast, sandbox: x.sandbox }), project: id, noSetup: undefined, ...picked }))
     }
     if (dirty && id !== p.project) draftKeep(p.project, undefined)
     set(id !== p.project ? { ...k, branch: undefined } : k) // a branch is that project's

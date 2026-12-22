@@ -56,3 +56,10 @@ step N (its title):*, in the Reader's box (`onPick`), else a `laki-step-ask` eve
 the tabs whose Reader is up); U79: with none drawn, the window's (App.tsx `stepNow`) shows that tab as its Reader and puts
 the words after its draft (`draftAppend`). A tab's tooltip has its plan in a line (`tabTip`, shared/todos.ts `planTip`:
 *Plan: k/n done · <the step under way, else the first to do>*).
+
+Reply on a whole message (`UserMsgActions`' `onReply`: your messages, and each finished answer, whose bar has Copy and Reply
+only): text.ts `replyTo` makes the quote that names it (*Replying to your earlier message:* and its first 280 characters), and
+the draft is the message as it will go (promptHistory.ts `withReply`), so a restart, a carried draft, ⇧⌘T and ⌘K's Drafts keep
+it with nothing of their own; `splitReply` takes it apart again for the box's strip (`.rd-re`) and for a sent message's line
+over its words. `typedOf` leaves it out: your prompts' history and the ▲▼ list have your words. A command (`/compact`, `!ls`)
+goes without it, the strip staying for the next message.

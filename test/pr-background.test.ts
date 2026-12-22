@@ -89,6 +89,13 @@ test('a merged PR archives its workspace once it is clean (archiveMerged), not w
   await rig.rpc('wsRestore', { id: ws.id })
   await scans()
   assert.ok(await live(), 'once: an Undo stays')
+  // a workspace made on the branch after its PR merged: not the one the merge ends
+  await rig.rpc('wsArchive', { id: ws.id })
+  writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 8, state: 'MERGED', url: 'https://example.invalid/pr/8', headRefOid: head, mergedAt: new Date(Date.now() - 1000).toISOString(), statusCheckRollup: [] }))
+  const again = await rig.rpc('wsNew', { project: p.id, preset: 'none', branch: ws.branch })
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === again.id)?.pr?.state === 'MERGED', 'scanned again')
+  await scans()
+  assert.ok(!(await rig.rpc('state')).workspaces.find((w: any) => w.id === again.id).archived, 'made after the merge')
   c.close()
 })
 

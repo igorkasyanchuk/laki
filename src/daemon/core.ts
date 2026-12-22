@@ -3157,6 +3157,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
     const path = proj.host ? `${(await hostUp(proj.host)).dir}/worktrees/${proj.id}/${id}` : join(worktreesOf(proj), id)
     const at: At = { path, host: proj.host }
     let base = o.base || (reuse ? (await branches(proj.id)).main : current)
+    if (base === reuse && (await hasRef(proj, `refs/remotes/origin/${base}`))) base = `origin/${base}` // the main branch itself: its commits against origin's, and synced leaves it as it is
     let branch = reuse ?? `${branchPrefix(proj)}${id}`
     if (!proj.host) mkdirSync(dirname(path), { recursive: true, mode: 0o700 }) // only the folders it makes (yours stay as they are); git makes a host's
     if (!pr) base = await synced(proj, base, step)

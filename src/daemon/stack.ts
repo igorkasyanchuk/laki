@@ -19,10 +19,11 @@ import { scanStats, splitPlan, treeOf, turnIndex } from './files.ts'
 import { scanPRs } from './pr.ts'
 import { hooksOf, hooksSnap, shipSecrets } from './ship.ts'
 
-type NewOn = { on?: unknown; project?: unknown; base?: unknown }
+type NewOn = { on?: unknown; project?: unknown; base?: unknown; branch?: unknown }
 // wsNew's: on, a workspace whose branch it starts from
 export async function stackNew<T extends NewOn>(p: T, make: (q: T) => Promise<Workspace>) {
   if (p.on === undefined || p.on === '') return make(p)
+  if (p.branch !== undefined && p.branch !== '') throw new Error('on top of another workspace: a new branch, not an existing one') // it was never cut from the parent's
   const parent = findWs(String(p.on))
   if (parent.kind !== 'worktree' || !parent.branch || parent.archived) throw new Error(`${parent.name ?? parent.id} has no branch of its own to build on${parent.archived ? ' (archived)' : ''}`)
   if (p.project !== undefined && p.project !== '.' && findProject(String(p.project)).id !== parent.project) throw new Error(`${parent.name ?? parent.id} is another project's workspace`)

@@ -34,6 +34,7 @@ test('a pinch zooms the page around the fingers, up to 3 times; two fingers move
   near(0.25 * z + x, 0.25), near(0.2 * z + y, 0.2) // what was under the fingers still is
   assert.equal(p.passive(), false)
   assert.equal(p.wheel({ deltaX: 40, deltaY: 25 }), true) // moved, not scrolled
+  assert.equal(p.wheel({ ctrlKey: true, cancelable: false }), false) // one it can't stop: not tried
   near(p.now().x, x - 0.04), near(p.now().y, y - 0.05)
   for (let i = 0; i < 9; i++) p.wheel({ ctrlKey: true, deltaY: -50 })
   assert.equal(p.now().z, PINCH_MAX)

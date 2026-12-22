@@ -1191,7 +1191,7 @@ test("ai: the skill's tools: templates and actions start workspaces, a shell get
   assert.deepEqual((await tool('laki_actions')({ project: p.id })).map((x: any) => x.name), ['review', 'lint'])
 
   // a workspace from an action, through a template: the action's words, then what was asked
-  const w = await tool('laki_new_workspace')({ project: p.id, action: 'review', template: 'careful', prompt: 'mind the auth', name: 'rv', local: true })
+  const w = await tool('laki_new_workspace')({ project: p.id, action: 'review', template: 'careful', prompt: 'mind the auth', name: 'rv', local: true, branch: '' })
   await until(() => rig.fakeLog().some((l: any) => l.bin === 'claude' && l.args.includes('Project care: Review the code\n\nmind the auth')), 'the prompt')
   await assert.rejects(tool('laki_new_workspace')({ project: p.id, action: 'nope', prompt: 'x' }), /no agent action nope: review/)
   await assert.rejects(tool('laki_new_workspace')({ project: p.id, action: 'lint', prompt: 'x' }), /no agent action lint/, "a terminal's isn't an agent's")

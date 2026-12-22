@@ -32,10 +32,12 @@
 .rd-fold[data-over] { mask-image: linear-gradient(to bottom, #000 55%, transparent); } /* the fade only when it overflows */
 .rd-more { display: block; margin-top: 4px; font-size: var(--fs-2); }
 .rd-agent { overflow-wrap: anywhere; } .rd-agent .md { padding: 0; max-width: none; line-height: 1.55; color: var(--fg); } /* the agent's prose: open and in full ink, apart from its tool runs */ .rd-agent .md > :first-child { margin-top: 0; } .rd-agent .md > :last-child { margin-bottom: 0; }
-/* an answer's Copy and Reply (UserMsg.tsx): half under its last line as on your message, on the column's right edge; its own
-   padding makes the room (content-visibility clips what's painted past it), the margin takes it back */
-.rd-agent { position: relative; padding-bottom: var(--sp-5); margin-bottom: calc(-1 * var(--sp-5)); }
-.rd-agent > .msg-acts { right: calc((100cqi - min(100cqi, var(--rd-measure) + 40px)) / 2 + 20px); transform: none; }
+/* an answer's Copy and Reply (UserMsg.tsx): by its last line, past the column's right edge when the pane has room there; on a
+   touch screen, where it's always shown, a row under it. The padding is the column's gap (content-visibility clips what's
+   painted past it), the margin takes it back: never over the next row. font-size: --rd-measure's ch are the Reader's */
+.rd-agent { position: relative; padding-bottom: var(--sp-4); margin-bottom: calc(-1 * var(--sp-4)); }
+.rd-agent > .msg-acts { right: max(var(--sp-1), calc((100cqi - var(--rd-measure) - 40px) / 2 - 48px)); font-size: inherit; transform: none; }
+@media (pointer: coarse) { .rd-agent > .msg-acts { position: static; width: max-content; margin: var(--sp-1) 0 0 auto; } }
 .rd-tool { font-size: var(--fs-2); color: var(--muted); }
 .rd-tool-pill { display: inline-block; max-width: calc(100% - 40px); vertical-align: middle; padding: 1px var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: color-mix(in srgb, var(--panel) 70%, transparent); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 6%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; } /* a run of tool calls in a few words; the live one shimmers; its counts line up */
 .rd-tool-fail { color: var(--error); }

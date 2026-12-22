@@ -12,4 +12,8 @@ export function pinchStyle(v: unknown) {
 }
 export const pinched = (el: HTMLElement, v: unknown) => void Object.assign(el.style, pinchStyle(v), { transformOrigin: '0 0' })
 export const pinchOf = (el: HTMLElement | null) => Number(el?.style.scale) || 1
-export const pinchWebview = (v: WebviewTag) => v.addEventListener('ipc-message', e => void (e.channel === 'laki-pinch' && pinched(v, e.args[0])))
+export const unpinched = (el: HTMLElement) => pinched(el, { z: 1, x: 0, y: 0 })
+export function pinchWebview(v: WebviewTag) {
+  v.addEventListener('did-navigate', () => unpinched(v)) // a page our script isn't in (a PDF, an error) couldn't say it
+  v.addEventListener('ipc-message', e => void (e.channel === 'laki-pinch' && pinched(v, e.args[0])))
+}

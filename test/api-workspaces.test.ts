@@ -105,6 +105,14 @@ test("workspaces: on an existing local branch: its commits and upstream as they 
   for (const x of ['nope', '', '--orphan', 'feature', 'Feature/Login-Fix']) await assert.rejects(New({ branch: x }), /^Error: no local branch /)
   for (const o of [{ local: true }, { pr: '7' }, { codespace: '' }]) await assert.rejects(New({ branch: 'laki/kept', ...o }), /an existing branch needs a worktree of its own/)
   await assert.rejects(rig.rpc('wsFan', { project: p.id, presets: ['claude', 'codex'], branch: 'laki/kept', prompt: 'x' }), /a race can't start from an existing branch/)
+  await assert.rejects(New({ branch: 'laki/kept', on: again.id }), /on top of another workspace: a new branch, not an existing one/)
+  // the main branch itself: against origin's copy, else its own commits would never show; nothing moves it
+  g(rig.repo, 'update-ref', `refs/remotes/origin/${main}`, main)
+  g(rig.repo, 'switch', '-qc', 'topic')
+  const own = await New({ branch: main })
+  assert.deepEqual([own.branch, own.base], [main, `origin/${main}`])
+  await rig.rpc('wsRm', { id: own.id, force: true })
+  g(rig.repo, 'switch', '-q', main)
   // gone for good: a branch Laki didn't make stays, merged or not
   g(rig.repo, 'merge', '-q', 'feature/login-fix')
   await rig.rpc('settingsSet', { wsTrashDays: 0 })
@@ -580,7 +588,7 @@ test('Artifacts: the files in a workspace storage folder, hidden ones not counte
   assert.equal(await (await fetch(`http://127.0.0.1:${port}/artifact/${widgetKey}/${w.id}/site/a.css?pick=1`)).text(), 'h1 { color: red }')
   // its pinch: the page says how it's zoomed, with Comment's picker or without; a stylesheet never
   const pinching = await (await fetch(`http://127.0.0.1:${port}/artifact/${widgetKey}/${w.id}/site/index.html?pinch=1&pick=1`)).text()
-  assert.match(pinching, /<h1>hi<\/h1><script>\(function pinchPage[^]*artPinch[^]*<\/script><script>[^]*artPick/) // the daemon's build spaces it its own way
+  assert.match(pinching, /<h1>hi<\/h1><script>[^<]*artPinch[^<]*hi: ?true[^]*function pinchPage[^]*artPinch[^]*<\/script><script>[^]*artPick/) // the daemon's build spaces it its own way
   assert.equal(await (await fetch(`http://127.0.0.1:${port}/artifact/${widgetKey}/${w.id}/site/a.css?pinch=1`)).text(), 'h1 { color: red }')
   const css = await fetch(`http://127.0.0.1:${port}/artifact/${widgetKey}/${w.id}/site/a.css`)
   assert.equal(css.headers.get('content-type'), 'text/css')

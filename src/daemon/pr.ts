@@ -764,6 +764,7 @@ function prEvents(ws: Workspace, pr: PR) {
 // shows it with Undo; one left alone shows "merged" in the sidebar
 async function archiveMerged(ws: Workspace, pr: PR) {
   if (!state.settings?.archiveMerged || ws.kind !== 'worktree' || ws.archived || ws.autoArchived === pr.number || !pr.head) return
+  if (Date.parse(pr.mergedAt ?? '') < ws.created) return // merged before the workspace was made (on an existing branch, or imported): not what it's for
   if (tabsOf(ws.id).some(t => tracked(t) && rtOf(t.id).status !== 'idle' && sessions.get(t.id) && !sessions.get(t.id)!.exited)) return wsLog(ws, 'archive on merge: not now, an agent is at work')
   if ((await git(ws, 'rev-list', '--count', `${pr.head}..HEAD`).catch(() => '?')) !== '0') return wsLog(ws, 'archive on merge: no, commits past the PR\'s head') // unpushed (or git can't tell)
   ws.autoArchived = pr.number // before: wsArchive saves it

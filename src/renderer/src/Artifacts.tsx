@@ -12,7 +12,7 @@ import { agentsOwn, type ArtChip, artPick, CHIPS, csvHead, lakiRows } from './ar
 import { recentGroups } from './fold'
 import { Markdown, outlineItems } from './MarkdownView'
 import { Modal, VIEWED } from './panels'
-import { pinched } from './pinch'
+import { pinched, unpinched } from './pinch'
 import { BigPic, closeTo, type FileAct, FileCard, Icon, IconButton, type MenuItem, openFrom, useMenu } from './ui'
 const MediaNotes = lazy(() => import('./MediaNotes').then(m => ({ default: m.MediaNotes }))) // #7: loads as Comment is pressed (npm run size)
 const DocView = lazy(() => import('./DocView')) // C24
@@ -74,7 +74,13 @@ function useArtComment(path: string, page: string | undefined, onComment?: (text
   }, [commenting])
   const unmark = (n: number) => frame.current?.contentWindow?.postMessage({ laki: 'artUnmark', n }, '*')
   // the page loaded again (its file changed, the agent still at it): its numbers go on from the notes' last, none twice
-  const load = () => commenting && frame.current?.contentWindow?.postMessage({ laki: 'artBase', n: Math.max(0, draft?.n ?? 0, ...marks.map(m => m.n)) }, '*')
+  // and a page with no pinch script (one its own link went to: the daemon adds it to the viewer's page) is as large as it is
+  const hi = useRef(false)
+  const load = () => {
+    if (!hi.current && frame.current) unpinched(frame.current)
+    hi.current = false
+    if (commenting) frame.current?.contentWindow?.postMessage({ laki: 'artBase', n: Math.max(0, draft?.n ?? 0, ...marks.map(m => m.n)) }, '*')
+  }
   const addDraft = () => draft?.note.trim() && (setMarks(m => [...m, draft]), setDraft(null))
   const draftNow = useRef(draft)
   draftNow.current = draft
@@ -87,7 +93,7 @@ function useArtComment(path: string, page: string | undefined, onComment?: (text
   }
   const pageNow = page && `${page}${page.includes('?') ? '&' : '?'}pinch=1${commenting ? '&pick=1' : ''}`
   useEffect(() => {
-    const f = (e: MessageEvent) => e.data?.laki === 'artPinch' && frame.current && e.source === frame.current.contentWindow && pinched(frame.current, e.data)
+    const f = (e: MessageEvent) => e.data?.laki === 'artPinch' && frame.current && e.source === frame.current.contentWindow && (e.data.hi ? (hi.current = true) : pinched(frame.current, e.data))
     window.addEventListener('message', f)
     return () => window.removeEventListener('message', f)
   }, [])
