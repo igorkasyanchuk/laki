@@ -8,7 +8,7 @@ import { storageOf } from './storage.ts'
 import { diffPath } from '../shared/diffPath.ts'
 import { LOCKFILE } from '../shared/overlap.ts' // a lock file, regenerated rather than merged by hand
 import { type Check, tallyOf, type GitOp, type Tab, fillTemplate, PR_STUCK_CHECKS, PR_STUCK_REVIEW, type PRStuck, type FixWhat, type MergeQueue, type GhCard, GH_LINK, jobOf, runOf, MERGE_METHODS, type MergeMethod, newReview, type PR, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type PRFix, type PRLabel, refsIn, type Workspace } from '../shared/types.ts'
-import { agentOf, type At, broadcast, busyShells, changed, prChanges, exec, findProject, findWs, projectArchived, firstLine, gated, type GateOpts, ghCount, ghSaid, ghSays, git, gitGuard, log, SAFE_GIT, ports, prHead, prs, rtOf, run, saidTried, save, send, sessions, shellAgents, state, tabsOf, tracked, unsavedWhy, wsArchive, wsLog } from './core.ts'
+import { agentOf, type At, broadcast, busyShells, changed, prChanges, exec, findProject, findWs, projectArchived, firstLine, gated, type GateOpts, GH_OUT, ghCount, ghSaid, ghSays, git, gitGuard, log, SAFE_GIT, ports, prHead, prs, rtOf, run, saidTried, save, send, sessions, shellAgents, state, tabsOf, tracked, unsavedWhy, wsArchive, wsLog } from './core.ts'
 import { agentSaid } from './worked.ts'
 import { FLOW_ENDED } from '../shared/workflow.ts'
 import { fenced } from '../shared/fence.ts'
@@ -670,6 +670,27 @@ async function prOfJson(ws: Workspace, j: ReturnType<typeof JSON.parse>) { // as
 // failures mark its PR asOf that time; a good scan clears both
 const scanFails = new Map<string, { n: number; okAt?: number }>()
 const STALE_AFTER = 3
+// R136: gh signed out where it runs (this Mac, or a workspace's SSH host): said once (the renderer's notification and a
+// bar with Sign in), until a scan there gets an answer. By its workspaces, in memory: one signed in and one not (two
+// GitHub hosts) don't turn it on and off at each scan
+const ghOuts = new Map<string, Set<string>>()
+function ghAuth(ws: Workspace, out: boolean) {
+  const h = ws.host ?? ''
+  const those = ghOuts.get(h) ?? new Set<string>()
+  for (const id of those) if (!state.workspaces.some(w => w.id === id && !w.archived)) those.delete(id)
+  if (out) ghOuts.set(h, those.add(ws.id))
+  else those.delete(ws.id)
+  const on = !!state.ghOut?.[h]
+  if (out === on || (!out && those.size)) return
+  if (out) (state.ghOut ??= {})[h] = Date.now()
+  else delete state.ghOut![h]
+  log(`gh${h && ` on ${h}`}: ${out ? "isn't signed in: PRs wait until it is (gh auth login)" : 'signed in again'}`)
+  save()
+  changed()
+  if (out) broadcast({ ev: 'ghOut', host: h })
+  else void scanPRs() // the others there, now
+}
+
 async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
   if (ws.host) await hostSync(ws)
   // a worktree's primary PR guessed (prSaid: its prompt or its agent named it; not one you attached or asked for) gives
@@ -698,6 +719,11 @@ async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
     // gh failed (a rate limit, the network, a timeout, an answer that isn't JSON): the last PR stays, and from the
     // third failure in a row it's marked as of the last good scan (asOf): its chip dimmed. No switch acts (autoPR runs
     // after a good scan only); the merge queue and Telegram's Merge wait on it
+    if (!lab && GH_OUT.test(said)) { // not GitHub's silence (scanFails): its PR is as of the last good scan from now
+      const had = prs.get(ws.id)
+      if (had && !had.signedOut) prs.set(ws.id, { ...had, asOf: had.asOf ?? scanFails.get(ws.id)?.okAt ?? Date.now(), signedOut: true }), changed()
+      return ghAuth(ws, true)
+    }
     if (!(lab ? noMR(said) : /no pull requests found/i.test(said))) {
       if (/rate limit/i.test(said)) limitedAt = Date.now()
       const f = scanFails.get(ws.id) ?? { n: 0 }
@@ -706,6 +732,7 @@ async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
       if (f.n + 1 >= STALE_AFTER && had && !had.asOf && f.okAt) prs.set(ws.id, { ...had, asOf: f.okAt }), wsLog(ws, `PR: ${f.n + 1} scans failed in a row: marked as of the last good one`), changed()
       return
     }
+    if (!lab) ghAuth(ws, false)
     scanFails.delete(ws.id)
     prSeen.set(ws.id, null) // none: the next one found is pr.opened
     noneAt.set(ws.id, { at: Date.now(), head: ws.kind === 'worktree' ? await remoteHead(ws) : '' })
@@ -713,6 +740,7 @@ async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
     if (!ws.prUrl && !lab) await prFromSaid(ws)
     return
   }
+  if (!lab) ghAuth(ws, false)
   noneAt.delete(ws.id)
   scanFails.set(ws.id, { n: 0, okAt: Date.now() }) // a new pr: no asOf
   if (!ws.prUrl && ws.prOff && sameRef(pr.url, ws.prOff)) return void (prs.delete(ws.id) && changed()) // detached (prDetach): not followed

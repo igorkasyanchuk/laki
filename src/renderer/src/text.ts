@@ -1790,3 +1790,5 @@ export function shipDone(tabs: { id: string; code?: number }[], kept = shipKept)
 }
 // a kept body's old Done check section swapped for the one that's current now, or taken out: a PR never says more than was checked
 export const proofRenewed = (body: string, was: string, now?: string) => (now ? body.replace(was, () => now) : body.replace(was, '').trimEnd())
+// R136: gh signed out, on this Mac or an SSH host: the bar's and the notification's
+export const ghOutWords = (host: string) => `gh isn't signed in${host && ` on ${host}`}`

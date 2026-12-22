@@ -16,7 +16,7 @@ import { bodyOf } from './Body'
 import { hasCap } from '../../shared/caps'
 import { limitSaid, ruleFrom } from '../../shared/ask'
 import { xterms } from './Term'
-import { BareRepo, FolderGone } from './FolderGone'
+import { BareRepo, FolderGone, GhOut } from './FolderGone'
 
 // V6: Frosted's bleed (looks/frosted.css .app[data-bleed]): a page that isn't a terminal (Settings, the Board, Bots, the
 // Reader, the review) runs on under the list, which floats over its edge as glass; never a terminal, a phone, full
@@ -28,7 +28,7 @@ export const bleedOf = ({ settings, narrow, full, sideOpen, listOff, strip, dial
     ? '1'
     : undefined
 export function mainOf(app: AppCtx) {
-  const { alwaysAllow, call, connected, fail, full, glow, hung, inReader, keyOffer, kt, listOff, locked, narrow, news, newsSeen, oldSkills, panelOpen, previewed, restartDaemon, reviewOn, setDialog, setGlow, setHung, setKeyOffer, setLink, setOldSkills, settings, setTroubleSeen, sideOpen, skillsLater, tab, tabsAt, toast, toggleFull, touch, troubleSeen, updateSkills, video, view, ws } = app
+  const { alwaysAllow, call, connected, fail, full, glow, hung, inReader, keyOffer, kt, listOff, locked, narrow, news, newsSeen, oldSkills, panelOpen, previewed, restartDaemon, reviewOn, setDialog, setGlow, setHung, setKeyOffer, setLink, setOldSkills, settings, setTroubleSeen, sideOpen, skillsLater, tab, tabsAt, termType, toast, toggleFull, touch, troubleSeen, updateSkills, video, view, ws } = app
   return (
         <>
         {full && <IconButton icon="minimize" title={kt('Exit full screen', 'full')} className="full-exit" onClick={() => toggleFull(false)} />}
@@ -108,6 +108,7 @@ export function mainOf(app: AppCtx) {
             </button>
           </div>
         )}
+        {connected && view.ghOut && Object.entries(view.ghOut).map(([h, at]) => <GhOut key={h} host={h} at={at} project={view.projects.find(p => (p.host ?? '') === h)?.id} termType={termType} toast={toast} fail={fail} />)}
         {connected && view.diskFull && (
           <div className="stale-bar" role="alert">
             <Icon name="alertCircle" size={16} />

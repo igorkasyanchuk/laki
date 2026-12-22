@@ -908,6 +908,7 @@ export function view(): View {
     ...(flowsOn(state.settings) && { flows: state.flows?.map(flowView), flowFiles: flowFiles.at, flowHeard: flowFiles.heard }),
     ...(flowsOn(state.settings) && (p => p.length && { pausedFlows: p })(pausedFlows(state.flowStats))),
     api: API,
+    ...(state.ghOut && Object.keys(state.ghOut).length > 0 && { ghOut: state.ghOut }),
     ...(state.unsaved && { unsavedRescue: state.unsaved }), ...(diskFullNow() && { diskFull: diskFullNow() }), ...(saveErrNow() && { saveErr: saveErrNow() }),
     ...(machine.load && { load: { ...machine.load, heavy: machine.load.heavy.filter(h => !recHidden(h.ws)) } }), // Recording mode: a private one's name not in its menu
     ...(envUnread() && { envUnread: envUnread() }), ...(keysLocked().length && { secretsLocked: keysLocked() }), ...(keysLeft().length && { secretsLeft: keysLeft() }), ...(keysHeld().length && { secretsHeld: keysHeld() }), // names only (keychain.ts)
@@ -2930,11 +2931,12 @@ export type NewWs = { caller?: { ws?: string; tab?: string }; project: string; n
 // (byCaller's, a run an agent started: workflow.ts'), whose: its workspace.new and its tabs' tab.new are that agent's
 
 // gh's failure as a line you can act on: not installed, not signed in, not found
+export const GH_OUT = /gh auth login|not logged in|authenticat/i
 export function ghSays(x: unknown, what: string, e = (x ?? {}) as { stderr?: unknown; message?: string; code?: unknown }) {
   const err = String(e.stderr || e.message)
   if (e.code === 'ENOENT') return `gh isn't installed: ${process.platform === 'darwin' ? 'brew' : 'sudo apt'} install gh, then gh auth login`
   if (/exec: gh: not found|gh: command not found|command not found: gh/.test(err)) return "gh isn't installed on the SSH host: install it there, then gh auth login" // exec's
-  if (/gh auth login|not logged in|authenticat/i.test(err)) return "gh isn't signed in: run gh auth login"
+  if (GH_OUT.test(err)) return "gh isn't signed in: run gh auth login"
   if (/could not resolve to (a pull ?request|an issue)|no pull requests found|not found/i.test(err)) return `${what} not found`
   return `gh: ${err.trim().split('\n')[0]}`
 }

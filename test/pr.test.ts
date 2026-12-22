@@ -234,6 +234,42 @@ test("gh fails three scans in a row: the PR is as of the last good one and no sw
   assert.equal(w.fix?.pr, 5, 'and the switch acts')
 })
 
+test("gh isn't signed in: said once, its PR as of the last good scan, not GitHub's silence; kept through a restart; a good answer clears it", async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '3600000' } })
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  const good = JSON.stringify({ number: 6, state: 'OPEN', url: 'https://example.invalid/pr/6', headRefOid: 'h1', statusCheckRollup: [] })
+  writeFileSync(join(gh, 'pr.json'), good)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'one' })
+  await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'two' })
+  await rig.rpc('prRefresh')
+  const app = await rig.connect()
+  const st = () => rig.rpc('state')
+  const prs = async () => (await st()).workspaces.map((w: any) => [w.pr?.number, w.pr?.signedOut, !!w.pr?.asOf])
+  assert.deepEqual([(await st()).ghOut, await prs()], [undefined, [[6, undefined, false], [6, undefined, false]]])
+  const before = Date.now()
+  writeFileSync(join(gh, 'pr.json'), 'To get started with GitHub CLI, please run:  gh auth login')
+  for (let i = 0; i < 4; i++) await rig.rpc('prRefresh')
+  const since = (await st()).ghOut['']
+  assert.ok(since >= before)
+  assert.deepEqual(await prs(), [[6, true, true], [6, true, true]], 'from the first one')
+  assert.ok((await st()).workspaces.every((w: any) => w.pr.asOf <= before), 'as of the last good scan')
+  const told = () => app.events.filter(e => e.ev === 'ghOut')
+  await until(() => told().length, 'told')
+  assert.deepEqual(told().map(e => e.host), [''], 'once')
+  await rig.stop()
+  await rig.start()
+  await rig.rpc('prRefresh')
+  assert.equal((await st()).ghOut[''], since, 'since then still')
+  writeFileSync(join(gh, 'pr.json'), 'no pull requests found for branch "x"') // an answer too
+  await rig.rpc('prRefresh')
+  assert.equal((await st()).ghOut, undefined)
+  writeFileSync(join(gh, 'pr.json'), good)
+  await rig.rpc('prRefresh')
+  assert.deepEqual(await prs(), [[6, undefined, false], [6, undefined, false]])
+})
+
 test('autoFix and autoReview: they wait for an agent; CI goes over to you after 3 fixes in a row; a pass starts over', async t => {
   const rig = await world(t)
   const gh = rig.env.FAKE_GH

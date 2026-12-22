@@ -12,7 +12,12 @@ From scans.md (pr.ts): how a workspace's PR is found and kept current, what each
   in a row (`scanFails`, `STALE_AFTER`, in memory) it's marked `asOf` the last good scan's time: the status bar's and
   the sidebar's PR mark dimmed (`.stale`, the plan's old numbers' rule), *as of HH:MM, GitHub isn't answering* in its
   tip and card (Info `prStale`); the merge queue holds its item at *checking* and Telegram's Merge isn't offered. No
-  switch acts on it anyway: `autoPR` runs after a good scan only, and a good scan clears both. The timer's scans
+  switch acts on it anyway: `autoPR` runs after a good scan only, and a good scan clears both. Signed out (R136, core
+  `GH_OUT`, ghSays' pattern) isn't that: the PR is `asOf` and `signedOut` from the first such scan (*gh signed out*), and
+  `ghAuth` keeps `state.ghOut[host]` (`''`: this Mac, else the SSH host; saved, so a restart doesn't tell it again), told
+  once (`ghOut`: a notification) with a bar (FolderGone.tsx `GhOut`: *Sign in* types `gh auth login` in a terminal there,
+  not run; *Check again* scans; its × holds until it's signed in and out again); a good scan there clears it and scans
+  the rest. The timer's scans
   (`scanPRs(true)`) skip a branch gh found none for within `NONE_EVERY` (5 minutes; `LAKI_PR_NONE_MS`), and past it one
   on a remote whose head there hasn't moved since that answer (P3, `noneAt`'s `head`: `remoteHead`,
   `refs/remotes/*/<branch>`'s sha) for `UNPUSHED_EVERY`; where its project's list answered (under 100) without it and a

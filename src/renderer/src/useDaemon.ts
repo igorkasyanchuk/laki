@@ -19,7 +19,7 @@ import type { WidgetApi } from './Widgets'
 import { askScope, diffCounts, optLabel, permVerb, secretText, waitKind } from '../../shared/ask'
 import { choose, rowsMorph, unchoose } from './ui'
 import { hasCap } from '../../shared/caps'
-import { hc, argsBody, noteCut, noteWhole, said } from './text'
+import { hc, argsBody, ghOutWords, noteCut, noteWhole, said } from './text'
 import { settle } from './motion'
 import { viewShare } from './viewShare'
 import type { RiskLine } from '../../shared/walk'
@@ -206,6 +206,10 @@ export function useDaemon(a: DaemonCtx) {
         const s = viewRef.current?.settings
         const w = viewRef.current?.workspaces.find(w => w.id === m.ws)
         if (w && !w.muted && s?.notify !== false && s?.notifyOn?.prStuck !== false) notify(`${wsName(w)} · PR stuck`, noteCut(String(m.text)), '', () => (setDialog(null), setWsId(w.id)), s?.notifySound)
+      } else if (m.ev === 'ghOut') {
+        // R136: gh isn't signed in (the daemon's PR scan, once): a notification; the bar has Sign in
+        const s = viewRef.current?.settings
+        if (s?.notify !== false) notify(ghOutWords(String(m.host ?? '')), 'Sign in from the bar at the top of Laki.', '', () => setDialog(null), s?.notifySound)
       } else if (m.ev === 'later') {
         // Send later's message went, or didn't (the daemon's later.ts): a notification and a toast, as you asked for it (no mute)
         const t = viewRef.current?.tabs.find(x => x.id === m.tab)

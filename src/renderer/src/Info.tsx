@@ -41,6 +41,7 @@ export type PRInfo = {
   updated?: string
   labels?: PRLabel[] // an older daemon: none
   asOf?: number // GitHub didn't answer three scans in a row: what this says is as of then (dimmed)
+  signedOut?: true // or gh isn't signed in
 }
 export type WsInfo = {
   url?: string // F5: its own address to $PORT (wsProxy.ts)
@@ -127,7 +128,7 @@ function unpictured(img: HTMLImageElement) {
   if (n < 5) setTimeout(() => img.isConnected && ((img.dataset.tries = String(n + 1)), (img.src = img.src)), 60_000)
 }
 
-export const prStale = (pr: { asOf?: number }) => (pr.asOf ? `as of ${hhmm(pr.asOf)}, GitHub isn't answering` : '')
+export const prStale = (pr: { asOf?: number; signedOut?: true }) => (pr.asOf ? `as of ${hhmm(pr.asOf)}, ${pr.signedOut ? 'gh signed out' : "GitHub isn't answering"}` : '')
 export const prState = (pr: PRInfo) => (pr.draft && pr.state === 'OPEN' ? 'draft' : pr.state.toLowerCase())
 export const REVIEW: Record<string, string> = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes requested', REVIEW_REQUIRED: 'review required' }
 

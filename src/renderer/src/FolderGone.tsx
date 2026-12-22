@@ -1,8 +1,31 @@
 // A project whose folder moved or was renamed (the view's gone, daemon/folderMove.ts): what's gone and where it was,
 // Change folder (where the same repo is now: its worktrees and chats kept), Check again and Remove project
+import { useState } from 'react'
 import type { Project } from '../../shared/types'
 import { api, bridge } from './api'
-import { ask, Icon } from './ui'
+import { ghOutWords } from './text'
+import { ask, Icon, IconButton, keep, load } from './ui'
+
+// R136: gh isn't signed in where its PR scans run (host '': this Mac; project: one there, for a terminal on that host).
+// ×: until it's signed in and out again (at: since when, the daemon's)
+export function GhOut({ host, at, project, termType, toast, fail }: { host: string; at: number; project?: string; termType: (cmd: string, project?: string) => Promise<void>; toast: (t: string) => void; fail: (e: unknown) => void }) {
+  const key = `laki.ghOut.${host}`
+  const [seen, setSeen] = useState(() => load(key, 0))
+  const [asking, setAsking] = useState(false)
+  if (seen === at) return null
+  const again = () => (setAsking(true), api.call('prRefresh').then(() => toast('Checked'), fail).finally(() => setAsking(false)))
+  return (
+    <div className="stale-bar soft" role="alert">
+      <Icon name="alertCircle" size={16} />
+      <span>
+        <b>{ghOutWords(host)}.</b> PRs, checks and Ship wait for it: what they show may be old.
+      </span>
+      {bridge ? <button onClick={() => void termType('gh auth login', host ? project : undefined)}>Sign in</button> : <span className="muted small">Sign in from Laki on your Mac.</span>}
+      <button className="ghost" disabled={asking} onClick={() => void again()}>{asking ? 'Checking…' : 'Check again'}</button>
+      <IconButton icon="x" title="Dismiss" onClick={() => (keep(key, at), setSeen(at))} />
+    </div>
+  )
+}
 
 // R5: a project whose repo's config says core.bare=true (the view's bare): every worktree breaks; Repair sets it back
 export function BareRepo({ p, toast, fail }: { p: Pick<Project, 'id' | 'name'>; toast: (t: string) => void; fail: (e: unknown) => void }) {
