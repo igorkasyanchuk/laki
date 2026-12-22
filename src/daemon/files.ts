@@ -1338,6 +1338,13 @@ export async function fileWrite(o: { ws: string; path: string; text: string; was
   return { size: Buffer.byteLength(o.text) }
 }
 
+// git's own reason, out of a failed call: its error: line, else its fatal: one, else its first that isn't a warning, a
+// hint, progress or node's Command failed
+export const gitWhy = (e: unknown) => {
+  const l = String((e as { stderr?: unknown }).stderr || (e as Error).message || e).split('\n').map(x => x.trim()).filter(Boolean)
+  return (l.find(x => x.startsWith('error:')) ?? l.find(x => x.startsWith('fatal:')) ?? l.find(x => !/^(warning:|hint:|Command failed|Preparing worktree)/.test(x)) ?? l[0] ?? '?').slice(0, 200)
+}
+
 // R2: an archived workspace's files as they were (uncommitted and new ones; not ignored ones, nor a submodule's own
 // changes: the app's question names those) under refs/laki/archived/<ws> in its repo. Restore puts them back, deleting
 // the workspace drops them. ponytail: local worktrees only; a host's is archived as before
@@ -1358,8 +1365,8 @@ export async function archiveKeep(ws: Workspace, ref = archivedRef(ws.id), alway
     await g(ws, ['update-ref', ref, c])
     return true
   } catch (e) {
-    wsLog(ws, `archive: its uncommitted files weren't kept: ${(e as Error).message}`)
-    if (strict) throw e // the trash's (wsTrash.ts): a delete doesn't go on without it
+    wsLog(ws, `${ref === archivedRef(ws.id) ? 'archive' : 'delete'}: its uncommitted files weren't kept: ${gitWhy(e)}`)
+    if (strict) throw e // the trash's (wsTrash.ts) and wsArchive's (R109): neither goes on without it
     return false
   }
 }

@@ -2,7 +2,7 @@
 // wsPeek), its row busy while it goes (busyWith); an extension's gates on a ship, a merge or an archive (gated); Stop
 // all agents; Update (the base merged in) and its menu. Computed inline in App's render (r: App's values this render)
 
-import { TRASH_FAILED, WS_TRASH_DAYS, type Gate, type GateHeld, type View, type WorkspaceView } from '../../shared/types'
+import { ARCHIVE_FAILED, TRASH_FAILED, WS_TRASH_DAYS, type Gate, type GateHeld, type View, type WorkspaceView } from '../../shared/types'
 import { hasCap } from '../../shared/caps'
 import type { Dispatch, SetStateAction } from 'react'
 import { api } from './api'
@@ -153,6 +153,12 @@ export function wsRemoveOf(r: WsRemoveIn) {
     if (!(await ask(`${{ ship: 'Ship', merge: 'Merge', archive: 'Archive', tool: 'Run' }[step]} ${wsName(w)} anyway?`, { text: `Past what ${held.map(h => h.name).join(', ')} said.`, ok: 'Do it anyway', danger: true }))) return
     return f(true)
   }
+  // R109: git couldn't keep these ones' uncommitted files, so nothing was archived: only on this second yes, without them
+  const lost = (e: Error) => (e?.message?.includes(ARCHIVE_FAILED) ? ('lost' as const) : undefined)
+  const loseAsk = (ws_: WorkspaceView[]) =>
+    ws_.length === 1
+      ? ask(`Archive ${wsName(ws_[0])} without its uncommitted files?`, { text: "They couldn't be kept for Restore (the toast says why): archived now, they're lost for good. The branch stays.", ok: 'Archive anyway', danger: true })
+      : ask(`Archive ${ws_.length} workspaces without their uncommitted files?`, { text: `${ws_.map(wsName).join(', ')}: their files couldn't be kept for Restore (the toast says why). Archived now, they're lost for good; the branches stay.`, ok: 'Archive anyway', danger: true })
   // archive: asked first, with what goes (its uncommitted changes, with the worktree) and what stays; Undo brings it
   // back. One that changed since it was asked is asked again. asked: the caller asked already (several at once)
   const archive = async (w: WorkspaceView, asked = false) => {
@@ -163,8 +169,15 @@ export function wsRemoveOf(r: WsRemoveIn) {
     const loses = !scratch && !!(pk.dirty || pk.subs || pk.ignored)
     if (!asked && !(await ask(`Archive ${wsName(w)}?`, { text: scratch ? 'Its tabs stop; its folder stays as it is. Restore it from the No project menu.' : cs ? "Its tabs stop and its codespace stops; its files stay until GitHub deletes a stopped codespace (after 30 days by default). Restore it from the project's menu." : `Its tabs stop and the worktree is removed${loses ? ', with what is only in it' : ''}; the branch stays. Restore it from the project's menu.`, ...(await rmFacts(w, true, pk)), ok: 'Archive', danger: loses && !cs }))) return
     let forced = false
-    const go = (ifClean: boolean) => (force?: boolean) => busyWith([w.id], gatesOn('archive', w) && !(forced ||= !!force) ? 'checking' : 'archiving', () => call<Peek & { held?: GateHeld[] } | null>('wsArchive', { id: w.id, ifClean, force: forced }).catch(() => undefined))
-    const r: (Peek & { held?: GateHeld[] }) | null | undefined = old && asked ? { dirty: -1 } : await gated(w, 'archive', go(!old && !loses)) // what it was asked about goes
+    type Got = (Peek & { held?: GateHeld[] }) | null | undefined
+    const send = (ifClean: boolean, allowLose?: true) => busyWith([w.id], gatesOn('archive', w) && !forced ? 'checking' : 'archiving', () => call<Got>('wsArchive', { id: w.id, ifClean, force: forced, ...(allowLose && { allowLose }) }).catch(lost))
+    const go = (ifClean: boolean) => async (force?: boolean): Promise<Got> => {
+      forced ||= !!force
+      let x = await send(ifClean)
+      if (x === 'lost') x = (await loseAsk([w])) ? await send(false, true) : undefined
+      return x === 'lost' ? undefined : x
+    }
+    const r: Got = old && asked ? { dirty: -1 } : await gated(w, 'archive', go(!old && !loses)) // what it was asked about goes
     if (r === undefined) return // the toast says why, or it wasn't done
     if (r?.dirty) {
       const k = r.dirty - (r.subs?.length ?? 0) - (r.ignored?.length ?? 0) // wsArchive's count is all of them
@@ -174,5 +187,5 @@ export function wsRemoveOf(r: WsRemoveIn) {
     }
     done(`Archived ${wsName(w)}`, () => restore(w.id))
   }
-  return { archive, behindMenu, busyWith, closeTerm, gated, gatesOn, peekFacts, peekWs, rmFacts, rmItem, rmRow, rmWs, stopAllAsk, updateWs }
+  return { archive, archiveLost: lost, behindMenu, busyWith, closeTerm, gated, gatesOn, loseAsk, peekFacts, peekWs, rmFacts, rmItem, rmRow, rmWs, stopAllAsk, updateWs }
 }

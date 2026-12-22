@@ -2381,7 +2381,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 399
+export const API = 400
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined
@@ -2495,6 +2495,7 @@ export function veiled(v: View): View {
 }
 export const WS_TRASH_DAYS = 30 // settings.wsTrashDays unset
 export const TRASH_FAILED = "couldn't be kept in the trash" // wsTrash.ts' refusal; App.tsx asks Delete anyway on it
+export const ARCHIVE_FAILED = "was not archived: its uncommitted files couldn't be kept" // R109: wsArchive.ts' refusal; the window asks Archive anyway on it
 export const CHAT_KEEP_DAYS = 365 // settings.chatKeepDays unset: Claude Code's own default is 30, after which Laki's Reader, resume and search lose a chat
 // C18: Settings' terminal history, 1,000 to 50,000 lines (5,000 unset), the daemon's headless terminals and xterm's
 export const SCROLLBACK = 5000

@@ -59,7 +59,7 @@ const secretWaits = (view: View) =>
     .map(x => ({ ...x, again: { ...x.again!, names: x.again!.names?.map(n => secretLabel(n, id => view.projects.find(p => p.id === id)?.name ?? id)) } }))
 
 export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
-  const { anchor, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, kh, kindOf, live, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, restart, restore, reviewGo, ring, rmRow, rows, selectTab, setShows, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsAt, wsMenu } = app
+  const { anchor, archiveLost, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, kh, kindOf, live, loseAsk, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, restart, restore, reviewGo, ring, rmRow, rows, selectTab, setShows, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsAt, wsMenu } = app
   const peekAt = (id?: string, el?: HTMLElement) => {
     clearTimeout(peekTimer.current)
     peekTimer.current = window.setTimeout(() => {
@@ -97,7 +97,8 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     if (!ws_.length) return
     setPicked([])
     type Archived = { dirty?: number; subs?: string[]; ignored?: string[]; held?: GateHeld[] } | null
-    const res = await busyWith(ws_.map(w => w.id), 'archiving', () => Promise.all(ws_.map(w => call<Archived>('wsArchive', { id: w.id, ifClean: true }).then(r => ({ w, r }), () => ({ w, r: undefined })))))
+    const res = await busyWith(ws_.map(w => w.id), 'archiving', () => Promise.all(ws_.map(w => call<Archived>('wsArchive', { id: w.id, ifClean: true }).then(r => ({ w, r }), (e: Error) => ({ w, r: undefined, lost: !!archiveLost(e) })))))
+    const lose = res.flatMap(x => ('lost' in x && x.lost ? [x.w] : [])) // R109: git couldn't keep their files: asked about once more, below
     const dirty = res.flatMap(x => (x.r?.dirty ? [{ w: x.w, r: x.r }] : []))
     const held = res.filter(x => x.r?.held).map(x => x.w)
     let gone = res.filter(x => x.r && !x.r.dirty && !x.r.held).map(x => x.w)
@@ -107,7 +108,11 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     const lost = dirty.flatMap(({ w, r }) => (r.subs || r.ignored || w.host ? [`${wsName(w)}: ${[r.subs && `${n(r.subs.length, 'submodule')} with changes`, r.ignored && n(r.ignored.length, 'ignored file'), w.host && 'its uncommitted files (on a host)'].filter(Boolean).join(', ')}`] : []))
     const text = `${dirty.length === 1 ? 'Its' : 'Their'} uncommitted files are kept for Restore; the branches stay.${lost.length ? ` Lost with the worktree: ${lost.join('; ')}.` : ''}`
     if (dirty.length && (await ask(`Archive ${dirty.length === 1 ? wsName(dirty[0].w) : `${dirty.length} more`} with uncommitted changes?`, { text, ok: 'Archive', danger: lost.length > 0 }))) {
-      const more = await busyWith(dirty.map(x => x.w.id), 'archiving', () => Promise.all(dirty.map(({ w }) => call<{ held?: GateHeld[] } | null>('wsArchive', { id: w.id, ifClean: false }).then(r => (r?.held ? (held.push(w), null) : w), () => null))))
+      const more = await busyWith(dirty.map(x => x.w.id), 'archiving', () => Promise.all(dirty.map(({ w }) => call<{ held?: GateHeld[] } | null>('wsArchive', { id: w.id, ifClean: false }).then(r => (r?.held ? (held.push(w), null) : w), (e: Error) => (archiveLost(e) && lose.push(w), null)))))
+      gone = [...gone, ...more.filter((w): w is WorkspaceView => !!w)]
+    }
+    if (lose.length && (await loseAsk(lose))) {
+      const more = await busyWith(lose.map(w => w.id), 'archiving', () => Promise.all(lose.map(w => call<{ held?: GateHeld[] } | null>('wsArchive', { id: w.id, ifClean: false, allowLose: true }).then(r => (r?.held ? (held.push(w), null) : w), () => null))))
       gone = [...gone, ...more.filter((w): w is WorkspaceView => !!w)]
     }
     if (gone.length) done(`Archived ${several(gone)}${held.length ? `; ${held.map(wsName).join(', ')} held by an extension (archive it alone to see why)` : ''}`, () => gone.forEach(w => restore(w.id)))

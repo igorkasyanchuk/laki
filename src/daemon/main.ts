@@ -447,7 +447,7 @@ const api = {
   wsStat: (p: In<typeof filesMod.wsStat>) => filesMod.wsStat(p), // a row's hover card: its diff's size now
   splitPlan: (p: In<typeof filesMod.splitPlan>) => filesMod.splitPlan(p), // X9: laki split --dry: its diff as layers, a plan only
   wsToProject: (p: In<typeof core.wsToProject>) => core.wsToProject(p), // No project's: its folder a project
-  wsArchive: (p: Parameters<typeof core.wsArchive>[1] & { id: string }) => core.wsArchive(p.id, { ifClean: !!p.ifClean || !!core.agentCaller(p.from), force: p.force === true, from: p.from }), // R1: an agent's only with nothing uncommitted; // { held }: a gate said no (force: yours only)
+  wsArchive: (p: Parameters<typeof core.wsArchive>[1] & { id: string }) => core.wsArchive(p.id, { ifClean: !!p.ifClean || !!core.agentCaller(p.from), force: p.force === true, allowLose: p.allowLose === true, from: p.from }), // R1: an agent's only with nothing uncommitted; allowLose: the user's (below, rpcGates agentNo); // { held }: a gate said no (force: yours only)
   doctor: () => core.doctor(),
   diagnostics: (p: { from?: unknown }) => (notAgent(p, 'read the diagnostics (they hold the logs)'), core.diagnostics()), // R6: laki doctor --bundle, Copy diagnostics
   agentContext: (p: In<typeof agentContext>) => (notAgent(p, "read what an agent sees (the user's rule files and MCP servers)"), agentContext(p)), // F6: Settings › Agents & profiles' What it sees, Info's
@@ -1985,6 +1985,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (bot && method === 'tabClose') followsOff(bot, String(params?.id ?? '')), botsMod.joinLeave(bot, t => t.id === params?.id) // its own close: nothing to tell it
     if (method === 'send' && params && typeof params === 'object' && 'files' in params) params = { ...params, files: undefined, ...(bot && { text: `${params.text ?? ''}${botWork.botSendFiles(bot, params.target, params.files)}` }) } // a bot's files, copied where an agent reads them; anyone else's: dropped
     if ((bot || ai) && method === 'scheduleSet' && params?.check !== undefined) throw new Error("only the user sets or drops a scheduled task's check: its script runs as them") // W18
+    if ((bot || ai || client) && method === 'wsArchive' && params?.allowLose) throw new Error("only the user archives a workspace whose uncommitted files git can't keep (its menu in the sidebar)") // R109
     if (bot && method === 'scheduleSet' && scheduleMod.botTask(params ?? {})) throw new Error("a bot can't make or change a task that asks a bot or reports to one: the user does") // nor schedule itself
     if (method === 'scheduleSet' && params && typeof params === 'object') params = { ...params, fromBot: bot ?? (app && !ai && params.preset !== undefined && !core.agentCaller(params.from) ? null : undefined) } // S77: main's own word: whose task it is
     if (method === 'ticketMint' && !(app && sock && (inRig() || (process.platform === 'darwin' && (await core.appPeer(sock.remotePort ?? 0)))))) throw new Error("only Laki's app makes a Touch ID ticket, as it asks for Touch ID")

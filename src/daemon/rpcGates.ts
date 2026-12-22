@@ -203,6 +203,7 @@ export function agentNo(method: string, p: Params) {
   boxNo(method, p)
   if (method === 'settingsSet' && (remoteNo(method, p) || agentSettingsNo(p))) notAgent(p, 'change that setting')
   else if (method === 'scheduleSet' && (o => !!o && typeof o === 'object' && 'kind' in o && o.kind === 'cmd')(p?.onlyIf)) notAgent(p, "set a command as a scheduled task's run condition (it runs as the user)") // T3: the built-in conditions are fine
+  else if (method === 'wsArchive' && p?.allowLose) notAgent(p, "archive a workspace whose uncommitted files git can't keep") // R109
   else if (method === 'scheduleSet' && p?.check !== undefined) notAgent(p, "set or drop a scheduled task's check (its script runs as the user)")
   else if (method === 'scheduleSet' && newLogin(p)) notAgent(p, 'add a login that may start a scheduled task by a /laki comment') // its own gh login and the ones you listed are fine
   else if (method === 'scheduleSet' && p?.maxMinutes === 0 && core.state.schedules?.find(x => x.id === p.id)?.maxMinutes !== 0) notAgent(p, "turn off a scheduled task's time limit (settings.scheduleMaxMinutes is the user's too)") // T8: 1 to 1440 minutes is fine; a task already without one, sent back as it is, too

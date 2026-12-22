@@ -768,6 +768,7 @@ async function archiveMerged(ws: Workspace, pr: PR) {
   ws.autoArchived = pr.number // before: wsArchive saves it
   const r = await wsArchive(ws.id, { ifClean: true, by: 'auto' }).catch(e => {
     if (!/worktree is locked/.test((e as Error).message)) ws.autoArchived = undefined // failed: the next scan tries again (a locked one: your lock, not again for this PR)
+    wsLog(ws, `archive on merge: no, ${(e as Error).message}`) // R109: git couldn't keep its files, or what else
     throw e
   })
   if (r?.dirty) return void ((ws.autoArchived = undefined), wsLog(ws, `archive on merge: no, ${unsavedWhy(r)}`))

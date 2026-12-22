@@ -202,3 +202,25 @@ test("branches: Clean up merged… lists Laki's merged branches with no workspac
   assert.deepEqual(g('branch', '--format=%(refname:short)').split('\n').sort(), [base, 'feature', ws.branch, 'laki/wip'].sort())
   assert.deepEqual((await rig.rpc('branchTidy', { dry: true })).list, [])
 })
+
+// R109: git can't add a folder with a repo of its own and no commit (git init): archiving would lose every uncommitted
+// file, so it's refused before anything stops, but on the user's second yes
+test("archive: files git can't keep refuse it, the folder, files and tabs as they were; the user's allowLose archives it, an agent's is refused", async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'nested' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  writeFileSync(join(ws.path, 'work.txt'), 'only here\n')
+  mkdirSync(join(ws.path, 'inner'))
+  execFileSync('git', ['init', '-q', join(ws.path, 'inner')])
+  await assert.rejects(rig.rpc('wsArchive', { id: ws.id }), /nested was not archived: its uncommitted files couldn't be kept \((error|fatal): .*inner.*\)\. Nothing was deleted/)
+  assert.equal(readFileSync(join(ws.path, 'work.txt'), 'utf8'), 'only here\n')
+  const now = await rig.rpc('state')
+  assert.ok(!now.workspaces.find((w: any) => w.id === ws.id).archived, 'not archived')
+  assert.notEqual(now.tabs.find((x: any) => x.id === tab.id).status, 'exited', 'its tab still runs')
+  await assert.rejects(rig.rpc('wsArchive', { id: ws.id, allowLose: true, from: { ws: ws.id, tab: tab.id } }), /an agent can't archive a workspace whose uncommitted files git can't keep/)
+  assert.ok(existsSync(join(ws.path, 'work.txt')))
+  await rig.rpc('wsArchive', { id: ws.id, allowLose: true })
+  assert.ok((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).archived)
+  assert.ok(!existsSync(ws.path), 'its folder went')
+})

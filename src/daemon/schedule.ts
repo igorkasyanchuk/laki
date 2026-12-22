@@ -1197,7 +1197,7 @@ const keeps = (w: Workspace) => !!w.pinned || prOf(w.id)?.state === 'OPEN' || wo
 const archiveRun = (w: Workspace, why: string) =>
   wsArchive(w.id, { ifClean: true }).then(
     held => (held ? false : (wsLog(w, `archived: ${why}`), true)),
-    e => (log(`scheduled run ${w.id} not archived: ${firstLine(e)}`), false),
+    e => (log(`scheduled run ${w.id} not archived: ${firstLine(e)}`), wsLog(w, `not archived (${why}): ${firstLine(e)}`), false),
   )
 const tidying = new Map<string, Promise<void>>() // a task's tidy at a time: two runs starting together don't archive one twice
 const keepTidy = (s: Schedule) => {

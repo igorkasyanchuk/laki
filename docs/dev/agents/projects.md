@@ -78,3 +78,12 @@ title). Archive stops its tabs and keeps the folder; restore makes the folder ag
 (⋯ › *Make it a project…*, gated as `from`/`own`) adds that folder as a project (`projectAdd`) and moves the workspace
 to it. The renderer reads `quickKind` (appCtx.ts) for Shells and Browsers only, so scratch rows are a project's.
 Tested in `test/api-workspaces.test.ts` (*No project*).
+
+## Archive and Restore keep work
+
+R109: `wsArchive` (wsArchive.ts) keeps the uncommitted files (files.ts `archiveKeep`, strict) before anything stops: one git
+can't make (a nested repo with no commit, an unreadable file) refuses the archive (`ARCHIVE_FAILED`, git's own reason by
+`gitWhy`), tabs still running, nothing removed. `allowLose` goes on without them, logged: the user's second yes in the
+window (*Archive anyway*, WsRemove.tsx `loseAsk`); an agent's, a bot's, Laki AI's and a trusted client's is refused.
+Automatic archives (on merge, when idle, a scheduled task's old runs, a workflow's, a fold's) leave the workspace alone
+and say why in its log.

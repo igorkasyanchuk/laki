@@ -4,11 +4,11 @@
 // loads (test/load-order.test.ts).
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { type GateHeld, RAIL_PINS, type Tab, type Workspace } from '../shared/types.ts'
+import { ARCHIVE_FAILED, type GateHeld, RAIL_PINS, type Tab, type Workspace } from '../shared/types.ts'
 import { branchGone } from './branchTidy.ts'
 import * as cs from './codespace.ts'
-import { allocPort, callerAgent, causeEv, causeRun, changed, childEnv, dropWs, excludeWs, exec, findProject, findWs, gated, type GateOpts, git, hasRef, lakiEnv, projectConfig, prs, q, railTaken, save, scratchOf, sessions, setupMarker, shell, spawnTab, state, tabsOf, worktreeDo, wsLog } from './core.ts'
-import { archiveBack, archiveHas, archiveKeep, brokenOf } from './files.ts'
+import { allocPort, callerAgent, causeEv, causeRun, changed, childEnv, dropWs, excludeWs, exec, findProject, findWs, gated, type GateOpts, git, hasRef, lakiEnv, log, projectConfig, prs, q, railTaken, save, scratchOf, sessions, setupMarker, shell, spawnTab, state, tabsOf, worktreeDo, wsLog } from './core.ts'
+import { archiveBack, archiveHas, archiveKeep, brokenOf, gitWhy } from './files.ts'
 import { SAFE_GIT, worktreeLock } from './gitFence.ts'
 import { broken, forward, hosts, hostScript, hostUp, live, mac, making, readHostCfgs, sshIn } from './hosts.ts'
 import { stopShares, stopTunnels } from './remote.ts'
@@ -92,7 +92,9 @@ export const soonList = () => state.workspaces.filter(w => w.archived && w.soon)
 // ifClean: only with nothing uncommitted (archiving removes the worktree; R2 keeps its uncommitted files for Restore,
 // not ignored ones or a submodule's), else how many paths are:
 // status' lines, and unsaved's submodules and ignored files (named, when there are some)
-export async function wsArchive(ref: string, o: { ifClean?: boolean } & GateOpts = {}): Promise<{ dirty?: number; subs?: string[]; ignored?: string[]; held?: GateHeld[] } | undefined> {
+// R109: files git can't keep (a repo inside with no commit, one it can't read) refuse it (ARCHIVE_FAILED), nothing
+// stopped or removed; allowLose (the user's second yes, never an agent's or an automatic archive's): archived without them
+export async function wsArchive(ref: string, o: { ifClean?: boolean; allowLose?: boolean } & GateOpts = {}): Promise<{ dirty?: number; subs?: string[]; ignored?: string[]; held?: GateHeld[] } | undefined> {
   const ws = findWs(ref)
   const scratch = scratchOf(ws) // No project's: its tabs stop, its folder stays as it is (no git to keep it in)
   if (ws.kind !== 'worktree' && !scratch) throw new Error('only worktree workspaces can be archived')
@@ -107,11 +109,16 @@ export async function wsArchive(ref: string, o: { ifClean?: boolean } & GateOpts
   }
   const h = await gated('archive', ws, o)
   if (h) return h
+  // R2: its uncommitted files, for Restore, before anything stops
+  await archiveKeep(ws, undefined, false, true).catch(e => {
+    const why = `${ws.name ?? ws.id} ${ARCHIVE_FAILED} (${gitWhy(e)})`
+    if (!o.allowLose) throw new Error(`${why}. Nothing was deleted`)
+    log(`${why}: archived all the same, as asked`), wsLog(ws, 'archive: without its uncommitted files, as you asked')
+  })
   // stopped, its files kept for Restore. GitHub deletes a stopped one after its retention period (30 days by default),
   // its uncommitted and unpushed work with it: the app's archive ask says so (text.ts rmVerdict's cs), and a week before
   // (csGoneAt, archive.ts' hourly check) Needs you does
   if (ws.codespace) await cs.stop(ws.codespace).then(async () => ((ws.csState = 'Shutdown'), (ws.csGoneAt = Date.now() + (await cs.keepMs(ws.codespace!)))))
-  await archiveKeep(ws) // R2: its uncommitted files, for Restore
   keepChats(ws) // its agents' chats, in case an agent deletes its own old ones
   if (prs.get(ws.id)?.state === 'MERGED' || ws.autoArchived) ws.merged = true // Disk's Tidy: an archive whose PR merged
   await teardown(ws)

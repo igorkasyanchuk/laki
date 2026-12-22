@@ -16,7 +16,7 @@ import { HOME_ACCOUNT, isAgent, type Tab, TRASH_FAILED, type TrashedTab, WS_TRAS
 import { accountNamed, homeDir } from './accounts.ts'
 import { allocPort, changed, copyIncludes, dormant, findProject, git, hasRef, log, presetNamed, prs, queued, save, state, uniqueWsId, wsLog, wsPeek } from './core.ts'
 import { sparseAdd } from './sparse.ts'
-import { archiveBack, archivedRef, archiveKeep } from './files.ts'
+import { archiveBack, archivedRef, archiveKeep, gitWhy } from './files.ts'
 import { branchGone } from './branchTidy.ts'
 import { asleep } from './resources.ts'
 import { transcriptOf } from './share.ts'
@@ -46,7 +46,7 @@ export async function trashKeep(ws: Workspace, o: { allowLose?: boolean } = {}):
       await archiveKeep(ws, trashRef(ws.id), true, true)
     }
   } catch (e) {
-    const why = `${ws.name ?? ws.id}'s uncommitted files and unpushed commits ${TRASH_FAILED} (git: ${(e as Error).message.split('\n').find(l => l.trim())?.slice(0, 200) ?? '?'})`
+    const why = `${ws.name ?? ws.id}'s uncommitted files and unpushed commits ${TRASH_FAILED} (git: ${gitWhy(e)})`
     log(`trash: ${why}${o.allowLose ? ': deleted all the same, as asked' : ''}`)
     if (!o.allowLose) throw new Error(`${why}: nothing was deleted`)
     return false

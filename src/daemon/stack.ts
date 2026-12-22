@@ -282,16 +282,17 @@ export async function stackFold(o: { ws: string; dry?: boolean; from?: { tab?: s
     return { into: ws.id, folded: [], commits, held: `not pushed${held ? `: ${held}` : ''}. Push it (Ship), then fold again to close the others` }
   }
   const into = mine ? `#${mine.number}` : ws.branch
+  const left: string[] = [] // R109: not archived (git couldn't keep its files): there still, said
   for (const k of [...kids].reverse()) {
     const pr = prs.get(k.id)
     if (pr?.state === 'OPEN') await exec(k, 'gh', ['pr', 'close', String(pr.number), '--comment', `Folded into ${into}`], { timeout: 30000 }).catch(e => wsLog(k, `fold: its PR not closed: ${String(e.stderr || e.message).trim().split('\n')[0]}`))
     delete k.parent
-    await wsArchive(k.id).catch(e => wsLog(k, `fold: not archived: ${(e as Error).message}`))
+    await wsArchive(k.id).catch(e => (left.push((e as Error).message), wsLog(k, `fold: not archived: ${(e as Error).message}`)))
   }
   wsLog(ws, `fold: ${commits} commit${commits === 1 ? '' : 's'} of ${kids.length} stacked workspace${kids.length === 1 ? '' : 's'} folded in${pushed ? ', pushed' : ''}`)
   save()
   changed()
   void scanStats()
   if (mine) void scanPRs()
-  return { into: ws.id, folded: list, commits, ...(pushed && { pushed: true }), ...(held && { held: `not pushed: ${held}. Ship it to look and push` }) }
+  return { into: ws.id, folded: list, commits, ...(pushed && { pushed: true }), ...((held || left.length > 0) && { held: [held && `not pushed: ${held}. Ship it to look and push`, ...left].filter(Boolean).join('; ') }) }
 }

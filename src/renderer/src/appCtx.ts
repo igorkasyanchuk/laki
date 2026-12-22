@@ -333,6 +333,8 @@ export type AppBase = {
   ring: (id: string) => void
   rmItem: (w: WorkspaceView) => MenuItem
   rmWs: (w: WorkspaceView) => Promise<void>
+  archiveLost: (e: Error) => 'lost' | undefined // R109: a wsArchive refused as git couldn't keep its files (WsRemove.tsx)
+  loseAsk: (ws: WorkspaceView[]) => Promise<boolean> // R109: archived without them? (WsRemove.tsx)
   rmRow: (w: WorkspaceView, archive: boolean) => Promise<{ row: AskRow; state: RmState }> // U29: a bulk ask's row (WsRemove.tsx)
   roleTabs: (w: WorkspaceView, gs: Layout[]) => RoleTab[]
   rows: ReturnType<typeof useRowDrag>
