@@ -10,8 +10,9 @@
 // an error only to a press of Tidy now
 import { existsSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
-import type { GitFacts, Project } from '../shared/types.ts'
+import type { GitFacts, Project, Workspace } from '../shared/types.ts'
 import { changed, exec, git, log, projectArchived, save, settingUp, state, tabStatus, worktreeDo } from './core.ts'
+import { SAFE_GIT } from './gitFence.ts'
 import { making } from './hosts.ts'
 import { du } from './resources.ts'
 import { safeOn } from './safe.ts'
@@ -37,6 +38,16 @@ async function userSays(p: Project) {
   if (repos.some(r => r === top || r === p.path)) return 'git maintenance runs it already (git maintenance start)'
 }
 const nice = (p: Project, args: string[]) => exec(p, 'nice', ['-n', '10', 'git', ...args], { timeout: TIDY_MS })
+// R123: git worktree prune, the records of worktrees whose folder is gone, never while a live one of Laki's isn't there
+// (a volume unplugged: its index, HEAD and MERGE_HEAD are in its record, which git worktree repair can't bring back):
+// that workspace, none when it pruned. except: the one being removed or made again: its own record goes all the same,
+// alone, once its folder has. In line with the workspaces' adds and removes
+export async function pruneSafe(p: Project, except?: Workspace, run = (args: string[]): Promise<unknown> => git(p, ...SAFE_GIT, ...args)) {
+  const gone = p.host ? undefined : state.workspaces.find(w => w !== except && w.project === p.id && !w.archived && !w.host && w.kind === 'worktree' && !existsSync(w.path))
+  if (!gone) await worktreeDo(p, () => run(['worktree', 'prune']))
+  else if (except && !existsSync(except.path)) await worktreeDo(p, () => run(['worktree', 'remove', '--force', except.path])).catch(() => {}) // no record left: nothing to do
+  return gone
+}
 
 export async function gitTidy(o: { project: string; asked?: boolean }) {
   const p = state.projects.find(x => x.id === o.project)
@@ -55,9 +66,7 @@ export async function gitTidy(o: { project: string; asked?: boolean }) {
       log(`git tidy ${p.id}: skipped, ${no}`)
       return { skipped: no }
     }
-    // a live worktree of Laki's whose folder isn't there (an external volume unplugged): no prune, its record stays
-    const gone = state.workspaces.find(w => w.project === p.id && !w.archived && w.kind === 'worktree' && !p.host && !existsSync(w.path))
-    if (!gone) await worktreeDo(p, () => nice(p, ['worktree', 'prune'])) // in line with the workspaces' adds and removes
+    const gone = await pruneSafe(p, undefined, args => nice(p, args))
     await nice(p, ['-c', 'gc.reflogExpire=never', '-c', 'gc.reflogExpireUnreachable=never', 'maintenance', 'run', '--auto'])
     p.tidied = { at: Date.now(), ...(gone && { skipped: `worktree prune: ${gone.name ?? gone.id}'s folder isn't there` }) }
     log(`git tidy ${p.id}: done${gone ? ` (no prune: ${gone.path} is missing)` : ''}`)

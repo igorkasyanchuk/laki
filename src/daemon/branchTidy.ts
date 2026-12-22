@@ -19,12 +19,13 @@ export function prefixRule(p: Project, branch: string) {
   const all = prefixOk(state.settings?.branchPrefix) || 'laki/'
   if (branch.startsWith(all) && branch.length > all.length) return `starts with ${all} (Settings' prefix)`
 }
-// the branches checked out in any of the repo's worktrees (its main checkout's too), each with its folder
-const checkedOut = async (p: Project) =>
+// the branches checked out in any of the repo's worktrees (its main checkout's too), each with its folder; gone: only the
+// ones whose folder isn't there (deleted by hand, a volume unplugged), which git lists till a prune
+const checkedOut = async (p: Project, gone = false) =>
   new Map(
     (await git(p, 'worktree', 'list', '--porcelain').catch(() => ''))
       .split('\n\n')
-      .filter(b => !/^prunable\b/m.test(b)) // its folder is gone (deleted by hand): git lists it till a prune
+      .filter(b => /^prunable\b/m.test(b) === gone)
       .flatMap(b => (m => (m ? [[m[2], m[1]] as const] : []))(/^worktree (.+)\n(?:.+\n)*?branch refs\/heads\/(.+)$/m.exec(b))),
   )
 // where each is, for the new-workspace page: its folder, and the workspace that has it (a worktree's, or the folder's own)
@@ -40,7 +41,12 @@ export async function branchFree(p: Project, asked: string) {
   if (!b || !(await git(p, 'for-each-ref', '--format=%(refname)', `refs/heads/${b}`)).split('\n').includes(`refs/heads/${b}`)) throw new Error(`no local branch ${b || '(empty)'} in ${p.name}`)
   const at = (await branchesOut(p))[b]
   if (at) throw new Error(at.ws ? `branch ${b} is already checked out in workspace ${at.ws}` : `branch ${b} is checked out in ${at.path}: switch that folder to another branch first`)
-  await worktreeDo(p, () => git(p, ...SAFE_GIT, 'worktree', 'prune')).catch(() => {}) // one whose folder is gone still holds its branch
+  // R123: one whose folder is gone still holds its branch: a live workspace's is its own (its volume unplugged), any other's
+  // record goes, it alone (never a prune: that takes every such workspace's)
+  const held = (await checkedOut(p, true)).get(b)
+  const its = held && state.workspaces.find(w => w.project === p.id && !w.archived && w.kind === 'worktree' && (w.path === held || w.branch === b))
+  if (its) throw new Error(`branch ${b} is checked out in workspace ${its.name ?? its.id}, whose folder isn't there now (${its.path})`)
+  if (held) await worktreeDo(p, () => git(p, ...SAFE_GIT, 'worktree', 'remove', '--force', held)).catch(() => {})
   return b
 }
 

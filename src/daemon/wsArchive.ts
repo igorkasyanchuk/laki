@@ -11,6 +11,7 @@ import * as cs from './codespace.ts'
 import { allocPort, callerAgent, causeEv, causeRun, changed, childEnv, dropWs, excludeWs, exec, findProject, findWs, gated, type GateOpts, git, hasRef, lakiEnv, log, projectConfig, prs, q, railTaken, save, scratchOf, sessions, setupMarker, shell, spawnTab, state, tabsOf, worktreeDo, wsLog } from './core.ts'
 import { archiveBack, archiveHas, archiveKeep, brokenOf, gitWhy } from './files.ts'
 import { SAFE_GIT, worktreeLock } from './gitFence.ts'
+import { pruneSafe } from './gitTidy.ts'
 import { broken, forward, hosts, hostScript, hostUp, live, mac, making, readHostCfgs, sshIn } from './hosts.ts'
 import { headOf } from './pr.ts'
 import { stopShares, stopTunnels } from './remote.ts'
@@ -124,7 +125,7 @@ async function teardown(ws: Workspace): Promise<{ detached?: DetachedKept; left?
     }
     else if (ws.path.includes(`/.laki-host/${mac()}/worktrees/`)) await exec({ host: ws.host, path: '/' }, 'rm', ['-rf', '--', ws.path]).catch(() => {}) // only one Laki made
     // after the dir is gone: drops the registration a failed remove left, which would block re-adding the branch
-    if (proj) await worktreeDo(proj, () => git(proj, 'worktree', 'prune')).catch(() => {})
+    if (proj) await pruneSafe(proj, ws).catch(() => {})
   }
   rmSync(setupMarker(ws), { force: true })
   if (ws.codespace !== undefined) {
@@ -231,7 +232,7 @@ export async function wsRepair(o: { ws: string; how?: unknown } & GateOpts) {
   if (o.how === 'forget') {
     stopWs(w)
     if (existsSync(w.path)) w.imported = true
-    await worktreeDo(proj, () => git(proj, ...SAFE_GIT, 'worktree', 'prune')).catch(() => {})
+    await pruneSafe(proj, w).catch(() => {})
     broken.delete(w.id)
     wsLog(w, `broken worktree (${b.kind}): archived as it is`)
     archivedNow(w, o)
@@ -239,7 +240,7 @@ export async function wsRepair(o: { ws: string; how?: unknown } & GateOpts) {
   } else if (o.how === 'recreate') {
     if (existsSync(w.path)) throw new Error(`a folder is at ${w.path} now: Laki won't make the worktree over it`)
     if (!(await hasRef(proj, `refs/heads/${w.branch}`))) throw new Error(`its branch ${w.branch} is gone too: nothing to check out`)
-    await worktreeDo(proj, () => git(proj, ...SAFE_GIT, 'worktree', 'prune')).catch(gitErr('prune'))
+    await pruneSafe(proj, w).catch(gitErr('prune'))
     await sparseAdd(proj, w.paths, w.path, w.branch).catch(gitErr('add'))
     if (await archiveHas(proj.path, w.id)) lost = await filesBack(w)
     else lost = `uncommitted files, if it had any: it's back at ${w.branch}'s last commit`

@@ -1542,3 +1542,28 @@ test("a new worktree's submodules are checked out from the checkout's copy; the 
   const off = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
   assert.deepEqual(readdirSync(join(off.path, 'lib')), [], 'left empty, as git worktree add leaves it')
 })
+
+// R123: a volume unplugged (its folder renamed away): git worktree prune would drop that workspace's record, its index and
+// HEAD with it, as another one is archived or made on a branch that's there
+test("a workspace whose folder isn't there keeps git's record as another is archived, deleted or made; its branch isn't given away", async t => {
+  const rig = await fresh(t)
+  const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const [away, second, third] = [await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'away' }), await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'second' }), await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'third' })]
+  writeFileSync(join(away.path, 'staged.txt'), 'staged\n')
+  git(away.path, 'add', 'staged.txt')
+  git(rig.repo, 'branch', 'there-already')
+  git(rig.repo, 'worktree', 'add', '-q', '-b', 'by-hand', join(rig.home, 'by-hand'))
+  rmSync(join(rig.home, 'by-hand'), { recursive: true }) // nobody's: its branch is free
+  renameSync(away.path, `${away.path}-unplugged`)
+  await rig.rpc('wsArchive', { id: second.id })
+  await rig.rpc('wsRm', { id: third.id })
+  await rig.rpc('wsNew', { project: p.id, preset: 'none', branch: 'there-already' })
+  await rig.rpc('wsNew', { project: p.id, preset: 'none', branch: 'by-hand' })
+  await assert.rejects(rig.rpc('wsNew', { project: p.id, preset: 'none', branch: away.branch }), new RegExp(`branch ${away.branch} is checked out in workspace away, whose folder isn't there now`))
+  const list = git(rig.repo, 'worktree', 'list')
+  for (const w of [second, third]) assert.ok(!list.includes(w.path), `${w.name}'s own record went`)
+  renameSync(`${away.path}-unplugged`, away.path)
+  assert.equal(git(away.path, 'status', '--porcelain'), 'A  staged.txt', 'its index too')
+  await rig.rpc('wsRestore', { id: second.id })
+})

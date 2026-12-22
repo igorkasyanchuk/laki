@@ -79,6 +79,11 @@ own work* card folds it: opened, it loads once (again on each open, never polled
 bars against the first (this hour's while none is full). core.ts' `ghCount` and `ghHour`'s log line stay as they were.
 Thresholds and hints: later. Test: `test/own-work.test.ts`.
 
+`git worktree prune` only through gitTidy.ts `pruneSafe` (R123): never while a live workspace's folder isn't there (a
+volume unplugged: its index and HEAD are in the record a prune drops); the workspace being removed or made again loses
+its own record alone. A new workspace on an existing branch (`branchFree`) prunes nothing: the branch of a live
+workspace whose folder is away is refused, naming it; any other worktree's record that holds it goes, that one only.
+
 A delete or an archive whose folder can't be removed whole (R121: another user's file, a folder with no write in it)
 goes on: `teardown` logs it and returns the path (`left`), which the toast and the CLI name; its files are in the trash's
 ref or the archive's. `untrash` takes that copy back only when the delete stopped before anything went (a lock, a

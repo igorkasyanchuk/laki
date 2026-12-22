@@ -15,6 +15,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A deleted workspace's artifacts stay where they are when they can't be moved to *Artifacts of deleted workspaces* (a disk that isn't there, a full one), and Laki says where. They were deleted for good.
 - A delete that can't remove the whole folder keeps the workspace in *Deleted workspaces* and names the folder still there. Its kept files were lost with it.
 - Ship waits while git is stopped in the middle of a merge, a rebase, a cherry-pick or a revert: it shows Resolve and Continue instead. It committed the conflict marks before.
+- Workspaces on a disk you unplugged keep their git state while others are archived, deleted or made, and their branches aren't given to a new workspace.
 
 ## 0.107.0 · Dec 22, 2026
 
