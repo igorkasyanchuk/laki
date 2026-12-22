@@ -57,7 +57,8 @@ what the view shows on the tab's runtime:
   them, `git log --all` lists them). A turn past the count or the days loses its
   refs; `turnsTidy` (hourly, and after `wsRm`) drops a gone workspace's list and refs (`turnsGone`; archived ones
   stay). `turnList { ws | tab }`; `turnDiff { n }` (none in memory: the newest kept); `turnRewind { ws, n }`: refused
-  while a tab of the workspace runs, `treeOf` now, kept as a turn (`rewind: n`, name You), then `git restore
+  while an agent of the workspace works or waits for you (pr.ts `atWork`, R126: its turn isn't over; Undo, Update, Move
+  onto, Fold and Continue on a fresh branch ask the same), `treeOf` now, kept as a turn (`rewind: n`, name You), then `git restore
   --source=<before>` and the files added since removed, every tab's card cleared: rewinding that turn undoes it;
   `turnFork { ws, n }`: `wsNew` with the `after` commit as base, the branch put back to its parent (`reset`: the
   files stay, uncommitted; no commit of Laki's in the branch), then the source's base. Rewind and fork are the user's

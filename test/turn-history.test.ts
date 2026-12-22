@@ -55,6 +55,14 @@ test('kept turns: three survive a restart, each diff its own; rewind, and a rewi
   // an agent rewinds and forks nothing
   await assert.rejects(rig.rpc('turnRewind', { ws: ws.id, n: 2, from: { tab: tab.id } }), /rewind a workspace's files/)
   await assert.rejects(rig.rpc('turnFork', { ws: ws.id, n: 2, from: { tab: tab.id } }), /start a workspace from a kept turn/)
+  // R126: its agent waits for a permission: its turn isn't over, so nothing moves under it; answered and done, it does
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'nothing' } })
+  await rig.rpc('hook', { tab: tab.id, state: 'waiting', payload: { hook_event_name: 'Notification', message: 'Claude needs your permission to use Bash' } })
+  await until(async () => (await rig.tab(ws.id)).status === 'waiting', 'it waits')
+  for (const [m, o] of [['turnRewind', { ws: ws.id, n: 2 }], ['wsUpdate', { ws: ws.id, how: 'rebase' }]] as const) await assert.rejects(rig.rpc(m, o), /waits for your answer in .*: answer it first, then (rewind|update) once its turn ends/, m)
+  assert.deepEqual([read('a.txt'), read('b.txt')], ['one\ntwo\n', null], 'as they were')
+  await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Done.' } })
+  await until(async () => (await rig.tab(ws.id)).status === 'idle', 'its turn ended')
   // your own edit since, then a rewind to before turn 2: the files of then; what was there is turn 4
   writeFileSync(file('mine.txt'), 'my own\n')
   const back = await rig.rpc('turnRewind', { ws: ws.id, n: 2 })
@@ -68,7 +76,7 @@ test('kept turns: three survive a restart, each diff its own; rewind, and a rewi
   assert.deepEqual(await rig.rpc('turnRewind', { ws: ws.id, n: back.n }), { files: 0 }) // already so
   // not while a turn is under way
   await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'busy' } })
-  await assert.rejects(rig.rpc('turnRewind', { ws: ws.id, n: 1 }), /is working/)
+  await assert.rejects(rig.rpc('turnRewind', { ws: ws.id, n: 1 }), /is at work in/)
   await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Done.' } })
   // a workspace from turn 2: its files, uncommitted over the HEAD of then (no commit of Laki's in its branch); compared with the source's base
   const made = await rig.rpc('turnFork', { ws: ws.id, n: 2 })

@@ -657,10 +657,10 @@ exec ${real} "$@"
   const go = () => rig.rpc('wsFollowup', { ws: ws.id })
   // waiting for you
   await hook('running', { hook_event_name: 'UserPromptSubmit', prompt: 'more' })
-  await assert.rejects(go(), /an agent is at work in goes-on/)
+  await assert.rejects(go(), /is at work in goes-on: continue once its turn ends/)
   await hook('waiting', { hook_event_name: 'Notification', message: 'Claude needs your permission to use Bash' })
   await until(async () => (await rig.tab(ws.id)).status === 'waiting', 'it waits')
-  await assert.rejects(go(), /an agent waits for your answer in goes-on: answer it/)
+  await assert.rejects(go(), /waits for your answer in goes-on: answer it first, then continue/)
   await hook('idle', { hook_event_name: 'Stop', last_assistant_message: 'done' })
   await until(async () => (await rig.tab(ws.id)).status === 'idle', 'its turn ended')
   // meanwhile: a turn started, then a commit; and a second call while one is under way
@@ -674,7 +674,7 @@ exec ${real} "$@"
     assert.match(await r, why)
     assert.equal(on(), ws.branch)
   }
-  await during(() => hook('running', { hook_event_name: 'UserPromptSubmit', prompt: 'go' }), /an agent is at work/)
+  await during(() => hook('running', { hook_event_name: 'UserPromptSubmit', prompt: 'go' }), /is at work in goes-on/)
   await hook('idle', { hook_event_name: 'Stop', last_assistant_message: 'done' })
   await until(async () => (await rig.tab(ws.id)).status === 'idle', 'its turn ended again')
   await during(() => commit(ws.path, 'clash.txt', 'ours'), /has a new commit since you asked: still on/)

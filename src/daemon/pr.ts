@@ -996,10 +996,13 @@ export function tellAgent(ws: Workspace, text: string) {
   return r
 }
 
-// git under an agent's turn: HEAD and files would move while it writes (but: its own call, from its turn, is its own doing)
+// git under an agent's turn: HEAD and files would move while it writes (but: its own call, from its turn, is its own
+// doing). R126: one that waits for you too: its turn isn't over, it writes as soon as you allow it
 export function atWork(ws: Workspace, what: string, but?: string) {
-  const t = tabsOf(ws.id).find(t => t.kind === 'agent' && t.id !== but && rtOf(t.id).status === 'running')
-  if (t) throw new Error(`${t.name} is at work in ${ws.name ?? ws.id}: ${what} once its turn ends (or stop it first)`)
+  const mine = tabsOf(ws.id).filter(t => t.kind === 'agent' && t.id !== but && !sessions.get(t.id)?.exited)
+  const by = (s: string) => mine.find(t => rtOf(t.id).status === s)?.name
+  if (by('running')) throw new Error(`${by('running')} is at work in ${ws.name ?? ws.id}: ${what} once its turn ends (or stop it first)`)
+  if (by('waiting')) throw new Error(`${by('waiting')} waits for your answer in ${ws.name ?? ws.id}: answer it first, then ${what} once its turn ends`)
 }
 
 // F8: Update (the status bar's ↓n): the base merged into the workspace's branch when that is clean (merge-tree said so:

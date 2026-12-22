@@ -8,8 +8,10 @@ parent's base (`stackBase`). The PR scan, seeing the parent's PR merged, sets th
 (`stackMerged`): nextStep's `restack`, *Move onto <base>* (a click: `wsRestack`, AGENT_NO, not while its agent works):
 `git rebase --onto <the parent's base> <where the two branches part, else parentTip>`, or `git merge <base>` where the
 project merges with merge commits (`config.mergeMethod`); conflicts put back and over to its agent (as `wsUpdate`); then
-its base is that one, the stacking fields go, and with an open PR its branch is pushed with `--force-with-lease` and
-`gh pr edit <n> --base <base>`. The sidebar draws a child right under its parent, indented (App's `underParent`,
+its base is that one, the stacking fields go, and with an open PR its branch is pushed with `--force-with-lease
+--force-if-includes` and `gh pr edit <n> --base <base>`. R125: refused first (Fold too) while origin's copy of its branch
+has a commit neither HEAD nor the branch's reflog has (`originAhead`: a teammate's, fetched by anyone; its own, rebased or
+amended since, don't count); one that lands after that look is git's to refuse, and `held` says so. The sidebar draws a child right under its parent, indented (App's `underParent`,
 `.ws-child`); deleting or archiving a parent with children says so in its question (App's `rmFacts`, `rmVerdict`'s
 `kids`). A child with children of its own reads *Move stack (n)* (nextStep's `above`, shared `stackAbove`; its ⋯ keeps
 *Move onto <base> only*), `stackMove` (`laki restack <ws> --all`): breadth-first from it, each whose parent's PR merged

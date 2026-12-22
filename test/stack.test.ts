@@ -213,6 +213,62 @@ test('Move onto: a secret in the branch holds its push; split: no hook or fsmoni
   assert.deepEqual(lines.filter(l => !/^fsmonitor /.test(l) || /--untracked-files=all|reset --hard|read-tree|commit-tree|merge-base|update-index/.test(l)), [], 'no hook, nor fsmonitor from the split')
 })
 
+// R125: a teammate's commit on the PR branch: fetched, Move onto refuses; one that lands after that look, and is fetched
+// by someone (an editor) before the push, stays on origin all the same. R126: nor while its agent waits for you
+test("Move onto: a commit on origin's branch this one never had is never pushed over; an agent that waits is answered first", async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '3600000' } })
+  mkdirSync(rig.env.FAKE_GH)
+  const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8' }).trim()
+  const remote = join(rig.home, 'remote.git')
+  git(rig.home, 'init', '-q', '--bare', remote)
+  git(rig.repo, 'remote', 'add', 'origin', remote)
+  git(rig.repo, 'push', '-q', 'origin', 'HEAD:main')
+  const real = execFileSync('/usr/bin/which', ['git'], { encoding: 'utf8' }).trim()
+  // an editor's autofetch right before the push, once $HOME/autofetch is there
+  writeFileSync(join(rig.home, 'bin/git'), `#!/bin/sh\ncase " $* " in *" push "*) [ -f "$HOME/autofetch" ] && ${real} -C '${rig.repo}' fetch -q origin;; esac\nexec ${real} "$@"\n`, { mode: 0o755 })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const commit = (at: string, f: string) => (writeFileSync(join(at, f), `${f}\n`), git(at, 'add', f), git(at, 'commit', '-qm', f), git(at, 'rev-parse', 'HEAD'))
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'tm-a' })
+  commit(a.path, 'a.txt')
+  git(a.path, 'push', '-q', 'origin', a.branch)
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'tm-b', on: a.id })
+  const tab = await until(async () => (x => x?.status === 'idle' && x)(await rig.tab(b.id)), 'claude up')
+  commit(b.path, 'b.txt')
+  git(b.path, 'push', '-q', 'origin', b.branch)
+  git(b.path, 'commit', '-q', '--amend', '-m', 'b again') // rewritten since its push: its own, no teammate's
+  const pr = (branch: string, o: object) => writeFileSync(join(rig.env.FAKE_GH, `pr-${branch.replace(/\//g, '_')}.json`), JSON.stringify(o))
+  pr(b.branch, { number: 52, state: 'OPEN', url: 'https://github.com/o/r/pull/52', baseRefName: a.branch })
+  git(rig.repo, 'merge', '-q', '--ff-only', a.branch)
+  git(rig.repo, 'push', '-q', 'origin', 'HEAD:main')
+  pr(a.branch, { number: 51, state: 'MERGED', url: 'https://github.com/o/r/pull/51', baseRefName: 'main' })
+  await rig.rpc('prRefresh')
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === b.id)?.parentMerged, 'told its parent merged')
+  const hook = (state: string, payload: object) => rig.rpc('hook', { tab: tab.id, state, payload })
+  await hook('running', { hook_event_name: 'UserPromptSubmit', prompt: 'more' })
+  await hook('waiting', { hook_event_name: 'Notification', message: 'Claude needs your permission to use Bash' })
+  await until(async () => (await rig.tab(b.id)).status === 'waiting', 'it waits')
+  await assert.rejects(rig.rpc('wsRestack', { ws: b.id }), /waits for your answer in tm-b: answer it first, then move it once its turn ends/)
+  await hook('idle', { hook_event_name: 'Stop', last_assistant_message: 'done' })
+  await until(async () => (await rig.tab(b.id)).status === 'idle', 'its turn ended')
+  // the teammate
+  const mate = join(rig.home, 'mate')
+  git(rig.home, 'clone', '-q', '-b', b.branch, remote, mate)
+  const first = commit(mate, 'mate.txt')
+  git(mate, 'push', '-q', 'origin', 'HEAD')
+  git(b.path, 'fetch', '-q', 'origin')
+  const head = git(b.path, 'rev-parse', 'HEAD')
+  await assert.rejects(rig.rpc('wsRestack', { ws: b.id }), /tm-b's branch on origin has 1 commit this one hasn't: pull it in first/)
+  assert.deepEqual([git(b.path, 'rev-parse', 'HEAD'), git(remote, 'rev-parse', b.branch)], [head, first])
+  git(b.path, 'reset', '-q', '--hard', first) // pulled in
+  const second = commit(mate, 'mate2.txt')
+  git(mate, 'push', '-q', 'origin', 'HEAD')
+  writeFileSync(join(rig.home, 'autofetch'), '')
+  const r = await rig.rpc('wsRestack', { ws: b.id })
+  assert.equal(r.pushed, undefined)
+  assert.match(r.held, /^not pushed: origin's branch has commits this one hasn't: pull them in first$/)
+  assert.equal(git(remote, 'rev-parse', b.branch), second, 'theirs stays')
+})
+
 // C7: Fold the stack into this workspace: the ones on it, their commits onto its branch, all or nothing
 test('Fold: two stacked workspaces fold into their parent, both commits on its branch, their PRs closed, they archived; a conflict moves no ref and pushes nothing', async t => {
   const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '3600000' } })

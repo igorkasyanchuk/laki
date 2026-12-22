@@ -8,8 +8,8 @@
 // R105: a merge isn't picked, so one that changes something of its own (a conflict's resolution, an edit in it) stops it all
 // before any switch: never left behind unsaid
 // In core's cycle: nothing here reads another module's binding as it loads
-import { changed, exec, findProject, findWs, firstLine, git, hasRef, prs, rtOf, SAFE_GIT, save, tabsOf, tracked, wsLog } from './core.ts'
-import { moveBranch, relate, switching as going } from './pr.ts'
+import { changed, exec, findProject, findWs, firstLine, git, hasRef, prs, SAFE_GIT, save, wsLog } from './core.ts'
+import { atWork, moveBranch, relate, switching as going } from './pr.ts'
 import { followupOf, type Workspace } from '../shared/types.ts'
 
 export async function wsFollowup(p: { ws: string }) {
@@ -29,11 +29,7 @@ async function followup(w: Workspace) {
   if (w.kind !== 'worktree' || w.archived || w.host || proj.git === false) throw new Error(`${name}: a worktree on this Mac only`)
   if (!pr || (pr.state !== 'MERGED' && pr.state !== 'CLOSED')) throw new Error(`${name}'s PR isn't merged or closed`)
   const was = w.branch
-  const busy = () => {
-    const at = tabsOf(w.id).filter(tracked).map(t => rtOf(t.id).status)
-    if (at.includes('running')) throw new Error(`an agent is at work in ${name}: continue once its turn ends`)
-    if (at.includes('waiting')) throw new Error(`an agent waits for your answer in ${name}: answer it, then continue once its turn ends`)
-  }
+  const busy = () => atWork(w, 'continue')
   const onBranch = () => git(w, 'symbolic-ref', '-q', '--short', 'HEAD').then(s => s.trim(), () => '')
   const tip = async () => (await git(w, 'rev-parse', 'HEAD')).trim()
   const still = async (at?: string) => {

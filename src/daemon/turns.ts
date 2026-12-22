@@ -12,7 +12,7 @@ import { createInterface } from 'node:readline'
 import { basename, dirname, join, sep } from 'node:path'
 import { createIn, inRoot } from './storageIO.ts'
 import { AGENT_NAMES, aiOn, type RiskHeld, type Tab, type TurnFile, type TurnKept, type Workspace } from '../shared/types.ts'
-import { branchTurnEnd } from './pr.ts'
+import { atWork, branchTurnEnd } from './pr.ts'
 import { addTab, broadcast, changed, deliver, exec, findWs, input, presets, reviewNotesTurn, rtOf, save, sessions, state, storageOf, tabsOf, tracked, turnEnds, turnStarts, wsLog, wsNew } from './core.ts'
 import { alertShow } from './alerts.ts'
 import { type HoldEnd, phoneHeld, phoneLong, riskGate, turnRisk } from './phone.ts'
@@ -598,13 +598,12 @@ export async function turnDiff(o: { ws?: string; tab?: string; n?: number; noSpa
 // back): a rewind of that one puts everything back, your own edits since too
 export async function turnRewind(o: { ws?: string; tab?: string; n?: number }) {
   const ws = wsOf(o)
-  const busy = tabsOf(ws.id).find(t => rtOf(t.id).status === 'running')
-  if (busy) throw new Error(`${busy.name} is working: wait for its turn to end, or stop it`)
+  atWork(ws, 'rewind')
   const t = keptTurn(ws, o.n)
   const now = await treeOf(ws)
   const files = await filesOf(ws, now, t.before) // what the rewind does: A a file that comes back, D one that goes
   if (!files.length) return { files: 0 }
-  if (tabsOf(ws.id).some(x => rtOf(x.id).status === 'running')) throw new Error('a turn started meanwhile: nothing rewound')
+  atWork(ws, 'rewind') // a turn started meanwhile: nothing rewound
   const kept = await turnKeep(ws, { tab: t.tab, name: 'You', prompt: `Rewound to before turn ${t.n}`, rewind: t.n, before: now, after: t.before, files }, true)
   const back = files.filter(f => f.status !== 'D').map(f => f.path)
   if (back.length) await restore(ws, t.before, back)
@@ -647,12 +646,13 @@ export async function turnUndo(o: { tab?: string }) {
   const tab = state.tabs.find(x => x.id === o.tab)
   const t = tab && cuts.get(tab.id)?.turn
   if (!tab || !t) throw new Error('nothing to undo: its last turn changed nothing')
-  if (rtOf(tab.id).status === 'running') throw new Error(`${tab.name} is working: wait for its turn to end, or stop it`)
   const ws = findWs(tab.workspace)
+  atWork(ws, 'undo')
   const now = await treeOf(ws)
   const paths = t.files.map(f => f.path)
   const moved = (await gEach(ws, ['diff', '--no-renames', '-z', '--name-only', t.after, now], paths)).split('\0').filter(Boolean)
-  if (rtOf(tab.id).status === 'running' || cuts.get(tab.id)?.turn !== t) throw new Error(`${tab.name} started another turn meanwhile: nothing undone`)
+  atWork(ws, 'undo')
+  if (cuts.get(tab.id)?.turn !== t) throw new Error(`${tab.name} started another turn meanwhile: nothing undone`)
   if (moved.length) throw new Error(`changed since the turn: ${moved.slice(0, 5).join(', ')}${moved.length > 5 ? ` and ${moved.length - 5} more` : ''}`)
   const back = t.files.filter(f => f.status !== 'A').map(f => f.path)
   if (back.length) await restore(ws, t.before, back)

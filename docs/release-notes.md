@@ -17,6 +17,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Ship waits while git is stopped in the middle of a merge, a rebase, a cherry-pick or a revert: it shows Resolve and Continue instead. It committed the conflict marks before.
 - Workspaces on a disk you unplugged keep their git state while others are archived, deleted or made, and their branches aren't given to a new workspace.
 - An archived workspace comes back even when its branch was deleted meanwhile: Restore makes the branch again where it was.
+- *Move onto* and *Fold the stack* never push over a commit someone else put on the PR's branch: they stop and ask you to pull it in first.
+- Rewind, Undo, Update and *Move onto* wait while an agent asks you something: its turn isn't over, so its files don't move under it.
 
 ## 0.107.0 · Dec 22, 2026
 
