@@ -774,7 +774,7 @@ async function main() {
     }
     case 'new': {
       const none = !!flags['no-project'] // No project: a plain folder of its own (<data>/scratch/<name>), the words its prompt
-      if (!rest[0] && !none) throw new Error('usage: laki new <project> [--base b | --on <workspace>] [--preset p] [--model m] [--effort e] [--perm mode] [--fast] [--subagents n] [--sandbox|--no-sandbox] [--template t] [--action a] [--group g] [--issue url|n] [--pr url|n] [--link url|n] [--fan claude,codex] [--no-setup] [--at when | --after-limit] [--prompt text]')
+      if (!rest[0] && !none) throw new Error('usage: laki new <project> [--base b | --on <workspace>] [--branch b] [--preset p] [--model m] [--effort e] [--perm mode] [--fast] [--subagents n] [--sandbox|--no-sandbox] [--template t] [--action a] [--group g] [--issue url|n] [--pr url|n] [--link url|n] [--fan claude,codex] [--no-setup] [--at when | --after-limit] [--prompt text]')
       // .: the project of the workspace this tab is in (an agent's /laki:new)
       const v = process.env.LAKI_WORKSPACE ? ((await rpc('state')) as View) : undefined
       const here = rest[0] === '.' && v?.workspaces.find(w => w.id === process.env.LAKI_WORKSPACE)?.project
@@ -788,6 +788,7 @@ async function main() {
         project,
         ...(none && { noProject: true }),
         base: str('base'),
+        branch: str('branch'), // a local one there already, as it is: no new branch
         on: str('on'), // stacked on that workspace's branch (stack.ts)
         preset: str('preset') || k.preset,
         cmd: str('cmd'),

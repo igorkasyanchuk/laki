@@ -21,7 +21,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki watch [ws] [--json] [--events turn,ask,pr,ship]   a workspace's (or every one's) turns, asks and PRs as they happen, a line each (--json: NDJSON) until Ctrl-C
   laki can <agent|phone|telegram|client> [method] [--json]   what that caller may call of Laki's API, from the daemon's own table (no daemon needed)
   laki project add <path|host:path> | ls | rm <id>   host:path: a folder over SSH (a ~/.ssh/config name or user@host)
-  laki new <project|.> [--base b | --on <workspace>] [--preset claude|codex|gemini|grok|opencode|pi|cursor|shell|none] (gemini: Antigravity CLI, agy; cursor: cursor-agent) [--cmd c] [--prompt text|-] [--name n] [--local]
+  laki new <project|.> [--base b | --on <workspace>] [--branch b] [--preset claude|codex|gemini|grok|opencode|pi|cursor|shell|none] (gemini: Antigravity CLI, agy; cursor: cursor-agent) [--cmd c] [--prompt text|-] [--name n] [--local]
             [--model opus|sonnet|…] [--effort low|medium|high|xhigh|max (claude), minimal…xhigh (codex), off…xhigh (pi: its thinking)]
                                     opencode's: provider/model as \`opencode models\` lists it (an unknown one is refused); pi's: provider/id
             [--perm <mode>] [--fast]  its permission mode (auto, acceptEdits, plan, bypassPermissions: claude, codex) and fast mode;
@@ -33,6 +33,8 @@ export const USAGE = `laki: coding agents in parallel git worktrees
             [--action <name>]       an agent action of yours (Run ▾) as its prompt, the prompt after it
             [--group <name>]        under that group of the project in the sidebar (its template, agent, where, model, effort and mode too)
             [--issue <url|number>]  a GitHub or GitLab (glab) issue's title and text as the prompt
+            [--branch <name>]       a local branch you have, checked out as it is (its commits and upstream), not a new
+                                    one off --base; refused while another worktree has it
             [--pr <url|number>]     a GitHub PR's branch (gh pr checkout, forks too), named pr-<n>-<title>
             [--link <url|number>]   the PR it's about (a review), not checked out: its PR, named after it; in a
                                     tab, a PR the prompt names is only related (its own PR is its PR)
@@ -360,6 +362,7 @@ script (laki run <ws> setup runs it later). --at starts its agent later, --after
   laki new shop --issue 42                     the issue's title and text as the prompt
   laki new shop --at "tomorrow 9am" --prompt "…"  made now, its agent starts at 9
   laki new shop --pr 118 --prompt "Fix the failing test"
+  laki new shop --branch feature/login-fix --prompt "Finish it"   on that branch, no new one
   laki new shop --link 118 --prompt "Review this PR"   about it, its branch not checked out
   laki new shop --race claude,codex --prompt "…"       a race: one worktree each
   laki new --no-project "Try three ways to parse this CSV"   no project: a folder of its own

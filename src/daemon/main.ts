@@ -431,7 +431,7 @@ const api = {
   memoryRm: (p: In<typeof core.memoryRm>) => core.memoryRm(p), // an agent's only
   projectFile: (p: { id: string }) => core.projectFileConfig(p.id),
   projectTrust: (p: In<typeof core.projectTrust>) => core.projectTrust(p),
-  branches: async (p: { project: string }) => (async r => ({ ...r, stray: r.main ? await baseSyncMod.strays(core.findProject(p.project), r.main).catch(() => undefined) : undefined }))(await core.branches(p.project)), // stray: commits only on the local main (#5)
+  branches: async (p: { project: string; of?: string; base?: string }) => (async r => ({ ...r, stray: r.main ? await baseSyncMod.strays(core.findProject(p.project), r.main).catch(() => undefined) : undefined }))(await core.branches(p.project, p.of, p.base)), // stray: commits only on the local main (#5)
   baseSync: ({ from: _, ...p }: In<typeof baseSyncMod.baseSync>) => baseSyncMod.baseSync(p), // #5: New workspace's Sync, and its Undo
   csMachines: (p: In<typeof hostsMod.csMachines>) => hostsMod.csMachines(p),
   wsNew: (p: In<typeof core.wsNew> & { on?: unknown }) => stackNew(p, q => core.wsNew(yours(core.byCaller(q)))), // on: stacked on that workspace's branch (stack.ts)

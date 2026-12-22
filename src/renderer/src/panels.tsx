@@ -658,7 +658,7 @@ const GB = (n?: number) => (n ? `${Math.round(n / 2 ** 30)} GB` : '')
 // short: the chip's (its cores and price; the menu has the rest)
 const machineText = (m: CsMachine, short = false) => (m.cpus ? [`${m.cpus} cores`, !short && m.memory && `${GB(m.memory)} RAM`, !short && m.storage && `${GB(m.storage)} disk`, m.perHour !== undefined && `≈ $${m.perHour.toFixed(2)}/h`].filter(Boolean).join(' · ') : m.display)
 const CS_FIX = 'gh auth refresh -s codespace' // codespace.ts SCOPE's fix: copied from the page
-export type NewWsParams = { project: string; base?: string; on?: string /* stacked: on that workspace's branch (daemon/stack.ts) */; preset: string; cmd?: string; prompt?: string; name?: string; named?: boolean; local?: boolean; model?: string; effort?: string; perm?: string; fast?: boolean; sandbox?: boolean; fan?: string[]; pr?: string; place?: string; vars?: boolean; noSetup?: boolean; codespace?: string; startAt?: number | 'limit'; cap?: string } // cap: its spend cap as typed ($5, 2M tokens: the daemon's cap.ts); startAt: its agent later (the Start chip; never kept); codespace: a cloud workspace (settings.cloud) on that machine type; perm: PERMS' id; noSetup: without the setup script (the where menu's New worktree, no setup; never kept, not in a draft either); vars: a template's agent variables ({{branch}}…), the daemon's to fill
+export type NewWsParams = { project: string; base?: string; branch?: string /* an existing local branch, checked out as it is ('': none picked yet) */; on?: string /* stacked: on that workspace's branch (daemon/stack.ts) */; preset: string; cmd?: string; prompt?: string; name?: string; named?: boolean; local?: boolean; model?: string; effort?: string; perm?: string; fast?: boolean; sandbox?: boolean; fan?: string[]; pr?: string; place?: string; vars?: boolean; noSetup?: boolean; codespace?: string; startAt?: number | 'limit'; cap?: string } // cap: its spend cap as typed ($5, 2M tokens: the daemon's cap.ts); startAt: its agent later (the Start chip; never kept); codespace: a cloud workspace (settings.cloud) on that machine type; perm: PERMS' id; noSetup: without the setup script (the where menu's New worktree, no setup; never kept, not in a draft either); vars: a template's agent variables ({{branch}}…), the daemon's to fill
 
 // the page's last choices, kept per viewer (not the prompt, name, PR or a race: those are one workspace's, and a race
 // kept would make several worktrees from a folded More)
@@ -772,7 +772,7 @@ function StartChip({ start, onStart, agent, account, usageAt, off }: { start?: n
   )
 }
 
-export function NewWorkspace({ view, project, agent, initial, images: shots, inserts, onClose, onCreate }: { view: View; project?: string; agent?: string; initial?: Partial<NewWsParams> & { linked?: boolean }; images?: Shot[]; inserts?: (project: string) => Inserts; onClose: () => void; onCreate: (p: NewWsParams) => Promise<void> }) {
+export function NewWorkspace({ view, project, agent, initial, images: shots, inserts, onClose, onCreate, onShow }: { view: View; project?: string; agent?: string; initial?: Partial<NewWsParams> & { linked?: boolean }; images?: Shot[]; inserts?: (project: string) => Inserts; onClose: () => void; onCreate: (p: NewWsParams) => Promise<void>; onShow?: (ws: string) => void /* a workspace that has the branch asked for */ }) {
   const last = useMemo(() => load<LastNew>(LAST_NEW, {}), [])
   // the plan limits' rows as the daemon kept them (no request leaves the Mac): read as the page opens and as it's back in focus
   const [usage, setUsage] = useState<AgentUsage[]>()
@@ -818,6 +818,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
     }
   })
   const [branches, setBranches] = useState<string[]>([])
+  const [out, setOut] = useState<Record<string, { path: string; ws?: string }>>() // where each checked-out one is (none: an older daemon)
   const [current, setCurrent] = useState('') // the repo's own branch: a local workspace's
   const [menu, openMenu] = useMenu()
   const modelBox = useRef<HTMLInputElement>(null) // More's model: Another model… goes there
@@ -930,6 +931,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
     api.call('branches', { project: p.project }).then(
       r => {
         setBranches(r.branches)
+        setOut(r.out)
         setCurrent(r.current)
         setStray(r.stray)
         setP(x => ({ ...x, base: x.base && r.branches.includes(x.base) ? x.base : r.main || r.current })) // a draft's or a link's, if the branch is still there; else the repo's main one (an older daemon: its checkout's)
@@ -937,6 +939,48 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
       () => setBranches([]),
     )
   }, [p.project])
+  // an existing local branch (the where menu's): the worktree is on it as it is, its commits and upstream kept, no new
+  // branch; one a worktree has already is refused, and said here first
+  const onBranch = p.branch !== undefined && !p.local && !plain && !inCs
+  const branch = onBranch ? p.branch!.trim() : ''
+  const has = out?.[branch]
+  const branchOk = !!branch && branches.includes(branch) && !has
+  const [ahead, setAhead] = useState<number>()
+  useEffect(() => {
+    setAhead(undefined)
+    if (!branchOk) return
+    let on = true
+    api.call('branches', { project: p.project, of: branch, base: p.base }).then(r => on && setAhead(r.ahead), () => {}) // background: the line says it without the count
+    return () => void (on = false)
+  }, [branchOk && branch, p.project, p.base])
+  const hasName = has?.ws && (view.workspaces.find(w => w.id === has.ws)?.name ?? has.ws)
+  useEffect(() => {
+    if (!onBranch) return
+    const read = () => void api.call('branches', { project: p.project }).then(r => (setBranches(r.branches), setOut(r.out)), () => {}) // background: made or switched in a terminal meanwhile
+    window.addEventListener('focus', read)
+    return () => window.removeEventListener('focus', read)
+  }, [onBranch, p.project])
+  const branchLine = onBranch && !!branch && !!out && (
+    <div className={`small nw-branch ${branchOk ? 'muted' : 'nw-warn'}`} role="status">
+      <Icon name={branchOk ? 'check' : 'alertCircle'} size={12} />{' '}
+      {branchOk ? (
+        <>Reuses {branch}{ahead !== undefined && ` (${ahead} commit${ahead === 1 ? '' : 's'} ahead of ${p.base})`}. No new branch.</>
+      ) : hasName ? (
+        <>
+          {branch} is checked out in {hasName}.{' '}
+          {onShow && (
+            <button type="button" className="link small" onClick={() => onShow(has!.ws!)}>
+              Open it
+            </button>
+          )}
+        </>
+      ) : has ? (
+        `${branch} is checked out in ${has.path}: switch that folder to another branch first.`
+      ) : (
+        `No local branch ${branch} in ${proj?.name ?? 'the project'}.`
+      )}
+    </div>
+  )
   // #5: commits only on the local main (branches' stray): a worktree off it carries them. Sync moves them to a backup
   // branch and main to origin's (baseSync); its card says where they went, with Undo
   const [stray, setStray] = useState<{ branch: string; n: number; at: string }>()
@@ -947,7 +991,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
       r => (setSyncErr(''), undo ? (setSynced(s => s && { ...s, undone: true }), setStray(x => x ?? (synced && { branch: synced.branch, n: synced.n, at: synced.was }))) : (setSynced(r), setStray(undefined))),
       e => setSyncErr(String(e?.message ?? e)),
     )
-  const strayLine = !p.local && !plain && !inCs && ((stray && p.base === stray.branch) || synced) && (
+  const strayLine = !onBranch && !p.local && !plain && !inCs && ((stray && p.base === stray.branch) || synced) && (
     <div className="small nw-warn nw-stray">
       {synced && !synced.undone ? (
         <>
@@ -983,7 +1027,9 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
       ? `Asking GitHub for a codespace off ${p.base || 'the current branch'}`
       : p.local || plain
         ? `Opening ${proj?.name ?? 'the folder'}`
-        : `Making a worktree off ${p.base || 'the current branch'}`
+        : onBranch
+          ? `Making a worktree on ${branch}`
+          : `Making a worktree off ${p.base || 'the current branch'}`
   const then = inCs ? 'then it shows in the sidebar while GitHub makes it (minutes): its tabs wait for it' : p.local || plain ? 'then its tabs start' : secs < 12 ? 'then the files git ignores (.env…) are copied and the agent starts' : 'still going: a big repo takes a while'
   // something typed or picked that a close shouldn't lose
   const dirty = !!(p.prompt?.trim() || p.name?.trim() || (p.preset === 'custom' && p.cmd?.trim()) || images.length || rivals.length || prev)
@@ -1001,7 +1047,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
       return setP(x => ({ ...x, ...theirs.p, ...(!ok && { preset: x.preset, model: x.model, effort: x.effort, perm: x.perm, fast: x.fast, sandbox: x.sandbox }), project: id, noSetup: undefined, ...picked }))
     }
     if (dirty && id !== p.project) draftKeep(p.project, undefined)
-    set(k)
+    set(id !== p.project ? { ...k, branch: undefined } : k) // a branch is that project's
   }
   const clear = () => (set({ prompt: '', name: '' }), setImages([]), setRivals([]), setPrev(undefined))
   // U6: tasks, the prompt's list split (shared/batchPrompt.ts): a workspace each, made at once with these same picks
@@ -1029,7 +1075,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
   const unread = fromLink && readTo.scrolls && !readTo.end
   const readEnd = (e: { target: EventTarget }) => (ta => ta instanceof HTMLTextAreaElement && ta.scrollTop + ta.clientHeight >= ta.scrollHeight - 2 && setReadTo(r => (r.end ? r : { ...r, end: true })))(e.target)
   const submit = async (tasks?: string[]) => {
-    if (busy || saving || unread) return
+    if (busy || saving || unread || (onBranch && !branchOk)) return
     if (tasks && !(await ask(`Create ${tasks.length} workspaces?`, { text: tasks.map(t => `• ${t.split('\n')[0].slice(0, 120)}`).join('\n'), ok: `Create ${tasks.length}` }))) return
     if (!(await mcpOk())) return
     setBusy(true)
@@ -1040,7 +1086,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
       const prompt = withImages(answers.length ? [filled.trimEnd(), `Answers:\n${answers.join('\n')}`].filter(Boolean).join('\n\n') : filled, images) || undefined // Ask me first's picks
       const own = (isAgent(starts) || acpPro) && !fan // a race's agents keep their own models
       const place = p.place && proj?.seps?.some(s => s.id === p.place) ? p.place : 'top' // under its sep, else first in the project
-      const one = (prompt: string | undefined, name: string | undefined, named?: true) => ({ ...p, place, pr: undefined /* a PR's branch: laki new --pr; a prompt naming one links it */, prompt, name, named /* typed: no agent renames it */, local: p.local || plain, codespace: inCs ? p.codespace : undefined, preset: p.preset === 'custom' ? 'custom' : p.preset, cmd: p.preset === 'custom' ? p.cmd : undefined, model: own ? p.model?.trim() || undefined : undefined, effort: own && p.effort && efforts?.includes(p.effort) ? p.effort : undefined /* one its model takes */, perm: own ? permSent : undefined, fast: own ? fastSent : undefined, sandbox: own ? boxSent : undefined, fan, noSetup: canSkip && p.noSetup ? true : undefined, ...(tpl && { vars: true }), ...(start !== undefined && isAgent(starts) && !inCs && { startAt: start }) })
+      const one = (prompt: string | undefined, name: string | undefined, named?: true) => ({ ...p, place, branch: onBranch ? branch : undefined, ...(onBranch && { on: undefined }), pr: undefined /* a PR's branch: laki new --pr; a prompt naming one links it */, prompt, name, named /* typed: no agent renames it */, local: p.local || plain, codespace: inCs ? p.codespace : undefined, preset: p.preset === 'custom' ? 'custom' : p.preset, cmd: p.preset === 'custom' ? p.cmd : undefined, model: own ? p.model?.trim() || undefined : undefined, effort: own && p.effort && efforts?.includes(p.effort) ? p.effort : undefined /* one its model takes */, perm: own ? permSent : undefined, fast: own ? fastSent : undefined, sandbox: own ? boxSent : undefined, fan, noSetup: canSkip && p.noSetup ? true : undefined, ...(tpl && { vars: true }), ...(start !== undefined && isAgent(starts) && !inCs && { startAt: start }) })
       if (tasks) {
         // each its own wsNew (onCreate closes the page after one): the ones made stay made; a failure said after
         const r = await Promise.allSettled(tasks.map(t => api.call<WorkspaceView>('wsNew', { ...one(withImages(t, images) || undefined, nameOf(t)), fan: undefined })))
@@ -1070,11 +1116,11 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
       </Page>
     )
   const prompting = view.presets.some(x => x.name === p.preset && (x.agent !== 'command' || x.acp)) // an ACP profile takes a prompt too (its first, over ACP)
-  const batch = prompting && !tpl && !answers.length ? parseBatchTasks(p.prompt ?? '') : undefined // U6: a list of 2 to 10 tasks
+  const batch = prompting && !tpl && !answers.length && !onBranch ? parseBatchTasks(p.prompt ?? '') : undefined // U6: a list of 2 to 10 tasks
   const sep = proj?.seps?.find(s => s.id === p.place)
   const canName = !p.local && !plain
   const canModel = (isAgent(starts) || acpPro) && !racing // a race's agents keep their own
-  const canRace = !p.local && !plain && !inCs && isAgent(starts) && racers.length > 0
+  const canRace = !p.local && !plain && !inCs && !onBranch && isAgent(starts) && racers.length > 0
   const canSkip = !p.local && !plain && !!proj?.hasSetup // a worktree of a project with a setup script
   // the project and its groups in one menu: a group's items under its project
   const placeMenu = (e: MouseEvent) =>
@@ -1096,6 +1142,12 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
       ...branches.map(b => ({ label: b, icon: 'pr', mono: true, pill: b === current ? 'checked out' : undefined, hint: b === p.base && !p.on ? ON : undefined, run: () => set({ base: b, on: undefined }) }) as MenuItem),
       // stacked (daemon/stack.ts): on another workspace's branch; its PR against that one's while it's open
       ...(stackable.length && hasCap(view, 'ws.stack') ? [null, ...stackable.map(w => ({ label: `On top of ${w.name ?? w.id}`, icon: 'gitBranch', pill: w.branch, hint: p.on === w.id ? ON : undefined, tip: "Starts from its branch; once its PR merges, this one moves onto its base (a click)", run: () => set({ base: w.branch, on: w.id }) }) as MenuItem)] : []),
+    ])
+  // the branches a new worktree can take as they are, then the ones checked out somewhere, each with where
+  const reuseMenu = (e: MouseEvent) =>
+    openMenu(e, [
+      ...(branches.length > 6 ? [{ filter: 'Type to filter…' } as MenuItem] : []),
+      ...[...branches].sort((a, b) => Number(!!out?.[a]) - Number(!!out?.[b])).map(b => (o => ({ label: b, icon: 'pr', mono: true, pill: !o ? 'existing, reuse' : `checked out in ${o.ws ? (view.workspaces.find(w => w.id === o.ws)?.name ?? o.ws) : o.path.split('/').pop()}`, hint: b === branch ? ON : undefined, run: () => set({ branch: b }) }) as MenuItem)(out?.[b])),
     ])
   const stackable = view.workspaces.filter(w => w.project === p.project && w.kind === 'worktree' && !w.archived && !w.host && w.codespace === undefined && !!w.branch)
   // a preset's line: its command, or the agent and its args; none when it would only say its name again (codex: Codex)
@@ -1163,10 +1215,11 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
     ])
   const whereMenu = (e: MouseEvent) =>
     openMenu(e, [
-      { label: 'New worktree', icon: 'fork', sub: 'A git worktree of its own, off the base branch', hint: !p.local && !inCs && !(canSkip && p.noSetup) ? ON : undefined, run: () => set({ local: false, codespace: undefined, noSetup: undefined }) },
-      ...(!plain && proj?.hasSetup ? [{ label: 'New worktree, no setup', icon: 'fork', sub: "Without the project's setup script: a quick look or experiment (the Run menu runs it later)", hint: canSkip && p.noSetup ? ON : undefined, run: () => set({ local: false, codespace: undefined, noSetup: true }) } as MenuItem] : []),
-      { label: 'Local', icon: 'folder', sub: `In the repo itself, on ${current || 'the branch it’s on'}`, hint: p.local ? ON : undefined, run: () => set({ local: true, codespace: undefined }) },
-      ...(csOk ? [{ label: 'In a codespace', icon: 'cloud', sub: 'A GitHub Codespace of its own, off the base branch (GitHub bills it)', hint: inCs ? ON : undefined, run: () => set({ local: false, codespace: p.codespace ?? '' }) } as MenuItem] : []),
+      { label: 'New worktree', icon: 'fork', sub: 'A git worktree of its own, off the base branch', hint: !p.local && !inCs && !onBranch && !(canSkip && p.noSetup) ? ON : undefined, run: () => set({ local: false, codespace: undefined, noSetup: undefined, branch: undefined }) },
+      ...(!plain && proj?.hasSetup ? [{ label: 'New worktree, no setup', icon: 'fork', sub: "Without the project's setup script: a quick look or experiment (the Run menu runs it later)", hint: canSkip && p.noSetup && !onBranch ? ON : undefined, run: () => set({ local: false, codespace: undefined, noSetup: true, branch: undefined }) } as MenuItem] : []),
+      ...(out && branches.length > 1 ? [{ label: 'Existing branch', icon: 'pr', sub: 'A worktree on a local branch you have, as it is: no new branch', hint: onBranch ? ON : undefined, run: () => set({ local: false, codespace: undefined, noSetup: undefined, on: undefined, branch: p.branch ?? '' }) } as MenuItem] : []),
+      { label: 'Local', icon: 'folder', sub: `In the repo itself, on ${current || 'the branch it’s on'}`, hint: p.local ? ON : undefined, run: () => set({ local: true, codespace: undefined, branch: undefined }) },
+      ...(csOk ? [{ label: 'In a codespace', icon: 'cloud', sub: 'A GitHub Codespace of its own, off the base branch (GitHub bills it)', hint: inCs ? ON : undefined, run: () => set({ local: false, codespace: p.codespace ?? '', branch: undefined }) } as MenuItem] : []),
     ])
   const machineMenu = (e: MouseEvent) =>
     openMenu(e, [{ head: 'Machine type · GitHub bills it by the hour' }, ...(typeof machines === 'string' ? [] : machines).map(m => ({ label: machineText(m), sub: m.name, hint: p.codespace === m.name ? ON : undefined, run: () => set({ codespace: m.name }) }) as MenuItem)])
@@ -1236,7 +1289,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
   const later = start !== undefined && isAgent(starts) && !inCs
   const label = later ? 'Schedule' : fan ? `Create ${fan.length} workspaces` : 'Create'
   const send = (
-    <button type="button" className={`nw-send ${later ? 'wide' : ''}`} aria-label={label} data-tip={unread ? 'Scroll its prompt to the end first: it came from a link' : `${saving ? 'Saving an image…' : later ? 'Make the workspace now, its agent at its time' : label} (⌘⏎)`} disabled={busy || saving || !p.project || unread} onMouseDown={e => e.preventDefault()} onClick={() => void submit()}>
+    <button type="button" className={`nw-send ${later ? 'wide' : ''}`} aria-label={label} data-tip={unread ? 'Scroll its prompt to the end first: it came from a link' : `${saving ? 'Saving an image…' : later ? 'Make the workspace now, its agent at its time' : label} (⌘⏎)`} disabled={busy || saving || !p.project || unread || (onBranch && !branchOk)} onMouseDown={e => e.preventDefault()} onClick={() => void submit()}>
       {busy || saving ? <span className="btn-spin" /> : later ? <span>Schedule</span> : <Icon name="arrowUp" />}
       {fan && !busy && <span className="nw-send-n">{fan.length}</span>}
     </button>
@@ -1299,13 +1352,19 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
           ) : (
             <>
               <button type="button" className="nw-pick" aria-haspopup="menu" data-tip={csOk ? 'A worktree of its own, the repo itself, or a codespace' : 'A worktree of its own, or the repo itself'} onClick={whereMenu}>
-                <span>{p.local ? 'Local' : inCs ? 'In a codespace' : canSkip && p.noSetup ? 'New worktree, no setup' : 'New worktree'}</span>
+                <span>{p.local ? 'Local' : inCs ? 'In a codespace' : onBranch ? 'Existing branch' : canSkip && p.noSetup ? 'New worktree, no setup' : 'New worktree'}</span>
                 <Icon name="chevron" size={11} />
               </button>
               {p.local ? (
                 <span className="nw-pick quiet" data-tip="Local: in the repo itself, on the branch it's on">
                   <Icon name="pr" />
                   <span>{current || 'its branch'}</span>
+                </span>
+              ) : onBranch ? (
+                <span className="nw-pick nw-base">
+                  <Icon name="pr" />
+                  <input className="nw-chip-input" value={p.branch} placeholder="branch" aria-label="Existing branch" data-tip="A local branch no worktree has: the workspace checks it out as it is" spellCheck={false} autoFocus={!p.branch} onChange={e => set({ branch: e.target.value })} />
+                  <IconButton icon="chevron" title="Pick the branch" className="nw-chip-more" onClick={reuseMenu} />
                 </span>
               ) : (
                 <span className="nw-pick nw-base">
@@ -1411,6 +1470,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
         </Composer>
         </div>
         {strayLine}
+        {branchLine}
         {ag === 'claude' &&
           (m =>
             m &&

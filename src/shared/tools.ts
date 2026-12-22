@@ -320,12 +320,12 @@ export async function newWsKit(rpc: Rpc, a: { project: string; prompt?: string; 
 // page takes them (text.ts groupNew)
 // A83: a mode an agent or a bot names for an agent it starts: never Bypass permissions (the user starts that)
 const permAsk = (p: unknown) => (v => ((PERM_ASKS as readonly string[]).includes(v) ? v : (() => { throw new Error('perm: auto, acceptEdits or plan (Bypass permissions: the user starts that)') })()))(String(p))
-export function groupDefaults<T extends { preset?: string; local?: boolean; noSetup?: boolean; base?: string; perm?: string; model?: string; effort?: string }>(o: T, g?: { preset?: string; where?: string; perm?: string; model?: string; effort?: string; base?: string }): T {
+export function groupDefaults<T extends { preset?: string; local?: boolean; noSetup?: boolean; base?: string; branch?: string; perm?: string; model?: string; effort?: string }>(o: T, g?: { preset?: string; where?: string; perm?: string; model?: string; effort?: string; base?: string }): T {
   if (!g) return o
   const theirs = !o.preset || o.preset === g.preset
   return {
     ...o,
-    ...(g.where && !o.local && !o.noSetup && { local: g.where === 'local', noSetup: g.where === 'bare' || undefined }),
+    ...(g.where && !o.local && !o.noSetup && { local: g.where === 'local' && o.branch === undefined, noSetup: g.where === 'bare' || undefined }),
     ...(g.base && !o.base && { base: g.base }),
     ...(theirs && g.perm && o.perm === undefined && { perm: g.perm === 'ask' ? '' : g.perm }),
     ...(theirs && g.model && !o.model && { model: g.model }),
@@ -401,7 +401,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_new_workspace',
     title: 'New workspace',
     does: 'write', world: true,
-    description: "Start a task: a new workspace (a git worktree on a new branch, set up by its setup script; local: its folder) with an agent on the prompt.",
+    description: "Start a task: a new workspace (a worktree on a new branch, its setup script run; local: its folder) with an agent on the prompt.",
     inputSchema: obj(
       {
         project: str('a project id (laki_state)'),
@@ -409,27 +409,28 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
         preset: str("claude (default), codex, gemini, grok, opencode, pi, cursor, their preset, shell or none"),
         name: str('a short name (its branch too)'),
         base: str('its start branch (default: the current one)'),
+        branch: str('a local branch, as it is'),
         local: { type: 'boolean', description: 'its folder, no worktree' },
         model: str("its model (opus, sonnet, a full name)"),
         effort: str('claude low…max, codex minimal…xhigh'),
         perm: { type: 'string', enum: ['auto', 'acceptEdits', 'plan'] },
         efforts: { type: 'object', description: 'a race: { "codex": "xhigh" }' },
         subagents: { type: 'integer', minimum: 1 },
-        issue: str('a GitHub issue (URL or number): its text, then the prompt'),
-        pr: str('a GitHub PR (URL or number) to work on: a worktree on its branch'),
+        issue: str('an issue (URL, number): its text, then the prompt'),
+        pr: str('a GitHub PR (URL or number) to work on, on its branch'),
         link: str("a PR it reviews, not checked out"),
         presets: { type: 'array', items: { type: 'string' }, description: 'a race: 2-6 presets, a worktree each' },
         template: str('a prompt template (laki_templates)'),
         action: str("an agent action (laki_actions), before your prompt"),
         group: str("a project's group (laki_state) that plainly fits"),
-        no_setup: { type: 'boolean', description: 'no setup script: only when the user asks' },
+        no_setup: { type: 'boolean', description: 'only when the user asks' },
         start_at: str('only when asked: start later (tomorrow at 9am, in 2h), or "limit": as the plan limit resets'),
       },
       ['project'],
     ),
     run: async a => {
       const k = await newWsKit(rpc, a)
-      const o = groupDefaults({ project: a.project, prompt: k.prompt, preset: a.preset || k.preset, name: a.name, base: a.base, local: !!a.local, model: a.model, effort: a.effort, subagents: a.subagents, perm: a.perm ? permAsk(a.perm) : (undefined as string | undefined), issue: a.issue, pr: a.pr, link: a.link, noSetup: a.no_setup === true || undefined, startAt: a.start_at === undefined || a.start_at === '' ? undefined : a.start_at === 'limit' ? ('limit' as const) : atOrThrow(a.start_at), from, place: k.place, agent: who ?? 'agent', vars: k.vars }, k.group) // the group's model, effort and mode too
+      const o = groupDefaults({ project: a.project, prompt: k.prompt, preset: a.preset || k.preset, name: a.name, base: a.base, branch: a.branch, local: !!a.local, model: a.model, effort: a.effort, subagents: a.subagents, perm: a.perm ? permAsk(a.perm) : (undefined as string | undefined), issue: a.issue, pr: a.pr, link: a.link, noSetup: a.no_setup === true || undefined, startAt: a.start_at === undefined || a.start_at === '' ? undefined : a.start_at === 'limit' ? ('limit' as const) : atOrThrow(a.start_at), from, place: k.place, agent: who ?? 'agent', vars: k.vars }, k.group) // the group's model, effort and mode too
       if (!k.prompt && !a.issue && !a.pr) throw new Error('a prompt, an issue or a PR')
       return Array.isArray(a.presets) && a.presets.length ? rpc('wsFan', { ...o, presets: a.presets, ...(a.efforts && typeof a.efforts === 'object' && { efforts: a.efforts }) }, 120000 * a.presets.length) : rpc('wsNew', o, 120000)
     },

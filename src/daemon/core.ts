@@ -141,6 +141,7 @@ import { CURSOR_PLUGIN, cursorHooks, OPENCODE_PLUGIN, PI_EXTENSION, STATUS_SH } 
 import { aliasOf, aliasPermOf, ownArgs, pathFrom } from './loginShell.ts'
 import { cardOf } from './showCards.ts'
 import { pathsCheck, sparseAdd, wsDir } from './sparse.ts'
+import { branchesOut, branchFree } from './branchTidy.ts'
 export { adoptLoginPath, aliasOf, aliasPermOf, ownArgs, pathFrom } from './loginShell.ts'
 export { show, showDone } from './showCards.ts'
 export { fileSave, filesSent, imageSave, imagesTidy, keepIn } from './pasted.ts' // pasted pictures and files (pasted.ts), as other modules import them from here
@@ -1209,14 +1210,16 @@ export async function exec(at: At, cmd: string, args: string[], { why, ...o }: {
 }
 
 // main: the repo's own main branch (origin's HEAD, else main or master), the new-workspace page's base unless picked
-export async function branches(projectRef: string) {
+// out: where each checked-out one is (a new workspace can't take it); of: how far that one is ahead of base
+export async function branches(projectRef: string, of?: string, base?: string) {
   const p = findProject(projectRef)
-  if (p.git === false) return { current: '', branches: [], main: '' }
+  if (p.git === false) return { current: '', branches: [], main: '', out: {} }
   const [current, list, head] = await Promise.all([git(p, 'rev-parse', '--abbrev-ref', 'HEAD'), git(p, 'branch', '--format=%(refname:short)'), git(p, 'symbolic-ref', '--short', '-q', 'refs/remotes/origin/HEAD').catch(() => '')])
   const all = list.split('\n').filter(Boolean)
   const name = head.replace(/^origin\//, '')
   const main = [name, 'main', 'master'].find(b => b && all.includes(b)) ?? (head || current)
-  return { current, branches: all, main }
+  const ahead = of && all.includes(of) ? await git(p, 'rev-list', '--count', `refs/heads/${of}`, '--not', (await hasRef(p, `${base}^{commit}`)) ? base! : main).then(Number, () => undefined) : undefined
+  return { current, branches: all, main, out: await branchesOut(p), ...(ahead !== undefined && { ahead }) }
 }
 
 export const slug = (s: string) =>
@@ -1230,14 +1233,14 @@ export const slug = (s: string) =>
 export const tail = () => Math.random().toString(36).slice(2, 6).padEnd(4, '0')
 
 // uniqueWsId: an id no workspace, deleted one in the trash (R111: its kept files' ref is by its id), worktree dir or kept
-// laki/<id> branch (wsRm keeps branches) uses yet; a taken one gets a random tail
-export async function uniqueWsId(want: string, proj?: Project) {
+// laki/<id> branch (wsRm keeps branches; but the one it's made on: on) uses yet; a taken one gets a random tail
+export async function uniqueWsId(want: string, proj?: Project, on?: string) {
   const base = want || `ws-${tail()}`
   const taken = async (id: string) =>
     state.workspaces.some(w => w.id === id) || !!state.wsTrash?.some(r => r.id === id) ||
     (!!proj &&
       ((await hasDir(proj, id)) ||
-        (await git(proj, 'rev-parse', '--verify', '--quiet', `refs/heads/${branchPrefix(proj)}${id}`).then(
+        (on !== `${branchPrefix(proj)}${id}` && await git(proj, 'rev-parse', '--verify', '--quiet', `refs/heads/${branchPrefix(proj)}${id}`).then(
           () => true,
           () => false,
         ))))
@@ -2914,7 +2917,7 @@ export function onGitHub(path: string): string { // its owner/name, '' when not 
 
 // another: a local workspace beside the one the folder has (a scheduled task's new session each run: a row of its own)
 // place: where the sidebar shows it, 'top' (first in its project) or a sep's id (first under it); none: last
-export type NewWs = { caller?: { ws?: string; tab?: string }; project: string; noProject?: boolean /* No project's: project aside (scratchProject) */; base?: string; preset?: string; cmd?: string; prompt?: string; name?: string;
+export type NewWs = { caller?: { ws?: string; tab?: string }; project: string; noProject?: boolean /* No project's: project aside (scratchProject) */; base?: string; branch?: string /* an existing local branch, checked out as it is */; preset?: string; cmd?: string; prompt?: string; name?: string;
   local?: boolean; another?: boolean; browser?: string; forkOf?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean;
   race?: string; issue?: string; issued?: Workspace['issue']; pr?: string; fork?: boolean; place?: string; linked?: string; guessed?: boolean; link?: string;
   from?: string; fromTab?: string; named?: boolean; vars?: boolean; flow?: string; hops?: number; agent?: string; noSetup?: boolean; codespace?: string; mcp?: Record<string, boolean>; skillsOff?: string[];
@@ -2988,7 +2991,7 @@ export async function wsFan(o: NewWs & { presets: string[]; efforts?: Record<str
   if (presets.length < 2) throw new Error('a race needs two agents or more')
   if (presets.length > 6) throw new Error('six agents at most')
   if (o.local || proj.git === false) throw new Error('a race needs worktrees: a git project, not Local')
-  if (o.pr?.trim()) throw new Error("a race can't start from a PR: its branch is checked out once")
+  if (o.pr?.trim() || o.branch !== undefined) throw new Error(`a race can't start from ${o.pr?.trim() ? 'a PR' : 'an existing branch'}: its branch is checked out once`)
   for (const p of presets) {
     if (p === 'none' || p === 'shell') throw new Error(`${p} isn't an agent`)
     presetCheck(p)
@@ -3090,6 +3093,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
   // quickNew's workspaces aren't marked; pass agent there too if they should be
   const by = o.agent || (o.from ? 'agent' : undefined)
   if (o.from) agentNoCmd(o) // an agent's (the CLI in its tab, MCP)
+  if (o.branch !== undefined && (typeof o.branch !== 'string' || o.local || proj.git === false || o.codespace !== undefined || o.pr?.trim())) throw new Error('an existing branch needs a worktree of its own: not Local, a codespace or a PR')
   if (o.base?.trim().startsWith('-')) throw new Error(`base ${o.base.trim()}? a branch, not an option`) // git worktree add would read it as one
   const preset = o.preset || (o.cmd?.trim() ? 'custom' : state.settings?.agent || 'claude')
   if (preset !== 'none') presetCheck(preset, o.cmd)
@@ -3102,6 +3106,8 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
   await modelKnown(agent, o.model?.trim() || presetNamed(preset)?.model, { path: proj.path, project: proj.id, host: proj.host }, preset)
   if (o.codespace !== undefined) cloudCheck(proj, o)
   if (o.startAt !== undefined) startCheck(o.startAt, preset, agent, o.codespace)
+  const reuse = o.branch === undefined ? undefined : await branchFree(proj, o.branch) // a local branch as it is: no new one
+  if (reuse && !o.name?.trim()) o = { ...o, name: reuse.split('/').pop() } // named after it, as a PR's
   o = await fromIssue(proj, o) // after the checks: they're instant, gh isn't
   const pic = !o.name?.trim() && picShort(o.prompt) // #7: named by its agent, from the pictures
   // the folder's own workspace (not a scheduled run's session): Local again is that one, as it is (asked again below:
@@ -3147,11 +3153,11 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
   } else {
     const words = o.name || noPics(o.prompt ?? '').split(/\s+/).slice(0, 4).join(' ')
     const want = slug(words)
-    const id = await uniqueWsId(want, proj)
+    const id = await uniqueWsId(want, proj, reuse)
     const path = proj.host ? `${(await hostUp(proj.host)).dir}/worktrees/${proj.id}/${id}` : join(worktreesOf(proj), id)
     const at: At = { path, host: proj.host }
-    let base = o.base || current
-    let branch = `${branchPrefix(proj)}${id}`
+    let base = o.base || (reuse ? (await branches(proj.id)).main : current)
+    let branch = reuse ?? `${branchPrefix(proj)}${id}`
     if (!proj.host) mkdirSync(dirname(path), { recursive: true, mode: 0o700 }) // only the folders it makes (yours stay as they are); git makes a host's
     if (!pr) base = await synced(proj, base, step)
     const has = (ref: string) => hasRef(proj, ref)
@@ -3162,8 +3168,8 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
       base = `origin/${base}`
     }
     const paths = proj.host ? undefined : proj.paths // F6: only these folders of it (sparse.ts)
-    const add = pr ? [path, '--detach'] : [path, '-b', branch, ...(base.startsWith('origin/') ? ['--no-track'] : []), base] // --no-track: a push never goes to origin's base
-    if (!pr && (await spareTake(proj, path, branch, base, base.startsWith('origin/')))) step(`the spare worktree, moved to ${path} and switched to ${branch} off ${base}`)
+    const add = pr ? [path, '--detach'] : reuse ? [path, reuse] : [path, '-b', branch, ...(base.startsWith('origin/') ? ['--no-track'] : []), base] // --no-track: a push never goes to origin's base
+    if (!pr && !reuse && (await spareTake(proj, path, branch, base, base.startsWith('origin/')))) step(`the spare worktree, moved to ${path} and switched to ${branch} off ${base}`)
     else {
       step(`git worktree add ${add.join(' ')} (in ${proj.path})${paths ? `, only ${paths.join(', ')}` : ''}`)
       await sparseAdd(proj, paths, path, ...add.slice(1)).catch(e => {
@@ -3183,7 +3189,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
       // a base you have no branch of (a release branch): origin's, for the diff
       if (!(await has(`refs/heads/${base}`)) && (await has(`refs/remotes/origin/${base}`))) base = `origin/${base}`
     }
-    ws = { id, project: proj.id, path, ...(proj.host && { host: proj.host }), ...(paths && { paths }), branch, base, kind: 'worktree', port: allocPort(), created: Date.now(), ...(pr ? { prUrl: pr.url } : { madeBranch: true }), ...((pr?.isCrossRepository || o.fork) && { fork: true }), ...(!want && { untitled: true }) } // untitled: ws-<tail>, named by its first prompt
+    ws = { id, project: proj.id, path, ...(proj.host && { host: proj.host }), ...(paths && { paths }), branch, base, kind: 'worktree', port: allocPort(), created: Date.now(), ...(pr ? { prUrl: pr.url } : !reuse && { madeBranch: true }), ...((pr?.isCrossRepository || o.fork) && { fork: true }), ...(!want && { untitled: true }) } // untitled: ws-<tail>, named by its first prompt
     if (nonLatin(words)) {
       // named in Cyrillic (or another script): the sidebar shows it as written, its id and branch transliterated
       const shown = o.name?.trim() ? Array.from(o.name.trim()).slice(0, 60).join('') : taskTitle(o.prompt ?? '')

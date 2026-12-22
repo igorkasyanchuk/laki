@@ -736,12 +736,13 @@ export function Pages({ app }: { app: AppCtx }) {
             setNewInit(undefined)
             setNewImages([])
           }}
+          onShow={id => (setWsId(id), setDialog(null))}
           onCreate={async p => {
             // a row in the sidebar meanwhile (it stays when Esc closes the page: the workspace is still coming)
             const key = ++made.current.key
             const page = made.current.page
             const pr = prIn(p.prompt) // a prompt naming a PR: the workspace is named after it
-            const name = p.name?.trim() || (pr ? `PR #${pr.replace(/.*\/pull\//, '')}` : nameOf(p.prompt ?? '')) || 'new workspace'
+            const name = p.name?.trim() || p.branch || (pr ? `PR #${pr.replace(/.*\/pull\//, '')}` : nameOf(p.prompt ?? '')) || 'new workspace'
             setMaking(m => [...m, { key, project: p.project, place: p.place, name: p.fan ? `${name} ×${p.fan.length}` : name }])
             const gone = () => setMaking(m => m.filter(x => x.key !== key))
             // a race: a workspace per agent, then Compare

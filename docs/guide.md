@@ -1886,7 +1886,10 @@ never the last prompt.
   a filter past six projects; a group puts it first in that group; the project alone, first in the project), *New
   worktree*, *Local* (in the repo itself, on its current branch) or, for a project with a setup script, *New worktree,
   no setup* (for a quick look or experiment: the files `.worktreeinclude` names are still copied, the agent starts at
-  once; Run ▾'s *Run the setup script* runs it later; never remembered), the base branch (the repo's main one; its ⌄
+  once; Run ▾'s *Run the setup script* runs it later; never remembered), *Existing branch* (a worktree on a local branch
+  you have, as it is: one you made in a terminal, or one left after its workspace was archived; its commits and upstream
+  stay, no new branch is made. ⌄ lists the ones no worktree has first; one that's checked out says where, with *Open it*
+  when it's a workspace), the base branch (the repo's main one; its ⌄
   lists every branch, with a filter), the name (from the prompt when blank) and *More*: *Race* and a box for a model
   typed by hand (like a full name) once you pick *Another model…*. The row is only where it's made: one line on a
   usual window.

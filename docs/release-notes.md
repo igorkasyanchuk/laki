@@ -64,6 +64,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A Browsers screenshot saved to Downloads has *Attach to chat*: into the prompt of the workspace you were last in, ready for your words; *Reveal in Finder* too.
 - Pinch on a trackpad to enlarge a page in Browsers, the Preview or an HTML artifact, up to 3 times around your fingers; two fingers move it.
 - Reply on one message of a Reader chat, yours or an answer: a "Replying to…" strip over the box, and your next message goes with a short quote of it.
+- New workspace › *Existing branch*: a worktree on a local branch you have, with its commits and upstream, instead of a new one (`laki new --branch`).
 
 ## 0.106.0 · Dec 21, 2026
 

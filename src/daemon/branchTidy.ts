@@ -19,14 +19,28 @@ export function prefixRule(p: Project, branch: string) {
   const all = prefixOk(state.settings?.branchPrefix) || 'laki/'
   if (branch.startsWith(all) && branch.length > all.length) return `starts with ${all} (Settings' prefix)`
 }
-// the branches checked out in any of the repo's worktrees (its main checkout's too)
+// the branches checked out in any of the repo's worktrees (its main checkout's too), each with its folder
 const checkedOut = async (p: Project) =>
-  new Set(
+  new Map(
     (await git(p, 'worktree', 'list', '--porcelain').catch(() => ''))
-      .split('\n')
-      .filter(l => l.startsWith('branch refs/heads/'))
-      .map(l => l.slice('branch refs/heads/'.length)),
+      .split('\n\n')
+      .flatMap(b => (m => (m ? [[m[2], m[1]] as const] : []))(/^worktree (.+)\n(?:.+\n)*?branch refs\/heads\/(.+)$/m.exec(b))),
   )
+// where each is, for the new-workspace page: its folder, and the workspace that has it (a worktree's, or the folder's own)
+export type BranchOut = { path: string; ws?: string }
+export async function branchesOut(p: Project): Promise<Record<string, BranchOut>> {
+  const mine = state.workspaces.filter(w => w.project === p.id && !w.archived && w.codespace === undefined)
+  return Object.fromEntries([...(await checkedOut(p))].map(([b, path]) => (ws => [b, { path, ...(ws && { ws }) }])((mine.find(w => w.path === path) ?? mine.find(w => w.kind === 'worktree' && w.branch === b))?.id)))
+}
+// wsNew's branch: a local one there already, for a worktree on it as it is (no -b: its commits and upstream stay). Else why not
+export async function branchFree(p: Project, asked: string) {
+  const b = asked.trim()
+  // its name as git lists it: a Mac's disk finds feature/Login under feature/login too
+  if (!b || !(await git(p, 'for-each-ref', '--format=%(refname)', `refs/heads/${b}`)).split('\n').includes(`refs/heads/${b}`)) throw new Error(`no local branch ${b || '(empty)'} in ${p.name}`)
+  const at = (await branchesOut(p))[b]
+  if (at) throw new Error(at.ws ? `branch ${b} is already checked out in workspace ${at.ws}` : `branch ${b} is checked out in ${at.path}: switch that folder to another branch first`)
+  return b
+}
 
 // wsRm's, once its worktree is gone: its branch, when Laki made it and it's merged. Logged either way, never thrown
 export async function branchGone(ws: Pick<Workspace, 'id' | 'project' | 'branch' | 'base' | 'kind' | 'madeBranch' | 'imported' | 'codespace' | 'merged' | 'mergedAt'>, o: { prMerged?: boolean } = {}) {

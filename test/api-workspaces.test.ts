@@ -20,7 +20,7 @@ test('projects: a second folder of the same name, branches, removal takes local 
   const other = join(rig.home, 'b', 'repo')
   mkdirSync(other, { recursive: true })
   assert.equal((await rig.rpc('projectAdd', { path: other })).id, 'repo-2')
-  assert.deepEqual(await rig.rpc('branches', { project: p.id }), { current: 'main', branches: ['main'], main: 'main' })
+  assert.deepEqual(await rig.rpc('branches', { project: p.id }), { current: 'main', branches: ['main'], main: 'main', out: { main: { path: realpathSync(rig.repo) } } })
   assert.deepEqual(await rig.rpc('projectFile', { id: p.id }), {}) // no .laki.json
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
   const local = await rig.rpc('wsNew', { project: p.id, preset: 'shell', local: true })
@@ -65,6 +65,51 @@ test('No project: a plain folder of its own each, first in the sidebar, archived
   const c = await rig.rpc('wsNew', { project: ':none', preset: 'shell', prompt: 'another idea' })
   assert.notEqual(realpathSync(c.path), realpathSync(b.path))
   await assert.rejects(rig.rpc('wsFan', { project: ':none', presets: ['claude', 'codex'], prompt: 'x' }), /a race needs worktrees: a git project, not No project/)
+})
+
+test("workspaces: on an existing local branch: its commits and upstream as they are, no new branch; one checked out anywhere is refused", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const g = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8' }).trim()
+  const main = g(rig.repo, 'branch', '--show-current')
+  const list = () => g(rig.repo, 'branch', '--format=%(refname:short)').split('\n').sort()
+  // a branch made in a terminal, two commits past main, with an upstream of another name
+  g(rig.repo, 'switch', '-qc', 'feature/login-fix')
+  for (const n of ['one', 'two']) g(rig.repo, 'commit', '-q', '--allow-empty', '-m', n)
+  const tip = g(rig.repo, 'rev-parse', 'HEAD')
+  g(rig.repo, 'config', 'branch.feature/login-fix.remote', 'origin')
+  g(rig.repo, 'config', 'branch.feature/login-fix.merge', 'refs/heads/login')
+  const New = (o: object) => rig.rpc('wsNew', { project: p.id, preset: 'none', ...o })
+  await assert.rejects(New({ branch: 'feature/login-fix' }), e => (assert.match((e as Error).message, /^branch feature\/login-fix is checked out in .+: switch that folder to another branch first$/), true))
+  g(rig.repo, 'switch', '-q', main)
+  const before = list()
+  const b = await rig.rpc('branches', { project: p.id, of: 'feature/login-fix', base: main })
+  assert.equal(b.ahead, 2)
+  assert.deepEqual(Object.keys(b.out), [main]) // the repo's own folder has it
+  assert.equal(realpathSync(b.out[main].path), realpathSync(rig.repo))
+
+  const ws = await New({ branch: 'feature/login-fix' })
+  assert.deepEqual([ws.id, ws.branch, ws.base, ws.kind], ['login-fix', 'feature/login-fix', main, 'worktree'])
+  assert.deepEqual([g(ws.path, 'branch', '--show-current'), g(ws.path, 'rev-parse', 'HEAD')], ['feature/login-fix', tip])
+  assert.equal(g(ws.path, 'config', 'branch.feature/login-fix.merge'), 'refs/heads/login')
+  assert.deepEqual(list(), before) // none made
+  assert.equal((await rig.rpc('branches', { project: p.id })).out['feature/login-fix'].ws, ws.id)
+  await assert.rejects(New({ branch: 'feature/login-fix' }), /branch feature\/login-fix is already checked out in workspace login-fix$/)
+  // archived: its branch is free again; one of Laki's own keeps its name, no tail for the branch it's on
+  g(rig.repo, 'branch', 'laki/kept')
+  assert.equal((await New({ branch: 'laki/kept' })).id, 'kept')
+  await rig.rpc('wsArchive', { id: ws.id })
+  const again = await New({ branch: 'feature/login-fix', name: 'second go' })
+  assert.deepEqual([again.id, again.branch], ['second-go', 'feature/login-fix'])
+  // not a branch as git lists it, and what has none of its own
+  for (const x of ['nope', '', '--orphan', 'feature', 'Feature/Login-Fix']) await assert.rejects(New({ branch: x }), /^Error: no local branch /)
+  for (const o of [{ local: true }, { pr: '7' }, { codespace: '' }]) await assert.rejects(New({ branch: 'laki/kept', ...o }), /an existing branch needs a worktree of its own/)
+  await assert.rejects(rig.rpc('wsFan', { project: p.id, presets: ['claude', 'codex'], branch: 'laki/kept', prompt: 'x' }), /a race can't start from an existing branch/)
+  // gone for good: a branch Laki didn't make stays, merged or not
+  g(rig.repo, 'merge', '-q', 'feature/login-fix')
+  await rig.rpc('settingsSet', { wsTrashDays: 0 })
+  await rig.rpc('wsRm', { id: again.id })
+  assert.ok(list().includes('feature/login-fix'))
 })
 
 test('workspaces: a bad base, what only worktrees do, a failed restore, a gone base branch, a fork without claude', async t => {
@@ -654,7 +699,7 @@ test("new worktrees: the page's base is the repo's main branch; Sync the base br
   git(up, 'commit', '-qm', 'newer')
   git(up, 'push', '-q', 'origin', 'main')
   const p = await rig.rpc('projectAdd', { path: rig.repo })
-  assert.deepEqual(await rig.rpc('branches', { project: p.id }), { current: 'old', branches: ['main', 'old'], main: 'main' })
+  assert.deepEqual((({ current, branches, main }) => ({ current, branches, main }))(await rig.rpc('branches', { project: p.id })), { current: 'old', branches: ['main', 'old'], main: 'main' })
 
   // off: main as it is here, no fetch
   const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'a', base: 'main' })

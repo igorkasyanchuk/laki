@@ -318,7 +318,7 @@
 [data-look='frosted'] .rd-peek .rd-peek-q { background: var(--f-well); }
 [data-look='frosted'] .menu-item { border-radius: var(--r-in); }
 [data-look='frosted'] .menu-item:hover, [data-look='frosted'] .menu-item.sel { background: var(--accent); color: var(--accent-fg); }
-[data-look='frosted'] .menu-item:is(:hover, .sel) :is(.menu-icon, .menu-hint, .menu-sub, .menu-label, .menu-key) { color: inherit; }
+[data-look='frosted'] .menu-item:is(:hover, .sel) :is(.menu-icon, .menu-hint, .menu-sub, .menu-label, .menu-key, .menu-pill) { color: inherit; }
 [data-look='frosted'] .menu-item.danger:is(:hover, .sel) { background: var(--error); color: var(--on-error); }
 [data-look='frosted'] .menu-foot { border-top-color: var(--f-edge); background: none; }
 [data-look='frosted'] .menu-filter { border-color: var(--f-edge); border-radius: var(--rs, 8px); }

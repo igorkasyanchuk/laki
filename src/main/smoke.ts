@@ -1153,6 +1153,30 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await clickText('.menu-item', 'code review')
     }, async () => (await hasText('.nw-composer > .template-preview', 'Run advanced code review for https://github.com/acme/shop/pull/12')) && (await has('.nw-composer .prompt-tools .nw-agent')) && !(await has('.nw-top .nw-agent'))],
     ['nw-template-off', async () => (await clickText('.nw-foot button', 'Clear'), await rpc('settingsSet', { templates: [] })), async () => !(await has('.template-preview'))],
+    // a worktree on a branch you have: the ones no worktree has first, how far it's ahead; a taken one says where, no Create
+    ['nw-branch', async () => {
+      const repo = (await rpc<View>('state')).projects.find(p => p.name === 'shop')!.path
+      const say = (...a: string[]) => spawnSync('git', ['-c', 'user.name=Demo', '-c', 'user.email=demo@example.com', ...a], { cwd: repo, encoding: 'utf8' }).stdout.trim()
+      let tip = say('rev-parse', 'HEAD')
+      for (const m of ['Lock the login form', 'Test the lock', 'Say why']) tip = say('commit-tree', 'HEAD^{tree}', '-p', tip, '-m', m)
+      await git(repo, 'branch', '-f', 'feature/login-fix', tip)
+      await link('laki://new')()
+      await waitFor(() => has('.nw-top .nw-base'), 'the page')
+      await click('.nw-top .nw-pick[data-tip^="A worktree of its own"]')()
+      await waitFor(() => hasText('.menu-item', 'Existing branch'), 'Existing branch')
+      await clickText('.menu-item', 'Existing branch')
+      await click('.nw-top button[aria-label="Pick the branch"]')()
+      await waitFor(async () => (await hasText('.menu-item', 'existing, reuse')) && (await hasText('.menu-item', 'checked out in dark-mode')), 'the branches, each with where it is')
+      await nap(300) // grown whole
+      writeFileSync(join(dir, 'nw-branch-menu.png'), (await w.webContents.capturePage()).toPNG())
+      await clickText('.menu-item', (await named('dark-mode')).branch)
+      await waitFor(async () => (await hasText('.nw-branch', 'is checked out in dark-mode')) && (await hasText('.nw-branch button', 'Open it')) && (await has('.nw-send:disabled')), 'a taken one, said')
+      writeFileSync(join(dir, 'nw-branch-taken.png'), (await w.webContents.capturePage()).toPNG())
+      await click('.nw-top button[aria-label="Pick the branch"]')()
+      await clickText('.menu-item', 'feature/login-fix')
+    }, async () => (await hasText('.nw-branch', 'Reuses feature/login-fix (3 commits ahead of main). No new branch.')) && !(await has('.nw-send:disabled'))],
+    ['nw-branch-new', click('.nw-send'), async () => (await rpc<View>('state')).workspaces.some(x => x.branch === 'feature/login-fix' && x.id === 'login-fix') && !(await has('.nw-composer'))],
+    ['nw-branch-off', async () => (await rpc('wsRm', { id: 'login-fix' }), await link(`laki://ws/${(await named('dark-mode')).id}`)()), async () => !(await rpc<View>('state')).workspaces.some(x => x.id === 'login-fix')],
     // @file#from-to: the range in the row and what goes in; past the file's end, said, and the file alone
     ['at-lines', async () => {
       const type = async (t: string) => (await js(`(t => (t.focus(), Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${q(t)}), t.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.nw-composer textarea'))`), await nap(150))
