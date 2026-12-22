@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { until, shared } from './helpers.ts'
+import { fresh, until, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
@@ -258,4 +258,39 @@ test('a detached HEAD: its commits kept on <branch>-detached by archive and dele
   const n = count()
   for (const w of [b, c]) assert.equal((await rig.rpc('wsArchive', { id: w.id }))?.detached, undefined)
   assert.equal(count(), n)
+})
+
+// R111: a workspace's kept files are at refs/laki/trash/<its id>: a later one of the same id would write over them
+test('trash: a new workspace never takes the id of one in the trash; an old pair of equal ids is kept side by side', async t => {
+  const rig = await fresh(t) // state.json edited below, the daemon stopped
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+  const first = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'same' })
+  assert.equal(first.id, 'same')
+  git(first.path, 'branch', '-m', 'mine/first') // its laki/same free again
+  await until(async () => (await rig.rpc('state')).workspaces[0].branch === 'mine/first', 'the rename followed')
+  writeFileSync(join(first.path, 'first.txt'), 'first\n')
+  assert.equal((await rig.rpc('wsRm', { id: 'same' })).trashed, true)
+  const second = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'same' })
+  assert.match(second.id, /^same-\w+$/)
+  // as an earlier Laki left it: the live one with the trashed one's id
+  await rig.stop()
+  const file = join(rig.data, 'state.json')
+  const state = JSON.parse(readFileSync(file, 'utf8'))
+  state.workspaces.find((w: any) => w.id === second.id).id = 'same'
+  writeFileSync(file, JSON.stringify(state))
+  await rig.start()
+  writeFileSync(join(second.path, 'second.txt'), 'second\n')
+  assert.equal((await rig.rpc('wsRm', { id: 'same' })).trashed, true)
+  const list = await rig.rpc('wsTrashList')
+  assert.equal(list.length, 2)
+  const [now, old] = [list.find((r: any) => r.id === 'same'), list.find((r: any) => r.id !== 'same')]
+  assert.equal(old.branch, 'mine/first')
+  // each its own file; the live one gone, its own id back
+  const a = await rig.rpc('wsTrashRestore', { id: old.id })
+  assert.equal(readFileSync(join(a.path, 'first.txt'), 'utf8'), 'first\n')
+  assert.ok(!existsSync(join(a.path, 'second.txt')))
+  const b = await rig.rpc('wsTrashRestore', { id: now.id })
+  assert.equal(b.id, 'same')
+  assert.equal(readFileSync(join(b.path, 'second.txt'), 'utf8'), 'second\n')
 })

@@ -1253,12 +1253,12 @@ export const slug = (s: string) =>
 // four random letters or digits: what tells two workspaces of one name apart (fix-login-k3x9)
 export const tail = () => Math.random().toString(36).slice(2, 6).padEnd(4, '0')
 
-// uniqueWsId: an id no workspace, worktree dir or kept laki/<id> branch (wsRm keeps branches) uses yet; a taken one
-// gets a random tail
+// uniqueWsId: an id no workspace, deleted one in the trash (R111: its kept files' ref is by its id), worktree dir or kept
+// laki/<id> branch (wsRm keeps branches) uses yet; a taken one gets a random tail
 export async function uniqueWsId(want: string, proj?: Project) {
   const base = want || `ws-${tail()}`
   const taken = async (id: string) =>
-    state.workspaces.some(w => w.id === id) ||
+    state.workspaces.some(w => w.id === id) || !!state.wsTrash?.some(r => r.id === id) ||
     (!!proj &&
       ((await hasDir(proj, id)) ||
         (await git(proj, 'rev-parse', '--verify', '--quiet', `refs/heads/${branchPrefix(proj)}${id}`).then(

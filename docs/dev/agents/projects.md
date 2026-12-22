@@ -91,3 +91,7 @@ and say why in its log.
 R110: commits made on a detached HEAD go on a branch of their own first (worktreeOps.ts `keepDetached`, `teardown`'s first
 step): `<branch>-detached`, `-2`, `-3` while taken, none when a branch, a remote's or a tag has them. One git can't make
 throws, so the folder stays. `wsArchive` and `wsRm` return it (`detached { branch, commits }`) for the toast.
+
+R111: an id in the trash (`state.wsTrash`) is taken (`uniqueWsId`), as `refs/laki/trash/<id>` is by id. A pair of equal ids
+from before that: as the second one is deleted, `trashKeep` moves the first aside (`aside`: a new id, its ref copied and
+read back, then the old one removed; a move git refuses stops the delete).

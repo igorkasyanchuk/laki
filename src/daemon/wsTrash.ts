@@ -26,6 +26,26 @@ export const trashRef = (id: string) => `refs/laki/trash/${id}`
 export const trashDays = () => (n => (Number.isFinite(n) && n >= 0 ? n : WS_TRASH_DAYS))(Number(state.settings?.wsTrashDays ?? WS_TRASH_DAYS))
 const repoGit = (repo: string, args: string[]) => new Promise<string>((ok, no) => execFile('git', ['-C', repo, ...args], (e, out) => (e ? no(e) : ok(out))))
 
+// R111: an earlier deleted workspace of this id still in the trash (from before uniqueWsId looked there): under a new id
+// first, its ref copied and read back before the old one goes, so the two are kept side by side. Throws as a failed keep
+async function aside(id: string) {
+  for (const r of (state.wsTrash ?? []).filter(x => x.id === id)) {
+    const proj = state.projects.find(p => p.id === r.project)
+    const to = await uniqueWsId(id, proj)
+    const sha = proj ? await refAt(proj.path, trashRef(id)) : '' // its project gone from Laki: no repo to look in, only its record
+    if (proj && sha) {
+      await repoGit(proj.path, ['update-ref', trashRef(to), sha])
+      if ((await refAt(proj.path, trashRef(to))) !== sha) throw new Error(`${trashRef(to)} wasn't written`)
+      await repoGit(proj.path, ['update-ref', '-d', trashRef(id), sha])
+    }
+    r.id = to
+    save()
+    log(`trash: an earlier ${id} there is ${to} now`)
+  }
+}
+// a ref's commit, '' when it isn't there (git's exit 1); git failing otherwise throws
+const refAt = (repo: string, ref: string) => repoGit(repo, ['rev-parse', '-q', '--verify', ref]).then(s => s.trim(), (e: { code?: unknown }) => (e.code === 1 ? '' : Promise.reject(e)))
+
 // wsRm's, before its teardown: kept (true), or nothing to keep (false: the trash off, not a local worktree, its folder
 // gone, nothing uncommitted or unpushed). Work of its own that git couldn't keep (a ref it can't write, a locked repo)
 // throws, so the delete stops with its folder still there, unless the user said to lose it (allowLose)
@@ -37,12 +57,14 @@ export async function trashKeep(ws: Workspace, o: { allowLose?: boolean } = {}):
     if (ws.archived) {
       // its files went as it was archived: what that kept moves here (dropWs deletes the archive's ref)
       if (!(await hasRef(proj, archivedRef(ws.id)))) return false
+      await aside(ws.id)
       await repoGit(proj.path, ['update-ref', trashRef(ws.id), archivedRef(ws.id)])
     } else {
       if (!existsSync(ws.path)) return false // its folder gone: nothing here to keep
       if (ws.imported && !existsSync(join(ws.path, '.git'))) return false // made outside Laki, git can't see it: git won't remove it, so it stays (core.ts wsRm)
       n = await wsPeek(ws.id).catch(() => ({}))
       if (n.dirty === 0 && n.unpushed === 0) return false // nothing of its own; a count git couldn't make: kept all the same
+      await aside(ws.id)
       await archiveKeep(ws, trashRef(ws.id), true, true)
     }
   } catch (e) {

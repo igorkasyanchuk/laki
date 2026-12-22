@@ -10,6 +10,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Archiving stops when git can't save a workspace's uncommitted files: nothing is removed, and Archive anyway asks once more.
 - Continue on a fresh branch waits for an agent that asks you something, looks again after its fetch, and says which branch you're really on when git can't go back.
 - Commits made on a detached HEAD are kept on a branch of their own (<branch>-detached) when a workspace is archived or deleted.
+- Deleting a workspace with the same name as one in Deleted workspaces no longer replaces the first one's kept files.
 
 ## 0.106.0 · Dec 21, 2026
 
