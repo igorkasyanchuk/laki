@@ -83,4 +83,18 @@ test("C5: a deleted workspace's artifacts are kept, listed, opened and deleted; 
   assert.equal((await rig.rpc('keptList')).length, kept.length - 1)
   await rig.rpc('keptRm', { all: true })
   assert.deepEqual(await rig.rpc('keptList'), [])
+
+  // R120: they can't be moved (storageDir on a volume that isn't there): left where they are, said in a notice and the
+  // log; Also delete its artifacts deletes them all the same
+  const [five, six] = [await made('five'), await made('six')]
+  writeFileSync(join(rig.home, 'plain'), 'a file, no folder')
+  await rig.rpc('settingsSet', { storageDir: join(rig.home, 'plain', 'storage') })
+  const app = await rig.connect()
+  t.after(() => app.close())
+  await rig.rpc('wsRm', { id: five.id })
+  assert.equal(readFileSync(join(five.storage, 'report.md'), 'utf8'), '# Done')
+  await until(() => app.events.some(e => e.ev === 'notice' && e.text.includes(five.storage)), 'said where they are')
+  assert.match(rig.out, new RegExp(`${five.id}: its artifacts couldn't be moved .*: left in `))
+  await rig.rpc('wsRm', { id: six.id, dropArtifacts: true })
+  await until(() => !existsSync(six.storage), 'its storage deleted')
 })
