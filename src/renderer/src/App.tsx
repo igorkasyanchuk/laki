@@ -455,6 +455,8 @@ export function App() {
   const hist = useRef<{ at: Place[]; i: number; going?: string }>({ at: [], i: -1 })
   const [, histDrawn] = useState(0)
   const hereD = botsAt(dialog, view) ?? dialog // Bots: the bot or the Board on screen
+  const unsaid = !!view && !!botsOf(dialog) && JSON.stringify(hereD) !== JSON.stringify(dialog)
+  useEffect(() => void (unsaid && setDialogNow(hereD)), [unsaid]) // settled as it opens: what you had last changes under it (another window)
   const hereKey = JSON.stringify({ d: hereD, ws: ws?.id ?? null })
   useEffect(() => {
     const h = hist.current

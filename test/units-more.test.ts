@@ -2482,12 +2482,18 @@ test('botsPlace: what the Bots page shows, as back and forward keep it: the Boar
   const list = { board: false, id: 'b' }
   assert.deepEqual(botsPlace({ bots: '' }, bots, list), { bots: 'b' }) // the rail's: the one you had last
   assert.deepEqual(botsPlace({ bots: '' }, bots, { board: false, id: 'gone' }), { bots: 'a' }) // deleted: the first
-  assert.deepEqual(botsPlace({ bots: '' }, [], list), { bots: '' })
+  assert.deepEqual(botsPlace({ bots: '' }, [], list), { bots: 'new' }) // none yet: New bot's form, still that once you've made one
   assert.deepEqual(botsPlace({ bots: '' }, bots, { board: true, id: 'b' }), { bots: '', board: true }) // left on the Board
   assert.deepEqual(botsPlace({ bots: 'a' }, bots, { board: true, id: 'b' }), { bots: 'a' }) // a bot asked for: never the Board
   assert.deepEqual(botsPlace({ bots: '', board: false }, bots, { board: true, id: 'b' }), { bots: 'b' }) // List: the same place as its row's click
   assert.deepEqual(botsPlace({ bots: 'a', thread: 't' }, bots, list), { bots: 'a', thread: 't' })
   assert.deepEqual(botsPlace({ bots: 'new' }, bots, list), { bots: 'new' })
+  // settled: what it gave stays, whatever another window picks after (or a first bot made)
+  for (const last of [list, { board: true, id: 'b' }])
+    for (const had of [bots, []]) {
+      const at = botsPlace({ bots: '' }, had, last)
+      for (const now of [{ board: true, id: 'a' }, { board: false, id: 'a' }]) assert.deepEqual(botsPlace(at, bots, now), at)
+    }
 })
 
 test('railPage (U23): a rail page on already stays as it is; Projects leaves; pageToggle (the foot, ⌘,) still closes', async () => {

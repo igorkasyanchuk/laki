@@ -189,8 +189,9 @@ export async function usageReset(p: { agent?: unknown; account?: unknown; from?:
   const r = u.resets
   const full = u.windows.filter(x => x.used >= 100).map(x => x.label)
   const text = `${r.title ?? 'A limit reset'} for ${AGENT_NAMES[agent]} (${w.name}): ${r.about ?? `its limits start over now${full.length ? ` (${full.join(', ')} at 100%)` : ''}`}. ${r.n} available${r.expires ? `, this one expires ${new Date(r.expires).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}.`
-  const a = (await alertShow({ title: 'Use a plan-limit reset?', text, choices: ['Cancel', 'Use reset'], gone: new Promise(ok => setTimeout(ok, RESET_WAIT).unref()), from: p.from }, 'alert', p.from?.tab ? undefined : 'Laki', p.from?.tab ?? 'usageReset', ['Use reset'])) as { choice?: string }
-  if (a.choice !== 'Use reset') throw new Error(a.choice ? 'you said no: no reset used' : `no answer on the card in ${RESET_WAIT / 1000} s: no reset used`)
+  let late = false
+  const a = (await alertShow({ title: 'Use a plan-limit reset?', text, choices: ['Cancel', 'Use reset'], gone: new Promise(ok => setTimeout(() => ok((late = true)), RESET_WAIT).unref()), from: p.from }, 'alert', p.from?.tab ? undefined : 'Laki', p.from?.tab ?? 'usageReset', ['Use reset'])) as { choice?: string; opened?: true }
+  if (a.choice !== 'Use reset') throw new Error(`${a.choice ? 'you said no' : a.opened ? 'the user opened this tab instead of picking (ask them here)' : late ? `no answer on the card in ${RESET_WAIT / 1000} s` : 'the card was closed'}: no reset used`)
   const k = `${agent}:${w.account}`
   const key = resetKeys.get(k) ?? (resetKeys.set(k, randomUUID()), resetKeys.get(k)!)
   const outcome = await codexUseReset(w.dir, key, r.id) // throws (a timeout, an error): the key stays for the next try

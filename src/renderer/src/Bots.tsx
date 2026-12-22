@@ -61,7 +61,7 @@ const TABS: [Tab, string][] = [['chat', 'Chat'], ['tasks', 'Tasks'], ['work', 'W
 // a row's time, as short as a sidebar row's: today's clock, else the day
 const short = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? clock(t) : new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }))
 
-// at: a bot's id, 'new' (New bot), '' (the Board, or no bot yet): appCtx.ts botsAt
+// at: a bot's id, 'new' (New bot, or no bot yet), '' (the Board): appCtx.ts botsAt
 // the bots list's width: its right edge dragged (a Mac's detents at its default, 280 and 340: within 6px, ⌥ held: none),
 // ← → on it when focused, a double-click back to the default; kept
 const LIST_W = 230 // styles.css .ai-chats

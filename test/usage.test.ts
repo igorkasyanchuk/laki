@@ -509,10 +509,16 @@ test('#1 laki limits --use-reset: spent only on your pick on Laki’s card (No: 
   assert.match(one.text, /^Limit reset for Codex \(Default\): its limits start over now\. 2 available, this one expires /)
   await rig.rpc('alertAnswer', { id: one.id, choice: 'Cancel' })
   await assert.rejects(no, /you said no: no reset used/)
+  // closed, or its tab opened instead: said so, never as no answer in time
+  for (const [i, how, says] of [[1, {}, /the card was closed: no reset used/], [2, { opened: true }, /opened this tab instead of picking \(ask them here\): no reset used/]] as const) {
+    const shut = rig.rpc('usageReset', { agent: 'codex' })
+    await rig.rpc('alertAnswer', { id: (await until(() => cards()[i], 'its card')).id, ...how })
+    await assert.rejects(shut, says)
+  }
   assert.equal(spent().length, 0)
   // through the CLI, as an agent asks: your Use reset spends the one that expires first
   const cli = rig.cli('limits', '--use-reset')
-  const two = await until(() => cards()[1], 'the second card')
+  const two = await until(() => cards()[3], 'the last card')
   await rig.rpc('alertAnswer', { id: two.id, choice: 'Use reset' })
   const r = await cli
   assert.equal(r.code, 0, r.err)

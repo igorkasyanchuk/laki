@@ -1710,9 +1710,10 @@ export const railPage = (d: Dialog, to: PageKey | 'projects'): Dialog => (to ===
 export const pageToggle = (d: Dialog, to: PageKey): Dialog => (PAGES[to][0](d) ? null : PAGES[to][1])
 
 // the Bots page as it opens, so that back and forward (App's hist) go to what was on screen: the Board (asked for, or
-// left on it), else the bot asked for, the one you had last, the first
+// left on it), else the bot asked for, the one you had last, the first, or with none New bot's form. Its own answer again
+// for what it gave: App settles the dialog on it, so another window's pick (the same storage) doesn't move this one's
 export const botsPlace = (d: { bots: string; thread?: string; board?: boolean }, bots: { id: string }[], last: { board: boolean; id: string }): { bots: string; thread?: string; board?: boolean } =>
-  (d.board ?? (!d.bots && last.board)) ? { bots: '', board: true } : { bots: d.bots || ((bots.find(b => b.id === last.id) ?? bots[0])?.id ?? ''), ...(d.thread && { thread: d.thread }) }
+  (d.board ?? (!d.bots && last.board)) ? { bots: '', board: true } : { bots: d.bots || (bots.find(b => b.id === last.id) ?? bots[0])?.id || 'new', ...(d.thread && { thread: d.thread }) }
 
 // the first of a chat's groups (Ai.tsx turns: a message, or a run of tool lines) that came after you last read it, not
 // your own words: where its New line goes; -1: none
