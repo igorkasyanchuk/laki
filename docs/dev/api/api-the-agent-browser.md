@@ -68,7 +68,8 @@ WebSocket events:
   (`items.tabs.set`), with `order` (the ids) when it changed; nothing at all when this client's view is the same
   (`shared/viewPatch.ts` `viewDiff`, against `Conn.sent`, what it got last). The diff is per client, after its own
   masking, Recording mode and remote level, so a phone's patches are of its masked view. A tab's status: that tab
-  alone, under 1 KB (`test/upgrade.test.ts`); a socket without `patch=1` (an older app, the CLI) gets whole views as before;
+  alone, under 1 KB (`test/upgrade.test.ts`); R140 (API 412): `bots` by item too, for a socket that names its lists
+  (`&items=workspaces,tabs,bots`, `itemsKnown`), whole for one that doesn't, a key gone or come as bots are turned off or on; a socket without `patch=1` (an older app, the CLI) gets whole views as before;
 - `data` and `responder`: per tab;
 - `turn`: waiting, done or limit, for notifications;
 - `browse`: an agent browser op, for the app (above);

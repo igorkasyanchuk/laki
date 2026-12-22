@@ -2,7 +2,7 @@
 // In Electron the preload bridge hands out the address and token; in a plain browser they come in the URL hash:
 // http://127.0.0.1:5199/#port=…&token=… (dev), or the link's key alone in the hash (#t=…, S11) on the daemon's own page (remote
 // access: Cloudflare's email sign-in sends the browser back with the path and query, without the hash).
-import { viewPatch } from '../../shared/viewPatch'
+import { ITEMS, viewPatch } from '../../shared/viewPatch'
 import type { Method, Out, ParamsOf } from '../../shared/api'
 import { outCall, outDesk, outFlush, outLoad, type OutMethod, reconnecting } from './outbox'
 import type { InboxItem, TrayInfo } from '../../shared/tray'
@@ -183,7 +183,7 @@ function pageToken() {
 async function wsURL() {
   const { port, token, refused } = bridge ? await bridge.conn() : (h => ({ port: h.get('port'), token: h.get('token') ?? pageToken(), refused: undefined }))(new URLSearchParams(location.hash.slice(1)))
   const at = port ? `ws://127.0.0.1:${port}` : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}` // no port: the page's own daemon
-  return { url: `${at}/ws?patch=1`, token, remote: !port, refused } // S11: remote's in its first message; P2: states as patches (an older daemon sends whole ones)
+  return { url: `${at}/ws?patch=1&items=${ITEMS.join()}`, token, remote: !port, refused } // S11: remote's in its first message; P2: states as patches (an older daemon sends whole ones)
 }
 
 // the daemon's address for a frame (a JS widget's page): its port here, or none: the page's own daemon (remote access)

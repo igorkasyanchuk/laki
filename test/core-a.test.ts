@@ -395,10 +395,14 @@ test('fork, muting, open in a custom editor, restore when the branch is gone', a
   await rig.rpc('settingsSet', { editorCmd: 'false' })
   await assert.rejects(rig.rpc('openIn', { ws: cw.id, app: 'custom' }), /Command failed: .*-lc false "\$1" editor /)
 
-  // restore with its branch deleted meanwhile
+  // restore with its branch deleted meanwhile: made again where it was (R124); with no commit known for it: refused
   await rig.rpc('wsArchive', { id: plain.id })
   execFileSync('git', ['branch', '-D', plain.branch], { cwd: rig.repo, env: rig.env })
-  await assert.rejects(rig.rpc('wsRestore', { id: plain.id }), new RegExp(`git worktree add failed: .*${plain.branch}`))
+  assert.equal((await rig.rpc('wsRestore', { id: plain.id })).archived, false)
+  await rig.rpc('wsArchive', { id: plain.id })
+  execFileSync('git', ['update-ref', '-d', `refs/laki/archived-head/${plain.id}`], { cwd: rig.repo, env: rig.env })
+  execFileSync('git', ['branch', '-D', plain.branch], { cwd: rig.repo, env: rig.env })
+  await assert.rejects(rig.rpc('wsRestore', { id: plain.id }), new RegExp(`its branch ${plain.branch} is gone, and git has no commit it was on`))
 })
 
 test('progress: which tab, a number as text, none; dev mode keeps the last 500 lines', async t => {

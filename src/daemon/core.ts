@@ -4,7 +4,7 @@
 // schedule (main.ts and the others import each directly, not through core.ts). None of the modules in this cycle
 // reads another's const or let as it loads (test/load-order.test.ts); the data folder is dir.ts', out of it.
 import { storageNote } from '../shared/storage.ts'
-import { type Sent, sentEqual, viewSnap } from '../shared/viewPatch.ts'
+import { type ItemKey, type Sent, sentEqual, viewSnap } from '../shared/viewPatch.ts'
 import { artHostOk } from '../shared/artHosts.ts'
 import { trailersOk } from '../shared/prTemplate.ts'
 import { noteStates } from '../shared/reviewNotes.ts'
@@ -274,7 +274,7 @@ export const turnWaits = new Set<(tab: Tab, o: { question: string; options: { n:
 // and each Done check's end (verify.ts say), each change of a workspace's PR (pr.ts prEvents: the pr.* events): Bots' wake-ups
 export const checkEnds = new Set<(ws: Workspace, tab: Tab, status: 'skipped' | 'passed' | 'failed' | 'over', text: string) => void>()
 export const prChanges = new Set<(ws: Workspace, ev: string, pr: PR, extra: Record<string, unknown>) => void>()
-export type Conn = Client & { patch?: boolean /* P2: it asked for patches (?patch=1) */; sent?: Sent /* P2: what it got last, the next patch's base */; remote?: boolean; device?: string /* D3: remote access's paired device, by its id */; locked?: boolean /* D6: a passkey device's page before its unlock: only UNLOCK's calls, nothing sent but LOCK_EVS */; held?: boolean /* a quick tunnel's page before the Mac allows it (main.ts' quickAsk): locked, and no call at all */; at?: number /* D6: its last call */; asked?: Set<unknown> /* D6: the calls it made while locked, the only answers it gets */; ip?: string /* D6: the address its tunnel reported (a wrong PIN's log) */; view?: { tab: string | null; tabs?: string[]; focused: boolean; browse?: boolean; shown?: boolean; ws?: string | null } } // browse: the app's window, which has the agent browser; shown: its page is visible (a closed window is only hidden); ws: its selected workspace (null: a page over them, the Board's)
+export type Conn = Client & { patch?: readonly ItemKey[] /* P2: it takes patches: these by item */; sent?: Sent /* P2: what it got last, the next patch's base */; remote?: boolean; device?: string /* D3: remote access's paired device, by its id */; locked?: boolean /* D6: a passkey device's page before its unlock: only UNLOCK's calls, nothing sent but LOCK_EVS */; held?: boolean /* a quick tunnel's page before the Mac allows it (main.ts' quickAsk): locked, and no call at all */; at?: number /* D6: its last call */; asked?: Set<unknown> /* D6: the calls it made while locked, the only answers it gets */; ip?: string /* D6: the address its tunnel reported (a wrong PIN's log) */; view?: { tab: string | null; tabs?: string[]; focused: boolean; browse?: boolean; shown?: boolean; ws?: string | null } } // browse: the app's window, which has the agent browser; shown: its page is visible (a closed window is only hidden); ws: its selected workspace (null: a page over them, the Board's)
 export const clients = new Set<Conn>()
 let lastSize = { cols: 120, rows: 32 } // the newest client size: new tabs start at it
 

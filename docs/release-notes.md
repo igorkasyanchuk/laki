@@ -49,6 +49,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A dependency folder that couldn't be copied whole into a new workspace is no longer left half there, so its setup installs it.
 - A workspace whose folder isn't there now (a volume unplugged) is no longer archived on its own as a clean one.
 - Changes with many new files opens without starting a hundred gits at once, and a scan of many workspaces' PRs too.
+- A change of one bot sends that bot to your window and phone, not every bot with its tasks.
 
 ## 0.107.0 · Dec 22, 2026
 

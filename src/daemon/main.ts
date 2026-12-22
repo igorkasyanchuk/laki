@@ -27,7 +27,7 @@ import { aiTotals, API, restTill, stripHidden, wsShown, isAgent, isHiddenEvent, 
 import { CAPS, oldName } from '../shared/caps.ts'
 import { VERSION } from '../shared/version.ts'
 import { meme } from './fun.ts'
-import { type Sent, viewDiff } from '../shared/viewPatch.ts'
+import { itemsKnown, type Sent, viewDiff } from '../shared/viewPatch.ts'
 import { conflictApply, conflictAsk, conflictRead, conflictReopen } from './conflicts.ts'
 import * as core from './core.ts'
 import { folderMove, repairBare, repairWorktrees } from './folderMove.ts'
@@ -2267,7 +2267,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
     const asAgent = () => agent || (!!wsTerm && !core.termOk(wsTerm))
     const c: core.Conn = {
       id: ++clientSeq,
-      ...(url.searchParams.get('patch') === '1' && { patch: true }), // P2: the renderer's (api.ts): states as patches
+      ...(url.searchParams.get('patch') === '1' && { patch: itemsKnown(url.searchParams.get('items')) }), // P2: the renderer's (api.ts): states as patches; R140: and the lists it takes by item
       remote: far,
       ...(device && { device, at: Date.now(), ip: ipOf(req) }),
       ...((locked || hold) && { locked: true, asked: new Set() }),
@@ -2292,7 +2292,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
             : m.view
           if (c.patch) {
             // P2: what changed since its last, as this client sees it (masked or not); the whole view first (hello)
-            const d = viewDiff(c.sent, view as unknown as Record<string, unknown>, needsMask ? undefined : m.snap)
+            const d = viewDiff(c.sent, view as unknown as Record<string, unknown>, needsMask ? undefined : m.snap, c.patch)
             c.sent = d.sent
             if (!d.msg) return
             msg = d.msg
