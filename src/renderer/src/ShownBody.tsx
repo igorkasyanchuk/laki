@@ -171,7 +171,8 @@ function One({ s, f, n, host, send }: { s: ShownWin; f: ShowRef; n: number; host
 
 // an Excel workbook's sheets, a tab each; long ones as the daemon cut them
 function Sheets({ sheets }: { sheets: NonNullable<FileContent['sheets']> }) {
-  const [at, setAt] = useState(0)
+  const [picked, setAt] = useState(0)
+  const at = Math.min(picked, sheets.length - 1) // shown again with fewer sheets
   const [head, ...rows] = sheets[at].rows
   return (
     <div className="shown-sheets">

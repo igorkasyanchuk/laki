@@ -60,6 +60,10 @@ test("F52: a cursor tab's context share, its loop mark and a consult on Cursor, 
   await rig.rpc('input', { tab: (await rig.tab(ws.id)).id, data: 'slow, it loops\r' })
   const loop = await until(async () => (await rig.tab(ws.id)).loop, 'the loop mark')
   assert.deepEqual([loop.cmd, loop.n], ['npm test', 3])
+  // a command's end that comes after its turn's: the turn stays over
+  await until(async () => (await rig.tab(ws.id)).status === 'idle', 'its turn over')
+  await rig.rpc('hook', { tab: (await rig.tab(ws.id)).id, state: 'cursor', payload: { hook_event_name: 'postToolUseFailure', tool_name: 'Shell', tool_input: { command: 'npm test' }, is_interrupt: true } })
+  assert.equal((await rig.tab(ws.id)).status, 'idle')
   const said = await rig.rpc('tabConsult', { ws: ws.id, preset: 'cursor', model: 'gpt-5.3-codex', prompt: 'why does it fail?' })
   assert.equal(said.answer, 'cursor says: why does it fail?')
   const ran = rig.fakeLog().findLast(l => l.bin === 'cursor-agent').args as string[]

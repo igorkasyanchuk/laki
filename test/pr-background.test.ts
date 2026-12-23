@@ -254,6 +254,11 @@ test('F65: idle past the period with unfinished work: why and how long on its vi
   await until(async () => (await rig.tab(ws.id)).status === 'idle' && (await rig.tab(ws.id)).last === 'answer: go on', 'its turn over')
   await tick()
   assert.ok(await left())
+  // a commit of yours since, from a terminal: touched, not left (what was said before goes)
+  execFileSync('git', ['commit', '-q', '--allow-empty', '-m', 'mine'], { cwd: ws.path, env: { ...rig.env, GIT_COMMITTER_DATE: new Date(Date.now() + 5 * 86400e3).toISOString() } })
+  await tick()
+  assert.equal(await left(), undefined)
+  git('reset', '-q', '--hard', 'HEAD~1')
   // shipped: nothing left to say
   const remote = join(rig.home, 'left.git')
   execFileSync('git', ['init', '-q', '--bare', remote], { env: rig.env })

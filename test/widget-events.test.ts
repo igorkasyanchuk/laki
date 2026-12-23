@@ -1,7 +1,7 @@
 // Extensions' events (widget.json's on), streams (stream: true) and push (laki widget push)
 import { strict as assert } from 'node:assert'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -526,4 +526,12 @@ test('events: artifact.new: once per new file; none for a rewrite, a restart, sc
   await until(() => got().some(e => e.path === 'last.md'), 'the one after')
   assert.equal(got().length, 24, '20 of the 30')
   assert.match(rig.out, /10 more new files, no event for them/)
+  // its folder can't be read for a while (a disk away): the same files back are no news
+  chmodSync(storage, 0)
+  await until(async () => !(await count()), 'a scan that read nothing')
+  chmodSync(storage, 0o755)
+  await until(async () => (await count()) === 35, 'back')
+  writeFileSync(at('one-more.md'), 'x')
+  await until(() => got().some(e => e.path === 'one-more.md'), 'its event')
+  assert.equal(got().length, 25)
 })

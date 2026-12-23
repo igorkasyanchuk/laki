@@ -10,7 +10,7 @@ import { SHARED, writeAtomic } from '../shared/conn.ts'
 import { officeText } from './officeText.ts'
 import { widgetEvent } from './widgetEvents.ts'
 import type { ArtPick, KeptArts, Link, Tab, Workspace } from '../shared/types.ts'
-import { changed, findWs, KEPT_META, keptRoot, log, openPath, type Runtime, state, storageOf, wsLog } from './core.ts'
+import { changed, findWs, KEPT_META, keptRoot, log, openPath, type Runtime, state, storageHas, storageOf, wsLog } from './core.ts'
 
 // the status bar's Artifacts: the files in each live workspace's storage folder (hidden ones, and hidden folders, not
 // walked), with the port scan; one scan at a time, one asked for meanwhile runs after it (a link just removed would be
@@ -24,6 +24,7 @@ const known = new Map<string, Set<string> | null>()
 let primed = false // the first scan since the daemon started is over: a workspace unknown after it is a new one
 const NEWS = 20 // events a scan; the rest a line in the log
 function news(w: Workspace, all: string[], room: number) {
+  if (!all.length && storageHas(w) === 'unknown') return known.has(w.id) || known.set(w.id, null), room // can't be read now (its disk away): what's back later is no news
   const now = new Set(all.filter(counted))
   const had = known.has(w.id) ? known.get(w.id) : primed ? new Set<string>() : null
   known.set(w.id, now)

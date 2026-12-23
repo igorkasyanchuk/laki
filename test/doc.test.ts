@@ -55,13 +55,13 @@ test('V83: items keep their numbers, nested ones theirs; a header row by its mar
   const row = (t: string, pr = '') => `<w:tr>${pr && `<w:trPr>${pr}</w:trPr>`}<w:tc>${p(t)}</w:tc></w:tr>`
   const body =
     li('one', 1) + li('two', 1) + li('two a', 1, 1) + li('two b', 1, 1) + li('deep', 1, 2) + li('three', 1) + li('three a', 1, 1) + p('between') + li('four', 1) +
-    li('dot', 2) + li('dash', 2) + li('fourth', 3) + li('', 3) + li('sixth', 3) + p('Styled', style('Num')) + p('Not one', `${style('Num')}<w:numPr><w:numId w:val="0"/></w:numPr>`) +
+    li('dot', 2) + li('dash', 2) + li('fourth', 3) + li('', 3) + li('sixth', 3) + p('Styled', style('Num')) + li('on', 3) + p('Neither', style('Plain')) + p('Top', style('Top')) + p('Not one', `${style('Num')}<w:numPr><w:numId w:val="0"/></w:numPr>`) +
     `<w:tbl>${row('Name')}${row('Ann')}</w:tbl><w:p/><w:tbl>${row('Title')}${row('City', '<w:tblHeader/>')}${row('Kyiv', '<w:tblHeader w:val="0"/>')}</w:tbl>`
-  const { blocks } = readDoc(zip({ 'word/document.xml': `<w:document><w:body>${body}</w:body></w:document>`, 'word/numbering.xml': numbering, 'word/styles.xml': '<w:styles><w:style w:styleId="Num"><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style></w:styles>' }))
+  const { blocks } = readDoc(zip({ 'word/document.xml': `<w:document><w:body>${body}</w:body></w:document>`, 'word/numbering.xml': numbering, 'word/styles.xml': '<w:styles><w:style w:styleId="Num"><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style><w:style w:styleId="Plain"><w:basedOn w:val="Num"/><w:pPr><w:numPr><w:numId w:val="0"/></w:numPr></w:pPr></w:style><w:style w:styleId="Deep"><w:pPr><w:numPr><w:ilvl w:val="1"/><w:numId w:val="2"/></w:numPr></w:pPr></w:style><w:style w:styleId="Top"><w:basedOn w:val="Deep"/><w:pPr><w:numPr><w:ilvl w:val="0"/></w:numPr></w:pPr></w:style></w:styles>' }))
   const items = blocks.filter(b => b.k === 'li')
-  assert.deepEqual(items.map(b => `${' '.repeat(b.n ?? 0)}${itemMark(b)} ${b.t}`), ['1. one', '2. two', ' a. two a', ' b. two b', '  I. deep', '3. three', ' a. three a', '4. four', '• dot', '• dash', '4. fourth', '6. sixth', '5. Styled'])
+  assert.deepEqual(items.map(b => `${' '.repeat(b.n ?? 0)}${itemMark(b)} ${b.t}`), ['1. one', '2. two', ' a. two a', ' b. two b', '  I. deep', '3. three', ' a. three a', '4. four', '• dot', '• dash', '4. fourth', '6. sixth', '7. Styled', '8. on', '• Top'])
   assert.deepEqual(blocks.filter(b => b.k === 'row').map(b => [b.cells[0], !!b.head]), [['Name', true], ['Ann', false], ['Title', false], ['City', true], ['Kyiv', false]])
-  assert.equal(blocks.find(b => b.k !== 'row' && b.t === 'Not one')?.k, 'p')
+  for (const t of ['Not one', 'Neither']) assert.equal(blocks.find(b => b.k !== 'row' && b.t === t)?.k, 'p', t)
   // as the page draws them: a list in its item, and a new list where the numbers jump
   assert.deepEqual(listsOf(items.slice(0, 7)), [
     { kind: 'decimal', start: 1, depth: 0, items: [
@@ -70,7 +70,7 @@ test('V83: items keep their numbers, nested ones theirs; a header row by its mar
       { t: 'three', in: [{ kind: 'letter', start: 1, depth: 1, items: [{ t: 'three a', in: [] }] }] },
     ] },
   ])
-  assert.deepEqual(listsOf(items.slice(7)).map(l => [l.kind, l.start, l.items.length]), [['decimal', 4, 1], ['bullet', 1, 2], ['decimal', 4, 1], ['decimal', 6, 1], ['decimal', 5, 1]])
+  assert.deepEqual(listsOf(items.slice(7)).map(l => [l.kind, l.start, l.items.length]), [['decimal', 4, 1], ['bullet', 1, 2], ['decimal', 4, 1], ['decimal', 6, 3], ['bullet', 1, 1]])
   assert.deepEqual([itemMark({ kind: 'letter', i: 28 }), itemMark({ kind: 'roman', i: 1994 }), itemMark({ kind: 'letter', i: 0 })], ['ab.', 'mcmxciv.', '0.'])
 })
 

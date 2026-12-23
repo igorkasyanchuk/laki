@@ -15,7 +15,7 @@ import { readJson } from '../shared/conn.ts'
 import { EFFORTS, MODELS, type Agent, type Tab, type TurnOnly } from '../shared/types.ts'
 import { accountNamed, homeDir } from './accounts.ts'
 import { alertShow } from './alerts.ts'
-import { changed, presetOf, resolveTarget, rtOf, save, sessions, state, tracked, typeInto, wsLog } from './core.ts'
+import { changed, halfTyped, presetOf, resolveTarget, rtOf, save, sessions, state, tracked, typeInto, wsLog } from './core.ts'
 import { statusOf } from './meters.ts'
 import { asleep, behind, sleepNow, wake } from './resources.ts'
 
@@ -75,7 +75,7 @@ export async function sendWith<R extends object>(p: { target: string; model?: un
       if (busy) throw new Error(`${tab.name}'s ${model ? 'model' : 'effort'} for one turn needs a restart, and ${busy}: once that ends, or keep it`)
       ready(tab, model ? 'model' : 'effort')
       sleepNow(tab.id) // what's sent next wakes it, with these (agentCmd.ts), and waits until it's up
-      tab.turnOnly = { def, flags: { ...tab.turnOnly?.flags, ...(model && { model }), ...(effort && { effort }) } }
+      tab.turnOnly = { ...tab.turnOnly /* typed before and not back yet: that too */, def, flags: { ...tab.turnOnly?.flags, ...(model && { model }), ...(effort && { effort }) } }
       now = true
       save()
     } else {
@@ -88,6 +88,7 @@ export async function sendWith<R extends object>(p: { target: string; model?: un
     }
     r = await go()
   } catch (e) {
+    unflag(tab)
     turnBack(tab) // nothing went: this turn's typed back now, not left on till some later turn ends
     throw e
   } finally {
@@ -111,6 +112,10 @@ async function liveSet(tab: Tab, kind: Kind, to: string, def: TurnOnly['def'], w
   if (was) tab.turnOnly = { [kind]: was, ...tab.turnOnly, def } // the first one before stays
   else if (tab.turnOnly) (delete tab.turnOnly[kind], delete tab.turnOnly.flags?.[kind]), tidy(tab) // kept: nothing to put back
   save()
+}
+// asleep with nothing on its way to it: it starts with its own flags, and only what was typed is left to put back
+function unflag(tab: Tab) {
+  if (tab.turnOnly?.flags && asleep.has(tab.id) && !tab.queue?.length) delete tab.turnOnly.flags, tidy(tab), save()
 }
 // nothing left to put back: gone from the tab
 function tidy(tab: Tab) {
@@ -141,11 +146,12 @@ export function turnBack(tab: Tab) {
 async function putBack(tab: Tab) {
   const b = tab.turnOnly
   const free = () => tab.turnOnly === b && !sending.has(tab.id) && state.tabs.includes(tab) && !!sessions.get(tab.id) && !sessions.get(tab.id)!.exited && rtOf(tab.id).status === 'idle'
-  if (!b || !free()) return
+  if (!b || !free() || halfTyped(tab.id)) return // a line you're typing there: it would be lost, or go with the command
   if (b.flags) {
-    if (tab.queue?.length || (await behind())(tab) || !free()) return // later (turnBackTick): what's queued goes to it, what runs would end with it
-    delete tab.turnOnly
-    save()
+    // later (turnBackTick): what's queued goes to it, a usage limit's turn goes on after it, what runs would end with it
+    if (tab.queue?.length || rtOf(tab.id).limit || (await behind())(tab) || !free() || halfTyped(tab.id)) return
+    delete b.flags
+    tidy(tab), save()
     sleepNow(tab.id), wake(tab.id) // its own flags again; what's sent meanwhile waits
     return
   }
@@ -168,6 +174,7 @@ export function turnBackTick() {
   for (const [id, t] of held) {
     if (sending.has(id)) continue // its commands are being typed: what to put back comes with them
     const s = sessions.get(id)
+    unflag(t)
     if (t.turnOnly && state.tabs.includes(t) && (asleep.has(id) || (s && !s.exited))) {
       if (!asleep.has(id) && !t.queue?.length && rtOf(id).status === 'idle') turnBack(t)
       continue
@@ -176,10 +183,10 @@ export function turnBackTick() {
     if (t.turnOnly) leftSaid(t, t.turnOnly)
   }
 }
-function leftSaid(t: Tab, { def, flags }: TurnOnly) {
+function leftSaid(t: Tab, { def, model, effort }: TurnOnly) {
   delete t.turnOnly
   save()
-  if (flags) return // flags saved nothing
+  if (!model && !effort) return // flags alone saved nothing
   const now = savedOf(t)
   const cmds = [
     ...(now.model !== def.model ? [`/model ${def.model ?? 'default'}`] : []),
@@ -188,7 +195,7 @@ function leftSaid(t: Tab, { def, flags }: TurnOnly) {
   if (cmds.length) void alertShow({ title: "Claude Code's default changed", text: `A tab ended before its turn did, so what was picked for that turn is Claude Code's default for new sessions now. To put it back, type in a Claude Code chat: ${cmds.join(', then ')}` }, 'notice', 'Laki')
 }
 // before the tabs start again (main.ts, ahead of restoreAll): one whose terminal went with the daemon starts with its own
-export const turnBackStart = () => state.tabs.forEach(t => t.turnOnly?.flags && !sessions.has(t.id) && delete t.turnOnly)
+export const turnBackStart = () => state.tabs.forEach(t => t.turnOnly?.flags && !sessions.has(t.id) && (delete t.turnOnly.flags, tidy(t)))
 // Slack's and Telegram's: a message's leading !model <name> and !effort <level> taken off it, for send's model and effort
 // (this turn only); the rest goes on as the message. The names are checked by send (turnPick): an unknown one is said back
 export function turnPrefix(text: string): { text: string; model?: string; effort?: string } {

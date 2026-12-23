@@ -93,7 +93,7 @@ its tab stops waiting, or after a day (`prune`, also run by core's `changed()` a
 agent, message, ts}`. `https://` only (plain `http://` to localhost: tests' server; Settings flags another). 5 s timeout, a failure logged. `webhookTest` is Settings' *Send test* (answered, not logged).
 A workflow's waits (workflow.ts' `ask` and `unsure`: Ask you, confirm, stuck, a decision; not an agent's ask, its tab
 pushed; a window that waits: `phonePopup`, docs/dev/api; F72: an extension's ask before a tool: `phoneToolAsk`, the
-permission row's, `{ tool: req }` in `awaiting`, *Allow once* and *Deny* alone, `phoneToolDone` as it's over) are `flowAsk(run, question, options, show)`: a `waiting` push titled *Workflow <name> in <ws> asks you*
+permission row's, `{ tool: req }` in `awaiting`, *Allow once* and *Deny* alone (one too long to show whole: *Deny* only), `phoneToolDone` as it's over) are `flowAsk(run, question, options, show)`: a `waiting` push titled *Workflow <name> in <ws> asks you*
 (`webhook.waiting`; a workspace you muted: none, one muted for its bot: pushed, as a bot can't answer it; Telegram's *Only when I ask*: in the workspace you talk to there; `flowBreakPush`'s the same, M33), the question and `show` in 500 characters, `{ n: i + 1, label }`, and a
 nonce (phone.ts `send`, the tab's rule) kept in `awaiting` as `flow` (the run) with its options' JSON; `phoneTick` (`stillAsks`)
 drops it once `flowHooks.waitKey(id)` (the run's wait's options, none past it) isn't that, and a tap is

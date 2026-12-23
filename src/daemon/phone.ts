@@ -527,7 +527,8 @@ export function phoneToolAsk(p: { req: string; name: string; action: string; des
     const input = Object.entries(p.input && typeof p.input === 'object' ? p.input : {}).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n')
     const said = [p.description, input].filter(Boolean).join('\n')
     const safe = redact(said)
-    send(t, { event: 'waiting', workspace: ws ? ws.name || ws.id : 'Laki', tab: '', agent: p.name, title: `${p.name}${ws ? ` in ${ws.name || ws.id}` : ''} asks to run ${p.action}`, question: safe.length > 500 ? `${safe.slice(0, 480)}… (cut)` : safe, options: TOOL_TAPS.map((label, n) => ({ n: n + 1, label })) }, { tool: p.req, key: p.req }, { what: `extension ${p.name}`, slTaps: safe === said && !risky(said) })
+    const cut = safe.length > 500 // never allowed unseen: Deny only
+    send(t, { event: 'waiting', workspace: ws ? ws.name || ws.id : 'Laki', tab: '', agent: p.name, title: `${p.name}${ws ? ` in ${ws.name || ws.id}` : ''} asks to run ${p.action}`, question: cut ? `${safe.slice(0, 420)}… (cut: allow it in Laki, where it's whole)` : safe, options: TOOL_TAPS.map((label, n) => ({ n: n + 1, label })).slice(cut ? 1 : 0) }, { tool: p.req, key: p.req }, { what: `extension ${p.name}`, slTaps: safe === said && !risky(said) })
   }
   if (!clients.size || !holding()) return go() // no window: nothing on the Mac to answer it at
   log(`push held: ${p.name} asks to run ${p.action}, you're at the Mac: to the phone in ${state.settings?.pushAfter ?? 90} s if it still waits`)

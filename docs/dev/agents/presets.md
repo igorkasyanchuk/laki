@@ -181,7 +181,7 @@ writes it in the account's settings.json, as `/model` does (`model`, `modelSetti
 the one before. What to put back is on the tab (`Tab.turnOnly`, R144) with the defaults read before (`savedOf`, read
 only): `turnBackTick` (2 s) does it for one whose turn's end was missed (a daemon restart, asleep), and says once, with the
 command to type, what one gone before its turn's end left changed. A tab whose own model or effort isn't the default is
-put to sleep and woken with this turn's as flags (`turnOnly.flags`, agentCmd.ts), then with its own: flags save nothing. A claude that says nothing in time, and
+put to sleep and woken with this turn's as flags (`turnOnly.flags`, agentCmd.ts), then with its own: flags save nothing (it waits while you're typing there or a usage limit holds its turn). A claude that says nothing in time, and
 codex, whose `/model` is a picker, need keep (from the next restart). No tab is added and no profile written. `test/presets.test.ts`,
 `test/slack.test.ts`, `test/telegram.test.ts`.
 

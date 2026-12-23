@@ -699,8 +699,16 @@ test("F72: an extension's tool with no window open is asked on the phone: Deny r
   c.catch(() => {})
   await pushed(2)
   await assert.rejects(c, /no answer: not run/)
+  // too long to show whole: what's cut off is never allowed unseen
+  c = rig.rpc('widgetToolCall', { id: 'dep', action: 'go', input: { to: 'web '.repeat(200), key: 'unseen' }, from: { ws: ws.id } })
+  c.catch(() => {})
+  const long = await pushed(3)
+  assert.match(long.message, /\(cut: allow it in Laki/)
+  assert.deepEqual(long.actions.map((a: any) => a.label), ['2. Deny'])
+  await tap(long.actions[0].body)
+  await assert.rejects(c, /Deploys go: denied/)
   // muted: nobody would hear it
   await rig.rpc('wsSet', { id: ws.id, muted: true })
   await assert.rejects(call(), NOBODY)
-  assert.deepEqual([posts.filter(x => x.url === '/').length, ran()], [3, 1])
+  assert.deepEqual([posts.filter(x => x.url === '/').length, ran()], [4, 1])
 })

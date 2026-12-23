@@ -880,7 +880,10 @@ export async function archiveIdleTick(now = Date.now()) {
       continue
     }
     const committed = Number(await git(ws, 'log', '-1', '--format=%ct', 'HEAD').catch(() => 0)) * 1000
-    if (now - committed < days * 86400e3) continue
+    if (now - committed < days * 86400e3) {
+      idleKept.delete(ws.id) // a commit is a touch
+      continue
+    }
     const ahead = await git(ws, 'rev-list', '--count', 'HEAD', '--not', '--remotes', ws.base).catch(() => '?')
     if (ahead !== '0') {
       kept(ws, 'unpushed commits', seen, ahead !== '?') // or git can't tell

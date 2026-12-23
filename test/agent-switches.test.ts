@@ -231,3 +231,56 @@ test('R144: this turn only over a daemon restart, for a tab with its own model (
   assert.match(n.text, /type in a Claude Code chat: \/model opus$/)
   assert.equal(cfg().model, 'haiku', 'never written by Laki')
 })
+
+// the restart with this turn's flags: what it must not lose or leave on
+test('R144: flags go with a send that fails, wait for a half-typed line and a usage limit, and keep a model typed before still to put back', async t => {
+  const rig = await fresh(t, { env: { LAKI_MODEL_WAIT_MS: '3000', FAKE_SAVES_DEFAULT: '1' } })
+  const saved = join(rig.home, '.claude', 'settings.json')
+  mkdirSync(join(rig.home, '.claude'), { recursive: true })
+  writeFileSync(saved, JSON.stringify({ model: 'opus', effortLevel: 'medium' }))
+  const cfg = () => JSON.parse(readFileSync(saved, 'utf8'))
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', model: 'sonnet', name: 'own' })
+  const own = await rig.tab(ws.id)
+  const two = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', effort: 'high' })
+  const at = async (id: string) => (await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === id)
+  const idle = (id: string) => until(async () => (await at(id)).status === 'idle', 'idle')
+  const said = (words: string, id: string) => until(async () => (await rig.screen(id)).includes(words), words)
+  const models = (id: string) => rig.fakeLog().filter((l: { bin: string; tab: string }) => l.bin === 'claude' && l.tab === id).map((l: { args: string[] }) => l.args[l.args.indexOf('--model') + 1])
+  for (const id of [own.id, two.id]) await until(async () => (await at(id)).resumeId && /> $/m.test(await rig.screen(id)), 'its session')
+
+  await assert.rejects(rig.rpc('send', { target: own.id, text: 'x', enter: false, model: 'haiku' }), /is asleep/)
+  assert.equal((await at(own.id)).turnOnly, undefined, 'nothing went: nothing left on')
+  await rig.rpc('send', { target: own.id, text: 'plain one' })
+  await said('answer: plain one', own.id)
+  await idle(own.id)
+  assert.deepEqual(models(own.id), ['sonnet', 'sonnet'])
+
+  await rig.rpc('send', { target: own.id, text: 'slow work', model: 'haiku' })
+  await said('Working…', own.id)
+  await rig.rpc('input', { tab: own.id, data: 'my next' })
+  await rig.rpc('input', { tab: own.id, data: '\x1b' }) // it ends
+  await idle(own.id)
+  await sleep(2600) // past a tick
+  assert.equal(models(own.id).at(-1), 'haiku', 'a half-typed line: no restart over it')
+  await rig.rpc('input', { tab: own.id, data: '\x15' })
+  await until(() => models(own.id).at(-1) === 'sonnet', 'its own again')
+  await idle(own.id)
+
+  await rig.rpc('send', { target: own.id, text: 'limit here', model: 'haiku' })
+  await until(async () => (await at(own.id)).limit, 'its usage limit')
+  await sleep(2600)
+  assert.deepEqual([(await at(own.id)).turnOnly?.flags, models(own.id).at(-1)], [{ model: 'haiku' }, 'haiku'], 'still to put back')
+  await rig.rpc('send', { target: own.id, text: 'go on' })
+  await until(async () => models(own.id).at(-1) === 'sonnet' && !(await at(own.id)).turnOnly, 'back after the turn that went on')
+
+  await rig.rpc('send', { target: two.id, text: 'slow work', model: 'haiku' }) // typed: it has no model of its own
+  await said('Working…', two.id)
+  await rig.rpc('input', { tab: two.id, data: 'x' }) // holds it back
+  await rig.rpc('input', { tab: two.id, data: '\x1b' })
+  await idle(two.id)
+  assert.equal(cfg().model, 'haiku')
+  await rig.rpc('send', { target: two.id, text: 'less of it', effort: 'low' }) // flags: its effort isn't the default
+  await until(async () => !(await at(two.id)).turnOnly, 'both put back')
+  assert.deepEqual(cfg(), { model: 'opus', effortLevel: 'medium' })
+})

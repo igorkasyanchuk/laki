@@ -3531,6 +3531,7 @@ const CODEX_LATER = Number(process.env.LAKI_CODEX_LATER_MS) || 1500 // a codex n
 export function hook(q: { tab: string; state: string; payload?: any; at?: number }) {
   const p = cursorHookOf(q), tab = state.tabs.find(t => t.id === p.tab) // Cursor's hooks as Laki's states (agentCmd.ts)
   if (tab) rtOf(p.tab).hooked = true
+  if (tab && q.state === 'cursor' && /^(postToolUse|afterShell)/.test(q.payload?.hook_event_name) && rtOf(p.tab).status === 'idle') return // a command's end after its turn's (Ctrl+C, one left behind): no turn starts with it
   if (tab && p.state === 'elicit') return elicitWait(tab, p)
   if (tab && p.state === 'team') return teamHook(tab, p.payload ?? {}) // an agent team's teammate idle or at work (team.ts)
   if (tab && /^(idle|failed|start)$/.test(p.state)) elicitDrop(tab.id) // #1: a card its turn outlived

@@ -14,7 +14,7 @@ export const DOC_BLOCKS = 5000
 const DOC_TEXT = 500_000 // characters shown
 const CELLS = 60 // a row's
 
-type Style = { h?: number; list?: string /* its numId */; lvl?: number; base?: string }
+type Style = { h?: number; list?: string /* its numId; 0: none, whatever its base says */; lvl?: number; base?: string }
 // a style by its id: a heading's level (its name, whatever the document's language says its id is; an outline level), its list
 function stylesOf(xml: string) {
   const out = new Map<string, Style>()
@@ -28,7 +28,7 @@ function stylesOf(xml: string) {
     } else if (name === 'basedOn') cur.base = attr(a, 'w:val')
     else if (name === 'outlineLvl') cur.h ??= Number(attr(a, 'w:val')) + 1
     else if (name === 'ilvl') cur.lvl = levelOf(a)
-    else if (name === 'numId' && attr(a, 'w:val') !== '0') cur.list = attr(a, 'w:val')
+    else if (name === 'numId') cur.list = attr(a, 'w:val')
   })
   return out
 }
@@ -38,19 +38,22 @@ type Level = { kind: ListKind; up?: true; start: number }
 const FORMATS: Record<string, Omit<Level, 'start'>> = { bullet: { kind: 'bullet' }, none: { kind: 'bullet' }, lowerLetter: { kind: 'letter' }, upperLetter: { kind: 'letter', up: true }, lowerRoman: { kind: 'roman' }, upperRoman: { kind: 'roman', up: true } }
 // V83: each list's levels, by numId: its abstract list's, with its own changes over them. ponytail: a format past these
 // (ordinal, 01, words) counts as 1, 2, 3; a list that takes its levels from a style (numStyleLink) stays bullets
+type Num = { abs: string; levels: Level[]; over: Set<number> /* its levels that start anew (startOverride) */ }
 function listsIn(xml: string) {
   const abstract = new Map<string, Level[]>()
-  const nums = new Map<string, Level[]>()
+  const nums = new Map<string, Num>()
+  let num: Num | undefined
+  let ilvl = 0
   let levels: Level[] = []
   let at: Level | undefined
   walk(xml, (name, a, kind) => {
     if (kind === 'close') return
     if (name === 'abstractNum') abstract.set(attr(a, 'w:abstractNumId'), (levels = []))
-    else if (name === 'num') nums.set(attr(a, 'w:numId'), (levels = []))
-    else if (name === 'abstractNumId') levels.push(...(abstract.get(attr(a, 'w:val')) ?? []).map(l => ({ ...l })))
-    else if (name === 'lvl' || name === 'lvlOverride') at = levels[Math.min(8, Number(attr(a, 'w:ilvl')) || 0)] ??= { kind: 'decimal', start: 0 }
+    else if (name === 'num') nums.set(attr(a, 'w:numId'), (num = { abs: '', levels: (levels = []), over: new Set() }))
+    else if (name === 'abstractNumId' && num) (num.abs = attr(a, 'w:val')), levels.push(...(abstract.get(attr(a, 'w:val')) ?? []).map(l => ({ ...l })))
+    else if (name === 'lvl' || name === 'lvlOverride') at = levels[(ilvl = Math.min(8, Number(attr(a, 'w:ilvl')) || 0))] ??= { kind: 'decimal', start: 0 }
     else if (!at) return
-    else if (name === 'start' || name === 'startOverride') at.start = Number(attr(a, 'w:val')) || 0
+    else if (name === 'start' || name === 'startOverride') (at.start = Number(attr(a, 'w:val')) || 0), name === 'startOverride' && num?.over.add(ilvl)
     else if (name === 'numFmt') Object.assign(at, { up: undefined }, FORMATS[attr(a, 'w:val')] ?? { kind: 'decimal' })
   })
   return nums
@@ -63,17 +66,18 @@ export function readDoc(buf: Buffer): Doc {
   if (!main) throw new Error('Not a Word document: nothing to show')
   const styles = stylesOf(parts.get('word/styles.xml')?.().toString('utf8') ?? '')
   const styled = <K extends 'h' | 'list' | 'lvl'>(id: string, k: K): Style[K] => {
-    for (let s = styles.get(id), n = 0; s && n < 10; s = s.base ? styles.get(s.base) : undefined, n++) if (s[k]) return s[k]
+    for (let s = styles.get(id), n = 0; s && n < 10; s = s.base ? styles.get(s.base) : undefined, n++) if (s[k] !== undefined) return s[k]
   }
   const lists = listsIn(parts.get('word/numbering.xml')?.().toString('utf8') ?? '')
-  const counts = new Map<string, number[]>() // a list's number at each level so far
+  const counts = new Map<string, number[]>() // by abstract list, its number at each level so far: lists of one go on counting, as Word does
   // an item's mark: the next number at its level, the deeper ones starting over
   const next = (num: string, lvl: number): Pick<Item, 'kind' | 'up' | 'i'> => {
-    const l = lists.get(num)?.[lvl]
+    const of = lists.get(num)
+    const l = of?.levels[lvl]
     if (!l || l.kind === 'bullet') return { kind: 'bullet' }
-    const c = counts.get(num) ?? []
-    counts.set(num, c)
-    c[lvl] = c[lvl] === undefined ? l.start : c[lvl] + 1
+    const c = counts.get(of!.abs) ?? []
+    counts.set(of!.abs, c)
+    c[lvl] = of!.over.delete(lvl) || c[lvl] === undefined ? l.start : c[lvl] + 1 // over: once, at its first item
     c.length = lvl + 1
     return { kind: l.kind, ...(l.up && { up: l.up }), i: c[lvl] }
   }
