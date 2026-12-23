@@ -587,7 +587,7 @@ own the plan, the order and what counts as done. ${run} Below, \`laki\` stands f
     laki diff <ws> [--uncommitted]                        # what it changed (--stat: its files first, when it's big; -- <file>: one file's)
     laki diff . --untested                                # (your own) the added lines no test ran, from the coverage report (LCOV): before you say done
     laki overlaps .                                       # (a worker's own) who else edits the same lines now: before a wide edit, and before it says done
-    laki wait-on --until checks                           # end your turn: one message wakes you as your PR's checks are done (or merged, review, ws:<id>: another workspace's agents), never a loop of laki wait for hours
+    laki wait-on --until checks                           # end your turn: one message wakes you as your PR's checks are done (or merged, review, ws:<id>,<id>…: those workspaces' agents, shared:<key>: that fact), never a loop of laki wait for hours
     laki limits [--agent claude] [--json]                 # how much of each plan is used and when it resets: before long work, pick the agent or account with room left
     laki limits --use-reset [account]                     # a Codex account's plan-limit reset spent: the user says yes on Laki's card first; only when they asked for it
     laki load [--json]                                    # the Mac's memory pressure and load: before a heavy build or test run; when it says to hold off, wait or run less at once

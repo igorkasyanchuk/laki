@@ -100,7 +100,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               last answer) or waiting (what it asks); exit 0 all idle, 2 one waits, 3 timed out
   laki wait-on "<what>" [--ws ws] | --done    your workspace waits on something (CI, a deploy, a reply): out of the
                                               user's Needs you till you ask or start again; --done: not any more
-  laki wait-on --until checks|merged|review|ws:<id> ["<what>"]   in an agent's tab: end your turn, and one message wakes you as your
+  laki wait-on --until checks|merged|review|ws:<id>[,<id>…]|shared:<key> ["<what>"]   in an agent's tab: end your turn, and one message wakes you as your
                                               PR's checks are done, it merged, it has a review, or that workspace's agents are done (a day at most)
   laki progress <0-100> [what you're on] [--step done:Title]…  in an agent's tab: how far along its task is, or its plan's steps (done, active, todo, skip), shown on the tab
   laki update <ws|.> [--rebase]               its base, fetched, merged into its branch (or rebased onto it), not pushed; conflicts go to its agent

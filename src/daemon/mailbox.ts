@@ -109,6 +109,14 @@ function boardOf(ws: Workspace): Board {
   }
   return b
 }
+const KEY = /^[\w.:/-]{1,64}$/
+const keyOk = (key: string) => { if (!KEY.test(key)) throw new Error('key: letters, digits and . _ : / - (64 at most)') }
+// A79: one fact as it is now (wakeOn.ts' shared:<key>)
+export function factOf(w: Workspace, key: string) {
+  keyOk(key)
+  const f = boardOf(w).keys[key]
+  return f && typeof f.value === 'string' ? f : undefined
+}
 // laki_shared: get, set, rm or list a workspace's facts (its own, or a worker's it started: rpcGates' own reads)
 export function shared(p: { from?: unknown; ws?: unknown; op?: unknown; key?: unknown; value?: unknown; version?: unknown; byBot?: unknown /* main.ts' own word: a bot's call */ }) {
   const w = findWs(String(p.ws ?? ''))
@@ -119,7 +127,7 @@ export function shared(p: { from?: unknown; ws?: unknown; op?: unknown; key?: un
   const key = typeof p.key === 'string' ? p.key.trim() : ''
   const toAgent = agentTab(p.from) && { toAgent: true as const } // F76: laki shared fences what an agent reads (tools.ts factsSaid)
   if (p.op === 'list') return { version: b.version, ...toAgent, keys: Object.entries(b.keys).map(([k, v]) => ({ key: k, ...v })) }
-  if (!/^[\w.:/-]{1,64}$/.test(key)) throw new Error('key: letters, digits and . _ : / - (64 at most)')
+  keyOk(key)
   if (p.op === 'get') return { version: b.version, ...toAgent, key, ...(b.keys[key] ?? { value: null }) }
   if (p.op !== 'set' && p.op !== 'rm') throw new Error('op: get, set, rm or list')
   if (p.version !== undefined && p.version !== b.version) throw new Error(`stale: the board is at version ${b.version} now (get it again, then set)`)

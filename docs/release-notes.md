@@ -45,6 +45,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - laki inbox and laki shared: an agent without MCP (Pi) reads and answers other agents' messages and shares facts; you can read and change a workspace's facts too.
 - A bot's batch opens to its steps: how each stands and why, its workspace, its result, and Retry of one failed step alone.
 - Bot rooms: answers show as Markdown, a line says who is answering, and Stop ends it with nothing handed on.
+- `laki wait-on --until` takes several workspaces (`ws:a,b,c`: one message once all their agents are done, or one asks you) and a shared fact (`shared:<key>`: its new value comes with it).
 
 ## 0.108.0 · Dec 23, 2026
 

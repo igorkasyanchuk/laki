@@ -102,10 +102,9 @@ export function bodyOf(app: AppCtx) {
   // U55: what a tab's laki wait-on --until waits on: the other workspace, or its PR's page
   const wakeAt = (t: TabView) => {
     const w = t.wakeOn
-    const other = w?.until.startsWith('ws:') ? view?.workspaces.find(x => x.id === w.until.slice(3)) : undefined
-    if (other) return { name: wsName(other), go: () => (setReveal(r => [...r, other.id]), setWsId(other.id)) }
+    if (w?.until.startsWith('ws:')) return w.until.slice(3).split(',').flatMap(id => (o => (o ? [{ name: wsName(o), go: () => (setReveal(r => [...r, o.id]), setWsId(o.id)) }] : []))(view?.workspaces.find(x => x.id === id)))
     const pr = w?.pr !== undefined ? view?.workspaces.find(x => x.id === t.workspace)?.pr : undefined
-    return pr?.url && pr.number === w!.pr ? { name: `PR #${pr.number}`, go: () => openExternal(pr.url) } : undefined
+    return pr?.url && pr.number === w!.pr ? [{ name: `PR #${pr.number}`, go: () => openExternal(pr.url) }] : []
   }
   const reviewPrimary = (w: WorkspaceView) => {
     if (w.kind !== 'worktree') return undefined

@@ -158,14 +158,16 @@ another agent's words as Laki's.
 
 ### Woken later (A36, `daemon/wakeOn.ts`)
 
-`laki wait-on --until checks|merged|review|ws:<id>` (RPC `wakeOn`, MCP `laki_wait_on`) sets `Tab.wakeOn` on the agent's own tab:
+`laki wait-on --until checks|merged|review|ws:<id>[,<id>…]|shared:<key>` (RPC `wakeOn`, MCP `laki_wait_on`) sets `Tab.wakeOn` on the agent's own tab:
 one at a time, `WAKE_TTL` (a day) at most, in state.json. `wakeTick` (5 s) compares it with what Laki knows, never with events, so
 a restart in between misses nothing: `prCame` (pure) on the last PR scan, `wsCame` on the other workspace's tabs (at work, a queue, a Done
 check or a held turn: not yet). `head` is the PR's head as it was set when origin's branch was past it: those checks say nothing of the push
 waited for; a PR with not one check after ten minutes (`NO_CHECKS`) has none, said. Only the agent sets one (its words come back to
 it as Laki's); a hidden workspace (Recording mode) is none. Its PR is scanned once a minute meanwhile, the background refresh off or not. As it comes, or the PR closes or merges
 first, one `send` `whenIdle` (so behind a queue, a held turn, a spend cap), names from GitHub fenced; nothing in Safe mode till it's
-left. `wakeOff` (rpcGates.ts: your send, or ⏎ typed in its idle terminal) and the strip's × (WakeStrip.tsx) end it, with the workspace's
+left. A79: `ws:` takes up to 8 ids (`allCame`: one that asks the user at once, else once every one is done), each held to Recording
+mode; `shared:<key>` compares the fact (mailbox.ts `factOf`) with its hash from when the wait began (`rev`) and sends the new value
+fenced, 4,000 characters at most. `wakeOff` (rpcGates.ts: your send, or ⏎ typed in its idle terminal) and the strip's × (WakeStrip.tsx) end it, with the workspace's
 `waitingOn` it set. No command of anyone's runs for it.
 
 ### A turn's answer, kept (A43, `daemon/reply.ts`)

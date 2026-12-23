@@ -895,9 +895,9 @@ export type RiskHeld = { file: string; line: string; n?: number /* U50: its line
 // R56: a bot waits for the end of the turn its message starts here (daemon/botFollow.ts). msg: the queued message (a hash of it); woke: it waits for
 // the tab to wake; notes: its agent's laki_tell_bot so far
 export type BotFollow = { id: string; bot: string; name: string; thread?: string; state: 'queued' | 'armed' | 'told'; msg?: string; nth?: number /* R63: which of the queued messages alike (0: the first, left out) */; woke?: true; at: number; notes?: number }
-// A36: what wakes an agent later (daemon/wakeOn.ts): until checks, merged, review or ws:<id>; pr: its number; head: the PR's head then, when
+// A36: what wakes an agent later (daemon/wakeOn.ts): until checks, merged, review, ws:<id>[,<id>…] or shared:<key> (A79; rev: its value then, hashed); pr: its number; head: the PR's head then, when
 // the branch was past it; rev: its reviews then
-export type WakeOn = { until: string; text: string; at: number; pr?: number; head?: string; rev?: string; came?: { said: string; more?: string; at: number } /* R69: it came while the agent wasn't running: told once it's started */ }
+export type WakeOn = { until: string; text: string; at: number; pr?: number; head?: string; rev?: string; came?: { said: string; more?: string; of?: string; at: number } /* R69: it came while the agent wasn't running: told once it's started */ }
 // a model or effort for one turn (turnModel.ts): what to type back as it ends, and claude's saved defaults before it
 // (def); flags: the tab was started with them instead (nothing to type back, its own flags at the next start)
 export type TurnOnly = { model?: string; effort?: string; def: { model?: string; efforts: Record<string, string> }; flags?: { model?: string; effort?: string } }
