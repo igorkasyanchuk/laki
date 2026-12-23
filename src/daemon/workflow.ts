@@ -62,6 +62,7 @@ const OUTPUT_LINES = 80 // a command's last lines kept
 const LOG_LINES = 1000 // a run's log entries kept
 const LOG_BYTES = 256 << 10 // a run's log, details and all (state.json keeps it): past it, the oldest details go
 const DETAILED = 10 // the newest ended runs keep their details; older ones keep only their lines
+const MIN_MS = Number(process.env.LAKI_FLOW_MIN_MS) || 60000 // a run or parallel block's timeout's minute (tests' shorter)
 const RESUME_AFTER = Number(process.env.LAKI_FLOW_RESUME_MS) || 8000 // after a restart: the agents' tabs come back first (tests' shorter)
 const AFTER_TURN = 900 // a turn's end to the next block: core types what was queued at 800 ms
 const RETRY_WAIT = [10, 60] // seconds before a block's first try again, then before each later one
@@ -1431,7 +1432,7 @@ function command(r: FlowRun, b: Block) {
   child.stderr!.setEncoding('utf8').on('data', take)
   const min = b.timeout ?? RUN_TIMEOUT
   let late = false
-  const timer = setTimeout(() => ((late = true), kill(child)), min * 60000)
+  const timer = setTimeout(() => ((late = true), kill(child)), min * MIN_MS)
   child.on('error', e => (out += `\n${e.message}`))
   child.on('close', (code, signal) => {
     clearTimeout(timer)
@@ -1442,7 +1443,7 @@ function command(r: FlowRun, b: Block) {
     r.vars[`steps.${b.id}.code`] = String(code ?? -1)
     if (b.out?.length) outs(r, b, lines.join('\n'))
     if (lines.join('').trim()) say(r, `${blockName(b)}: its output`, lines.slice(-OUTPUT_LINES).join('\n'))
-    leave(r, b, code === 0 ? 'ok' : 'fail', late ? `stopped after ${min} min` : signal ? `killed (${signal})` : `exit ${code}${code ? `: ${clip(lines.at(-1) ?? '', 80)}` : ''}`)
+    leave(r, b, late || code !== 0 ? 'fail' : 'ok', late ? `stopped after ${min} min` : signal ? `killed (${signal})` : `exit ${code}${code ? `: ${clip(lines.at(-1) ?? '', 80)}` : ''}`)
   })
   r.wait = { kind: 'run' }
   say(r, `${blockName(b)}: ${clip(cmd, 120)}`)
@@ -1548,7 +1549,7 @@ async function parallel(r: FlowRun, b: Block, vars: Record<string, string>) {
       const sp: Span = { block: c.id, parent: b.id, start: Date.now() } // its own time, beside the others'
       ;(r.spans ??= []).push(sp)
       const min = c.timeout ?? (c.kind === 'run' ? RUN_TIMEOUT : c.kind === 'agent' ? AGENT_TIMEOUT : CALL_TIMEOUT)
-      const signal = c.kind === 'agent' && !c.consult ? ctl.signal : abortAfter(min * 60000, ctl.signal) // an agent's clock is its own (agentSend: a usage limit's wait isn't its time)
+      const signal = c.kind === 'agent' && !c.consult ? ctl.signal : abortAfter(min * MIN_MS, ctl.signal) // an agent's clock is its own (agentSend: a usage limit's wait isn't its time)
       const log = (line: string, detail?: string) => mine() && say(r, `  ${line}`, detail)
       let got: Got
       try {
@@ -1719,7 +1720,7 @@ function cmdSend(r: FlowRun, b: Block, ws: Workspace, vars: Record<string, strin
         const tail = lines.slice(-OUTPUT_LINES).join('\n')
         if (tail.trim()) say(`${blockName(b)}: its output`, tail)
         const late = (signal.reason as Error | undefined)?.name === 'TimeoutError'
-        ok({ exit: code === 0 ? 'ok' : 'fail', why: late ? `stopped after ${min} min` : sig ? `killed (${sig})` : `exit ${code}${code ? `: ${clip(lines.at(-1) ?? '', 80)}` : ''}`, vars: { [`steps.${b.id}.output`]: tail, [`steps.${b.id}.code`]: String(code ?? -1) }, text: lines.join('\n') })
+        ok({ exit: late || code !== 0 ? 'fail' : 'ok', why: late ? `stopped after ${min} min` : sig ? `killed (${sig})` : `exit ${code}${code ? `: ${clip(lines.at(-1) ?? '', 80)}` : ''}`, vars: { [`steps.${b.id}.output`]: tail, [`steps.${b.id}.code`]: String(code ?? -1) }, text: lines.join('\n') })
       })
     })
 }

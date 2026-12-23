@@ -179,6 +179,9 @@ nested one parks as any). `simTrace`'s `skippedIn` has those the calls it came t
 failure is 80 characters on the call's way, whole in the log's detail (`back`, `leave`'s `detail`). `test/workflow-blocks.test.ts`.
 
 
+**A command past its timeout** leaves as *fail* whatever code it ends with (W40): a run block's (`command`) and a parallel
+child's (`cmdSend`), `steps.<id>.code` the real one; tests make a minute shorter with `LAKI_FLOW_MIN_MS`.
+
 **A stuck step passed over** (W37): `flowStepOverride { id, exit, output? }`, the user's alone (gates.ts), for a run that
 waits as `stuck`: `exit` one of the block's own ways, `output` its answer (a command's or a webhook's output; a schema's
 JSON, checked), its `out:` names read from it; a stalled agent's turn is stopped first (`esc`); the decision is yours

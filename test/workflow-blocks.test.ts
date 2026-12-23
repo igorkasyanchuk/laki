@@ -547,3 +547,15 @@ test("W22: stepsIn keeps a call's steps in order, its own call's under them; a s
   for (let i = 0; i < 50; i++) deep[`n${i}`] = [st(`n${i + 1}`)]
   assert.ok(stepsIn(deep, 'n0').length <= 10, 'no deeper than 8 calls in')
 })
+
+// W40: a command stopped at its timeout that still exits 0 (it traps TERM) is no success, alone or in a parallel block
+test('W40: a run block past its timeout leaves as fail even when the stopped command exits with 0', async t => {
+  const rig = await fresh(t, { env: { LAKI_FLOW_MIN_MS: '700' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const slow = `trap 'exit 0' TERM; echo here; sleep 30 & wait`
+  await rig.rpc('flowSave', { id: 'late', text: `# Late\nruns in: main\n\n## start\ninput: none\nnext: a\n\n## a\nrun: ${slow}\ntimeout: 1\nok: bad\nfail: both\n\n## both\nparallel: all\n  ## b\n  run: ${slow}\n  timeout: 1\n  ## c\n  run: true\nok: bad\nfail: done\n\n## done\nend: success\n\n## bad\nend: failed\n` })
+  const run = await rig.rpc('flowStart', { workflow: 'late', project: p.id })
+  const r = await until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await rig.rpc('flowGet', { id: run.id })), 'ended')
+  assert.deepEqual([r.cur, r.vars['steps.a.code'], r.vars['steps.b.code'], r.vars['steps.a.output']], ['done', '0', '0', 'here'])
+  assert.deepEqual(r.log.filter((l: string) => /→ fail: stopped after 1 min/.test(l)).length, 2)
+})
