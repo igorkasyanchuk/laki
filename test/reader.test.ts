@@ -28,19 +28,28 @@ test("chatRead: a tab's chat as what was said, read on as it grows", async t => 
   appendFileSync(file, line({ type: 'assistant', message: { content: [{ type: 'text', text: 'Fixed: **rounding**.' }] } }))
   const b = await rig.rpc('chatRead', { tab: tab.id, v: a.v })
   assert.equal(b.said.at(-1).text, 'Fixed: **rounding**.')
+  // U123: with tail, what changed since that read alone: the lines from the window's [tail] on
+  const t0 = await rig.rpc('chatRead', { tab: tab.id, tail: true })
+  assert.deepEqual([t0.said.length, t0.tail], [4, undefined])
+  appendFileSync(file, line({ type: 'user', message: { content: 'Thanks' } }))
+  const t1 = await rig.rpc('chatRead', { tab: tab.id, v: t0.v, tail: true })
+  assert.deepEqual([t1.tail, t1.said.map((x: any) => x.text)], [4, ['Thanks']])
+  const full = (await rig.rpc('chatRead', { tab: tab.id })).said
+  assert.deepEqual([...t0.said, ...t1.said], full)
+  assert.deepEqual(await rig.rpc('chatRead', { tab: tab.id, v: t0.v, tail: true, think: true }).then((x: any) => [x.tail, x.said.length]), [undefined, full.length], 'another shape of read: whole')
   // from an agent's tab: refused
   await assert.rejects(rig.rpc('chatRead', { tab: tab.id, from: { tab: tab.id } }), /read a tab's chat/)
   // a long chat: the newest 400 and how many came before; Load earlier's limit, 200 more: the rest, nothing before
   appendFileSync(file, Array.from({ length: 497 }, (_, i) => line({ type: 'user', message: { content: `ask ${i}` } })).join(''))
   const all = await until(async () => (r => r.said?.at(-1)?.text === 'ask 496' && r)(await rig.rpc('chatRead', { tab: tab.id })), 'the long chat')
   assert.equal(all.said.length, 400)
-  assert.equal(all.earlier, 101, '501 in all')
-  assert.equal(all.said[0].text, 'ask 97') // 4 before the asks
+  assert.equal(all.earlier, 102, '502 in all')
+  assert.equal(all.said[0].text, 'ask 97') // 5 before the asks
   const more = await rig.rpc('chatRead', { tab: tab.id, limit: 600 })
-  assert.equal(more.said.length, 501)
+  assert.equal(more.said.length, 502)
   assert.equal(more.earlier, undefined)
-  assert.deepEqual(more.said.slice(101), all.said, 'the same newest, more above them')
-  assert.equal((await rig.rpc('chatRead', { tab: tab.id, limit: 450 })).earlier, 51)
+  assert.deepEqual(more.said.slice(102), all.said, 'the same newest, more above them')
+  assert.equal((await rig.rpc('chatRead', { tab: tab.id, limit: 450 })).earlier, 52)
 })
 
 test('R138: a chat dropped from memory reads back the same, its v past the one before', async t => {

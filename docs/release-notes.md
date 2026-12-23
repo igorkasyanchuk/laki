@@ -66,6 +66,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Settings marks what you changed with a dot and *Reset*; *Changed (n)* lists it all.
 - An agent that is signed out waits for you: *Sign in* in Needs you and as the next step, and the menu bar counts it as blocked; it looked finished.
 - A merged PR's workspace with files you never committed says *2 files left* and opens Changes, not *Archive*.
+- A long chat in the Reader costs less as it grows, on a phone most of all: only what changed is sent.
 
 ## 0.107.0 · Dec 22, 2026
 

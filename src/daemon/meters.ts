@@ -2,6 +2,7 @@
 // imports it, and its users import it directly.
 
 import { now as clock } from '../shared/clock.ts' // the day sums' today: the rig's LAKI_NOW too
+import { hash } from 'node:crypto'
 import { closeSync, createReadStream, existsSync, type FSWatcher, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, watch } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, relative, sep } from 'node:path'
@@ -117,17 +118,50 @@ export function readersOld(all: Map<string, Pick<Reader, 'at' | 'past' | 'calls'
 }
 const bgNew = (): BgRead => ({ bg: new Map(), wait: new Map() })
 const bgDone = (): BgRead => ({ ...bgNew(), done: { n: 0, last: [] } })
+// U123: with tail: true, a chat that grew since the reader's v comes as what changed: said from the window's [tail] on
+// (the lines before it as they were). Kept per tab and shape of read (limit, thoughts): each line's hash as last sent, and
+// for the last TAIL_VS versions the first line changed since. A version not among them, a chat that shrank or started
+// over: the whole window. ponytail: every line of the window hashed at each change (as it was written out whole before)
+type Sent = { sig: string[]; cut: number; v: number; since: Map<number, number> }
+const sents = new Map<string, Map<string, Sent>>()
+const TAIL_VS = 32
+export function tailSince(was: Sent | undefined, v: number, all: Said[], cut: number, had?: number): { sent: Sent; tail?: number } {
+  const sig = all.slice(cut).map(x => hash('sha1', JSON.stringify(x), 'base64'))
+  const goes = was && cut >= was.cut && v >= was.v && was.cut + was.sig.length >= cut // the window moved on, or stood
+  const since = new Map<number, number>()
+  if (goes) {
+    let same = 0
+    while (same < sig.length && sig[same] === was.sig[same + cut - was.cut]) same++
+    for (const [u, at] of [...was.since].slice(1 - TAIL_VS)) since.set(u, Math.min(at, cut + same))
+  }
+  const at = had === undefined ? undefined : since.get(had)
+  since.delete(v), since.set(v, all.length) // the newest last
+  return { sent: { sig, cut, v, since }, ...(at !== undefined && at > cut && { tail: at - cut }) }
+}
+// what chatRead sends of a chat's lines, and what it notes for the next read
+function windowed(p: { tab: string; v?: number; think?: boolean; tail?: boolean }, v: number, all: Said[], n: number): { said: Said[]; tail?: number; earlier?: number } {
+  const cut = Math.max(0, all.length - n)
+  const earlier = cut > 0 && { earlier: cut }
+  if (p.tail !== true) return { said: all.slice(cut), ...earlier }
+  const mine = sents.get(p.tab) ?? (sents.set(p.tab, new Map()), sents.get(p.tab)!)
+  const key = `${n} ${p.think === true}`
+  const { sent, tail } = tailSince(mine.get(key), v, all, cut, p.v)
+  mine.delete(key), mine.set(key, sent) // ponytail: 3 shapes a tab, the oldest goes (its next read is whole)
+  if (mine.size > 3) mine.delete(mine.keys().next().value!)
+  return { said: all.slice(cut + (tail ?? 0)), ...(tail !== undefined && { tail }), ...earlier }
+}
 // limit: the newest this many (400 unless asked: the Reader's Load earlier asks 200 more each time, up to READ_MAX);
 // earlier: how many came before them (the Reader's Load earlier)
 const READ_MAX = 4000
-export function chatRead(p: { tab: string; v?: number; limit?: number; think?: boolean }): { none?: boolean; v?: number; said?: Said[]; bg?: BgTask[]; from?: number; thin?: true; kept?: true; earlier?: number; live?: true } {
+export function chatRead(p: { tab: string; v?: number; limit?: number; think?: boolean; tail?: boolean }): { none?: boolean; v?: number; said?: Said[]; tail?: number; bg?: BgTask[]; from?: number; thin?: true; kept?: true; earlier?: number; live?: true } {
   const tab = state.tabs.find(t => t.id === p.tab)
   if (!tab) throw new Error('no such tab')
   for (const id of readers.keys()) if (!state.tabs.some(t => t.id === id)) readers.delete(id), readerV.delete(id) // closed tabs'
+  for (const id of sents.keys()) if (!state.tabs.some(t => t.id === id)) sents.delete(id)
   for (const k of new Set([...watched.keys()].map(k => k.split(' ')[0]))) if (!state.tabs.some(t => t.id === k)) unwatch(k)
   const n = Number.isInteger(p.limit) ? Math.min(Math.max(p.limit!, 1), READ_MAX) : 400
   const acp = acpChat(tab.id) // an ACP tab's: what acp.ts kept as it came
-  if (acp) return p.v === acp.v ? { v: acp.v, live: true } : { v: acp.v, said: acp.said.slice(-n), ...(acp.said.length > n && { earlier: acp.said.length - n }), live: true }
+  if (acp) return p.v === acp.v ? { v: acp.v, live: true } : { v: acp.v, ...windowed({ ...p, tab: tab.id }, acp.v, acp.said, n), live: true }
   const r = readers.get(tab.id) ?? (readers.set(tab.id, { said: [], v: readerV.get(tab.id) ?? 0, bg: bgNew(), calls: new Map(), ids: new Map(), ...(k => k && { past: [...keptSaid(tab.preset!, k), { who: 'new', text: '' } as Said], old: true })(keptOnly(tab)) }), readers.get(tab.id)!)
   r.at = Date.now()
   for (const id of readersOld(readers, r.at, x => !['running', 'waiting'].includes(rtOf(x).status))) if (id !== tab.id) readerV.set(id, readers.get(id)!.v), readers.delete(id)
@@ -156,9 +190,8 @@ export function chatRead(p: { tab: string; v?: number; limit?: number; think?: b
   // think: claude's thoughts, the Reader's alone (it asks); any other reader goes without them, its lines as they'd be
   const read = r.past ? [...r.past, ...r.said] : r.said
   const all = p.think === true ? read : sansThoughts(read)
-  const cut = Math.max(0, all.length - n)
-  const from = cut - (r.past?.length ?? 0) // said[k] is what's sent's [k - from]: MCP Apps' at (mcpApps.ts)
-  return { v: r.v, said: all.slice(cut), ...(from !== 0 && { from }), ...(all.length !== read.length && { thin: true as const /* lines taken out: said's numbers aren't the chat's */ }), ...(cut > 0 && { earlier: cut }), ...(r.bg.bg.size > 0 && { bg: [...r.bg.bg.values()] }), ...((r.kept || r.old) && { kept: true }), ...live }
+  const from = Math.max(0, all.length - n) - (r.past?.length ?? 0) // said[k] is what's sent's [k - from]: MCP Apps' at (mcpApps.ts)
+  return { v: r.v, ...windowed({ ...p, tab: tab.id }, r.v, all, n), ...(from !== 0 && { from }), ...(all.length !== read.length && { thin: true as const /* lines taken out: said's numbers aren't the chat's */ }), ...(r.bg.bg.size > 0 && { bg: [...r.bg.bg.values()] }), ...((r.kept || r.old) && { kept: true }), ...live }
 }
 // #2: a codex chat's subagents, its own threads (codexKids whose parent is the chat), oldest first, each with when its
 // rollout was last written; looked for every KID_LOOK, each read again as it grows (kidRead). One silent KID_QUIET isn't

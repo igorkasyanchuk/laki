@@ -2,7 +2,8 @@
 // read a chunk at a time as a transcript grows
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readersOld } from '../src/daemon/meters.ts'
+import { readersOld, tailSince } from '../src/daemon/meters.ts'
+import { joinTail } from '../src/renderer/src/places.ts'
 import { stepOut, trimmed } from '../src/daemon/stepOut.ts'
 import { chatOf, type Said, sansThoughts, showOf } from '../src/daemon/share.ts'
 
@@ -100,4 +101,57 @@ test('R138: past 8 parsed chats the one read longest ago goes; one at rest after
   assert.deepEqual(readersOld(new Map([...nine].slice(1)), at, () => true), [])
   const some = new Map([['rest', r(11)], ['works', r(11)], ['shows', r(11, { said: [{ who: 'tool', text: 'x', shown: [{ id: 's' }] }] })], ['past', r(11, { past: [] })], ['mcp', r(11, { calls: new Map([['c', {}]]) })], ['new', r(9)]])
   assert.deepEqual(readersOld(some, at, id => id !== 'works'), ['rest'])
+})
+
+// U123: a chat read on by what changed: rebuilt from tails, it is the whole read each time
+test('U123: tails rebuild the whole chat: 100 appends, a last line that grows, an old one changed, a window that moves; anything else is whole', () => {
+  type Sent = Parameters<typeof tailSince>[0]
+  const chat: Said[] = Array.from({ length: 395 }, (_, i) => ({ who: 'agent', text: `line ${i}` }))
+  let sent: Sent
+  let here: { said: Said[]; earlier: number } | undefined
+  let had: number | undefined
+  let v = 0
+  // the daemon's read and the Reader's, over the wire
+  const read = (limit = 400) => {
+    const cut = Math.max(0, chat.length - limit)
+    const r = tailSince(sent, ++v, chat, cut, had)
+    sent = r.sent
+    const got = JSON.parse(JSON.stringify({ said: chat.slice(cut + (r.tail ?? 0)), tail: r.tail, earlier: cut }))
+    const said = joinTail(here, got)!
+    assert.deepEqual(said, chat.slice(cut))
+    const was = here
+    here = { said, earlier: cut }
+    had = v
+    return { n: got.said.length as number, tail: r.tail, kept: was ? said.filter(x => was.said.includes(x)).length : 0 }
+  }
+  assert.equal(read().n, 395, 'the first: whole')
+  for (let i = 0; i < 100; i++) {
+    chat.push({ who: 'agent', text: `new ${i}` })
+    const r = read()
+    assert.equal(r.n, 1, `append ${i}: one line sent`)
+    assert.equal(r.kept, here!.said.length - 1, 'the others are the ones that were here')
+  }
+  chat.at(-1)!.text += ' and more'
+  assert.equal(read().n, 1, 'the last grows')
+  chat[chat.length - 5].text = 'its result came' // changed in place
+  assert.equal(read().n, 5)
+  assert.equal(read().n, 0, 'nothing changed: nothing sent')
+  // a reader some versions behind gets all since; one too far behind, or never seen, the whole
+  const slow = { v: had!, here: here! }
+  for (let i = 0; i < 10; i++) chat.push({ who: 'you', text: `more ${i}` }), read()
+  const at = tailSince(sent, v + 1, chat, chat.length - 400, slow.v)
+  assert.deepEqual(joinTail(slow.here, { said: chat.slice(chat.length - 400 + at.tail!), tail: at.tail, earlier: chat.length - 400 }), chat.slice(-400))
+  assert.equal(at.sent.since.size <= 32, true)
+  assert.equal(tailSince(sent, v + 1, chat, chat.length - 400, 1).tail, undefined, 'past 32 versions')
+  assert.equal(tailSince(sent, v + 1, chat, chat.length - 400, 9999).tail, undefined, 'unknown')
+  assert.equal(tailSince(sent, v + 1, chat, chat.length - 400).tail, undefined, 'none said')
+  // shorter, or another chat under the same tab
+  chat.length = 20
+  assert.equal(read().tail, undefined, 'shortened: whole')
+  chat.splice(0, 20, { who: 'you', text: 'Start over' })
+  assert.equal(read().tail, undefined, 'replaced: whole')
+  // out of turn: it doesn't fit, so the Reader asks for the whole
+  assert.equal(joinTail({ said: [1, 2, 3], earlier: 5 }, { said: [9], tail: 2, earlier: 4 }), undefined)
+  assert.equal(joinTail({ said: [1], earlier: 0 }, { said: [9], tail: 2 }), undefined)
+  assert.equal(joinTail(undefined, { said: [9], tail: 1 }), undefined)
 })

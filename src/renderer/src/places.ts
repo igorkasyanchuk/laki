@@ -28,3 +28,13 @@ export function holdAt(box: HTMLElement, el: HTMLElement, off: number, frames = 
   box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - off
   if (frames > 0) requestAnimationFrame(() => (el.isConnected ? holdAt(box, el, off, frames - 1) : delete box.dataset.jumped))
 }
+
+// U123: a chat's read onto the one here (meters.ts windowed): all of it, or (tail) its lines from there on; the ones
+// before are the very ones here, so they aren't drawn again. earlier moves on as the window does: as many go off the top.
+// None: it doesn't fit what's here, read it whole
+export function joinTail<L>(was: { said: L[]; earlier: number } | undefined, r: { said?: L[]; tail?: number; earlier?: number }): L[] | undefined {
+  if (r.tail === undefined) return r.said ?? []
+  const off = (r.earlier ?? 0) - (was?.earlier ?? 0)
+  if (!was || off < 0 || was.said.length < off + r.tail) return
+  return [...was.said.slice(off, off + r.tail), ...(r.said ?? [])]
+}

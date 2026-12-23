@@ -84,3 +84,6 @@ Page beside Raw or Source), the localStorage key of the last one picked and what
 is an `<iframe sandbox="">` of text.ts `sealed` (no script, nothing from the network, data: only), made only then, and
 `pageAsks` says when the page wants files it can't load there. A cut file (past 512 KB) shows its source alone. *View as
 page* (the menu, Changes) is another thing: the page live, with its scripts and files, in the artifacts' viewer.
+**A chat read on by what changed** (U123): with `tail: true` `chatRead` sends `said` from the window's `[tail]` on (meters.ts
+`tailSince`: each line's hash as last sent, the first changed since each of the last 32 versions), else all of it; places.ts
+`joinTail` puts it onto the Reader's lines, the ones before the same objects. No capability: an older daemon sends it whole.

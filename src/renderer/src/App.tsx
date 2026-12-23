@@ -1816,7 +1816,7 @@ export function App() {
       api.call<Omit<ShowItem, 'key' | 'run'> & { gone?: string[] }>('showAgain', { id, tab }).then(({ gone, ...w }) => (setShows(q => showNow(q, { ...w, run: '', key: Date.now() + Math.random() })), gone?.length && toast(`Not there any more: ${gone.join(', ')}`)), fail),
     draft: (tab, text) => api.call('tabDraft', { tab, text: text && maskSecrets(text) }), // a pasted secret kept masked (secretHint)
     setMode: (tab, mode) => call('tabMode', { tab, mode }),
-    read: (tab, v, limit) => api.call('chatRead', { tab, v, ...(limit && { limit }), think: true }), onChat: (tab, f) => api.on(m => m.ev === 'chat' && m.tab === tab && f()), // A5: told as it grows
+    read: (tab, v, limit) => api.call('chatRead', { tab, v, ...(limit && { limit }), think: true, tail: true }), onChat: (tab, f) => api.on(m => m.ev === 'chat' && m.tab === tab && f()), // A5: told as it grows
     keys: (tab, data) => void said(api.call('input', { tab, data })), // ←/→ between its questions
     bgOutput: (tab, id) => api.call('bgOutput', { tab, id }), step: (tab, id) => api.call('chatStep', { tab, id }),
     appCall: (tab, id, name, args) => api.call('mcpAppCall', { tab, id, name, arguments: args }),

@@ -17,7 +17,7 @@ import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
 import { ask, BigPic, closeTo, Icon, IconButton, type MenuItem, ON, openFrom, ScrollEdge, useMenu, useNear } from './ui'
 import { clock } from './clock'
-import { holdAt, readAt, readKeep, readPlaces } from './places'
+import { holdAt, joinTail, readAt, readKeep, readPlaces } from './places'
 import { replySays, splitReply, typedOf, withReply } from '../../shared/promptHistory'
 import { UserMsgActions } from './UserMsg'
 import { still } from './motion'
@@ -64,7 +64,7 @@ type App = { id: string; at: number; server: string; tool: string; src: string; 
 export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the workspace's GitHub repo (owner/name) */; pinLink?: (t: TabView, url: string, title: string) => void /* a link of an answer pinned to its workspace's Links (linkPin) */; opinion?: (t: TabView) => Promise<OpinionResult> /* a turn card's Second opinion (Opinion.tsx; none: an older daemon) */; opinionLast?: (t: TabView, sent?: number[]) => Promise<OpinionKept | null> /* its last one, kept (API 280) */; turnTime?: (t: TabView) => Promise<TimeSpent | undefined> /* a turn card's Time line (API 281) */; coldTrim?: (t: TabView) => TrimApi | undefined /* C4: Trim and fork, this Claude tab's (contextExcise) */; freshSession?: (t: TabView) => Promise<unknown> /* C4: New session, from a handover (tabHandover fresh, API 282) */; explain?: (tab: string) => Promise<AskExplained> /* a command ask's ? and E (Laki AI on): Diff.tsx useExplain */; improve?: true /* ✨ in its box (Laki AI on): Improve.tsx */;
   showAgain?: (tab: string, id: string) => Promise<unknown> /* F39: what a laki_show call showed, to look at only */;
   dismiss: (tab: string) => Promise<unknown>; setMode: (tab: string, mode: string) => Promise<unknown>; draft: (tab: string,
-  text?: string) => Promise<{ text?: string }>; keys?: (tab: string, data: string) => void; read: (tab: string, v?: number, limit?: number) => Promise<{ none?: boolean;
+  text?: string) => Promise<{ text?: string }>; keys?: (tab: string, data: string) => void; read: (tab: string, v?: number, limit?: number) => Promise<{ none?: boolean; tail?: number;
   v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean; earlier?: number; live?: boolean }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; step?: (tab: string, id: string) => Promise<StepOut> /* C31: a tool step's output */; onChat?: (tab: string, f: () => void) => () => void /* A5: the daemon's chat event */; appCall?: (tab: string,
   id: string, name: string, args: unknown) => Promise<unknown>; send: (tab: string, text: string, files?: string[]) => Promise<unknown>; answer: (tab: string, n: number,
   label: string, say?: string) => void; alwaysAllow?: (tab: TabView) => void; review: (tab: TabView) => void; undo: (tab: TabView) => void;
@@ -228,6 +228,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     return () => removeEventListener('laki-reader-jump', on)
   }, [tab.id])
   const goRef = useRef<() => void>(undefined)
+  const have = useRef<{ said: ReaderLine[]; earlier: number }>(undefined) // the chat as last read, v's
   const watching = useRef(false) // A5: the daemon watches its chat's file (chatRead's live): told as it grows, no asking
   useEffect(() => {
     let alive = true
@@ -236,7 +237,16 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     setOpened(new Set()) // by their place in the list: another tab's, or more above them
     const go = () =>
       api.read(tab.id, v.current, limit).then(
-        r => alive && ((watching.current = !!r.live), setNone(!!r.none), r.said && ((v.current = r.v), setSaid(r.said), setEarlier(r.earlier ?? 0), setBg(r.bg ?? []), setApps(r.apps ?? []), setKeptBy(!!r.kept))),
+        r => {
+          if (!alive) return
+          watching.current = !!r.live
+          setNone(!!r.none)
+          if (!r.said) return
+          const next = joinTail(have.current, r) // U123: what changed, onto what's here
+          if (!next) return void ((v.current = undefined), go()) // it doesn't fit (an answer that came out of turn): the whole of it
+          have.current = { said: next, earlier: r.earlier ?? 0 }
+          ;(v.current = r.v), setSaid(next), setEarlier(r.earlier ?? 0), setBg(r.bg ?? []), setApps(r.apps ?? []), setKeptBy(!!r.kept)
+        },
         () => {},
       )
     goRef.current = go
