@@ -339,12 +339,24 @@ export function helperTidy(parent: string, now = Date.now()) {
     if (s && !s.exited) toSleep(t, s), log(`helper ${t.id} of ${parent} asleep: more than ${HELPERS} idle (${Math.round((now - (t.usedAt ?? now)) / 60000)} min unused)`)
   }
 }
+// U131: what ending a tab's process would cut short, in words, for every tab from one ps: a command its chat left running in
+// the background, or a port something of its own tree listens on (a dev server it started)
+const bgCommand = (t: Tab) => !!meterView(t).background?.now.length
+const portOf = (t: Tab, tree: (pid: number) => PsRow[]) => {
+  const s = sessions.get(t.id)
+  const pids = new Set(s && !s.exited ? tree(s.pty.pid).map(r => r.pid) : [])
+  return Object.entries(procs.get(t.workspace) ?? {}).find(([, p]) => pids.has(p.pid))?.[0]
+}
+export async function behind(): Promise<(t: Tab) => string | undefined> {
+  const tree = trees(await psAll())
+  return t => (bgCommand(t) ? 'a background command runs' : (p => p && `it listens on port ${p}`)(portOf(t, tree)))
+}
 // R59: asleep it would lose something: a bot hasn't read its result yet (botFollow.ts; a day at most), or its chat left a
 // command running in the background, which its process' end kills (BG_MS at most: a watcher never ends)
 function stillNeeded(t: Tab, now: number) {
   if (t.follows?.some(f => now - f.at < 86_400_000 && state.bots?.some(b => b.id === f.bot && !b.off))) return true
   const r = rt.get(t.id)
-  return now - (r?.endAt ?? r?.idleAt ?? now) < BG_MS && !!meterView(t).background?.now.length
+  return now - (r?.endAt ?? r?.idleAt ?? now) < BG_MS && bgCommand(t)
 }
 function cantSleep(t: Tab) {
   const r = rt.get(t.id)
@@ -369,10 +381,8 @@ export async function sleepTick(now = Date.now()) {
   const slept: string[] = []
   for (const t of state.tabs) {
     if (!sleepy(t, now)) continue // again: a look or a turn may have come during ps
-    const s = sessions.get(t.id)!
-    const pids = new Set(tree(s.pty.pid).map(r => r.pid))
-    if (Object.values(procs.get(t.workspace) ?? {}).some(p => pids.has(p.pid))) continue
-    toSleep(t, s)
+    if (portOf(t, tree)) continue
+    toSleep(t, sessions.get(t.id)!)
     slept.push(t.id)
   }
   if (slept.length) log(`asleep: ${slept.join(', ')}`), changed()

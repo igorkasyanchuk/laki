@@ -16,8 +16,8 @@ import { EFFORTS, MODELS, type Agent, type Tab, type TurnOnly } from '../shared/
 import { accountNamed, homeDir } from './accounts.ts'
 import { alertShow } from './alerts.ts'
 import { changed, presetOf, resolveTarget, rtOf, save, sessions, state, tracked, typeInto, wsLog } from './core.ts'
-import { meterView, statusOf } from './meters.ts'
-import { asleep, sleepNow, wake } from './resources.ts'
+import { statusOf } from './meters.ts'
+import { asleep, behind, sleepNow, wake } from './resources.ts'
 
 const MODEL_ID = /^[\w.:/@[\]-]{1,80}$/
 const SET = { model: /Set model to|model set to/i, effort: /Set effort level to|Effort level set to/i } // claude's confirms
@@ -71,7 +71,9 @@ export async function sendWith<R extends object>(p: { target: string; model?: un
   try {
     if (flags) {
       ready(tab, model ? 'model' : 'effort')
-      if (meterView(tab).background?.now.length) throw new Error(`${tab.name} has a command in the background, and this turn's ${model ? 'model' : 'effort'} needs a restart: once it ends, or keep it`)
+      const busy = (await behind())(tab)
+      if (busy) throw new Error(`${tab.name}'s ${model ? 'model' : 'effort'} for one turn needs a restart, and ${busy}: once that ends, or keep it`)
+      ready(tab, model ? 'model' : 'effort')
       sleepNow(tab.id) // what's sent next wakes it, with these (agentCmd.ts), and waits until it's up
       tab.turnOnly = { def, flags: { ...tab.turnOnly?.flags, ...(model && { model }), ...(effort && { effort }) } }
       now = true
@@ -141,7 +143,7 @@ async function putBack(tab: Tab) {
   const free = () => tab.turnOnly === b && !sending.has(tab.id) && state.tabs.includes(tab) && !!sessions.get(tab.id) && !sessions.get(tab.id)!.exited && rtOf(tab.id).status === 'idle'
   if (!b || !free()) return
   if (b.flags) {
-    if (tab.queue?.length || meterView(tab).background?.now.length) return // later (turnBackTick): what's queued goes to it, what runs would end with it
+    if (tab.queue?.length || (await behind())(tab) || !free()) return // later (turnBackTick): what's queued goes to it, what runs would end with it
     delete tab.turnOnly
     save()
     sleepNow(tab.id), wake(tab.id) // its own flags again; what's sent meanwhile waits

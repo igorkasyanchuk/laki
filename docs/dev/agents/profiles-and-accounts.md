@@ -18,8 +18,9 @@ any account (claude's missing folders made in `~/.claude` first; `~/.codex` is n
 home; a removed one: home); `tabAccount` (a tab's right click › *Restart on another account*) sets it, marks it `accountOwn` (the window's call; Auto fallback's move doesn't) and resumes.
 C29: after the default changed, accountMove.ts' `accountSwitched` (⌘K, Settings) counts the open chats still on the one
 before (shared `accountStays`: not a host's, an `accountOwn` one, or one whose profile has an account) in one toast; its
-*Restart them* is the daemon's `accountMove` (`{ agent, was }` → `{ now, later, left }`): idle ones resume there now, one
-at work half a second after its turn ends (`moving`, in memory), one asking is left and named.
+*Restart them* is the daemon's `accountMove` (`{ agent, was }` → `{ now, later, left, busy? }`): idle ones resume there now, one
+at work half a second after its turn ends (`moving`, in memory), one asking is left and named; so is one with work in the
+background (U131, resources.ts `behind`: a background command, a port its tree listens on; sleep's own checks), `busy`.
 An agent can't call `tabAccount` or `accountRm`, nor set `accountUse`, `limitFallback` or `mcpApps` (gates.ts
 `AGENT_NO`, `AGENT_SETTINGS_NO`): they'd move work onto an account you never picked.
 Auto fallback (`settings.limitFallback`, each agent's account ids in order, SettingsAgents' `.account-fb`): core's

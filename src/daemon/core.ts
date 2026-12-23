@@ -78,7 +78,7 @@ import { PTY_PROTO, ptySock } from '../ptyhost/proto.ts'
 import { helperBin } from '../shared/helper.ts'
 import { type GateBy, toolGate, toolGateOn, urlKey, scanWidgets, widgetEvent, widgetGates, widgetHome, widgetsGone, widgetsOff, widgetsView, widgetTick, widgetTools, toolsKey, toolResult } from './widgets.ts'
 import { artifacts, canvases, keepPublished, links, type Published, publishedBy } from './artifacts.ts'
-import { asleep, isLive, restoredAt, sleepNow, wake } from './resources.ts'
+import { asleep, behind, isLive, restoredAt, sleepNow, wake } from './resources.ts'
 import { botQuiet, phone, phoneLong, prune, pushed, riskTold } from './phone.ts'
 import { lastKeep, screenSaid } from './reply.ts'
 import { tgMigrate, tgView, tgWsGone } from './telegram.ts'
@@ -4267,18 +4267,21 @@ export function tabAccount(p: { tab: string; account: string }, own = false) { /
 
 // C29: the default account changed: the open chats on the one before (shared accountStays) go on on the new one. An
 // idle one restarts now, one at work as its turn ends (accountLate), one asking you is left and named; one not running
-// starts there next time. ponytail: those at work kept in memory only: a daemon restart forgets them
+// starts there next time. U131: one with work in the background (behind) is left too, and named with it. ponytail: those
+// at work kept in memory only: a daemon restart forgets them
 const moving = new Map<string, { agent: AccountAgent; was: string }>()
-export function accountMove(p: { agent: string; was: string }) {
+export async function accountMove(p: { agent: string; was: string }) {
   const { agent, was } = p
   if (!isAccountAgent(agent)) throw new Error('accounts are for claude or codex')
   const to = accountUsed(agent)
-  const o = { now: 0, later: 0, left: [] as string[] }
+  const o: { now: number; later: number; left: string[]; busy?: { name: string; what: string }[] } = { now: 0, later: 0, left: [] }
   if (to === was) return o
+  const work = await behind()
   for (const t of accountStays({ tabs: state.tabs, workspaces: state.workspaces, presets: presets() }, agent, String(was))) {
     const status = rtOf(t.id).status
     if (status === 'waiting') o.left.push(t.name)
     else if (status === 'running') moving.set(t.id, { agent, was }), o.later++
+    else if (work(t)) (o.busy ??= []).push({ name: t.name, what: work(t)! })
     else accountGo(t, to), o.now++
   }
   save(), changed()
@@ -4293,11 +4296,13 @@ function accountGo(t: Tab, to: string) {
 turnEnds.add(tab => {
   const m = moving.get(tab.id)
   if (m)
-    setTimeout(() => {
+    setTimeout(async () => {
+      const what = (await behind())(tab)
       const [t] = accountStays({ tabs: state.tabs.filter(t => t.id === tab.id), workspaces: state.workspaces, presets: presets() }, m.agent, m.was)
       const to = accountUsed(m.agent)
       if (t && to !== m.was && rtOf(t.id).status === 'running') return
       moving.delete(tab.id)
+      if (t && what) return void wsLog({ id: t.workspace }, `${t.name}: left on the account before: ${what}`)
       if (t && to !== m.was && rtOf(t.id).status !== 'waiting') accountGo(t, to), save(), changed()
     }, 500)
 })

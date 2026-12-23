@@ -3,7 +3,7 @@
 // per account; sign in; remove.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { movedLine } from '../src/renderer/src/accountMove.ts'
@@ -157,6 +157,7 @@ test('C29: accountStays: the agent\'s tabs on the account before; not a host\'s,
   assert.deepEqual(accountStays(o, 'claude', 'x1').map(x => x.id), ['moved'])
   assert.equal(movedLine({ now: 2, later: 1, left: ['api'] }, 'Work'), '2 open chats on Work now; 1 open chat there once its turn ends; left as it is, asking you: api')
   assert.equal(movedLine({ now: 0, later: 0, left: [] }, 'Work'), 'Already on Work')
+  assert.equal(movedLine({ now: 1, later: 0, left: [], busy: [{ name: 'api', what: 'a background command runs' }] }, 'Work'), '1 open chat on Work now; left as it is: api (a background command runs)')
 })
 
 test('C29: accountMove: idle chats resume on the new default now, one at work after its turn, one asking is left and named; a picked one stays', async t => {
@@ -193,4 +194,33 @@ test('C29: accountMove: idle chats resume on the new default now, one at work af
   assert.deepEqual([now[ids.ask], now[ids.own]], ['home', 'home'])
   assert.deepEqual([runs(ids.ask).length, runs(ids.own).length], [1, 2], 'left as they are (the picked one: its own restart)')
   assert.deepEqual(await rig.rpc('accountMove', { agent: 'claude', was: a.id }), { now: 0, later: 0, left: [] }, 'the default itself: nothing to move')
+})
+
+test('U131: accountMove leaves a chat with a background command as it is, and names it; once that ends it moves', async t => {
+  const rig = await fresh(t, { env: { LAKI_METER_MS: '300' } })
+  const a = await rig.rpc('accountAdd', { agent: 'claude', name: 'Work' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'one' })
+  const tabs = async (): Promise<{ id: string; workspace: string; status: string; resumeId?: string; account?: string; background?: { now: unknown[] } }[]> => (await rig.rpc('state')).tabs.filter((x: { workspace: string }) => x.workspace === ws.id)
+  const ids = [(await until(() => rig.tab(ws.id), 'its agent')).id as string]
+  for (const n of ['two', 'api']) ids.push((await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', name: n, prompt: n })).id)
+  await until(async () => (l => l.length === 3 && l.every(x => x.status === 'idle' && x.resumeId))(await tabs()), 'all idle')
+  const api = ids[2]
+  const chat = (await tabs()).find(x => x.id === api)!.resumeId!
+  const file = join(rig.home, '.claude/projects/-tmp-repo', `${chat}.jsonl`)
+  mkdirSync(join(rig.home, '.claude/projects/-tmp-repo'), { recursive: true })
+  writeFileSync(file, [
+    { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_b', name: 'Bash', input: { command: 'npm run dev', description: 'dev server', run_in_background: true } }] } },
+    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_b', content: 'Command running in background with ID: bx1.' }] }, toolUseResult: { backgroundTaskId: 'bx1' } },
+  ].map(x => `${JSON.stringify(x)}\n`).join(''))
+  await until(async () => (await tabs()).find(x => x.id === api)?.background?.now.length, 'its background command seen')
+  await rig.rpc('settingsSet', { accountUse: { claude: a.id } })
+  const runs = (id: string) => rig.fakeLog().filter((l: { bin: string; tab: string }) => l.bin === 'claude' && l.tab === id).length
+  assert.deepEqual(await rig.rpc('accountMove', { agent: 'claude', was: 'home' }), { now: 2, later: 0, left: [], busy: [{ name: 'api', what: 'a background command runs' }] })
+  await until(() => runs(ids[0]) === 2 && runs(ids[1]) === 2, 'the other two restarted')
+  assert.deepEqual([runs(api), (await tabs()).find(x => x.id === api)!.account], [1, 'home'])
+  appendFileSync(file, `${JSON.stringify({ type: 'user', message: { content: '<task-notification>\n<task-id>bx1</task-id>\n<status>completed</status>\n</task-notification>' }, origin: { kind: 'task-notification' } })}\n`)
+  await until(async () => !(await tabs()).find(x => x.id === api)?.background?.now.length, 'it ended')
+  assert.deepEqual(await rig.rpc('accountMove', { agent: 'claude', was: 'home' }), { now: 1, later: 0, left: [] })
+  await until(() => runs(api) === 2, 'it moved')
 })
