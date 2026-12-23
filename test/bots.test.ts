@@ -1625,3 +1625,69 @@ test("A100: a fresh chat's summaries keep apart from what a bot learned: 100 rul
   const { validateTidyPlan } = await import('../src/shared/memoryTidy.ts')
   assert.throws(() => validateTidyPlan([{ id: 'a', text: 'x', at: 1, auto: true, chat: true }], { drop: ['a'] }), /sums up an earlier chat/)
 })
+
+// A102: R103's asks.json for three more asks: queued behind a busy bot, each reaches the model once after a restart; cut
+// mid-turn, never again: one line, in the bot's own chat or (a new bot's task) its maker's
+test("A102: a suggestion's Start, a new bot's first task and a helper's Done: are kept over a restart; a cut one is said once", async t => {
+  let slow = true
+  const or = await openrouter(t, [], body => {
+    const said = text(body.messages.at(-1))
+    if (/propose a bot/.test(said) && body.messages.at(-1).role === 'user') return call('laki_bot_new', { name: 'Scout', about: 'Looks around', task: 'Look at the logs' })
+    if (/finish up/.test(said)) return reply({ content: 'Done: the notes are in NOTES.md, 6 lines.' })
+    return { ...reply({ content: 'Seen.' }), ...(slow && { delay: 30_000 }) }
+  })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const [lead, helper] = await rig.rpc('botTeam', { team: 'Review desk', names: ['Lead', 'Helper'], helpers: ['Security reviewer'] })
+  const chatOf = async (id: string) => (await rig.rpc('aiState', { chat: `bot:${id}` })).chat
+  const kept = (id: string) => (f => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : []).map((k: any) => k.state))(join(rig.data, 'bots', id, 'asks.json'))
+  const asked = (re: RegExp) => or.hits.filter(h => h.body.messages.at(-1).role === 'user' && re.test(text(h.body.messages.at(-1)))).length
+  const start = async (title: string) => {
+    await rig.rpc('botSuggest', { bot: lead.id, botKey: BOT_KEY, title, why: 'They drifted' })
+    const s = (await rig.rpc('state')).bots.find((x: any) => x.id === lead.id).suggestions.at(-1)
+    await rig.rpc('botSuggestion', { id: lead.id, suggestion: s.id, act: 'start' })
+  }
+
+  // the new bot's first task: its maker's card, Yes, and it's at work on it
+  await rig.rpc('botAsk', { id: helper.id, text: 'propose a bot' })
+  const card = (await chatOf(helper.id)).findLast((m: any) => m.ask)
+  await rig.rpc('aiAnswer', { chat: `bot:${helper.id}`, id: card.ask.id, n: 0 })
+  const scout = (await rig.rpc('state')).bots.find((x: any) => x.name === 'Scout')
+  await until(() => asked(/Look at the logs/) === 1 && kept(scout.id)[0] === 'started', 'its first task under way')
+  // the lead busy: a Start and its helper's Done: wait behind it
+  void rig.rpc('botAsk', { id: lead.id, text: 'hold on' }).catch(() => {})
+  await until(() => asked(/hold on/) === 1, 'the lead at work')
+  await start('Tidy the docs')
+  await rig.rpc('botAsk', { id: helper.id, text: 'finish up' })
+  await until(() => kept(lead.id).join() === 'queued,queued', 'both kept')
+  await rig.stop()
+  slow = false
+  await rig.start()
+  await until(() => asked(/Start: Tidy the docs/) === 1 && asked(/Helper, your helper, is done/) === 1, 'both asked')
+  await until(() => !kept(lead.id).length && !kept(scout.id).length, 'answered: nothing kept')
+  assert.equal(asked(/\(another bot\)\.\][^]*Look at the logs/), 1, 'the cut first task is never asked again')
+  assert.equal((await chatOf(helper.id)).filter((m: any) => m.laki && /Scout may not have answered your message/.test(m.text)).length, 1, 'its maker is told')
+
+  // a Start cut mid-turn: one line in its own chat, no second ask; a queued first task asked again, its answer to the maker
+  slow = true
+  await start('Bump deps')
+  await until(() => asked(/Start: Bump deps/) === 1 && kept(lead.id)[0] === 'started', 'at work on it')
+  await rig.stop()
+  const file = join(rig.data, 'bots', scout.id, 'asks.json')
+  writeFileSync(file, JSON.stringify([{ id: 'k1', text: 'Look at the errors', o: { origin: 'Helper (another bot)', sender: { bot: helper.id, name: 'Helper' }, hops: 1 }, state: 'queued', at: 1 }]), { mode: 0o600 })
+  slow = false
+  await rig.start()
+  await until(async () => (await chatOf(lead.id)).some((m: any) => /A restart cut my work on “Start: Bump deps”/.test(m.text ?? '')), 'the cut one said')
+  await until(async () => (await chatOf(helper.id)).some((m: any) => m.laki && /From Scout:/.test(m.text) && /Seen\./.test(m.text)), "the new bot's answer to its maker")
+  assert.deepEqual([asked(/Start: Bump deps/), asked(/\(another bot\)\.\][^]*Look at the errors/)], [1, 1])
+  assert.equal((await chatOf(lead.id)).filter((m: any) => /A restart cut/.test(m.text ?? '')).length, 1)
+
+  // off meanwhile: dropped
+  await rig.rpc('botSet', { id: scout.id, off: true })
+  await rig.stop()
+  writeFileSync(file, JSON.stringify([{ id: 'k2', text: 'Look once more', o: { origin: 'Helper (your helper)', hops: 1 }, state: 'queued', at: 1 }]), { mode: 0o600 })
+  await rig.start()
+  await until(() => !existsSync(file), 'dropped')
+  assert.equal(asked(/Look once more/), 0)
+})

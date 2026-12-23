@@ -578,7 +578,7 @@ export function botDoneUp(b: Bot, text: string, hops: number) {
   if (!lead) return
   const no = lead.off ? `${lead.name} is off` : botsPaused() ? 'bots are paused' : hops + 1 > BOT_HOPS ? 'too many hand-offs' : ''
   if (no) return void wake?.say(botChat(b.id), `${lead.name} wasn't told (${no}): read my Done: above.`)
-  void botRun(lead.id, `[Laki] ${b.name}, your helper, is done. ${untrusted('Its answer')}\n${fenced(text.trim().slice(0, 2000))}`, () => {}, { origin: `${b.name} (your helper)`, hops: hops + 1 }).catch(e => log(`bot ${b.name}: its Done: to ${lead.name}: ${(e as Error).message}`))
+  void botRun(lead.id, `[Laki] ${b.name}, your helper, is done. ${untrusted('Its answer')}\n${fenced(text.trim().slice(0, 2000))}`, () => {}, { origin: `${b.name} (your helper)`, hops: hops + 1 }, true).catch(e => log(`bot ${b.name}: its Done: to ${lead.name}: ${(e as Error).message}`))
 }
 // F12: Start from a team (BOT_TEAMS): its lead and the helpers ticked, each under the lead, the same projects, the
 // spend a day split evenly; names: each one's as typed (the team's order). All or none: one refused, the ones made go
@@ -1077,7 +1077,8 @@ const asks = new Map<string, Asked[]>()
 const asked = new Map<string, Asked>() // the one its main chat answers now: an abort stops that turn only, never yours
 // R103: another bot's message and a routine's ask, kept in the bot's folder (asks.json, 0600) from queued to answered,
 // so a restart loses none (asksBack): one still waiting is asked again once its sender may still message it; one cut
-// mid-turn is said to its sender, and its run ended, never asked again. Ended: schedule.ts' run (main.ts wires them)
+// mid-turn is said to its sender, and its run ended, never asked again. A102: a suggestion's Start, a new bot's first task
+// and a helper's Done: too; the ones with no sender say a cut in the bot's own chat. Ended: schedule.ts' run (main.ts wires them)
 type KeptAsk = { id: string; text: string; o: Omit<BotFrom, 'signal'>; state: 'queued' | 'started'; run?: string; at: number }
 const keptAsks = new Map<string, KeptAsk[]>()
 const asksFile = (id: string) => join(botDir(id), 'asks.json')
@@ -1099,19 +1100,20 @@ function asksBack() {
     for (const k of l) {
       const from = k.o?.sender && state.bots?.find(x => x.id === k.o.sender!.bot)
       const tell = (what: string, quoted?: string) => from && botReport(from.id, what, quoted, k.o.sender?.thread)
-      const fail = (why: string) => k.run && askHooks.ended?.(k.run, undefined, new Error(why))
+      const fail = (why: string) => (k.run ? askHooks.ended?.(k.run, undefined, new Error(why)) : from || log(`bot ${b.name}: an ask kept over a restart: ${why}`))
       if (k.state === 'started') {
         tell(`${b.name} may not have answered your message: Laki restarted while it worked on it.`, k.text)
         fail('Laki restarted while its bot worked on it')
+        if (!k.run && !k.o?.sender) wake?.note(botChat(b.id), `[Laki] A restart cut my work on “${line(k.text.split('\n')[0].replace(/^\[Laki\] /, ''), 160)}”. I don't start it again: tell me if you still want it.`)
         continue
       }
-      const why = k.o?.sender && !from ? 'its sender is gone' : from && from.talk?.to && !from.talk.to.includes(b.id) ? `${from.name} may no longer message ${b.name}` : from && b.talk?.closed ? `${b.name} takes no messages from other bots now` : undefined
+      const why = b.off ? `${b.name} is off` : k.o?.sender && !from ? 'its sender is gone' : from && from.talk?.to && !from.talk.to.includes(b.id) ? `${from.name} may no longer message ${b.name}` : from && b.talk?.closed ? `${b.name} takes no messages from other bots now` : undefined
       if (why) {
         tell(`Your message to ${b.name} wasn't sent again after a restart: ${why}.`, k.text)
         fail(why)
         continue
       }
-      log(`bot ${b.name}: ${from ? `${from.name}'s message` : 'a routine'} kept over a restart, asked again`)
+      log(`bot ${b.name}: ${from ? `${from.name}'s message` : k.run ? 'a routine' : 'an ask'} kept over a restart, asked again`)
       botRun(b.id, k.text, () => void (k.run && askHooks.began?.(k.run)), k.o, k.run ? { run: k.run } : true).then(
         r => (from ? botReport(from.id, `From ${b.name}:`, r.text?.trim() || '(no answer)', k.o.sender?.thread) : k.run && askHooks.ended?.(k.run, r.text)),
         e => (from ? botReport(from.id, `${b.name} didn't answer: ${(e as Error).message}`, undefined, k.o.sender?.thread) : fail((e as Error).message)),

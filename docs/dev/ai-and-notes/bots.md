@@ -186,7 +186,8 @@ user's word; `hops` travel with it (`BOT_HOPS`: past it "too many hand-offs: ask
 R103: each such message and each routine's ask is kept in the recipient's folder (`asks.json`, 0600, `botRun`'s
 `keep`) from queued to answered or failed; after a restart `asksBack` asks a queued one again (its sender still may
 message it, else told why), and one cut mid-turn is said to its sender once and its run ended (`askHooks`: schedule.ts
-`botRunBegan`, `botRunEnded`), never asked again.
+`botRunBegan`, `botRunEnded`), never asked again. A102: kept too: a suggestion's Start, a new bot's first task, a
+helper's Done: (no sender: a cut one is a line in the bot's own chat; a bot off: dropped).
 **A new bot** (`laki_bot_new`, `botNew`; BOT_OWN, BOT_ANY): a card (`AI_LAKI_ACTS` `bot`) with its name, About, Instructions,
 backend, model, effort, projects, folders, spend a day, routines (`when` only, 5 at most, `parseWhen`) and a first task,
 each checked as botAdd will (`bots.ts` `botDraft`, patch on a scratch bot); its projects the maker's at most (none

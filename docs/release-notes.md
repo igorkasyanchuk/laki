@@ -58,6 +58,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Stop in a bot's thread stops that thread alone: what the bot does and follows in its other chats goes on.
 - A bot's daily summaries of its earlier chats no longer push out what it learned: the three newest are kept apart (*Earlier chats* in its Memory tab), and a learned line that goes past 100 waits in *Deleted* for 30 days.
 - Fixed: a bot with 100 finished tasks took no new one: only unfinished ones count now (100 at most), and the oldest finished ones past 100 go.
+- Fixed: a restart no longer loses a bot's suggestion you started, a new bot's first task or a helper's Done: that waited for a busy bot; one it cut midway is said in the chat.
 
 ## 0.108.0 · Dec 23, 2026
 
