@@ -71,7 +71,7 @@ the words after its draft (`draftAppend`). A tab's tooltip has its plan in a lin
 Reply on a whole message (`UserMsgActions`' `onReply`: your messages, and each finished answer, whose bar has Copy and Reply
 only; in a pane with no room for it beside the column it has a row under the last line, V84): text.ts `replyTo` makes the quote that names it (*Replying to your earlier message:* and its first 280 characters), and
 the draft is the message as it will go (promptHistory.ts `withReply`), so a restart, a carried draft, ⇧⌘T and ⌘K's Drafts keep
-it with nothing of their own; `splitReply` takes it apart again for the box's strip (`.rd-re`) and for a sent message's line
+it with nothing of their own; `splitReply` takes it apart again for the box's strip (`.rd-re`, which rises in as the chat's *Latest* does, V85) and for a sent message's line
 over its words. `typedOf` leaves it out: your prompts' history and the ▲▼ list have your words. A command (`/compact`, `!ls`)
 goes without it, the strip staying for the next message.
 - **A toast's Open** (U117): one whose words name a setting (*Settings › General › Pages*) gets *Open* after its own

@@ -550,6 +550,11 @@ html.contrast[data-look='frosted'] .queue-strip { border: 1px solid var(--line);
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { [data-look='frosted'] .queue-strip:is(.s-failed, .s-over) { border-color: var(--error); } }
 html.contrast[data-look='frosted'] .queue-strip:is(.s-failed, .s-over) { border-color: var(--error); }
 @supports (corner-shape: squircle) { [data-look='frosted'] .queue-strip { corner-shape: squircle; } }
+/* V85: the Reader's Latest and New reply a float over the chat: glass with a lit top and a lift; solid in Opaque, full
+   glass, under Reduce transparency and with more contrast */
+[data-look='frosted'] .rd-end > .rd-chip { box-shadow: inset 0 1px 0 var(--f-hi), var(--f-lift); }
+[data-look='frosted'] .rd-end > .rd-chip:not(.new) { border-color: var(--f-edge); }
+@media (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) { html:not(.glass-full, .opaque, .contrast)[data-look='frosted'] .rd-end > .rd-chip { background-color: color-mix(in srgb, var(--panel) 72%, transparent); backdrop-filter: blur(var(--glass-blur)) saturate(1.6); } }
 /* V77: more contrast (Settings' High contrast, macOS's Increase contrast): what's picked has a ring in the accent, so it
    never reads as a hover: the workspace you're in, its tab, ⌘K's row. Where the pick slides the ring is on the sliding
    fill, so it shows once */

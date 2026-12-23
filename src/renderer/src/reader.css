@@ -7,6 +7,11 @@
 .rd-end { position: relative; z-index: 2; flex: none; height: 0; }
 .rd-end > .rd-chip { position: absolute; bottom: var(--sp-3); left: 50%; translate: -50% 0; box-shadow: var(--lift-2); white-space: nowrap; }
 .rd-end > .rd-chip.new { border-color: var(--accent); }
+/* V85: it and the box's Replying strip rise into place on the spring; at once with motion off */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='none']) :is(.rd-end > .rd-chip, .rd-box > .rd-re) { transition: opacity var(--t-fast) ease-out, translate var(--t-spring) var(--spring); }
+  @starting-style { html:not([data-motion='none']) .rd-end > .rd-chip { opacity: 0; translate: -50% 6px; } html:not([data-motion='none']) .rd-box > .rd-re { opacity: 0; translate: 0 6px; } }
+}
 /* ▲▼ to your previous / next prompt (Reader.tsx promptJump): the Reader's top right corner, over the scroll, faint until hovered */
 .rd-jump { position: absolute; top: var(--sp-3); right: var(--sp-5); z-index: 2; display: flex; flex-direction: column; gap: var(--sp-1); opacity: .45; transition: opacity var(--t-fast); }
 .rd-jump:hover, .rd-jump:focus-within { opacity: 1; }

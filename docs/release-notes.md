@@ -14,6 +14,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A page zoomed with a pinch (a browser, the Preview, an HTML artifact) shows how large it is in its corner; a click puts it back.
 - A Word document's lists keep their numbers and letters, nested ones theirs, and a table shows its header row.
 - The Reader's Copy and Reply no longer sit over an answer's last line in a narrow pane.
+- Frosted: the Reader's Latest button is glass over the chat, and it and the Replying strip rise into place.
 
 ## 0.108.0 · Dec 23, 2026
 

@@ -519,3 +519,17 @@ test('V84: a narrow Reader gives Copy and Reply a row under the last line, a tou
   assert.match(css, /\.reader-scroll \{[^}]*container-type: inline-size;/)
   assert.match(css, /@media \(pointer: coarse\) \{ \.rd-agent > \.msg-acts \{ position: static;/)
 })
+
+test('V85: Latest is a glass float in Frosted, solid where glass is off, with no height of its own; it and Replying rise in', () => {
+  const css = sheet('looks/frosted.css').split('\n').filter(l => l.includes('.rd-end > .rd-chip'))
+  const blur = css.filter(l => l.includes('backdrop-filter'))
+  assert.equal(blur.length, 1)
+  assert.ok(blur[0].startsWith("@media (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) { html:not(.glass-full, .opaque, .contrast)[data-look='frosted'] .rd-end"))
+  for (const l of css.filter(l => l !== blur[0])) assert.doesNotMatch(l, /background/) // solid elsewhere: .rd-chip's own panel
+  const reader = sheet('reader.css')
+  assert.match(reader, /\.rd-end \{[^}]*height: 0; \}/)
+  const motion = reader.slice(reader.indexOf('/* V85')).split('\n').slice(1, 5).join('\n')
+  assert.ok(motion.startsWith('@media (prefers-reduced-motion: no-preference) {'))
+  assert.match(motion, /:is\(\.rd-end > \.rd-chip, \.rd-box > \.rd-re\) \{ transition: [^}]*var\(--spring\); \}/)
+  assert.equal(motion.match(/html:not\(\[data-motion='none'\]\)/g)?.length, 3)
+})
