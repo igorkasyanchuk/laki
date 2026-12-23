@@ -28,7 +28,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   mark()
   // S18: view-as-page's outside picture, blocked on purpose; Chromium's ResizeObserver loop note: the observers' rest go
   // the next frame, nothing lost (a modal and a frame opening at once, once in a while)
-  const benign = /^Loading the image 'https:\/\/pics\.invalid\/.*Content Security Policy|^ResizeObserver loop completed with undelivered notifications/
+  // (Blocked script: View as page's frame, sandboxed with no scripts on purpose)
+  const benign = /^Blocked script execution in 'about:srcdoc'|^Loading the image 'https:\/\/pics\.invalid\/.*Content Security Policy|^ResizeObserver loop completed with undelivered notifications/
   w.webContents.on('console-message', (_e, level, message) => void (level >= 3 && !benign.test(message) && errors.push(message)))
   const js = <T>(code: string) => w.webContents.executeJavaScript(code, true) as Promise<T>
   const has = (sel: string) => js<boolean>(`!!document.querySelector(${JSON.stringify(sel)})`)
@@ -306,6 +307,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['settings-rows', null, () => js<boolean>(`[...document.querySelectorAll('.settings-nav > button')].every(b => b.scrollHeight <= b.clientHeight + 1)`)],
     // C28: more than fits: how many older ones agents don't see, each muted
     ['settings-memory-cut', async () => {
+      await click('.settings-page .settings-head button[aria-label^="Close"]')() // open, it shows what it opened with
+      await waitFor(async () => !(await has('.settings-page')), 'Settings closed')
       await rpc('settingsSet', { memory: Array.from({ length: 20 }, (_, i) => ({ id: `cut${i}`, text: `Rule ${i + 1}: ${'keep commits small. '.repeat(100)}`, at: Date.now() - 86400000 * (20 - i) })) })
       await link('laki://settings/memory')()
       await waitFor(() => has('.settings-main .mem.unseen'), 'a memory that does not fit')
@@ -832,10 +835,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => js<boolean>("document.querySelectorAll('.ai-answer .ask-row').length >= 3"), 'three rows')
     }, () => js<boolean>("!!document.querySelector('.ai-answer .ask-verdict') && !!document.querySelector('.ai-answer .ask-row .ask-row-sub')")],
     ['workflows', async () => {
-      const v = await rpc<View>('state') // bots-work's bot and its workspace gone: the bots step starts from none
-      for (const b of v.bots ?? []) await rpc('botRm', { id: b.id })
-      for (const w of v.workspaces.filter(x => x.id === helper?.ws)) await rpc('wsRm', { id: w.id, allowLose: true })
-      await rpc('settingsSet', { bots: false })
+      if (helper) { // bots-work's bot and its workspace gone: the bots step starts from none (test:sheet has no bots-work: its bot stays)
+        const v = await rpc<View>('state')
+        for (const b of v.bots ?? []) await rpc('botRm', { id: b.id })
+        for (const w of v.workspaces.filter(x => x.id === helper!.ws)) await rpc('wsRm', { id: w.id, allowLose: true })
+        await rpc('settingsSet', { bots: false })
+      }
       await click('[data-rail="workflows"]')()
     }, '.wf-page, .sched-empty'],
     // place more: an extension's item in the foot's ⋯ menu, with Video, Meme and Timer (ui-smoke.ts' Docs)
@@ -846,7 +851,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['account-switch', async () => {
       const a = await rpc<{ id: string }>('accountAdd', { agent: 'claude', name: 'Work' })
       await waitFor(async () => !!(await rpc<View>('state')).settings.accounts?.some(x => x.id === a.id), 'the account')
-      if (!(await has('.palette-input'))) await key('k', true)()
+      await waitFor(async () => !(await has('.palette-input')), 'the palette before gone') // its step's Escape
+      await key('k', true)()
       await waitFor(() => has('.palette-input'), 'the palette')
       await typeIn('.palette-input', 'Switch Claude')
       await waitFor(() => hasText('.palette-item', 'Switch Claude Code to Work'), 'its item')
@@ -963,6 +969,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['flow-revert', async () => {
       ws.cart = await named('fix-cart-total')
       await click(row(ws.cart.id))()
+      await nap(500) // its Review, when it was left open there
       if (!(await has('.full-review'))) await click('.review-tab')()
       await pick('.full-review .sp-row[data-tip^="src/cart.js "]', 'Revert this file')
       await answer('Revert')
@@ -1704,7 +1711,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const c = <T>(code: string) => (cardWin && !cardWin.isDestroyed() ? (cardWin.webContents.executeJavaScript(code, true) as Promise<T>) : Promise.resolve(undefined))
       const card = async (choices: string[], button: string) => {
         const said = rpc<{ closed?: boolean; opened?: boolean; choice?: string }>('alertShow', { text: 'Deploy it now?', choices, from: { tab: other } })
-        await waitFor(() => c<boolean>(`!!document.querySelector('.card .title')?.textContent.includes('Deploy it now?') && document.querySelector('.card .opts button')?.textContent.includes(${q(choices[0])})`), 'its card') // the hidden window keeps the last card drawn
+        await waitFor(() => c<boolean>(`!!document.querySelector('.card')?.textContent.includes('Deploy it now?') && document.querySelector('.card .opts button')?.textContent.includes(${q(choices[0])})`), 'its card') // the hidden window keeps the last card drawn
         const opens = await c<number>("[...document.querySelectorAll('.card button')].filter(b => b.textContent === 'Open tab').length")
         if (opens !== 1) throw new Error(`${opens} Open tab buttons`)
         await nap(400) // its page's fade in
