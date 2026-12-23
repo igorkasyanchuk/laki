@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { type BrowseDid, keyEvent, pageChanges, urlIs } from '../shared/types.ts'
 import { FACTS, type GateMode, opLine, RISKY, riskOf } from '../shared/browserRisk.ts'
 import { isRef, REF_ATTR, refGone, refSel, SNAP, SNAP_MAX, type Snap, snapText } from '../shared/browserSnap.ts'
-import { MEASURE, type Measured, mockOk, MOCKS_MAX, SHOWN, waitAll, waitFor } from '../shared/browserOps.ts'
+import { MEASURE, type Measured, mockOk, MOCKS_MAX, shotClip, SHOWN, tabCommands, waitAll, waitFor } from '../shared/browserOps.ts'
 import type { ConsoleLine, NetDetail, NetEntry } from '../shared/pageLog.ts'
 import { flowOf, REC, REC_BIND, REC_MAX, type RecEv, secretKind, selCands } from '../shared/browserRecord.ts'
 import { BODY_MAX, LOG_MAX, netFailed, redactBody, redactHeaders, redactUrl } from '../shared/pageLog.ts'
@@ -21,12 +21,12 @@ import { trusted, win } from './index.ts'
 // the agent browser (laki browser, MCP's laki_browser): hidden windows per workspace (its tabs, AGENT_TABS at most) in
 // the preview's session, kept to this Mac's localhost as the preview is, gone after 10 idle minutes; ops come from the
 // daemon through the renderer
-type Browse = { ms?: number /* A71: wait's cap */; gate?: GateMode; allow?: boolean; trust?: string /* a certificate's key you trusted on the card */; ws: string; home: string; op: string; url?: string; selector?: string; ref?: string; text?: string; expect?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; size?: Size; failed?: boolean; keep?: boolean; files?: string[]; leave?: boolean; live?: boolean; lent?: boolean /* S61: the daemon's lend for its workspace (false: ended there) */ } // live: #1's frame after it; expect: --expect-url's; size: viewport's; failed, keep: network's and console's; files: upload's, the copies the daemon made of checked files (files.ts uploadFiles)
+type Browse = { ms?: number /* A71: wait's cap */; gate?: GateMode; allow?: boolean; trust?: string /* a certificate's key you trusted on the card */; ws: string; home: string; op: string; url?: string; selector?: string; ref?: string; text?: string; expect?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; size?: Size; failed?: boolean; keep?: boolean; files?: string[]; leave?: boolean; full?: boolean /* F54: screenshot's */; live?: boolean; lent?: boolean /* S61: the daemon's lend for its workspace (false: ended there) */ } // live: #1's frame after it; expect: --expect-url's; size: viewport's; failed, keep: network's and console's; files: upload's, the copies the daemon made of checked files (files.ts uploadFiles)
 type Size = { w: number; h: number }
 // errors, blocked: what the page did during an op (its answer's), 20 of each; turn: the op before (one at a time: two
 // at once would mix their clicks and their reports); tabs: its windows, at the one ops go to
 // size: laki browser viewport's, every tab's (unset: 1280×800)
-type AgentWin = { mocks?: Mock[] /* A71: its answers to its own address's requests */; lend?: Electron.WebContents /* a Browsers tab you lent it: ops go there (lentOp) */; held?: boolean /* #1: Take over: the window is yours, ops refused */; signIn?: string /* #3: a host that asked for HTTP auth this op (refused: none is typed here) */; tabs: BrowserWindow[]; at: number; idle?: ReturnType<typeof setTimeout>; errors: string[]; blocked: string[]; turn: Promise<unknown>; size?: Size; rec?: Rec /* A7: Record, while held */ }
+type AgentWin = { theme?: string /* F54: emulate's: dark or light */; mocks?: Mock[] /* A71: its answers to its own address's requests */; lend?: Electron.WebContents /* a Browsers tab you lent it: ops go there (lentOp) */; held?: boolean /* #1: Take over: the window is yours, ops refused */; signIn?: string /* #3: a host that asked for HTTP auth this op (refused: none is typed here) */; tabs: BrowserWindow[]; at: number; idle?: ReturnType<typeof setTimeout>; errors: string[]; blocked: string[]; turn: Promise<unknown>; size?: Size; rec?: Rec /* A7: Record, while held */ }
 const AGENT_TABS = 5 // ponytail: five tabs per workspace; a sixth is refused
 export const agentWins = new Map<string, AgentWin>()
 export const agentEnd = (a: AgentWin) => (clearTimeout(a.idle), a.tabs.forEach(w => !w.isDestroyed() && w.destroy()))
@@ -115,7 +115,7 @@ ipcMain.handle('browse', async (e, r: Browse) => {
   const go = entry.turn.then(() => {
     if (entry.held) throw new Error('the user has the page (Take over in Laki): try again once they give it back') // queued before Take over
     entry.tabs = entry.tabs.filter(w => !w.isDestroyed()) // closed by Stop (Resources) or a crash
-    if (!entry.tabs.length) agentTab(entry)
+    if (!entry.tabs.length) dressed(entry)
     entry.at = Math.min(entry.at, entry.tabs.length - 1)
     return browseOp(entry, r)
   })
@@ -214,14 +214,15 @@ async function recStop(a: AgentWin) {
   return flowOf(rec.evs)
 }
 // A71: a tab's mocks through the DevTools protocol's Fetch: a request to a mocked address answered with its status and
-// body, any other let through; none left: Fetch off. ponytail: a tab opened after the mock has none till the next mock
+// body, any other let through; none left: Fetch off. F54: a tab opened later has them, and the emulated theme, before
+// its page loads (dressed; shared/browserOps.ts tabCommands)
 type Mock = { url: string; status: number; body: string }
 const glob = (p: string) => new RegExp(`^${p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`)
 const mocking = new WeakSet<Electron.WebContents>()
-async function mockOn(wc: Electron.WebContents, entry: AgentWin) {
-  const send = await cdp(wc)
-  if (!entry.mocks?.length) return void (await send('Fetch.disable').catch(() => {}))
-  if (!mocking.has(wc)) {
+async function dress(wc: Electron.WebContents, entry: AgentWin) {
+  if (!wc.debugger.isAttached()) wc.debugger.attach('1.3')
+  const send = (method: string, params?: object) => wc.debugger.sendCommand(method, params)
+  if (entry.mocks?.length && !mocking.has(wc)) {
     mocking.add(wc)
     wc.debugger.on('message', (_e, method, params: { requestId: string; request: { url: string } }) => {
       if (method !== 'Fetch.requestPaused') return
@@ -230,7 +231,14 @@ async function mockOn(wc: Electron.WebContents, entry: AgentWin) {
       void (m ? send('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: m.status, responseHeaders: [{ name: 'Content-Type', value: json ? 'application/json' : 'text/plain; charset=utf-8' }], body: Buffer.from(m.body).toString('base64') }) : send('Fetch.continueRequest', { requestId: params.requestId })).catch(() => {})
     })
   }
-  await send('Fetch.enable', { patterns: entry.mocks.map(m => ({ urlPattern: m.url, requestStage: 'Request' })) })
+  const sent = Promise.all(tabCommands(entry).map(([method, params]) => send(method, params)))
+  if (wc.getURL()) return void (await sent)
+  sent.catch(() => {}) // a tab with no page yet answers once one loads: waited for here, that load would never start
+}
+function dressed(entry: AgentWin) {
+  const w = agentTab(entry)
+  if (entry.mocks?.length || entry.theme) void dress(w.webContents, entry).catch(() => {}) // a debugger that won't attach: as watch
+  return w
 }
 // trusted input (hover, press, drag): Chromium's own events through the DevTools protocol, the page told it has the
 // focus (a hidden window has none, and keys go to the focused element)
@@ -285,7 +293,7 @@ async function browseIn(entry: AgentWin, r: Browse) {
   }
   const lines = () => wc.executeJavaScript(`(document.body?.innerText ?? '').slice(0, 200000)`).then((t: string) => t.split('\n').map(l => l.trim()).filter(Boolean), () => [] as string[])
   const caused = () => ({ ...(entry.errors.length > 0 && { errors: [...entry.errors] }), ...(entry.blocked.length > 0 && { blocked: [...entry.blocked] }), ...(entry.signIn && { signIn: `${entry.signIn} asks for a username and password (HTTP auth): the agent browser doesn't sign in, so the page is its 401. Ask the user, or test a page that doesn't need one` }) })
-  if (r.op === 'open' || (!wc.getURL() && !['tabs', 'console', 'network', 'mock'].includes(r.op))) await load(wc, r.url ?? r.home) // A71: a mock before the first page
+  if (r.op === 'open' || (!wc.getURL() && !['tabs', 'console', 'network', 'mock', 'emulate'].includes(r.op))) await load(wc, r.url ?? r.home) // A71: a mock before the first page
   if (r.op === 'open') await settle() // its scripts' first errors
   const page = { url: wc.getURL(), title: wc.getTitle() }
   if (r.expect && !urlIs(page.url, r.expect)) throw new Error(`the agent browser is on ${page.url}, not ${r.expect}: nothing done`)
@@ -298,14 +306,14 @@ async function browseIn(entry: AgentWin, r: Browse) {
     if ((act === 'select' || act === 'close') && !entry.tabs[i]) throw new Error(`no tab ${r.n}: ${entry.tabs.length} open`)
     if (act === 'new') {
       if (wc.getURL() && entry.tabs.length >= AGENT_TABS) throw new Error(`${AGENT_TABS} tabs at most: close one first (tabs close <n>)`)
-      const c = wc.getURL() ? agentTab(entry).webContents : wc
+      const c = wc.getURL() ? dressed(entry).webContents : wc
       await load(c, r.url ?? r.home)
       await settle(c)
     } else if (act === 'select') entry.at = i
     else if (act === 'close') {
       entry.tabs.splice(i, 1)[0].destroy()
       entry.at = Math.max(0, Math.min(entry.at > i ? entry.at - 1 : entry.at, entry.tabs.length - 1))
-      if (!entry.tabs.length) agentTab(entry) // the next op opens the workspace's page in it
+      if (!entry.tabs.length) dressed(entry) // the next op opens the workspace's page in it
     } else if (act !== 'list') throw new Error(`browser tabs ${act}? list, new <url>, select <n> or close <n>`)
     return { tabs: entry.tabs.map((w, n) => ({ n: n + 1, url: w.webContents.getURL(), title: w.webContents.getTitle(), ...(n === entry.at && { current: true }) })), ...caused() }
   }
@@ -316,6 +324,29 @@ async function browseIn(entry: AgentWin, r: Browse) {
     for (const t of entry.tabs) t.setContentSize(r.size.w, r.size.h)
     await settle()
     return { ...page, viewport: viewport(), ...caused() }
+  }
+  // F54: the pages in a dark or light system's colors (prefers-color-scheme), every tab, those opened later too
+  if (r.op === 'emulate') {
+    entry.theme = r.text === 'none' ? undefined : r.text
+    for (const t of entry.tabs) await dress(t.webContents, entry)
+    if (wc.getURL()) await settle()
+    return { ...page, theme: entry.theme ?? 'none', ...caused() }
+  }
+  // F54: the whole page, or one element of it, past what the window shows (Chromium lays nothing out again)
+  if (r.op === 'screenshot' && (r.full || r.ref || r.selector?.trim())) {
+    const sel = r.ref ? refSel(r.ref) : r.selector?.trim()
+    const at = (await wc.executeJavaScript(pageJs(String((sel: string | null) => {
+      const el = sel ? document.querySelector(sel) : null
+      const b = el?.getBoundingClientRect()
+      const d = document.documentElement
+      return { dpr: devicePixelRatio, w: Math.max(d.scrollWidth, d.clientWidth), h: Math.max(d.scrollHeight, d.clientHeight), box: b && { x: b.left + scrollX, y: b.top + scrollY, w: b.width, h: b.height } }
+    }), sel ?? null))) as { dpr: number; w: number; h: number; box?: { x: number; y: number; w: number; h: number } }
+    if (sel && !at.box) throw new Error(r.ref ? refGone(r.ref) : `no element matches ${sel}`)
+    if (at.box && !(at.box.w > 0 && at.box.h > 0)) throw new Error(`${r.ref ?? sel} isn't drawn: it has no size`)
+    const { clip, cut } = shotClip(at, at.dpr, at.box)
+    const send = await cdp(wc)
+    const { data } = (await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip })) as { data: string }
+    return { url: page.url, png: data, viewport: viewport(), size: `${clip.width}×${clip.height}`, ...(cut && { cut }) }
   }
   if (r.op === 'screenshot') {
     const img = await wc.capturePage()
@@ -348,7 +379,7 @@ async function browseIn(entry: AgentWin, r: Browse) {
     const status = r.n ?? 200
     const body = r.text ?? ''
     entry.mocks = r.act === 'clear' ? [] : [...(entry.mocks ?? []).filter(m => m.url !== r.url), { url: mockOk(r.url ?? '', Number(new URL(r.home).port)), status, body }].slice(-MOCKS_MAX)
-    for (const t of entry.tabs) await mockOn(t.webContents, entry)
+    for (const t of entry.tabs) await dress(t.webContents, entry)
     return { mocks: entry.mocks.map(m => `${m.status} ${m.url}`) }
   }
   // A71: what overflows its box or the viewport, and tap targets under 24 px, each by its ref (snapshot's) or tag#id.class
@@ -551,7 +582,7 @@ ipcMain.handle('browser-lend', (e, ws: unknown, id: unknown, browser: unknown, u
   wc.once('destroyed', () => lent.get(ws) === l && (lent.delete(ws), lendSay(ws, false)))
   return true
 })
-const NOT_LENT = ['tabs', 'viewport', 'console', 'network', 'upload']
+const NOT_LENT = ['tabs', 'viewport', 'emulate', 'console', 'network', 'upload']
 function lentOp(l: Lent, r: Browse) {
   const wc = l.wc
   if (NOT_LENT.includes(r.op)) throw new Error(`${r.op}: not on a tab the user lent (its tabs, size, logs and files are theirs)`)

@@ -419,3 +419,4 @@ needs no bump: `settingsSet` keeps any field.
 410: `accountMove` (`agent`, `was`: the open chats on the account that was the default, restarted on the new one; `{ now, later, left }`) (C29)
 411: `chatStep` (`tab`, `id`: what one tool step returned, `{ text, cut, failed, gone }`), a tool run's `ids` and `bad` in `chatRead` (C31)
 412: a state's patch has `bots` by item too, for a socket that says it takes them (`/ws?patch=1&items=workspaces,tabs,bots`); one that doesn't gets the list whole, as before (R140)
+413: `browse`'s `emulate` (`text`: dark, light, none) and `screenshot`'s `full`, `selector` or `ref` (`size`, `cut` in its answer): F54

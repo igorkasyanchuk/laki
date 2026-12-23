@@ -131,13 +131,13 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki path <ws|.> [--storage] [--json]       the workspace's folder (--storage: its storage folder), one line: cd "$(laki path fix-login)"
   laki search <words> [--in chats,notes,specs,diffs] [--json]   Search everywhere: a line a hit (where, when or file:line, its words) and its laki:// link
   laki logs [-n 100] [-f] [--app] [--grep <word>]   the end of the daemon's log (--app: the app's), redacted; -f follows it (no daemon needed; yours only)
-  laki browser [<ws>] open [url|/path] | screenshot | click <css> | fill <css> <text> | text [--expect-url <url|/path>]
+  laki browser [<ws>] open [url|/path] | screenshot [<css>] [--full] | click <css> | fill <css> <text> | text [--expect-url <url|/path>]
   laki browser [<ws>] hover <css> | press <key> | scroll [<css>] [--by <px>] [--to top|bottom] | select <css> <option> | check <css> [--off] | drag <css> <css>
   laki browser [<ws>] snapshot                its interactive elements, a line each: [e13] role "name" state
   laki browser [<ws>] click --ref e13 | fill --ref e13 <text> | drag --ref e13 e14 …   an element by its snapshot ref
   laki browser [<ws>] wait [<css>] [--text t] [--url u] [--for s] (all at once; ran out: exit 1) | mock </path> [--status n] [--body b] | mock --clear | measure
   laki browser [<ws>] upload <css> <file>…    files from the workspace (or its artifacts) on an <input type=file>
-  laki browser [<ws>] back | forward | reload | tabs [list | new <url> | select <n> | close <n>] | viewport desktop|laptop|tablet|phone|<w>x<h>  [--leave]
+  laki browser [<ws>] back | forward | reload | tabs [list | new <url> | select <n> | close <n>] | viewport desktop|laptop|tablet|phone|<w>x<h> | emulate --theme dark|light|none  [--leave]
   laki browser [<ws>] console [--keep] | network [--failed] [--id <n>] [--keep]
                                               the page's console (every level) and requests; --id: one whole
   laki browser [<ws>] batch < steps           those ops in order, a line each from stdin (or a flow's JSON: Record in Take over); the first that fails stops it
@@ -595,7 +595,9 @@ ArrowDown, a letter, with Meta+, Control+, Alt+ or Shift+ (Meta+K). hover, press
 can't tell them from yours). back, forward and reload move in its history; tabs lists its tabs (* the one the ops go
 to), tabs new <url> opens another (5 at most), select <n> and close <n>. viewport lays its tabs out at a size:
 desktop (1440×900), laptop (1280×800, as it starts), tablet (768×1024), phone (390×844) or <w>x<h>, so a phone's
-breakpoints apply; screenshots after it are that size. console prints the page's console lines, every level;
+breakpoints apply; screenshots after it are that size. screenshot --full takes the whole page (a very long one is
+cut, and says so), screenshot <css> (or --ref e13) one element. emulate --theme dark (light, none) shows the pages as
+on a Mac in that appearance. console prints the page's console lines, every level;
 network its requests (#n, method, path, status, time; --failed: only 4xx, 5xx and failed loads), and --id <n> one
 request whole: its headers and bodies, cookies, Authorization and a body's passwords, tokens and keys [redacted].
 snapshot lists the page's interactive elements (links, buttons, fields, [role]s; 300 at most), a line each: [e13]

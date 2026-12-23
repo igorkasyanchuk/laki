@@ -339,7 +339,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   so an agent reads why a form's POST failed. Cookies, Authorization headers and a body's passwords, tokens and keys
   show as *[redacted]*. `laki browser wait` waits for an element, words, an address or the page done loading (15 s at
   most), `mock /api/* --status 500` answers the workspace's own dev server's requests (never another host), and
-  `measure` lists what overflows and tap targets under 24 px.
+  `measure` lists what overflows and tap targets under 24 px; `screenshot --full` or one element's; `emulate --theme dark`.
 - **SSH tabs that survive a dropped link**: a host project's *Keep tabs running* runs each tab in tmux there and
   attaches again after a Wi-Fi blip or a closed lid.
 - **Terminals**: tabs and tmux-style splits, kept alive by a daemon; ⇧⌘T reopens a tab you closed, its chat resumed (the + menu lists the last 10); their dev servers' ports in the status bar (not

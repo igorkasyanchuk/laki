@@ -100,7 +100,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && (args[0] === 'update' || args[0] === 'browser') && a === '--off') flags.off = true // laki update's and browser check's: no value
   else if (!textOnly && args[0] === 'browser' && a === '--to') flags.to = argv[++i] ?? '' // laki browser scroll's (top, bottom)
   else if (!textOnly && args[0] === 'browser' && (a === '--id' || a === '--failed')) a === '--id' ? (flags.id = argv[++i] ?? '') : (flags.failed = true) // laki browser network's
-  else if (!textOnly && args[0] === 'browser' && ['--text', '--url', '--for', '--status', '--body', '--clear'].includes(a)) flags[k] = a === '--clear' ? true : (argv[++i] ?? '') // A71: wait's and mock's
+  else if (!textOnly && args[0] === 'browser' && ['--text', '--url', '--for', '--status', '--body', '--clear', '--full', '--theme'].includes(a)) flags[k] = a === '--clear' || a === '--full' ? true : (argv[++i] ?? '') // A71: wait's and mock's
   else if (!textOnly && args[0] === 'browser' && (a === '--leave' || a === '--ref')) a === '--ref' ? (flags.ref = argv[++i] ?? '') : (flags.leave = true) // laki browser's: past a page that asks to stay; A6: an element by snapshot's ref
   else if (!textOnly && args[0] === 'ship' && ['--title', '--body', '--files', '--draft'].includes(a)) a === '--draft' ? (flags.draft = true) : a === '--files' ? shipFiles.push(...(argv[++i] ?? '').split(',').filter(Boolean)) : (flags[k] = argv[++i] ?? '') // laki ship's only
   else if (!textOnly && args[0] === 'progress' && a === '--step') steps.push(argv[++i] ?? '') // F46: laki progress's
@@ -848,7 +848,7 @@ async function main() {
         const r = await rpc('browserImport', { browser: flags.from, profile: typeof flags.profile === 'string' ? flags.profile : undefined, sites: list(flags.sites), to: typeof flags.to === 'string' ? flags.to : undefined }, 310000)
         return out(r, `${r.cookies} cookies from ${r.sites} sites${r.google ? ' · Google sign-ins skipped' : ''}${r.failed ? ` · ${r.failed} failed` : ''}`)
       }
-      const ops = ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network', 'upload', 'snapshot', 'wait', 'mock', 'measure']
+      const ops = ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network', 'upload', 'snapshot', 'wait', 'mock', 'measure', 'emulate']
       const [ws, op, ...more] = [...ops, 'batch'].includes(rest[0]) && process.env.LAKI_WORKSPACE ? [process.env.LAKI_WORKSPACE, ...rest] : rest
       if (!ws || ![...ops, 'batch'].includes(op)) throw new Error(`usage: laki browser [ws] ${ops.join(' | ')} | batch … [--expect-url <url|/path>] (laki help browser)`)
       // an op's words and flags as browse takes them (a line of batch's has its own)
@@ -863,6 +863,8 @@ async function main() {
           : op === 'fill' || op === 'select' ? (el ? { ...el, text: more.join(' ') } : { selector: more[0], text: more.slice(1).join(' ') })
           : op === 'press' ? { key: more.join(' ') }
           : op === 'viewport' ? { text: more.join(' ') }
+          : op === 'screenshot' ? { ...(el ?? { selector: more.join(' ') || undefined }), ...(f.full === true && { full: true }) } // F54
+          : op === 'emulate' ? { text: typeof f.theme === 'string' ? f.theme : more[0] }
           : op === 'drag' ? (el ? { ...el, to: more[0] } : { selector: more[0], to: more[1] })
           : op === 'upload' ? { selector: more[0], files: more.slice(1).map(f => resolve(f)) } // from where you are (the daemon checks they're the workspace's)
           : op === 'scroll' ? { ...(el ?? { selector: more.join(' ') || undefined }), px: by, edge: typeof f.to === 'string' ? f.to : undefined }
@@ -882,7 +884,7 @@ async function main() {
           const words = [...l.matchAll(/"((?:\\.|[^"\\])*)"|'([^']*)'|(\S+)/g)].map(m => (m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : (m[2] ?? m[3])))
           const f: Record<string, unknown> = {}
           const plain: string[] = []
-          for (let j = 0; j < words.length; j++) if (/^--(off|keep|failed|leave|clear)$/.test(words[j])) f[words[j].slice(2)] = true; else if (/^--(expect-url|to|by|id|ref|text|url|for|status|body)$/.test(words[j])) f[words[j].slice(2)] = words[++j] ?? ''; else plain.push(words[j])
+          for (let j = 0; j < words.length; j++) if (/^--(off|keep|failed|leave|clear|full)$/.test(words[j])) f[words[j].slice(2)] = true; else if (/^--(expect-url|to|by|id|ref|text|url|for|status|body|theme)$/.test(words[j])) f[words[j].slice(2)] = words[++j] ?? ''; else plain.push(words[j])
           if (!ops.includes(plain[0])) throw new Error(`laki browser batch: step ${i + 1}: ${plain[0]} is no op (${ops.join(', ')})`)
           return stepOf(plain[0], plain.slice(1), f)
         })
@@ -894,7 +896,7 @@ async function main() {
       if (op === 'wait' && r.timedOut) process.exitCode = 1 // F49: a script's && stops on it
       const tabsSay = (t: { n: number; url: string; title: string; current?: boolean }[]) => t.map(x => `${x.current ? '*' : ' '} ${x.n}  ${x.url || '(blank)'}${x.title ? `  ${x.title}` : ''}`).join('\n')
       const measured = (m: { overflow: { el: string; scroll: number; client: number }[]; offscreen: { el: string; right: number }[]; small: { el: string; w: number; h: number }[]; total: number }) => [...(m.overflow ?? []).map(x => `overflows  ${x.el} (${x.scroll} in ${x.client} px)`), ...(m.offscreen ?? []).map(x => `off screen ${x.el} (to ${x.right} px)`), ...(m.small ?? []).map(x => `small tap  ${x.el} (${x.w}×${x.h})`)].join('\n') || 'nothing overflows, no tap target under 24 px'
-      return out(r, op === 'text' ? r.text : op === 'snapshot' ? r.snapshot : op === 'measure' ? measured(r) : op === 'mock' ? ((r.mocks ?? []).join('\n') || 'no mocks') : op === 'wait' ? (r.matched ? `${r.matched} (${(r.ms / 1000).toFixed(1)} s)` : (r.timedOut ?? '')) : op === 'screenshot' ? r.path : op === 'tabs' ? tabsSay(r.tabs) : op === 'console' || op === 'network' ? logSays(op, r) : browseSays(r)) // what it caused: read it before a screenshot
+      return out(r, op === 'text' ? r.text : op === 'snapshot' ? r.snapshot : op === 'measure' ? measured(r) : op === 'mock' ? ((r.mocks ?? []).join('\n') || 'no mocks') : op === 'wait' ? (r.matched ? `${r.matched} (${(r.ms / 1000).toFixed(1)} s)` : (r.timedOut ?? '')) : op === 'screenshot' ? r.path + (r.cut ? `\n(cut at ${r.size}: the page is ${r.cut} px tall)` : '') : op === 'emulate' ? `theme: ${r.theme}` : op === 'tabs' ? tabsSay(r.tabs) : op === 'console' || op === 'network' ? logSays(op, r) : browseSays(r)) // what it caused: read it before a screenshot
     }
     case 'canvas': {
       // laki canvas [ws] put <name> [file] | read [name] | rm <name>… | shot <name> | keep <name> | export: a canvas of

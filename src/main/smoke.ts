@@ -891,6 +891,33 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const ref = /\[(e\d+)\] button "Snap it"/.exec(t)?.[1]
       return /textbox "Pass" type=password filled/.test(t) && !t.includes('hunter2') && !!ref && (await prev().executeJavaScript(`document.querySelector(${JSON.stringify(refSel(ref))})?.textContent`, true)) === 'Snap it'
     }],
+    // F54: the agent browser itself (main's hidden window): a page taller than it whole in one picture, one element of it,
+    // its dark colors, and a mock answering in a tab opened after it
+    ['agent-shots', async () => {
+      const page = `<!doctype html><style>body{margin:0;height:3000px;background:#fff}@media(prefers-color-scheme:dark){body{background:rgb(1,2,3)}}#el{position:absolute;top:2500px;left:20px;width:200px;height:50px;background:red}</style><div id=el></div><span id=t></span><script>fetch('/api/x').then(r=>r.text()).then(t=>{document.getElementById('t').textContent=t+' '+matchMedia('(prefers-color-scheme:dark)').matches})</script>`
+      const server = createServer((q, r) => void r.writeHead(200, { 'content-type': 'text/html' }).end(q.url === '/api/x' ? 'real' : page)).listen(0, '127.0.0.1')
+      await new Promise(ok => server.once('listening', ok))
+      const home = `http://localhost:${(server.address() as AddressInfo).port}/`
+      const op = (o: object) => Promise.race([js<{ png?: string; text?: string; size?: string }>(`window.laki.browse(${JSON.stringify({ ws: 'smoke-shots', home, ...o })})`), nap(15_000).then(() => { throw new Error(`no answer in 15 s to ${JSON.stringify(o)}`) })])
+      try {
+        await op({ op: 'open', url: home })
+        const box = (r: { png?: string }) => (i => `${i.width}×${i.height}`)(nativeImage.createFromBuffer(Buffer.from(r.png ?? '', 'base64')).getSize())
+        const [full, el] = [await op({ op: 'screenshot', full: true }), await op({ op: 'screenshot', selector: '#el' })]
+        const by = Number(/^(\d+)/.exec(box(el))?.[1]) / 200 // the display's scale
+        if (full.size !== '1280×3000' || box(full) !== `${1280 * by}×${3000 * by}` || el.size !== '200×50' || !(by >= 1)) throw new Error(`the whole page: ${full.size} (${box(full)}); the element: ${el.size} (${box(el)})`)
+        const red = nativeImage.createFromBuffer(Buffer.from(el.png!, 'base64')).toBitmap()
+        if (!(red[2] > 200 && red[1] < 80)) throw new Error('the element, below the window, is not in its picture')
+        await op({ op: 'mock', url: `${home}api/x`, text: 'mocked' })
+        await op({ op: 'emulate', text: 'dark' })
+        await op({ op: 'tabs', act: 'new', url: home })
+        await op({ op: 'tabs', act: 'select', n: 2 })
+        const said = (await op({ op: 'text' })).text?.trim()
+        if (said !== 'mocked true') throw new Error(`a tab opened after the mock and the theme says ${said}`)
+      } finally {
+        server.closeAllConnections()
+        server.close()
+      }
+    }, async () => true],
     // L5: the side panel moved to its own window (its head's button): this window's panel goes, that one shows the
     // workspace's Changes (the app window's facts over BroadcastChannel); closed, the panel is back here
     ['panel-window', async () => {

@@ -23,6 +23,21 @@ export async function waitAll(looks: (() => Promise<string>)[]): Promise<string>
 // F49: run in the page (pageJs): a match of the selector that's drawn (not display none or visibility hidden, with a box)
 export const SHOWN = (sel: string): boolean =>
   Array.from(document.querySelectorAll(sel)).some(e => (s => s.display !== 'none' && s.visibility !== 'hidden')(getComputedStyle(e)) && (r => r.width > 0 && r.height > 0)(e.getBoundingClientRect()))
+// F54: what every tab of an agent browser is given, one opened later too, as DevTools commands: the requests its mocks
+// answer and the color scheme emulated ('': the Mac's own again)
+export const THEMES = ['dark', 'light', 'none']
+export const tabCommands = (s: { mocks?: { url: string }[]; theme?: string }): [method: string, params: object][] => [
+  s.mocks?.length ? ['Fetch.enable', { patterns: s.mocks.map(m => ({ urlPattern: m.url, requestStage: 'Request' })) }] : ['Fetch.disable', {}],
+  ['Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: s.theme ?? '' }] }],
+]
+// F54: the part of the page a screenshot takes (its px): an element's box, else the whole page. Chromium draws a
+// picture 16,384 device pixels a side at most, so a longer one is cut there (cut: its whole height)
+export const SHOT_PX = 16_384
+export function shotClip(page: { w: number; h: number }, dpr: number, box?: { x: number; y: number; w: number; h: number }) {
+  const max = Math.floor(SHOT_PX / (dpr || 1))
+  const b = box ?? { x: 0, y: 0, ...page }
+  return { clip: { x: b.x, y: b.y, width: Math.min(Math.ceil(b.w), max), height: Math.min(Math.ceil(b.h), max), scale: 1 }, ...(b.h > max && { cut: Math.ceil(b.h) }) }
+}
 // a mock's pattern: a path on the workspace's port (/api/*) or a full address there; another host, port or scheme: refused
 export function mockOk(pattern: string, port: number): string {
   const p = pattern.trim()

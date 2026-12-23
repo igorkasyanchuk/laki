@@ -399,7 +399,8 @@ headers and bodies (secrets redacted): read the server's answer instead of guess
 \`wait "<css>"\` (or \`--text <words>\`, \`--url /done\`, or nothing: the page done loading; \`--for 5\`, 15 s at most)
 waits instead of a sleep; \`mock /api/user --status 500 --body '{"error":"down"}'\` answers your own dev server's
 requests in the agent browser (to see an error state; \`mock --clear\` takes them off; another host is refused);
-\`measure\` lists what overflows its box or the screen and tap targets under 24 px (check a layout, a phone's size too).
+\`measure\` lists what overflows its box or the screen and tap targets under 24 px (check a layout, a phone's size too);
+\`screenshot --full\` takes the whole page, \`screenshot "<css>"\` one element; \`emulate --theme dark\` its dark colors.
 
 A page behind the user's sign-in (staging, an admin page): ask them to lend you their tab (*Lend to agent* on a Browsers
 page in Laki), never for a password. While it's lent, your ops run on that tab, signed in as them, on its own site only

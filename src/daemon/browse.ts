@@ -16,16 +16,16 @@ import { send } from './queue.ts'
 import { storageOf } from './storage.ts'
 import { imageSave } from './pasted.ts'
 import { uploadFiles } from './files.ts'
-import { mockOk, WAIT_CAP } from '../shared/browserOps.ts'
+import { mockOk, THEMES, WAIT_CAP } from '../shared/browserOps.ts'
 
 // the agent browser (laki browser, MCP's laki_browser): a hidden window of the app's per workspace (main's), asked
 // through the newest connected app window; a page on this Mac only (main checks too). screenshot: a PNG in images/
-export const BROWSE_OPS = ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network', 'upload', 'snapshot', 'wait', 'mock', 'measure'] // console, network: #4's page log (main's agentBrowser.ts); upload: files on an <input type=file>; snapshot (A6): the page's interactive elements, each with a ref (e13) the element ops take
+export const BROWSE_OPS = ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network', 'upload', 'snapshot', 'wait', 'mock', 'measure', 'emulate'] // console, network: #4's page log (main's agentBrowser.ts); upload: files on an <input type=file>; snapshot (A6): the page's interactive elements, each with a ref (e13) the element ops take
 const browsing = new Map<string, { done: (r: { ok: boolean; result?: unknown; error?: string }) => void }>()
 // Laki AI looked at a tab, or used the agent browser (no tab: a window of its own): the app's glow over that tab's pane,
 // else its window, with Settings › General › Experimental › Laki AI's glow on (the renderer's)
 export const peek = (ws: string, tab?: string) => broadcast({ ev: 'peek', ws, tab })
-export type BrowseIn = { gate?: GateMode; allow?: boolean; trust?: string /* browserGate.ts': a certificate you trusted on its card */; ws: string; op: string; url?: string; selector?: string; ref?: string /* A6: snapshot's e13, instead of selector */; text?: string; expect?: string; by?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; failed?: boolean; keep?: boolean; files?: string[]; leave?: boolean /* a page that asks to stay (beforeunload): left anyway */ }
+export type BrowseIn = { full?: boolean /* F54: screenshot: the whole page */; gate?: GateMode; allow?: boolean; trust?: string /* browserGate.ts': a certificate you trusted on its card */; ws: string; op: string; url?: string; selector?: string; ref?: string /* A6: snapshot's e13, instead of selector */; text?: string; expect?: string; by?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; failed?: boolean; keep?: boolean; files?: string[]; leave?: boolean /* a page that asks to stay (beforeunload): left anyway */ }
 export async function browse(p: BrowseIn) {
   const ws = findWs(p.ws)
   if (p.by === 'ai') peek(ws.id)
@@ -35,7 +35,7 @@ export async function browse(p: BrowseIn) {
   if (p.ref !== undefined && p.selector?.trim()) throw new Error(`browser ${p.op}: a CSS selector or --ref, not both`)
   const ref = p.ref?.trim() ?? (isRef(p.selector) ? p.selector.trim() : undefined)
   const selector = ref ? undefined : p.selector
-  if (ref && !['click', 'fill', 'hover', 'select', 'check', 'drag', 'scroll', 'wait'].includes(p.op)) throw new Error(`browser ${p.op}: --ref is for click, fill, hover, select, check, drag and scroll`)
+  if (ref && !['click', 'fill', 'hover', 'select', 'check', 'drag', 'scroll', 'wait', 'screenshot'].includes(p.op)) throw new Error(`browser ${p.op}: --ref is for click, fill, hover, select, check, drag, scroll and screenshot`)
   if (['click', 'fill', 'hover', 'select', 'check', 'drag'].includes(p.op) && !ref && !selector?.trim()) throw new Error(`browser ${p.op}: which element? a CSS selector, or --ref e13 from snapshot`)
   if (p.op === 'drag' && !p.to?.trim()) throw new Error('browser drag: onto which element? a second CSS selector, or a ref (e14)')
   if (p.op === 'press' && !p.key?.trim()) throw new Error('browser press: which key? Enter, Escape, Meta+K…')
@@ -43,6 +43,9 @@ export async function browse(p: BrowseIn) {
   if (p.op === 'select' && !p.text?.trim()) throw new Error('browser select: which option? its text')
   if (p.op === 'scroll' && p.px !== undefined && !(typeof p.px === 'number' && Number.isFinite(p.px))) throw new Error('browser scroll --by: a number of pixels (negative goes up)')
   if (p.op === 'scroll' && p.edge !== undefined && !['top', 'bottom'].includes(p.edge)) throw new Error('browser scroll --to: top or bottom')
+  if (p.full !== undefined && (typeof p.full !== 'boolean' || (p.full && p.op !== 'screenshot'))) throw new Error('browser --full: for screenshot, the whole page')
+  if (p.full && (ref || selector?.trim())) throw new Error('browser screenshot: --full or one element, not both')
+  if (p.op === 'emulate' && !THEMES.includes(p.text ?? '')) throw new Error(`browser emulate --theme: ${THEMES.join(', ')}`)
   const size = p.op === 'viewport' ? viewportOf(p.text ?? '') : undefined // #2: its tabs laid out at that size
   if (p.op === 'viewport' && !size) throw new Error(`browser viewport: ${Object.keys(VIEWPORTS).join(', ')}, or a width×height (390x844)`)
   const act = p.op === 'tabs' ? (p.act ?? 'list') : p.op === 'mock' && p.act === 'clear' ? 'clear' : undefined // A71: mock --clear
@@ -69,7 +72,7 @@ export async function browse(p: BrowseIn) {
   const r = await new Promise<{ ok: boolean; result?: any; error?: string }>(done => {
     const t = setTimeout(() => (browsing.delete(id), done({ ok: false, error: "the agent browser didn't answer in 30 s" })), 30000)
     browsing.set(id, { done: r => (clearTimeout(t), browsing.delete(id), done(r)) })
-    host.send({ ev: 'browse', req: id, ws: ws.id, lent: !!lend, home: `http://localhost:${ws.port}/`, op: p.op, url, ...(ms && { ms }), trust: p.trust, selector, ref, text: p.text, expect, to: p.to, key: p.key, px: p.px, edge: p.edge, off: p.off === true || undefined, act, n: p.n, failed: p.failed === true || undefined, keep: p.keep === true || undefined, leave: p.leave === true || undefined, files, ...(size && { size: { w: size[0], h: size[1] } }), gate: p.gate, allow: p.allow })
+    host.send({ ev: 'browse', req: id, ws: ws.id, lent: !!lend, home: `http://localhost:${ws.port}/`, op: p.op, url, ...(ms && { ms }), trust: p.trust, selector, ref, text: p.text, expect, to: p.to, key: p.key, px: p.px, edge: p.edge, off: p.off === true || undefined, act, n: p.n, failed: p.failed === true || undefined, keep: p.keep === true || undefined, leave: p.leave === true || undefined, full: p.full || undefined, files, ...(size && { size: { w: size[0], h: size[1] } }), gate: p.gate, allow: p.allow })
   })
   // S61: an op on a lent tab: a line in the workspace's log (a fill's text never), and a lend for 30 minutes moves on
   if (lend && lends.get(ws.id) === lend) {
@@ -78,7 +81,7 @@ export async function browse(p: BrowseIn) {
   }
   if (!r.ok) throw new Error(r.error || 'the agent browser failed')
   if (p.op !== 'screenshot') return r.result
-  return { url: r.result.url, path: imageSave({ data: r.result.png, ext: 'png', ws: ws.id }), ...(r.result.viewport && { viewport: r.result.viewport }) }
+  return { url: r.result.url, path: imageSave({ data: r.result.png, ext: 'png', ws: ws.id }), ...(r.result.viewport && { viewport: r.result.viewport }), ...(r.result.size && { size: r.result.size }), ...(r.result.cut && { cut: r.result.cut }) }
 }
 // #2: laki browser import: another browser's sign-ins into Laki's Browsers or the Preview, done by the app (main's
 // cookie-import) once you say yes in its window; the counts back, never a cookie

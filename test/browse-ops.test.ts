@@ -2,7 +2,7 @@
 // asked, wait's cap (shared/browserOps.ts waitFor; the daemon's n clamped to it), and what reaches the app
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { MEASURE, mockOk, SHOWN, WAIT_CAP, waitAll, waitFor } from '../src/shared/browserOps.ts'
+import { MEASURE, mockOk, shotClip, SHOWN, tabCommands, WAIT_CAP, waitAll, waitFor } from '../src/shared/browserOps.ts'
 import { browseSteps } from '../src/shared/tools.ts'
 import { connect, fresh } from './helpers.ts'
 
@@ -19,10 +19,10 @@ test('A71: wait times out at its cap and says what matched; mockOk keeps to the 
   for (const bad of ['https://api.stripe.com/*', 'http://localhost:3000/api', 'http://evil.localhost:5173/', 'file:///etc/passwd', 'http://localhost:5173.evil.com/']) assert.throws(() => mockOk(bad, 5173), /only this workspace's own address/, bad)
 })
 
-test("A71: 23 ops; a mock for another host is refused before the app is asked; wait's n clamped to 15 s; measure and mock reach the app", async t => {
+test("A71: 24 ops; a mock for another host is refused before the app is asked; wait's n clamped to 15 s; measure and mock reach the app", async t => {
   const { BROWSE_OPS } = await import('../src/daemon/browse.ts')
-  assert.equal(BROWSE_OPS.length, 23)
-  assert.ok(['wait', 'mock', 'measure'].every(x => BROWSE_OPS.includes(x)))
+  assert.equal(BROWSE_OPS.length, 24)
+  assert.ok(['wait', 'mock', 'measure', 'emulate'].every(x => BROWSE_OPS.includes(x)))
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, local: true })
@@ -119,4 +119,43 @@ test('F49: wait needs every condition at once, an element only once drawn; batch
   const r = await browseSteps(async p => (p.op === 'wait' ? ({ timedOut: 'nothing matched in 2 s' } as never) : ({} as never)), 'w', [{ op: 'reload' }, { op: 'wait' }, { op: 'text' }])
   assert.deepEqual(r.failed, { n: 2, op: 'wait', error: 'nothing matched in 2 s' })
   assert.equal(r.done.length, 1)
+})
+
+// F54: a whole page or one element of it, emulate --theme, and what a tab opened after a mock is given
+test('F54: a tab opened after a mock has it, and the theme; a long page is cut at what Chromium draws', () => {
+  assert.deepEqual(tabCommands({ mocks: [{ url: 'http://localhost:5173/api/*' }], theme: 'dark' }), [
+    ['Fetch.enable', { patterns: [{ urlPattern: 'http://localhost:5173/api/*', requestStage: 'Request' }] }],
+    ['Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }],
+  ])
+  assert.deepEqual(tabCommands({ mocks: [] }), [['Fetch.disable', {}], ['Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: '' }] }]], 'cleared: none')
+  assert.deepEqual(shotClip({ w: 1280, h: 3000 }, 2), { clip: { x: 0, y: 0, width: 1280, height: 3000, scale: 1 } })
+  assert.deepEqual(shotClip({ w: 1280, h: 30_000 }, 2), { clip: { x: 0, y: 0, width: 1280, height: 8192, scale: 1 }, cut: 30_000 })
+  assert.deepEqual(shotClip({ w: 1280, h: 30_000 }, 2, { x: 20, y: 25_000, w: 199.5, h: 50 }).clip, { x: 20, y: 25_000, width: 200, height: 50, scale: 1 })
+})
+
+test('F54: screenshot --full or one element, emulate --theme: checked before the app is asked', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, local: true })
+  const app = await connect(rig)
+  t.after(() => app.close())
+  app.notify('view', { tab: null, tabs: [], focused: false, browse: true })
+  const sent: any[] = []
+  const png = Buffer.from('a picture').toString('base64')
+  const relay = setInterval(() => {
+    for (const m of app.events.splice(0)) if (m.ev === 'browse') sent.push(m), app.call('browseDone', { id: m.req, ok: true, result: m.op === 'screenshot' ? { url: m.home, png, viewport: '1280×800', size: '1280×8192', cut: 30000 } : { url: m.home, theme: m.text } })
+  }, 20)
+  t.after(() => clearInterval(relay))
+  const no = (o: object, why: RegExp) => assert.rejects(rig.rpc('browse', { ws: ws.id, ...o }), why)
+  await no({ op: 'emulate', text: 'sepia' }, /--theme: dark, light, none/)
+  await no({ op: 'emulate' }, /--theme: dark, light, none/)
+  await no({ op: 'text', full: true }, /--full: for screenshot/)
+  await no({ op: 'screenshot', full: true, selector: '#a' }, /not both/)
+  assert.equal(sent.length, 0, 'the app never asked')
+  const full = await rig.cli('browser', ws.id, 'screenshot', '--full')
+  assert.match(full.out, /\.png\n\(cut at 1280×8192: the page is 30000 px tall\)/, full.err)
+  await rig.cli('browser', ws.id, 'screenshot', '#total')
+  await rig.cli('browser', ws.id, 'screenshot', '--ref', 'e13')
+  assert.match((await rig.cli('browser', ws.id, 'emulate', '--theme', 'dark')).out, /theme: dark/)
+  assert.deepEqual(sent.map(m => [m.op, m.full, m.selector, m.ref, m.text]), [['screenshot', true, undefined, undefined, undefined], ['screenshot', undefined, '#total', undefined, undefined], ['screenshot', undefined, undefined, 'e13', undefined], ['emulate', undefined, undefined, undefined, 'dark']])
 })

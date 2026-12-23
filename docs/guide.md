@@ -175,7 +175,9 @@ changing it: [AGENTS.md](../AGENTS.md).
   again. `wait "#saved"` (or `--text Saved`, `--url /done`, or nothing: the page done loading; `--for 5`, 15 s at
   most) waits for it: each one given at once, an element only once it's drawn; one that runs out exits 1 and fails its
   batch step; `mock /api/user --status 500 --body '{"error":"down"}'` answers the workspace's own address's
-  requests (never another host; `mock --clear` takes them off); `measure` lists what overflows its box or the screen
+  requests, in tabs opened later too (never another host; `mock --clear` takes them off); `screenshot --full` takes the
+  whole page and `screenshot "#total"` one element; `emulate --theme dark` (`light`, `none`) shows its pages in that
+  appearance; `measure` lists what overflows its box or the screen
   and tap targets under 24 px (not text cut with an ellipsis, a table that scrolls, a screen reader's only link or a
   link in a line of text). Hover,
   keys and drags are real input, which the page can't tell from yours. Each op says what it caused: the page it moved
@@ -4728,6 +4730,7 @@ laki browser fix-the-login click "#save" --expect-url /settings   # refused, not
 laki browser fix-the-login hover "nav .menu" | press Meta+K | scroll --to bottom | select "#plan" Pro | check "#terms"
 laki browser fix-the-login drag ".card" "#done" | back | forward | reload | tabs [list | new /admin | select 2 | close 2]
 laki browser fix-the-login upload "input[name=avatar]" test/fixtures/avatar.png   # files from the workspace into a file input
+laki browser fix-the-login screenshot --full | screenshot "#total" | emulate --theme dark   # the whole page, one element, dark colors (light, none)
 laki browser fix-the-login batch < steps.txt              # those ops in order, a line each; stops at the first that fails
 laki browser import --from chrome --profile Work --sites stripe.com   # Chrome's sign-ins into Laki's Browsers and the Preview (you say yes first)
 laki browser fix-the-login console [--keep] | network [--failed] [--id 14] [--keep]   # the page's console, its requests

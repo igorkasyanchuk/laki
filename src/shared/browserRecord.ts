@@ -143,7 +143,7 @@ export const slotsIn = (steps: FlowStep[]) => steps.filter(s => typeof s.text ==
 
 // a flow file's steps (batch's JSON: { steps: [...] } or the list), each a known op with known keys; a SLOT filled from
 // fill(kind) ($LAKI_SECRET_<KIND>) or refused, saying which step. ops: the ops it may run
-const KEYS = new Set(['op', 'url', 'selector', 'ref', 'text', 'off', 'key', 'to', 'px', 'edge', 'expect', 'leave', 'act', 'n', 'keep', 'failed'])
+const KEYS = new Set(['op', 'url', 'selector', 'ref', 'text', 'off', 'key', 'to', 'px', 'edge', 'expect', 'leave', 'act', 'n', 'keep', 'failed', 'full'])
 export function flowSteps(raw: string, ops: string[], fill?: (kind: string) => string | undefined): FlowStep[] {
   let x: unknown
   try {
