@@ -8,6 +8,7 @@ import { describe, minutesOn, parseWhen, type Rule, stamp, whenOf } from '../../
 import { Modal } from './panels'
 import { Icon, IconButton, type IconName, load, keep, Page, act } from './ui'
 import { runIcon, runLine } from './runs'
+import './calendar.css'
 import { dayClock, clock, weekStart } from './text'
 
 export type CalendarApi = {
