@@ -2882,6 +2882,7 @@
   "aiQuestion": "answer",
   "aiRelay": "control",
   "answer": "answer",
+  "branches": "control",
   "chatRead": "answer",
   "chatSearch": "answer",
   "diff": "answer",

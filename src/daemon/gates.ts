@@ -120,7 +120,7 @@ export const GATES: Record<string, Gate> = {
   blame: { who: 'from', agent: 'own', remote: 'answer', read: true },
   branchCard: { who: 'from', agent: { no: "keep a workspace's branch change or switch back (the user's, on its card)" }, remote: 'no' },
   wsFollowup: { who: 'from', agent: { no: "move a workspace onto a fresh branch after its PR merged (the user's, on its card)" }, remote: 'no' },
-  branches: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  branches: { who: 'open', agent: 'ok', remote: 'answer', read: true, telegram: 'control' }, // telegram: a project's On branch (M36)
   // Bots (Labs; bots.ts): the user's alone, never an agent's, a trusted client's or Telegram's; a phone at the AI page's level
   botAdd: { who: 'from', agent: { no: "make a bot (Bots: the user's assistants)" }, remote: 'full' },
   botAllow: { who: 'from', agent: { no: "what a bot may do without asking (its own tool, laki_bot_allow)" }, remote: 'answer' },

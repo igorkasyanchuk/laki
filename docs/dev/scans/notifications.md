@@ -207,7 +207,8 @@ commands (`COMMANDS`, `setMyCommands` with a `chat` scope as it pairs and as the
 `/status` (`state`: Needs you, the workflow runs that ask, Working, Done, each with its agent tabs; a waiting one's ask, `redact`ed, unless titles
 only), `/screen` and `/diff` (the tab a reply's push was about, else the named workspace's first agent tab, `tabFor`;
 none with titles only; `<pre>`, the last 3,500 characters, `redact`ed), `/quiet` (`dndSet`), `/new <project> <task>`
-(`wsNew`, control only); `/start` and `/help` list them. Recording mode (`phone.ts` `hidden`) keeps a private workspace
+(`wsNew`, control only; M36: `--branch <name>` right after the project, or the menu's 🌿 On branch, `branchesView`, starts
+it on a local branch no worktree has: one that's taken is refused, naming its workspace, before `wsNew` is spent); `/start` and `/help` list them. Recording mode (`phone.ts` `hidden`) keeps a private workspace
 and project out of each. `act` spends trusted clients' limits (`clients.ts` `LIMITS`, `LAKI_TG_LIMITS` for tests): `send`
 and `answer` a sliding minute, `wsNew` a sliding hour; and logs each action or refusal (`remoteLog.ts`' `activity`,
 `<data>/telegram-log.jsonl`; reads not; `telegramLog`, Settings › Telegram › *What Telegram did*), with pairing, Unpair,

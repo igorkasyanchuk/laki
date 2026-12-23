@@ -2,6 +2,7 @@
 // state.json, the view and the log; pairing by a one-time code; only the paired user's private chat counts; the long
 // poll's 409 and 401; the old webhook format migrated
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
@@ -411,9 +412,9 @@ test('P2: a photo or a file in a reply is saved through Laki and its path goes t
 })
 
 test('P3: TELEGRAM_OK is the whole of what a chat can do: one Stop and a merge at Control; never Ship, archive, delete, settings, secrets, terminals, remote access', () => {
-  assert.deepEqual(Object.keys(TELEGRAM_OK).sort(), ['aiMerge', 'aiQuestion', 'aiRelay', 'answer', 'chatRead', 'chatSearch', 'diff', 'dndSet', 'prAct', 'screen', 'send', 'state', 'stopAll', 'voiceText', 'wsNew'])
+  assert.deepEqual(Object.keys(TELEGRAM_OK).sort(), ['aiMerge', 'aiQuestion', 'aiRelay', 'answer', 'branches', 'chatRead', 'chatSearch', 'diff', 'dndSet', 'prAct', 'screen', 'send', 'state', 'stopAll', 'voiceText', 'wsNew'])
   for (const m of ['longStop', 'input', 'run', 'ship', 'wsArchive', 'wsRm', 'settingsSet', 'secretGive', 'remoteStart', 'telegramSet', 'tabNew', 'turnRewind']) assert.ok(!Object.hasOwn(TELEGRAM_OK, m), m)
-  assert.deepEqual([TELEGRAM_OK.wsNew, TELEGRAM_OK.stopAll, TELEGRAM_OK.prAct, TELEGRAM_OK.aiQuestion, TELEGRAM_OK.aiMerge, TELEGRAM_OK.aiRelay], ['control', 'control', 'control', 'answer', 'control', 'control']) // Laki AI's merge and the user's words: Control, as the merge
+  assert.deepEqual([TELEGRAM_OK.wsNew, TELEGRAM_OK.branches, TELEGRAM_OK.stopAll, TELEGRAM_OK.prAct, TELEGRAM_OK.aiQuestion, TELEGRAM_OK.aiMerge, TELEGRAM_OK.aiRelay], ['control', 'control', 'control', 'control', 'answer', 'control', 'control']) // Laki AI's merge and the user's words: Control, as the merge
 })
 
 test("Control: /stop a turn; a green PR's Merge asked twice on its card; the gate lets only a merge and one tab's Stop through; Laki AI's laki_ask as buttons", async t => {
@@ -616,6 +617,45 @@ test("P3: commands: the level's menu for this chat; /status, /screen, /diff, /qu
   assert.ok(did.some((d: any) => /^to .+ · claude: "one"$/.test(d.line)))
   assert.ok(did.some((d: any) => /^refused to .+: "three": 2 messages a minute/.test(d.line)))
   assert.ok(!JSON.stringify(did).includes('fake-secret'))
+})
+
+test("M36: /new --branch and the menu's On branch start on a local branch as it is; a taken one names its workspace; --branch later is the task's; none below Control", async t => {
+  const { b, rig } = await paired(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  for (const x of ['fix/login', 'fix/other', 'fix/later']) execFileSync('git', ['-C', rig.repo, 'branch', x])
+  await rig.rpc('wsNew', { project: p.id, preset: 'none', branch: 'fix/other', name: 'holder' })
+  const keys = (c: Call) => (c.body.reply_markup?.inline_keyboard ?? []).flat() as { text: string; callback_data: string }[]
+  const said = async (text: string) => {
+    const n = b.of('sendMessage').length
+    b.message(text)
+    return (await until(() => b.of('sendMessage')[n], `an answer to ${text}`))!
+  }
+  const press = async (c: Call, label: RegExp) => {
+    const n = b.of('editMessageText').length
+    b.tap(keys(c).find(x => label.test(x.text))!.callback_data)
+    return (await until(() => b.of('editMessageText')[n], `${label}'s view`))!
+  }
+  assert.ok(!keys(await press(await said('/menu'), /^📁 /)).some(k => /On branch/.test(k.text)), 'at Answer: no picker')
+  await rig.rpc('telegramSet', { level: 'control' })
+  // typed: the branch as it is, no new one; a phone's keyboard writes -- as a dash
+  const on = async (x: string) => (await rig.rpc('state')).workspaces.filter((w: any) => w.branch === x)
+  assert.match((await said(`/new ${p.name} \u2014branch fix/login make it work`)).body.text, /^Started <b>.+<\/b> in .+, on <code>fix\/login<\/code>\./)
+  const [w] = await until(async () => (l => l.length && l)(await on('fix/login')), 'on its branch')
+  assert.equal(w.id, 'login')
+  assert.match((await said(`/new ${p.name} --branch fix/other again`)).body.text, /Not done: branch fix\/other is already checked out in workspace holder/)
+  assert.match((await said(`/new ${p.name} --branch nope again`)).body.text, /Not done: no local branch nope/)
+  assert.match((await said(`/new ${p.name} --branch fix/later`)).body.text, /^\/new &lt;project&gt; \[--branch/, 'no task: how')
+  const later = (await said(`/new ${p.name} explain what git branch --branch fix/later does`)).body.text
+  assert.match(later, /^Started <b>/)
+  assert.doesNotMatch(later, /, on <code>/)
+  assert.deepEqual(await on('fix/later'), [], "the task's words")
+  // the menu's: those free only, a tap, then the next message is the task
+  const picker = await press(await press(await said('/menu'), /^📁 /), /On branch/)
+  assert.deepEqual(keys(picker).filter(k => k.text.startsWith('🌿')).map(k => k.text), ['🌿 fix/later'])
+  b.tap(keys(picker).find(k => k.text === '🌿 fix/later')!.callback_data)
+  await until(() => b.of('sendMessage').some(c => /^Send the task for .+, on <code>fix\/later<\/code>/.test(c.body.text)), 'asks for the task')
+  assert.match((await said('finish it')).body.text, /^Started <b>.+, on <code>fix\/later<\/code>/)
+  assert.equal((await on('fix/later')).length, 1)
 })
 
 test("P4: a topic per workspace: needs the bot's topics; its pushes in it, plain words there to its agent, gone with the workspace", async t => {

@@ -394,7 +394,7 @@ test('docs/trust.md says what Cloud live sends while you speak, as long as there
 // SECURITY.md's Telegram levels against gates.ts' TELEGRAM_OK: each method the chat may call has the words people say for
 // it, and none of them is in the list of what's never Telegram's (a new method there: give it its words here)
 const TG_WORDS: Record<string, RegExp> = {
-  aiQuestion: /\bLaki AI\b/i, aiMerge: /\bmerge/i, aiRelay: /\byour own words\b/i, answer: /\banswers? asks\b/i, chatRead: /\breply\b/i, chatSearch: /\bsearch\b/i, diff: /\bdiff\b/i, dndSet: /\bDo not disturb\b/i,
+  aiQuestion: /\bLaki AI\b/i, aiMerge: /\bmerge/i, aiRelay: /\byour own words\b/i, answer: /\banswers? asks\b/i, branches: /\bbranch(es)?\b/i, chatRead: /\breply\b/i, chatSearch: /\bsearch\b/i, diff: /\bdiff\b/i, dndSet: /\bDo not disturb\b/i,
   prAct: /\bmerge/i, screen: /\bscreen\b/i, send: /\bmessages?\b/i, state: /\bstate\b/i, stopAll: /\bstop/i, voiceText: /\bvoice\b/i, wsNew: /\bworkspace\b/i,
 }
 test("SECURITY.md: no method TELEGRAM_OK allows is called never Telegram's", () => {

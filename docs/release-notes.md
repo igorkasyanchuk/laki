@@ -67,6 +67,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Fixed: a shared tab's link stopped (or past its hours) while a reader's request was under way could still answer it once; a tab closed as its link was being made got one.
 - A bot's batch can be cancelled from the phone again, and with Full access tried again or changed; its result opens there. Files past its plan are still allowed on the Mac only.
 - `laki phone send` looks for secrets in a .docx, .xlsx or .pptx too: one with a key stays on the Mac, a clean one no longer carries the warning.
+- Telegram: `/new <project> --branch <name> <task>` starts a workspace on a local branch you have, and a project's 🌿 On branch in /menu lists the free ones to pick from (Control level).
 
 ## 0.108.0 · Dec 23, 2026
 

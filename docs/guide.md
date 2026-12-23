@@ -4189,7 +4189,8 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   any file and calls Laki as you, past the chat's level, after you type FULL ACCESS (an agent or a phone can't turn it
   on). A message with nowhere
   to go asks *Where should this go?* with Laki AI's button and one per agent;
-  agents' Markdown comes as bold, code and links) or *Control* (also `/new <project> <task>` and a project's ➕ *New
+  agents' Markdown comes as bold, code and links) or *Control* (also `/new <project> <task>`, on a local branch there
+  already with `/new <project> --branch <name> <task>` or a project's 🌿 *On branch*, and a project's ➕ *New
   task*: the next message, typed or said, is the new workspace's task (a screenshot or a file with a caption: the
   caption and its path on this Mac), and you talk to it from then on; *Where should this go?* offers
   ➕ *New in* a project too; `/stop` as a reply to a push, or with a workspace's name, ends its turn as Esc does;

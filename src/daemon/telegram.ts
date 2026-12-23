@@ -132,7 +132,7 @@ export const telegramLog = (p: { n?: unknown } = {}) => activityList(Math.min(10
 const tabWords = (id: unknown) => (t => (t ? `${wsName(t.workspace)} · ${t.name}` : String(id)))(state.tabs.find(x => x.id === id))
 const lineOf = (method: string, p: Record<string, unknown>) =>
   method === 'send' ? `to ${tabWords(p.target)}: "${clip80(p.text)}"` : method === 'answer' ? `answered ${tabWords(p.tab)}: ${clip80(p.label ?? p.n)}` : method === 'wsNew' ? `new workspace in ${p.project}: "${clip80(p.prompt)}"` : method === 'dndSet' ? (p.off ? 'Do not disturb off' : `Do not disturb for ${p.minutes} minutes`) : method === 'stopAll' ? `stopped ${tabWords(p.tab)}` : method === 'aiQuestion' ? `Laki AI asked: "${clip80(p.text)}"` : method === 'prAct' ? `merged ${String(p.ws)}'s PR` : `${method}${p.ws || p.target ? ` (${p.ws ?? tabWords(p.target)})` : ''}`
-const READ = new Set(['state', 'screen', 'diff', 'chatRead', 'chatSearch']) // chatRead: a card's last reply, read as it shows; chatSearch: /find
+const READ = new Set(['state', 'screen', 'diff', 'chatRead', 'chatSearch', 'branches']) // chatRead: a card's last reply, read as it shows; chatSearch: /find
 async function act<R = unknown>(method: string, params: Record<string, unknown>): Promise<R> {
   try {
     if (!tgHooks.call) throw new Error('not ready')
@@ -523,9 +523,9 @@ async function take(u: Update, gap: boolean) {
   const words = heardText ?? (await wordsOf(m).catch(e => void sayIn(m, `Not taken: ${esc(scrub((e as Error).message))}`)))
   if (!words) return
   if (newIn && newIn.until > Date.now()) {
-    const p = newIn.project
+    const { project, branch } = newIn
     newIn = undefined
-    return void (await started(p, words).then(r => sayIn(m, r), e => sayIn(m, `Not started: ${esc(scrub((e as Error).message))}`)))
+    return void (await started(project, words, branch).then(r => sayIn(m, r), e => sayIn(m, `Not started: ${esc(scrub((e as Error).message))}`)))
   }
   const f = state.telegram?.focus && shownWs(state.telegram.focus) && agentsOf(state.telegram.focus)[0]
   if (f) return void (await act('send', { target: f.id, whenIdle: true, ...turnPrefix(words) }).then(() => react(m), e => sayIn(m, `Not sent: ${esc(scrub((e as Error).message))}`))) // U66: !model, !effort
@@ -587,7 +587,7 @@ const PAGE = 8
 const navKeys = new Map<string, string>()
 const navIds = new Map<string, string>()
 const kOf = (id: string) => navKeys.get(id) ?? (k => (navKeys.set(id, k), navIds.set(k, id), k))(navKeys.size.toString(36))
-const idOfK = (k: string, kind: 'p' | 'w') => (id => (id?.startsWith(`${kind}:`) ? id.slice(2) : undefined))(navIds.get(k))
+const idOfK = (k: string, kind: 'p' | 'w' | 'b') => (id => (id?.startsWith(`${kind}:`) ? id.slice(2) : undefined))(navIds.get(k))
 type Btn = { text: string; callback_data: string }
 type NavView = { text: string; kb: Btn[][] }
 type Tap = { id: string; data: string; message?: { message_id: number; chat: Chat; message_thread_id?: number } }
@@ -631,8 +631,20 @@ function projectView(id: string, page = 0): NavView | undefined {
     kb: [
       ...ws.slice(at * PAGE, (at + 1) * PAGE).map(w => [btn(`${DOTS[wsState(w.id)]} ${wsWordsOf(w)}${state.telegram?.focus === w.id ? ' 💬' : ''}`, `nav:w:${kOf(`w:${w.id}`)}`)]),
       ...pager(ws.length, at, n => `nav:p:${pk}:${n}`),
-      [btn('⬅ Projects', 'nav:P:0'), ...(levelAtLeast('control') ? [btn('➕ New task', `nav:n:${pk}`)] : []), btn('🔄', `nav:p:${pk}:${at}`)],
+      [btn('⬅ Projects', 'nav:P:0'), ...(levelAtLeast('control') ? [btn('➕ New task', `nav:n:${pk}`), ...(p.git === false ? [] : [btn('🌿 On branch', `nav:b:${pk}`)])] : []), btn('🔄', `nav:p:${pk}:${at}`)],
     ],
+  }
+}
+// M36: its local branches no worktree has, the first PAGE: a tap, then the next message is the task on it
+async function branchesView(id: string): Promise<NavView | undefined> {
+  const p = projectsOk().find(x => x.id === id)
+  if (!p) return
+  const r = await act<{ branches: string[]; out: Record<string, unknown> }>('branches', { project: p.id })
+  const free = r.branches.filter(b => !Object.hasOwn(r.out, b))
+  const more = free.length - PAGE
+  return {
+    text: `<b>${esc(p.name)}</b>: ${free.length ? 'a new workspace on which branch?' : 'no local branch is free: each one is checked out somewhere.'}${more > 0 ? `\n…and ${more} more: /new ${esc(p.name)} --branch &lt;name&gt; &lt;task&gt;` : ''}`,
+    kb: [...free.slice(0, PAGE).map(b => [btn(`🌿 ${b}`, `nav:nb:${kOf(`b:${p.id}\n${b}`)}`)]), [btn(`⬅ ${p.name}`, `nav:p:${kOf(`p:${p.id}`)}`)]],
   }
 }
 // the last thing its agent said (the Reader's chat), for its card
@@ -668,7 +680,7 @@ const sendView = (m: { message_thread_id?: number }, v: NavView) => out('sendMes
 // button each (the newest six) and, at Control, a new workspace in a project with it as the task
 const pend = new Map<string, { text: string; until: number }>()
 let pendN = 0
-let newIn: { project: string; until: number } | undefined // ➕ New task's project: the next message is its task
+let newIn: { project: string; branch?: string; until: number } | undefined // ➕ New task's project (🌿 On branch: and its branch): the next message is its task
 const TEN_MIN = 10 * 60_000
 function whereTo(m: TgMessage, words: string) {
   for (const [k, v] of pend) if (v.until < Date.now() || pend.size > 50) pend.delete(k)
@@ -679,14 +691,17 @@ function whereTo(m: TgMessage, words: string) {
   if (!kb.length) return void sayIn(m, 'Nothing to send it to: no agent here, and starting one needs the Control level (Settings › Telegram).')
   void out('sendMessage', { chat_id: chat(), text: 'Where should this go? Laki AI, an agent, or a new workspace with it as its task. (A reply to a push, or 💬 Talk here in /menu, skips this.)', ...(m.message_thread_id && { message_thread_id: m.message_thread_id }), reply_parameters: { message_id: m.message_id }, reply_markup: { inline_keyboard: kb } }).catch(e => log(`telegram: ${scrub((e as Error).message)}`))
 }
-// a new workspace from the chat (Control): talked to from then on
-async function started(project: string, task: string) {
+// a new workspace from the chat (Control), on a branch there already when one is named: talked to from then on
+async function started(project: string, task: string, branch?: string) {
   const p = projectsOk().find(x => x.id === project)
   if (!p) throw new Error('that project is gone, or hidden now')
-  const w = await act<{ id: string; name?: string }>('wsNew', { project: p.id, prompt: task })
+  // taken: which workspace has it, here (Recording mode's isn't named), before one of the hour's is spent
+  const at = branch && (await act<{ out: Record<string, { ws?: string }> }>('branches', { project: p.id })).out[branch]
+  if (at) throw new Error(`branch ${branch} is already checked out ${at.ws && shownWs(at.ws) ? `in workspace ${wsName(at.ws)}` : 'on this Mac'}`)
+  const w = await act<{ id: string; name?: string }>('wsNew', { project: p.id, prompt: task, ...(branch && { branch }) })
   T().focus = w.id
   save()
-  return `Started <b>${esc(wsWordsOf(w))}</b> in ${esc(p.name)}. Your next messages go to it (/talk off stops that); its pushes come here.`
+  return `Started <b>${esc(wsWordsOf(w))}</b> in ${esc(p.name)}${branch ? `, on <code>${esc(branch)}</code>` : ''}. Your next messages go to it (/talk off stops that); its pushes come here.`
 }
 // a tap on a menu's button: its view in place, or what it does
 async function nav(q: Tap, gap: boolean) {
@@ -764,12 +779,15 @@ async function nav(q: Tap, gap: boolean) {
     // in the card's place, with ⬅ Back to it (a menu never starts over from Projects) and 🔄 Again
     return void edit(kind === 's' ? await screenOf(t) : await diffOf(t), [[btn('⬅ Back', `nav:w:${a}`), btn('🔄 Again', `nav:${kind}:${a}`)]])
   }
-  if (kind === 'n') {
+  if (kind === 'n' || kind === 'b' || kind === 'nb') {
     if (!levelAtLeast('control')) return ans('Starting a workspace needs the Control level: Settings › Telegram')
-    if (!p || !projectsOk().some(x => x.id === p)) return old()
-    newIn = { project: p, until: Date.now() + TEN_MIN }
+    const [id, branch] = kind === 'nb' ? (idOfK(a, 'b')?.split('\n') ?? []) : [p] // no branch has a line break
+    const proj = projectsOk().find(x => x.id === id)
+    if (!proj) return old()
+    if (kind === 'b') return show(await branchesView(proj.id))
+    newIn = { project: proj.id, ...(branch && { branch }), until: Date.now() + TEN_MIN }
     ans()
-    return void say(`Send the task for <b>${esc(projectsOk().find(x => x.id === p)!.name)}</b>: type it or send a voice note. /cancel drops it.`)
+    return void say(`Send the task for <b>${esc(proj.name)}</b>${branch ? `, on <code>${esc(branch)}</code>` : ''}: type it or send a voice note. /cancel drops it.`)
   }
   if (kind === 'ta') {
     const x = pend.get(a)
@@ -926,7 +944,7 @@ const COMMANDS: [string, string, TgLevel][] = [
   ['ai', 'Laki AI: /ai <question>, or /ai and then just type', 'answer'],
   ['bots', 'Your bots and what each is doing; "Name: task" gives one a task', 'answer'],
   ['quiet', 'Do not disturb: /quiet 2h, /quiet 30m, /quiet off', 'answer'],
-  ['new', 'Start a workspace: /new <project> <task>', 'control'],
+  ['new', 'Start a workspace: /new <project> <task>, or /new <project> --branch <name> <task>', 'control'],
   ['stop', "Stop an agent's turn: reply to its push, or /stop <workspace>", 'control'],
   ['stopall', 'Stop every running turn in all projects: /stopall <how many run>', 'control'],
 ]
@@ -1011,9 +1029,12 @@ async function command(c: string, arg: string, m: TgMessage) {
       .filter(x => !x.kind && !x.archived && !(state.settings?.recording && x.private))
       .flatMap(x => [x.name, x.id].filter(n => n && low.startsWith(n.toLowerCase()) && /\s/.test(low[n.length] ?? '')).map(n => [x, n!] as const))
       .sort((a, b) => b[1].length - a[1].length)[0] ?? []
-    const task = said ? arg.slice(said.length).trim() : ''
-    if (!p || !task) return void sayIn(m, `/new &lt;project&gt; &lt;task&gt;, a project of: ${esc(state.projects.filter(x => !x.kind && !x.archived && !(state.settings?.recording && x.private)).map(x => x.name).join(', ') || 'none yet')}`)
-    return void sayIn(m, await started(p.id, task))
+    const rest = said ? arg.slice(said.length).trim() : ''
+    // M36: a branch only right after the project (a phone's keyboard makes -- a dash); later in the words it's the task's
+    const on = /^(?:--branch|[—–]branch|-b)(?:\s+(\S+)([^]*))?$/.exec(rest)
+    const task = on ? (on[2] ?? '').trim() : rest
+    if (!p || !task) return void sayIn(m, `/new &lt;project&gt; [--branch &lt;name&gt;] &lt;task&gt;, a project of: ${esc(state.projects.filter(x => !x.kind && !x.archived && !(state.settings?.recording && x.private)).map(x => x.name).join(', ') || 'none yet')}`)
+    return void sayIn(m, await started(p.id, task, on?.[1]))
   }
   if (c === 'stopall') {
     // M20: every turn under way in all projects, only with how many run typed back (a stray command stops nothing)
