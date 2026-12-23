@@ -1583,3 +1583,45 @@ test("A98: another bot's message doesn't follow a Done: workspace again nor mute
   await rig.rpc('botAsk', { id: bot.id, text: 'continue' })
   assert.deepEqual(await mine(), [false, 'bot'])
 })
+
+test("A100: a fresh chat's summaries keep apart from what a bot learned: 100 rules and the 3 newest; a 101st rule sends the oldest to the trash; ones saved without the mark cleaned once; Tidy leaves them", async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const mem = async () => (await rig.rpc('state')).bots[0]
+  const learn = (text: string) => rig.rpc('botRemember', { bot: bot.id, botKey: BOT_KEY, text })
+  for (let i = 1; i <= 100; i++) await learn(`rule ${i}`)
+  // four summaries from before the mark, among them
+  await rig.stop()
+  const file = join(rig.data, 'state.json')
+  const st = JSON.parse(readFileSync(file, 'utf8'))
+  st.bots[0].memory = [...st.bots[0].memory.slice(0, 50), ...[1, 2, 3, 4].map(i => ({ id: `old${i}`, text: `From an earlier chat: day ${i}`, at: i, auto: true, by: 'Helper' })), ...st.bots[0].memory.slice(50)]
+  writeFileSync(file, JSON.stringify(st))
+  await rig.start()
+  await rig.rpc('botSet', { id: bot.id, rotate: { turns: 1, summarize: true } })
+  const sums = async () => (await mem()).memory.filter((m: any) => m.chat).map((m: any) => m.text.replace('From an earlier chat: ', ''))
+  for (let i = 5; i <= 9; i++) {
+    or.answers.push(reply({ content: 'Ok.' }), reply({ content: `day ${i}` }))
+    await rig.rpc('botAsk', { id: bot.id, text: `turn ${i}` })
+    await until(async () => (await sums()).includes(`day ${i}`) && (await rig.rpc('botChats', { id: bot.id })).chats.length === i - 4, `rotated: ${i}`)
+    if (i === 5) assert.deepEqual([await sums(), (await mem()).memoryTrash.map((m: any) => m.id)], [['day 3', 'day 4', 'day 5'], ['old1']], 'the old ones marked, the extra one in the trash')
+  }
+  assert.deepEqual(await sums(), ['day 7', 'day 8', 'day 9'])
+  assert.equal((await mem()).memory.filter((m: any) => /^rule /.test(m.text)).length, 100, 'every rule kept')
+  assert.equal((await mem()).memoryTrash.length, 1, 'cleaned once: a later one just goes, its chat in Previous chats')
+  // a rule past 100: the oldest to the trash, back at your Restore once there's room
+  assert.equal((await learn('rule 101')).dropped, 'rule 1')
+  const gone = (await mem()).memoryTrash.find((m: any) => m.text === 'rule 1')
+  await assert.rejects(rig.rpc('botMemoryRestore', { id: bot.id, memory: gone.id }), /100 at most/)
+  await assert.rejects(rig.rpc('botMemoryRestore', { id: bot.id, memory: 'old1' }), /3 at most/)
+  // Keep it as yours, as the window saves it: no summary any more
+  const list = (await mem()).memory
+  await rig.rpc('botSet', { id: bot.id, memory: list.filter((m: any) => m.text !== 'rule 2').map((m: any) => (/day 9/.test(m.text) ? { ...m, auto: undefined, chat: undefined } : m)) })
+  assert.deepEqual(await sums(), ['day 7', 'day 8'])
+  assert.equal((await rig.rpc('botMemoryRestore', { id: bot.id, memory: gone.id })).text, 'rule 1')
+  assert.equal((await mem()).memory[0].text, 'rule 1')
+  const { validateTidyPlan } = await import('../src/shared/memoryTidy.ts')
+  assert.throws(() => validateTidyPlan([{ id: 'a', text: 'x', at: 1, auto: true, chat: true }], { drop: ['a'] }), /sums up an earlier chat/)
+})

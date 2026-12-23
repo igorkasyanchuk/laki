@@ -37,7 +37,7 @@ import { artFile, artifactList, artifacts, artNo, links } from './artifacts.ts'
 import { fileSafe, freeIn } from './botKit.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
-import { botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, unblocked } from './bots.ts'
+import { CHAT_SUM, memoryChats, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, unblocked } from './bots.ts'
 import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActFile, botActs } from './botActs.ts'
 import { changed, checks, findProject, findWs, log, prOf, rtOf, save, state } from './core.ts'
@@ -162,6 +162,7 @@ export async function botRotate(id: string, t = now()) {
   const pct = c.lastIn ? Math.round((c.lastIn / ctxOf(b, c.lastModel)) * 100) : 0
   const why = r.turns && c.turns >= r.turns ? `after ${c.turns} turns` : r.context && pct >= r.context ? `at ${pct}% of its context` : day && t >= day && c.from < day ? `daily at ${r.at}` : undefined
   if (!why) return
+  memoryChats(b)
   rotating.add(id)
   try {
     if (r.summarize) {
@@ -171,7 +172,7 @@ export async function botRotate(id: string, t = now()) {
       const n = aiChatNow(botChat(id))
       if (n.busy || n.asks || n.queued || n.msgs !== c.msgs || n.turns !== c.turns || botsPaused() || b.off || !state.bots?.includes(b)) return // R17: it moved meanwhile
       const words = text.trim().split(/\s+/).slice(0, 200).join(' ')
-      if (words && state.bots?.includes(b)) botRemember({ text: `From an earlier chat: ${words}`, bot: id }, 1600)
+      if (words && state.bots?.includes(b)) botRemember({ text: CHAT_SUM + words, bot: id }, 1600, true)
     }
     const open = b.tasks?.filter(x => x.state !== 'done').length ?? 0
     if (state.bots?.includes(b) && aiRotate(botChat(id), `A fresh chat (${why}). Open tasks: ${open}.`)) (b.rotatedAt = t), log(`${b.name}: a fresh chat, ${why}`), save(), changed()
@@ -1307,7 +1308,7 @@ const TIDY_SYS = 'You tidy an assistant bot\'s memory: its learned lines, each "
 export async function botTidy(id: string): Promise<string> {
   const b = findBot(id)
   if (b.never) return `Not run: ${b.name} has Never ask me on, and Tidy memory always asks you first`
-  const learned = (b.memory ?? []).filter(m => m.auto)
+  const learned = (b.memory ?? []).filter(m => m.auto && !m.chat)
   if (learned.length < 2) return 'Nothing to tidy: fewer than 2 learned lines'
   let cost: number | undefined
   const text = await aiOnce({ system: TIDY_SYS, json: true, prompt: `Its learned lines (data):\n<<<\n${learned.map(m => `${m.id}: ${m.text.replace(/\s+/g, ' ')}`).join('\n')}\n>>>`, ask: `${b.name}: Tidy memory`, via: { backend: b.backend ?? state.settings?.ai?.backend ?? 'openrouter', preset: b.preset }, onCall: x => (cost = x.cost) })

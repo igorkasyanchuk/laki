@@ -265,7 +265,8 @@ export function MemoryList({ memory, save, global, compact, last, bot, forAll, t
   useEffect(() => { if (undo) { const t = setTimeout(() => setUndo(undefined), 8000); return () => clearTimeout(t) } }, [undo])
   const hit = (m: Memory) => !q.trim() || m.text.toLowerCase().includes(q.trim().toLowerCase())
   const mine = memory.filter(m => !m.auto)
-  const learned = memory.filter(m => m.auto)
+  const learned = memory.filter(m => m.auto && !m.chat)
+  const chats = memory.filter(m => m.chat && hit(m)) // A100: a bot's summaries of its earlier chats
   // C28: what an agent doesn't get of each list (a bot's has a budget of its own: bots.ts)
   const cut = bot ? undefined : { yours: memoryFit(memory, global ? 'global' : 'mine').left, learned: memoryFit(memory, 'learned').left }
   const unseen = new Set([...(cut?.yours ?? []), ...(cut?.learned ?? [])].map(m => m.id))
@@ -273,7 +274,7 @@ export function MemoryList({ memory, save, global, compact, last, bot, forAll, t
   const full = mine.length >= MEMORY_MAX
   const add = () => draft.trim() && !full && save([...memory, { id: newId(), text: draft.trim(), at: Date.now() }]).then(() => setDraft(''), () => {})
   // a learned one kept as yours: the agents' rolling list no longer drops it
-  const keep = (m: Memory) => !full && save([...memory.filter(x => x.id !== m.id), { ...m, auto: undefined, by: undefined, edited: Date.now() }]).catch(() => {})
+  const keep = (m: Memory) => !full && save([...memory.filter(x => x.id !== m.id), { ...m, auto: undefined, by: undefined, chat: undefined, edited: Date.now() }]).catch(() => {})
   const update = () => editing?.text.trim() && save(memory.map(m => (m.id === editing.id ? { ...m, text: editing.text.trim(), edited: Date.now() } : m))).then(() => setEditing(null), () => {})
   const back = (id: string) => void restore!(id).then(() => setUndo(u => (u?.id === id ? undefined : u)), e => setErr(String(e?.message ?? e)))
   const remove = (m: Memory) => restore ? void save(memory.filter(x => x.id !== m.id)).then(() => setUndo(m), e => setErr(String(e?.message ?? e))) : void ask('Delete this memory?', { text: m.text.length > 120 ? `${m.text.slice(0, 120)}…` : m.text, ok: 'Delete', danger: true }).then(y => y && save(memory.filter(x => x.id !== m.id)).catch(() => {}))
@@ -383,6 +384,14 @@ export function MemoryList({ memory, save, global, compact, last, bot, forAll, t
       {!learned.length && <p className="muted small">{bot ? 'Nothing yet: it adds what it learns as it works.' : 'Nothing yet: agents add what they learn as they work here.'}</p>}
       {!!learned.length && !learned.some(hit) && <p className="muted small">None has “{q.trim()}”.</p>}
       {[...learned].reverse().filter(hit).map(m => item(m))}
+      {!!chats.length && (
+        <div className="mem-head">
+          <span className="muted small" data-tip="Its summaries of the chats a Fresh chat ended, the newest few">
+            Earlier chats
+          </span>
+        </div>
+      )}
+      {[...chats].reverse().map(m => item(m))}
         </>
       )}
       {restore && !!trash?.length && (

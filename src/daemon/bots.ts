@@ -25,7 +25,7 @@ import { BOT_JOINS, JOIN_TABS, onlyProjects, PERM_ASKS, recorded, withinCeiling 
 import type { View } from '../shared/types.ts'
 import { parseAt } from '../shared/when.ts'
 import { lastKept } from './reply.ts'
-import { type Agent, type BotTool, AI_BACKENDS, AI_CONTEXT_MAX, askHolds, askOpen, type BotFollow, BOT_GOAL_MAX, BOT_PROMPTS, hmOk, restTill, BOT_FALLBACKS, BOT_HOPS, BOT_TEAMS, BOT_WAIT_ON, BOT_AFTER, blockersOf, IDLE_MAX, type BotFallback, BOT_ALERTS, type BotAlerts, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type MemoryFrom, MEMORY_TRASH_DAYS, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
+import { type Agent, type BotTool, AI_BACKENDS, AI_CONTEXT_MAX, askHolds, askOpen, type BotFollow, BOT_GOAL_MAX, BOT_PROMPTS, hmOk, restTill, BOT_FALLBACKS, BOT_HOPS, BOT_TEAMS, BOT_WAIT_ON, BOT_AFTER, blockersOf, IDLE_MAX, type BotFallback, BOT_ALERTS, type BotAlerts, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type MemoryFrom, MEMORY_TRASH_DAYS, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_CHATS, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
 import { toolsNow, toolsOf } from './botTools.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { DONE_ASK, DONE_FACT, doneFacts, doneOk } from '../shared/botDone.ts'
@@ -474,13 +474,13 @@ export function tasksOf(v: unknown, was: BotTask[] = []): BotTask[] | undefined 
 function memoryOf(v: unknown, was: Memory[] = []): Memory[] | undefined {
   if (!Array.isArray(v)) throw new Error('memory: a list')
   const out: Memory[] = []
-  for (const x of v.slice(0, MEMORY_MAX * 2)) {
+  for (const x of v.slice(0, MEMORY_MAX * 2 + MEMORY_CHATS)) {
     const text = String((x as Memory)?.text ?? '').trim().slice(0, 2000)
     if (!text) continue
     const old = was.find(m => m.id === (x as Memory)?.id)
     // one sent without auto: yours (Keep it as yours drops auto and by); never made a learned one here
     const mine = old?.auto && !(x as Memory)?.auto
-    out.push(old ? { ...old, text, ...((old.text !== text || mine) && { edited: now() }), ...(old.text !== text && { was: old.text.slice(0, 2000) }), ...(mine && { auto: undefined, by: undefined }) } : { id: randomUUID().slice(0, 8), text, at: now() })
+    out.push(old ? { ...old, text, ...((old.text !== text || mine) && { edited: now() }), ...(old.text !== text && { was: old.text.slice(0, 2000) }), ...(mine && { auto: undefined, by: undefined, chat: undefined }) } : { id: randomUUID().slice(0, 8), text, at: now() })
   }
   return out.length ? out : undefined
 }
@@ -488,8 +488,23 @@ function memoryOf(v: unknown, was: Memory[] = []): Memory[] | undefined {
 function memorySet(b: Bot, v: unknown) {
   const was = b.memory ?? []
   b.memory = memoryOf(v, was)
-  const gone = was.filter(m => !b.memory?.some(x => x.id === m.id))
-  if (gone.length) b.memoryTrash = [...(b.memoryTrash ?? []), ...gone.map(m => ({ ...m, gone: now(), i: was.indexOf(m) }))].slice(-MEMORY_MAX)
+  memoryGone(b, was.filter(m => !b.memory?.some(x => x.id === m.id)), was)
+}
+// twice MEMORY_MAX kept: a list full of old summaries (memoryChats) pushes out none of the lines you deleted
+function memoryGone(b: Bot, gone: Memory[], was: Memory[]) {
+  if (gone.length) b.memoryTrash = [...(b.memoryTrash ?? []), ...gone.map(m => ({ ...m, gone: now(), i: was.indexOf(m) }))].slice(-MEMORY_MAX * 2)
+}
+// A100: the summaries saved before they had their mark (botRotate, as it next runs): marked now, all but the newest to the trash
+export const CHAT_SUM = 'From an earlier chat: '
+export function memoryChats(b: Bot) {
+  const was = b.memory ?? []
+  const old = was.filter(m => m.auto && !m.chat && m.text.startsWith(CHAT_SUM))
+  if (!old.length) return
+  old.forEach(m => (m.chat = true))
+  const keep = new Set(was.filter(m => m.chat).slice(-MEMORY_CHATS))
+  memoryGone(b, old.filter(m => !keep.has(m)), was)
+  b.memory = was.filter(m => !m.chat || keep.has(m))
+  save()
 }
 // its Undo and Restore (the Memory tab's): back where it was
 export function botMemoryRestore(o: { id?: unknown; memory?: unknown }) {
@@ -499,7 +514,8 @@ export function botMemoryRestore(o: { id?: unknown; memory?: unknown }) {
   const { gone, i, ...line } = m
   void gone
   const list = b.memory ?? []
-  if (list.filter(x => !!x.auto === !!line.auto).length >= MEMORY_MAX) throw new Error(`${MEMORY_MAX} at most: delete one first`)
+  const max = line.chat ? MEMORY_CHATS : MEMORY_MAX
+  if (list.filter(x => !!x.auto === !!line.auto && x.chat === line.chat).length >= max) throw new Error(`${max} at most: delete one first`)
   list.splice(Math.min(i, list.length), 0, line)
   b.memory = list
   b.memoryTrash = b.memoryTrash!.filter(x => x !== m)
@@ -711,9 +727,10 @@ export function botScope(method: string, p: Record<string, unknown>) {
   if (!got.size && !GATES[method]?.read && !BOT_GLOBAL(method, p)) throw new Error(`${b.name} is kept to ${names(b.projects)}: ${method} names none of them`)
 }
 // laki_bot_remember (its chat's tool, call() gives the bot): a line of its own memory, auto (the user's are the Settings
-// tab's); MEMORY_MAX of them, the oldest auto one goes. ponytail: no compaction (memory.ts' is a project's: its repo's
+// tab's); MEMORY_MAX of them, the oldest auto one goes, to its trash. chat (A100): botRotate's summary of the chat it ends:
+// MEMORY_CHATS of those, the oldest goes (its chat stays in Previous chats), never a line it learned. ponytail: no compaction (memory.ts' is a project's: its repo's
 // file, its log, its run); the oldest going is the bound
-export function botRemember(o: { text?: string; bot?: string; botChat?: string }, len = MEMORY_AUTO_LEN) { // len: R11's summary's (botRotate)
+export function botRemember(o: { text?: string; bot?: string; botChat?: string }, len = MEMORY_AUTO_LEN, chat?: true) { // len, chat: R11's summary's (botRotate)
   if (!o.bot) throw new Error("only in a bot's chat: a project's memory is laki_memory_write")
   const b = findBot(o.bot)
   const text = String(o.text ?? '').trim().slice(0, len)
@@ -721,10 +738,11 @@ export function botRemember(o: { text?: string; bot?: string; botChat?: string }
   const list = b.memory ?? []
   const had = list.find(m => m.text === text) // F56: there already, learned or yours: nothing added, no older line lost for it
   if (had) return { remembered: text, already: had.id }
-  const autos = list.filter(m => m.auto)
-  const drop = autos.length >= MEMORY_MAX ? autos[0].id : undefined
+  const autos = list.filter(m => m.auto && m.chat === chat)
+  const drop = autos.length >= (chat ? MEMORY_CHATS : MEMORY_MAX) ? autos[0].id : undefined
+  if (!chat) memoryGone(b, list.filter(m => m.id === drop), list)
   const from = botMemo(b.id, o.botChat) // F10: where it learned it: the turn's (its chat, a workspace's wake-up, a routine)
-  b.memory = [...list.filter(m => m.id !== drop), { id: randomUUID().slice(0, 8), text, at: now(), auto: true, by: b.name, ...(from && { from }) }]
+  b.memory = [...list.filter(m => m.id !== drop), { id: randomUUID().slice(0, 8), text, at: now(), auto: true, by: b.name, ...(chat && { chat }), ...(from && { from }) }]
   return done({ remembered: text, ...(drop && { dropped: list.find(m => m.id === drop)!.text }) })
 }
 // F16: Lanes: an Entry point bot's (router) main-chat turn that starts work makes a lane, a thread of its own for that

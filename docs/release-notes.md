@@ -56,6 +56,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - What you order from a bot in a thread answers there: its check-ins, a batch's cards and end, a workflow run's question and end (in the main chat once that thread is closed).
 - Fixed: any routine, event or other bot's message started a bot's wake-up limits over and had it follow (and mute) finished workspaces again: only your own message does now.
 - Stop in a bot's thread stops that thread alone: what the bot does and follows in its other chats goes on.
+- A bot's daily summaries of its earlier chats no longer push out what it learned: the three newest are kept apart (*Earlier chats* in its Memory tab), and a learned line that goes past 100 waits in *Deleted* for 30 days.
 
 ## 0.108.0 · Dec 23, 2026
 

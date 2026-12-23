@@ -498,12 +498,13 @@ export type Project = { teamMessages?: 'ask' /* A64: messages within a family (a
 }
 // each mark unset: on; at: where a row shows them (unset: start, by the status circle)
 export type PRMarks = { approved?: boolean; mine?: boolean; commented?: boolean; at?: 'start' | 'name' | 'end' }
-export type Memory = { id: string; text: string; at: number; edited?: number; auto?: boolean; by?: string; from?: MemoryFrom; was?: string } // at: when it was added; auto: an agent's (auto-memory), else the user's; by: who (an agent, its workspace); F10: from: a bot's learned line's source; was: its text before the last edit
+export type Memory = { id: string; text: string; at: number; edited?: number; auto?: boolean; by?: string; from?: MemoryFrom; was?: string; chat?: true } // chat (A100): a bot's summary of a chat it ended (MEMORY_CHATS kept, out of MEMORY_MAX); at: when it was added; auto: an agent's (auto-memory), else the user's; by: who (an agent, its workspace); F10: from: a bot's learned line's source; was: its text before the last edit
 // F10: where a bot learned a line (bots.ts botRemember: the turn's): your chat with it (ref: a thread), a workspace's
 // wake-up (ref: its id), a routine (ref: its id), another bot's or agent's message (chat, label: whose); label: its name then
 export type MemoryFrom = { kind: 'you' | 'chat' | 'workspace' | 'routine'; ref?: string; label?: string }
 export const MEMORY_TRASH_DAYS = 30 // a bot's deleted memory lines: Undo, or Restore for this long (botMemoryRestore)
 export const MEMORY_MAX = 100 // each kind's: the user's (refused past it), agents' (the oldest goes)
+export const MEMORY_CHATS = 3 // A100: a bot's summaries of its earlier chats kept (Fresh chat), the newest
 export const MEMORY_AUTO_LEN = 600 // an agent's memory: the gist, in a line or two
 // a compaction of a project's learned memories (daemon/memory.ts): why (you: Compact now; days: its every N days; full:
 // MEMORY_MAX reached), how many before and after; the log (memoryCompactLog) keeps each one's texts too

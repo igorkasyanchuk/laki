@@ -106,7 +106,7 @@ F10, its memory's trail (`Memory.from`, `MemoryFrom`, `Memory.was`, `Bot.memoryT
 of the turn it's in (`aiWake.memo`: ai.ts' `Thread.memo`, set as aiAsk starts: its `memo` param, else the chat: `label`
 whose, `ref` a thread): a workspace's wake-up (botsWake: the first workspace among its events, id and name), a routine
 (schedule.ts askBot: its id and name). An edit keeps the text before (`memoryOf`'s `was`). A line gone from the list
-`botSet` gets goes to `memoryTrash` with where it was (`memorySet`, the newest MEMORY_MAX); `botMemoryRestore` (the
+`botSet` gets, or pushed out past MEMORY_MAX, goes to `memoryTrash` with where it was (`memoryGone`, the newest 200); `botMemoryRestore` (the
 window's, GATES) puts it back there (refused past MEMORY_MAX of its kind); `botsTick` drops one past MEMORY_TRASH_DAYS.
 The Memory tab (Project.tsx MemoryList with `restore`): find, All | Yours | Learned, the source as a link (a workspace,
 a routine: its Tasks tab), `was:` in the time's tip, a delete at once with Undo (8 s) and *Deleted* with Restore.

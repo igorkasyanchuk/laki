@@ -18,6 +18,7 @@ export function validateTidyPlan(memory: Memory[], plan: unknown): TidyPlan {
     const m = by.get(id)
     if (!m) throw new Error(`no line ${id} in its memory`)
     if (!m.auto) throw new Error(`line ${id} is yours: Tidy memory never changes your lines`)
+    if (m.chat) throw new Error(`line ${id} sums up an earlier chat: Tidy memory leaves those`)
     if (seen.has(id)) throw new Error(`line ${id} is in the plan twice`)
     seen.add(id)
   }
