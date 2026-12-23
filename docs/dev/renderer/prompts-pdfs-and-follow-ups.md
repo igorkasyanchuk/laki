@@ -86,4 +86,6 @@ is an `<iframe sandbox="">` of text.ts `sealed` (no script, nothing from the net
 page* (the menu, Changes) is another thing: the page live, with its scripts and files, in the artifacts' viewer.
 **A chat read on by what changed** (U123): with `tail: true` `chatRead` sends `said` from the window's `[tail]` on (meters.ts
 `tailSince`: each line's hash as last sent, the first changed since each of the last 32 versions), else all of it; places.ts
-`joinTail` puts it onto the Reader's lines, the ones before the same objects. No capability: an older daemon sends it whole.
+`joinTail` puts it onto the Reader's lines, the ones before the same objects. No capability: an older daemon sends it whole. Its lines
+are `ReaderRows` (memo, U124): the box's draft, a quote and the tab's progress draw none again; what a line does goes through
+`acts` and `tabOf` (the latest render's), an extension's chips through the `Chips` context.

@@ -1519,6 +1519,19 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click('.rd-jump button[aria-label="Your next prompt"]')()
       await nap(600)
     }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll')) && !document.querySelector('.rd-end')")],
+    // U124: ten letters typed in the box draw none of the chat's lines again (React's props of each are the very ones
+    // they were: a drawn line has new ones), a new message does
+    ['reader-type', async () => {
+      const props = '(e => e[Object.keys(e).find(k => k.startsWith("__reactProps$"))])'
+      await js(`window.lakiRows = [...document.querySelectorAll('.reader-col > .rd-you, .reader-col > .rd-agent')].map(e => [e, ${props}(e)])`)
+      for (let i = 1; i <= 10; i++) await typeIn('.rd-box textarea', 'ten letter'.slice(0, i))
+      await nap(200)
+      const again = await js<string>(`(l => l.length ? String(l.filter(([e, p]) => ${props}(e) !== p).length) : 'no lines')(window.lakiRows)`)
+      if (again !== '0') throw new Error(`typing drew ${again} of the chat's lines again`)
+      readerSays('agent_message', 'And the semicolon.')
+      await waitFor(() => hasText('.reader .rd-agent', 'And the semicolon.'), 'a new line')
+      await typeIn('.rd-box textarea', '')
+    }, () => js<boolean>("delete window.lakiRows && !document.querySelector('.rd-box textarea').value")],
     // U108: scrolled up, another workspace and back: the same message where it was
     ['reader-place', async () => {
       const top = () => js<string>("(t => (e => (e ? `${e.dataset.i}:${Math.round(e.getBoundingClientRect().top - t)}` : ''))([...document.querySelectorAll('.reader-scroll [data-i]')].find(e => e.getBoundingClientRect().top >= t)))(document.querySelector('.reader-scroll')?.getBoundingClientRect().top)")

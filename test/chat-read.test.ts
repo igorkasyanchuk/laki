@@ -1,6 +1,8 @@
 // F39: a laki_show call in a chat as the Reader's card has it (share.ts showOf, showEnds): its title, its files, your answer,
 // read a chunk at a time as a transcript grows
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { readersOld, tailSince } from '../src/daemon/meters.ts'
 import { joinTail } from '../src/renderer/src/places.ts'
@@ -154,4 +156,12 @@ test('U123: tails rebuild the whole chat: 100 appends, a last line that grows, a
   assert.equal(joinTail({ said: [1, 2, 3], earlier: 5 }, { said: [9], tail: 2, earlier: 4 }), undefined)
   assert.equal(joinTail({ said: [1], earlier: 0 }, { said: [9], tail: 2 }), undefined)
   assert.equal(joinTail(undefined, { said: [9], tail: 1 }), undefined)
+})
+
+test('U124: the Reader hands its lines nothing that a typed letter changes', () => {
+  const src = readFileSync(join(import.meta.dirname, '../src/renderer/src/Reader.tsx'), 'utf8')
+  assert.match(src, /const ReaderRows = memo\(/)
+  const use = src.match(/<ReaderRows ([^\n]*) \/>/)![1]
+  assert.deepEqual([...use.matchAll(/(\w+)=\{/g)].map(m => m[1]).sort(), ['acts', 'allowed', 'api', 'apps', 'chipsAt', 'exited', 'known', 'opened', 'running', 'said', 'shown', 'tabOf', 'thoughts', 'times', 'width', 'ws'])
+  assert.doesNotMatch(use, /=>|=\{\{|\btext\b|\bre\b/, 'no draft, no quote, nothing made on the spot')
 })

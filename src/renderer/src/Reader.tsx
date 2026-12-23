@@ -10,7 +10,7 @@ import { agentSaid, HANDOFF } from '../../shared/fence'
 import { mentionText, useRefDrop } from './refDrop'
 import { plainLine } from '../../shared/island'
 import { readerSel, ReaderReply, type SelectionUse } from './SelPill'
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createContext, memo, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AskCmd, AskDiff, AskSecretStrip, AskSteps, Choice, choiceProps, DiffFind, hiddenChips, useExplain, useSayWhy } from './Diff'
 import { ProofList } from './Proof'
 import type { SpendView } from './Spend'
@@ -96,6 +96,11 @@ export function readerJump(tab: string, to: { who: string; text: string; at?: nu
   dispatchEvent(new CustomEvent('laki-reader-jump', { detail: tab }))
 }
 
+const NONE: Said[] = []
+// a turn's chips among the lines, drawn as the Reader is (its extensions' data moves), the lines around them not (U124)
+const Chips = createContext<(marks: TurnMark[]) => ReactNode>(() => null)
+const RowChips = ({ marks }: { marks: TurnMark[] }) => useContext(Chips)(marks)
+type Known = { files: Set<string>; root?: string; at?: string } // the workspace's files (FileRefs)
 export function Reader({ tab, project, api, active, look = {}, pulse, onReply, onSelection }: { tab: TabView; project?: string; api: ReaderApi; active: boolean; look?: ReaderLook; pulse?: ReactNode /* U38: the workspace's other tabs at work, while this one is idle */; onReply?: (text: string, at: { x: number; y: number }) => void; onSelection?: (text: string, how: SelectionUse) => void /* U39: its selected words */ }) {
   const [big, setBig] = useState<{ src: string; alt: string } | null>(null) // a message's picture, large
   // U2: the AI button (App's .ai-fab-wrap, by the main area's bottom right) goes up over this box, not onto its Send;
@@ -488,7 +493,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   const uiDraw = useMemo(() => (json: string) => <UiBlock json={json} onSend={text => void api.send(tab.id, text).catch(() => {})} trusted={repo ? ['github.com'] : undefined} />, [tab.id, !!repo])
   // the chat's lines: what Tool calls in the Reader hides goes in runs, each one line (n steps hidden · Show)
   const running = tab.status === 'running'
-  const shown = useMemo(() => readerShown(said ?? [], look.tools, running), [said, look.tools, running])
+  const shown = useMemo(() => readerShown(said ?? NONE, look.tools, running), [said, look.tools, running])
   // a jump: its message found, its hidden run shown, scrolled to the middle and lit a moment. Not among them yet: the
   // next read (ponytail: one older than the Reader's last 400 messages never is)
   useEffect(() => {
@@ -520,7 +525,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   const runCode = useMemo(() => (api.run ? (text: string, same?: boolean) => api.run!(tab, text, same) : undefined), [tab.id])
   // #8: the workspace's files, for the paths in its answers (MarkdownView FileRefs): read again as it says more, every 15 s
   // at most, the last change's read at the end of that wait (its final answer names the files it just made)
-  const [known, setKnown] = useState<{ files: Set<string>; root?: string; at?: string }>()
+  const [known, setKnown] = useState<Known>()
   const knownAt = useRef(0)
   const mounted = useRef(true)
   useEffect(() => ((mounted.current = true), () => void (mounted.current = false)), [])
@@ -540,91 +545,22 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     const has = (p: string) => there(known.root && p.startsWith(`${known.root}/`) ? p.slice(known.root.length + 1) : p.replace(/^\.\//, ''))
     return { has, open: (path: string, line?: number, editor?: boolean) => api.openAt!(tab, path, line, editor) }
   }, [known, tab.id])
-  const shownCards = (x: Said, i: number) => (x.shown ?? []).filter(s => s.end !== 'none').map((s, k) => <ShowCard key={`w${i}.${k}`} s={s} again={s.id && api.showAgain ? () => api.showAgain!(tab.id, s.id!) : undefined} />)
-  const line = (x: Said, i: number) => [
-    x.who === 'you' && nudgeSaid(x.text) ? (
-      <div key={i} data-i={i} className="rd-nudge muted small" data-tip={x.text}>
-        <Icon name="cornerUpRight" size={12} /> Laki nudged it: {nudgeSaid(x.text)}
-      </div>
-    ) : x.who === 'you' && agentSaid(x.text) ? (
-      // S63: another agent's message (laki send from its tab): its sender named, its words as it sent them
-      (m => (
-        <You key={i} i={i} width={paneW} text={m.text} onSource={re => toMsg(replySource(said!, re, i))}>
-          <div className="rd-from small muted" data-tip="Sent by another agent through Laki, not by you" data-msg={m.id}>From {m.tab} in {m.ws}{m.re && ` · answers ${m.re}` /* A66: its thread */}</div>
-        </You>
-      ))(agentSaid(x.text)!)
-    ) : x.who === 'you' ? (
-      <You key={i} i={i} width={paneW} text={x.text} onSource={re => toMsg(replySource(said!, re, i))} stopped={x.stopped} onEdit={x.stopped && !running && said!.slice(i + 1).every(y => y.who === 'think') ? () => (setDraft(splitReply(x.text)), box.current?.focus()) : undefined}>
-        {/* U19: Copy, Edit (into the box), Send again: a new turn, never an undo of what the agent did */}
-        <UserMsgActions text={x.text} onReply={() => reply('you', x.text)} onEdit={() => setDraft([splitReply(x.text)[0], typedOf(x.text)])} onResend={() => api.send(tab.id, x.text)} busy={running} />
-      </You>
-    ) : x.who === 'new' ? (
-      <div key={i} className="rd-new muted small" data-tip="The chat started over here (/clear): the agent doesn't see what's above">
-        New session
-      </div>
-    ) : x.who === 'think' ? (
-      <Thought key={i} i={i} text={x.text} took={x.took} live={running && i === said!.length - 1} />
-    ) : x.kid ? (
-      <KidRow key={i} i={i} kid={x.kid} live={tab.status !== 'exited'} />
-    ) : x.who === 'tool' ? (
-      <details key={i} data-i={i} className={x.fail ? 'rd-tool fail' : 'rd-tool'}>
-        <summary>
-          <span className={`rd-tool-pill ${running && i === said!.length - 1 ? 'ai-shimmer' : ''}`} data-tip={`${(n => `${n} ${n === 1 ? 'step' : 'steps'}`)(x.text.split('\n').length)}: click for each`}>
-            {toolSummary(x.text) || x.text.split('\n').at(-1)}
-          </span>
-          {x.fail ? <span className="rd-tool-fail"> · {x.fail} failed</span> : ''}
-          {[...x.text.matchAll(/^Skill: (.+)$/gm)].map(m => (
-            <span key={m[1]} className="rd-skill" data-tip={`It loaded the ${m[1]} skill`}>
-              skill · {m[1]}
-            </span>
-          ))}
-          {(a => a.length > 0 && <span className="rd-allowed" data-tip={a.map(r => `${r.tool} ${r.what}: allowed by the project's rule ${r.rule}`).join('\n')}> · {a.length} allowed by rule</span>)((tab.allowed ?? []).filter(r => x.text.includes(r.what)))}
-        </summary>
-        {api.step && x.ids ? <ToolSteps text={x.text} ids={x.ids} bad={x.bad} load={id => api.step!(tab.id, id)} /> : <pre>{linkify(x.text)}</pre>}
-        {x.found?.map(f => <FoundList key={f.step} f={f} line={x.text.split('\n')[f.step] ?? ''} onOpen={(path, line) => api.openAt?.(tab, known?.at && known.files.has(`${known.at}/${path}`) ? `${known.at}/${path}` : path, line) /* F6: a search's are from where it ran */} />)}
-      </details>
-    ) : (
-      <div key={i} data-i={i} className={running && i === said!.length - 1 ? 'rd-agent rd-growing' : 'rd-agent'}>
-        <Markdown src={x.text} chat />
-        {!(running && i === said!.length - 1) && x.text.trim() && <UserMsgActions whose="This answer" text={x.text} onReply={() => reply('agent', x.text)} />}
-      </div>
-    ),
-    ...(x.who === 'tool' && !x.kid && picsIn(x.text).length ? [<ToolPics key={`p${i}`} paths={picsIn(x.text)} open={(src, alt, el) => openFrom(el, () => setBig({ src, alt }))} ws={tab.workspace} />] : []), // C11: a click shows it large, as a message's picture
-    ...(x.stopped && x.who !== 'you' ? [<div key={`s${i}`} className="rd-stopped muted small">Stopped</div>] : []),
-    ...(times[i] && !(x.who === 'you' && nudgeSaid(x.text)) ? [<div key={`t${i}`} className={x.who === 'you' ? 'rd-time you muted' : 'rd-time muted'}>{times[i]}</div>] : []),
-    ...apps.filter(a => a.at === i).map(a => <McpApp key={a.id} app={a} tab={tab} api={api} />),
-    ...shownCards(x, i),
-  ]
-  const rows: React.ReactNode[] = []
-  let run: number[] = []
-  const flush = () => {
-    if (!run.length) return
-    const first = run[0]
-    if (opened.has(first)) rows.push(...run.flatMap(j => line(said![j], j)))
-    else {
-      const n = run.reduce((k, j) => k + (said![j].who === 'tool' ? said![j].text.split('\n').length : 1), 0)
-      rows.push(
-        <button key={`h${first}`} type="button" className="link rd-hidden muted small" data-tip="Settings › Layout › Tool calls in the Reader hides these" onClick={() => setOpened(o => new Set(o).add(first))}>
-          {n} {n === 1 ? 'step' : 'steps'} hidden · Show
-        </button>,
-        ...run.flatMap(j => apps.filter(a => a.at === j).map(a => <McpApp key={a.id} app={a} tab={tab} api={api} />)), // an app stays: it's the call's own page
-        ...run.flatMap(j => shownCards(said![j], j)), // and what it showed you
-      )
-    }
-    run = []
+  const allowed = useSame(tab.allowed)
+  const marks = useSame(tab.marks)
+  const { at: chipsAt, late } = useMemo(() => marksIn(said ?? NONE, api.turnChips ? (marks ?? []) : []), [said, marks, !!api.turnChips])
+  // what the lines do (ReaderRows): one object for the Reader's life, each asking the latest render
+  const nowTab = useRef(tab)
+  nowTab.current = tab
+  const tabOf = useCallback(() => nowTab.current, [])
+  const latestActs = useRef<RowActs>(undefined)
+  latestActs.current = {
+    source: (re, i) => toMsg(replySource(said!, re, i)),
+    edit: (d, focus = true) => (setDraft(d), focus && box.current?.focus()),
+    reply,
+    big: (src, alt, el) => openFrom(el, () => setBig({ src, alt })),
+    open: first => setOpened(o => new Set(o).add(first)),
   }
-  // P5: each turn's chips under it: before the first prompt of yours said after it ended; the rest (its last turn's, or a
-  // chat without times) at the end
-  const chipsAt = new Map<number, TurnMark[]>()
-  const late: TurnMark[] = []
-  if (api.turnChips) for (const m of tab.marks ?? []) (i => (i < 0 ? late.push(m) : chipsAt.set(i, [...(chipsAt.get(i) ?? []), m])))(said?.findIndex(x => x.who === 'you' && (x.at ?? 0) > m.at) ?? -1)
-  said?.forEach((x, i) => {
-    if (x.who === 'think' && look.thoughts === false) return // from before it was off
-    if (chipsAt.has(i)) (flush(), rows.push(<div key={`m${i}`} className="rd-marks">{api.turnChips!(tab, chipsAt.get(i)!)}</div>))
-    if (shown[i]) (flush(), rows.push(...line(x, i)))
-    else run.push(i)
-  })
-  flush()
+  const acts = useMemo((): RowActs => ({ source: (...a) => latestActs.current!.source(...a), edit: (...a) => latestActs.current!.edit(...a), reply: (...a) => latestActs.current!.reply(...a), big: (...a) => latestActs.current!.big(...a), open: (...a) => latestActs.current!.open(...a) }), [])
   return (
     <UiBlocks.Provider value={uiDraw}>
     <RunCode.Provider value={runCode}>
@@ -680,7 +616,9 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
               </div>
             </div>
           )}
-          {rows}
+          <Chips.Provider value={m => api.turnChips?.(tab, m)}>
+          <ReaderRows said={said ?? NONE} shown={shown} times={times} apps={apps} opened={opened} chipsAt={chipsAt} running={running} exited={tab.status === 'exited'} thoughts={look.thoughts !== false} width={paneW} known={known} allowed={allowed} ws={tab.workspace} api={api} tabOf={tabOf} acts={acts} />
+          </Chips.Provider>
           {tab.changes && tab.status !== 'running' && <TurnCard tab={tab} api={api} />}
           {tab.status !== 'running' && api.openProof && (p => p && <div className="rd-proof"><ProofList p={p} open={path => api.openProof!(tab, path)} spend={api.spend && (() => api.spend!(tab))} image={api.proofImage && (path => api.proofImage!(tab, path))} /></div>)(api.proof?.(tab))}
           {late.length > 0 && <div className="rd-marks">{api.turnChips!(tab, late)}</div>}
@@ -954,6 +892,108 @@ const UNSHOWN = 'too long to show you whole, or with characters you would not se
 // more: its name), what you answered, and Open again, to look at only
 const PICTURE = /\.(png|jpe?g|gif|webp|avif)$/i
 const ENDS = { closed: 'You closed it without an answer', timedOut: 'No answer in 30 minutes' }
+// U124: the chat's lines, on their own: a letter typed in the box, a quote set or the tab's progress draws none of them
+// again, only what they show does (said's untouched messages are the same objects: U123). tabOf, acts: always the
+// Reader's latest, never new; api: App's readerLive, the same
+type RowActs = { source: (re: string, i: number) => void; edit: (draft: [string, string], focus?: boolean) => void; reply: (who: 'you' | 'agent', words: string) => void; big: (src: string, alt: string, el: HTMLElement) => void; open: (first: number) => void }
+const ReaderRows = memo(function ReaderRows({ said, shown, times, apps, opened, chipsAt, running, exited, thoughts, width, known, allowed, ws, api, tabOf, acts }: { said: Said[]; shown: boolean[]; times: ReturnType<typeof readerTimes>; apps: App[]; opened: Set<number>; chipsAt: Map<number, TurnMark[]>; running: boolean; exited: boolean; thoughts: boolean; width: number; known?: Known; allowed?: TabView['allowed']; ws: string; api: ReaderApi; tabOf: () => TabView; acts: RowActs }) {
+  const shownCards = (x: Said, i: number) => (x.shown ?? []).filter(s => s.end !== 'none').map((s, k) => <ShowCard key={`w${i}.${k}`} s={s} again={s.id && api.showAgain ? () => api.showAgain!(tabOf().id, s.id!) : undefined} />)
+  const line = (x: Said, i: number) => [
+    x.who === 'you' && nudgeSaid(x.text) ? (
+      <div key={i} data-i={i} className="rd-nudge muted small" data-tip={x.text}>
+        <Icon name="cornerUpRight" size={12} /> Laki nudged it: {nudgeSaid(x.text)}
+      </div>
+    ) : x.who === 'you' && agentSaid(x.text) ? (
+      // S63: another agent's message (laki send from its tab): its sender named, its words as it sent them
+      (m => (
+        <You key={i} i={i} width={width} text={m.text} onSource={re => acts.source(re, i)}>
+          <div className="rd-from small muted" data-tip="Sent by another agent through Laki, not by you" data-msg={m.id}>From {m.tab} in {m.ws}{m.re && ` · answers ${m.re}` /* A66: its thread */}</div>
+        </You>
+      ))(agentSaid(x.text)!)
+    ) : x.who === 'you' ? (
+      <You key={i} i={i} width={width} text={x.text} onSource={re => acts.source(re, i)} stopped={x.stopped} onEdit={x.stopped && !running && said.slice(i + 1).every(y => y.who === 'think') ? () => acts.edit(splitReply(x.text)) : undefined}>
+        {/* U19: Copy, Edit (into the box), Send again: a new turn, never an undo of what the agent did */}
+        <UserMsgActions text={x.text} onReply={() => acts.reply('you', x.text)} onEdit={() => acts.edit([splitReply(x.text)[0], typedOf(x.text)], false)} onResend={() => api.send(tabOf().id, x.text)} busy={running} />
+      </You>
+    ) : x.who === 'new' ? (
+      <div key={i} className="rd-new muted small" data-tip="The chat started over here (/clear): the agent doesn't see what's above">
+        New session
+      </div>
+    ) : x.who === 'think' ? (
+      <Thought key={i} i={i} text={x.text} took={x.took} live={running && i === said.length - 1} />
+    ) : x.kid ? (
+      <KidRow key={i} i={i} kid={x.kid} live={!exited} />
+    ) : x.who === 'tool' ? (
+      <details key={i} data-i={i} className={x.fail ? 'rd-tool fail' : 'rd-tool'}>
+        <summary>
+          <span className={`rd-tool-pill ${running && i === said.length - 1 ? 'ai-shimmer' : ''}`} data-tip={`${(n => `${n} ${n === 1 ? 'step' : 'steps'}`)(x.text.split('\n').length)}: click for each`}>
+            {toolSummary(x.text) || x.text.split('\n').at(-1)}
+          </span>
+          {x.fail ? <span className="rd-tool-fail"> · {x.fail} failed</span> : ''}
+          {[...x.text.matchAll(/^Skill: (.+)$/gm)].map(m => (
+            <span key={m[1]} className="rd-skill" data-tip={`It loaded the ${m[1]} skill`}>
+              skill · {m[1]}
+            </span>
+          ))}
+          {(a => a.length > 0 && <span className="rd-allowed" data-tip={a.map(r => `${r.tool} ${r.what}: allowed by the project's rule ${r.rule}`).join('\n')}> · {a.length} allowed by rule</span>)((allowed ?? []).filter(r => x.text.includes(r.what)))}
+        </summary>
+        {api.step && x.ids ? <ToolSteps text={x.text} ids={x.ids} bad={x.bad} load={id => api.step!(tabOf().id, id)} /> : <pre>{linkify(x.text)}</pre>}
+        {x.found?.map(f => <FoundList key={f.step} f={f} line={x.text.split('\n')[f.step] ?? ''} onOpen={(path, line) => api.openAt?.(tabOf(), known?.at && known.files.has(`${known.at}/${path}`) ? `${known.at}/${path}` : path, line) /* F6: a search's are from where it ran */} />)}
+      </details>
+    ) : (
+      <div key={i} data-i={i} className={running && i === said.length - 1 ? 'rd-agent rd-growing' : 'rd-agent'}>
+        <Markdown src={x.text} chat />
+        {!(running && i === said.length - 1) && x.text.trim() && <UserMsgActions whose="This answer" text={x.text} onReply={() => acts.reply('agent', x.text)} />}
+      </div>
+    ),
+    ...(x.who === 'tool' && !x.kid && picsIn(x.text).length ? [<ToolPics key={`p${i}`} paths={picsIn(x.text)} open={acts.big} ws={ws} />] : []), // C11: a click shows it large, as a message's picture
+    ...(x.stopped && x.who !== 'you' ? [<div key={`s${i}`} className="rd-stopped muted small">Stopped</div>] : []),
+    ...(times[i] && !(x.who === 'you' && nudgeSaid(x.text)) ? [<div key={`t${i}`} className={x.who === 'you' ? 'rd-time you muted' : 'rd-time muted'}>{times[i]}</div>] : []),
+    ...apps.filter(a => a.at === i).map(a => <McpApp key={a.id} app={a} tab={tabOf()} api={api} />),
+    ...shownCards(x, i),
+  ]
+  const rows: React.ReactNode[] = []
+  let run: number[] = []
+  const flush = () => {
+    if (!run.length) return
+    const first = run[0]
+    if (opened.has(first)) rows.push(...run.flatMap(j => line(said[j], j)))
+    else {
+      const n = run.reduce((k, j) => k + (said[j].who === 'tool' ? said[j].text.split('\n').length : 1), 0)
+      rows.push(
+        <button key={`h${first}`} type="button" className="link rd-hidden muted small" data-tip="Settings › Layout › Tool calls in the Reader hides these" onClick={() => acts.open(first)}>
+          {n} {n === 1 ? 'step' : 'steps'} hidden · Show
+        </button>,
+        ...run.flatMap(j => apps.filter(a => a.at === j).map(a => <McpApp key={a.id} app={a} tab={tabOf()} api={api} />)), // an app stays: it's the call's own page
+        ...run.flatMap(j => shownCards(said[j], j)), // and what it showed you
+      )
+    }
+    run = []
+  }
+  said.forEach((x, i) => {
+    if (x.who === 'think' && !thoughts) return // from before it was off
+    if (chipsAt.has(i)) (flush(), rows.push(<div key={`m${i}`} className="rd-marks"><RowChips marks={chipsAt.get(i)!} /></div>))
+    if (shown[i]) (flush(), rows.push(...line(x, i)))
+    else run.push(i)
+  })
+  flush()
+  return rows
+})
+// each turn's chips (P5) under it: before the first prompt of yours said after it ended; the rest (its last turn's, or a
+// chat without times) at the end
+const marksIn = (said: Said[], marks: TurnMark[]) => {
+  const at = new Map<number, TurnMark[]>()
+  const late: TurnMark[] = []
+  for (const m of marks) (i => (i < 0 ? late.push(m) : at.set(i, [...(at.get(i) ?? []), m])))(said.findIndex(x => x.who === 'you' && (x.at ?? 0) > m.at))
+  return { at, late }
+}
+// the last value while the next says the same (a view's lists are new objects as anything on the tab changes)
+function useSame<T>(v: T): T {
+  const r = useRef(v)
+  if (r.current !== v && JSON.stringify(r.current) !== JSON.stringify(v)) r.current = v
+  return r.current
+}
+
 function ShowCard({ s, again }: { s: SaidShow; again?: () => void }) {
   const names = s.files.map(f => f.split('/').pop()!)
   return (
