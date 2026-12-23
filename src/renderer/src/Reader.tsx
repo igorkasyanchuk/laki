@@ -589,7 +589,9 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
         const s = e.currentTarget
         if (glide.current.frame && Math.abs(s.scrollTop - glide.current.at) <= 1) return // the glide's own
         cancelAnimationFrame(glide.current.frame), (glide.current.frame = 0)
-        pin(!s.dataset.jumped && s.scrollHeight - s.scrollTop - s.clientHeight < 40)
+        // only up leaves the end: as the box or the chat grows, the browser's own shift down comes here before their observer
+        pin(!s.dataset.jumped && (s.scrollHeight - s.scrollTop - s.clientHeight < 40 || (pinned.current && s.scrollTop >= glide.current.at)))
+        if (pinned.current) glide.current.at = s.scrollTop
         delete s.dataset.jumped
       }}>
         <ScrollEdge glass />
