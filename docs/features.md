@@ -55,7 +55,7 @@ short version.
 - **Message several workspaces**: pick rows in the sidebar (⌘-click, ⇧-click), then *Message them*: one follow-up to
   each one's agent, each with its status and an ✕; the ones that fail stay with why. `laki send --to ws1,ws2 "…"` too.
 - **Suggested tasks**: an agent that notices work outside its task (a flaky test, a bug next door) suggests it
-  (`laki suggest`) instead of starting it: a card under its tab with the why and the prompt, *Start*, *Edit first* or
+  (`laki suggest`) instead of starting it: a card under its tab (and in Needs you's *Suggested*) with the why and the prompt, *Start*, *Edit first* or
   *Dismiss*, and a bulb on its row. Nothing starts without you.
 - **Orchestrate**: a workspace an agent started says *Created by @lead* (a click goes to that tab), and the tab that started it has a workers dock: each worker's state, progress and question (answered there), failed ones until cleared, what they spent, and Allow N safe, Archive N done and Stop all, each asking first. A workspace you started by hand joins a lead later (its ⋯ › *Make it a worker of…*, `laki worker attach`) or leaves it (*Detach from its lead*). The orchestrator skill (`/laki:orchestrate` in Claude Code, `/laki-orchestrate` in OpenCode) has one agent split work across several,
   a workspace each, follow them up and bring their reports together. Agents also talk by name: `laki name backend`

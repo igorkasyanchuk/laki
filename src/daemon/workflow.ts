@@ -2794,6 +2794,7 @@ const SAMPLE_EVENTS: Record<string, Record<string, unknown>> = {
   'tab.new': { kind: 'agent' },
   'port.open': { port: 5173, command: 'node vite' },
   'artifact.new': { path: 'reports/totals.pdf', kind: 'pdf' },
+  'suggest.new': { id: 'a1b2c3', title: 'Fix the flaky checkout test', why: 'It failed twice today', prompt: 'Make test/checkout reliable' },
   'gate.held': { gate: 'ship', widget: 'sample', why: 'the changelog has no line for it' },
   'issue.labeled': { project: { id: 'web', name: 'web' }, number: 128, title: 'The cart total rounds wrong', url: 'https://github.com/acme/web/issues/128', label: 'laki', by: 'octocat', body: 'Adding two items at $0.10 shows $0.30.' },
   'pr.labeled': { project: { id: 'web', name: 'web' }, number: 64, title: 'Faster cart', url: 'https://github.com/acme/web/pull/64', label: 'laki-review', by: 'octocat' },

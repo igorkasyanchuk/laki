@@ -247,6 +247,7 @@ when it has them) and its own fields, 64 KB at most:
 | `tab.new` | a tab is opened (not the ones brought back as Laki starts) | `kind` (agent, shell, dev, script, ship) |
 | `port.open` | a port starts listening in a workspace (once each time) | `port`, `pid`, `command`, `name` (`.laki.json`'s `ports`) |
 | `artifact.new` | a new file among a workspace's artifacts (not one written again, nor in `scratch/` or Laki's own folders); 20 at a time | `path` (in `$LAKI_STORAGE_FOLDER`), `kind` (its extension: `pdf`) |
+| `suggest.new` | an agent (or a script) suggests a task (`laki suggest`), once per suggestion; you still Start it | `id`, `title`, `why`, `prompt` (2,000 characters) |
 | `gate.held` | a [gate](#gates-an-actions-gate) held a ship, a merge or an archive | `gate`, `widget`, `why` |
 | `tool.call` | Claude Code is about to make a tool call ([tool gates](#tool-calls-gate-tool-toolcall) can refuse it) | `tool`, `input` |
 | `tool.result` | A Claude Code tool call ended, done or failed (only for an extension that answers it; never a workflow's start) | `tool`, `error` (true when it failed), `summary` (what it gave back, or its error: secrets masked, 2,000 characters at most) |

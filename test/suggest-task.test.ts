@@ -1,6 +1,7 @@
 // #5: laki suggest (daemon/suggest.ts): an agent's suggested task is a card the user answers; nothing starts without them
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { suggestedIn } from '../src/renderer/src/text.ts'
 import { fresh } from './helpers.ts'
 
 test("suggest: an agent's card; the same title is the same card; withdraw an open one; dismissed stays dismissed; Start makes a workspace", async t => {
@@ -34,4 +35,10 @@ test("suggest: an agent's card; the same title is the same card; withdraw an ope
   // the CLI, in the agent's tab
   assert.match((await rig.cli('suggest', 'Tidy the logs', '--prompt', 'cut the debug lines')).err, /in an agent's tab, or --ws <ws>/)
   assert.match((await rig.cli('suggest', 'Tidy the logs', '--why', 'noisy', '--prompt', 'cut the debug lines', '--ws', ws.id)).out, /^suggested \(\w+\): a card in Laki/)
+})
+
+test("F73: Needs you's Suggested: the open ones, not of a muted or archived workspace", () => {
+  const s = (id: string, answered?: string) => ({ id, title: id, prompt: 'x', at: 1, ...(answered && { answered }) })
+  const list = suggestedIn([{ id: 'a', suggests: [s('1'), s('2', 'dismissed')] }, { id: 'b' }, { id: 'c', muted: true, suggests: [s('3')] }, { id: 'd', archived: 1, suggests: [s('4')] }] as unknown as Parameters<typeof suggestedIn>[0])
+  assert.deepEqual(list.map(x => [x.w.id, x.s.id]), [['a', '1']])
 })

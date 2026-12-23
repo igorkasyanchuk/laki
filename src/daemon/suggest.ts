@@ -7,6 +7,7 @@
 import { randomBytes } from 'node:crypto'
 import type { NewWs } from './core.ts'
 import { agentTab, changed, findWs, save, state, wsLog, wsNew } from './core.ts'
+import { widgetEvent } from './widgetEvents.ts'
 import type { Suggestion, Workspace } from '../shared/types.ts'
 
 export const SUGGEST_MAX = 10
@@ -44,6 +45,7 @@ export function suggest(p: { from?: unknown; ws?: unknown; title?: unknown; why?
   const s: Suggestion = { id: randomBytes(3).toString('hex'), title, prompt, at: Date.now(), ...(clip(p.why, 400) && { why: clip(p.why, 400) }), ...(by && { tab: by.id }) }
   keep(w, [...list, s])
   wsLog(w, `${by?.name ?? 'a script'} suggests a task: ${title}`)
+  widgetEvent('suggest.new', { id: s.id, title, why: s.why, prompt: prompt.slice(0, 2000) }, w.id, by, by ? { from: { tab: { id: by.id, name: by.name }, agent: by.name } } : {}) // F73
   return { id: s.id }
 }
 

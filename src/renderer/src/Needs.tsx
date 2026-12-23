@@ -8,7 +8,7 @@
 // 1–9 answer and Enter opens.
 import { haptic } from './haptic'
 import { useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
-import type { Ask, AskExplained, BotView, PopupView, Schedule, TabView, Unanswered, View, WorkspaceView } from '../../shared/types'
+import type { Ask, AskExplained, BotView, PopupView, Schedule, Suggestion, TabView, Unanswered, View, WorkspaceView } from '../../shared/types'
 import { cacheLeft, capSpent, capText } from '../../shared/types'
 import type { FlowView, PausedFlow } from '../../shared/workflow'
 import { FLOW_WHY } from '../../shared/island'
@@ -23,7 +23,7 @@ import { ProofList } from './Proof'
 import type { SpendView } from './Spend'
 import { HeldTurn } from './HeldTurn'
 import { Glyph } from './Glyph'
-import { hc, clock, isStale, STALE_AFTER } from './text'
+import { hc, clock, isStale, STALE_AFTER, type Suggested } from './text'
 import { probablyDone, signedOutNow, snoozeTimes } from '../../shared/nextStep'
 import { ago } from '../../shared/widget'
 import { ask, askText, Elapsed, Fold, Icon, keep, load, type MenuItem, MidText, Num, onClock, TimeLeft } from './ui'
@@ -85,6 +85,7 @@ export type NeedsApi = {
   popupAnswer?: (p: PopupPick) => void // M22: one of its buttons, from the list (the phone's too)
   botOpen?: (id: string) => void // Bots (Labs): a bot that asks you, its chat
   cold?: boolean // F66: a waiting card says when its cache goes cold (settings.coldHint)
+  suggest?: (w: WorkspaceView, s: Suggestion, act: 'start' | 'dismiss') => Promise<unknown> // F73: Suggested's (none at Answer only)
   left?: { open: (w: WorkspaceView) => void; ship: (w: WorkspaceView) => void; rm: (w: WorkspaceView) => void } // F65: Left unshipped's
 }
 
@@ -134,13 +135,14 @@ export async function bulkAnswer(ts: TabView[], allow: boolean, o: { view: View;
   else o.done(`${word} ${ts.length}`)
 }
 
-export function NeedsList({ items: given, unanswered = [], paused = [], flows: asking = [], waiting = [], gone = [], left = [], bots = [], popups = [], shut, onFold, api, next, staleAfter = STALE_AFTER }: { items: Need[]; unanswered?: (Unanswered & { w: WorkspaceView })[]; bots?: BotView[]; popups?: PopupView[]; paused?: PausedFlow[]; flows?: FlowView[]; waiting?: Schedule[]; gone?: WorkspaceView[]; left?: WorkspaceView[] /* F65: idle, kept from archiving by unfinished work */; shut: boolean; onFold: () => void; api: NeedsApi; next?: string; staleAfter?: number }) {
+export function NeedsList({ items: given, unanswered = [], paused = [], flows: asking = [], waiting = [], gone = [], left = [], suggested = [], bots = [], popups = [], shut, onFold, api, next, staleAfter = STALE_AFTER }: { items: Need[]; unanswered?: (Unanswered & { w: WorkspaceView })[]; bots?: BotView[]; popups?: PopupView[]; suggested?: Suggested[]; paused?: PausedFlow[]; flows?: FlowView[]; waiting?: Schedule[]; gone?: WorkspaceView[]; left?: WorkspaceView[] /* F65: idle, kept from archiving by unfinished work */; shut: boolean; onFold: () => void; api: NeedsApi; next?: string; staleAfter?: number }) {
   const [early, setEarly] = useState(unfolded)
   const [one, setOne] = useState('') // a phone's finished row tapped open (its tab and since when)
   const [apart, setApart] = useState<Set<string>>(new Set()) // groups shown Separately (by their asks and tabs: one that changes groups again)
   const [oldOpen, setOldOpen] = useState(false) // Probably done unfolded
   const [errs, setErrs] = useState<Map<string, string>>(new Map()) // a group's answer that failed for a tab (its id and wait): its own card, with why
   const [unOpen, setUnOpen] = useState(true) // Unanswered unfolded
+  const [sugOpen, setSugOpen] = useState(true) // Suggested unfolded
   const [leftOpen, setLeftOpen] = useState(false) // Left unshipped unfolded
   // a phone's Deck (2 or more asks): the front ask alone, its card at the bottom of the list over the phone's bar, its
   // buttons thumb-sized; answered, the next one springs in. Taps on its labeled choices only: no swipe answers an ask.
@@ -149,7 +151,7 @@ export function NeedsList({ items: given, unanswered = [], paused = [], flows: a
   const [later, setLater] = useState<string[]>([]) // the asks moved to the back (their tabs), in order
   const drag = useRef<{ x: number; y: number; id: number }>(undefined)
   const runs = api.flowAnswer ? asking : []
-  if (!given.length && !unanswered.length && !paused.length && !runs.length && !waiting.length && !gone.length && !left.length && !bots.length && !popups.length) return null
+  if (!given.length && !unanswered.length && !paused.length && !runs.length && !waiting.length && !gone.length && !left.length && !suggested.length && !bots.length && !popups.length) return null
   const g = phoneGroups(given)
   const items = api.phone ? [...g.asks, ...g.fails, ...g.done] : given
   const all: { id: string; x?: Need; r?: FlowView }[] = [...runs.map(r => ({ id: r.id, r })), ...g.asks.map(x => ({ id: x.t.id, x }))] // M9: a run's question too
@@ -260,6 +262,15 @@ export function NeedsList({ items: given, unanswered = [], paused = [], flows: a
             </div>
           )}
           {unOpen && api.unanswered && unanswered.map(u => <UnansweredRow key={u.id} u={u} api={api} />)}
+          {suggested.length > 0 && (
+            <div className="need-earlier">
+              <button type="button" className="need-earlier-head" aria-expanded={sugOpen} onClick={() => setSugOpen(!sugOpen)} data-tip="Tasks your agents suggested: nothing starts without you; counted nowhere">
+                <span className={`fold-chev${sugOpen ? '' : ' shut'}`}><Icon name="chevron" size={12} /></span>
+                Suggested · {suggested.length}
+              </button>
+            </div>
+          )}
+          {sugOpen && suggested.map(x => <SuggestedRow key={`${x.w.id}:${x.s.id}`} {...x} api={api} />)}
           {left.length > 0 && api.left && (
             <div className="need-earlier">
               <button type="button" className="need-earlier-head" aria-expanded={leftOpen} onClick={() => setLeftOpen(!leftOpen)} data-tip="Untouched long enough to archive, kept for work that isn't shipped; counted nowhere">
@@ -480,6 +491,26 @@ function LeftRow({ w, api }: { w: WorkspaceView; api: NeedsApi }) {
         <button type="button" onClick={() => api.left!.ship(w)}>Ship</button>
         <button type="button" className="ghost" onClick={() => api.left!.rm(w)}>Delete…</button>
       </div>
+    </div>
+  )
+}
+
+// F73: a task an agent suggested (laki suggest), as its card under that agent's tab: Start (a workspace of its own), Dismiss
+function SuggestedRow({ w, s, api }: Suggested & { api: NeedsApi }) {
+  const [busy, setBusy] = useState(false)
+  const go = (act: 'start' | 'dismiss') => (setBusy(true), void api.suggest!(w, s, act).finally(() => setBusy(false)))
+  return (
+    <div className="need-unans" data-suggested={s.id} aria-busy={busy || undefined}>
+      <div className="need-unans-q">{s.title}</div>
+      <div className="muted small">
+        {api.name(w)}{s.why && ` · ${s.why}`}
+      </div>
+      {api.suggest && (
+        <div className="need-unans-acts">
+          <button type="button" disabled={busy} data-tip="A new workspace of its own with this prompt" onClick={() => go('start')}>Start</button>
+          <button type="button" className="ghost" disabled={busy} onClick={() => go('dismiss')}>Dismiss</button>
+        </div>
+      )}
     </div>
   )
 }

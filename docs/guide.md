@@ -1877,7 +1877,8 @@ agent turn, no commit and nobody looking at it for that long is archived, with *
 another full period. Never one with uncommitted or unpushed work, a running agent, dev server or terminal program, a queued message, a pin or
 an *Important* mark, nor one on an SSH host or a codespace. One kept for unfinished work (unpushed commits, unsaved
 changes, a queued message) is in Needs you, under *Left unshipped · n* at its end, folded: why, how long since you
-touched it, and *Open*, *Ship* or *Delete…*; nothing counts it or pushes it. *Keep ones with an open PR* (on) leaves those alone too.
+touched it, and *Open*, *Ship* or *Delete…*; nothing counts it or pushes it. Above it, *Suggested · n* lists the tasks
+your agents suggested (`laki suggest`; not a muted workspace's), each with *Start* and *Dismiss*; not counted either. *Keep ones with an open PR* (on) leaves those alone too.
 
 What each sends is a prompt in Settings › *Pull requests*, which you can change: `{{pr}}` is the PR's number, `{{url}}`
 its link, `{{base}}` its base branch; the failing checks or the review threads go after it. *Reset* puts the default

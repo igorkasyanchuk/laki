@@ -535,3 +535,22 @@ test('events: artifact.new: once per new file; none for a rewrite, a restart, sc
   await until(() => got().some(e => e.path === 'one-more.md'), 'its event')
   assert.equal(got().length, 25)
 })
+
+// F73: a task an agent suggests, once; the same one again is no news
+test('events: suggest.new: once per suggestion, with its workspace and whose it is', async t => {
+  const rig = await fresh(t)
+  keeper(rig, 'sug', ['suggest.new'])
+  await on(rig, 'sug')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await rig.tab(ws.id)
+  const add = (title: string, who: object = { ws: ws.id }) => rig.rpc('suggest', { title, why: 'it failed twice', prompt: 'x'.repeat(3000), ...who })
+  const a = await add('Fix the flaky test')
+  assert.equal((await add('fix the flaky  test')).again, true)
+  const e = await until(() => kept(rig, 'sug')[0], 'its event')
+  assert.deepEqual([e.id, e.title, e.why, e.prompt.length, e.ws.id, e.from], [a.id, 'Fix the flaky test', 'it failed twice', 2000, ws.id, undefined])
+  // an agent's says so
+  await add('Bump the lockfile', { from: { tab: tab.id } })
+  const sent = (await rig.rpc('widgetEvents')).filter((x: any) => x.event === 'suggest.new').reverse()
+  assert.deepEqual(sent.map((x: any) => [x.ws, x.from?.agent]), [[ws.id, undefined], [ws.id, tab.name]])
+})

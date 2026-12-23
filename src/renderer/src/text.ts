@@ -4,7 +4,7 @@ import { plainLine, tookText } from '../../shared/island.ts'
 import { fenced, untrusted } from '../../shared/fence.ts'
 import { opLeft, opWords } from '../../shared/nextStep.ts'
 import { replySays, typedOf } from '../../shared/promptHistory.ts'
-import { type BotAct, type BotView, type CheckTally, COST_WARN, type CostWarn, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
+import { type BotAct, type BotView, type CheckTally, COST_WARN, type CostWarn, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type Suggestion as SuggestedTask, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
 export type { Template }
 
 import { clock, hc } from './clock.ts'
@@ -1878,3 +1878,6 @@ export function branchLine(o: { typed: string; branches: string[]; out: Record<s
   const n = branchesLike(o.branches, b).length
   return { kind: 'like', text: n ? `${n} ${n === 1 ? 'branch matches' : 'branches match'}` : 'No branch matches' }
 }
+// F73: Needs you › Suggested: the open tasks agents suggested, in workspaces you haven't muted
+export type Suggested = { w: WorkspaceView; s: SuggestedTask }
+export const suggestedIn = (ws: WorkspaceView[]): Suggested[] => ws.flatMap(w => (w.archived || w.muted ? [] : (w.suggests ?? []).filter(s => !s.answered).map(s => ({ w, s }))))

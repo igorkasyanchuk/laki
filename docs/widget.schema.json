@@ -146,6 +146,7 @@
               "base.failed",
               "base.fixed",
               "artifact.new",
+              "suggest.new",
               "custom.*"
             ]
           },
