@@ -2,7 +2,7 @@
 // its model forgets too), a Done: held till each is seen in the result, with where it is and the count; only the user's
 // own turn sets it
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { addsItem, cleanLink, focusFact, followUp, namesFocus, quotedIn } from '../src/shared/botFocus.ts'
@@ -151,4 +151,42 @@ test("A107: a PR said as #7 is kept by its URL: another project's #7 never prove
   await rig.rpc('prRefresh')
   await ask('no, #7', [call('laki_bot_focus', { op: 'set', kind: 'pr', ref: '#7' }), say('Which?')])
   assert.match(last(or.hits.at(-1)!.body), /several PRs are #7, give its URL/)
+})
+
+test("S83: a kept bot's target stays in its projects and folders: another project's spec, workspace or PR refused, a file whose folder was taken away never read", async t => {
+  const { or, rig, p, bot, ask, me } = await world(t)
+  const said = () => last(or.hits.at(-1)!.body)
+  const repoB = join(rig.home, 'repo-b')
+  cpSync(rig.repo, repoB, { recursive: true })
+  const pb = await rig.rpc('projectAdd', { path: repoB })
+  const spec = async (project: string) => `${project}/${(await rig.rpc('planNew', { project, kind: 'spec', title: 'Export' })).slug}`
+  const [sa, sb] = [await spec(p.id), await spec(pb.id)]
+  const wa = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'mine' })
+  const wb = await rig.rpc('wsNew', { project: pb.id, preset: 'none', name: 'theirs' })
+  writeFileSync(join(rig.home, 'gh', `pr-${wa.branch.replace(/\//g, '_')}.json`), JSON.stringify({ number: 8, title: 'Mine', state: 'OPEN', url: 'https://github.com/o/r/pull/8', statusCheckRollup: [] }))
+  await rig.rpc('prRefresh')
+  const set = (kind: string, ref: string) => ask(`work on ${ref}`, [call('laki_bot_focus', { op: 'set', kind, ref }), say('Looked.')])
+  await set('spec', sb) // kept to none yet: any
+  assert.equal((await me()).focus.ref, sb)
+  await rig.rpc('botSet', { id: bot.id, projects: [p.id] })
+  // the project taken away since: its spec isn't read any more
+  await ask('and a title in it', [call('laki_bot_focus', { op: 'add', items: ['a title'] }), say('Kept.')])
+  await ask('is it there?', [body => call('laki_bot_focus', { op: 'mark', ids: [idOf(body, 'a title')], state: 'done', proof: 'Export' }), say('Tried.')])
+  assert.match(said(), /failed: Keeper works in .+ only, not in /)
+  await set('spec', sa)
+  assert.equal((await me()).focus.ref, sa)
+  for (const [kind, ref] of [['spec', sb], ['workspace', wb.id], ['pr', 'https://github.com/o/r/pull/7']]) {
+    await set(kind, ref)
+    assert.match(said(), /failed: Keeper works in .+ only, not in /, kind)
+    assert.equal((await me()).focus.ref, sa, 'as it was')
+  }
+  await set('workspace', wa.id)
+  assert.equal((await me()).focus.ref, wa.id)
+  await set('pr', 'https://github.com/o/r/pull/8')
+  assert.equal((await me()).focus.ref, 'https://github.com/o/r/pull/8')
+  await ask('page A then', [call('laki_bot_focus', { op: 'set', kind: 'file', ref: 'page-a.html', items: ['a list'] }), say('Page A.')])
+  await rig.rpc('botSet', { id: bot.id, folders: [] })
+  await ask('is it in?', [body => call('laki_bot_focus', { op: 'mark', ids: [idOf(body, 'a list')], state: 'done', proof: 'ul' }), say('Tried.')])
+  assert.match(said(), /failed: .+page-a\.html: not in its folders of Keeper's/)
+  assert.equal((await me()).focus.items[0].state, 'open')
 })

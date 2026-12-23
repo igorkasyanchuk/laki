@@ -62,7 +62,8 @@ own for each thread. `laki_bot_focus` (`botFocus`, one of BOT_OWN): *set*, *add*
 the user's own turn (`aiTurn(chat).own`: a page's, an agent's or an event's words never move it); *mark done* needs
 `proof`, words the daemon finds in the result: the file or spec read then, else what the bot opened itself this turn
 (`focusSaw`, by the turn's signal: `botHttp`, `browse`, `artifactRead`…, never `state` or a screen, an agent's words are
-there). A PR said as #12 is kept by its URL (two projects may each have one). `cleanLink` drops a link's user info and token-like values; `secretsIn` refuses a secret. Each result has
+there). A target is inside the bot's projects and folders (S83: `keptTo`, `pathIn`), looked at again as an item is marked
+done. A PR said as #12 is kept by its URL (two projects may each have one). `cleanLink` drops a link's user info and token-like values; `secretsIn` refuses a secret. Each result has
 `brief`, what an agent is given. `botSystem(b, chat)` has it with the rules (`focusSays`, fenced). As a turn ends
 (ai.ts, before its answer is said) `focusTurn` keeps a thing the user asked for that the model forgot (`addsItem`: cue
 words) and gives a Done: with everything checked its address and count. `against` (bots.ts) is what stands against a

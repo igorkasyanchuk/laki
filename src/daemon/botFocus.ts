@@ -30,22 +30,35 @@ export function focusSaw(chat: string | undefined, method: string, r: unknown) {
   }
   if (signal) seen.set(signal, [...(seen.get(signal) ?? []), (typeof r === 'string' ? r : JSON.stringify(r) ?? '').slice(0, 500_000)].slice(-20))
 }
-function resultOf(f: BotFocus, chat: string): string[] {
-  if (f.kind === 'file') return existsSync(f.ref) && statSync(f.ref).size <= FILE_MAX ? [readFileSync(f.ref, 'utf8')] : []
-  if (f.kind === 'spec') return (([project, slug]) => [planGet({ project, kind: 'spec', slug }).markdown])(f.ref.split('/'))
-  const pr = f.kind === 'pr' && state.workspaces.map(w => prOf(w.id)).find(p => p?.url === f.ref)
+// S83: a target is in the bot's projects, as what its other tools name is (bots.ts botScope): one kept to none may
+// take one of whichever project, its own pages always
+const inIts = (b: Bot, project: string) => !b.projects?.length || b.projects.includes(project) || project === botChat(b.id)
+const nameOf = (id: string) => state.projects.find(p => p.id === id)?.name ?? id
+function keptTo(b: Bot, project: string) {
+  if (!inIts(b, project)) throw new Error(`${b.name} works in ${b.projects!.map(nameOf).join(', ')} only, not in ${nameOf(project)}: its Settings › Projects`)
+}
+// read again as it's marked: the user may have taken its folder or project since it was set (S83)
+function resultOf(b: Bot, f: BotFocus, chat: string): string[] {
+  if (f.kind === 'file') return (at => (existsSync(at) && statSync(at).size <= FILE_MAX ? [readFileSync(at, 'utf8')] : []))(pathIn(b, f.ref, { own: true }))
+  if (f.kind === 'spec') return (([project, slug]) => (keptTo(b, project), [planGet({ project, kind: 'spec', slug }).markdown]))(f.ref.split('/'))
+  const pr = f.kind === 'pr' && state.workspaces.filter(w => inIts(b, w.project)).map(w => prOf(w.id)).find(p => p?.url === f.ref)
   return [...(seen.get(aiTurn(chat).signal as AbortSignal) ?? []), ...(pr ? [JSON.stringify(pr)] : [])]
 }
 // its address, checked and as it's kept
 function refOf(b: Bot, kind: BotFocus['kind'], ref: string) {
   if (kind === 'link') return cleanLink(ref)
   if (kind === 'file') return pathIn(b, ref, { own: true })
-  if (kind === 'spec') return ref.startsWith(`${botChat(b.id)}/`) ? ref : (s => `${s.project}/${s.slug}`)(specRef(ref))
-  if (kind === 'workspace') return findWs(ref).id
+  if (kind === 'spec') return ref.startsWith(`${botChat(b.id)}/`) ? ref : (s => (keptTo(b, s.project), `${s.project}/${s.slug}`))(specRef(ref))
+  if (kind === 'workspace') return (w => (keptTo(b, w.project), w.id))(findWs(ref))
   if (!/^(#\d+|https:\/\/\S+)$/.test(ref)) throw new Error('ref: the PR as #12 or its URL')
-  if (!ref.startsWith('#')) return cleanLink(ref)
+  if (!ref.startsWith('#')) {
+    const url = cleanLink(ref)
+    const on = state.workspaces.filter(w => prOf(w.id)?.url === url)
+    if (on.length && !on.some(w => inIts(b, w.project))) keptTo(b, on[0].project)
+    return url
+  }
   // by its URL: two projects may each have a #12
-  const urls = [...new Set(state.workspaces.filter(w => !b.projects?.length || b.projects.includes(w.project)).flatMap(w => (p => (p && `#${p.number}` === ref ? [p.url] : []))(prOf(w.id))))]
+  const urls = [...new Set(state.workspaces.filter(w => inIts(b, w.project)).flatMap(w => (p => (p && `#${p.number}` === ref ? [p.url] : []))(prOf(w.id))))]
   if (urls.length !== 1) throw new Error(urls.length ? `several PRs are ${ref}, give its URL: ${urls.join(', ')}` : `no workspace has PR ${ref}: give its URL`)
   return cleanLink(urls[0])
 }
@@ -88,7 +101,7 @@ export function botFocus(o: { bot?: string; botChat?: string; op?: string; kind?
       else if (o.state === 'done') {
         const proof = one(o.proof, 200)
         if (!proof) throw new Error('proof: words you saw in the result')
-        if (!resultOf(f, chat).some(t => quotedIn(proof, t))) throw new Error(`not seen in ${f.title}: "${proof}". Open it yourself this turn and quote what shows it, or mark it missing`)
+        if (!resultOf(b, f, chat).some(t => quotedIn(proof, t))) throw new Error(`not seen in ${f.title}: "${proof}". Open it yourself this turn and quote what shows it, or mark it missing`)
         for (const i of its) Object.assign(i, { state: 'done', proof })
       } else if (o.state === 'missing' || o.state === 'open') for (const i of its) (i.state = o.state), delete i.proof
       else throw new Error('state: done, missing, open or dropped')
