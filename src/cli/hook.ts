@@ -30,8 +30,13 @@ try {
     if (text.trim()) payload = JSON.parse(text)
   }
 } catch {}
-// Cursor's payload: the user's email and folders go nowhere (not to the daemon, nor into a late hook's file)
-if (state === 'cursor' && payload && typeof payload === 'object') for (const k of ['user_email', 'workspace_roots']) delete (payload as Record<string, unknown>)[k]
+// Cursor's payload: the user's email and folders go nowhere (not to the daemon, nor into a late hook's file); of what a
+// command printed, its start
+if (state === 'cursor' && payload && typeof payload === 'object') {
+  const p = payload as Record<string, unknown>
+  for (const k of ['user_email', 'workspace_roots', 'tool_output']) delete p[k]
+  if (typeof p.output === 'string') p.output = p.output.slice(0, 2000)
+}
 const gated = state === 'running' && (payload as { hook_event_name?: unknown })?.hook_event_name === 'PreToolUse' && existsSync(join(dataDir(), 'tool-gates'))
 const closed = gated && (() => {
   try {

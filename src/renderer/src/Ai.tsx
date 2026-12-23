@@ -446,7 +446,7 @@ export function AiPage({
                       <span className="ai-ask">{c.ask || '(an image)'}</span>
                       {cost && <span className="mono">{c.backend === 'codex' || c.backend === 'grok' || c.backend === 'gemini' || c.backend === 'opencode' ? 'plan' : c.backend === 'apple' ? 'free' : money(c.cost)}</span>}
                       <span className="ai-meta">
-                        {AI_FROM[aiFromOf(c)]} · {c.backend === 'apple' ? "Apple's model" : BACKENDS[c.backend]} · <span className="mono">{c.model}</span> · {c.ask === VOICE_ASK ? 'talk: ' : <>{tokens(c.in)}{c.cachedIn ? ` (${tokens(c.cachedIn)} cached)` : ''} → {tokens(c.out)} tokens · </>}{(c.ms / 1000).toFixed(1)}s
+                        {AI_FROM[aiFromOf(c)]} · {c.backend === 'apple' ? "Apple's model" : c.backend === 'cursor' ? 'Cursor' : BACKENDS[c.backend]} · <span className="mono">{c.model}</span> · {c.ask === VOICE_ASK ? 'talk: ' : <>{tokens(c.in)}{c.cachedIn ? ` (${tokens(c.cachedIn)} cached)` : ''} → {tokens(c.out)} tokens · </>}{(c.ms / 1000).toFixed(1)}s
                         · {ago(c.at)}
                       </span>
                     </div>

@@ -179,7 +179,11 @@ while the daemon runs shows without a restart, `changed()` telling open windows;
   while it shows; its menu (`→ Run (once) (y)`, unnumbered: shared/ask.ts `keyedMenu`, numbered by place) is answered as a
   numbered one (arrows, Enter); *Skip & tell the agent* takes a no's words (`TELL_WHY`). `BUSY` "ctrl+c to stop"; Laki's
   note in front of a new chat's first message (memoryFirst, as agy's); its models from `cursor-agent models`
-  (`cursorModels`); no cost, context or limits yet (agentCaps.ts says why).
+  (`cursorModels`); no cost or limits yet (agentCaps.ts says why). F52: its context is its footer's share (`cursorPct`, the
+  line under its prompt box, read by meters.ts each meterTick: `context.share`, a percent and no tokens); a shell command's
+  end feeds the loop check (postToolUse and postToolUseFailure, matcher Shell, as claude's Bash; the failure's words are
+  what afterShellExecution, just before, says it printed). `laki consult` runs it as `cursor-agent -p --mode ask`
+  (cursorAsk.ts), and a batch's steps are routed to it too. Its transcripts have no token counts: no usage scan.
 - **Grok**: `grok --session-id <uuid> <prompt>`: Laki picks the chat's id, `--resume <id>` after. Its TUI takes hooks
   only from `~/.grok` (or `~/.claude/settings.json`), so it has none: Enter or a prompt sets running; `sweepRunning`
   reads its window title (`Session.title`: `BUSY` while it works, `ASKS` "Action Required": waiting) and ends the

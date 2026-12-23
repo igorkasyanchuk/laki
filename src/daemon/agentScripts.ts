@@ -93,6 +93,8 @@ export default function (pi) {
 
 // cursor-agent's plugin (--plugin-dir <data>/cursor-plugin, agentCmd: ~/.cursor never written): its manifest, and its
 // hooks: a chat's start (its id), a prompt taken, a turn's end, each `laki hook cursor` with Cursor's JSON on stdin
-// (shared/cursorHook.ts reads it); they print nothing, so Cursor goes on as it would
+// (shared/cursorHook.ts reads it); they print nothing, so Cursor goes on as it would. F52: a shell command's end too, for the
+// loop check: its output (afterShellExecution, which says no exit code), then whether it worked (postToolUse, …Failure)
 export const CURSOR_PLUGIN = JSON.stringify({ name: 'laki', version: '1.0.0', description: "Laki's hooks: tells Laki when this tab's turns start and end" }, null, 2)
-export const cursorHooks = (cmd: string) => JSON.stringify({ version: 1, hooks: Object.fromEntries(['sessionStart', 'beforeSubmitPrompt', 'stop'].map(e => [e, [{ command: cmd, timeout: 5 }]])) }, null, 2)
+const CURSOR_EVENTS: [event: string, matcher?: string][] = [['sessionStart'], ['beforeSubmitPrompt'], ['stop'], ['afterShellExecution'], ['postToolUse', 'Shell'], ['postToolUseFailure', 'Shell']]
+export const cursorHooks = (cmd: string) => JSON.stringify({ version: 1, hooks: Object.fromEntries(CURSOR_EVENTS.map(([e, matcher]) => [e, [{ command: cmd, timeout: 5, ...(matcher && { matcher }) }]])) }, null, 2)

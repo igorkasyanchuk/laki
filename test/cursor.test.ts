@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { askOf } from '../src/shared/ask.ts'
-import { cursorAnswer, cursorHook, cursorModels, cursorReady } from '../src/shared/cursorHook.ts'
+import { cursorAnswer, cursorHook, cursorModels, cursorNo, cursorPct, cursorReady, cursorSaid } from '../src/shared/cursorHook.ts'
 import { neverAsks, permArgs } from '../src/shared/types.ts'
 import { fresh, until } from './helpers.ts'
 
@@ -32,6 +32,42 @@ test("cursorHook: Cursor's events as Laki's states; its email and folders never 
   assert.equal(cursorAnswer(`${T}\n${T.split('\n')[0]}`), undefined, "a new prompt's: no answer yet")
   // this turn's stop before its turn_ended is written: the last one (an Esc'd turn's) isn't its; its status is
   assert.equal(cursorHook({ ...base, hook_event_name: 'stop', status: 'completed' }, `${esc}\n${T.split('\n')[0]}`).state, 'idle')
+})
+
+test("F52: a shell command's end, as claude's Bash; its footer's context; its print mode's answer", () => {
+  const shell = { session_id: 'f8f65f28-c4be-47c4', tool_name: 'Shell', tool_input: { command: 'npm test', cwd: '/x' }, error_message: 'Command failed' }
+  const of = (o: object, out?: string) => cursorHook({ ...shell, ...o }, '', out)
+  assert.deepEqual(of({ hook_event_name: 'postToolUseFailure', failure_type: 'error', is_interrupt: false }, '1 failing'), { state: 'running', payload: { session_id: shell.session_id, hook_event_name: 'PostToolUseFailure', tool_name: 'Bash', tool_input: { command: 'npm test' }, error: '1 failing' } })
+  assert.equal(of({ hook_event_name: 'postToolUseFailure' }).payload.error, 'Command failed', 'its own words with no output seen')
+  assert.equal(of({ hook_event_name: 'postToolUseFailure', failure_type: 'permission_denied' }).payload.is_interrupt, true, 'refused: no failure')
+  assert.deepEqual(of({ hook_event_name: 'postToolUse' }).payload.hook_event_name, 'PostToolUse')
+  assert.deepEqual([of({ hook_event_name: 'postToolUse', tool_name: 'Read' }), of({ hook_event_name: 'afterShellExecution' })], [0, 1].map(() => ({ state: 'running', payload: { session_id: shell.session_id } })))
+  assert.equal(cursorPct('  Coverage · 85%\n\n  → Add a follow-up\n  Grok 4.7 · High · 12.4%\n'), 12.4)
+  assert.equal(cursorPct('  → Add a follow-up\n  Auto · 2% · 3 files edited'), 2)
+  for (const none of ['  Coverage · 85%\n  → Add a follow-up        ctrl+c to stop\n', '  Auto · 9%', '  → Add a follow-up\n  Auto · 400%', '']) assert.equal(cursorPct(none), undefined, none)
+  assert.deepEqual(cursorSaid('a warning\n{"type":"result","is_error":false,"result":" yes ","usage":{"inputTokens":10,"outputTokens":2,"cacheReadTokens":5}}\n'), { text: 'yes', in: 15, out: 2 })
+  assert.throws(() => cursorSaid('{"type":"result","is_error":true,"result":"no such model"}'), /^Error: cursor-agent: no such model$/)
+  assert.match(cursorNo("Error: Authentication required. Please run 'agent login' first", true), /hides the Keychain: put CURSOR_API_KEY/)
+  assert.match(cursorNo('Not logged in', false), /cursor-agent login/)
+})
+
+test("F52: a cursor tab's context share, its loop mark and a consult on Cursor, read only", async t => {
+  const rig = await fresh(t, { env: { LAKI_METER_MS: '300' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'cursor', prompt: 'hello cursor' })
+  await until(async () => (await rig.tab(ws.id)).status === 'idle', 'its first turn over')
+  assert.deepEqual(await until(async () => (await rig.tab(ws.id)).context, 'its context, off its footer'), { used: 2, max: 100, share: true })
+  await rig.rpc('input', { tab: (await rig.tab(ws.id)).id, data: 'slow, it loops\r' })
+  const loop = await until(async () => (await rig.tab(ws.id)).loop, 'the loop mark')
+  assert.deepEqual([loop.cmd, loop.n], ['npm test', 3])
+  const said = await rig.rpc('tabConsult', { ws: ws.id, preset: 'cursor', model: 'gpt-5.3-codex', prompt: 'why does it fail?' })
+  assert.equal(said.answer, 'cursor says: why does it fail?')
+  const ran = rig.fakeLog().findLast(l => l.bin === 'cursor-agent').args as string[]
+  assert.deepEqual(ran.slice(0, 8), ['-p', '--output-format', 'json', '--mode', 'ask', '--trust', '--model', 'gpt-5.3-codex'])
+  assert.ok(!ran.includes('--force') && !ran.includes('--plugin-dir'))
+  assert.equal((await rig.rpc('consultList', { ws: ws.id }))[0].model, 'gpt-5.3-codex')
+  await assert.rejects(rig.rpc('tabConsult', { ws: ws.id, preset: 'cursor', prompt: 'signed out?' }), /cursor-agent isn't signed in/)
+  assert.ok(!existsSync(join(rig.home, '.cursor', 'hooks.json')) && !existsSync(join(rig.home, '.cursor', 'mcp.json')), '~/.cursor never written')
 })
 
 test('cursorReady: a cursor-agent that takes --trust and --plugin-dir; an older one does not', () => {
@@ -71,7 +107,7 @@ test("cursor: Laki's plugin hooks say its chat and turns; the note in its first 
   assert.ok(!run.args.includes('--resume') && !run.args.includes('-w'), 'a new chat, in its own worktree')
   assert.match(run.messages[0], /^Background rules from Laki[\s\S]*hello cursor$/, "Laki's note in front of its first message")
   assert.ok(existsSync(join(rig.data, 'cursor-plugin', '.cursor-plugin', 'plugin.json')))
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(rig.data, 'cursor-plugin', 'hooks', 'hooks.json'), 'utf8')).hooks), ['sessionStart', 'beforeSubmitPrompt', 'stop'])
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(rig.data, 'cursor-plugin', 'hooks', 'hooks.json'), 'utf8')).hooks), ['sessionStart', 'beforeSubmitPrompt', 'stop', 'afterShellExecution', 'postToolUse', 'postToolUseFailure'])
   assert.ok(!existsSync(join(rig.home, '.cursor', 'hooks.json')), '~/.cursor never written')
   const id = (await until(async () => (await rig.tab(ws.id)).resumeId, 'its chat id from sessionStart')) as string
   await until(async () => (x => x.status === 'idle' && /^answer: Background rules/.test(x.last ?? '') && x)(await rig.tab(ws.id)), 'idle, its answer from the transcript')

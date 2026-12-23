@@ -12,7 +12,8 @@ import { planDone } from '../shared/todos.ts'
 import { EFFORTS, partsTokens, type ChatHit, type Goal, HOME_ACCOUNT, type Parts, partsAdd, type PR, type PrCost, priceOf, type Tab, type TabView, type Today, type UsageWindow, type Workspace } from '../shared/types.ts'
 import { accountNamed, homeDir } from './accounts.ts'
 import { type StepOut, stepOut } from './stepOut.ts'
-import { broadcast, changed, chatFile, findWs, keptChat, keptOnly, log, openPath, presetOf, rtOf, state, wsLog } from './core.ts'
+import { cursorPct } from '../shared/cursorHook.ts'
+import { broadcast, changed, chatFile, findWs, keptChat, keptOnly, log, openPath, presetOf, rtOf, sessions, state, wsLog } from './core.ts'
 import { type SkillLoad, ymd } from '../shared/skillAudit.ts'
 import { type Outcome, scoreDays, scoresOf } from '../shared/scores.ts'
 import { type Spend, type SpendEntry, spendBreakdown, spendEntries, timeBreakdown, type TimeSpent } from '../shared/spend.ts'
@@ -428,6 +429,12 @@ function todayFlush() {
 const piChat = (tab: Tab): { file: string; kept?: true } | undefined => (f => (f ? { file: f } : undefined))(transcriptOf('pi', piDir({ ...process.env, ...state.settings?.env, ...presetOf(tab)?.env }), tab.resumeId!))
 // a pi tab's context window, as Laki's extension said it at its last turn's end (core's hook: Pi's session file doesn't)
 export const piCtx = new Map<string, number>()
+// F52: a cursor tab's, by its footer (shared/cursorHook.ts cursorPct): a share alone, it says no tokens. The last one said stays
+const cursorCtx = new Map<string, number>()
+function cursorRead(t: Tab) {
+  const pct = cursorPct(sessions.get(t.id)?.screenText(12) ?? '')
+  return pct !== undefined && cursorCtx.get(t.id) !== pct && !!cursorCtx.set(t.id, pct)
+}
 export function meterRead(tab: Tab, look = false) { // look: a turn's end, its transcript looked for now
   const r: MeterRun = meters.get(tab.id) ?? { m: meterNew(), bg: bgDone(), subs: new Map(), keyFile: new Map() }
   meters.set(tab.id, r)
@@ -915,7 +922,9 @@ export function meterTick() {
   const archived = new Set(state.workspaces.filter(w => w.archived).map(w => w.id)) // nothing to read until it's back
   for (const t of state.tabs) if (t.kind === 'agent' && (t.preset === 'claude' || t.preset === 'codex' || t.preset === 'pi') && !archived.has(t.workspace)) any = meterRead(t) || any
   for (const t of state.tabs) if (t.kind === 'agent' && (t.preset === 'grok' || t.preset === 'gemini' || t.preset === 'opencode') && !archived.has(t.workspace)) any = otherRead(t) || any
+  for (const t of state.tabs) if (t.preset === 'cursor' && !archived.has(t.workspace)) any = cursorRead(t) || any
   const liveTabs = new Set(state.tabs.map(t => t.id))
+  for (const id of cursorCtx.keys()) if (!liveTabs.has(id)) cursorCtx.delete(id)
   for (const id of meters.keys()) if (!liveTabs.has(id)) meters.delete(id)
   for (const id of piCtx.keys()) if (!liveTabs.has(id)) piCtx.delete(id)
   agentDaysTidy(id => liveTabs.has(id)) // grok's and agy's, closed
@@ -972,6 +981,7 @@ export async function skillOpen(p: { tab?: unknown; name?: unknown }) {
 // the transcript a tab's meter reads, this chat's (contextParts.ts' breakdown)
 export const meterFile = (t: Tab) => (f => (f?.endsWith(`${t.resumeId}.jsonl`) ? f : t.preset === 'claude' && t.resumeId ? transcriptOf('claude', accountNamed(t.account)?.dir ?? homeDir('claude'), t.resumeId) : undefined))(meters.get(t.id)?.file) // not read yet (only its status line said): looked for
 export function meterView(t: Tab): Pick<TabView, 'context' | 'usage' | 'plan' | 'background' | 'retry' | 'skills' | 'goal' | 'warmed'> {
+  if (t.preset === 'cursor') return (pct => (pct === undefined ? {} : { context: { used: pct, max: 100, share: true as const } }))(cursorCtx.get(t.id))
   const r = meters.get(t.id)
   const m = r?.file?.endsWith(`${t.resumeId}.jsonl`) ? r.m : undefined // another chat's (a /clear): until this one's is read
   const s = (x => (x?.session === t.resumeId ? x : undefined))(statusOn() ? lines.get(t.id) : undefined) // its status line's, this chat's

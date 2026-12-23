@@ -253,8 +253,13 @@ function cursorTail(path: unknown): string {
     return '' // none yet (its first stop may come before the file), or gone
   }
 }
+let shellSaid: { call: string; out: string } | undefined // the last one's. ponytail: two tabs' commands ending at once: one's error is Cursor's own words
 export function cursorHookOf<T extends { state: string; payload?: unknown }>(q: T): T {
   if (q.state !== 'cursor') return q
   const p = (q.payload && typeof q.payload === 'object' && !Array.isArray(q.payload) ? q.payload : {}) as Record<string, unknown>
-  return { ...q, ...cursorHook(p, p.hook_event_name === 'stop' ? cursorTail(p.transcript_path) : '') }
+  // F52: a command's output comes a hook before whether it failed: kept till then, by its call
+  const call = typeof p.tool_use_id === 'string' ? p.tool_use_id : ''
+  if (p.hook_event_name === 'afterShellExecution') shellSaid = { call, out: String(p.output ?? '').slice(0, 2000) }
+  const shell = p.hook_event_name === 'postToolUseFailure' && call && shellSaid?.call === call ? shellSaid.out : ''
+  return { ...q, ...cursorHook(p, p.hook_event_name === 'stop' ? cursorTail(p.transcript_path) : '', shell) }
 }

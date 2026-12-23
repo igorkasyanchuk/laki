@@ -13,7 +13,7 @@ name (Pi's took 39 files): the row says which of them a new agent needs.
 | grok | ✓ | ✓ | ✓ | no: answers' use only | no: the screen | no | ✓ | ✓ | ✓ | no | no |
 | opencode | ✓ | ✓ | ✓ | no: answers' use only | ✓ (plugin) | no | ✓ | ✓ | no: a quota source | no | no: sessions of their own |
 | pi | ✓ | ✓ | ✓ | ✓ (extension) | ✓ (extension) | no | ✓ (`--skill`) | ✓ | no: a quota source | no | no |
-| cursor | ✓ | ✓ | no: tokens only | no: its footer's | ✓ (plugin) | no | ✓ | no | no | ✓ | no |
+| cursor | ✓ | ✓ | no: tokens only | ✓ (its footer's share) | ✓ (plugin) | ✓ | ✓ | no: no tokens in its chats | no | ✓ | no |
 
 Codex's subagents (#2): each `spawn_agent` call is a Reader line of its own (`share.ts` `chatOf`: `Said.kid`, the
 thread its call's output names); `meters.ts` `kidsInto` puts the thread's rollout on it (`kidOf`: its first message the

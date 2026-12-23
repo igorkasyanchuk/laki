@@ -27,7 +27,7 @@ import { limitHit, limitReset } from './limits.ts'
 import type { BotFallback, MemoryFrom, Workspace, AiTrace } from '../shared/types.ts'
 import { consultBox } from './wrapBox.ts'
 import { APPLE_WHY, appleBin, appleOnce, appleState } from './appleModel.ts'
-import { APPLE_NAME, type AskExplained, AI_CLIS, askOpen, type AiAsk, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_ASK, VOICE_PIECE, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
+import { APPLE_NAME, type AskExplained, AI_CLIS, aiOnPlan, askOpen, type AiAsk, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_ASK, VOICE_PIECE, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
 import { broadcast, changed as viewChanged, cliArgv, exec, findWs, save, memoryOf, modelCheck, onPath, presets, prs, rt, sessions, state, toolStop, wsPeek } from './core.ts'
 import { guardFor } from './tempGuards.ts'
@@ -2672,7 +2672,7 @@ export async function aiUsage(since: number) {
     const day = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
     const from = aiFromOf({ from: c.from, ask: String(c.ask ?? '') })
     const bot = typeof c.bot === 'string' ? c.bot : undefined
-    const plan = c.backend !== 'apple' && AI_CLIS.includes(c.backend) // a CLI's (an older line's too): its plan pays
+    const plan = aiOnPlan(c.backend) // a CLI's (an older line's too): its plan pays
     const key = `${day}|${from}|${c.model}|${bot ?? ''}|${plan}`
     const x = sum.get(key) ?? (sum.set(key, { day, from, model: String(c.model ?? c.backend), tokens: 0, cost: 0, ...(bot && { bot }), ...(plan && { plan: true as const }) }), sum.get(key)!)
     x.tokens += (Number(c.in) || 0) + (Number(c.out) || 0)
@@ -2682,7 +2682,7 @@ export async function aiUsage(since: number) {
   return [...sum.values()].map(r => ({ ...r, cost: Math.round(r.cost * 1e6) / 1e6 }))
 }
 // U12: each bot's Laki AI dollars since a time (its chat's calls; a plan's none)
-export const botsSpentSince = (since: number) => readCalls().reduce((m, c) => (c.bot && c.at >= since && c.backend !== 'apple' && !AI_CLIS.includes(c.backend) ? m.set(c.bot, (m.get(c.bot) ?? 0) + (Number(c.cost) || 0)) : m), new Map<string, number>())
+export const botsSpentSince = (since: number) => readCalls().reduce((m, c) => (c.bot && c.at >= since && c.backend !== 'apple' && !aiOnPlan(c.backend) ? m.set(c.bot, (m.get(c.bot) ?? 0) + (Number(c.cost) || 0)) : m), new Map<string, number>())
 function readCalls(): AiCall[] {
   try {
     return readFileSync(callsPath, 'utf8')

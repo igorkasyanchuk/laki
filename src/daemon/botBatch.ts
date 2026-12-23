@@ -207,7 +207,7 @@ async function routeCtx(project: string): Promise<RouteCtx> {
   for (const r of rows) used[r.agent] = Math.max(used[r.agent] ?? 0, ...r.windows.map(w => w.used))
   return { agents, used, scores: scoresOf(scoreDays(outcomesOf(project, 30))) }
 }
-const ROUTED = ['claude', 'codex', 'grok', 'gemini']
+const ROUTED = ['claude', 'codex', 'grok', 'gemini', 'cursor']
 // a step with no profile, model or effort of its own: Laki's pick for it (a profile named: the model and effort within it)
 function route(x: Omit<BotPlanStep, 'outputPath' | 'status'>, ctx: RouteCtx) {
   if (x.model && x.effort) return

@@ -1,6 +1,6 @@
 // A17: laki consult (laki_consult, tabConsult): one question to another agent, its one answer back, no tab and no chat
 // kept. aiOnce on that agent's profile (claude -p, codex exec, an ACP agent's one turn) in the workspace's folder, read
-// only (claude's Read, Grep and Glob; codex with no shell; an ACP agent with no MCP server), S27: in the wrapper sandbox
+// only (claude's Read, Grep and Glob; codex with no shell; an ACP agent with no MCP server; Cursor in its ask mode: cursorAsk.ts), S27: in the wrapper sandbox
 // (wrapBox.ts consultBox: that workspace and its git read, no other's, nothing of Laki's data folder or SECRET_HOME;
 // none on this computer: a sandboxed caller's refused, rpcGates' boxNo), its process group gone as it answers, fails or
 // is stopped (the caller gone: main.ts' gone). Its answer redacted (share.ts), kept in <data>/consults/<ws>.json (0600,
@@ -13,15 +13,16 @@ import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { askJson, schemaGiven } from '../shared/jsonSchema.ts'
-import { type ConsultRecord, HOME_ACCOUNT, type Preset, type Workspace } from '../shared/types.ts'
+import { type AiCall, type ConsultRecord, HOME_ACCOUNT, type Preset, type Workspace } from '../shared/types.ts'
 import { accountNamed } from './accounts.ts'
 import { aiOnce, type Progress } from './ai.ts'
 import { broadcast, findWs, log, modelCheck, presetNamed, presets } from './core.ts'
+import { cursorAsk } from './cursorAsk.ts'
 import { dir } from './dir.ts'
 import { redact } from './share.ts'
 
 const CONSULTS = 50
-const AGENTS = ['claude', 'codex', 'grok', 'gemini', 'opencode'] as const
+const AGENTS = ['claude', 'codex', 'grok', 'gemini', 'opencode', 'cursor'] as const
 const ANSWER_MAX = 20_000
 const SYSTEM = "Another coding agent in Laki asks you one question about the code in this folder. Answer it in full, plainly, in one reply: what you found, where (file:line), what you'd do. You may read files; change nothing. There is no follow-up."
 const fileOf = (ws: string) => join(dir, 'consults', `${ws.replace(/[^\w.-]/g, '_')}.json`)
@@ -60,7 +61,9 @@ export async function tabConsult(p: { ws?: unknown; preset?: unknown; model?: un
   const rec: ConsultRecord = { id: randomUUID().slice(0, 8), ws: ws.id, ...(p.parentTab && { parentTab: p.parentTab }), preset: pre?.name ?? agent, model: model ?? '', prompt: prompt.slice(0, 300), answer: '', ms: 0, at: Date.now(), ok: false }
   // one turn: its answer, a key it read in a file redacted (never kept, nor handed on); cut to ANSWER_MAX as it's kept,
   // after --schema's check (a long JSON answer whole)
-  const once = async (text: string) => redact(await aiOnce({ prompt: text, system: SYSTEM, ask: `consult: ${prompt.slice(0, 80)}`, cwd: ws.path, read: true, box: ws, preset: { ...(pre ?? { name: agent, agent }), agent, ...(model && { model }), ...(effort && { effort }) } as Preset & { agent: typeof agent }, name: `Consult · ${pre?.name ?? agent}`, signal, onProgress, onCall: c => Object.assign(rec, { model: c.model, ms: rec.ms + c.ms, ...(c.cost !== undefined && { cost: (rec.cost ?? 0) + c.cost }) }) /* --schema's follow-up: both calls' */ }))
+  const onCall = (c: AiCall) => void Object.assign(rec, { model: c.model, ms: rec.ms + c.ms, ...(c.cost !== undefined && { cost: (rec.cost ?? 0) + c.cost }) }) // --schema's follow-up: both calls'
+  const how = { system: SYSTEM, ask: `consult: ${prompt.slice(0, 80)}`, cwd: ws.path, box: ws, onCall }
+  const once = async (text: string) => redact(agent === 'cursor' ? await cursorAsk({ ...how, prompt: text, preset: pre ?? { name: agent, agent }, model, signal }) : await aiOnce({ ...how, prompt: text, read: true, preset: { ...(pre ?? { name: agent, agent }), agent, ...(model && { model }), ...(effort && { effort }) } as Preset & { agent: typeof agent }, name: `Consult · ${pre?.name ?? agent}`, signal, onProgress }))
   const l: Live = { rec, ...(typeof p.progressKey === 'string' && p.progressKey && { key: p.progressKey.slice(0, 64) }), step: 'starting', files: new Set(), stop: new AbortController(), told: 0 }
   live.set(rec.id, l)
   const tell = (force = false) => (force || Date.now() - l.told > 500) && ((l.told = Date.now()), broadcast({ ev: 'consult.progress', ws: ws.id, id: rec.id, step: l.step, ...(l.file && { file: l.file }), files: l.files.size, ms: Date.now() - rec.at }))

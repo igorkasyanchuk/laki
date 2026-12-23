@@ -51,7 +51,7 @@ export function ctxItems(p: CtxParts): MenuItem[] {
     ...rows.map((r, i) => ({ label: r.name, mark: <span className="ctx-mark" aria-hidden>{mark(i)}</span>, hint: `${tokensText(r.tokens)} · ${Math.round((r.tokens / p.max) * 100)}%`, run: () => {} })),
   ]
 }
-export const ctxText = (c: { used: number; max: number }) => `${tokensText(c.used)} of ${tokensText(c.max)} tokens · ${ctxPct(c)}%`
+export const ctxText = (c: { used: number; max: number; share?: true }) => (c.share ? `${ctxPct(c)}%` : `${tokensText(c.used)} of ${tokensText(c.max)} tokens · ${ctxPct(c)}%`)
 export const usageText = (u: { tokens: number; cost?: number }) => `${u.cost !== undefined ? `≈ $${u.cost.toFixed(2)} · ` : ''}${tokensText(u.tokens)} tokens`
 export const cachedText = (l?: { cached?: number }) => (l?.cached === undefined ? '' : ` · its last answer: ${Math.floor(l.cached * 100)}% of the input from the cache`)
 // the ring's: the shortest window, which usage.ts lists first (Claude's 5-hour, Codex's primary)

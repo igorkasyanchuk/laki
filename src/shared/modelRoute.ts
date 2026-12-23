@@ -19,7 +19,7 @@ const CLOSE = 0.0501 // first-try shares this near are the same (5%, and a float
 export const tier = (m: string) => (/\b(?:haiku|mini|nano|flash|lite|fast)\b/i.test(m) ? 0 : /opus|fable|\b(?:pro|max|ultra|o3)\b|grok-4|gpt-5/i.test(m) ? 2 : 1)
 const WANT: Record<RouteTask['size'], number[]> = { S: [0, 1, 2], M: [1, 2, 0], L: [2, 1, 0] }
 const EFFORT: Record<RouteTask['size'], string> = { S: 'low', M: 'medium', L: 'high' }
-const NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex', grok: 'Grok', gemini: 'Antigravity' }
+const NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex', grok: 'Grok', gemini: 'Antigravity', cursor: 'Cursor' }
 
 // a short prompt's hard parts: each cue makes it M at least; two, or one over many files, L
 const HARD = [

@@ -47,11 +47,9 @@ export const AGENT_CAPS: Record<Agent, Record<AgentCap, true | string>> = {
     subagents: 'Pi starts no subagents of its own',
   },
   cursor: {
-    ...{ start: true, resume: true, hooks: true, skills: true, permissionModes: true },
+    ...{ start: true, resume: true, context: true, hooks: true, loop: true, skills: true, permissionModes: true },
     cost: "Cursor's hooks say a turn's tokens, not what its plan charges for them",
-    context: "Cursor's footer says how full its context is; Laki doesn't read it yet",
-    loop: "Laki's hooks for Cursor say turns, not a command's end",
-    usageScan: "The machine scan doesn't read Cursor's chats yet",
+    usageScan: "Cursor's chat files say no tokens: nothing to count",
     limits: "Cursor doesn't say its plan's limits",
     subagents: "Cursor's subagents aren't in the Reader",
   },
