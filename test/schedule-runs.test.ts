@@ -2,7 +2,7 @@
 // schedule.test.ts has the rest
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { needsRetry, runClass, runFailed, runIcon, runLine, runMissed } from '../src/renderer/src/runs.ts'
@@ -582,4 +582,27 @@ test('C26: Needs retry: each task whose newest run failed or was missed, once; o
   assert.deepEqual(['late', 'turn', 'gone', 'fixed', 'skips'].map(of), [['missed', 'clock'], ['failed', 'x'], ['failed', 'x'], ['', 'check'], ['skipped', 'minus']])
   assert.equal(runClass(runs.filter(r => r.schedule === 'skips')[1]), 'skipped', 'a skip that is not ok')
   assert.equal(runLine(runs.find(r => r.schedule === 'late')!), 'Missed: the Mac woke after 10:00')
+})
+
+// W52: what a task's condition reads is on the task, not in the log every task shares (200 rows)
+test("W52: 205 skips of another task leave an issues task's last run known; the log keeps its row", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { scheduleAtOnce: 0 })
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  writeFileSync(join(rig.env.FAKE_GH, 'issues.json'), JSON.stringify([{ number: 9, createdAt: '2020-01-01T00:00:00Z' }]))
+  const task = (o: object) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'local', prompt: 'look', ...o })
+  const iss = await task({ when: 'every day at 2am', onlyIf: { kind: 'issues' } })
+  const tick = (now: number) => rig.rpc('scheduleTick', { now })
+  await tick(at(iss.next, 0, 2))
+  const [ran] = await runsOf(rig, iss.id)
+  assert.deepEqual([ran.skipped, !!ran.tab], [undefined, true], ran.what)
+  const loud = await task({ when: 'every 5 minutes', onlyIf: { kind: 'cmd', cmd: 'exit 3' } })
+  for (let i = 1; i <= 205; i++) await tick(at(iss.next, 0, 2, 5 + i * 5)) // to 19:10 that day
+  const kept = () => (JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')) as { runs: any[] }).runs
+  await until(() => kept().filter(r => r.schedule === loud.id).length === 199, 'the log cut to 200')
+  assert.equal(kept().find(r => r.schedule === iss.id)?.id, ran.id, 'its newest stays')
+  await rig.rpc('scheduleSet', { id: loud.id, on: false })
+  await tick(at(iss.next, 1, 2))
+  assert.equal((await runsOf(rig, iss.id))[0].what, 'skipped: no new issues')
 })

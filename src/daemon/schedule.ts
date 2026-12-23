@@ -520,8 +520,7 @@ function afterEnded(r: ScheduleRun) {
 async function afterGo(d: Schedule, r: ScheduleRun, st: RunState, now = clock()) {
   const p = state.schedules?.find(x => x.id === r.schedule)
   const words = `after ${p ? stamp(titleOf(p), r.at) : r.name} (${st})`
-  const day = new Date(now).setHours(0, 0, 0, 0)
-  const today = (state.runs ?? []).filter(x => x.schedule === d.id && x.after && !x.skipped && x.at >= day).length
+  const today = todayOf(d, now).after
   if (today >= (d.after!.perDay ?? EVENT_DAY)) return void logRun({ id: randomUUID().slice(0, 8), schedule: d.id, project: d.project, name: runName(d, now), at: now, ok: true, skipped: true, after: r.id, what: `skipped: ${words}, ${today} today already (its most)` })
   if (d.queued !== undefined) lineSkip(d) // the one before still waits its turn: this one waits instead
   if (full(now)) return inLine(d, now)
@@ -584,7 +583,7 @@ async function onlyIfCheck(s: Schedule, now: number): Promise<{ skip?: string; c
     return { skip: `${left}% of its ${o.window === '5h' ? '5-hour' : 'weekly'} plan limit left, under ${o.left}%`, check: '', ...(w.resets && w.resets > now && { wait: w.resets }) }
   }
   const p = findProject(s.project)
-  const since = state.runs?.find(r => r.schedule === s.id && r.ok && !r.skipped && r.tab)?.at ?? 0 // its last run that started an agent
+  const since = s.agentAt ?? 0 // its last run that started an agent (W52: on the task, not in the log every task shares)
   if (o.kind === 'commits') {
     const base = s.base || (await branches(p.id)).main || 'HEAD'
     await git(p, ...SAFE_GIT, 'fetch', '--quiet', 'origin', base === 'HEAD' ? base : `refs/heads/${base}`).catch(() => {}) // none (no origin, offline): the local branch as it is
@@ -960,8 +959,7 @@ async function onEvent(s: Schedule, ev: TaskEventIn, now: number) {
   if (s.askBot && ev.branch && state.workspaces.some(w => w.fromBot && w.project === s.project && w.branch === ev.branch)) return void logRun({ ...base, skipped: true, what: `skipped: ${ev.words}, a bot's own workspace (except: @bots)` })
   const day = new Date(now).setHours(0, 0, 0, 0)
   // W49: one put off is counted while it waits and as it runs, never its row that said so; one held past the line isn't
-  const mine = (state.runs ?? []).filter(r => r.schedule === s.id && r.event && !r.skipped && r.retry === undefined && (!r.held || r.held.fork) && r.at >= day)
-  const today = mine.length + waitingOn(s.again).length
+  const today = todayOf(s, now).events + waitingOn(s.again).length
   const most = s.askBot ? Math.min(t.perDay ?? BOT_EVENT_DAY, BOT_EVENT_DAY) : (t.perDay ?? EVENT_DAY)
   if (today >= most) {
     const said = s.askBot && (state.runs ?? []).some(r => r.schedule === s.id && r.skipped && r.at >= day && r.what.startsWith('dropped:'))
@@ -972,7 +970,7 @@ async function onEvent(s: Schedule, ev: TaskEventIn, now: number) {
   if (ev.fork) {
     // a fork's PR (or a CI run of one): its text and code are a stranger's, so no agent starts on it until you say;
     // told once a gap at most
-    const quiet = mine.some(r => r.held && now - r.at < gap)
+    const quiet = !!state.runs?.some(r => r.schedule === s.id && r.held?.fork && !r.skipped && r.at >= day && now - r.at < gap)
     const r = logRun({ ...base, what: `held: ${ev.words}, from a fork: it runs only when you start it`, held: ev })
     log(`scheduled task ${s.id}: ${r.what}`)
     if (!quiet) broadcast({ ev: 'scheduled', run: r.id, project: s.project, state: 'waiting', name: r.name, text: `${r.name}: ${ev.words} is from a fork, held until you start it (Scheduled tasks)` })
@@ -1126,6 +1124,8 @@ export async function scheduleRelease(o: { run: string }) {
   const s = findSchedule(r.schedule)
   if (s.archived) throw new Error('this task is archived: restore it first')
   const ev = r.held!
+  const today = todayOf(s, Math.max(clock(), r.at))
+  if (eventRun(r) && r.at >= today.day) today.events-- // W52: its run is counted instead
   state.runs = state.runs!.filter(x => x !== r) // its run's entry says it instead (one event, one entry)
   save()
   changed()
@@ -1134,9 +1134,37 @@ export async function scheduleRelease(o: { run: string }) {
 
 const runName = (s: Schedule, at: number) => stamp(s.name || (s.widget && !s.prompt ? `${widgetName(s.widget)}: ${s.action ?? 'fetch'}` : s.prompt.split(/\s+/).slice(0, 6).join(' ')), at)
 
+// W52: what a task's conditions and its runs a day read, kept on the task: the log is every task's, cut to RUNS_KEPT
+const agentRun = (r: ScheduleRun) => r.ok && !r.skipped && !!r.tab
+const eventRun = (r: ScheduleRun) => !!r.event && !r.skipped && r.retry === undefined && (!r.held || !!r.held.fork) // W49: one put off counts as it waits and as it runs, not its row; one held past the line doesn't
+const afterRun = (r: ScheduleRun) => !!r.after && !r.skipped
+function todayOf(s: Schedule, now: number) {
+  const day = new Date(now).setHours(0, 0, 0, 0)
+  const rows = s.today ? [] : (state.runs ?? []).filter(r => r.schedule === s.id && r.at >= day) // one saved before: the log's, once
+  if (s.today?.day !== day) s.today = { day, events: rows.filter(eventRun).length, after: rows.filter(afterRun).length }
+  return s.today
+}
+// the log's cut (RUNS_KEPT), the oldest skips first, then the oldest of any; each task's newest RUNS_EACH, what's held for
+// a click and what runs stay. ponytail: 50 past it at most (held, running), the oldest go then
+const RUNS_EACH = 5
+export function trimRuns(all: ScheduleRun[], most = RUNS_KEPT) {
+  const over = all.length - most
+  if (over <= 0) return all
+  const n = new Map<string, number>()
+  const newest = new Set(all.filter(r => (n.set(r.schedule, (n.get(r.schedule) ?? 0) + 1), n.get(r.schedule)! <= RUNS_EACH)))
+  const gone = new Set<ScheduleRun>()
+  for (const may of [(r: ScheduleRun) => r.skipped && !newest.has(r), (r: ScheduleRun) => !newest.has(r), () => true])
+    for (let i = all.length - 1; i > 0 && gone.size < over; i--) if (!gone.has(all[i]) && !all[i].held && all[i].state !== 'running' && may(all[i])) gone.add(all[i])
+  return all.filter(r => !gone.has(r)).slice(0, most + 50)
+}
 const logRun = (r: ScheduleRun) => {
-  const all = [r, ...(state.runs ?? [])]
-  state.runs = [...all.slice(0, RUNS_KEPT), ...all.slice(RUNS_KEPT).filter(x => x.held).slice(0, 50)] // a held one waits for your click past the cap
+  const s = state.schedules?.find(x => x.id === r.schedule)
+  if (s) {
+    if (eventRun(r)) todayOf(s, r.at).events++
+    if (afterRun(r)) todayOf(s, r.at).after++
+    if (agentRun(r)) s.agentAt = r.at
+  }
+  state.runs = trimRuns([r, ...(state.runs ?? [])])
   save()
   changed()
   return r
@@ -1353,6 +1381,7 @@ async function startRun(s: Schedule, now: number, o: RunOpts): Promise<ScheduleR
   let found = '' // what its check printed
   let head: string | undefined
   s.ranAt ??= s.last ?? 0 // W51: one saved before it was kept: its last, once
+  s.agentAt ??= state.runs?.find(x => x.schedule === s.id && agentRun(x))?.at ?? s.last ?? 0 // W52: the log's, once
   s.last = now
   try {
     if (projectArchived(s.project)) throw new Error(`${s.project} is archived: bring it back to run its tasks`)

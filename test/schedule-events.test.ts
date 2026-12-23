@@ -581,6 +581,22 @@ test('W51: an event whose run was skipped leaves the gap alone; one inside it is
   assert.deepEqual([both.filter(r => r.tab).length, both.filter(r => /as its run starts/.test(r.what) && r.held).length], [1, 1])
 })
 
+// W52: its runs a day are counted on the task: another's 205 rows push none of them out
+test('W52: a runs-a-day limit of 2 holds after 205 rows of another task; a day’s most then held for Run it', async t => {
+  const rig = await fresh(t)
+  const { p, s, post } = await hooked(rig, { trigger: { event: 'webhook', hook: 'in', gap: 0, perDay: 2 } })
+  await post(1)
+  await post(2)
+  assert.deepEqual((await taskOf(rig, s.id)).today.events, 2)
+  const loud = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'local', prompt: 'x', when: 'every 5 minutes', onlyIf: { kind: 'cmd', cmd: 'exit 3' } })
+  for (let i = 1; i <= 205; i++) await rig.rpc('scheduleTick', { now: Date.now() + i * 5 * 60e3 })
+  await rig.rpc('scheduleSet', { id: loud.id, on: false })
+  await post(3)
+  const [r] = await runsOf(rig, s.id)
+  assert.match(r.what, /^skipped: webhook in, 2 today already \(its most\)$/)
+  assert.match(r.held.body, /body-3-/)
+})
+
 test('W49: three webhooks at a plan limit, a restart, then the reset: three runs, in order, one at a time', async t => {
   let used = 97
   const reset = Date.now() + 3600e3

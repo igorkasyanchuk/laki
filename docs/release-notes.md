@@ -89,6 +89,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Scheduled tasks: a workflow task's limit on open PRs counts the PRs of the worktrees its runs made.
 - Workflows: a webhook block sends an `idempotency-key` header, the same when a request is sent again after a restart or an error, so the receiver doesn't do it twice.
 - Scheduled tasks: the pause between an event task's runs counts from a run that started, not from a skipped one; an event that comes too soon keeps its *Run it*.
+- Scheduled tasks: a busy task's log no longer makes another one forget its last run or its runs a day.
 
 ## 0.108.0 · Dec 23, 2026
 

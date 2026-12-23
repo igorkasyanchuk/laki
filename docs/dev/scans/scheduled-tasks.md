@@ -31,7 +31,8 @@ the run saying what differed; `fresh` (Start fresh: only where a
 workspace is shared) always a new tab (`Tab.schedule`: its task), and `freshTidy` first closes this task's older ones past
 `keepTabs` (unset: `KEEP_TABS`, 3, the new one counted; 0: all), the oldest first, but never one you typed in, messaged
 or answered (core's `touched`: `Tab.userTouched`), one at work or asking, or one with a queue. Every run, or a missed one (more
-than `MISSED_AFTER`, 30 minutes, late), goes to `state.runs` (the last 200; the view has 50). A tick moves
+than `MISSED_AFTER`, 30 minutes, late), goes to `state.runs` (200, `trimRuns`: past it the oldest skips go first, each task's newest 5, held and running ones stay, 250 at most;
+the view has 50; no condition or count reads it: W52, `Schedule.agentAt` and `today`, written as the run is logged). A tick moves
 every due task on before it runs any, so a slow worktree isn't started twice. Removing a project removes its tasks; a
 gone or archived workspace is a failed run.
 
@@ -101,7 +102,7 @@ override of the battery rule yet.
 A run condition (T3, `onlyIf`, an agent's task only: a workflow or an extension decides for itself; Run now skips it):
 `onlyIfCheck` before anything starts: `commits` (the base, else `branches().main`, fetched; its head against
 `lastHead`, kept when a run starts an agent), `prs` (`gh pr list` once: `failing` checks, `review` REVIEW_REQUIRED and not
-a draft, `any`), `issues` (`gh issue list`, a `label`: created since the task's last run that started an agent), `cmd`
+a draft, `any`), `issues` (`gh issue list`, a `label`: created since the task's last run that started an agent, `agentAt`), `cmd`
 (`/bin/sh -c` in the project's folder, 60 s: exit 0 runs; not a project on another machine, nor one whose
 `.laki.json` waits for trust (`cfgWait`): a failed run). A no is a run with `skipped`, `ok`, `what: skipped: …`, no
 workspace; the run's `{{check}}` in its prompt is the command's first line, the PRs' or issues' numbers, the head.
