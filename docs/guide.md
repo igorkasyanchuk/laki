@@ -3617,7 +3617,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | ⇧⏎ | in the Review tab: this workspace's next step (Open PR, Push, Merge…), its Ship sheet; also the head's button, with how many files you viewed until all are |
 | ⌘⇧F | filter the sidebar: its box gets the keys (again in the box: closed) |
 | ⌥⌘F | search chats: what you and your agents said, in every workspace |
-| ⌥⌘↑ / ⌥⌘↓ | in the Reader: your previous / next prompt (also its faint ▲▼ at the right, once you've sent two; hover them, or click the list under them, for all your prompts, newest first, each with its time and the start of the reply: ↑↓ move, typing searches them, ⏎ or a click jumps there; the chat stays put till you pick) |
+| ⌥⌘↑ / ⌥⌘↓ | in the Reader: your previous / next prompt (also its faint ▲▼ at the right, once you've sent two; hover them, or click the list under them, for all your prompts, newest first, each with its time and the start of the reply: ↑↓ move, typing searches them, ⏎ or a click jumps there, ⇧⏎ or its pencil puts it in the box to send again, after what's there; the chat stays put till you pick) |
 | ⌘[ / ⌘] | back / forward through the pages, bots and workspaces you were on, the last 25, from a chat's message box too; on a Mac, a three-finger swipe left or right too (System Settings › Trackpad › Swipe between pages), not over a terminal or a box that scrolls sideways |
 | ⌘L | send a message later: to an agent of the workspace or Laki AI |
 | ↑ in an empty prompt box, ⌥↑ | search your earlier prompts (Settings › Keys › *Prompt history*) |

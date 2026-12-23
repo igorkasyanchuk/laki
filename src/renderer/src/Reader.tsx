@@ -38,7 +38,7 @@ import { tookText } from '../../shared/island'
 import type { TimeSpent } from '../../shared/spend'
 import { Trim, type TrimApi } from './Spend'
 import { coldCache } from '../../shared/types'
-import { lastStep, latestSays, type LeftAt, leftAt, type Mention, pathText, picsIn, promptsOf, saidTime, type ReaderKid, type ReaderLine, readerShown, readerTimes, replySource, replyTo, retrying, retryText, saidAt, sendsToEnd, silentFor, toolSummary, quoteOf, unsentInto, withMentions } from './text'
+import { lastStep, latestSays, type LeftAt, leftAt, type Mention, pathText, picsIn, promptsOf, reusePrompt, saidTime, type ReaderKid, type ReaderLine, readerShown, readerTimes, replySource, replyTo, retrying, retryText, saidAt, sendsToEnd, silentFor, toolSummary, quoteOf, unsentInto, withMentions } from './text'
 import { sendIs } from '../../shared/keys'
 import { limitSaid, optLabel, ruleFrom } from '../../shared/ask'
 import { quickReplies, selReplies } from '../../shared/nextStep'
@@ -222,6 +222,12 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     el.scrollIntoView({ block: 'center' })
     el.classList.add('rd-hit')
     setTimeout(() => el.classList.remove('rd-hit'), 1600)
+  }
+  // F57: its words as you typed them, whole, in the box; nothing's sent
+  const peekReuse = (i: number) => {
+    setPeek(false)
+    setText(v => reusePrompt(v, typedOf(said?.[i]?.text ?? '')))
+    setTimeout(() => (el => el && (el.focus(), el.setSelectionRange(el.value.length, el.value.length)))(box.current)) // once it's in
   }
   const [opened, setOpened] = useState<Set<number>>(new Set()) // the hidden runs shown by a click, by their first line
   const [jump, setJump] = useState<{ who: string; text: string; at?: number }>() // Search chats' message to scroll to
@@ -576,7 +582,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           <button type="button" className={peek ? 'on' : undefined} data-tip={peek ? undefined : 'Your prompts: browse and search them'} aria-label="Your prompts" aria-expanded={!!peek} onClick={() => setPeek(p => (p === 'typed' ? false : 'typed'))}>
             <Icon name="list" size={12} />
           </button>
-          {peek && said && <PromptPeek said={said} typed={peek === 'typed'} onPin={() => setPeek('typed')} onLeave={() => setPeek(false)} onPick={peekPick} onClose={() => (setPeek(false), box.current?.focus())} />}
+          {peek && said && <PromptPeek said={said} typed={peek === 'typed'} onPin={() => setPeek('typed')} onLeave={() => setPeek(false)} onPick={peekPick} onReuse={peekReuse} onClose={() => (setPeek(false), box.current?.focus())} />}
         </div>
       )}
       <div className="reader-scroll" ref={scroll} data-find onScroll={e => {
@@ -1116,7 +1122,7 @@ function McpApp({ app, tab, api }: { app: App; tab: TabView; api: ReaderApi }) {
 // the wheel) move through them, typing narrows them, ⏎ or a click jumps there. The chat stays where it was meanwhile.
 // typed: opened by its button, the search has the keys; a hover's leaves them where they were (your box), and a click
 // into its search pins it open (onPin) as the button's does; pinned, a click anywhere else closes it (onLeave)
-function PromptPeek({ said, typed, onPin, onLeave, onPick, onClose }: { said: Said[]; typed: boolean; onPin: () => void; onLeave: () => void; onPick: (i: number) => void; onClose: () => void }) {
+function PromptPeek({ said, typed, onPin, onLeave, onPick, onReuse, onClose }: { said: Said[]; typed: boolean; onPin: () => void; onLeave: () => void; onPick: (i: number) => void; onReuse: (i: number) => void /* F57: its words in the box */; onClose: () => void }) {
   const [q, setQ] = useState('')
   const [lit, setLit] = useState(0)
   const rows = useMemo(() => promptsOf(said, q), [said, q])
@@ -1127,7 +1133,7 @@ function PromptPeek({ said, typed, onPin, onLeave, onPick, onClose }: { said: Sa
   useEffect(() => void list.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }), [lit])
   const key = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') e.preventDefault(), setLit(i => Math.max(0, Math.min(rows.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1))))
-    else if (e.key === 'Enter' && rows[lit]) e.preventDefault(), onPick(rows[lit].i)
+    else if (e.key === 'Enter' && rows[lit]) e.preventDefault(), (e.shiftKey ? onReuse : onPick)(rows[lit].i)
     else if (e.key === 'Escape') e.preventDefault(), e.stopPropagation(), onClose()
   }
   return (
@@ -1138,6 +1144,7 @@ function PromptPeek({ said, typed, onPin, onLeave, onPick, onClose }: { said: Sa
             {r.at && <span className="rd-peek-when">{saidTime(r.at)}</span>}
             <span className="rd-peek-text">{r.text}</span>
             {r.reply && <span className="rd-peek-reply">{r.reply}</span>}
+            {k === lit && <IconButton icon="pencil" className="rd-peek-use" title="Put it in the box (⇧⏎)" onClick={e => (e.stopPropagation(), onReuse(r.i))} />}
           </li>
         ))}
         {!rows.length && <li className="rd-peek-none">No prompt has those words</li>}

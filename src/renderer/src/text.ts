@@ -1237,6 +1237,8 @@ export function promptsOf(said: ReaderLine[], q = '') {
   }
   return out
 }
+// F57: a prompt of that list put back in the box, whole: alone in an empty one, else after what's there, a blank line between
+export const reusePrompt = (was: string, prompt: string) => (was.trim() ? `${was.trimEnd()}\n\n${prompt}` : prompt)
 // F6: the small line under a Reader's message, by its index: under yours, when you sent it; under a finished turn's
 // last line, when it ended, how long the turn took (from your message) and what it cost when known. Not under the
 // turn at work, nor lines with no time (a transcript without timestamps)

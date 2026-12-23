@@ -6,8 +6,9 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, sleep, until } from './helpers.ts'
 import { matchesIn, stepTo } from '../src/renderer/src/findText.ts'
+import { typedOf } from '../src/shared/promptHistory.ts'
 import { runsLabel } from '../src/shared/modelLabel.ts'
-import { latestSays, leftAt, picsIn, replySource, replyTo, sendsToEnd, unsentInto } from '../src/renderer/src/text.ts'
+import { latestSays, leftAt, picsIn, promptsOf, replySource, replyTo, reusePrompt, sendsToEnd, unsentInto } from '../src/renderer/src/text.ts'
 
 const line = (o: object) => JSON.stringify(o) + '\n'
 
@@ -657,4 +658,14 @@ test("U109: Reply on a long answer quotes its last paragraph outside its code; t
   assert.equal(replySource(said, asks, 0), -1)
   assert.equal(replySource(said, replyTo('agent', 'Gone since.')), -1)
   assert.equal(replySource([{ who: 'agent', text: 'word '.repeat(200) }], replyTo('agent', 'word '.repeat(200))), 0, 'one cut short')
+})
+
+test('F57: a prompt from the list goes in the box whole, after what is there', () => {
+  assert.equal(reusePrompt('', 'Fix it'), 'Fix it')
+  assert.equal(reusePrompt(' \n', 'Fix it'), 'Fix it')
+  assert.equal(reusePrompt('Look first.\n', 'Fix it\nthen test'), 'Look first.\n\nFix it\nthen test')
+  const long = `Line one\n${'word '.repeat(400)}end`
+  const said = [{ who: 'you' as const, text: replyTo('agent', 'Done.') + `\n\n${long}` }]
+  assert.equal(promptsOf(said)[0].text.length, 300, 'the list shows its start')
+  assert.equal(reusePrompt('', typedOf(said[promptsOf(said)[0].i].text)), long, 'the box gets all 2,000 characters, without the quote')
 })

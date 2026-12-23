@@ -1605,6 +1605,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await press('.rd-peek-none')
     }, () => js<boolean>("!!document.querySelector('.rd-peek-none') && document.activeElement?.matches('.rd-peek-q')")],
     ['peek-leave', async () => press('.reader-scroll', 30, await js<number>("document.querySelector('.reader-scroll').clientHeight - 60")), async () => !(await has('.rd-peek'))],
+    // F57: the lit prompt's pencil puts it in the box, whole, the caret at its end; nothing sent; the box emptied again
+    ['peek-use', async () => {
+      await click('.rd-jump button[aria-label="Your prompts"]')()
+      await waitFor(() => has('.rd-peek li.on .rd-peek-use'), 'the lit row\'s button')
+      await click('.rd-peek li.on .rd-peek-use')()
+      await waitFor(() => js<boolean>("(b => !!b?.value && document.activeElement === b && b.selectionStart === b.value.length)(document.querySelector('.rd-box textarea'))"), 'the prompt in the box')
+      if (await has('.rd-peek')) throw new Error('the list stays open')
+      await js("(b => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(b, ''); b.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector('.rd-box textarea'))")
+    }, () => js<boolean>("document.querySelector('.rd-box textarea').value === ''")],
     // U102: scrolled up, a button back to the end; New reply once the agent said more; a click goes there and stays
     ['reader-latest', async () => {
       readerSays('user_message', 'show me every token')
