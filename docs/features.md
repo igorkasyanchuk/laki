@@ -189,7 +189,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
   task's suggested times are on a random minute.
 - **A run's spend limit**: *Stop a run once it has spent* $2: a scheduled run's agent, its subagents with it, stops there
   (as *Stop* does: its chat stays), beside its time limit.
-- **Needs retry**: over the Scheduled list, each task whose last run failed or was missed, with why and *Retry*.
+- **Needs retry**: over the Scheduled list, each task whose last run failed or was missed, with why, *Retry* and ✕
+  (dismiss); a click opens the run's workspace.
 - **Check first**: a command or a repo's script before a scheduled task: what it prints is `{{check.output}}` in the
   prompt, and nothing printed (or exit 78) starts no agent. A repo script that changed since asks for your trust again.
 - **A scheduled task's own time zone**: *weekdays at 9:00* in New York, with both places' times on its row.

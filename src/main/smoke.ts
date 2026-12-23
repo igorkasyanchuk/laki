@@ -480,6 +480,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => hasText('.sched-form .nw-chip-text', '$2'), 'the limit on the form')
       await clickText('.sched-form button.primary', 'Save')
     }, async () => (await rpc<View>('state')).schedules?.find(s => s.name === 'Backport fixes')?.maxUsd === 2],
+    ['sched-dismiss', async () => (await link('laki://schedules')(), await waitFor(() => hasText('.sched-retry', 'Backport fixes'), 'its row'), await click('.sched-retry [aria-label^="Dismiss"]')()), async () => !(await hasText('.sched-retry', 'Backport fixes'))],
     ['sched-retry-off', async () => rpc('scheduleRm', { id: (await rpc<View>('state')).schedules!.find(s => s.name === 'Backport fixes')!.id }), async () => !(await has('.sched-retry'))],
     // the Calendar (⌘K's item; the rail's More): this week with a reminder in it (made once, 10 minutes ahead)
     ['calendar', async () => {

@@ -206,6 +206,7 @@ still waiting at its task's next time: a *skipped: queue* entry at its due time,
 archived: its place goes. Run now, a retry and a catch-up don't wait; an extension's fetch isn't counted. The form's
 clock chip sets the task's limit and, below it, every task's and how many at once (`SchedulesApi.settings`).
 
+Needs retry's ✕ (U111) keeps that run's id in this window (`laki.noRetry`, the last 100): its task's next failure shows.
 Needs retry (C26, renderer/runs.ts `needsRetry`, over the runs the view has): over the Runs list, a row for each task whose
 newest run (a skip and a held one passed over) failed (`ok` false, `state` failed) or was missed (`missed:`), with why and
 *Retry* (`scheduleRun`); a gone or archived task's isn't there. The head counts failed and missed runs apart.

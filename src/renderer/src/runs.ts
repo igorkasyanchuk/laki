@@ -16,12 +16,13 @@ export const runLine = (r: ScheduleRun) =>
       : r.what
 
 // C26: what needs a retry: each task's newest run (a skip and a held one passed over), when that failed or was missed
-// (the Mac asleep: schedule.ts missedRun's words). runs: newest first, as the view has them; a gone or archived task's: none
+// (the Mac asleep: schedule.ts missedRun's words). runs: newest first, as the view has them; a gone or archived task's: none;
+// dismissed (U111): that run's row put away, the task's next failure shows
 export const runMissed = (r: ScheduleRun) => !r.ok && r.what.startsWith('missed:')
 const real = (r: ScheduleRun) => !r.skipped && !r.held
 export const runFailed = (r: ScheduleRun) => real(r) && !runMissed(r) && (!r.ok || r.state === 'failed')
-export function needsRetry(runs: ScheduleRun[], tasks: { id: string; archived?: number }[]): ScheduleRun[] {
+export function needsRetry(runs: ScheduleRun[], tasks: { id: string; archived?: number }[], dismissed: string[] = []): ScheduleRun[] {
   const seen = new Set<string>()
   const newest = runs.filter(r => real(r) && !seen.has(r.schedule) && !!seen.add(r.schedule))
-  return newest.filter(r => (runMissed(r) || runFailed(r)) && tasks.some(t => t.id === r.schedule && !t.archived))
+  return newest.filter(r => (runMissed(r) || runFailed(r)) && !dismissed.includes(r.id) && tasks.some(t => t.id === r.schedule && !t.archived))
 }

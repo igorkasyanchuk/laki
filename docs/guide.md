@@ -1379,7 +1379,8 @@ run fails, saying so.
   and cost), ◆ waiting for you, ✗ failed; a click goes to its workspace. One that hit its plan limit, or an API error Laki
   continues after, hasn't ended: *Waiting for the plan limit, goes on at 14:00*, and the tasks after it wait for its real end. *Tell me* on the form: when it needs you or
   fails (the default), always, or never: a notification (and a phone push, if set). The Calendar shows the same.
-  Over the list, *Needs retry* has each task whose last run failed or was missed, with why and *Retry*.
+  Over the list, *Needs retry* has each task whose last run failed or was missed, with why and *Retry*;
+  a click on it opens the run's workspace, ✕ dismisses it (the task's next failure shows again).
   `laki schedule log` has it too (`--json`: every field).
 - *Reports to* on the form: where each run's end goes (done, waiting, failed, with its last answer, PR, diff and
   cost): *Just me* (Tell me's notification), *Laki AI* (its chat, which can act on it with the run's agent's rights),

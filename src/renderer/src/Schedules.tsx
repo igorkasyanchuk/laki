@@ -300,6 +300,8 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   }, [])
   const [saving, setSaving] = useState(false)
   const [allRuns, setAllRuns] = useState(false)
+  const [noRetry, setNoRetry] = useState(() => load<string[]>('laki.noRetry', [])) // U111: runs dismissed from Needs retry, the last 100
+  const dismiss = (id: string) => setNoRetry(l => (n => (keep('laki.noRetry', n), n))([id, ...l].slice(0, 100)))
   const [hideSkips, setHideSkips] = useState(() => load<boolean>('laki.hideSkips', false)) // T3: skipped runs out of the log
   const [menu, openMenu] = useMenu()
   useEffect(() => setTested(undefined), [JSON.stringify(form?.onlyIf), form?.project, form?.id]) // another condition: its own test
@@ -563,8 +565,11 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
     ])
   const failed = runs.filter(runFailed).length
   const missed = runs.filter(runMissed).length
-  const retry = needsRetry(runs, schedules)
+  const retry = needsRetry(runs, schedules, noRetry)
   const next = schedules.reduce((m, x) => (x.on && x.next && (!m || x.next < m) ? x.next : m), 0) // the soonest; 0: none on
+  // a run's row goes to its workspace while it's there
+  const isLive = (r: ScheduleRun) => !!r.ws && view.workspaces.some(w => w.id === r.ws && !w.archived)
+  const goTo = (r: ScheduleRun) => isLive(r) && { role: 'button', tabIndex: 0, 'data-tip': 'Go to it', onClick: () => api.open(r.ws!, r.tab), onKeyDown: (e: React.KeyboardEvent) => e.key === 'Enter' && e.target === e.currentTarget /* not its buttons' */ && api.open(r.ws!, r.tab) }
   const logged = hideSkips ? runs.filter(r => !r.skipped) : runs
   const shown = allRuns ? logged : logged.slice(0, RUNS)
   const valid = !!rule && !('error' in rule)
@@ -1164,7 +1169,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
               {retry.map(r => {
                 const s = schedules.find(x => x.id === r.schedule)!
                 return (
-                  <div key={r.id} className="sched-run failed">
+                  <div key={r.id} className={`sched-run failed ${isLive(r) ? 'live' : ''}`} {...goTo(r)}>
                     <span className="sched-run-dot">
                       <Icon name={runMissed(r) ? 'clock' : 'x'} size={11} />
                     </span>
@@ -1172,9 +1177,10 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                     <span className="muted" data-tip={runLine(r)}>
                       {runLine(r)}
                     </span>
-                    <button type="button" className="small" data-tip="Run it now" disabled={busy.includes(s.id)} onClick={() => void run(s)}>
+                    <button type="button" className="small" data-tip="Run it now" disabled={busy.includes(s.id)} onClick={e => (e.stopPropagation(), void run(s))}>
                       Retry
                     </button>
+                    <IconButton icon="x" title="Dismiss (its next failure shows again)" onClick={e => (e.stopPropagation(), dismiss(r.id))} />
                     <span className="sched-run-at" data-tip={at(r.at)}>
                       {ago(r.at)}
                     </span>
@@ -1188,12 +1194,12 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
           ) : (
             <div className="sched-list">
               {shown.map(r => {
-                const live = r.ws && view.workspaces.some(w => w.id === r.ws && !w.archived)
+                const live = isLive(r)
                 return (
                   <Fragment key={r.id}>
                   <div
                     className={`sched-run ${r.ok ? '' : 'failed'} ${r.skipped ? 'skipped' : ''} ${r.state ? `is-${r.state}` : ''} ${live ? 'live' : ''}`}
-                    {...(live && { role: 'button', tabIndex: 0, 'data-tip': 'Go to it', onClick: () => api.open(r.ws!, r.tab), onKeyDown: (e: React.KeyboardEvent) => e.key === 'Enter' && api.open(r.ws!, r.tab) })}
+                    {...goTo(r)}
                   >
                     <span className="sched-run-dot">
                       <Icon name={runIcon(r)} size={11} />

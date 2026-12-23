@@ -574,5 +574,7 @@ test('C26: Needs retry: each task whose newest run failed or was missed, once; o
   ] as Parameters<typeof needsRetry>[0]
   const tasks = [...['fails', 'turn', 'late', 'fixed', 'skips', 'fork'].map(id => ({ id })), { id: 'old', archived: 5 }]
   assert.deepEqual(needsRetry(runs, tasks).map(r => [r.schedule, runMissed(r)]), [['fails', false], ['turn', false], ['late', true]])
+  assert.deepEqual(needsRetry(runs, tasks, [runs[1].id]).map(r => r.schedule), ['turn', 'late'], 'U111: dismissed: not the failure before it either')
+  assert.deepEqual(needsRetry([{ ...runs[1], id: 'newer' }, ...runs], tasks, [runs[1].id]).map(r => r.id)[0], 'newer', 'a newer one shows')
   assert.deepEqual([runs.filter(runFailed).length, runs.filter(runMissed).length], [5, 2], 'counted apart')
 })
