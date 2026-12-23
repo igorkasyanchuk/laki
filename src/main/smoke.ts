@@ -307,9 +307,10 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['settings-rows', null, () => js<boolean>(`[...document.querySelectorAll('.settings-nav > button')].every(b => b.scrollHeight <= b.clientHeight + 1)`)],
     // C28: more than fits: how many older ones agents don't see, each muted
     ['settings-memory-cut', async () => {
-      await click('.settings-page .settings-head button[aria-label^="Close"]')() // open, it shows what it opened with
+      await click('.settings-page .settings-head button[aria-label^="Close"]')()
       await waitFor(async () => !(await has('.settings-page')), 'Settings closed')
       await rpc('settingsSet', { memory: Array.from({ length: 20 }, (_, i) => ({ id: `cut${i}`, text: `Rule ${i + 1}: ${'keep commits small. '.repeat(100)}`, at: Date.now() - 86400000 * (20 - i) })) })
+      await nap(500) // the window has them: Settings shows what it opened with
       await link('laki://settings/memory')()
       await waitFor(() => has('.settings-main .mem.unseen'), 'a memory that does not fit')
     }, async () => {
