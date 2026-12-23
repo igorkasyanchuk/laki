@@ -179,6 +179,7 @@ export type Block = {
   sure?: number // decide: how sure it must be (SURE)
   route?: string // decide: the question whose answer picks the way out (a line per answer: routesOf), else one way, ok
   json?: boolean // llm: JSON mode, its answer a JSON object (unset: when it has out:); agent: told to end with one JSON value, its answer that JSON
+  outFrom?: 'stdout' // run (W42): its out: names from what it printed on stdout alone; unset: stdout and stderr together, as they came
   out?: string[] // agent, llm, run, webhook: the names it gives (OUT_NAME)
   schema?: Schema // agent, llm, bot (X22): its answer is JSON that matches it (asked for once more when it doesn't, else its error way): steps.<id>.json, and each field as steps.<id>.json.<field> (jsonSchema.ts)
   url?: string // webhook: where it goes ({{vars}} too)
@@ -481,7 +482,7 @@ function lineOf(b: Block, line: string, at: string, problems: string[]) {
   if (opt) return void (b.options ??= []).push({ label: opt[1], ...(opt[2] && opt[2] !== '?' && { to: opt[2] }) })
   const w = /^with\s+([A-Za-z_][\w-]{0,40})\s*:\s?(.*)$/.exec(line) // a call's: with task: …, with NAME: …
   if (w) return void ((b.with ??= {})[w[1]] = w[2].trim())
-  const kv = /^([a-z][a-z ]*?):\s?(.*)$/i.exec(line)
+  const kv = /^(out-from|[a-z][a-z ]*?):\s?(.*)$/i.exec(line)
   if (!kv) return void problems.push(`${at}: ${clip(line.trim(), 40)}? (key: value, > text or - option → block)`)
   const key = kv[1].toLowerCase()
   for (const [k, v] of WHOLE.has(key) ? [[key, kv[2].trim()] as [string, string]] : pairs(line)) set(b, k, v, at, problems)
@@ -491,7 +492,7 @@ function lineOf(b: Block, line: string, at: string, problems: string[]) {
 function pairs(line: string): [string, string][] {
   const out: [string, string][] = []
   for (const part of line.split(/\s+·\s+/)) {
-    const m = /^([a-z][a-z ]*?):\s?(.*)$/i.exec(part.trim())
+    const m = /^(out-from|[a-z][a-z ]*?):\s?(.*)$/i.exec(part.trim())
     if (!m) return []
     out.push([m[1].toLowerCase(), m[2].trim()])
   }
@@ -557,6 +558,8 @@ function set(b: Block, k: string, v: string, at: string, problems: string[]) {
       for (const n of names) if (!OUT_NAME.test(n) || OUT_TAKEN.includes(n)) problems.push(`${at}: out: ${n}? a name (letters, digits, - _), not ${OUT_TAKEN.join(', ')}`)
       return void (b.out = names.length ? names : undefined)
     }
+    case 'out-from':
+      return void (v === 'stdout' ? (b.outFrom = 'stdout') : v === 'both' ? delete b.outFrom : problems.push(`${at}: out-from: ${v}? stdout or both`))
     case 'form': // a popup's: its schema
     case 'schema':
       try {
@@ -701,7 +704,8 @@ function blockFile(b: Block): string[] {
     case 'end': L.push([`end: ${b.result || 'success'}`, b.notify && 'notify: yes', b.phone && 'phone: yes', b.popover && 'popover: yes', b.modal && 'modal: yes'].filter(Boolean).join(' · ')); break
   }
   if (b.retry !== undefined || b.retryOn?.length) L.push([b.retry !== undefined && `retry: ${b.retry}`, b.retryOn?.length && `retry on: ${b.retryOn.join(', ')}`].filter(Boolean).join(' · '))
-  if (b.out?.length && OUT_KINDS.includes(b.kind)) L.push(`out: ${b.out.join(', ')}`)
+  if (b.out?.length && OUT_KINDS.includes(b.kind)) L.push(`out: ${b.out.join(', ')}${b.outFrom ? ` · out-from: ${b.outFrom}` : ''}`)
+  else if (b.outFrom) L.push(`out-from: ${b.outFrom}`)
   if (b.schema && SCHEMA_KINDS.includes(b.kind)) L.push(`schema: ${JSON.stringify(b.schema)}`) // one line: a text's own line break is \n in it
   if (b.text !== undefined && b.text !== '') for (const l of b.text.split('\n')) L.push(l ? `> ${l}` : '>')
   const routed = b.kind === 'decide' && !!b.route
@@ -846,6 +850,7 @@ export function check(wf: Workflow, calls?: Calls): string[] {
     if (b.kind === 'decide') out.push(...decideProblems(b))
     if (b.kind === 'webhook' && !/^(https?:\/\/|\{\{)\S+$/i.test(b.url?.trim() ?? '')) out.push(`${blockName(b)}: webhook: an http(s) URL`)
     if (b.kind === 'webhook' && b.from && b.text?.trim()) out.push(`${blockName(b)}: a body or a file (from:), not both`)
+    if (b.outFrom && b.kind !== 'run') out.push(`${blockName(b)}: out-from: is for run blocks`)
     if (b.out?.length && !OUT_KINDS.includes(b.kind)) out.push(`${blockName(b)}: out: is for agent, AI call, run and webhook blocks`)
     if (b.schema && b.kind === 'popup') {
       const no = formProblem(b.schema)
@@ -1725,7 +1730,7 @@ Then a "## <id>" per block (id: letters, digits, - _ ?). A block's first kind ke
 - workflow: <another workflow's id or name, in the same place: yours run yours, a project's its project's>, then "with task: <its task>" and "with <NAME>: <value>" lines for its variables and inputs ({{vars}} filled): runs that workflow's blocks inside this run (its workspace, budget and log). Its end success is ok, failed or stopped is fail; what its blocks name with out: comes back as {{steps.<id>.<name>}}, the last schema's answer in it as {{steps.<id>.json}} and {{steps.<id>.json.<field>}}, its end's words as {{steps.<id>.output}}. ${CALL_DEPTH} deep at most, never round in a loop; one whose start says input: task needs with task:.
 - extension: <an extension's id: laki_extensions lists them>: fetches it now (one that's turned on; a per-workspace one for the run's workspace), waits, then its data: {{steps.<id>.data}} as JSON, and each field of it as {{steps.<id>.<field>}} (a list or an object as JSON). Exits ok, error (off, no fetch, the fetch failed).
 - retry: <1 to 5> on an agent, run, llm, decide or extension block: a bad exit (fail, error) tries the block again that many times, 10 s after the first and 60 s after each later one, before it takes that way ("retry: 2 · retry on: 1, 75" on a run block: only those exit codes are tried again; unset: any but 0). An agent's next try goes to the same tab.
-- out: <name>, <name>… on an agent, llm, run or webhook block: what it gives the blocks after it, {{steps.<id>.<name>}}. An agent or an llm is told to end its answer with a JSON object of them; a command's output or a webhook's response is one.
+- out: <name>, <name>… on an agent, llm, run or webhook block: what it gives the blocks after it, {{steps.<id>.<name>}}. An agent or an llm is told to end its answer with a JSON object of them; a command's output or a webhook's response is one. A run block's out-from: stdout reads them from its stdout alone (both, unless said).
 - schema: <a JSON Schema, on one line> on an agent, llm or bot block: its answer must be JSON that matches it: {{steps.<id>.json}} is all of it, {{steps.<id>.json.<field>}} each field (nested: json.user.name; a list as JSON: each: takes it), so a choice or a case routes on it with no guessing (choice: steps.triage.json.risk equals "high"; a boolean's is "true" or "false", never yes or no). One that doesn't match is asked for once more, told what was wrong; still wrong: its error way, every mismatch in the log. It reads type, properties, required, additionalProperties, items, enum, const, minimum, maximum, minLength, maxLength, minItems, maxItems, anyOf, oneOf, pattern, format (date-time, uri, email); no $ref, allOf or not. E.g. schema: {"type":"object","required":["risk","reason"],"properties":{"risk":{"enum":["low","medium","high"]},"reason":{"type":"string"}}}
 - popup: <title> (the whole line), then "notify: yes", "popover: yes", "modal: no" and "phone: yes" on lines of their own if wanted, its body as "> " lines: HTML when it starts with <, else Markdown ({{vars}} filled): a window in Laki the user reads and closes (scrollable; no buttons; modal: no, none), a card in the window's corner with popover: yes, and a macOS notification with notify: yes. It doesn't wait; exit next. files: <paths in the workspace or its storage folder, comma-separated> shows them in it (compare: yes: two pictures, before and after); form: <a flat JSON Schema on one line, its fields strings, numbers, booleans or enums> makes it wait for the user, their answer {{steps.<id>.json}} and {{steps.<id>.json.<field>}}. For a run's result: "Job done", then {{steps.report.answer}}.
 - end: success|stopped|failed · notify: yes · phone: yes · popover: yes · modal: yes, its words as "> " lines ({{vars}}; none: the block's name). notify: a notification on the Mac (and the phone with phone: yes, when Settings › Phone pushes is set up) as the run ends there; popover: a card in the window's corner; modal: a window with them; a failed run always notifies.

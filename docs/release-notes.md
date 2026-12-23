@@ -83,6 +83,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Calendar: with 500 reminders still to ring, a new one is refused; before, the oldest was dropped without a word.
 - Workflows: a command stopped at its timeout always goes the fail way, even when it exits with 0.
 - Workflows: `out:` with a name like constructor or toString no longer stops the daemon; it's empty unless the JSON has it.
+- Workflows: a Run command's outputs can be read from its stdout alone (*Outputs from*, `out-from: stdout`).
 
 ## 0.108.0 · Dec 23, 2026
 

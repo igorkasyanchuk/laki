@@ -1427,8 +1427,9 @@ function command(r: FlowRun, b: Block) {
   const child = spawnIn(r, ws, cmd, vals)
   procs.set(r.id, child)
   let out = ''
+  let std = '' // W42: what it printed on stdout alone
   const take = (d: string) => (out = (out + d).slice(-64000))
-  child.stdout!.setEncoding('utf8').on('data', take)
+  child.stdout!.setEncoding('utf8').on('data', d => (take(d), (std = (std + d).slice(-64000))))
   child.stderr!.setEncoding('utf8').on('data', take)
   const min = b.timeout ?? RUN_TIMEOUT
   let late = false
@@ -1441,7 +1442,7 @@ function command(r: FlowRun, b: Block) {
     const lines = linesOf(r, out)
     r.vars[`steps.${b.id}.output`] = lines.slice(-OUTPUT_LINES).join('\n')
     r.vars[`steps.${b.id}.code`] = String(code ?? -1)
-    if (b.out?.length) outs(r, b, lines.join('\n'))
+    if (b.out?.length) outs(r, b, (b.outFrom ? linesOf(r, std) : lines).join('\n'))
     if (lines.join('').trim()) say(r, `${blockName(b)}: its output`, lines.slice(-OUTPUT_LINES).join('\n'))
     leave(r, b, late || code !== 0 ? 'fail' : 'ok', late ? `stopped after ${min} min` : signal ? `killed (${signal})` : `exit ${code}${code ? `: ${clip(lines.at(-1) ?? '', 80)}` : ''}`)
   })
@@ -1708,8 +1709,9 @@ function cmdSend(r: FlowRun, b: Block, ws: Workspace, vars: Record<string, strin
       if (signal.aborted) return ok({ exit: 'fail', why: 'stopped', vars: {} })
       const child = spawnIn(r, ws, cmd, env)
       let out = ''
+      let std = '' // W42
       const take = (d: string) => (out = (out + d).slice(-64000))
-      child.stdout!.setEncoding('utf8').on('data', take)
+      child.stdout!.setEncoding('utf8').on('data', d => (take(d), (std = (std + d).slice(-64000))))
       child.stderr!.setEncoding('utf8').on('data', take)
       const stop = () => kill(child)
       signal.addEventListener('abort', stop, { once: true })
@@ -1720,7 +1722,7 @@ function cmdSend(r: FlowRun, b: Block, ws: Workspace, vars: Record<string, strin
         const tail = lines.slice(-OUTPUT_LINES).join('\n')
         if (tail.trim()) say(`${blockName(b)}: its output`, tail)
         const late = (signal.reason as Error | undefined)?.name === 'TimeoutError'
-        ok({ exit: late || code !== 0 ? 'fail' : 'ok', why: late ? `stopped after ${min} min` : sig ? `killed (${sig})` : `exit ${code}${code ? `: ${clip(lines.at(-1) ?? '', 80)}` : ''}`, vars: { [`steps.${b.id}.output`]: tail, [`steps.${b.id}.code`]: String(code ?? -1) }, text: lines.join('\n') })
+        ok({ exit: late || code !== 0 ? 'fail' : 'ok', why: late ? `stopped after ${min} min` : sig ? `killed (${sig})` : `exit ${code}${code ? `: ${clip(lines.at(-1) ?? '', 80)}` : ''}`, vars: { [`steps.${b.id}.output`]: tail, [`steps.${b.id}.code`]: String(code ?? -1) }, text: (b.outFrom ? linesOf(r, std) : lines).join('\n') })
       })
     })
 }

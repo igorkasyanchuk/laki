@@ -2517,7 +2517,8 @@ then…*) or an *Ask you* in it.
 *Tries again* (`retry: 2` in the file) on an Agent, Run command, AI call, AI decision or Extension block runs it again
 when it fails, before it takes its *fail* or *error* way: 10 seconds after the first failure, a minute after each
 later one. A flaky `npm test` or a 502 from OpenRouter then costs a wait, not the run. A Run command can try again
-only on some exit codes (*Only on exit codes*, `retry on: 1, 75`). An agent's next try goes to the same tab, so it sees
+only on some exit codes (*Only on exit codes*, `retry on: 1, 75`). Its Outputs come from
+what it prints, stdout and stderr together; *Outputs from: stdout only* (`out-from: stdout`) keeps what it says on stderr out. An agent's next try goes to the same tab, so it sees
 what went wrong. The log says each one (*Tests: tries again (2 of 3) in 10 s: exit 1*); a try again isn't counted
 against the block's *at most*, but an agent's is a turn.
 

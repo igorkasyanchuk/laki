@@ -572,3 +572,25 @@ test('W41: out: reads own fields only; a name every object inherits is missing, 
   const r = await until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await rig.rpc('flowGet', { id: run.id })), 'ended')
   assert.deepEqual([r.status, r.vars['steps.a.x'], r.vars['steps.a.toString']], ['done', '1', ''])
 })
+
+// W42: a run block's out: from its stdout alone, what it says on stderr left to the log
+test('W42: out-from: stdout takes a run block’s values from stdout only, alone or in a parallel block; without it, both as before', async t => {
+  const say = `echo '{"sha":"good"}'; sleep 0.2; echo '{"sha":"noise"}' >&2`
+  const text = (from: string) => `# From\nruns in: main\n\n## start\ninput: none\nnext: a\n\n## a\nrun: ${say}\nout: sha\n${from}ok: both\n\n## both\nparallel: all\n  ## b\n  run: ${say}\n  out: sha\n${from && `  ${from}`}  ## c\n  run: true\nok: done\n\n## done\nend: success\n`
+  const { workflow, problems } = parse(text('out-from: stdout\n'), 'from')
+  assert.deepEqual([problems, check(workflow)], [[], []])
+  assert.deepEqual(parse(toFile(workflow), 'from').workflow, workflow)
+  assert.match(toFile(workflow), /out: sha · out-from: stdout/)
+  assert.deepEqual(parse(text('out-from: both\n'), 'from').problems, [])
+  assert.match(parse(text('out-from: stderr\n'), 'from').problems.join(), /line 11: out-from: stderr\? stdout or both/)
+  assert.match(check(parse('# X\n\n## start\ninput: none\nnext: w\n\n## w\nwebhook: https://example.com\nout: a\nout-from: stdout\nok: e\n\n## e\nend: success\n', 'x').workflow).join(), /w: out-from: is for run blocks/)
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  for (const [from, want] of [['out-from: stdout\n', 'good'], ['', 'noise']]) {
+    await rig.rpc('flowSave', { id: 'from', text: text(from) })
+    const run = await rig.rpc('flowStart', { workflow: 'from', project: p.id })
+    const r = await until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await rig.rpc('flowGet', { id: run.id })), 'ended')
+    assert.deepEqual([r.status, r.vars['steps.a.sha'], r.vars['steps.b.sha']], ['done', want, want])
+    assert.match(r.vars['steps.a.output'], /good[\s\S]*noise/, 'its output is both')
+  }
+})

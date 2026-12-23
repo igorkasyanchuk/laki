@@ -124,7 +124,8 @@ a check stops at 100 mismatches. `leave` masks why a block was left (it quotes t
 The inspector's `SchemaFields` (starters `SCHEMA_STARTERS`, the variables from `schemaFields`, also in `flowVars`).
 `out:` (`OUT_KINDS`: agent, llm, bot, run, webhook; names `OUT_NAME`, not `OUT_TAKEN`): an agent's or llm's prompt gets
 `outAsk`, its result (answer, output, response) `outsOf` (the last ```json block, all of it, else the last `{…}` that
-parses; non-strings as JSON, a missing name `''` and said) into `steps.<id>.<name>`. An agent's ask (core's `turnWaits`, beside `turnEnds`,
+parses; its own fields only (W41); non-strings as JSON, a missing name `''` and said) into `steps.<id>.<name>`; a run block's
+`out-from: stdout` (`outFrom`, W42) gives `outsOf` its stdout alone, a buffer of its own beside the mixed one. An agent's ask (core's `turnWaits`, beside `turnEnds`,
 called with `turn()`'s waiting case 800 ms on, `askOf`'s options or none): a run waiting on that tab's turn (not one
 queued behind yours) is `waiting` with `{ kind: 'agent-ask', tab, question, options, ns, used }`, the agent's choices
 then Stop the run; no `flow` broadcast (core's notification is the one). `flowAnswer` (async) calls core's `answer`

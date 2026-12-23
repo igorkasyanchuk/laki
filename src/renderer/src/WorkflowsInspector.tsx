@@ -537,6 +537,14 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
         </div>
       )}
       {OUT_KINDS.includes(b.kind) && field('Outputs', <Typed value={(b.out ?? []).join(', ')} placeholder="title, summary, files" onText={v => set(x => void (x.out = (n => (n.length ? n : undefined))(v.split(/[\s,]+/).filter(Boolean))))} />, outHint(b))}
+      {b.kind === 'run' && !!b.out?.length &&
+        field(
+          'Outputs from',
+          <select value={b.outFrom ?? 'both'} onChange={e => set(x => void (x.outFrom = e.target.value === 'stdout' ? 'stdout' : undefined))}>
+            <option value="both">stdout and stderr</option>
+            <option value="stdout">stdout only</option>
+          </select>,
+        )}
       {SCHEMA_KINDS.includes(b.kind) && <SchemaFields key={`s:${b.id}`} b={b} set={set} toast={api.toast} />}
       {b.kind === 'ask' && (
         <>
