@@ -1215,8 +1215,9 @@ function agent(r: FlowRun, b: Block) {
     // this workflow's runs in this project: another repo's chat is no session of this one
     const before = runs().filter(x => x !== r && x.project === r.project && runOf(x, { id: r.workflow, source: r.source, project: r.project }) && x.tabs[key]).sort((a, b) => b.started - a.started)[0]
     const t = before && tabOf(before.tabs[key])
-    // its mode as the block's now (the file changed since: a fork in the block's)
-    if (t?.workspace === ws.id && isLive(t) && t.perm === perm && !!t.fast === !!fast && !runs().some(x => x !== r && live(x) && Object.values(x.tabs).includes(t.id))) tab = t
+    // its mode, model and effort as the block's now (the file changed since: a fork in the block's); none named: the tab's (W45)
+    const same = (k: 'model' | 'effort') => !b[k] || b[k] === (t?.[k] ?? profileOf(preset)?.[k])
+    if (t?.workspace === ws.id && same('model') && same('effort') && isLive(t) && t.perm === perm && !!t.fast === !!fast && !runs().some(x => x !== r && live(x) && Object.values(x.tabs).includes(t.id))) tab = t
     else forkOf = t?.resumeId ?? before?.resume?.[key]
   }
   if (tab && drawing(tab.id)) return void (r.resumed = back), later(r, b, agent)

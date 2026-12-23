@@ -57,7 +57,8 @@ text stamped and first, the block's after. An agent block's `perm` and `fast` (`
 none for an agent without modes; neither: its profile's, as any tab's) go to `addTab`, which keeps them on the tab for restarts and resumes; `flowStart` runs
 core's `modelCheck` on each agent block with its preset's agent (`agentOf`) before any workspace; `check` (offline)
 names an unknown mode, a mode or fast mode an agent id lacks, and blocks sharing a tab (`tabKey`: session run of one
-agent, or `session: <block>`) in different modes; a shared session's last tab in another mode is forked, not reused.
+agent, or `session: <block>`) in different modes, or a later one naming another model or effort (W45; none named: the tab's); a shared session's last tab in
+another mode, model or effort is forked, not reused.
 `bypassIn` (its `profile`: a block's profile's `perm` counts, and its `args` when they set the mode; `shared/types.ts`
 `neverAsks`, the one rule (core's `agentNoCmd` and the editor's hint too): bypass permissions by a mode or `bypassArgs`, or
 codex's approvals off, `-a never`, `approval_policy=never`, its Accept edits; never env): `flowStart` `by: 'agent'` (MCP's; the CLI's `caller` from an agent's tab, main.ts: `agentCaller`) and an agent's event refuse a workflow with a bypassPermissions block; StartRun

@@ -458,3 +458,28 @@ test('workflow cost: an agent turn past the $ budget asks while it works; Give i
   r = await get()
   assert.deepEqual([r.status, r.cost, r.vars['steps.work.cost']], ['stopped', 4.5, '4.5'])
 })
+
+// W45: a tab runs on one model and effort: a later block's own is said by check, a shared run's old tab isn't typed into
+test('W45: blocks that share a tab name one model and effort; a shared run whose file names another starts a tab of its own', async t => {
+  const text = (a: string, b: string, head = 'runs in: main · session: shared') => `# Models\n${head}\n\n## start\ninput: none\nnext: a\n\n## a\nagent: claude${a}\n> one\nnext: b\n\n## b\nagent: claude${b}\n> two\nnext: done\n\n## done\nend: success\n`
+  const says = (a: string, b: string) => check(parse(text(a, b), 'models').workflow)
+  assert.deepEqual(says(' · model: opus', ' · model: sonnet'), ["b shares a's tab, which starts with model opus: give b session: new for sonnet, or no model"])
+  assert.deepEqual(says('', ' · effort: high'), ["b shares a's tab, which starts with its profile's effort: give b session: new for high, or no effort"])
+  for (const [a, b] of [[' · model: opus', ''], [' · model: opus', ' · model: opus'], ['', ''], [' · model: opus', ' · model: sonnet · session: new']]) assert.deepEqual(says(a, b), [], `${a}|${b}`)
+
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { workflows: true })
+  const go = async (model: string) => {
+    await rig.rpc('flowSave', { id: 'models', text: text(model, '') })
+    const run = await rig.rpc('flowStart', { workflow: 'models', project: p.id })
+    return until(async () => (x => x.status === 'done' && x)(await rig.rpc('flowGet', { id: run.id })), 'done', 20000)
+  }
+  const one = await go(' · model: opus')
+  assert.equal(one.tabs.b, one.tabs.a, 'the second block inherits')
+  assert.equal((await go(' · model: opus')).tabs.a, one.tabs.a, 'the same model: the last run’s tab')
+  assert.equal((await go('')).tabs.a, one.tabs.a, 'none named: the tab’s')
+  const three = await go(' · model: sonnet')
+  assert.notEqual(three.tabs.a, one.tabs.a, 'another model: not typed into the old tab')
+  assert.equal((await rig.rpc('state')).tabs.find((x: any) => x.id === three.tabs.a).model, 'sonnet')
+})

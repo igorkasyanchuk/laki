@@ -883,13 +883,15 @@ export function check(wf: Workflow, calls?: Calls): string[] {
     if (b.kind === 'wait' && (b.pause || !b.for)) (e => e && out.push(`${blockName(b)}: wait ${e}`))(pauseProblem(b))
     if (wf.where === 'main' && ((b.kind === 'action' && ['ship', 'approve', 'merge'].includes(b.action ?? '')) || (b.kind === 'wait' && !b.pause))) out.push(`${blockName(b)} needs a PR: runs in: worktree`) // a folder's own workspace has no PR of its own
   }
-  // blocks that share a tab start it once, in the first one's mode: another mode there needs a tab of its own
+  // blocks that share a tab start it once, in the first one's mode, on its model and effort: another there needs a tab of its own
   const first = new Map<string, Block>()
   for (const b of wf.blocks.filter(x => x.kind === 'agent' && !x.consult)) {
     const k = tabKey(by, b)
     const a = first.get(k)
     if (!a) first.set(k, b)
     else if ((permOf(wf, a) ?? '') !== (permOf(wf, b) ?? '') || !!a.fast !== !!b.fast) out.push(`${blockName(b)} shares ${blockName(a)}'s tab, which starts in ${permWords(permOf(wf, a), a.fast) || "the agent's own mode"}: give ${blockName(b)} session: new for ${permWords(permOf(wf, b), b.fast) || "the agent's own mode"}`)
+    for (const k of ['model', 'effort'] as const) // W45: one that names none runs on the tab's
+      if (a && b[k] && b[k] !== a[k]) out.push(`${blockName(b)} shares ${blockName(a)}'s tab, which starts with ${a[k] ? `${k} ${a[k]}` : `its profile's ${k}`}: give ${blockName(b)} session: new for ${b[k]}, or no ${k}`)
     if (a && b.subagents && b.subagents !== a.subagents) out.push(`${blockName(b)} shares ${blockName(a)}'s tab, which starts with ${a.subagents ? `${a.subagents} subagents at once` : "its profile's subagents"}: give ${blockName(b)} session: new`)
   }
   // inputs: names, kinds, defaults; and every {{inputs.x}} (or a choice's or case's inputs.x) one of them
