@@ -153,8 +153,8 @@ wrapped tab can write; `wrote` reads it, a plain file only, 1 MB at most, and ke
 `turnEnds` ends a step by its tab (its last answer into its file when it wrote none; a failed turn fails it). None left:
 a failed one holds it (`aiCardNow`: a card with no turn, *Retry failed*, *Reduce with n*, *Cancel*: `<id>:held`), else
 `reducing` is saved, then its reduce starts with a manifest of the done steps' files (copies in its own storage folder,
-`batch-<id>/inputs/<step>.md`). Its end: `done` (or `failed`) and
-`botReport`. `batchesWire` (main.ts) loads every bot's on start: a running step whose tab is gone fails, then `pump`
+`batch-<id>/inputs/<step>.md`). Its end: `done` (or `failed`: F55's
+*Retry reduce*, `botBatchRetry`, runs it alone again while every done map's file is there) and `botReport`. `batchesWire` (main.ts) loads every bot's on start: a running step whose tab is gone fails, then `pump`
 (R99: the lost and the never-begun lists taken from the saved state first, and `pump` held while it recovers (`wiring`),
 so a step it would start meanwhile, no tab yet, is never failed as lost and its workspace never stopped); a
 `reducing` one waits for its tab. The view: `BotView.batches` (`setBatchesOf`), drawn by BotTabs.tsx `BotBatches` over

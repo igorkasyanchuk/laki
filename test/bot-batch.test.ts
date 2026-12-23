@@ -447,6 +447,27 @@ test('R76: a worker that exits mid-turn fails its step, the batch held (Retry fa
   const held = await until(async () => (await chat()).findLast((m: any) => m.ask?.act?.text === `${saved().id}:held`), 'held')
   assert.deepEqual(held.ask.options, ['Retry failed', 'Reduce with 1 result', 'Cancel batch'])
   assert.match(held.text, /Quit: its agent exited mid-turn/)
+  // F55: its reduce fails on its own (its agent exits): Retry reduce runs it alone again, its maps kept; with a map's
+  // result gone it's refused, naming it
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: held.ask.id, n: 1 })
+  const r = await until(() => (x => x.tabId && x)(saved().steps[2]), 'its reduce at work')
+  assert.equal(await rig.rpc('botBatchRetry', { id: bot.id, batch: saved().id }).catch((e: Error) => /isn't held: it's reducing/.test(e.message)), true)
+  await rig.rpc('hook', { tab: r.tabId, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await until(() => saved().steps[2].began === true, 'its reduce begun')
+  await rig.rpc('input', { tab: r.tabId, data: 'exit\r' })
+  await until(() => saved().status === 'failed', 'the batch failed')
+  const kept = saved().steps[1]
+  const was = readFileSync(kept.outputPath, 'utf8')
+  rmSync(kept.outputPath)
+  await assert.rejects(rig.rpc('botBatchRetry', { id: bot.id, batch: saved().id }), new RegExp(`can't be reduced again: Fine's result is gone \\(${kept.outputPath}`))
+  assert.equal(saved().status, 'failed')
+  writeFileSync(kept.outputPath, was)
+  await rig.rpc('botBatchRetry', { id: bot.id, batch: saved().id })
+  const again = await until(() => (x => x.tabId && x.tabId !== r.tabId && x)(saved().steps[2]), 'a new reduce')
+  assert.deepEqual([saved().status, saved().end, saved().steps[1].workspaceId], ['reducing', undefined, kept.workspaceId], 'its map as it was')
+  await rig.rpc('hook', { tab: again.tabId, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('hook', { tab: again.tabId, state: 'done', payload: { last_assistant_message: 'joined' } })
+  await until(() => saved().status === 'done', 'the batch done')
 })
 
 // R99: a restart while a step was starting (running, no tab yet): only that one fails; the next, started as the batch

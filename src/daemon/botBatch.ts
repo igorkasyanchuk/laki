@@ -238,7 +238,7 @@ export function botBatchCancel(p: { id?: string; batch?: string }, say = true) {
   if (say) aiWake.note(botNow(b.bot), said)
   return { ...view(b), stopped: n, kept, said }
 }
-// held (a step failed): its failed steps again, (reduce) on to its reduce with the rest, or (allow: R30) the changes its
+// held (a step failed), or its reduce failed: its failed steps again, (reduce) on to its reduce with the rest, or (allow: R30) the changes its
 // plan didn't allow taken as they are, with the result
 // a step tried again: as before its first try, its plan, schema, preset, model and effort kept. R98: its time limit's
 // pauses (paused, limitAt) and its typed-again mark (began) too, so its limit counts from its new start and a restart
@@ -246,8 +246,14 @@ export function botBatchCancel(p: { id?: string; batch?: string }, say = true) {
 export const retryReset = (): Partial<BotPlanStep> => ({ status: 'waiting', why: undefined, fixed: undefined, outside: undefined, allowed: undefined, was: undefined, workspaceId: undefined, tabId: undefined, at: undefined, end: undefined, paused: undefined, limitAt: undefined, began: undefined })
 export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean; allow?: boolean }) {
   const b = batchOf(p.id, p.batch)
-  if (b.status !== 'held') throw new Error(`${b.title} isn't held: it's ${b.status}`)
   const r = reduceOf(b)
+  // F55: one whose reduce failed on its own (its agent gone, past its minutes): the reduce alone again, its maps' results
+  // as they are; one of those gone: refused, never a reduce of the rest unsaid
+  if (b.status === 'failed' && r.status === 'failed' && !p.allow) {
+    const gone = mapsOf(b).filter(x => x.status === 'done' && !existsSync(x.outputPath))
+    if (gone.length) throw new Error(`${b.title} can't be reduced again: ${gone.map(x => `${x.title}'s result is gone (${x.outputPath})`).join('; ')}`)
+    delete b.end
+  } else if (b.status !== 'held') throw new Error(`${b.title} isn't held: it's ${b.status}`)
   if (p.reduce && r.status !== 'failed' && !mapsOf(b).some(x => x.status === 'done')) throw new Error('no map step is done: nothing to reduce')
   if (p.allow && !b.steps.some(x => x.status === 'failed' && x.outside?.length)) throw new Error(`no step of ${b.title} changed more than its plan allows`)
   aiCardDone(botNow(b.bot), b.id) // decided: its row's buttons, not the card's

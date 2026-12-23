@@ -888,6 +888,7 @@ export function BotBatches({ b, presets = [] }: { b: BotView; presets?: Preset[]
               {!!x.outside && <button className="btn" data-tip="Files changed that its plan doesn't allow (the card in the chat names them): take them, and its result" onClick={() => act('botBatchRetry', x.id, { allow: true })}>Allow {x.outside} change{x.outside === 1 ? '' : 's'}</button>}
             </>
           )}
+          {bridge && x.status === 'failed' && x.reduce === 'failed' && <button className="btn" data-tip="Its reduce alone, on the results it has. Its last attempt may have left changes in its workspace" onClick={() => act('botBatchRetry', x.id)}>Retry reduce</button>}
           {bridge && (x.status === 'running' || x.status === 'held' || x.status === 'reducing') && <button className="btn ghost" onClick={() => act('botBatchCancel', x.id)}>Cancel</button>}
           {bridge && x.result && <button className="btn ghost" onClick={() => void bridge!.openFile?.(x.result!, x.result!.replace(/\/[^/]*$/, ""))}>Open its result</button>}
         </div>
