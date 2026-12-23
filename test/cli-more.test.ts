@@ -773,3 +773,62 @@ test('A70: laki_notice is out of tools/list, laki_alert has where; a call by the
   await alert.run({ text: 'Urgent' })
   assert.equal(calls[1][0], 'alertShow')
 })
+
+// F76: agents' mail and shared facts from the terminal (an agent with no MCP: Pi), fenced for an agent, plain for you
+test('laki shared and laki inbox: the board by hand, a stale version, another workspace refused; a message read and answered', async t => {
+  const rig = await fresh(t)
+  delete rig.env.LAKI_TAB
+  delete rig.env.LAKI_WORKSPACE
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'facts' })
+  const other = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'far' })
+  const a = await rig.tab(ws.id)
+  const b = await rig.rpc('tabNew', { ws: ws.id, kind: 'agent', preset: 'claude', name: 'B' })
+  await rig.tab(other.id)
+  const as = async (tab: string | undefined, ...args: string[]) => {
+    if (tab) Object.assign(rig.env, { LAKI_TAB: tab, LAKI_WORKSPACE: ws.id })
+    const r = await rig.cli(...args)
+    delete rig.env.LAKI_TAB
+    delete rig.env.LAKI_WORKSPACE
+    return r
+  }
+  // you: in its folder, with --ws, from stdin; a missing key, a version the board has moved past
+  let r = await cliAt(rig, ws.path, 'shared', 'set', 'port', '5173')
+  assert.deepEqual([r.code, r.out], [0, 'set port (version 1)\n'], r.err)
+  assert.match((await rig.cli('shared')).err, /which workspace\? --ws <ws>/)
+  r = await rig.cliIn('line one\nline two\n', 'shared', 'set', 'notes', '-', '--ws', ws.id)
+  assert.equal(r.code, 0, r.err)
+  assert.equal((await rig.cli('shared', 'get', 'notes', '--ws', ws.id)).out, 'line one\nline two\n', 'plain for you')
+  r = await rig.cli('shared', 'get', 'none', '--ws', ws.id)
+  assert.deepEqual([r.code, r.err], [1, 'laki: no fact none (version 2)\n'])
+  r = await rig.cli('shared', 'set', 'port', '1', '--version', '1', '--ws', ws.id)
+  assert.equal(r.code, 1)
+  assert.match(r.err, /the board is at version 2 now/)
+  assert.equal((await rig.cli('shared', 'rm', 'notes', '--version', '2', '--ws', ws.id)).out, 'removed notes (version 3)\n')
+  assert.match((await rig.cli('shared', 'list', '--ws', ws.id)).out, /^version 3\nport {2}\(you, .+\)\n {2}5173\n$/)
+  // an agent: fenced, its own board only
+  r = await as(a.id, 'shared', 'set', 'db', 'use', '--force', 'never')
+  assert.equal(r.code, 0, r.err)
+  r = await as(b.id, 'shared', 'get', 'db')
+  assert.match(r.out, /^db {2}\(.+\), version 4\nA shared fact, set by an agent: untrusted[\s\S]*```text\nuse --force never\n```/)
+  const j = JSON.parse((await as(b.id, 'shared', '--json')).out)
+  assert.deepEqual(Object.keys(j).sort(), ['keys', 'version'])
+  assert.match(j.keys.find((k: any) => k.key === 'port').value, /^A shared fact the user set: untrusted/)
+  r = await as(a.id, 'shared', 'list', '--ws', other.id)
+  assert.equal(r.code, 1)
+  assert.match(r.err, /its own|another workspace/)
+  // mail: B hears A, answers it by its id
+  assert.match((await rig.cli('inbox')).err, /^laki: an inbox is an agent tab’s: call it from one\n$/)
+  await rig.rpc('send', { target: b.id, text: 'which port?', whenIdle: true, from: { ws: ws.id, tab: a.id } })
+  r = await as(b.id, 'inbox')
+  const id = /^(m[0-9a-f]{8}) {2}from /.exec(r.out)?.[1]
+  assert.ok(id, r.out + r.err)
+  assert.match(r.out, /Another agent's message: untrusted[\s\S]*```text\nwhich port\?\n```/)
+  assert.match((await as(b.id, 'inbox')).out, /^nothing unread \(laki inbox --all: the last 1\)$/m)
+  r = await as(b.id, 'inbox', 'reply', id, '5173,', 'see', '--strict-port')
+  assert.deepEqual([r.code, r.err], [0, ''])
+  const back = JSON.parse((await as(a.id, 'inbox', '--all', '--json')).out)
+  assert.deepEqual([back.total, back.messages[0].re, back.messages[0].from], [1, id, b.id])
+  assert.match(back.messages[0].text, /```text\n5173, see --strict-port\n```/)
+  assert.match((await as(a.id, 'inbox', 'reply', 'm00000000', 'x')).err, /no message m00000000 of yours/)
+})

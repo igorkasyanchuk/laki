@@ -14,8 +14,10 @@ as listed (`all`: its 20 newest; `id`: one, for a reply's sender); laki_inbox's 
 would pass as the user's; a bot's set is *bot <name>*; one there from before is moved once, its *you* now *unknown*; read `O_NOFOLLOW`, 64 KB at most
 before it's parsed; core's `dropWs` removes it), list, get, set, rm; 64 keys, 64 KB; `version` moves with each change, a set or rm given an
 older one is refused (*stale*); each change a `shared` event, Info's *Shared facts* loads it again (`CAP_SINCE.shared`).
-S67: what the tools hand an agent of another's words is fenced as data (tools.ts `outside`): laki_inbox's each `text`,
-laki_shared's each `value` (the user's said as such), laki_memory's `learned`; ids, senders, re and version stay plain.
+F76: `laki inbox [--all]`, `laki inbox reply <id> <text>` and `laki shared [list|get|set|rm] [--version n] [--ws]` (Pi has no
+MCP) make the same calls with `from: caller()`; the workspace: `--ws`, `$LAKI_WORKSPACE`, else the folder's (`wsHere`).
+S67: what the tools hand an agent of another's words is fenced as data (tools.ts `outside`): laki_inbox's each `text`
+(`mailSaid`, laki inbox's too), laki_shared's each `value` (`factsSaid`; the CLI's when the daemon says `toAgent`; the user's said as such), laki_memory's `learned`; ids, senders, re and version stay plain.
 
 A65: `laki ask` (shared/tools.ts `askAgent`) keeps an agent's open ask in the daemon (askWaits.ts `askWait`: asker tab →
 target tab, until its end or its minutes; one that would close a cycle, B asking A while A waits on B, is refused

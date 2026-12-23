@@ -117,9 +117,10 @@ export function shared(p: { from?: unknown; ws?: unknown; op?: unknown; key?: un
   const file = boardFile(ws)
   const b = boardOf(w)
   const key = typeof p.key === 'string' ? p.key.trim() : ''
-  if (p.op === 'list') return { version: b.version, keys: Object.entries(b.keys).map(([k, v]) => ({ key: k, ...v })) }
+  const toAgent = agentTab(p.from) && { toAgent: true as const } // F76: laki shared fences what an agent reads (tools.ts factsSaid)
+  if (p.op === 'list') return { version: b.version, ...toAgent, keys: Object.entries(b.keys).map(([k, v]) => ({ key: k, ...v })) }
   if (!/^[\w.:/-]{1,64}$/.test(key)) throw new Error('key: letters, digits and . _ : / - (64 at most)')
-  if (p.op === 'get') return { version: b.version, key, ...(b.keys[key] ?? { value: null }) }
+  if (p.op === 'get') return { version: b.version, ...toAgent, key, ...(b.keys[key] ?? { value: null }) }
   if (p.op !== 'set' && p.op !== 'rm') throw new Error('op: get, set, rm or list')
   if (p.version !== undefined && p.version !== b.version) throw new Error(`stale: the board is at version ${b.version} now (get it again, then set)`)
   const by = agentTab(p.from)?.name ?? (typeof p.byBot === 'string' && p.byBot ? `bot ${state.bots?.find(b => b.id === p.byBot)?.name ?? p.byBot}` : 'you') // S67: 'you' only for the user's own call

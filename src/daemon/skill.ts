@@ -216,7 +216,8 @@ it small; your words say the same, for a terminal.
 \`laki ask\` comes back at once when the one asked is waiting for the user, and refuses a question that would leave two
 agents waiting on each other. Each agent's message has an id (\`(message m1a2b…)\` in its head): over MCP, \`laki_inbox\`
 lists the ones you haven't read and replies to one (\`re\` and \`text\`), and \`laki_shared\` keeps facts your
-workspace's agents share (a port, a decision: list, get, set, rm; a set on an older \`version\` is refused).
+workspace's agents share (a port, a decision: list, get, set, rm; a set on an older \`version\` is refused); without
+MCP, \`laki inbox\`, \`laki inbox reply <id> <text>\` and \`laki shared\` do the same.
 
 ## Secrets, alerts and notices
 

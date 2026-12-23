@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, watch, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { StringDecoder } from 'node:string_decoder'
-import { basename, dirname, extname, join, resolve } from 'node:path'
+import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { snoozeOf } from '../shared/botSlash.ts'
 import { alive, daemonScript, dataDir, ensureDaemon, inTab, logTail, NO_START, rpc, rpcAny } from '../shared/conn.ts'
@@ -28,7 +28,7 @@ import type { Spend, TimeSpent } from '../shared/spend.ts'
 import { completion } from './completion.ts'
 import { can } from './can.ts'
 import { splitText } from '../shared/split.ts'
-import { type UpdateDone, updatedLine, askAgent, browseSteps, groupDefaults, guideOf, GUIDES, newWsKit, parseWait, sentLine, specRan, state, stepsSay, waitTabs } from '../shared/tools.ts'
+import { type UpdateDone, updatedLine, askAgent, browseSteps, type Facts, factsSaid, groupDefaults, guideOf, GUIDES, mailSaid, newWsKit, parseWait, sentLine, specRan, state, stepsSay, waitTabs } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
 import { blockName, boolTests, check, filesFinder, FLOW_ENDED, fixtureVars, parse, pathDiff, simPath, type FixtureExpect, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
 import { logSays } from '../shared/pageLog.ts'
@@ -89,6 +89,7 @@ for (let i = 0; i < argv.length; i++) {
   const k = a.replace(/^-+/, '')
   if (['widget', 'widgets'].includes(args[0]) && args[1] === 'log' && args.length > 3) textOnly = true // laki widget log's message: options only before it, then its words are its own
   if (!textOnly && a === '--') textOnly = true
+  else if (!textOnly && args.length > 2 && ((args[0] === 'inbox' && args[1] === 'reply') || (args[0] === 'shared' && args[1] === 'set' && !['--ws', '--version', '--json'].includes(a)))) args.push(a) // F76: a reply's words, a fact's value: a --force in them is theirs
   else if (!textOnly && !args.length && a === '--version') args.push('version') // A9: laki --version
   else if (!textOnly && args.length && args[0] !== 'hook' && /^--[a-z]/i.test(a) && optNo(a)) continue // never: optNo exits
   else if (!textOnly && ['flow', 'flows', 'workflow'].includes(args[0]) && (a === '--set' || a === '-set')) sets.push(argv[++i] ?? '') // flow run's only: elsewhere it's words
@@ -106,6 +107,8 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'ship' && ['--title', '--body', '--files', '--draft'].includes(a)) a === '--draft' ? (flags.draft = true) : a === '--files' ? shipFiles.push(...(argv[++i] ?? '').split(',').filter(Boolean)) : (flags[k] = argv[++i] ?? '') // laki ship's only
   else if (!textOnly && args[0] === 'progress' && a === '--step') steps.push(argv[++i] ?? '') // F46: laki progress's
   else if (!textOnly && args[0] === 'bot' && args[1] === 'tell' && a === '--file') tellFiles.push(argv[++i] ?? '') // A25: laki bot tell's, each one
+  else if (!textOnly && args[0] === 'shared' && a === '--version') flags.version = argv[++i] ?? '' // F76
+  else if (!textOnly && args[0] === 'inbox' && args.length === 1 && a === '--all') flags.all = true // F76
   else if (!textOnly && args[0] === 'limits' && a === '--agent') flags.agent = argv[++i] ?? '' // laki limits' only
   else if (!textOnly && args[0] === 'limits' && a === '--use-reset') flags['use-reset'] = argv[i + 1] && !argv[i + 1].startsWith('-') ? argv[++i] : true // its account, else the default
   else if (!textOnly && args[0] === 'watch' && a === '--events') flags.events = argv[++i] ?? '' // laki watch's kinds
@@ -313,6 +316,14 @@ async function fixturesCheck(paths: string[]) {
 // actions as they run, a line each, until Ctrl-C (the link stays). --off <id|folder> unlinks, --list lists them
 // who runs this (the daemon's agentCaller tells an agent's tab from yours): laki widget's action, on, dev, run and check
 const caller = () => ({ ws: process.env.LAKI_WORKSPACE, tab: process.env.LAKI_TAB })
+// the workspace whose folder this runs in (the deepest one)
+async function wsHere() {
+  const real = (p: string) => { try { return realpathSync(p) } catch { return p } }
+  const at = `${real(process.cwd())}${sep}`
+  const w = ((await rpc('state')) as View).workspaces.filter(w => !w.archived && w.path && at.startsWith(`${real(w.path)}${sep}`)).sort((a, b) => b.path.length - a.path.length)[0]
+  if (!w) throw new Error("which workspace? --ws <ws>, or run it in a workspace's folder")
+  return w.id
+}
 // laki restore's: a file that starts as gzip does (1f 8b), a backup not named .tgz; not any file named as a workspace is
 const gzipped = (f: string) => {
   try {
@@ -1278,6 +1289,36 @@ async function main() {
       }
       const r = await sendTo(target) // another workspace's from an agent: the user is asked first; --queue said: a terminal refuses it (no turns)
       return out(r, sentLine(r))
+    }
+    // F76: agents' mail and a workspace's shared facts, as laki_inbox and laki_shared (an agent with no MCP: Pi)
+    case 'inbox': {
+      const [sub, id, ...words] = rest
+      if (sub === 'reply') {
+        const text = words.length === 1 && words[0] === '-' ? await dashText('laki inbox reply …', 'nothing to send') : words.join(' ')
+        if (!id || !text) throw new Error('usage: laki inbox reply <id> <text>')
+        const m = await rpc<{ msg: { from: string } }>('inbox', { id, from: caller() })
+        const r = await rpc('send', { target: m.msg.from, text, re: id, whenIdle: true, agent: true, from: caller() }, 150000)
+        return out(r, sentLine(r))
+      }
+      if (sub) unknown('inbox', sub)
+      const r = mailSaid(await rpc<{ messages: { id: string; fromName: string; re?: string; at: number; text: string }[]; total: number }>('inbox', { all: !!flags.all, from: caller() }))
+      return out(r, r.messages.map(m => `${m.id}  from ${m.fromName}${m.re ? `, answers ${m.re}` : ''}  ${new Date(m.at).toLocaleString()}\n${m.text}`).join('\n\n') || `nothing ${flags.all ? 'yet' : `unread${r.total ? ` (laki inbox --all: the last ${Math.min(20, r.total)})` : ''}`}`)
+    }
+    case 'shared': {
+      const [op = 'list', key, ...words] = rest
+      if (!['list', 'get', 'set', 'rm'].includes(op)) unknown('shared', op)
+      if (op !== 'list' && !key) throw new Error(`which key? laki shared ${op} <key>${op === 'set' ? ' <value>' : ''}`)
+      const value = op !== 'set' ? undefined : words.length === 1 && words[0] === '-' ? await dashText(`laki shared set ${key}`, 'nothing to set') : words.join(' ')
+      if (value === '') throw new Error(`what value? laki shared set ${key} <value> (rm removes it)`)
+      if (flags.version !== undefined && !/^\d+$/.test(String(flags.version))) throw new Error('--version: the number laki shared list says')
+      const ws = (typeof flags.ws === 'string' && flags.ws) || process.env.LAKI_WORKSPACE || (await wsHere())
+      const got = await rpc<Facts>('shared', { ws, op, key, value, ...(flags.version !== undefined && { version: Number(flags.version) }), from: caller() })
+      const r = got.toAgent ? factsSaid(got) : got
+      const by = (x: { by?: string; at?: number }) => `(${x.by}, ${new Date(x.at ?? 0).toLocaleString()})`
+      if (op === 'list') return out(r, `version ${r.version}${r.keys!.map(k => `\n${k.key}  ${by(k)}\n${got.toAgent ? k.value : k.value.replace(/^/gm, '  ')}`).join('') || ': no facts yet'}`)
+      if (op !== 'get') return out(r, `${op === 'set' ? 'set' : 'removed'} ${key} (version ${r.version})`)
+      if (typeof r.value !== 'string' && !json) throw new Error(`no fact ${key} (version ${r.version})`)
+      return out(r, got.toAgent ? `${key}  ${by(r)}, version ${r.version}\n${r.value}` : String(r.value))
     }
     case 'consult': {
       // A17: laki consult <ws> [--preset p] [--model m] [--effort e] "<question>": one answer from another agent, no tab

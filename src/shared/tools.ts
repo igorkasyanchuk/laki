@@ -79,6 +79,14 @@ const allowed = async (rpc: Rpc, tool: string, what: string, body?: string, long
   if (!r.allow) throw new Error(r.message ?? 'The user said no.')
 }
 const outside = (whose: string, v: unknown) => `${untrusted(whose)}\n${fenced(typeof v === 'string' ? v : JSON.stringify(v))}`
+// S67: another agent's mail and a workspace's shared facts as an agent gets them (laki_inbox, laki_shared, laki inbox,
+// laki shared): their words fenced as data; ids, senders, re and version plain
+export const mailSaid = <M extends { text: string }, R extends { messages: M[] }>(r: R) => ({ ...r, messages: r.messages.map(m => ({ ...m, text: outside("Another agent's message", m.text) })) })
+export type Facts = { version: number; value?: unknown; by?: string; at?: number; keys?: { key: string; value: string; by: string; at: number }[]; toAgent?: true /* the caller is an agent (mailbox.ts) */ }
+export const factsSaid = ({ toAgent: _, ...r }: Facts) => {
+  const said = <V extends { value?: unknown; by?: string }>(v: V) => (typeof v.value === 'string' ? { ...v, value: outside(`A shared fact${v.by === 'you' ? ' the user set' : ', set by an agent'}`, v.value) } : v)
+  return r.keys ? { ...r, keys: r.keys.map(said) } : said(r)
+}
 // A37: what came of an item's check (laki spec done, laki_spec_done)
 export const specRan = (r: { item: string; done: number; total: number; ran: { label: string; ok: boolean; code: number; out: string } }) =>
   r.ran.ok ? `${r.item}: done (${r.done}/${r.total}), ${r.ran.label} passed` : `${r.item}: not done, ${r.ran.label} exited with ${r.ran.code}.\n${untrusted('The end of its output')}\n${fenced(r.ran.out || '(none)')}`
@@ -615,8 +623,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     description: "Other agents' messages to you, unread first (all: the 20 newest), each its id, sender and re (what it answers). re and text: reply to one.",
     inputSchema: obj({ all: { type: 'boolean' }, re: { type: 'string' }, text: { type: 'string' } }),
     run: async a => {
-      // S67: another agent's words, fenced as data (its id, sender and re as they are)
-      if (a.re === undefined) return rpc<{ messages: { fromName: string; text: string }[]; total: number }>('inbox', { all: a.all === true }).then(r => ({ ...r, messages: r.messages.map(m => ({ ...m, text: outside("Another agent's message", m.text) })) }))
+      if (a.re === undefined) return mailSaid(await rpc<{ messages: { fromName: string; text: string }[]; total: number }>('inbox', { all: a.all === true }))
       const m = await rpc<{ msg: { from: string } }>('inbox', { id: a.re })
       return rpc('send', { target: m.msg.from, text: a.text, re: a.re, whenIdle: true, agent: true }, 150000)
     },
@@ -627,11 +634,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     does: 'write',
     description: "A workspace's board of facts its agents share (64 keys, 64 KB): list, get, set (value), rm. version from your list or get: a set or rm on an older one is refused.",
     inputSchema: obj({ op: { enum: ['list', 'get', 'set', 'rm'] }, key: { type: 'string' }, value: { type: 'string' }, version: { type: 'number' }, ws: { type: 'string' } }, ['op']),
-    run: async a => {
-      const r = await rpc<{ value?: unknown; by?: string; keys?: { key: string; value: string; by: string }[] }>('shared', { ws: a.ws ?? from, op: a.op, key: a.key, value: a.value, version: a.version })
-      const said = (v: { value?: unknown; by?: string }) => (typeof v.value === 'string' ? { ...v, value: outside(`A shared fact${v.by === 'you' ? ' the user set' : ', set by an agent'}`, v.value) } : v) // S67: its value fenced as data
-      return r.keys ? { ...r, keys: r.keys.map(said) } : said(r)
-    },
+    run: async a => factsSaid(await rpc<Facts>('shared', { ws: a.ws ?? from, op: a.op, key: a.key, value: a.value, version: a.version })),
   },
   {
     name: 'laki_review_note',

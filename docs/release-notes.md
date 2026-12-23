@@ -42,6 +42,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Tasks your agents suggest are listed in Needs you, under Suggested, with Start and Dismiss; extensions and workflows can answer suggest.new.
 - laki bot: add, tick or give one of a bot's tasks (tasks <name> add, done, give), stop it, ask it from stdin, in a thread, or without waiting for its answer.
 - Commands in a bot's chat: / lists them: /task adds a task, /tasks, /fresh, /snooze and /stop; Laki runs them with no turn.
+- laki inbox and laki shared: an agent without MCP (Pi) reads and answers other agents' messages and shares facts; you can read and change a workspace's facts too.
 
 ## 0.108.0 · Dec 23, 2026
 
