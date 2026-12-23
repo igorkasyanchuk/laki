@@ -309,13 +309,13 @@ function popupWaits(l: Live, o: PopupAsk, own?: string) {
   const bot = typeof o.chat === 'string' ? botOf(o.chat)?.name : undefined
   const tab = state.tabs.find(t => t.id === l.ev.tab)
   setImmediate(() => phonePopup({ id, from: own ?? tab?.name ?? bot ?? (o.by === 'ai' ? 'Laki AI' : 'A script'), title, text, ...(tab && { tab: tab.id }), taps: popupTaps(l.ev).map(x => x.label) })) // once it waits (waitOn, just below)
-  const p = waitOn(id, choices, { ...l.ev, body: undefined, files: undefined, ui: undefined, form: undefined }, 'popup', o.gone, undefined, undefined, undefined, l.detached) // alerts.json keeps its words, not its body
+  const p = waitOn(id, choices, { ...l.ev, body: undefined, files: undefined, ui: undefined, form: undefined }, 'popup', o.gone, own, undefined, undefined, l.detached) // alerts.json keeps its words, not its body
   return l.detached !== undefined ? (void p, { id, waits: true as const }) : p
 }
 type PopupAsk = ShowAsk & { wait?: unknown; stay?: unknown; id?: unknown; close?: unknown; title?: unknown; body?: unknown; mode?: unknown; choices?: unknown; notify?: unknown; from?: { tab?: string; ws?: string }; by?: unknown; chat?: unknown; gone?: unknown }
-export async function popupShow(o: PopupAsk, own?: string) { // own: Laki's own (never an RPC's: api passes one argument), its name
+export async function popupShow(o: PopupAsk, own?: string, forWs?: string) { // own: Laki's own (never an RPC's: api passes one argument), its name; forWs: a workflow's (W36), its files as that workspace's agent may show them
   const tab = state.tabs.find(t => t.id === o.from?.tab)
-  if (hides(tab?.workspace)) throw new Error('Recording mode hides this workspace: no popup from it while that is on')
+  if (hides(tab?.workspace ?? forWs)) throw new Error('Recording mode hides this workspace: no popup from it while that is on')
   if (o.wait === false && tab?.kind !== 'agent') throw new Error('wait: false is for an agent in a Laki tab: its answer goes to its queue') // A69, before anything shows
   if (state.settings?.recording && o.by === 'ai') throw new Error('Recording mode is on: no popup from Laki AI or a bot while it is (its words would show on screen)')
   if (o.id !== undefined && o.id !== '') return popupUpdate(o)
@@ -324,7 +324,7 @@ export async function popupShow(o: PopupAsk, own?: string) { // own: Laki's own 
   const choices = choicesOf(o.choices)
   if (!clients.size) throw new Error("Laki's app isn't open: a popup shows there (open Laki)")
   // an agent's own workspace first, whatever the call says it is; a bot's or Laki AI's chat; else you, in a terminal
-  const me = agentCaller(o.from)
+  const me = forWs ?? agentCaller(o.from)
   const by: ShowBy = me ? { ws: me } : o.by === 'ai' ? { chat: typeof o.chat === 'string' ? o.chat : '' } : { you: true, ...(o.from?.ws && { ws: o.from.ws }) }
   const id = randomUUID().slice(0, 8)
   const count = tab?.id ?? (typeof o.chat === 'string' ? o.chat : '')
@@ -338,7 +338,7 @@ export async function popupShow(o: PopupAsk, own?: string) { // own: Laki's own 
   if (!own) rate(count) // Laki's own count against no one
   showKeep(id, by, w.refs)
   const title = clean(String(o.title ?? '').replace(MD_LINK, '$1'), 80) || clean(w.title, 80) || (tab ? named(tab) : 'Laki')
-  const ev = { ev: 'popup', id, title, text: textOf(body, w.what, !!o.html), body, ...w.what, mode, choices, ...((choices.length || w.asks) && { waits: true }), ...(o.stay === true && { stay: true }), name: own ?? originOf(tab, o.by).replace(/^message from /, ''), ...(o.notify === true && !quiet && { notify: true }), ...(tab && { tab: tab.id, ws: tab.workspace }) } as Ev
+  const ev = { ev: 'popup', id, title, text: textOf(body, w.what, !!o.html), body, ...w.what, mode, choices, ...((choices.length || w.asks) && { waits: true }), ...(o.stay === true && { stay: true }), name: own ?? originOf(tab, o.by).replace(/^message from /, ''), ...(o.notify === true && !quiet && { notify: true }), ...(tab ? { tab: tab.id, ws: tab.workspace } : forWs && { ws: forWs }) } as Ev
   broadcast(ev)
   pastAdd({ id, title, name: String(ev.name), at: Date.now(), by, refs: w.refs.slice(0, w.what.files?.length ?? 0), body, ...(w.what.compare && { compare: true }), ...(w.what.ui && { ui: w.what.ui }), ...(w.what.form && { asks: w.what.form.map(f => f.title) }), ...(tab && { tab: tab.id, ws: tab.workspace }) }) // U60
   log(`popup ${id}${tab ? ` from ${tab.id}` : ''}: ${title}`)

@@ -20,15 +20,17 @@ import { valuesMasked } from '../shared/secrets.ts'
 import { redact, redactDeep } from './share.ts'
 import { FIXTURE_MAX, heard, heardNow } from './flowHeard.ts'
 import { repoRead, repoWrite } from './projectMemory.ts'
-import { schemaAgain } from '../shared/jsonSchema.ts'
+import { askForm } from '../shared/askForm.ts'
+import { jsonFields, schemaAgain, schemaFields } from '../shared/jsonSchema.ts'
 import { tabConsult } from './consult.ts'
 import { agentAnswer, ANSWER_MAX, clip, LOG_DETAIL, noFields, typedSend, unmatched } from './flowSchema.ts'
+import { popupShow } from './alerts.ts'
 import { CALL_TIMEOUT, decideSend, type Got, hookSend, llmSend, type Send, why } from './flowSend.ts'
-import { answerAsk, carryFromRun, jsonOf, nextAsk, quickWait, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, exitsOf, fill, FLOW_ENDED, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
+import { answerAsk, carryFromRun, filesOf, jsonOf, nextAsk, quickWait, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, exitsOf, fill, FLOW_ENDED, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
 import { capOver } from './cap.ts'
 import { BUSY, busyPhase } from '../shared/screens.ts'
 import { awake, napAdd, napsGet, napsSet, napTick } from './flowSleep.ts'
-import { addTab, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, plainEnv, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, shell, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
+import { addTab, clients, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, plainEnv, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, shell, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
 import { ship } from './ship.ts'
 import { dir, flowTrustDrop, flowTrustFile } from './dir.ts'
 import { flowFiles, flowHooks, scheduleFlowEnded } from './schedule.ts'
@@ -708,7 +710,7 @@ function simWhat(r: FlowRun, b: Block, vars: Record<string, string>): string {
     case 'action':
       return `${ACTIONS[b.action!] ?? b.action}${b.text ? `: ${f(b.text)}` : ''}`
     case 'popup':
-      return [f(b.title) || blockName(b), f(b.text)].filter(Boolean).join('\n\n')
+      return [f(b.title) || blockName(b), f(b.text), f(b.files), b.schema && `its form: ${schemaFields(b.schema).slice(1).map(x => x.name.slice(5)).join(', ')}`].filter(Boolean).join('\n\n')
     case 'ask':
       return [f(b.question), f(b.show)].filter(Boolean).join('\n\n')
     case 'save':
@@ -743,6 +745,7 @@ async function simWork(r: FlowRun, b: Block, vars: Record<string, string>) {
   const a = sim.answers?.[b.id]
   const given = Array.isArray(a) ? a[Math.min(n, a.length) - 1] : a
   const was = sim.from ? runs().find(x => x.id === sim.from)?.decisions.filter(d => d.block === b.id && ways.includes(d.exit))[n - 1] : undefined
+  if (b.kind === 'popup' && b.schema) formKept(r, b, Object.fromEntries(askForm(b.schema).flatMap(f => (f.default === undefined ? [] : [[f.name, f.default]])))) // W36: its fields' defaults; the rest empty: what tests one is yours to pick
   if (ways.length === 1) return leave(r, b, ways[0], 'its one way')
   if (given !== undefined) return leave(r, b, given, `your answer${Array.isArray(a) ? ` (visit ${n})` : ''}`)
   if (was) return leave(r, b, was.exit, `as run ${sim.from} went (visit ${n})`)
@@ -1016,6 +1019,7 @@ async function work(r: FlowRun, b: Block) {
       const title = fill(b.title ?? '', vars).trim() || blockName(b)
       const body = fill(b.text ?? '', vars).slice(0, SHOWN_MAX)
       r.shown = [...(r.shown ?? []), { at: Date.now(), block: b.id, title, body }].slice(-20)
+      if (b.files || b.schema) return showYou(r, b, vars, title, body)
       say(r, `${blockName(b)}: shows you “${clip(title, 80)}”`, body)
       broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'show', name: r.flow.name, text: title, body, notify: !!b.notify, popover: !!b.popover, modal: b.modal !== false })
       if (b.notify && b.phone && !wsHidden(wsOf(r))) flowPhone(r.flow.name, wsOf(r)?.name, 'shows you', body ? `${title}\n${body}` : title) // W32: its body too
@@ -1023,6 +1027,52 @@ async function work(r: FlowRun, b: Block) {
     }
   }
 }
+
+// W36: a Show you block with files, two of them compared or a form: alerts.ts' popupShow, its files as the run's
+// workspace's own agent may show them (its folder and its storage, no secrets): one it may not, none or several by that
+// name: the run asks you. A form waits as an ask does, holding nothing: what you fill in is steps.<id>.json and its
+// fields; its window closed, timed out or gone with a restart, or no window of Laki's open: Show it again on the run
+async function showYou(r: FlowRun, b: Block, vars: Record<string, string>, title: string, body: string) {
+  const ws = wsOf(r)
+  if (!ws || ws.archived) throw new Error('its workspace is gone')
+  kill0(r)
+  const files = filesOf(fill(b.files ?? '', vars))
+  say(r, `${blockName(b)}: shows you “${clip(title, 80)}”`, [body, files.join('\n')].filter(Boolean).join('\n\n'))
+  const up = clients.size > 0 && !wsHidden(ws)
+  const put = (gone?: Promise<void>) => popupShow({ title, body, files, compare: b.compare, form: b.schema, mode: b.modal === false ? 'popover' : 'modal', notify: b.notify, gone }, r.flow.name, ws.id)
+  const found = (x: object) => 'ask' in x && new Error(String(x.ask).replace(/: nothing opened\..*$/, ': name one'))
+  if (b.notify && b.phone && !b.schema && !wsHidden(ws)) flowPhone(r.flow.name, ws.name, 'shows you', body ? `${title}\n${body}` : title)
+  if (!b.schema) {
+    const no = up && found(await put())
+    if (no) throw no
+    return leave(r, b, 'next', up ? `showed you “${clip(title, 60)}”` : `“${clip(title, 60)}”: no window of Laki's open to show it in`)
+  }
+  const ctl = new AbortController()
+  calls.set(r.id, ctl) // the run stopped, or the form shown again: its window closes
+  const mine = () => calls.get(r.id) === ctl && live(r) && r.cur === b.id
+  const question = `${blockName(b)}: ${clip(title, 80)}`
+  const w: FlowWait = { kind: 'stuck', form: true, question, ...(body && { show: body }), options: ['Show it again', 'Stop the run'] }
+  Object.assign(r, { status: 'waiting' as FlowStatus, wait: w })
+  touch()
+  freed()
+  if (!up) broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'waiting', name: r.flow.name, text: question }), flowAsk({ id: r.id, name: r.flow.name, ws: r.ws }, question, w.options)
+  toBot(r, 'asks the user to fill in a form', question)
+  if (!up) return
+  try {
+    const a = await put(new Promise(ok => ctl.signal.addEventListener('abort', () => ok(), { once: true })))
+    if (!mine()) return
+    const no = found(a)
+    if (no) throw no
+    if (!('values' in a)) return say(r, `${blockName(b)}: its window went unanswered: Show it again puts it back`), touch()
+    calls.delete(r.id)
+    Object.assign(r, { status: 'running' as FlowStatus, wait: undefined })
+    formKept(r, b, a.values as Record<string, unknown>)
+    leave(r, b, 'next', `you: ${clip(r.vars[`steps.${b.id}.json`], 80)}`, true)
+  } catch (e) {
+    if (mine()) stuck(r, b, `${blockName(b)}: ${(e as Error).message}`)
+  }
+}
+const formKept = (r: FlowRun, b: Block, values: Record<string, unknown>) => keepVars(r, b, Object.fromEntries(Object.entries(jsonFields(values)).map(([k, v]) => [`steps.${b.id}.${k}`, v])))
 
 // W9: a wait for a time: its end computed once, as it's reached (in state: a restart keeps it); the run waits holding no
 // agent, tab, slot or budget (sample counts running only), then flowTick's timers go on by pass
@@ -2126,6 +2176,7 @@ export async function flowAnswer(o: { id: string; n: number; text?: string; q?: 
     decide(r, b, 'again', `you: ${label}`, true)
     return esc(r, b, tab, () => tryAgain(r, b)), r
   }
+  if (w.kind === 'stuck' && w.form) return enter(r, b, true), r // W36: its window again, its visit as it was
   decide(r, b, w.kind === 'confirm' ? 'yes' : 'again', `you: ${label}`, true)
   if (w.kind === 'confirm') return say(r, `${blockName(b)}: you said do it`), void act(r, b).catch(e => stuck(r, b, `${blockName(b)}: ${(e as Error).message}`)), r
   tryAgain(r, b)

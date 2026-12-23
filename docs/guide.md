@@ -2492,7 +2492,7 @@ variables such as `{"messages": {{steps.<block>.answer}}}` (a bare `{{var}}` goe
 it's escaped), and answers yes/no, choice or score questions with probabilities: each answer is
 `{{steps.<block>.<question>}}` with its `.p`; under *Sure from* (70%) the run asks you instead; the questions as cards
 or as the API's JSON), *Show you* (a window over Laki with what the run made: HTML or Markdown, scrollable, with a
-notification if you like; the run keeps it, to open again) and *End*. A Case branch can also compare numbers (`>=
+notification if you like; the run keeps it, to open again; *Files* of the workspace too, two pictures side by side with *before, after*; and a *Form*, a flat JSON Schema (`form: {"properties": {"size": {"enum": ["s", "m"]}}}` in the file): the run waits till you fill it in, and the blocks after it read `{{steps.<id>.json.size}}`) and *End*. A Case branch can also compare numbers (`>=
 0.8`) or be a JS expression over the run's variables (`num('steps.triage.urgent.p') > 0.8 && vars.task`); an
 expression or a *matches* that runs past 200 ms stops the run on that block, saying why. An AI call
 takes a system prompt and a temperature, and asks for JSON when it names outputs. *Test it* under an AI call, AI

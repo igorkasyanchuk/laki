@@ -701,7 +701,7 @@ function subOf(b: Block, wf: Workflow) {
     case 'bot': return [b.bot || 'which bot?', gives(b)].filter(Boolean).join(' · ')
     case 'webhook': return `${b.method ?? 'POST'} ${(b.url ?? '').replace(/^https?:\/\//, '')}`
     case 'decide': return [DECIDE_MODELS.find(m => m.id === (b.model || DECIDE_MODELS[0].id))?.name.replace(/ \(.*\)$/, '') ?? b.model, (b.qs ?? []).map(q => `${q.name}?`).join(' '), b.route && `routes on ${b.route}`].filter(Boolean).join(' · ')
-    case 'popup': return `${b.title || 'a window'}${shows(b, b.modal !== false)}`
+    case 'popup': return `${b.title || 'a window'}${b.schema ? ' · a form' : ''}${b.files ? ` · ${b.compare ? 'compares ' : ''}${b.files}` : ''}${shows(b, b.modal !== false)}`
     case 'ask': return b.question ?? ''
     case 'choice': return branchLabel({ of: b.of ?? '', test: b.test && b.test !== 'js' ? b.test : 'contains', value: b.value ?? '' })
     case 'case': return [b.of, `${b.options?.length ?? 0} ways`].filter(Boolean).join(' · ')

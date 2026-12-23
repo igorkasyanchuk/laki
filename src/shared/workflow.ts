@@ -9,6 +9,7 @@ import { hoursEdge, parseAt, zoneOf } from './when.ts'
 import { SECRETS, secretsIn } from './secrets.ts'
 import { type Schema, schemaAsk, schemaErrors, schemaFields, schemaOf, schemaProblems } from './jsonSchema.ts'
 import { lineDiff } from './ask.ts'
+import { askForm } from './askForm.ts'
 import { type BlockKind, EXITS, type FlowStatus, WHOLE } from './flowWords.ts'
 
 export * from './flowWords.ts'
@@ -63,6 +64,16 @@ export const METHODS = ['POST', 'PUT', 'PATCH', 'GET', 'DELETE'] as const // a w
 export const OUT_NAME = /^[a-z][\w-]{0,40}$/i
 export const OUT_TAKEN = ['answer', 'output', 'code', 'status', 'head']
 export const OUT_KINDS: BlockKind[] = ['agent', 'llm', 'bot', 'run', 'webhook']
+// W36: a Show you block's files, as written or once filled in, and its form (askForm.ts, as laki_show's): what's wrong with it
+export const SHOW_FILES = 12
+export const filesOf = (v = '') => v.split(/[,\n]/).map(x => x.trim()).filter(Boolean)
+export const formProblem = (s: Schema) => {
+  try {
+    return void askForm(s)
+  } catch (e) {
+    return (e as Error).message
+  }
+}
 export const SCHEMA_KINDS: BlockKind[] = ['agent', 'llm', 'bot'] // X22: what schema: takes
 // parallel: its children run together (agents, each in a tab of its own; commands, AI calls, webhooks, bots), join: all (every
 // one ok) or any (the first ok); each gives its own steps.<child>.*
@@ -188,6 +199,8 @@ export type Block = {
   fallback?: string // ask (else:): the option's label it takes when no one answers by then: the safe way
   remind?: number // ask: minutes before its deadline: a notification (and with phone: yes, a push with its choices)
   title?: string // popup: its title ({{vars}})
+  files?: string // popup (W36): what it shows besides its words: paths in the workspace or its storage folder, or words of a name, comma-separated ({{vars}}); its schema is its form (form: in the file), waited for
+  compare?: boolean // popup: its two files, pictures, side by side
   show?: string // ask: what goes with the question ({{vars}})
   of?: string // choice, case: a variable (steps.review.answer) or a block's id (its answer or output); a case's branch may name its own
   test?: (typeof TESTS)[number]
@@ -517,6 +530,8 @@ function set(b: Block, k: string, v: string, at: string, problems: string[]) {
     case 'bot': return void (b.bot = v || undefined)
     case 'decide': return void (b.model = v || undefined)
     case 'popup': return void (b.title = v || undefined)
+    case 'files': return void (b.files = v || undefined)
+    case 'compare': return void (b.compare = yes(v) || undefined)
     case 'system': return void (b.system = v || undefined)
     case 'temperature': {
       const n = Number(v)
@@ -542,11 +557,12 @@ function set(b: Block, k: string, v: string, at: string, problems: string[]) {
       for (const n of names) if (!OUT_NAME.test(n) || OUT_TAKEN.includes(n)) problems.push(`${at}: out: ${n}? a name (letters, digits, - _), not ${OUT_TAKEN.join(', ')}`)
       return void (b.out = names.length ? names : undefined)
     }
+    case 'form': // a popup's: its schema
     case 'schema':
       try {
         return void (b.schema = schemaOf(v))
       } catch (e) {
-        return void problems.push(`${at}: schema: ${(e as Error).message.replace(/^the schema:? /, '')}`)
+        return void problems.push(`${at}: ${k}: ${(e as Error).message.replace(/^the schema:? /, '')}`)
       }
     case 'webhook': return void (b.url = v)
     case 'extension': return void (b.extension = v)
@@ -670,7 +686,7 @@ function blockFile(b: Block): string[] {
       if (b.deadline || b.remind || b.phone) L.push([b.deadline && `wait: ${askWait(b.deadline)}`, b.remind && `remind: ${askWait(b.remind)}`, b.phone && 'phone: yes'].filter(Boolean).join(' · '))
       if (b.fallback) L.push(`else: ${one(b.fallback)}`)
       break
-    case 'popup': L.push(`popup: ${one(b.title)}`.trimEnd()); if (b.modal === false) L.push('modal: no'); if (b.popover) L.push('popover: yes'); if (b.notify) L.push('notify: yes'); if (b.phone) L.push('phone: yes'); break
+    case 'popup': L.push(`popup: ${one(b.title)}`.trimEnd()); if (b.modal === false) L.push('modal: no'); if (b.popover) L.push('popover: yes'); if (b.notify) L.push('notify: yes'); if (b.phone) L.push('phone: yes'); if (b.files) L.push(`files: ${one(b.files)}`); if (b.compare) L.push('compare: yes'); if (b.schema) L.push(`form: ${JSON.stringify(b.schema)}`); break
     case 'choice': L.push(`choice: ${branchLabel({ of: b.of || 'answer', test: b.test && b.test !== 'js' ? b.test : 'contains', value: b.value ?? '' })}`); break
     case 'case': L.push(`case: ${b.of ?? ''}`.trimEnd()); break
     case 'action': L.push([`action: ${b.action || 'ship'}`, b.confirm === false && 'ask first: no', b.confirmEach && 'confirm: each'].filter(Boolean).join(' · ')); break
@@ -831,7 +847,11 @@ export function check(wf: Workflow, calls?: Calls): string[] {
     if (b.kind === 'webhook' && !/^(https?:\/\/|\{\{)\S+$/i.test(b.url?.trim() ?? '')) out.push(`${blockName(b)}: webhook: an http(s) URL`)
     if (b.kind === 'webhook' && b.from && b.text?.trim()) out.push(`${blockName(b)}: a body or a file (from:), not both`)
     if (b.out?.length && !OUT_KINDS.includes(b.kind)) out.push(`${blockName(b)}: out: is for agent, AI call, run and webhook blocks`)
-    if (b.schema) {
+    if (b.schema && b.kind === 'popup') {
+      const no = formProblem(b.schema)
+      if (no) out.push(`${blockName(b)}: ${no}`)
+      if (b.modal === false && !b.popover) out.push(`${blockName(b)}: a form needs its window or its card`)
+    } else if (b.schema) {
       if (!SCHEMA_KINDS.includes(b.kind)) out.push(`${blockName(b)}: schema: is for agent, AI call and bot blocks`)
       else out.push(...schemaProblems(b.schema).slice(0, 5).map(p => `${blockName(b)}: schema: ${p}`))
       if (b.out?.includes('json')) out.push(`${blockName(b)}: out: json? that name is its schema's (the whole answer)`)
@@ -846,7 +866,10 @@ export function check(wf: Workflow, calls?: Calls): string[] {
     else if (b.retryOn?.length && !b.retry) out.push(`${blockName(b)}: retry on: needs retry: (how many times)`)
     if (b.kind === 'ask' && !b.question?.trim()) out.push(`${blockName(b)} asks nothing`)
     if (b.kind === 'ask') out.push(...deadlineProblems(b, by))
-    if (b.kind === 'popup' && !b.text?.trim()) out.push(`${blockName(b)} shows nothing`)
+    if (b.kind !== 'popup' && (b.files !== undefined || b.compare)) out.push(`${blockName(b)}: files: and compare: are for Show you blocks`)
+    if (b.compare && !b.files?.includes('{{') && filesOf(b.files).length !== 2) out.push(`${blockName(b)}: compare: two pictures in files:, before and after`)
+    if (filesOf(b.files).length > SHOW_FILES) out.push(`${blockName(b)}: files: ${SHOW_FILES} at most`)
+    if (b.kind === 'popup' && !b.text?.trim() && !b.files && !b.schema) out.push(`${blockName(b)} shows nothing`)
     if (b.kind === 'popup' && b.modal === false && !b.popover && !b.notify) out.push(`${blockName(b)}: shown nowhere (a window, a card or a notification)`)
     if (b.kind === 'save' && !b.file?.trim()) out.push(`${blockName(b)} has no file`)
     if (b.kind === 'extension' && !/^[\w.-]{1,80}$/.test(b.extension?.trim() ?? '')) out.push(`${blockName(b)}: extension: which one (its id)`)
@@ -1154,7 +1177,8 @@ export function flowVars(wf: Workflow): FlowVar[] { // yours, {{vars.NAME}}, are
     if (b.kind === 'save') at('output', 'the saved file’s path')
     if (b.kind === 'extension') at('data', `its data, fetched now, as JSON; each field of it: steps.${b.id}.<field>`)
     for (const n of OUT_KINDS.includes(b.kind) ? (b.out ?? []) : []) at(n, 'an output it names (out:)')
-    if (b.schema && SCHEMA_KINDS.includes(b.kind)) for (const f of schemaFields(b.schema)) at(f.name, f.what)
+    if (b.schema && b.kind === 'popup') for (const f of schemaFields(b.schema)) at(f.name, f.name === 'json' ? 'what you filled in, all of it as JSON' : f.what)
+    else if (b.schema && SCHEMA_KINDS.includes(b.kind)) for (const f of schemaFields(b.schema)) at(f.name, f.what)
     if (b.kind === 'decide') {
       for (const q of b.qs ?? []) {
         at(q.name, q.type === 'yes/no' ? 'yes or no (empty: it asked you)' : q.type === 'choice' ? `one of ${q.opts.map(o => o.label).join(', ') || 'its options'}` : `a level’s number, 0 to ${Math.max(0, q.opts.length - 1)}`)
@@ -1297,7 +1321,7 @@ export function outsideVar(k: string, on: string | undefined, blocks: Pick<Block
   const it = /^steps\.(.+?)\.items\[\d+\]\./.exec(k)
   if (it && blocks.some(x => x.id === it[1] && x.kind === 'each')) return "a for-each block's item's output"
   // W12: a schema's JSON answer and its fields (a call's and an item's too): a model wrote it, off a ticket, a page, a diff
-  if (JSON_VAR.test(k)) return "a model's answer, made from what it read"
+  if (JSON_VAR.test(k) && !blocks.some(x => x.kind === 'popup' && k.startsWith(`steps.${x.id}.json`)) /* W36: a form's: yours */) return "a model's answer, made from what it read"
   const m = /^steps\.(.+)\.(output|log)$/.exec(k)
   if (!m) return
   if (m[2] === 'log') return "a CI log, the PR's own code's output"
@@ -1456,7 +1480,7 @@ export type Decision = { at: number; block: string; exit: string; why: string; m
 // what a run waits on: an ask (yours, a confirm before an outward action, a stuck block), an agent's turn, a command,
 // a wait block, a usage limit, your Resume; sim: a simulated block's way, yours to pick (W7)
 export type FlowWait =
-  | { kind: 'ask' | 'confirm' | 'stuck' | 'sim'; question: string; show?: string; options: string[]; tab?: string; used?: number; capped?: boolean; until?: number; fallback?: string; remindAt?: number; reminded?: boolean } // until, fallback: an ask's deadline (W8: absolute, a restart keeps it) and the option it takes then; remindAt: when it reminds you (reminded: it did); tab, used: a stalled agent's or one past its $ budget mid turn (stuck), what its block's turn has had of its timeout; capped: that one's turn stopped at twice its budget (W2)
+  | { kind: 'ask' | 'confirm' | 'stuck' | 'sim'; question: string; show?: string; options: string[]; form?: true /* W36: a stuck's: a Show you block's form, waited for: Show it again puts its window up anew */; tab?: string; used?: number; capped?: boolean; until?: number; fallback?: string; remindAt?: number; reminded?: boolean } // until, fallback: an ask's deadline (W8: absolute, a restart keeps it) and the option it takes then; remindAt: when it reminds you (reminded: it did); tab, used: a stalled agent's or one past its $ budget mid turn (stuck), what its block's turn has had of its timeout; capped: that one's turn stopped at twice its budget (W2)
   | { kind: 'decide'; question: string; show?: string; options: string[]; key: string; rest: string[] } // an AI decision it isn't sure of: key's answer is yours, then rest's
   | { kind: 'agent'; tab: string; queued?: string; since?: number; used?: number; nudged?: number } // queued: the prompt, while it waits in the tab's queue; since: when its timeout's clock last started, used: what it had before (time it waited for you or a limit doesn't count); nudged: when Laki checked in on it, silent
   | { kind: 'run' | 'wait' }
@@ -1703,7 +1727,7 @@ Then a "## <id>" per block (id: letters, digits, - _ ?). A block's first kind ke
 - retry: <1 to 5> on an agent, run, llm, decide or extension block: a bad exit (fail, error) tries the block again that many times, 10 s after the first and 60 s after each later one, before it takes that way ("retry: 2 · retry on: 1, 75" on a run block: only those exit codes are tried again; unset: any but 0). An agent's next try goes to the same tab.
 - out: <name>, <name>… on an agent, llm, run or webhook block: what it gives the blocks after it, {{steps.<id>.<name>}}. An agent or an llm is told to end its answer with a JSON object of them; a command's output or a webhook's response is one.
 - schema: <a JSON Schema, on one line> on an agent, llm or bot block: its answer must be JSON that matches it: {{steps.<id>.json}} is all of it, {{steps.<id>.json.<field>}} each field (nested: json.user.name; a list as JSON: each: takes it), so a choice or a case routes on it with no guessing (choice: steps.triage.json.risk equals "high"; a boolean's is "true" or "false", never yes or no). One that doesn't match is asked for once more, told what was wrong; still wrong: its error way, every mismatch in the log. It reads type, properties, required, additionalProperties, items, enum, const, minimum, maximum, minLength, maxLength, minItems, maxItems, anyOf, oneOf, pattern, format (date-time, uri, email); no $ref, allOf or not. E.g. schema: {"type":"object","required":["risk","reason"],"properties":{"risk":{"enum":["low","medium","high"]},"reason":{"type":"string"}}}
-- popup: <title> (the whole line), then "notify: yes", "popover: yes", "modal: no" and "phone: yes" on lines of their own if wanted, its body as "> " lines: HTML when it starts with <, else Markdown ({{vars}} filled): a window in Laki the user reads and closes (scrollable; no buttons; modal: no, none), a card in the window's corner with popover: yes, and a macOS notification with notify: yes. It doesn't wait; exit next. For a run's result: "Job done", then {{steps.report.answer}}.
+- popup: <title> (the whole line), then "notify: yes", "popover: yes", "modal: no" and "phone: yes" on lines of their own if wanted, its body as "> " lines: HTML when it starts with <, else Markdown ({{vars}} filled): a window in Laki the user reads and closes (scrollable; no buttons; modal: no, none), a card in the window's corner with popover: yes, and a macOS notification with notify: yes. It doesn't wait; exit next. files: <paths in the workspace or its storage folder, comma-separated> shows them in it (compare: yes: two pictures, before and after); form: <a flat JSON Schema on one line, its fields strings, numbers, booleans or enums> makes it wait for the user, their answer {{steps.<id>.json}} and {{steps.<id>.json.<field>}}. For a run's result: "Job done", then {{steps.report.answer}}.
 - end: success|stopped|failed · notify: yes · phone: yes · popover: yes · modal: yes, its words as "> " lines ({{vars}}; none: the block's name). notify: a notification on the Mac (and the phone with phone: yes, when Settings › Phone pushes is set up) as the run ends there; popover: a card in the window's corner; modal: a window with them; a failed run always notifies.
 A workflow has ${MAX_BLOCKS} blocks at most. Exits are lines: "next: <block>", "ok: <block>", "fail: <block>"… "max: 3 → <block>" limits a block to 3 times, then goes there: every loop needs a max or an ask in it. Other variables: {{answer}}, {{pr.url}}, {{pr.number}}, {{ws.branch}}, {{base}}, {{project}}, {{check_output}} (what its scheduled task's Check first printed). "at: x,y" places a block on the canvas (optional).
 Examples: the templates that come with Laki (laki_workflows lists them with source builtin, their files whole with an id: fix-ci, review-pr, feature-to-pr, triage-issue, nightly-deps, release-notes, issue-labeled, review-requested). They never run: write the user's own, changed for their task.`

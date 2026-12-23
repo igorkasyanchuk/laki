@@ -12,6 +12,7 @@ import type { ShowKind, ShowRef, ShowWhat } from '../shared/showQueue.ts'
 import { secretField } from '../shared/env.ts'
 import { SHOW_ANSWER, SHOW_HTML_MAX } from '../shared/showBridge.ts'
 import { kindOf, SCRATCH } from '../shared/storage.ts'
+import { SHOW_FILES } from '../shared/workflow.ts'
 import { specOf, UI_MAX } from '../shared/uiBlock.ts'
 import { uiHtml } from '../shared/widgetUi.ts'
 import { artifactList, walkFiles } from './artifacts.ts'
@@ -24,7 +25,6 @@ import { chatShow } from './meters.ts'
 import { hidden } from './phone.ts'
 import { kindOfFile, type ShowCaller, showDenied, showFile, type ShownFile, showRoots } from './showFile.ts'
 
-export const SHOW_FILES = 12
 const FOUND = 8 // candidates named when more than one file matches
 // you: your own terminal's, any file on this Mac by its path; ws: where its names are looked for
 export type ShowBy = ShowCaller | { you: true; ws?: string }

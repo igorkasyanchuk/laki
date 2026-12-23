@@ -5,7 +5,7 @@ import { type Agent, effortsFor, FAST, SUBAGENTS, SUBAGENTS_MAX, subagentsOk, fi
 import { zoneOf } from '../../shared/when'
 import { ago } from '../../shared/widget'
 import { SCHEMA_STARTERS, schemaFields, schemaOf, schemaProblems } from '../../shared/jsonSchema'
-import { EACH_BODY, EACH_CAP, EACH_KINDS, EACH_MAX, ACTIONS, AGENT_TIMEOUT, askMinutes, askWait, DONES, apiQuestions, flowVars, permOf, permWords, VAR_NAME, QTYPE_INFO, renameBlock, routesOf, BLOCK_NAMES, DECIDE_MODELS, type DecideQ, fromApi, NUM_TESTS, QTYPES, SURE, blockName, branchLabel, branchOf, type Block, type BlockKind, PAR_KINDS, PAR_MAX, PAR_MIN, exitsOf, optioned, RESULTS, TESTS, METHODS, OUT_KINDS, SCHEMA_KINDS, RETRY_KINDS, RETRY_MAX, inputsOf, inputText, type Workflow, type WorkflowItem, whenProblem, pauseKeys, type WorkHours, WORK_HOURS, type Pause } from '../../shared/workflow'
+import { formProblem, EACH_BODY, EACH_CAP, EACH_KINDS, EACH_MAX, ACTIONS, AGENT_TIMEOUT, askMinutes, askWait, DONES, apiQuestions, flowVars, permOf, permWords, VAR_NAME, QTYPE_INFO, renameBlock, routesOf, BLOCK_NAMES, DECIDE_MODELS, type DecideQ, fromApi, NUM_TESTS, QTYPES, SURE, blockName, branchLabel, branchOf, type Block, type BlockKind, PAR_KINDS, PAR_MAX, PAR_MIN, exitsOf, optioned, RESULTS, TESTS, METHODS, OUT_KINDS, SCHEMA_KINDS, RETRY_KINDS, RETRY_MAX, inputsOf, inputText, type Workflow, type WorkflowItem, whenProblem, pauseKeys, type WorkHours, WORK_HOURS, type Pause } from '../../shared/workflow'
 import { Icon, IconButton, Switch } from './ui'
 import { EffortPick, ModelPicker, useAgentModels } from './ModelPicker'
 import { BudgetField, type CallLink, dropBlock, dur, type Ext, freeId, KIND_COLOR, NEW_BLOCK, outHint, PastLine, ref, StatChips, Typed, varsHint, type WorkflowsApi } from './Workflows'
@@ -480,6 +480,13 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
         <>
           {field('Title', text(b.title, (x, v) => (x.title = v.trim() || undefined), false, 'Done: {{task}}'))}
           {field('Shows', text(b.text, (x, v) => (x.text = v || undefined), true), `HTML when it starts with <, else Markdown; scrollable, with Close. ${varsHint(wf, b)}`)}
+          {field('Files', text(b.files, (x, v) => (x.files = v.trim() || undefined), false, 'report.html, before.png'), 'Shown in it: paths in the workspace or its storage folder, comma-separated. {{vars}} too')}
+          {(b.files || b.compare) && (
+            <Switch className="switch-row" on={!!b.compare} onChange={v => set(x => void (x.compare = v || undefined))}>
+              Two pictures side by side: before, after
+            </Switch>
+          )}
+          <SchemaFields key={`f:${b.id}`} b={b} set={set} toast={api.toast} form />
           <NotifyFields b={b} set={set} api={api} what="as it shows the window" />
         </>
       )}
@@ -827,7 +834,7 @@ export function VarsBody({ wf, toast }: { wf: Workflow; toast: (t: string) => vo
 // X22: an agent's, an AI call's or a bot's output schema: a starter or your own JSON Schema, and the variables it gives
 // the blocks after it ({{steps.<id>.json.<field>}}; a click copies one). What doesn't read stays in the field, said
 // under it: the block keeps the last one that did
-function SchemaFields({ b, set, toast }: { b: Block; set: (f: (x: Block) => void) => void; toast: (t: string) => void }) {
+function SchemaFields({ b, set, toast, form }: { b: Block; set: (f: (x: Block) => void) => void; toast: (t: string) => void; form?: boolean /* W36: a Show you block's form: flat, waited for */ }) {
   const now = b.schema ? JSON.stringify(b.schema, null, 2) : ''
   const [bad, setBad] = useState<{ says: string; at: string } | null>(null) // at: the schema it was typed over: an undo, or the file changed, and it's gone with the text (Typed)
   const err = bad?.at === now ? bad.says : ''
@@ -838,7 +845,7 @@ function SchemaFields({ b, set, toast }: { b: Block; set: (f: (x: Block) => void
     if (!v.trim()) return put(undefined)
     try {
       const s = schemaOf(v)
-      const wrong = schemaProblems(s)[0]
+      const wrong = form ? formProblem(s) : schemaProblems(s)[0]
       if (wrong) return setErr(wrong)
       put(s)
     } catch (e) {
@@ -847,10 +854,10 @@ function SchemaFields({ b, set, toast }: { b: Block; set: (f: (x: Block) => void
   }
   return (
     <div className="wf-field">
-      <label>Output schema (JSON)</label>
+      <label>{form ? 'Form (JSON Schema)' : 'Output schema (JSON)'}</label>
       <select value={b.schema ? (starter < 0 ? 'own' : starter) : ''} aria-label="Start from" onChange={e => e.target.value !== 'own' && put(e.target.value ? structuredClone(SCHEMA_STARTERS[Number(e.target.value)].schema) : undefined)}>
         <option value="">None</option>
-        {SCHEMA_STARTERS.map((s, i) => (
+        {SCHEMA_STARTERS.map((s, i) => form && formProblem(s.schema) ? null : (
           <option key={s.name} value={i}>{s.name}</option>
         ))}
         {b.schema && starter < 0 && <option value="own">Your own</option>}
@@ -859,7 +866,7 @@ function SchemaFields({ b, set, toast }: { b: Block; set: (f: (x: Block) => void
       {err && <span className="wf-err">{err}{b.schema ? ': the last one that reads is used' : ''}</span>}
       {b.schema ? (
         <>
-          <span className="wf-hint">Its answer must be JSON that matches. One that doesn’t is asked for once more, then it’s the error way. The blocks after it get:</span>
+          <span className="wf-hint">{form ? 'The run waits till you fill it in. The blocks after it get:' : 'Its answer must be JSON that matches. One that doesn’t is asked for once more, then it’s the error way. The blocks after it get:'}</span>
           <div className="wf-vars">
             {schemaFields(b.schema).map(f => ({ ...f, name: `{{steps.${b.id}.${f.name}}}` })).map(f => (
               <button key={f.name} type="button" className="wf-var" data-tip={f.what} onClick={() => void navigator.clipboard.writeText(f.name).then(() => toast(`Copied ${f.name}`), () => toast('Not copied: the clipboard refused it'))}>
@@ -870,7 +877,7 @@ function SchemaFields({ b, set, toast }: { b: Block; set: (f: (x: Block) => void
           </div>
         </>
       ) : (
-        <span className="wf-hint">Its answer as fields an If or a Case can test, checked: pick one to start from, or paste a JSON Schema</span>
+        <span className="wf-hint">{form ? 'Fields you fill in before the run goes on: text, numbers, yes or no, a pick from a list' : 'Its answer as fields an If or a Case can test, checked: pick one to start from, or paste a JSON Schema'}</span>
       )}
     </div>
   )

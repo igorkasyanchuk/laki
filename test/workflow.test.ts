@@ -2107,3 +2107,91 @@ test('W35: a consult block: one answer from that agent, no tab, its cost the run
   await rig.rpc('flowStop', { id: slow.id })
   await until(async () => (await rig.rpc('consultList', { ws: done.ws })).some((c: any) => !c.live && !c.ok && /slow down/.test(c.prompt)), 'ended with the run')
 })
+
+// W36: Show you with files, two pictures compared, a form: alerts.ts' popupShow's window, the files as the run's agent
+// may show them; the form waited for, what's filled in the run's variables
+const SHOW = `# Show
+runs in: main
+
+## start
+input: none
+next: pics
+
+## pics
+popup: Before and after
+> Look
+files: a.png, b.png
+compare: yes
+next: pick
+
+## pick
+popup: How big?
+form: {"properties":{"size":{"enum":["s","m"],"default":"m"},"why":{"type":"string"}},"required":["size"]}
+next: which
+
+## which
+choice: steps.pick.json.size equals "s"
+- yes → small
+- no → big
+
+## small
+end: success
+> small: {{steps.pick.json.why}}
+
+## big
+end: success
+`
+test('W36: a Show you block compares two files and its form waits, then fills its fields; a path outside is refused; check and simulate know it', async t => {
+  const { workflow, problems } = parse(SHOW, 's')
+  assert.deepEqual([problems, check(workflow)], [[], []])
+  assert.deepEqual(parse(toFile(workflow), 's').workflow, workflow)
+  const says = (from: string, to: string) => check(parse(SHOW.replace(from, to), 's').workflow).join('\n')
+  assert.match(says('files: a.png, b.png', 'files: a.png'), /pics: compare: two pictures in files:/)
+  assert.match(says('"why":{"type":"string"}', '"why":{"type":"object"}'), /pick: form: each field a string/)
+  assert.match(says('"why":{"type":"string"}', '"api_key":{"type":"string"}'), /pick: /, 'never a secret')
+  assert.match(says('popup: How big?', 'popup: How big?\nmodal: no'), /pick: a form needs its window or its card/)
+
+  const rig = await fresh(t)
+  for (const x of ['a.png', 'b.png']) writeFileSync(join(rig.repo, x), Buffer.from('89504e470d0a1a0a', 'hex'))
+  writeFileSync(join(rig.home, 'out.png'), 'x')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('flowSave', { id: 's', text: SHOW })
+  const c = await rig.connect()
+  const all = () => c.events.filter((e: any) => e.ev === 'popup' && !e.update)
+  const run = await rig.rpc('flowStart', { workflow: 's', project: p.id })
+  await until(() => all().length === 2, 'both shown')
+  assert.deepEqual([all()[0].title, all()[0].compare, all()[0].files.map((f: any) => f.name)], ['Before and after', true, ['a.png', 'b.png']])
+  assert.deepEqual([all()[1].title, all()[1].form.map((f: any) => f.name)], ['How big?', ['size', 'why']])
+  const get = (id: string) => rig.rpc('flowGet', { id })
+  let r = await get(run.id)
+  assert.deepEqual([r.status, r.wait.options], ['waiting', ['Show it again', 'Stop the run']])
+  // closed unanswered: it still waits; shown again, answered
+  await rig.rpc('popupAnswer', { id: all()[1].id })
+  await until(async () => (await get(run.id)).log.some((l: string) => /went unanswered/.test(l)), 'said')
+  await rig.rpc('flowAnswer', { id: run.id, n: 0 })
+  await until(() => all().length === 3, 'shown again')
+  await assert.rejects(rig.rpc('popupAnswer', { id: all()[2].id, values: { size: 'xl' } }))
+  await rig.rpc('popupAnswer', { id: all()[2].id, values: { size: 's', why: 'a fix' } })
+  r = await until(async () => (x => x.status === 'done' && x)(await get(run.id)), 'it went on')
+  assert.deepEqual([r.vars['steps.pick.json.size'], r.vars['steps.pick.json.why'], r.cur], ['s', 'a fix', 'small'])
+
+  // stopped while it waits: the window goes
+  const two = await rig.rpc('flowStart', { workflow: 's', project: p.id })
+  await until(async () => (await rig.rpc('state')).popups?.length === 1, 'up')
+  await rig.rpc('flowStop', { id: two.id })
+  await until(async () => !(await rig.rpc('state')).popups?.length, 'gone with the run')
+
+  // a file outside the run's folders: the run asks, nothing shown
+  const n = all().length
+  await rig.rpc('flowSave', { id: 's', text: SHOW.replace('files: a.png, b.png', `files: ${join(rig.home, 'out.png')}, b.png`) })
+  const out = await rig.rpc('flowStart', { workflow: 's', project: p.id })
+  r = await until(async () => (x => x.status === 'waiting' && x)(await get(out.id)), 'refused')
+  assert.deepEqual([r.cur, r.wait.options, all().length], ['pics', ['Try again', 'Stop the run'], n])
+  await rig.rpc('flowStop', { id: out.id })
+
+  // simulated: the form's defaults, nothing shown
+  await rig.rpc('flowSave', { id: 's', text: SHOW })
+  const sim = await rig.rpc('flowStart', { workflow: 's', project: p.id, simulate: {} })
+  r = await until(async () => (x => x.status === 'done' && x)(await get(sim.id)), 'simulated')
+  assert.deepEqual([r.cur, all().length], ['big', n])
+})
