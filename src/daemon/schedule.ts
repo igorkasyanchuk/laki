@@ -1345,9 +1345,9 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
         return logRun(r)
       }
     }
-    // R70: its own PRs open (the workspaces its runs made, as the PR scan last saw them: no gh call of its own) at
+    // R70: its own PRs open (the workspaces its runs made, a workflow's too: W46, as the PR scan last saw them: no gh call of its own) at
     // openPr or more: this run waits for review, a skip and a log line, never a failure; Run now runs anyway
-    const open = s.openPr && !o.asked ? state.workspaces.filter(w => w.schedule === s.id && prOf(w.id)?.state === 'OPEN').length : 0
+    const open = s.openPr && !o.asked ? state.workspaces.filter(w => (w.schedule === s.id || w.flowTask === s.id) && prOf(w.id)?.state === 'OPEN').length : 0
     if (s.openPr && open >= s.openPr) {
       Object.assign(r, { skipped: true, what: `skipped: ${open} of its PRs open (${s.openPr} at most), waiting for review` })
       log(`scheduled task ${s.id}: ${r.what}`)

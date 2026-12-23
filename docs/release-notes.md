@@ -86,6 +86,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Workflows: a Run command's outputs can be read from its stdout alone (*Outputs from*, `out-from: stdout`).
 - Bots: a task that still waits on another one can't be given away, so nobody starts it too early.
 - Workflows: two agent blocks that share a tab but name different models or efforts are pointed out, instead of the second running on the first one's.
+- Scheduled tasks: a workflow task's limit on open PRs counts the PRs of the worktrees its runs made.
 
 ## 0.108.0 · Dec 23, 2026
 

@@ -772,7 +772,11 @@ async function begin(r: FlowRun) {
     throw e
   }
   r.ws = ws.id
-  if (r.where === 'worktree' && !r.pick) ws.flow = r.id // its row's mark: made by this run (wsNew set it already, before its events)
+  if (r.where === 'worktree' && !r.pick) {
+    ws.flow = r.id // its row's mark: made by this run (wsNew set it already, before its events)
+    const task = /^schedule (\S+)$/.exec(r.trigger)?.[1]
+    if (task) ws.flowTask = task // W46
+  }
   if (r.fromBot && !r.pick) botMade(ws, r.fromBot.id, undefined, { thread: r.fromBot.thread }) // W9: a bot's run's own workspace is the bot's: its turns wake it too
   if (r.first && r.of && ws.flow === r.of) ws.flow = r.id // Run from here in the worktree its run made: this one's now
   say(r, `in ${ws.name ?? ws.id} (${ws.kind === 'worktree' ? `worktree, branch ${ws.branch}` : 'the project folder'}${r.first ? ', its run’s' : r.pick ? ', the one you picked' : ''})`)

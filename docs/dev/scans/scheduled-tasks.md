@@ -178,7 +178,8 @@ with `pausedWhy` and `pausedField` (`fieldOf`: base, ws, preset, widget, workflo
 once. The page shows it on top with *Fix*: its form, at that field. An edit that leaves it on clears them.
 
 Its own PRs open at most (R70, `Schedule.openPr`, 1 to 50; unset: no cap): `runSchedule` counts the workspaces its runs
-made (`Workspace.schedule`) whose PR the scan last saw `OPEN` (`prOf`: no gh call of its own), and at `openPr` or more
+made (`Workspace.schedule`; its workflow runs' own worktrees: `flowTask`, set as the run begins, W46: `schedule` is what tidy and
+keep read) whose PR the scan last saw `OPEN` (`prOf`: no gh call of its own), and at `openPr` or more
 the run is a skip (`ok`, `skipped`, *skipped: 2 of its PRs open (1 at most), waiting for review*), never a failure, so
 `fails` doesn't count it; Run now runs anyway. A workspace it didn't make never counts. `test/schedule.test.ts`.
 Events while a run is put off (W49): the limit, a retry and locked secrets all go through `defer`, which keeps `at` and

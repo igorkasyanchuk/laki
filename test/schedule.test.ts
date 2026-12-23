@@ -876,6 +876,41 @@ test("R70: two open PRs of a task with openPr 1: its run is a skip, not a failur
   assert.match(r.what, /^skipped: \d of its PRs open \(1 at most\), waiting for review$/)
 })
 
+test('W46: a workflow task’s openPr counts the worktrees its runs made; a closed one doesn’t, Run now runs, tidy leaves them', async t => {
+  const rig = await fresh(t)
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  const pr = (state: string) => writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 9, state, url: 'https://github.com/o/r/pull/9', headRefOid: 'a1b2c3d', statusCheckRollup: [] }))
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { scheduleAtOnce: 0, workflows: true })
+  await rig.rpc('flowSave', { id: 'nightly', text: '# Nightly\nruns in: worktree\n\n## start\ninput: task\nnext: done\n\n## done\nend: success\n' })
+  const s = await rig.rpc('scheduleSet', { project: p.id, workflow: 'nightly', prompt: 'deps', when: 'every day at 2am', openPr: 1 })
+  const st = () => rig.rpc('state')
+  const made = async () => (await st()).workspaces.filter((w: any) => w.flowTask === s.id)
+  pr('OPEN')
+  await rig.rpc('scheduleRun', { id: s.id })
+  const [w] = await until(async () => (l => l.length === 1 && l)(await made()), 'its worktree')
+  assert.equal(w.schedule, undefined, 'never the task’s own: tidy and keep read that')
+  const seen = (state: string) => until(async () => {
+    await rig.rpc('prRefresh')
+    return (await made()).every((x: any) => x.pr?.state === state)
+  }, `its PR ${state}`, 20000)
+  await seen('OPEN')
+  const tick = async () => {
+    await rig.rpc('scheduleTick', { now: (await st()).schedules.find((x: any) => x.id === s.id).next })
+    return (await st()).runs.find((r: any) => r.schedule === s.id && !r.asked)
+  }
+  const r = await tick()
+  assert.deepEqual([r.ok, r.skipped, r.what], [true, true, 'skipped: 1 of its PRs open (1 at most), waiting for review'])
+  assert.equal((await made()).length, 1)
+  await rig.rpc('scheduleRun', { id: s.id })
+  await until(async () => (await made()).length === 2, 'Run now runs')
+  pr('CLOSED')
+  await seen('CLOSED')
+  assert.equal((await tick()).skipped, undefined, 'none open: it runs')
+  await until(async () => (await made()).length === 3, 'its third')
+  assert.equal((await made()).filter((x: any) => x.archived).length, 0)
+})
+
 // X50: a task's form shows the hooks its workspace's own settings run, read and never run: a Stop that can block, a
 // PreToolUse that fetches (its token redacted), a plain PostToolUse; a link out of the folder isn't followed
 test("X50: the hooks a task's workspace runs: three rows (can hold Stop, fetches, plain), nothing run, a token redacted", async t => {

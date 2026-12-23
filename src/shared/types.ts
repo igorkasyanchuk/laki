@@ -622,6 +622,7 @@ export type Workspace = {
   picName?: true // #7: started from pictures and a few words: its name a stand-in till its agent names it from what they show (laki rename; its branch follows, nothing pushed)
   named?: true // you named it (renamed it, or typed its name as it was made): an agent's rename is refused unless you asked (laki rename --asked), a page's title never renames it
   schedule?: string // the scheduled task that made it (its clock in the sidebar)
+  flowTask?: string // W46: the scheduled task whose workflow run made it: its PR counts for that task's openPr (never `schedule`: that task's tidy would take it)
   muted?: boolean // no notifications from its tabs; false: you unmuted one a bot started (phone.ts botQuiet)
   specChecks?: Record<string, Record<string, SpecCheck>> // A37: by Spec (briefs.ts) and its item's block id: what proves it, and who said it's done. Here, not in its folder: that's its agent's to write in
   waitingOn?: { text: string; at: number; wake?: true /* A36: its agent's wakeOn's: gone with it */ } // Waiting on… (wsSet's waitingOn, laki wait-on): what it waits on, out of Needs you and the counts (nextStep.ts heard) until its agent asks something new or starts a turn
