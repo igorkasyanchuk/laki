@@ -2,8 +2,10 @@
 // with its answer's first line; skipped past its spend a day; the user's alone (an agent's or a bot's refused); a
 // report to a bot (reportTo 'bot:<id>') is one line in its chat; a deleted bot's task is off with its note
 import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
-import { BOT_KEY, fresh, openrouter, reply, until } from './helpers.ts'
+import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
 test("schedule: a task for a bot asks its chat at its time, ends with its answer; skipped past its spend a day; the user's alone; a report to a bot; its bot gone: off", async t => {
   const usage = { prompt_tokens: 10, completion_tokens: 2, cost: 0.02 }
@@ -67,4 +69,50 @@ test("schedule: a task for a bot asks its chat at its time, ends with its answer
   assert.equal(gone.pausedWhy, 'its bot is gone')
   await rig.rpc('scheduleRun', { id: s.id })
   await until(async () => (await runs(s.id)).some((r: any) => r.what === 'skipped: its bot is gone'), 'Run now: skipped')
+})
+
+// A98: a routine's ask is no word of yours: the workspaces its bot follows no more stay so, their wake-ups counted on
+test("A98: a routine run leaves its bot's wakes, idle and stopped as they were; an agent it messages in that turn still tells its end once; your message starts them over", async t => {
+  const or = await openrouter(t, [], () => or.answers.shift() ?? reply({ content: 'Seen.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_RUN_ENDED_MS: '200' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  for (const name of ['over', 'busy']) await rig.rpc('wsNew', { project: p.id, preset: 'claude', name, bot: bot.id, botKey: BOT_KEY })
+  for (const n of ['over', 'busy']) await until(async () => (await rig.tab(n))?.status === 'idle', `${n}'s agent`)
+  await rig.stop()
+  const file = join(rig.data, 'state.json')
+  const st = JSON.parse(readFileSync(file, 'utf8'))
+  const was: Record<string, object> = { over: { stopped: true, wakes: 7 }, busy: { wakes: 39, idle: 4 } }
+  for (const w of st.workspaces) if (was[w.id]) Object.assign(w.fromBot, was[w.id])
+  writeFileSync(file, JSON.stringify(st))
+  await rig.start()
+  const of = async (id: string) => (w => ({ stopped: w.fromBot.stopped, wakes: w.fromBot.wakes, idle: w.fromBot.idle, mutedBy: w.mutedBy }))((await rig.rpc('state')).workspaces.find((w: any) => w.id === id))
+  const chat = () => rig.rpc('aiState', { chat: `bot:${bot.id}` })
+  const free = () => until(async () => !(await chat()).busy, 'its turn over')
+  const tab = (await until(() => rig.tab('over'), 'its agent')).id
+  await until(async () => (await rig.tab('over'))?.status === 'idle', 'idle')
+  await sleep(500)
+  await free()
+  const before = await of('busy')
+  assert.ok(before.wakes >= 39, 'counted on after the restart')
+  const s = await rig.rpc('scheduleSet', { askBot: 'Helper', prompt: 'Nudge the agent', when: 'every hour', name: 'Hourly' })
+  or.answers.push(reply({ content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_send', arguments: JSON.stringify({ target: tab, text: 'hush: look again' }) } }] } as never), reply({ content: 'Nudged.' }))
+  await rig.rpc('scheduleRun', { id: s.id })
+  await until(async () => (await chat()).chat.some((m: any) => m.text === 'Nudged.'), 'the routine ran')
+  assert.deepEqual(await of('over'), { stopped: true, wakes: 7, idle: undefined, mutedBy: undefined }, 'not followed again, not muted again')
+  assert.deepEqual(await of('busy'), before)
+  // the agent it messaged tells its end, once, stopped or not
+  await rig.rpc('hook', { tab, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('hook', { tab, state: 'done', payload: { last_assistant_message: 'Looked again.' } })
+  const told = async () => (await chat()).chat.filter((m: any) => m.laki && /Looked again\./.test(m.text)).length
+  await until(async () => (await told()) === 1, 'its end told')
+  await free()
+  assert.equal((await of('over')).stopped, true)
+  // your own message: all from 0
+  or.answers.push(reply({ content: 'Going on.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'continue' })
+  assert.deepEqual([(await of('over')).stopped, (await of('over')).wakes, (await of('over')).mutedBy], [undefined, undefined, 'bot'])
+  assert.equal(await told(), 1)
 })

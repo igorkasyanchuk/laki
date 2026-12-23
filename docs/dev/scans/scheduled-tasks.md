@@ -75,7 +75,8 @@ Bots off, it's off, its spend a day; *its bot is gone*), never an error loop; el
 queued by bot, `botsWake` starts it before its events once its chat is free, `botHeard` as your message would) with
 `[Laki] Scheduled: <name>` then the prompt, `laki` (aiWake). The run (`bot`, `askAt` as its ask begins) ends in
 `botEnded` with the answer's first line, or failed with why; maxMinutes counts from `askAt` and stops its ask
-(`botHooks.stop`: aiStop). `reportTo` `bot:<id>` (a name resolved; not its own bot): `botHooks.report` (bots.ts
+(`botHooks.stop`: aiStop). A98: its ask is no word of yours: the bot's
+wake-up counts and what it stopped following stay as they are. `reportTo` `bot:<id>` (a name resolved; not its own bot): `botHooks.report` (bots.ts
 `botReport`: one event line of no workspace's, fenced, in the next `[Laki] What happened`); gone or off: to you.
 A deleted bot's tasks: off, `pausedWhy` *its bot is gone*, `pausedField` `askBot` (Fix opens Run with). An agent's
 (`scheduleSet`) or a bot's (call()) scheduleSet with either, given or on the task as it is (`botTask`), is refused.

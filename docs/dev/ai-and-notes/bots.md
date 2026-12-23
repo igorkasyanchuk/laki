@@ -105,7 +105,8 @@ buttons; Quiet, at the Mac, or about a workspace Recording mode hides: none), an
 filler, not refs alone, not its workspaces' names again) gets one follow-up, `DONE_ASK` (what changed and where), its
 answer taken as it is; meanwhile (`doneAsked`) the view's `last` drops the `Done:` (no notice), and `botsDigest` shows
 the answer, not the line asked about; Stop (`botStop`: `botQuiet`) drops its events and stops following all of
-them. Your next message to it (`botAsk`: `botHeard`) follows them again, the counts from 0. botSystem tells it a
+them. Your next message to it (`botAsk`: `botHeard`) follows them again, the counts from 0; A98: only yours (`BotFrom.yours`: a suggestion's
+Start, your room message): a routine's, an event's, another bot's or a workflow's ask leaves `stopped`, `wakes`, `idle` as they are. botSystem tells it a
 wake-up may message that workspace's agent and read state, and start no new workspace unless the task asked for more.
 After a restart: `botsCatchUp`, a tick after `aiResume` and from `botHeard` when the bot had a
 question open, reads where each workspace it follows stands from the state (a pty-host-kept tab mid-turn reads running:

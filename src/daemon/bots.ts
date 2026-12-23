@@ -926,7 +926,7 @@ const QUOTE_HEAD = 200, QUOTE_TAIL = 600 // A43: what it set out to say, and how
 // an ask's command, an answer, a check's output, as data under a line: a model reads it and the chat's file keeps it, so
 // secrets' shapes masked
 const quoteOf = (text?: string) => (t => t && `\n${fenced(t.length > QUOTE_HEAD + QUOTE_TAIL ? `${t.slice(0, QUOTE_HEAD)}\n[… ${t.length - QUOTE_HEAD - QUOTE_TAIL} characters …]\n${t.slice(-QUOTE_TAIL)}` : t)}`)(redact(text ?? '').trim())
-export type BotFrom = { origin?: string; sender?: { bot: string; name: string; thread?: string /* U94: the sender's thread its answer goes back to */ }; hops?: number; files?: string[]; memo?: MemoryFrom /* F10: what a line it learns came from */; signal?: AbortSignal /* W10: whoever asked gave up (a workflow stopped, its block's timeout): botRun's */; took?: () => void /* R58: it's in a turn now */; again?: true /* R58: a failure leaves no trace in the chat, unless a tool ran: it's tried again */ }
+export type BotFrom = { origin?: string; sender?: { bot: string; name: string; thread?: string /* U94: the sender's thread its answer goes back to */ }; hops?: number; files?: string[]; yours?: true /* A98: the user's own act (a suggestion's Start, their room message): botHeard, as their message */; memo?: MemoryFrom /* F10: what a line it learns came from */; signal?: AbortSignal /* W10: whoever asked gave up (a workflow stopped, its block's timeout): botRun's */; took?: () => void /* R58: it's in a turn now */; again?: true /* R58: a failure leaves no trace in the chat, unless a tool ran: it's tried again */ }
 export type BotWake = { stop: (chat: string) => void /* W10: that chat's turn alone (aiStop's takes a main chat's threads too) */; ask: (chat: string, text: string, o?: BotFrom) => Promise<{ text?: string; cost?: number }>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; turns: (id: string) => number /* F16: its chats at work */; room: () => number /* free ones of AI_AT_ONCE */; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
 let wake: BotWake | undefined
 // F9: the chat of a bot's at work now (its main one or a thread: one at a time, ai.ts aiAsk), else its main one: where its
@@ -1543,7 +1543,8 @@ export function botsWake() {
     if (!turnMay(rb, chat) || asksIn(chat)) continue // one turn a bot at once (F9: its threads'), a router's a chat each (F16)
     const a = list.shift()!
     if (!list.length) asks.delete(id)
-    botHeard(id) // as your message: it follows its workspaces again
+    if (a.o.yours) botHeard(id) // A98: a routine, an event, another bot or a workflow is no word of yours: its limits stand
+    else if (asksYou(id)) botsCatchUp(id) // what waited behind its open question goes after it
     a.began()
     asked.set(id, a)
     wake.ask(chat, a.text, a.o).finally(() => asked.get(id) === a && asked.delete(id)).then(r => (a.o.origin === 'a routine' || a.o.origin === 'an event' ? botOut(id, r.text) : undefined, a.ok(r)), a.no) // M28: a routine's answer to its messenger chat too
