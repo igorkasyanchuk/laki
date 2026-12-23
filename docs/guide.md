@@ -642,8 +642,8 @@ selected workspace's PR is in the status bar.
   - A trackpad pinch enlarges the page around your fingers, up to 3 times, and two fingers move it; its layout stays as
     it is. The Preview and an HTML artifact's page do too.
   - The camera button takes a screenshot of what's in sight or of the whole page (up to 16,384 pixels tall), copied or
-    saved in Downloads (`<site>-<date>-<time>.png`): the toast's *Attach to chat* puts it in the prompt of the workspace
-    you were last in (one with an agent running), ready for your words, beside *Open* and *Reveal in Finder*. The whole page needs its developer tools
+    saved in Downloads (`<site>-<date>-<time>.png`): the toast's *Attach to <workspace>* puts it in the prompt of the workspace
+    you were last in (one with an agent running), ready for your words (*Attach to…* picks another one with an agent), beside *Open* and *Reveal in Finder*. The whole page needs its developer tools
     closed.
   - Terminals and Browsers are projects like the others: drag them, fold them, remove them (your home folder stays),
     though the new-workspace page leaves them out and Files lists nothing for them (your home folder). ⌘K has *New

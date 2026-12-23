@@ -54,6 +54,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A chat at its end stays there when a picture, a queued message or a Reply takes room under it.
 - Switch tabs or workspaces and back: the Reader and the Review tab are where you left them.
 - Reply on a long answer quotes its last paragraph, where its question is; a click on a reply's quote goes to the message it answers.
+- A saved browser screenshot's button names where it goes (*Attach to fix-cart-total*); *Attach to…* picks another workspace.
 
 ## 0.107.0 · Dec 22, 2026
 

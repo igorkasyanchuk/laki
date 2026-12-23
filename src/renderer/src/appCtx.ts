@@ -423,7 +423,7 @@ export type AppBase = {
   termWhere: (p: Project) => string
   timers: Timer[]
   tint: (w: WorkspaceView) => string | undefined
-  toast: (text: string, undo?: () => void, label?: string, ok?: boolean, err?: boolean, ms?: number, more?: { label: string; run: () => void }[]) => void // err: an error's red edge; ms: how long it stays (unset: 8 s with an Undo, else 6); more: other buttons after it
+  toast: (text: string, undo?: () => void, label?: string, ok?: boolean, err?: boolean, ms?: number, more?: { label: string; run: (at: DOMRect) => void }[]) => void // err: an error's red edge; ms: how long it stays (unset: 8 s with an Undo, else 6); more: other buttons after it
   todosOn: boolean
   toggleArtifacts: () => void
   toggleFull: (on?: boolean) => void | undefined

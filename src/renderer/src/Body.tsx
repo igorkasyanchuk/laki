@@ -38,7 +38,7 @@ import { hasCap } from '../../shared/caps'
 import { isCopilot, isCursor, notInstalled, tabAgent } from '../../shared/install'
 import { completeOf, keepFile } from './PromptInput'
 import { giveDraftPic } from './drafts'
-import { devServers, pathText, pendingWords, prNo, readyReopens, replyText, shipPrimary } from './text'
+import { attachTo, devServers, pathText, pendingWords, prNo, readyReopens, replyText, shipPrimary } from './text'
 import { selReplies } from '../../shared/nextStep'
 import { resize, tabsOf } from '../../shared/layout'
 import { reviewQueue } from '../../shared/nextStep'
@@ -134,10 +134,10 @@ export function bodyOf(app: AppCtx) {
     if (kept.length) toast(`Archived ${gone.length}; kept (uncommitted changes, or held): ${kept.map(name).join(', ')}`, undo)
     else done(`Archived ${gone.length}`, undo)
   }
-  // a Browsers page's screenshot, saved: Attach to chat puts it in the prompt of the workspace you were last in that has
-  // an agent running (sent by you), kept as a pasted picture is; none: Open alone
+  // a Browsers page's screenshot, saved: Attach to <workspace> (the one you were last in with an agent running) puts it in
+  // its prompt (sent by you), kept as a pasted picture is; more with one: Attach to… lists them. None: Open alone
   const shotSaved = (path: string) => {
-    const w = load<string[]>('laki.visits', []).flatMap(id => live.find(x => x.id === id) ?? []).find(x => x.browser === undefined && !x.term && dropAgent(x))
+    const to = attachTo(load<string[]>('laki.visits', []), live.filter(x => x.browser === undefined && !x.term && dropAgent(x)), wsName)
     const attach = async (to: WorkspaceView) => {
       const t = dropAgent(to)
       if (!t) throw new Error(`No agent runs in ${wsName(to)} any more`)
@@ -151,7 +151,8 @@ export function bodyOf(app: AppCtx) {
     const open = { label: 'Open', run: () => void bridge?.openPath?.(path) }
     const more = bridge?.reveal ? [{ label: 'Reveal in Finder', run: () => void bridge?.reveal?.(path) }] : []
     const says = `Saved to Downloads: ${path.split('/').pop()}`
-    if (w) toast(says, () => void attach(w).catch(fail), 'Attach to chat', true, false, 12_000, [open, ...more])
+    const pick = { label: 'Attach to…', run: (at: DOMRect) => openMenu(at, to.map(({ w }) => ({ label: `${dropAgent(w)?.name ?? 'agent'} · ${wsName(w)}`, run: () => void attach(w).catch(fail) }))) }
+    if (to.length) toast(says, () => void attach(to[0].w).catch(fail), to[0].label, true, false, 12_000, [...(to.length > 1 ? [pick] : []), open, ...more])
     else toast(says, open.run, open.label, true, false, undefined, more)
   }
   // Lend to agent (Browser.tsx): the workspaces with an agent tab, each by its agent and name; the one this page is lent to

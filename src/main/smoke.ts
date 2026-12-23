@@ -1516,7 +1516,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const [i, y] = was.split(':').map(Number)
       await waitFor(() => js<boolean>(`Math.abs((document.querySelector('.reader-scroll [data-i="${i}"]')?.getBoundingClientRect().top ?? -999) - document.querySelector('.reader-scroll').getBoundingClientRect().top - ${y}) < 3`), `the message of before (${was})`).catch(async e => { throw new Error(`${e instanceof Error ? e.message : e}: at ${await top()}`) })
       if (!(await has('.rd-end'))) throw new Error('no way back to the end')
-      await click('.rd-end')()
+      await click('.rd-end button')()
       await nap(600)
     }, async () => !(await has('.rd-end'))],
     // U107: Reply on the last answer puts a strip over the box: the chat stays at its end
@@ -2017,8 +2017,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click('.browser-pane:not(.hidden) .web-tools [aria-label^="Screenshot"]')()
       await waitFor(() => hasText('[role=menu] [role^=menuitem]', 'Save to Downloads'), 'its menu')
       await clickText('[role=menu] [role^=menuitem]', 'Save to Downloads')
-    }, async () => (await hasText('.toast button', 'Attach to chat')) && (await hasText('.toast button', 'Open')) && (await hasText('.toast button', 'Reveal in Finder'))],
-    ['shot-attach', () => clickText('.toast button', 'Attach to chat'), () => js<boolean>("!!document.querySelector('.rd-box')?.closest('.reader')?.querySelector('.rd-images img')")],
+    }, async () => (await hasText('.toast button', 'Attach to ')) && (await hasText('.toast button', 'Attach to…')) && (await hasText('.toast button', 'Open')) && (await hasText('.toast button', 'Reveal in Finder'))],
+    ['shot-attach', () => clickText('.toast button', 'Attach to '), () => js<boolean>("!!document.querySelector('.rd-box')?.closest('.reader')?.querySelector('.rd-images img')")],
     // U96: ⌘⏎ from the note's field, twice at once: the notes in the agent's prompt, once
     ['pdf-send', async () => {
       await pdfMark()

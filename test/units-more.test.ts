@@ -35,7 +35,7 @@ import { planRef } from '../src/shared/plans.ts'
 import { snap as lineUp } from '../src/renderer/src/snap.ts'
 import { barRows, barTip, CmdMarks, cmdText } from '../src/shared/osc133.ts'
 import { barPaint, osc133, stepCmd } from '../src/renderer/src/termLines.ts'
-import { compareAt, compareFade, pillPos, pillSplit, pillUp, replyTo, reviewMap, reviewSegSays, tileOld, withQuote } from '../src/renderer/src/text.ts'
+import { attachTo, compareAt, compareFade, pillPos, pillSplit, pillUp, replyTo, reviewMap, reviewSegSays, tileOld, withQuote } from '../src/renderer/src/text.ts'
 import { describeHours, parseHours, parseWhen, stamp } from '../src/shared/when.ts'
 import { ago, render, spark } from '../src/shared/widget.ts'
 import { appBinOk, appOf, helperBin, launcherOurs, lsAppExe } from '../src/shared/helper.ts'
@@ -2907,4 +2907,13 @@ test('R139: a timer tick while the diff size scan runs is dropped, a workspace n
   writeFileSync(file(3), 'a\nb\nc\n')
   await scanStats()
   assert.equal(stats.get('one')?.add, 101)
+})
+
+test('U110: a saved screenshot goes to the workspace visited last that has an agent; several: a menu of them; none: no button', () => {
+  const ws = [{ id: 'a', name: 'admin' }, { id: 'b', name: 'billing' }, { id: 'c', name: 'a workspace with a very long name of its own' }]
+  const to = (visits: string[], l: typeof ws) => attachTo(visits, l, w => w.name).map(x => x.label)
+  assert.deepEqual(to(['x', 'a'], [ws[0]]), ['Attach to admin'])
+  assert.deepEqual(to(['c', 'b'], ws), ['Attach to a workspace with a very lon…', 'Attach to billing', 'Attach to admin'])
+  assert.deepEqual(to([], [ws[1]]), ['Attach to billing'], 'none visited yet')
+  assert.deepEqual(to(['a', 'b'], []), [])
 })

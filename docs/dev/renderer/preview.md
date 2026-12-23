@@ -33,7 +33,8 @@ A Browsers page's camera (`BrowserPane` `shot`, preload's `pageShot`, main's `pa
 only; what's in sight by `capturePage`, the whole page by `wholePage`, DevTools' protocol `Page.captureScreenshot`
 `captureBeyondViewport`, 16384 CSS pixels tall at most, refused with its DevTools open), copied (`ClipboardItem`) or
 saved as `~/Downloads/<host>-<date>-<time>.png` (`-2`… when taken), its path back for the toast (Body.tsx
-`shotSaved`): *Attach to chat* (the newest of `laki.visits` with a live agent, `dropAgent`; read by `imageRead`, kept by
+`shotSaved`): *Attach to <workspace>* (text.ts `attachTo`: the newest of `laki.visits` with a live agent, `dropAgent`; *Attach to…*, a
+menu of them, when there are more; read by `imageRead`, kept by
 `imageSave`, then its Reader's box by `giveDraftPic` or its terminal's prompt by `toPrompt`; over 10 MB: its own path),
 *Open* and *Reveal in Finder* (a toast's `more`: buttons after its first).
 A pinch zooms a page (`shared/pinch.ts`): `pinchPage` runs in the page (`preload/page.ts` for every `<webview>`: Browsers,

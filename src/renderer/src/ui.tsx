@@ -1961,7 +1961,7 @@ export function useToastLift() {
 // behind it (smaller, lower, fainter), the rest kept but hidden and out of the keyboard's reach; the mouse on it or
 // the keyboard in it opens the column, with Close all, and it closes 600 ms after. Each keeps its own timer (App's).
 // A polite live region: each is read once as it comes. Motion: Off, the plain column
-export type Toast = { id: number; at: number; text: string; undo?: () => void; label?: string; ok?: boolean; busy?: boolean; err?: boolean; more?: { label: string; run: () => void }[] } // more: other ways on, after its first button
+export type Toast = { id: number; at: number; text: string; undo?: () => void; label?: string; ok?: boolean; busy?: boolean; err?: boolean; more?: { label: string; run: (at: DOMRect) => void }[] } // more: other ways on (at: the button's place, for a menu), after its first button
 export function Toasts({ toasts, drop, Busy }: { toasts: Toast[]; drop: (id?: number) => void; Busy: ReactNode }) {
   const [open, setOpen] = useState(false)
   const shut = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -1985,7 +1985,7 @@ export function Toasts({ toasts, drop, Busy }: { toasts: Toast[]; drop: (id?: nu
             </button>
           )}
           {t.more?.map(m => (
-            <button key={m.label} className="toast-undo more" onClick={() => (drop(t.id), m.run())}>
+            <button key={m.label} className="toast-undo more" onClick={e => (at => (drop(t.id), m.run(at)))(e.currentTarget.getBoundingClientRect())}>
               {m.label}
             </button>
           ))}
