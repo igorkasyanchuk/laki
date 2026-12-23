@@ -287,9 +287,10 @@ const MAP_PICK: [string, MapKind][] = [['.fr-inline', 'note'], ['.fr-thread', 't
 // a hunk's place: from its head (.dl-hunk) to its last row before the next head, and what's in it
 function hunkSpans(el: HTMLElement, top: (n: Element) => { top: number; h: number }) {
   const out: { top: number; h: number; kind: MapKind | 'both' }[] = []
-  for (const head of el.querySelectorAll('.dl-hunk')) {
-    let add = false
-    let del = false
+  // or from the first row of a long file's drawn block after one that isn't (its head is in there: U125)
+  for (const head of el.querySelectorAll('.dl-hunk, .near-box + .dl-block:not(.near-box) > :first-child:not(.dl-hunk)')) {
+    let add = head.classList.contains('dl-add')
+    let del = head.classList.contains('dl-del')
     let last: Element = head
     const next = (n: Element) => n.nextElementSibling ?? (n.parentElement?.classList.contains('dl-block') ? (n.parentElement.nextElementSibling?.firstElementChild ?? null) : null) // on in a long file's next block (one not drawn: marked by itself)
     for (let n = next(head); n && !n.classList.contains('dl-hunk'); n = next(n)) {
@@ -345,6 +346,9 @@ export function Near({ root, lines, map, on, first, span, head, holds, children 
     if (!el || typeof IntersectionObserver === 'undefined') return setNear(true)
     const open = (e: Event) => ((word?: string) => (!word || has.current?.(word)) && setHeld(true))((e as CustomEvent).detail)
     el.addEventListener('laki-near', open)
+    // your selection over a long file: its blocks stay, and the ones between come, so a copy has it all
+    const picked = () => (s => s && !s.isCollapsed && s.containsNode(el, true) && setHeld(true))(getSelection())
+    if (span) document.addEventListener('selectionchange', picked)
     const io = new IntersectionObserver(
       es => {
         const e = es[es.length - 1] // the newest: a fast scroll can bring out and back in at once
@@ -355,7 +359,7 @@ export function Near({ root, lines, map, on, first, span, head, holds, children 
       { root: root ? root.current : scrollerOf(el), rootMargin: NEAR_MARGIN },
     )
     io.observe(el)
-    return () => (io.disconnect(), el.removeEventListener('laki-near', open))
+    return () => (io.disconnect(), el.removeEventListener('laki-near', open), document.removeEventListener('selectionchange', picked))
   }, [])
   const drawn = near || on || held
   return (
@@ -514,7 +518,8 @@ export function SplitToggle({ s }: { s: ReturnType<typeof useSplit> }) {
   return <IconButton icon={s.split ? 'unsplit' : 'splitRight'} title={title} on={s.picked} onClick={() => s.pick(!s.picked)} keyId="diffSplit" />
 }
 
-export function DiffRows({ fd, split, cls, row, head, after, gutter, nums = true, moved }: { moved?: MovedAt; fd: FileDiff; split: boolean; cls: (l: DiffLine) => string; row: (l: DiffLine) => HTMLAttributes<HTMLDivElement>; head: (l: DiffLine) => ReactNode; after?: (l: DiffLine) => ReactNode; gutter?: (l: DiffLine, side: Side) => ReactNode; nums?: boolean }) {
+// keep: a line whose block is always drawn, a long file's too (U125): one with a comment, a note, the box you write in
+export function DiffRows({ fd, split, cls, row, head, after, gutter, nums = true, moved, keep }: { moved?: MovedAt; keep?: (l: DiffLine) => boolean; fd: FileDiff; split: boolean; cls: (l: DiffLine) => string; row: (l: DiffLine) => HTMLAttributes<HTMLDivElement>; head: (l: DiffLine) => ReactNode; after?: (l: DiffLine) => ReactNode; gutter?: (l: DiffLine, side: Side) => ReactNode; nums?: boolean }) {
   // the line numbers, as GitHub's (one column: old and new; two: each side's), as wide as the file's biggest; then the
   // + a commentable line (.dl-line) shows on hover: a click anywhere on it opens the box
   const w = nums ? `${String(fd.lines.reduce((m, l) => Math.max(m, l.old ?? 0, l.new ?? 0), 0)).length}ch` : ''
@@ -553,7 +558,7 @@ export function DiffRows({ fd, split, cls, row, head, after, gutter, nums = true
       const add = ls.some(l => l.old === undefined && l.new !== undefined)
       const del = ls.some(l => l.new === undefined && l.old !== undefined)
       return (
-        <Near key={i} first={!i} lines={to - from} span={spanOf(ls)} head={ls.some(l => l.text.startsWith('@@'))} holds={w => ls.some(l => l.text.toLowerCase().includes(w))} map={add && del ? 'both' : add ? 'add' : del ? 'del' : undefined}>
+        <Near key={i} first={!i} on={!!keep && ls.some(keep)} lines={to - from} span={spanOf(ls)} head={ls.some(l => l.text.startsWith('@@'))} holds={w => ls.some(l => l.text.toLowerCase().includes(w))} map={add && del ? 'both' : add ? 'add' : del ? 'del' : undefined}>
           {() => draw(from, to)}
         </Near>
       )

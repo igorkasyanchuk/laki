@@ -1259,6 +1259,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                         </>
                       )}
                       gutter={gutterOf(f.path, fdx)}
+                      keep={l => l === box || (l.new !== undefined && noted.at.has(`${f.path}:${l.new}`)) || threadsAt(f.path, l).length > 0 || notes.some(n => n.path === f.path && n.line === numOf(l, n.side) && n.quote === l.text)}
                       after={l => (
                         <>
                           {lineEdit?.path === f.path && l.new === lineEdit.line && !l.text.startsWith('@@') && (
