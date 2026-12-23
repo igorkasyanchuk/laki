@@ -10,6 +10,21 @@ import WebSocket from 'ws'
 import { REMOTE_NO, REMOTE_OK } from '../src/daemon/gates.ts'
 import { apiKeys, connect, farKey, fresh, until, tokenOf, farFetch, FarWs } from './helpers.ts'
 import { channel, keyOf, PAGE } from '../src/daemon/e2e.ts'
+import { AI_ACTS, AI_LAKI_ACTS, type AiAct } from '../src/shared/types.ts'
+import type { Rig } from './helpers.ts'
+
+// a phone on a quick tunnel: its calls, at the level settings.remoteLevel says
+async function phone(rig: Rig) {
+  const { port } = rig.info()
+  const at = `http://127.0.0.1:${port}`
+  symlinkSync(join(import.meta.dirname, 'cloudflared'), join(rig.home, 'bin/cloudflared'))
+  await rig.rpc('settingsSet', { remoteMail: 'me@x.dev', remoteLevel: 'answer' })
+  const on = await rig.rpc('remoteStart', { hours: 1 })
+  const url = `https://fake-${port}.trycloudflare.com`
+  const tok = (await fetch(`${at}/pin`, { method: 'POST', headers: { origin: url }, body: JSON.stringify({ token: tokenOf(on.link) }) }).then(r => r.json())).token
+  return (method: string, params = {}): Promise<{ result?: any; error?: string }> => farFetch(`${at}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${tok}`, origin: url }, body: JSON.stringify({ method, params }) }).then(r => r.json())
+}
+const no = (r: { error?: string }) => (/answer only from here/.test(r.error ?? '') ? 'answer only' : /not over remote access/.test(r.error ?? '') ? 'the Mac' : '')
 
 test('a tunnel a killed daemon left running is stopped as the next daemon starts (L14)', async t => {
   const rig = await fresh(t)
@@ -694,4 +709,100 @@ test("a body cut off midway (the client gone): /rpc and remote access's /pin dro
   assert.equal((await rig.rpc('state')).trouble, undefined)
   assert.equal(await rig.rpc('ping'), 'pong') // still answers
   await rig.rpc('remoteStop')
+})
+
+// S85: a card's button does what its row's does: each kind of act a pick runs goes through the caller's gates
+test("S85: a bot's batch card from a phone: run and retry need Full, Allow the changes the Mac; a refused pick leaves the card open", async t => {
+  const rig = await fresh(t)
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Planner' })
+  const file = (n: string) => join(rig.data, 'bots', bot.id, n)
+  await rig.stop()
+  const step = (id: string, phase: string, status: string, o = {}) => ({ id, phase, title: id, prompt: 'hush: x', readOnly: true, status, outputPath: file(`batches/none/${id}.md`), ...o })
+  const batch = (id: string, status: string, m: object, r: object) => ({ id, bot: bot.id, project: p.id, title: id, status, at: 1, steps: [step('m1', 'map', 'failed', { why: 'x', ...m }), step('r', 'reduce', 'waiting', r)] })
+  const over = { outside: ['a.txt'] }
+  const list = [batch('plan', 'proposed', { status: 'waiting', why: undefined }, {}), batch('held', 'held', over, {}), batch('red', 'held', { status: 'done', why: undefined }, { status: 'failed', ...over }), batch('again', 'held', {}, {}), batch('stop', 'held', {}, {})]
+  writeFileSync(file('batches.json'), JSON.stringify(list))
+  const card = (id: string, what: string, options: string[]) => ({ role: 'ai', text: id, at: 1, ask: { id, options, act: { kind: 'batch', id: bot.id, label: id, text: what } } })
+  const HELD = ['Retry failed', 'Reduce with 0 results', 'Cancel batch', 'Allow the changes']
+  writeFileSync(file('chat.json'), JSON.stringify({ at: 1, chat: [card('plan', 'plan', ['Run plan', 'Run sequentially', 'Cancel']), card('held', 'held:held', HELD), card('red', 'red:reduce', ['Run it again', 'Allow the changes', 'Cancel batch']), card('again', 'again:held', HELD), card('stop', 'stop:held', HELD)] }))
+  await rig.start()
+  const far = await phone(rig)
+  const status = (id: string) => JSON.parse(readFileSync(file('batches.json'), 'utf8')).find((b: { id: string }) => b.id === id).status
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
+  const open = async (id: string) => (await chat()).find((m: { ask?: { id: string; picked?: string } }) => m.ask?.id === id).ask.picked === undefined
+  const pick = (id: string, n: number) => far('aiAnswer', { chat: `bot:${bot.id}`, id, n })
+  for (const n of [0, 1]) assert.equal(no(await pick('plan', n)), 'answer only', `Run ${n}`)
+  for (const n of [0, 1]) assert.equal(no(await pick('held', n)), 'answer only', `held ${n}`)
+  for (const [id, n] of [['held', 3], ['red', 1]] as const) assert.match((await pick(id, n)).error ?? '', /not over remote access|answer only/, id)
+  assert.deepEqual([status('plan'), status('held'), status('red')], ['proposed', 'held', 'held'])
+  assert.equal((await pick('stop', 2)).error, undefined, 'Cancel is an answer')
+  assert.deepEqual([status('stop'), await open('stop'), (await chat()).slice(-2).map((m: { role: string }) => m.role)], ['cancelled', false, ['user', 'ai']], 'said once')
+  assert.equal((await chat()).length, 7, 'the refused picks said nothing')
+  await rig.rpc('settingsSet', { remoteLevel: 'full' })
+  for (const [id, n] of [['held', 3], ['red', 1]] as const) assert.equal(no(await pick(id, n)), 'the Mac', id)
+  assert.deepEqual([status('held'), status('red'), await open('held'), await open('red'), await open('plan')], ['held', 'held', true, true, true])
+  assert.equal((await pick('plan', 0)).error, undefined)
+  assert.equal((await pick('again', 0)).error, undefined)
+  assert.deepEqual([status('plan'), status('again')], ['running', 'running'])
+  assert.equal((await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: 'held', n: 3 })).said, true, 'the Mac may')
+  assert.notEqual(status('held'), 'held')
+})
+
+test('S85: every kind of card a pick acts on gets a phone the direct call\'s own verdict, at Answer and at Full, or says why it needs none', async t => {
+  const rig = await fresh(t)
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, kind: 'local', name: 'far' })
+  const gone = [await rig.rpc('wsNew', { project: p.id, preset: 'none' }), await rig.rpc('wsNew', { project: p.id, preset: 'none' })]
+  const shell = (await rig.rpc('tabNew', { ws: ws.id, kind: 'shell' })).id
+  await rig.rpc('projectSet', { id: p.id, memory: [{ id: 'k0', text: 'a', at: 1 }, { id: 'k1', text: 'b', at: 1 }] })
+  await rig.rpc('widgetWrite', { id: 'w', files: { 'widget.json': JSON.stringify({ name: 'W', fetch: 'echo {}', sample: { n: 1 } }) } })
+  const bot = await rig.rpc('botAdd', { name: 'Planner' })
+  type Row = { act: (i: number) => Partial<AiAct>; call: [string, object] } | { free: string }
+  const none = (o: Partial<AiAct> = {}) => () => ({ id: 'nope', ...o })
+  const ROWS: Record<AiAct['kind'], Row> = {
+    memory: { act: i => ({ id: `k${i}`, project: p.id }), call: ['projectSet', { id: 'nope', memory: [] }] },
+    schedule: { act: none(), call: ['scheduleRm', { id: 'nope' }] },
+    tab: { act: none(), call: ['tabClose', { id: 'nope' }] },
+    todo: { act: none(), call: ['todoRm', { id: 'nope' }] },
+    widget: { act: () => ({ id: 'w' }), call: ['widgetSet', { id: 'w', on: true }] },
+    run: { act: () => ({ id: shell, text: 'true' }), call: ['input', { tab: 'nope', data: 'x' }] },
+    profile: { act: none({ text: JSON.stringify([{ name: 'mine', agent: 'claude' }]) }), call: ['settingsSet', { presets: [{ name: 'claude', agent: 'claude' }] }] },
+    archive: { act: none(), call: ['wsArchive', { id: 'nope', ifClean: true }] },
+    delete: { act: i => ({ id: gone[i].id }), call: ['wsRm', { id: 'nope' }] },
+    merge: { act: none(), call: ['prAct', { ws: 'nope', act: 'merge' }] },
+    automerge: { act: none(), call: ['wsSet', { id: 'nope', autoLand: true }] },
+    ship: { act: none({ text: 'x' }), call: ['ship', { ws: 'nope', message: 'x' }] },
+    relay: { act: () => ({ id: shell, text: 'true' }), call: ['send', { target: shell, text: 'true' }] },
+    restore: { act: none(), call: ['wsRestore', { id: 'nope' }] },
+    routine: { act: none({ text: JSON.stringify({ rm: 'nope' }) }), call: ['scheduleRm', { id: 'nope' }] },
+    file: { act: () => ({ id: bot.id, text: JSON.stringify({ op: 'delete', path: 'nope' }) }), call: ['botFileAct', { id: 'nope', op: 'delete', path: 'nope' }] },
+    batch: { act: () => ({ id: bot.id, text: 'none' }), call: ['botBatchStart', { id: 'nope', batch: 'none' }] },
+    vault: { free: "refused unless Laki's window saved the secret (botVaultSet, the Mac's) since the card came" },
+    route: { free: 'where the message already sent goes: an ask of the bot, as aiAsk at Answer' },
+    bot: { free: "refused but from Laki's own window (call()'s window: app)" },
+  }
+  assert.deepEqual(Object.keys(ROWS).sort(), [...AI_ACTS, ...AI_LAKI_ACTS].sort(), 'a new kind: a row here')
+  await rig.stop()
+  const rows = Object.entries(ROWS).flatMap(([kind, r]) => ('act' in r ? [{ kind, ...r }] : []))
+  const cards = rows.flatMap(r => [0, 1].map(i => ({ role: 'ai', text: r.kind, at: 1, ask: { id: `${r.kind}${i}`, options: ['Yes', 'No'], act: { kind: r.kind, label: r.kind, ...r.act(i) } } })))
+  writeFileSync(join(rig.data, 'bots', bot.id, 'chat.json'), JSON.stringify({ at: 1, chat: cards }))
+  writeFileSync(join(rig.data, 'bots', bot.id, 'batches.json'), JSON.stringify([{ id: 'none', bot: bot.id, project: p.id, title: 'x', status: 'proposed', at: 1, steps: [['m1', 'map'], ['r', 'reduce']].map(([id, phase]) => ({ id, phase, title: id, prompt: 'hush: x', readOnly: true, status: 'waiting', outputPath: join(rig.data, 'bots', bot.id, 'batches', 'none', `${id}.md`) })) }]))
+  await rig.start()
+  const far = await phone(rig)
+  const chat = `bot:${bot.id}`
+  // an extension's Yes stands for what it was shown: the card as the daemon words it now, asked again
+  const again = async (id: string) => (await rig.rpc('aiAnswer', { chat, id, n: 0 }).catch(() => {}), (await rig.rpc('aiState', { chat })).chat.at(-1).ask.id)
+  const wids = [await again('widget0'), await again('widget1')]
+  for (const [i, level] of (['answer', 'full'] as const).entries()) {
+    await rig.rpc('settingsSet', { remoteLevel: level })
+    for (const r of rows) {
+      const direct = no(await far(r.call[0], r.call[1]))
+      const card = no(await far('aiAnswer', { chat, id: r.kind === 'widget' ? wids[i] : `${r.kind}${i}`, n: 0 }))
+      assert.equal(card, direct, `${r.kind} at ${level}`)
+      if (level === 'answer' && r.kind !== 'restore') assert.ok(direct, `${r.kind}: ${r.call[0]} is refused at answer only`)
+    }
+  }
 })

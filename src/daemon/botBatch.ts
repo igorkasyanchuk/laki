@@ -26,7 +26,9 @@ import { PERM_ASKS, withinCeiling } from '../shared/types.ts'
 import { randomUUID } from 'node:crypto'
 import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+import { batchNeeds } from '../shared/batchCard.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
+import type { Rpc } from '../shared/tools.ts'
 import { type Agent, BATCH_STEPS, BOT_WIP, type BotBatch, type BotBatchView, type BotPlanStep, EFFORTS, modelOf, MODELS, type Tab, type Workspace } from '../shared/types.ts'
 import { schemaAgain, schemaAsk, schemaCheck, schemaOf, schemaProblems, type Schema } from '../shared/jsonSchema.ts'
 import { recommendModel, type RouteCtx, taskOf } from '../shared/modelRoute.ts'
@@ -165,14 +167,16 @@ function batchOf(bot: unknown, id: unknown) {
 // its card's pick (ai.ts aiAnswer: the user's, or never ask's Yes): the plan's Run plan, Run sequentially, Cancel; a held
 // one's (text <id>:held) Retry failed, Reduce with the rest, Cancel, Allow the changes; its reduce's (<id>:reduce) Run it
 // again, Allow the changes, Cancel. What it says in the chat
-export function batchPick(bot: string, text: string, n: number) {
+// S85: each through rpc, its caller's (a phone's at its level, Telegram's), as the Batches row's buttons are: a refusal throws
+export async function batchPick(bot: string, text: string, n: number, rpc: Rpc) {
   const [id, held] = text.split(':')
   const b = batchOf(bot, id)
-  if (n === 2) return botBatchCancel({ id: bot, batch: id }, false).said
-  if (held && n === (held === 'reduce' ? 1 : 3)) return (botBatchRetry({ id: bot, batch: id, allow: true }), `Allowed the changes in ${b.title}.`)
-  if (held === 'reduce') return (botBatchRetry({ id: bot, batch: id }), `Running the reduce of ${b.title} again.`)
-  if (held) return (botBatchRetry({ id: bot, batch: id, reduce: n === 1 }), n === 1 ? `Reducing ${b.title} with the results it has.` : `Trying the failed steps of ${b.title} again.`)
-  botBatchStart({ id: bot, batch: id, sequential: n === 1 })
+  const at = { id: bot, batch: id }
+  if (n === 2) return (await rpc<ReturnType<typeof botBatchCancel>>('botBatchCancel', { ...at, quiet: true })).said
+  if (batchNeeds(text, n) === 'mac') return await rpc('botBatchRetry', { ...at, allow: true }), `Allowed the changes in ${b.title}.`
+  if (held === 'reduce') return await rpc('botBatchRetry', at), `Running the reduce of ${b.title} again.`
+  if (held) return await rpc('botBatchRetry', { ...at, reduce: n === 1 }), n === 1 ? `Reducing ${b.title} with the results it has.` : `Trying the failed steps of ${b.title} again.`
+  await rpc('botBatchStart', { ...at, sequential: n === 1 })
   return `Running ${b.title}${n === 1 ? ', one step at a time' : ''}.`
 }
 export function botBatchStart(p: { id?: string; batch?: string; sequential?: boolean }) {
@@ -246,7 +250,7 @@ function route(x: Omit<BotPlanStep, 'outputPath' | 'status'>, ctx: RouteCtx) {
 // a worker's turn stopped as its Stop does (Reader.tsx stopTurn: Esc in its terminal)
 const stopTab = (tab: string) => input(tab, '\x1b')
 // say: a line in its chat (the card's Cancel says it itself: batchPick)
-export function botBatchCancel(p: { id?: string; batch?: string }, say = true) {
+export function botBatchCancel(p: { id?: string; batch?: string; quiet?: boolean /* its card's: aiAnswer says it */ }) {
   const b = batchOf(p.id, p.batch)
   if (ended(b)) return { ...view(b), stopped: 0, kept: [] as string[], said: `${b.title} is ${b.status} already.` }
   cardDone(b)
@@ -261,7 +265,7 @@ export function botBatchCancel(p: { id?: string; batch?: string }, say = true) {
   const kept = stopped.flatMap(x => (w => (w ? [w.name ?? w.id] : []))(state.workspaces.find(w => w.id === x.workspaceId)))
   const n = stopped.length
   const said = `Cancelled the batch ${b.title}${n ? `: ${n} running step${n === 1 ? '' : 's'} stopped` : ''}${kept.length ? `; ${kept.length === 1 ? 'its workspace stays' : 'their workspaces stay'}: ${kept.join(', ')}` : ''}.`
-  if (say) aiWake.note(chatOf(b), said)
+  if (!p.quiet) aiWake.note(chatOf(b), said)
   return { ...view(b), stopped: n, kept, said }
 }
 // held (a step failed), or its reduce failed: its failed steps again, (reduce) on to its reduce with the rest, or (allow: R30) the changes its

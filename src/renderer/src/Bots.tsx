@@ -17,6 +17,7 @@ import { parseSlash, SLASH, slashNo } from '../../shared/botSlash'
 import { focusDone, focusOf } from '../../shared/botFocus'
 import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotFocus, BotNext, BotProcOut, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
+import { batchMay } from '../../shared/batchCard'
 import { api, bridge, openExternal } from './api'
 import { useAskPop } from './AskPop'
 import { AiView, BACKENDS, ChatAct, focusComposer, Message, openAsks, type Picks, Tools, turns, yourMsgs } from './Ai'
@@ -461,6 +462,8 @@ export function BotsPage({ at, board, thread: threadAt, view, onClose, onPick, o
 // card is (aiAnswer). A click or Enter opens its chat; the arrows move between cards (←→ across the columns)
 const COLUMNS = [['needs', 'Needs you'], ['working', 'Working'], ['waiting', 'Waiting']] as const
 const nextText = (n: BotNext) => (n.kind === 'task' ? `waits: ${n.text}` : `${n.kind === 'checkin' ? 'check-in' : n.text} ${n.at ? dayClock(n.at) : ''}${n.kind === 'checkin' ? `: ${n.text}` : ''}`)
+// S85: a batch's card on a phone: what it may not pick isn't there
+const may = (batch: string | undefined, n: number) => batch === undefined || batchMay(batch, n, !!bridge, api.answerOnly)
 function BotsBoard({ bots, onOpen }: { bots: BotView[]; onOpen: (id: string) => void }) {
   const [err, setErr] = useState('')
   const [showOff, setShowOff] = useState(false)
@@ -494,7 +497,7 @@ function BotsBoard({ bots, onOpen }: { bots: BotView[]; onOpen: (id: string) => 
                 {b.ask.vault ? 'Type it in its chat' : 'Read it in its chat'}
               </button>
             )}
-            {b.ask.options.map((o, n) => (
+            {b.ask.options.map((o, n) => may(b.ask!.batch, n) && (
               <button key={`${n}-${o}`} className={n ? '' : 'primary'} onClick={() => answer(b, n)}>
                 {o}
               </button>
@@ -1377,7 +1380,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
             <span className="bot-dock-q">{docked.ask.questions ? `${docked.ask.questions.length} questions: ${docked.ask.questions[0].text}` : docked.text.split('\n').find(l => l.trim()) ?? 'A question'}</span>
             <div className="bot-dock-opts">
               {docked.ask.act?.kind !== 'vault' && !docked.ask.act?.items && !docked.ask.perm && /* a secret to type, boxes to tick, a command to read whole: on its card only */
-                docked.ask.options.map((o, n) => (
+                docked.ask.options.map((o, n) => may(docked.ask!.act?.kind === 'batch' ? docked.ask!.act.text : undefined, n) && (
                   <button key={`${n}-${o}`} className={n ? '' : 'primary'} onClick={() => void pick(docked.ask!.id, n)}>
                     {o}
                   </button>

@@ -2187,10 +2187,10 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
   // never ask's Yes as the turn ends: only a workspace the bot started (card() refuses another's; this holds it at the act)
   const target = act.kind === 'relay' ? undefined : state.workspaces.find(w => w.id === act.id)
   if (p.auto && ['merge', 'automerge', 'ship', 'archive'].includes(act.kind) && notMine(t, target)) throw new Error(target ? refuseMine(act.label, 'not done') : `${act.label} is gone: not done. Say so in a line`)
+  if (act.kind === 'batch') return batchPick(act.id, act.text ?? '', Number(p.n), rpc).then(said => (Object.assign(m.ask!, { picked: pick }), p.auto || say(t, 'user', pick), { said: (say(t, 'ai', said), true) }), (e: Error) => (p.auto && say(t, 'error', `${act.label}: ${e.message}`), Promise.reject(e))) // W8, S85: its picks past its caller's gates first: refused, the card stays open
   m.ask.picked = pick
   if (!p.auto) say(t, 'user', pick)
   if (act.kind === 'route') return { said: (say(t, 'ai', await routePick(findBot(act.id), t.id, act, Number(p.n), (o, was, ok) => aiAsk(o, rpc, was, ok))), true) } // A26: a not-sure message's place
-  if (act.kind === 'batch') return { said: (say(t, 'ai', batchPick(act.id, act.text ?? '', Number(p.n))), true) } // W8: its three picks
   const on = act.kind === 'widget'
   const NOT: Partial<Record<AiAct['kind'], string>> = { run: 'Not run.', profile: 'Not saved.', merge: 'Not merged.', automerge: 'Not merged.', ship: 'Not shipped.', relay: 'Not sent.', routine: 'Not saved.', vault: 'Not saved.', bot: 'Not made.' }
   if (Number(p.n) !== 0) return say(t, 'ai', on ? `Left ${act.label} off.` : (NOT[act.kind] ?? `Kept ${act.label}.`)), { kept: true }

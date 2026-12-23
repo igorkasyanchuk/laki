@@ -949,7 +949,7 @@ function askCardOf(m: AiMsg): BotAskCard {
   if (m.ask!.act?.kind === 'vault') return { ...ask, options: [], vault: true }
   if (m.ask!.perm && (m.text.includes('\n') || plainLine(m.text, Infinity).length > ASK_LINE)) return { ...ask, options: [], open: true }
   if (m.ask!.questions) return { ...ask, text: many(m.ask!.questions), options: [], open: true }
-  return { ...ask, ...cardOpts(m.ask!.options) }
+  return { ...ask, ...cardOpts(m.ask!.options), ...(m.ask!.act?.kind === 'batch' && { batch: m.ask!.act.text }) }
 }
 const openAsk = (msgs: AiMsg[]) => msgs.slice(msgs.findLastIndex(x => x.role === 'user') + 1).findLast(askOpen)
 // U9: what a waiting bot waits on: a task it marked waiting, its soonest check-in or its routine's next run, whichever

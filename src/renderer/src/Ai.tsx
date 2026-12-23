@@ -7,6 +7,7 @@ import { createContext, Fragment, type ReactNode, useContext, useEffect, useMemo
 import { AI_BACKENDS, AI_FROM, AI_MODEL, aiFromOf, type AiAsk, type AiBackend, type AiCall, type AiMsg, type AiPast, type AiSettings, type AiTotals, VOICE_ASK } from '../../shared/types'
 import type { AiItem, View } from '../../shared/types'
 import { wsRiskRow } from './wsRow'
+import { batchMay } from '../../shared/batchCard'
 import { api, bridge, openExternal } from './api'
 import { PART0, partClear, partNext, type Part, type PartEv } from '../../shared/aiPartial'
 import { ago } from './Info'
@@ -735,6 +736,7 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
   const risk = useMemo(() => (r => (r.length > 1 ? { ...bulkRisk(r.map(x => x.state), kind === 'archive'), ids: r.map(x => x.row.id) } : undefined))(rows?.filter(x => !!x) ?? []), [rows, kind])
   // a bot's laki_bot_vault_ask: its value typed here, masked, straight to botVaultSet (the window's); then Save answers
   const vault = m.ask?.act?.kind === 'vault' ? m.ask.act : undefined
+  const may = (n: number) => kind !== 'batch' || batchMay(m.ask!.act!.text, n, !!bridge, api.answerOnly) // S85
   const [secret, setSecret] = useState('')
   const [inBody, setInBody] = useState(false) // May go in the body: the user's tick here, never the bot's word
   const [vaultErr, setVaultErr] = useState('')
@@ -843,7 +845,7 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
         {m.ask && !m.ask.questions && (
           // its options: one pick, then they stay as they were picked
           <div className={`ai-options ${m.ask.looks ? 'looks' : ''}`} role="group" aria-label="Answer">
-            {m.ask.options.map((o, n) => (
+            {m.ask.options.map((o, n) => (n === m.ask!.options.indexOf(m.ask!.picked ?? '') || may(n)) && (
               <button
                 key={o}
                 className={m.ask!.picked === o ? 'picked' : m.ask!.act && !['widget', 'run', 'profile', 'restore', 'relay', 'vault'].includes(m.ask!.act.kind) && n === 0 ? 'danger' : m.ask!.perm && n === 0 && m.ask!.picked === undefined ? 'primary' : ''}
@@ -863,6 +865,7 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
                 </span>
               </button>
             ))}
+            {!answered && !m.ask.options.every((_, n) => may(n)) && <span className="muted small">The rest is answered in Laki on your Mac.</span>}
           </div>
         )}
         {foot}

@@ -130,6 +130,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/diffText.ts` | A35: a diff as `laki diff --stat` (`statText`) and `laki_diff` (`diffText`: whole up to 60 KB, else its files, then its start) say it |
 | `src/shared/docList.ts` | V83: a Word document's list items: `itemMark` (*3.*, *c.*, *III.*, a bullet) and `listsOf` (nested lists, a new one where the numbers jump) |
 | `src/shared/prTemplate.ts` | Ship's PR body from the repo's own template (core.ts prTemplate finds it), pure: where each forge keeps it (the first that's there wins), the template without its HTML comments and with the summary under its first heading; Closes #n for a workspace's issue (`withCloses`, never twice: `closesSaid`; the sheet's untick: `withoutCloses`); commit trailers (`TRAILER`, five at most: `trailersOk`, projectSet's; `withTrailers` puts the ones a message lacks at its end) |
+| `src/shared/batchCard.ts` | S85: what each option of a bot's batch card needs (`batchNeeds`: Cancel an answer, a run Full, *Allow the changes* the Mac) and whether this window may pick it (`batchMay`) |
 | `src/shared/batch.ts` | R74: `inBatches`, one round's tool calls in order, a run of reads at once, a write alone |
 | `src/shared/models.json` | C3: models.dev's context windows, reasoning and tool calls by model id (`npm run prices`; dated): ctxWindow.ts reads it before its name rules |
 | `src/shared/prices.json` | the model price table (`npm run prices`, scripts/prices.ts; dated): meters.ts' cost, types.ts `PRICE_OWN` wins over a row |

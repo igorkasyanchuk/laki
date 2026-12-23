@@ -145,7 +145,9 @@ W8: batches (`daemon/botBatch.ts`, `laki_bot_plan`, its own: BOT_OWN, BOT_WHERE 
 its map steps `m1…` (read only unless `writeScope`; one whose scope `overlaps` an earlier one's gets that one in `after`),
 one reduce `r` (a default one when none). `botPlan` keeps it as `proposed` in `<botDir>/batches.json` (0600; a newer
 plan cancels an older proposed one) and puts a card (act `batch`, text its id) in the bot's chat: *Run plan*,
-*Run sequentially*, *Cancel* (ai.ts `aiAnswer` hands the pick to `batchPick`). `pump`: map steps while it has room
+*Run sequentially*, *Cancel* (ai.ts `aiAnswer` hands the pick to `batchPick`, which
+goes through the caller's rpc (S85): an answer-only phone can only cancel, *Allow the changes* is the Mac's, and a refused
+pick leaves the card open; `shared/batchCard.ts` hides what a window may not pick). `pump`: map steps while it has room
 (`Bot.wip`, 1 when sequential; `after` done), each a workspace of the bot's (`wsNew`, `botMade` then `unfollowed`: the
 batch tells it once) with its prompt and where its result goes (R30: `$LAKI_STORAGE_FOLDER/batch-<id>-<step>.md`, which a
 wrapped tab can write; `wrote` reads it, a plain file only, 1 MB at most, and keeps it in

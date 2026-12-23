@@ -8,6 +8,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Fixed: Ship pushes when your login shell is zsh, the macOS default: the push failed with `src refspec … does not match any`. Its script runs in sh now, with your login shell's PATH.
 - With *Terminals outlive the daemon* on, opening another copy of Laki (a build beside the installed app) and restarting the daemon from it keeps your agents and shells running, mid-turn too. It ended them all. From this version on: an older daemon still ends them.
 - Laki opened from one of its own tabs starts its daemon. It stopped the old one, then said that `laki` in a Laki tab never starts one.
+- Fixed: a phone at Answer only could start or retry a bot's batch from its card, and a phone at Full could allow changes past its plan. Both follow the phone's access now: *Cancel* works from any, *Allow the changes* only on the Mac, and a refused pick leaves the card open.
 
 ## 0.109.0 · Dec 23, 2026
 
