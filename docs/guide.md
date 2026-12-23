@@ -1508,13 +1508,13 @@ its error color past 90%, filled to
 the 5-hour session of the agents' plans (the busier agent's). Click it for each agent's windows: Claude's 5-hour session, the week,
 the week per model (Fable's) and extra usage; Codex's 5-hour and weekly windows. Claude's come from Claude Code itself
 every 5 minutes (its own `/usage` numbers: it reads its own sign-in, takes no turn and keeps no chat), unless you turn
-off *Ask Claude Code for its plan limits* in Settings › Layout; a sign-in with no plan (an API key, Bedrock) says *No
+off *Ask Claude Code for its plan limits* in Settings › Usage; a sign-in with no plan (an API key, Bedrock) says *No
 plan limits for this sign-in*, an error keeps the last numbers. Any other provider's or hub's: Settings › Usage › *Quota
 sources* (a name, a URL that answers in T3 Code's quota format, a token kept in the Keychain), each account a row here. Each shows when it resets. They come from what the agents report
 themselves: Claude Code's status line (*Read Claude's status line*, on) and what Codex writes as it works, so they show
 once a tab of that agent has run; with several tabs on one account, each window shows the newest reading of it (an idle
 tab's older numbers never win). Codex's also come from Codex itself as the popup reads them (its own app server: it
-reads its own sign-in, takes no turn), unless you turn off *Ask Codex for its plan limits* in Settings › Layout; a
+reads its own sign-in, takes no turn), unless you turn off *Ask Codex for its plan limits* in Settings › Usage; a
 Codex too old to say them says so, with *Ask chatgpt.com*. Older than 20 minutes, they're dimmed with *As of* and how old (what the agent used
 since, outside Laki too, isn't in them) and *Ask api.anthropic.com* (chatgpt.com for Codex) beside them, which turns
 that switch on and reads them again. Laki asks no server for them unless
@@ -1552,7 +1552,7 @@ tab's. Their tooltips say it in tokens: *142K of 200K tokens · 71%*. Claude's w
 tokens only). Settings › Layout › *Context meter* picks how a tab shows it (a line under the tab, a ring on it, or
 the status bar only) or turns it off; *Tokens and cost* hides the rest.
 
-**Claude's status line** (Settings › Layout › *Read Claude's status line*, on): Claude Code hands its status line
+**Claude's status line** (Settings › Usage › *Read Claude's status line*, on): Claude Code hands its status line
 its own numbers at each redraw. Laki's tabs on this Mac run Laki's status line command, which keeps them, then runs
 yours (your project's `.claude/settings.local.json` or `.claude/settings.json`, from the project's own folder, never a
 workspace's worktree, else the account's or your
@@ -3699,20 +3699,22 @@ title large at the top and small in the glass head once you scroll.
   files to new worktrees* (off: every file `.gitignore` leaves out, not only `.worktreeinclude`'s; `node_modules` too,
   which can be slow) and *Copy untracked files to new worktrees* (off), *Refresh PR status in the background* (on;
   off: a PR's status changes only with its right click › *Refresh PR status*, if `gh` asks for an SSH passphrase or
-  GitHub rate-limits you; the PR switches need it on), *Keep the Mac awake while agents work* (off: while any agent works
+  GitHub rate-limits you; the PR switches need it on), *Each turn's changes* (on: the Reader's card of what each turn changed, [Reader
+  view](#reader-view)), *Done check* (on: each project's own, [above](#done-check)), *Collision radar* (off: worktrees whose changes meet, checked on their own, [above](#collision-radar)), *Delete archived workspaces* (Never, or after a day to a month:
+  the workspace goes, its branch stays), *Archive workspace when its PR merges* (off) and *Archive workspaces untouched for* (off).
+- *General* › *Power*: *Keep the Mac awake while agents work* (off: while any agent works
   or waits for your answer, the Mac doesn't sleep, on battery too; the screen still turns off and locks unless *Keep
   the screen on* under it is on too (off), and closing the lid still sleeps it), *When everything is done* (Do nothing, the default; Sleep, Lock the screen or Shut down: once
   every agent working or asking you, workflow run and scheduled task due within the hour that was going is done, a
   bar counts down a minute with *Cancel*, then the Mac does it, and the setting goes back to Do nothing: leave it on for
-  the night, not for good), *Each turn's changes* (on: the Reader's card of what each turn changed, [Reader
-  view](#reader-view)), *Done check* (on: each project's own, [above](#done-check)), *Collision radar* (off: worktrees whose changes meet, checked on their own, [above](#collision-radar)), *Delete archived workspaces* (Never, or after a day to a month:
-  the workspace goes, its branch stays), *Archive workspace when its PR merges* (off) and *Archive workspaces untouched for* (off).
+  the night, not for good), and
+  *Terminals outlive the daemon*. *Storage* has *Keep Claude Code chats*.
 - *Usage*: *Count every agent chat on this Mac* (on: Claude Code, Codex, Grok, OpenCode and Antigravity chats you ran
-  outside Laki too, read from their own files, the last 90 days; off: Laki's own tabs only), *Model prices* (your own
+  outside Laki too, read from their own files, the last 90 days; off: Laki's own tabs only), *Tokens and cost* (what each chat used, on its tab's tooltip, and today's in the plan limits' popup, on),
+  *Plan limits* (*Ask Claude Code for its plan limits*, *Ask Codex…*, on; Grok's off; *Read Claude's status line*: its own context and plan limits numbers, on), *Model prices* (your own
   price for a model, or the same as another's: over Laki's, the days kept re-priced at once), *Quota sources* (another
   provider's or hub's plan limits from a URL in T3 Code's quota format, its token in the Keychain).
-- *Appearance*: what the window shows (*Ask Anthropic for Claude's plan limits*, OpenAI's for Codex's: off by default, the agents' own numbers then; *Context meter*: how full each chat's context is, in the status bar and on its tab as a line (the default) or a ring, or the status bar only, or off; *Read Claude's status line*: Claude Code's own context and plan limits numbers, on by default; *Tokens
-  and cost*: what each chat used, on its tab's tooltip, and today's in the plan limits' popup, on by default; *Turn timers*, off by default),
+- *Appearance*: what the window shows (*Context meter*: how full each chat's context is, in the status bar and on its tab as a line (the default) or a ring, or the status bar only, or off; *Turn timers*, off by default),
   *Sidebar rows* (what a row shows after its name, each on or off, as a right click › *Show ›* does: *Next step* (off
   by default), *Pull request* (GitHub's mark), *Author's picture* with *Your picture on your PRs*, ✓, ✓✓ and 👀,
   *Conflicts*, *Failing checks*, *Overlaps*, *The agent's plan*, *Diff size* (off by default), and where ✓, ✓✓ and 👀
@@ -5158,7 +5160,7 @@ A shell tab also shows what was on its screen before, dimmed, above a line with 
 every 5 minutes and as it stops, so a Mac's restart or a crash loses at most those minutes. Not an agent's (its chat
 comes back instead), and never a Private workspace's or project's; closing a tab removes its copy.
 
-With *Terminals outlive the daemon* on (Settings › Git & worktrees › In the background; on for a new install, and an install from before is asked once), none of that is
+With *Terminals outlive the daemon* on (Settings › General › Power; on for a new install, and an install from before is asked once), none of that is
 needed for tabs started since: their terminals run in a small process of their own, and a daemon that crashed, was
 restarted from the yellow bar or stopped with `laki stop --keep` finds agents and shells still running, mid-turn too,
 their screens as they were. A plain `laki stop` and *Quit Laki Completely* still end them.

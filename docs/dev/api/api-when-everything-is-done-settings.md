@@ -1,5 +1,5 @@
-- when everything is done (`settings.whenDone`: sleep, lock, shutdown; unset or off: nothing; Settings › Git &
-  worktrees' *When everything is done*): core.ts `whenDone` at each view, beside `keepAwake`: armed by something going
+- when everything is done (`settings.whenDone`: sleep, lock, shutdown; unset or off: nothing; Settings › General ›
+  *When everything is done*): core.ts `whenDone` at each view, beside `keepAwake`: armed by something going
   (an agent running or waiting, a live workflow run, a scheduled task or a workspace's late start due within the hour),
   then, once none is, the view's `whenDone` (`{ act, at }`: App's bar with Cancel, `settingsSet` `whenDone: 'off'`) for
   `WHEN_DONE_WAIT` (`LAKI_WHEN_DONE_MS`: tests'), anything going again cancels it; then `pmset sleepnow`,
@@ -10,7 +10,7 @@
   `prPrompts`, `prBots`, `copyIgnored`, `copyUntracked`, `cloneDeps`, `spareWorktree`, `tmExclude`, `spotlightExclude`; nor a workspace's or project's `private`, `bgSet`, `sideNew`,
   `uiReset`, nor `wsSet`'s `important`, nor `updateIdle` while `updateCheck` is off or `updateDelay` set; remote access can: Cancel). Tested with a `pmset`
   in the rig's `$HOME/bin` (`test/resources.test.ts`);
-- keep awake (`settings.keepAwake`, off unless true; Settings › Git & worktrees' *In the background*): core.ts
+- keep awake (`settings.keepAwake`, off unless true; Settings › General › *Power*): core.ts
   `keepAwake` at each view (`changed()`): while a tab of an agent (`tracked`, or a shell's `runs`) is running or waiting,
   one `caffeinate -i -w <daemon pid>` (the screen may sleep; it ends with the daemon, a crash too); with
   `settings.keepScreenOn` (its *Keep the screen on*, drawn while `keepAwake` is on) `-di`: the display too, for the agents'

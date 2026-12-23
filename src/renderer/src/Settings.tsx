@@ -48,7 +48,7 @@ import { NotifySection } from './SettingsNotify'
 import { OutLoud, TalkOptions } from './SettingsTalk'
 import { DENSITIES, designTraits, DESIGNS, FONT_SIZE, fontStack, MONO_OWN, PAGE_ZOOMS, RAIL_ITEMS, type RailHas, railSorted, ROW_MARKS, rowMarkOn, rowMarkSet, rowMarkUsed, SCROLL, termLook } from './settingsBase'
 import { NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf } from '../../shared/island'
-import { BackupField, CliField, StorageUse, SyncField, UninstallField, UpdatesField, wrapNew } from './SettingsSystem'
+import { PowerCard, BackupField, CliField, StorageUse, SyncField, UninstallField, UpdatesField, wrapNew } from './SettingsSystem'
 import { QuickAdd } from './QuickAdd'
 import { type ProfileActs, ProfileRow, SubagentsField } from './ProfileRow'
 import { placed } from '../../shared/starters'
@@ -422,12 +422,6 @@ const PR_KINDS: [FixWhat, string, string][] = [
   ['conflict', 'Fix conflicts', ''],
 ]
 
-const WHEN_DONE_SAYS: readonly (readonly [WhenDone, string])[] = [
-  ['off', 'Do nothing'],
-  ['sleep', 'Sleep'],
-  ['lock', 'Lock the screen'],
-  ['shutdown', 'Shut down'],
-]
 
 
 // General › Storage › Delete files after: days (0: never)
@@ -1302,28 +1296,6 @@ export function SettingsPage(p: {
                 <Switch className="switch-row" on={s.radar === true} onChange={v => set({ radar: v })}>
                   <Says title="Collision radar" hint="Marks rows whose worktrees change the same lines; off: Check overlaps looks once" />
                 </Switch>
-                <Switch className="switch-row" on={!!s.ptyHost} onChange={v => set({ ptyHost: v })}>
-                  <Says title="Terminals outlive the daemon" hint="New tabs' terminals keep running when the daemon crashes or restarts" />
-                </Switch>
-                {s.ptyHost && p.ptyHostOff && <p className="hint">Off for now: {p.ptyHostOff}. New tabs run inside Laki{p.ptyInDaemon ? `: ${p.ptyInDaemon} terminal${p.ptyInDaemon === 1 ? '' : 's'} there would stop if Laki's daemon restarts (back on as the older host's last one ends)` : ''}.</p>}
-                <Switch className="switch-row" on={s.keepAwake === true} onChange={v => set({ keepAwake: v })}>
-                  <Says title="Keep the Mac awake while agents work" hint="While an agent works or waits for your answer, the Mac doesn't go to sleep, on battery too. Closing the lid still sleeps it" />
-                </Switch>
-                {s.keepAwake === true && (
-                  <Switch className="switch-row sub" on={s.keepScreenOn === true} onChange={v => set({ keepScreenOn: v })}>
-                    <Says title="Keep the screen on" hint="Off: the screen turns off and locks as usual while the Mac stays awake" />
-                  </Switch>
-                )}
-                <label className="switch-row">
-                  <select value={s.whenDone ?? 'off'} onChange={e => set({ whenDone: e.target.value as WhenDone })}>
-                    {WHEN_DONE_SAYS.map(([k, t]) => (
-                      <option key={k} value={k}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                  <Says title="When everything is done" hint="Once all work is done, the Mac sleeps, locks or shuts down after a minute" />
-                </label>
                 <Switch className="switch-row" on={s.turnChanges !== false} onChange={v => set({ turnChanges: v })}>
                   <Says title="Each turn's changes" hint="A card under each turn that changed files: what changed, Review, Undo" />
                 </Switch>
@@ -1424,6 +1396,7 @@ export function SettingsPage(p: {
                   </Switch>
                 </Group>
               )}
+              <PowerCard s={s} set={set} hostOff={p.ptyHostOff} inDaemon={p.ptyInDaemon} />
               <Group title="Turns">
               <div className="setting-box">
                 <Switch className="switch-row" on={!!s.continueOnError} onChange={v => set({ continueOnError: v })}>
@@ -1456,6 +1429,17 @@ export function SettingsPage(p: {
                       ))}
                     </select>
                     <Says title="Keep deleted workspaces" hint="A deleted worktree's uncommitted files and unpushed commits, kept this long to bring back (the delete's Undo, Settings › Resources › Deleted workspaces). Not on SSH hosts or codespaces" />
+                  </label>
+                  <label className="switch-row">
+                    <select value={s.chatKeepDays ?? CHAT_KEEP_DAYS} onChange={e => set({ chatKeepDays: Number(e.target.value) })}>
+                      {CHAT_KEEP.map(([d, name]) => (
+                        <option key={d} value={d}>
+                          {name}
+                          {d === CHAT_KEEP_DAYS ? ' (default)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                    <Says title="Keep Claude Code chats" hint="How long Claude Code keeps a chat's transcript (its own default is 30 days), for the Reader, resume and search. Laki's tabs only: a claude you start elsewhere keeps its own setting. Applies to tabs started after" />
                   </label>
                   <Switch className="switch-row" on={s.keepStorage !== false} onChange={v => set({ keepStorage: v })}>
                     <Says title="Keep a deleted workspace's artifacts" hint="On: deleting a workspace (or an archive's age) keeps its storage folder's files in Settings › Resources › Artifacts of deleted workspaces, unless you tick Also delete when you delete it. Off: they go with it" />
@@ -2277,11 +2261,6 @@ export function SettingsPage(p: {
                 <Switch className="switch-row" on={!!s.timers} onChange={v => set({ timers: v })}>
                   <Says title="Turn timers" hint="How long each agent has been at its turn, on its tab and in the sidebar" />
                 </Switch>
-                {Object.entries(USAGE_AGENTS).map(([a, name]) => (
-                  <Switch key={a} className="switch-row" on={a === 'gemini' || a === 'codex' || a === 'claude' ? s.usage?.[a] !== false : s.usage?.[a] === true} onChange={v => set({ usage: Object.fromEntries(Object.entries({ ...s.usage, [a]: v }).filter(([k, x]) => !((k === 'codex' || k === 'claude') && x === true && a === k))) })}>
-                    <Says title={a === 'codex' || a === 'claude' ? `Ask ${name} for its plan limits` : `Ask ${USAGE_HOSTS[a]} for ${name}'s plan limits`} hint={USAGE_HINTS[a] ?? `Reads your ${name} sign-in and asks ${USAGE_HOSTS[a]} directly: undocumented, may break. Off: ${a === 'claude' ? "Claude Code's status line" : "what Codex reports as it works"} gives them`} />
-                  </Switch>
-                ))}
                 <label className="switch-row">
                   <select value={s.contextMeter === false ? 'off' : s.contextMeter === 'ring' || s.contextMeter === 'status' ? s.contextMeter : 'line'} onChange={e => set({ contextMeter: e.target.value === 'off' ? false : (e.target.value as 'line' | 'ring' | 'status') })}>
                     {CTX_LOOKS.map(([v, name]) => (
@@ -2292,23 +2271,6 @@ export function SettingsPage(p: {
                   </select>
                   <Says title="Context meter" hint="How full each Claude Code and Codex chat's context is, amber past 70%, red past 90%, so you /compact or start fresh in time: a bar in the status bar, and on its tab a line along its bottom edge or a ring" />
                 </label>
-                <Switch className="switch-row" on={s.statusBridge !== false} onChange={v => set({ statusBridge: v })}>
-                  <Says title="Read Claude's status line" hint="Claude Code's own numbers for its context window and plan limits, instead of Laki's estimate and asking Anthropic every few minutes. Your own status line still shows as before. Applies to tabs started after this" />
-                </Switch>
-                <label className="switch-row">
-                  <select value={s.chatKeepDays ?? CHAT_KEEP_DAYS} onChange={e => set({ chatKeepDays: Number(e.target.value) })}>
-                    {CHAT_KEEP.map(([d, name]) => (
-                      <option key={d} value={d}>
-                        {name}
-                        {d === CHAT_KEEP_DAYS ? ' (default)' : ''}
-                      </option>
-                    ))}
-                  </select>
-                  <Says title="Keep Claude Code chats" hint="How long Claude Code keeps a chat's transcript (its own default is 30 days), for the Reader, resume and search. Laki's tabs only: a claude you start elsewhere keeps its own setting. Applies to tabs started after" />
-                </label>
-                <Switch className="switch-row" on={s.costs !== false} onChange={v => set({ costs: v })}>
-                  <Says title="Tokens and cost" hint="What each Claude Code and Codex chat used, on its tab's tooltip, and today's in the plan limits' popup: tokens, and ≈ what they'd cost at API prices (an estimate; your plan bills its own way)" />
-                </Switch>
               </div>
               </Group>
             </>
@@ -2320,7 +2282,22 @@ export function SettingsPage(p: {
                 <Switch className="switch-row" on={s.usageAll !== false} onChange={v => set({ usageAll: v })}>
                   <Says title="Count every agent chat on this Mac" hint="Claude Code, Codex, Grok, OpenCode and Antigravity chats you ran outside Laki too, read from their own files on this Mac (the last 90 days), each answer once. Off: Laki's own tabs only. Nothing leaves the Mac" />
                 </Switch>
+                <Switch className="switch-row" on={s.costs !== false} onChange={v => set({ costs: v })}>
+                  <Says title="Tokens and cost" hint="What each Claude Code and Codex chat used, on its tab's tooltip, and today's in the plan limits' popup: tokens, and ≈ what they'd cost at API prices (an estimate; your plan bills its own way)" />
+                </Switch>
               </div>
+              <Group title="Plan limits">
+              <div className="setting-box">
+                {Object.entries(USAGE_AGENTS).map(([a, name]) => (
+                  <Switch key={a} className="switch-row" on={a === 'gemini' || a === 'codex' || a === 'claude' ? s.usage?.[a] !== false : s.usage?.[a] === true} onChange={v => set({ usage: Object.fromEntries(Object.entries({ ...s.usage, [a]: v }).filter(([k, x]) => !((k === 'codex' || k === 'claude') && x === true && a === k))) })}>
+                    <Says title={a === 'codex' || a === 'claude' ? `Ask ${name} for its plan limits` : `Ask ${USAGE_HOSTS[a]} for ${name}'s plan limits`} hint={USAGE_HINTS[a] ?? `Reads your ${name} sign-in and asks ${USAGE_HOSTS[a]} directly: undocumented, may break. Off: ${a === 'claude' ? "Claude Code's status line" : "what Codex reports as it works"} gives them`} />
+                  </Switch>
+                ))}
+                <Switch className="switch-row" on={s.statusBridge !== false} onChange={v => set({ statusBridge: v })}>
+                  <Says title="Read Claude's status line" hint="Claude Code's own numbers for its context window and plan limits, instead of Laki's estimate and asking Anthropic every few minutes. Your own status line still shows as before. Applies to tabs started after this" />
+                </Switch>
+              </div>
+              </Group>
               <Group title="Model prices" hint="Your own price for a model Laki has none for, or one you pay otherwise: USD per million tokens, or the same as another model's. Yours win over Laki's, and the days kept re-price at once">
                 <div className="setting-box">
                   {Object.entries(s.prices ?? {}).map(([m, p]) => (

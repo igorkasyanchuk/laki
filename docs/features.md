@@ -352,7 +352,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   goes to the agent, quoted, with your words; hold ⌥ for a new workspace, a new agent tab or Laki AI with it. A GitHub PR
   or issue link shows its card on hover, the last pictures you dropped or pasted as chips at its top right, a picture's path the picture (a file's only, not a web link; a click opens it larger), a Markdown file's
   (the workspace's or its storage folder's) the page it's written to be; a file's path
-  (`src/app.ts:42`) opens on ⌘-click in the preview at its line, or your editor. *Keep the Mac awake while agents work* (Settings › Git & worktrees), its screen too if you like, or let it sleep, lock or shut down once everything is done (a minute's countdown first, once). *Check overlaps…* (a worktree's ⋯ › Workspace) finds where two worktrees change the same lines (or a base that changed them since), while both agents can still adjust; Collision radar does it on its own. Run ▾ runs the project's
+  (`src/app.ts:42`) opens on ⌘-click in the preview at its line, or your editor. *Keep the Mac awake while agents work* (Settings › General), its screen too if you like, or let it sleep, lock or shut down once everything is done (a minute's countdown first, once). *Check overlaps…* (a worktree's ⋯ › Workspace) finds where two worktrees change the same lines (or a base that changed them since), while both agents can still adjust; Collision radar does it on its own. Run ▾ runs the project's
   test, lint, format and deploy scripts, each in a tab.
   A copy inside vim, tmux or an ssh session (OSC 52) reaches your Mac's clipboard: a tab asks once (Settings › Terminal ›
   *Programs may copy to the clipboard*: ask, all, never; agents only with all).

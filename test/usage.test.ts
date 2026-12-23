@@ -137,7 +137,7 @@ test('usage: read with the agents’ own sign-in, kept 5 minutes, per agent, nev
 
   // R4: one turned off isn't asked: its own numbers instead (none here)
   await rig.rpc('settingsSet', { usage: { claude: false, codex: true } })
-  assert.deepEqual((await rig.rpc('usage')).map((x: any) => [x.agent, x.source, x.error]), [['claude', 'own', "No numbers yet: they come with Claude Code's status line, as a tab works (Settings › Layout › Read Claude's status line)"], ['codex', 'endpoint', undefined]])
+  assert.deepEqual((await rig.rpc('usage')).map((x: any) => [x.agent, x.source, x.error]), [['claude', 'own', "No numbers yet: they come with Claude Code's status line, as a tab works (Settings › Usage › Read Claude's status line)"], ['codex', 'endpoint', undefined]])
   assert.equal(hits.length, 2)
   await rig.stop()
   await rig.start()
@@ -322,7 +322,7 @@ test('usage: Grok asked with its own sign-in only when turned on; Antigravity fr
   let u = await rig.rpc('usage')
   const row = (a: string) => u.find((x: any) => x.agent === a)
   assert.deepEqual(u.map((x: any) => x.agent), ['claude', 'codex', 'grok', 'gemini'])
-  assert.equal(row('grok').error, 'Laki asks grok.com for these only when you say so: Settings › Layout › Ask grok.com')
+  assert.equal(row('grok').error, 'Laki asks grok.com for these only when you say so: Settings › Usage › Ask grok.com')
   assert.equal(hits.length, 0, "Grok's server: not asked by default")
   assert.deepEqual([row('gemini').source, row('gemini').error, row('gemini').windows.map((w: any) => [w.label, w.used])], ['endpoint', undefined, [['5-hour · Gemini', 60], ['Weekly · Gemini', 25]]])
   const agy = rig.fakeLog().filter(l => l.bin === 'agy')

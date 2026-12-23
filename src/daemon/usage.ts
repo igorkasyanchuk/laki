@@ -601,9 +601,9 @@ const last = new Map<string, AgentUsage>()
 // per-model windows (Claude's Fable week: the status line has the 5-hour and the week alone). Grok's server is asked
 // only when set to true too; agy's own /usage (Laki reads no token of its, and it takes no turn) unless set to false
 const SAYS: Record<string, string> = {
-  claude: "No numbers yet: they come with Claude Code's status line, as a tab works (Settings › Layout › Read Claude's status line)",
+  claude: "No numbers yet: they come with Claude Code's status line, as a tab works (Settings › Usage › Read Claude's status line)",
   codex: 'No numbers yet: they come with what Codex reports as a tab works',
-  grok: 'Laki asks grok.com for these only when you say so: Settings › Layout › Ask grok.com',
+  grok: 'Laki asks grok.com for these only when you say so: Settings › Usage › Ask grok.com',
 }
 const OWN_CMD: Record<string, true> = { gemini: true, codex: true, claude: true } // asked unless off: the agent's own command, no token of its read
 const asksOf = (on: Record<string, boolean>, agent: string) => (OWN_CMD[agent] ? on[agent] !== false : on[agent] === true)

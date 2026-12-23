@@ -71,7 +71,7 @@ chatgpt.com/backend-api/wham/usage` (`$CODEX_HOME/auth.json` `tokens`, `chatgpt-
 that can't say its own, below). Tokens are read-only: never refreshed (that can sign the agent out), an expired one isn't
 sent; `test/usage.test.ts`' guard: turned away (401) with both on, no URL with `oauth/token` or `/token` is asked, and the
 fake Keychain item, `~/.claude/.credentials.json` and `$CODEX_HOME/auth.json` are byte for byte as they were.
-Codex's (`codex`, unless `usage.codex` is false: Settings › Layout › *Ask Codex for its plan limits*): its own app
+Codex's (`codex`, unless `usage.codex` is false: Settings › Usage › *Ask Codex for its plan limits*): its own app
 server, `codex app-server` (no shell; the account's folder as `CODEX_HOME`, else the agent's own), JSON-RPC on its stdio
 (`asked`, shared with accounts.ts' model lists): `initialize`, the `initialized` notification, `account/rateLimits/read`;
 killed at its answer or 15 s (`APP_MS`, `LAKI_CODEX_APP_MS`: tests'). Codex reads its own sign-in: Laki reads none.

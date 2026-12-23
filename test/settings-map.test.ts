@@ -17,7 +17,7 @@ test("laki_settings_find: where a setting is, a link that opens it lit, the valu
 })
 
 test("U10: Basic's four heads name real sections and cards; its settings are FIND's, marked basic by laki_settings_find", async () => {
-  const src = ['Settings', 'SettingsAgents', 'SettingsConnect', 'SettingsNotify', 'SettingsProject'].map(f => readFileSync(join(import.meta.dirname, `../src/renderer/src/${f}.tsx`), 'utf8')).join('\n')
+  const src = ['Settings', 'SettingsAgents', 'SettingsConnect', 'SettingsNotify', 'SettingsProject', 'SettingsSystem'].map(f => readFileSync(join(import.meta.dirname, `../src/renderer/src/${f}.tsx`), 'utf8')).join('\n')
   assert.deepEqual(BASIC.map(b => b.label), ['Agents', 'Notifications', 'Look', 'Git & PRs'])
   for (const b of BASIC)
     for (const [sec, card] of b.cards) {
@@ -83,6 +83,17 @@ test("U114: every setting Find names is on a page; an old title still finds it, 
     assert.ok(src.includes(`title="${up}"`), `${up}: on a page`)
   }
   for (const t of Object.keys(HELP)) assert.ok(src.includes(t), `${t}: its ? card has a setting`)
+})
+
+test('U119: a row that moved to another section: its old link opens it there, and it is not new', () => {
+  const moved: [string, string, string][] = [
+    ...['Keep the Mac awake while agents work', 'Keep the screen on', 'When everything is done', 'Terminals outlive the daemon', 'Terminals outlive the daemon (experimental)'].map((t): [string, string, string] => ['git', t, 'general']),
+    ...['Claude Code plan limits', 'Codex plan limits', 'Grok plan limits', 'Antigravity plan limits', "Read Claude's status line", 'Tokens and cost'].map((t): [string, string, string] => ['layout', t, 'usage']),
+    ['layout', 'Keep Claude Code chats', 'general'],
+  ]
+  for (const [was, t, now] of moved) assert.equal(spotSection(was, t), now, `${was}?spot=${t}`)
+  const here = new Set(moved.map(([, t]) => spotTitle(t)))
+  assert.deepEqual(freshOf([...FIND.filter(f => !here.has(f[1])).map(findKey), ...moved.map(([was, t]) => `${was}|${t}`)]), [])
 })
 
 test('U115: a link or a search shows All for that visit; what you picked stays', () => {

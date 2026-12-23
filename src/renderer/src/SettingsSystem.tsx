@@ -2,13 +2,14 @@
 // and Backup, out of Settings.tsx (test/docs.test.ts SETTINGS_MAX)
 import { docUrl } from '../../shared/types'
 import { WRAPPED } from '../../shared/starters'
-import type { UninstallRow } from '../../shared/types'
+import type { UninstallRow, WhenDone } from '../../shared/types'
 import type { Call } from '../../shared/api'
 import { RELEASES_URL, SANDBOX_DOCS, STATE_V, UPDATE_DELAYS, outLine } from '../../shared/update'
 import type { UpdateState } from '../../shared/update'
 import { ago } from '../../shared/widget'
 import { Markdown } from './MarkdownView'
-import { Says } from './SettingsKit'
+import type { AppSettings } from './Settings'
+import { Group, Says } from './SettingsKit'
 import { bridge, openExternal } from './api'
 import { Icon, Switch, ask } from './ui'
 import { useEffect, useRef, useState } from 'react'
@@ -497,5 +498,44 @@ export function SyncField({ call }: { call: Call }) {
       )}
       {err && <p className="field-err">{err}</p>}
     </>
+  )
+}
+
+const WHEN_DONE_SAYS: readonly (readonly [WhenDone, string])[] = [
+  ['off', 'Do nothing'],
+  ['sleep', 'Sleep'],
+  ['lock', 'Lock the screen'],
+  ['shutdown', 'Shut down'],
+]
+// General's Power (U119, from Git & worktrees): what keeps the Mac awake, what it does once all is done, and terminals
+// that outlive the daemon (hostOff: why new ones run in it now, R9; inDaemon: how many a restart of it stops)
+export function PowerCard(p: { s: AppSettings; set: (k: Partial<AppSettings>) => void; hostOff?: string; inDaemon?: number }) {
+  return (
+    <Group title="Power">
+    <div className="setting-box">
+      <Switch className="switch-row" on={p.s.keepAwake === true} onChange={v => p.set({ keepAwake: v })}>
+        <Says title="Keep the Mac awake while agents work" hint="While an agent works or waits for your answer, the Mac doesn't go to sleep, on battery too. Closing the lid still sleeps it" />
+      </Switch>
+      {p.s.keepAwake === true && (
+        <Switch className="switch-row sub" on={p.s.keepScreenOn === true} onChange={v => p.set({ keepScreenOn: v })}>
+          <Says title="Keep the screen on" hint="Off: the screen turns off and locks as usual while the Mac stays awake" />
+        </Switch>
+      )}
+      <label className="switch-row">
+        <select value={p.s.whenDone ?? 'off'} onChange={e => p.set({ whenDone: e.target.value as WhenDone })}>
+          {WHEN_DONE_SAYS.map(([k, t]) => (
+            <option key={k} value={k}>
+              {t}
+            </option>
+          ))}
+        </select>
+        <Says title="When everything is done" hint="Once all work is done, the Mac sleeps, locks or shuts down after a minute" />
+      </label>
+      <Switch className="switch-row" on={!!p.s.ptyHost} onChange={v => p.set({ ptyHost: v })}>
+        <Says title="Terminals outlive the daemon" hint="New tabs' terminals keep running when the daemon crashes or restarts" />
+      </Switch>
+      {p.s.ptyHost && p.hostOff && <p className="hint">Off for now: {p.hostOff}. New tabs run inside Laki{p.inDaemon ? `: ${p.inDaemon} terminal${p.inDaemon === 1 ? '' : 's'} there would stop if Laki's daemon restarts (back on as the older host's last one ends)` : ''}.</p>}
+    </div>
+    </Group>
   )
 }

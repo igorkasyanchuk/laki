@@ -271,7 +271,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // Keep the screen on: under Keep the Mac awake while agents work, and only while that's on
     ['settings-screen', async () => {
       await link('laki://settings/git?spot=Keep the Mac awake while agents work')()
-      await waitFor(() => hasText('.settings-main .switch-row', 'Keep the Mac awake'), 'Git & worktrees')
+      await waitFor(() => hasText('.settings-main .switch-row', 'Keep the Mac awake'), 'General’s Power (an old link to it under Git & worktrees)')
       await clickText('.settings-main .switch-row', 'Keep the Mac awake')
       await waitFor(() => hasText('.settings-main .switch-row.sub', 'Keep the screen on'), 'its row')
       await clickText('.settings-main .switch-row.sub', 'Keep the screen on')

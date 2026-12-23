@@ -306,7 +306,7 @@ function UsagePop({ anchor, rows, tabs, accounts, top, today, or, asks, onAsk, o
                 {onAsk && USAGE_HOSTS[r.agent] && (
                   <>
                     {' '}
-                    <button type="button" className="link small" data-tip={`Settings › Layout › Ask ${USAGE_HOSTS[r.agent]}: ${USAGE_HINTS[r.agent] ?? `reads your ${NAMES[r.agent] ?? r.agent} sign-in and asks ${USAGE_HOSTS[r.agent]} directly: undocumented, may break`}`} onClick={() => onAsk(r.agent)}>
+                    <button type="button" className="link small" data-tip={`Settings › Usage › Ask ${USAGE_HOSTS[r.agent]}: ${USAGE_HINTS[r.agent] ?? `reads your ${NAMES[r.agent] ?? r.agent} sign-in and asks ${USAGE_HOSTS[r.agent]} directly: undocumented, may break`}`} onClick={() => onAsk(r.agent)}>
                       Ask {USAGE_HOSTS[r.agent]}
                     </button>
                   </>

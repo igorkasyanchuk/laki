@@ -1,6 +1,6 @@
 ### Meters
 
-Claude's status line (`settings.statusBridge`, on unless false; Settings › Appearance's *Read Claude's status line*;
+Claude's status line (`settings.statusBridge`, on unless false; Settings › Usage's *Read Claude's status line*;
 meters.ts' statusline section): `hookFiles` gives this Mac's claude settings files (and the fast one) `statusLine`
 `<data>/statusline.sh` (`statusSh`, `padding: 0`; `--settings` wins over a project's own), `writeHooks` writes the script
 (sh, 0755, exits 0; again on `settingsSet` `statusBridge` and `uiReset`). It keeps claude's JSON as

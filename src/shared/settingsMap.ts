@@ -107,10 +107,10 @@ export const FIND: [string, string, string?][] = [
   ['layout', 'Turn timers', 'elapsed time'],
   ['needs', 'Needs you list', 'inbox waiting done answer seen review attention sidebar top'],
   ['needs', 'Older finishes go under Earlier', 'stale old done finished earlier fold dim minutes seen all bubbles'],
-  ['layout', 'Ask Claude Code for its plan limits', 'usage ring 5-hour weekly api.anthropic.com'],
-  ['layout', 'Ask Codex for its plan limits', 'usage ring 5-hour weekly chatgpt.com'],
-  ['layout', "Ask grok.com for Grok's plan limits", 'usage ring weekly grok.com supergrok'],
-  ['layout', "Ask agy for Antigravity's plan limits", 'usage ring 5-hour weekly agy gemini quota'],
+  ['usage', 'Ask Claude Code for its plan limits', 'usage ring 5-hour weekly api.anthropic.com'],
+  ['usage', 'Ask Codex for its plan limits', 'usage ring 5-hour weekly chatgpt.com'],
+  ['usage', "Ask grok.com for Grok's plan limits", 'usage ring weekly grok.com supergrok'],
+  ['usage', "Ask agy for Antigravity's plan limits", 'usage ring 5-hour weekly agy gemini quota'],
   ['layout', 'Reader view', 'reader chat conversation transcript terminal read phone messages'],
   ['layout', 'Times in the Reader', 'time timestamp when sent duration how long took cost turn message reader chat'],
   ['layout', 'Tool calls in the Reader', 'hide tool calls steps bash read search successful failed final answer only chat reader quiet'],
@@ -120,9 +120,9 @@ export const FIND: [string, string, string?][] = [
   ['layout', 'One next step', 'next step menu what now answer merge ship archive fix ci ⌘g'],
   ['layout', "The agent's plan, live", 'plan todo to-do list steps progress tasks approve plan mode checklist'],
   ['layout', 'Context meter', 'context window full tokens compact fill bar line ring status 200k 1m'],
-  ['layout', 'Keep Claude Code chats', 'transcripts history sessions cleanupPeriodDays 30 days deleted old chats resume keep claude'],
-  ['layout', "Read Claude's status line", 'statusline status line context window plan limits usage rate 5-hour weekly claude code numbers'],
-  ['layout', 'Tokens and cost', 'tokens cost price dollars spend usage today api estimate money'],
+  ['general', 'Keep Claude Code chats', 'transcripts history sessions cleanupPeriodDays 30 days deleted old chats resume keep claude'],
+  ['usage', "Read Claude's status line", 'statusline status line context window plan limits usage rate 5-hour weekly claude code numbers'],
+  ['usage', 'Tokens and cost', 'tokens cost price dollars spend usage today api estimate money'],
   ['general', 'Environment', 'env variables'],
   ['general', 'Move to another Mac', 'export import backup file'],
   ['appearance', 'Interface font', 'ui type'],
@@ -268,7 +268,7 @@ export const FIND: [string, string, string?][] = [
   ['notifications', 'A timer ended', 'timers timer countdown ends alarm sound dialog modal notification'],
   ['git', 'Copy ignored files to new worktrees', 'gitignored env node_modules worktreeinclude untracked copy'],
   ['git', 'Clone dependency folders into new worktrees', 'node_modules venv vendor target pods gradle apfs clonefile reflink fast copy'],
-  ['git', 'Terminals outlive the daemon', 'experimental pty host terminal survive crash restart daemon update keep running'],
+  ['general', 'Terminals outlive the daemon', 'experimental pty host terminal survive crash restart daemon update keep running'],
   ['git', 'Turns kept', 'turn history checkpoint snapshot rewind undo restore files fork try again from here timeline'],
   ['git', 'Keep a spare worktree', 'spare ready instant fast new workspace worktree prepared'],
   ['general', 'Keep worktrees out of Time Machine', 'backup time machine tmutil exclude disk space worktrees'],
@@ -280,10 +280,10 @@ export const FIND: [string, string, string?][] = [
   ['general', 'Development mode', 'debug logs log events troubleshoot pr checks auto fix'],
   ['general', 'Specs & Brainstorms', 'pages spec specs brainstorm requirements notion ideas prototypes diagrams mind map'],
   ['general', 'Workflows', 'pages workflow flow flows blocks graph automation pipeline runs decisions'],
-  ['git', 'Keep the Mac awake while agents work', 'sleep caffeinate power battery idle awake'],
-  ['git', 'Keep the screen on', 'display monitor sleep lock dim awake caffeinate screensaver'],
+  ['general', 'Keep the Mac awake while agents work', 'sleep caffeinate power battery idle awake'],
+  ['general', 'Keep the screen on', 'display monitor sleep lock dim awake caffeinate screensaver'],
   ['git', "Each turn's changes", 'turn undo card reader this turn snapshot edited files review'],
-  ['git', 'When everything is done', 'sleep lock shut down shutdown power off overnight night finished all done countdown'],
+  ['general', 'When everything is done', 'sleep lock shut down shutdown power off overnight night finished all done countdown'],
   ['git', 'Done check', 'verify test lint format review checked before done second opinion'],
   ['git', 'Collision radar', 'overlap conflict collide same lines files worktrees merge base moved'],
   ['general', 'Menu bar click', 'menu bar tray click inbox popover panel asks waiting choices new task'],
@@ -348,7 +348,7 @@ export const FIND: [string, string, string?][] = [
 // U10: Settings' Basic view (Basic | All, atop its nav): four heads, each some sections' cards by their titles ('*': all
 // of that section's), what most people change; All is every section as it is
 export const BASIC: { id: string; label: string; icon: IconName; cards: [string, string][] }[] = [
-  { id: 'basic:agents', label: 'Agents', icon: 'agent', cards: [['general', 'New workspaces'], ['presets', '*']] },
+  { id: 'basic:agents', label: 'Agents', icon: 'agent', cards: [['general', 'New workspaces'], ['general', 'Power'], ['presets', '*']] },
   { id: 'basic:notify', label: 'Notifications', icon: 'bell', cards: [['notifications', 'Notifications'], ['needs', 'The list']] },
   { id: 'basic:look', label: 'Look', icon: 'palette', cards: [['appearance', 'Theme'], ['appearance', 'Interface'], ['terminal', 'Text']] },
   { id: 'basic:git', label: 'Git & PRs', icon: 'fork', cards: [['git', 'New worktrees'], ['git', 'In the background'], ['git', 'When a PR merges'], ['pr', 'Checks']] },
@@ -587,5 +587,11 @@ export const HELP: Record<string, SettingHelp> = {
 export const findKey = (f: [string, string, string?]) => `${f[0]}|${f[1]}`
 // settings that were there before Find listed them: never "new"
 const LISTED_LATE = new Set(['appearance|Text size', 'layout|Text size'])
+// U119: rows in another section than before, by title: the section each was known in
+const MOVED_FROM: Record<string, string> = {
+  'Keep the Mac awake while agents work': 'git', 'Keep the screen on': 'git', 'When everything is done': 'git', 'Terminals outlive the daemon': 'git',
+  'Ask Claude Code for its plan limits': 'layout', 'Ask Codex for its plan limits': 'layout', "Ask grok.com for Grok's plan limits": 'layout', "Ask agy for Antigravity's plan limits": 'layout', "Read Claude's status line": 'layout', 'Tokens and cost': 'layout', 'Keep Claude Code chats': 'layout',
+}
 const wasKey = new Map(Object.entries(OLD_TITLES).map(([was, now]) => [now, was])) // U114: one renamed was known by its old title
-export const freshOf = (known: string[] | null) => (known ? FIND.filter(f => !known.includes(findKey(f)) && !known.includes(`${f[0]}|${wasKey.get(f[1])}`) && !LISTED_LATE.has(findKey(f))) : [])
+const known1 = (known: string[], [sec, title]: [string, string, string?]) => known.some(k => k === `${sec}|${title}` || (([a, t]) => (a === sec || a === MOVED_FROM[title]) && (t === title || t === wasKey.get(title)))(k.split('|')))
+export const freshOf = (known: string[] | null) => (known ? FIND.filter(f => !known1(known, f) && !LISTED_LATE.has(findKey(f))) : [])

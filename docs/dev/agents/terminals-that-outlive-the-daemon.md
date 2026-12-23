@@ -1,7 +1,7 @@
 ### Terminals that outlive the daemon (R6, `settings.ptyHost`; on for a new install, R9)
 
 node-pty's children belong to the daemon (session.ts), so a crash or a restart ends every turn. With
-*Terminals outlive the daemon* on (Settings › Git & worktrees › In the background), new tabs' terminals live in a pty host.
+*Terminals outlive the daemon* on (Settings › General › Power), new tabs' terminals live in a pty host.
 
 - **The pty host** (`src/ptyhost/main.ts`, its own build entry `out/main/ptyhost.js`): one small process that owns the
   ptys and the last 2 MB each printed. No state.json, no git, no hooks; it reads no file. The daemon starts it detached
