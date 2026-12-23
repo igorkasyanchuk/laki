@@ -427,3 +427,4 @@ needs no bump: `settingsSet` keeps any field.
 418: `botTask({ id, op: 'add' | 'done', text?, pri?, task? })`: one task of a bot's added or ticked by you (F74); `botSlash({ id, text, thread? })`: a slash command of its chat (`/task`, `/fresh`, `/snooze`, `/stop`), run with no turn, its line in the chat (F75, cap `bot.slash`)
 419: a bot batch's `steps` in the view once it runs (`status`, `why`, `workspaceId`); `botBatchRead({ id, batch, step })`: a step's result; `botBatchRetry`'s `step`: that failed one alone (A76)
 420: a bot room's `answering` in the view (the bots at work on its messages); `botRoomStop({ group })`: they stop, nothing is handed on (A77, cap `room.stop`)
+421: a bot's Activity rows of files it replaced (`undo`); `botFileUndo({ id, at })`: the old one back while nothing changed it since (A93, cap `bot.fileUndo`)

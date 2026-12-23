@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -374,10 +374,10 @@ test('bot powers: check-ins, tasks, its workspaces; messages between bots; routi
 
 test('A96 linesFrom: one very long line cut and said; a character over a read\'s edge whole; the last lines; an empty file; no line break at the end', () => {
   const f = join(mkdtempSync(join(tmpdir(), 'laki-lines-')), 'f')
-  const read = (text: string, from?: number, budget?: number) => (writeFileSync(f, text), linesFrom(f, from, budget))
+  const read = (text: string, from?: number, budget?: number) => (writeFileSync(f, text), (({ at: _, ...r }) => r)(linesFrom(f, from, budget)))
   const long = read(`${'\u0416'.repeat(100_000)}\nend`, 1, 1000)
   assert.deepEqual([long.lines, long.next], ['1-1 of 2', 2])
-  assert.match(long.text, /^\u0416{800,900}\u2026 \[the rest of this line is cut\]$/)
+  assert.match(long.text, /^\u0416{800,900}\u2026 \[the rest of this line is cut: offset 1[67]\d\d goes on in it\]$/)
   // 64 KB reads and a 4,000-byte piece: a two-byte letter over each edge
   const odd = `a${'\u0416'.repeat(40_000)}\n${`b${'\u0416'.repeat(700)}\n`.repeat(4)}last`
   assert.deepEqual(read(odd, 2, 1000), { lines: '2-2 of 6', text: `b${'\u0416'.repeat(700)}`, next: 3 })
@@ -386,6 +386,55 @@ test('A96 linesFrom: one very long line cut and said; a character over a read\'s
   assert.deepEqual(read('a\n\nb\n'), { lines: '1-3 of 3', text: 'a\n\nb' })
   assert.deepEqual(read('a\nb', -9), { lines: '1-2 of 2', text: 'a\nb' })
   assert.ok(JSON.stringify(read('"\\\t\u0001'.repeat(20_000), 1, 1000)).length < 1100, 'as JSON has it')
+})
+
+// A93: a bot's write over a file is as recoverable as its delete
+test("A93: a bot's overwrite: the old one in the Trash, Undo while nothing changed it; no empty text; a big one only once read whole; no copy, no write", async t => {
+  const rig = await fresh(t)
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const a = await rig.rpc('botAdd', { name: 'Alpha' })
+  const A = (name: string, args: object) => rig.rpc(name, { ...args, bot: a.id, botKey: BOT_KEY })
+  const out = join(rig.home, 'out')
+  mkdirSync(out)
+  await rig.rpc('botSet', { id: a.id, folders: [{ path: out, write: true }] })
+  const trash = process.platform === 'darwin' ? join(rig.home, '.Trash') : join(rig.data, 'trash')
+  const kept = (name: string) => (existsSync(trash) ? readdirSync(trash) : []).filter(d => d.startsWith('bot-file-') && existsSync(join(trash, d, name))).map(d => readFileSync(join(trash, d, name), 'utf8'))
+  const notes = join(out, 'notes.md')
+  writeFileSync(notes, 'the old words', { mode: 0o640 })
+  await A('botWrite', { path: 'notes.md', text: 'new' })
+  assert.deepEqual([readFileSync(notes, 'utf8'), statSync(notes).mode & 0o777, kept('notes.md')], ['new', 0o640, ['the old words']])
+  assert.deepEqual(readdirSync(out), ['notes.md'], 'no temporary file left')
+  await assert.rejects(A('botWrite', { path: 'notes.md', text: '' }), /to delete it, laki_bot_files/)
+  await assert.rejects(A('botWrite', { path: 'notes.md' }), /text: the file's whole text/)
+  const acts = async () => (await rig.rpc('botActs', { id: a.id })).acts
+  const row = (await acts())[0]
+  assert.deepEqual([row.kind, row.label, row.undo, row.file], ['file', 'notes.md replaced, 13 B by 3 B', true, undefined])
+  writeFileSync(notes, 'you')
+  await assert.rejects(rig.rpc('botFileUndo', { id: a.id, at: row.at }), /notes\.md changed since: not undone/)
+  writeFileSync(notes, 'new')
+  await rig.rpc('botFileUndo', { id: a.id, at: row.at })
+  assert.deepEqual([readFileSync(notes, 'utf8'), statSync(notes).mode & 0o777], ['the old words', 0o640])
+
+  // 400 KB, one line of it longer than a read: refused, then taken once it has read every byte
+  const big = `${'a line of it\n'.repeat(8000)}${'\u0416'.repeat(150_000)}\nend\n`
+  writeFileSync(join(out, 'big.txt'), big)
+  await assert.rejects(A('botWrite', { path: 'big.txt', text: 'x' }), /has 395 KB and you read none of it as it is now: read it all first/)
+  let r: any = await A('botRead', { path: 'big.txt' })
+  await assert.rejects(A('botWrite', { path: 'big.txt', text: 'x' }), /you read its first \d+ KB/)
+  for (let n = 0; n < 200 && (r.next || /offset \d+ goes on/.test(r.text)); n++) {
+    const cut = /offset (\d+) goes on in it\]$/.exec(r.text)?.[1]
+    r = await A('botRead', { path: 'big.txt', ...(cut ? { offset: Number(cut) } : r.bytes ? { offset: r.next } : { from: r.next }) })
+    assert.ok(!r.text.includes('\ufffd'), 'no character cut in two')
+  }
+  await A('botWrite', { path: 'big.txt', text: 'x' })
+  assert.deepEqual([readFileSync(join(out, 'big.txt'), 'utf8'), kept('big.txt')], ['x', [big]])
+
+  // no copy can go to the Trash: the original as it was
+  rmSync(trash, { recursive: true })
+  writeFileSync(trash, '')
+  await assert.rejects(A('botWrite', { path: 'notes.md', text: 'lost?' }), /nothing written: no copy of the old notes\.md/)
+  assert.equal(readFileSync(notes, 'utf8'), 'the old words')
 })
 
 // S35: what a permission card shows: nothing of a tool's input left out unsaid

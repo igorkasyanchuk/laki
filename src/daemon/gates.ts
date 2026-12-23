@@ -171,6 +171,7 @@ export const GATES: Record<string, Gate> = {
   botTell: { who: 'from', agent: 'ok', remote: 'no' }, // laki_tell_bot: an agent tells its workspace's bot (its own tab's, by from)
   botWake: { who: 'from', agent: { no: "a bot's check-ins (its own tool)" }, remote: 'answer' },
   botWorkspaces: { who: 'from', agent: { no: "a bot's workspaces (its own tool)" }, remote: 'answer', read: true },
+  botFileUndo: { who: 'from', agent: { no: "undo a bot's write (the user does, from its Activity)" }, remote: 'full' }, // A93
   botWrite: { who: 'from', agent: { no: "a bot's folders (its own tool)" }, remote: 'answer' },
   botPlan: { who: 'from', agent: { no: "plan a bot's batch (a bot's own)" }, remote: 'no' },
   botBatchStart: { who: 'from', agent: { no: "run a bot's batch" }, remote: 'no' },

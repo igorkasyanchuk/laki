@@ -52,6 +52,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Fixed: an agent's question in a bot's workspace whose choices Laki couldn't read stayed quiet though the bot couldn't answer it: after 5 seconds it's yours, as any other.
 - Fixed: one API error of a batch step's agent failed the step though Laki sends it *continue* (Settings' Continue after an API error): the step goes on, and its row says so.
 - Fixed: a bot's Fresh chat came at a fifth of the context it was set to on Laki AI's default model, and on newer models Laki didn't know: their real context window counts now.
+- A bot that writes over a file puts the old one in the Trash first, with *Undo* in its Activity; it can't empty a file, nor rewrite a big one it hasn't read whole.
 
 ## 0.108.0 · Dec 23, 2026
 

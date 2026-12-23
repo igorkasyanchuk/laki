@@ -3,7 +3,7 @@
 // the newest ACTS_MAX kept), newest first. The user's own word isn't logged: the chat has it. ai.ts botDid writes,
 // botsView's actsToday counts (from memory, the file read once a bot); the folder goes to the Trash with the bot.
 // S14: every laki_bot_http with a vault secret is one too (botVault.ts), the user's own turn's as well
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { BotAct, Tab } from '../shared/types.ts'
 import { maskSecrets } from '../shared/secrets.ts'
@@ -81,6 +81,10 @@ export function vaultLast(id: string) {
 const veiled = (a: BotAct) => (ws => hidden(ws) || (!!state.settings?.recording && !!state.projects.find(x => x.id === (a.project ?? ws?.project))?.private))(state.workspaces.find(w => w.id === a.ws))
 // U12: a bot's acts since a time, oldest first (the digest's)
 export const actsSince = (id: string, since: number) => read(id).filter(a => a.at >= since && !veiled(a))
+// A93: what a row's write put in a file's place (botWork.ts botFileUndo)
+export const botActFile = (id: string, at: number) => read(id).find(a => a.at === at && a.file)?.file
+// Undo there while its copy and the file are (whether it changed since is looked at as you click)
+const undoable = ({ file, ...a }: BotAct): BotAct => (file && existsSync(file.copy) && statSync(file.path, { throwIfNoEntry: false })?.isFile() ? { ...a, undo: true } : a)
 // the Activity tab's page: newest first, PAGE at most, before a time; Recording mode drops a private project's rows
 export function botActs(p: { id?: string; before?: number; limit?: number }) {
   const b = state.bots?.find(x => x.id === p.id)
@@ -90,5 +94,5 @@ export function botActs(p: { id?: string; before?: number; limit?: number }) {
   const acts = read(b.id).filter(a => a.at < before && !veiled(a)).reverse()
   let n = limit
   while (n < acts.length && acts[n].at === acts[n - 1].at) n++ // the page ends between two times: the next asks for before it
-  return { acts: acts.slice(0, n), more: acts.length > n }
+  return { acts: acts.slice(0, n).map(undoable), more: acts.length > n }
 }

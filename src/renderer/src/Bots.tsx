@@ -813,6 +813,11 @@ function BotActivity({ b, view }: { b: BotView; view: View }) {
                       Change
                     </button>
                   )}
+                  {a.undo && hasCap(view, 'bot.fileUndo') && (
+                    <button className="small" data-tip="The old file back, if nobody changed this one since" onClick={() => void (setErr(''), api.call('botFileUndo', { id: b.id, at: a.at }).then(() => load(), fail(setErr)))}>
+                      Undo
+                    </button>
+                  )}
                   {a.kind === 'archive' && w?.archived && (
                     <button className="small" onClick={() => void restore(w.id)}>
                       Restore

@@ -5,8 +5,8 @@
 // Every path is realpath'd and must stay inside the bot's folder or one of its folders: no symlink gets out
 import type { ChildProcess } from 'node:child_process'
 import { execFile, spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { chmodSync, closeSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { chmodSync, closeSync, constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { move, writeAtomic } from '../shared/conn.ts'
@@ -39,7 +39,7 @@ import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
 import { botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, unblocked } from './bots.ts'
 import { dir, inRig } from './dir.ts'
-import { actsSince, botAct, botActs } from './botActs.ts'
+import { actsSince, botAct, botActFile, botActs } from './botActs.ts'
 import { changed, checks, findProject, findWs, log, prOf, rtOf, save, state } from './core.ts'
 import { todoListAdd } from './notes.ts'
 import { keepIn } from './pasted.ts'
@@ -499,7 +499,8 @@ export function botFiles(o: { bot?: string; botChat?: string; folder?: string; p
   return { folder: root, hits }
 }
 // A96: whole lines of a file from the one asked for (1: the first; -n: the last n), as many as fit in budget characters
-// once in the answer's JSON; next: where to go on. Read a piece at a time, never whole; a line longer than that is cut
+// once in the answer's JSON; next: where to go on. Read a piece at a time, never whole; a line longer than that is cut,
+// with the byte to go on from (bytesFrom). at: the bytes it gave (A93: botWrite wants a big file read whole)
 export function linesFrom(path: string, from = 1, budget = 19_000) {
   if (!Number.isInteger(from)) throw new Error('from: a line number from 1, or -n for the last n lines')
   const fd = openSync(path, 'r')
@@ -517,7 +518,7 @@ export function linesFrom(path: string, from = 1, budget = 19_000) {
     let { at, total } = scan(from)
     const first = from < 0 ? Math.max(1, total + from + 1) : Math.max(1, from)
     if (from < 0) at = scan(first).at
-    if (!total) return { lines: '0 of 0', text: '' }
+    if (!total) return { lines: '0 of 0', text: '', at: [0, 0] }
     if (first > total) throw new Error(`it has ${total} line${total === 1 ? '' : 's'}`)
     const piece = Buffer.alloc(budget * 4)
     const got = readSync(fd, piece, 0, piece.length, at!)
@@ -531,18 +532,56 @@ export function linesFrom(path: string, from = 1, budget = 19_000) {
       if (!whole || (used += size(l)) > budget) break
       fit.push(l)
     }
+    let to = 0 // the piece's bytes given
     if (!fit.length) {
-      let cut = all[0]
-      while (size(cut) > budget - 100) cut = cut.slice(0, Math.floor((cut.length * (budget - 100)) / size(cut)))
-      fit.push(`${cut.replace(/[\ud800-\udbff]$/, '')}… [the rest of this line is cut]`)
-    }
+      const cut = fitBytes(piece.subarray(0, got), budget - 100)
+      fit.push(`${cut.text}… [the rest of this line is cut: offset ${at! + (to = cut.n)} goes on in it]`)
+    } else for (let i = 0; i < fit.length && to < got; i++) to = (n => (n < 0 || n >= got ? got : n + 1))(piece.indexOf(10, to))
     const end = first + fit.length - 1
-    return { lines: `${first}-${end} of ${total}`, text: fit.join('\n'), ...(end < total && { next: end + 1 }) }
+    return { lines: `${first}-${end} of ${total}`, text: fit.join('\n'), ...(end < total && { next: end + 1 }), at: [at!, at! + to] }
   } finally {
     closeSync(fd)
   }
 }
-export function botRead(o: { bot?: string; path?: string; from?: number }) {
+// as much of buf's start as fits in budget characters of JSON, cut between two characters (buf: four bytes for each of
+// budget's, so whole only at the file's end)
+function fitBytes(buf: Buffer, budget: number) {
+  for (let n = buf.length; ; ) {
+    const text = buf.toString('utf8', 0, n)
+    const size = JSON.stringify(text).length
+    if (size <= budget) return { text, n }
+    n = Math.floor((n * budget) / size)
+    while (n > 0 && (buf[n] & 0xc0) === 0x80) n--
+  }
+}
+// A93: a file from a byte on, a very long line's rest: next is the byte to go on from
+function bytesFrom(path: string, offset: number, budget: number) {
+  const size = statSync(path).size
+  if (!Number.isInteger(offset) || offset < 0 || offset > size) throw new Error(`offset: a byte, 0 to ${size}`)
+  const fd = openSync(path, 'r')
+  try {
+    const buf = Buffer.alloc(budget * 4)
+    const got = readSync(fd, buf, 0, buf.length, offset)
+    const { text, n } = fitBytes(buf.subarray(0, got), budget)
+    const end = offset + n
+    return { bytes: `${offset}-${end} of ${size}`, text, ...(end < size && { next: end }), at: [offset, end] }
+  } finally {
+    closeSync(fd)
+  }
+}
+// A93: how far each file was read by a bot from its start on, as it was then (its size and time): a big one is written
+// over only once all of it was. ponytail: in memory, after a restart it reads it again
+const readTo = new Map<string, { size: number; mtimeMs: number; to: number }>()
+function readMark(b: Bot, p: string, [from, to]: number[]) {
+  const { size, mtimeMs } = statSync(p)
+  const k = `${b.id} ${p}`
+  const was = readTo.get(k)
+  const had = was?.size === size && was.mtimeMs === mtimeMs ? was.to : 0
+  readTo.delete(k)
+  readTo.set(k, { size, mtimeMs, to: from <= had ? Math.max(had, to) : had })
+  if (readTo.size > 500) readTo.delete(readTo.keys().next().value!)
+}
+export function botRead(o: { bot?: string; path?: string; from?: number; offset?: number }) {
   const b = mine(o.bot)
   const p = pathIn(b, o.path, { own: true })
   if (lstatSync(p).isDirectory()) {
@@ -553,16 +592,62 @@ export function botRead(o: { bot?: string; path?: string; from?: number }) {
   }
   const size = statSync(p).size
   if (size > FILE_MAX) throw new Error(`over ${FILE_MAX >> 20} MB: too big to read`)
-  return { path: p, size, ...linesFrom(p, o.from, 19_000 - JSON.stringify(p).length) } // under laki_bot_read's max, its fields too
+  const room = 19_000 - JSON.stringify(p).length // under laki_bot_read's max, its fields too
+  const { at, ...r } = o.offset !== undefined ? bytesFrom(p, o.offset, room) : linesFrom(p, o.from, room)
+  readMark(b, p, at)
+  return { path: p, size, ...r }
 }
-export function botWrite(o: { bot?: string; path?: string; text?: string }) {
+// A93: over a file there, as recoverable as a delete: the old one's copy to the Trash first (none: nothing written), then
+// the new one beside it, renamed over it with its mode; a line in its Activity, with Undo
+const kb = (n: number) => (n < 1024 ? `${n} B` : `${Math.round(n / 1024)} KB`)
+const hashOf = (x: string | Buffer) => createHash('sha256').update(x).digest('hex')
+export function botWrite(o: { bot?: string; botChat?: string; path?: string; text?: string }) {
   const b = mine(o.bot)
   const p = pathIn(b, o.path, { write: true })
-  const text = String(o.text ?? '')
+  if (typeof o.text !== 'string') throw new Error("text: the file's whole text")
+  const text = o.text
   if (text.length > FILE_MAX) throw new Error('too big')
-  mkdirSync(dirname(p), { recursive: true })
-  writeFileSync(p, text)
-  return { wrote: p, bytes: Buffer.byteLength(text) }
+  const was = statSync(p, { throwIfNoEntry: false })
+  if (!was) {
+    mkdirSync(dirname(p), { recursive: true })
+    writeFileSync(p, text)
+    return { wrote: p, bytes: Buffer.byteLength(text) }
+  }
+  if (!was.isFile()) throw new Error(`${o.path} is a folder`)
+  if (!text && was.size) throw new Error(`empty text over a file of ${kb(was.size)}: to delete it, laki_bot_files (op delete)`)
+  const seen = readTo.get(`${b.id} ${p}`)
+  const got = seen?.size === was.size && seen.mtimeMs === was.mtimeMs ? seen.to : 0
+  if (was.size > READ_MAX && got < was.size) throw new Error(`${o.path} has ${kb(was.size)} and you read ${got ? `its first ${kb(got)}` : 'none of it as it is now'}: read it all first (laki_bot_read, from next), or write another file`)
+  let copy = ''
+  if (was.size) {
+    try {
+      const bin = join(trashRoot(), `bot-file-${Date.now()}`)
+      mkdirSync(bin, { recursive: true, mode: 0o700 })
+      copyFileSync(p, (copy = freeIn(bin, basename(p))), constants.COPYFILE_EXCL)
+    } catch (e) {
+      throw new Error(`nothing written: no copy of the old ${basename(p)} could go to the Trash (${(e as Error).message})`)
+    }
+  }
+  const mode = was.mode & 0o7777
+  writeAtomic(p, text, mode)
+  readMark(b, p, [0, Buffer.byteLength(text)])
+  if (copy) {
+    const own = (() => { try { return aiTurn(turnChat(b.id, o.botChat)).own } catch { return false } })()
+    botAct(b.id, { kind: 'file', label: `${line(basename(p), 60)} replaced, ${kb(was.size)} by ${kb(Buffer.byteLength(text))}`, origin: own ? 'your message' : 'on its own', file: { path: p, copy, mode, hash: hashOf(text) } })
+  }
+  return { wrote: p, bytes: Buffer.byteLength(text), ...(copy && { replaced: `${kb(was.size)}: the old one is in the Trash` }) }
+}
+// its Activity's Undo (the user's): the old file back, only while the one it wrote is as it was
+export function botFileUndo(o: { id?: string; at?: number }) {
+  const b = findBot(o.id)
+  const f = botActFile(b.id, Number(o.at))
+  if (!f) throw new Error('nothing to undo there')
+  const p = pathIn(b, f.path, { write: true })
+  if (!existsSync(f.copy)) throw new Error(`the old ${basename(p)} isn't in the Trash any more`)
+  if (!existsSync(p) || hashOf(readFileSync(p)) !== f.hash) throw new Error(`${basename(p)} changed since: not undone (the old one is ${f.copy})`)
+  writeAtomic(p, readFileSync(f.copy), f.mode)
+  botAct(b.id, { kind: 'file', label: `${line(basename(p), 60)} put back as it was`, origin: 'your click' })
+  return { restored: p }
 }
 // the user's Yes to a delete or a move (ai.ts aiAnswer's file act): the paths checked again, a delete to the Trash
 export function botFileAct(o: { id?: string; op?: string; path?: string; to?: string }) {
@@ -1247,4 +1332,4 @@ export function botTidyAnswer(p: { id?: string; yes?: boolean }) {
   }
   return { applied: p.yes === true }
 }
-export const botWorkApi = { botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botSlash, botTask, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }
+export const botWorkApi = { botFileUndo, botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botSlash, botTask, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }

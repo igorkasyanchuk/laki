@@ -1747,7 +1747,7 @@ export type BotNext = { kind: 'task' | 'checkin' | 'routine'; at?: number; text:
 // 'check-in', 'routine: <name>', 'another bot: <name>', 'Telegram'; auto: a card Never ask answered Yes
 // http: S14, a laki_bot_http that used a vault secret (botVault.ts): what, where (the path, never a query), which secrets by
 // name, how it ended; never a value, a header or a body
-export type BotAct = { tab?: string; q?: string /* A67: an answer's tab and question (Change) */; turn?: number /* F45: its turn's start: its record (botTurn) */; at: number; closed?: number /* A41: tab's, its ClosedTab.at: Reopen */; kind: 'tab' /* A41: a helper of its own closed */ | 'merge' | 'ship' | 'archive' | 'relay' | 'send' | 'message' | 'routine' | 'file' | 'vault-http' | 'task' /* R13: a task marked done while its work wasn't over (force, its why) */ | 'answer' /* A67 */; ws?: string; project?: string; label: string; origin: string; auto?: true; http?: { method: string; host: string; path: string; names: string[]; status: number | 'refused'; why?: string; redirects: number } }
+export type BotAct = { file?: { path: string; copy: string; mode: number; hash: string } /* A93: a file it replaced: the old one in the Trash, the new one's hash; the daemon's own */; undo?: true /* its Undo, on the page */; tab?: string; q?: string /* A67: an answer's tab and question (Change) */; turn?: number /* F45: its turn's start: its record (botTurn) */; at: number; closed?: number /* A41: tab's, its ClosedTab.at: Reopen */; kind: 'tab' /* A41: a helper of its own closed */ | 'merge' | 'ship' | 'archive' | 'relay' | 'send' | 'message' | 'routine' | 'file' | 'vault-http' | 'task' /* R13: a task marked done while its work wasn't over (force, its why) */ | 'answer' /* A67 */; ws?: string; project?: string; label: string; origin: string; auto?: true; http?: { method: string; host: string; path: string; names: string[]; status: number | 'refused'; why?: string; redirects: number } }
 export const botsOn = (s?: { bots?: boolean; ai?: AiSettings }) => s?.bots === true && aiOn(s)
 export const WAKE_MAX = 40 // a bot's wake-ups a workspace (bots.ts), then one line and no more until your message
 export const IDLE_MAX = 6 // W31: and its idle ones in a row (nothing moved: its diff, PR, tasks), Bot.idleMax; the Work tab's '<n> wakes, <k> idle of <max>'
@@ -2444,7 +2444,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 420
+export const API = 421
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined
