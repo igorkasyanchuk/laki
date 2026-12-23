@@ -22,7 +22,9 @@ Fold (C7, `stackFold { ws, dry? }`, cap `stack.fold`, AGENT_NO; the workspace's 
 confirm with `dry`'s list): every workspace above it (by `parent`, a level at a time), each one's commits past the
 branch below it, merges aside, a patch already picked or on its branch left out (`git cherry HEAD <its branch> <the one
 below>` in the scratch worktree: the one below moved onto a new base, a fold done before), cherry-picked in a scratch `git worktree add --detach`; a
-conflict aborts there, no ref moves. Refused while an agent works in one of them or one has uncommitted changes. Then
+conflict aborts there, no ref moves. Refused while an agent works in one of them, one has uncommitted changes or a merge or
+rebase paused in it, and (R143) while origin has a commit of any of them it never had: the open PRs' branches are fetched
+first, and one that can't be stops it. Then
 its branch `merge --ff-only` to the result, pushed with Move onto's checks (`pushChecked`: secrets, hooks) while its PR
 is open; each child's open PR `gh pr close <n> --comment 'Folded into #N'`, each child archived (the top one first).
 Its PR open and the push held or failed: the others, their PRs and worktrees stay (`held` says why); fold again once

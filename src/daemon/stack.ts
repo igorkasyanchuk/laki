@@ -14,7 +14,7 @@ import { existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Workspace } from '../shared/types.ts'
-import { changed, exec, findProject, findWs, git, gitGuard, hasRef, prs, SAFE_GIT, save, send, state, tabsOf, tracked, wsArchive, wsLog, wsRm } from './core.ts'
+import { changed, exec, findProject, findWs, firstLine, git, gitGuard, hasRef, prs, SAFE_GIT, save, send, state, tabsOf, tracked, wsArchive, wsLog, wsRm } from './core.ts'
 import { scanStats, splitPlan, treeOf, turnIndex } from './files.ts'
 import { atWork, noneOpen, putBack, scanPRs } from './pr.ts'
 import { hooksOf, hooksSnap, shipSecrets } from './ship.ts'
@@ -260,12 +260,19 @@ export async function stackFold(o: { ws: string; dry?: boolean; from?: { tab?: s
   gitGuard(ws, 'folded')
   for (const w of [ws, ...kids]) {
     atWork(w, 'fold', o.from?.tab)
+    noneOpen(w, 'fold') // now: wsArchive would refuse it only once its PR is closed
     // R86: a new file not in git too (as Split checks): folded without it, it would be left in the archived child only
     const st = existsSync(w.path) ? await git(w, ...SAFE_GIT, 'status', '--porcelain', `--untracked-files=${w === ws ? 'no' : 'all'}`) : '' // the one folded into keeps its own
     const first = st.split('\n')[0]
     if (st) throw new Error(`${w.name ?? w.id} has ${first.startsWith('??') ? 'a new file not in git' : 'uncommitted changes'} (${first.replace(/^\S{1,2}\s+/, '')}): commit ${first.startsWith('??') ? 'or remove it' : 'them'} first`)
   }
-  await originAhead(ws)
+  // R143: what origin has now of each open PR's branch: a commit pushed there by someone else isn't in the local branch
+  // folded, and its PR is closed. One that can't be fetched stops here: its PR is never closed unseen
+  const open = [ws, ...kids].filter(w => prs.get(w.id)?.state === 'OPEN')
+  if (open.length) await git(ws, ...SAFE_GIT, 'fetch', '--quiet', 'origin', ...open.map(w => `+refs/heads/${w.branch}:refs/remotes/origin/${w.branch}`)).catch(e => {
+    throw new Error(`the stack's branches can't be fetched from origin, so nothing was folded: ${firstLine(e)}`)
+  })
+  for (const w of [ws, ...kids]) await originAhead(existsSync(w.path) ? w : { ...w, path: ws.path })
   let commits = 0
   const was = (await git(ws, ...SAFE_GIT, 'rev-parse', ws.branch)).trim()
   const tmp = join(tmpdir(), `laki-fold-${randomUUID()}`)
