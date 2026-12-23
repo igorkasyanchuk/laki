@@ -44,7 +44,9 @@ change and as it closes; a title change saves what the editor holds, `onReady`),
 (`normalizeDiagram`) through `DiagramView`, `.mmd` through `Markdown` as a ```` ```mermaid ```` block (its text and
 why when Mermaid can't draw it), images, text), *Start* (a spec: App's new-workspace page, `specPrompt`) or
 *Brainstorm with Laki AI* (`aiAsk` with `brainstormPrompt` in its own chat, `shared/plans.ts`; the files every 2 s
-meanwhile; Laki AI off: Settings › AI). A `.diagram.json` file has *Edit* (`EditDiagram`: the diagram editor, saved
+meanwhile; Laki AI off: Settings › AI); beside it *Turn into a Spec* (F69, `planPromote`: README.md, `files/` and the
+`*.diagram.json` under a fresh slug, a *Source* section at the end; not spec.json, so the editor loads the README.md; a
+link among them refuses it all; the page saves what's typed first). A `.diagram.json` file has *Edit* (`EditDiagram`: the diagram editor, saved
 through `planWrite`) and each file a trash (`planFileRm`). Either kind's chat is `PlanChat`, a panel on its right (`.plan.with-chat`, its
 toggle kept as `laki.planChat`, a spec's `laki.specChat`, hidden until asked for; mounted while hidden, so its ask is followed; Ai.tsx's `Message`, `Tools`, `turns`;
 `PLAN_ASKS`: the asks in a click over its box):

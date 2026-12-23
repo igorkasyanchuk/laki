@@ -154,6 +154,29 @@ export function planNew(o: { project: string; kind: PlanKind; title?: string; te
 // slug; never its chat, undo or history (hidden ones), never a link; UPLOAD_MAX a file, COPY_MAX in all, checked before
 // a copy. The source stays
 const COPY_MAX = 50 << 20
+// its files to copy (want: only these; one of them a link: refused, not left out), each read by a real path in the folder
+function sized(src: string, want?: (rel: string) => boolean) {
+  const files: string[] = []
+  let total = 0
+  const walk = (d: string) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const abs = join(d, e.name)
+      const rel = relative(src, abs)
+      if (want && e.isSymbolicLink() && (rel === 'files' || want(rel))) throw new Error(`${rel}: a link, not a file: nothing is copied`)
+      if (e.name.startsWith('.') || e.isSymbolicLink() || e.name.endsWith('.tmp')) continue
+      if (e.isDirectory()) walk(abs)
+      else if (e.isFile() && (!want || want(rel))) {
+        const size = statSync(inside(src, rel)).size
+        if (size > UPLOAD_MAX) throw new Error(`${rel}: over ${UPLOAD_MAX >> 20} MB`)
+        if ((total += size) > COPY_MAX) throw new Error(`over ${COPY_MAX >> 20} MB in all`)
+        files.push(rel)
+      }
+    }
+  }
+  walk(src)
+  return files
+}
+const copyAll = (src: string, to: string, files: string[]) => files.forEach(f => (mkdirSync(dirname(join(to, f)), { recursive: true }), copyFileSync(join(src, f), join(to, f))))
 export function planCopy(o: { page?: Partial<Ref>; to?: string; kind?: PlanKind }): Plan { // page, not from: from is who calls (GATES)
   const from = { project: String(o.page?.project ?? ''), kind: o.page?.kind as PlanKind, slug: String(o.page?.slug ?? '') }
   on(from.project)
@@ -163,26 +186,31 @@ export function planCopy(o: { page?: Partial<Ref>; to?: string; kind?: PlanKind 
   on(o.to)
   const kind = o.kind ?? from.kind
   if (!PLAN_KINDS.includes(kind)) throw new Error(`kind: spec or brainstorm, not ${kind}`)
-  const files: string[] = []
-  let total = 0
-  const walk = (d: string) => {
-    for (const e of readdirSync(d, { withFileTypes: true })) {
-      const abs = join(d, e.name)
-      if (e.name.startsWith('.') || e.isSymbolicLink() || e.name.endsWith('.tmp')) continue
-      if (e.isDirectory()) walk(abs)
-      else if (e.isFile()) {
-        const size = statSync(inside(src, relative(src, abs))).size
-        if (size > UPLOAD_MAX) throw new Error(`${relative(src, abs)}: over ${UPLOAD_MAX >> 20} MB`)
-        if ((total += size) > COPY_MAX) throw new Error(`over ${COPY_MAX >> 20} MB in all`)
-        files.push(relative(src, abs))
-      }
-    }
-  }
-  walk(src)
+  const files = sized(src)
   const s = freshSlug(join(rootOf(o.to, true).root!, FOLDER[kind]), planOf(idOf(from.project), from.kind, from.slug, src).title, kind)
   const to = folderOf({ project: o.to, kind, slug: s }, true)
-  for (const f of files) mkdirSync(dirname(join(to, f)), { recursive: true }), copyFileSync(join(src, f), join(to, f))
+  copyAll(src, to, files)
   return planOf(idOf(o.to), kind, s, to)
+}
+
+// F69: a brainstorm turned into a spec of its project: its text, what's pasted or drawn in it and its diagrams under a
+// fresh slug, a line naming where it came from at the end; the brainstorm stays as it was (its ideas and prototypes there)
+export function planPromote(o: { project: string; slug: string; title?: string }): Plan {
+  on(o.project)
+  const from: Ref = { project: o.project, kind: 'brainstorm', slug: o.slug }
+  unveiled(from)
+  const src = folderOf(from)
+  const files = sized(src, f => f === 'README.md' || f.startsWith(`files${sep}`) || /^[^/\\]+\.diagram\.json$/.test(f))
+  const id = idOf(o.project)
+  const was = planOf(id, 'brainstorm', o.slug, src).title
+  const title = String(o.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) || was
+  const md = read(join(src, 'README.md')) ?? ''
+  const text = (headOf(md) ? md.replace(/^#\s+.+$/m, () => `# ${title}`) : `# ${title}\n\n${md}`).trimEnd()
+  const s = freshSlug(join(rootOf(o.project, true).root!, FOLDER.spec), title, 'spec')
+  const to = folderOf({ project: o.project, kind: 'spec', slug: s }, true)
+  copyAll(src, to, files.filter(f => f !== 'README.md'))
+  writeAtomic(join(to, 'README.md'), `${text}\n\n## Source\n\nThe brainstorm [${was.replace(/[[\]]/g, '')}](laki://specs/${[id, 'brainstorm', o.slug].map(encodeURIComponent).join('/')}).\n`, SHARED)
+  return planOf(id, 'spec', s, to)
 }
 
 // A23: a task's spec (bots.ts botsView, each view): its title and ticked items, or none when it's gone. ponytail: read

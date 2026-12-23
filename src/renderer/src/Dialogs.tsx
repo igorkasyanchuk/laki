@@ -574,6 +574,7 @@ export function Pages({ app }: { app: AppCtx }) {
                 toggleFull: () => toggleFull(),
                 links: steps => ({ stateOf: ref => nodeState(ref, view, steps), open: openExternal, options: linkOptions(view, steps) }),
                 mentions: () => specMentions(view, botsOn(settings)),
+                ...(hasCap(view, 'plan.promote') && { promote: ({ project, slug }) => call('planPromote', { project, slug }) }),
                 ...(rail && { pinned: r => (settings.railPlans ?? []).some(x => samePlan(x, r)), pin: pinPlan }),
               }}
             />

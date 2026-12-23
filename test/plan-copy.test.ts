@@ -2,7 +2,7 @@
 // history), the source kept; outside its Projects refused, an agent's tab refused; laki_plan_new's from copies; a
 // task's spec shows its progress
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { tools } from '../src/shared/tools.ts'
@@ -56,4 +56,30 @@ test('A23: a bot copies its page into its project (no chat), not into another; a
   await assert.rejects(rig.rpc('botTasks', { op: 'add', text: 'x', spec: `${pa.id}/nope`, ...asBot }), /no spec nope/)
   const v = await rig.rpc('state')
   assert.deepEqual(v.bots.find((b: any) => b.id === bot.id).tasks[0].specShown, { title: 'Map view', steps: [1, 2] })
+})
+
+test('F69: a brainstorm turned into a spec: its text, files and diagrams, a Source line; it stays as it was; twice, two specs; a link refused', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const b = await rig.rpc('planNew', { project: p.id, kind: 'brainstorm', title: 'Dark mode', text: 'Follow the OS?\n\n![a](files/a.png)' })
+  await rig.rpc('planUpload', { project: p.id, kind: 'brainstorm', slug: b.slug, name: 'a.png', data: Buffer.from('png').toString('base64') })
+  for (const [f, text] of [['map.diagram.json', '{"nodes":[]}'], ['ideas.md', '# Ideas\n'], ['.chat.json', '{"chat":[]}']]) writeFileSync(join(b.path, f), text)
+  const before = Object.fromEntries((readdirSync(b.path, { recursive: true }) as string[]).filter(f => f !== 'files').map(f => [f, readFileSync(join(b.path, f), 'utf8')]))
+
+  const s = await rig.rpc('planPromote', { project: p.id, slug: b.slug })
+  assert.deepEqual([s.kind, s.project, s.slug, s.title], ['spec', p.id, 'dark-mode', 'Dark mode'])
+  assert.equal(readFileSync(join(s.path, 'README.md'), 'utf8'), `# Dark mode\n\nFollow the OS?\n\n![a](files/a.png)\n\n## Source\n\nThe brainstorm [Dark mode](laki://specs/${p.id}/brainstorm/dark-mode).\n`)
+  assert.deepEqual((readdirSync(s.path, { recursive: true }) as string[]).sort(), ['README.md', 'files', ...Object.keys(before).filter(f => f.startsWith('files')), 'map.diagram.json'].sort(), 'no chat, no ideas.md')
+  assert.deepEqual(Object.fromEntries(Object.keys(before).map(f => [f, readFileSync(join(b.path, f), 'utf8')])), before, 'the brainstorm as it was')
+  // again, under another title: a slug of its own; the same title: the next number
+  const two = await rig.rpc('planPromote', { project: p.id, slug: b.slug, title: 'Night colors' })
+  assert.deepEqual([two.slug, two.title], ['night-colors', 'Night colors'])
+  assert.equal((await rig.rpc('planPromote', { project: p.id, slug: b.slug })).slug, 'dark-mode-2')
+  // a link among its files: refused, nothing made; an agent: refused; a spec isn't one to turn
+  symlinkSync(join(rig.repo, '.git/config'), join(b.path, 'files', 'x.txt'))
+  await assert.rejects(rig.rpc('planPromote', { project: p.id, slug: b.slug }), /files\/x\.txt: a link/)
+  assert.equal((await rig.rpc('planList', { project: p.id })).length, 4)
+  await assert.rejects(rig.rpc('planPromote', { project: p.id, slug: 'night-colors' }), /no brainstorm/)
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'a' })
+  await assert.rejects(rig.rpc('planPromote', { project: p.id, slug: b.slug, from: { ws: ws.id, tab: (await rig.tab(ws.id)).id } }), /promote a brainstorm to a spec/)
 })

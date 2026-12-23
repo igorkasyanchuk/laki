@@ -42,6 +42,7 @@ export type SpecsApi = {
   pinned?: (r: Ref) => boolean // on the rail (the rail on: App passes these)
   pin?: (r: Ref & { title: string }, on: boolean) => void
   toProject?: (p: Plan, e: MouseEvent) => void // A23: a bot's page's Move to project… (a copy into a project's specs)
+  promote?: (r: Ref) => Promise<Plan> // F69: a brainstorm as a new spec (an older daemon: none)
   mentions?: () => SpecMention[] // U25: what @ offers in the editor (workspaces, PRs, bots: the view's; the page adds its specs)
 }
 type Ref = { project: string; kind: PlanKind; slug: string }
@@ -173,7 +174,7 @@ export function SpecsPage({ projects, at, api, onNav, onClose }: { projects: Pro
       {level === 'templates' && !sel ? (
         <Templates templates={api.templates} save={api.saveTemplates} />
       ) : sel ? (
-        <PlanView key={`${sel.project}/${sel.kind}/${sel.slug}`} at={sel} width={width} api={withSpecs} projectName={name(sel.project)} onTitle={setSelTitle} onSaved={refresh} onGone={() => up(null)} />
+        <PlanView key={`${sel.project}/${sel.kind}/${sel.slug}`} at={sel} width={width} api={withSpecs} projectName={name(sel.project)} onTitle={setSelTitle} onSaved={refresh} onGone={() => up(null)} onMade={p => (void refresh(), open(p))} />
       ) : (
         <div className="plans-index">
           <header className="sched-hero">
@@ -302,7 +303,7 @@ const REFUSED = /^(Laki AI is|ask something|the AI is still|no OpenRouter|not co
 // its callbacks work through refs, so the first ones hold
 const StillEditor = memo(SpecEditor, () => true)
 
-function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { at: Ref; width: PlanWidth; api: SpecsApi; projectName: string; onTitle: (t: string) => void; onSaved: () => void; onGone: () => void }) {
+function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone, onMade }: { at: Ref; width: PlanWidth; api: SpecsApi; projectName: string; onTitle: (t: string) => void; onSaved: () => void; onGone: () => void; onMade?: (p: Plan) => void /* a spec made of it: open it */ }) {
   const [got, setGot] = useState<Got | null>(null)
   const apiNow = useRef(api) // the editor is drawn once (StillEditor): its @ reads the page's latest
   apiNow.current = api
@@ -311,6 +312,7 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { a
   const [err, setErr] = useState('')
   const [title, setTitle] = useState('')
   const [load, setLoad] = useState<'doc' | 'readme' | null>(null) // a README.md newer than the doc: which the editor shows
+  const [making, setMaking] = useState(false) // Turn into a Spec at work
   const [asking, setAsking] = useState(false) // its chat's ask is at work: the files every 2 s
   const chatKey = at.kind === 'spec' ? 'laki.specChat' : 'laki.planChat'
   const [chatOn, setChatOn] = useState(() => stored(chatKey, at.kind === 'brainstorm')) // its chat with Laki AI, a side panel: a brainstorm's shows unless hidden
@@ -453,6 +455,12 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { a
     )
   }
   const brainstorm = p.kind === 'brainstorm'
+  const toSpec = async () => {
+    setMaking(true)
+    // the text as it is now: not saved (it's said), no spec of an older one; a refusal of the call's own is toasted
+    if ((await flush()) !== false) await api.promote!(at).then(onMade, () => undefined)
+    setMaking(false)
+  }
   return (
     <div className={`plan w-${width} ${chatOn ? 'with-chat' : ''}`} style={chatOn ? ({ '--chat-w': `${chatW}px` } as React.CSSProperties) : undefined}>
       {chatOn && !ownBot && <Edge x={{ right: chatW + 12 }} to={(x, box) => setChatW(chatWidth(box.right - x - 6))} done={() => keep(CHAT_W, chatW)} reset={() => (setChatW(CHAT_W_INIT), keep(CHAT_W, CHAT_W_INIT))} init={CHAT_W_INIT} />}
@@ -478,6 +486,11 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { a
           ) : (
             <button className="primary" disabled={asking} data-tip={api.aiOn ? 'Laki AI reads the brief and writes ideas, diagrams, a mind map and prototypes here; its chat is on the right' : 'Turn Laki AI on in Settings › AI first'} onClick={() => void askAi(brainstormPrompt({ ...p, title: title.trim() || p.title }))}>
               <Icon name="ai" /> {asking ? 'Brainstorming…' : 'Brainstorm with Laki AI'}
+            </button>
+          )}
+          {!ownBot && brainstorm && api.promote && onMade && (
+            <button disabled={making || clash} data-tip="A new spec with this text, its files and diagrams; this brainstorm stays" onClick={() => void toSpec()}>
+              <Icon name="spec" /> Turn into a Spec
             </button>
           )}
           {!ownBot && <IconButton icon="ai" title={chatOn ? 'Hide the chat' : brainstorm ? 'Chat with Laki AI about it' : 'Ask Laki AI to change it: its chat'} on={chatOn} onClick={() => showChat(!chatOn)} />}

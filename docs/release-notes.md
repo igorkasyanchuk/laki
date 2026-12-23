@@ -35,6 +35,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Needs you: an agent that waits says when its prompt cache goes cold, and what your answer costs more after that.
 - What an agent shows you: a PDF, a Word document, slides, an Excel workbook and a sound open in the window, a PDF with notes that go back to it.
 - The Canvas: a live page's right click has Open in Preview and Copy URL.
+- A brainstorm has Turn into a Spec: its text, pictures and diagrams as a new spec, the brainstorm kept.
 
 ## 0.108.0 · Dec 23, 2026
 

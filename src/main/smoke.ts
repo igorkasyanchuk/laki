@@ -507,6 +507,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       for (const type of ['keyDown', 'char', 'keyUp'] as const) w.webContents.sendInputEvent({ type, keyCode: 'Return' })
     }, () => hasText(".editor-wrap a[href^='laki://ws/']", '@fix-cart-total')],
     ['spec-mention-saved', null, async () => /\[@fix-cart-total\]\(laki:\/\/ws\/[^)]+\)/.test((await rpc<{ markdown: string }>('planGet', { project: mention.project, kind: 'spec', slug: mention.slug })).markdown)],
+    // F69: a brainstorm's Turn into a Spec: the new spec opens in its place, Start on it
+    ['spec-promote', async () => {
+      const b = await rpc<{ slug: string }>('planNew', { project: mention.project, kind: 'brainstorm', title: 'Turned idea', text: 'Why not.' })
+      await link(`laki://specs/${mention.project}/brainstorm/${b.slug}`)()
+      await waitFor(() => hasText('.plan-actions button', 'Turn into a Spec'), 'its button')
+      await clickText('.plan-actions button', 'Turn into a Spec')
+    }, async () => (await hasText('.plan-actions button.primary', 'Start')) && (await hasText('.editor-wrap .bn-editor', 'Source'))],
     ['spec-mention-off', async () => (await key('Escape')(), specsWas === false && (await rpc('settingsSet', { specs: false }))), async () => (await rpc<View>('state')).settings.specs === specsWas],
     ['board', async () => (await rpc('presetSave', { name: 'yolo', rm: true }).catch(() => {}), await rpc<View>('state').then(v => (v.settings.agent ? rpc('presetSave', { name: v.settings.agent, rm: true }) : undefined)).catch(() => {}), await link('laki://board')()), '.board'],
     // behind a rail page the sidebar is hidden but keeps its box (its scroll with it), the main area over it; down to the

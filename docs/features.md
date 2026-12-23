@@ -106,7 +106,7 @@ short version.
 - **Specs & Brainstorms**: write what to build like a Notion page (checklists, images, @ mentions of a workspace, a PR, a spec or a bot, linked; diagrams: flowcharts, sequences, architecture, ER, class, mind maps, roadmaps, a priority matrix, wireframes), from
   your own templates, then start a workspace from it (a diagram's node can point at a workspace, a PR or a checklist step
   and shows its state: *2 of 6 done*); or brainstorm an idea with Laki AI in a chat beside it, which writes
-  options, a mind map, diagrams and clickable prototypes. Either has its chat: ask Laki AI to change the text itself, and undo it. Both in one list, filtered by kind, and *New* ▾ for either.
+  options, a mind map, diagrams and clickable prototypes, and *Turn into a Spec* takes it on. Either has its chat: ask Laki AI to change the text itself, and undo it. Both in one list, filtered by kind, and *New* ▾ for either.
   Folders outside the repo that any agent can read.
 - **Workflows**: with Bots on, a *Bot* block asks one of your bots and takes its answer; a run a bot starts tells it when it asks you or ends, and `laki_workflow_runs` lets it read, stop, pause or resume a run. Blocks Laki runs for a task, drawn on a canvas or written as Markdown (say, a plan you
   approve, the build, tests until they pass, a PR, CI until green). Blocks can call a model on OpenRouter or a webhook,
