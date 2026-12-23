@@ -484,10 +484,14 @@ export function App() {
     const to: Place = { d: p.d, ws: p.ws && live.some(w => w.id === p.ws) ? p.ws : (ws?.id ?? null) }
     h.at[j] = to
     h.i = j
-    h.going = JSON.stringify(to)
-    if (to.ws && to.ws !== ws?.id) setWsId(to.ws)
-    setDialog(to.d)
-    histDrawn(n => n + 1)
+    // V89: both in one transition, sliding that way (setDialog would start a second). going is set as it lands: two quick
+    // ones land one after the other
+    pageMorph(() => {
+      h.going = JSON.stringify(to)
+      if (to.ws) setWsId(to.ws)
+      setDialogNow(to.d)
+      histDrawn(n => n + 1)
+    }, by < 0 ? 'back' : 'forward')
   }
   const projOf = (w?: { project: string } | null) => (w ? view?.projects.find(p => p.id === w.project) : undefined)
   const tint = (w: WorkspaceView) => (w.color && w.color !== 'none' ? w.color : projOf(w)?.color) // its own color, else its project's

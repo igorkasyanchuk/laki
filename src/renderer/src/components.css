@@ -285,3 +285,13 @@ html[data-motion='none'] dialog.overlay::backdrop { transition: none; }
 @media (prefers-reduced-motion: no-preference) { .step-dot.now { animation: step-now 1.6s ease-in-out infinite; } }
 @keyframes step-now { 50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent); } }
 .rd-steps { padding: var(--sp-1) 0; }
+/* V89: back and forward (ui.tsx pageMorph's go): the page slides 24px that way as it fades, in the box it ends in: over the
+   sidebar neither passes. Its .settings-page goes with it, no name of its own */
+html[data-travel] { --go: -24px; } html[data-travel='back'] { --go: 24px; }
+html[data-travel] .main > .settings-page { view-transition-name: none; }
+html[data-travel]::view-transition-group(laki-page) { animation: none; overflow: clip; }
+html[data-travel]::view-transition-old(laki-page), html[data-travel]::view-transition-new(laki-page) { block-size: 100%; object-fit: none; object-position: right top; }
+html[data-travel]::view-transition-old(laki-page) { animation-name: vt-go-out; }
+html[data-travel]::view-transition-new(laki-page) { animation-name: vt-go-in; }
+@keyframes vt-go-out { to { opacity: 0; translate: var(--go) 0; } }
+@keyframes vt-go-in { from { opacity: 0; translate: calc(-1 * var(--go)) 0; } }

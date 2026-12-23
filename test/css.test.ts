@@ -554,3 +554,15 @@ test('V87: the Scheduled page’s lists take Frosted’s card, solid where the f
   assert.ok(css.includes(`@media (prefers-reduced-transparency: reduce) { [data-look='frosted'] ${all} { background: var(--panel); } }`))
   assert.match(css, /\.sched-run\.missed \.sched-run-dot \{ color: var\(--waiting\);/)
 })
+
+test('V89: back and forward slide the page alone, each its own way, on the page switch’s timing; nothing without a transition', () => {
+  const css = sheet('components.css')
+  assert.match(css, /html\[data-travel\] \{ --go: -24px; \} html\[data-travel='back'\] \{ --go: 24px; \}/)
+  assert.match(css, /html\[data-travel\] \.main > \.settings-page \{ view-transition-name: none; \}/)
+  for (const l of css.split('\n').filter(l => l.includes('data-travel') && l.includes('::view-transition'))) for (const m of l.match(/::view-transition-[a-z]+\([^)]*\)/g) ?? []) assert.match(m, /\(laki-page\)$/, l)
+  assert.match(css, /@keyframes vt-go-out \{ to \{ opacity: 0; translate: var\(--go\) 0; \} \}/)
+  const ui = sheet('ui.tsx')
+  const morph = ui.slice(ui.indexOf('export function pageMorph'))
+  assert.ok(morph.indexOf('if (!morphOk()) return fn()') < morph.indexOf('way(go)'), 'Motion: None, Reduce motion, a window away, ui-smoke: no slide')
+  assert.match(sheet('App.tsx'), /pageMorph\(\(\) => \{\n\s*h\.going = JSON\.stringify\(to\)\n[^}]*setDialogNow\(to\.d\)/, 'one transition, none inside it')
+})

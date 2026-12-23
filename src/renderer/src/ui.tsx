@@ -128,12 +128,16 @@ export function morph(fn: () => void, grow?: 'open' | 'close') {
 // V20: a page switch (the rail's Projects to Terminals: its list and the main area) in a view transition: the main area
 // named laki-page as it goes and as the next comes (styles.css: a short fade and lift, a spring in). As morph, fn at once
 // without view transitions, under Reduce motion or Motion: Off, in a window away or in ui-smoke; skipped past 400 ms
+// go (V89: ⌘[ ⌘] and the swipe): it slides that way instead, the page alone (data-travel: components.css)
 let pageN = 0 // the latest page switch's: an earlier one's end (skipped by this one) leaves its name alone
-export function pageMorph(fn: () => void) {
+export function pageMorph(fn: () => void, go?: 'back' | 'forward') {
   if (!morphOk()) return fn()
+  const root = document.documentElement
+  const way = (to?: string) => void (to ? (root.dataset.travel = to) : delete root.dataset.travel)
   const main = () => document.querySelector<HTMLElement>('.main')
   const name = (on: boolean) => void (m => m && (m.style.viewTransitionName = on ? 'laki-page' : ''))(main())
   const n = ++pageN
+  way(go)
   name(true)
   let ran = false
   const t = document.startViewTransition(() => {
@@ -142,7 +146,8 @@ export function pageMorph(fn: () => void) {
     flushSync(fn)
     name(true)
   })
-  t.finished.then(() => n === pageN && name(false), () => n === pageN && name(false))
+  const end = () => n === pageN && (name(false), way())
+  t.finished.then(end, end)
   t.ready.catch(() => {})
   setTimeout(() => ran || t.skipTransition(), 400)
 }

@@ -8,8 +8,10 @@ Split by topic, word for word: read the file for the part you change, and keep i
 - [The memory budget for hidden Browsers pages](renderer/the-memory-budget-for-hidden-browsers.md): `settings.browserBudget` (MB;
 - [Renderer (1 of 6)](renderer/renderer-what-loads-when.md): What loads when; Cost of a redraw; Structural sharing
 - [Renderer (2 of 6)](renderer/renderer-app-tsx.md): `App.tsx`; Linux's head
+- [Renderer (2 of 6), on](renderer/renderer-app-tsx-rows-and-rail.md): `App.tsx`' picked rows, back and forward, the window's title, toasts, new rows, timers, tabs, the head and the rail
 - [Renderer (3 of 6)](renderer/renderer-phones.md): Phones; A prompt box's @; Names cut in the middle; Screen readers; Needs you's finished turns as rows; Sticky project heads …
 - [Renderer (4 of 6)](renderer/renderer-the-talk-pill.md): The talk pill; Route by first words; A floated tab; The side panel in its own window; The global hotkey; `Find.tsx` …
+- [Renderer (4 of 6), on](renderer/renderer-file-previews.md): a file's previews: CSV, workbooks, decks, Word documents, SQLite, PDFs
 - [The maps beside a diff](renderer/change-and-review-maps.md): the change map (Changes, a review of one file) and the review's map (V30, a segment a file)
 - [Renderer (5 of 6)](renderer/renderer-artifacts-in-files.md): Artifacts in Files; `text.ts`; `PromptInput.tsx`; `Info.tsx`; `ui.tsx`; `Project.tsx` …
 - [Renderer (6 of 6)](renderer/renderer-usage-tsx.md): `Usage.tsx`; `Help.tsx`; `src/shared/qr.ts`; `panels.tsx`; `links.ts`; `api.ts`

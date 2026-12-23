@@ -18,6 +18,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Frosted: a bot's card lights up under the pointer again.
 - Scheduled: a run the Mac slept through says Missed, in its own color, apart from one that failed; Needs retry has a head with its count, and Frosted's lists are glass.
 - New Workspace, Existing branch: typing says how many branches match and ⏎ takes the first; the warning waits until you leave the field.
+- Back and forward (⌘[ ⌘], a three-finger swipe) slide the page the way you go; the sidebar stays still.
 
 ## 0.108.0 · Dec 23, 2026
 
