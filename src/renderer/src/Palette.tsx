@@ -353,7 +353,7 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
   for (const w of view?.widgets ?? []) if (w.on && w.full && (!w.project || w.project === ws?.project)) a({ label: `Extension: ${w.name}`, icon: 'panel', run: () => setDialog({ widget: w.id }) })
   a({ id: 'extensions', label: 'Extensions (plugins): settings, reload, delete', icon: 'panel', run: () => setDialog({ section: 'widgets' }) })
   a({ id: 'newExtension', label: aiOn(settings) ? 'New extension…: make one with Laki AI, on its page' : 'New extension…: its page, the prompt for any AI chat', icon: 'plus', run: () => setDialog({ extension: '' }) })
-  a({ id: 'starters', label: 'New extension from a starter…: each one shown on its sample data', icon: 'plus', run: () => setDialog('starters') })
+  if (bridge) a({ id: 'starters', label: 'New extension from a starter…: each one shown on its sample data', icon: 'plus', run: () => setDialog('starters') })
   if (hasCap(view, 'widget.order') && view?.widgets?.some(w => w.on)) a({ id: 'editLayout', label: "Edit extensions' layout: drag them between the sidebar, the bars, the rail and the foot", icon: 'panel', run: () => editLayout(true) })
   a({ id: 'uikit', label: 'UI kit: the elements an extension is made of, each with its JSON', icon: 'panel', run: () => setDialog({ uikit: true }) })
   a({ id: 'icons', label: 'Icons: every icon an extension can use, by name', icon: 'smile', run: () => setDialog({ uikit: true, icons: true }) })

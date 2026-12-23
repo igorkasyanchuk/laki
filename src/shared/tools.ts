@@ -1801,8 +1801,8 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_rename',
     title: 'Rename',
     does: 'write',
-    description: 'Rename, pin, mute or color a workspace, or rename or mute a tab.',
-    inputSchema: obj({ ws: str('a workspace id'), tab: str('a tab id (instead of ws)'), name: str('its new name'), pinned: { type: 'boolean', description: 'a workspace: in the sidebar’s Pinned' }, muted: { type: 'boolean', description: 'no notifications from it' }, color: str('a workspace’s color: red, orange, yellow, lime, green, teal, blue, purple, pink, brown, gray, or none') }),
+    description: 'Rename, pin or color a workspace; rename or mute your tab.',
+    inputSchema: obj({ ws: str('a workspace id'), tab: str('a tab id (instead of ws)'), name: str('its new name'), pinned: { type: 'boolean', description: 'a workspace: in the sidebar’s Pinned' }, muted: { type: 'boolean', description: 'a tab: no notifications' }, color: str('a workspace’s color: red, orange, yellow, lime, green, teal, blue, purple, pink, brown, gray, or none') }),
     run: a => {
       if (a.tab) return rpc('tabSet', { id: a.tab, name: a.name || undefined, muted: a.muted })
       if (!a.ws) throw new Error('a workspace or a tab')
