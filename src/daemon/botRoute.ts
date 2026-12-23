@@ -10,7 +10,7 @@ import { fenced } from '../shared/fence.ts'
 import { followUp, namesFocus } from '../shared/botFocus.ts'
 import { input, rtOf, sessions, state } from './core.ts'
 import { aiOnce, routeInner } from './ai.ts'
-import { botChat, botFollow, botMsgs, botThread, findBot } from './bots.ts'
+import { botChat, botFollow, botHeard, botMsgs, botThread, findBot } from './bots.ts'
 
 export const ROUTE_MS = 5000
 export const ROUTES_MAX = 2000 // the user's Dispatch rules, at most
@@ -146,6 +146,7 @@ function go(b: Bot, chat: string, m: AiMsg, r: BotRoute, ask: Ask): { text: stri
   m.route = r
   delete m.unsent
   routeInner.changed(chat)
+  if (r.thread) botHeard(b.id, botChat(b.id, r.thread)) // A99: your words there: one you stopped goes on
   if (r.thread) void ask({ chat: botChat(b.id, r.thread), text: m.text, images: m.images, queue: true }).catch(e => routeInner.say(chat, 'error', `Not sent to “${title(b, r.thread)}”: ${(e as Error).message}`))
   return { text: r.to === 'bot' ? `→ better for ${state.bots?.find(x => x.id === r.bot)?.name ?? r.bot}: send it there from Laki's window` : `→ ${title(b, r.thread)}` }
 }

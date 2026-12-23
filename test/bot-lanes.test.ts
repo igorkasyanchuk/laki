@@ -191,6 +191,10 @@ test("A99: Stop in a lane stops that lane: the other's turn, events and workspac
   assert.equal(await b, 'Slowly done.', "the other's turn ends as it would")
   await until(async () => (await of(lb)).chat.some((m: any) => m.laki && /Lane b is over\./.test(m.text)), 'its event kept')
   await until(async () => !(await of(lb)).busy, 'its turn over')
+  // a message in the other lane, or the main chat, leaves it stopped
+  await rig.rpc('botAsk', { id: bot.id, thread: lb, text: 'and you?' })
+  await rig.rpc('botAsk', { id: bot.id, text: 'hello', target: 'here' })
+  assert.deepEqual(await stopped(), [['a', true], ['b', false]])
   // your next message there: followed again
   await rig.rpc('botAsk', { id: bot.id, thread: la, text: 'go on' })
   assert.deepEqual(await stopped(), [['a', false], ['b', false]])

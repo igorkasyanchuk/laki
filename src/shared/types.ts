@@ -1624,7 +1624,7 @@ export type BotRoute = { to: 'here' | 'thread' | 'new' | 'bot'; thread?: string;
 // its workspaces are the ones whose fromBot.thread is its id
 // A107: what a bot's chat works on (shared/botFocus.ts): one target, and each thing asked for in it
 export type BotFocus = { kind: 'link' | 'file' | 'spec' | 'workspace' | 'pr'; ref: string; title: string; items: { id: string; text: string; state: 'open' | 'done' | 'missing'; at: number; proof?: string /* the words seen in the result */ }[]; at: number }
-export type BotThread = { focus?: BotFocus; id: string; title: string; at: number; from?: number; quote?: string; n?: number; archived?: number; lane?: true }
+export type BotThread = { stopped?: true /* A99: your Stop there: a message elsewhere doesn't follow its workspaces again */; focus?: BotFocus; id: string; title: string; at: number; from?: number; quote?: string; n?: number; archived?: number; lane?: true }
 export const BOT_GOAL_MAX = 300 // A10: a bot's standing goal, at most
 // K4: a bot's Quick prompts: a chip over its box sends one (⌥-click: into the box first)
 export type BotPrompt = { label: string; text: string }

@@ -1702,9 +1702,12 @@ export function botsNewDay() {
   for (const [id, said] of capSaid) if (said !== day) capSaid.delete(id), botsCatchUp(id), setImmediate(botsWake)
 }
 // your message to it: what it stopped following (the limit, Stop, Done:) it follows again, its counts from 0
-export function botHeard(id: string) {
+// A99: a thread you stopped stays so till a message there (chat; none: the main one)
+export function botHeard(id: string, chat?: string) {
   const open = asksYou(id) // your answer to its question, maybe hours later: where its workspaces stand goes after it
-  for (const w of state.workspaces) if (w.fromBot?.id === id && (w.fromBot.stopped || w.fromBot.wakes || w.fromBot.mark !== undefined)) delete w.fromBot.stopped, delete w.fromBot.wakes, delete w.fromBot.idle, delete w.fromBot.mark // W31: idle from 0 too
+  const still = new Set<string | undefined>()
+  for (const t of state.bots?.find(b => b.id === id)?.threads ?? []) if (t.stopped) t.archived || t.id === botThreadOf(chat) ? delete t.stopped : still.add(t.id)
+  for (const w of state.workspaces) if (w.fromBot?.id === id && !(w.fromBot.stopped && w.fromBot.thread && still.has(w.fromBot.thread)) && (w.fromBot.stopped || w.fromBot.wakes || w.fromBot.mark !== undefined)) delete w.fromBot.stopped, delete w.fromBot.wakes, delete w.fromBot.idle, delete w.fromBot.mark // W31: idle from 0 too
   save()
   if (open) botsCatchUp(id)
 }
@@ -1732,6 +1735,8 @@ export function botQuiet(id: string, thread?: string) {
   evSet(id, thread ? (pending.get(id) ?? []).filter(e => wokenChat(b, e) !== botChat(id, thread)) : [])
   b.joins = thread ? b.joins?.filter(j => j.thread !== thread) : undefined // A42
   if (!b.joins?.length) delete b.joins
+  for (const t of b.threads ?? []) if (!thread) delete t.stopped
+    else if (t.id === thread) t.stopped = true
   for (const w of state.workspaces) if (w.fromBot?.id === id && (!thread || w.fromBot.thread === thread)) w.fromBot.stopped = true
   followsOff(id, undefined, thread)
   save()

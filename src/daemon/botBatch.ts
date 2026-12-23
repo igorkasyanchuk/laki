@@ -109,8 +109,14 @@ export function validateBatch(steps: StepIn[]): { steps: Omit<BotPlanStep, 'outp
 const where = (b: BotBatch) => join(botDir(b.bot), 'batches', b.id)
 // A97: the chat it was planned in (its thread closed since: the main one): its cards, notes and end
 const chatOf = (b: BotBatch) => chatFor(b.bot, b.thread)
-// its open card there closed: one made before A97, or in a thread closed since, looked for in the bot's other chats
-const cardDone = (b: BotBatch) => void [chatOf(b), botChat(b.bot), ...(state.bots?.find(x => x.id === b.bot)?.threads ?? []).map(t => botChat(b.bot, t.id))].some(c => aiCardDone(c, b.id))
+// a card of its there; one in a thread: a line in the main chat too, which alone says a bot asks you
+function cardNow(b: BotBatch, text: string, options: string[], what: string) {
+  const chat = chatOf(b)
+  aiCardNow(chat, text, options, { kind: 'batch', id: b.bot, label: b.title, text: `${b.id}:${what}` })
+  if (chat !== botChat(b.bot)) aiWake.note(botChat(b.bot), `[Laki] ${b.title} asks you: in its thread`, b.thread)
+}
+// its open card closed: in its own thread, else the main chat, else (one made before A97) an open thread's
+const cardDone = (b: BotBatch) => void [b.thread, undefined, ...(state.bots?.find(x => x.id === b.bot)?.threads ?? []).filter(t => !t.archived).map(t => t.id)].some(t => aiCardDone(botChat(b.bot, t), b.id))
 const stepOf = (b: BotBatch, id: string) => b.steps.find(x => x.id === id)
 const mapsOf = (b: BotBatch) => b.steps.filter(x => x.phase === 'map')
 const reduceOf = (b: BotBatch) => b.steps.find(x => x.phase === 'reduce')!
@@ -337,7 +343,7 @@ function pump(b: BotBatch) {
     save(b.bot)
     const ok = maps.filter(x => x.status === 'done').length
     const over = failed.some(x => x.outside?.length) ? ['Allow the changes'] : []
-    aiCardNow(chatOf(b), `${b.title}: ${failed.length} map step${failed.length === 1 ? '' : 's'} failed (${failed.map(x => `${x.title}: ${x.why ?? 'failed'}`).join('; ')}). Its reduce waits.`, ['Retry failed', `Reduce with ${ok} result${ok === 1 ? '' : 's'}`, 'Cancel batch', ...over], { kind: 'batch', id: b.bot, label: b.title, text: `${b.id}:held` })
+    cardNow(b, `${b.title}: ${failed.length} map step${failed.length === 1 ? '' : 's'} failed (${failed.map(x => `${x.title}: ${x.why ?? 'failed'}`).join('; ')}). Its reduce waits.`, ['Retry failed', `Reduce with ${ok} result${ok === 1 ? '' : 's'}`, 'Cancel batch', ...over], 'held')
     return
   }
   if (!maps.some(x => x.status === 'done')) {
@@ -513,7 +519,7 @@ function ended1(b: BotBatch, x: BotPlanStep, ok: boolean, why?: string, last?: s
   if (x.outside) {
     b.status = 'held'
     save(b.bot)
-    return aiCardNow(chatOf(b), `${b.title}: its reduce ${why}.`, ['Run it again', 'Allow the changes', 'Cancel batch'], { kind: 'batch', id: b.bot, label: b.title, text: `${b.id}:reduce` })
+    return cardNow(b, `${b.title}: its reduce ${why}.`, ['Run it again', 'Allow the changes', 'Cancel batch'], 'reduce')
   }
   finish(b, x, ok, why, last)
 }
@@ -547,10 +553,16 @@ export function limitMark(x: BotPlanStep, limit: boolean, now: number) {
 }
 const atLimit = (x: BotPlanStep) => !!x.tabId && !!rtOf(x.tabId).limit
 const overWhy = (b: BotBatch, x: BotPlanStep) => (n => x.status === 'running' && x.tabId && stepOver(n, x, Date.now(), atLimit(x)) && `it ran past ${n} minutes`)(b.maxMinutes ?? MAX_MIN)
+// how long the Mac slept between two sweeps: Laki's continue waited too, so a step's goesOnBy moves on by it
+export const sweptGap = (last: number, now: number) => (last && now - last > 60_000 ? now - last : 0)
+let swept = 0
 function sweep() {
+  const gap = sweptGap(swept, Date.now())
+  swept = Date.now()
   for (const list of all.values())
     for (const b of list) {
       if (b.status !== 'running' && b.status !== 'reducing') continue
+      if (gap) for (const x of b.steps) if (x.goesOnBy) x.goesOnBy += gap
       let gone = false
       let marked = false
       for (const x of b.steps) {

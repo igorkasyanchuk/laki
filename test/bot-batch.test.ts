@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, sym
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { inScope, limitMark, overlaps, retryReset, stepActive, stepOver, validateBatch } from '../src/daemon/botBatch.ts'
+import { inScope, limitMark, overlaps, retryReset, stepActive, stepOver, sweptGap, validateBatch } from '../src/daemon/botBatch.ts'
 import { writeNoFollow } from '../src/daemon/storageIO.ts'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
@@ -751,10 +751,15 @@ test("A97: a batch planned in a thread: its failed step's card there while anoth
   const held = await until(async () => (await of(th.id)).chat.find((m: any) => m.ask?.act?.text === `${saved().id}:held`), 'its card in the thread')
   assert.ok(!(await of()).chat.some((m: any) => m.ask), 'none in the main chat')
   await slow
+  assert.ok((await of()).chat.some((m: any) => m.laki && m.lane === th.id && /Two asks you: in its thread/.test(m.text)), 'the main chat says where')
   await rig.rpc('botBatchRetry', { id: bot.id, batch: saved().id })
   assert.equal((await of(th.id)).chat.find((m: any) => m.ask?.id === held.ask.id).ask.picked, 'Answered in its batch')
   await end((await step('m1')).tabId, 'done', { last_assistant_message: 'a' })
   await end((await step('r')).tabId, 'done', { last_assistant_message: 'all' })
   await until(async () => (await of(th.id)).chat.some((m: any) => m.laki && /Your batch "Two" is done/.test(m.text)), 'its end in the thread')
   assert.ok(!(await of()).chat.some((m: any) => /Your batch/.test(m.text)))
+})
+
+test('A91: a Mac asleep between two sweeps moves a step that goes on after an API error on, never fails it', () => {
+  assert.deepEqual([sweptGap(0, 9e6), sweptGap(1e6, 1e6 + 5000), sweptGap(1e6, 1e6 + 3_600_000)], [0, 0, 3_600_000])
 })
