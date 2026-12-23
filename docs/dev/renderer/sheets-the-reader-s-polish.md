@@ -69,7 +69,7 @@ the words after its draft (`draftAppend`). A tab's tooltip has its plan in a lin
 *Plan: k/n done · <the step under way, else the first to do>*).
 
 Reply on a whole message (`UserMsgActions`' `onReply`: your messages, and each finished answer, whose bar has Copy and Reply
-only): text.ts `replyTo` makes the quote that names it (*Replying to your earlier message:* and its first 280 characters), and
+only; in a pane with no room for it beside the column it has a row under the last line, V84): text.ts `replyTo` makes the quote that names it (*Replying to your earlier message:* and its first 280 characters), and
 the draft is the message as it will go (promptHistory.ts `withReply`), so a restart, a carried draft, ⇧⌘T and ⌘K's Drafts keep
 it with nothing of their own; `splitReply` takes it apart again for the box's strip (`.rd-re`) and for a sent message's line
 over its words. `typedOf` leaves it out: your prompts' history and the ▲▼ list have your words. A command (`/compact`, `!ls`)

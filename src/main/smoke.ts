@@ -482,7 +482,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, () => js<boolean>("(() => { const m = document.querySelector('.pdf-mark.lit')?.getBoundingClientRect(), s = document.querySelector('.pdf-scroll').getBoundingClientRect(); return !!m && m.top >= s.top && m.bottom <= s.bottom })()")],
     ['pdf-off', async () => (await click('.pdf .art-note button[aria-label="Take it out"]')(), await key('Escape')()), async () => !(await has('.modal'))],
     // C24, E29: a Word document's text: its heading, its items, its table
-    ['art-doc', () => report('plan.docx'), async () => (await hasText('.modal .doc-text h1', 'Q4 plan')) && (await js<boolean>("document.querySelectorAll('.modal .doc-text ul li').length === 2 && document.querySelectorAll('.modal .doc-text table td').length === 4"))],
+    ['art-doc', () => report('plan.docx'), async () => (await hasText('.modal .doc-text h1', 'Q4 plan')) && (await js<boolean>("document.querySelectorAll('.modal .doc-text ul li').length === 2 && document.querySelectorAll('.modal .doc-text table th').length === 2 && document.querySelectorAll('.modal .doc-text table td').length === 2"))],
     ['art-doc-off', key('Escape'), async () => !(await has('.modal'))],
     ['art-close', async () => (await clickText('.artifacts .art-chip', 'All'), await js("document.querySelector('.artifacts .art-head > .ib:last-of-type')?.click()")), async () => !(await has('.artifacts'))],
     // U112: a .docx of the worktree beside the tabs: Open (its app), no Open in editor
@@ -1672,12 +1672,29 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(async () => !(await has(`.reader[data-reader="${reader}"] .rd-box`)) || !(await js<boolean>(`!!document.querySelector('.reader[data-reader="${reader}"]').offsetParent`)), 'another tab')
       await clickText('.tab-list > .tab', 'codex')
       await waitFor(async () => (await has('.reader .rd-box .rd-re')) && (await has('.reader-scroll .rd-agent > .msg-acts')), 'back, its strip still there')
-      const at = await js<{ x: number; y: number }>("(r => ({ x: r.x + r.width / 2, y: r.y + 8 }))([...document.querySelectorAll('.reader-scroll .rd-agent:has(> .msg-acts)')].at(-1).getBoundingClientRect())")
+      const at = await js<{ x: number; y: number }>("(r => ({ x: r.x + r.width / 2, y: r.bottom - 12 }))([...document.querySelectorAll('.reader-scroll .rd-agent:has(> .msg-acts)')].at(-1).getBoundingClientRect())")
       mouse('mouseMove', at.x, at.y) // Copy and Reply under the answer it's over
       await waitFor(() => js<boolean>("getComputedStyle([...document.querySelectorAll('.reader-scroll .rd-agent > .msg-acts')].at(-1)).opacity === '1'"), 'its bar')
     }, async () => (await js<string>("document.querySelector('.rd-box .rd-re')?.textContent ?? ''")).startsWith('Replying to: Two helpers') && (await js<string>("document.querySelector('.reader .rd-box textarea').value")) === 'do this one differently'],
     ['reply-to-source', click('.rd-box .rd-re .grow'), '.reader-scroll .rd-agent.rd-hit'], // U109: its quote goes to the message
     ['reply-to-off', () => js("document.querySelector('.rd-box .rd-re [aria-label^=\"Not a reply\"]').click()"), async () => !(await has('.rd-box .rd-re')) && (await js<string>("document.querySelector('.reader .rd-box textarea').value")) === 'do this one differently'],
+    // V84: a split pane's Reader is too narrow for Copy and Reply beside the column: under the last line, never over it
+    ['reader-narrow', async () => {
+      const id = await js<string>("document.querySelector('.reader').dataset.reader")
+      const was = await js<number>("document.querySelector('.reader').clientWidth")
+      const made = await rpc('tabNew', { ws: (await named('dark-mode')).id, preset: 'shell', beside: id, edge: 'right' })
+      await waitFor(() => js<boolean>(`document.querySelector('.reader').clientWidth < ${was} * 0.7`), 'the split')
+      await nap(300)
+      const met = await js<string>(`(e => {
+        const r = document.createRange()
+        r.selectNodeContents(e.querySelector('.md'))
+        const a = [...r.getClientRects()].filter(x => x.width > 1).at(-1), b = e.querySelector('.msg-acts').getBoundingClientRect()
+        return !a || !b.height ? 'nothing drawn' : a.right > b.left && a.bottom > b.top + 1 ? 'the last line ends at ' + a.bottom + ', its bar starts at ' + b.top : ''
+      })([...document.querySelectorAll('.reader-scroll .rd-agent:has(> .msg-acts)')].at(-1))`)
+      await rpc('tabClose', { id: made.id })
+      await waitFor(() => js<boolean>(`document.querySelector('.reader')?.clientWidth === ${was}`), 'one pane again')
+      if (met) throw new Error(met)
+    }, '.reader .rd-box textarea'],
     // ⌘[ from the chat's own box leaves the workspace for the page before; ⌘] comes back to it
     ['reader-nav', async () => {
       const go = (k: string, from: string) => js(`document.querySelector(${q(from)}).dispatchEvent(new KeyboardEvent('keydown', { key: ${q(k)}, metaKey: true, bubbles: true, cancelable: true }))`)

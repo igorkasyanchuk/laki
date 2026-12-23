@@ -38,6 +38,9 @@
 .rd-agent { position: relative; padding-bottom: var(--sp-4); margin-bottom: calc(-1 * var(--sp-4)); }
 .rd-agent > .msg-acts { right: max(var(--sp-1), calc((100cqi - var(--rd-measure) - 40px) / 2 - 48px)); font-size: inherit; transform: none; }
 @media (pointer: coarse) { .rd-agent > .msg-acts { position: static; width: max-content; margin: var(--sp-1) 0 0 auto; } }
+/* V84: too narrow for them beside the column (a split pane: under its measure, 74ch, its padding, 40px, and 52px a side), they
+   have a row of their own under the last line, there before the hover: nothing moves as they show */
+@media not (pointer: coarse) { @container (max-width: calc(74ch + 144px)) { .rd-agent:has(> .msg-acts) { padding-bottom: calc(var(--h-s) + 2 * var(--sp-1) + 2px); } } }
 .rd-tool { font-size: var(--fs-2); color: var(--muted); }
 .rd-tool-pill { display: inline-block; max-width: calc(100% - 40px); vertical-align: middle; padding: 1px var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: color-mix(in srgb, var(--panel) 70%, transparent); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 6%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; } /* a run of tool calls in a few words; the live one shimmers; its counts line up */
 .rd-tool-fail { color: var(--error); }

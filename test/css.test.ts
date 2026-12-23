@@ -510,3 +510,12 @@ test('Frosted: a Done check that failed keeps a red line round its card', () => 
   assert.match(css, /\[data-look='frosted'\] \.queue-strip:is\(\.s-failed, \.s-over\) \{ box-shadow: inset 0 0 0 1px color-mix\(in srgb, var\(--error\)/)
   assert.match(css, /html\.contrast\[data-look='frosted'\] \.queue-strip:is\(\.s-failed, \.s-over\) \{ border-color: var\(--error\); \}/)
 })
+
+// V84: the measure in the query is --rd-measure's (a container query reads no variable), and the row is the pill's height
+test('V84: a narrow Reader gives Copy and Reply a row under the last line, a touch screen and a wide one as they were', () => {
+  const css = sheet('reader.css')
+  const measure = /\.reader \{ --rd-measure: (\w+); \}/.exec(css)?.[1]
+  assert.ok(css.includes(`@media not (pointer: coarse) { @container (max-width: calc(${measure} + 144px)) { .rd-agent:has(> .msg-acts) { padding-bottom: calc(var(--h-s) + 2 * var(--sp-1) + 2px); } } }`))
+  assert.match(css, /\.reader-scroll \{[^}]*container-type: inline-size;/)
+  assert.match(css, /@media \(pointer: coarse\) \{ \.rd-agent > \.msg-acts \{ position: static;/)
+})
