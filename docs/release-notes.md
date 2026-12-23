@@ -74,6 +74,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The talk pill, Say it, the menu bar Inbox's mic and the phone's talk button say when the end of what you said wasn't written down (the pill then waits 5 s before it sends) or when the AI fix wasn't taken.
 - Muted workspaces and tabs no longer show as floating bubbles, island cards or in the talk pill.
 - Every agent that waits gets its island card and its name on the talk pill, not only the first one of a workspace.
+- While you share the screen the menu bar names Broadcast mode too, Pause Once turns it off with the others, and the menu bar's Inbox has a Pause once of its own.
 
 ## 0.108.0 · Dec 23, 2026
 

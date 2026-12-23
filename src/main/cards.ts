@@ -12,7 +12,7 @@ import type { Peek } from '../shared/tray.ts'
 import { answerCall, changedPath, inboxCards } from '../shared/tray.ts'
 import { bulkOk, bulkPick, OPEN_TAB } from '../shared/ask.ts'
 import { from, fromApp, isMore, mac, notifyLog, openLink, pageURL, quickWin, show, win } from './index.ts'
-import { tray } from './menu.ts'
+import { shareLook, shareOn, tray } from './menu.ts'
 
 // sound: a macOS sound's name (Settings › General), 'none', or unset: the default. actions: buttons (a waiting agent's
 // choices, or a permission prompt's Allow and Deny; macOS shows the first with the Alerts style and the rest under
@@ -162,7 +162,7 @@ let inboxHid = 0 // when the blur hid it: the tray's own click (which blurred it
 export let barInbox = false
 const inboxSender = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => !!inboxWin && !inboxWin.isDestroyed() && e.sender === inboxWin.webContents && from(e, 'inbox')
 export const inboxHide = () => ((inboxShow = false), inboxWin?.isDestroyed() || inboxWin?.hide())
-export const sendInbox = () => inboxWin && !inboxWin.isDestroyed() && inboxWin.webContents.send('ask-cards', inboxList, floats.colors, { ...inboxSum, ...(floats.cloudVoice === true && { voice: true }), ...(floats.bc === true && { bc: true }) }, floats.cycle) // voice: as it is now (Settings › Voice changes no badge)
+export const sendInbox = () => inboxWin && !inboxWin.isDestroyed() && inboxWin.webContents.send('ask-cards', inboxList, floats.colors, { ...inboxSum, ...(shareOn() && { share: shareOn() }) /* B32 */, ...(floats.cloudVoice === true && { voice: true }), ...(floats.bc === true && { bc: true }) }, floats.cycle) // voice: as it is now (Settings › Voice changes no badge)
 const str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '')
 export function inboxOpen() {
   if (inboxWin?.isVisible() || Date.now() - inboxHid < 300) return inboxHide() // its second click closes it
@@ -202,6 +202,7 @@ ipcMain.on('inbox-usage', e => inboxSender(e) && (inboxHide(), openLink('laki://
 // Quiet: Do not disturb for 30 minutes or an hour, or End (0)
 ipcMain.on('inbox-quiet', (e, m: unknown) => inboxSender(e) && (m === 30 || m === 60 || m === 0) && void rpc('dndSet', m ? { minutes: m } : { off: true }).catch(() => {}))
 // a finished one's quick reply: to its agent (the daemon's send), from here: Laki's window not brought up
+ipcMain.on('inbox-share', e => inboxSender(e) && shareLook(true)) // B32: its Pause once
 ipcMain.handle('inbox-reply', async (e, key: unknown, text: unknown) => {
   const c = cardOf(e, key)
   if (!inboxSender(e) || !c?.reply) return { error: 'not one to reply to' }

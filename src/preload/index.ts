@@ -239,6 +239,7 @@ contextBridge.exposeInMainWorld('laki', {
     pic: (key: string) => ipcRenderer.send('ask-pic', key), // U57: an alert's thumbnail: its picture in Laki's window
     newTask: (text: string) => ipcRenderer.send('inbox-new', text), // the menu bar's Inbox: New task…, the quick bar with it
     usage: () => ipcRenderer.send('inbox-usage'), // its Today line: the Usage page
+    sharePause: () => ipcRenderer.send('inbox-share'), // its Pause once, while the screen is shared
     quiet: (minutes: number) => ipcRenderer.send('inbox-quiet', minutes), // its Quiet: 30, 60 minutes, End (0)
     reply: (key: string, text: string): Promise<{ error?: string; queued?: number }> => ipcRenderer.invoke('inbox-reply', key, text), // a finished one's quick reply, Laki's window left as it is
     voiceText: (audio: string): Promise<{ text?: string; error?: string }> => ipcRenderer.invoke('inbox-voice', audio), // its mic (Settings › Voice: Cloud)

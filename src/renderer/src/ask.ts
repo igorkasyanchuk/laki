@@ -35,12 +35,13 @@ type Bridge = {
     newTask(text: string): void
     usage(): void
     quiet(minutes: number): void
+    sharePause(): void
     reply(key: string, text: string): Promise<{ error?: string; queued?: number }>
     voiceText(audio: string): Promise<Partial<Heard> & { error?: string }>
     allowSafe(): Promise<{ allowed: number; left: number }>
   }
 }
-type Sum = { today?: string; quiet?: { until: number; open?: boolean }; voice?: boolean; bc?: boolean }
+type Sum = { today?: string; quiet?: { until: number; open?: boolean }; voice?: boolean; bc?: boolean; share?: string /* B32: what a screen share holds on, in words */ }
 const bridge = (window as unknown as { laki?: Bridge }).laki?.ask
 const el = (tag: string, text = '', cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls })
 let shown: Card[] = []
@@ -81,6 +82,13 @@ function quietEl(q?: Sum['quiet']) {
   const btn = (text: string, m: number, tip: string) => Object.assign(el('button', text, 'q-btn') as HTMLButtonElement, { type: 'button', title: tip, onclick: () => bridge?.quiet(m) })
   row.append(el('span', on ? (q.open ? 'Quiet' : `Quiet until ${clock(q.until)}`) : 'Quiet', `q-label${on ? ' on' : ''}`))
   row.append(...(on ? [btn('End', 0, 'Notifications again')] : [btn('30m', 30, 'No notifications for 30 minutes'), btn('1h', 60, 'No notifications for an hour')]))
+  return row
+}
+// B32: the screen shared: what's on for it (its tip), and the menu bar's Pause Once
+function shareEl(on: string) {
+  const row = el('div', '', 'quiet')
+  const pause = Object.assign(el('button', 'Pause once', 'q-btn') as HTMLButtonElement, { type: 'button', title: `${on} off, for this share only`, onclick: () => bridge?.sharePause() })
+  row.append(Object.assign(el('span', 'Screen shared', 'q-label on'), { title: `${on} on while it is` }), pause)
   return row
 }
 // the Inbox's Filter (four cards or more) and Allow N safe, with what the last one left
@@ -361,7 +369,7 @@ function draw() {
   const finding = document.activeElement?.classList.contains('inbox-filter') // the filter's too
   if (!cards.some(c => c.key === replying && c.reply)) (replying = replyText = ''), recDrop() // it's at work again, or gone
   const empty = cards.length ? (shown.length ? [] : [el('div', `None matches “${filter.trim()}”`, 'empty')]) : [el('div', 'Nothing waits on you', 'empty')]
-  document.body.replaceChildren(...(inbox ? [quietEl(sum?.quiet), ...(safe >= 2 || safeNote ? [safeEl(safe)] : []), ...(filtering ? [filterEl()] : [])] : []), ...(cards.length > 1 && !inbox ? [closeAll] : []), ...shown.map(c => cardEl(c, !!sum?.voice)), ...(inbox ? [...empty, newTask(), ...(sum?.today ? [todayEl(sum.today)] : [])] : []))
+  document.body.replaceChildren(...(inbox ? [...(sum?.share ? [shareEl(sum.share)] : []), quietEl(sum?.quiet), ...(safe >= 2 || safeNote ? [safeEl(safe)] : []), ...(filtering ? [filterEl()] : [])] : []), ...(cards.length > 1 && !inbox ? [closeAll] : []), ...shown.map(c => cardEl(c, !!sum?.voice)), ...(inbox ? [...empty, newTask(), ...(sum?.today ? [todayEl(sum.today)] : [])] : []))
   if (typing) document.querySelector<HTMLInputElement>('.reply input')?.focus()
   if (finding) (i => i && (i.focus(), i.setSelectionRange(i.value.length, i.value.length)))(document.querySelector<HTMLInputElement>('.inbox-filter'))
   mark()

@@ -13,7 +13,7 @@ its text over it (`.bc-mirror` on the body: its box, font and padding copied, it
 ancestors'), highlighted the same, and its own letters go see-through (`.bc-see-through`, the caret stays).
 `[data-private]` (remote access's link and QR code) is blurred. Its switch is set at once (⌘K, the menu bar, Settings ›
 Notifications), never by Settings' Save (Dialogs' onSave leaves it out, as Recording mode). Main's `shareLook` turns it
-on with a share when it was off (`shareBc`) and off as the share ends or pauses. U68: a terminal draws on a canvas, so
+on with a share when it was off and off as the share ends or pauses (guards.ts `shareStep`, as Recording mode). U68: a terminal draws on a canvas, so
 `termBc.ts` (`termBroadcast`, each terminal Term.tsx and Settings' preview make) reads the rows in view at most every
 120 ms as it renders (`lineCells`: a line's wrapped rows joined, cells by their widths), and puts an xterm decoration
 (top layer, `.bc-term`: `--muted`, opaque) over each span's cells (`spanBars`, a piece per row); a bar stays while its row

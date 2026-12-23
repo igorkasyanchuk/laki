@@ -751,9 +751,9 @@ selected workspace's PR is in the status bar.
 - *Private* (a workspace's or a project's ⋯): Recording mode (⌘K, the menu bar icon's *Recording Mode*) hides private
   workspaces, and every workspace of a private project, from the sidebar, rail pins, the Board, Bird view, the bubbles,
   ⌘K, the Dock and menu bar counts, notifications and phone pushes, so a screen share or a recording shows none of
-  them; they keep running. Settings › Notifications › *While sharing the screen* (macOS) turns Recording mode and Quiet
-  on as a share starts (Zoom, Screen Sharing, ⌘⇧5) and off as it ends; one you turned on yourself stays; the menu bar's
-  *Pause Once* skips this share. Agents, Laki AI and remote access's page don't get them either while it's on (`laki ls`
+  them; they keep running. Settings › Notifications › *While sharing the screen* (macOS) turns Recording mode, Broadcast
+  mode and Quiet on as a share starts (Zoom, Screen Sharing, ⌘⇧5) and off as it ends; one you turned on yourself stays, and one
+  you turn off takes the others with it; the menu bar says which are on, and its *Pause Once* (the Inbox's *Pause once*) skips this share. Agents, Laki AI and remote access's page don't get them either while it's on (`laki ls`
   from an agent's tab, MCP's state): their names, branches and last answers stay out of other agents' context. The
   status bar says *Recording* while it's on; a click there turns it off.
 - *Broadcast mode* (⌘K, the menu bar icon's *Broadcast Mode*, Settings › Notifications): covers what Laki draws of

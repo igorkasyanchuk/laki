@@ -399,37 +399,52 @@ test("Laki Glass: Tinted's alpha by the window's appearance; main sets it again 
 
 // B2: Recording mode and Quiet while the screen is shared: only what it turned on goes as the share ends
 test('B2: shareStep turns Recording mode and Quiet on as a share starts and off as it ends; yours stays; turned off by you or Pause once holds for this share', async () => {
-  const { SHARE_IDLE, shareStep, sharingIn } = await import('../src/main/guards.ts')
+  const { SHARE_IDLE, shareSays, shareStep, sharingIn } = await import('../src/main/guards.ts')
   const on = true
   // auto-on, then off cleanly
-  let r = shareStep(SHARE_IDLE, { on, sharing: true, recording: false, quiet: false })
+  let r = shareStep(SHARE_IDLE, { on, sharing: true, recording: false, broadcast: true, quiet: false })
   assert.deepEqual(r.set, { recording: true, quiet: true })
-  r = shareStep(r.s, { on, sharing: true, recording: false, quiet: false }) // its rpc not seen yet: not yours
+  r = shareStep(r.s, { on, sharing: true, recording: false, broadcast: true, quiet: false }) // its rpc not seen yet: not yours
   assert.deepEqual([r.set, r.s.paused, r.s.sure], [{}, false, false])
-  r = shareStep(r.s, { on, sharing: true, recording: true, quiet: true })
+  r = shareStep(r.s, { on, sharing: true, recording: true, broadcast: true, quiet: true })
   assert.equal(r.s.sure, true)
-  r = shareStep(r.s, { on, sharing: false, recording: true, quiet: true })
+  r = shareStep(r.s, { on, sharing: false, recording: true, broadcast: true, quiet: true })
   assert.deepEqual([r.set, r.s], [{ recording: false, quiet: false }, SHARE_IDLE])
   // Recording mode on by you before: stays on after; only Quiet, its own, goes
-  r = shareStep(SHARE_IDLE, { on, sharing: true, recording: true, quiet: false })
+  r = shareStep(SHARE_IDLE, { on, sharing: true, recording: true, broadcast: true, quiet: false })
   assert.deepEqual(r.set, { quiet: true })
-  r = shareStep(shareStep(r.s, { on, sharing: true, recording: true, quiet: true }).s, { on, sharing: false, recording: true, quiet: true })
+  r = shareStep(shareStep(r.s, { on, sharing: true, recording: true, broadcast: true, quiet: true }).s, { on, sharing: false, recording: true, broadcast: true, quiet: true })
   assert.deepEqual(r.set, { quiet: false }, 'yours stays on')
   // you turn Recording mode off during the share: Quiet goes too, nothing again till the next share
-  r = shareStep(shareStep(shareStep(SHARE_IDLE, { on, sharing: true, recording: false, quiet: false }).s, { on, sharing: true, recording: true, quiet: true }).s, { on, sharing: true, recording: false, quiet: true })
+  r = shareStep(shareStep(shareStep(SHARE_IDLE, { on, sharing: true, recording: false, broadcast: true, quiet: false }).s, { on, sharing: true, recording: true, broadcast: true, quiet: true }).s, { on, sharing: true, recording: false, broadcast: true, quiet: true })
   assert.deepEqual([r.set, r.s.paused], [{ quiet: false }, true])
-  r = shareStep(r.s, { on, sharing: true, recording: false, quiet: false })
+  r = shareStep(r.s, { on, sharing: true, recording: false, broadcast: true, quiet: false })
   assert.deepEqual(r.set, {}, 'held for this share')
-  r = shareStep(shareStep(r.s, { on, sharing: false, recording: false, quiet: false }).s, { on, sharing: true, recording: false, quiet: false })
+  r = shareStep(shareStep(r.s, { on, sharing: false, recording: false, broadcast: true, quiet: false }).s, { on, sharing: true, recording: false, broadcast: true, quiet: false })
   assert.deepEqual(r.set, { recording: true, quiet: true }, 'the next share: on again')
   // Pause once
-  r = shareStep(shareStep(r.s, { on, sharing: true, recording: true, quiet: true }).s, { on, sharing: true, recording: true, quiet: true, pause: true })
+  r = shareStep(shareStep(r.s, { on, sharing: true, recording: true, broadcast: true, quiet: true }).s, { on, sharing: true, recording: true, broadcast: true, quiet: true, pause: true })
   assert.deepEqual([r.set, r.s.paused], [{ recording: false, quiet: false }, true])
-  assert.deepEqual(shareStep(r.s, { on, sharing: true, recording: false, quiet: false }).set, {})
+  assert.deepEqual(shareStep(r.s, { on, sharing: true, recording: false, broadcast: true, quiet: false }).set, {})
   // the setting turned off mid-share: what it turned on goes
-  r = shareStep(shareStep(SHARE_IDLE, { on, sharing: true, recording: false, quiet: true }).s, { on: false, sharing: true, recording: true, quiet: true })
+  r = shareStep(shareStep(SHARE_IDLE, { on, sharing: true, recording: false, broadcast: true, quiet: true }).s, { on: false, sharing: true, recording: true, broadcast: true, quiet: true })
   assert.deepEqual(r.set, { recording: false })
-  assert.deepEqual(shareStep(SHARE_IDLE, { on: false, sharing: true, recording: false, quiet: false }).set, {}, 'off: nothing')
+  assert.deepEqual(shareStep(SHARE_IDLE, { on: false, sharing: true, recording: false, broadcast: true, quiet: false }).set, {}, 'off: nothing')
+  // B32: Broadcast mode the same way: alone, when the others are yours; Pause once; you turned it off
+  const yours = { on, sharing: true, recording: true, quiet: true }
+  r = shareStep(SHARE_IDLE, { ...yours, broadcast: false })
+  assert.deepEqual([r.set, shareSays(r.s)], [{ broadcast: true }, 'Broadcast mode'])
+  const seen = shareStep(r.s, { ...yours, broadcast: true }).s
+  r = shareStep(seen, { ...yours, broadcast: true, pause: true })
+  assert.deepEqual([r.set, r.s.paused, shareSays(r.s)], [{ broadcast: false }, true, ''])
+  assert.deepEqual(shareStep(seen, { ...yours, sharing: false, broadcast: true }), { s: SHARE_IDLE, set: { broadcast: false } }, 'the share over: only its own off')
+  r = shareStep(seen, { ...yours, broadcast: false })
+  assert.deepEqual([r.set, r.s.paused], [{}, true], 'off by you: none again this share')
+  assert.deepEqual(shareStep(r.s, { ...yours, broadcast: false }).set, {})
+  r = shareStep(SHARE_IDLE, { on, sharing: true, recording: false, broadcast: false, quiet: false })
+  assert.deepEqual([r.set, shareSays(r.s)], [{ recording: true, broadcast: true, quiet: true }, 'Recording mode, Broadcast mode and Quiet'])
+  r = shareStep(shareStep(r.s, { ...yours, broadcast: true }).s, { ...yours, broadcast: false })
+  assert.deepEqual([r.set, r.s.paused], [{ recording: false, quiet: false }, true], 'Broadcast mode off by you: the others go too')
   assert.deepEqual([sharingIn('launchd\nCptHost\nzoom.us\n'), sharingIn('launchd\nzoom.us\n'), sharingIn('  screencapture\n')], [true, false, true])
 })
 

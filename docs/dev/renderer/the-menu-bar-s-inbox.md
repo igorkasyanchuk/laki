@@ -34,5 +34,6 @@ ask (`at`), `bulkOk` still passes and `bulkPick`'s plain yes (never a standing c
 B2: *While sharing the screen* (`settings.autoRecording`, the window's `floats` opts' `autoRec`): menu.ts `shareLook`
 runs `ps -axco comm` every 5 s (macOS, not while locked) and guards.ts `shareStep` (a pure state machine: what it
 turned on, `sure` once the badge shows it, `paused` by Pause Once or one you turned off) says what to set: `settingsSet
-{ recording }` and `dndSet { on | off }`. The tray menu shows *Screen shared: … on* and *Pause Once* while it holds.
+{ recording }`, `settingsSet { broadcast }` (B32: by the same rules) and `dndSet { on | off }`. The tray menu shows *Screen
+shared: … on* (`shareSays`) and *Pause Once* while it holds, the Inbox a *Screen shared* row with *Pause once* (its sum's `share`; `inbox-share`).
 guards.ts `SHARE_PROCS` (CptHost, ScreenSharingAgent, screencapture); a browser's share and mirroring aren't seen.

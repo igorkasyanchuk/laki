@@ -4,7 +4,7 @@
 // handler checks its sender. index.ts calls appMenu() once everything is defined
 import { app, BrowserWindow, ipcMain, Menu, type MenuItemConstructorOptions, nativeImage, powerMonitor, screen, Tray } from 'electron'
 import { barInbox, inboxHide, inboxOpen, inboxSet, sendCards, sendInbox } from './cards.ts'
-import { type DockAgent, dockAgents, dockMenu, handoffUrl, menuModelOk, menuSymbolsOn, type NativeItem, recentOk, SHARE_IDLE, shareStep, sharingIn, withSymbols } from './guards.ts'
+import { type DockAgent, dockAgents, dockMenu, handoffUrl, menuModelOk, menuSymbolsOn, type NativeItem, recentOk, SHARE_IDLE, shareSays, shareStep, sharingIn, withSymbols } from './guards.ts'
 import { hhmm, quietChoices, TRAY_PX, TRAY_STATES, trayBitmap, type TrayInfo, type TrayState, trayTip, trayTitle } from '../shared/tray.ts'
 import { join } from 'node:path'
 import { type KeyId, keyMap } from '../shared/keys.ts'
@@ -66,7 +66,7 @@ export let trayNow: TrayState | undefined // the last badge's state (its picture
 let quietUntil = 0 // U8: the last badge's: quiet until (ms), its picture slashed, End Quiet in the menu
 export const quietOn = () => quietUntil > Date.now()
 let share = SHARE_IDLE // B2: what a screen share turned on (shareLook)
-let shareBc = false // and Broadcast mode, turned on by it
+export const shareOn = () => shareSays(share)
 app.whenReady().then(() => (floatHooks.bc = () => (trayMenu(), sendCards(), sendInbox()))) // once every module is in: floater.ts and this one import each other
 const quietSet = (o: object) => void rpc('dndSet', o).catch(() => {})
 let trayBuilt: Menu | null = null // the menu: the tray's own (a click), or a right click's with Inbox
@@ -89,7 +89,7 @@ export function trayMenu() {
       ...(trayTabs.length ? [{ type: 'separator' as const }] : []),
       ...symbols([
       { label: 'New Task…', click: () => quickWin() }, // the quick bar (Q1), over the app you're in
-      ...(share.sharing && !share.paused && (share.rec || share.quiet) ? [{ label: `Screen shared: ${[share.rec && 'Recording mode', share.quiet && 'Quiet'].filter(Boolean).join(' and ')} on`, enabled: false }, { label: 'Pause Once', click: () => shareLook(true) }] : []), // B2
+      ...(shareOn() ? [{ label: `Screen shared: ${shareOn()} on`, enabled: false }, { label: 'Pause Once', click: () => shareLook(true) }] : []), // B2
       { label: 'Recording Mode', type: 'checkbox', checked: recording, click: () => void rpc('settingsSet', { recording: !recording }).catch(() => {}) }, // private workspaces hidden
       { label: 'Broadcast Mode', type: 'checkbox', checked: floats.bc === true, click: () => void rpc('settingsSet', { broadcast: floats.bc !== true }).catch(() => {}) }, // secrets and private details covered as drawn
       // U8: Quiet (the daemon's dndSet, as the app): no notifications, sounds, cards or pushes but asks and laki alert's
@@ -109,21 +109,19 @@ export function trayMenu() {
     tray.setContextMenu(ctx)
   }
 }
-// B2 (guards.ts shareStep): while the screen is shared, Recording mode and Quiet, with Settings' While sharing the screen
-// on (floats.autoRec, the window's word): one ps every 5 s, none while the screen is locked; macOS only
-function shareLook(pause = false) {
+// B2 (guards.ts shareStep): while the screen is shared, Recording mode, Broadcast mode and Quiet, with Settings' While
+// sharing the screen on (floats.autoRec, the window's word): one ps every 5 s, none while the screen is locked; macOS
+// only. pause: Pause Once, here and in the Inbox (cards.ts)
+export function shareLook(pause = false) {
   if (!floats.autoRec && !share.sharing) return
   execFile('ps', ['-axco', 'comm'], { timeout: 3000 }, (err, out) => {
-    const r = shareStep(share, { on: floats.autoRec === true, sharing: !err && sharingIn(out), recording, quiet: quietOn(), pause })
+    const r = shareStep(share, { on: floats.autoRec === true, sharing: !err && sharingIn(out), recording, broadcast: floats.bc === true, quiet: quietOn(), pause })
     const was = share
     share = r.s
     if (r.set.recording !== undefined) void rpc('settingsSet', { recording: r.set.recording }).catch(() => {})
     if (r.set.quiet !== undefined) quietSet(r.set.quiet ? { on: true } : { off: true })
-    // Broadcast mode too: on as the share starts unless it is already, off as it ends or pauses, only when it turned it on
-    const live = share.sharing && !share.paused
-    if (live && !(was.sharing && !was.paused) && floats.bc !== true) (shareBc = true), void rpc('settingsSet', { broadcast: true }).catch(() => {})
-    if (!live && shareBc) (shareBc = false), floats.bc === true && void rpc('settingsSet', { broadcast: false }).catch(() => {})
-    if (JSON.stringify(was) !== JSON.stringify(share)) trayMenu()
+    if (r.set.broadcast !== undefined) void rpc('settingsSet', { broadcast: r.set.broadcast }).catch(() => {})
+    if (JSON.stringify(was) !== JSON.stringify(share)) trayMenu(), sendInbox()
   })
 }
 if (mac) app.whenReady().then(() => setInterval(() => powerMonitor.getSystemIdleState(1) !== 'locked' && shareLook(), 5000).unref())

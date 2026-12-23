@@ -194,27 +194,31 @@ export function menuModelOk(m: unknown): NativeItem[] | undefined {
 export const FLOAT_KINDS = ['bar', 'card', 'menu', 'voice', 'ask', 'inbox', 'quick', 'talk'] as const
 export const protectedKind = (kind: string, s: { hideFloats?: boolean }, recording: boolean) => (FLOAT_KINDS as readonly string[]).includes(kind) && (s.hideFloats === true || recording)
 
-// B2: Recording mode and Quiet while the screen is shared (Settings › Notifications' While sharing the screen, macOS):
-// on as a share starts, off as it ends, only what it turned on (one you turned on yourself stays on); one of them turned
-// off by you during a share, or the menu bar's Pause Once: none again till the next share. sure: what it turned on was
-// seen on (the badge's word comes a moment after its rpc): only then is one off yours
-export type ShareAuto = { sharing: boolean; rec: boolean; quiet: boolean; paused: boolean; sure: boolean }
-export const SHARE_IDLE: ShareAuto = { sharing: false, rec: false, quiet: false, paused: false, sure: false }
-export function shareStep(s: ShareAuto, o: { on: boolean; sharing: boolean; recording: boolean; quiet: boolean; pause?: boolean }): { s: ShareAuto; set: { recording?: boolean; quiet?: boolean } } {
-  const set: { recording?: boolean; quiet?: boolean } = {}
-  const undo = (x: ShareAuto) => (x.rec && (o.recording || !x.sure) && (set.recording = false), x.quiet && (o.quiet || !x.sure) && (set.quiet = false), { ...x, rec: false, quiet: false }) // not seen yet (no badge): its own, off anyway
+// B2, B32: Recording mode, Broadcast mode (bc) and Quiet while the screen is shared (Settings › Notifications' While
+// sharing the screen, macOS): on as a share starts, off as it ends, only what it turned on (one you turned on yourself
+// stays on); one of them turned off by you during a share, or the menu bar's Pause Once: none again till the next share.
+// sure: what it turned on was seen on (the badge's word comes a moment after its rpc): only then is one off yours
+export type ShareAuto = { sharing: boolean; rec: boolean; bc: boolean; quiet: boolean; paused: boolean; sure: boolean }
+export type ShareSet = { recording?: boolean; broadcast?: boolean; quiet?: boolean }
+export const SHARE_IDLE: ShareAuto = { sharing: false, rec: false, bc: false, quiet: false, paused: false, sure: false }
+export function shareStep(s: ShareAuto, o: { on: boolean; sharing: boolean; recording: boolean; broadcast: boolean; quiet: boolean; pause?: boolean }): { s: ShareAuto; set: ShareSet } {
+  const set: ShareSet = {}
+  const undo = (x: ShareAuto) => (x.rec && (o.recording || !x.sure) && (set.recording = false), x.bc && (o.broadcast || !x.sure) && (set.broadcast = false), x.quiet && (o.quiet || !x.sure) && (set.quiet = false), { ...x, rec: false, bc: false, quiet: false }) // not seen yet (no badge): its own, off anyway
   if (!o.on || !o.sharing) return { s: { ...undo(s), sharing: false, paused: false, sure: false }, set } // the share over, or the setting off
   if (o.pause) return { s: { ...undo(s), paused: true }, set }
   if (!s.sharing) {
     if (!o.recording) set.recording = true
+    if (!o.broadcast) set.broadcast = true
     if (!o.quiet) set.quiet = true
-    return { s: { sharing: true, rec: !o.recording, quiet: !o.quiet, paused: false, sure: false }, set }
+    return { s: { sharing: true, rec: !o.recording, bc: !o.broadcast, quiet: !o.quiet, paused: false, sure: false }, set }
   }
-  if (s.paused || (!s.rec && !s.quiet)) return { s, set }
-  const has = (!s.rec || o.recording) && (!s.quiet || o.quiet)
+  if (s.paused || (!s.rec && !s.bc && !s.quiet)) return { s, set }
+  const has = (!s.rec || o.recording) && (!s.bc || o.broadcast) && (!s.quiet || o.quiet)
   if (!s.sure) return { s: has ? { ...s, sure: true } : s, set }
-  return has ? { s, set } : { s: { ...undo(s), paused: true }, set } // you turned one off: the other goes too, till the next share
+  return has ? { s, set } : { s: { ...undo(s), paused: true }, set } // you turned one off: the others go too, till the next share
 }
+// what a share holds on, in words (the menu bar's line, the Inbox's tip): '' for none
+export const shareSays = (s: ShareAuto) => (!s.sharing || s.paused ? '' : [s.rec && 'Recording mode', s.bc && 'Broadcast mode', s.quiet && 'Quiet'].filter(Boolean).join(', ').replace(/, ([^,]+)$/, ' and $1'))
 // the processes a share or a recording runs (ps -axco comm's lines): Zoom's share, someone on Screen Sharing, a
 // screencapture (⌘⇧5). ponytail: a browser's share (Meet) and display mirroring aren't seen; add a check when asked
 export const SHARE_PROCS = ['CptHost', 'ScreenSharingAgent', 'screencapture']

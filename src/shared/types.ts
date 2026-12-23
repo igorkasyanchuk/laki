@@ -1417,7 +1417,7 @@ export type Settings = {
   talkConvo?: boolean // Settings › Voice › Talk key › Conversation (Q14): the key opens a conversation (talk.ts endpoint, the pill's loop); on only if true; never in Quiet or Recording mode (AGENT_SETTINGS_NO, REMOTE_KEYS)
   talkHold?: 'off' | 'rightOption' // Settings › Voice › Talk key › Hold to talk (Q15, a Mac's): hold Right Option to talk, let go to send (main's fnWatch: its flag); unset: off; never in Quiet or Recording mode (AGENT_SETTINGS_NO, REMOTE_KEYS)
   talkCards?: boolean // Settings › Voice › Answer cards: the talk key answers the newest ask card on screen (talk.ts cardPick; on only if true; AGENT_SETTINGS_NO, REMOTE_KEYS)
-  autoRecording?: boolean // B2: Recording mode and Quiet on while the screen is shared (macOS: main's menu.ts shareLook), off as it ends
+  autoRecording?: boolean // B2: Recording mode, Broadcast mode and Quiet on while the screen is shared (macOS: main's menu.ts shareLook), off as it ends
   broadcast?: boolean // Broadcast mode: secrets and private details covered wherever a window draws them, display only (renderer's broadcast.ts); ⌘K, the menu bar, Settings › Notifications; on as a share starts with autoRecording (menu.ts shareLook)
   recording?: boolean // Recording mode: private workspaces and projects out of every window's view (veiled), the phone's pushes too; they keep running
   background?: { file?: string; dim?: number; blur?: number } // Settings › Appearance › Background image: <data>/background/<file> (background.ts bgSet), how much the theme covers it (%) and its blur (px)
