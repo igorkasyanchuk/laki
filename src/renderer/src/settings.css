@@ -70,6 +70,10 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 /* U10: Settings' Basic | All, and Basic's view: only its cards (Shown), none of the sections' own heads and notes */
 .settings-view { display: flex; margin: 4px 0 8px; }
 .settings-view button { flex: 1; }
+.settings-nav > button.settings-back { align-self: center; width: auto; color: var(--accent-ink); }
+/* a setting Find names that shows only once this one is on (U114) */
+.spot[data-spot-note] { position: relative; animation-duration: 6s; }
+.spot[data-spot-note]::after { content: attr(data-spot-note); position: absolute; top: 100%; inset-inline-start: 0; z-index: var(--z-sticky); margin-top: var(--sp-1); padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-s); background: var(--panel); color: var(--fg); font-size: var(--fs-2); }
 .mic-test { display: flex; flex-direction: column; gap: var(--sp-3); }
 .mic-test-rec { color: var(--error); font-variant-numeric: tabular-nums; }
 .mic-test-level { width: 34px; height: 18px; } .mic-test-level > i { width: 5px; }

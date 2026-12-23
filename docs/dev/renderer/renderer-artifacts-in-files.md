@@ -113,9 +113,9 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   with *Phone* a link to Phone pushes until `webhook.url` or webpush), empty where none (cards on screen are a
   workspace's); `edgeGlow`, `dockBounce` under it. Basic's Notifications head shows its card. An old link's spot under
   General (`laki://settings/general?spot=Quiet`) opens it: settingsMap.ts `spotSection` (FIND's section, the old cards'
-  titles in `MOVED_CARDS`). `continueOnError` stays in General's *Turns*.
-- **Settings' Basic view** (U10): `view` (`laki.settingsView`; unset: Basic with no projects, else All; a `section`/`spot`
-  or Find a setting: All). Basic's nav is settingsMap.ts `BASIC` (four heads, each `[section, card title]`s, `*` all of
+  titles in `MOVED_CARDS`, a renamed setting's in `OLD_TITLES`); one its page hides lights its `PARENTS` one, with why. `continueOnError` stays in General's *Turns*.
+- **Settings' Basic view** (U10): `view` (`laki.settingsView`, kept by the radio's click alone; unset: Basic with no projects, else All; a `section`/`spot`
+  or Find a setting: All for that visit, U115). Basic's nav is settingsMap.ts `BASIC` (four heads, each `[section, card title]`s, `*` all of
   one); `on(id)` renders those sections, SettingsKit's `Shown` context makes `Group` return null for a card not named,
   and `.settings-main[data-basic]` hides the sections' own h2 and notes (anything not a `.set-group`). `isBasic` marks
   Find's hits and `laki_settings_find`'s `basic: true`. Appearance is `appearance` (Theme & type: old links land

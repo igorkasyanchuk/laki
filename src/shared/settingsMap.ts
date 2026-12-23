@@ -107,10 +107,10 @@ export const FIND: [string, string, string?][] = [
   ['layout', 'Turn timers', 'elapsed time'],
   ['needs', 'Needs you list', 'inbox waiting done answer seen review attention sidebar top'],
   ['needs', 'Older finishes go under Earlier', 'stale old done finished earlier fold dim minutes seen all bubbles'],
-  ['layout', 'Claude Code plan limits', 'usage ring 5-hour weekly'],
-  ['layout', 'Codex plan limits', 'usage ring 5-hour weekly'],
-  ['layout', 'Grok plan limits', 'usage ring weekly grok.com supergrok'],
-  ['layout', 'Antigravity plan limits', 'usage ring 5-hour weekly agy gemini quota'],
+  ['layout', 'Ask Claude Code for its plan limits', 'usage ring 5-hour weekly api.anthropic.com'],
+  ['layout', 'Ask Codex for its plan limits', 'usage ring 5-hour weekly chatgpt.com'],
+  ['layout', "Ask grok.com for Grok's plan limits", 'usage ring weekly grok.com supergrok'],
+  ['layout', "Ask agy for Antigravity's plan limits", 'usage ring 5-hour weekly agy gemini quota'],
   ['layout', 'Reader view', 'reader chat conversation transcript terminal read phone messages'],
   ['layout', 'Times in the Reader', 'time timestamp when sent duration how long took cost turn message reader chat'],
   ['layout', 'Tool calls in the Reader', 'hide tool calls steps bash read search successful failed final answer only chat reader quiet'],
@@ -181,19 +181,19 @@ export const FIND: [string, string, string?][] = [
   ['terminal', 'Font size', 'zoom bigger smaller text tab tabs terminal'],
   ['terminal', 'Line height', ''],
   ['terminal', 'Letter spacing', ''],
-  ['terminal', 'Font weight', 'bold light'],
+  ['terminal', 'Weight', 'font weight bold light'],
   ['terminal', 'Minimum contrast', 'readable'],
-  ['terminal', 'Cursor style', 'block bar underline'],
+  ['terminal', 'Style', 'cursor style block bar underline'],
   ['terminal', 'Padding', 'tiny minimal roomy space around margin inner edge'],
   ['terminal', 'Scroll speed', 'wheel trackpad faster slow scrolling'],
   ['terminal', 'Smooth scrolling', 'glide animate animation smooth scroll wheel page up down motion'],
-  ['terminal', 'Blinking cursor', 'blink'],
+  ['terminal', 'Blink', 'blinking cursor'],
   ['terminal', 'Copy selected text', 'clipboard selection'],
   ['terminal', 'Predict typing on SSH tabs', 'predict typing ssh host slow link latency echo lag mosh local echo'],
   ['terminal', 'Programs may copy to the clipboard', 'osc 52 osc52 clipboard copy vim tmux ssh neovim remote yank'],
   ['terminal', 'Recent pictures on a terminal', 'image screenshot paste drop chips thumbnail picture reveal finder'],
   ['terminal', 'A file path clicked', 'file link open editor preview line'],
-  ['terminal', 'Mac editing keys: ⌘← ⌘→ ⌥← ⌥→ ⌘⌫', 'cmd option arrow keys line start end word caret cursor home natural text editing iterm'],
+  ['terminal', 'Mac editing keys', '⌘← ⌘→ ⌥← ⌥→ ⌘⌫ cmd option arrow keys line start end word caret cursor home natural text editing iterm'],
   ['terminal', 'Inset panes', 'cards margins rounded nested panels gap'],
   ['terminal', 'Dim other panes', 'split focus fade'],
   ['extras', "Tint with the workspace's color", 'workspace color glass tint capsule tab bar selected tab'],
@@ -268,7 +268,7 @@ export const FIND: [string, string, string?][] = [
   ['notifications', 'A timer ended', 'timers timer countdown ends alarm sound dialog modal notification'],
   ['git', 'Copy ignored files to new worktrees', 'gitignored env node_modules worktreeinclude untracked copy'],
   ['git', 'Clone dependency folders into new worktrees', 'node_modules venv vendor target pods gradle apfs clonefile reflink fast copy'],
-  ['git', 'Terminals outlive the daemon (experimental)', 'pty host terminal survive crash restart daemon update keep running'],
+  ['git', 'Terminals outlive the daemon', 'experimental pty host terminal survive crash restart daemon update keep running'],
   ['git', 'Turns kept', 'turn history checkpoint snapshot rewind undo restore files fork try again from here timeline'],
   ['git', 'Keep a spare worktree', 'spare ready instant fast new workspace worktree prepared'],
   ['general', 'Keep worktrees out of Time Machine', 'backup time machine tmutil exclude disk space worktrees'],
@@ -353,13 +353,32 @@ export const BASIC: { id: string; label: string; icon: IconName; cards: [string,
   { id: 'basic:look', label: 'Look', icon: 'palette', cards: [['appearance', 'Theme'], ['appearance', 'Interface'], ['terminal', 'Text']] },
   { id: 'basic:git', label: 'Git & PRs', icon: 'fork', cards: [['git', 'New worktrees'], ['git', 'In the background'], ['git', 'When a PR merges'], ['pr', 'Checks']] },
 ]
+// U115: Basic or All as Settings opens: a link's setting (linked) shows in All, that visit only; saved: what you picked
+// (none yet: Basic with no projects)
+export type SettingsView = 'basic' | 'all'
+export const viewSaved = (saved: SettingsView | null, projects: number): SettingsView => saved ?? (projects ? 'all' : 'basic')
+export const viewFor = (saved: SettingsView, linked: boolean): SettingsView => (linked ? 'all' : saved)
 // a spot an old link names under a section it left (laki://settings/general?spot=Quiet, a release note's Try): the
 // section FIND has it in now; its cards' old titles too
 const MOVED_CARDS: Record<string, string> = { 'general|notifications': 'notifications', 'general|timers': 'notifications', 'general|tell me when a turn runs longer than': 'notifications', 'general|plan limit nearly used': 'notifications' }
+// U114: titles Find had that no setting is called: the name it has now, for an old link's spot, and never "new"
+export const OLD_TITLES: Record<string, string> = {
+  'Claude Code plan limits': 'Ask Claude Code for its plan limits', 'Codex plan limits': 'Ask Codex for its plan limits', 'Grok plan limits': "Ask grok.com for Grok's plan limits", 'Antigravity plan limits': "Ask agy for Antigravity's plan limits",
+  'Font weight': 'Weight', 'Cursor style': 'Style', 'Blinking cursor': 'Blink', 'Mac editing keys: ⌘← ⌘→ ⌥← ⌥→ ⌘⌫': 'Mac editing keys', 'Terminals outlive the daemon (experimental)': 'Terminals outlive the daemon',
+}
+export const spotTitle = (spot: string) => OLD_TITLES[Object.keys(OLD_TITLES).find(k => k.toLowerCase() === spot.toLowerCase()) ?? ''] ?? spot
+// a setting on the page only while another one is on: that one's title (its own parent's, when that one is hidden too)
+export const PARENTS: Record<string, string> = {
+  'Keep the screen on': 'Keep the Mac awake while agents work', 'Turns kept': "Each turn's changes", 'Keep ones with an open PR': 'Archive workspaces untouched for',
+  'Menu bar click': 'Menu bar icon', 'Show state': 'Menu bar icon', 'Pick an element': 'Development mode',
+  Strength: 'Glass', Glow: 'Glass', Grain: 'Glass', 'MCP Apps in the Reader': 'Reader view', 'Tool calls in the Reader': 'Reader view', 'Times in the Reader': 'Reader view', 'Scroll to latest when sending': 'Reader view',
+  "The island's screen": 'Show them', 'Finished ones stand out': 'Show them', 'Hide bubbles and cards from screen recording': 'Show them',
+  'Show progress': 'Progress on tabs', 'Progress in the sidebar': 'Show progress', 'Lock by double tap': 'Hold Fn to talk',
+}
 export const spotSection = (section: string, spot: string) => {
-  const t = spot.toLowerCase()
+  const t = spotTitle(spot).toLowerCase()
   if (FIND.some(f => f[0] === section && f[1].toLowerCase() === t)) return section
-  return MOVED_CARDS[`${section}|${t}`] ?? FIND.find(f => f[1].toLowerCase() === t)?.[0] ?? section
+  return MOVED_CARDS[`${section}|${spot.toLowerCase()}`] ?? FIND.find(f => f[1].toLowerCase() === t)?.[0] ?? section
 }
 // the settings in Basic's cards (Find a setting marks them, laki_settings_find says basic: true)
 const BASIC_SET = new Set(['notifications|An agent waits for you', 'notifications|A turn finished', 'notifications|Quiet', 'general|New workspaces start', 'presets|Agents & profiles', 'presets|Accounts', 'presets|Sandbox', 'notifications|macOS notifications', 'notifications|Sound', 'notifications|A plan limit is', 'notifications|A turn runs longer than', 'needs|Needs you list', 'needs|Older finishes go under Earlier', 'appearance|Follow the system', 'appearance|Favorites', 'appearance|Terminals use', 'appearance|Interface font', 'appearance|Text size', 'appearance|Accent color', 'appearance|Pages size', 'terminal|Font', 'terminal|Font size', 'git|Folder for worktrees', 'git|Branch prefix', 'git|Sync the base branch', 'git|Done check', 'git|Collision radar', 'git|Archive workspace when its PR merges', 'pr|Check pull requests every', 'pr|Tries in a row'])
@@ -379,7 +398,7 @@ export const HELP: Record<string, SettingHelp> = {
     when: "Before a bigger task, so the agents start from what you decided instead of a one-line prompt.",
     cost: "Nothing until you use it; a brainstorm's ideas and prototypes are Laki AI calls.",
   },
-  "Terminals outlive the daemon (experimental)": {
+  "Terminals outlive the daemon": {
     what: "New tabs' terminals run in a small process of their own, so a daemon that crashes or restarts finds agents and shells still running, their screens as they were. Tabs open now move there as they restart.",
     when: "Long agent runs you don't want an update or a crash to cut short.",
     cost: "One more process. Quit Laki Completely and laki stop still end them (laki stop --keep doesn't). Experimental.",
@@ -556,4 +575,5 @@ export const HELP: Record<string, SettingHelp> = {
 export const findKey = (f: [string, string, string?]) => `${f[0]}|${f[1]}`
 // settings that were there before Find listed them: never "new"
 const LISTED_LATE = new Set(['appearance|Text size', 'layout|Text size'])
-export const freshOf = (known: string[] | null) => (known ? FIND.filter(f => !known.includes(findKey(f)) && !LISTED_LATE.has(findKey(f))) : [])
+const wasKey = new Map(Object.entries(OLD_TITLES).map(([was, now]) => [now, was])) // U114: one renamed was known by its old title
+export const freshOf = (known: string[] | null) => (known ? FIND.filter(f => !known.includes(findKey(f)) && !known.includes(`${f[0]}|${wasKey.get(f[1])}`) && !LISTED_LATE.has(findKey(f))) : [])

@@ -58,6 +58,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - *Needs retry*: a click opens the failed run's workspace, ✕ dismisses it until the task fails again.
 - A Word document, slides, a spreadsheet or a PDF in the file preview has *Open* (in its app) in place of *Open in editor*.
 - A bot's card on its Board says *+2 more* when its question has more answers than fit; a click opens its chat.
+- Settings' Find opens each setting it names (plan limits, the terminal's weight and cursor, and more led nowhere); one that shows only with another on points at that one.
+- Settings stays on *Basic* when a search or a link opens All: that visit only, with *Back to Basic*.
 
 ## 0.107.0 · Dec 22, 2026
 

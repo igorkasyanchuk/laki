@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { BASIC, FIND, HELP, isBasic, SECTIONS } from '../src/shared/settingsMap.ts'
+import { BASIC, FIND, findKey, freshOf, HELP, isBasic, OLD_TITLES, PARENTS, SECTIONS, spotSection, spotTitle, viewFor, viewSaved } from '../src/shared/settingsMap.ts'
 import { skillTools } from '../src/shared/tools.ts'
 
 test("laki_settings_find: where a setting is, a link that opens it lit, the values its words name; never a private one's", async () => {
@@ -56,4 +56,41 @@ test('U75: the active match moves and wraps, is kept inside a shorter list, none
   assert.match(src, /!\(e\.target instanceof Element && e\.target\.closest\('\.xterm'\)\)/, "never a terminal's ⌘F")
   assert.match(src, /findPick = findClamp\(findAt, found\.length\)/)
   assert.match(src, /found\[findPick\]/)
+})
+
+// U114: Find a setting names what the page writes: each title in a Settings page's source, as a title or a label
+test("U114: every setting Find names is on a page; an old title still finds it, and isn't new", () => {
+  const dir = join(import.meta.dirname, '../src/renderer/src')
+  const src = readdirSync(dir).filter(f => /^(Settings.*|ProfileRow)\.tsx$/.test(f)).map(f => readFileSync(join(dir, f), 'utf8')).join('\n')
+  // made of parts as drawn (`Ask ${name} for its plan limits`); keys: src/shared/keys.ts' labels
+  const composed = new Set(FIND.filter(f => / plan limits$/.test(f[1])).map(f => f[1]))
+  assert.equal(composed.size, 4)
+  assert.deepEqual(FIND.filter(f => f[0] !== 'keys' && !composed.has(f[1]) && !src.includes(f[1])).map(findKey), [])
+  for (const [was, now] of Object.entries(OLD_TITLES)) {
+    const f = FIND.find(x => x[1] === now)
+    assert.ok(f, `${was}: ${now} is there`)
+    assert.ok(!FIND.some(x => x[1] === was), `${was} is gone`)
+    assert.equal(spotTitle(was.toUpperCase()), now)
+    assert.equal(spotSection('general', was), f![0])
+  }
+  assert.equal(spotTitle('Quiet'), 'Quiet')
+  const before = FIND.map(f => `${f[0]}|${Object.entries(OLD_TITLES).find(([, now]) => now === f[1])?.[0] ?? f[1]}`)
+  assert.deepEqual(freshOf(before), [], 'renamed, not new')
+  assert.equal(freshOf(before.slice(1)).length, 1)
+  for (const [child, up] of Object.entries(PARENTS)) {
+    assert.ok(FIND.some(f => f[1] === child), `${child}: a setting`)
+    assert.ok(src.includes(`title="${up}"`), `${up}: on a page`)
+  }
+  for (const t of Object.keys(HELP)) assert.ok(src.includes(t), `${t}: its ? card has a setting`)
+})
+
+test('U115: a link or a search shows All for that visit; what you picked stays', () => {
+  assert.equal(viewSaved(null, 0), 'basic')
+  assert.equal(viewSaved(null, 2), 'all')
+  assert.equal(viewSaved('basic', 2), 'basic')
+  assert.equal(viewFor('basic', true), 'all')
+  assert.equal(viewFor('basic', false), 'basic')
+  const src = readFileSync(join(import.meta.dirname, '../src/renderer/src/Settings.tsx'), 'utf8')
+  assert.equal(src.match(/keep\('laki\.settingsView'/g)?.length, 1, 'saved in one place')
+  assert.match(src, /const pickView = .*keep\('laki\.settingsView', v\)/, "the radio's click")
 })

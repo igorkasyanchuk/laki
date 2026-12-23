@@ -7,7 +7,7 @@ import type { Call } from '../../shared/api'
 import { BrowserGate, SignInsGroup, Terminals, TrustedClients, WhatsOpen } from './SettingsClients'
 import type { OpenFrom } from '../../shared/whatsOpen'
 import { FitAddon } from '@xterm/addon-fit'
-import { BASIC, FIND, findKey, freshOf, isBasic, SECTIONS, spotSection } from '../../shared/settingsMap'
+import { BASIC, FIND, findKey, freshOf, isBasic, PARENTS, SECTIONS, type SettingsView, spotSection, spotTitle, viewFor, viewSaved } from '../../shared/settingsMap'
 import { Terminal } from '@xterm/xterm'
 import { termBroadcast } from './termBc'
 import { type CSSProperties, Fragment, useEffect, useMemo, useRef, useState } from 'react'
@@ -706,8 +706,9 @@ export function SettingsPage(p: {
   const sections = SECTIONS.filter(x => (x.id !== 'skill' || p.skill) && (x.id !== 'ai' || p.ai) && (x.id !== 'voice' || p.ai) && (x.id !== 'remote' || p.remote) && (x.id !== 'telegram' || (p.telegram && p.call)) && (x.id !== 'security' || p.clients) && (x.id !== 'tunnels' || p.tunnels) && (x.id !== 'widgets' || p.widgets) && (x.id !== 'resources' || p.resources) && (x.id !== 'achievements' || p.achievements))
   // U10: Basic (four heads of the cards most people change) or All (every section); a new install starts on Basic,
   // one with projects on All; a link to a section, or Find a setting, goes to All
-  const [view, setView] = useState<'basic' | 'all'>(() => (p.section || p.spot ? 'all' : load<'basic' | 'all' | null>('laki.settingsView', null) ?? (p.projects?.length ? 'all' : 'basic')))
-  useEffect(() => keep('laki.settingsView', view), [view])
+  const [viewKept, setViewKept] = useState(() => viewSaved(load<SettingsView | null>('laki.settingsView', null), p.projects?.length ?? 0))
+  const [view, setView] = useState(() => viewFor(viewKept, !!(p.section || p.spot)))
+  const pickView = (v: SettingsView) => (keep('laki.settingsView', v), setViewKept(v), setView(v), openSec(v === 'basic' ? BASIC[0].id : 'general')) // your click only: a link's or Find's All is for this visit (U115)
   const [sec, setSec] = useState(() => (x => (sections.some(y => y.id === x) || (view === 'basic' && BASIC.some(y => y.id === x)) || p.projects?.some(y => `project:${y.id}` === x) ? x : view === 'basic' ? BASIC[0].id : 'general'))((p.section && p.spot ? spotSection(p.section, p.spot) : p.section) ?? load('laki.settingsSec', 'general'))) // spotSection: an old link to a setting that moved // a Basic head only in Basic (a link's spot opens All)
   const basic = view === 'basic' ? (BASIC.find(b => b.id === sec) ?? BASIC[0]) : undefined
   // Release notes: their own chunk, loaded as the section opens (releaseNotes.ts)
@@ -746,7 +747,7 @@ export function SettingsPage(p: {
   const findEl = useRef<HTMLInputElement>(null)
   const [findAt, setFindAt] = useState(0) // U75: the match ↓↑ picks, ⏎ opens
   const [spot, setSpot] = useState<{ title: string; n: number; group?: boolean; again?: true }>() // the setting a result goes to; group: a whole card
-  useEffect(() => void (p.spot && setSpot({ title: p.spot, n: Date.now(), group: true })), [p.spot])
+  useEffect(() => void (p.spot && setSpot({ title: spotTitle(p.spot), n: Date.now(), group: true })), [p.spot])
   const favs = (s.favThemes ?? []).filter(id => THEMES.some(t => t.id === id)) // starred: their own group, first
   const shownThemes = [...THEMES].reverse().filter(t => `${t.name} ${t.aka ?? ''}`.toLowerCase().includes(themeQ.trim().toLowerCase())) // the newest first; by name, or what it's after
   // a section picked opens at its top, the one already open too (a Find result scrolls to its setting instead)
@@ -759,15 +760,17 @@ export function SettingsPage(p: {
   // a result's setting, once its section is on: in sight and lit for a moment
   useEffect(() => {
     if (!spot) return
-    const t = spot.title.toLowerCase()
     // a link's spot: a card by its title, else a setting's (Laki AI's laki_settings_find links to either)
-    const card = spot.group ? [...document.querySelectorAll<HTMLElement>('.settings-main .set-head > h3')].find(e => e.textContent?.trim().toLowerCase() === t)?.closest<HTMLElement>('.set-group') : undefined
-    const el = card ?? [...document.querySelectorAll<HTMLElement>('.settings-main :is(h2, h3, label, .field, .switch-row, .switch-text, .muted.small)')].find(e => e.textContent?.trim().toLowerCase().startsWith(t))
+    const find = (t: string) => [...document.querySelectorAll<HTMLElement>('.settings-main :is(h2, h3, label, .field, .switch-row, .switch-text, .muted.small)')].find(e => e.textContent?.trim().toLowerCase().startsWith(t.toLowerCase()))
+    const card = spot.group ? [...document.querySelectorAll<HTMLElement>('.settings-main .set-head > h3')].find(e => e.textContent?.trim().toLowerCase() === spot.title.toLowerCase())?.closest<HTMLElement>('.set-group') : undefined
+    let el = card ?? find(spot.title)
+    for (let up = PARENTS[spot.title]; !el && up; up = PARENTS[up]) (el = find(up)), el && (el.dataset.spotNote = `${spot.title} shows once this is on`) // U114: hidden: the one that shows it
     if (!el && !spot.again && sec === 'presets' && keys.current[0] !== undefined) return void (setOpened(o => [...o, keys.current[0]]), setSpot({ ...spot, again: true })) // U27: one in a profile's form (its rows closed): the first one opened
     el?.scrollIntoView({ block: card ? 'start' : 'center' })
     el?.classList.add('spot')
-    const off = setTimeout(() => el?.classList.remove('spot'), 2600)
-    return () => clearTimeout(off)
+    const done = () => void (el?.classList.remove('spot'), delete el?.dataset.spotNote)
+    const off = setTimeout(done, el?.dataset.spotNote ? 6000 : 2600)
+    return () => (clearTimeout(off), done())
   }, [spot]) // set with its section: rendered by now
   // a row of selects over one of the sidebar's looks: 'theme' is the theme's own
   const lookRows = (key: 'projectLook' | 'sideLook', rows: [string, string, [string, string][]][]) =>
@@ -1160,12 +1163,13 @@ export function SettingsPage(p: {
           {!findQ.trim() && (
             <div className="seg settings-view" role="radiogroup" aria-label="Settings shown">
               {(['basic', 'all'] as const).map(v => (
-                <button key={v} type="button" role="radio" aria-checked={view === v} className={view === v ? 'on' : ''} onClick={() => (setView(v), openSec(v === 'basic' ? BASIC[0].id : 'general'))} data-tip={v === 'basic' ? 'The settings most people change, in four parts' : 'Every setting, by section'}>
+                <button key={v} type="button" role="radio" aria-checked={view === v} className={view === v ? 'on' : ''} onClick={() => pickView(v)} data-tip={v === 'basic' ? 'The settings most people change, in four parts' : 'Every setting, by section'}>
                   {v === 'basic' ? 'Basic' : 'All'}
                 </button>
               ))}
             </div>
           )}
+          {!findQ.trim() && !basic && viewKept === 'basic' && <button type="button" className="link small settings-back" onClick={() => pickView('basic')}>Back to Basic</button>}
           {!findQ.trim() && basic && BASIC.map(x => (
             <button key={x.id} className={basic.id === x.id ? 'on' : ''} onClick={() => openSec(x.id)}>
               <Icon name={x.icon} /> {x.label}
