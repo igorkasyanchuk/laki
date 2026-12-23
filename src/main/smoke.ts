@@ -1704,7 +1704,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const c = <T>(code: string) => (cardWin && !cardWin.isDestroyed() ? (cardWin.webContents.executeJavaScript(code, true) as Promise<T>) : Promise.resolve(undefined))
       const card = async (choices: string[], button: string) => {
         const said = rpc<{ closed?: boolean; opened?: boolean; choice?: string }>('alertShow', { text: 'Deploy it now?', choices, from: { tab: other } })
-        await waitFor(() => c<boolean>("!!document.querySelector('.card .title')"), 'its card')
+        await waitFor(() => c<boolean>(`!!document.querySelector('.card .title')?.textContent.includes('Deploy it now?') && document.querySelector('.card .opts button')?.textContent.includes(${q(choices[0])})`), 'its card') // the hidden window keeps the last card drawn
         const opens = await c<number>("[...document.querySelectorAll('.card button')].filter(b => b.textContent === 'Open tab').length")
         if (opens !== 1) throw new Error(`${opens} Open tab buttons`)
         await nap(400) // its page's fade in
