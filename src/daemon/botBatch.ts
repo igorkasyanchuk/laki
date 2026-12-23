@@ -244,9 +244,12 @@ export function botBatchCancel(p: { id?: string; batch?: string }, say = true) {
 // pauses (paused, limitAt) and its typed-again mark (began) too, so its limit counts from its new start and a restart
 // types its prompt again as on a first try
 export const retryReset = (): Partial<BotPlanStep> => ({ status: 'waiting', why: undefined, fixed: undefined, outside: undefined, allowed: undefined, was: undefined, workspaceId: undefined, tabId: undefined, at: undefined, end: undefined, paused: undefined, limitAt: undefined, began: undefined })
-export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean; allow?: boolean }) {
+// step (A76): that failed one alone, the other failed ones as they are (the batch held for them again as it ends)
+export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean; allow?: boolean; step?: string }) {
   const b = batchOf(p.id, p.batch)
   const r = reduceOf(b)
+  if (p.step !== undefined && (p.reduce || p.allow)) throw new Error('step: that one tried again, never with reduce or allow')
+  if (p.step !== undefined && stepOf(b, p.step)?.status !== 'failed') throw new Error(`${b.title} has no failed step ${String(p.step)}`)
   // F55: one whose reduce failed on its own (its agent gone, past its minutes): the reduce alone again, its maps' results
   // as they are; one of those gone: refused, never a reduce of the rest unsaid
   if (b.status === 'failed' && r.status === 'failed' && !p.allow) {
@@ -268,7 +271,7 @@ export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean
     pump(b)
     return view(b)
   }
-  const failed = r.status === 'failed' ? [r] : mapsOf(b).filter(x => x.status === 'failed')
+  const failed = r.status === 'failed' ? [r] : mapsOf(b).filter(x => x.status === 'failed' && (p.step === undefined || x.id === p.step))
   if (r.status === 'failed') p = { ...p, reduce: false } // its maps are in: the reduce itself again
   if (!p.reduce) for (const x of failed) rmSync(x.outputPath, { force: true })
   for (const x of failed) Object.assign(x, p.reduce ? { status: 'skipped' } : retryReset())
@@ -276,6 +279,18 @@ export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean
   save(b.bot)
   pump(b)
   return view(b)
+}
+
+// A76: a step's result, read from its batch's own folder alone (a plain file there, never a link): its first 256 KB
+const READ_AT = 256 << 10
+export function botBatchRead(p: { id?: string; batch?: string; step?: string }): { text: string; cut?: true } {
+  const b = batchOf(p.id, p.batch)
+  const x = stepOf(b, String(p.step ?? ''))
+  if (!x) throw new Error(`no step ${String(p.step)}`)
+  if (dirname(x.outputPath) !== where(b)) throw new Error(`${x.title}'s result isn't in its batch's folder: not read`)
+  const text = plainFile(x.outputPath, READ_AT + 1)
+  if (!text) throw new Error(`${x.title} has no result${x.status === 'running' ? ' yet' : ''}`)
+  return text.length > READ_AT ? { text: text.toString('utf8', 0, READ_AT), cut: true } : { text: text.toString('utf8') }
 }
 
 // the next map steps while it has room (its after done), then its reduce once none is left: once (reducing is saved
@@ -358,21 +373,29 @@ const said = (x: BotPlanStep) => {
   }
 }
 const ownFile = (b: BotBatch, x: BotPlanStep) => `batch-${b.id}-${x.id}.md`
-function wrote(b: BotBatch, x: BotPlanStep) {
-  const at = state.workspaces.find(w => w.id === x.workspaceId)?.storage
+// a plain file's first bytes, never through a link; none: undefined
+function plainFile(path: string, max: number): Buffer | undefined {
   let fd: number | undefined
   try {
-    if (!at || realpathSync(at) !== join(realpathSync(dirname(at)), basename(at))) return ''
-    fd = openSync(join(at, ownFile(b, x)), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
-    if (!fstatSync(fd).isFile()) return ''
-    const buf = Buffer.alloc(OUT_MAX)
-    const n = readSync(fd, buf, 0, OUT_MAX, 0)
-    return buf.toString('utf8', 0, n) + (n === OUT_MAX ? '\n\n[cut at 1 MB]' : '')
+    fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    if (!fstatSync(fd).isFile()) return
+    const buf = Buffer.alloc(max)
+    return buf.subarray(0, readSync(fd, buf, 0, max, 0))
   } catch {
-    return '' // none written
+    return
   } finally {
     if (fd !== undefined) closeSync(fd)
   }
+}
+function wrote(b: BotBatch, x: BotPlanStep) {
+  const at = state.workspaces.find(w => w.id === x.workspaceId)?.storage
+  try {
+    if (!at || realpathSync(at) !== join(realpathSync(dirname(at)), basename(at))) return ''
+  } catch {
+    return '' // none written
+  }
+  const buf = plainFile(join(at, ownFile(b, x)), OUT_MAX)
+  return buf ? buf.toString('utf8') + (buf.length === OUT_MAX ? '\n\n[cut at 1 MB]' : '') : ''
 }
 // its prompt, with where its result goes (and a reduce's inputs: the done maps' files, their JSON as one list)
 function promptOf(b: BotBatch, x: BotPlanStep) {
@@ -554,7 +577,7 @@ function onTurnEnd(tab: Tab, o: { last?: string; limit?: number; failed: boolean
 function view(b: BotBatch): BotBatchView {
   const maps = mapsOf(b)
   const n = (st: BotPlanStep['status']) => maps.filter(x => x.status === st).length
-  return { id: b.id, title: b.title, status: b.status, ...(b.status === 'proposed' && { steps: b.steps.map(x => ({ id: x.id, phase: x.phase, title: x.title, preset: x.preset, model: x.model, effort: x.effort, rec: x.rec })) }), map: { n: maps.length, done: n('done'), running: n('running'), failed: n('failed'), ...(maps.some(x => x.limitAt) && { paused: maps.filter(x => x.status === 'running' && x.limitAt).length }) }, reduce: reduceOf(b).status, scopes: [...new Set(maps.flatMap(x => (x.writeScope ? [x.writeScope] : [])))], ...(b.status === 'held' && (n => n && { outside: n })(b.steps.reduce((n, x) => n + (x.status === 'failed' ? (x.outside?.length ?? 0) : 0), 0))), ...(b.status === 'done' && { result: reduceOf(b).outputPath }) }
+  return { id: b.id, title: b.title, status: b.status, steps: b.steps.map(x => ({ id: x.id, phase: x.phase, title: x.title, ...(b.status === 'proposed' ? { preset: x.preset, model: x.model, effort: x.effort, rec: x.rec } : { status: x.status, why: x.why, ...((x.status === 'done' || !!x.outside?.length) && { result: true as const }), ...(state.workspaces.some(w => w.id === x.workspaceId) && { workspaceId: x.workspaceId }) }) })), map: { n: maps.length, done: n('done'), running: n('running'), failed: n('failed'), ...(maps.some(x => x.limitAt) && { paused: maps.filter(x => x.status === 'running' && x.limitAt).length }) }, reduce: reduceOf(b).status, scopes: [...new Set(maps.flatMap(x => (x.writeScope ? [x.writeScope] : [])))], ...(b.status === 'held' && (n => n && { outside: n })(b.steps.reduce((n, x) => n + (x.status === 'failed' ? (x.outside?.length ?? 0) : 0), 0))), ...(b.status === 'done' && { result: reduceOf(b).outputPath }) }
 }
 const SHOWN = 3600e3
 const viewOf = (bot: string) => (l => (l.length ? l.map(view) : undefined))((all.get(bot) ?? []).filter((b, _, l) => !ended(b) || (b === l.findLast(ended) && b.status !== 'cancelled' && Date.now() - (b.end ?? 0) < SHOWN)))

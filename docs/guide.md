@@ -3484,7 +3484,8 @@ writing its result to a file of its own; a step is read only unless it names wha
 thing go one after the other. Then one reduce step gets every result and writes the one answer, and the bot is told.
 Its card in the chat shows both phases and the write scopes; *Run plan*, *Run sequentially* or *Cancel*. Over the chat's
 box each batch shows its map steps (a dot each), its write scopes (a lock each) and its reduce; a failed map step holds
-it before the reduce with *Retry failed*, *Reduce with* the rest, or *Cancel*. When its reduce
+it before the reduce with *Retry failed*, *Reduce with* the rest, or *Cancel*. A click on its name opens its steps: how
+each stands and why, its workspace, its *Result*, and *Retry* of one failed step alone. When its reduce
 fails, *Retry reduce* runs that step alone again on the results it has. So does a step that changed a file its plan
 doesn't allow (any file for a read-only one, one outside what it writes): the card names the files, and *Allow the changes*
 takes its result as it is. A step planned with a JSON Schema gives JSON that matches it: checked, asked for once more,

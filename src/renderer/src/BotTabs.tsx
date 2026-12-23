@@ -8,12 +8,13 @@ import { TIDY_ACTION } from '../../shared/memoryTidy'
 import type { PdfDoc } from '../../daemon/pdf'
 import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
-import type { AiMsg, BotTurnLine, Plan, Preset, ProjectConfig } from '../../shared/types'
+import type { AiMsg, BotBatchView, BotTurnLine, Plan, Preset, ProjectConfig } from '../../shared/types'
 import { fenced } from '../../shared/fence'
 import { Modal } from './panels'
 import { PermPick } from './ModelPicker'
 import { api, bridge, openExternal } from './api'
 import { linkOptions, nodeState } from './nodeState'
+import { wsLink } from './links'
 import { recentGroups } from './fold'
 import { BotPageModal, pageInfo, type PageInfo } from './BotPage'
 import { FolderField } from './SettingsProject'
@@ -847,10 +848,43 @@ function BotPrevious({ b }: { b: BotView }) {
   )
 }
 
+// A76: a batch's steps, each how it stands and why, its workspace, its result (read as it's opened) and, a failed one's in a
+// held batch, Retry of it alone
+type BatchStep = NonNullable<BotBatchView['steps']>[number]
+const STEP_SAID: Record<string, string> = { waiting: 'Waiting', running: 'Running', done: 'Done', failed: 'Failed', skipped: 'Left out', stopped: 'Stopped' }
+function BatchSteps({ bot, x, onRetry }: { bot: string; x: BotBatchView; onRetry?: (step: string) => void }) {
+  const [open, setOpen] = useState<{ id: string; text?: string; err?: string }>()
+  const read = (st: BatchStep) => {
+    if (open?.id === st.id) return setOpen(undefined)
+    setOpen({ id: st.id })
+    const put = (o: object) => setOpen(was => (was?.id === st.id ? { id: st.id, ...o } : was))
+    void api.call<{ text: string; cut?: true }>('botBatchRead', { id: bot, batch: x.id, step: st.id }).then(r => put({ text: r.cut ? `${r.text}\n\n[cut: the file has more]` : r.text }), (e: Error) => put({ err: e.message }))
+  }
+  return (
+    <ul className="bot-batch-steps">
+      {x.steps!.map(st => (
+        <li key={st.id} data-status={st.status}>
+          <span className="bot-plan-step">
+            <span className="bot-batch-pills" aria-hidden="true"><i className={st.status === 'done' ? 'done' : st.status === 'running' ? 'run' : st.status === 'failed' ? 'fail' : ''} /></span>
+            <span className="bot-plan-title">{st.phase === 'reduce' ? 'Reduce: ' : ''}{st.title}</span>
+            <span className="muted small">{STEP_SAID[st.status ?? ''] ?? st.status}</span>
+            {st.workspaceId && <button type="button" className="link small" onClick={() => openExternal(wsLink(st.workspaceId!))}>Workspace</button>}
+            {st.result && <button type="button" className="link small" aria-expanded={open?.id === st.id} onClick={() => read(st)}>Result</button>}
+            {st.status === 'failed' && onRetry && <button type="button" className="btn" onClick={() => onRetry(st.id)}>Retry</button>}
+          </span>
+          {st.why && <span className={`small ${st.status === 'failed' ? 'error' : 'muted'}`}>{st.why}</span>}
+          {open?.id === st.id && (open.text === undefined ? <p className="muted small">{open.err ?? 'Reading…'}</p> : <div className="bot-batch-result"><Markdown src={open.text} /></div>)}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 // W8: its Map-Reduce batches (botBatch.ts) over its chat: each one's map steps done of all (a pill each), the write
 // scopes it keeps to one at a time (a lock each), its reduce; a held one's Retry failed, Reduce with the rest, Cancel
 export function BotBatches({ b, presets = [] }: { b: BotView; presets?: Preset[] }) {
   const [err, setErr] = useState('')
+  const [open, setOpen] = useState<string>() // the batch whose steps show
   const live = (b.batches ?? []).filter(x => x.status !== 'proposed')
   const planned = bridge ? (b.batches ?? []).filter(x => x.status === 'proposed' && x.steps?.length) : [] // its steps change on the Mac only; the card in the chat has them too
   if (!live.length && !planned.length) return null
@@ -886,7 +920,14 @@ export function BotBatches({ b, presets = [] }: { b: BotView; presets?: Preset[]
       ))}
       {live.map(x => (
         <div key={x.id} className="bot-batch" data-status={x.status}>
-          <b>{x.title}</b>
+          {x.steps ? (
+            <button type="button" className="bot-batch-head" aria-expanded={open === x.id} data-tip="Its steps" onClick={() => setOpen(open === x.id ? undefined : x.id)}>
+              <span className={`fold-chev${open === x.id ? '' : ' shut'}`}><Icon name="chevron" size={12} /></span>
+              <b>{x.title}</b>
+            </button>
+          ) : (
+            <b>{x.title}</b>
+          )}
           <span className="bot-batch-pills" aria-label={`Map ${x.map.done} of ${x.map.n} done`}>
             {Array.from({ length: x.map.n }, (_, i) => <i key={i} className={i < x.map.done ? 'done' : i < x.map.done + x.map.running ? 'run' : i < x.map.done + x.map.running + x.map.failed ? 'fail' : ''} />)}
           </span>
@@ -902,6 +943,7 @@ export function BotBatches({ b, presets = [] }: { b: BotView; presets?: Preset[]
           {bridge && x.status === 'failed' && x.reduce === 'failed' && <button className="btn" data-tip="Its reduce alone, on the results it has. Its last attempt may have left changes in its workspace" onClick={() => act('botBatchRetry', x.id)}>Retry reduce</button>}
           {bridge && (x.status === 'running' || x.status === 'held' || x.status === 'reducing') && <button className="btn ghost" onClick={() => act('botBatchCancel', x.id)}>Cancel</button>}
           {bridge && x.result && <button className="btn ghost" onClick={() => void bridge!.openFile?.(x.result!, x.result!.replace(/\/[^/]*$/, ""))}>Open its result</button>}
+          {open === x.id && x.steps && <BatchSteps bot={b.id} x={x} onRetry={bridge && (x.status === 'held' || x.status === 'failed') ? step => act('botBatchRetry', x.id, { step }) : undefined} />}
         </div>
       ))}
       {err && <p className="error small">{err}</p>}

@@ -358,6 +358,11 @@ button.bot-live-item:hover { background: var(--hover); }
 .bot-plan-title { flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-plan-model { width: 140px; }
 .bot-plan-why { flex-basis: 100%; }
+/* A76: a batch's steps under it, one's result as Markdown */
+.bot-batch-head { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0; border: 0; background: none; color: inherit; }
+.bot-batch-steps { flex-basis: 100%; display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
+.bot-batch-steps .bot-plan-title { flex: 0 1 auto; }
+.bot-batch-result { max-height: 320px; overflow: auto; margin-top: var(--sp-1); padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-s); }
 .bot-batch-pills { display: inline-flex; gap: var(--sp-1); }
 .bot-batch-pills i { width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--line); }
 .bot-batch-pills i.done { background: var(--done); }

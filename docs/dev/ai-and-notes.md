@@ -20,6 +20,7 @@ Split by topic, word for word: read the file for the part you change, and keep i
   to the demo world (*Nightly tests*, off; `release/2.0`). test/ai-evals-judge.test.ts
 - [Keys in the Keychain (`keychain.ts`)](ai-and-notes/keys-in-the-keychain.md): `keyRead(name, path)` and `keyWrite(name, path, key)` keep Laki AI's two keys (`openrouter`, `endpoint`):
 
+A76: a running or ended batch's `steps` in the view (`status`, `why`, `workspaceId`) open under its row (BotTabs.tsx `BatchSteps`): `botBatchRead { id, batch, step }` reads one's result from `<botDir>/batches/<id>` alone (`O_NOFOLLOW`, 256 KB), `botBatchRetry`'s `step` tries that failed one again, the others left as they are.
 R98: a bot batch step tried again (botBatch.ts `retryReset`) starts clean: its last try's time-limit pauses (`paused`, `limitAt`) and its typed-again mark (`began`) go with its workspace and times, so its limit counts from its new start and a restart types its prompt again; its plan, schema, preset, model and effort stay.
 
 R102: a bot's wake-up that fails goes by each event's own tries (bots.ts `retrySplit`): one at its last is lost (evLost's line), the rest are tried again, each at its own next wait; a fresh event batched with an old one no longer inherits its spent tries. The wake-up's chat says its failure only when none of its events is tried again.

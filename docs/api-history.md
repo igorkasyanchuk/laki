@@ -425,3 +425,4 @@ needs no bump: `settingsSet` keeps any field.
 416: a workspace's `left` (`{ why, days }`): idle past *Archive workspaces untouched for*, kept for the unfinished work it has: unpushed commits, unsaved changes, a queued message (F65)
 417: `planPromote({ project, slug, title? })`: a brainstorm's text, files and diagrams as a new spec of its project, a *Source* at its end (F69, cap `plan.promote`)
 418: `botTask({ id, op: 'add' | 'done', text?, pri?, task? })`: one task of a bot's added or ticked by you (F74); `botSlash({ id, text, thread? })`: a slash command of its chat (`/task`, `/fresh`, `/snooze`, `/stop`), run with no turn, its line in the chat (F75, cap `bot.slash`)
+419: a bot batch's `steps` in the view once it runs (`status`, `why`, `workspaceId`); `botBatchRead({ id, batch, step })`: a step's result; `botBatchRetry`'s `step`: that failed one alone (A76)
