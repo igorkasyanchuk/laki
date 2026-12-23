@@ -1,7 +1,7 @@
 #!/bin/bash
 # The Linux AppImages (scripts/linux.sh builds them into dist/linux) on other distributions, in Docker under Xvfb: each
 # one's stock image with the libraries a desktop install has, the AppImage extracted (a container has no FUSE) and
-# scripts/pack-smoke.sh run against it; node for the test fakes is the build image's own (node:22's binary: glibc 2.28
+# scripts/pack-smoke.sh run against it; node for the test fakes is the build image's own (node:24's binary: glibc 2.28
 # and up). Each one's result and screenshot in dist/linux/matrix/. MATRIX="ubuntu:24.04/arm64 debian:12/x64 …" picks.
 # What a container can't show (a real machine's): AppArmor's user namespace rule (Ubuntu 23.10 and up: the sandbox),
 # FUSE mounting the AppImage, a desktop's tray, notifications, Wayland, a GPU

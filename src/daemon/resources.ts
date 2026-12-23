@@ -12,6 +12,7 @@ import { alertShow } from './alerts.ts'
 import { archivedTidy, storageTrash } from './archive.ts'
 import { agyChat } from './agentUsage.ts'
 import { scanArtifacts } from './artifacts.ts'
+import { progName } from './peer.ts'
 import { bgTell, broadcast, changed, CLONE_DIRS, findTab, findWs, log, machine, ports, recHidden, prs, procs, projectConfig, queued, restoreNow, childEnv, shell, rt, rtOf, run, save, used, sessions, spawnTab, state, storageFull, tabStatus } from './core.ts'
 import { syncBranches } from './pr.ts'
 import { ranOf, scriptLog } from './scriptLogs.ts'
@@ -87,7 +88,7 @@ export async function scanPorts() {
       let cmd = ''
       for (const l of out.split('\n')) {
         if (l[0] === 'p') pid = Number(l.slice(1))
-        else if (l[0] === 'c') cmd = l.slice(1)
+        else if (l[0] === 'c') cmd = await progName(pid, l.slice(1))
         else if (l[0] === 'n') {
           const port = Number(l.slice(l.lastIndexOf(':') + 1))
           const ws = owner.get(pid)

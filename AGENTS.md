@@ -37,7 +37,7 @@ npm run dev                       # Electron + renderer dev server on :5199
 
 - **Tests** are `node --test` with type stripping (`test/*.test.ts`), no framework.
   The rig (fresh(), the fakes, waits, sleeps), test:ui and trying the UI in a browser: `test/AGENTS.md`.
-- **Linux** (`scripts/linux.sh`): node:22-trixie with Electron's libraries; `npm ci` there gets node-pty's
+- **Linux** (`scripts/linux.sh`): node:24-trixie with Electron's libraries; `npm ci` there gets node-pty's
   Linux binary. Main's `mac`: off it, Laki's head is the title bar (`frame: false`, or the system's: Alt shows the menu)
   and close quits (no Dock to bring a hidden window back); the renderer's `.electron` (the traffic lights' room) is macOS only. ⌘ keys
   are Super (`metaKey`); macOS-only parts (`open`, `afplay`, `screencapture`, the Keychain, `open-url` links, panel

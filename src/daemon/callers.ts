@@ -7,7 +7,7 @@ import { realpathSync } from 'node:fs'
 import type { Tab } from '../shared/types.ts'
 import { appBinOk, lsAppExe } from '../shared/helper.ts'
 import { daemonPort } from './remote.ts'
-import { procParent, procPeer, procSession, procTty } from './peer.ts'
+import { procParent, procPeer, procSession, procTty, progName } from './peer.ts'
 import { psRows, sessions, state } from './core.ts'
 import { run } from './toolStop.ts'
 // M5: the tab a local connection comes from, by its process, not its env (an agent's env -u LAKI_TAB changes nothing):
@@ -32,7 +32,7 @@ async function termOf(pid: number, tty: string, up: (p: number) => Promise<numbe
   if (proc) {
     const s = await procSession(pid, proc)
     if (!s) return
-    const name = async (p: number) => base(await readFile(join(proc, String(p), 'comm'), 'utf8').catch(() => '?'))
+    const name = async (p: number) => base(await progName(p, (await readFile(join(proc, String(p), 'comm'), 'utf8').catch(() => '?')).trim(), proc))
     return { key: `${tty}:${s.leader}:${s.start}`, tty, leader: s.leader, cmd: await name(s.leader), chain: await Promise.all(pids.map(name)) }
   }
   // macOS's ps has no session id: the leader is the process on that tty whose state says so (s)

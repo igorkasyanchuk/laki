@@ -40,7 +40,7 @@
   its last answer's (`publishedIn`: `PUBLISHED`'s hosts, claude.ai artifacts, gists, vercel.app, netlify.app, pages.dev,
   github.io…; named by `[text](url)`, else its sentence's words less "I published", else the host).
 - Ports: the `ps` process tree of each workspace's tabs, matched against `lsof -iTCP -sTCP:LISTEN -Fpcn`, every 5s
-  (`procs`: each port's pid and command, `WorkspaceView.procs`; `.laki.json` `ports`, strings only, as `portNames`).
+  (`procs`: each port's pid and command (Linux: node 24's own name for itself, `MainThread`, is its program's: peer.ts `progName`), `WorkspaceView.procs`; `.laki.json` `ports`, strings only, as `portNames`).
   An agent tab's own processes (its pid and what it runs with no shell between: `ps`'s `comm`, `SHELLS`; its browser
   bridge, an MCP server, the browser that drives) and any of `THEIRS` (a browser, an Android emulator's qemu-system and netsimd) listen for the agent: `own` in `procs` (sleep still
   sees them), left out of `ports`; what its shell tool starts (a dev server) is the workspace's.
