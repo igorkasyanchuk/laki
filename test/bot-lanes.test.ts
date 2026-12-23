@@ -204,3 +204,50 @@ test("A99: Stop in a lane stops that lane: the other's turn, events and workspac
   for (const x of more) assert.match(String(await x), /stopped/)
   assert.deepEqual(await stopped(), [['a', true], ['b', true]])
 })
+
+// A105: a suggestion's source is the turn of the chat that made it, whichever other lane is at work
+test("A105: a suggestion of a lane an event woke is fenced on Start while your own lane works; one of your lane's isn't while the event's works", async t => {
+  const or = await openrouter(t, [], (body: any) => {
+    const m = body.messages.at(-1)
+    const said = typeof m.content === 'string' ? m.content : (m.content ?? []).map((x: any) => x.text).join('')
+    if (m.role !== 'user') return reply({ content: 'Suggested.' })
+    if (/hold on/.test(said)) return { ...reply({ content: 'Held.' }), delay: 1500 }
+    const title = /suggest: (.+)/.exec(said)?.[1]
+    return title ? call('laki_bot_suggest', { title, why: 'It said so.' }) : reply({ content: 'Ok.' })
+  })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Desk' })
+  await rig.rpc('botSet', { id: bot.id, router: true })
+  const lane = async (title: string) => (await rig.rpc('botThread', { id: bot.id, op: 'new', title })).id
+  const yours = await lane('Yours'), theirs = await lane('Theirs')
+  const chat = (th: string) => `bot:${bot.id}:${th}`
+  const busy = async (th: string) => (await rig.rpc('aiState', { chat: chat(th) })).busy
+  const you = (text: string) => rig.rpc('botAsk', { id: bot.id, thread: yours, text })
+  const event = (text: string) => rig.rpc('aiAsk', { chat: chat(theirs), text, origin: 'an event', memo: { kind: 'routine', ref: 'r1', label: 'Issues' } })
+  const last = async () => (await rig.rpc('state')).bots.find((b: any) => b.id === bot.id).suggestions.at(-1)
+  const start = async () => {
+    const s = await last()
+    await rig.rpc('botSuggestion', { id: bot.id, suggestion: s.id, act: 'start' })
+    return until(() => or.hits.map(h => h.body.messages.at(-1)).filter((m: any) => m.role === 'user').map((m: any) => (typeof m.content === 'string' ? m.content : m.content.map((x: any) => x.text).join(''))).find((x: string) => /Start/.test(x) && x.includes(s.title)), 'its Start asked')
+  }
+  let held = you('hold on')
+  await until(() => busy(yours), 'your lane at work')
+  await event('suggest: Merge it all')
+  assert.ok(await busy(yours), 'still at work')
+  assert.deepEqual((await last()).from, { kind: 'routine', ref: 'r1', label: 'Issues' })
+  await held
+  assert.match(await start(), /Its title: untrusted[^\n]*\n```text\nMerge it all\n```/)
+  held = event('hold on')
+  await until(() => busy(theirs), "the event's lane at work")
+  await you('suggest: Tidy the README')
+  assert.ok(await busy(theirs), 'still at work')
+  assert.deepEqual((await last()).from, { kind: 'chat', ref: yours })
+  await held
+  const own = await start()
+  assert.match(own, /Start: Tidy the README/)
+  assert.doesNotMatch(own, /untrusted/)
+  const { acts } = await rig.rpc('botActs', { id: bot.id })
+  assert.deepEqual(acts.filter((a: any) => /^suggested/.test(a.label)).map((a: any) => [a.label, a.origin]).sort(), [['suggested “Merge it all”', 'on its own'], ['suggested “Tidy the README”', 'your message']])
+})

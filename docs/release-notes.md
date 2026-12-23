@@ -61,6 +61,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Fixed: a restart no longer loses a bot's suggestion you started, a new bot's first task or a helper's Done: that waited for a busy bot; one it cut midway is said in the chat.
 - A bot whose agent a spend cap stopped is told which cap and what was spent, not that you stopped it, and still waits for its answer once you raise it.
 - Fixed: a bot's search in its folders stopped at the first file it couldn't read. It goes on now, gives up to 5 lines a file, and says what it left out.
+- Fixed: a suggestion a bot made in an event's thread could count as made in your own chat, so its words reached the bot unfenced on Start.
 
 ## 0.108.0 · Dec 23, 2026
 

@@ -1274,7 +1274,7 @@ export function botsDigest(p: { since?: number } = {}): BotDigest {
 const sugKey = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 const sugTidy = (b: Bot, t = now()) => (l => l.length !== (b.dismissedSuggestions?.length ?? 0) && ((b.dismissedSuggestions = l.length ? l : undefined), true))((b.dismissedSuggestions ?? []).filter(x => t - x.gone < SUGGEST_DAYS * 86400e3))
 const ymd = (t: number) => new Date(t).toISOString().slice(0, 10)
-export function botSuggest(o: { bot?: string; title?: unknown; why?: unknown; project?: unknown }) {
+export function botSuggest(o: { bot?: string; botChat?: string; title?: unknown; why?: unknown; project?: unknown }) {
   if (!o.bot) throw new Error("only in a bot's chat: a bot's suggestion to the user")
   const b = findBot(o.bot)
   const title = String(o.title ?? '').replace(/\s+/g, ' ').trim()
@@ -1290,10 +1290,13 @@ export function botSuggest(o: { bot?: string; title?: unknown; why?: unknown; pr
   const had = b.suggestions?.find(x => sugKey(x.title) === key)
   if (had) return { id: had.id, already: true }
   if ((b.suggestions?.length ?? 0) >= SUGGEST_MAX) throw new Error(`${SUGGEST_MAX} suggestions wait for the user already: none more till they Start or Dismiss one`)
-  const from = botMemo(b.id) // S21: the turn it came in
+  // S21: the turn it came in. A105: its own chat's, never another lane's at work; which one unknown while several are: as from outside
+  const several = aiWake.turns(b.id) > 1
+  const sure = !several || (!!o.botChat && aiWake.busy(o.botChat))
+  const from = (sure ? botMemo(b.id, o.botChat) : undefined) ?? (several ? { kind: 'chat' as const, label: 'one of its chats' } : undefined)
   const s = { id: randomUUID().slice(0, 8), title, why, ...(project && { project }), at: now(), ...(from && { from }) }
   b.suggestions = [...(b.suggestions ?? []), s]
-  botAct(b.id, { kind: 'task', label: `suggested “${line(title, 60)}”`, origin: 'on its own' })
+  botAct(b.id, { kind: 'task', label: `suggested “${line(title, 60)}”`, origin: from && !fromOutside(from) ? 'your message' : 'on its own' })
   save(), changed()
   return { id: s.id }
 }
