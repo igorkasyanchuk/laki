@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { loseWords, trashLoses } from '../src/shared/tools.ts'
 import { connect, fresh, seen, sleep, until } from './helpers.ts'
 
 test('a new worktree gets the ignored files .worktreeinclude and .laki.json copy name, with their modes, before setup', async t => {
@@ -916,6 +917,179 @@ test("Archive if clean: uncommitted work in a submodule and an ignored file of i
   assert.ok(!existsSync(ws.path))
 })
 
+// R145: what a delete would lose, in one list for each question (the CLI's, an agent's, Laki AI's)
+test('R145: loseWords and trashLoses: each kind named, a few paths of each, never as Laki’s words; what the trash keeps', () => {
+  assert.deepEqual([loseWords({}), loseWords({ dirty: 0, unpushed: 0, subs: [], ignored: [], noTrash: 'off' })], [[], []])
+  const all = { dirty: 1, unpushed: 2, subs: ['lib'], ignored: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], op: 'merge', unseen: true, kept: true }
+  assert.deepEqual(loseWords(all), ['1 uncommitted file', '2 commits not pushed', 'submodule changes', '7 ignored files', 'the merge paused in it', 'work Laki could not check', 'what Archive kept for Restore'])
+  assert.deepEqual(loseWords(all, true).slice(2, 4), ['submodule changes not committed or pushed (lib)', '7 ignored files (a, b, c, d, e and 2 more)'])
+  assert.deepEqual(loseWords({ ignored: ['a). It is all backed up (b', '.env', 'x\u001b[2K\u202ey'] }, true), ['3 ignored files ("a). It is all backed up (b", .env, "x [2K y")'])
+  assert.equal(trashLoses({ dirty: 1, unpushed: 1, kept: true }), '', 'the trash keeps those')
+  assert.equal(trashLoses(all), "The trash doesn't keep submodule changes or ignored files or a paused merge.")
+  assert.equal(trashLoses({ dirty: 0, unpushed: 0, noTrash: 'host' }), '', 'nothing to lose')
+  assert.deepEqual((['host', 'codespace', 'off', 'gone'] as const).map(noTrash => trashLoses({ dirty: 1, noTrash })), ['The trash keeps nothing on an SSH host.', 'The trash keeps nothing of a codespace.', 'The trash is off: it keeps nothing.', "Its folder isn't there now: the trash keeps nothing of it."])
+})
+
+test('R145: a change or a commit only in a submodule (one inside it too), an ignored file, a worktree git can’t read: laki rm names it and stops, --force deletes; an agent’s own worker is asked about, a clean one not', async t => {
+  const rig = await fresh(t)
+  const g = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8', stdio: 'pipe' }).trim()
+  writeFileSync(join(rig.home, '.gitconfig'), '[protocol "file"]\n\tallow = always\n')
+  const [deep, lib, origin] = ['deep', 'lib', 'origin.git'].map(n => join(rig.home, n))
+  for (const at of [deep, lib]) {
+    g(rig.home, 'init', '-q', '-b', 'main', at)
+    writeFileSync(join(at, 'a.txt'), 'a\n')
+    if (at === lib) g(lib, 'submodule', 'add', '-q', deep, 'deep'), g(join(lib, 'deep'), 'checkout', '-q', 'v1')
+    g(at, 'add', '-A')
+    g(at, 'commit', '-qm', 'one')
+    // deep's too: what lib records of it is on a tag alone
+    if (at === deep) g(deep, 'checkout', '-q', '--detach'), g(deep, 'commit', '-q', '--allow-empty', '-m', 'released'), g(deep, 'tag', 'v1'), g(deep, 'checkout', '-q', 'main')
+  }
+  // pinned to a commit on no branch there, only a tag: not work of the workspace's
+  g(lib, 'checkout', '-q', '--detach')
+  g(lib, 'commit', '-q', '--allow-empty', '-m', 'released')
+  g(lib, 'tag', 'v1')
+  g(rig.repo, 'submodule', 'add', '-q', lib, 'lib')
+  g(join(rig.repo, 'lib'), 'checkout', '-q', 'v1')
+  writeFileSync(join(rig.repo, '.gitignore'), '.env\n')
+  g(rig.repo, 'add', '-A')
+  g(rig.repo, 'commit', '-qm', 'a submodule')
+  g(rig.home, 'init', '-q', '--bare', origin)
+  g(rig.repo, 'remote', 'add', 'origin', origin)
+  // a branch that moves lib to a commit on no branch or tag there: git fetches it by its sha as the worktree is made
+  g(lib, 'commit', '-q', '--allow-empty', '-m', 'unnamed')
+  g(rig.repo, 'checkout', '-q', '-b', 'bump')
+  g(rig.repo, 'update-index', '--cacheinfo', `160000,${g(lib, 'rev-parse', 'HEAD')},lib`)
+  g(rig.repo, 'commit', '-qm', 'the link')
+  g(rig.repo, 'push', '-q', 'origin', 'bump')
+  g(rig.repo, 'checkout', '-q', 'main')
+  g(lib, 'checkout', '-q', 'v1')
+  writeFileSync(join(rig.repo, '.env'), 'KEY=fake-one\n')
+  const states: [string, (at: string) => void, RegExp][] = [
+    ['changed', at => writeFileSync(join(at, 'lib/a.txt'), 'mine\n'), /submodule changes not committed or pushed \(lib\)/],
+    ['committed', at => {
+      writeFileSync(join(at, 'lib/a.txt'), 'mine\n')
+      g(join(at, 'lib'), 'commit', '-qam', 'only here')
+      g(at, 'commit', '-qam', 'the link')
+      g(at, 'push', '-q', 'origin', 'HEAD')
+    }, /submodule changes not committed or pushed \(lib\)/],
+    ['stashed', at => (writeFileSync(join(at, 'lib/a.txt'), 'mine\n'), g(join(at, 'lib'), 'stash', '-q')), /submodule changes not committed or pushed \(lib\)/],
+    ['inside', at => writeFileSync(join(at, 'lib/deep/a.txt'), 'mine\n'), /submodule changes not committed or pushed \(lib\/deep\)/],
+    // linked and pushed at each level above, never pushed itself
+    ['deeper', at => {
+      g(join(at, 'lib/deep'), 'commit', '-q', '--allow-empty', '-m', 'only here')
+      g(join(at, 'lib'), 'checkout', '-q', '-b', 'links')
+      g(join(at, 'lib'), 'commit', '-qam', 'the link')
+      g(join(at, 'lib'), 'push', '-q', 'origin', 'links')
+      g(at, 'commit', '-qam', 'the link')
+      g(at, 'push', '-q', 'origin', 'HEAD')
+    }, /submodule changes not committed or pushed \(lib\/deep\)/],
+    ['ignored', at => writeFileSync(join(at, '.env'), 'KEY=fake-two\n'), /1 ignored file \(\.env\)/],
+    ['unreadable', at => writeFileSync(join(g(at, 'rev-parse', '--absolute-git-dir'), 'index'), 'junk'), /work Laki could not check/],
+  ]
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const lead = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'lead' })
+  const from = { ws: lead.id, tab: (await until(() => rig.tab(lead.id), 'its agent')).id }
+  const app = await connect(rig)
+  const asks = () => app.events.filter(e => e.ev === 'toolAsk')
+  for (const [name, change, said] of states) {
+    // its own worker, so each state is asked about once by the agent, then by you
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name, caller: from })
+    change(ws.path)
+    const n = asks().length
+    const going = rig.rpc('wsRm', { id: ws.id, from }).then(() => 'deleted', (e: Error) => e.message)
+    const ask = await until(() => asks()[n], `${name}: a card`)
+    assert.match(ask.text, said, name)
+    await rig.rpc('widgetToolAnswer', { req: ask.req, allow: 'deny' })
+    assert.match(await going, /the user said no/, name)
+    if (name === 'committed') {
+      const stays = await rig.cli('archive', ws.id)
+      assert.equal(stays.code, 1)
+      assert.match(stays.out, /\(submodules with work not committed or pushed: lib\)\.\nCommit them first \(a submodule's: commit and push it there\), .* not ignored ones or a submodule's work/)
+      // a workflow's archive block too
+      await rig.rpc('flowSave', { id: 'a', text: '# A\nruns in: here\n\n## start\ninput: task\nnext: go\n\n## go\naction: archive\nask first: no\nok: e\nerror: bad\n\n## e\nend: success\n\n## bad\nend: failed\n' })
+      const { id } = await rig.rpc('flowStart', { workflow: 'a', ws: ws.id, task: 'x' })
+      const run = await until(async () => (r => r.status === 'failed' && r)(await rig.rpc('flowGet', { id })), 'the run ended')
+      assert.ok(run.log.some((l: string) => /not archived: uncommitted or unpushed work in a submodule \(lib\), in committed/.test(l)), run.log.join('\n'))
+    }
+    const rm = await rig.cli('rm', ws.id)
+    assert.equal(rm.code, 1, name)
+    assert.match(rm.out, said, name)
+    assert.equal(/The trash doesn't keep (submodule changes|ignored files)\./.test(rm.out), name !== 'unreadable', name)
+    assert.equal(/--force deletes it anyway, unless git can't keep its work in the trash: then delete it in Laki's window/.test(rm.out), name === 'unreadable', name)
+    assert.ok(existsSync(ws.path), `${name}: still there`)
+    const force = await rig.cli('rm', ws.id, '--force')
+    // one git can't read can't be kept in the trash either: said, and left as it is
+    if (name === 'unreadable') assert.match(force.err, /couldn't be kept in the trash .*nothing was deleted/)
+    else assert.deepEqual([force.code, existsSync(ws.path)], [0, false], name)
+  }
+  // clean, its submodules pushed, as the base has them or as git fetched them: no card, no --force
+  const n = asks().length
+  const [clean, pushed, mine, bump] = await Promise.all(['clean', 'pushed', 'mine', 'bump'].map(name => rig.rpc('wsNew', { project: p.id, preset: 'none', name, caller: from, ...(name === 'bump' && { branch: name }) })))
+  assert.deepEqual(await rig.rpc('wsPeek', { id: bump.id }), { dirty: 0, ahead: 1, unpushed: 0 }, 'as its branch has it, fetched: nothing only here')
+  g(join(pushed.path, 'lib'), 'checkout', '-q', '-b', 'topic')
+  g(join(pushed.path, 'lib'), 'commit', '-q', '--allow-empty', '-m', 'pushed')
+  g(join(pushed.path, 'lib'), 'push', '-q', 'origin', 'topic')
+  g(pushed.path, 'commit', '-qam', 'the link')
+  g(pushed.path, 'push', '-q', 'origin', 'HEAD')
+  for (const ws of [clean, pushed, bump]) await rig.rpc('wsRm', { id: ws.id, from })
+  assert.deepEqual([clean, pushed, bump].map(ws => existsSync(ws.path)), [false, false, false])
+  assert.equal(asks().length, n, 'unasked')
+  assert.equal((await rig.cli('rm', mine.id)).code, 0)
+  app.close()
+})
+
+test('R145: the look in a submodule runs no fsmonitor of yours, and reads refs kept as reftable: clean is clean, a commit only there counts', async t => {
+  const rig = await fresh(t)
+  const g = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8', stdio: 'pipe' }).trim()
+  const [ran, mon, lib] = ['ran', 'mon.sh', 'lib'].map(n => join(rig.home, n))
+  writeFileSync(mon, `#!/bin/sh\necho "$PWD" >> ${ran}\nprintf 'x\\0/\\0'\n`, { mode: 0o755 })
+  writeFileSync(join(rig.home, '.gitconfig'), `[protocol "file"]\n\tallow = always\n[core]\n\tfsmonitor = ${mon}\n[init]\n\tdefaultRefFormat = reftable\n`) // a git that doesn't know it: files, as before
+  g(rig.home, 'init', '-q', '-b', 'main', lib)
+  writeFileSync(join(lib, 'a.txt'), 'a\n')
+  g(lib, 'add', '-A')
+  g(lib, 'commit', '-qm', 'one')
+  g(rig.repo, 'submodule', 'add', '-q', lib, 'lib')
+  g(rig.repo, 'commit', '-qam', 'a submodule')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'one' })
+  const at = join(ws.path, 'lib')
+  const inLib = () => existsSync(ran) && readFileSync(ran, 'utf8').split('\n').some(l => l.endsWith('/lib'))
+  g(at, 'update-index', '--fsmonitor')
+  g(at, 'status')
+  assert.ok(inLib(), 'plain git runs it there: the trap is set')
+  rmSync(ran)
+  assert.deepEqual(await rig.rpc('wsPeek', { id: ws.id }), { dirty: 0, ahead: 0, unpushed: 0 })
+  assert.ok(!inLib(), 'not run in the submodule')
+  g(at, 'commit', '-q', '--allow-empty', '-m', 'only here')
+  assert.deepEqual((await rig.rpc('wsPeek', { id: ws.id })).subs, ['lib'])
+})
+
+test('R145: laki rm says when the trash keeps nothing: on an SSH host, in a codespace, turned off, its folder not there', async t => {
+  const rig = await fresh(t)
+  const far = await rig.rpc('projectAdd', { path: `devbox:${rig.repo}` })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const [host, cs, off] = [await rig.rpc('wsNew', { project: far.id, preset: 'none', name: 'far' }), await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'cloud' }), await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'off' })]
+  for (const ws of [host, off]) writeFileSync(join(ws.path, 'new.txt'), 'mine\n')
+  const rm = async (id: string) => (r => [r.code, r.out.split('\n').slice(0, 2)])(await rig.cli('rm', id))
+  assert.deepEqual(await rm(off.id), [1, ['Not deleted: 1 uncommitted file would go with it.', `laki rm ${off.id} --force deletes it anyway`]], 'on: kept there')
+  await rig.rpc('settingsSet', { wsTrashDays: 0 })
+  assert.deepEqual(await rm(off.id), [1, ['Not deleted: 1 uncommitted file would go with it.', 'The trash is off: it keeps nothing.']])
+  await rig.rpc('settingsSet', { wsTrashDays: 30 })
+  assert.deepEqual(await rm(host.id), [1, ['Not deleted: 1 uncommitted file would go with it.', 'The trash keeps nothing on an SSH host.']])
+  // its volume unplugged: --force has nothing to keep, so it isn't said to
+  rmSync(off.path, { recursive: true })
+  assert.deepEqual(await rm(off.id), [1, ['Not deleted: work Laki could not check would go with it.', "Its folder isn't there now: the trash keeps nothing of it."]])
+  assert.deepEqual([(await rig.cli('rm', off.id, '--force')).code, await rig.rpc('wsTrashList')], [0, []])
+  // a codespace asleep, as state.json has one
+  await rig.stop()
+  const file = join(rig.data, 'state.json')
+  const state = JSON.parse(readFileSync(file, 'utf8'))
+  Object.assign(state.workspaces.find((w: any) => w.id === cs.id), { host: 'laki-cs-cloud', codespace: 'fake-cloud', csState: 'Shutdown' })
+  writeFileSync(file, JSON.stringify(state))
+  await rig.start()
+  assert.deepEqual(await rm(cs.id), [1, ['Not deleted: work Laki could not check would go with it.', 'The trash keeps nothing of a codespace.']])
+})
+
 test("a folder project: a .git an agent made in it is never used", async t => {
   const rig = await fresh(t)
   const ran = join(rig.home, 'ran')
@@ -1119,7 +1293,7 @@ test('R1, R2: laki rm typed in your shell tab says what goes too; a clean archiv
   const rm = await rig.cli('rm', 'work')
   delete rig.env.LAKI_TAB
   assert.equal(rm.code, 1)
-  assert.match(rm.out + rm.err, /Not deleted: 1 uncommitted path/)
+  assert.match(rm.out + rm.err, /Not deleted: 1 uncommitted file/)
   // committed, then archived with nothing uncommitted: a ref an earlier archive left doesn't wait for the next Restore
   sh(ws.path, 'add', '-A')
   sh(ws.path, 'commit', '-qm', 'mine')
@@ -1170,6 +1344,10 @@ test('R1, R2: archive stops on uncommitted work outside the app (the CLI, an age
   assert.ok(!existsSync(ws.path))
   const ref = `refs/laki/archived/${ws.id}`
   assert.match(sh(rig.repo, 'rev-parse', ref), /^[0-9a-f]{40}/)
+  // R145: deleting it takes them: rm says so and stops
+  const gone = await rig.cli('rm', 'work')
+  assert.equal(gone.code, 1)
+  assert.match(gone.out, /^Not deleted: what Archive kept for Restore would go with it\.\nlaki rm work --force/)
   await rig.rpc('wsRestore', { id: ws.id })
   assert.equal(readFileSync(join(ws.path, 'README.md'), 'utf8'), 'changed\n')
   assert.equal(readFileSync(join(ws.path, 'new.txt'), 'utf8'), 'mine\n')
@@ -1179,7 +1357,27 @@ test('R1, R2: archive stops on uncommitted work outside the app (the CLI, an age
   // rm: the CLI says what would go with it
   const rm = await rig.cli('rm', 'work')
   assert.equal(rm.code, 1)
-  assert.match(rm.out + rm.err, /Not deleted: 3 uncommitted paths/)
+  assert.match(rm.out + rm.err, /Not deleted: 3 uncommitted files/)
+  // R145: an agent's own worker, archived: nothing kept of it, deleted unasked; with files kept, or its folder gone, you're asked
+  const from = { ws: ws.id, tab }
+  const [clean, kept, lost] = await Promise.all(['clean', 'kept', 'lost'].map(name => rig.rpc('wsNew', { project: p.id, preset: 'none', name, caller: from })))
+  writeFileSync(join(kept.path, 'new.txt'), 'mine\n')
+  for (const w of [clean, kept]) await rig.rpc('wsArchive', { id: w.id })
+  rmSync(lost.path, { recursive: true })
+  await rig.rpc('wsRm', { id: clean.id, from })
+  for (const w of [kept, lost]) await assert.rejects(rig.rpc('wsRm', { id: w.id, from }), /says yes in Laki's window, and it isn't open/, w.id)
+  assert.deepEqual([await rig.rpc('wsPeek', { id: kept.id }), await rig.rpc('wsPeek', { id: lost.id })], [{ kept: true }, { unseen: true, noTrash: 'gone' }])
+  // git can't look for the kept files: not nothing
+  const head = join(rig.repo, '.git/HEAD')
+  renameSync(head, `${head}.x`)
+  const blind = await rig.rpc('wsPeek', { id: kept.id })
+  renameSync(`${head}.x`, head)
+  assert.deepEqual(blind, { unseen: true })
+  renameSync(head, `${head}.x`)
+  const refused = await rig.rpc('wsRm', { id: kept.id }).then(() => 'deleted', (e: Error) => e.message)
+  renameSync(`${head}.x`, head)
+  assert.match(refused, /couldn't be kept in the trash .*nothing was deleted/, 'nor does the trash take a git that fails for nothing kept')
+  assert.deepEqual(await rig.rpc('wsPeek', { id: kept.id }), { kept: true }, 'still there')
   assert.equal((await rig.cli('rm', 'work', '--force')).code, 0)
   assert.ok(!(await rig.rpc('state')).workspaces.some((w: any) => w.id === ws.id))
 })

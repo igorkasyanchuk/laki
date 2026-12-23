@@ -257,7 +257,7 @@ test('cli: every command, as text', async t => {
   assert.match(r.err, /repo has workspaces: delete them first \(one\)/)
   r = await rig.cli('rm', 'one') // R1: its commits are on no remote
   assert.equal(r.code, 1)
-  assert.match(r.out, /^Not deleted: .*on no remote would go with it\.\nlaki rm one --force deletes it anyway/)
+  assert.match(r.out, /^Not deleted: .*not pushed would go with it\.\nlaki rm one --force deletes it anyway/)
   await rig.cli('rm', 'one', '--force')
   assert.equal((await rig.cli('project', 'rm', 'repo')).out, 'removed repo\n')
 })

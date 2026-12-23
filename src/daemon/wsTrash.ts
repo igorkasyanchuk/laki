@@ -5,9 +5,11 @@
 // days, the record and its ref go (wsTrashTidy, hourly). An archived one's kept files (refs/laki/archived) move over.
 // Its agent tabs come back too (their profile, name and chat), asleep as restoreAll leaves an unused one (core's dormant:
 // a look, a key or a message starts it, its chat resumed); a claude or codex chat that's gone starts a new one, and the
-// workspace's log says so. ponytail: SSH hosts and codespaces aren't kept (their files are there, not here: the delete
-// dialog says so). Its tabs' model, effort, mode, sandbox and fast come back too, their queue held (Resume queue sends
-// it: nothing goes on its own as a tab wakes) and their Reader draft; git submodules' own changes aren't kept (WsRemove says so)
+// workspace's log says so. ponytail: SSH hosts and codespaces aren't kept (their files are there, not here: noTrash). Its
+// tabs' model, effort, mode, sandbox and fast come back too, their queue held (Resume queue sends it: nothing goes on its
+// own as a tab wakes) and their Reader draft. Never kept: a submodule's own changes and commits, a paused merge's or
+// rebase's steps, and ignored files (R145: often secrets or big, and a ref would put a .env in the repo's objects for
+// days), so one with only those has no record. Each delete's question says so (WsRemove, tools.ts trashLoses)
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -25,6 +27,9 @@ import { begun, filesBack, leftThere, mayStop, startAgain, stopWsWait, unrestore
 const DAY = 86400e3
 export const trashRef = (id: string) => `refs/laki/trash/${id}`
 export const trashDays = () => (n => (Number.isFinite(n) && n >= 0 ? n : WS_TRASH_DAYS))(Number(state.settings?.wsTrashDays ?? WS_TRASH_DAYS))
+// why nothing of a workspace goes there, undefined: it does (wsPeek's, for the question). gone: its folder isn't there now (its
+// volume unplugged): nothing here to keep, and a delete goes on all the same
+export const noTrash = (ws: Workspace): 'codespace' | 'host' | 'off' | 'gone' | undefined => (ws.codespace !== undefined ? 'codespace' : ws.host ? 'host' : !trashDays() ? 'off' : ws.archived || existsSync(ws.path) ? undefined : 'gone')
 const repoGit = (repo: string, args: string[]) => new Promise<string>((ok, no) => execFile('git', ['-C', repo, ...args], (e, out) => (e ? no(e) : ok(out))))
 
 // R111: an earlier deleted workspace of this id still in the trash (from before uniqueWsId looked there): under a new id
@@ -53,18 +58,17 @@ const refAt = (repo: string, ref: string) => repoGit(repo, ['rev-parse', '-q', '
 // and kept once before anything stops, then again once its tabs have ended: what they still wrote is in it
 export async function trashKeep(ws: Workspace, o: { allowLose?: boolean } = {}): Promise<boolean> {
   const proj = state.projects.find(p => p.id === ws.project)
-  if (!trashDays() || ws.kind !== 'worktree' || ws.host || ws.codespace !== undefined || !proj || proj.host || proj.git === false || !/^[\w.-]+$/.test(ws.id)) return false
+  if (noTrash(ws) || ws.kind !== 'worktree' || !proj || proj.host || proj.git === false || !/^[\w.-]+$/.test(ws.id)) return false
   let n: { dirty?: number; unpushed?: number } = {}
   let stopped = false
   if (!ws.archived) {
-    if (!existsSync(ws.path)) return false // its folder gone: nothing here to keep
     if (ws.imported && !existsSync(join(ws.path, '.git'))) return false // made outside Laki, git can't see it: git won't remove it, so it stays (core.ts wsRm)
     await mayStop(ws)
   }
   try {
     if (ws.archived) {
       // its files went as it was archived: what that kept moves here (dropWs deletes the archive's ref)
-      if (!(await hasRef(proj, archivedRef(ws.id)))) return false
+      if (!(await refAt(proj.path, archivedRef(ws.id)))) return false // R145: git failing throws: not the same as none
       await aside(ws.id)
       await repoGit(proj.path, ['update-ref', trashRef(ws.id), archivedRef(ws.id)])
     } else {

@@ -124,3 +124,7 @@ throws, so the folder stays. `wsArchive` and `wsRm` return it (`detached { branc
 R111: an id in the trash (`state.wsTrash`) is taken (`uniqueWsId`), as `refs/laki/trash/<id>` is by id. A pair of equal ids
 from before that: as the second one is deleted, `trashKeep` moves the first aside (`aside`: a new id, its ref copied and
 read back, then the old one removed; a move git refuses stops the delete).
+
+R145: the trash never has ignored files (often secrets or big: a ref would put a `.env` in the repo's objects for days) nor a
+submodule's changes or commits, so a workspace with only those gets no record, and the question says so. An archived
+one's kept files are looked for by `refAt`: git failing stops the delete, it isn't none kept.

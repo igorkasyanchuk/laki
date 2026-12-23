@@ -66,7 +66,7 @@ fetch or kills the CLI. `SYSTEM` tells it what Laki is and to act at once. Backe
 Q14: several in one question, and more of the Mac.
 - `aiQuestion`'s `act.items` (`AiItem`: `id`, `label`, `note` a workspace's PR and state from `prs`, `text` a delete's
   loss, `said`; `MANY`'s kinds, `AI_ITEMS` 50): `laki_archive`, `laki_delete` and `laki_remove` take `ids` (tools.ts
-  `several`; a delete's `wsLose` per id, one after another, the state read once; more than `AI_ITEMS`: the first, and
+  `several`; a delete's `wsLose` per id, one after another; more than `AI_ITEMS`: the first, and
   the note says how many are left; one that can't be asked about, gone, archived, a project's own folder, is left out
   and named in the note). A second ask of the same kind in the same turn (a model that calls once per
   workspace) is added to the open question, which moves last. `askText` keeps the list in the message too (the model's
@@ -294,7 +294,7 @@ none on remote access (no bridge). `test/ui-block.test.ts`.
   (`send`, `sideAsk`). `test/ai.test.ts` (U19).
 
 U30, a removal card's rows: for `archive` and `delete`, `withLose` (ai.ts) gives each item its workspace (`ws`) and
-`lose`, tools.ts `wsLoseParts` of the daemon's own `wsPeek` (dirty, unpushed, submodules, ignored files: counts), never
+`lose`, tools.ts `wsLoseParts` of the daemon's own `wsPeek` (dirty, unpushed, submodules, ignored files: counts; `unseen`, `kept`: R145), never
 from the model's arguments; `askText`'s list stays as it was. Ai.tsx `Message`, given the view (`AiView`: the AI page's
 `view`, a bot's chat), draws each as the sidebar's bulk ask does (ui.tsx `AskRowView` of wsRow.ts `wsRiskRow`) with
 text.ts `bulkRisk` over them and *Untick risky ones*; answered, each row keeps its `said`. One no longer in the view, or a

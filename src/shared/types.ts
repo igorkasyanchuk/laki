@@ -1816,7 +1816,7 @@ export const AI_ACTS = ['memory', 'schedule', 'tab', 'todo', 'widget', 'run', 'p
 // several in one question (a removal, an archive, a delete of each): a box each on the AI page, the Yes takes the ticked
 // ones; note: a workspace's PR and its state; text: what a delete would lose; said: what became of it after the pick
 // (done, kept, or why not; … while it's being done)
-export type AiItem = { id: string; label: string; note?: string; text?: string; said?: string; ws?: string /* U30: an archive's or a delete's workspace */; lose?: { dirty?: number; unpushed?: number; subs?: number; ignored?: number } /* U30: what it would lose, the daemon's own count (wsPeek), never the model's */ }
+export type AiItem = { id: string; label: string; note?: string; text?: string; said?: string; ws?: string /* U30: an archive's or a delete's workspace */; lose?: { dirty?: number; unpushed?: number; subs?: number; ignored?: number; unseen?: true; kept?: true } /* U30: what it would lose, the daemon's own count (wsPeek), never the model's */ }
 export const AI_ITEMS = 50
 // the ones Laki puts up itself, never a model's laki_ask: a merge (text: its method), a merge when green, a ship (text: its
 // message), the user's words to an agent (relay; id: its tab, text: the words), a restore after an archive done at once, a

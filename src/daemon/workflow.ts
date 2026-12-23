@@ -2026,8 +2026,8 @@ async function act(r: FlowRun, b: Block) {
     if (!['approve', 'merge', 'archive', 'dev'].includes(a)) throw new Error(`no action ${a}`)
     const no = (h as { held?: GateHeld[] } | undefined)?.held
     if (no) return held(no)
-    const left = a === 'archive' ? (h as { dirty?: number } | undefined)?.dirty : undefined
-    if (left) throw new Error(`not archived: ${left} uncommitted path${left === 1 ? '' : 's'} in ${ws.name ?? ws.id} (commit or ship first)`) // R1
+    const left = a === 'archive' ? (h as { dirty?: number; subs?: string[]; ignored?: string[] } | undefined) : undefined
+    if (left?.dirty) throw new Error(`not archived: ${left.subs || left.ignored ? `${unsavedWhy(left)}, in ${ws.name ?? ws.id}` : `${left.dirty} uncommitted path${left.dirty === 1 ? '' : 's'} in ${ws.name ?? ws.id} (commit or ship first)`}`) // R1; R145: a submodule's work or an ignored file named: a commit here doesn't help those
     leave(r, b, 'ok', a === 'dev' ? 'the dev server runs' : `${a}d`)
   } catch (e) {
     leave(r, b, 'error', (e as Error).message)

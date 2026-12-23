@@ -7,7 +7,8 @@ Space ticks the focused row, Tab goes through the rows; the box is `.ask-box.wid
 its peek (`peekWs`, 1.5 s at most, all at once) through wsRow.ts `wsRiskRow` (branch → base, the project in its color,
 the PR's state and author, the bot that made it, agents at work or tabs, artifacts, workspaces on top, what it would
 lose) and its `RmState`, the row's tone from `rmVerdict`. text.ts `bulkRisk` sums them up in the ask's verdict (lost
-work first, then what to mind) and names the risky rows (a verdict other than Safe) for *Untick risky ones*.
+work first, then what to mind) and names the risky rows (a verdict other than Safe) for *Untick risky ones*. One `wsPeek`
+couldn't look in, or not within the 1.5 s (`unseen`), says so and is never Safe (R145).
 
 Delete's *Archive instead* archives the ticked worktrees. Archive's second ask (wsArchive `ifClean`'s `{ dirty }`)
 says their uncommitted files are kept for Restore (R2, `archiveKeep`) and names per row what isn't (a submodule's own

@@ -746,7 +746,7 @@ the file in Laki's data folder: no daemon needed, none started. Yours only: refu
 
   laki logs -n 30
   laki logs -f --grep webhook`,
-  archive: `Archives the workspace: its worktree goes, its branch stays (laki restore brings it back). With uncommitted work it stops and exits 1: commit first (--force archives anyway, the uncommitted files kept for restore; local projects). An extension's gate may hold it: the reasons are printed and it exits 1; --force does it anyway (the user only: refused in an agent's tab).
+  archive: `Archives the workspace: its worktree goes, its branch stays (laki restore brings it back). With uncommitted work, or a submodule's not pushed, it stops and exits 1: commit first, and push a submodule's (--force archives anyway, the uncommitted files kept for restore, a submodule's work and ignored files not; local projects). An extension's gate may hold it: the reasons are printed and it exits 1; --force does it anyway (the user only: refused in an agent's tab).
 
   laki archive a1b2`,
   restack: `A stacked workspace (laki new --on) whose parent's PR merged: moves it onto that PR's base, pushes it and sets
@@ -755,10 +755,15 @@ below it: it stops at the first conflict (sent to that workspace's agent) and ex
 are. Refused in an agent's tab.
 
   laki restack auth --all`,
-  rm: `Deletes the workspace: its tabs stop, a worktree is removed (its branch stays). With uncommitted work or commits on no
-remote it stops and exits 1 (--force deletes it anyway). Its artifacts (its storage folder's files) are kept in
-Settings › Resources › Artifacts of deleted workspaces (--keep-artifacts, the default); --delete-artifacts deletes them
-with it.
+  rm: `Deletes the workspace: its tabs stop, a worktree is removed (its branch stays). When work would go with it, it names
+it, stops and exits 1: uncommitted files, commits not pushed, submodule changes not committed or pushed, ignored files
+your checkout hasn't got the same, a paused merge or rebase, what Archive kept, or a worktree Laki couldn't check.
+--force deletes it anyway: its files and commits go to the trash (Settings › Resources › Deleted workspaces), but never
+submodule changes, ignored files or a paused merge, and nothing on an SSH host, in a codespace, of a workspace whose
+folder isn't there or with the trash off.
+When git can't keep them there, nothing is deleted: delete it in Laki's window, which asks once more.
+Its artifacts (its storage folder's files) are kept in Settings › Resources › Artifacts of deleted workspaces
+(--keep-artifacts, the default); --delete-artifacts deletes them with it.
 
   laki rm a1b2
   laki rm a1b2 --force --delete-artifacts`,

@@ -3,6 +3,7 @@
 // (windowAsk), a command in a new terminal tab (cmdAsk). Each a card in Laki's window (widgets.ts answered); no window
 // open, no answer or a no: refused. The user's own calls (no agent caller) never ask
 import { randomBytes } from 'node:crypto'
+import { type LosePeek, loseWords, trashLoses } from '../shared/tools.ts'
 import { HIDDEN, handOp } from '../shared/types.ts'
 import * as core from './core.ts'
 import { handWindow, windowFor } from './device.ts'
@@ -67,10 +68,10 @@ export async function wsRmAsk(p: Params) {
   const by = core.agentCaller(p.from)
   if (!by) return
   const ws = core.findWs(String(p.id ?? ''))
-  const n = (await core.wsPeek(ws.id).catch(() => ({}))) as { dirty?: number; ahead?: number; unpushed?: number; op?: string }
-  if (ws.from === by && ws.id !== by && !n.dirty && !n.unpushed && !n.op) return // R1: its own worker, with nothing only there
-  const lost = [n.dirty ? `${n.dirty} uncommitted file${n.dirty === 1 ? '' : 's'}` : '', n.unpushed ? `${n.unpushed} commit${n.unpushed === 1 ? '' : 's'} on no remote` : '', n.op ? `the ${n.op} paused in it` : ''].filter(Boolean).join(', ')
-  await rmAsk(p, `delete the workspace ${ws.name ?? ws.id}`, `Its folder and its tabs go${ws.id === by ? ' (its own: the agent ends with it)' : ''}.${lost ? ` With it: ${lost}.` : ''}`)
+  const n = await core.wsPeek(ws.id).catch((): LosePeek => ({ unseen: true })) // R145: a look that failed isn't nothing to lose
+  const lost = loseWords(n, true)
+  if (ws.from === by && ws.id !== by && !lost.length) return // R1: its own worker, with nothing only there
+  await rmAsk(p, `delete the workspace ${ws.name ?? ws.id}`, [`Its folder and its tabs go${ws.id === by ? ' (its own: the agent ends with it)' : ''}.`, lost.length && `With it: ${lost.join(', ')}.`, trashLoses(n)].filter(Boolean).join(' '))
 }
 // an agent's look at other apps' windows (laki screen windows, laki screen shot <app>: Laki's Screen Recording, past
 // the agent's own prompts): the user says yes in the app first, the app named (Always: that one, from that workspace,

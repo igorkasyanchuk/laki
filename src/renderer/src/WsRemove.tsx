@@ -56,16 +56,16 @@ export function wsRemoveOf(r: WsRemoveIn) {
   }
   // what Delete takes with it, said first, a line each: where it is, uncommitted files, commits not pushed, its PR, agents
   // at work, servers, the storage folder's files; the daemon's git counts (wsPeek) are waited for 1.5 s at most
-  type Peek = { dirty?: number; ahead?: number; unpushed?: number; subs?: string[]; ignored?: string[]; files?: string[]; op?: string }
-  // and what git status doesn't count (the daemon's `unsaved`): uncommitted work inside a submodule, ignored files your
+  type Peek = { dirty?: number; ahead?: number; unpushed?: number; subs?: string[]; ignored?: string[]; files?: string[]; op?: string; unseen?: boolean; kept?: boolean }
+  // and what git status doesn't count (the daemon's `unsaved`): uncommitted or unpushed work inside a submodule, ignored files your
   // checkout hasn't got the same. Archive's second question (wsArchive's { dirty }) lists them too
   const few = (a: string[]) => `${a.slice(0, 3).join(', ')}${a.length > 3 ? ` and ${a.length - 3} more` : ''}`
   // trashed: Keep deleted workspaces is on for it, which keeps the worktree's files, never a submodule's own changes
   const peekFacts = (pk: Peek, kept = false, trashed = false): Fact[] => [
-    ...(pk.subs ? [{ label: 'Submodules', icon: 'gitBranch', tone: kept ? 'warn' : 'bad', value: `${few(pk.subs)}: uncommitted work, ${kept ? 'kept in the stopped codespace' : trashed ? "lost: Deleted workspaces doesn't keep a submodule's changes" : 'lost'}` } as Fact] : []),
+    ...(pk.subs ? [{ label: 'Submodules', icon: 'gitBranch', tone: kept ? 'warn' : 'bad', value: `${few(pk.subs)}: uncommitted or unpushed work, ${kept ? 'kept in the stopped codespace' : trashed ? "lost: Deleted workspaces doesn't keep a submodule's changes" : 'lost'}` } as Fact] : []),
     ...(pk.ignored ? [{ label: 'Ignored files', icon: 'files', tone: kept ? 'warn' : 'bad', value: `${few(pk.ignored)}: not in your checkout, ${kept ? 'kept in the stopped codespace' : 'lost'}` } as Fact] : []),
   ]
-  const peekWs = async (w: WorkspaceView): Promise<Peek> => (hasCap(view, 'ws.peek') ? await Promise.race([api.call<Peek>('wsPeek', { id: w.id }).catch(() => ({})), new Promise<Peek>(r => setTimeout(() => r({}), 1500))]) : {})
+  const peekWs = async (w: WorkspaceView): Promise<Peek> => (hasCap(view, 'ws.peek') ? await Promise.race([api.call<Peek>('wsPeek', { id: w.id }).catch(() => ({ unseen: true })), new Promise<Peek>(r => setTimeout(() => r({ unseen: true }), 1500))]) : {})
   // archive: the same, but the storage folder stays (archive keeps it), and a codespace is stopped, its files kept.
   // Each line's icon is tinted by what it means for you (green: nothing lost, amber: mind it, red: lost), the PR's state
   // is a pill, and the verdict over them sums it up: Safe to delete (merged, or nothing of its own), else what to check
@@ -88,7 +88,7 @@ export function wsRemoveOf(r: WsRemoveIn) {
     facts.push(cs ? { label: 'Codespace', icon: 'cloud', value: `${w.codespace || '(being made)'}: ${stops ? 'stopped, its files kept' : 'deleted on GitHub'}` } : { label: 'Folder', icon: 'folderOpen', value: `${w.host ? `${w.host}:` : ''}${shortPath(w.path)}${w.kind === 'worktree' ? ' (removed)' : ' (stays)'}` })
     const kept = trash && !away ? `kept ${trash} days: Undo, or Settings › Resources › Deleted workspaces` : ''
     if (pk.dirty !== undefined) facts.push({ label: 'Changes', icon: 'changes', tone: pk.dirty ? (stops || kept ? 'warn' : 'bad') : 'ok', value: pk.dirty ? `${n(pk.dirty, 'uncommitted file')}${pk.files?.length ? ` (${few(pk.files)})` : ''}: ${stops ? 'kept in the stopped codespace' : kept || 'lost'}` : 'none uncommitted' })
-    if (trash && away && (pk.dirty || pk.unpushed)) facts.push({ label: 'Not kept', icon: 'trash', tone: 'warn', value: `${w.host ? `on ${w.host}` : 'in a codespace'}: nothing goes to Deleted workspaces, there's no Undo` })
+    if (trash && away && (pk.dirty || pk.unpushed || pk.unseen || pk.kept)) facts.push({ label: 'Not kept', icon: 'trash', tone: 'warn', value: `${w.host ? `on ${w.host}` : 'in a codespace'}: nothing goes to Deleted workspaces, there's no Undo` })
     facts.push(...peekFacts(pk, stops, !!kept))
     if (pk.op) facts.push({ label: 'Paused', icon: 'gitMerge', tone: 'bad', value: `a ${pk.op}: ${archive ? 'continue or abort it first' : "lost, Undo doesn't bring it back"}` })
     if (pk.ahead) facts.push({ label: 'Commits', icon: 'gitCommit', tone: pk.unpushed ? 'warn' : 'ok', value: `${n(pk.ahead, 'commit')} not in ${w.base}${pk.unpushed ? `, ${pk.unpushed} not pushed` : ', all pushed'} (on the branch)` })
@@ -101,14 +101,14 @@ export function wsRemoveOf(r: WsRemoveIn) {
     const kids = view?.workspaces.filter(x => x.parent === w.id && !x.archived) ?? []
     if (kids.length) facts.push({ label: 'On top of it', icon: 'gitBranch', tone: 'warn', value: `${kids.map(wsName).join(', ')}: ${kids.length === 1 ? 'its' : 'their'} base stays ${w.branch} (keep the branch for them)` })
     facts.push({ label: 'Created', icon: 'clock', value: ago(w.created) })
-    const verdict = rmVerdict({ archive, kept: (archive || !!kept) && !w.host && w.codespace === undefined, trash: kept ? trash : undefined, kids: kids.length, cs: stops, worktree: w.kind === 'worktree', dirty: pk.dirty, subs: pk.subs?.length, ignored: pk.ignored?.length, op: pk.op, ahead: pk.ahead, unpushed: pk.unpushed, lost: !stops, pr, busy: busy.length, artifacts: w.artifacts ?? 0, keptArts })
+    const verdict = rmVerdict({ archive, kept: (archive || !!kept) && !w.host && w.codespace === undefined, trash: kept ? trash : undefined, kids: kids.length, cs: stops, worktree: w.kind === 'worktree', dirty: pk.dirty, subs: pk.subs?.length, ignored: pk.ignored?.length, op: pk.op, unseen: pk.unseen, saved: pk.kept, ahead: pk.ahead, unpushed: pk.unpushed, lost: !stops, pr, busy: busy.length, artifacts: w.artifacts ?? 0, keptArts })
     return { facts, verdict }
   }
   // U29: one of several in the sidebar's bulk Delete or Archive: rmFacts' inputs as a row (wsRow.ts) and its RmState
   const rmRow = async (w: WorkspaceView, archive: boolean, pk?: Peek) => {
     pk ??= await peekWs(w)
     const v = view ?? { tabs: [], workspaces: [], projects: [], settings: undefined, caps: undefined, api: undefined }
-    return wsRiskRow(w, v as Pick<View, 'tabs' | 'workspaces' | 'projects' | 'settings' | 'caps' | 'api'>, archive, { dirty: pk.dirty, ahead: pk.ahead, unpushed: pk.unpushed, subs: pk.subs?.length, ignored: pk.ignored?.length, op: pk.op })
+    return wsRiskRow(w, v as Pick<View, 'tabs' | 'workspaces' | 'projects' | 'settings' | 'caps' | 'api'>, archive, { dirty: pk.dirty, ahead: pk.ahead, unpushed: pk.unpushed, subs: pk.subs?.length, ignored: pk.ignored?.length, op: pk.op, unseen: pk.unseen, kept: pk.kept })
   }
   const rmWs = async (w: WorkspaceView) => {
     // C5: its artifacts are kept (Settings › Resources › Artifacts of deleted workspaces) unless this is ticked

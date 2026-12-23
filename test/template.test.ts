@@ -616,6 +616,14 @@ test('bulkRisk: a bulk Delete or Archive sums its rows up', () => {
   // Archive keeps uncommitted files for Restore (R2): minded, not lost
   assert.deepEqual(bulkRisk([{ ...base, archive: true, kept: true, dirty: 2 }, merged], true), { tone: 'warn', text: 'Mind: 2 uncommitted files kept for Restore', risky: [0] })
   assert.equal(bulkRisk([{ ...base, kept: true, trash: 7, dirty: 1 }], false).text, 'Mind: 1 uncommitted file kept in Deleted workspaces')
+  // R145: one Laki couldn't look in, or with files Archive kept, is never Safe; no worktree, or a codespace that stays: nothing to say
+  assert.deepEqual(bulkRisk([merged, { ...base, unseen: true }, { ...base, saved: true }], false), { tone: 'warn', text: "Mind: 1 workspace couldn't be checked; what Archive kept of 1 goes", risky: [1, 2] })
+  // the trash on: what Archive kept moves there, Undo has it
+  assert.deepEqual(rmVerdict({ ...base, kept: true, trash: 30, saved: true }), { tone: 'warn', text: 'Mind: what Archive kept stays 30 days (Undo brings it back)' })
+  assert.equal(bulkRisk([{ ...base, kept: true, trash: 30, saved: true }, merged], false).text, 'Mind: what Archive kept of 1 goes to Deleted workspaces')
+  assert.deepEqual(rmVerdict({ ...base, dirty: 0, unseen: true }), { tone: 'warn', text: "Mind: what's in it couldn't be checked" }, 'its base branch gone: its commits not counted')
+  assert.equal(rmVerdict({ ...base, worktree: false, unseen: true }), undefined)
+  assert.equal(rmVerdict({ ...base, archive: true, cs: true, lost: false, unseen: true }), undefined)
   // a codespace archived: stopped, its files there only until GitHub deletes it
   assert.deepEqual(bulkRisk([{ ...base, archive: true, cs: true, lost: false, dirty: 1 }], true), { tone: 'warn', text: 'Mind: 1 codespace keeps its work only until GitHub deletes it', risky: [0] })
 })
@@ -627,7 +635,7 @@ test('rmVerdict: Delete and Archive sum up what goes, worst first', () => {
   assert.deepEqual(rmVerdict({ ...base, dirty: 0, ahead: 3, unpushed: 1, pr: { number: 7, state: 'OPEN' }, busy: 1 }), { tone: 'warn', text: "Mind: 1 commit not pushed (kept on the branch here); PR #7 isn't merged yet; 1 agent at work stops" })
   assert.deepEqual(rmVerdict({ ...base, dirty: 2, artifacts: 3, pr: { number: 7, state: 'MERGED' } }), { tone: 'bad', text: 'Check first: 2 uncommitted files are lost; 3 artifacts go' })
   assert.equal(rmVerdict({ ...base, dirty: 2, lost: false })?.tone, undefined) // a folder kept: its files stay
-  assert.deepEqual(rmVerdict({ ...base, archive: true, dirty: 0, subs: 1, ignored: 2, pr: { number: 7, state: 'MERGED' } }), { tone: 'bad', text: 'Check first: uncommitted work in 1 submodule is lost; 2 ignored files are lost' }) // what git status doesn't count
+  assert.deepEqual(rmVerdict({ ...base, archive: true, dirty: 0, subs: 1, ignored: 2, pr: { number: 7, state: 'MERGED' } }), { tone: 'bad', text: 'Check first: work in 1 submodule is lost; 2 ignored files are lost' }) // what git status doesn't count
   assert.deepEqual(rmVerdict({ ...base, dirty: 0, ahead: 0, op: 'rebase' }), { tone: 'bad', text: 'Check first: the rebase paused in it is lost' }) // R128
   assert.deepEqual(rmVerdict({ ...base, archive: true, kept: true, dirty: 0, ahead: 0, op: 'merge' }), { tone: 'bad', text: 'Check first: continue or abort the merge paused in it' })
   // a codespace archived: its files stay, until GitHub deletes the stopped codespace

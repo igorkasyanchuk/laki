@@ -239,7 +239,7 @@ tests' fake Bot API (localhost only). Tested in `test/telegram.test.ts`.
 
 Archive on merge (`archiveMerged`, after `autoPR` in `scanPR`; `settings.archiveMerged`, off by default): a worktree
 whose PR is MERGED, with no tracked tab other than idle, `rev-list <head>..HEAD` 0 and `wsArchive` `ifClean` (status,
-uncommitted work in a submodule, ignored files of its own: `unsaved`, `docs/dev/api.md`; the log names which); once per
+uncommitted or unpushed work in a submodule, ignored files of its own: `unsaved`, `docs/dev/api.md`; the log names which); once per
 PR (`autoArchived`: an Undo stays). It broadcasts `archived`, which App toasts with Undo (`wsRestore`); a merged PR's
 row says *merged* while the setting is on.
 

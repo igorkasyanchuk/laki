@@ -47,14 +47,15 @@
   ones reach `MEMORY_MAX`, unless the last run left them full: then by days); Project.tsx' Memory tab: *Compact now*, the last run, Log;
 - `wsPeek` (a worktree's `dirty`: `git status` lines, `ahead`: commits not in its base, `unpushed`: of those on no remote;
   a git that fails, a local, archived or gone one: none of it; `subs`, `ignored`: `unsaved`'s, below, only when there are
-  some): what App's `rmFacts` puts in the delete question (ui.tsx `ask` `facts`, `.ask-facts`; each line's `tone` and
+  some; R145: `unseen`, a worktree it couldn't look in or count (its folder gone, its base branch gone, a codespace asleep), `kept`, an
+  archived one with files Archive kept, `noTrash`, why the trash would keep nothing: `host`, `codespace`, `off`, `gone` its folder): what App's `rmFacts` puts in the delete question (ui.tsx `ask` `facts`, `.ask-facts`; each line's `tone` and
   `chip`, and text.ts `rmVerdict` over them; `peekFacts`: the *Submodules* and *Ignored files* lines), waited for 1.5 s at most;
 - `wsArchive` keeps a local worktree's uncommitted work first (files.ts `archiveKeep`: its tree as a commit at
   `refs/laki/archived/<ws>`, none when it equals HEAD's, an older one dropped then; `wsRestore`'s `archiveBack` restores it
   into the new worktree (the branch moved meanwhile: `cherry-pick -n`, its changes on top of the newer commits, a
   conflict's markers left and the ref kept) and drops the ref, `dropWs`' `archiveDrop` drops it with an archived one). `ifClean` is forced for an agent's call
   (main.ts), the CLI's without `--force` and a workflow's Archive (which fails the block). The CLI's `rm` without
-  `--force` asks `wsPeek` first, from a Laki tab too, and stops on uncommitted paths or commits on no remote.
+  `--force` asks `wsPeek` first, from a Laki tab too, and stops on anything `loseWords` names (`docs/dev/agents/asks.md`).
 - `wsRm`'s trash (wsTrash.ts, before its teardown: main.ts' handler): a local worktree with uncommitted files or commits
   on no remote (`wsPeek`; a count git couldn't make: kept anyway) keeps them with `archiveKeep(ws, refs/laki/trash/<id>,
   always)` (its parent HEAD holds the commits), an archived one's `refs/laki/archived/<id>` copied there; a record in
@@ -70,11 +71,16 @@
 - `wsArchive` `ifClean`: archives only with nothing uncommitted (the worktree goes, and that with it), else returns
   `{ dirty }`, the count of all it'd lose, with `subs` and `ignored` when there are some. worktreeOps.ts `unsaved`: status'
   lines (`--untracked-files=normal`, whatever your config says), and what `noNested`'s status doesn't count:
-  - `subs`: the submodules (the worktree's index's gitlinks, checked out) with uncommitted work. `SUB_STATUS` asks
+  - `subs`: the submodules (the worktree's index's gitlinks, checked out, those inside one too) with uncommitted work, or commits
+    on no remote of theirs (R145). `SUB_STATUS` asks
     without the submodule's own config or hooks, which an agent can write: git under a temp git dir of Laki's (only a
     `HEAD`, the recorded commit), with `GIT_WORK_TREE` the submodule, `GIT_OBJECT_DIRECTORY` its objects and a copy of
     its index (one git can't read: `read-tree HEAD`); `-c` flags over its config would leave its `filter.*.clean`.
-    One that fails counts. Through `exec`: on a host too;
+    The commits: `rev-list` of its HEAD, branches and stash over a copy of its refs there (files or reftable), `--not
+    --remotes` nor the commit the base records (at the merge base; for one inside, what that commit records), so a pin on
+    a tag alone isn't the workspace's; nor what its last fetch brought (`FETCH_HEAD`, `shallow`: their shas only), so a branch
+    that moves the pin to a commit on no branch there, as a shallow submodule's is, isn't either. No submodule: no git run
+    for it. One that fails counts. Through `exec`: on a host too;
   - `ignored`: `status --ignored=matching`'s files and folders, but those under a `REBUILT` name at any depth
     (node_modules, dist, build, .next, target, .venv, coverage, `__pycache__`, .cache, tmp, log, .DS_Store) and those
     your checkout has the same (`same`: a folder all through; a file by size and time, else its bytes up to 16 MB), as

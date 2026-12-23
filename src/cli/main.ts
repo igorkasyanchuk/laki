@@ -29,7 +29,7 @@ import type { Spend, TimeSpent } from '../shared/spend.ts'
 import { completion } from './completion.ts'
 import { can } from './can.ts'
 import { splitText } from '../shared/split.ts'
-import { type UpdateDone, updatedLine, askAgent, browseSteps, type Facts, factsSaid, groupDefaults, guideOf, GUIDES, mailSaid, newWsKit, parseWait, sentLine, specRan, state, stepsSay, waitTabs } from '../shared/tools.ts'
+import { type UpdateDone, updatedLine, askAgent, browseSteps, type Facts, factsSaid, groupDefaults, guideOf, GUIDES, loseWords, mailSaid, newWsKit, parseWait, sentLine, specRan, state, stepsSay, trashLoses, waitTabs } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
 import { blockName, boolTests, check, filesFinder, FLOW_ENDED, fixtureVars, parse, pathDiff, simPath, type FixtureExpect, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
 import { logSays } from '../shared/pageLog.ts'
@@ -986,21 +986,22 @@ async function main() {
       const m = ({ rm: 'wsRm', archive: 'wsArchive', restore: 'wsRestore', fork: 'wsFork' } as const)[cmd as 'rm' | 'archive' | 'restore' | 'fork']
       // archive: the extensions' gates run first (by you, or the agent whose tab this is); --force past them, yours only
       // R1: rm and archive take the worktree: with work only there (uncommitted paths; rm: commits on no remote too) they
-      // say so and stop; --force does it (yours only: an agent's archive is refused, its rm asks you)
+      // say so and stop; --force does it (yours only: an agent's archive is refused, its rm asks you). R145: rm's submodule
+      // changes and ignored files too, what Archive kept of an archived one, and a worktree it couldn't look in
       if (cmd === 'rm' && !flags.force) {
         // it couldn't look: said, nothing deleted; an agent's of another workspace (not its to read): wsRm's question to you names what goes
         const n = await rpc('wsPeek', { id: rest[0] }).catch(e => (/^an agent can read its own/.test(String(e?.message)) ? undefined : Promise.reject(e)))
-        const lost = [n?.dirty && `${n.dirty} uncommitted path${n.dirty === 1 ? '' : 's'}`, n?.unpushed && `${n.unpushed} commit${n.unpushed === 1 ? '' : 's'} on no remote`, n?.op && `the ${n.op} paused in it`].filter(Boolean)
-        if (lost.length) {
-          out(n, `Not deleted: ${lost.join(', ')} would go with it.\nlaki rm ${rest[0]} --force deletes it anyway`)
-          process.exit(1)
+        const lost = n ? loseWords(n, true) : []
+        if (n && lost.length) {
+          out(n, [`Not deleted: ${lost.join(', ')} would go with it.`, trashLoses(n), `laki rm ${rest[0]} --force deletes it anyway${n.unseen && !n.noTrash ? ", unless git can't keep its work in the trash: then delete it in Laki's window" : ''}`].filter(Boolean).join('\n'))
+          return void (process.exitCode = 1) // not exit(): a long list (--json, piped) would be cut at 64 KB
         }
       }
       if (flags['keep-artifacts'] && flags['delete-artifacts']) throw new Error('--keep-artifacts or --delete-artifacts, not both')
       const r = await rpc<{ held?: GateHeld[]; dirty?: number; ignored?: string[]; subs?: string[]; id?: string; path?: string; detached?: { branch: string; commits: number }; left?: string } | undefined>(m, { id: rest[0], ...(cmd === 'archive' && { ifClean: !flags.force, force: !!flags.force, from: caller() }), ...(cmd === 'rm' && { from: caller(), ...(flags['delete-artifacts'] && { dropArtifacts: true }) }) }, 120000) // C5: rm keeps its artifacts (--keep-artifacts, the default) unless --delete-artifacts
       if (r?.held) held('archive', { held: r.held })
       if (cmd === 'archive' && r?.dirty) {
-        out(r, `Not archived: ${r.dirty} uncommitted path${r.dirty === 1 ? '' : 's'}${r.ignored?.length ? ` (ignored files of its own: ${r.ignored.slice(0, 5).join(', ')})` : ''}${r.subs?.length ? ` (submodules: ${r.subs.join(', ')})` : ''}.\nCommit them first, or laki archive ${rest[0]} --force (you, not an agent): Restore brings uncommitted files back, not ignored ones`)
+        out(r, `Not archived: ${r.dirty} uncommitted path${r.dirty === 1 ? '' : 's'}${r.ignored?.length ? ` (ignored files of its own: ${r.ignored.slice(0, 5).join(', ')})` : ''}${r.subs?.length ? ` (submodules with work not committed or pushed: ${r.subs.join(', ')})` : ''}.\nCommit them first${r.subs?.length ? " (a submodule's: commit and push it there)" : ''}, or laki archive ${rest[0]} --force (you, not an agent): Restore brings uncommitted files back, not ignored ones or a submodule's work`)
         process.exit(1)
       }
       if (r?.left) console.error(`${r.left} couldn't be removed whole: what's left is there, remove it yourself`)

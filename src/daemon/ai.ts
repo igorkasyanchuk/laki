@@ -2073,7 +2073,7 @@ const MANY: AiAct['kind'][] = ['memory', 'schedule', 'tab', 'todo', 'archive', '
 // the model's words; the question's text (the model's history, the CLI) stays as it was
 async function withLose(a: AiAct, items: AiItem[]) {
   if (a.kind !== 'archive' && a.kind !== 'delete') return
-  await Promise.all(items.map(async i => Object.assign(i, { ws: i.id, lose: wsLoseParts(await wsPeek(i.id).catch(() => ({}))) })))
+  await Promise.all(items.map(async i => Object.assign(i, { ws: i.id, lose: wsLoseParts(await wsPeek(i.id).catch(() => ({ unseen: true }))) })))
 }
 // what a delete would lose, as the question says it: Laki's words only (digits, letters, commas)
 const loseText = (s: unknown) => String(s ?? '').replace(/[^\w ,]/g, '').slice(0, 120)
@@ -2100,10 +2100,10 @@ const askOptions = (a: AiAct) => (a.kind === 'run' ? ['Yes, run it', "No, don't"
 // what a delete would lose, by its kind: "2 uncommitted files, 1 commit not pushed" as uncommitted file 2, commit not pushed 1
 const loseParts = (s: string) => new Map(s.split(', ').filter(Boolean).map(x => [x.replace(/^\d+ /, '').replace(/s\b/, ''), Number(/^\d+/.exec(x)?.[0] ?? 1)] as const))
 // one of them done at the user's Yes. A delete: what it would lose looked at again, and one with more to lose now than
-// the question said stays (an agent wrote since); less (it pushed, it committed) goes. v: the state, read once for several
-async function doOne(a: AiAct, id: string, shown: string | undefined, rpc: Rpc, v?: View) {
+// the question said stays (an agent wrote since); less (it pushed, it committed) goes
+async function doOne(a: AiAct, id: string, shown: string | undefined, rpc: Rpc) {
   if (a.kind === 'delete') {
-    const now = loseText(await wsLose(rpc, id, v))
+    const now = loseText(await wsLose(rpc, id))
     const was = loseParts(shown ?? '')
     if ([...loseParts(now)].some(([k, n]) => n > (was.get(k) ?? 0))) throw new Error(`it has ${now} now, more than you were shown: ask again`)
     return rpc('wsRm', { id })
@@ -2129,7 +2129,6 @@ async function answerMany(t: Thread, m: AiMsg, n: number, only: unknown, rpc: Rp
   let stopped = false
   busy.set(t.id, () => (stopped = true))
   try {
-    const v = act.kind === 'delete' ? await rpc<View>('state').catch(() => undefined) : undefined
     for (const i of ticked) {
       if (stopped) {
         i.said = `not ${done}: stopped`
@@ -2137,7 +2136,7 @@ async function answerMany(t: Thread, m: AiMsg, n: number, only: unknown, rpc: Rp
       }
       i.said = '…'
       changed(t)
-      i.said = await doOne(act, i.id, i.text, rpc, v).then(() => done, e => `not ${done}: ${(e as Error).message}`)
+      i.said = await doOne(act, i.id, i.text, rpc).then(() => done, e => `not ${done}: ${(e as Error).message}`)
       if (auto && act.kind === 'archive' && i.said === done) botDid(t, { kind: 'archive', ws: i.id, label: bare(i.label), auto: true })
     }
     const ok = ticked.filter(i => i.said === done)

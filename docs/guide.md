@@ -1868,7 +1868,7 @@ until you turn them off; *Merge when green* is off until you turn it on. What's 
 refuses it.
 
 *Archive workspace when its PR merges* (Settings › *Git & worktrees*, off by default): the next check after a merge
-archives the workspace, if it's clean: nothing uncommitted (in a submodule too), no ignored file of its own (a `.env`
+archives the workspace, if it's clean: nothing uncommitted (in a submodule too, nor a commit there not pushed), no ignored file of its own (a `.env`
 your checkout hasn't got the same, in a submodule too; `node_modules`, `dist` and other folders a setup makes again don't count), no commit
 the PR doesn't have, no agent at work. Once per PR: *Undo* in the message brings it back for good. One that can't go
 says *merged* in the sidebar, and its log says why. Archiving by hand lists the same before you confirm.
@@ -4151,7 +4151,8 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   General › Storage: 7 to 90 days, 30 by default, or Off): the delete's toast has *Undo*, and Settings › Resources ›
   *Deleted workspaces* lists them with *Restore* (the worktree again on its branch, the files back; the branch made again
   if it was deleted since), *Delete* and *Delete all*. Kept in the project's repo (`refs/laki/trash/<id>`), not on SSH
-  hosts or codespaces (the Delete dialog says so), and not a submodule's own changes (the Delete dialog says so too).
+  hosts or codespaces, and never a submodule's own changes or commits, ignored files, or a paused merge or rebase: the Delete
+  dialog, `laki rm` and an agent's question say so.
   Its agent tabs come back asleep, with their chat, model, effort, mode, sandbox and fast as they were, their Reader draft,
   and their queue held: nothing is sent until you press *Resume queue*.
   An HTML or Markdown file opens in a viewer over the app (*Open HTML and Markdown artifacts*: *In Laki*, the default, or
@@ -4793,7 +4794,9 @@ laki canvas put signup-1 signup.html [--size phone|tablet|laptop|desktop|390x844
 laki canvas put checkout --path /checkout --edge home:checkout:Buy   # a live route of its dev server, an arrow from home to it
 laki canvas read [name] | rm <name>… | shot <name> | keep <name> | export | comments   # the frames | a PNG at its size, and any overflow | an artifact | canvas.html | the user's pins
 laki archive fix-the-login | restore … | fork … | rm …
-laki archive fix-the-login --force   # with uncommitted work too (kept, back with restore); rm --force: unpushed work goes
+laki archive fix-the-login --force   # with uncommitted work too (kept, back with restore; not a submodule's work or ignored files)
+laki rm fix-the-login   # when work would go with it, names it, deletes nothing and exits 1: uncommitted files, commits not pushed, submodule changes, ignored files, a paused merge
+laki rm fix-the-login --force   # deletes it anyway: files and commits go to the trash, submodule changes and ignored files don't
 laki rm fix-the-login --delete-artifacts   # its artifacts too (by default they're kept: Settings › Resources › Artifacts of deleted workspaces)
 laki rename . "fix the login redirect"                  # in a Laki tab: . is its own workspace
 laki rename . "login redirect" --asked                  # an agent, over a name you gave it: only when you asked

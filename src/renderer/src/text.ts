@@ -1146,20 +1146,24 @@ export function menuKeys(acts: { key?: string; label: string }[]) {
 
 // what Delete or Archive comes to, over its facts (App's rmFacts): bad when uncommitted files are lost, warn when
 // something needs minding (commits not pushed, a PR not merged, agents at work, artifacts deleted), ok when its PR is
-// merged or it has nothing of its own (a worktree with no changes or commits); unknown counts (wsPeek too slow) say nothing,
-// a merged PR's worktree included (its uncommitted files weren't counted)
+// merged or it has nothing of its own (a worktree with no changes or commits); unknown counts (an older daemon's) say nothing,
+// a merged PR's worktree included (its uncommitted files weren't counted); unseen (R145): wsPeek couldn't look, or was too
+// slow, so never Safe. saved: an archived one with files Archive kept (the trash keeps those on, when it's on)
 // cs: a codespace archived (stopped: its files stay until GitHub deletes it, after its retention period)
-export type RmState = { archive?: boolean; kids?: number /* stacked workspaces on top of it */; trash?: number /* delete: days its files are kept to undo (wsTrash.ts) */; cs?: boolean; worktree: boolean; dirty?: number; subs?: number; ignored?: number; op?: string /* R128: a merge or a rebase paused in it: an archive refuses, a delete loses it */; ahead?: number; unpushed?: number; lost?: boolean; kept?: boolean; pr?: { number: number; state: string }; busy: number; artifacts: number; keptArts: boolean } // kept: an archive that keeps uncommitted files for Restore (R2: a local worktree's)
+export type RmState = { archive?: boolean; kids?: number /* stacked workspaces on top of it */; trash?: number /* delete: days its files are kept to undo (wsTrash.ts) */; cs?: boolean; worktree: boolean; dirty?: number; subs?: number; ignored?: number; op?: string /* R128: a merge or a rebase paused in it: an archive refuses, a delete loses it */; unseen?: boolean; saved?: boolean; ahead?: number; unpushed?: number; lost?: boolean; kept?: boolean; pr?: { number: number; state: string }; busy: number; artifacts: number; keptArts: boolean } // kept: an archive that keeps uncommitted files for Restore (R2: a local worktree's)
+const blind = (s: RmState) => s.worktree && s.lost && s.unseen
 export function rmVerdict(s: RmState): { tone: 'ok' | 'warn' | 'bad'; text: string } | undefined {
   const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`
   const merged = s.pr?.state === 'MERGED'
   const open = !!s.pr && !merged && s.pr.state !== 'CLOSED'
-  // subs, ignored: what git status doesn't count (wsPeek's): submodules with uncommitted work, ignored files of its own
-  const lost = (s.lost ? [s.dirty && !s.kept && `${n(s.dirty, 'uncommitted file')} ${s.dirty === 1 ? 'is' : 'are'} lost`, s.subs && `uncommitted work in ${n(s.subs, 'submodule')} is lost`, s.ignored && `${n(s.ignored, 'ignored file')} ${s.ignored === 1 ? 'is' : 'are'} lost`, s.op && (s.archive ? `continue or abort the ${s.op} paused in it` : `the ${s.op} paused in it is lost`)] : []).filter(Boolean) as string[]
+  // subs, ignored: what git status doesn't count (wsPeek's): submodules with uncommitted or unpushed work, ignored files of its own
+  const lost = (s.lost ? [s.dirty && !s.kept && `${n(s.dirty, 'uncommitted file')} ${s.dirty === 1 ? 'is' : 'are'} lost`, s.subs && `work in ${n(s.subs, 'submodule')} is lost`, s.ignored && `${n(s.ignored, 'ignored file')} ${s.ignored === 1 ? 'is' : 'are'} lost`, s.op && (s.archive ? `continue or abort the ${s.op} paused in it` : `the ${s.op} paused in it is lost`)] : []).filter(Boolean) as string[]
   const cs = s.cs && [s.dirty && n(s.dirty, 'uncommitted file'), s.unpushed && n(s.unpushed, 'unpushed commit')].filter(Boolean).join(' and ')
   const mind = [
     cs && `${cs} stay only while the codespace does: GitHub deletes a stopped one after its retention period (30 days by default)`,
     s.lost && s.kept && s.dirty && (s.trash ? `${n(s.dirty, 'uncommitted file')} ${s.dirty === 1 ? 'is' : 'are'} kept ${s.trash} days (Undo brings ${s.dirty === 1 ? 'it' : 'them'} back)` : `${n(s.dirty, 'uncommitted file')} ${s.dirty === 1 ? 'comes' : 'come'} back with Restore (gone once the archive is deleted)`),
+    blind(s) && "what's in it couldn't be checked",
+    s.saved && `what Archive kept ${s.trash ? `stays ${s.trash} days (Undo brings it back)` : 'goes'}`,
     s.unpushed && !s.cs && `${n(s.unpushed, 'commit')} not pushed (kept on the branch here)`,
     open && `PR #${s.pr!.number} isn't merged yet`,
     s.kids && `${n(s.kids, 'workspace')} ${s.kids === 1 ? 'is' : 'are'} on top of it`,
@@ -1193,7 +1197,8 @@ export function bulkRisk(states: RmState[], archive: boolean): { tone: 'ok' | 'w
   const open = states.filter(s => s.pr && s.pr.state !== 'MERGED' && s.pr.state !== 'CLOSED').length
   const busy = sum(s => s.busy)
   const cs = states.filter(s => s.cs && (s.dirty || s.unpushed)).length
-  const mind = [open && `${n(open, 'PR')} still open`, busy && `${n(busy, 'agent')} at work ${busy === 1 ? 'stops' : 'stop'}`, kept && `${n(kept, 'uncommitted file')} kept ${archive ? 'for Restore' : 'in Deleted workspaces'}`, cs && `${n(cs, 'codespace')} keep${cs === 1 ? 's' : ''} its work only until GitHub deletes it`].filter(Boolean)
+  const [unseen, saved] = [states.filter(blind).length, states.filter(s => s.saved).length]
+  const mind = [unseen && `${n(unseen, 'workspace')} couldn't be checked`, saved && `what Archive kept of ${saved} goes${states.every(s => !s.saved || s.trash) ? ' to Deleted workspaces' : ''}`, open && `${n(open, 'PR')} still open`, busy && `${n(busy, 'agent')} at work ${busy === 1 ? 'stops' : 'stop'}`, kept && `${n(kept, 'uncommitted file')} kept ${archive ? 'for Restore' : 'in Deleted workspaces'}`, cs && `${n(cs, 'codespace')} keep${cs === 1 ? 's' : ''} its work only until GitHub deletes it`].filter(Boolean)
   const tone = v.some(x => x?.tone === 'bad') ? 'bad' : v.some(x => x?.tone === 'warn') || losers ? 'warn' : 'ok'
   const text = losers
     ? `${losers} of ${states.length} lose work: ${lost.filter(([k]) => k).map(([k, one, end]) => `${n(k, one)}${end}`).join(', ')}${mind.length ? `; ${mind.join('; ')}` : ''}`
