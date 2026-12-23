@@ -16,7 +16,7 @@ Show now* over the composer; `botShowNow { id }` (GATES: the user's) lets one wa
 R11, Fresh chat (`Bot.rotate`: `at` HH:MM daily, `turns`, `context` %, `summarize`; bots.ts `rotateOf` checks each): `botWork.ts`
 `botRotate` weighs it with each tick (`botsTick`) and as each of its turns ends (ai.ts' finally), only while the chat is free
 (`aiChatNow`: not busy, nothing queued, no open ask, a user message in it); context is its last ask's input tokens
-(`Thread.lastIn`, cached too) of a 200k window. `summarize`: one `aiOnce` on its backend (its cost: `botSpend`, `onCall`,
+(`Thread.lastIn`, cached too) of its model's window (`ctxOf`: the model that answered, `Thread.lastModel`; ctxWindow.ts). `summarize`: one `aiOnce` on its backend (its cost: `botSpend`, `onCall`,
 now also for OpenRouter's) of at most 200 words, kept by `botRemember` as one learned line (1,600 characters). Then
 `aiRotate` writes the chat to `<bot>/chats/<ISO>.json` (0600) and starts a fresh one with its line *A fresh chat (why).
 Open tasks: n.*; `rotatedAt` on the bot. Previous chats: `botChats { id, name? }` (the list, or one), `botChatRm`

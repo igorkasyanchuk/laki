@@ -70,9 +70,9 @@ test('A27: a short prompt with a hard part is no small task; a typo, formatting 
 })
 
 test('A27: tiers by name', () => {
-  for (const m of ['gpt-5.3-codex', 'gpt-5.1-codex-max', 'grok-4', 'grok-4.5', 'claude-opus-5-5', 'claude-fable-5-2', 'gemini-3.1-pro-preview', 'o3']) assert.equal(tier(m), 2, m)
-  for (const m of ['gpt-5-mini', 'gpt-5-nano', 'grok-4-fast', 'grok-4-1-fast-reasoning', 'claude-haiku-5-5', 'gemini-3.8-flash', 'o3-mini']) assert.equal(tier(m), 0, m)
-  for (const m of ['claude-sonnet-5-5', 'gemini-exp-1206', 'gpt-4.1']) assert.equal(tier(m), 1, m)
+  for (const m of ['gpt-5.3-codex', 'gpt-5.1-codex-max', 'grok-4', 'grok-4.5', 'grok-5', 'gpt-6.3-astra', 'openai/gpt-6-sol', 'claude-opus-5-5', 'claude-fable-5-2', 'gemini-3.1-pro-preview', 'o3']) assert.equal(tier(m), 2, m)
+  for (const m of ['gpt-6.3-astra-mini', 'gpt-5-mini', 'gpt-5-nano', 'grok-4-fast', 'grok-4-1-fast-reasoning', 'claude-haiku-5-5', 'gemini-3.8-flash', 'o3-mini']) assert.equal(tier(m), 0, m)
+  for (const m of ['claude-sonnet-5-5', 'gemini-exp-1206', 'gpt-4.1', 'gpt-35-turbo', 'grok-3']) assert.equal(tier(m), 1, m)
 })
 
 test('A27: first-try shares within 5%: a small or docs task goes to the cheaper a merge, and says so', () => {

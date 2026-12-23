@@ -295,7 +295,7 @@ export function aiMayAlert(chat?: string) {
 // ended: a spec's or brainstorm's chat unused PLAN_CHAT_IDLE: the next ask starts it again, empty
 type Thread = { id: string; file: string; chat: AiMsg[];
   memo?: MemoryFrom /* F10: its turn's ask's source (bots.ts botRemember) */; resume: Record<string, string | undefined>; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; autoYes?: string[] /* Never ask: its cards, Yes once the turn ends */; signal?: AbortSignal /* its turn's: Stop (laki_bot_run's command ends with it) */; shots?: string[]; queue?: Queued[];
-  going?: Queued[] /* R43: out of the queue, its ask not in the chat yet */; rec?: ReturnType<typeof turnRec> /* F45: a bot's turn, recorded (botTurns.ts) */; trace?: AiTrace[] /* A62: this turn's tools, for its answer */; turnAt?: number /* its start: Activity's Open turn */; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number; origin?: string /* Bots' Activity: where a turn not the user's own came from */; lastIn?: number /* its last ask's input tokens: R11's context */ } // hops: the hand-offs this turn came through (another bot's, an agent's, Telegram's below Control) // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
+  going?: Queued[] /* R43: out of the queue, its ask not in the chat yet */; rec?: ReturnType<typeof turnRec> /* F45: a bot's turn, recorded (botTurns.ts) */; trace?: AiTrace[] /* A62: this turn's tools, for its answer */; turnAt?: number /* its start: Activity's Open turn */; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number; origin?: string /* Bots' Activity: where a turn not the user's own came from */; lastIn?: number; lastModel?: string /* its last ask's input tokens: R11's context */ } // hops: the hand-offs this turn came through (another bot's, an agent's, Telegram's below Control) // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
 const threads = new Map<string, Thread>()
 // what you send while it answers (aiAsk queue): the next ask as the answer ends (any end, Stop too); aiUnqueue drops one
 // first. rpc: its sender's own (your window's, a phone's with remote access's gates): it runs with it, never with the ask
@@ -377,7 +377,7 @@ const fresh = (t: Thread) => ((t.chat = []), (t.resume = {}), (t.ended = undefin
 export function aiChatNow(chat: string) {
   const t = thread(chat)
   const c = t.chat
-  return { busy: busy.has(t.id), queued: !!t.queue?.length, msgs: c.length, asks: c.slice(c.findLastIndex(m => m.role === 'user') + 1).some(askOpen), turns: c.filter(m => m.role === 'user').length, from: c[0]?.at ?? t.at, lastIn: t.lastIn, text: () => c.filter(m => m.role === 'user' || m.role === 'ai').map(m => `${m.role === 'ai' ? 'You' : m.laki ? 'Laki' : 'The user'}: ${(m.text || '(an image)').slice(0, 2000)}`).join('\n\n').slice(-40_000) }
+  return { busy: busy.has(t.id), queued: !!t.queue?.length, msgs: c.length, asks: c.slice(c.findLastIndex(m => m.role === 'user') + 1).some(askOpen), turns: c.filter(m => m.role === 'user').length, from: c[0]?.at ?? t.at, lastIn: t.lastIn, lastModel: t.lastModel, text: () => c.filter(m => m.role === 'user' || m.role === 'ai').map(m => `${m.role === 'ai' ? 'You' : m.laki ? 'Laki' : 'The user'}: ${(m.text || '(an image)').slice(0, 2000)}`).join('\n\n').slice(-40_000) }
 }
 const CHATS_KEEP = 30
 export function aiRotate(chat: string, seed: string) {
@@ -388,7 +388,7 @@ export function aiRotate(chat: string, seed: string) {
   writeAtomic(join(d, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`), JSON.stringify({ chat: t.chat, at: t.at }), 0o600)
   for (const f of readdirSync(d).filter(f => /^[\dTZ-]{10,40}\.json$/.test(f)).sort().slice(0, -CHATS_KEEP)) rmSync(join(d, f), { force: true }) // R17: the newest 30
   fresh(t)
-  t.lastIn = undefined
+  t.lastIn = t.lastModel = undefined
   say(t, 'ai', seed)
   return true
 }
@@ -713,7 +713,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   } finally {
     Object.assign(call, { model: r.model, in: r.in, out: r.out, ...(r.cached && { cachedIn: r.cached }), cost: r.cost, ...(r.est && { est: true as const }), tools: r.calls, ms: Date.now() - t0 })
     t.rec = void t.rec?.end({ text: r.text, cost: r.cost, model: r.model, ...(call.error && { error: call.error }) })
-    if (r.in) t.lastIn = r.last ?? r.in // its context now: the last request's prompt, cached tokens in it (every backend's in counts them)
+    if (r.in) (t.lastIn = r.last ?? r.in), (t.lastModel = r.model) // its context now, and whose (A92): the last request's prompt, cached tokens in it (every backend's in counts them)
     busy.delete(t.id)
     if (bot) botKeyDrop(t.id) // F16: its key goes with its turn
     const yes = ctl.signal.aborted ? [] : (t.autoYes ?? [])

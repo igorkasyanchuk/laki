@@ -3,13 +3,20 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ctxSaid, ctxWindow } from '../src/shared/ctxWindow.ts'
 import { ctxSize } from '../src/shared/modelLabel.ts'
+import { AI_MODEL } from '../src/shared/types.ts'
 import MODELS from '../src/shared/models.json' with { type: 'json' }
 import { modelsOf } from '../scripts/prices.ts'
 
 test('ctxWindow: [1m] and 1M, a size its name says, by family, else 200k', () => {
   for (const [m, n] of [
     ['', 200e3],
-    ['anthropic/claude-sonnet-5.5', 200e3],
+    [AI_MODEL, 1e6],
+    ['claude-sonnet-5.5', 1e6],
+    ['claude-opus-5.9', 1e6],
+    ['claude-haiku-4.5', 200e3],
+    ['anthropic/claude-opus-4.1', 200e3], // older than any the table has: no guess by a newer one
+    ['openai/gpt-6.9-astra', 1050e3],
+    ['claude-sonnet-5.5-32k', 32e3],
     ['opus[1m]', 1e6],
     ['claude-sonnet-4-1m', 1e6],
     ['local/qwen-32k', 32e3],
@@ -17,7 +24,7 @@ test('ctxWindow: [1m] and 1M, a size its name says, by family, else 200k', () =>
     ['mistral-64k-instruct', 64e3],
     ['openai/gpt-5.1', 400e3],
     ['gpt-5-codex', 400e3],
-    ['google/gemini-3-pro', 1e6],
+    ['google/gemini-3-pro', 1048576],
     ['x-ai/grok-4', 256e3],
     ['x-ai/grok-4.1-fast', 2e6],
   ] as const)

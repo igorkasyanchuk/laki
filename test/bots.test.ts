@@ -827,6 +827,16 @@ test("bots: a turn mid-summary holds the fresh chat; a 32k model's % is of 32k; 
   await until(async () => (await rig.rpc('botChats', { id: b2.id })).chats.length === 1, 'rotated at 62% of 32k')
   assert.match((await rig.rpc('aiState', { chat: `bot:${b2.id}` })).chat[0].text, /at 6\d% of its context/)
 
+  // A92: Laki AI's own model, its id with a dot, has 1M: 300k in is 30%
+  const b3 = await rig.rpc('botAdd', { name: 'Wide' })
+  await rig.rpc('botSet', { id: b3.id, rotate: { context: 50 } })
+  or.answers.push(reply({ content: 'Wide.' }, { prompt_tokens: 300_000, completion_tokens: 5, cost: 0.01 }), reply({ content: 'Full.' }, { prompt_tokens: 600_000, completion_tokens: 5, cost: 0.01 }))
+  await rig.rpc('botAsk', { id: b3.id, text: 'wide' })
+  await sleep(300)
+  assert.equal((await rig.rpc('botChats', { id: b3.id })).chats.length, 0)
+  await rig.rpc('botAsk', { id: b3.id, text: 'full' })
+  await until(async () => (await rig.rpc('botChats', { id: b3.id })).chats.length === 1, 'rotated at 60% of 1M')
+
   // the newest 30 kept
   const d = join(rig.data, 'bots', b2.id, 'chats')
   for (let i = 0; i < 32; i++) writeFileSync(join(d, `2020-01-${String(i + 1).padStart(2, '0')}T00-00-00-000Z.json`), '{"chat":[{"role":"user","text":"x"}]}')

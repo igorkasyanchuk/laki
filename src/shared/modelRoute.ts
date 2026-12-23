@@ -16,7 +16,7 @@ const PRIOR = 0.5 // first-try share with too few checks to say
 const MIN_RUNS = 3
 const CLOSE = 0.0501 // first-try shares this near are the same (5%, and a float's crumb)
 // a model's tier by its name's words: small (quick, cheap), big (the strongest), else mid. Whole words: gemini isn't mini
-export const tier = (m: string) => (/\b(?:haiku|mini|nano|flash|lite|fast)\b/i.test(m) ? 0 : /opus|fable|\b(?:pro|max|ultra|o3)\b|grok-4|gpt-5/i.test(m) ? 2 : 1)
+export const tier = (m: string) => (/\b(?:haiku|mini|nano|flash|lite|fast)\b/i.test(m) ? 0 : /opus|fable|\b(?:pro|max|ultra|o3)\b|\bgrok-(?:[4-9]|1\d)(?!\d)|\bgpt-(?:[5-9]|1\d)(?!\d)/i.test(m) ? 2 : 1)
 const WANT: Record<RouteTask['size'], number[]> = { S: [0, 1, 2], M: [1, 2, 0], L: [2, 1, 0] }
 const EFFORT: Record<RouteTask['size'], string> = { S: 'low', M: 'medium', L: 'high' }
 const NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex', grok: 'Grok', gemini: 'Antigravity', cursor: 'Cursor' }
