@@ -10,7 +10,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { procListens, procParent, procPeer, progName } from '../src/daemon/peer.ts'
 import { spawn } from 'node:child_process'
-import { connect, fresh, pty, seen, sleep, until, shared } from './helpers.ts'
+import { connect, fresh, pty, seen, until, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
@@ -445,13 +445,14 @@ test("S1: a terminal Laki hasn't seen is held until you allow it in the window: 
   const tab = (await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.workspace === ws.id), 'its agent')).id
   const { port, token } = rig.info()
   const laki = `${process.execPath} --experimental-strip-types --no-warnings ${fileURLToPath(new URL('../src/cli/main.ts', import.meta.url))}`
+  let shown = '' // what the last one's terminal shows so far
   // sh under script: one terminal, its session's leader sh, for every command in the line; daemon.json's token
   const term = (line: string) =>
     new Promise<string>(ok => {
       const sh = pty(['sh', '-c', line], rig.env)
       const c = spawn(sh.file, sh.args, { env: sh.env, stdio: ['ignore', 'pipe', 'pipe'] })
-      let out = ''
-      c.stdout.on('data', d => (out += d))
+      let out = (shown = '')
+      c.stdout.on('data', d => (shown = out += d))
       c.on('exit', () => ok(out))
     })
   const name = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).name
@@ -476,7 +477,7 @@ test("S1: a terminal Laki hasn't seen is held until you allow it in the window: 
   at = app.events.length
   run = term(`${laki} rename ${ws.id} first && ${laki} rename ${ws.id} second`)
   ask = await asked(at)
-  await sleep(500) // past the CLI's hint
+  await until(() => shown.includes("Approve this terminal in Laki's window"), "the CLI's hint") // it asks the daemon first: slow on a loaded machine
   await app.call('termAnswer', { req: ask.req, allow: true })
   assert.match(await run, /Approve this terminal in Laki's window/)
   assert.equal(await name(), 'second')

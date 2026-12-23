@@ -625,6 +625,7 @@ test("#3: a worker that can't go on tells its lead once, in its chat (a plan lim
     process.kill(pid, 'SIGKILL')
     await until(async () => (await rig.tab('worker')).stuck?.kind === 'exited', 'exited mid-turn')
     await until(async () => (await rig.screen(lead.id)).includes('its process ended mid-turn'), 'told the lead')
+    await until(async () => (await told()) === 2, "the lead's answer to it") // counted below: its answer comes after the message
   }
   // a workspace of yours (no lead): X49, a plan limit is yours to hear (its card's Continue on the other agent); no lead told
   const mine = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mine' })
