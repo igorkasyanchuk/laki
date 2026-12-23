@@ -343,7 +343,42 @@ export const FIND: [string, string, string?][] = [
   ['resources', 'Artifacts of deleted workspaces', 'kept artifacts deleted workspace removed storage files restore screenshots reports trash'],
   ['resources', 'Sleep idle agents after', 'memory ram free idle suspend hibernate'],
   ['resources', 'Unload hidden pages over a memory budget', 'browser memory ram free webview discard tabs'],
+  // F61: on their pages before Find had them (LISTED_LATE)
+  ['general', "Keep a deleted workspace's artifacts", 'artifacts storage kept files deleted removed workspace'],
+  ['general', 'New Window', 'page new window tasks labs'],
+  ['general', 'Bots', 'bots assistants page labs named helper'],
+  ['general', 'Desktops', 'desktops spaces groups of projects labs'],
+  ['general', 'HDR glow (Labs)', 'hdr glow bright xdr screen labs'],
+  ['notifications', 'While sharing the screen', 'recording broadcast quiet zoom share record screen automatic'],
+  ['notifications', 'Cache went cold', 'prompt cache expired cold cost context big'],
+  ['notifications', 'Compact before the cache goes cold', 'prompt cache compact warm context cost automatic'],
+  ['git', 'Copy untracked files to new worktrees', 'untracked files copy worktree new'],
+  ['layout', "Use the system's title bar", 'title bar linux frame window buttons native'],
+  ['layout', "Tint with the project's color", 'project color glass tint'],
+  ['layout', 'Hide the rail', 'rail icons strip hide auto hover'],
+  ['layout', 'Labels', 'rail icons words under labels'],
+  ['layout', 'GitHub pictures', 'avatars github pictures authors'],
+  ['extras', 'Show them', 'bubbles floating island agents over other apps show'],
+  ['extras', 'Follow active display', 'bubbles screen monitor display follow'],
+  ['extras', 'Card on hover', 'bubbles card hover'],
+  ['extras', '+ button', 'bubbles plus new workspace button'],
+  ['terminal', 'Workspace addresses', 'localhost address url dev server workspace proxy'],
+  ['terminal', 'Smooth cursor', 'cursor glide animation smooth'],
+  ['remote', 'Offer on my nearby devices', 'handoff iphone ipad nearby continuity remote'],
 ]
+
+// the settings a search finds (Settings' Find, ⌘K: F61): every word typed in its title, its words or its section's name;
+// a card FIND has twice (Layout's Sidebar) once
+export type SettingHit = { sec: string; title: string; where: string }
+export function settingHits(q: string, sections: readonly { id: string; label: string }[] = SECTIONS): SettingHit[] {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return []
+  const hits = FIND.flatMap(([sec, title, more]) => {
+    const where = sections.find(x => x.id === sec)?.label
+    return where && words.every(w => `${title} ${more ?? ''} ${where}`.toLowerCase().includes(w)) ? [{ sec, title, where }] : []
+  })
+  return hits.filter((r, i) => hits.findIndex(x => x.sec === r.sec && x.title === r.title) === i)
+}
 
 // U10: Settings' Basic view (Basic | All, atop its nav): four heads, each some sections' cards by their titles ('*': all
 // of that section's), what most people change; All is every section as it is
@@ -586,7 +621,16 @@ export const HELP: Record<string, SettingHelp> = {
 // known (by section and title, kept by the app: laki.settingsKnown). None known yet (a fresh install): none new, all known
 export const findKey = (f: [string, string, string?]) => `${f[0]}|${f[1]}`
 // settings that were there before Find listed them: never "new"
-const LISTED_LATE = new Set(['appearance|Text size', 'layout|Text size'])
+const LISTED_LATE = new Set([
+  'appearance|Text size', 'layout|Text size',
+  "general|Keep a deleted workspace's artifacts", 'general|New Window', 'general|Bots',
+  'general|Desktops', 'general|HDR glow (Labs)', 'notifications|While sharing the screen',
+  'notifications|Cache went cold', 'notifications|Compact before the cache goes cold', 'git|Copy untracked files to new worktrees',
+  "layout|Use the system's title bar", "layout|Tint with the project's color", 'layout|Hide the rail',
+  'layout|Labels', 'layout|GitHub pictures', 'extras|Show them',
+  'extras|Follow active display', 'extras|Card on hover', 'extras|+ button',
+  'terminal|Workspace addresses', 'terminal|Smooth cursor', 'remote|Offer on my nearby devices',
+])
 // U119: rows in another section than before, by title: the section each was known in
 const MOVED_FROM: Record<string, string> = {
   'Keep the Mac awake while agents work': 'git', 'Keep the screen on': 'git', 'When everything is done': 'git', 'Terminals outlive the daemon': 'git',

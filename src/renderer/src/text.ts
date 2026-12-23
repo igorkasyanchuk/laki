@@ -876,8 +876,8 @@ export function fuzzy(q: string, s: string): number {
 // everything as before (fuzzy over the label and hint, a recent pick a little ahead), the suggestions first when they
 // match, then each kind under its heading, the best match's group first. A PR or issue link pasted matches only the items
 // whose find has that link (a workspace's PR, issue and related ones), its /files or #comment tail aside
-export type PalKind = 'for' | 'needs' | 'ws' | 'tab' | 'action'
-const PAL_HEADS: Record<Exclude<PalKind, 'for'>, string> = { needs: 'Needs you', ws: 'Workspaces', tab: 'Tabs', action: 'Actions' }
+export type PalKind = 'for' | 'needs' | 'ws' | 'tab' | 'action' | 'setting'
+const PAL_HEADS: Record<Exclude<PalKind, 'for'>, string> = { needs: 'Needs you', ws: 'Workspaces', tab: 'Tabs', action: 'Actions', setting: 'Settings' }
 export const PAL_RECENT = 30 // laki.recent's length
 export const linkKey = (s: string) => /^\s*(https?:\/\/\S+?\/(?:pull|issues|merge_requests|pull-requests)\/\d+)(?:[/?#]\S*)?\s*$/i.exec(s)?.[1].toLowerCase() // GitHub's, GitLab's, Bitbucket's
 // visits: workspaces by when you last opened one (from anywhere: the sidebar, ⌘J, a link), newest first, the one you're in
@@ -898,6 +898,10 @@ export function paletteGroups<T extends { label: string; hint?: string; kind?: P
   const link = linkKey(q)
   const name = q.trim().toLowerCase()
   for (const x of items) {
+    if (kind(x) === 'setting') {
+      if (!link) score.set(x, x.label.toLowerCase() === name ? 100 : fuzzy(q, x.label) / 2) // F61: found by its words already (paletteSettings.ts); its group after an action that fits as well
+      continue
+    }
     if (link) {
       if (x.find?.some(u => linkKey(u) === link)) score.set(x, 1)
       continue
@@ -911,7 +915,7 @@ export function paletteGroups<T extends { label: string; hint?: string; kind?: P
   }
   const hits = [...score.keys()].sort((a, b) => score.get(b)! - score.get(a)!)
   // the best match's group first (Enter picks it); the suggestions ahead of an equal one
-  return (['for', 'needs', 'ws', 'tab', 'action'] as const).map(k => of(k, hits)).filter(g => g.items.length).sort((a, b) => score.get(b.items[0])! - score.get(a.items[0])!)
+  return (['for', 'needs', 'ws', 'tab', 'action', 'setting'] as const).map(k => of(k, hits)).filter(g => g.items.length).sort((a, b) => score.get(b.items[0])! - score.get(a.items[0])!)
 }
 
 // q's characters in order in s, case aside: a score (contiguous runs and word starts count more) and

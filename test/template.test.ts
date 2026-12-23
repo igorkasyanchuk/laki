@@ -486,6 +486,10 @@ test("the palette's groups: suggestions, needs you, recent, then workspaces, tab
   assert.deepEqual(heads(paletteGroups(items, 'cart', [])), ['Workspaces: cart', 'Tabs: cart / claude'])
   assert.deepEqual(heads(paletteGroups(items, 'fix', []))[0], 'For this workspace: Fix CI: send #42')
   assert.deepEqual(paletteGroups(items, 'zzz', []), [])
+  // F61: settings found by their words come as given (cost: Tokens and cost, Budget), after an action that fits as well
+  const found = [{ label: 'Tokens and cost', kind: 'setting' as const }, { label: 'Budget', kind: 'setting' as const }]
+  assert.deepEqual(heads(paletteGroups([...items, ...found], 'cost', [])), ['Settings: Tokens and cost, Budget'])
+  assert.deepEqual(heads(paletteGroups([...items, { label: 'Help cards', kind: 'setting' as const }], 'help', [])), ['Actions: Help', 'Settings: Help cards'])
   // a page named as typed beats a workspace (needs you, even) whose name holds the word, and a longer action
   const pages = [{ label: 'onboarding-screens is done', kind: 'needs' as const }, { label: 'onboarding-screens', kind: 'ws' as const }, { label: 'Board: every workspace by where it is', kind: 'action' as const }, { label: 'Ask Laki AI later…' }, { label: 'Laki AI: ask Laki to work your agents' }]
   assert.equal(paletteGroups(pages, 'Board', [])[0].items[0].label, 'Board: every workspace by where it is')

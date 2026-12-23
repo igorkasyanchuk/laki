@@ -7,7 +7,7 @@ import type { Call } from '../../shared/api'
 import { BrowserGate, SignInsGroup, Terminals, TrustedClients, WhatsOpen } from './SettingsClients'
 import type { OpenFrom } from '../../shared/whatsOpen'
 import { FitAddon } from '@xterm/addon-fit'
-import { BASIC, FIND, findKey, freshOf, isBasic, PARENTS, SECTIONS, type SettingsView, spotSection, spotTitle, viewFor, viewSaved } from '../../shared/settingsMap'
+import { BASIC, FIND, findKey, freshOf, isBasic, PARENTS, SECTIONS, settingHits, type SettingsView, spotSection, spotTitle, viewFor, viewSaved } from '../../shared/settingsMap'
 import { Terminal } from '@xterm/xterm'
 import { termBroadcast } from './termBc'
 import { type CSSProperties, Fragment, useEffect, useMemo, useRef, useState } from 'react'
@@ -1010,13 +1010,9 @@ export function SettingsPage(p: {
   const { shown: found, more: foundMore } = findCut(!words.length
     ? []
     : [
-        ...FIND.flatMap(([sec, title, more]) => {
-          const where = sections.find(x => x.id === sec)?.label
-          return where && hits(`${title} ${more ?? ''} ${where}`) ? [{ sec, title, where: isBasic([sec, title]) ? `${where} · Basic` : where }] : []
-        }),
+        ...settingHits(findQ, sections).map(r => (isBasic([r.sec, r.title]) ? { ...r, where: `${r.where} · Basic` } : r)),
         ...(p.projects ?? []).filter(x => hits(`${x.name} project`)).map(x => ({ sec: `project:${x.id}`, title: x.name, where: 'Project' })),
-      ]
-        .filter((r, i, all) => all.findIndex(x => x.sec === r.sec && x.title === r.title) === i)) // FIND has a card more than once (Layout's Sidebar): one row, one key (a key twice left a stale row in the nav)
+      ])
   const changed = changedRows(s, p.managed?.keys).filter(r => sections.some(x => x.id === r.sec)) // U120: not as Laki has them; each stated on Reset (an unset key wouldn't replace the saved one)
   const [onlyChanged, setOnlyChanged] = useState(false)
   const resets = new Map(changed.filter(r => on(r.sec)).map(r => [r.title, { was: defaultSays(r.def), reset: () => set({ [r.key]: r.def } as Partial<AppSettings>) }]))

@@ -865,6 +865,17 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // place more: an extension's item in the foot's ⋯ menu, with Video, Meme and Timer (ui-smoke.ts' Docs)
     ['more-menu', click('.foot-more'), () => hasText('.menu-item', 'Docs')],
     ['palette', async () => (await key('Escape')(), await key('k', true)()), '.palette-input'],
+    // F61: a plain switch found and turned in ⌘K, then back as it was; the palette open again
+    ['palette-setting', async () => {
+      await key('Escape')(), await waitFor(async () => !(await has('.palette-input')), 'the one before gone')
+      await key('k', true)(), await waitFor(() => has('.palette-input'), 'the palette')
+      await typeIn('.palette-input', 'turn timers')
+      await waitFor(() => hasText('.palette-item.sel', 'Turn timers'), 'the setting, first')
+      await js("document.querySelector('.palette-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))")
+      await waitFor(async () => (await rpc<View>('state')).settings.timers === true, 'turned on')
+      await rpc('settingsSet', { timers: false })
+      await key('k', true)()
+    }, '.palette-input'],
     // C29: the default account switched from ⌘K: the open chats still on the one before, and Restart them (not pressed:
     // later steps need their agents as they are)
     ['account-switch', async () => {

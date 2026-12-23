@@ -1,6 +1,7 @@
 // U120: a setting that isn't as Laki has it: a dot and a Reset by its title (SettingsKit's Says), and Settings' Changed (n).
 // Each: its title as the page writes it, its key, its value from the start; by section. test/settings-map.test.ts holds
 // them to the pages
+import { PARENTS } from '../../shared/settingsMap.ts'
 import { CHAT_KEEP_DAYS, FONT_SIZE, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, SCROLL, SCROLLBACK, STORAGE_DAYS, WS_TRASH_DAYS } from '../../shared/types.ts'
 
 type Value = string | number | boolean
@@ -78,3 +79,6 @@ export const changedRows = (s: object, locked: readonly string[] = []): Changed[
   Object.entries(DEFAULTS).flatMap(([sec, rows]) => rows.filter(([, key, def]) => !locked.includes(key) && String((s as Record<string, Value | null | undefined>)[key] ?? def) !== String(def)).map(([title, key, def]) => ({ sec, title, key, def })))
 // a value in words, for the Reset's tip
 export const defaultSays = (def: Value) => (def === true ? 'on' : def === false ? 'off' : String(def))
+// F61: what ⌘K turns on or off in place: the plain switches above. Not remote access's, nor one that only shows while
+// another is on (PARENTS): those open in Settings
+export const TOGGLES = Object.entries(DEFAULTS).flatMap(([sec, rows]) => rows.flatMap(([title, key, def]) => (typeof def === 'boolean' && sec !== 'remote' && !PARENTS[title] ? [{ sec, title, key, def }] : [])))

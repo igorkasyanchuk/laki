@@ -76,3 +76,9 @@ over its words. `typedOf` leaves it out: your prompts' history and the ▲▼ li
 goes without it, the strip staying for the next message.
 - **A toast's Open** (U117): one whose words name a setting (*Settings › General › Pages*) gets *Open* after its own
   buttons: AppParts.tsx `useToasts` reads it with settingsMap.ts `settingsLink` (loaded then, out of the first load).
+- **Settings in ⌘K** (F61): once something is typed, paletteSettings.ts `settingRows` (loaded as the palette opens) gives
+  what settingsMap.ts `settingHits` finds (Settings' Find's own search: every word in a title, its words or its section)
+  and the sections by name, 8 at most, under *Settings* (`kind: 'setting'`; `paletteGroups` halves their score, so an
+  action that fits as well stays first). settingDefaults.ts `TOGGLES`, DEFAULTS' plain switches (not remote access's, nor
+  one under a switch of its own, `PARENTS`), turn in place through `settingsSet`, Undo in the toast; ⇥ has *Open in
+  Settings*. A setting that asks first (Touch ID, bypass) isn't in DEFAULTS, so it only opens.

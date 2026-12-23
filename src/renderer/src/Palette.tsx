@@ -11,6 +11,7 @@ import { plainLine } from '../../shared/island'
 import { type IconName, type MenuItem, Icon, IconButton, keep, load, ON, ProjectMark, act, askPick, askText, ScrollEdge } from './ui'
 import { type ReactNode, useState, useMemo, useRef, useEffect, useId, useSyncExternalStore } from 'react'
 import { type Preview, type PreviewAct, previewOf } from './palettePreview'
+import type { SettingRow, settingRows } from './paletteSettings'
 import { clock, type PalKind, paletteGroups, paletteKey, fuzzy, PAL_RECENT, needsSorted, prNo, rowFact } from './text'
 import { Glyph, rollup } from './Glyph'
 import { copyDiagnostics, Modal } from './panels'
@@ -86,7 +87,7 @@ function PreviewPane({ pv, id, run, act, more, back }: { pv: Preview | null; id:
     </div>
   )
 }
-export function Palette({ items, onClose, forName, here, view, onNew }: { items: PaletteItem[]; onClose: () => void; forName?: string; here?: string; view?: View | null; onNew?: (project: string, prompt: string) => void }) {
+export function Palette({ items, setting, onClose, forName, here, view, onNew }: { items: PaletteItem[]; setting?: (r: SettingRow) => PaletteItem /* F61: a setting's row */; onClose: () => void; forName?: string; here?: string; view?: View | null; onNew?: (project: string, prompt: string) => void }) {
   const [q, setQ] = useState('')
   const [i, setI] = useState(0)
   const [opening, setOpening] = useState(true) // V19: its first screen's stagger (styles.css), only as it opens
@@ -97,10 +98,12 @@ export function Palette({ items, onClose, forName, here, view, onNew }: { items:
   const step = steps.at(-1)
   // U6: `new <project> <prompt>`: that workspace made on ⏎, first (shared/batchPrompt.ts quickNew)
   const quick = step || !view || !onNew ? undefined : quickNew(q, view.projects.filter(x => !x.kind))
+  const [find, setFind] = useState<{ rows: typeof settingRows }>() // F61: Settings' tables, loaded as this opens
+  useEffect(() => void import('./paletteSettings').then(m => setFind({ rows: m.settingRows })), [])
   const groups = useMemo(() => {
-    const g = paletteGroups(items, q, ran, forName, 8, been)
+    const g = paletteGroups([...items, ...(setting && find ? find.rows(q, view?.settings ?? {}, view?.managed?.keys).map(setting) : [])], q, ran, forName, 8, been)
     return quick ? [{ head: 'New workspace', items: [{ id: QUICK_NEW, label: `New workspace in ${quick.project.name}: ${quick.prompt}`, icon: 'plus' as const, hint: '⏎', run: () => onNew!(quick.project.id, quick.prompt) }] }, ...g] : g
-  }, [items, q, ran, been, forName, quick?.project.id, quick?.prompt])
+  }, [items, q, ran, been, forName, find, quick?.project.id, quick?.prompt])
   const shown = step ? acts(step.items).filter(m => fuzzy(q, `${m.label} ${m.sub ?? ''}`) > 0) : []
   const list: (PaletteItem | (typeof shown)[number])[] = step ? shown : groups.flatMap(g => g.items)
   const ref = useRef<HTMLDivElement>(null)
@@ -114,7 +117,7 @@ export function Palette({ items, onClose, forName, here, view, onNew }: { items:
   useEffect(() => void ref.current?.querySelector('.sel')?.scrollIntoView({ block: 'nearest' }), [i, steps.length])
   const pick = (x?: PaletteItem) => {
     if (!x) return
-    if (x.id !== QUICK_NEW)
+    if (x.id !== QUICK_NEW && x.kind !== 'setting')
       try {
         localStorage.setItem('laki.recent', JSON.stringify([x.label, ...recent().filter(l => l !== x.label)].slice(0, PAL_RECENT)))
       } catch {}
@@ -220,6 +223,16 @@ export function Palette({ items, onClose, forName, here, view, onNew }: { items:
       </div>
     </Modal>
   )
+}
+
+// F61: a setting in ⌘K: a plain switch turns in place (Undo in its toast; ⇥ opens it in Settings), any other opens there lit
+export function settingItem({ call, toast, setDialog }: AppCtx, r: SettingRow): PaletteItem {
+  const open = () => setDialog({ section: r.sec, ...(r.title && { spot: r.title }) })
+  const t = r.toggle
+  const set = (on: boolean, then?: () => void) => void call('settingsSet', { [t!.key]: on }).then(then, () => {}) // refused: call said why
+  const item = { label: r.title || `Settings: ${r.where}`, kind: 'setting' as const, icon: 'settings' as const, hint: t ? `${t.on ? 'On' : 'Off'} · ${r.where}` : r.title ? r.where : undefined }
+  if (!t) return { ...item, run: open }
+  return { ...item, run: () => set(!t.on, () => toast(`${r.title}: ${t.on ? 'off' : 'on'}`, () => set(t.on), undefined, true)), more: () => [{ label: 'Open in Settings', icon: 'settings', run: open }] }
 }
 
 // ⌘K's items: for the workspace you're in first, then every workspace, tab and action

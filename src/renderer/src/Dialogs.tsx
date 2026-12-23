@@ -39,7 +39,7 @@ import { AchievementsPage } from './Achievements'
 import { clock, nameOf, said, shipDone, youtubeEmbed, mergeActions, parseDuration, templatesFor } from './text'
 import { ComparePage } from './Compare'
 import { spanText, type Collision } from '../../shared/overlap'
-import { Palette, paletteItems } from './Palette'
+import { Palette, paletteItems, settingItem } from './Palette'
 import { KeyOverlay } from './KeyOverlay'
 import { ShipSheet } from './Ship'
 import { ChatSearch } from './ChatSearch'
@@ -922,7 +922,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
           <Conflicts app={app} ws={dialog.conflicts} onClose={() => setDialog(null)} />
         </Lazy>
       )}
-      {dialog === 'palette' && <Palette items={paletteItems(app)} view={view} forName={ws ? wsName(ws) : undefined} here={ws?.id} onClose={() => setDialog(null)} onNew={(project, prompt) => void said(api.call<WorkspaceView>('wsNew', { project, prompt, name: nameOf(prompt) }).then(w => setWsId(w.id)), 'Not made')} />}
+      {dialog === 'palette' && <Palette items={paletteItems(app)} setting={r => settingItem(app, r)} view={view} forName={ws ? wsName(ws) : undefined} here={ws?.id} onClose={() => setDialog(null)} onNew={(project, prompt) => void said(api.call<WorkspaceView>('wsNew', { project, prompt, name: nameOf(prompt) }).then(w => setWsId(w.id)), 'Not made')} />}
       <KeyOverlay on={settings.keyOverlay !== false && !narrow && !touch && !dialog} keys={settings.keys} />
       {dialog === 'ship' && ws && (
         <ShipSheet

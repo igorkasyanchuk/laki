@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { changedRows, DEFAULTS, defaultSays } from '../src/renderer/src/settingDefaults.ts'
+import { settingRows } from '../src/renderer/src/paletteSettings.ts'
+import { changedRows, DEFAULTS, defaultSays, TOGGLES } from '../src/renderer/src/settingDefaults.ts'
 import { checkState, costSays } from '../src/renderer/src/text.ts'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { BASIC, FIND, findKey, freshOf, HELP, isBasic, OLD_TITLES, PARENTS, SECTIONS, settingsLink, spotSection, spotTitle, viewFor, viewSaved } from '../src/shared/settingsMap.ts'
+import { BASIC, FIND, findKey, freshOf, HELP, isBasic, OLD_TITLES, PARENTS, SECTIONS, settingHits, settingsLink, spotSection, spotTitle, viewFor, viewSaved } from '../src/shared/settingsMap.ts'
 import { skillTools } from '../src/shared/tools.ts'
 import * as types from '../src/shared/types.ts'
 
@@ -167,4 +168,20 @@ test('U120: what is not as Laki has it: only what differs, never a locked one; t
       assert.equal(v, def, `${title}: ${key} starts at ${x}${v === undefined ? ' (not in CONST)' : ` (${v})`} on the page, ${def} in DEFAULTS`)
     }
   }
+})
+
+test("F61: ⌘K finds every setting: a plain switch turns there, never remote access's or a managed one; nothing typed, none", () => {
+  for (const t of TOGGLES) assert.ok(FIND.some(f => f[0] === t.sec && f[1] === t.title), `${t.sec}: ${t.title} is in Find`)
+  assert.ok(!TOGGLES.some(t => t.sec === 'remote' || PARENTS[t.title]))
+  assert.deepEqual(settingRows(' ', {}), [])
+  assert.deepEqual(settingRows('reader view', {})[0], { sec: 'layout', title: 'Reader view', where: 'Layout', toggle: { key: 'reader', on: true } })
+  assert.equal(settingRows('reader view', { reader: false })[0].toggle?.on, false)
+  assert.equal(settingRows('reader view', {}, ['reader'])[0].toggle, undefined, "a managed policy's: opens in Settings")
+  assert.equal(settingRows('nearby devices', {})[0].toggle, undefined)
+  assert.equal(settingRows('branch prefix', {})[0].toggle, undefined, 'text: opens there')
+  assert.deepEqual(settingRows('terminal settings', {})[0], { sec: 'terminal', title: '', where: 'Terminal' })
+  assert.ok(settingRows('s', {}).length <= 8)
+  // one kept apart by a card with the same title twice
+  const all = settingHits('sidebar')
+  assert.equal(new Set(all.map(r => `${r.sec}|${r.title}`)).size, all.length)
 })
