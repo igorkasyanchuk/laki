@@ -147,7 +147,7 @@ import { branchesOut, branchFree } from './branchTidy.ts'
 export { adoptLoginPath, aliasOf, aliasPermOf, ownArgs, pathFrom } from './loginShell.ts'
 export { show, showDone } from './showCards.ts'
 export { fileSave, filesSent, imageSave, imagesTidy, keepIn } from './pasted.ts' // pasted pictures and files (pasted.ts), as other modules import them from here
-export { chatFile, KEPT_META, keptChat, keptOnly, keptRoot, rmStorage, storageFull, storageInfo, storageOf, storageRoot, storageTidy } from './storage.ts' // a workspace's storage folder (storage.ts), as other modules import them from here
+export { chatFile, KEPT_META, keptChat, keptOnly, keptRoot, rmStorage, storageFull, storageHas, storageInfo, storageOf, storageRoot, storageTidy } from './storage.ts' // a workspace's storage folder (storage.ts), as other modules import them from here
 import { askedFiles } from './pasted.ts' // C12: a prompt's files, its turn's
 export { run, stopOf, toolStop } from './toolStop.ts' // a command here (execFile), ended by a Laki AI read tool's Stop
 

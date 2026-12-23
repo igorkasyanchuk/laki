@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
 
@@ -97,4 +97,40 @@ test("C5: a deleted workspace's artifacts are kept, listed, opened and deleted; 
   assert.match(rig.out, new RegExp(`${five.id}: its artifacts couldn't be moved .*: left in `))
   await rig.rpc('wsRm', { id: six.id, dropArtifacts: true })
   await until(() => !existsSync(six.storage), 'its storage deleted')
+})
+
+test("R142: a storage folder that can't be read is never taken for an empty one: left where it is, and said; one never made isn't", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const app = await rig.connect()
+  t.after(() => app.close())
+  const made = async (name: string) => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'shell', name })
+    const at: string = await until(async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id)?.storage, 'its storage folder')
+    writeFileSync(join(at, 'report.md'), '# Done')
+    return { id: ws.id as string, at }
+  }
+  const said = (at: string) => app.events.some(e => e.ev === 'notice' && e.text.includes(at))
+  // its root isn't there now (a volume unplugged)
+  const one = await made('one')
+  const root = dirname(one.at)
+  renameSync(root, `${root}-away`)
+  await rig.rpc('wsRm', { id: one.id })
+  await until(() => said(one.at), 'said where it is')
+  assert.ok(!existsSync(root), 'no new root made in its place')
+  renameSync(`${root}-away`, root)
+  assert.equal(readFileSync(join(one.at, 'report.md'), 'utf8'), '# Done')
+  // never made: nothing to say
+  const none = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'none' })
+  await rig.rpc('wsRm', { id: none.id })
+  assert.equal(app.events.filter(e => e.ev === 'notice' && /not moved|couldn't be moved/.test(`${e.title} ${e.text}`)).length, 1)
+  // one that can't be listed (root reads any)
+  if (process.getuid?.() === 0) return
+  const two = await made('two')
+  chmodSync(two.at, 0)
+  t.after(() => existsSync(two.at) && chmodSync(two.at, 0o700))
+  await rig.rpc('wsRm', { id: two.id })
+  await until(() => said(two.at), 'said where it is')
+  chmodSync(two.at, 0o700)
+  assert.equal(readFileSync(join(two.at, 'report.md'), 'utf8'), '# Done')
 })

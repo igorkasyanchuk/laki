@@ -106,4 +106,5 @@ codespace GitHub kept, a branch git couldn't make): `begun` marks a workspace wh
 A deleted workspace's artifacts (storage.ts `rmStorage`): moved into `<storage>/.kept` (docs/dev/agents/agents-and-hooks.md).
 R120: when they can't be (`storageDir` on a volume that isn't mounted, a full disk), the folder stays where it is, a
 line in daemon.log and a notice say where, and only a copy cut short is removed. It goes only with *Also delete its
-artifacts*, `keepStorage` off, or nothing of its own in it.
+artifacts*, `keepStorage` off, or nothing of its own in it. R142: a folder that can't be read (`storageHas`: `unknown`; a
+root that isn't there, EIO, EMFILE) counts as full, never as empty: it stays, said the same way.

@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - A project on Bitbucket or your own git server no longer makes Laki say that `gh` isn't signed in: its PR panel says that its remote isn't on GitHub.
+- A deleted workspace's artifacts whose folder can't be read just then (a disk that isn't there) stay where they are, and Laki says where. It took the folder for an empty one.
 
 ## 0.108.0 · Dec 23, 2026
 

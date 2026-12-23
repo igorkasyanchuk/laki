@@ -13,7 +13,7 @@ import { archivedTidy, storageTrash } from './archive.ts'
 import { agyChat } from './agentUsage.ts'
 import { scanArtifacts } from './artifacts.ts'
 import { progName } from './peer.ts'
-import { bgTell, broadcast, changed, CLONE_DIRS, findTab, findWs, log, machine, ports, recHidden, prs, procs, projectConfig, queued, restoreNow, childEnv, shell, rt, rtOf, run, save, used, sessions, spawnTab, state, storageFull, tabStatus } from './core.ts'
+import { bgTell, broadcast, changed, CLONE_DIRS, findTab, findWs, log, machine, ports, recHidden, prs, procs, projectConfig, queued, restoreNow, childEnv, shell, rt, rtOf, run, save, used, sessions, spawnTab, state, storageHas, tabStatus } from './core.ts'
 import { syncBranches } from './pr.ts'
 import { ranOf, scriptLog } from './scriptLogs.ts'
 import { gitFacts } from './gitTidy.ts'
@@ -606,7 +606,7 @@ export async function diskTidy(o: { what?: unknown; days?: unknown; dry?: unknow
       if (!dry) await turnsDrop(w, before)
     }
   } else if (what === 'storage') {
-    for (const w of state.workspaces.filter(w => w.archived && (w.merged || prs.get(w.id)?.state === 'MERGED') && storageFull(w))) {
+    for (const w of state.workspaces.filter(w => w.archived && (w.merged || prs.get(w.id)?.state === 'MERGED') && storageHas(w) === 'files')) {
       goes.push(`${named(w)}: its storage folder`)
       if (!dry) storageTrash(w)
     }

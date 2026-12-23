@@ -164,8 +164,18 @@ export function storageOf(ws: Workspace) {
   return ws.storage
 }
 
-// a storage folder with files of its own (archive.ts' hasSaved, rmStorage's kept)
-export const storageFull = (ws: Workspace) => !!ws.storage && basename(ws.storage).includes(ws.id) && (() => { try { return readdirSync(ws.storage!, { withFileTypes: true }).some(e => !e.name.startsWith('.laki-') && counted(e.isDirectory() ? `${e.name}/-` : e.name)) } catch { return false } })() // the Proof card's folder, the chats kept (keepChats) and the last Second opinion (verify.ts): Laki's own record, not yours; they go with the rest
+// a storage folder's own files (the Proof card's folder, the chats kept (keepChats) and the last Second opinion
+// (verify.ts) aren't: Laki's own record, they go with the rest). R142: 'unknown' when it can't be read (a disk that isn't
+// there, EIO, EMFILE): only ENOENT with its parent there says it was never made, or is gone
+export function storageHas(ws: Workspace): 'files' | 'empty' | 'unknown' {
+  if (!ws.storage || !basename(ws.storage).includes(ws.id)) return 'empty'
+  try {
+    return readdirSync(ws.storage, { withFileTypes: true }).some(e => !e.name.startsWith('.laki-') && counted(e.isDirectory() ? `${e.name}/-` : e.name)) ? 'files' : 'empty'
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'ENOENT' && existsSync(dirname(ws.storage)) ? 'empty' : 'unknown'
+  }
+}
+export const storageFull = (ws: Workspace) => storageHas(ws) !== 'empty' // (archive.ts' hasSaved, rmStorage's kept): unknown is full, so nothing is deleted unsaid
 // C5: a deleted workspace's storage folder, only one Laki named (<…>-<id>): kept, unless drop (the delete's Also delete
 // its artifacts) or settings.keepStorage false, in <storage>/.kept/<its folder> with who it was (KEPT_META): Artifacts
 // of deleted workspaces (artifacts.ts keptList); its kept chats go (Laki's copy of the agent's), its proof stays. One
@@ -178,6 +188,7 @@ export function rmStorage(ws: Workspace, drop = false) {
   if (!drop && state.settings?.keepStorage !== false && storageFull(ws)) {
     let to = ''
     try {
+      readdirSync(ws.storage) // one that can't be read (R142): not moved, nor its root made again; said below
       to = join(keptRoot(), basename(ws.storage))
       if (existsSync(to)) to = `${to}-${Date.now()}` // deleted before (restored, deleted again)
       mkdirSync(keptRoot(), { recursive: true, mode: 0o700 })
