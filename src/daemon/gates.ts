@@ -174,11 +174,11 @@ export const GATES: Record<string, Gate> = {
   botFileUndo: { who: 'from', agent: { no: "undo a bot's write (the user does, from its Activity)" }, remote: 'full' }, // A93
   botWrite: { who: 'from', agent: { no: "a bot's folders (its own tool)" }, remote: 'answer' },
   botPlan: { who: 'from', agent: { no: "plan a bot's batch (a bot's own)" }, remote: 'no' },
-  botBatchStart: { who: 'from', agent: { no: "run a bot's batch" }, remote: 'no' },
-  botBatchCancel: { who: 'from', agent: { no: "cancel a bot's batch" }, remote: 'no' },
-  botBatchStep: { who: 'from', agent: { no: "change a bot's batch" }, remote: 'no' }, // A19: a step's profile, model and effort, the user's
+  botBatchStart: { who: 'from', agent: { no: "run a bot's batch" }, remote: 'full' }, // M34
+  botBatchCancel: { who: 'from', agent: { no: "cancel a bot's batch" }, remote: 'answer' }, // M34: stopping it, from any paired phone
+  botBatchStep: { who: 'from', agent: { no: "change a bot's batch" }, remote: 'full' }, // A19: a step's profile, model and effort, the user's
   botBatchRead: { who: 'from', agent: { no: "read a bot's batch" }, remote: 'answer', read: true }, // A76
-  botBatchRetry: { who: 'from', agent: { no: "retry a bot's batch" }, remote: 'no' },
+  botBatchRetry: { who: 'from', agent: { no: "retry a bot's batch" }, remote: 'full' }, // M34: allow the Mac's alone (rpcGates.ts remoteNo)
   botAnswer: { who: 'from', agent: 'own', remote: 'no', client: { scope: 'botAnswer', ws: null } }, // X12: a trusted client's answer to a bot's plain question (the user's are aiAnswer); never an agent's (agentNo)
   botAsk: { who: 'from', agent: 'ok', remote: 'answer', client: { scope: 'bot', ws: null } }, // an agent's: its workspace's request, never the user's word (main.ts)
   botFollow: { who: 'from', agent: { no: "change what one of the user's bots follows" }, remote: 'full' },

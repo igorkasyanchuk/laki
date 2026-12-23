@@ -466,6 +466,9 @@ test('D7: answer only: what a phone may do at each level, set on the Mac only, i
     ['wsNew', { project: pr.id, cmd: 'touch pwned' }],
     ['wsNew', { project: pr.id, preset: 'claude', perm: 'bypassPermissions' }],
     ['wsSet', { id: ws.id, muted: true }],
+    ['botBatchStart', { id: 'nope', batch: 'b' }], // M34: a bot's batch: started, changed and tried again at Full
+    ['botBatchStep', { id: 'nope', batch: 'b', step: 's', model: 'x' }],
+    ['botBatchRetry', { id: 'nope', batch: 'b' }],
     ['settingsSet', { notify: false }],
     ['projectSet', { id: pr.id, notes: 'x' }],
   ]
@@ -496,12 +499,17 @@ test('D7: answer only: what a phone may do at each level, set on the Mac only, i
   await rig.rpc('settingsSet', { recording: false })
   const made = await far('wsNew', { project: pr.id, preset: 'claude', prompt: 'a task', place: 'top' })
   assert.ok(made.result?.id, `a new agent: ${made.error}`)
+  // M34: a bot's batch cancelled from here (past the gate: only the batch isn't there); files past its plan: the Mac's alone
+  assert.match((await far('botBatchCancel', { id: 'nope', batch: 'b' })).error ?? '', /no batch b/)
+  assert.match((await far('botBatchRetry', { id: 'nope', batch: 'b', allow: true })).error ?? '', /not over remote access|answer only/)
   // its level is the Mac's to set
   assert.match((await far('settingsSet', { remoteLevel: 'full' })).error ?? '', /not over remote access/)
 
   // full: today's rules (each refused one gets past the level: what's left is its own error, or done)
   await rig.rpc('settingsSet', { remoteLevel: 'full' })
   for (const [m, p] of refused) assert.doesNotMatch((await far(m, p)).error ?? '', /answer only/, `${m} at full`)
+  assert.match((await far('botBatchRetry', { id: 'nope', batch: 'b' })).error ?? '', /no batch b/)
+  assert.match((await far('botBatchRetry', { id: 'nope', batch: 'b', allow: true })).error ?? '', /not over remote access/)
   await until(() => c.events.findLast(e => e.ev === 'state')?.view.remote.level === 'full', 'its view says full')
 })
 

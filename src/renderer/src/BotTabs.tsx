@@ -886,8 +886,11 @@ export function BotBatches({ b, presets = [] }: { b: BotView; presets?: Preset[]
   const [err, setErr] = useState('')
   const [open, setOpen] = useState<string>() // the batch whose steps show
   const live = (b.batches ?? []).filter(x => x.status !== 'proposed')
-  const planned = bridge ? (b.batches ?? []).filter(x => x.status === 'proposed' && x.steps?.length) : [] // its steps change on the Mac only; the card in the chat has them too
+  const [result, setResult] = useState<Opened>() // M34: a phone's, read here: no file opens there
+  const full = !api.answerOnly // M34: over remote access: Answer only sees it and cancels it
+  const planned = full ? (b.batches ?? []).filter(x => x.status === 'proposed' && x.steps?.length) : [] // the card in the chat has them too
   if (!live.length && !planned.length) return null
+  const readResult = (x: BotBatchView) => void api.call<{ text: string; cut?: true }>('botBatchRead', { id: b.id, batch: x.id, step: x.steps?.find(st => st.phase === 'reduce')?.id }).then(r => (setErr(''), setResult({ path: x.result!, text: r.cut ? `${r.text}\n\n[cut: the file has more]` : r.text })), (e: Error) => setErr(e.message))
   // A19: a proposed batch's steps: Laki's pick of profile, model and effort (its reason under), each yours to change
   // before Run plan (botBatchStep)
   const step = (batch: string, id: string, o: object) => (setErr(''), api.call('botBatchStep', { id: b.id, batch, step: id, ...o }).catch((e: Error) => setErr(e.message)))
@@ -933,20 +936,25 @@ export function BotBatches({ b, presets = [] }: { b: BotView; presets?: Preset[]
           </span>
           <span className="muted small">{said[x.status] ?? x.status} · map {x.map.done}/{x.map.n}{x.map.paused ? ` · ${x.map.paused} paused (limit)` : ''}{x.map.goesOn ? ` · ${x.map.goesOn} continue${x.map.goesOn === 1 ? 's' : ''} after an API error` : ''} · reduce {x.reduce}</span>
           {x.scopes.map(s => <span key={s} className="bot-batch-lock small" data-tip="Steps that write here go one at a time"><Icon name="lock" size={10} /> {s}</span>)}
-          {bridge && x.status === 'held' && (
+          {full && x.status === 'held' && (
             <>
               <button className="btn" onClick={() => act('botBatchRetry', x.id)}>Retry failed</button>
               {x.map.done > 0 && x.reduce !== 'failed' && <button className="btn" onClick={() => act('botBatchRetry', x.id, { reduce: true })}>Reduce with {x.map.done}</button>}
-              {!!x.outside && <button className="btn" data-tip="Files changed that its plan doesn't allow (the card in the chat names them): take them, and its result" onClick={() => act('botBatchRetry', x.id, { allow: true })}>Allow {x.outside} change{x.outside === 1 ? '' : 's'}</button>}
+              {bridge && !!x.outside && <button className="btn" data-tip="Files changed that its plan doesn't allow (the card in the chat names them): take them, and its result" onClick={() => act('botBatchRetry', x.id, { allow: true })}>Allow {x.outside} change{x.outside === 1 ? '' : 's'}</button>}
             </>
           )}
-          {bridge && x.status === 'failed' && x.reduce === 'failed' && <button className="btn" data-tip="Its reduce alone, on the results it has. Its last attempt may have left changes in its workspace" onClick={() => act('botBatchRetry', x.id)}>Retry reduce</button>}
-          {bridge && (x.status === 'running' || x.status === 'held' || x.status === 'reducing') && <button className="btn ghost" onClick={() => act('botBatchCancel', x.id)}>Cancel</button>}
-          {bridge && x.result && <button className="btn ghost" onClick={() => void bridge!.openFile?.(x.result!, x.result!.replace(/\/[^/]*$/, ""))}>Open its result</button>}
-          {open === x.id && x.steps && <BatchSteps bot={b.id} x={x} onRetry={bridge && (x.status === 'held' || x.status === 'failed') ? step => act('botBatchRetry', x.id, { step }) : undefined} />}
+          {full && x.status === 'failed' && x.reduce === 'failed' && <button className="btn" data-tip="Its reduce alone, on the results it has. Its last attempt may have left changes in its workspace" onClick={() => act('botBatchRetry', x.id)}>Retry reduce</button>}
+          {(x.status === 'running' || x.status === 'held' || x.status === 'reducing') && <button className="btn ghost" onClick={() => act('botBatchCancel', x.id)}>Cancel</button>}
+          {x.result && <button className="btn ghost" onClick={() => (bridge ? void bridge.openFile?.(x.result!, x.result!.replace(/\/[^/]*$/, '')) : readResult(x))}>Open its result</button>}
+          {open === x.id && x.steps && <BatchSteps bot={b.id} x={x} onRetry={full && (x.status === 'held' || x.status === 'failed') ? step => act('botBatchRetry', x.id, { step }) : undefined} />}
         </div>
       ))}
       {err && <p className="error small">{err}</p>}
+      {result && (
+        <Modal title={result.path.split('/').pop()!} wide onClose={() => setResult(undefined)}>
+          <div className="bot-art-view wide"><ArtBody o={result} raw={false} /></div>
+        </Modal>
+      )}
     </div>
   )
 }

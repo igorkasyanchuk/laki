@@ -16,9 +16,6 @@ Body.tsx scheduleSet: Pause, Resume and Edit in the strip's menu only with the b
 Body.tsx tabPath: asked only with the bridge; without it a path is under the workspace's folder
 Body.tsx wsFollowup: the strip only with the bridge
 BotPage.tsx botPage: not a button: a link in the chat stays text when its page is refused
-BotTabs.tsx botBatchCancel: the buttons and steps only with the bridge
-BotTabs.tsx botBatchRetry: the buttons and steps only with the bridge
-BotTabs.tsx botBatchStep: the buttons and steps only with the bridge
 BotTabs.tsx botToken: the button only with the bridge
 BotTabs.tsx botToolTest: the button only with the bridge
 BotTabs.tsx botVaultRm: the button only with the bridge

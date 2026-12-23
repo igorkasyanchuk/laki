@@ -164,7 +164,7 @@ test('E24: no button calls what remote access refuses, unless test/remote-calls-
   assert.deepEqual(now.filter(x => !base.includes(x)), [], "gate the button on the window bridge, or change the method's remote class (gates.ts); hidden on a phone: add it to test/remote-calls-baseline.txt with why")
   assert.deepEqual(base.filter(x => !now.includes(x)), [], 'gone from the code: take it out of test/remote-calls-baseline.txt')
   assert.deepEqual(remoteCalls([{ name: 'New.tsx', text: "a && call<{ x?: 1 }>(b ? 'goalClear' : 'goalSet', {}); api.call('state')" }]), ['New.tsx goalSet'], 'a new one is found')
-  assert.deepEqual(remoteCalls([{ name: 'New.tsx', text: "const act = (method: 'botBatchRetry' | 'state', o: object) => 1; type T = 'info' | 'device'" }]), ['New.tsx botBatchRetry'], "a wrapper's names too, not any union")
+  assert.deepEqual(remoteCalls([{ name: 'New.tsx', text: "const act = (method: 'botVaultRm' | 'state', o: object) => 1; type T = 'info' | 'device'" }]), ['New.tsx botVaultRm'], "a wrapper's names too, not any union")
 })
 
 // E2: empty catches in the renderer ('.catch(() => {})', any spacing), held to test/quiet-catch-baseline.txt both ways:

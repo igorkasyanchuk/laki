@@ -3498,6 +3498,7 @@ keeps it where it was; a step whose turn hadn't started gets its prompt again.
 Delete or archive a step's workspace, or close its agent's tab, and that step is left out: the rest go on, and with
 none left that has a result the batch ends itself (a line in the chat says why). A cancelled batch leaves the strip at
 once, a done or failed one after an hour. Ask the bot to stop one and it cancels it itself.
+From the phone: *Cancel* always, the rest with *Full access*; *Allow the changes* from its row is the Mac's alone.
 
 **While you were away**: back at the window after 4 hours or more, the Bots page starts with what each bot did since
 (merged, shipped, archived, its Done: lines, failed turns in red), what it cost and how many need you, with Open the

@@ -21,6 +21,7 @@ Split by topic, word for word: read the file for the part you change, and keep i
 - [Keys in the Keychain (`keychain.ts`)](ai-and-notes/keys-in-the-keychain.md): `keyRead(name, path)` and `keyWrite(name, path, key)` keep Laki AI's two keys (`openrouter`, `endpoint`):
 
 A76: a running or ended batch's `steps` in the view (`status`, `why`, `workspaceId`) open under its row (BotTabs.tsx `BatchSteps`): `botBatchRead { id, batch, step }` reads one's result from `<botDir>/batches/<id>` alone (`O_NOFOLLOW`, 256 KB), `botBatchRetry`'s `step` tries that failed one again, the others left as they are.
+M34: over remote access a batch is cancelled at Answer only, started, changed and tried again at Full access; `allow` (files past its plan) is the Mac's alone (rpcGates.ts `remoteNo`). A phone reads its result in place (`botBatchRead` of its reduce).
 A81: a batch step with a model and no profile goes to a profile whose agent lists it (botBatch.ts `runners`: `agentModels`, an exact id first, claude's full names its own), none: `botPlan` refuses, naming the model; an effort its agent doesn't take is refused too (`modelCheck`).
 A100: a Fresh chat's summary is a memory line with `chat` (`MEMORY_CHATS` 3, the oldest goes; out of `MEMORY_MAX` and of
 Tidy memory; *Earlier chats* in the Memory tab); `memoryChats` marks those saved before it, the extra ones to the trash.
