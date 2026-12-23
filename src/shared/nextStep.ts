@@ -7,7 +7,7 @@ import { planNow } from './todos.ts'
 import { type GitOp, type PopupView, type TabView, type View, veiled, type WorkspaceView } from './types.ts'
 import type { FlowView } from './workflow.ts'
 
-export type StepId = 'continue' | 'answer' | 'plan' | 'check' | 'restack' | 'opResolve' | 'opContinue' | 'conflict' | 'ci' | 'review' | 'merge' | 'archive' | 'look' | 'ship' | 'working' | 'wait'
+export type StepId = 'continue' | 'signin' | 'answer' | 'plan' | 'check' | 'restack' | 'opResolve' | 'opContinue' | 'conflict' | 'ci' | 'review' | 'merge' | 'archive' | 'look' | 'ship' | 'working' | 'wait'
 export type Step = { id: StepId; label: string; tip?: string; tab?: string; busy?: boolean; tone?: 'ask' | 'bad' | 'go'; stack?: number } // stack: Move stack's n
 
 // the live workspaces stacked on this one, at any depth (by parent): Move stack (n)'s n, it included
@@ -25,6 +25,10 @@ const OP_WORDS: Record<GitOp['kind'], string> = { rebase: 'Rebasing', merge: 'Me
 export const opWords = (op: GitOp) => `${OP_WORDS[op.kind]}${op.branch ? ` ${op.branch}` : ''}`
 export const opLeft = (op: GitOp) => (n => (n ? `${n}${n >= 50 ? '+' : ''} conflicted file${n === 1 ? '' : 's'}` : 'no conflicts left'))(op.conflicts.length)
 
+// U121: its agent is signed out: stopped until you sign in, not finished (the view keeps `failed` off it: core.ts). An MCP
+// server's sign-in (mcpAuth) isn't: the agent works on without its tools, and the tab's band says so
+export const signedOutNow = (t: Pick<TabView, 'signedOut'>) => !!t.signedOut && t.signedOut.step !== 'in'
+
 // above: how many are stacked on it (stackAbove): its Move onto moves them too (Move stack)
 export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean; git?: boolean; above?: number } = {}): Step | undefined {
   if (w.archived) return
@@ -41,6 +45,8 @@ export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
   const op = w.gitOp // git stopped in the middle of one: nothing else moves till it's done or aborted
   if (op?.conflicts.length) return { id: 'opResolve', label: 'Resolve', tip: `${opWords(op)}: ${opLeft(op)} (${op.conflicts.slice(0, 3).map(f => f.split('/').pop()).join(', ')}${op.conflicts.length > 3 ? '…' : ''}): the agent fixes them`, tone: 'bad' }
   if (op) return { id: 'opContinue', label: 'Continue', tip: `${opWords(op)}: ${opLeft(op)}: git ${op.kind} --continue`, tone: 'go' }
+  const out = mine.find(signedOutNow)
+  if (out) return out.signedOut!.step === 'opened' ? { id: 'answer', label: 'Finish signing in', tip: `${out.name}: its login is open in a terminal tab`, tab: out.id, tone: 'bad' } : { id: 'signin', label: 'Sign in', tip: `${out.name} stopped: ${out.signedOut!.agent} is signed out`, tab: out.id, tone: 'bad' }
   const failed = mine.find(t => t.failed)
   if (failed) return { id: 'continue', label: 'Continue', tip: `${failed.name} stopped: ${failed.failed}`, tab: failed.id, tone: 'bad' }
   if (w.check?.status === 'checking') return { id: 'working', label: 'Checking its work', tip: 'Its Done check runs before you\'re told it\'s done', busy: true }
@@ -51,6 +57,8 @@ export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
       ? { id: 'restack', label: `Move stack (${o.above + 1})`, stack: o.above + 1, tip: `Its parent's PR merged: it goes onto ${(w.parentBase ?? 'its base').replace(/^origin\//, '')}, then the ${o.above === 1 ? 'one' : `${o.above}`} stacked on it, each onto the one below (and their PRs' bases), to the first conflict`, tone: 'go' }
       : { id: 'restack', label: `Move onto ${(w.parentBase ?? 'its base').replace(/^origin\//, '')}`, tip: "Its parent's PR merged: its commits leave this branch, which goes onto that base (and its PR's base too)", tone: 'go' }
   const pr = w.pr
+  const left = w.stat?.dirty ?? 0 // U122: not in the PR: the worktree would take them along
+  if (pr && pr.state !== 'OPEN' && left > 0) return { id: 'look', label: `${left} file${left === 1 ? '' : 's'} left`, tip: `#${pr.number} is ${pr.state.toLowerCase()}, ${left} file${left === 1 ? " isn't" : "s aren't"} committed: look before archiving`, tone: 'ask' }
   if (pr && pr.state !== 'OPEN') return { id: 'archive', label: 'Archive', tip: `#${pr.number} is ${pr.state.toLowerCase()}: its worktree can go`, tone: 'go' }
   if (pr?.conflict) return { id: 'conflict', label: 'Resolve conflicts', tip: `#${pr.number} conflicts with ${pr.base ?? 'its base'}${(c => (c?.length ? ` in ${c.length + (w.stat?.conflictsMore ?? 0)} file${c.length + (w.stat?.conflictsMore ?? 0) === 1 ? '' : 's'} (${c.slice(0, 3).map(x => x.path.split('/').pop()).join(', ')}${c.length > 3 ? '…' : ''})` : ''))(w.stat?.conflicts)}: the agent merges it in`, tone: 'bad' } // #C1: which files, as merging it in here finds them
   if (pr?.checks === 'fail') return { id: 'ci', label: 'Fix CI', tip: `#${pr.number}'s failing checks, sent to the agent`, tone: 'bad' }
@@ -79,7 +87,7 @@ export function reviewQueue(v: Pick<View, 'workspaces' | 'tabs' | 'projects' | '
   const review = (x: WorkspaceView) => {
     const st = nextStep(x, tabsByWs.get(x.id) ?? [], { merge: true })
     const pr = x.pr?.state === 'OPEN' && !x.pr.draft ? x.pr : undefined
-    return st?.id === 'look' || st?.id === 'merge' || (st?.id === 'wait' && !!pr && pr.checks !== 'pending' && pr.checks !== 'cancelled')
+    return (st?.id === 'look' && (!x.pr || x.pr.state === 'OPEN')) /* a merged one's leftover files: Changes', no review */ || st?.id === 'merge' || (st?.id === 'wait' && !!pr && pr.checks !== 'pending' && pr.checks !== 'cancelled')
   }
   const since = (x: WorkspaceView) => {
     let min = Infinity
@@ -126,7 +134,7 @@ export function popupWaits(v: Pick<View, 'popups' | 'workspaces'>): PopupView[] 
 }
 // U5: the Board's columns, from the same rules: what the sidebar's Needs you counts (needsTab) is always in Answer, Review
 // or Fix, never in Working, Merge or Done. setup: its setup script runs
-export const needsTab = (t: TabView) => (t.status === 'waiting' || !!t.secret || !!t.riskHeld || !!t.failed || !!t.loop || (!!t.done && t.status === 'idle')) && !snoozedNow(t)
+export const needsTab = (t: TabView) => (t.status === 'waiting' || !!t.secret || !!t.riskHeld || !!t.failed || signedOutNow(t) || !!t.loop || (!!t.done && t.status === 'idle')) && !snoozedNow(t)
 // Needs you's ✕ and Snooze (core.ts tabSnooze): out of the list and every count till then. Probably done: a finished
 // turn nobody opened for a day, folded under Needs you's Probably done, counted nowhere (counted: the Dock's, the menu
 // bar's, the rail's, the page's badge)
@@ -136,7 +144,7 @@ export const heard = (w: Pick<WorkspaceView, 'muted' | 'archived' | 'waitingOn'>
 export const hiddenNow = (w: Pick<WorkspaceView, 'hidden'>, asks: boolean, now: number) => !!w.hidden && (!w.hidden.till || w.hidden.till > now) && !(w.hidden.untilAsk && asks)
 export const snoozedNow = (t: Pick<TabView, 'snoozed'>, now = Date.now()) => (t.snoozed ?? 0) > now
 export const DONE_DAY = 864e5
-export const probablyDone = (t: TabView, now = Date.now()) => t.status !== 'waiting' && !t.secret && !t.failed && !t.riskHeld && !!t.done && !!t.needAt && now - t.needAt > DONE_DAY
+export const probablyDone = (t: TabView, now = Date.now()) => t.status !== 'waiting' && !t.secret && !t.failed && !signedOutNow(t) && !t.riskHeld && !!t.done && !!t.needAt && now - t.needAt > DONE_DAY
 export const counted = (t: TabView, now = Date.now()) => needsTab(t) && !probablyDone(t, now)
 // Snooze's times (Needs you's ⋯): an hour, this evening (18:00, before 17:00 only), tomorrow 9:00, next Monday 9:00
 export function snoozeTimes(now = new Date()): { label: string; at: number }[] {
@@ -154,7 +162,7 @@ export function boardCol(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
   if (o.asks) return 'answer'
   const mine = tabs.filter(t => t.workspace === w.id)
   if (w.waitingOn) return 'waiting' // Waiting on…: its line on the card; a new ask or turn clears it
-  if (mine.some(t => t.status === 'waiting' || t.secret || t.failed || t.loop || t.riskHeld)) return 'answer' // loop: an agent failing the same command; riskHeld: Risk Hold's Keep or Undo
+  if (mine.some(t => t.status === 'waiting' || t.secret || t.failed || signedOutNow(t) || t.loop || t.riskHeld)) return 'answer' // loop: an agent failing the same command; riskHeld: Risk Hold's Keep or Undo
   const needs = mine.some(needsTab) // a finish you haven't looked at
   const st = nextStep(w, tabs, o)
   if (!needs && (w.setup || st?.id === 'working')) return 'working'

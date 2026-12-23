@@ -13,3 +13,5 @@ Cursor's `cursor-agent login`) as a script tab in the *sign in* Terminals worksp
 credentials changed from the fingerprint (a login elsewhere), and every tab waiting on that agent and account restarts
 (`resume`) and gets its message (`whenPrompt`; an ACP tab's waits in its pty for the session). The view's `signedOut`
 (`SignedOutView`: out, opened, in; `in` for 8 s then gone) draws panels.tsx `SignInStrip` in the tab's foot.
+Till then it waits for you, not finished (U121, nextStep.ts `signedOutNow`): Needs you's *Sign in* card, the workspace's
+next step (*Sign in*, *Finish signing in* once its login is open), the menu bar's blocked count.

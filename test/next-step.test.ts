@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { needsSorted } from '../src/renderer/src/text.ts'
-import { nextStep, boardCol, needsTab, overUsual, probablyDone, reviewQueue, usual, usualText, waitsElsewhere } from '../src/shared/nextStep.ts'
+import { nextStep, boardCol, needsTab, overUsual, probablyDone, reviewQueue, signedOutNow, usual, usualText, waitsElsewhere } from '../src/shared/nextStep.ts'
 import type { TabView, WorkspaceView } from '../src/shared/types.ts'
 
 const ws = (o: object = {}) => ({ id: 'w', kind: 'worktree', ...o }) as unknown as WorkspaceView
@@ -37,6 +37,31 @@ test('One next step: Continue for a turn that ended on an API error, after an as
   const failed = { id: 't', workspace: 'w', kind: 'agent', status: 'idle', name: 'claude', failed: 'API Error: 500' } as unknown as TabView
   assert.equal(id({ id: 'w', kind: 'worktree' } as WorkspaceView, [failed]), 'continue')
   assert.equal(id({ id: 'w', kind: 'worktree' } as WorkspaceView, [failed, { ...failed, id: 'u', failed: undefined, status: 'waiting' } as TabView]), 'answer')
+})
+
+test('U121: a signed-out agent waits for your sign-in: not finished, not a review; an MCP server that wants one is no stop', () => {
+  const out = (step = 'out', o = {}) => tab({ done: true, needAt: 1, signedOut: { agent: 'claude', step, at: 1 }, ...o })
+  const changed = ws({ stat: { add: 3, del: 0, files: 1, dirty: 1 } })
+  assert.deepEqual([nextStep(changed, [out()])!.id, nextStep(changed, [out()])!.label], ['signin', 'Sign in'])
+  assert.deepEqual([nextStep(changed, [out('opened')])!.id, nextStep(changed, [out('opened')])!.label], ['answer', 'Finish signing in'])
+  assert.equal(id(changed, [out('in')]), 'look') // signed in: as before
+  assert.deepEqual([signedOutNow(out()), signedOutNow(out('in')), signedOutNow(tab({}))], [true, false, false])
+  assert.equal(needsTab(out('out', { done: false })), true)
+  assert.equal(probablyDone(out()), false) // a day later still yours to do
+  assert.equal(probablyDone(tab({ done: true, needAt: 1 })), true)
+  assert.equal(boardCol(changed, [out()]), 'answer')
+  assert.equal(id(changed, [tab({ done: true, mcpAuth: { names: ['linear'] } })]), 'look')
+})
+
+test('U122: a merged or closed PR with files left uncommitted: look at them, before Archive', () => {
+  const left = nextStep(ws({ pr: pr({ state: 'MERGED' }), stat: { add: 3, del: 0, files: 2, dirty: 2 } }), [])!
+  assert.deepEqual([left.id, left.label, left.tone], ['look', '2 files left', 'ask'])
+  assert.match(left.tip!, /#7 is merged, 2 files aren't committed/)
+  assert.equal(nextStep(ws({ pr: pr({ state: 'CLOSED' }), stat: { add: 3, del: 0, files: 1, dirty: 1 } }), [])!.label, '1 file left')
+  assert.equal(id(ws({ pr: pr({ state: 'MERGED' }), stat: { add: 3, del: 0, files: 2, dirty: 0 } })), 'archive')
+  assert.equal(id(ws({ pr: pr({ state: 'MERGED' }) })), 'archive') // not scanned: as before
+  const v = { workspaces: [ws({ project: 'p', pr: pr({ state: 'MERGED' }), stat: { add: 3, del: 0, files: 2, dirty: 2 } })], tabs: [], projects: [{ id: 'p' }], settings: {} }
+  assert.deepEqual(reviewQueue(v as never), []) // Changes', not a review
 })
 
 test("U5: the Board's columns follow the next step, and hold what the sidebar's Needs you counts", () => {

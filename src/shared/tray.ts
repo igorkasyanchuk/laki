@@ -4,7 +4,7 @@
 import { askScope, bulkOk, bulkPick, denyOf, optLabel, sayOf, secretText } from './ask.ts'
 import { FLOW_WHY, flowAsks, flowAsksOk, POPUP } from './island.ts'
 import { popupTaps } from './popupTaps.ts'
-import { counted, flowWaits, heard, popupWaits } from './nextStep.ts'
+import { counted, flowWaits, heard, popupWaits, signedOutNow } from './nextStep.ts'
 import type { Card } from '../main/cards.ts'
 import type { FlowAsk } from './island.ts'
 import type { DigestRow, TabView, TurnChanges, View } from './types.ts'
@@ -16,7 +16,7 @@ export type TrayState = (typeof TRAY_STATES)[number]
 export type TrayInfo = { who?: string /* B19: the one agent working's tab name, when one alone is */; state: TrayState; needs: number; working: number; blocked: number; thinking?: number /* B15: of those working, the ones that think (no tool runs): never what */; quiet?: number /* U8: quiet until (ms) */ }
 
 // the agents' tabs of workspaces you hear from (muted and archived ones aside, as the Dock's count): blocked (one at its
-// plan limit, or a turn ended on an error) over waiting (one needs you: asks, a secret, finished unseen) over working (one
+// plan limit, a turn ended on an error, or signed out) over waiting (one needs you: asks, a secret, finished unseen) over working (one
 // runs) over idle. ponytail: blocked first, since it waits on more than a click; the count still says how many need you
 export function stateOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows' | 'popups'>, now = Date.now()): TrayInfo {
   const quiet = new Set(view.workspaces.filter(w => !heard(w)).map(w => w.id))
@@ -24,7 +24,7 @@ export function stateOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows' | 'popu
   const agents = tabs.filter(t => t.kind === 'agent')
   const needs = tabs.filter(t => counted(t, now)).length + flowWaits(view).length + popupWaits(view).length // M9: the workflow runs that ask too; B16: an agent's windows that wait
   const working = agents.filter(t => t.status === 'running').length
-  const blocked = agents.filter(t => (!!t.limit && t.limit > now) || !!t.failed).length
+  const blocked = agents.filter(t => (!!t.limit && t.limit > now) || !!t.failed || signedOutNow(t)).length
   const thinking = agents.filter(t => t.status === 'running' && t.phase === 'thinking').length // its picture stays working's: a template image has four
   const who = working === 1 ? agents.find(t => t.status === 'running')?.name : undefined
   return { state: blocked ? 'blocked' : needs ? 'waiting' : working ? 'working' : 'idle', needs, working, blocked, ...(thinking && { thinking }), ...(who && { who }) }
@@ -170,7 +170,7 @@ export function inboxOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows' | 'popu
     .filter(t => t.done && t.status !== 'running' && t.status !== 'waiting')
     .sort((a, b) => (b.needAt ?? 0) - (a.needAt ?? 0))
     .slice(0, INBOX_DONE)
-    .map((t): InboxItem => ({ tab: t.id, title: title(t), body: (t.progress?.note || 'Finished').replace(/\s+/g, ' ').slice(0, 120), kind: 'done', ...(t.changes && t.changes.n > 0 && { diff: changesText(t.changes) }), ...((p => p && { peek: p })(peekOf(t.last, t.changes, hidden(ws.get(t.workspace)!.project), plain))) }))
+    .map((t): InboxItem => ({ tab: t.id, title: title(t), body: (signedOutNow(t) ? 'Signed out: open it to sign in' : t.progress?.note || 'Finished').replace(/\s+/g, ' ').slice(0, 120), kind: 'done', ...(t.changes && t.changes.n > 0 && { diff: changesText(t.changes) }), ...((p => p && { peek: p })(peekOf(t.last, t.changes, hidden(ws.get(t.workspace)!.project), plain))) }))
   return [...asks, ...pops, ...runs, ...working, ...done]
 }
 

@@ -24,7 +24,7 @@ import type { SpendView } from './Spend'
 import { HeldTurn } from './HeldTurn'
 import { Glyph } from './Glyph'
 import { hc, clock, isStale, STALE_AFTER } from './text'
-import { probablyDone, snoozeTimes } from '../../shared/nextStep'
+import { probablyDone, signedOutNow, snoozeTimes } from '../../shared/nextStep'
 import { ago } from '../../shared/widget'
 import { ask, askText, Elapsed, Fold, Icon, keep, load, type MenuItem, MidText, Num, TimeLeft } from './ui'
 
@@ -35,6 +35,8 @@ export type NeedsApi = {
   capRaise?: (w: WorkspaceView) => void // over its spend cap or today's: Raise $5 and continue (wsCapRaise)
   useReset?: (t: TabView) => void // #1: at its plan limit with a reset its account may use (t.resets): Use reset (usageReset, a card first)
   heldLine: (t: TabView) => void // U50: a held turn's Open the line: the Review tab, there
+  signIn: (t: TabView) => void // U121: a signed-out one's own login, or its terminal tab once open
+  signInDrop: (t: TabView) => void // its Dismiss: the band goes, its message with it
   dismiss: (t: TabView) => void // a failed turn's Dismiss; a loop's Let it work (core's failDismiss: no mark again this turn)
   nudge?: (t: TabView) => void // a loop's Nudge: a message to it, yours to change first
   stop?: (t: TabView) => void // a loop's Stop: its interrupt (stopAll's tab)
@@ -86,7 +88,7 @@ export type NeedsApi = {
 
 // a phone's order and groups: asks (waiting), failures (a turn ended on an error, a limit, a sandbox's stop, a failed
 // Done check), then the finished ones
-export const failedNeed = ({ t, w }: Need) => t.status !== 'waiting' && (!!t.failed || !!t.loop || !!t.limit || !!t.boxed || (w.proof?.tab === t.id && w.proof.checks.some(c => !c.ok && !c.flaky)))
+export const failedNeed = ({ t, w }: Need) => t.status !== 'waiting' && (!!t.failed || signedOutNow(t) || !!t.loop || !!t.limit || !!t.boxed || (w.proof?.tab === t.id && w.proof.checks.some(c => !c.ok && !c.flaky)))
 export function phoneGroups(items: Need[]) {
   const asks = items.filter(x => x.t.status === 'waiting' || x.t.riskHeld)
   const fails = items.filter(failedNeed)
@@ -546,7 +548,8 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
     else if (e.key === 'Enter') e.preventDefault(), api.open(t, e.currentTarget as HTMLElement)
     else if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.altKey && canReply) e.preventDefault(), reply()
   }
-  const last = t.failed ?? t.last?.trim().split('\n').find(l => l.trim())?.trim()
+  const out = !waiting && signedOutNow(t) // U121: Sign in, as its tab's band
+  const last = (out ? `${t.signedOut!.agent}${t.signedOut!.account ? ` (${t.signedOut!.account})` : ''} is signed out${t.signedOut!.waiting ? '. Your message sends once you’re in' : ''}` : undefined) ?? t.failed ?? t.last?.trim().split('\n').find(l => l.trim())?.trim()
   const stat = w.stat && (w.stat.add > 0 || w.stat.del > 0) ? w.stat : undefined
   const changed = w.stat ? w.stat.files > 0 || w.stat.dirty > 0 : t.kind === 'agent' && !t.runs // no scan yet: a shell (or an agent typed in one) has none to show
   // a finished turn as a row (asks stay cards: they weigh most): its mark, workspace, the first words of its last line,
@@ -562,7 +565,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
   const plain = !waiting && !held && !failedNeed({ t, w })
   const raise = !!w.capOver && !!api.capRaise && t.kind === 'agent' && (!!w.capDay || (!!w.spend?.cap.usd && !(w.spend.cap.tokens && (w.spend.tokens ?? 0) >= w.spend.cap.tokens))) // over on tokens: its Spend cap… menu (dollars raised would lift nothing)
   const useReset = !!t.limit && !!t.resets && !!api.useReset // #1: its account has a plan-limit reset: Use reset (Reply then waits for room: off)
-  const canReply = !!api.reply && !waiting && !t.loop && !t.failed && t.kind === 'agent' && !useReset
+  const canReply = !!api.reply && !waiting && !t.loop && !t.failed && !out && t.kind === 'agent' && !useReset
   if (plain && (api.phone ? !shown : api.rows && !opened.has(id))) {
     const expand = () => (api.phone ? show?.() : (opened.add(id), grow(n => n + 1)))
     return (
@@ -700,11 +703,13 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
             {useReset && <button className="on" data-tip={`Its account has ${t.resets} plan-limit reset${t.resets === 1 ? '' : 's'}: one used, its limits start over and it goes on. Laki asks you first`} onClick={() => api.useReset!(t)}>Use reset</button>}
             {t.limit && (g => g && <button data-tip={`A ${g.pair} tab here goes on with its changes, asking before it acts; nothing is sent until you say`} onClick={g.run}>Continue on {g.pair}</button>)(api.goOn?.(t))}
             {raise && <button className="on" data-tip={w.capDay ? "Adds $5 to today's cap, then tells its stopped agents to continue" : 'Raises its cap by $5, then tells its stopped agents to continue'} onClick={() => api.capRaise!(w)}>Raise $5 and continue</button>}
-            {!t.failed && !!w.branch && changed && <button onClick={() => api.review(t)}>Changes</button>}
+            {!t.failed && !out && !!w.branch && changed && <button onClick={() => api.review(t)}>Changes</button>}
+            {out && <button className="on" data-tip={`${t.signedOut!.agent}'s own login, in a terminal tab`} onClick={() => api.signIn(t)}>{t.signedOut!.step === 'opened' ? 'Finish signing in' : 'Sign in'}</button>}
+            {out && <button data-tip="Your message isn't sent" onClick={() => api.signInDrop(t)}>Dismiss</button>}
             {t.failed && <button className="on" data-tip={t.failed} onClick={() => api.keep(t)}>Continue</button>}
             {t.failed && <button onClick={() => api.dismiss(t)}>Dismiss</button>}
             {canReply && !replying && <button data-tip="A message to it, here: you stay where you are (R)" onClick={reply}>Reply</button>}
-            {!t.failed && <button onClick={() => api.seen(t)}>Seen</button>}
+            {!t.failed && !out && <button onClick={() => api.seen(t)}>Seen</button>}
           </div>
           {replying && canReply && <QuickReply to={t.name} send={text => api.reply!(t, text)} close={() => setReplying(false)} />}
         </>

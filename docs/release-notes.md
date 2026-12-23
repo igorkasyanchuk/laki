@@ -64,6 +64,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A project's Done check says when it is off for every project, with *Turn on*; its cost warning and a bot's agent show what Settings has now, a click away.
 - Settings: what keeps the Mac awake is in General › *Power*, plan limits and *Tokens and cost* in Usage, *Keep Claude Code chats* in General › *Storage*; old links still open them.
 - Settings marks what you changed with a dot and *Reset*; *Changed (n)* lists it all.
+- An agent that is signed out waits for you: *Sign in* in Needs you and as the next step, and the menu bar counts it as blocked; it looked finished.
+- A merged PR's workspace with files you never committed says *2 files left* and opens Changes, not *Archive*.
 
 ## 0.107.0 · Dec 22, 2026
 

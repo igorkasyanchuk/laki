@@ -22,6 +22,8 @@ test('Q8 stateOf: blocked over waiting over working over idle; muted, archived a
   assert.deepEqual(stateOf(view([tab({ status: 'waiting' }), tab({ status: 'idle', limit: now + 60e3 })]), now), { state: 'blocked', needs: 1, working: 0, blocked: 1 })
   assert.equal(stateOf(view([tab({ status: 'idle', limit: now - 1 })]), now).state, 'idle', 'a limit past its reset')
   assert.equal(stateOf(view([tab({ status: 'idle', failed: 'API Error: 529 overloaded' })]), now).state, 'blocked')
+  assert.equal(stateOf(view([tab({ status: 'idle', done: true, signedOut: { agent: 'claude', step: 'out', at: 1 } })]), now).state, 'blocked') // U121
+  assert.equal(stateOf(view([tab({ status: 'idle', done: true, signedOut: { agent: 'claude', step: 'in', at: 1 } })]), now).state, 'waiting')
   // muted tabs and muted or archived workspaces say nothing, as the Dock's count
   assert.equal(stateOf(view([tab({ status: 'waiting', muted: true })]), now).state, 'idle')
   assert.equal(stateOf(view([tab({ status: 'waiting' })], [{ id: 'w1', muted: true }]), now).state, 'idle')

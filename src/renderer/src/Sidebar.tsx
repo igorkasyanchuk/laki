@@ -240,6 +240,8 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     csDelete: async w => (await choose(`Delete ${wsName(w)}?`, 'Its codespace goes now, with its uncommitted and unpushed work. The branch stays.', [{ label: 'Cancel' }, { label: 'Delete', primary: true, danger: true }])) === 1 && call('wsRm', { id: w.id }).then(() => done(`Deleted ${wsName(w)}`), e => toast((e as Error).message)),
     explain: aiOn(view.settings) && hasCap(view, 'ask.explain') ? t => call('askExplain', { tab: t.id }) : undefined, // a command ask's ?: Laki AI's words for it
     keep: t => void call('send', { target: t.id, text: 'continue' }).catch(() => {}),
+    signIn: t => (t.signedOut?.step === 'opened' ? needsApi.open(t) : void api.call('signIn', { tab: t.id, act: 'open' }).catch(e => toast((e as Error).message))),
+    signInDrop: t => void api.call('signIn', { tab: t.id, act: 'dismiss' }).catch(e => toast((e as Error).message)),
     dismiss: t => void call('failDismiss', { tab: t.id }).catch(() => {}),
     useReset: bridge && (t => void call<{ said: string }>('usageReset', { agent: t.preset, account: t.account ?? HOME_ACCOUNT }).then(r => done(r.said), () => {})), // call says a failure
     capRaise: w => void call('wsCapRaise', { ws: w.id, usd: 5, go: true }).then(r => done(r.over ? `${wsName(w)}: raised by $5, still over` : `${wsName(w)}: raised by $5, its agents continue`), e => toast((e as Error).message)),
