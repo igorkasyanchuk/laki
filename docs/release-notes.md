@@ -23,6 +23,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Canvas: the exported page keeps its arrows and your numbered comments, and shows a live route as a picture.
 - The agent browser takes a whole page (screenshot --full) or one element, shows pages in dark or light (emulate --theme), and its mocks answer in tabs opened later too.
 - Bots: a batch whose reduce failed has Retry reduce: that step alone, on the results it has.
+- Bots: a line a bot remembers twice is kept once, and pushes no older one out.
 
 ## 0.108.0 · Dec 23, 2026
 

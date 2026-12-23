@@ -1691,3 +1691,20 @@ test("U94: a late answer lands in the thread that asked; a closed thread's in th
   await until(async () => (await chatOf(`bot:${a.id}`)).some((m: any) => m.laki && /asked in the thread “Old idea”, closed since\) From Beta:/.test(m.text)), 'a closed one: the main chat, named')
   assert.ok(!(await chatOf(`bot:${a.id}`)).some((m: any) => /Friday/.test(m.text ?? '')), 'not in the main chat')
 })
+
+// F56: a line kept twice adds nothing, so a full memory loses no other line for it
+test('F56: laki_bot_remember of a line it has, learned or yours, adds nothing and drops nothing', async t => {
+  const rig = await fresh(t)
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Memo' })
+  const remember = (text: string) => rig.rpc('botRemember', { text, bot: bot.id, botKey: BOT_KEY })
+  const memory = async () => (await rig.rpc('state')).bots.find((b: any) => b.id === bot.id).memory
+  await rig.rpc('botSet', { id: bot.id, memory: [{ text: 'Mine: small PRs.' }] })
+  for (let i = 1; i <= 100; i++) await remember(`learned ${i}`)
+  const full = await memory()
+  assert.equal(full.length, 101, 'yours and the 100 learned')
+  assert.deepEqual(await remember('  learned 50 \n'), { remembered: 'learned 50', already: full.find((m: any) => m.text === 'learned 50').id })
+  assert.deepEqual(await remember('Mine: small PRs.'), { remembered: 'Mine: small PRs.', already: full[0].id })
+  assert.deepEqual(await memory(), full, 'every line as it was')
+  assert.equal((await remember('learned 101')).dropped, 'learned 1', 'a new one still takes the oldest learned one’s place')
+})

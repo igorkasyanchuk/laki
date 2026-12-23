@@ -117,7 +117,7 @@ follows.
 **Its own memory** (`laki_bot_remember { text }`, `shared/tools.ts`; listed only in a bot's chat: ai.ts `toolsFor`,
 `laki mcp`'s `LAKI_AI_CHAT`): `botRemember`, whose `bot` call() gives (a call with none, an agent's or a client's:
 refused). A line (`MEMORY_AUTO_LEN`) with `auto` and `by` the bot's name; past `MEMORY_MAX` learned ones, the oldest
-learned goes (yours stay: the Settings tab's, `MEMORY_MAX` of them, edited as a list there with the learned ones marked).
+learned goes, but nothing is added or lost for words there already, learned or yours (F56: `already`, its id) (yours stay: the Settings tab's, `MEMORY_MAX` of them, edited as a list there with the learned ones marked).
 botSystem tells it to keep what the user asks it to remember with it; every prompt has the memory after its About.
 `ponytail:` no compaction: memory.ts' is a project's (its repo's file, its log, its run), so the oldest going is the bound.
 

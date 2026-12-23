@@ -719,6 +719,8 @@ export function botRemember(o: { text?: string; bot?: string; botChat?: string }
   const text = String(o.text ?? '').trim().slice(0, len)
   if (!text) throw new Error('what to remember (text)')
   const list = b.memory ?? []
+  const had = list.find(m => m.text === text) // F56: there already, learned or yours: nothing added, no older line lost for it
+  if (had) return { remembered: text, already: had.id }
   const autos = list.filter(m => m.auto)
   const drop = autos.length >= MEMORY_MAX ? autos[0].id : undefined
   const from = botMemo(b.id, o.botChat) // F10: where it learned it: the turn's (its chat, a workspace's wake-up, a routine)
