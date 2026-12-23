@@ -52,7 +52,7 @@ test('statusline: a claude tab keeps its JSON, your own runs with it; the meter 
   // the status line has none)
   writeFileSync(kept, readFileSync(join(rig.home, 'mine.json')))
   let u = (await rig.rpc('usage'))[0]
-  assert.deepEqual(u.windows.slice(0, 2), [{ label: '5-hour', used: 37, resets: 1793832000000 }, { label: 'Weekly', used: 16, resets: 1794326400000 }])
+  assert.deepEqual(u.windows.slice(0, 2), [{ label: '5-hour', used: 37, mins: 300, resets: 1793832000000 }, { label: 'Weekly', used: 16, mins: 10080, resets: 1794326400000 }])
   assert.deepEqual([hits, u.source, u.windows.map((w: any) => [w.label, w.used])], [1, 'own', [['5-hour', 37], ['Weekly', 16], ['Weekly · Fable', 9]]])
   await rig.rpc('usage')
   assert.equal(hits, 1) // kept 7.5 minutes

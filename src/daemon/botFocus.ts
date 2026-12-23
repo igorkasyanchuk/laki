@@ -22,7 +22,12 @@ const SEES = new Set(['botHttp', 'browse', 'artifactRead', 'artifactsFor', 'diff
 const seen = new WeakMap<AbortSignal, string[]>()
 export function focusSaw(chat: string | undefined, method: string, r: unknown) {
   if (!chat || !SEES.has(method)) return
-  const { signal } = aiTurn(chat)
+  let signal: AbortSignal | undefined
+  try {
+    signal = aiTurn(chat).signal
+  } catch {
+    return // no turn of it at work (its key used between turns): the read stands, there's nothing to check in it
+  }
   if (signal) seen.set(signal, [...(seen.get(signal) ?? []), (typeof r === 'string' ? r : JSON.stringify(r) ?? '').slice(0, 500_000)].slice(-20))
 }
 function resultOf(f: BotFocus, chat: string): string[] {
