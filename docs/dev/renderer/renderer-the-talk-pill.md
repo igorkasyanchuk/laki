@@ -275,7 +275,9 @@
   (`FileNote.where`: *slide n, its label*). The Artifacts gallery's big view draws them too. A Word
   document (C24: `.docx`, `.docm`, `DOC_MAX` 50 MB): fileRead's `doc` (`daemon/doc.ts` `readDoc`, the same worker, `kind:
   'doc'`): blocks in order, a heading (its style's name or outline level, so a localized id too), a paragraph, a list item, a
-  table's row; no pictures, macros, link addresses, comments or headers; deleted (`delText`) and moved-away text and a box's
+  table's row; an item has its list's kind and its own number (V83: `word/numbering.xml`, counted per `numId` and level, a deeper
+  level starting over; `shared/docList.ts` `listsOf` nests them, `itemMark` says them as text), a row `head` when Word marks it a
+  header row, else a table's first; no pictures, macros, link addresses, comments or headers; deleted (`delText`) and moved-away text and a box's
   second copy (`Fallback`) left out; `DOC_BLOCKS` 5,000 or 500,000 characters (`cut`). A `.doc`, an encrypted one, a zip without
   `word/document.xml` or one past the limits: `why`. `DocView.tsx` (lazy, `doc.css`, on Markdown's `.md`) draws it as
   React text, never the file's markup; the gallery its first lines, then all of it big. A SQLite database (#1: `.sqlite`, `.sqlite3`, `.db`,

@@ -4,6 +4,7 @@ import { Fragment, lazy, type MouseEvent, type ReactNode, Suspense, useEffect, u
 import { type ArtBlocked, artHostOk, artSay } from '../../shared/artHosts'
 import { AutoPages, autoPages, AutoThumb } from './AutoPages'
 import { type ArtMark, artNotes, pickOf } from '../../shared/artPick'
+import { itemMark } from '../../shared/docList'
 import { ago } from '../../shared/widget'
 import type { Doc } from '../../daemon/doc'
 import type { Deck } from '../../daemon/slides'
@@ -397,7 +398,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
           </Suspense>
         </div>
       )
-    if (c.doc && !full) return <pre>{c.doc.blocks.slice(0, 12).map(b => (b.k === 'row' ? b.cells.join('  ') : b.t)).join('\n')}</pre>
+    if (c.doc && !full) return <pre>{c.doc.blocks.slice(0, 12).map(b => (b.k === 'row' ? b.cells.join('  ') : b.k === 'li' ? `${'  '.repeat(b.n ?? 0)}${itemMark(b)} ${b.t}` : b.t)).join('\n')}</pre>
     if (c.doc)
       return (
         <div className="art-md">

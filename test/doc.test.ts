@@ -4,6 +4,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { DOC_BLOCKS, readDoc } from '../src/daemon/doc.ts'
+import { itemMark, listsOf } from '../src/shared/docList.ts'
 import { shared } from './helpers.ts'
 import { zip } from './zip.ts'
 
@@ -34,10 +35,10 @@ test('readDoc: headings by style, paragraphs, items, table rows; markup in the t
       { k: 'h', t: 'Based on it', n: 1 },
       { k: 'h', t: 'By its level', n: 3 },
       { k: 'p', t: 'One\ttwo\n<b>bold</b>!' },
-      { k: 'li', t: 'first' },
+      { k: 'li', t: 'first', kind: 'bullet' },
       { k: 'h', t: 'Restyled', n: 1 },
-      { k: 'li', t: 'nested', n: 1 },
-      { k: 'row', cells: ['Region', 'Sales\nnet'] },
+      { k: 'li', t: 'nested', n: 1, kind: 'bullet' }, // no numbering.xml: which list it is isn't known
+      { k: 'row', cells: ['Region', 'Sales\nnet'], head: true },
       { k: 'row', cells: ['EU', '4\n2'] },
       { k: 'p', t: 'In a box' },
       { k: 'p', t: 'a link' },
@@ -45,6 +46,32 @@ test('readDoc: headings by style, paragraphs, items, table rows; markup in the t
   })
   const long = readDoc(doc(p('x').repeat(DOC_BLOCKS + 5)))
   assert.deepEqual([long.blocks.length, long.cut], [DOC_BLOCKS, true])
+})
+
+test('V83: items keep their numbers, nested ones theirs; a header row by its mark, else the first', () => {
+  const lvl = (i: number, fmt: string, start = 1) => `<w:lvl w:ilvl="${i}"><w:start w:val="${start}"/><w:numFmt w:val="${fmt}"/></w:lvl>`
+  const numbering = `<w:numbering><w:abstractNum w:abstractNumId="0">${lvl(0, 'decimal')}${lvl(1, 'lowerLetter')}${lvl(2, 'upperRoman')}</w:abstractNum><w:abstractNum w:abstractNumId="1">${lvl(0, 'bullet')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num><w:num w:numId="3"><w:abstractNumId w:val="0"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="4"/></w:lvlOverride></w:num></w:numbering>`
+  const li = (t: string, num: number, l = 0) => p(t, `<w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="${num}"/></w:numPr>`)
+  const row = (t: string, pr = '') => `<w:tr>${pr && `<w:trPr>${pr}</w:trPr>`}<w:tc>${p(t)}</w:tc></w:tr>`
+  const body =
+    li('one', 1) + li('two', 1) + li('two a', 1, 1) + li('two b', 1, 1) + li('deep', 1, 2) + li('three', 1) + li('three a', 1, 1) + p('between') + li('four', 1) +
+    li('dot', 2) + li('dash', 2) + li('fourth', 3) + li('', 3) + li('sixth', 3) + p('Styled', style('Num')) + p('Not one', `${style('Num')}<w:numPr><w:numId w:val="0"/></w:numPr>`) +
+    `<w:tbl>${row('Name')}${row('Ann')}</w:tbl><w:p/><w:tbl>${row('Title')}${row('City', '<w:tblHeader/>')}${row('Kyiv', '<w:tblHeader w:val="0"/>')}</w:tbl>`
+  const { blocks } = readDoc(zip({ 'word/document.xml': `<w:document><w:body>${body}</w:body></w:document>`, 'word/numbering.xml': numbering, 'word/styles.xml': '<w:styles><w:style w:styleId="Num"><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style></w:styles>' }))
+  const items = blocks.filter(b => b.k === 'li')
+  assert.deepEqual(items.map(b => `${' '.repeat(b.n ?? 0)}${itemMark(b)} ${b.t}`), ['1. one', '2. two', ' a. two a', ' b. two b', '  I. deep', '3. three', ' a. three a', '4. four', '• dot', '• dash', '4. fourth', '6. sixth', '5. Styled'])
+  assert.deepEqual(blocks.filter(b => b.k === 'row').map(b => [b.cells[0], !!b.head]), [['Name', true], ['Ann', false], ['Title', false], ['City', true], ['Kyiv', false]])
+  assert.equal(blocks.find(b => b.k !== 'row' && b.t === 'Not one')?.k, 'p')
+  // as the page draws them: a list in its item, and a new list where the numbers jump
+  assert.deepEqual(listsOf(items.slice(0, 7)), [
+    { kind: 'decimal', start: 1, depth: 0, items: [
+      { t: 'one', in: [] },
+      { t: 'two', in: [{ kind: 'letter', start: 1, depth: 1, items: [{ t: 'two a', in: [] }, { t: 'two b', in: [{ kind: 'roman', up: true, start: 1, depth: 2, items: [{ t: 'deep', in: [] }] }] }] }] },
+      { t: 'three', in: [{ kind: 'letter', start: 1, depth: 1, items: [{ t: 'three a', in: [] }] }] },
+    ] },
+  ])
+  assert.deepEqual(listsOf(items.slice(7)).map(l => [l.kind, l.start, l.items.length]), [['decimal', 4, 1], ['bullet', 1, 2], ['decimal', 4, 1], ['decimal', 6, 1], ['decimal', 5, 1]])
+  assert.deepEqual([itemMark({ kind: 'letter', i: 28 }), itemMark({ kind: 'roman', i: 1994 }), itemMark({ kind: 'letter', i: 0 })], ['ab.', 'mcmxciv.', '0.'])
 })
 
 test('fileRead: a .docx as text; a .doc, an encrypted one, a zip bomb, a zip without the part and no zip at all: a card that says why', async t => {
