@@ -1784,3 +1784,47 @@ test('A84: bots giving one task on: the fourth give of a chain refused; the user
   assert.equal(bots.find((b: any) => b.id === ids.Alpha).tasks[0].text, 'hot potato', 'kept by the one refused')
   assert.equal(bots.find((b: any) => b.id === ids.Alpha).sent, undefined, 'not counted')
 })
+
+test('A101: 100 done tasks hold up no add, give or suggestion; 100 open ones do; the 101st done drops the oldest, no after left on it', async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Ok.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const a = await rig.rpc('botAdd', { name: 'Ada' })
+  const b = await rig.rpc('botAdd', { name: 'Bo' })
+  // 100 done ones each, the first waited on by an open one
+  await rig.stop()
+  const file = join(rig.data, 'state.json')
+  const st = JSON.parse(readFileSync(file, 'utf8'))
+  const now = Date.now()
+  for (const x of st.bots) x.tasks = [...Array.from({ length: 100 }, (_, i) => ({ id: `d${i}`, text: `done ${i}`, state: 'done', at: now - 1e6, doneAt: now - 1e6 + i })), { id: 'next', text: 'after the first', state: 'open', at: now, after: ['d0'] }]
+  writeFileSync(file, JSON.stringify(st))
+  await rig.start()
+  const A = (o: object) => rig.rpc('botTasks', { ...o, bot: a.id, botKey: BOT_KEY })
+  const tasks = async (id: string) => (await rig.rpc('state')).bots.find((x: any) => x.id === id).tasks
+  const one = (await A({ op: 'add', text: 'one more' })).task
+  await rig.rpc('botTaskGive', { id: a.id, task: one.id, to: 'Bo' })
+  assert.ok((await tasks(b.id)).some((x: any) => x.text === 'one more' && x.from === 'Ada'))
+  await rig.rpc('botSuggest', { bot: a.id, botKey: BOT_KEY, title: 'Tidy the docs', why: 'They drifted' })
+  const s = (await rig.rpc('state')).bots.find((x: any) => x.id === a.id).suggestions[0]
+  await rig.rpc('botSuggestion', { id: a.id, suggestion: s.id, act: 'start' })
+  const started = (await tasks(a.id)).find((x: any) => x.text === 'Tidy the docs')
+  // the 101st done
+  await A({ op: 'done', id: started.id })
+  let now2 = await tasks(a.id)
+  assert.equal(now2.filter((x: any) => x.state === 'done').length, 100)
+  assert.ok(!now2.some((x: any) => x.id === 'd0') && now2.some((x: any) => x.id === 'd1'), 'the oldest went')
+  assert.equal(now2.find((x: any) => x.id === 'next').after, undefined)
+  // the Tasks tab's save, as its box ticked
+  await rig.rpc('botSet', { id: a.id, tasks: now2.map((x: any) => (x.id === 'next' ? { ...x, state: 'done' } : x)) })
+  now2 = await tasks(a.id)
+  assert.deepEqual([now2.length, now2.some((x: any) => x.id === 'd1')], [100, false])
+  // 100 open ones: no more, however one would come
+  for (let i = 0; i < 100; i++) await A({ op: 'add', text: `open ${i}` })
+  const full = /100 open tasks at most: finish or give away some first/
+  await assert.rejects(A({ op: 'add', text: 'x' }), full)
+  await assert.rejects(A({ op: 'set', id: 'd5', state: 'open' }), full)
+  now2 = await tasks(a.id)
+  await assert.rejects(rig.rpc('botSet', { id: a.id, tasks: now2.map((x: any) => (x.id === 'd5' ? { ...x, state: 'open' } : x)) }), full)
+  await assert.rejects(rig.rpc('botTaskGive', { id: b.id, task: 'next', to: 'Ada' }), /Ada: 100 open tasks at most/)
+})

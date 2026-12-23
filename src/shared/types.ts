@@ -1663,7 +1663,7 @@ export type Bot = { focus?: BotFocus /* A107: its main chat's (a thread's: BotTh
   never?: true // Never ask: no cards and no questions, it decides by its instructions and memory (ai.ts neverAsks); unset, it ships, merges a green PR and archives on its own and asks for the rest
   wakes?: BotWakeAt[] // its check-ins (laki_bot_wake), BOT_WAKES at most
   joins?: BotJoin[] // A42: tabs it waits on together (laki_bot_wake's tabs), BOT_JOINS at most
-  tasks?: BotTask[] // its own task list (laki_bot_tasks), BOT_TASKS at most
+  tasks?: BotTask[] // its own task list (laki_bot_tasks), BOT_TASKS open and BOT_TASKS done at most
   folders?: BotFolder[] // folders it may read (write: Read & write), BOT_FOLDERS at most
   router?: true // A26: Entry point: Dispatch decides where the user's message to its main chat goes first (botRoute.ts)
   routes?: string // A26: Dispatch rules, the user's words for the router (ROUTES_MAX)

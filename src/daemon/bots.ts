@@ -25,7 +25,7 @@ import { BOT_JOINS, JOIN_TABS, onlyProjects, PERM_ASKS, recorded, withinCeiling 
 import type { View } from '../shared/types.ts'
 import { parseAt } from '../shared/when.ts'
 import { lastKept } from './reply.ts'
-import { type Agent, type BotTool, AI_BACKENDS, AI_CONTEXT_MAX, askHolds, askOpen, type BotFollow, BOT_GOAL_MAX, BOT_PROMPTS, hmOk, restTill, BOT_FALLBACKS, BOT_HOPS, BOT_TEAMS, BOT_WAIT_ON, BOT_AFTER, blockersOf, IDLE_MAX, type BotFallback, BOT_ALERTS, type BotAlerts, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type MemoryFrom, MEMORY_TRASH_DAYS, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_CHATS, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
+import { type Agent, type BotTool, AI_BACKENDS, AI_CONTEXT_MAX, askHolds, askOpen, type BotFollow, BOT_GOAL_MAX, BOT_PROMPTS, hmOk, restTill, BOT_FALLBACKS, BOT_HOPS, BOT_TASKS, BOT_TEAMS, BOT_WAIT_ON, BOT_AFTER, blockersOf, IDLE_MAX, type BotFallback, BOT_ALERTS, type BotAlerts, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type MemoryFrom, MEMORY_TRASH_DAYS, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_CHATS, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
 import { toolsNow, toolsOf } from './botTools.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { DONE_ASK, DONE_FACT, doneFacts, doneOk } from '../shared/botDone.ts'
@@ -445,6 +445,15 @@ export function afterOf(list: BotTask[], x: { id: string }, v: unknown): string[
 }
 // W6: a list as it is now: a blocker gone from it gone from each after (nothing waits on a task that isn't there)
 export const afterTidy = (list: BotTask[]) => list.forEach(t => t.after && ((t.after = t.after.filter(id => list.some(y => y.id === id))), !t.after.length && delete t.after))
+// A101: a list's limits: BOT_TASKS not done (taskRoom: refused past them), and as many done, the oldest going
+const openTasks = (list: BotTask[] = []) => list.filter(t => t.state !== 'done').length
+export function taskRoom(list: BotTask[] | undefined, whose = '') {
+  if (openTasks(list) >= BOT_TASKS) throw new Error(`${whose}${BOT_TASKS} open tasks at most: finish or give away some first`)
+}
+export function tasksTidy(list: BotTask[]) {
+  for (const x of list.filter(t => t.state === 'done').sort((a, b) => (a.doneAt ?? a.at) - (b.doneAt ?? b.at)).slice(0, -BOT_TASKS)) list.splice(list.indexOf(x), 1)
+  afterTidy(list)
+}
 // W6: what a change unblocked: tasks that waited on a blocker before it (a copy of the list), none now, not done
 export const unblocked = (before: BotTask[], now: BotTask[]) => now.filter(t => t.state !== 'done' && !blockersOf(now, t).length && (b => !!b && blockersOf(before, b).length > 0)(before.find(y => y.id === t.id)))
 // the Tasks tab's edits (botSet tasks): each kept by its id, its text and state as edited; none added there
@@ -465,7 +474,8 @@ export function tasksOf(v: unknown, was: BotTask[] = []): BotTask[] | undefined 
   // a blocker gone from it (a task deleted here), gone from each after
   const same = (a: unknown, b?: string[]) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
   for (const x of v) (t => t && !same((x as BotTask).after, t.after) && (t.after = afterOf(out, t, (x as BotTask).after ?? null)))(out.find(t => t.id === (x as BotTask)?.id))
-  afterTidy(out)
+  if (openTasks(out) > Math.max(BOT_TASKS, openTasks(was))) taskRoom(out) // done ones opened again
+  tasksTidy(out)
   return out.length ? out : undefined
 }
 

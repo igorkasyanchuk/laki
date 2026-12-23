@@ -17,7 +17,7 @@ import { botWorkspacesOf } from '../shared/botLive.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
 import type { BotProc, BotProcOut } from '../shared/types.ts'
 import { AI_BACKENDS, restTill } from '../shared/types.ts'
-import { type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SENDS, BOT_TASKS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
+import { type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SENDS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
 import { keptEnv } from '../shared/env.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { ctxKnown, ctxWindow, sizeNamed } from '../shared/ctxWindow.ts'
@@ -37,7 +37,7 @@ import { artFile, artifactList, artifacts, artNo, links } from './artifacts.ts'
 import { fileSafe, freeIn } from './botKit.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
-import { CHAT_SUM, memoryChats, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, unblocked } from './bots.ts'
+import { CHAT_SUM, memoryChats, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked } from './bots.ts'
 import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActFile, botActs } from './botActs.ts'
 import { changed, checks, findProject, findWs, log, prOf, rtOf, save, state } from './core.ts'
@@ -254,17 +254,19 @@ export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: 
   if (op === 'add') {
     const text = line(o.text, 300)
     if (!text) throw new Error('the task (text)')
-    if (list.length >= BOT_TASKS) throw new Error(`${BOT_TASKS} tasks at most: mark some done`)
+    taskRoom(list)
     const id = randomUUID().slice(0, 8)
     const after = o.after === undefined ? undefined : afterOf(list, { id }, o.after) // W6
     const x: BotTask = { id, text, state: st ?? 'open', ...(pri && pri !== 'normal' && { pri }), ...(after && { after }), ...(spec && { spec }), at: now(), ...(ws?.length && { ws }), ...(st === 'waiting' && { waitAt: now(), ...(on && { waitOn: on }), ...(note && { waitNote: note }) }) }
     list.push(x)
+    tasksTidy(list)
     return done({ task: x })
   }
   const x = list.find(x => x.id === o.id)
   if (!x) throw new Error(`no task ${String(o.id)}: laki_bot_tasks list`)
   if (op === 'give') return taskGive(b, x, o.to, true, o.botChat)
   const after = o.after === undefined ? undefined : afterOf(list, x, o.after) // W6: checked before anything changes
+  if (op === 'set' && st && st !== 'done' && x.state === 'done') taskRoom(list) // opened again
   const held = x.state !== 'done' && (op === 'done' || (op === 'set' && st === 'done')) && notDone(b, x)
   if (held) {
     const why = line(o.why, 300)
@@ -288,6 +290,7 @@ export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: 
     if (o.after !== undefined) after ? (x.after = after) : delete x.after
   } else throw new Error('op: add, set, done, give or list')
   // W6: what this unblocked, said in its answer (its own change: no wake)
+  tasksTidy(list)
   const free = unblocked(was, list)
   return done({ task: x, ...(free.length && { unblocked: free.map(t => ({ id: t.id, text: t.text })) }) })
 }
@@ -306,7 +309,7 @@ function taskGive(b: Bot, x: BotTask, to: unknown, byBot: boolean, chat?: string
     if (!them || them.id === b.id) throw new Error(`no bot ${String(to)} to give it to: another bot's name, or me`)
     if (b.talk?.to && !b.talk.to.includes(them.id)) throw new Error(`${b.name} may message only ${b.talk.to.map(id => state.bots?.find(y => y.id === id)?.name ?? id).join(', ') || 'no bot'}: its Settings › General`)
     if (them.talk?.closed) throw new Error(`${them.name} takes no messages from other bots: its Settings › General`)
-    if ((them.tasks?.length ?? 0) >= BOT_TASKS) throw new Error(`${them.name} has ${BOT_TASKS} tasks already`)
+    taskRoom(them.tasks, `${them.name}: `)
     let hops = 0 // A84: the window's give: a chain's start
     if (byBot) {
       if (botsPaused()) throw new Error('bots are paused: the user resumes them (the Bots page)')
@@ -339,7 +342,7 @@ export function botTask(o: { id?: unknown; op?: unknown; text?: unknown; pri?: u
   const x = b.tasks?.find(t => t.id === o.task)
   if (!x) throw new Error(`no task ${String(o.task)}`)
   const was = b.tasks!.map(t => ({ ...t }))
-  if (x.state !== 'done') Object.assign(x, tick())
+  if (x.state !== 'done') Object.assign(x, tick()), tasksTidy(b.tasks!)
   for (const t of unblocked(was, b.tasks!)) botReport(b.id, `Unblocked: “${t.text}” (${t.id}): what it waited on is done or gone`)
   return done({ task: x })
 }

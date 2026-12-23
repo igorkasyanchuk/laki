@@ -57,6 +57,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Fixed: any routine, event or other bot's message started a bot's wake-up limits over and had it follow (and mute) finished workspaces again: only your own message does now.
 - Stop in a bot's thread stops that thread alone: what the bot does and follows in its other chats goes on.
 - A bot's daily summaries of its earlier chats no longer push out what it learned: the three newest are kept apart (*Earlier chats* in its Memory tab), and a learned line that goes past 100 waits in *Deleted* for 30 days.
+- Fixed: a bot with 100 finished tasks took no new one: only unfinished ones count now (100 at most), and the oldest finished ones past 100 go.
 
 ## 0.108.0 · Dec 23, 2026
 
