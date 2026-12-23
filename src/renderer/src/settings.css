@@ -66,7 +66,7 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .tunnel-steps > li { display: flex; gap: var(--sp-4); }
 .tunnel-steps > li > div { flex: 1; min-width: 0; }
 .tunnel-steps p { margin: 2px 0 0; }
-.health > .row { align-items: center; padding: 8px 0; gap: var(--sp-3); } /* F63: Needs attention's rows, and the dot by their sections in the nav */
+.health > .row { align-items: center; padding: var(--sp-4) 0; gap: var(--sp-3); } /* F63: Needs attention's rows, and the dot by their sections in the nav */
 .health > .row + .row { border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
 .health > .row > svg { flex: none; color: var(--waiting); }
 .health > .row > .grow { overflow-wrap: anywhere; }

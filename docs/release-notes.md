@@ -31,6 +31,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - ⌘K finds every setting: a plain switch turns on or off right there, the rest open in Settings.
 - Find a setting finds a project's own cards too: its Done check, scripts, env, rules, branch prefix.
 - Settings says what needs attention: an agent signed out, hooks that don't reach Laki, a key in plain text, Telegram or Slack stopped, each with Fix.
+- Needs you ends with Left unshipped: workspaces Laki would have archived as untouched, kept for unpushed commits, unsaved changes or a queued message, with Open, Ship and Delete.
+- Needs you: an agent that waits says when its prompt cache goes cold, and what your answer costs more after that.
 
 ## 0.108.0 · Dec 23, 2026
 

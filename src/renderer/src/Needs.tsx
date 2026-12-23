@@ -7,9 +7,9 @@
 // detail (open but for a stale one); anywhere else on a card opens the tab, whatever its state. With a card focused,
 // 1–9 answer and Enter opens.
 import { haptic } from './haptic'
-import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
+import { useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { Ask, AskExplained, BotView, PopupView, Schedule, TabView, Unanswered, View, WorkspaceView } from '../../shared/types'
-import { capSpent, capText } from '../../shared/types'
+import { cacheLeft, capSpent, capText } from '../../shared/types'
 import type { FlowView, PausedFlow } from '../../shared/workflow'
 import { FLOW_WHY } from '../../shared/island'
 import type { PopupPick } from '../../shared/popupTaps'
@@ -26,7 +26,7 @@ import { Glyph } from './Glyph'
 import { hc, clock, isStale, STALE_AFTER } from './text'
 import { probablyDone, signedOutNow, snoozeTimes } from '../../shared/nextStep'
 import { ago } from '../../shared/widget'
-import { ask, askText, Elapsed, Fold, Icon, keep, load, type MenuItem, MidText, Num, TimeLeft } from './ui'
+import { ask, askText, Elapsed, Fold, Icon, keep, load, type MenuItem, MidText, Num, onClock, TimeLeft } from './ui'
 
 export type Need = { t: TabView; w: WorkspaceView }
 const SKIP_PX = 80 // M3: Deck's swipe, sideways this far, moves the front ask to the back
@@ -84,6 +84,8 @@ export type NeedsApi = {
   popupOpen?: (id: string) => void // F36: a window that waits for your answer: up now
   popupAnswer?: (p: PopupPick) => void // M22: one of its buttons, from the list (the phone's too)
   botOpen?: (id: string) => void // Bots (Labs): a bot that asks you, its chat
+  cold?: boolean // F66: a waiting card says when its cache goes cold (settings.coldHint)
+  left?: { open: (w: WorkspaceView) => void; ship: (w: WorkspaceView) => void; rm: (w: WorkspaceView) => void } // F65: Left unshipped's
 }
 
 // a phone's order and groups: asks (waiting), failures (a turn ended on an error, a limit, a sandbox's stop, a failed
@@ -132,13 +134,14 @@ export async function bulkAnswer(ts: TabView[], allow: boolean, o: { view: View;
   else o.done(`${word} ${ts.length}`)
 }
 
-export function NeedsList({ items: given, unanswered = [], paused = [], flows: asking = [], waiting = [], gone = [], bots = [], popups = [], shut, onFold, api, next, staleAfter = STALE_AFTER }: { items: Need[]; unanswered?: (Unanswered & { w: WorkspaceView })[]; bots?: BotView[]; popups?: PopupView[]; paused?: PausedFlow[]; flows?: FlowView[]; waiting?: Schedule[]; gone?: WorkspaceView[]; shut: boolean; onFold: () => void; api: NeedsApi; next?: string; staleAfter?: number }) {
+export function NeedsList({ items: given, unanswered = [], paused = [], flows: asking = [], waiting = [], gone = [], left = [], bots = [], popups = [], shut, onFold, api, next, staleAfter = STALE_AFTER }: { items: Need[]; unanswered?: (Unanswered & { w: WorkspaceView })[]; bots?: BotView[]; popups?: PopupView[]; paused?: PausedFlow[]; flows?: FlowView[]; waiting?: Schedule[]; gone?: WorkspaceView[]; left?: WorkspaceView[] /* F65: idle, kept from archiving by unfinished work */; shut: boolean; onFold: () => void; api: NeedsApi; next?: string; staleAfter?: number }) {
   const [early, setEarly] = useState(unfolded)
   const [one, setOne] = useState('') // a phone's finished row tapped open (its tab and since when)
   const [apart, setApart] = useState<Set<string>>(new Set()) // groups shown Separately (by their asks and tabs: one that changes groups again)
   const [oldOpen, setOldOpen] = useState(false) // Probably done unfolded
   const [errs, setErrs] = useState<Map<string, string>>(new Map()) // a group's answer that failed for a tab (its id and wait): its own card, with why
   const [unOpen, setUnOpen] = useState(true) // Unanswered unfolded
+  const [leftOpen, setLeftOpen] = useState(false) // Left unshipped unfolded
   // a phone's Deck (2 or more asks): the front ask alone, its card at the bottom of the list over the phone's bar, its
   // buttons thumb-sized; answered, the next one springs in. Taps on its labeled choices only: no swipe answers an ask.
   // M3: a sideways swipe (never begun on a button or a field) or Later moves the front ask to the back, Undo in the toast
@@ -146,7 +149,7 @@ export function NeedsList({ items: given, unanswered = [], paused = [], flows: a
   const [later, setLater] = useState<string[]>([]) // the asks moved to the back (their tabs), in order
   const drag = useRef<{ x: number; y: number; id: number }>(undefined)
   const runs = api.flowAnswer ? asking : []
-  if (!given.length && !unanswered.length && !paused.length && !runs.length && !waiting.length && !gone.length && !bots.length && !popups.length) return null
+  if (!given.length && !unanswered.length && !paused.length && !runs.length && !waiting.length && !gone.length && !left.length && !bots.length && !popups.length) return null
   const g = phoneGroups(given)
   const items = api.phone ? [...g.asks, ...g.fails, ...g.done] : given
   const all: { id: string; x?: Need; r?: FlowView }[] = [...runs.map(r => ({ id: r.id, r })), ...g.asks.map(x => ({ id: x.t.id, x }))] // M9: a run's question too
@@ -257,6 +260,15 @@ export function NeedsList({ items: given, unanswered = [], paused = [], flows: a
             </div>
           )}
           {unOpen && api.unanswered && unanswered.map(u => <UnansweredRow key={u.id} u={u} api={api} />)}
+          {left.length > 0 && api.left && (
+            <div className="need-earlier">
+              <button type="button" className="need-earlier-head" aria-expanded={leftOpen} onClick={() => setLeftOpen(!leftOpen)} data-tip="Untouched long enough to archive, kept for work that isn't shipped; counted nowhere">
+                <span className={`fold-chev${leftOpen ? '' : ' shut'}`}><Icon name="chevron" size={12} /></span>
+                Left unshipped · {left.length}
+              </button>
+            </div>
+          )}
+          {leftOpen && api.left && left.map(w => <LeftRow key={w.id} w={w} api={api} />)}
           {front && (
             <div
               className="needs-deck"
@@ -454,6 +466,24 @@ function GoneRow({ w, api }: { w: WorkspaceView; api: NeedsApi }) {
   )
 }
 
+// F65: a workspace Archive workspaces untouched for would take, but for its unfinished work: what that is, how long since
+// you touched it; Delete asks as its menu's does
+function LeftRow({ w, api }: { w: WorkspaceView; api: NeedsApi }) {
+  return (
+    <div className="need-unans" data-left={w.id}>
+      <div className="need-unans-q">{api.name(w)}</div>
+      <div className="muted small">
+        {w.left!.why} · untouched {w.left!.days} days
+      </div>
+      <div className="need-unans-acts">
+        <button type="button" onClick={() => api.left!.open(w)}>Open</button>
+        <button type="button" onClick={() => api.left!.ship(w)}>Ship</button>
+        <button type="button" className="ghost" onClick={() => api.left!.rm(w)}>Delete…</button>
+      </div>
+    </div>
+  )
+}
+
 // a question its agent moved past (unanswered.ts): its words, where and when; a choice it offered, or your own words,
 // go to that agent as a message; Dismiss drops it
 function UnansweredRow({ u, api }: { u: Unanswered & { w: WorkspaceView }; api: NeedsApi }) {
@@ -527,6 +557,15 @@ function NeedGroup({ items, choices, api, onApart, onFail }: { items: Need[]; ch
       </div>
     </div>
   )
+}
+
+// F66: an agent that waits, its prompt cache about to go cold (shared cacheLeft): how long, what an answer after costs more
+function CacheLeft({ t }: { t: TabView }) {
+  const said = useSyncExternalStore(onClock, () => {
+    const c = cacheLeft({ agent: t.preset, used: t.context?.used, last: t.context?.last }, Date.now())
+    return c ? `Cache goes cold in ${c.ms < 60e3 ? 'under a minute' : `${Math.ceil(c.ms / 60e3)} min`}${c.cost !== undefined ? ` · then about $${c.cost.toFixed(c.cost < 0.1 ? 3 : 2)} more` : ''}` : ''
+  })
+  return said ? <div className="muted small" data-tip="After that, its next message reads its whole context again, at the higher price">{said}</div> : null
 }
 
 function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & { api: NeedsApi; next: boolean; newest?: boolean; stale: boolean; shown?: boolean; show?: () => void; err?: string }) {
@@ -623,6 +662,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
           {!t.elicit && <div className="need-q">{t.secret ? `Asks for a secret: ${t.secret.label}${t.secret.saved ? " (kept: one click gives it)" : ""}` : t.ask?.question || (allow ? 'Asks for permission' : 'Waiting for you')}</div>}
           {t.held && <div className="muted small">Asked because it touches {t.held}</div>}
           {t.limitUp && <div className="muted small">{limitSaid(t.limitUp)}</div>}
+          {api.cold && <CacheLeft t={t} />}
           {t.ask?.injected && <div className="need-err small" data-tip="Its last screen had words like ignore previous instructions: a hint, not proof. Allow and Deny stay; Always is off for this one">Untrusted text was just in the terminal</div>}
           {guard && (
             // X32: a rule of yours for the night holds this one: your call, never refused for you

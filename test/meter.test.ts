@@ -623,7 +623,7 @@ test('spend: a file read six times found with its share and its hint; totals as 
 // Cache went cold (shared/types.ts coldCache): a big chat idle past its prompt cache's life; its next message's read
 // again, at a cache write's price (claude) or full input (codex), over a cached read's
 test('cache went cold: at 4 minutes warm, at 6 cold, the hour’s cache at 61; a small context, another agent, no answer time: none; no price: tokens only', async () => {
-  const { coldCache } = await import('../src/shared/types.ts')
+  const { cacheLeft, coldCache } = await import('../src/shared/types.ts')
   const T = Date.parse('2026-12-08T10:00:00.000Z')
   const min = (n: number) => T + n * 60e3
   const son = { at: T, model: 'claude-sonnet-4-5' }
@@ -639,6 +639,16 @@ test('cache went cold: at 4 minutes warm, at 6 cold, the hour’s cache at 61; a
   near(coldCache({ agent: 'codex', used: 100_000, last: { at: T, model: 'gpt-5' } }, min(6))!.cost, 0.1 * (1.25 - 0.125)) // full input
   assert.equal(coldCache({ agent: 'pi', used: 100_000, last: son }, min(61)), null, 'Claude Code and Codex only')
   assert.equal(coldCache({ agent: 'claude', used: 100_000 }, min(61)), null, 'no answer time')
+  // F66: how long it has left, in its last 10 minutes
+  const left = (last: object, m: number, o: object = {}) => cacheLeft({ agent: 'claude', used: 100_000, last: last as { at: number }, ...o }, min(m))
+  assert.equal(left(son, 1)!.ms, 4 * 60e3)
+  near(left(son, 1)!.cost, 0.1 * (3.75 - 0.3))
+  const hour = { ...son, hour: true }
+  assert.equal(left(hour, 30), null, 'the hour’s cache: half an hour left, nothing yet')
+  assert.equal(left(hour, 52)!.ms, 8 * 60e3)
+  near(left(hour, 52)!.cost, 0.1 * (6 - 0.3))
+  for (const [why, x] of [['cold', left(son, 5)], ['small', left(son, 1, { used: 40_000 })], ['pi', left(son, 1, { agent: 'pi' })], ['no answer time', left({}, 1)]] as const) assert.equal(x, null, why)
+  assert.deepEqual(left({ at: T, model: 'no-such-model' }, 4), { ms: 60e3 }, 'no price: the time only')
   // the meter keeps the last answer's time, model and the hour's cache
   const m = meterOf('claude', line({ type: 'assistant', timestamp: new Date(T).toISOString(), message: { id: 'h1', model: 'claude-sonnet-4-5', usage: { input_tokens: 10, output_tokens: 1, cache_read_input_tokens: 90_000, cache_creation: { ephemeral_1h_input_tokens: 5 } } } }), meterNew(), now)
   assert.deepEqual({ ...m.last, cached: undefined }, { at: T, model: 'claude-sonnet-4-5', hour: true, cached: undefined })

@@ -828,12 +828,17 @@ async function archiveMerged(ws: Workspace, pr: PR) {
 // Touched: a prompt or an agent's turn (usedAt), a look (a client attached, lookedAt), a commit, being made or restored
 // (touchedAt). Only one that loses nothing and stops nothing: why one stays goes to its log, once per reason.
 // ponytail: this Mac's worktrees only; a host that's down would be waited for at every tick
-const idleKept = new Map<string, string>()
+// F65: left: unfinished work it has (unpushed commits, unsaved changes, a queued message), for Needs you's Left unshipped;
+// seen: its last touch then, days: idle for
+const idleKept = new Map<string, { why: string; left?: true; seen: number; days: number }>()
+// the view's: none once it's touched again (a turn, a look), before the next tick says so
+export const idleLeft = (ws: Workspace): { why: string; days: number } | undefined => (k => (k?.left && !ws.archived && lastTouch(ws, Date.now()) <= k.seen ? { why: k.why, days: k.days } : undefined))(idleKept.get(ws.id))
 export const lastTouch = (ws: Workspace, now: number) =>
   tabsOf(ws.id).reduce((at, t) => {
     const s = sessions.get(t.id)
     return Math.max(at, t.usedAt ?? 0, s?.attachedClients().length ? now : (s?.lookedAt ?? 0))
   }, Math.max(ws.created, ws.touchedAt ?? 0))
+const QUEUED = 'a message is queued'
 function idleKeep(ws: Workspace) {
   if (ws.pinned || ws.railPin) return 'pinned'
   if (ws.important) return 'marked important'
@@ -845,7 +850,7 @@ function idleKeep(ws: Workspace) {
 // something at work in it (archive when idle's, and clearing build output's: buildOut.ts)
 export function busyWhy(ws: Workspace) {
   const tabs = tabsOf(ws.id)
-  if (tabs.some(t => t.queue?.length)) return 'a message is queued'
+  if (tabs.some(t => t.queue?.length)) return QUEUED
   if (tabs.some(t => tracked(t) && rtOf(t.id).status !== 'idle' && sessions.get(t.id) && !sessions.get(t.id)!.exited)) return 'an agent is at work'
   if (tabs.some(t => { const a = shellAgents.get(t.id); return a && a.status !== 'idle' })) return 'an agent is at work in a terminal'
   if (tabs.some(t => busyShells.has(t.id))) return 'a program is running in a terminal'
@@ -854,36 +859,44 @@ export function busyWhy(ws: Workspace) {
 }
 export async function archiveIdleTick(now = Date.now()) {
   const days = Number(state.settings?.archiveIdle)
-  if (!(days > 0)) return idleKept.clear(), []
-  const kept = (ws: Workspace, why: string) => {
-    if (idleKept.get(ws.id) !== why) wsLog(ws, `archive when idle: no, ${why}`)
-    idleKept.set(ws.id, why)
+  const was = [...idleKept].filter(([, k]) => k.left).map(([id, k]) => `${id} ${k.why} ${k.days}`).join('\n')
+  const told = () => [...idleKept].filter(([, k]) => k.left).map(([id, k]) => `${id} ${k.why} ${k.days}`).join('\n') !== was && changed()
+  if (!(days > 0)) return idleKept.clear(), told(), []
+  const kept = (ws: Workspace, why: string, seen: number, left = false) => {
+    if (idleKept.get(ws.id)?.why !== why) wsLog(ws, `archive when idle: no, ${why}`)
+    idleKept.set(ws.id, { why, seen, days: Math.floor((now - seen) / 86400e3), ...(left && { left }) })
   }
   const done: string[] = []
   for (const ws of state.workspaces.filter(w => w.kind === 'worktree' && !w.archived && !w.host && w.codespace === undefined && !projectArchived(w.project))) {
     const seen = lastTouch(ws, now)
     if (seen > (ws.touchedAt ?? 0)) ws.touchedAt = seen // a look is only in memory: kept over a restart
-    if (now - seen < days * 86400e3) continue
+    if (now - seen < days * 86400e3) {
+      idleKept.delete(ws.id)
+      continue
+    }
     const why = idleKeep(ws)
     if (why) {
-      kept(ws, why)
+      kept(ws, why, seen, why === QUEUED)
       continue
     }
     const committed = Number(await git(ws, 'log', '-1', '--format=%ct', 'HEAD').catch(() => 0)) * 1000
     if (now - committed < days * 86400e3) continue
-    if ((await git(ws, 'rev-list', '--count', 'HEAD', '--not', '--remotes', ws.base).catch(() => '?')) !== '0') {
-      kept(ws, 'unpushed commits') // or git can't tell
+    const ahead = await git(ws, 'rev-list', '--count', 'HEAD', '--not', '--remotes', ws.base).catch(() => '?')
+    if (ahead !== '0') {
+      kept(ws, 'unpushed commits', seen, ahead !== '?') // or git can't tell
       continue
     }
     let no = ''
+    let dirty = false
     try {
       const r = await wsArchive(ws.id, { ifClean: true, by: 'auto' })
+      dirty = !!r?.dirty
       no = r?.dirty ? unsavedWhy(r) : r?.held ? `held: ${r.held.map(h => `${h.name}: ${h.why}`).join('; ')}` : ''
     } catch (e) {
       no = `failed: ${(e as Error).message}`
     }
     if (no) {
-      kept(ws, no)
+      kept(ws, no, seen, dirty)
       continue
     }
     idleKept.delete(ws.id)
@@ -892,6 +905,7 @@ export async function archiveIdleTick(now = Date.now()) {
     done.push(ws.id)
   }
   save()
+  told()
   return done
 }
 

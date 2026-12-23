@@ -1874,7 +1874,9 @@ says *merged* in the sidebar, and its log says why. Archiving by hand lists the 
 *Archive workspaces untouched for* (the same section, off by default; 3, 7, 14 or 30 days): a worktree with no prompt, no
 agent turn, no commit and nobody looking at it for that long is archived, with *Undo*; undone, it isn't picked again for
 another full period. Never one with uncommitted or unpushed work, a running agent, dev server or terminal program, a queued message, a pin or
-an *Important* mark, nor one on an SSH host or a codespace. *Keep ones with an open PR* (on) leaves those alone too.
+an *Important* mark, nor one on an SSH host or a codespace. One kept for unfinished work (unpushed commits, unsaved
+changes, a queued message) is in Needs you, under *Left unshipped · n* at its end, folded: why, how long since you
+touched it, and *Open*, *Ship* or *Delete…*; nothing counts it or pushes it. *Keep ones with an open PR* (on) leaves those alone too.
 
 What each sends is a prompt in Settings › *Pull requests*, which you can change: `{{pr}}` is the PR's number, `{{url}}`
 its link, `{{base}}` its base branch; the failing checks or the review threads go after it. *Reset* puts the default
@@ -2826,7 +2828,8 @@ life (5 minutes; an hour when its last answer wrote Claude's hour-long cache), a
 the next message reads them all again and about what that costs more than a warm one (a model with no price: the
 tokens alone). *Trim and fork* (a Claude Code tab) cuts its biggest tool outputs from a copy of the chat; *New
 session* opens a fresh chat of the same agent that reads a handover of this one first. It never stops you sending;
-Settings › Notifications › *Cache went cold* turns it off.
+Settings › Notifications › *Cache went cold* turns it off. Before that, an agent that waits for you says so on its card in
+Needs you, in the cache's last 10 minutes: how long it has left, and what your answer costs more after it.
 
 **Important alerts**: ask an agent for one ("show me an important alert in this question using Laki") and it runs
 `laki alert "Deploy to production now?" --choice Deploy --choice "Not yet"` (or MCP's `laki_alert`): a card at the

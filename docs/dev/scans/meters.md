@@ -258,7 +258,8 @@ its own workspace only (`AGENT_OWN`, `agentNo`). `laki spend <ws> [--json]`; Inf
 Cache went cold (C4, API 282): `meterOf` keeps a chat's last answer as `m.last` `{ at, model, hour? }` (claude: an
 answer's line with usage, not a subagent's; hour: its usage wrote `cache_creation.ephemeral_1h_input_tokens`; codex: a
 `token_count` with `last_token_usage`, its `turn_context` model), the view's `context.last`. `cached` (C23): cache reads
-over its whole input, 0 to 1, none where its usage has no such field; the status bar's context tip says it. Before it, the daemon knew
+over its whole input, 0 to 1, none where its usage has no such field; the status bar's context tip says it. F66: `cacheLeft` (by `coldCache`) is what it has left in its last 10 minutes, on a
+waiting card in Needs you (Needs.tsx `CacheLeft`, on the list's own clock, `onClock`; `coldHint` off: none). Before it, the daemon knew
 an answer's time only as `tab.usedAt` (moved by every hook, kept out of the view) and `needAt` (since when it needs
 you). shared/types.ts `coldCache` (pure): over `COLD_MIN` (50k) tokens and past 5 minutes (an hour with `hour`):
 `{ tokens, cost? }`, cost a 5-minute or hour write (claude) or full input (codex) less a cached read, at `partsOf`'s

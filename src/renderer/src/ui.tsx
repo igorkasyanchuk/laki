@@ -427,7 +427,7 @@ const clockTick = () => {
   for (const f of clockSubs) f()
 }
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => !document.hidden && clockSubs.size && clockTick())
-function onClock(cb: () => void) {
+export function onClock(cb: () => void) {
   if (!clockSubs.size) {
     clockNow = Date.now()
     clockTimer = setInterval(clockTick, 1000)

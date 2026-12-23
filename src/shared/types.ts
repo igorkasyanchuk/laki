@@ -354,12 +354,20 @@ export function codexCost(n: { model?: string; in: number; out: number; cached?:
 // over a warm one (none: an unpriced model, tokens only). The window's line under the Reader's box, never in the way
 export type CtxLast = { at: number; model?: string; hour?: true; cached?: number /* C23: the share of its input read from the cache, 0 to 1; none: its usage didn't say */ } // a chat's last answer (meters.ts): the view's context.last
 export const COLD_MIN = 50_000
+const cacheLife = (l: CtxLast) => (l.hour ? 60 : 5) * 60e3
 export function coldCache(o: { agent?: string; used?: number; last?: CtxLast }, now: number): { tokens: number; cost?: number } | null {
   const l = o.last
-  if ((o.agent !== 'claude' && o.agent !== 'codex') || !l?.at || !o.used || o.used <= COLD_MIN || now - l.at < (l.hour ? 60 : 5) * 60e3) return null
+  if ((o.agent !== 'claude' && o.agent !== 'codex') || !l?.at || !o.used || o.used <= COLD_MIN || now - l.at < cacheLife(l)) return null
   const again = costOf(l.model, partsOf(l.model, o.agent === 'claude' ? { [l.hour ? 'w1' : 'w5']: o.used } : { in: o.used }))
   const warm = costOf(l.model, partsOf(l.model, { rd: o.used }))
   return { tokens: o.used, ...(again !== undefined && warm !== undefined && { cost: Math.max(0, again - warm) }) }
+}
+// F66: how long till it goes cold, in its last CACHE_SOON, and what a message after that costs more; null as coldCache's
+const CACHE_SOON = 10 * 60e3
+export function cacheLeft(o: { agent?: string; used?: number; last?: CtxLast }, now: number): { ms: number; cost?: number } | null {
+  const ends = o.last?.at ? o.last.at + cacheLife(o.last) : 0
+  const c = ends > now && ends - now <= CACHE_SOON ? coldCache(o, ends) : null
+  return c && { ms: ends - now, ...(c.cost !== undefined && { cost: c.cost }) }
 }
 
 // setup runs in a new worktree, teardown when one goes, run is the dev server, env goes to every tab;
@@ -2146,7 +2154,7 @@ export type Stat = { conflicts?: Conflict[]; conflictsMore?: number; add: number
 // the files in its storage folder ($LAKI_STORAGE_FOLDER), the status bar's count
 // a workspace's linked ticket (daemon/tickets.ts: its project's Ticket script)
 export type Ticket = { key: string; title?: string; status?: string; url?: string }
-export type WorkspaceView = Omit<Workspace, 'pending'> & { prNone?: string /* R141: its remote isn't a GitHub host gh knows: said where its PR would be */; hostPorts?: number[] /* F42: an SSH host's: what its agents listen on there beyond $PORT, not forwarded till clicked (hosts.ts hostPortsScan) */; pending?: PendingView; url?: string /* F5: its own address to $PORT, http://<ws>.<project>.localhost:<port> (wsProxy.ts) */; spend?: CapView /* its spend cap and what its agents spent against it (cap.ts) */; cost?: { usd: number; level?: CostLevel; warn?: CostWarn } /* #3: its agents' chats at API prices, past its warning's amounts (cap.ts costOf) */; broken?: Broken /* T13: its worktree broke (wsRepair) */; copied?: { behind: string[]; diverged: string[] } /* copied.ts: copied files the checkout changed since (behind), and the worktree's too (diverged) */; ticket?: Ticket; annotAt?: number /* P6: when its extensions' notes on diff lines changed (widgetAnnotations) */; setup: boolean; setupTail?: { tab: string; lines: string[] } /* while setup runs: its tab and its screen's last lines (core.ts setupTail) */; scripts?: RunScript[]; ports: number[]; procs?: Record<number, Proc>; portNames?: Record<string, string>; tunnels: Tunnel[]; pr?: PR; run: boolean; stat?: Stat; gitOp?: GitOp; overlaps?: Collision[]; check?: CheckRun; proof?: Proof; artifacts?: number; links?: Link[]; canvas?: number /* #8: its canvas's frames (canvas.ts) */; artKey?: string; wtKey?: string } // artKey: its artifacts' pages' key (GET /artifact/<artKey>/<ws>/…); wtKey: its worktree's files' (GET /worktree/…: View as page)
+export type WorkspaceView = Omit<Workspace, 'pending'> & { left?: { why: string; days: number } /* F65: idle past settings.archiveIdle, kept for the unfinished work it has (pr.ts idleLeft) */; prNone?: string /* R141: its remote isn't a GitHub host gh knows: said where its PR would be */; hostPorts?: number[] /* F42: an SSH host's: what its agents listen on there beyond $PORT, not forwarded till clicked (hosts.ts hostPortsScan) */; pending?: PendingView; url?: string /* F5: its own address to $PORT, http://<ws>.<project>.localhost:<port> (wsProxy.ts) */; spend?: CapView /* its spend cap and what its agents spent against it (cap.ts) */; cost?: { usd: number; level?: CostLevel; warn?: CostWarn } /* #3: its agents' chats at API prices, past its warning's amounts (cap.ts costOf) */; broken?: Broken /* T13: its worktree broke (wsRepair) */; copied?: { behind: string[]; diverged: string[] } /* copied.ts: copied files the checkout changed since (behind), and the worktree's too (diverged) */; ticket?: Ticket; annotAt?: number /* P6: when its extensions' notes on diff lines changed (widgetAnnotations) */; setup: boolean; setupTail?: { tab: string; lines: string[] } /* while setup runs: its tab and its screen's last lines (core.ts setupTail) */; scripts?: RunScript[]; ports: number[]; procs?: Record<number, Proc>; portNames?: Record<string, string>; tunnels: Tunnel[]; pr?: PR; run: boolean; stat?: Stat; gitOp?: GitOp; overlaps?: Collision[]; check?: CheckRun; proof?: Proof; artifacts?: number; links?: Link[]; canvas?: number /* #8: its canvas's frames (canvas.ts) */; artKey?: string; wtKey?: string } // artKey: its artifacts' pages' key (GET /artifact/<artKey>/<ws>/…); wtKey: its worktree's files' (GET /worktree/…: View as page)
 // a link an agent kept in the storage folder (a .url file: what it published), its title the file's name
 export type Link = { path: string; url: string; title: string; at: number; pin?: true /* pinned: first under Links (linkPin) */ }
 export type Proc = { pid: number; cmd: string; own?: boolean } // own: an agent's own (no shell between: its browser bridge, an MCP server) or a browser: not in ports
@@ -2436,7 +2444,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 415
+export const API = 416
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

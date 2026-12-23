@@ -225,6 +225,43 @@ test('archiveIdle keeps a workspace with a working agent, a queued message, a de
   assert.deepEqual(await tick(), [ws.id], 'told not to keep it')
 })
 
+test('F65: idle past the period with unfinished work: why and how long on its view; a pinned one, one touched again or shipped: none', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi' })
+  const tab = await until(async () => (x => x?.status === 'idle' && x)(await rig.tab(ws.id)), 'first turn')
+  await rig.rpc('settingsSet', { archiveIdle: 7, archiveIdleKeepPR: false })
+  const git = (...a: string[]) => execFileSync('git', a, { cwd: ws.path, env: rig.env, encoding: 'utf8' })
+  const tick = (n = 9) => rig.rpc('archiveIdleTick', { now: Date.now() + n * 86400e3 })
+  const left = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).left
+  writeFileSync(join(ws.path, 'wip.txt'), 'x')
+  await tick(6)
+  assert.equal(await left(), undefined, 'not idle long enough')
+  await tick()
+  assert.deepEqual(await left(), { why: 'uncommitted changes', days: 9 })
+  git('add', '-A'), git('commit', '-qm', 'wip')
+  await tick()
+  assert.deepEqual(await left(), { why: 'unpushed commits', days: 9 })
+  await rig.rpc('wsSet', { id: ws.id, pinned: true })
+  await tick()
+  assert.equal(await left(), undefined, 'pinned: kept on purpose')
+  await rig.rpc('wsSet', { id: ws.id, pinned: false })
+  await tick()
+  assert.ok(await left())
+  // a new turn: gone at once, no tick needed
+  await rig.rpc('send', { target: tab.id, text: 'go on' })
+  await until(async () => !(await left()), 'touched again')
+  await until(async () => (await rig.tab(ws.id)).status === 'idle' && (await rig.tab(ws.id)).last === 'answer: go on', 'its turn over')
+  await tick()
+  assert.ok(await left())
+  // shipped: nothing left to say
+  const remote = join(rig.home, 'left.git')
+  execFileSync('git', ['init', '-q', '--bare', remote], { env: rig.env })
+  git('remote', 'add', 'left', remote), git('push', '-q', 'left', 'HEAD')
+  assert.deepEqual(await tick(), [ws.id])
+  assert.equal(await left(), undefined)
+})
+
 // P1: a branch on no remote has no PR to find: the timer's (bg) scans ask gh nothing for it till it's pushed, or once
 // every UNPUSHED_EVERY (30 minutes); a scan of yours (Refresh) asks at once. NONE_EVERY at 0.3 s here: before P1 the
 // timer asked again each 0.3 s
