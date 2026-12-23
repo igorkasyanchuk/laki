@@ -41,7 +41,10 @@ so (`sitesOf` refuses a bare one), and never Laki's own (`remote.ts` `daemonPort
 `ponytail:` where the Keychain isn't used, a CLI's own Read at Laki only could read a `.vault` file.
 
 **CLI** (`laki bot`): ls, new, set, ask (an agent's: `origin` its workspace, `botHeard` not called), tasks, routines,
-artifacts, workspaces, vault, on, off, rm; `laki plan --bot <name>` (`bot:<id>`: the user's terminal too, never an
+artifacts, workspaces, vault, on, off, rm, stop (`botStop`); F74: ask `-` (stdin), `--thread` (an open one by id or exact title;
+an agent's refused, `botAskChat`) and `--no-wait` (`botAsk`'s `wait: false`: queued if it's busy, answered as `aiAsk` takes it,
+`askSoon`; what fails after is said in the chat); tasks `add` and `done` (`botTask`, one task, never the list: `botSet`'s
+tasks would take back the bot's own change; your tick is never held), `give` (`botTaskGive`); `laki plan --bot <name>` (`bot:<id>`: the user's terminal too, never an
 agent's, a client's or remote access). `botSet`'s level, folders, sites and Never ask: the window's alone (call()).
 
 Later additions (R11 on: fresh chats, done, Workspaces at once, Pause all, threads, teams, suggestions…): [bots-more.md](bots-more.md).

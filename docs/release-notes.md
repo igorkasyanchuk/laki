@@ -40,6 +40,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An agent or a bot reads a Word document, an Excel workbook or a PowerPoint deck among a workspace's artifacts, as Markdown.
 - An extension's tool that asks first asks on your phone too (*Allow once*, *Deny*), with Laki's window closed as well.
 - Tasks your agents suggest are listed in Needs you, under Suggested, with Start and Dismiss; extensions and workflows can answer suggest.new.
+- laki bot: add, tick or give one of a bot's tasks (tasks <name> add, done, give), stop it, ask it from stdin, in a thread, or without waiting for its answer.
 
 ## 0.108.0 · Dec 23, 2026
 

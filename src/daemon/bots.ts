@@ -1499,12 +1499,18 @@ function newThread(b: Bot, o: { title?: unknown; from?: unknown; quote?: unknown
   return t
 }
 // botAsk's chat: the main one, or an open thread's (its first message has the one it was started from with it: ai.ts)
-export function botAskChat(b: Bot, thread?: unknown) {
+// agent: the caller's workspace, when an agent asks: the main chat only, a thread is the user's to pick
+export function botAskChat(b: Bot, thread?: unknown, agent?: string) {
   if (!thread) return { chat: botChat(b.id) }
+  if (agent) throw new Error(`an agent can't pick one of ${b.name}'s threads: ask it without one`)
   const t = b.threads?.find(x => x.id === thread && !x.archived)
   if (!t) throw new Error('no such thread open: open it again')
   return { chat: botChat(b.id, t.id) }
 }
+// F74: laki bot ask --no-wait (soon): answered once the ask is in its chat, or queued there; what fails after that is
+// said in that chat (aiAsk, drain)
+export const askSoon = <T>(soon: boolean, ask: (ok?: () => void) => Promise<T>): Promise<T | { asked: true }> =>
+  soon ? new Promise((yes, no) => void ask(() => setImmediate(yes, { asked: true as const })).then(yes, no)) : ask() // setImmediate: a queued one's answer says so first
 // ai.ts, as a thread's chat is written: its count and last time (the chip's)
 export function botThreadSaid(chat: string, n: number) {
   const t = botOf(chat)?.threads?.find(x => x.id === botThreadOf(chat))

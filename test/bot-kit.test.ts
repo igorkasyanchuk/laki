@@ -200,3 +200,71 @@ test("A95: a bot's files named in any script keep their names; two that clean to
   assert.equal(readdirSync(dir).filter(f => f.endsWith('.md')).length, 4)
   await assert.rejects(save('inbox', 'x'), /not its inbox/)
 })
+
+// F74: tasks by the first of their ids, an ask in a thread, from stdin and not waited for, Stop; an agent's refused
+test('laki bot from the terminal: tasks add, done and give, ask - --thread --no-wait, chat --thread, stop', async t => {
+  let slow = 0
+  const or = await openrouter(t, [], () => ({ ...reply({ content: 'Noted.' }), ...(slow && { delay: slow }) }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Keeper' })
+  const other = await rig.rpc('botAdd', { name: 'Second' })
+  const view = async (id = bot.id) => (await rig.rpc('state')).bots.find((b: any) => b.id === id)
+  const cli = (...a: string[]) => rig.cli('bot', ...a)
+  const ok = async (...a: string[]) => (r => (assert.equal(r.code, 0, r.err), r.out.trim()))(await cli(...a))
+
+  assert.match(await ok('tasks', 'Keeper', 'add', 'Ship the login', '--pri', 'high'), /^added \w{4}: Ship the login$/)
+  await ok('tasks', 'Keeper', 'add', 'Then the docs')
+  const [a, b] = (await view()).tasks
+  assert.deepEqual([a.text, a.pri, b.pri], ['Ship the login', 'high', undefined])
+  await rig.rpc('botTasks', { bot: bot.id, botKey: BOT_KEY, op: 'set', id: b.id, state: 'waiting', waitOn: 'ci', waitNote: 'the nightly', after: [a.id] })
+  const rows = (await ok('tasks', 'Keeper')).split('\n')
+  assert.equal(rows[0], `${a.id.slice(0, 4)} [ ] (high) Ship the login`)
+  assert.match(rows[1], new RegExp(`^${b.id.slice(0, 4)} \\[…\\] Then the docs  waits on CI for .+: the nightly  after ${a.id.slice(0, 4)}$`))
+  assert.match((await cli('tasks', 'Keeper', 'done', 'zz')).err, /which task\?.*none starts with zz/)
+  assert.match((await cli('tasks', 'Keeper', 'add', 'x', '--pri', 'soon')).err, /pri: high, normal or low/)
+  await ok('tasks', 'Keeper', 'done', a.id.slice(0, 4))
+  assert.equal((await view()).tasks.find((x: any) => x.id === a.id).state, 'done')
+  await ok('tasks', 'Keeper', 'give', b.id.slice(0, 4), 'second')
+  assert.deepEqual([(await view()).tasks.length, (await view(other.id)).tasks[0].text], [1, 'Then the docs'])
+
+  // two ids that start the same: told apart, and a short one refused
+  await rig.stop()
+  const file = join(rig.data, 'state.json')
+  const st = JSON.parse(readFileSync(file, 'utf8'))
+  st.bots.find((x: any) => x.id === bot.id).tasks = [['abcd1111', 'One'], ['abcd2222', 'Two']].map(([id, text]) => ({ id, text, state: 'open', at: 1 }))
+  writeFileSync(file, JSON.stringify(st))
+  await rig.start()
+  assert.equal(await ok('tasks', 'Keeper'), 'abcd1 [ ] One\nabcd2 [ ] Two')
+  assert.match((await cli('tasks', 'Keeper', 'done', 'abcd')).err, /abcd is 2 tasks: abcd1, abcd2/)
+
+  // a thread by its title, the text on stdin
+  await ok('ask', 'Keeper', 'hello')
+  const at = (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.find((m: any) => m.role === 'user').at
+  const th = await rig.rpc('botThread', { id: bot.id, op: 'new', title: 'Login work', from: at })
+  assert.match((await cli('ask', 'Keeper', 'x', '--thread', 'login work')).err, /no open thread “login work” of Keeper\. Open:\n +t\w+ +Login work/)
+  const piped = await rig.cliIn('line one\nline two\n', 'bot', 'ask', 'Keeper', '-', '--thread', 'Login work')
+  assert.deepEqual([piped.code, piped.out.trim()], [0, 'Noted.'], piped.err)
+  assert.match(await ok('chat', 'Keeper', '--thread', th.id), /You: line one\nline two\n\nKeeper: Noted\./)
+
+  // not waited for: back while the model still thinks; the next one queues; Stop ends it
+  slow = 60_000
+  assert.match(await ok('ask', 'Keeper', 'think long', '--no-wait'), /^asked in its chat: laki bot chat Keeper$/)
+  const busy = () => rig.rpc('aiState', { chat: `bot:${bot.id}` }).then((s: any) => s.busy)
+  assert.ok(await busy(), 'still answering')
+  assert.match(await ok('ask', 'Keeper', 'and this', '--no-wait'), /^queued in its chat \(1 waiting\)/)
+  await rig.rpc('aiUnqueue', { chat: `bot:${bot.id}`, i: 0 })
+  await ok('stop', 'Keeper')
+  await until(async () => !(await busy()), 'stopped')
+
+  // an agent asks for its workspace, and no more
+  slow = 0
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const from = { ws: ws.id, tab: (await rig.tab(ws.id)).id }
+  await assert.rejects(rig.rpc('botTask', { id: bot.id, op: 'add', text: 'x', from }), /an agent can't change the tasks/)
+  await assert.rejects(rig.rpc('botStop', { id: bot.id, from }), /an agent can't stop/)
+  await assert.rejects(rig.rpc('botAsk', { id: bot.id, text: 'x', thread: th.id, from }), /an agent can't pick one of Keeper's threads/)
+  assert.equal((await rig.rpc('botAsk', { id: bot.id, text: 'x', from })).text, 'Noted.')
+})

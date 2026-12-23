@@ -119,7 +119,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'canvas' && (a === '--path' || a === '--edge')) a === '--edge' ? edgeArgs.push(argv[++i] ?? '') : (flags.path = argv[++i] ?? '') // F50: a live route, arrows
   else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
   else if (!textOnly && args[0] === 'bot' && a === '--fresh') flags.fresh = argv[++i] ?? '' // laki bot set's (R11): when, not laki tab's --fresh
-  else if (!textOnly && args[0] === 'bot' && ['--quiet', '--notify', '--wake-model', '--cap', '--snooze', '--last'].includes(a)) flags[k] = argv[++i] ?? '' // L2, L3: laki bot set's and laki bot chat's
+  else if (!textOnly && args[0] === 'bot' && ['--quiet', '--notify', '--wake-model', '--cap', '--snooze', '--last', '--thread', '--pri', '--no-wait'].includes(a)) flags[k] = a === '--no-wait' ? true : (argv[++i] ?? '') // L2, L3: laki bot set's and laki bot chat's; F74: ask's, tasks add's
   else if (!textOnly && args[0] === 'show' && ['--open', '--view', '--choice', '--title', '--form', '--id'].includes(a)) (a === '--title' || a === '--form' || a === '--id' ? (v: string) => (flags[k] = v) : (v: string) => (a === '--open' ? opens : a === '--view' ? views : choices).push(v))(argv[++i] ?? '') // laki show's only
   else if (!textOnly && args[0] === 'phone' && (a === '--caption' || a === '--as')) flags[k] = argv[++i] ?? '' // laki phone send's
   else if (!textOnly && args[0] === 'show' && (a === '--compare' || a === '--popover' || a === '--close')) flags[k] = true // F34, A46
@@ -1967,6 +1967,15 @@ async function main() {
         return out(r, [`made ${r.name}${r.routines ? ` with ${r.routines} routine(s), off` : ''}`, ...(r.missed ?? []).map(m => `  not on this Mac: ${m}`), ...(r.skipped ?? []).map(m => `  skipped ${m}`)].join('\n'))
       }
       const { b, v } = await named()
+      // F74: --thread: an open thread of its, by id or its exact title
+      const threadOf = () => {
+        const q = str('thread')
+        if (q === undefined) return undefined
+        const open = (b.threads ?? []).filter(t => !t.archived)
+        const hits = open.some(t => t.id === q) ? [q] : open.filter(t => t.title === q).map(t => t.id)
+        if (hits.length !== 1) throw new Error(`${hits.length ? `${hits.length} open threads are called “${q}”: pick one by its id.` : `no open thread “${q}” of ${b.name}.`}${open.length ? ` Open:\n${open.map(t => `  ${t.id}  ${t.title}`).join('\n')}` : ' None is open'}`)
+        return hits[0]
+      }
       if (sub === 'set') {
         // R11: --fresh daily@04:00 | turns:40 | context:70 | never (several: comma between), --summarize with it
         const fresh = str('fresh')?.split(',').map(x => x.trim()).filter(Boolean)
@@ -2006,7 +2015,8 @@ async function main() {
       // L2: its chat's last messages (--last n, 20), a search of its chats
       if (sub === 'chat') {
         const n = Math.max(1, Number(str('last') ?? 20) || 20)
-        const msgs = (await rpc<{ chat: AiMsg[] }>('aiState', { chat: `bot:${b.id}` })).chat.filter(m => m.role === 'user' || m.role === 'ai').slice(-n)
+        const th = threadOf()
+        const msgs = (await rpc<{ chat: AiMsg[] }>('aiState', { chat: `bot:${b.id}${th ? `:${th}` : ''}` })).chat.filter(m => m.role === 'user' || m.role === 'ai').slice(-n)
         return out(msgs, msgs.map(m => `${m.role === 'ai' ? `${b.name}:` : m.laki ? 'Laki:' : m.from ? `${m.from.name}:` : 'You:'} ${m.text}`).join('\n\n') || 'no messages yet')
       }
       if (sub === 'search') {
@@ -2023,12 +2033,38 @@ async function main() {
       }
       if (sub === 'rm') return out(await rpc('botRm', { id: b.id }), `deleted ${b.name} (its folder in Laki's Trash)`)
       if (sub === 'ask') {
-        const text = words.join(' ')
+        const text = words.length === 1 && words[0] === '-' ? await dashText(`laki bot ask ${b.name}`, 'nothing to ask') : words.join(' ')
         if (!text) throw new Error(`what for? laki bot ask ${b.name} "<task>"`)
-        const r = await rpc<{ text?: string; queued?: number }>('botAsk', { id: b.id, text, from: caller() }, 660000)
-        return out(r, r.queued ? `queued (${r.queued} waiting): ${b.name} is answering` : (r.text ?? ''))
+        const thread = threadOf()
+        const r = await rpc<{ text?: string; queued?: number; asked?: true }>('botAsk', { id: b.id, text, from: caller(), ...(thread && { thread }), ...(flags['no-wait'] && { wait: false }) }, 660000)
+        const at = thread ? `its thread “${b.threads!.find(t => t.id === thread)!.title}”` : 'its chat'
+        return out(r, r.queued ? `queued in ${at} (${r.queued} waiting): ${b.name} is answering` : r.asked ? `asked in ${at}: laki bot chat ${b.name}${thread ? ` --thread ${thread}` : ''}` : (r.text ?? ''))
       }
-      if (sub === 'tasks') return out(b.tasks ?? [], (b.tasks ?? []).map((x: BotTask) => `${{ open: '[ ]', waiting: '[…]', done: '[x]' }[x.state]} ${x.text}`).join('\n') || 'no tasks')
+      // F74: its tasks with their ids (the first characters that tell them apart, 4 at least), and yours to add, tick or give
+      if (sub === 'tasks') {
+        const list = b.tasks ?? []
+        const short = (id: string) => { let n = 4; while (n < id.length && list.some(t => t.id !== id && t.id.startsWith(id.slice(0, n)))) n++; return id.slice(0, n) }
+        const [op, ref, to] = words
+        if (op === 'add') {
+          const text = words.slice(1).join(' ')
+          if (!text) throw new Error(`which task? laki bot tasks ${b.name} add "<text>"`)
+          const r = await rpc<{ task: BotTask }>('botTask', { id: b.id, op: 'add', text, ...(str('pri') && { pri: str('pri') }), from: caller() })
+          return out(r.task, `added ${r.task.id.slice(0, 4)}: ${r.task.text}`)
+        }
+        if (op === 'done' || op === 'give') {
+          const hits = ref ? list.filter(t => t.id.startsWith(ref)) : []
+          if (hits.length !== 1) throw new Error(hits.length ? `${ref} is ${hits.length} tasks: ${hits.map(t => short(t.id)).join(', ')}` : `which task? laki bot tasks ${b.name} lists them${ref ? ` (none starts with ${ref})` : ''}`)
+          if (op === 'done') return out(await rpc<unknown>('botTask', { id: b.id, op, task: hits[0].id, from: caller() }), `done: ${hits[0].text}`)
+          if (!to) throw new Error(`to whom? laki bot tasks ${b.name} give ${ref} <bot|me>`)
+          return (r => out(r, `gave it to ${r.to}: ${hits[0].text}`))(await rpc<{ to: string }>('botTaskGive', { id: b.id, task: hits[0].id, to: words.slice(2).join(' '), from: caller() }))
+        }
+        if (op) unknown('bot', `tasks ${b.name} ${op}`)
+        const long = (ms: number) => (ms < 3600e3 ? `${Math.max(1, Math.round(ms / 60e3))} min` : ms < 2 * 86400e3 ? `${Math.round(ms / 3600e3)} h` : `${Math.round(ms / 86400e3)} days`)
+        const on = { agent: 'an agent', ci: 'CI', review: 'a review', you: 'you', time: 'a time' }
+        const row = (x: BotTask) => `${short(x.id)} ${{ open: '[ ]', waiting: '[…]', done: '[x]' }[x.state]} ${x.pri ? `(${x.pri}) ` : ''}${x.text}${x.state === 'waiting' ? `  waits${x.waitOn ? ` on ${on[x.waitOn]}` : ''}${x.waitAt ? ` for ${long(Date.now() - x.waitAt)}` : ''}${x.waitNote ? `: ${x.waitNote}` : ''}` : ''}${x.state !== 'done' && x.after?.length ? `  after ${x.after.map(short).join(', ')}` : ''}`
+        return out(list, list.map(row).join('\n') || 'no tasks')
+      }
+      if (sub === 'stop') return out(await rpc<unknown>('botStop', { id: b.id, from: caller() }), `${b.name} stopped: it follows no workspace until your next message`)
       if (sub === 'workspaces') {
         const ws = v.workspaces.filter(w => w.fromBot?.id === b.id)
         return out(ws, ws.map(w => `${w.name || w.branch || w.id}${w.archived ? ' (archived)' : ''}`).join('\n') || 'none started')

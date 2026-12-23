@@ -226,6 +226,7 @@ function notDone(b: Bot, x: BotTask) {
   const w = checkIn(b, x)
   if (w) return `your check-in for ${new Date(w.at).toLocaleString()} is about it`
 }
+const tick = () => ({ state: 'done' as const, doneAt: now(), waitAt: undefined, checkedAt: undefined, waitOn: undefined, waitNote: undefined })
 export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown; force?: boolean; why?: string; waitOn?: string; waitNote?: string; pri?: string; to?: string; after?: unknown; spec?: unknown }) {
   const b = mine(o.bot)
   const list = (b.tasks ??= [])
@@ -264,7 +265,7 @@ export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: 
     if (why.length < 20) throw new Error('force needs a why of 20 characters at least: the user reads it in your Activity')
     botAct(b.id, { kind: 'task', label: `${why} ("${line(x.text, 40)}" marked done anyway)` /* 120 characters kept: its why first */, origin: (() => { try { return aiTurn(turnChat(b.id, o.botChat)).own ? 'your message' : 'on its own' } catch { return 'on its own' } })() }) // no turn at work: a test's tool call
   }
-  if (op === 'done') Object.assign(x, { state: 'done', doneAt: now(), waitAt: undefined, checkedAt: undefined, waitOn: undefined, waitNote: undefined })
+  if (op === 'done') Object.assign(x, tick())
   else if (op === 'set') {
     if (o.text !== undefined) x.text = line(o.text, 300) || x.text
     if (o.spec !== undefined) x.spec = spec // A23: null takes it off
@@ -319,6 +320,19 @@ function taskGive(b: Bot, x: BotTask, to: unknown, byBot: boolean, chat?: string
   botAct(b.id, { kind: 'task', label: `gave “${line(x.text, 60)}” to ${name}`, origin: byBot ? 'on its own' : 'your click' })
   save(), changed()
   return { gave: x.id, to: name }
+}
+// F74: one task added or ticked done by the user (laki bot tasks add, done; the chat's /task): never the whole list
+// (botSet tasks), which would take back what the bot changed meanwhile. Your tick is never held (notDone)
+export function botTask(o: { id?: unknown; op?: unknown; text?: unknown; pri?: unknown; task?: unknown }) {
+  const b = findBot(o.id)
+  if (o.op === 'add') return botTasks({ bot: b.id, op: 'add', text: String(o.text ?? ''), ...(o.pri !== undefined && { pri: String(o.pri) }) })
+  if (o.op !== 'done') throw new Error('op: add or done')
+  const x = b.tasks?.find(t => t.id === o.task)
+  if (!x) throw new Error(`no task ${String(o.task)}`)
+  const was = b.tasks!.map(t => ({ ...t }))
+  if (x.state !== 'done') Object.assign(x, tick())
+  for (const t of unblocked(was, b.tasks!)) botReport(b.id, `Unblocked: “${t.text}” (${t.id}): what it waited on is done or gone`)
+  return done({ task: x })
 }
 // the window's Give to… (BotTasks' ⋯): to another bot (its id) or me
 export function botTaskGive(o: { id?: unknown; task?: unknown; to?: unknown }) {
@@ -1198,4 +1212,4 @@ export function botTidyAnswer(p: { id?: string; yes?: boolean }) {
   }
   return { applied: p.yes === true }
 }
-export const botWorkApi = { botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }
+export const botWorkApi = { botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botTask, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }

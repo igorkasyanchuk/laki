@@ -3348,8 +3348,11 @@ gets later, ask. *As its Permissions* drops the picks.
 
 `laki bot ls`, `bot new`, `bot set`, `bot ask <name> "<task>"`, `bot tasks|routines|artifacts|workspaces|vault <name>`,
 `bot on|off|rm`, `bot pause|resume`, `bot export <name> [file]`, `bot import <file>`, `bot copy <name>`,
-`bot memory <name> [add <line>]`, `bot chat <name> [--last n]`, `bot search <name> <words>`, `bot cost <name>`,
-`bot artifacts <name> add <file>…`; `bot set` also takes `--quiet 22:00-08:00|off`, `--notify all|asks|off`,
+`bot memory <name> [add <line>]`, `bot chat <name> [--last n] [--thread <title|id>]`, `bot search <name> <words>`,
+`bot cost <name>`, `bot stop <name>` (as its chat's Stop), `bot artifacts <name> add <file>…`; `bot ask <name> -` reads
+stdin, `--thread <title|id>` asks in an open thread of its, `--no-wait` comes back once the message is in its chat (what
+fails later is said there); `bot tasks <name>` shows each one's id, what it waits on and what it comes after, and
+`bot tasks <name> add "<text>" [--pri high|low]`, `done <id>` and `give <id> <bot|me>` change them (you, never an agent); `bot set` also takes `--quiet 22:00-08:00|off`, `--notify all|asks|off`,
 `--wake-model <id>|off`, `--cap <usd>|off` and `--snooze 2h|30m|off`; its level,
 folders, sites, vault, tools and Never ask me are set in the app.
 
@@ -4804,6 +4807,8 @@ laki backends | backends test preset:work                # Laki AI's backends: r
 laki bot ls | bot ask Reviewer "look at web's PRs"       # your bots (Labs) | hand one a task, its answer back
 laki bot new <name> | set | on | off | rm                 # make or change one (its level, folders, vault: in the app)
 laki bot export <name> [file] | import <file> | copy <name>   # a bot as a file, back, or a copy
+laki bot tasks <name> add "<text>" | done <id> | give <id> <bot|me>   # change its tasks
+laki bot ask <name> - --thread <title> --no-wait | stop <name>   # stdin, in a thread, not waiting | stop it
 laki bot memory <name> [add <line>] | chat <name> | search <name> <words> | cost <name>
 laki bot artifacts <name> add <file>…                        # your files into its artifacts
 laki bot tasks|routines|artifacts|workspaces|vault <name>   # its task list, routines, files, workspaces, vault's names

@@ -644,12 +644,12 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   // A26: Dispatch: a router's main chat, the user's own message (no other bot's, routine's, Laki's or client's): where it
   // goes first; there, no turn here
   if (bot?.router && t.id === botChat(bot.id) && !from && !p.sender && !p.laki && !answering && p.target !== 'here') { // here: the user's Answer here (botRoute.ts place)
+    onAccepted?.() // in its chat from here
     const r = await dispatch(bot, t.id, ask, images, p.target, (o, was, ok) => aiAsk(o, rpc, was, ok), usd => botSpend(t.id, usd))
     const m = r?.here // it's in the chat already: the turn takes it over, or, refused, it goes (who sent it has the error and its words)
     if (m) return aiAsk({ ...p, target: 'here' }, rpc, m).finally(() => m.routing && t.chat.includes(m) && (unsay(t, m), changed(t), setImmediate(() => drain(t)))) // no turn whose end sends what waited
     if (r) setImmediate(() => drain(t))
-    if (r?.stopped) throw new Error('stopped') // as a turn's own Stop ends
-    if (r) return r
+    if (r) return r.stopped ? Promise.reject(new Error('stopped')) /* as a turn's own Stop ends */ : r
   }
   // 3.7: a bot from Telegram keeps its own backend: a CLI's (its tools call Laki as you) only with From Telegram's full access
   const own = bot?.backend ?? s.backend ?? 'openrouter'

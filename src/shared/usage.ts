@@ -224,19 +224,23 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               --fresh: start a fresh chat then (the old one under Previous chats);
                                               --summarize: its memory gets a summary of it first
                                               its level, folders, sites and Never ask: in the app (its Settings)
-  laki bot ask <name> <text>                  hand it a task, its answer back; from an agent's tab: that workspace's
-                                              message, never yours
+  laki bot ask <name> <text|-> [--thread <title|id>] [--no-wait]   hand it a task (-: stdin's), its answer back; from an
+                                              agent's tab: that workspace's message, never yours; --thread: in an open
+                                              thread of its (yours only); --no-wait: back once it's in its chat
   laki bot tell <text>                        from an agent's tab: tell the bot that works with its workspace (it
                                               started it, or sent its task): done, blocked, a question
     [--file <path>]…                          up to 5 files of $LAKI_STORAGE_FOLDER to its inbox (a bot that takes them)
   laki bot tasks|routines|artifacts|workspaces|vault <name>   its task list | routines | files | workspaces | vault's
                                               names and sites (a value: typed in the app only)
+  laki bot tasks <name> add <text> [--pri high|normal|low] | done <id> | give <id> <bot|me>   yours to change; an id's
+                                              first characters are enough
+  laki bot stop <name>                        stop what it's answering; it follows no workspace until your next message
   laki bot on|off|rm <name>                   turn it on or off | delete it (yours only)
   laki bot export <name> [file]               its setup as a file (printed without one): no permissions, folders or vault
   laki bot import <file>                      a bot from that file, at Laki only, its routines off
   laki bot copy <name>                        a copy of it, with your memory lines (Duplicate)
   laki bot memory <name> [add <line>]         its memory (yours: -, learned: ·), or a line added as yours
-  laki bot chat <name> [--last n]             its chat's last messages (20)
+  laki bot chat <name> [--last n] [--thread <title|id>]   its chat's last messages (20)
   laki bot search <name> <words>              its chat, threads and previous chats, for those words
   laki bot cost <name>                        today and this month: its asks and its workspaces', its spend a day
   laki bot owner                              About you's file: what every bot knows of you (Bots › ⋯ › About you)
