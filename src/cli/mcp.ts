@@ -268,7 +268,7 @@ async function resources() {
   ]
 }
 const READ_MAX = 256 << 10 // artifactRead's own
-const mimeOf = (path: string) => (/\.(md|markdown)$/i.test(path) ? 'text/markdown' : /\.html?$/i.test(path) ? 'text/html' : /\.json$/i.test(path) ? 'application/json' : 'text/plain')
+const mimeOf = (path: string) => (/\.(md|markdown|doc[xm]|xls[xm]|pptx)$/i.test(path) ? 'text/markdown' : /\.html?$/i.test(path) ? 'text/html' : /\.json$/i.test(path) ? 'application/json' : 'text/plain')
 // its text, whole: a binary, or one past READ_MAX, isn't a resource
 async function readFileRes(r: FileRes) {
   if (!(await fileMay(r.what))) throw new Error("not one of this client's reads")

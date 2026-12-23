@@ -7,6 +7,7 @@ import { closeSync, existsSync, lstatSync, openSync, readdirSync, readSync, real
 import { lstat, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { basename, extname, join, relative, sep } from 'node:path'
 import { SHARED, writeAtomic } from '../shared/conn.ts'
+import { officeText } from './officeText.ts'
 import { widgetEvent } from './widgetEvents.ts'
 import type { ArtPick, KeptArts, Link, Tab, Workspace } from '../shared/types.ts'
 import { changed, findWs, KEPT_META, keptRoot, log, openPath, type Runtime, state, storageOf, wsLog } from './core.ts'
@@ -276,7 +277,8 @@ export async function artifactsFor(p: { ws: string; kind?: unknown }) {
   const files = (await artifactList(ws.id, true)).filter(f => !want || f.kind === want || extname(f.path).slice(1).toLowerCase() === want)
   return { files: files.slice(0, ART_LIST).map(f => ({ path: f.path, kind: f.kind, size: f.size, at: f.at })), ...(files.length > ART_LIST && { more: files.length - ART_LIST }), links: (links.get(ws.id) ?? []).map(l => ({ title: l.title, url: l.url })) }
 }
-// laki_artifacts read: one text file's text (ART_READ at most); a picture or another binary: its size only
+// laki_artifacts read: one text file's text (ART_READ at most); F71: a Word document's, a workbook's or a deck's as
+// Markdown; a picture or another binary, or one that can't be read: its size only, and why
 export const ART_READ = 256 << 10
 export function artFile(storage: string | undefined, rel: unknown) {
   const raw = String(rel ?? '').trim()
@@ -290,11 +292,22 @@ export function artFile(storage: string | undefined, rel: unknown) {
   if (!lstatSync(real).isFile()) throw new Error(`${raw}: not a file`)
   return real
 }
-export function artifactRead(p: { ws: string; path: string }) {
+export async function artifactRead(p: { ws: string; path: string }): Promise<{ path: string; kind: string; size: number; text?: string; extracted?: true; cut?: string; binary?: true; note?: string }> {
   const ws = findWs(p.ws)
   if (ws.host) throw new Error('no storage folder on an SSH host')
   const abs = artFile(ws.storage, p.path)
   const size = lstatSync(abs).size
+  const kind = extname(abs).slice(1).toLowerCase() || 'file'
+  try {
+    const got = await officeText(abs, size)
+    if (got) {
+      const all = Buffer.from(got.text)
+      const text = all.length > ART_READ ? all.subarray(0, ART_READ).toString('utf8').replace(/\uFFFD$/, '') : got.text // never half a letter
+      return { path: p.path, kind, size, text, extracted: true, ...((all.length > ART_READ || got.cut) && { cut: all.length > ART_READ ? `the first ${ART_READ >> 10} KB of its text` : 'the start of its text' }) }
+    }
+  } catch (e) {
+    return { path: p.path, kind, size, binary: true, note: (e as Error).message }
+  }
   const buf = Buffer.alloc(Math.min(size, ART_READ))
   const fd = openSync(abs, 'r')
   try {
@@ -302,7 +315,6 @@ export function artifactRead(p: { ws: string; path: string }) {
   } finally {
     closeSync(fd)
   }
-  const kind = extname(abs).slice(1).toLowerCase() || 'file'
   if (buf.subarray(0, 8192).includes(0) || /^(png|jpe?g|gif|webp|pdf|zip|mp4|mov|mp3|wav|heic)$/.test(kind)) return { path: p.path, kind, size, binary: true, note: 'not text: a bot keeps it (laki_artifacts keep) to attach it to a message' }
   return { path: p.path, kind, size, text: buf.toString('utf8'), ...(size > ART_READ && { cut: `the first ${ART_READ >> 10} KB of ${size >> 10} KB` }) }
 }

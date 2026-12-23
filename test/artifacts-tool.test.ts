@@ -5,7 +5,10 @@ import assert from 'node:assert/strict'
 import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { ART_READ } from '../src/daemon/artifacts.ts'
+import { docMd } from '../src/daemon/officeText.ts'
 import { BOT_KEY, fresh, until } from './helpers.ts'
+import { docx, locked, pptx, xlsx } from './office.ts'
 
 test('A24: a kept bot reads its project’s workspace artifacts, not another’s; an agent its own; secrets and chats refused; keep copies, never a link; the CLI lists the same', async t => {
   const rig = await fresh(t)
@@ -74,4 +77,24 @@ test('A24: a kept bot reads its project’s workspace artifacts, not another’s
   assert.equal(r.code, 0, r.err)
   const cli = JSON.parse(r.out)
   assert.deepEqual(cli.files.map((f: any) => f.path), (await rig.rpc('artifactsFor', { ws: a.id, from })).files.map((f: any) => f.path))
+})
+
+test('F71: a Word document, a workbook and a deck read as Markdown; a locked one says why; a long one is cut', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'shell', name: 'a' })
+  const at = await until(async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === w.id).storage as string, 'its storage')
+  const read = (path: string, data: Buffer) => (writeFileSync(join(at, path), data), rig.rpc('artifactRead', { ws: w.id, path }))
+  const doc = await read('plan.docx', docx('# Plan', 'Ship it.', [['what', 'a|b'], ['cost', '9']]))
+  assert.deepEqual([doc.text, doc.extracted, doc.kind, doc.cut, doc.binary], ['# Plan\n\nShip it.\n\n| what | a\\|b |\n| --- | --- |\n| cost | 9 |', true, 'docx', undefined, undefined])
+  assert.equal((await read('costs.xlsx', xlsx({ May: [['What', 'USD'], ['Rent', '900']], June: [['What']] }))).text, '## May\n\n| What | USD |\n| --- | --- |\n| Rent | 900 |\n\n## June\n\n| What |\n| --- |')
+  assert.equal((await read('deck.pptx', pptx(['Q3', 'Up 4%'], ['Next']))).text, '## Slide 1\n\nQ3\n\nUp 4%\n\n## Slide 2\n\nNext')
+  const no = await read('locked.docx', locked)
+  assert.deepEqual([no.binary, no.text, /encrypted/.test(no.note)], [true, undefined, true])
+  assert.match((await read('fake.xlsx', Buffer.from('just text'))).note, /not a workbook/)
+  const long = await read('long.docx', docx(...Array.from({ length: 300 }, () => 'é'.repeat(700))))
+  assert.ok(long.extracted && long.cut && Buffer.byteLength(long.text) <= ART_READ && !long.text.includes('\uFFFD'), 'cut on a whole letter')
+  assert.equal((await read('notes.md', Buffer.from('# Hi'))).extracted, undefined, 'a text file as before')
+  // lists keep their marks, two tables in a row are two
+  assert.equal(docMd({ blocks: [{ k: 'li', t: 'one', kind: 'decimal', i: 1 }, { k: 'li', t: 'in', kind: 'bullet', n: 1 }, { k: 'row', cells: ['a'], head: true }, { k: 'row', cells: ['1'] }, { k: 'row', cells: ['b'], head: true }] }), '1. one\n  - in\n\n| a |\n| --- |\n| 1 |\n\n| b |\n| --- |')
 })

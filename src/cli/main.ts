@@ -1504,8 +1504,8 @@ async function main() {
       if (!ws) throw new Error('usage: laki artifacts [<ws>|.] [--kind <ext>] | laki artifacts read <ws>|. <path> (. only in a Laki tab)')
       if (reading) {
         if (!rest[2]) throw new Error('laki artifacts read <ws>|. <path>')
-        const r = await rpc<{ text?: string; kind: string; size: number; cut?: string }>('artifactRead', { ws, path: rest[2], from: caller() })
-        return out(r, r.text ?? `${rest[2]}: ${r.kind}, ${r.size} bytes (not text)`)
+        const r = await rpc<{ text?: string; kind: string; size: number; cut?: string; note?: string }>('artifactRead', { ws, path: rest[2], from: caller() })
+        return out(r, r.text ?? `${rest[2]}: ${r.kind}, ${r.size} bytes (${r.note && !r.note.startsWith('not text') ? r.note : 'not text'})`)
       }
       const r = await rpc<{ files: { path: string; size: number; at: number }[]; links: { title: string; url: string }[]; more?: number }>('artifactsFor', { ws, ...(typeof flags.kind === 'string' && flags.kind && { kind: flags.kind }), from: caller() })
       return out(r, [...r.files.map(f => `${f.path}  ${f.size < 1024 ? `${f.size} B` : `${Math.ceil(f.size / 1024)} KB`}`), ...r.links.map(l => `${l.title}  ${l.url}`), ...(r.more ? [`…and ${r.more} more`] : [])].join('\n') || 'no artifacts')
