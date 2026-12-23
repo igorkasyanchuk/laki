@@ -89,7 +89,7 @@ for (let i = 0; i < argv.length; i++) {
   const k = a.replace(/^-+/, '')
   if (['widget', 'widgets'].includes(args[0]) && args[1] === 'log' && args.length > 3) textOnly = true // laki widget log's message: options only before it, then its words are its own
   if (!textOnly && a === '--') textOnly = true
-  else if (!textOnly && args.length > 2 && ((args[0] === 'inbox' && args[1] === 'reply') || (args[0] === 'shared' && args[1] === 'set' && !['--ws', '--version', '--json'].includes(a)))) args.push(a) // F76: a reply's words, a fact's value: a --force in them is theirs
+  else if (!textOnly && args.length > 2 && ((args[0] === 'inbox' && args[1] === 'reply') || (args[0] === 'shared' && args[1] === 'set' && !['--ws', '--version', '--json', '--task'].includes(a)))) args.push(a) // F76: a reply's words, a fact's value: a --force in them is theirs
   else if (!textOnly && !args.length && a === '--version') args.push('version') // A9: laki --version
   else if (!textOnly && args.length && args[0] !== 'hook' && /^--[a-z]/i.test(a) && optNo(a)) continue // never: optNo exits
   else if (!textOnly && ['flow', 'flows', 'workflow'].includes(args[0]) && (a === '--set' || a === '-set')) sets.push(argv[++i] ?? '') // flow run's only: elsewhere it's words
@@ -107,6 +107,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'ship' && ['--title', '--body', '--files', '--draft'].includes(a)) a === '--draft' ? (flags.draft = true) : a === '--files' ? shipFiles.push(...(argv[++i] ?? '').split(',').filter(Boolean)) : (flags[k] = argv[++i] ?? '') // laki ship's only
   else if (!textOnly && args[0] === 'progress' && a === '--step') steps.push(argv[++i] ?? '') // F46: laki progress's
   else if (!textOnly && args[0] === 'bot' && args[1] === 'tell' && a === '--file') tellFiles.push(argv[++i] ?? '') // A25: laki bot tell's, each one
+  else if (!textOnly && args[0] === 'shared' && a === '--task') flags.task = true // W55
   else if (!textOnly && args[0] === 'shared' && a === '--version') flags.version = argv[++i] ?? '' // F76
   else if (!textOnly && args[0] === 'inbox' && args.length === 1 && a === '--all') flags.all = true // F76
   else if (!textOnly && args[0] === 'limits' && a === '--agent') flags.agent = argv[++i] ?? '' // laki limits' only
@@ -1311,8 +1312,8 @@ async function main() {
       const value = op !== 'set' ? undefined : words.length === 1 && words[0] === '-' ? await dashText(`laki shared set ${key}`, 'nothing to set') : words.join(' ')
       if (value === '') throw new Error(`what value? laki shared set ${key} <value> (rm removes it)`)
       if (flags.version !== undefined && !/^\d+$/.test(String(flags.version))) throw new Error('--version: the number laki shared list says')
-      const ws = (typeof flags.ws === 'string' && flags.ws) || process.env.LAKI_WORKSPACE || (await wsHere())
-      const got = await rpc<Facts>('shared', { ws, op, key, value, ...(flags.version !== undefined && { version: Number(flags.version) }), from: caller() })
+      const ws = (typeof flags.ws === 'string' && flags.ws) || (flags.task ? undefined : process.env.LAKI_WORKSPACE || (await wsHere()))
+      const got = await rpc<Facts>('shared', { ws, ...(flags.task && { scope: 'task' }), op, key, value, ...(flags.version !== undefined && { version: Number(flags.version) }), from: caller() })
       const r = got.toAgent ? factsSaid(got) : got
       const by = (x: { by?: string; at?: number }) => `(${x.by}, ${new Date(x.at ?? 0).toLocaleString()})`
       if (op === 'list') return out(r, `version ${r.version}${r.keys!.map(k => `\n${k.key}  ${by(k)}\n${got.toAgent ? k.value : k.value.replace(/^/gm, '  ')}`).join('') || ': no facts yet'}`)

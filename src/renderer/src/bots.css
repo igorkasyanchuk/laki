@@ -61,6 +61,8 @@
 .bot-work-group { display: flex; flex-direction: column; gap: var(--sp-4); } .bot-work-group > h3 { margin: 0; font-weight: 600; }
 .bot-work-group > section { display: flex; flex-direction: column; gap: var(--sp-2); }
 .bot-work h4 { margin: 0; font-weight: 600; }
+.bot-work-facts { display: flex; flex-direction: column; gap: var(--sp-2); } .bot-work-facts > h3 { margin: 0; font-weight: 600; }
+.bot-work-fact { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-work-none { padding: var(--sp-6); }
 .bot-work-row { display: flex; align-items: center; gap: var(--sp-3); }
 .bot-proc-cmd { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

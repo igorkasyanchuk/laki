@@ -4462,7 +4462,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   "<question>"` asks it and prints its reply, `laki send @<name>` tells it something; MCP's `laki_name` and
   `laki_ask_agent` do the same. Each message has an id; `laki inbox` (MCP's `laki_inbox`) lists the ones an agent hasn't
   read, `laki inbox reply <id> <text>` answers one, and `laki shared` (`laki_shared`) keeps a workspace's facts its agents
-  share: `list`, `get <key>`, `set <key> <value>`, `rm <key>` (a port, a decision; Info › Shared facts shows them). `laki ask` comes back at once when the one asked is waiting for you. `laki sleep <tab>` puts a tab's agent to sleep (its chat kept, a message wakes it); an
+  share: `list`, `get <key>`, `set <key> <value>`, `rm <key>` (a port, a decision; Info › Shared facts shows them). The workspaces a bot starts for one task (from one of its chats) share a board of their own too: `laki shared --task` (`laki_shared` with scope *task*); a workspace outside that task can't read it, and the bot's Workspaces tab shows it, with Delete. `laki ask` comes back at once when the one asked is waiting for you. `laki sleep <tab>` puts a tab's agent to sleep (its chat kept, a message wakes it); an
   agent may do it only to the helper tabs it opened (`laki tab --reuse` sends a new task to an idle or asleep one of them
   instead of a new tab; past 3 idle ones, the oldest you never typed in sleeps on its own). A helper (a tab an agent opens
   in its own workspace, or a bot opens) you never typed in sleeps 5 minutes after its turn ends (Settings › Resources ›

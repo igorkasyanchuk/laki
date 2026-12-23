@@ -193,6 +193,7 @@ function readsOwn(method: string, p: Params, me: string) {
   // Recording mode's hidden one is none (hiddenNo, first: no refusal tells it's there); a tab names its workspace too
   // (turnDiff reads the tab's, whatever ws says): each one said is checked
   const check = (ref: string, ws: Workspace) => (hiddenNo(me, ws, ref), ws.id === me || ws.from === me)
+  if (method === 'shared' && p.scope === 'task' && p.ws === undefined) return // W55: its own workspace's task, by the daemon (mailbox.ts taskOf)
   if (method === 'files' && p.project !== undefined) throw no()
   if (method === 'wsPeek') p = { ws: p.id } // its workspace by id
   if ((p.ws !== undefined || p.tab === undefined) && !check(String(p.ws ?? ''), core.findWs(String(p.ws ?? '')))) throw no()

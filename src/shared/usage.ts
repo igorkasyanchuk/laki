@@ -93,9 +93,10 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                     was wrong, exit 1 if it still doesn't (laki consult too); --quiet: the JSON alone
   laki inbox [--all] | reply <id> <text|->    in an agent's tab: other agents' messages to it (unread; --all: the 20 newest) |
                                               answer one, sent as its sender's turn ends
-  laki shared [list] | get <key> | set <key> <value|-> [--version n] | rm <key> [--version n]   [--ws <ws>]
+  laki shared [list] | get <key> | set <key> <value|-> [--version n] | rm <key> [--version n]   [--ws <ws>|--task]
                                               the facts a workspace's agents share (a port, a decision); --version: refused
-                                              when the board has moved past it
+                                              when the board has moved past it; --task: the board every workspace of your
+                                              bot's task shares
   laki wait <ws>[/<tab>]… [--timeout 20m] [--json]   until none of their agents works, then a line each: idle (its
                                               last answer) or waiting (what it asks); exit 0 all idle, 2 one waits, 3 timed out
   laki wait-on "<what>" [--ws ws] | --done    your workspace waits on something (CI, a deploy, a reply): out of the

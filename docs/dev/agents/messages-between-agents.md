@@ -14,6 +14,14 @@ as listed (`all`: its 20 newest; `id`: one, for a reply's sender); laki_inbox's 
 would pass as the user's; a bot's set is *bot <name>*; one there from before is moved once, its *you* now *unknown*; read `O_NOFOLLOW`, 64 KB at most
 before it's parsed; core's `dropWs` removes it), list, get, set, rm; 64 keys, 64 KB; `version` moves with each change, a set or rm given an
 older one is refused (*stale*); each change a `shared` event, Info's *Shared facts* loads it again (`CAP_SINCE.shared`).
+W55: `scope: 'task'` is a bot task's board: `<data>/shared/~<bot>~<thread>.json` (`''` for the main chat; no workspace id
+starts with `~`), the same limits, versions and marks. `taskOf` says whose on every call: an agent's by its workspace's
+`fromBot` (none: refused; with `ws` or `task` said: refused), a bot's by the chat its turn is in (`byChat`, main.ts' word),
+the window's by `task { bot, thread }` (API 427, `CAP_SINCE['shared.task']`, Bots.tsx `TaskFacts`: read, Delete). `keptBy` is no member. Each fact
+keeps its author's workspace (`ws`): named in its fence, and hidden from the others while Recording mode hides it, whose
+own agents are refused meanwhile. bots.ts `taskLine` ends a wsNew prompt with a line on it when another live workspace of
+the task is there. Gone with the bot, the thread, or its last workspace (`taskDrop`, `taskLeft` in core's `dropWs`); a backup and the
+sandbox's deny take the whole `shared` folder, these too.
 F76: `laki inbox [--all]`, `laki inbox reply <id> <text>` and `laki shared [list|get|set|rm] [--version n] [--ws]` (Pi has no
 MCP) make the same calls with `from: caller()`; the workspace: `--ws`, `$LAKI_WORKSPACE`, else the folder's (`wsHere`).
 S67: what the tools hand an agent of another's words is fenced as data (tools.ts `outside`): laki_inbox's each `text`

@@ -588,6 +588,7 @@ test("laki backup and restore: a note and a workflow come back in another world;
   const from = { ws: ws.id, tab: (await until(() => a.tab(ws.id))).id }
   await a.rpc('reviewNotesSet', { ws: ws.id, notes: [{ id: 'c1', path: 'README.md', line: 1, side: 'RIGHT', body: 'Carry this comment', quote: ' hello' }] })
   await a.rpc('shared', { ws: ws.id, op: 'set', key: 'port', value: '5173' }) // R90: its board of facts goes too
+  writeFileSync(join(a.data, 'shared', '~abc~t1.json'), '{"version":1,"keys":{}}') // W55: a bot task's too
   const file = join(a.home, 'laki.tgz')
   await assert.rejects(a.rpc('dataBackup', { file, from }), /an agent can't back up the user's data/)
   await assert.rejects(a.rpc('dataRestore', { file, from }), /an agent can't restore the user's data/)
@@ -629,6 +630,7 @@ test("laki backup and restore: a note and a workflow come back in another world;
   assert.equal((await b.rpc('state')).projects[0]?.path, p.path)
   assert.deepEqual((await b.rpc('reviewNotesGet', { ws: ws.id })).notes.map((n: any) => n.body), ['Carry this comment'], 'the review comment came back')
   assert.equal((await b.rpc('shared', { ws: ws.id, op: 'get', key: 'port' })).value, '5173', 'the shared fact came back')
+  assert.ok(existsSync(join(b.data, 'shared', '~abc~t1.json')), "a bot task's board came back")
   assert.ok(readdirSync(b.data).some(n => n.startsWith('backup-before-restore-')), 'what was there, set aside')
   assert.ok(!existsSync(join(b.data, 'tap-key')), "the other world's keys never came")
 

@@ -217,7 +217,8 @@ it small; your words say the same, for a terminal.
 agents waiting on each other. Each agent's message has an id (\`(message m1a2b…)\` in its head): over MCP, \`laki_inbox\`
 lists the ones you haven't read and replies to one (\`re\` and \`text\`), and \`laki_shared\` keeps facts your
 workspace's agents share (a port, a decision: list, get, set, rm; a set on an older \`version\` is refused); without
-MCP, \`laki inbox\`, \`laki inbox reply <id> <text>\` and \`laki shared\` do the same.
+MCP, \`laki inbox\`, \`laki inbox reply <id> <text>\` and \`laki shared\` do the same. In a workspace a bot started, scope
+\`task\` (\`laki shared --task\`) is a board every workspace of that task shares.
 
 ## Secrets, alerts and notices
 

@@ -91,6 +91,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Scheduled tasks: the pause between an event task's runs counts from a run that started, not from a skipped one; an event that comes too soon keeps its *Run it*.
 - Scheduled tasks: a busy task's log no longer makes another one forget its last run or its runs a day.
 - Give a workspace of yours to a bot to look after: *Give to bot…* in its menu, with a note; *Take back* ends it. It hears its turns, checks and PR, and asks you before it merges, ships or archives (`laki bot follow`).
+- The workspaces a bot starts for one task share a board of facts (`laki_shared` with scope *task*, `laki shared --task`); the bot's Workspaces tab shows it, with Delete.
 
 ## 0.108.0 · Dec 23, 2026
 

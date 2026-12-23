@@ -7,9 +7,11 @@
 // facts its agents read and write (laki_shared), <data>/shared/<ws>.json (0600): KEYS keys, SHARED_MAX bytes, each
 // key's value, author and time; version moves with every change, and a set or rm given an older version is refused.
 // S67: in Laki's data folder, not the storage folder: that one is its agent's to write (a sandboxed one's too), where an
-// author of "you" would pass as the user's; core's dropWs removes it with the workspace
+// author of "you" would pass as the user's; core's dropWs removes it with the workspace. W55: a bot task's board, the
+// same in all of it, <data>/shared/~<bot>~<thread, '' its main chat>.json (no workspace's id starts with ~): shared by the
+// bot and the workspaces it started from that thread (taskOf: the daemon's fromBot, never the caller's word)
 import { randomBytes } from 'node:crypto'
-import { closeSync, constants, existsSync, mkdirSync, openSync, readSync, rmSync } from 'node:fs'
+import { closeSync, constants, existsSync, mkdirSync, openSync, readdirSync, readSync, rmSync } from 'node:fs'
 import { readJson } from '../shared/conn.ts'
 import { redact } from './share.ts'
 import { join } from 'node:path'
@@ -17,6 +19,8 @@ import type { Msg, Tab, Workspace } from '../shared/types.ts'
 import { writeAtomic } from '../shared/conn.ts'
 import { agentTab, broadcast, changed, findWs, log, state, storageOf } from './core.ts'
 import { dir } from './dir.ts'
+import { taskThread } from './bots.ts'
+import { hidden } from './phone.ts'
 
 const MAIL_MAX = 500
 const MAIL_TEXT = 64 << 10
@@ -68,7 +72,7 @@ export function inbox(p: { from?: unknown; id?: unknown; all?: unknown }) {
 
 const KEYS = 64
 const SHARED_MAX = 64 << 10
-type Board = { version: number; keys: Record<string, { value: string; by: string; at: number }> }
+type Board = { version: number; keys: Record<string, { value: string; by: string; at: number; ws?: string /* W55: a task board's: its author's workspace */ }> }
 const boardFile = (ws: string) => join(dir, 'shared', `${ws}.json`)
 // a board's text: SHARED_MAX bytes at most (a bigger one is none), never through a link
 function capped(file: string): string | undefined {
@@ -117,18 +121,44 @@ export function factOf(w: Workspace, key: string) {
   const f = boardOf(w).keys[key]
   return f && typeof f.value === 'string' ? f : undefined
 }
-// laki_shared: get, set, rm or list a workspace's facts (its own, or a worker's it started: rpcGates' own reads)
-export function shared(p: { from?: unknown; ws?: unknown; op?: unknown; key?: unknown; value?: unknown; version?: unknown; byBot?: unknown /* main.ts' own word: a bot's call */ }) {
-  const w = findWs(String(p.ws ?? ''))
-  if (!storageOf(w)) throw new Error('a shared board is for a workspace on this Mac')
-  const ws = w.id
+// W55: whose task board a call means: an agent's by its workspace's fromBot, a bot's by the chat its turn is in; the
+// user's (the bot's Workspaces tab) says which (task)
+const taskKey = (bot: string, thread = '') => `~${bot}~${thread}`
+function taskOf(p: { from?: unknown; ws?: unknown; task?: unknown; byBot?: unknown; byChat?: unknown }) {
+  if (p.ws !== undefined) throw new Error('scope task takes no ws: the board is the bot task’s your own workspace is part of')
+  const tab = agentTab(p.from)
+  const said = p.task as { bot?: unknown; thread?: unknown } | undefined
+  if ((tab || p.byBot) && said !== undefined) throw new Error("which task is yours is Laki's to say: call it without one")
+  const ws = tab && findWs(tab.workspace)
+  if (ws && hidden(ws)) throw new Error('no task board while Recording mode hides this workspace')
+  if (ws && !ws.fromBot) throw new Error("this workspace isn't part of a bot's task: scope ws is its own board")
+  const at = ws ? ws.fromBot! : p.byBot ? { id: String(p.byBot), thread: taskThread(String(p.byBot), p.byChat) } : { id: String(said?.bot ?? ''), thread: said?.thread ? String(said.thread) : undefined }
+  const b = state.bots?.find(x => x.id === at.id)
+  if (!b || (at.thread && !b.threads?.some(t => t.id === at.thread))) throw new Error(b ? "that task's thread is gone, and its board with it" : at.id ? 'its bot is gone, and its board with it' : "whose task board? scope task is for a bot's agents and the bot (yours: its Workspaces tab)")
+  return { key: taskKey(at.id, at.thread), ws: ws?.id }
+}
+// a task board gone: with its bot (no thread given: all of it), its thread, or the last workspace of the task
+export function taskDrop(bot: string, thread?: string) {
+  const at = join(dir, 'shared')
+  for (const f of existsSync(at) ? readdirSync(at) : []) if (thread === undefined ? f.startsWith(taskKey(bot)) : f === `${taskKey(bot, thread)}.json`) rmSync(join(at, f), { force: true })
+}
+export const taskLeft = (f: Workspace['fromBot']) => void (f && !state.workspaces.some(w => w.fromBot?.id === f.id && w.fromBot.thread === f.thread) && taskDrop(f.id, f.thread ?? ''))
+// laki_shared: get, set, rm or list a workspace's facts (its own, or a worker's it started: rpcGates' own reads), or
+// (scope task) its bot task's
+export function shared(p: { from?: unknown; ws?: unknown; scope?: unknown; task?: unknown /* the window's alone */; byChat?: unknown /* as byBot */; op?: unknown; key?: unknown; value?: unknown; version?: unknown; byBot?: unknown /* main.ts' own word: a bot's call */ }) {
+  if (p.scope !== undefined && p.scope !== 'ws' && p.scope !== 'task') throw new Error('scope: ws or task')
+  const t = p.scope === 'task' ? taskOf(p) : undefined
+  const w = t ? undefined : findWs(String(p.ws ?? ''))
+  if (w && !storageOf(w)) throw new Error('a shared board is for a workspace on this Mac')
+  const ws = t?.key ?? w!.id
   const file = boardFile(ws)
-  const b = boardOf(w)
+  const b = w ? boardOf(w) : parsed(capped(file))
+  const seen = (f?: { ws?: string }) => !f?.ws || !hidden(state.workspaces.find(x => x.id === f.ws)) // Recording mode: a private workspace's facts are none to the others
   const key = typeof p.key === 'string' ? p.key.trim() : ''
   const toAgent = agentTab(p.from) && { toAgent: true as const } // F76: laki shared fences what an agent reads (tools.ts factsSaid)
-  if (p.op === 'list') return { version: b.version, ...toAgent, keys: Object.entries(b.keys).map(([k, v]) => ({ key: k, ...v })) }
+  if (p.op === 'list') return { version: b.version, ...toAgent, keys: Object.entries(b.keys).filter(([, v]) => seen(v)).map(([k, v]) => ({ key: k, ...v })) }
   keyOk(key)
-  if (p.op === 'get') return { version: b.version, ...toAgent, key, ...(b.keys[key] ?? { value: null }) }
+  if (p.op === 'get') return { version: b.version, ...toAgent, key, ...((seen(b.keys[key]) && b.keys[key]) || { value: null }) }
   if (p.op !== 'set' && p.op !== 'rm') throw new Error('op: get, set, rm or list')
   if (p.version !== undefined && p.version !== b.version) throw new Error(`stale: the board is at version ${b.version} now (get it again, then set)`)
   const by = agentTab(p.from)?.name ?? (typeof p.byBot === 'string' && p.byBot ? `bot ${state.bots?.find(b => b.id === p.byBot)?.name ?? p.byBot}` : 'you') // S67: 'you' only for the user's own call
@@ -136,7 +166,7 @@ export function shared(p: { from?: unknown; ws?: unknown; op?: unknown; key?: un
   else {
     if (typeof p.value !== 'string') throw new Error('value: text (JSON as text, if you like)')
     if (!b.keys[key] && Object.keys(b.keys).length >= KEYS) throw new Error(`${KEYS} keys at most: rm one first`)
-    b.keys[key] = { value: p.value, by, at: Date.now() }
+    b.keys[key] = { value: p.value, by, at: Date.now(), ...(t?.ws && { ws: t.ws }) }
   }
   b.version++
   const text = JSON.stringify(b)

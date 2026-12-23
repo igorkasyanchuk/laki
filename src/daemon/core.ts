@@ -56,7 +56,7 @@ import { accountStays } from '../shared/accountMove.ts'
 import { shapeNo } from '../shared/settingsShape.ts'
 import { accountEnv, accountFor, accountIds, accountNamed, accounts, accountUsed, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
 import { permSecrets, redact, transcriptOf } from './share.ts'
-import { mailDrop } from './mailbox.ts'; import { turnDrop } from './turnKeep.ts' // A78: a removed workspace's mail; R93: a tab's long-turn files
+import { mailDrop, taskLeft } from './mailbox.ts'; import { turnDrop } from './turnKeep.ts' // A78: a removed workspace's mail; R93: a tab's long-turn files
 import { diagRedact as redactDiag } from '../shared/secrets.ts'
 import { agentLogDrop } from './agentLog.ts'
 import { busyLoad, worked } from './worked.ts'
@@ -3330,6 +3330,7 @@ export function dropWs(ws: Workspace) {
   wsGoneAdd(ws, prs.get(ws.id)) // Usage's cost per merged PR: what it was, as its tabs go
   state.tabs = state.tabs.filter(t => t.workspace !== ws.id)
   state.workspaces = state.workspaces.filter(w => w !== ws)
+  taskLeft(ws.fromBot) // W55
   ports.delete(ws.id)
   prs.delete(ws.id)
   if (ws.codespace !== undefined) csGone(ws)

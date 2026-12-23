@@ -33,6 +33,7 @@ import { focusOf, focusSays } from '../shared/botFocus.ts'
 import { stats } from './files.ts'
 import { plainLine } from '../shared/island.ts'
 import { trashRoot } from './archive.ts'
+import { taskDrop } from './mailbox.ts'
 import { botPhone, hearHooks, hidden as phoneHidden, unheld } from './phone.ts'
 import { tgWsGone } from './telegram.ts'
 import { type FollowEnd, type Follower, followHooks, followOn, followsOff, followsRead, followWhy } from './botFollow.ts'
@@ -617,6 +618,7 @@ export function botRm(o: { id: string }) {
   for (const w of state.workspaces) if (w.keptBy?.id === b.id) delete w.keptBy // W54
   for (const x of state.bots) if (x.under === b.id) delete x.under // F12: its helpers on their own, none orphaned
   facts.delete(b.id)
+  taskDrop(b.id) // W55
   // its scheduled tasks: off, saying why, never deleted (a report to it comes to you: reportRun)
   for (const s of state.schedules ?? []) if (s.askBot === b.id) Object.assign(s, { on: false, next: undefined, pausedWhy: 'its bot is gone', pausedField: 'askBot' })
   vaultDrop(b) // its secrets gone, never to the Trash
@@ -687,7 +689,7 @@ export function botReads(id: string, method: string, r: unknown) {
 // L1: what reads or changes every project's at once, the user's own pages: never a bot kept to its projects
 const BOT_WIDE = new Set(['doctor' /* daemon.log's lines: every project's */, 'usageDays', 'prCosts', 'resources', 'resourceStop', 'diskUsage', 'omniSearch', 'noteList', 'noteGet', 'noteNew', 'noteSave', 'todoListGet', 'todoListSave'])
 const BOT_GLOBAL = (method: string, p: Record<string, unknown>) =>
-  BOT_ANY.has(method) || (method === 'aiQuestion' && p.act === undefined) || (method === 'botPlan' && typeof p.cancel === 'string' && !!p.cancel.trim()) /* its own batch: by its bot; an empty one plans, kept to its projects */ || ((method === 'reminderAdd' || method === 'timer') && p.ws === undefined && p.tab === undefined) || ((method === 'reminderSet' || method === 'reminderRm') && (r => !!r && !r.ws && !r.project)(state.reminders?.find(r => r.id === p.id)))
+  BOT_ANY.has(method) || (method === 'shared' && p.scope === 'task' && p.ws === undefined) /* W55: its own task's */ || (method === 'aiQuestion' && p.act === undefined) || (method === 'botPlan' && typeof p.cancel === 'string' && !!p.cancel.trim()) /* its own batch: by its bot; an empty one plans, kept to its projects */ || ((method === 'reminderAdd' || method === 'timer') && p.ws === undefined && p.tab === undefined) || ((method === 'reminderSet' || method === 'reminderRm') && (r => !!r && !r.ws && !r.project)(state.reminders?.find(r => r.id === p.id)))
 export function botScope(method: string, p: Record<string, unknown>) {
   const b = findBot(p.bot)
   if (method === 'botOwnerSet' || method === 'botOwnerKeep') throw new Error("About you is the user's to write (Bots › About you): tell them the line, they keep it for every bot") // A11: never a bot's, kept to its projects or not
@@ -775,6 +777,20 @@ function laneFor(b: Bot, ws: Workspace) {
   wake.note(botChat(b.id, t.id), `[Laki] Started for this task: ${wsShown(ws)}`, t.id)
   return t.id
 }
+// W55: the thread of the task its turn is on: that chat's, a router's main one: the lane this turn made
+export function taskThread(id: string, chat?: unknown) {
+  const at = turnChat(id, chat)
+  const had = turnLane.get(id)
+  return botThreadOf(at) ?? (had && had.at === wake?.msgs(at).findLast(x => x.role === 'user')?.at ? had.lane : undefined)
+}
+// W55: what the prompt of a workspace it starts ends with when another live one of that task is there: their shared
+// board (mailbox.ts). A router's new lane starts with that workspace: none. ponytail: wsNew's alone, not a race's
+// (wsFan: they compete), a batch step's or a workflow's
+export function taskLine(id: string, chat?: unknown) {
+  const thread = taskThread(id, chat)
+  if ((!thread && state.bots?.find(x => x.id === id)?.router) || !state.workspaces.some(w => !w.archived && w.fromBot?.id === id && w.fromBot.thread === thread)) return ''
+  return '\n\n[Laki] Other workspaces work on this task too. What they all need (a port, an API, a decision) is on the task\'s board of facts: laki_shared with scope "task" (or laki shared list --task). Read it before you start, and put yours there.'
+}
 // F16: a lane's turn ended: its main chat hears one line of Laki's when it says Done: or asks the user
 function botLaneEnd(chat: string, text: string, asked: boolean) {
   const b = botOf(chat)
@@ -841,6 +857,7 @@ export function botSystem(b: Bot, chat = botChat(b.id)) {
   const lanes = b.router ? '\nYour main chat is where tasks come in: start the work and answer in one line.\nFollow each task in its own thread, where Laki tells you what happened.' : '' // F16
   const mem = `${lanes}${owner && `\nAbout your owner (the user's own words, every bot's):\n${owner}`}${b.memory?.length ? `\nWhat you keep in mind (your memory, oldest first):\n${b.memory.map(m => `- ${m.text}`).join('\n')}` : ''}`
   return `You are ${b.name}, one of the user's bots in Laki: an assistant they give tasks to by name. You work through Laki's tools (workspaces and their agents) and never edit a repo yourself.${where}${team}
+Workspaces you start for one task share a board of facts: laki_shared with scope "task" (a port, an API, a decision they all need), instead of telling each one.
 For a task that names a project, find it with laki_state; when two fit or none does, ask with laki_ask. For several projects, start one workspace in each and report each by name, one line each.
 When the user asks you to remember something, or you learn how they want the work done, keep it with laki_bot_remember (a line; it is in every prompt of yours after this).
 You follow the workspaces you start: a message from Laki ([Laki] …) says what happened in them. One you didn't start that you message (laki_send, laki_ask_agent): Laki tells you when its agent ends that turn or asks the user, and its agent may tell you itself (laki_tell_bot). So never wait on an agent (no laki_wait, no laki_bot_wake for it): send, say what you sent in a line, and end your turn. Then message that workspace's agent or read its state as the task needs; start no new workspace unless the user's task asked for more. Answer such a message in one short line, or with the next step; when it changes nothing you already said, answer exactly "Nothing new" (the user isn't shown it). When the task is done (its PR open with its checks passed, or the agent finished and its Done check passed), say so once in a line that starts with "Done:" (the user is told), and follow it no more.${quietWs}
@@ -1531,7 +1548,7 @@ function newThread(b: Bot, o: { title?: unknown; from?: unknown; quote?: unknown
   mkdirSync(join(botDir(b.id), 'threads'), { recursive: true, mode: 0o700 })
   const t: BotThread = { id: `t${n}`, title: line(String(o.title ?? ''), 60) || `Thread ${n}`, at: now(), ...(typeof o.from === 'number' && { from: o.from }), ...(typeof o.quote === 'string' && o.quote.trim() && { quote: o.quote.trim().slice(0, 2000) }), ...(o.lane && { lane: true as const }) }
   list.push(t)
-  for (const old of list.filter(x => x.archived).sort((x, y) => x.archived! - y.archived!).slice(0, Math.max(0, list.length - THREADS_KEPT))) rmSync(botChatFile(b.id, old.id), { force: true }), list.splice(list.indexOf(old), 1)
+  for (const old of list.filter(x => x.archived).sort((x, y) => x.archived! - y.archived!).slice(0, Math.max(0, list.length - THREADS_KEPT))) rmSync(botChatFile(b.id, old.id), { force: true }), taskDrop(b.id, old.id), list.splice(list.indexOf(old), 1)
   save()
   changed()
   return t

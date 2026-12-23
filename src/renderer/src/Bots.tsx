@@ -587,14 +587,42 @@ function BotWork({ b, view }: { b: BotView; view: View }) {
           ))}
       </div>
     )
+  const tasks = hasCap(view, 'shared.task') ? [...new Set(view.workspaces.filter(w => w.fromBot?.id === b.id).map(w => w.fromBot!.thread ?? ''))] : []
   return (
     <div className="bot-work">
       <p className="muted small bot-work-wip">{`${b.working ?? 0} of ${b.wip ?? BOT_WIP} working`}</p>
       {group(`Started by ${b.name}`, all.filter(x => x.why === 'started'))}
+      {tasks.map(th => <TaskFacts key={th} bot={b.id} thread={th} title={th ? (b.threads?.find(t => t.id === th)?.title ?? th) : 'its main chat'} onErr={setErr} />)}
       {group('Given by you', all.filter(x => x.why === 'given'))}
       {group('Working in yours', all.filter(x => x.why !== 'started' && x.why !== 'given'))}
       {err && <div className="ai-err">{err}</div>}
     </div>
+  )
+}
+
+// W55: a task's shared facts (laki_shared's scope task): what the workspaces it started from one chat share; yours to
+// delete, not to write. Hidden while empty; a change by any of them loads it again
+type Fact = { key: string; value: string; by: string; at: number; ws?: string }
+function TaskFacts({ bot, thread, title, onErr }: { bot: string; thread: string; title: string; onErr: (e: string) => void }) {
+  const [r, setR] = useState<{ version: number; keys: Fact[] }>()
+  useEffect(() => {
+    const get = () => void api.call<{ version: number; keys: Fact[] }>('shared', { scope: 'task', task: { bot, thread }, op: 'list' }).then(setR, (e: Error) => (setR(undefined), console.warn(`task facts: ${e.message}`)))
+    get()
+    return api.on(m => void (m.ev === 'shared' && m.ws === `~${bot}~${thread}` && get()))
+  }, [bot, thread])
+  if (!r?.keys.length) return null
+  return (
+    <section className="bot-work-facts" aria-label={`Shared facts of ${title}`}>
+      <h3 className="small" title="What its workspaces of this task share with laki_shared: each key, who set it and when">Shared facts · {title}</h3>
+      {r.keys.map(k => (
+        <div key={k.key} className="bot-work-row small" title={k.value.slice(0, 2000)}>
+          <span className="mono">{k.key}</span>
+          <span className="bot-work-fact">{plainLine(k.value, 200)}</span>
+          <span className="muted">{k.by}{k.ws ? ` in ${k.ws}` : ''} · {ago(k.at)}</span>
+          <IconButton icon="trash" title={`Delete ${k.key}`} onClick={() => (onErr(''), void api.call('shared', { scope: 'task', task: { bot, thread }, op: 'rm', key: k.key }).catch(fail(onErr)))} />
+        </div>
+      ))}
+    </section>
   )
 }
 
