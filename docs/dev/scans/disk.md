@@ -43,7 +43,8 @@ alone; core's `gitTidyMod.loose`, main.ts sets it: core doesn't import gitTidy.t
 A workspace on an existing local branch (`wsNew`'s `branch`, `laki new --branch`, the new-workspace page's *Existing branch*):
 `branchFree` finds it as git lists it and refuses one a worktree has (`branchesOut`, by `git worktree list`: its folder, its
 workspace), then the worktree is added on it with no `-b`, no spare one and no `madeBranch`; its base (the diff's) is the one
-asked for, else the repo's main one, and its name the branch's last part. `branches` has `out` for the page's menu.
+asked for, else the repo's main one, and its name the branch's last part. `branches` has `out` for the page's menu and for the line under its
+field (V88, text.ts `branchLine`: matches counted while you type, a branch that isn't there warned of once you leave it).
 Branches (`branchTidy.ts`): `wsRm` (core) ends with `branchGone` unless the trash kept the workspace (`state.wsTrash` has
 its id; wsTrash.ts `drop` calls it as a record goes for good, not `untrash`'s): a worktree's branch Laki made
 (`ws.madeBranch`, set by wsNew's `-b`; one from before by the prefix rule: its project's own prefix or Settings',

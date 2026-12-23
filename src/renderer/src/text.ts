@@ -1855,3 +1855,20 @@ export function shipDone(tabs: { id: string; code?: number }[], kept = shipKept)
 export const proofRenewed = (body: string, was: string, now?: string) => (now ? body.replace(was, () => now) : body.replace(was, '').trimEnd())
 // R136: gh signed out, on this Mac or an SSH host: the bar's and the notification's
 export const ghOutWords = (host: string) => `gh isn't signed in${host && ` on ${host}`}`
+// V88: New Workspace › Existing branch as it's typed: the branches with it in their name, the free ones first, then the ones
+// it starts (⏎ picks the first)
+export function branchesLike(branches: string[], typed: string, out: Record<string, unknown> = {}): string[] {
+  const q = typed.trim().toLowerCase()
+  const at = (b: string) => b.toLowerCase().indexOf(q)
+  return branches.filter(b => at(b) >= 0).sort((a, b) => Number(!!out[a]) - Number(!!out[b]) || Number(at(a) > 0) - Number(at(b) > 0))
+}
+// the line under that field. done: you left it, or asked to create: only then is a branch that isn't there a warning
+export function branchLine(o: { typed: string; branches: string[]; out: Record<string, { ws?: string; path: string }>; done: boolean; project: string; base: string; ahead?: number; nameOf: (ws: string) => string }): { kind: 'free' | 'taken' | 'like' | 'none'; warn?: true; text: string } {
+  const b = o.typed.trim()
+  const has = o.out[b]
+  if (has) return { kind: 'taken', warn: true, text: has.ws ? `${b} is checked out in ${o.nameOf(has.ws)}.` : `${b} is checked out in ${has.path}: switch that folder to another branch first.` }
+  if (o.branches.includes(b)) return { kind: 'free', text: `Reuses ${b}${o.ahead !== undefined ? ` (${o.ahead} commit${o.ahead === 1 ? '' : 's'} ahead of ${o.base})` : ''}. No new branch.` }
+  if (o.done) return { kind: 'none', warn: true, text: `No local branch ${b} in ${o.project}.` }
+  const n = branchesLike(o.branches, b).length
+  return { kind: 'like', text: n ? `${n} ${n === 1 ? 'branch matches' : 'branches match'}` : 'No branch matches' }
+}

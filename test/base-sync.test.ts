@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { branchesLike, branchLine } from '../src/renderer/src/text.ts'
 import { fresh } from './helpers.ts'
 
 test('#5 commits only on the local main: counted; Sync moves them to main-backup and main to origin/main (its checkout too), Undo while untouched; refused once moved, in another worktree', async t => {
@@ -43,4 +44,21 @@ test('#5 commits only on the local main: counted; Sync moves them to main-backup
   git(rig.repo, 'worktree', 'remove', join(rig.home, 'wt'))
   assert.equal((await rig.rpc('baseSync', { project: p.id, branch: main, at: mine })).backup, `${main}-backup-2`)
   assert.equal(git(rig.repo, 'rev-parse', main), theirs, 'not checked out: the ref alone')
+})
+
+test('V88: Existing branch: what matches is counted as you type, one that is not there warns only after, a taken one names its workspace', () => {
+  const branches = ['main', 'fix/login', 'login-form', 'Login', 'old']
+  const out = { main: { path: '/repo' }, login: undefined, 'login-form': { ws: 'w1', path: '/wt/a' } } as unknown as Parameters<typeof branchLine>[0]['out']
+  assert.deepEqual(branchesLike(branches, ' LOGIN ', out), ['Login', 'fix/login', 'login-form'], 'free first, then the ones it starts')
+  assert.deepEqual(branchesLike(branches, 'nope', out), [])
+  const line = (typed: string, done = false, ahead?: number) => branchLine({ typed, branches, out, done, ahead, project: 'shop', base: 'main', nameOf: id => (id === 'w1' ? 'Checkout' : id) })
+  assert.deepEqual(line('log'), { kind: 'like', text: '3 branches match' })
+  assert.deepEqual(line('old '), { kind: 'free', text: 'Reuses old. No new branch.' })
+  assert.equal(line('fix/').text, '1 branch matches')
+  assert.deepEqual(line('nope'), { kind: 'like', text: 'No branch matches' }) // while you type
+  assert.deepEqual(line('nope', true), { kind: 'none', warn: true, text: 'No local branch nope in shop.' })
+  assert.deepEqual(line('log', true).kind, 'none', 'half a name, left there')
+  assert.deepEqual(line('login-form'), { kind: 'taken', warn: true, text: 'login-form is checked out in Checkout.' })
+  assert.match(line('main').text, /^main is checked out in \/repo: switch that folder/)
+  assert.equal(line('Login', true, 1).text, 'Reuses Login (1 commit ahead of main). No new branch.')
 })

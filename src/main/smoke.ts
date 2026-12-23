@@ -1490,15 +1490,24 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await clickText('.menu-item', 'Existing branch')
       await nap(500) // the page was open before the branch was made: it reads them again now
       await click('.nw-top button[aria-label="Pick the branch"]')()
-      await waitFor(async () => (await hasText('.menu-item', 'existing, reuse')) && (await hasText('.menu-item', 'checked out in dark-mode')), 'the branches, each with where it is')
+      await waitFor(async () => (await hasText('.menu', 'Checked out')) && (await hasText('.menu-item', 'in dark-mode')), 'the branches, the taken ones under a head with where')
       await nap(300) // grown whole
       writeFileSync(join(dir, 'nw-branch-menu.png'), (await w.webContents.capturePage()).toPNG())
       await clickText('.menu-item', (await named('dark-mode')).branch)
       await waitFor(async () => (await hasText('.nw-branch', 'is checked out in dark-mode')) && (await hasText('.nw-branch button', 'Open it')) && (await has('.nw-send:disabled')), 'a taken one, said')
       await nap(400) // the menu gone, drawn
       writeFileSync(join(dir, 'nw-branch-taken.png'), (await w.webContents.capturePage()).toPNG())
-      await click('.nw-top button[aria-label="Pick the branch"]')()
-      await clickText('.menu-item', 'feature/login-fix')
+      // V88: typed: how many match, and ⏎ takes the first; one that isn't there warns once you leave the field
+      const field = '.nw-top input[aria-label="Existing branch"]'
+      await js(`document.querySelector(${q(field)}).focus()`)
+      await typeIn(field, 'nothing-like-it')
+      await waitFor(async () => (await hasText('.nw-branch', 'No branch matches')) && !(await has('.nw-branch.nw-warn')), 'no warning while you type')
+      await js(`document.querySelector(${q(field)}).dispatchEvent(new FocusEvent('focusout', { bubbles: true }))`) // a window without the focus fires none of its own
+      await waitFor(() => hasText('.nw-branch.nw-warn', 'No local branch nothing-like-it in shop.'), 'the warning after it')
+      await js(`document.querySelector(${q(field)}).focus()`)
+      await typeIn(field, 'login')
+      await waitFor(() => hasText('.nw-branch', '1 branch matches'), 'its matches')
+      await js(`document.querySelector(${q(field)}).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`)
     }, async () => (await hasText('.nw-branch', 'Reuses feature/login-fix (3 commits ahead of main). No new branch.')) && !(await has('.nw-send:disabled'))],
     ['nw-branch-new', click('.nw-send'), async () => (await rpc<View>('state')).workspaces.some(x => x.branch === 'feature/login-fix' && x.id === 'login-fix') && !(await has('.nw-composer'))],
     ['nw-branch-off', async () => (await rpc('wsRm', { id: 'login-fix' }), await link(`laki://ws/${(await named('dark-mode')).id}`)()), async () => !(await rpc<View>('state')).workspaces.some(x => x.id === 'login-fix')],

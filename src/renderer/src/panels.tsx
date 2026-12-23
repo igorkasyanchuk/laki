@@ -23,7 +23,7 @@ import { preview, THEMES } from './themes'
 import { Backdrop } from './Backdrop'
 import type { Snap, SnapRow } from './snapshot'
 import { type Complete, Composer, completeOf, type Img, type Inserted, type Inserts, PromptInput, useComplete, withImages } from './PromptInput'
-import { hc, dayClock, clock, leftClock, said as sayFail, draftNewest, draftPut, draftsOf, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, quoteOf, templated, templatesFor, withPaths } from './text'
+import { hc, dayClock, clock, leftClock, said as sayFail, draftNewest, draftPut, draftsOf, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, quoteOf, templated, templatesFor, withPaths, branchesLike, branchLine as branchSays } from './text'
 import { runsLabel } from '../../shared/modelLabel'
 import { ModelPicker, useAgentModels, useModelMenu } from './ModelPicker'
 import { AcctBadge, AGENT_COLORS, ask, colorVar, copyImage, escapes, layerMoved, Icon, IconButton, type IconName, keep, load, markOf, type MenuItem, ON, Page, ProjectMark, Switch, useMenu, act } from './ui'
@@ -954,7 +954,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
     api.call('branches', { project: p.project, of: branch, base: p.base }).then(r => on && setAhead(r.ahead), () => {}) // background: the line says it without the count
     return () => void (on = false)
   }, [branchOk && branch, p.project, p.base])
-  const hasName = has?.ws && (view.workspaces.find(w => w.id === has.ws)?.name ?? has.ws)
+  const [branchDone, setBranchDone] = useState(false) // V88: left the field, picked one or asked to create: a branch that isn't there is a warning only then
   useEffect(() => {
     if (!onBranch) return
     const read = () => void api.call('branches', { project: p.project }).then(r => (setBranches(r.branches), setOut(r.out)), () => {}) // background: made or switched in a terminal meanwhile
@@ -962,24 +962,14 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
     window.addEventListener('focus', read)
     return () => window.removeEventListener('focus', read)
   }, [onBranch, p.project])
-  const branchLine = onBranch && !!branch && !!out && (
-    <div className={`small nw-branch ${branchOk ? 'muted' : 'nw-warn'}`} role="status">
-      <Icon name={branchOk ? 'check' : 'alertCircle'} size={12} />{' '}
-      {branchOk ? (
-        <>Reuses {branch}{ahead !== undefined && ` (${ahead} commit${ahead === 1 ? '' : 's'} ahead of ${p.base})`}. No new branch.</>
-      ) : hasName ? (
-        <>
-          {branch} is checked out in {hasName}.{' '}
-          {onShow && (
-            <button type="button" className="link small" onClick={() => onShow(has!.ws!)}>
-              Open it
-            </button>
-          )}
-        </>
-      ) : has ? (
-        `${branch} is checked out in ${has.path}: switch that folder to another branch first.`
-      ) : (
-        `No local branch ${branch} in ${proj?.name ?? 'the project'}.`
+  const says = onBranch && !!branch && !!out ? branchSays({ typed: branch, branches, out, done: branchDone, project: proj?.name ?? 'the project', base: p.base ?? '', ahead, nameOf: id => view.workspaces.find(w => w.id === id)?.name ?? id }) : undefined
+  const branchLine = says && (
+    <div className={`small nw-branch ${says.warn ? 'nw-warn' : 'muted'}`} role="status">
+      {says.kind !== 'like' && <Icon name={says.warn ? 'alertCircle' : 'check'} size={12} />} {says.text}
+      {has?.ws && onShow && (
+        <button type="button" className="link small" onClick={() => onShow(has.ws!)}>
+          Open it
+        </button>
       )}
     </div>
   )
@@ -1077,6 +1067,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
   const unread = fromLink && readTo.scrolls && !readTo.end
   const readEnd = (e: { target: EventTarget }) => (ta => ta instanceof HTMLTextAreaElement && ta.scrollTop + ta.clientHeight >= ta.scrollHeight - 2 && setReadTo(r => (r.end ? r : { ...r, end: true })))(e.target)
   const submit = async (tasks?: string[]) => {
+    if (onBranch) setBranchDone(true)
     if (busy || saving || unread || (onBranch && !branchOk)) return
     if (tasks && !(await ask(`Create ${tasks.length} workspaces?`, { text: tasks.map(t => `• ${t.split('\n')[0].slice(0, 120)}`).join('\n'), ok: `Create ${tasks.length}` }))) return
     if (!(await mcpOk())) return
@@ -1145,11 +1136,14 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
       // stacked (daemon/stack.ts): on another workspace's branch; its PR against that one's while it's open
       ...(stackable.length && hasCap(view, 'ws.stack') ? [null, ...stackable.map(w => ({ label: `On top of ${w.name ?? w.id}`, icon: 'gitBranch', pill: w.branch, hint: p.on === w.id ? ON : undefined, tip: "Starts from its branch; once its PR merges, this one moves onto its base (a click)", run: () => set({ base: w.branch, on: w.id }) }) as MenuItem)] : []),
     ])
-  // the branches a new worktree can take as they are, then the ones checked out somewhere, each with where
+  // the branches a new worktree can take as they are, then, under a head, the ones checked out somewhere, each with where
+  const toBranch = (b: string) => (set({ branch: b }), setBranchDone(true))
   const reuseMenu = (e: MouseEvent) =>
     openMenu(e, [
       ...(branches.length > 6 ? [{ filter: 'Type to filter…' } as MenuItem] : []),
-      ...[...branches].sort((a, b) => Number(!!out?.[a]) - Number(!!out?.[b])).map(b => (o => ({ label: b, icon: 'pr', mono: true, pill: !o ? 'existing, reuse' : `checked out in ${o.ws ? (view.workspaces.find(w => w.id === o.ws)?.name ?? o.ws) : o.path.split('/').pop()}`, hint: b === branch ? ON : undefined, run: () => set({ branch: b }) }) as MenuItem)(out?.[b])),
+      ...branches.filter(b => !out?.[b]).map(b => ({ label: b, icon: 'pr', mono: true, hint: b === branch ? ON : undefined, run: () => toBranch(b) }) as MenuItem),
+      ...(branches.some(b => out?.[b]) ? [{ head: 'Checked out' } as MenuItem] : []),
+      ...branches.flatMap(b => (o => (o ? [{ label: b, icon: 'pr', mono: true, pill: `in ${o.ws ? (view.workspaces.find(w => w.id === o.ws)?.name ?? o.ws) : o.path.split('/').pop()}`, hint: b === branch ? ON : undefined, run: () => toBranch(b) } as MenuItem] : []))(out?.[b])),
     ])
   const stackable = view.workspaces.filter(w => w.project === p.project && w.kind === 'worktree' && !w.archived && !w.host && w.codespace === undefined && !!w.branch)
   // a preset's line: its command, or the agent and its args; none when it would only say its name again (codex: Codex)
@@ -1366,7 +1360,13 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
               ) : onBranch ? (
                 <span className="nw-pick nw-base">
                   <Icon name="pr" />
-                  <input className="nw-chip-input" value={p.branch} placeholder="branch" aria-label="Existing branch" data-tip="A local branch no worktree has: the workspace checks it out as it is" spellCheck={false} autoFocus={!p.branch} onChange={e => set({ branch: e.target.value })} />
+                  <input className="nw-chip-input" value={p.branch} placeholder="branch" aria-label="Existing branch" data-tip="A local branch no worktree has: the workspace checks it out as it is" spellCheck={false} autoFocus={!p.branch} onChange={e => (set({ branch: e.target.value }), setBranchDone(false))} onBlur={() => setBranchDone(true)}
+                    onKeyDown={e => {
+                      if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.nativeEvent.isComposing || !branch || branches.includes(branch)) return
+                      e.preventDefault() // ⏎: the first that matches; ⌘⏎ creates
+                      const first = branchesLike(branches, branch, out)[0]
+                      first ? toBranch(first) : setBranchDone(true)
+                    }} />
                   <IconButton icon="chevron" title="Pick the branch" className="nw-chip-more" onClick={reuseMenu} />
                 </span>
               ) : (
