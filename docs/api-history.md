@@ -424,3 +424,4 @@ needs no bump: `settingsSet` keeps any field.
 415: `health`: what needs attention, atop Settings (`[{ id, what, section, spot }]`: an agent signed out, hooks that don't run, a key in plain text, what Telegram or Slack stopped on), kept; the user's own, on this Mac (F63, cap `health`)
 416: a workspace's `left` (`{ why, days }`): idle past *Archive workspaces untouched for*, kept for the unfinished work it has: unpushed commits, unsaved changes, a queued message (F65)
 417: `planPromote({ project, slug, title? })`: a brainstorm's text, files and diagrams as a new spec of its project, a *Source* at its end (F69, cap `plan.promote`)
+418: `botTask({ id, op: 'add' | 'done', text?, pri?, task? })`: one task of a bot's added or ticked by you (F74); `botSlash({ id, text, thread? })`: a slash command of its chat (`/task`, `/fresh`, `/snooze`, `/stop`), run with no turn, its line in the chat (F75, cap `bot.slash`)

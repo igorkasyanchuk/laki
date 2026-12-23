@@ -9,6 +9,7 @@ import { homedir } from 'node:os'
 import { StringDecoder } from 'node:string_decoder'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { snoozeOf } from '../shared/botSlash.ts'
 import { alive, daemonScript, dataDir, ensureDaemon, inTab, logTail, NO_START, rpc, rpcAny } from '../shared/conn.ts'
 import { diagRedact } from '../shared/secrets.ts'
 import { fenced, oneLine, untrusted } from '../shared/fence.ts'
@@ -1987,8 +1988,8 @@ async function main() {
         if (q && q !== 'off' && !/^\d\d:\d\d-\d\d:\d\d$/.test(q)) throw new Error('--quiet 22:00-08:00, or off')
         const cap = str('cap')
         const snooze = str('snooze')
-        const snoozeMs = snooze && snooze !== 'off' ? (m => (m ? Number(m[1]) * (m[2] === 'h' ? 3600e3 : 60e3) : NaN))(/^(\d+)(h|m)$/.exec(snooze)) : 0
-        if (snooze && snooze !== 'off' && !(snoozeMs > 0)) throw new Error('--snooze 2h, 30m, or off')
+        const snoozeMs = snooze ? snoozeOf(snooze) : 0
+        if (snoozeMs === undefined) throw new Error('--snooze 2h, 30m, or off')
         const more = { ...(q && { quiet: q === 'off' ? null : { from: q.slice(0, 5), to: q.slice(6) } }), ...(str('notify') && { notify: str('notify') as 'all' | 'asks' | 'off' }), ...(str('wake-model') && { wakeModel: str('wake-model') === 'off' ? '' : str('wake-model') }), ...(cap && { cap: cap === 'off' ? null : Number(cap) }), ...(snooze && { snooze: snoozeMs ? Date.now() + snoozeMs : null }) }
         const r = await rpc('botSet', { id: b.id, ...opts, ...more, ...(rotate !== undefined && { rotate }), ...(flags.pin && { pinned: true }), ...(flags.unpin && { pinned: false }), ...(flags.rail && { railPin: true }), ...(flags['no-rail'] && { railPin: false }) })
         return out(r, `${b.name} changed`)

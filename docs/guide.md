@@ -3358,6 +3358,9 @@ folders, sites, vault, tools and Never ask me are set in the app.
 
 **Easier day to day:**
 
+- **Commands**: `/` in its box lists them, with your prompt templates: `/task <text>` adds a task, `/tasks` opens its
+  Tasks, `/fresh` starts a fresh chat (the old one under *Previous chats*; not while it asks you something or a message
+  waits), `/snooze 30m`, `2h` or `off`, `/stop`. Laki runs them: no turn, no cost, while it works too.
 - **Quick prompts** (Settings › General): up to 8 chips over its box; a click sends one, ⌥-click puts it in the box
   first. Each starter comes with two.
 - **Search its chats**: the search button in its bar looks through its chat, its threads and its previous chats; a hit

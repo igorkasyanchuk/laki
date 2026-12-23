@@ -187,6 +187,7 @@ export const GATES: Record<string, Gate> = {
   botsPause: { who: 'from', agent: { no: 'pause or resume every bot' }, remote: 'answer' }, // R15: a phone may stop them too
   botStop: { who: 'from', agent: { no: "stop one of the user's bots" }, remote: 'answer' },
   botTeam: { who: 'from', agent: { no: 'make a bot' }, remote: 'full' }, // F12: Start from a team
+  botSlash: { who: 'from', agent: { no: "run a command in the chat of one of the user's bots" }, remote: 'full' }, // F75
   botTask: { who: 'from', agent: { no: "change the tasks of one of the user's bots" }, remote: 'full' }, // F74
   botTaskGive: { who: 'from', agent: { no: "give away one of the user's bots' tasks" }, remote: 'full' }, // F11
   botMemoryRestore: { who: 'from', agent: { no: "restore a line of one of the user's bots' memory" }, remote: 'full' }, // F10

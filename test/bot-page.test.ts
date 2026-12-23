@@ -9,7 +9,7 @@ import { ownBackground, pageQuery, themedPage } from '../src/shared/pageTheme.ts
 import { GATES } from '../src/daemon/gates.ts'
 import { runInstead, runOrAsk, RUNS, stopPick, themeStale } from '../src/renderer/src/pageRuns.ts'
 import { addEach } from '../src/renderer/src/text.ts'
-import { connect, fresh, seen, until } from './helpers.ts'
+import { connect, fresh, openrouter, reply, seen, until } from './helpers.ts'
 
 const CSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:"
 
@@ -209,4 +209,43 @@ test('U77: stopPick: from Open, "Stop & open <name>" and open; from Run, "Stop <
   const a = { k: 'a', name: 'Sales' }
   assert.deepEqual(stopPick({ list: [a], open: true }, a), { label: 'Stop & open Sales', open: true })
   assert.deepEqual(stopPick({ list: [a], open: false }, a), { label: 'Stop Sales', open: false })
+})
+
+// F75: a command typed in its chat: Laki does it, says so there, and asks no model
+test("F75: a bot's chat's commands: a task, a snooze, a fresh chat and Stop, with nothing sent to its model", async t => {
+  let slow = 0
+  const or = await openrouter(t, [], () => ({ ...reply({ content: 'Noted.' }), ...(slow && { delay: slow }) }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const b = await rig.rpc('botAdd', { name: 'Keeper' })
+  const chat = `bot:${b.id}`
+  const run = (text: string, thread?: string) => rig.rpc('botSlash', { id: b.id, text, ...(thread && { thread }) })
+  const view = async () => (await rig.rpc('state')).bots.find((x: any) => x.id === b.id)
+  const st = () => rig.rpc('aiState', { chat })
+  await assert.rejects(run('/fresh'), /a fresh chat already/)
+  await rig.rpc('botAsk', { id: b.id, text: 'hello' })
+  const asked = or.hits.length
+  await run('/task Fix   the login')
+  assert.deepEqual((await view()).tasks.map((x: any) => [x.text, x.state]), [['Fix the login', 'open']])
+  await run('/snooze 2h')
+  assert.ok((await view()).snooze > Date.now() + 7000e3)
+  await run('/snooze off')
+  assert.equal((await view()).snooze, undefined)
+  const said = (await st()).chat.slice(-3)
+  assert.deepEqual(said.map((m: any) => [m.role, m.laki, m.text.split(/[:.]/)[0]]), [['ai', true, 'Added to its tasks'], ['ai', true, `Snoozed till ${said[1].text.match(/till (.*?):\d\d:/)[1]}`], ['ai', true, 'Snooze off']])
+  for (const [text, why] of [['/snooze soon', /30m, 2h or off/], ['/task', /which task/], ['/usr/bin', /not a command/], ['/stop', /nothing is at work/]] as const) await assert.rejects(run(text), why)
+  // at work: a task goes on its list all the same; /fresh waits; Stop ends the turn
+  slow = 60_000
+  await rig.rpc('botAsk', { id: b.id, text: 'think long', wait: false })
+  await until(() => or.hits.length > asked, 'its model asked')
+  await run('/task Then the docs')
+  await assert.rejects(run('/fresh'), /is answering: \/stop first/)
+  await run('/stop')
+  await until(async () => !(await st()).busy, 'stopped')
+  await run('/fresh')
+  assert.match((await st()).chat[0].text, /^A fresh chat \(you asked\)\. Open tasks: 2\./)
+  assert.equal((await rig.rpc('botChats', { id: b.id })).chats.length, 1, 'the old one kept')
+  assert.equal(or.hits.length, asked + 1, 'no command asked its model')
+  assert.ok(!(await rig.rpc('prompts')).some((x: any) => x.text.startsWith('/')), 'none in the prompt history')
 })

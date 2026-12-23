@@ -13,6 +13,7 @@ import { routeRoom } from '../../shared/roomRoute'
 import { Modal } from './panels'
 import { type AiSettings, askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_PROMPTS, BOT_STARTERS, BOT_TEAMS, BOT_WIP, effortsFor, fromOutside, fromWords, IDLE_MAX, TAB_COLORS, WAKE_MAX } from '../../shared/types'
 import { hasCap } from '../../shared/caps'
+import { parseSlash, SLASH, slashNo } from '../../shared/botSlash'
 import { focusDone, focusOf } from '../../shared/botFocus'
 import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotFocus, BotNext, BotProcOut, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
@@ -872,7 +873,7 @@ function BotChats({ b, view, open, setOpen, onVault, onPage, onTasks }: { b: Bot
           <IconButton icon="x" title="Hide it (it stays open)" onClick={() => setOpen(undefined)} />
         </div>
         {err && <div className="ai-err">{err}</div>}
-        <BotChat key={th.id} b={b} view={view} onVault={onVault} thread={th} onPage={onPage} />
+        <BotChat key={th.id} b={b} view={view} onVault={onVault} thread={th} onPage={onPage} onTasks={onTasks} />
       </aside>
     </div>
   )
@@ -1155,6 +1156,15 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
   const send = () => {
     if (!can) return
     setErr('')
+    // F75: a command runs in Laki, never sent: its images stay in the box, and it comes back there if it can't run
+    const cmd = hasCap(view, 'bot.slash') ? parseSlash(text) : undefined
+    if (cmd) {
+      const no = slashNo(cmd, !!thread)
+      if (no) return setErr(no)
+      setText('')
+      if (cmd.cmd === 'tasks') return onTasks?.()
+      return void api.call('botSlash', { id: b.id, text, ...(thread && { thread: thread.id }) }).catch(e => (setErr(e.message), setText(had => had || text)))
+    }
     const sent = { text, images }
     setNewAt(undefined)
     setText('')
@@ -1367,7 +1377,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
           )}
           <PromptInput
             history={{ chat, bot: b.id, project: b.projects?.[0], here: thread ? 'This thread' : 'This bot', recent: () => yourMsgs(d?.chat) }}
-            complete={{ key: chat, mentions: () => mentions }}
+            complete={{ key: chat, mentions: () => mentions, templates: () => view.settings?.templates ?? [], ...(hasCap(view, 'bot.slash') && { commands: () => Promise.resolve(SLASH.filter(s => !thread || s.name !== 'fresh').map(s => ({ name: s.name, sub: `${'arg' in s ? `${s.arg} · ` : ''}${s.hint}` }))) }) }}
             value={text}
             onChange={setText}
             images={images}

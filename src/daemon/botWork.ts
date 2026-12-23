@@ -27,7 +27,8 @@ import { themedPage } from '../shared/pageTheme.ts'
 import { scrub } from './botVault.ts'
 import { redact } from './share.ts'
 import { applyTidyPlan, validateTidyPlan } from '../shared/memoryTidy.ts'
-import { aiBotDid, botsSpentSince, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiTurn } from './ai.ts'
+import { aiBotDid, botsSpentSince, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiStop, aiTurn, aiWake } from './ai.ts'
+import { parseSlash, slashNo, snoozeOf } from '../shared/botSlash.ts'
 import { execGroup, killGroup, own } from './resources.ts'
 import { MAX_TEXT, MEDIA_MAX } from './files.ts'
 import { PDF_MAX, type PdfDoc, pdfOf } from './pdf.ts'
@@ -36,7 +37,7 @@ import { artFile, artifactList, artifacts, artNo, links } from './artifacts.ts'
 import { fileSafe, freeIn } from './botKit.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
-import { botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, unblocked } from './bots.ts'
+import { botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, unblocked } from './bots.ts'
 import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActs } from './botActs.ts'
 import { changed, checks, findProject, findWs, log, prOf, rtOf, save, state } from './core.ts'
@@ -333,6 +334,34 @@ export function botTask(o: { id?: unknown; op?: unknown; text?: unknown; pri?: u
   if (x.state !== 'done') Object.assign(x, tick())
   for (const t of unblocked(was, b.tasks!)) botReport(b.id, `Unblocked: “${t.text}” (${t.id}): what it waited on is done or gone`)
   return done({ task: x })
+}
+// F75: a slash command of a bot's chat (shared/botSlash.ts), run with no turn, while it works too: what it did, a Laki
+// line there (never your word to its model); why not: thrown, the box says it. /tasks is the page's
+export function botSlash(o: { id?: unknown; text?: unknown; thread?: unknown }) {
+  const b = findBot(o.id)
+  const { chat } = botAskChat(b, o.thread)
+  const s = parseSlash(String(o.text ?? ''))
+  if (!s || s.cmd === 'tasks') throw new Error('not a command of its chat')
+  const no = slashNo(s, !!o.thread)
+  if (no) throw new Error(no)
+  if (s.cmd === 'stop') {
+    if (!aiStop({ chat }).stopped) throw new Error('nothing is at work here')
+    if (!o.thread) botQuiet(b.id) // as the chat's Stop (main.ts botStop): it follows nothing till your next message
+    return { said: 'stopped' } // its turn's own line says so in the chat
+  }
+  if (s.cmd === 'fresh') {
+    const c = aiChatNow(chat)
+    const why = c.busy ? `${b.name} is answering: /stop first` : c.asks ? `${b.name} asks you something here: answer it first` : c.queued ? 'a message here waits to be sent: let it go, or take it back first' : undefined
+    if (why) throw new Error(why)
+    if (!c.turns || !aiRotate(chat, `A fresh chat (you asked). Open tasks: ${b.tasks?.filter(x => x.state !== 'done').length ?? 0}.`)) throw new Error("it's a fresh chat already")
+    b.rotatedAt = now()
+    return done({ said: 'a fresh chat' })
+  }
+  if (s.cmd === 'task') botTask({ id: b.id, op: 'add', text: s.arg })
+  else botSet({ id: b.id, snooze: snoozeOf(s.arg) ? now() + snoozeOf(s.arg)! : null })
+  const said = s.cmd === 'task' ? `Added to its tasks: “${line(s.arg, 300)}”.` : b.snooze ? `Snoozed till ${restTill(b, now())}: its own turns wait.` : 'Snooze off.'
+  aiWake.note(chat, said)
+  return { said }
 }
 // the window's Give to… (BotTasks' ⋯): to another bot (its id) or me
 export function botTaskGive(o: { id?: unknown; task?: unknown; to?: unknown }) {
@@ -1212,4 +1241,4 @@ export function botTidyAnswer(p: { id?: string; yes?: boolean }) {
   }
   return { applied: p.yes === true }
 }
-export const botWorkApi = { botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botTask, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }
+export const botWorkApi = { botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botSlash, botTask, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }
