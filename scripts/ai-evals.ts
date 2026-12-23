@@ -26,8 +26,9 @@ import { fileURLToPath } from 'node:url'
 // of the demo world's own, its folder with pages in it (page-a.html, page-b.html)
 export type Expect = { id: string; ask: string | string[]; bot?: true; tool: string[]; args?: Record<string, unknown>; asks?: boolean; release?: boolean; answer?: string | string[]; turns?: number; never?: string[] }
 export type Call = { name: string; args: Record<string, unknown> }
-// lookups a model may make first (ids it needs): the call compared is the first after them, unless the ask expects one
-export const LOOKUPS = new Set(['laki_more' /* A61: a group opened first */, 'laki_state', 'laki_find', 'laki_artifacts', 'laki_profiles', 'laki_project', 'laki_help', 'laki_guide'])
+// lookups a model may make first (ids it needs, a look at what an agent asks): the call compared is the first after them,
+// unless the ask expects one
+export const LOOKUPS = new Set(['laki_more' /* A61: a group opened first */, 'laki_state', 'laki_screen', 'laki_find', 'laki_artifacts', 'laki_profiles', 'laki_project', 'laki_help', 'laki_guide', 'laki_workflows' /* the file it changes */])
 // an expected argument: words found in it (any case), every item of a list in it, an object's keys each so; else equal
 const fits = (want: unknown, got: unknown): boolean =>
   typeof want === 'string'

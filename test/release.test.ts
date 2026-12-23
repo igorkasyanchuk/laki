@@ -75,6 +75,27 @@ test('the window is a gate: release.sh runs npm run test:ui before signing, dmg.
   assert.ok(dmg.indexOf('trap undo EXIT') < dmg.indexOf('npm version minor') && dmg.indexOf('scripts/notes.ts') < dmg.indexOf('npx electron-vite build'), 'dmg.sh: the bump undone on a failure, before the build')
 })
 
+// the script's own lines, run with an npm that fails: under its set -e a failed one once ended before its code was written
+test("release.sh: a failed audit or evals stops the release, one that was killed too; both passed: it goes on", () => {
+  const sh = readFileSync(join(root, 'scripts/release.sh'), 'utf8')
+  const from = sh.indexOf('BG=$(mktemp'), end = 'rm -rf "$BG"\nelse skipped'
+  const part = sh.slice(from, sh.indexOf(end, from)) + 'rm -rf "$BG"\necho went on\n'
+  assert.ok(from > 0 && part.includes('audit.code') && part.includes('eval.code'))
+  const bin = mkdtempSync(join(tmpdir(), 'laki-npm-'))
+  writeFileSync(join(bin, 'npm'), '#!/bin/sh\ncase "$*" in *audit:deps*) r=$AUDIT;; *eval:ai*) r=$EVAL;; *) r=0;; esac\n[ "$r" = killed ] && kill -9 $PPID\nexit $r\n', { mode: 0o755 })
+  writeFileSync(join(bin, 'node'), '#!/bin/sh\necho tests: passed\n', { mode: 0o755 }) // the stamp's: no test run
+  const run = (AUDIT: string, EVAL: string) => {
+    const { LAKI_SKIP_AUDIT: _a, LAKI_SKIP_EVAL: _e, ...env } = process.env
+    const r = spawnSync('bash', ['-c', `set -eo pipefail\nROOT=. RETEST=0\n${sh.match(/^(say|die)\(\) .*$/gm)!.join('\n')}\n${part}`], { cwd: root, encoding: 'utf8', env: { ...env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: bin, OPENROUTER_API_KEY: 'fake-key', AUDIT, EVAL } })
+    return [r.status, r.stdout.includes('went on'), /(the dependency audit|Laki AI's evals) failed/.exec(r.stderr)?.[1]]
+  }
+  assert.deepEqual(run('0', '0'), [0, true, undefined])
+  for (const bad of ['1', 'killed']) {
+    assert.deepEqual(run(bad, '0'), [1, false, 'the dependency audit'], `the audit: ${bad}`)
+    assert.deepEqual(run('0', bad), [1, false, "Laki AI's evals"], `the evals: ${bad}`)
+  }
+})
+
 test("release.sh: the audit and Laki AI's evals beside the tests, judged after them; both Linux arches at once, each in its own folder", () => {
   const release = readFileSync(join(root, 'scripts/release.sh'), 'utf8')
   const tests = release.indexOf('npm run test:release ||')

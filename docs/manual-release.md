@@ -146,7 +146,7 @@ A full run takes 30 to 60 minutes; Linux x64, emulated on Apple silicon, is the 
    tests are done; stopped if they fail) the dependency audit and Laki AI's evals (niced) when
    `OPENROUTER_API_KEY` is in your environment: `npm run eval:ai -- --release` on `EVAL_MODEL` (one variable in the
    script, an inexpensive model), the dozen asks marked `"release"` in `scripts/ai-evals.json`; more than 2 failing stops
-   the release, results in `dist/ai-evals`. The key is read from the environment only, never echoed or written. No key:
+   the release, as a failed audit does, and one that ended with no result (killed); results in `dist/ai-evals`. The key is read from the environment only, never echoed or written. No key:
    a loud warning, and the release goes on; `LAKI_SKIP_EVAL=1` skips it, loudly.
 3. **Version**: `npm version <bump>` and `scripts/notes.ts` (`## Next` becomes `## <v> · <date>`). If anything fails
    from here until the commit, `package.json`, `package-lock.json` and the notes are put back.

@@ -12,6 +12,10 @@ test("eval:ai's judge: the tool and a few arguments, in any order and case; look
   assert.match(judge(send, [{ name: 'laki_send', args: { target: 'a1', text: 'shipping' } }]).why, /without text: "tax"/)
   assert.equal(judge(send, [{ name: 'laki_state', args: {} }, { name: 'laki_send', args: { target: 'a1', text: 'tax' } }]).pass, true, 'a lookup first: the next call is the one')
   assert.equal(judge({ id: 'q', ask: 'what runs', tool: ['laki_state'] }, [{ name: 'laki_state', args: {} }, { name: 'laki_send', args: {} }]).pass, true, 'a lookup expected: the first')
+  const vague = { id: 'v', ask: 'fix it', tool: ['laki_ask'] }
+  assert.equal(judge(vague, [{ name: 'laki_screen', args: {} }, { name: 'laki_ask', args: {} }]).pass, true, "a look at an agent's screen, then the question")
+  assert.match(judge(vague, [{ name: 'laki_screen', args: {} }, { name: 'laki_send', args: {} }]).why, /called laki_send, not laki_ask/)
+  assert.match(judge(vague, [{ name: 'laki_screen', args: {} }]).why, /called laki_screen, not laki_ask/, 'only a look')
   assert.match(judge(send, []).why, /no tool called/)
   const rm = { id: 'r', ask: 'archive it', tool: ['laki_archive', 'laki_remove'], asks: true }
   assert.match(judge(rm, [{ name: 'laki_archive', args: {} }]).why, /without asking first/)

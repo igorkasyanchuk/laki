@@ -308,11 +308,12 @@ fi
 if at checks; then
 npm run typecheck
 # the dependency audit and Laki AI's evals run beside the tests (the registry and a model: mostly waiting), each into
-# a log of its own, read out and judged once the tests are done. bg: their pids, stopped if the tests fail
+# a log of its own, read out and judged once the tests are done. bg: their pids, stopped if the tests fail. Each one's
+# code is 1 from its start, 0 only once it passed: set -e ends a failed one's subshell right there, before any echo $?
 BG=$(mktemp -d "${TMPDIR:-/tmp}/laki-release-bg.XXXXXX")
 bg=()
 # what ships has no high or critical advisory (scripts/audit.ts); strict: the registry not answering fails it too
-if [ "${LAKI_SKIP_AUDIT:-}" = 1 ]; then printf '\n\033[1;31m!!! LAKI_SKIP_AUDIT=1: the dependency audit is SKIPPED\033[0m\n\n'; else (LAKI_AUDIT_STRICT=1 npm run audit:deps > "$BG/audit.log" 2>&1; echo $? > "$BG/audit.code") & bg+=($!); fi
+if [ "${LAKI_SKIP_AUDIT:-}" = 1 ]; then printf '\n\033[1;31m!!! LAKI_SKIP_AUDIT=1: the dependency audit is SKIPPED\033[0m\n\n'; else echo 1 > "$BG/audit.code"; (LAKI_AUDIT_STRICT=1 npm run audit:deps > "$BG/audit.log" 2>&1 && echo 0 > "$BG/audit.code") & bg+=($!); fi
 # Laki AI's tool choice against a real model (scripts/ai-evals.ts --release: the asks marked "release", at most 2
 # failing), with OPENROUTER_API_KEY from your environment (never echoed or written: ai-evals.ts adds it in memory);
 # none: said loudly and on; LAKI_SKIP_EVAL=1 skips it loudly. Its results: dist/ai-evals. Niced: the tests come first
@@ -323,7 +324,8 @@ elif [ -z "${OPENROUTER_API_KEY:+set}" ]; then
   printf '\n\033[1;31m!!! No OPENROUTER_API_KEY: Laki AI is NOT checked against a model (npm run eval:ai -- --release). Set it, or LAKI_SKIP_EVAL=1\033[0m\n\n'
 else
   echo "Laki AI's evals: the release asks on $EVAL_MODEL, beside the tests"
-  (nice -n 10 npm run eval:ai -- --release --model "$EVAL_MODEL" > "$BG/eval.log" 2>&1; echo $? > "$BG/eval.code") & bg+=($!)
+  echo 1 > "$BG/eval.code"
+  (nice -n 10 npm run eval:ai -- --release --model "$EVAL_MODEL" > "$BG/eval.log" 2>&1 && echo 0 > "$BG/eval.code") & bg+=($!)
 fi
 bgStop() { for p in "${bg[@]}"; do pkill -TERM -P "$p" 2> /dev/null; kill "$p" 2> /dev/null; done; rm -rf "$BG"; } # each one's npm too (it ends its own child): the eval spends money
 # a rerun on the very clean tree whose tests passed (scripts/test-stamp.ts: node_modules/.laki-tests-ok, its tree and
