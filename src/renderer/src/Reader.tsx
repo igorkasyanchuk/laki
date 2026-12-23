@@ -117,8 +117,8 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     ro.observe(b)
     ro.observe(m)
     // U107: a strip over the box (a picture, the queue) takes the chat's room, or the chat grows by itself (a picture in it
-    // loads): a pinned one stays at its end. Not when you opened something in it: that stays where you clicked
-    const grown = new ResizeObserver(() => pinned.current && !touched.current && anchor.current === undefined && scroll.current && !glide.current.frame && toEnd(scroll.current, false))
+    // loads): a pinned one stays at its end. Not when it grew by what you opened in it: that stays where you clicked
+    const grown = new ResizeObserver(es => pinned.current && !(touched.current && es.every(e => e.target !== scroll.current)) && anchor.current === undefined && scroll.current && !glide.current.frame && toEnd(scroll.current, false))
     for (const x of [scroll.current, scroll.current?.querySelector('.reader-col')]) if (x) grown.observe(x)
     return () => {
       ro.disconnect()
@@ -276,7 +276,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     touched.current = false
     if (s && said && !placed.current) {
       placed.current = true // U108: back on this tab: where you were reading it, unless that was its end or is gone
-      const p = readPlaces.get(tab.id)
+      const p = jump || jumps.has(tab.id) ? undefined : readPlaces.get(tab.id) // a search's message goes first
       const el = s.querySelector<HTMLElement>(`[data-i="${readAt(p, said, earlier)}"]`)
       if (p && el) return (pinned.current = false), setAway(p.left), holdAt(s, el, p.off)
     }
@@ -499,6 +499,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
         const el = scroll.current?.querySelector<HTMLElement>(`[data-i="${i}"]`)
         if (!el) return
         el.scrollIntoView({ block: 'center' })
+        pin((s => s.scrollHeight - s.scrollTop - s.clientHeight < 40)(scroll.current!)) // in sight already: nothing scrolled, no onScroll
         el.classList.add('rd-hit')
         setTimeout(() => el.classList.remove('rd-hit'), 2000)
       }),

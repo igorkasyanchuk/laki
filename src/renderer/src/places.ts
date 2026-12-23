@@ -26,5 +26,5 @@ export function holdAt(box: HTMLElement, el: HTMLElement, off: number, frames = 
   if (frames > 0) box.dataset.jumped = '1'
   else delete box.dataset.jumped
   box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - off
-  if (frames > 0) requestAnimationFrame(() => el.isConnected && holdAt(box, el, off, frames - 1))
+  if (frames > 0) requestAnimationFrame(() => (el.isConnected ? holdAt(box, el, off, frames - 1) : delete box.dataset.jumped))
 }

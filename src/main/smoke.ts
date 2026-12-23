@@ -1505,7 +1505,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll')) && !document.querySelector('.rd-end')")],
     // U108: scrolled up, another workspace and back: the same message where it was
     ['reader-place', async () => {
-      const top = () => js<string>("(t => (e => (e ? `${e.dataset.i}:${Math.round(e.getBoundingClientRect().top - t)}` : ''))([...document.querySelectorAll('.reader-scroll [data-i]')].find(e => e.getBoundingClientRect().top >= t)))(document.querySelector('.reader-scroll').getBoundingClientRect().top)")
+      const top = () => js<string>("(t => (e => (e ? `${e.dataset.i}:${Math.round(e.getBoundingClientRect().top - t)}` : ''))([...document.querySelectorAll('.reader-scroll [data-i]')].find(e => e.getBoundingClientRect().top >= t)))(document.querySelector('.reader-scroll')?.getBoundingClientRect().top)")
       await js("(s => s.scrollTo(0, Math.max(0, s.scrollHeight - s.clientHeight - 700)))(document.querySelector('.reader-scroll'))")
       await waitFor(() => has('.rd-end'), 'scrolled up')
       await nap(300)
@@ -1515,7 +1515,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await nap(300)
       await click(row((await named('dark-mode')).id))()
       const [i, y] = was.split(':').map(Number)
-      await waitFor(() => js<boolean>(`Math.abs((document.querySelector('.reader-scroll [data-i="${i}"]')?.getBoundingClientRect().top ?? -999) - document.querySelector('.reader-scroll').getBoundingClientRect().top - ${y}) < 3`), `the message of before (${was})`).catch(async e => { throw new Error(`${e instanceof Error ? e.message : e}: at ${await top()}`) })
+      await waitFor(() => js<boolean>(`Math.abs((document.querySelector('.reader-scroll [data-i="${i}"]')?.getBoundingClientRect().top ?? -999) - (document.querySelector('.reader-scroll')?.getBoundingClientRect().top ?? 0) - ${y}) < 3`), `the message of before (${was})`).catch(async e => { throw new Error(`${e instanceof Error ? e.message : e}: at ${await top()}`) })
       if (!(await has('.rd-end'))) throw new Error('no way back to the end')
       await click('.rd-end button')()
       await nap(600)

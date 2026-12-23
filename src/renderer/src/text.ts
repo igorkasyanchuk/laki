@@ -122,11 +122,11 @@ export function reviewMap(files: { path: string; add?: number; del?: number; ris
 }
 // V29: My Desk: a tile's data fetched longer ago than two of its turns (every: minutes)
 export const tileOld = (at: number, every: number, now = Date.now()) => now - at > 2 * every * 60_000
-// V43: the compared pictures' divider: held to 50% when dragged within 1.5 of it; the corner names fade as it nears them
 // U110: where a saved screenshot can go: the workspaces with an agent at work in them (ws), the last visited first, each
 // with its button's words (a long name cut)
 export const attachTo = <W extends { id: string }>(visits: string[], ws: W[], name: (w: W) => string) =>
   [...visits.flatMap(id => ws.find(w => w.id === id) ?? []), ...ws.filter(w => !visits.includes(w.id))].map(w => ({ w, label: `Attach to ${(n => (n.length > 28 ? `${n.slice(0, 27).trimEnd()}…` : n))(name(w))}` }))
+// V43: the compared pictures' divider: held to 50% when dragged within 1.5 of it; the corner names fade as it nears them
 export const compareAt = (pct: number) => (Math.abs(pct - 50) <= 1.5 ? 50 : Math.round(Math.max(0, Math.min(100, pct)) * 10) / 10)
 export const compareFade = (x: number): [left: number, right: number] => [Math.min(1, x / 15), Math.min(1, (100 - x) / 15)]
 // V44: the quick replies a selection's pill has room for, the rest behind its ⋯ (one left over: it takes ⋯'s own place)
