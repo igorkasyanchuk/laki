@@ -1001,7 +1001,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_bot_files',
     title: 'Its folders (a bot)',
     does: 'write',
-    description: "Bots only: the folders the user gave you (its Settings › Folders): list one (path: a folder in them), search by name or text (pattern), or delete or move a file (Read & write folders only: a card, done at the user's Yes; a delete goes to the Trash).",
+    description: "Bots only: the folders the user gave you: list one (path: a folder in them), search names and text (pattern; more: cut short; skipped: what it left out), or delete or move a file (Read & write folders only: a card, done at the user's Yes; a delete goes to the Trash).",
     max: 12000,
     inputSchema: obj({ op: { type: 'string', enum: ['list', 'search', 'delete', 'move'] }, folder: str('which folder (default: the first)'), path: str('a file or folder in them'), pattern: str('search: words in a name or a line'), to: str('move: where to') }),
     run: a => rpc('botFiles', { op: a.op, folder: a.folder, path: a.path, pattern: a.pattern, to: a.to }),

@@ -7,6 +7,7 @@ import type { ChildProcess } from 'node:child_process'
 import { execFile, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { chmodSync, closeSync, constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { move, writeAtomic } from '../shared/conn.ts'
@@ -494,24 +495,44 @@ export function botFiles(o: { bot?: string; botChat?: string; folder?: string; p
   if (op !== 'search') throw new Error('op: list, search, delete or move')
   const pat = String(o.pattern ?? '').toLowerCase()
   if (!pat) throw new Error('what to search for (pattern)')
+  return folderFind(root, pat, (() => { try { return aiTurn(turnChat(b.id, o.botChat)).signal } catch { return undefined } })()) // no turn at work: no Stop to hear
+}
+// A104: the names and the lines (FIND.lines a file) with the words in them. What it can't read is counted and never ends
+// it, and so is a file too big or a folder too deep (skipped); more: a limit cut it short. Links aren't followed
+const FIND = { hits: 100, lines: 5, deep: 8, files: 20_000, ms: 5000 }
+async function folderFind(root: string, pat: string, signal?: AbortSignal) {
   const hits: string[] = []
-  const walk = (d: string, depth: number) => {
-    if (depth > 8 || hits.length >= 100) return
-    for (const e of readdirSync(d, { withFileTypes: true })) {
-      if (hits.length >= 100) return
-      const p = join(d, e.name)
+  const skipped: { unreadable?: number; big?: number; deep?: number } = {}
+  const skip = (k: keyof typeof skipped) => void (skipped[k] = (skipped[k] ?? 0) + 1)
+  const end = Date.now() + FIND.ms
+  let files = 0
+  let more = false as boolean
+  const hit = (h: string) => void (hits.length < FIND.hits ? hits.push(h) : (more = true))
+  const inFile = async (p: string) => {
+    if ((await stat(p)).size >= READ_MAX) return skip('big')
+    const buf = await readFile(p)
+    if (buf.subarray(0, 8192).includes(0)) return // a binary
+    let n = 0
+    for (const [i, l] of buf.toString('utf8').split('\n').entries()) if (n < FIND.lines && l.toLowerCase().includes(pat)) n++, hit(`${relative(root, p)}:${i + 1}: ${line(l, 160)}`)
+  }
+  const walk = async (d: string, depth: number) => {
+    for (const e of await readdir(d, { withFileTypes: true })) {
+      signal?.throwIfAborted()
+      if (more ||= files >= FIND.files || Date.now() > end) return
       if (e.isSymbolicLink() || SKIP.has(e.name)) continue
-      if (e.isDirectory()) walk(p, depth + 1)
-      else if (e.name.toLowerCase().includes(pat)) hits.push(relative(root, p))
-      else if (e.isFile() && statSync(p).size < READ_MAX) {
-        const lines = readFileSync(p, 'utf8').split('\n')
-        const i = lines.findIndex(l => l.toLowerCase().includes(pat))
-        if (i >= 0) hits.push(`${relative(root, p)}:${i + 1}: ${line(lines[i], 160)}`)
+      const p = join(d, e.name)
+      if (e.isDirectory()) {
+        if (depth >= FIND.deep) skip('deep')
+        else await walk(p, depth + 1).catch(() => (signal?.throwIfAborted(), skip('unreadable')))
+        continue
       }
+      files++
+      if (e.name.toLowerCase().includes(pat)) hit(relative(root, p))
+      if (e.isFile()) await inFile(p).catch(() => skip('unreadable'))
     }
   }
-  walk(root, 0)
-  return { folder: root, hits }
+  await walk(root, 0)
+  return { folder: root, hits, ...(more && { more }), ...(Object.keys(skipped).length && { skipped }) }
 }
 // A96: whole lines of a file from the one asked for (1: the first; -n: the last n), as many as fit in budget characters
 // once in the answer's JSON; next: where to go on. Read a piece at a time, never whole; a line longer than that is cut,

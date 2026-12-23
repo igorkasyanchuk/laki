@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { duplexPair } from 'node:stream'
 import { test } from 'node:test'
 import { batchOf } from '../src/daemon/askBatch.ts'
@@ -1827,4 +1827,36 @@ test('A101: 100 done tasks hold up no add, give or suggestion; 100 open ones do;
   now2 = await tasks(a.id)
   await assert.rejects(rig.rpc('botSet', { id: a.id, tasks: now2.map((x: any) => (x.id === 'd5' ? { ...x, state: 'open' } : x)) }), full)
   await assert.rejects(rig.rpc('botTaskGive', { id: b.id, task: 'next', to: 'Ada' }), /Ada: 100 open tasks at most/)
+})
+
+test("A104: a bot's folder search goes on past what it can't read, and says what it left out", async t => {
+  const rig = await fresh(t)
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Finder' })
+  const docs = join(rig.home, 'docs')
+  const put = (path: string, data: string | Buffer) => (mkdirSync(dirname(join(docs, path)), { recursive: true }), writeFileSync(join(docs, path), data))
+  put('locked/plan.md', 'totals')
+  put('totals.md', ['no', ...Array.from({ length: 6 }, (_, i) => `Totals ${i + 1}`)].join('\n'))
+  put('big.log', `totals ${'x'.repeat(256 << 10)}`)
+  put('pic.bin', Buffer.from('totals\0totals'))
+  put('1/2/3/4/5/6/7/8/in.txt', 'totals here')
+  put('1/2/3/4/5/6/7/8/9/out.txt', 'totals too deep')
+  writeFileSync(join(rig.home, 'secret.txt'), 'totals of mine')
+  symlinkSync(join(rig.home, 'secret.txt'), join(docs, 'leak.txt'))
+  symlinkSync(rig.home, join(docs, 'home'))
+  await rig.rpc('botSet', { id: bot.id, folders: [{ path: docs }] })
+  const find = async (pattern: string) => (r => ({ hits: r.hits.toSorted(), more: r.more, skipped: r.skipped }))(await rig.rpc('botFiles', { op: 'search', pattern, bot: bot.id, botKey: BOT_KEY }))
+  chmodSync(join(docs, 'locked'), 0)
+  const found = await find('totals').finally(() => chmodSync(join(docs, 'locked'), 0o700)) // before the rig's cleanup, which can't remove it else
+  assert.deepEqual(found, {
+    hits: ['1/2/3/4/5/6/7/8/in.txt:1: totals here', 'totals.md', ...[2, 3, 4, 5, 6].map(n => `totals.md:${n}: Totals ${n - 1}`)],
+    more: undefined,
+    skipped: { unreadable: 1, big: 1, deep: 1 },
+  })
+  for (let i = 0; i < 100; i++) put(`many/hit-${i}.txt`, '')
+  const all = await find('hit-')
+  assert.deepEqual([all.hits.length, all.more], [100, undefined])
+  put('many/hit-100.txt', '')
+  const over = await find('hit-')
+  assert.deepEqual([over.hits.length, over.more], [100, true])
 })
