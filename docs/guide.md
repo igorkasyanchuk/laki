@@ -2853,7 +2853,8 @@ buttons that open a file, folder or page: `laki show`.
 window (`laki show --view <file|name>`, MCP's `laki_show`; a bot and Laki AI too):
 
 - *Files*, up to 12, by a path or words of the name (*latest*: the newest screenshot): pictures (← → between them), a video,
-  an HTML or Markdown page, text; a PDF as a card with *Quick Look* and *Open*. When a name fits several, nothing opens and
+  an HTML or Markdown page, text, a PDF (comment on it: your notes go to that agent), a Word document, slides, an Excel
+  workbook, a sound; one that can't be read says why, with *Quick Look* and *Open*. When a name fits several, nothing opens and
   the agent asks you which. `--compare`: two pictures, before and after: drag the
   divider across them (with the focus there: ← → by 1%, ⇧ by 10, Space to the middle, 1-4 another way to compare).
 - *A live page*: a prototype with its scripts, in Laki's colors, as on a desktop, a tablet or a phone (*Comment* notes its

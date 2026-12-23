@@ -18,6 +18,12 @@
 .shown-pair { flex: 1; min-height: 0; overflow: hidden auto; padding: 0 var(--sp-2); }
 .shown-video { flex: 1; min-height: 0; display: grid; place-items: center; } .shown-video > video { max-width: 100%; max-height: 100%; min-height: 0; }
 .shown-text { flex: 1; min-height: 0; margin: 0; overflow: auto; font-size: var(--fs-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* F67: a document: its own scroll, a readable column; a workbook's sheet under its tabs */
+.shown-modal .pdf-scroll { max-height: none; }
+.shown-doc { flex: 1; min-height: 0; overflow: auto; }
+.shown-sheets { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-4); }
+.shown-sheets > .seg { max-width: 100%; overflow-x: auto; }
+.shown-sheet { flex: 1; min-height: 0; max-width: 100%; overflow: auto; }
 .shown-file { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); color: var(--fg); }
 .shown-file-do, .shown-answer-do { display: flex; gap: var(--sp-3); }
 .shown-answer { flex: none; display: flex; flex-direction: column; gap: var(--sp-3); margin: var(--sp-3) 0; padding: var(--sp-4); border: 1px solid var(--accent); border-radius: var(--r-l); }

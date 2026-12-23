@@ -16,7 +16,9 @@ card of the app's. The queue is `shared/showQueue.ts`, pure; its state is App's 
   its name, kind and path in its workspace; the bytes by `popupFile`. Two pictures: `ImageCompare` (V43: its divider on
   them, dragged with pointer capture, text.ts `compareAt` and `compareFade`; 1-4, ← →, Space with the focus in it). A page or Markdown:
   `ArtifactPane`, the artifact viewer's inside (`Artifacts.tsx`, out of panels.tsx and loaded as one opens), its props from
-  Dialogs.tsx' `artProps`. Anything without a viewer: a card with Quick Look, Open, Show in Finder.
+  Dialogs.tsx' `artProps`. A PDF, a Word document, slides (F67: `PdfView`, `DocView`, `SlidesView`, lazy; a PDF's notes go
+  to the agent's tab while it's open), a workbook's sheets (`Sheets`), a sound: shownView.ts picks by what `popupFile`
+  read. Anything without a viewer, or one that can't be read (why: locked, too big): a card with Quick Look, Open, Show in Finder.
 - **Recently shown** (U60, `RecentShown.tsx`): `showsRecent`, a click `showAgain` and `showAdd` with what comes back: no
   `waits`, no `choices`, an id the daemon has no popup for, so nothing can be answered.
 - **One picture or video alone** (V48): the window is as big as it needs (`fitShowBox`: never larger than the picture, 88% of

@@ -2,7 +2,7 @@
 // viewer its kind has (a picture that zooms, two compared, a video, a page or Markdown in the artifact viewer, a card for
 // the rest), the UI kit's table or controls, a form. Loaded as the first one opens. A live page's answer (laki.answer,
 // shared/showBridge.ts) is only a proposal: it shows here, in Laki's own frame, and goes as you click Send
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { elicitContent, fieldStart } from '../../shared/elicit'
 import { secretsInValue, secretsSwapped } from '../../shared/secrets'
 import { pageQuery } from '../../shared/pageTheme'
@@ -16,11 +16,16 @@ import { ImageCompare } from './ImageCompare'
 import { Markdown } from './MarkdownView'
 import { keepSecret, secretHintOn } from './secretHint'
 import type { ShownWin } from './Shown'
+import { shownIcon, shownView } from './shownView'
 import type { FileContent } from './SidePanel'
 import { said } from './text'
-import { BigPic, Icon, type IconName } from './ui'
+import { BigPic, Icon } from './ui'
 import { UiBlock } from './UiBlock'
 import './shown.css'
+// F67: a document's viewers, as Artifacts' own
+const PdfView = lazy(() => import('./PdfView'))
+const DocView = lazy(() => import('./DocView'))
+const SlidesView = lazy(() => import('./SlidesView'))
 
 // the app's: a file's viewer (none: not one it can open here), and its path on this Mac (Quick Look, Finder)
 // tab: the one that showed it, while it's open: to go there, or to send it your words
@@ -84,7 +89,7 @@ export default function ShownBody({ s, host, send, vals, setVals, onAsk, at, set
   const run = (p: { action: string; value: unknown }) => (secretKind(p.value) ? setHeld(p) : void said(send(p), NOT_SENT))
   return (
     <div className="shown-body">
-      {s.files && (s.compare ? <Pair id={s.id!} files={s.files} /> : <Files s={s} files={s.files} host={host} send={send} at={at} setAt={setAt} />)}
+      {s.files && (s.compare ? <Pair id={s.id!} files={s.files} /> : <Suspense fallback={null}><Files s={s} files={s.files} host={host} send={send} at={at} setAt={setAt} /></Suspense>)}
       {s.ui && (
         <div className="shown-ui">
           <UiBlock json={s.ui} {...(s.waits && { onRun: async (action, value) => run({ action, value }), onSend: text => run({ action: 'send', value: text }) })} />
@@ -148,7 +153,6 @@ function Files({ s, files, host, send, at, setAt }: { s: ShownWin; files: ShowRe
 
 // a file's 56px square in the strip: a picture's own once the strip's drawn (a big one: its icon, never read for this)
 const THUMB_MAX = 4 << 20
-const KIND_ICON: Partial<Record<ShowRef['kind'], IconName>> = { image: 'image', video: 'film', page: 'globe' }
 function Thumb({ id, f, n }: { id: string; f: ShowRef; n: number }) {
   const [idle, setIdle] = useState(false)
   useEffect(() => {
@@ -156,17 +160,48 @@ function Thumb({ id, f, n }: { id: string; f: ShowRef; n: number }) {
     return () => clearTimeout(t)
   }, [])
   const got = useFile(id, n, stampOf(f), !idle || f.kind !== 'image' || f.size > THUMB_MAX)
-  return got && 'image' in got && got.image ? <img src={got.image} alt="" /> : <Icon name={KIND_ICON[f.kind] ?? 'file'} size={22} />
+  return got && 'image' in got && got.image ? <img src={got.image} alt="" /> : <Icon name={shownIcon(f.kind, f.name)} size={22} />
 }
 
 function One({ s, f, n, host, send }: { s: ShownWin; f: ShowRef; n: number; host?: ShownHost; send: Send }) {
   const pane = f.kind === 'page' || f.kind === 'md' ? host?.pane(f) : undefined
   if (pane) return <Page s={s} f={f} pane={pane} send={send} />
-  return <Plain id={s.id!} f={f} n={n} abs={host?.abs(f)} />
+  return <Plain s={s} f={f} n={n} abs={host?.abs(f)} say={s.tab ? host?.tab(s.tab)?.say : undefined} />
 }
 
-function Plain({ id, f, n, abs }: { id: string; f: ShowRef; n: number; abs?: string }) {
-  const got = useFile(id, n, stampOf(f))
+// an Excel workbook's sheets, a tab each; long ones as the daemon cut them
+function Sheets({ sheets }: { sheets: NonNullable<FileContent['sheets']> }) {
+  const [at, setAt] = useState(0)
+  const [head, ...rows] = sheets[at].rows
+  return (
+    <div className="shown-sheets">
+      {sheets.length > 1 && (
+        <div className="seg" role="tablist" aria-label="Sheets">
+          {sheets.map((x, i) => (
+            <button key={i} type="button" role="tab" aria-selected={i === at} className={i === at ? 'on' : ''} onClick={() => setAt(i)}>
+              {x.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="md shown-sheet">
+        {head ? (
+          <table>
+            <thead><tr>{head.map((c, i) => <th key={i}>{c}</th>)}</tr></thead>
+            <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody>
+          </table>
+        ) : (
+          <p className="muted small">{sheets[at].name} is empty.</p>
+        )}
+        {sheets[at].cut && <p className="muted small">The start of this sheet: open it in its app for the rest.</p>}
+      </div>
+    </div>
+  )
+}
+
+// say: its agent's tab, still open: a PDF's notes go there
+function Plain({ s, f, n, abs, say }: { s: ShownWin; f: ShowRef; n: number; abs?: string; say?: (text: string) => Promise<unknown> }) {
+  const got = useFile(s.id!, n, stampOf(f))
   // V48: alone in its window: the window its size (shown.css .fit), in the px it shows at
   const at = useRef<HTMLDivElement>(null)
   const fit = (w: number, h: number) => {
@@ -191,6 +226,8 @@ function Plain({ id, f, n, abs }: { id: string; f: ShowRef; n: number; abs?: str
   )
   if (!got) return <div className="shown-file" aria-busy="true" />
   if ('error' in got) return <p className="warn small">{got.error}</p>
+  const view = shownView(f.kind, got)
+  const ws = f.ws ?? s.ws
   if (got.image)
     return (
       <div className="art-big" data-zoom ref={at}>
@@ -198,14 +235,20 @@ function Plain({ id, f, n, abs }: { id: string; f: ShowRef; n: number; abs?: str
       </div>
     )
   if (got.src && f.kind === 'video') return <div className="shown-video" ref={at}><video src={got.src} controls playsInline onLoadedMetadata={e => fit(e.currentTarget.videoWidth, e.currentTarget.videoHeight)} /></div>
-  if (typeof got.text === 'string' && f.kind === 'md') return <div className="shown-md"><Markdown src={got.text} /></div>
-  if (typeof got.text === 'string' && f.kind !== 'page') return <pre className="shown-text mono">{got.text}{got.cut && '\n…'}</pre>
+  if (view === 'audio') return <div className="shown-file"><Icon name="music" size={34} /><b>{f.name}</b><audio src={got.src} controls /></div>
+  if (view === 'pdf') return <PdfView ws={ws ?? ''} path={f.path ?? f.name} doc={got.pdf!} here={f.wt ? 'workspace' : 'storage'} shot={ws ? png => api.call<string>('imageSave', { data: png, ext: 'png', ws }) : undefined} onSend={say} />
+  if (view === 'doc') return <div className="shown-doc"><DocView doc={got.doc!} onOpen={abs && bridge?.openPath ? () => void bridge!.openPath!(abs) : undefined} /></div>
+  if (view === 'slides') return <div className="shown-doc"><SlidesView deck={got.slides!} /></div>
+  if (view === 'sheets') return <Sheets sheets={got.sheets!} />
+  if (view === 'md') return <div className="shown-md"><Markdown src={got.text!} /></div>
+  if (view === 'text') return <pre className="shown-text mono">{got.text}{got.cut && '\n…'}</pre>
   return (
     <div className="shown-file">
-      <Icon name={f.kind === 'video' ? 'film' : 'file'} size={34} />
+      <Icon name={shownIcon(f.kind, f.name)} size={34} />
       <b>{f.name}</b>
       <span className="muted small">{sizeOf(f.size)}</span>
-      {open || <span className="muted small">{f.kind === 'page' ? (f.ws ? 'A page of the worktree opens on the Mac itself' : 'Laki shows the pages of a workspace: open this one in your browser') : 'Laki has no view of its own for it'}</span>}
+      {got.why && <span className="small">{got.why}</span>}
+      {open || got.why || <span className="muted small">{f.kind === 'page' ? (f.ws ? 'A page of the worktree opens on the Mac itself' : 'Laki shows the pages of a workspace: open this one in your browser') : 'Laki has no view of its own for it'}</span>}
     </div>
   )
 }

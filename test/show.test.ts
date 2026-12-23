@@ -5,7 +5,11 @@ import { appendFileSync, mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSy
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { match } from '../src/daemon/showWhat.ts'
+import { kindOfFile } from '../src/daemon/showFile.ts'
+import { shownIcon, shownView } from '../src/renderer/src/shownView.ts'
 import { BOT_KEY, fresh, type Rig, sleep, until } from './helpers.ts'
+import { docx, locked, pptx, xlsx } from './office.ts'
+import { pdf } from './onePdf.ts'
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 const put = (at: string, data: string | Buffer, ageS = 0) => {
@@ -312,4 +316,22 @@ test('R96: a stay window survives a choice and a form; a late window gets it Upd
   // ×: closed
   assert.deepEqual(await rig.rpc('alertAnswer', { id: u.id }), { ok: true })
   await until(() => ws.events.some(e => e.ev === 'alertDone' && e.id === u.id), 'closed')
+})
+
+test('F67: a document an agent shows is read as its kind has it: its text, slides, sheets, pages or sound; a locked one says why', async t => {
+  const { rig, w, from } = await world(t)
+  put(join(w.storage, 'reports/plan.docx'), docx('# Plan', 'Ship it.', [['a', 'b']]))
+  put(join(w.storage, 'reports/locked.docx'), locked)
+  put(join(w.storage, 'data/costs.xlsx'), xlsx({ May: [['What', 'USD'], ['Rent', '900']], June: [['What']] }))
+  put(join(w.storage, 'reports/deck.pptx'), pptx(['Q3', 'Up 4%']))
+  put(join(w.storage, 'recordings/note.mp3'), Buffer.from('ID3'))
+  if (process.platform === 'darwin') put(join(w.storage, 'reports/week.pdf'), pdf())
+  const want = { 'plan.docx': 'doc', 'deck.pptx': 'slides', 'costs.xlsx': 'sheets', 'note.mp3': 'audio', 'pay.csv': 'text', 'summary.md': 'md', 'pay.png': 'image', 'locked.docx': 'card', ...(process.platform === 'darwin' && { 'week.pdf': 'pdf' }) }
+  const names = Object.keys(want)
+  const r = await rig.rpc('popupShow', { files: names, from })
+  const got = Object.fromEntries(await Promise.all(names.map(async (name, n) => [name, await rig.rpc('popupFile', { id: r.id, n, media: true })])))
+  assert.deepEqual(Object.fromEntries(names.map(n => [n, shownView(kindOfFile(n), got[n])])), want)
+  assert.deepEqual(got['costs.xlsx'].sheets.map((x: any) => x.name), ['May', 'June'])
+  assert.match(got['locked.docx'].why, /encrypted/)
+  assert.deepEqual(['a.docx', 'a.xlsm', 'a.pptx', 'a.mp3', 'a.zip'].map(n => shownIcon(kindOfFile(n), n)), ['fileText', 'table', 'layout', 'music', 'file'])
 })
