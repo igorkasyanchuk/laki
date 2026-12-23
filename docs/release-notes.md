@@ -59,6 +59,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's daily summaries of its earlier chats no longer push out what it learned: the three newest are kept apart (*Earlier chats* in its Memory tab), and a learned line that goes past 100 waits in *Deleted* for 30 days.
 - Fixed: a bot with 100 finished tasks took no new one: only unfinished ones count now (100 at most), and the oldest finished ones past 100 go.
 - Fixed: a restart no longer loses a bot's suggestion you started, a new bot's first task or a helper's Done: that waited for a busy bot; one it cut midway is said in the chat.
+- A bot whose agent a spend cap stopped is told which cap and what was spent, not that you stopped it, and still waits for its answer once you raise it.
 
 ## 0.108.0 · Dec 23, 2026
 

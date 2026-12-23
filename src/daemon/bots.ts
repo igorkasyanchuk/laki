@@ -35,9 +35,9 @@ import { plainLine } from '../shared/island.ts'
 import { trashRoot } from './archive.ts'
 import { botPhone, hearHooks, hidden as phoneHidden, unheld } from './phone.ts'
 import { tgWsGone } from './telegram.ts'
-import { type FollowEnd, type Follower, followHooks, followOn, followsOff, followsRead } from './botFollow.ts'
+import { type FollowEnd, type Follower, followHooks, followOn, followsOff, followsRead, followWhy } from './botFollow.ts'
 import { hhmm } from './schedule.ts'
-import { agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, prChanges, prOf, presets, railTaken, resolveTarget, rtOf, save, sessions, state, tracked, turnEnds, turnWaits, wsRm } from './core.ts'
+import { agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, prChanges, prOf, presets, railTaken, resolveTarget, rtOf, save, sessions, state, tracked, turnEnds, turnStarts, turnWaits, wsRm } from './core.ts'
 import { chatRead } from './meters.ts'
 import { botCapToday, botSpendToday, botSpent } from './cap.ts'
 import { dayOf, redact } from './share.ts'
@@ -1381,6 +1381,7 @@ export function botsWire(w: BotWake) {
   // a turn held as the last daemon went (turns.ts restoreHeldTurns): told once you say
   for (const t of state.tabs) if (t.riskHeld) unheld(t, true, () => botsCatchUp(), () => undid(t))
   followHooks.on = tab => !!followed(tab.workspace) && (!!ownerOf(state.workspaces.find(w => w.id === tab.workspace)) || !!tab.follows?.some(f => f.state !== 'told'))
+  turnStarts.add(tab => followWhy(tab.id)) // A103
   followHooks.tell = (tab, what, quoted, end, only) => event(tab.workspace, `${agentOf(tab)}${only ? ': ' : ' '}${what}`, quoted, undefined, end, tab.id, undefined, only)
   turnEnds.add((tab, o) => unheld(tab, !o.failed && !o.limit, () => {
     if (o.failed && !o.again && tab.workspace) blockerFailed(tab.workspace, `${agentOf(tab)} stopped on an error`) // W6

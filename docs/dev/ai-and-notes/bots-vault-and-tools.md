@@ -57,6 +57,8 @@ its screen, asleep and woken. A queued message removed by you is told. Gone once
 (`followsRead`), it was stopped, or it closed the tab itself (`followsOff`). `Workspace.botWith` (older) becomes one as
 it loads.
 
+A103: an Esc of Laki's own says why (`followWhy`, set by cap.ts `stop`: which spend cap, what was spent of it), once, for 15 s and
+till a turn starts, as `working`: the wait stands; `laki_bot_workspaces` says `cap: over` meanwhile.
 What it hasn't read (R57) and behind a question (R58): [bots-more.md](bots-more.md).
 
 **What a chat works on** (A107: `Bot.focus`, `BotThread.focus`; `shared/botFocus.ts` pure, `daemon/botFocus.ts`,

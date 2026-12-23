@@ -87,8 +87,17 @@ export const followInterrupt = (tab: Tab, by?: Follower) => void (by && (ownEsc.
 // the tab closed, or its turn stopped (Esc, ⌃C), while a bot waits on it
 const waits = (tab: Tab) => !!tab.follows?.some(f => f.state !== 'told')
 export const followGone = (tab: Tab, at: string | undefined) => void ((waits(tab) || at === 'running' || at === 'waiting') && followHooks.tell?.(tab, 'was closed (its tab) before it finished', undefined, 'done'))
+// A103: why Laki itself stops a tab (a spend cap: cap.ts), said once in place of your Esc, its turn still waited on; no
+// words: forgotten (a turn starts: bots.ts botsWire), and after 15 s
+const whys = new Map<string, { words: string; at: number }>()
+export const followWhy = (tab: string, words?: string) => void (words ? whys.set(tab, { words, at: Date.now() }) : whys.delete(tab))
 export function followStopped(tab?: Tab) {
-  const own = tab && Date.now() - (ownEsc.get(tab.id) ?? 0) < 15_000
-  if (tab) ownEsc.delete(tab.id)
-  if (tab && !own) followHooks.tell?.(tab, 'was stopped (Esc) before it finished', undefined, 'done')
+  if (!tab) return
+  const late = Date.now() - 15_000
+  const own = (ownEsc.get(tab.id) ?? 0) > late
+  const why = whys.get(tab.id)
+  ownEsc.delete(tab.id), whys.delete(tab.id)
+  if (own) return
+  if (why && why.at > late) followHooks.tell?.(tab, why.words, undefined, 'working')
+  else followHooks.tell?.(tab, 'was stopped (Esc) before it finished', undefined, 'done')
 }

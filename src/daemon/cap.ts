@@ -17,6 +17,7 @@ import type { View } from '../shared/types.ts'
 import { type Cap, type CapView, capSpent, capText, COST_WARN, type CostLevel, type CostWarn, type Bot, type Project, type Tab, type TabView, type Workspace } from '../shared/types.ts'
 import { alertShow } from './alerts.ts'
 import { now as clock } from '../shared/clock.ts'
+import { followWhy } from './botFollow.ts'
 import { broadcast, changed, findWs, input, log, presetOf, queueResume, rtOf, save, send, sessions, state, wsLog } from './core.ts'
 import { botToday, meterView, todayView } from './meters.ts'
 import { dayOf, meterCost } from './share.ts'
@@ -305,11 +306,22 @@ function stopTurns(w: Workspace, now = Date.now()) {
     stop(t, w)
   }
 }
+// A103: the cap that holds it, and what was spent of it, for a bot that waits on its agent
+function whichCap(w: Workspace) {
+  const spent = (usd: number, cap: number, guess: unknown) => `${capSpent({ cap: { usd: cap }, usd, measured: true, ...(guess ? { guess: usd } : {}) })} of ${capText({ usd: cap })}`
+  const b = state.bots?.find(x => x.id === w.capBot)
+  if (b) return (s => `${b.name}'s spend a day, ${spent(s.usd, botCapToday(b) ?? 0, s.guess)}`)(botSpendToday(b))
+  if (w.capDay) return (s => `the user's daily cap, ${spent(s.usd, (state.settings?.dayCap ?? 0) + (state.capDay?.add ?? 0), s.guess)}`)(daySpent())
+  if (w.capBurn && burnSeen) return `the user's cap on 10 minutes of spend, ${spent(burnSeen.usd, burnSeen.cap, burns.some(e => e.guess))}`
+  const v = capView(w)
+  return `its workspace's${v ? `, ${capSpent(v)} of ${capText(v.cap)}` : ''}`
+}
 // the tabs a cap stopped, by the over it was (Workspace.capOver): wsCapRaise's go sends Continue to this over's only
 const held = new Map<string, number>()
 function stop(t: Tab, w: Workspace) {
   stopped.set(t.id, w.capOver!)
   held.set(t.id, w.capOver!)
+  followWhy(t.id, `was stopped by a spend cap before it finished: ${whichCap(w)}. Only the user can raise it; messages to it wait until then`)
   input(t.id, '\x1b')
   wsLog(w, `${t.name} stopped: over its spend cap`)
 }

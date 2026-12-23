@@ -2,11 +2,13 @@
 // till a turn of its has read it (bots.ts' events)
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { followHooks, followStopped, followWhy } from '../src/daemon/botFollow.ts'
 import { orderOf, queueMap } from '../src/shared/queueMap.ts'
+import type { Tab } from '../src/shared/types.ts'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
 const call = (name: string, args: object) => reply({ content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
@@ -657,4 +659,46 @@ test('M31: a held turn and a loop in a bot’s workspace are pushed and lift its
   await loops(b.tab)
   await sleep(400)
   assert.deepEqual(of(b.tab), [], 'your own mute')
+})
+
+// A103: a spend cap stops an agent a bot waits on: the bot is told which cap, not "stopped (Esc)", and still waits on it
+test('A103: a spend cap that stops an agent is named to its bot, the wait stands; your own Esc keeps its words', async t => {
+  const { rig, as, agent, send, heard, waits, turn } = await world(t, { LAKI_METER_MS: '200' })
+  const { ws, tab } = await agent('claude', 'capped')
+  await rig.rpc('wsSet', { id: ws, cap: '$1' })
+  const dir = join(rig.home, '.claude/projects/-tmp-repo')
+  mkdirSync(dir, { recursive: true })
+  await rig.rpc('hook', { tab, state: 'start', payload: { session_id: 'chat-1' } })
+  const running = (said: string) => until(async () => new RegExp(`${said}[^]*esc to interrupt`).test(await rig.screen(tab)) && (await rig.tab(ws)).status === 'running', 'its turn')
+  await send(tab, 'slow work')
+  await running('slow work')
+  writeFileSync(join(dir, 'chat-1.jsonl'), `${JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { id: 'a', model: 'claude-opus-4-6', usage: { input_tokens: 0, output_tokens: 42000 } } })}\n`)
+  assert.match(await heard(1), /claude was stopped by a spend cap before it finished: its workspace's, \$1\.05 of \$1\. Only the user can raise it; messages to it wait until then/)
+  assert.deepEqual(await waits(), [`${tab} armed`], 'still waited on')
+  const cap = async () => (await rig.rpc('botWorkspaces', as)).find((x: any) => x.id === ws).cap
+  assert.equal(await cap(), 'over')
+  await rig.rpc('wsCapRaise', { ws, usd: 5 })
+  assert.equal(await cap(), undefined)
+
+  // the user's own Esc: the same words as ever, its wait over
+  await send(tab, 'slow again')
+  await running('slow again')
+  await turn(tab)
+  await rig.rpc('input', { tab, data: '\x1b' })
+  assert.match(await heard(2), /claude was stopped \(Esc\) before it finished/)
+  await until(async () => !(await waits()).length, 'told')
+})
+
+test("A103: a cap's reason that no Esc used never reaches a later one: gone as a turn starts, and after 15 s", t => {
+  const said: string[] = []
+  const was = followHooks.tell
+  followHooks.tell = (_, what, _q, end) => void said.push(`${what} ${end}`)
+  t.after(() => void (followHooks.tell = was))
+  t.mock.timers.enable({ apis: ['Date'], now: 1e6 })
+  const tab = { id: 't' } as Tab
+  followWhy('t', 'the cap'), followStopped(tab), followStopped(tab)
+  followWhy('t', 'the cap'), followWhy('t'), followStopped(tab)
+  followWhy('t', 'the cap'), t.mock.timers.tick(15_001), followStopped(tab)
+  const esc = 'was stopped (Esc) before it finished done'
+  assert.deepEqual(said, ['the cap working', esc, esc, esc])
 })
