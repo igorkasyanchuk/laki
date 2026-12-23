@@ -647,3 +647,32 @@ test('A76: botBatchRead reads a step in its batch folder only; botBatchRetry ste
   assert.equal(readFileSync(join(rig.home, 'secret.txt'), 'utf8'), 'not yours', 'nothing written or removed past its folder')
   assert.equal((await read('m3')).text.trim(), 'found m3')
 })
+
+test('A81: a step that names a model and no profile goes to the agent that runs it, with an effort too; an unknown model or an effort it has not: refused', async t => {
+  const queue: object[] = []
+  const or = await openrouter(t, [], () => queue.shift() ?? reply({ content: 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Planner' })
+  const plan = async (step: object) => {
+    queue.push(call('laki_bot_plan', { project: p.id, title: 'One', steps: [{ prompt: 'hush: a', ...step }] }))
+    await rig.rpc('botAsk', { id: bot.id, text: 'plan it' })
+    const chat = await until(async () => (x => !queue.length && !x.busy && x.chat)(await rig.rpc('aiState', { chat: `bot:${bot.id}` })), 'its turn ended')
+    return String(chat.findLast((m: any) => m.trace).trace.at(-1).result)
+  }
+  const first = async () => (await rig.rpc('state')).bots[0].batches.at(-1).steps[0]
+  await plan({ model: 'gpt-x' })
+  assert.deepEqual([(await first()).preset, (await first()).model], ['codex', 'gpt-x'])
+  await plan({ model: 'gpt-x', effort: 'high' })
+  const x = await first()
+  assert.deepEqual([x.preset, x.model, x.effort], ['codex', 'gpt-x', 'high'])
+  assert.match(x.rec, /codex: gpt-x\/high/)
+  await plan({ model: 'claude-opus-5-6', effort: 'max' })
+  assert.deepEqual([(await first()).preset, (await first()).model, (await first()).effort], ['claude', 'claude-opus-5-6', 'max'], 'a full name')
+  assert.match(await plan({ model: 'gpt-nope-9' }), /m1: no profile here runs the model gpt-nope-9/)
+  assert.match(await plan({ model: 'gpt-x', effort: 'turbo' }), /effort turbo\?/)
+  assert.match(await plan({ preset: 'claude', effort: 'minimal' }), /effort minimal\? low, medium/)
+  assert.equal((await first()).model, 'claude-opus-5-6', 'none planned')
+})

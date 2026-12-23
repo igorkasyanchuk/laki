@@ -27,17 +27,17 @@ import { randomUUID } from 'node:crypto'
 import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { readJson, writeAtomic } from '../shared/conn.ts'
-import { type Agent, BATCH_STEPS, BOT_WIP, type BotBatch, type BotBatchView, type BotPlanStep, EFFORTS, type Tab, type Workspace } from '../shared/types.ts'
+import { type Agent, BATCH_STEPS, BOT_WIP, type BotBatch, type BotBatchView, type BotPlanStep, EFFORTS, modelOf, MODELS, type Tab, type Workspace } from '../shared/types.ts'
 import { schemaAgain, schemaAsk, schemaCheck, schemaOf, schemaProblems, type Schema } from '../shared/jsonSchema.ts'
 import { recommendModel, type RouteCtx, taskOf } from '../shared/modelRoute.ts'
 import { globTest } from '../shared/widgetSchema.ts'
 import { scoreDays, scoresOf } from '../shared/scores.ts'
-import { modelsKnown, usageWho } from './accounts.ts'
+import { agentModels, modelsKnown, usageWho } from './accounts.ts'
 import { outcomesOf, statusLimits } from './meters.ts'
 import { usage } from './usage.ts'
 import { aiCard, aiCardDone, aiCardNow, aiWake } from './ai.ts'
 import { botDir, botMade, botNow, botReport, botStepAsk, findBot, setBatchesOf, turnChat } from './bots.ts'
-import { changed, exec, findProject, firstLine, input, log, presets, rtOf, send, settingUp, startsAskless, state, turnEnds, turnStarts, turnWaits, wsNew } from './core.ts'
+import { changed, exec, findProject, firstLine, input, log, modelCheck, presetNamed, presets, rtOf, send, settingUp, startsAskless, state, turnEnds, turnStarts, turnWaits, wsNew } from './core.ts'
 import { sleptIn } from './flowSleep.ts'
 import { SILENT_MS, stuckHooks } from './stuck.ts'
 import { batchHooks, unheld } from './phone.ts'
@@ -127,7 +127,7 @@ export async function botPlan(p: { bot?: string; botChat?: string; project?: unk
   if (max !== undefined && !(typeof max === 'number' && Number.isInteger(max) && max >= 1 && max <= 1440)) v.problems.push('maxMinutes: a whole number, 1 to 1440')
   if (v.problems.length) throw new Error(v.problems.join('; '))
   const ctx = await routeCtx(findProject(String(p.project ?? '')).id)
-  for (const x of v.steps) route(x, ctx)
+  for (const x of v.steps) route(x, x.model && !x.preset ? { ...ctx, agents: await runners(x.id, x.model, ctx.agents) } : ctx)
   const id = randomUUID().slice(0, 8)
   const b: BotBatch = { id, bot: bot.id, project, title: s(p.title, 80) ?? 'A batch', status: 'proposed', ...(max !== undefined && max !== MAX_MIN && { maxMinutes: max as number }), at: Date.now(), steps: v.steps.map(x => ({ ...x, status: 'waiting' as const, outputPath: join(botDir(bot.id), 'batches', id, x.phase === 'map' ? `map-${x.id.slice(1)}.md` : 'reduce.md') })) }
   const was = all.get(bot.id) ?? []
@@ -208,13 +208,28 @@ async function routeCtx(project: string): Promise<RouteCtx> {
   return { agents, used, scores: scoresOf(scoreDays(outcomesOf(project, 30))) }
 }
 const ROUTED = ['claude', 'codex', 'grok', 'gemini', 'cursor']
-// a step with no profile, model or effort of its own: Laki's pick for it (a profile named: the model and effort within it)
+// A81: a step that names a model and no profile: the profiles whose agent lists it (asked now when it never said, 20 s at
+// most, then kept a day), each with that id alone; an exact id before a model's name or words; none: refused
+async function runners(id: string, model: string, agents: RouteCtx['agents']): Promise<RouteCtx['agents']> {
+  const said = await Promise.all(agents.map(async a => ({ a, list: await agentModels({ agent: a.agent, preset: a.preset }).catch(() => []) })))
+  const m = model.toLowerCase()
+  const own = (a: (typeof agents)[number]) => presetNamed(a.preset)?.model?.toLowerCase() === m || (a.agent === 'claude' && (m.startsWith('claude-') || MODELS.claude!.includes(m))) // claude takes any full name, its list has the short ones
+  const exact = said.flatMap(({ a, list }) => (at => (at || own(a) ? [{ ...a, models: [at?.id ?? model] }] : []))(list.find(x => x.id.toLowerCase() === m)))
+  const near = exact.length ? exact : said.flatMap(({ a, list }) => (x => (x ? [{ ...a, models: [x.id] }] : []))(modelOf(list, model)))
+  if (!near.length) throw new Error(`${id}: no profile here runs the model ${model}: name the step's preset too, or leave its model out`)
+  return near
+}
+// a step with no profile, model or effort of its own: Laki's pick for it (a profile named: the model and effort within
+// it). A81: its effort one its agent takes
 function route(x: Omit<BotPlanStep, 'outputPath' | 'status'>, ctx: RouteCtx) {
-  if (x.model && x.effort) return
+  const pre = presetNamed(x.preset)
+  if (pre) modelCheck(pre.agent, x.model, x.effort)
+  if (x.preset && x.model && x.effort) return
   const agents = x.preset ? ctx.agents.filter(a => a.preset === x.preset) : ctx.agents
   const r = recommendModel(taskOf(x.prompt, { ...(x.size && { size: x.size }), ...(x.phase === 'reduce' && { kind: 'research' as const }) }), { ...ctx, agents })
   if (!r) return
-  Object.assign(x, { preset: x.preset ?? r.preset, model: x.model ?? r.model, effort: x.effort ?? r.effort, rec: r.reason })
+  if (!pre) modelCheck(r.agent, x.model && r.model, x.effort)
+  Object.assign(x, { preset: x.preset ?? r.preset, model: x.preset ? (x.model ?? r.model) : r.model, effort: x.effort ?? r.effort, rec: x.effort && r.effort ? r.reason.replace(`/${r.effort}`, `/${x.effort}`) : r.reason })
 }
 
 // a worker's turn stopped as its Stop does (Reader.tsx stopTurn: Esc in its terminal)
