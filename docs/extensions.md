@@ -438,7 +438,8 @@ its input; `run` is its command, as a plain action's string is:
   as JSON on stdin. What the command prints goes back to the agent; a failure gives its output and stderr's last line.
 - `ask`: `first` (the default) asks you once per workspace (*Always in …* in the dialog; Settings › Extensions lists
   each grant with *Revoke*), `always` every call, `never` not at all (the checker warns when its command looks outward:
-  a push, a merge, a deploy). Laki's window must be open to ask; no answer in 2 minutes refuses it. *Always* is for
+  a push, a merge, a deploy). Laki's window asks, and your phone when its answers come back to Laki
+  (*Answer from the phone*, Telegram, Slack: *Allow once* or *Deny*); neither there, or no answer in 2 minutes: refused. *Always* is for
   that command and the extension's files as they are: an edit (even while Laki is closed) asks again. A file changed
   while you're asked isn't run, and no *Always* is kept. Turning the extension off, or changing its commands, takes
   the grants back.

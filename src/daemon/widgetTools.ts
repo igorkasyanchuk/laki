@@ -7,6 +7,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { actionCmd, aiActOf, toolArgs, toolOf, toolSchema } from '../shared/widgetSchema.ts'
 import { type WidgetSource } from '../shared/types.ts'
 import { agents, type Entry, find, inProj, type Manifest, OFF, onOf, projName, readStore, scoped, sourceOf, widgetAction, widgets, wLog, writeStore, wsOf } from './widgets.ts'
+import { phoneToolAsk, phoneToolCan, phoneToolDone } from './phone.ts'
 import { filesHash } from './widgetTrust.ts'
 import { broadcast, changed, clients, devLog, save, state } from './core.ts'
 
@@ -94,12 +95,12 @@ export function grant(w: Entry, action: string, ws: string, key: string) {
 // Refused with no window, no answer in LAKI_TOOL_WAIT, a deny, or the action changed meanwhile (a dev save, a reload):
 // only what the user saw runs
 export async function approve(w: Entry, action: string, o: { description: string; ask: string; input?: unknown; ws?: string; tab?: string; agent?: string }) {
-  if (!clients.size) throw new Error("Laki's window isn't open: nobody to approve it")
+  if (!clients.size && !phoneToolCan(o.ws || undefined)) throw new Error("Laki's window isn't open: nobody to approve it")
   const def = w.m.actions?.[action]
   const ai = aiActOf(def)
   const req = randomBytes(8).toString('hex')
   const hash = filesHash(w, true) // what the user is shown: its files as they are now
-  const how = await answered({ ev: 'toolAsk', req, widget: w.id, action, name: w.m.name || w.id, ...o, command: actionCmd(def) ?? `an agent answers: ${ai?.prompt ?? ''}`, ws: o.ws || undefined, hash })
+  const how = await answered({ ev: 'toolAsk', req, widget: w.id, action, name: w.m.name || w.id, ...o, command: actionCmd(def) ?? `an agent answers: ${ai?.prompt ?? ''}`, ws: o.ws || undefined, hash }, { name: w.m.name || w.id, action, description: o.description, input: o.input, ws: o.ws || undefined })
   if (how === 'none') throw new Error(`${w.m.name || w.id} ${action}: no answer: not run`)
   if (how === 'deny') throw new Error(`${w.m.name || w.id} ${action}: denied`)
   const now = widgets.get(w.id)
@@ -107,17 +108,20 @@ export async function approve(w: Entry, action: string, o: { description: string
   return how
 }
 // an ask sent to the app's windows (and to each one that connects while it waits: widgetAsks), the first answer
-// (widgetToolAnswer), 'none' past LAKI_TOOL_WAIT; then the other windows' dialogs close
+// (widgetToolAnswer), 'none' past LAKI_TOOL_WAIT; then the other windows' dialogs close. push: on the phone too (F72:
+// phone.ts phoneToolAsk: Allow once, Deny), an extension's only: what crosses workspaces is the window's to allow
 const asks = new Map<string, { ev: string; req: string }>()
-export async function answered(msg: { ev: string; req: string; [k: string]: unknown }) {
+export async function answered(msg: { ev: string; req: string; [k: string]: unknown }, push?: Pick<Parameters<typeof phoneToolAsk>[0], 'name' | 'action' | 'description' | 'input' | 'ws'>) {
   const { req } = msg
   asks.set(req, msg)
   broadcast(msg)
   const how = await new Promise<string>(ok => {
     const timer = setTimeout(() => (asking.delete(req), ok('none')), toolWait())
     asking.set(req, allow => (clearTimeout(timer), asking.delete(req), ok(allow)))
+    if (push) phoneToolAsk({ ...push, req, pick: allow => void widgetToolAnswer({ req, allow }) })
   })
   asks.delete(req)
+  if (push) phoneToolDone(req, how)
   broadcast({ ev: 'toolDone', req })
   return how
 }
@@ -137,8 +141,8 @@ export async function widgetPermission(p: { ext?: unknown; tool?: unknown; input
     throw new Error(`${w.m.name || w.id} has no agent running now: only its own run asks for a tool`)
   }
   if (allowOf(w)?.includes(tool)) return { allow: true }
-  if (!clients.size) return { allow: false, message: "Laki's window isn't open, so nobody could allow it: do without it, and say so." }
-  const how = await answered({ ev: 'toolAsk', req: randomBytes(8).toString('hex'), widget: w.id, name: w.m.name || w.id, perm: tool, input: p.input ?? {}, ask: 'first' })
+  if (!clients.size && !phoneToolCan()) return { allow: false, message: "Laki's window isn't open, so nobody could allow it: do without it, and say so." }
+  const how = await answered({ ev: 'toolAsk', req: randomBytes(8).toString('hex'), widget: w.id, name: w.m.name || w.id, perm: tool, input: p.input ?? {}, ask: 'first' }, { name: w.m.name || w.id, action: tool, description: 'Its agent asks for a tool it may not use unasked', input: p.input })
   wLog(w, `its agent asked for ${tool}: ${how === 'none' ? 'no answer' : how}`)
   if (how === 'always') {
     const s = readStore(w.id)

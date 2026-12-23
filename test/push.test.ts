@@ -1,6 +1,6 @@
 // Phone pushes (Settings › Phone pushes): each format's request, and a fake agent's turns against a local server.
 import assert from 'node:assert/strict'
-import { readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -643,4 +643,64 @@ test("M33: a workflow's ask and its breakpoint are pushed in a workspace a bot s
   await rig.rpc('flowStart', { workflow: 'pick', project: p.id, ws: ws.id, task: 'x' })
   await sleep(500)
   assert.equal(posts.length, n, 'yours is a mute')
+})
+
+test("F72: an extension's tool with no window open is asked on the phone: Deny refuses it, Allow once runs it once, never Always; a muted workspace or no taps back: refused at once", async t => {
+  const posts: { url?: string; body: string }[] = []
+  const queue: string[] = []
+  const server = createServer((req, res) => {
+    let body = ''
+    req.on('data', d => (body += d))
+    req.on('end', () => {
+      if (req.method === 'GET') return void res.writeHead(200).end(queue.splice(0).join('\n'))
+      posts.push({ url: req.url, body })
+      res.writeHead(200).end()
+    })
+  })
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
+  t.after(() => void server.close())
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/topic`
+  const rig = await fresh(t, { env: { LAKI_TOOL_WAIT: '5000' } })
+  mkdirSync(join(rig.data, 'widgets', 'dep'), { recursive: true })
+  writeFileSync(join(rig.data, 'widgets', 'dep', 'widget.json'), JSON.stringify({ name: 'Deploys', actions: { go: { run: 'echo ran >> "$HOME/ran"; echo "to $WIDGET_INPUT_TO"', tool: { description: 'Deploy it', input: { to: 'string', key: 'string' } } } } }))
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'dep', on: true })
+  const proj = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: proj.id, preset: 'none', name: 'shop' })
+  const call = () => rig.rpc('widgetToolCall', { id: 'dep', action: 'go', input: { to: 'web', key: 'sk-ant-api03-fakefakefakefakefakefake' }, from: { ws: ws.id } })
+  const ran = () => (existsSync(join(rig.home, 'ran')) ? readFileSync(join(rig.home, 'ran'), 'utf8').split('\n').length - 1 : 0)
+  const NOBODY = /Laki's window isn't open: nobody to approve it/
+  const pushed = async (n: number) => JSON.parse((await until(() => posts.filter(x => x.url === '/')[n], `push ${n + 1}`)).body)
+  const tap = async (body: string) => (queue.push(JSON.stringify({ event: 'message', id: body.slice(0, 8), message: body })), rig.rpc('phoneTick'))
+
+  await assert.rejects(call(), NOBODY, 'no phone')
+  await rig.rpc('settingsSet', { webhook: { url, format: 'ntfy' } })
+  await assert.rejects(call(), NOBODY, 'no taps come back: nobody to answer')
+  await rig.rpc('settingsSet', { webhook: { url, format: 'ntfy', answer: true, replyTopic: 'r1' } })
+
+  let c = call()
+  c.catch(() => {})
+  const first = await pushed(0)
+  assert.match(`${first.title}\n${first.message}`, /Deploys in shop asks to run go[\s\S]*Deploy it[\s\S]*to: web/)
+  assert.doesNotMatch(JSON.stringify(first), /fakefakefake|Always/)
+  assert.deepEqual(first.actions.map((a: any) => a.label), ['1. Allow once', '2. Deny'])
+  await tap(first.actions[1].body)
+  await assert.rejects(c, /Deploys go: denied/)
+  assert.equal(ran(), 0)
+
+  c = call()
+  const second = await pushed(1)
+  await tap(second.actions[0].body)
+  assert.deepEqual(await c, { ok: true, output: 'to web\n' })
+  await tap(second.actions[0].body) // spent
+  assert.equal(ran(), 1)
+  // once, not Always: asked again; nobody answers: not run
+  c = call()
+  c.catch(() => {})
+  await pushed(2)
+  await assert.rejects(c, /no answer: not run/)
+  // muted: nobody would hear it
+  await rig.rpc('wsSet', { id: ws.id, muted: true })
+  await assert.rejects(call(), NOBODY)
+  assert.deepEqual([posts.filter(x => x.url === '/').length, ran()], [3, 1])
 })

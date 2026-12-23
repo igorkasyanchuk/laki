@@ -13,7 +13,7 @@ import { plainLines } from '../shared/island.ts'
 import { ALERT_WAIT, answerOk, type Bot, botsOn, type PopupView, pushOn, type Tab, type TabView, type Webhook, type Workspace } from '../shared/types.ts'
 import type { RiskLine } from '../shared/walk.ts'
 import { answered } from './askStreak.ts'
-import { answer, changed, log, rtOf, save, sessions, state, statusOf, tabView, touched, view } from './core.ts'
+import { answer, changed, clients, log, rtOf, save, sessions, state, statusOf, tabView, touched, view } from './core.ts'
 import { dir } from './dir.ts'
 import { stats } from './files.ts'
 import { type Push, pushTo, replies, type Tap, tapOf, type Vapid, vapidNew, webPush } from './push.ts'
@@ -68,10 +68,10 @@ function to(kind: 'waiting' | 'done' | 'any', bell = false, ws?: string): To {
 }
 // a push to each: buttons (a nonce, kept in awaiting with what it asks) where taps come back (ask), Telegram's message
 // id kept with it for tgDone. tgTaps false: none on Telegram (remote access's Keep: never from Telegram)
-function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep' | 'key' | 'held' | 'popup' | 'group' | 'goOn'>, o: { ms?: number; what?: string; tgTaps?: boolean; tg?: Partial<Push>; slTaps?: boolean; sl?: Partial<Push> } = {}) {
+function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep' | 'key' | 'held' | 'popup' | 'group' | 'goOn' | 'tool'>, o: { ms?: number; what?: string; tgTaps?: boolean; tg?: Partial<Push>; slTaps?: boolean; sl?: Partial<Push> } = {}) {
   const hook = !!t.hook && hookAnswers(t.hook)
   const tg = t.tg && tgAnswers() && o.tgTaps !== false
-  const sl = !!t.sl && !!(ask?.tab || ask?.flow || ask?.popup) && o.slTaps !== false // X9: an agent's ask, never a risky command's or one with a secret in it; M11: a run's harmless one (quickWait), never a confirm
+  const sl = !!t.sl && !!(ask?.tab || ask?.flow || ask?.popup || ask?.tool) && o.slTaps !== false // X9: an agent's ask, never a risky command's or one with a secret in it; M11: a run's harmless one (quickWait), never a confirm
   const nonce = ask && p.options?.length && (hook || tg || sl) ? randomBytes(8).toString('hex') : undefined
   if (nonce) awaiting.set(nonce, { ...ask!, until: Date.now() + (o.ms ?? 864e5), hook, tg, sl, push: p }), hook && listen(t.hook!)
   const what = o.what ?? p.tab
@@ -271,7 +271,7 @@ function tapKey() {
 // asks something else, or a day goes by. While a webhook's is here, phoneTick asks ntfy for taps every 5 s; none: it
 // stops (Telegram's come with its long poll). hook: the webhook's taps answer it; tg: Telegram's (its push had buttons);
 // msg: its Telegram message (push: what it said), edited as it goes (gone)
-type Awaits = { goOn?: boolean /* X49: a plan limit's Continue on the paired agent */; group?: string[] /* M19: the tabs of one grouped push: a tap answers each whose ask is still that one */; armed?: { n: number; at: number } /* S60: an Allow anyway tapped once */; popup?: string /* F37: a window's that waits: its id */; held?: number /* M12: a held turn's Keep: its riskHeld.at */; tab?: string; flow?: string; brk?: boolean /* flow: a breakpoint's Continue, Step, Stop */; keep?: boolean; key: string; until: number; hook?: boolean; tg?: boolean; msg?: number; push?: Push; sl?: boolean; slMsg?: SlackRef[] /* X9: Slack's taps answer it; its cards */ }
+type Awaits = { tool?: string /* F72: an extension's ask before a tool runs: its req */; goOn?: boolean /* X49: a plan limit's Continue on the paired agent */; group?: string[] /* M19: the tabs of one grouped push: a tap answers each whose ask is still that one */; armed?: { n: number; at: number } /* S60: an Allow anyway tapped once */; popup?: string /* F37: a window's that waits: its id */; held?: number /* M12: a held turn's Keep: its riskHeld.at */; tab?: string; flow?: string; brk?: boolean /* flow: a breakpoint's Continue, Step, Stop */; keep?: boolean; key: string; until: number; hook?: boolean; tg?: boolean; msg?: number; push?: Push; sl?: boolean; slMsg?: SlackRef[] /* X9: Slack's taps answer it; its cards */ }
 const awaiting = new Map<string, Awaits>()
 // an ask's nonce done with (said: the pick's words, else it moved on): its Telegram message edited, buttons gone
 const gone = (k: string, said = 'Answered on the Mac, or it moved on') => {
@@ -303,8 +303,8 @@ export const pickedFor = (tab: string, said: string) => awaiting.forEach((a, k) 
 const hookAnswers = (w: Webhook) => !!w.answer && answerOk(w) && !w.detail && (w.format === 'webpush' || ((w.format ?? 'ntfy') === 'ntfy' && !!w.replyTopic))
 // still asking what it pushed: a tab's menu on screen, a run's wait (workflow.ts' waitKey); remote access's Keep until
 // its until (15 minutes)
-const stillAsks = (a: { goOn?: boolean; group?: string[]; popup?: string; held?: number; tab?: string; flow?: string; brk?: boolean; keep?: boolean; key: string }) =>
-  !!a.keep || (a.goOn ? !!a.tab && !!rtOf(a.tab).limit && state.tabs.some(t => t.id === a.tab) : a.group ? a.group.some(id => state.tabs.some(t => t.id === id) && rtOf(id).status === 'waiting') : a.popup ? !!popupUp(a.popup) : a.held !== undefined ? state.tabs.some(t => t.id === a.tab && t.riskHeld?.at === a.held) : a.flow ? (a.brk ? flowHooks.holdKey : flowHooks.waitKey)?.(a.flow) === a.key : !!a.tab && state.tabs.some(t => t.id === a.tab) && rtOf(a.tab).status === 'waiting')
+const stillAsks = (a: { tool?: string; goOn?: boolean; group?: string[]; popup?: string; held?: number; tab?: string; flow?: string; brk?: boolean; keep?: boolean; key: string }) =>
+  !!a.keep || (a.tool ? toolAsks.has(a.tool) : a.goOn ? !!a.tab && !!rtOf(a.tab).limit && state.tabs.some(t => t.id === a.tab) : a.group ? a.group.some(id => state.tabs.some(t => t.id === id) && rtOf(id).status === 'waiting') : a.popup ? !!popupUp(a.popup) : a.held !== undefined ? state.tabs.some(t => t.id === a.tab && t.riskHeld?.at === a.held) : a.flow ? (a.brk ? flowHooks.holdKey : flowHooks.waitKey)?.(a.flow) === a.key : !!a.tab && state.tabs.some(t => t.id === a.tab) && rtOf(a.tab).status === 'waiting')
 let tapCursor = '' // replies()'s: ntfy's last message (a unix time at first)
 let tapStop: (() => void) | undefined // ticks.ts' phoneTick, while any ask waits for a tap
 let tapping = false
@@ -349,7 +349,7 @@ export async function phoneTick() {
 // access's Keep (gates.ts TELEGRAM_OK has neither: send says which, tg)
 export async function takeTap(tap: Tap, tg = false, sl = false): Promise<string | undefined> {
   const a = awaiting.get(tap.nonce)
-  const ours = !!(a?.tab || a?.flow || a?.popup)
+  const ours = !!(a?.tab || a?.flow || a?.popup || a?.tool)
   if (!a || (tg && (!ours || !a.tg)) || (sl && (!ours || !a.sl))) return // X9, M11: Slack's, an ask it had buttons for
   awaiting.delete(tap.nonce) // taken: a second tap of it finds nothing
   // S60: a rule for the night holds it, so each yes takes a second tap within a minute (a no, one)
@@ -360,6 +360,14 @@ export async function takeTap(tap: Tap, tg = false, sl = false): Promise<string 
   // its message says what became of it (said: what was picked; none: it moved on, or failed), its buttons gone
   const done = <S extends string | undefined>(said: S) => (awaiting.set(tap.nonce, a), gone(tap.nonce, said), said)
   if (a.keep) return (remoteKeepHook.fn?.(), log('remote access kept on from the phone'), done('Kept on'))
+  if (a.tool) {
+    // F72: Allow once or Deny, as the window's dialog; answered there meanwhile, or its time ran out: it moved on
+    const [pick, label] = [toolAsks.get(a.tool), TOOL_TAPS[tap.n - 1]]
+    if (!pick || !label) return done(undefined)
+    pick(tap.n === 1 ? 'once' : 'deny')
+    log(`extension ask ${a.tool} answered from the phone: ${label}`)
+    return done(`Picked: ${label}`)
+  }
   if (a.popup) {
     // F37: a window's choice, as its button's (alerts.ts popupAnswer checks it); answered in Laki meanwhile: it moved on
     const label = (JSON.parse(a.key) as string[])[tap.n - 1]
@@ -501,6 +509,33 @@ export function phonePopup(p: { id: string; from: string; title: string; text: s
   if (!holding()) return go()
   log(`push held: popup ${p.id} waits, you're at the Mac: to the phone in ${state.settings?.pushAfter ?? 90} s if it still does`)
   setTimeout(go, Number(process.env.LAKI_PUSH_HOLD_MS) || (state.settings?.pushAfter ?? 90) * 1000)
+}
+// F72: an extension's ask before a tool runs (widgetTools.ts answered: an agent's call, its own agent's permission): the
+// permission row's push, Allow once and Deny as its taps, never Always (that's the window's). Its input masked and cut.
+// can: with no window open, a phone could answer it, so it's asked there; else it's refused at once, as ever
+const TOOL_TAPS = ['Allow once', 'Deny']
+const toolAsks = new Map<string, (allow: 'once' | 'deny') => void>() // the ones that wait, by req
+const wsAt = (id?: string) => state.workspaces.find(w => w.id === id)
+const toolTo = (ws?: Workspace) => (ownMute(ws) || hidden(ws) || quiet(ws, true) ? undefined : rowOf(to('waiting', false, ws?.id), 'perm'))
+export const phoneToolCan = (ws?: string) => (t => !!t && ((!!t.hook && hookAnswers(t.hook)) || (t.tg && tgAnswers()) || !!t.sl))(toolTo(wsAt(ws)))
+export function phoneToolAsk(p: { req: string; name: string; action: string; description: string; input?: unknown; ws?: string; pick: (allow: 'once' | 'deny') => void }) {
+  toolAsks.set(p.req, p.pick)
+  const ws = wsAt(p.ws)
+  const go = () => {
+    const t = toolAsks.has(p.req) ? toolTo(ws) : undefined // answered, muted or hidden since
+    if (!t || (!t.hook && !t.tg && !t.sl)) return
+    const input = Object.entries(p.input && typeof p.input === 'object' ? p.input : {}).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n')
+    const said = [p.description, input].filter(Boolean).join('\n')
+    const safe = redact(said)
+    send(t, { event: 'waiting', workspace: ws ? ws.name || ws.id : 'Laki', tab: '', agent: p.name, title: `${p.name}${ws ? ` in ${ws.name || ws.id}` : ''} asks to run ${p.action}`, question: safe.length > 500 ? `${safe.slice(0, 480)}… (cut)` : safe, options: TOOL_TAPS.map((label, n) => ({ n: n + 1, label })) }, { tool: p.req, key: p.req }, { what: `extension ${p.name}`, slTaps: safe === said && !risky(said) })
+  }
+  if (!clients.size || !holding()) return go() // no window: nothing on the Mac to answer it at
+  log(`push held: ${p.name} asks to run ${p.action}, you're at the Mac: to the phone in ${state.settings?.pushAfter ?? 90} s if it still waits`)
+  setTimeout(go, Number(process.env.LAKI_PUSH_HOLD_MS) || (state.settings?.pushAfter ?? 90) * 1000)
+}
+export function phoneToolDone(req: string, how: string) {
+  toolAsks.delete(req)
+  for (const [k, a] of awaiting) if (a.tool === req) gone(k, how === 'none' ? 'No answer in time: not run' : undefined)
 }
 // a run parked at a breakpoint or a step (workflow.ts park): a waiting push, what it's parked before and a few of its
 // variables (masked: the caller's), Continue, Step and Stop as the webhook's taps and Telegram's (M6: not when what's

@@ -38,6 +38,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A brainstorm has Turn into a Spec: its text, pictures and diagrams as a new spec, the brainstorm kept.
 - A brainstorm's .json files show as a tree and its .csv files as a table.
 - An agent or a bot reads a Word document, an Excel workbook or a PowerPoint deck among a workspace's artifacts, as Markdown.
+- An extension's tool that asks first asks on your phone too (*Allow once*, *Deny*), with Laki's window closed as well.
 
 ## 0.108.0 · Dec 23, 2026
 
