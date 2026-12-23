@@ -1708,3 +1708,30 @@ test('F56: laki_bot_remember of a line it has, learned or yours, adds nothing an
   assert.deepEqual(await memory(), full, 'every line as it was')
   assert.equal((await remember('learned 101')).dropped, 'learned 1', 'a new one still takes the oldest learned one’s place')
 })
+
+// A84: a task given on and on is one chain of hand-offs, as messages are; the window's give starts one
+test('A84: bots giving one task on: the fourth give of a chain refused; the user\'s own give starts at 0; another event has a turn of its own', async t => {
+  const order: Record<string, string> = { Alpha: 'Beta', Beta: 'Gamma', Gamma: 'Delta', Delta: 'Alpha' }
+  const last = (body: any) => body.messages.at(-1)
+  const whose = (body: any) => Object.keys(order).find(n => text(body.messages[0]).includes(`You are ${n}`)) ?? ''
+  const woken: { who: string; said: string }[] = []
+  const or = await openrouter(t, [], (body: any) => {
+    const m = last(body)
+    const id = m.role === 'user' && /gave you a task \((\w+),/.exec(text(m))?.[1]
+    if (m.role === 'user') woken.push({ who: whose(body), said: text(m) })
+    return id ? call('laki_bot_tasks', { op: 'give', id, to: order[whose(body)] }) : reply({ content: 'Ok.' })
+  })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const ids: Record<string, string> = {}
+  for (const name of Object.keys(order)) ids[name] = (await rig.rpc('botAdd', { name })).id
+  const { task } = await rig.rpc('botTasks', { op: 'add', text: 'hot potato', bot: ids.Alpha, botKey: BOT_KEY })
+  await rig.rpc('botTaskGive', { id: ids.Alpha, task: task.id, to: ids.Beta }) // the window's
+  await until(() => or.hits.some(h => last(h.body).role === 'tool' && text(last(h.body)).includes('too many hand-offs: ask the user')), 'refused')
+  await sleep(300)
+  assert.deepEqual(woken.map(x => x.who), ['Beta', 'Gamma', 'Delta', 'Alpha'], 'the window\'s, then three of the bots\' own')
+  const bots = (await rig.rpc('state')).bots
+  assert.equal(bots.find((b: any) => b.id === ids.Alpha).tasks[0].text, 'hot potato', 'kept by the one refused')
+  assert.equal(bots.find((b: any) => b.id === ids.Alpha).sent, undefined, 'not counted')
+})

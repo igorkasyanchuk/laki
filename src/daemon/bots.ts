@@ -767,11 +767,11 @@ function against(b: Bot, chat: string, also: string[] = []) {
 }
 // its Done: held: one follow-up from Laki with why, its answer taken as it is (no notice meanwhile); still a Done: then,
 // it goes to the messenger chat that asked. about: the workspaces it's about (botOut's); none: nobody there asked, so nowhere
-function holdDone(b: Bot, chat: string, fact: string, about?: string[]) {
+function holdDone(b: Bot, chat: string, fact: string, about?: string[], hops = 0) {
   doneAsked.add(b.id)
   changed()
   const free = () => (doneAsked.delete(b.id), changed())
-  wake!.ask(chat, DONE_FACT(fact)).then(
+  wake!.ask(chat, DONE_FACT(fact), hops ? { hops } : undefined).then(
     r => (free(), about && /^\s*Done:/i.test(r.text ?? '') && botOut(b.id, r.text, about)),
     (e: Error) => (free(), log(`bot ${b.name}: ${e.message}`)),
   )
@@ -947,7 +947,7 @@ export const turnMay = (b: Bot, chat: string) => !!wake && !wake.busy(chat) && !
 // thread: the chat its message came from; follow: the waits it ends (botFollow.ts); tries, next: RETRY's; out: in a turn now
 // hold: A42: kept for that join's one wake; to: its thread's chat ('': the main one), over its own
 // cut: R75: a line saying how many older ones went past EVENTS_MAX; lost: how many never reached it (evLost)
-type Ev = { id: string; hold?: string; to?: string; ws: string; text: string; at: number; stand?: true; with?: true; thread?: string; follow?: string[]; tries?: number; next?: number; out?: true; cut?: number; lost?: number; ask?: { tab: string; at: number } /* A89: a batch worker's question: gone once that wait is over */ }
+type Ev = { id: string; hold?: string; to?: string; ws: string; text: string; at: number; stand?: true; with?: true; thread?: string; hops?: number /* A84: a task another bot gave: the hand-offs before it, its turn's */; follow?: string[]; tries?: number; next?: number; out?: true; cut?: number; lost?: number; ask?: { tab: string; at: number } /* A89: a batch worker's question: gone once that wait is over */ }
 const pending = new Map<string, Ev[]>()
 const evFile = (id: string) => join(botDir(id), 'events.json')
 const EVENTS_DAYS = 7
@@ -1138,15 +1138,15 @@ export function botOut(id: string, text: string | undefined, wss: string[] = [])
 export const botSay = (id: string, text: string) => wake?.say(botChat(id), text)
 // a scheduled run's report (schedule.ts reportTo 'bot:<id>'): one line of its own, no workspace's; false: gone or off
 // U94: thread: the thread it was asked from: the answer goes back there (wokenChat); that one closed or gone, to the main
-// chat with a line naming it
-export function botReport(id: string, what: string, quoted?: string, thread?: string) {
+// chat with a line naming it. hops (A84): the hand-offs between bots it comes after: its turn goes on from there
+export function botReport(id: string, what: string, quoted?: string, thread?: string, hops?: number) {
   const b = state.bots?.find(x => x.id === id)
   if (!b || b.off || state.settings?.bots !== true) return false
   const q = quoteOf(quoted)
   const t = thread ? b.threads?.find(x => x.id === thread) : undefined
   const open = !!t && !t.archived
   const where = thread && !open ? `(asked in ${t ? `the thread “${t.title}”, closed since` : 'a thread since removed'}) ` : ''
-  evAdd(id, { ws: '', text: `- ${where}${what}${q}`, ...(open && { thread }) })
+  evAdd(id, { ws: '', text: `- ${where}${what}${q}`, ...(open && { thread }), ...(hops && { hops }) })
   setImmediate(botsWake)
   return true
 }
@@ -1562,7 +1562,9 @@ export function botsWake() {
     // question of its open waits for your answer, or your Show now (botShowNow)
     const chat = [...new Set(all.map(e => wokenChat(b, e)))].find(c => turnMay(b, c) && (shown.has(id) || !asksIn(c)))
     if (!chat) continue // its own end, or another chat's (your answer's too), calls this again
-    const evs = all.filter(e => wokenChat(b, e) === chat)
+    const here = all.filter(e => wokenChat(b, e) === chat)
+    const hops = here[0].hops ?? 0 // A84: one turn, one chain: a routine's or a workspace's never goes on from another bot's give; the rest after it
+    const evs = here.filter(e => (e.hops ?? 0) === hops)
     try {
       botMay(b)
     } catch (e) {
@@ -1572,7 +1574,7 @@ export function botsWake() {
       else if (capSaid.get(id) !== day) capSaid.set(id, day), wake.say(chat, `${(e as Error).message}. I stop following my workspaces until then.`)
       continue
     }
-    shown.delete(id)
+    if (evs.length === here.length) shown.delete(id)
     const go = evs.filter(e => !e.ws) // a report: no workspace's
     const was = new Map<string, { idle?: number; mark?: string }>() // R84: each one's idle and mark before this wake, given back if it fails before its turn ran
     for (const ws of new Set(evs.flatMap(e => (e.ws ? [e.ws] : [])))) {
@@ -1605,7 +1607,7 @@ export function botsWake() {
     const tries = Math.max(...go.map(e => e.tries ?? 0))
     const last = go.every(e => (e.tries ?? 0) >= RETRY.length) // R58: not again after this one: its failure is said in its chat, as every turn's is (R102: none of its events tried again)
     let took = false // it asked: a failure from then on is its model's or the network's
-    wake.ask(chat, text, { ...(ws && { memo: { kind: 'workspace' as const, ref: ws.id, label: wsShown(ws) } }), took: () => (took = true), ...(!last && { again: true as const }) }).then(
+    wake.ask(chat, text, { ...(ws && { memo: { kind: 'workspace' as const, ref: ws.id, label: wsShown(ws) } }), ...(hops && { hops }), took: () => (took = true), ...(!last && { again: true as const }) }).then(
       r => {
         evDone(id, go)
         lostNow() // R75: it works again: each bot's line that didn't reach it goes now
@@ -1625,12 +1627,12 @@ export function botsWake() {
         const { fact, told, ws: about } = against(b, chat, go.flatMap(e => (e.ws ? [e.ws] : [])))
         if (!fact) phoneSaid.delete(id) // R94: a Done that passes: the next fact is pushed again
         else if (told && phoneSaid.get(id) !== told) phoneSaid.set(id, told), botPhone(b.name, told) // R94: the same fact once, not each wake-up
-        if (fact && wake) return holdDone(b, chat, fact, about)
+        if (fact && wake) return holdDone(b, chat, fact, about, hops)
         botOut(id, r.text, go.flatMap(e => (e.ws ? [e.ws] : []))) // M28: its Done: to the messenger chat that asked it
         if (doneOk((r.text ?? '').trim().split('\n')[0], tasks) || !wake) return stop()
         doneAsked.add(id)
         changed()
-        wake.ask(chat, DONE_ASK).then(
+        wake.ask(chat, DONE_ASK, hops ? { hops } : undefined).then(
           () => (doneAsked.delete(id), stop(), changed()),
           () => (doneAsked.delete(id), stop(), changed()),
         )

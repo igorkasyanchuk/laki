@@ -301,9 +301,11 @@ function taskGive(b: Bot, x: BotTask, to: unknown, byBot: boolean, chat?: string
     if (b.talk?.to && !b.talk.to.includes(them.id)) throw new Error(`${b.name} may message only ${b.talk.to.map(id => state.bots?.find(y => y.id === id)?.name ?? id).join(', ') || 'no bot'}: its Settings › General`)
     if (them.talk?.closed) throw new Error(`${them.name} takes no messages from other bots: its Settings › General`)
     if ((them.tasks?.length ?? 0) >= BOT_TASKS) throw new Error(`${them.name} has ${BOT_TASKS} tasks already`)
+    let hops = 0 // A84: the window's give: a chain's start
     if (byBot) {
       if (botsPaused()) throw new Error('bots are paused: the user resumes them (the Bots page)')
-      if (aiTurn(turnChat(b.id, chat)).hops >= BOT_HOPS) throw new Error('too many hand-offs: ask the user')
+      hops = aiTurn(turnChat(b.id, chat)).hops + 1
+      if (hops > BOT_HOPS) throw new Error('too many hand-offs: ask the user')
       const day = dayOf(now())
       const n = b.sent?.day === day ? b.sent.n : 0
       if (n >= BOT_SENDS) throw new Error(`${BOT_SENDS} messages to other bots today: more tomorrow`)
@@ -312,7 +314,7 @@ function taskGive(b: Bot, x: BotTask, to: unknown, byBot: boolean, chat?: string
     const y: BotTask = { id: randomUUID().slice(0, 8), text: x.text, state: 'open', ...(x.pri && { pri: x.pri }), from: b.name, at: now(), ...(x.ws?.length && { ws: x.ws }) }
     ;(them.tasks ??= []).push(y)
     name = them.name
-    botReport(them.id, `${b.name} gave you a task (${y.id}, in your Tasks): ${y.text}`)
+    botReport(them.id, `${b.name} gave you a task (${y.id}, in your Tasks): ${y.text}`, undefined, undefined, hops)
   }
   const was = b.tasks!.map(t => ({ ...t }))
   b.tasks = b.tasks!.filter(t => t !== x)

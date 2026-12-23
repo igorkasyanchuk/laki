@@ -115,7 +115,7 @@ F11, a task's priority and Give to… (`BotTask.pri`, `from`; `taskOrder`): `bot
 on add and set and lists high first; the Tasks tab's flag sets it through `botSet` (`tasksOf` keeps it). `taskGive`
 (botWork.ts): another bot gets the text, priority and workspaces, `from` the giver's name, and one Laki line
 (`botReport`); refused past the giver's `talk.to`, the taker's `talk.closed` or its BOT_TASKS; a bot's own give
-(`laki_bot_tasks` give) counts as a message (BOT_SENDS, BOT_HOPS, paused). *Give to me* (`botTaskGive`, the window's
+(`laki_bot_tasks` give) counts as a message (BOT_SENDS, BOT_HOPS, paused; A84: its line carries `hops`, so the turn it wakes goes on from there; events of other hops wait for a turn of their own; the window's give starts at 0). *Give to me* (`botTaskGive`, the window's
 only, GATES) is notes.ts `todoListAdd`: a checklist block and its Markdown line at the To-dos' end with a link to the
 bot (ponytail: a To-dos page open meanwhile saves over it). Either way it leaves the giver's list and its Activity says so.
 
