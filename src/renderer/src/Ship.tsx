@@ -7,7 +7,7 @@ import type { SecretFound, TabView, WorkspaceView } from '../../shared/types'
 import { HeldTurn } from './HeldTurn'
 import type { SplitLayer } from '../../shared/split'
 import { clipHash } from '../../shared/osc52'
-import { DiffRows, diffByFile, type FileDiff, lineClass, NO_DIFF, RiskMark } from './Diff'
+import { DiffRows, openRows, diffByFile, type FileDiff, lineClass, NO_DIFF, RiskMark } from './Diff'
 import { risksOf } from '../../shared/walk'
 import { lineDiff } from '../../shared/ask'
 import { type Weakened, weakenedLine } from '../../shared/shipTests'
@@ -73,6 +73,7 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
   const spotDone = useRef<typeof spot>(null) // once a click: not as the diffs are read again
   useEffect(() => {
     if (!spot || spot === spotDone.current || open !== spot.path || !diffs) return
+    if (openRows(spotAt.current, 'new', spot.line)) return (t => () => clearTimeout(t))(setTimeout(() => setSpot(s => s && { ...s }), 60)) // a long file's block, drawn first (U125)
     const far = (x: HTMLElement) => Math.abs(Number(x.dataset.new) - spot.line)
     const el = [...(spotAt.current?.querySelectorAll<HTMLElement>('[data-new]') ?? [])].reduce<HTMLElement | undefined>((a, x) => (a && far(a) <= far(x) ? a : x), undefined)
     if (!el) return

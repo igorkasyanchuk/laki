@@ -590,6 +590,38 @@ export function splitRows<T extends { old?: number; new?: number }>(lines: T[]):
   return rows
 }
 
+// U125: a long file's rows (over CUT_OVER) in blocks of about CUT_ROWS, each drawn as it comes near (Diff.tsx DiffRows): cut at
+// a hunk's head when one is within CUT_NEAR of the place, never inside a row (a pair of the two columns is one). [from, to)
+export const CUT_OVER = 800
+export const CUT_ROWS = 400
+const CUT_NEAR = 60
+export function blocksOf<R>(rows: readonly R[], head: (r: R) => boolean): [number, number][] {
+  if (rows.length <= CUT_OVER) return rows.length ? [[0, rows.length]] : []
+  const out: [number, number][] = []
+  for (let from = 0; from < rows.length; ) {
+    let to = from + CUT_ROWS
+    if (rows.length - to < CUT_NEAR) to = rows.length // no crumb at the end
+    else for (let d = 0; d <= CUT_NEAR; d++) {
+      const at = [to - d, to + d].find(i => i < rows.length && head(rows[i]))
+      if (at !== undefined) { to = at; break }
+    }
+    out.push([from, to])
+    from = to
+  }
+  return out
+}
+// the line numbers a block has, each side's lowest and highest (0, -1: none of that side), and whether one is in it
+export type Span = [oldFrom: number, oldTo: number, newFrom: number, newTo: number]
+export function spanOf(lines: readonly { old?: number; new?: number }[]): Span {
+  const s: Span = [0, -1, 0, -1]
+  for (const l of lines) {
+    if (l.old !== undefined) (s[1] < 0 && (s[0] = l.old)), (s[1] = l.old)
+    if (l.new !== undefined) (s[3] < 0 && (s[2] = l.new)), (s[3] = l.new)
+  }
+  return s
+}
+export const inSpan = (s: Span, side: 'old' | 'new', n: number) => (side === 'old' ? n >= s[0] && n <= s[1] : n >= s[2] && n <= s[3])
+
 // a review comment's ```suggestion block (GitHub's: 3 or more backticks or tildes, suggestion the info string's first
 // word; unclosed, it runs to the end): the lines it puts in place of the thread's ([]: deletes them), and the comment
 // without it. The first one only

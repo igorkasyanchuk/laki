@@ -24,7 +24,7 @@ import { agentNotesBy, forGitHub, type ReviewNote } from '../../shared/reviewNot
 import { hunkKey, REST, risksOf, startOf, type Walk, walkDoc, walkSpoken } from '../../shared/walk'
 import { hush, utter } from './say'
 import { globTest } from '../../shared/widgetSchema'
-import { GenTag, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Fold, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
+import { GenTag, openRows, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Fold, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
 import { ago, Avatar } from './Info'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Folded, Markdown } from './MarkdownView'
@@ -610,6 +610,10 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
       const rows = [...s.querySelectorAll<HTMLElement>('[data-hunk]')].map(h => h.parentElement!)
       const tops = rows.map(r => r.getBoundingClientRect().top - top - head)
       const i = hunkNext(tops, dir)
+      // U125: a hunk of a long file in a block not drawn yet, nearer than that one: drawn, then again
+      const shut = [...s.querySelectorAll<HTMLElement>('[data-span][data-head]')].map(b => ({ b, y: b.getBoundingClientRect().top - top - head }))
+      const by = dir > 0 ? shut.find(x => x.y > 1 && (i < 0 || x.y < tops[i])) : shut.findLast(x => x.y < 0 && (i < 0 || x.y > tops[i]))
+      if (by) return void (by.b.dispatchEvent(new Event('laki-near')), setTimeout(() => hunk(dir), 60))
       if (i < 0) continue
       // U65: a landing, by [ or ] only: one alignment tap, and its @@ row's sheen a moment (Frosted's: data-land); Motion:
       // None or Reduce motion, the jump at once and no sheen
@@ -629,7 +633,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
     const look = (k: number) => setTimeout(() => {
       const sec = body.current?.querySelector<HTMLElement>(`[data-file="${CSS.escape(path)}"]`)?.parentElement
       const el = n ? sec?.querySelector<HTMLElement>(`[data-${side === 'LEFT' ? 'old' : 'new'}="${n}"]`) : null
-      if (!el && n && k < 8) return void look(k + 1) // its rows not drawn yet
+      if (!el && n && k < 8) return void (openRows(sec, side === 'LEFT' ? 'old' : 'new', n), look(k + 1)) // its rows not drawn yet
       if (!el) return sec?.scrollIntoView({ block: 'start' })
       el.scrollIntoView({ block: 'center' })
       // its lines lit: the one, or a turn's hunk (What changed) through end

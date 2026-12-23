@@ -237,6 +237,25 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(async () => (([a, b]) => a === f && Math.abs(Number(b) - Number(y)) < 3)(((await top()) ?? '').split(':')), `${was} again`)
     }, '.full-review'],
     ['review-place-off', () => js("document.getElementById('tall').remove(), document.querySelector('.full-review .fr-diff').scrollTo(0, 0)"), '.full-review'],
+    // U125: a 3,000-line file's rows are blocks, few of them drawn; find's word far down opens its block and goes there
+    ['review-long', async () => {
+      const path = (await named('fix-cart-total')).path
+      writeFileSync(join(path, 'long.txt'), Array.from({ length: 3000 }, (_, i) => `row ${i + 1}\n`).join(''))
+      try {
+        await waitFor(() => has('.full-review [data-file="long.txt"]'), 'the long file', 20_000)
+        await js("document.querySelector('.full-review [data-file=\"long.txt\"]').scrollIntoView({ block: 'start' })")
+        await waitFor(() => has('.full-review .dl-block .dl-add'), 'its first rows')
+        const [blocks, rows] = await js<[number, number]>("[document.querySelectorAll('.full-review .dl-block').length, document.querySelectorAll('.full-review .dl-block .dl-add').length]")
+        if (blocks !== 8 || rows > 2000) throw new Error(`${blocks} blocks, ${rows} rows drawn`)
+        await js("document.querySelectorAll('.full-review, .full-review *').forEach(e => e.dispatchEvent(new CustomEvent('laki-find')))")
+        await waitFor(() => has('.full-review .diff-find input'), 'the find bar')
+        await typeIn('.full-review .diff-find input', 'row 2950')
+        await waitFor(() => js<boolean>("(b => [...document.querySelectorAll('.full-review .dl-add')].some(e => e.textContent.includes('row 2950') && (r => r.top > b.top && r.bottom < b.bottom)(e.getBoundingClientRect())))(document.querySelector('.full-review .fr-diff').getBoundingClientRect())"), 'row 2950 on screen')
+        await clickText('.full-review .diff-find button', '×')
+      } finally {
+        rmSync(join(path, 'long.txt'))
+      }
+    }, async () => (await waitFor(async () => !(await has('.full-review [data-file="long.txt"]')), 'the file gone', 20_000), true)],
     // T18: two columns (its key's event) once the diff has 900px (the files and the comments folded away): each changed
     // line's row has an old and a new cell; then one again
     ['review-split', async () => {
@@ -1522,15 +1541,16 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // U124: ten letters typed in the box draw none of the chat's lines again (React's props of each are the very ones
     // they were: a drawn line has new ones), a new message does
     ['reader-type', async () => {
+      const write = (t: string) => js(`(e => (Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, ${JSON.stringify(t)}), e.dispatchEvent(new Event('input', { bubbles: true })), 0))(document.querySelector('.rd-box textarea'))`)
       const props = '(e => e[Object.keys(e).find(k => k.startsWith("__reactProps$"))])'
-      await js(`window.lakiRows = [...document.querySelectorAll('.reader-col > .rd-you, .reader-col > .rd-agent')].map(e => [e, ${props}(e)])`)
-      for (let i = 1; i <= 10; i++) await typeIn('.rd-box textarea', 'ten letter'.slice(0, i))
+      await js(`window.lakiRows = [...document.querySelectorAll('.reader-col > .rd-you, .reader-col > .rd-agent')].map(e => [e, ${props}(e)]); 0`)
+      for (let i = 1; i <= 10; i++) await write('ten letter'.slice(0, i))
       await nap(200)
       const again = await js<string>(`(l => l.length ? String(l.filter(([e, p]) => ${props}(e) !== p).length) : 'no lines')(window.lakiRows)`)
       if (again !== '0') throw new Error(`typing drew ${again} of the chat's lines again`)
       readerSays('agent_message', 'And the semicolon.')
       await waitFor(() => hasText('.reader .rd-agent', 'And the semicolon.'), 'a new line')
-      await typeIn('.rd-box textarea', '')
+      await write('')
     }, () => js<boolean>("delete window.lakiRows && !document.querySelector('.rd-box textarea').value")],
     // U108: scrolled up, another workspace and back: the same message where it was
     ['reader-place', async () => {

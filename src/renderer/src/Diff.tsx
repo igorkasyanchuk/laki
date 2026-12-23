@@ -8,7 +8,7 @@ import { matchesIn, stepTo } from './findText'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type KeyboardEvent as KeyEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { Folded } from './MarkdownView'
 import { ago, Avatar } from './Info'
-import { type Gap, gapsOf, linesAt, type MapKind, type MapMark, marksOf, reviewedLines, sameLines, splitRows, type Suggestion, suggestionOf, type WordSpans, wordDiff, isPage } from './text'
+import { type Gap, gapsOf, linesAt, type MapKind, type MapMark, marksOf, reviewedLines, sameLines, blocksOf, inSpan, type Span, spanOf, splitRows, type Suggestion, suggestionOf, type WordSpans, wordDiff, isPage } from './text'
 import { closeTo, escapes, Icon, IconButton, type MenuItem, openFrom, useMenu, act } from './ui'
 import { askScope, denyOf, diffCounts, explainWhat, letsSecret, secretText } from '../../shared/ask'
 import { inPaths } from '../../shared/paths'
@@ -291,7 +291,8 @@ function hunkSpans(el: HTMLElement, top: (n: Element) => { top: number; h: numbe
     let add = false
     let del = false
     let last: Element = head
-    for (let n = head.nextElementSibling; n && !n.classList.contains('dl-hunk'); n = n.nextElementSibling) {
+    const next = (n: Element) => n.nextElementSibling ?? (n.parentElement?.classList.contains('dl-block') ? (n.parentElement.nextElementSibling?.firstElementChild ?? null) : null) // on in a long file's next block (one not drawn: marked by itself)
+    for (let n = next(head); n && !n.classList.contains('dl-hunk'); n = next(n)) {
       add ||= n.classList.contains('dl-add')
       del ||= n.classList.contains('dl-del')
       last = n
@@ -330,30 +331,49 @@ export function Fold({ open, children }: { open: boolean; children: ReactNode })
     </div>
   )
 }
-export function Near({ root, lines, map, on, first, children }: { root: RefObject<HTMLElement | null>; lines: number; map?: MapKind | 'both'; on?: boolean; first?: boolean; children: () => ReactNode }) {
+// span, head: a block of a long file (DiffRows, U125): its line numbers and whether a hunk begins in it, on its box while
+// it isn't drawn, for openRows; holds: whether a word (lower case) is in it; no root: the scroller it's in
+export function Near({ root, lines, map, on, first, span, head, holds, children }: { root?: RefObject<HTMLElement | null>; lines: number; map?: MapKind | 'both'; on?: boolean; first?: boolean; span?: Span; head?: boolean; holds?: (word: string) => boolean; children: () => ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
+  const [held, setHeld] = useState(false) // asked for (openRows): drawn from then on
+  const has = useRef(holds)
+  has.current = holds
   const [near, setNear] = useState(!!first)
   const h = useRef(0)
   useEffect(() => {
     const el = ref.current
     if (!el || typeof IntersectionObserver === 'undefined') return setNear(true)
+    const open = (e: Event) => ((word?: string) => (!word || has.current?.(word)) && setHeld(true))((e as CustomEvent).detail)
+    el.addEventListener('laki-near', open)
     const io = new IntersectionObserver(
       es => {
         const e = es[es.length - 1] // the newest: a fast scroll can bring out and back in at once
+        if (!e.isIntersecting && span && el.querySelector('textarea, input:not([type="checkbox"])')) return // a comment you're writing in it: it stays
         if (!e.isIntersecting && el.firstChild) h.current = el.offsetHeight // as tall as it was: the box keeps its place
         setNear(e.isIntersecting)
       },
-      { root: root.current, rootMargin: NEAR_MARGIN },
+      { root: root ? root.current : scrollerOf(el), rootMargin: NEAR_MARGIN },
     )
     io.observe(el)
-    return () => io.disconnect()
+    return () => (io.disconnect(), el.removeEventListener('laki-near', open))
   }, [])
-  const drawn = near || on
+  const drawn = near || on || held
   return (
-    <div ref={ref} className={drawn ? undefined : 'near-box'} style={drawn ? undefined : { height: h.current || Math.round(lines * ROW_H + 44) }} data-map={drawn ? undefined : map}>
+    <div ref={ref} className={[span && 'dl-block', !drawn && 'near-box'].filter(Boolean).join(' ') || undefined} style={drawn ? undefined : { height: h.current || Math.round(lines * ROW_H + (span ? 0 : 44)) }} data-map={drawn ? undefined : map} data-span={drawn || !span ? undefined : span.join()} data-head={drawn || !head ? undefined : ''}>
       {drawn ? children() : null}
     </div>
   )
+}
+const scrollerOf = (el: Element) => {
+  for (let p = el.parentElement; p; p = p.parentElement) if (p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(p).overflowY)) return p
+  return null
+}
+// U125: the blocks of long files under el not drawn yet, told to draw (React does, a moment later: look again): the one
+// with that line, or each with find's word. How many were told
+export function openRows(el: Element | null | undefined, side?: 'old' | 'new', n?: number, word?: string) {
+  const shut = [...(el?.querySelectorAll<HTMLElement>('[data-span]') ?? [])].filter(b => n === undefined || !side || inSpan(b.dataset.span!.split(',').map(Number) as Span, side, n))
+  for (const b of shut) b.dispatchEvent(new CustomEvent('laki-near', { detail: word }))
+  return shut.length
 }
 export const capture = (el: Element, id: number) => {
   try {
@@ -509,7 +529,7 @@ export function DiffRows({ fd, split, cls, row, head, after, gutter, nums = true
       </>
     )
   const line = (l: DiffLine, more = '', side: Side = 'both') => (m => (
-    <div className={`${cls(l)}${more}${m ? ' dl-moved' : ''}`} data-moved={m?.head ? `${m.id}${m.to ? 'old' : 'new'}` : undefined} {...row(l)} {...(more && { 'data-side': side, onPointerDownCapture: (e: MouseEvent<HTMLDivElement>) => void (e.currentTarget.parentElement!.dataset.pick = side) })}>
+    <div className={`${cls(l)}${more}${m ? ' dl-moved' : ''}`} data-moved={m?.head ? `${m.id}${m.to ? 'old' : 'new'}` : undefined} {...row(l)} {...(more && { 'data-side': side, onPointerDownCapture: (e: MouseEvent<HTMLDivElement>) => void (e.currentTarget.closest<HTMLElement>('.split')!.dataset.pick = side) })}>
       {l.text.startsWith('@@') ? head(l) : (
         <>
           {gutter?.(l, side)}
@@ -524,17 +544,31 @@ export function DiffRows({ fd, split, cls, row, head, after, gutter, nums = true
       )}
     </div>
   ))(moved?.at.get(l))
-  if (!split)
-    return fd.lines.map((l, i) => (
-      <Fragment key={i}>
+  // U125: a long file in blocks, each drawn as it comes near; words and moved lines are the whole file's
+  const pairs = useMemo(() => (split ? splitRows(fd.lines) : undefined), [fd, split])
+  const cuts = useMemo(() => (pairs ? blocksOf(pairs, r => !!r.full?.text.startsWith('@@')) : blocksOf(fd.lines, l => l.text.startsWith('@@'))), [fd, pairs])
+  const blocks = (draw: (from: number, to: number) => ReactNode, linesIn: (from: number, to: number) => DiffLine[]) =>
+    cuts.length < 2 ? draw(0, (pairs ?? fd.lines).length) : cuts.map(([from, to], i) => {
+      const ls = linesIn(from, to)
+      const add = ls.some(l => l.old === undefined && l.new !== undefined)
+      const del = ls.some(l => l.new === undefined && l.old !== undefined)
+      return (
+        <Near key={i} first={!i} lines={to - from} span={spanOf(ls)} head={ls.some(l => l.text.startsWith('@@'))} holds={w => ls.some(l => l.text.toLowerCase().includes(w))} map={add && del ? 'both' : add ? 'add' : del ? 'del' : undefined}>
+          {() => draw(from, to)}
+        </Near>
+      )
+    })
+  if (!pairs)
+    return blocks((from, to) => fd.lines.slice(from, to).map((l, i) => (
+      <Fragment key={from + i}>
         {line(l)}
         {after?.(l)}
       </Fragment>
-    ))
+    )), (from, to) => fd.lines.slice(from, to))
   // T18: a cell says its side; a press in one picks it (its grid's data-pick), so a selection copies that side alone
   const cell = (side: Side, l?: DiffLine) => (l ? line(l, ' dl-cell', side) : <div className="dl dl-none" data-side={side} />)
-  return splitRows(fd.lines).map((r, i) => (
-    <Fragment key={i}>
+  return blocks((from, to) => pairs.slice(from, to).map((r, i) => (
+    <Fragment key={from + i}>
       {r.full ? <div className={`${cls(r.full)} dl-full`}>{r.full.text.startsWith('@@') ? head(r.full) : r.full.text || ' '}</div> : (
         <>
           {cell('old', r.left)}
@@ -543,7 +577,7 @@ export function DiffRows({ fd, split, cls, row, head, after, gutter, nums = true
       )}
       {after && [...new Set([r.full, r.left, r.right])].map((l, j) => l && <Fragment key={j}>{after(l)}</Fragment>)}
     </Fragment>
-  ))
+  )), (from, to) => pairs.slice(from, to).flatMap(r => [r.full, r.left, r.right !== r.left ? r.right : undefined].filter(l => l !== undefined)))
 }
 
 // P6: the workspace's extensions' notes on diff lines, read again as they change (annotAt); by file, then new-side line
@@ -1526,6 +1560,7 @@ export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff' }:
     const all: Range[] = []
     const word = q.toLowerCase()
     if (seq && word && el) {
+      openRows(el, undefined, undefined, word) // a long file's rows not drawn yet: found as they come (the observer below)
       // what's drawn only (never a transcript's JSON): a line number, a button, a field or the bar itself left out
       const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: t => (t.parentElement?.closest('.dl-n, .diff-find, button, input, textarea, .dl-blame') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) })
       const nodes: Node[] = []

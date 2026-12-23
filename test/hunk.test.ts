@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { blocksOf, inSpan, spanOf, splitRows } from '../src/renderer/src/text.ts'
 import { fresh, shared, type Rig } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
@@ -327,4 +328,31 @@ test('generated files: a .gitattributes line and a lock file marked gen in diff;
   const d = await rig.rpc('diff', { ws: ws.id })
   assert.deepEqual(d.files.map((f: any) => [f.path, !!f.gen, f.add]).sort(), [['a.ts', false, 1], ['package-lock.json', true, 1], ['src/client/api.ts', true, 1]])
   assert.ok(d.diff.includes('b/src/client/api.ts') && d.diff.includes('b/package-lock.json'), 'their text still there: only the window folds them')
+})
+
+// U125: a long file's rows in blocks, each drawn as it comes near
+test('U125: a long file is cut at its hunks, in order, no pair split; a line is in the block that has it', () => {
+  type L = { text: string; old?: number; new?: number }
+  const isHead = (l: L) => l.text.startsWith('@@')
+  const plain = (n: number): L[] => Array.from({ length: n }, (_, i) => ({ text: ` ${i + 1}`, old: i + 1, new: i + 1 }))
+  assert.deepEqual(blocksOf([], isHead), [])
+  assert.deepEqual(blocksOf(plain(800), isHead), [[0, 800]])
+  const big = plain(24_000)
+  const cuts = blocksOf(big, isHead)
+  assert.equal(cuts.length, 60)
+  assert.deepEqual(cuts.flatMap(([a, b]) => big.slice(a, b)), big)
+  // a jump to line 20,000: one block has it, by its numbers
+  const has = cuts.filter(([a, b]) => inSpan(spanOf(big.slice(a, b)), 'new', 20_000))
+  assert.deepEqual(has, [[19_600, 20_000]])
+  // a hunk's head near the place is where it's cut; no head near: the place itself; no crumb at the end
+  const heads = plain(1230).map((l, i) => (i === 385 || i === 900 ? { text: '@@ -1 +1 @@' } : l))
+  assert.deepEqual(blocksOf(heads, isHead), [[0, 385], [385, 785], [785, 1230]])
+  // two columns: the paired rows are cut, so both sides of one are in one block
+  const edits: L[] = Array.from({ length: 1000 }, (_, i) => [{ text: '-a', old: 2 * i + 1 }, { text: '+b', new: 2 * i + 1 }, { text: ' c', old: 2 * i + 2, new: 2 * i + 2 }]).flat()
+  const rows = splitRows(edits)
+  const parts = blocksOf(rows, r => !!r.full && isHead(r.full))
+  assert.equal(parts.length, 5)
+  assert.deepEqual(parts.flatMap(([a, b]) => rows.slice(a, b)), rows)
+  // a side a block has none of holds no line
+  assert.equal(inSpan(spanOf([{ new: 5 }, { new: 6 }]), 'old', 0), false)
 })

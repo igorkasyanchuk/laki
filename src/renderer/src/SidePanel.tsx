@@ -16,7 +16,7 @@ import { PanelHandle } from './Panes'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Markdown, outlineItems } from './MarkdownView'
 import { PrArtifacts } from './PrArtifacts'
-import { GenTag, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, Fold, Near, SplitToggle, useSplit, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, CommentBox, DiffFind, diffByFile, useExpand, type DiffLine, DiffRows, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, sameLine, type Scope, ScopeSeg, turnNext, sizeText, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems } from './Diff'
+import { GenTag, openRows, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, Fold, Near, SplitToggle, useSplit, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, CommentBox, DiffFind, diffByFile, useExpand, type DiffLine, DiffRows, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, sameLine, type Scope, ScopeSeg, turnNext, sizeText, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems } from './Diff'
 import type { Annotations, ChatHit, MergeMethod, TurnKept, AgentNote } from '../../shared/types'
 import type { NoteItem } from '../../daemon/notes'
 import type { Doc } from '../../daemon/doc'
@@ -375,7 +375,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
   const moved = useMemo(() => movedIn(byFile, d?.files), [byFile])
   const goMoved = (m: Moved) => {
     setOpen(o => new Set([...o, m.file]))
-    const look = (k: number) => setTimeout(() => (el => (el ? el.scrollIntoView({ block: 'center' }) : k < 8 && look(k + 1)))(findAt.current?.querySelector(`[data-moved="${m.id}${m.to ? 'new' : 'old'}"]`)), 60) // its file opening
+    const look = (k: number) => setTimeout(() => (el => (el ? el.scrollIntoView({ block: 'center' }) : k < 8 && (openRows(findAt.current?.querySelector(`[data-path="${CSS.escape(m.file)}"]`)?.closest('.sp-change'), m.to ? 'new' : 'old', m.line), look(k + 1))))(findAt.current?.querySelector(`[data-moved="${m.id}${m.to ? 'new' : 'old'}"]`)), 60) // its file opening
     look(0)
   }
   const rv = useRevert(api, byFile, all, reload, `${ws}#${scope}#${after?.sha ?? ''}`, noSpace)

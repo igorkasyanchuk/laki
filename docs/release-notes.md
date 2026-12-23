@@ -68,6 +68,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A merged PR's workspace with files you never committed says *2 files left* and opens Changes, not *Archive*.
 - A long chat in the Reader costs less as it grows, on a phone most of all: only what changed is sent.
 - Typing in the Reader's box no longer slows down with the chat's length.
+- A very long file's diff opens and scrolls quickly: only the part near the screen is drawn.
 
 ## 0.107.0 · Dec 22, 2026
 

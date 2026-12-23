@@ -286,6 +286,9 @@ number on each file's row, and the files column's Matching files only (n) narrow
 `first` the top three, with no empty frame. FullReview's `spy` sets the file in view once the scroll rests (120 ms): a new
 one draws the whole page again. On 231 files and 19,427 lines (dev build): open 11.9 s, then 0.7 s; 110,000 nodes, then
 12,000; a 36,000 px scroll 20 s of the main thread, then 0.45 s.
+One long file (U125): over `CUT_OVER` rows (800), `DiffRows` draws blocks of about 400 (text.ts `blocksOf`: at a hunk's head
+when one is near, never inside a pair of the two columns), each a `Near` with its line numbers in `data-span` while it's
+only a box. What goes to a line (`goLine`, Ship's spot, a moved line, `[` and `]`, find) calls `openRows` first, then looks again.
 
 V66: an empty workspace's page (panels.tsx `Ready`) shows the tabs closed there (its Reopen actions, icon undo) under a small Recently closed heading, apart from the start cards and quieter (`.ready-start.quiet`); each card is keyed by label and place, so two closed tabs of one name both show. Frosted fills the start cards as glass; with corner-shape they are squircles. ui-smoke's `ready-reopens` checks it.
 
