@@ -836,6 +836,7 @@ function enter(r: FlowRun, b: Block, again = false, cut = false): void {
       return b.max.to ? enter(r, blockOf(r, b.max.to)!) : stuck(r, b, `${blockName(b)} ran ${b.max.n} times`)
     }
     r.visits[b.id] = n
+    ;(r.nth ??= {})[b.id] = (r.nth[b.id] ?? 0) + 1
     if (r.tries?.[b.id]) delete r.tries[b.id] // entered anew: its tries again are its own
     if (r.par?.[b.id]) delete r.par[b.id] // and a parallel's children all run again
     if (r.parAt?.[b.id]) delete r.parAt[b.id] // in tabs of their own
@@ -963,7 +964,7 @@ async function work(r: FlowRun, b: Block) {
       return sent(r, b, decideSend(b, outVars(r, vars), scrub(r, before(r, vars)), `${r.flow.name} · ${blockName(b)}`))
     case 'webhook': {
       const ws = wsOf(r)
-      const send = hookSend(b, outVars(r, vars), envOf(ws), ws?.path, outVars(r, runBody(r)))
+      const send = hookSend(b, outVars(r, vars), envOf(ws), ws?.path, outVars(r, runBody(r)), orderKey(r, b))
       return r.dry ? leave(r, b, 'ok', send.dry) : sent(r, b, send)
     }
     case 'choice': {
@@ -1518,6 +1519,14 @@ function onHost(r: FlowRun, ws: Workspace, cmd: string, vals: Record<string, str
 // its output's lines: colors and \r out (a host's PGID_LINE too), what Laki's env gave it masked (W3)
 const linesOf = (r: FlowRun, out: string) => scrub(r, out.replace(PGID_LINE, '$1').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\r/g, '').trimEnd()).split('\n')
 
+// W50: a webhook's idempotency-key, so its receiver knows a request it has seen: the same for its tries, a restart and
+// your Try again, new each time the run comes to the block anew (r.nth: never reset, as visits is by a call or Give it
+// more; in a for-each, the item's). A hash: no name of yours in it. par: the parallel block a child is of
+function orderKey(r: FlowRun, b: Block, par = b) {
+  const host = hostOf(r, b.id)
+  return createHash('sha256').update([r.id, b.id, r.nth?.[par.id] ?? r.visits[par.id] ?? 1, host ? r.each?.[host.id]?.at ?? 0 : ''].join('\n')).digest('hex').slice(0, 32)
+}
+
 // a parallel block: its children at once (but those done this visit: a restart's), each its own command, request or
 // agent's turn under the run's one stop (calls'), its own log lines and steps.<child>.*, what it costs the run's. join
 // all: ok once every one is, fail at the first that fails; any: ok at the first that is, fail when all failed. The rest
@@ -1559,7 +1568,7 @@ async function parallel(r: FlowRun, b: Block, vars: Record<string, string>) {
       const log = (line: string, detail?: string) => mine() && say(r, `  ${line}`, detail)
       let got: Got
       try {
-        const hook = c.kind === 'webhook' ? hookSend(c, outVars(r, vars), envOf(ws), ws?.path, outVars(r, runBody(r))) : undefined
+        const hook = c.kind === 'webhook' ? hookSend(c, outVars(r, vars), envOf(ws), ws?.path, outVars(r, runBody(r)), orderKey(r, c, b)) : undefined
         const send = hook ?? (c.kind === 'run' ? cmdSend(r, c, ws!, vars, min) : c.kind === 'bot' ? botSend(r, c, vars) : c.consult ? consultSend(r, c, ws!, vars, min) : c.kind === 'agent' ? agentSend(r, b, c, ws!, vars, min, back && c.id in back ? back[c.id] : undefined) : llmSend(c, outVars(r, vars), `${r.flow.name} · ${blockName(c)}`, (t, v) => dataFill(r, t, v)))
         got = hook && r.dry ? { exit: 'ok', why: hook.dry, vars: {} } : await send(signal, log)
       } catch (e) {
@@ -2598,6 +2607,7 @@ export function flowResume() {
       if (r.wait?.kind === 'wait' || r.wait?.kind === 'retry') continue // flowTick
       if (b.kind === 'agent') r.resumed = { block: b.id, chat: chats.get(r) }
       else if (b.kind === 'parallel') r.resumed = { block: b.id, chats: kids.get(r) }
+      for (const h of b.kind === 'parallel' ? (b.children ?? []).filter(c => !r.par?.[b.id]?.[c.id]) : [b]) if (h.kind === 'webhook' && h.method !== 'GET' && !r.dry) say(r, `${blockName(h)}: the restart cut its request short: sent again with the same idempotency-key`) // W50
       enter(r, b, true, true)
     }
   }, RESUME_AFTER).unref()

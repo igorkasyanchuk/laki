@@ -76,3 +76,8 @@ lights the call block while it's inside (`top`), names called blocks by `blockIn
 workflow (`CallLink`, the inspector's Open). ponytail: no ask or nested parallel inside a parallel yet; a parallel's agent is
 always a tab of its own (no `session:`); a call's
 workflow is read as the run starts, so editing it moves no run.
+
+**A webhook's idempotency-key** (W50, `orderKey`): sha256 of the run, the block, its entries (`r.nth`: never reset, as `visits` is by a
+call or *Give it more*; a parallel child's: its block's) and the for-each's item, 32 hex, on all but GET; `hookSend` sets it once for its
+tries, a block's own header wins. `flowResume` says when a restart sends one again. The inspector's Test sends none.
+`test/workflow-blocks.test.ts`.

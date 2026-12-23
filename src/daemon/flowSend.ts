@@ -88,7 +88,7 @@ export function decideSend(b: Block, vars: Record<string, string>, before: strin
 // dry run says instead
 const TYPES: Record<string, string> = { json: 'application/json', html: 'text/html', txt: 'text/plain', md: 'text/markdown', csv: 'text/csv', xml: 'application/xml', pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', zip: 'application/zip' }
 const TRIES = 3 // a webhook's: again after a 429 or a 5xx, or no answer at all
-export function hookSend(b: Block, vars: Record<string, string>, envs: Record<string, string>, root: string | undefined, all: Record<string, string>): Send & { dry: string } {
+export function hookSend(b: Block, vars: Record<string, string>, envs: Record<string, string>, root: string | undefined, all: Record<string, string>, key?: string /* W50: this order's: one the block sets wins */): Send & { dry: string } {
   const env = Object.fromEntries(Object.entries(envs).map(([k, v]) => [`env.${k}`, String(v)]))
   const masked = Object.fromEntries(Object.keys(env).map(k => [k, '••••']))
   // a value after the ? is encoded (an answer's & or # stays in its parameter); before it, as it is (a URL a step gave)
@@ -124,6 +124,7 @@ export function hookSend(b: Block, vars: Record<string, string>, envs: Record<st
       type = /^\s*[[{]/.test(b.text) ? 'application/json' : 'text/plain; charset=utf-8'
     } else body = shown = JSON.stringify(all)
     headers['content-type'] ??= type
+    if (key) headers['idempotency-key'] ??= key
   }
   const send: Send = async (signal, say) => {
     say(`${blockName(b)}: ${method} ${urlOf(masked).replace(/\?.*$/, '?…')}`, body instanceof Blob ? `(${b.from}, ${body.size} bytes)` : shown)

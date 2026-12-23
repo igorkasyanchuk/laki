@@ -2486,7 +2486,8 @@ Outputs as an agent's; it counts in the bot's spend a day and the run's budget; 
 its spend a day fails it with why; no *Tries again*), *Webhook* (a request to another system: POST unless changed, headers such as
 `Authorization: Bearer {{env.MY_TOKEN}}` from Settings' or the project's env, never logged; the body is your text, a
 workspace file, or else the run's variables as JSON; ok on 2xx, else error; 429 and 5xx are tried twice more, after
-the server's Retry-After), *AI decision* (a decision model on OpenRouter: Jev, GPT-6 Luna Decisions,
+the server's Retry-After; all but GET carry an `idempotency-key`, the same when a try, a restart or *Try again* sends the
+request again, so the other side can tell it from a new one: a header of that name you set wins), *AI decision* (a decision model on OpenRouter: Jev, GPT-6 Luna Decisions,
 Microsoft-Decision-1, Perplexity Decider, Cloudflare Clef or any model id; it judges a state, JSON built from the run's
 variables such as `{"messages": {{steps.<block>.answer}}}` (a bare `{{var}}` goes in as JSON when it is, in quotes
 it's escaped), and answers yes/no, choice or score questions with probabilities: each answer is

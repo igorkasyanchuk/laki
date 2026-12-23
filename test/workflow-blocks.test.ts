@@ -594,3 +594,88 @@ test('W42: out-from: stdout takes a run block’s values from stdout only, alone
     assert.match(r.vars['steps.a.output'], /good[\s\S]*noise/, 'its output is both')
   }
 })
+
+// W50: a webhook's idempotency-key: one for the same order (a 502's try, a restart), new for the next visit
+test('W50: a webhook sends one idempotency-key for its tries and after a restart, another on its next visit; its own header wins', async t => {
+  const hits: { url: string; key?: string }[] = []
+  let hold = false
+  const srv = createServer((q, s) => {
+    hits.push({ url: q.url!, key: q.headers['idempotency-key'] as string | undefined })
+    if (hold) return // held: a restart cuts it
+    s.writeHead(q.url === '/loop' && hits.length === 1 ? 502 : 200, { 'retry-after': '0.1' }).end('{}')
+  })
+  await new Promise<void>(ok => srv.listen(0, '127.0.0.1', ok))
+  t.after(() => (srv.closeAllConnections(), srv.close()))
+  const at = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`
+  const text = `# Hooks
+runs in: main
+
+## start
+input: none
+next: loop
+
+## loop
+webhook: ${at}/loop
+max: 2 → own
+ok: loop
+error: bad
+
+## own
+webhook: ${at}/own
+header: Idempotency-Key: mine
+ok: get
+
+## get
+webhook: ${at}/get
+method: GET
+ok: items
+
+## items
+each: ["a","b"]
+  ## item
+  webhook: ${at}/item
+ok: both
+
+## both
+parallel: all
+  ## p1
+  webhook: ${at}/p1
+  ## p2
+  run: true
+ok: done
+fail: bad
+
+## done
+end: success
+
+## bad
+end: failed
+`
+  const rig = await fresh(t, { env: { LAKI_FLOW_RESUME_MS: '200' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('flowSave', { id: 'hooks', text })
+  const end = (id: string) => until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await rig.rpc('flowGet', { id })), 'ended')
+  const one = await end((await rig.rpc('flowStart', { workflow: 'hooks', project: p.id })).id)
+  assert.equal(one.status, 'done', one.log.join('\n'))
+  const keys = (u: string) => hits.filter(h => h.url === `/${u}`).map(h => h.key)
+  const [a, b, c] = keys('loop')
+  assert.equal(keys('loop').length, 3)
+  assert.match(a!, /^[0-9a-f]{32}$/)
+  assert.equal(b, a, 'the 502 and its try: one order')
+  assert.notEqual(c, a, 'its second visit: another')
+  assert.deepEqual([keys('own'), keys('get')], [['mine'], [undefined]])
+  assert.equal(new Set([...keys('item'), ...keys('p1'), a, c]).size, 5, 'each item, each block its own')
+
+  // a restart while the server holds it: the same key again, said in the log
+  hits.length = 0
+  hold = true
+  const two = await rig.rpc('flowStart', { workflow: 'hooks', project: p.id })
+  await until(() => hits.length === 1, 'sent')
+  await rig.stop()
+  hold = false
+  await rig.start()
+  const r = await end(two.id)
+  assert.deepEqual([hits[1].url, hits[1].key], ['/loop', hits[0].key])
+  assert.notEqual(hits[0].key, a, 'another run: another key')
+  assert.ok(r.log.some((l: string) => /loop: the restart cut its request short: sent again with the same idempotency-key/.test(l)), r.log.join('\n'))
+})
