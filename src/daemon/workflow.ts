@@ -1824,7 +1824,7 @@ function back(r: FlowRun, b: Block, exit: 'ok' | 'fail', words: string) {
 // out: its names' values as {{steps.<id>.<name>}}, from its result (an answer's JSON, a command's, a response's)
 function outs(r: FlowRun, b: Block, text: string) {
   const { vars, missing } = outsOf(text, b.out!)
-  for (const [k, v] of Object.entries(vars)) r.vars[`steps.${b.id}.${k}`] = v.slice(0, ANSWER_MAX) // its start: a list's JSON stays whole up to there
+  for (const [k, v] of Object.entries(vars)) r.vars[`steps.${b.id}.${k}`] = String(v).slice(0, ANSWER_MAX) // its start: a list's JSON stays whole up to there
   if (missing.length) say(r, `${blockName(b)}: no ${missing.join(', ')} in what it gave (empty)`)
 }
 

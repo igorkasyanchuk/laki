@@ -6,7 +6,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { check, FLOW_ENDED, flowVars, hints, parse, toFile, waitEnd } from '../src/shared/workflow.ts'
+import { check, FLOW_ENDED, flowVars, hints, outsOf, parse, toFile, waitEnd } from '../src/shared/workflow.ts'
 import { callSteps, simTrace, stepsIn } from '../src/shared/workflow.ts'
 import { fresh, openrouter, reply, until } from './helpers.ts'
 
@@ -558,4 +558,17 @@ test('W40: a run block past its timeout leaves as fail even when the stopped com
   const r = await until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await rig.rpc('flowGet', { id: run.id })), 'ended')
   assert.deepEqual([r.cur, r.vars['steps.a.code'], r.vars['steps.b.code'], r.vars['steps.a.output']], ['done', '0', '0', 'here'])
   assert.deepEqual(r.log.filter((l: string) => /→ fail: stopped after 1 min/.test(l)).length, 2)
+})
+
+// W41: a block's out: names are the JSON object's own fields: an inherited one (constructor, toString) is no value
+test('W41: out: reads own fields only; a name every object inherits is missing, not a function', async t => {
+  assert.deepEqual(outsOf('{"x":1}', ['constructor']), { vars: { constructor: '' }, missing: ['constructor'] })
+  assert.deepEqual(outsOf('{"constructor":"a"}', ['constructor']), { vars: { constructor: 'a' }, missing: [] })
+  assert.deepEqual(outsOf('{"x":1}', ['toString', 'x']), { vars: { toString: '', x: '1' }, missing: ['toString'] })
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('flowSave', { id: 'own', text: `# Own\nruns in: main\n\n## start\ninput: none\nnext: a\n\n## a\nrun: echo '{"x":1}'\nout: x, toString, constructor\nok: done\n\n## done\nend: success\n` })
+  const run = await rig.rpc('flowStart', { workflow: 'own', project: p.id })
+  const r = await until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await rig.rpc('flowGet', { id: run.id })), 'ended')
+  assert.deepEqual([r.status, r.vars['steps.a.x'], r.vars['steps.a.toString']], ['done', '1', ''])
 })

@@ -82,6 +82,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Voice: "Remind me to check the build at 5pm" (or "Нагадай завтра о 9…") to the talk key or the phone's talk button sets a reminder; with no time said, it asks when.
 - Calendar: with 500 reminders still to ring, a new one is refused; before, the oldest was dropped without a word.
 - Workflows: a command stopped at its timeout always goes the fail way, even when it exits with 0.
+- Workflows: `out:` with a name like constructor or toString no longer stops the daemon; it's empty unless the JSON has it.
 
 ## 0.108.0 · Dec 23, 2026
 

@@ -1266,11 +1266,11 @@ export function lastJson(text: string, ok: (j: unknown) => boolean = j => !!j &&
 // the out: names' values from a block's result (lastJson: an object with one of them); a string as it is, anything
 // else as JSON; a name it lacks: '' (missing says which)
 export function outsOf(text: string, out: string[]): { vars: Record<string, string>; missing: string[] } {
-  const obj = lastJson(text, j => !!j && typeof j === 'object' && !Array.isArray(j) && out.some(k => k in j)) as Record<string, unknown> | undefined
+  const obj = lastJson(text, j => !!j && typeof j === 'object' && !Array.isArray(j) && out.some(k => Object.hasOwn(j, k))) as Record<string, unknown> | undefined
   const vars: Record<string, string> = {}
   const missing: string[] = []
   for (const k of out) {
-    const v = obj?.[k]
+    const v = obj && Object.hasOwn(obj, k) ? obj[k] : undefined // W41: its own fields only: never constructor's or toString's function
     if (v === undefined || v === null) missing.push(k)
     vars[k] = v === undefined || v === null ? '' : typeof v === 'string' ? v : JSON.stringify(v)
   }
