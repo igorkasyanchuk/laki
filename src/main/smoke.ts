@@ -1504,7 +1504,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll')) && !document.querySelector('.rd-end')")],
     // U108: scrolled up, another workspace and back: the same message where it was
     ['reader-place', async () => {
-      const top = () => js<string>("(t => (e => (e ? `${e.dataset.i}:${Math.round(e.getBoundingClientRect().top - t)}` : ''))([...document.querySelectorAll('.reader-scroll [data-i]')].find(e => e.getBoundingClientRect().bottom > t)))(document.querySelector('.reader-scroll').getBoundingClientRect().top)")
+      const top = () => js<string>("(t => (e => (e ? `${e.dataset.i}:${Math.round(e.getBoundingClientRect().top - t)}` : ''))([...document.querySelectorAll('.reader-scroll [data-i]')].find(e => e.getBoundingClientRect().top >= t)))(document.querySelector('.reader-scroll').getBoundingClientRect().top)")
       await js("(s => s.scrollTo(0, Math.max(0, s.scrollHeight - s.clientHeight - 700)))(document.querySelector('.reader-scroll'))")
       await waitFor(() => has('.rd-end'), 'scrolled up')
       await nap(300)

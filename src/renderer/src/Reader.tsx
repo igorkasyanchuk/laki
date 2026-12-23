@@ -265,7 +265,9 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     const { said, ...now } = readNow.current
     if (!s?.clientHeight || !said) return
     const top = s.getBoundingClientRect().top
-    const el = [...s.querySelectorAll<HTMLElement>('[data-i]')].find(x => x.getBoundingClientRect().bottom > top)
+    // the first that starts in the frame's upper half (what's above it may be another height next time), else the one across it
+    const all = [...s.querySelectorAll<HTMLElement>('[data-i]')].map(el => ({ el, y: el.getBoundingClientRect().top - top }))
+    const el = (all.find(x => x.y >= 0 && x.y < s.clientHeight / 2) ?? all.findLast(x => x.y < 0))?.el
     readKeep(tab.id, pinned.current, el && { i: Number(el.dataset.i), off: el.getBoundingClientRect().top - top }, { said, ...now })
   }, [tab.id])
   useLayoutEffect(() => {
