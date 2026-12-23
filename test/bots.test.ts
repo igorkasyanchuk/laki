@@ -6,6 +6,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
+import { pdf } from './onePdf.ts'
 
 const text = (m: any) => (typeof m.content === 'string' ? m.content : m.content.map((x: any) => x.text).join(''))
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] }, { prompt_tokens: 100, completion_tokens: 10, cost: 0.02 })
@@ -1488,6 +1489,22 @@ test("F51: botArtifactRead: text, JSON and a picture; a link out of its artifact
   mkdirSync(join(arts, '.vault'))
   writeFileSync(join(arts, '.vault', 'key.md'), 'k')
   await assert.rejects(read(join(arts, '.vault', 'key.md')), /only its artifacts/)
+})
+
+test('F58: botArtifactRead: a PDF as its pages; a link out and a .vault one refused, a broken one says why', { skip: process.platform !== 'darwin' && 'PDFKit: macOS only' }, async t => {
+  const rig = await fresh(t)
+  await rig.rpc('settingsSet', { bots: true })
+  const b = await rig.rpc('botAdd', { name: 'Reader' })
+  const arts = join(rig.data, 'bots', b.id, 'artifacts')
+  mkdirSync(join(arts, '.vault'), { recursive: true })
+  for (const at of [join(arts, 'week.pdf'), join(arts, '.vault', 'x.pdf'), join(rig.home, 'yours.pdf')]) writeFileSync(at, pdf())
+  writeFileSync(join(arts, 'broken.pdf'), '%PDF-1.4 not really')
+  symlinkSync(join(rig.home, 'yours.pdf'), join(arts, 'out.pdf'))
+  const read = (path: string) => rig.rpc('botArtifactRead', { id: b.id, path: join(arts, path) })
+  const r = await read('week.pdf')
+  assert.deepEqual([r.kind, r.pdf.count, r.pdf.pages[0].lines[0].t], ['pdf', 1, 'Totals by region'])
+  for (const no of ['out.pdf', '.vault/x.pdf']) await assert.rejects(read(no), /only its artifacts/)
+  await assert.rejects(read('broken.pdf'), /(not a PDF it can read|couldn't draw its pages): Show in Finder/)
 })
 
 // A75: a bot kept to one project reads nothing of another (its state, its workflow list), and in Recording mode no

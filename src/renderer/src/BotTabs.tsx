@@ -5,6 +5,7 @@
 // Full behind a typed FULL; its sites; Always for this bot)
 import type { Call } from '../../shared/api'
 import { TIDY_ACTION } from '../../shared/memoryTidy'
+import type { PdfDoc } from '../../daemon/pdf'
 import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
 import type { AiMsg, BotTurnLine, Plan, Preset, ProjectConfig } from '../../shared/types'
@@ -142,13 +143,21 @@ type Art = { path: string; name: string; size: number; at: number; from: string;
 const TEXT = /\.(md|txt|json|jsonl|csv|log|ya?ml|ts|js|py|sh|html?)$/i
 const MEDIA = /\.(png|jpe?g|webp|gif|svg|mp4|webm|mov)$/i // the daemon's MEDIA_TYPES: botArtifactRead's data URL (F51)
 const JsonView = lazy(() => import('./JsonView')) // F51: with the first .json opened, not before
-type Opened = { path: string; text?: string; kind?: 'image' | 'video'; src?: string }
+const PdfView = lazy(() => import('./PdfView')) // F58: the same
+type Read = { text?: string; kind?: 'image' | 'video' | 'pdf'; src?: string; pdf?: PdfDoc }
+type Opened = Read & { path: string }
 // F51: an artifact in place: Markdown drawn, JSON as its tree (Raw: the text), a picture or a video; an .html never here
 // (its sandboxed frame: BotPageModal)
 function ArtBody({ o, raw }: { o: Opened; raw: boolean }) {
   const name = o.path.split('/').pop()!
   if (o.kind === 'image') return <img className="bot-art-media" src={o.src} alt={name} />
   if (o.kind === 'video') return <video className="bot-art-media" src={o.src} controls />
+  if (o.pdf)
+    return (
+      <Suspense fallback={<p className="muted small">Reading…</p>}>
+        <div className="bot-art-pdf"><PdfView key={o.path} ws="" path={o.path} doc={o.pdf} here="storage" /></div>
+      </Suspense>
+    )
   if (raw || o.text === undefined) return <pre>{o.text}</pre>
   if (/\.md$/i.test(name)) return <div className="bot-art-md"><Markdown src={o.text} /></div>
   if (/\.jsonl?$/i.test(name))
@@ -160,7 +169,9 @@ function ArtBody({ o, raw }: { o: Opened; raw: boolean }) {
   return <pre>{o.text}</pre>
 }
 // Artifacts: its own files and its workspaces', grouped by the day they came; a text one read in place
-export function BotArtifacts({ b }: { b: BotView }) {
+// pdf: the daemon draws a PDF's pages (F58); an older one's: in Finder
+export function BotArtifacts({ b, pdf }: { b: BotView; pdf?: boolean }) {
+  const opens = (name: string) => TEXT.test(name) || MEDIA.test(name) || (!!pdf && /\.pdf$/i.test(name))
   const [list, setList] = useState<Art[]>()
   const [err, setErr] = useState('')
   // L9: Add files… (or a drop on the tab): yours, into its artifacts (from/you/<day>), FILE_MAX each, one at a time (R78: one
@@ -214,9 +225,9 @@ export function BotArtifacts({ b }: { b: BotView }) {
     )
   const inboxes = [...list.filter(a => a.inbox).reduce((m, a) => m.set(a.inbox!, [...(m.get(a.inbox!) ?? []), a]), new Map<string, Art[]>())] // A25: by workspace
   const mb = (n: number) => (n < 1 << 20 ? `${Math.ceil(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
-  const read = (a: Pick<Art, 'path'>) => void api.call<{ text?: string; kind?: 'image' | 'video'; src?: string }>('botArtifactRead', { id: b.id, path: a.path }).then(r => (setErr(''), setOpen({ path: a.path, ...r })), fail(setErr))
+  const read = (a: Pick<Art, 'path'>) => void api.call<Read>('botArtifactRead', { id: b.id, path: a.path }).then(r => (setErr(''), setOpen({ path: a.path, ...r })), fail(setErr))
   // F51: ‹ › among the ones it opens in place, in the list's order
-  const inPlace = list.filter(a => !/\.html?$/i.test(a.name) && (TEXT.test(a.name) || MEDIA.test(a.name)))
+  const inPlace = list.filter(a => !/\.html?$/i.test(a.name) && opens(a.name))
   const at = open ? inPlace.findIndex(a => a.path === open.path) : -1
   const step = (n: number) => (x => at >= 0 && x && read(x))(inPlace[at + n])
   const shut = () => (setOpen(undefined), setWide(false), from.current instanceof HTMLElement && from.current.focus({ preventScroll: true }))
@@ -271,7 +282,7 @@ export function BotArtifacts({ b }: { b: BotView }) {
               </div>
               {files.map(a => (
                 <div key={a.path} className="bot-art">
-                  <button type="button" className="bot-art-open" onClick={() => (/\.html?$/i.test(a.name) ? page(a) : TEXT.test(a.name) || MEDIA.test(a.name) ? read(a) : bridge?.openPath?.(a.path.replace(/\/[^/]*$/, '')))}>
+                  <button type="button" className="bot-art-open" onClick={() => (/\.html?$/i.test(a.name) ? page(a) : opens(a.name) ? read(a) : bridge?.openPath?.(a.path.replace(/\/[^/]*$/, '')))}>
                     <Icon name="file" size={13} />
                     <b>{a.name.split('/').pop()}</b>
                     <span className="muted small" data-tip="Added">{dayClock(a.at)}</span>
@@ -291,7 +302,7 @@ export function BotArtifacts({ b }: { b: BotView }) {
           <h4 className="muted small">{g.label}</h4>
           {g.ws.map(a => (
             <div key={a.path} className="bot-art">
-              <button type="button" className="bot-art-open" onClick={() => (/\.html?$/i.test(a.name) ? page(a) : TEXT.test(a.name) || MEDIA.test(a.name) ? read(a) : bridge?.openPath?.(a.path.replace(/\/[^/]*$/, '')))}>
+              <button type="button" className="bot-art-open" onClick={() => (/\.html?$/i.test(a.name) ? page(a) : opens(a.name) ? read(a) : bridge?.openPath?.(a.path.replace(/\/[^/]*$/, '')))}>
                 <Icon name={/\.html?$/i.test(a.name) ? 'globe' : MEDIA.test(a.name) ? 'image' : 'file'} size={13} />
                 <b>{a.name}</b>
                 <span className="muted small" data-tip="Added">{a.from} · {dayClock(a.at)}</span>

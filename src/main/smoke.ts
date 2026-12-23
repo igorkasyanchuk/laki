@@ -714,6 +714,23 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       if (!(await has('.bots-page .bot-art-open'))) throw new Error('Esc closed the page')
       await clickText('.bots-page .seg button', 'Chat')
     }, async () => (await has('.bots-page')) && !(await has('.bot-art-open'))],
+    // F58: a PDF of its own in place: its page drawn, no notes to send
+    ['bots-pdf', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      const at = join(dataDir(), 'bots', helper.bot, 'artifacts')
+      mkdirSync(at, { recursive: true })
+      const page = new BrowserWindow({ show: false })
+      await page.loadURL('data:text/html,<h1>Week in numbers</h1>')
+      writeFileSync(join(at, 'week.pdf'), await page.webContents.printToPDF({}))
+      page.destroy()
+      await clickText('.bots-page .seg button', 'Artifacts')
+      await waitFor(() => hasText('.bot-art-open', 'week.pdf'), 'it listed')
+      await clickText('.bot-art-open', 'week.pdf')
+      if (process.platform !== 'darwin') return
+      await waitFor(() => js<boolean>("document.querySelector('.bot-art-pdf .pdf-page > img')?.naturalWidth > 100"), 'its page drawn', 20000)
+      if (await has('.bot-art-pdf .pdf-mode')) throw new Error('its notes show, with nowhere to send them')
+    }, '.bot-art-open'],
+    ['bots-pdf-off', () => clickText('.bots-page .seg button', 'Chat'), async () => !(await has('.bot-art-open'))],
     // V22: two pictures and a video of its artifacts in a bot's answer: two thumbnails and a video card; a click, big
     ['bots-media', async () => {
       if (!helper) throw new Error('bots-work made no bot')

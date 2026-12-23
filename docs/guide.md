@@ -3375,6 +3375,7 @@ folders, sites, vault, tools and Never ask me are set in the app.
   day when it has one; red once over. A click opens its Settings.
 - **Save as quick prompt**: under any message of yours; it becomes a chip over its box (`Label: text` names the chip).
 - **Save chat as Markdown** (its ⋯): its chat as a `.md` file, who said what and when.
+- **Its Artifacts tab** opens text, Markdown, JSON, a picture, a video or a PDF (on a Mac) in place.
 - **Add files…** (its Artifacts tab, or drop files on it): yours, into its artifacts under `from/you/<day>`; it reads
   them with its tools; one that fails doesn't stop the rest, and the row says which failed. `laki bot artifacts <name>
   add <file>…` does the same.

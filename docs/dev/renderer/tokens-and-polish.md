@@ -19,6 +19,7 @@
   opens in place. The viewer takes the focus as a file opens (U99): ← → step, Esc closes the file, not the page; a field, a
   video, the JSON tree and Expand keep their keys.
   The daemon's `botArtifactRead` (API 391) gives a picture or a video as a data URL (MEDIA_TYPES, IMAGE_MAX, MEDIA_MAX),
+  a .pdf as its pages (F58, API 414, cap `bot.pdf`: pdf.ts, `PdfView` lazy and without its notes; one that can't be drawn: why),
   only from its roots after realpath, never .vault or .laki-secrets (`artNo`). An .html opens only in BotPageModal's
   sandboxed frame.
 - **The talk pill when listening ends by itself** (B26): floater.ts' talk page sends laki-speech's `final` and `end`

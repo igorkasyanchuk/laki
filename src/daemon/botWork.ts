@@ -30,6 +30,7 @@ import { applyTidyPlan, validateTidyPlan } from '../shared/memoryTidy.ts'
 import { aiBotDid, botsSpentSince, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiTurn } from './ai.ts'
 import { execGroup, killGroup, own } from './resources.ts'
 import { MAX_TEXT, MEDIA_MAX } from './files.ts'
+import { PDF_MAX, type PdfDoc, pdfOf } from './pdf.ts'
 import { realOf } from './wrapBox.ts'
 import { artFile, artifactList, artifacts, artNo, links } from './artifacts.ts'
 import { fileSafe, freeIn } from './botKit.ts'
@@ -650,14 +651,20 @@ export function botKeep(o: { bot?: string; ws?: string; path?: string }) {
 // the Artifacts tab's read in place: a text file of its own or of a workspace it started, READ_MAX at most
 // F51: one of its artifacts read for its Artifacts tab: text (READ_MAX), or a picture or video as a data URL (MEDIA_TYPES,
 // IMAGE_MAX and MEDIA_MAX as a chat's), its realpath inside its artifacts or a storage folder of a workspace it started,
-// never a link out of them nor .vault or .laki-secrets there (artNo)
-export function botArtifactRead(o: { id?: string; path?: string }) {
+// never a link out of them nor .vault or .laki-secrets there (artNo). F58: a PDF as its pages (pdf.ts, a Mac's only)
+export async function botArtifactRead(o: { id?: string; path?: string }): Promise<{ text: string } | { kind: 'image' | 'video'; size: number; src: string } | { kind: 'pdf'; pdf: PdfDoc }> {
   const b = findBot(o.id)
   const p = realpathSync(String(o.path ?? ''))
   const roots = [artDir(b.id), ...state.workspaces.filter(w => w.fromBot?.id === b.id && w.storage).map(w => w.storage!)].map(r => (existsSync(r) ? realpathSync(r) : r))
   const r = roots.find(r => within(r, p) && p !== r)
   if (!r || artNo(relative(r, p)) || !statSync(p).isFile()) throw new Error('only its artifacts')
-  const size = statSync(p).size
+  const st = statSync(p)
+  const size = st.size
+  if (/\.pdf$/i.test(p)) {
+    if (process.platform !== 'darwin') throw new Error('PDFs are drawn on a Mac only: Show in Finder')
+    if (size > PDF_MAX) throw new Error(`over ${PDF_MAX >> 20} MB: Show in Finder`)
+    return { kind: 'pdf', pdf: await pdfOf(p, st).catch((e: Error) => { throw new Error(`${e.message}: Show in Finder`) }) }
+  }
   const media = MEDIA_TYPES[extname(p).slice(1).toLowerCase()]
   if (media) {
     const max = media[0] === 'image' ? IMAGE_MAX : MEDIA_MAX

@@ -25,6 +25,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Bots: a batch whose reduce failed has Retry reduce: that step alone, on the results it has.
 - Bots: a line a bot remembers twice is kept once, and pushes no older one out.
 - Reader: the list of your prompts puts one back in the box (⇧⏎ or its pencil), whole.
+- Bots: a PDF in a bot's Artifacts opens in place, its pages drawn.
 
 ## 0.108.0 · Dec 23, 2026
 
