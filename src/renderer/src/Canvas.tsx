@@ -3,7 +3,7 @@
 // bar's buttons, Shift+1 fits them all, Shift+2 the picked one, Shift+0 is 100%. Each frame is its page as the daemon
 // serves an artifact (the artifact CSP's sandbox: an opaque origin, nothing reaching Laki) in a sandboxed iframe that
 // takes no mouse until you double-click it (live: a click outside ends it; its keys are the page's). Drag a frame by its name to move
-// it; right click: Use it live, Open (the artifacts viewer, with its Comment mode), Keep as artifact. F48: a frame with a
+// it; right click: Use it live, Open (the artifacts viewer, with its Comment mode), Keep as artifact (canvasMenu.ts: a live route's are Open in Preview, Copy URL). F48: a frame with a
 // path is the workspace's dev server at that route (LiveFrame: a webview in the Preview's partition and sandbox, only on
 // this Mac), edges are arrows between frames, Comment mode (C) drops numbered pins Send to agent gives the agent as one
 // message (laki_canvas comments reads them), a frame's Pick this tells the agent that one is the user's choice
@@ -11,8 +11,9 @@ import { type CSSProperties, type PointerEvent, useEffect, useRef, useState } fr
 import type { WebviewTag } from 'electron'
 import { bridge } from './api'
 import { useLoad } from './Diff'
-import { Icon, IconButton, ON, useMenu } from './ui'
+import { Icon, IconButton, type MenuItem, ON, useMenu } from './ui'
 import { edgeLine } from '../../shared/canvasEdge'
+import { type FrameAct, frameActs } from './canvasMenu'
 import { pinchWebview } from './pinch'
 import './pinch.css'
 import { type Guide, snap } from './snap'
@@ -60,7 +61,7 @@ function LiveFrame({ url, w, h, title }: { url: string; w: number; h: number; ti
 const pinsText = (pins: CanvasPin[], frames: CanvasFrame[]) =>
   `Comments on the canvas (numbered pins, each on a frame at x,y in its pixels):\n${pins.map((p, i) => `${i + 1}. ${(f => f?.title || f?.name || p.frame)(frames.find(f => f.name === p.frame))} (${p.frame}) at ${Math.round(p.x)},${Math.round(p.y)}: ${p.text || '(no words)'}`).join('\n')}`
 
-export function CanvasTab({ canvas, ws }: { canvas: CanvasApi; ws: string }) {
+export function CanvasTab({ canvas, ws, onPreview }: { canvas: CanvasApi; ws: string; onPreview?: (path: string) => void /* F68: the Preview pane at that route */ }) {
   const [d, err, reload] = useLoad(canvas.read, `canvas:${ws}`, 3000)
   const [pins, setPins] = useState<CanvasPin[]>([]) // F48: Comment mode's
   const [pinning, setPinning] = useState(false)
@@ -151,6 +152,20 @@ export function CanvasTab({ canvas, ws }: { canvas: CanvasApi; ws: string }) {
   const resize = (f: CanvasFrame, w: number, h: number) => void canvas.move(f.name, f.x, f.y, `${w}x${h}`).then(reload, e => setSaid(String(e?.message ?? e)))
   const keep = (name: string) => void canvas.keep(name).then(r => setSaid(`Kept as ${r.path} in its Artifacts`), e => setSaid(String(e?.message ?? e)))
 
+  const menuOf = (f: CanvasFrame) => {
+    const url = f.path && canvas.live?.(f.path)
+    const acts: Record<FrameAct, MenuItem> = {
+      live: { label: 'Use it live', icon: 'monitor', hint: 'double-click', run: () => setLive(f.name) },
+      size: { label: 'Size', icon: 'devices', items: FRAME_SIZES.map(([name, w, h]) => ({ label: `${name} ${w}`, hint: f.w === w && f.h === h ? ON : `${w}×${h}`, run: () => resize(f, w, h) })) },
+      preview: { label: 'Open in Preview', icon: 'globe', run: () => onPreview!(f.path!) },
+      url: { label: 'Copy URL', icon: 'link', run: () => void navigator.clipboard.writeText(url!).then(() => setSaid('Copied'), () => setSaid("Couldn't copy it")) },
+      open: { label: 'Open', icon: 'eye', hint: 'in the viewer: comment on it there', run: () => canvas.open(f.name) },
+      keep: { label: 'Keep as artifact', icon: 'pin', run: () => keep(f.name) },
+      fit: { label: 'Fit this frame', icon: 'maximize', hint: 'Shift+2', run: () => fit([f]) },
+    }
+    return frameActs(f, { url, preview: !!onPreview }).map(a => acts[a])
+  }
+
   return (
     <div className="sp-body cv-tab">
       <div className="cv-bar">
@@ -227,13 +242,7 @@ export function CanvasTab({ canvas, ws }: { canvas: CanvasApi; ws: string }) {
                 onContextMenu={e => (
                   e.preventDefault(),
                   setPick(f.name),
-                  openMenu(e, [
-                    { label: 'Use it live', icon: 'monitor', hint: 'double-click', run: () => setLive(f.name) },
-                    { label: 'Size', icon: 'devices', items: FRAME_SIZES.map(([name, w, h]) => ({ label: `${name} ${w}`, hint: f.w === w && f.h === h ? ON : `${w}×${h}`, run: () => resize(f, w, h) })) },
-                    { label: 'Open', icon: 'eye', hint: 'in the viewer: comment on it there', run: () => canvas.open(f.name) },
-                    { label: 'Keep as artifact', icon: 'pin', run: () => keep(f.name) },
-                    { label: 'Fit this frame', icon: 'maximize', hint: 'Shift+2', run: () => fit([f]) },
-                  ])
+                  openMenu(e, menuOf(f))
                 )}
               >
                 <div className="cv-name" style={{ transform: `scale(${1 / view.z})` }} onPointerDown={e => (e.stopPropagation(), down(e, f.name, true))} data-tip="Drag to move it">

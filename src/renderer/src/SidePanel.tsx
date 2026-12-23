@@ -794,6 +794,8 @@ export function SidePanel(p: {
   const tabs = TABS.filter(t => (t.id === 'device' ? p.sim : t.id === 'side' ? !!p.side : t.id === 'issue' ? !!p.api.issue : t.id === 'canvas' ? !!p.api.canvas : p.git || t.id === 'info' || t.id === 'files' || t.id === 'preview'))
   const ext = p.ext?.find(x => x.id === p.tab)
   const tab = ext || tabs.some(t => t.id === p.tab) ? p.tab : 'files'
+  const [route, setRoute] = useState<{ ws: string; path: string }>() // F68: where the Preview opens, from the Canvas; gone as you leave it
+  useEffect(() => void (tab !== 'preview' && setRoute(undefined)), [tab])
   // the tabs' words that don't fit go, the other tabs' first, then the open one's: how many fit depends on how many tabs
   // there are (Issue, Canvas, extensions…), not on one width; measured again as Appearance's text size, font or density
   // changes (look), once the new font has drawn (the next frame, and its file loaded: document.fonts.ready). Icons
@@ -857,9 +859,9 @@ export function SidePanel(p: {
       {tab === 'changes' && <ChangesTab key={p.w.id} api={p.api} ws={p.w.id} project={p.w.project} pr={p.w.pr} linked={p.w.prLinked} empty={p.w.stat && !p.w.stat.files} worktree={p.w.kind === 'worktree'} turn={p.turn} reviewed={p.w.reviewed?.at} stat={p.w.stat ? JSON.stringify(p.w.stat) : ''} onOpen={p.onOpen} />}
       {tab === 'commits' && <CommitsTab key={p.w.id} api={p.api} />}
       {tab === 'issue' && p.api.issue && <Suspense fallback={null}><IssueTab key={p.w.id} api={p.api} issue={p.api.issue} onOpen={p.onOpen} /></Suspense>}
-      {tab === 'canvas' && p.api.canvas && <Suspense fallback={null}><CanvasTab key={p.w.id} canvas={p.api.canvas} ws={p.w.id} /></Suspense>}
+      {tab === 'canvas' && p.api.canvas && <Suspense fallback={null}><CanvasTab key={p.w.id} canvas={p.api.canvas} ws={p.w.id} onPreview={bridge || canFrame ? path => (setRoute({ ws: p.w.id, path }), p.onTab('preview')) : undefined} /></Suspense>}
       {tab === 'review' && <ReviewTab w={p.w} api={p.api} onOpen={p.onOpen} onToggle={p.onToggle} onFix={p.onFix} onLog={p.onLog} onAct={p.onAct} onLabel={p.onLabel} />}
-      {tab === 'preview' && <PreviewTab key={p.w.id} w={p.w} api={p.api} onOpen={p.onOpen} />}
+      {tab === 'preview' && <PreviewTab key={p.w.id} w={p.w} api={p.api} at={route?.ws === p.w.id ? route.path : undefined} onOpen={p.onOpen} />}
       {tab === 'device' && <DeviceTab api={p.api} ws={p.w.id} />}
       {tab === 'side' && p.side}
       {ext && <div className="sp-ext">{ext.body}</div>}
@@ -1181,8 +1183,8 @@ const keptSize = (ws: string): Size => {
 // A size (the devices bar) lays the page out at a phone's or a screen's width and height, scaled down to fit.
 // ponytail: ⌘ keys don't reach the app while the page has the focus (the guest gets them); a size is only the
 // viewport's: no touch, no phone's user agent
-function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url: string) => void }) {
-  const first = `${w.url ?? `http://localhost:${w.port}`}/` // $PORT's: by its own address (F5, wsProxy.ts) when it has one
+function PreviewTab({ w, api, at, onOpen }: { w: WsInfo; api: PanelApi; at?: string /* F68: the route it opens at */; onOpen: (url: string) => void }) {
+  const first = at ? previewUrl(at, w.port) : `${w.url ?? `http://localhost:${w.port}`}/` // $PORT's: by its own address (F5, wsProxy.ts) when it has one
   const [port, setPort] = useState(w.port) // for a path typed bare
   const [addr, setAddr] = useState(previewAddr(first)) // the address bar: a path on the port, or a whole URL
   const [url, setUrl] = useState(first) // what's shown

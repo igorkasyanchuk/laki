@@ -18,7 +18,8 @@
   view's count is canvas.json's frames (artifacts.ts). The Canvas tab (cap `canvas.live`): `LiveFrame`, a `<webview>`
   in `persist:preview` as the Preview's (main's `will-attach-webview`: localhost only), mouse only while live; edges
   as SVG lines with an arrow marker; Comment mode (C, the bar's button) drops a pin in the frame's own pixels;
-  *Send to agent* and *Pick this* go by `send` (whenIdle, steer).
+  *Send to agent* and *Pick this* go by `send` (whenIdle, steer). A frame's right click: canvasMenu.ts `frameActs`
+  (F68); *Open in Preview* is SidePanel's `route`, the Preview's first address till you leave it.
   `canvasRead` (`ws`, `name?`: `{ frames }`, and that frame's `html`), `canvasPut` (`ws`, `frames`: `{ name, html, size?,
   title?, x?, y? }`, 60 at most, 2 MB of HTML each; size: `viewportOf`'s, a phone's by default; a name again keeps its
   place, size and title; a new one goes after the rightmost), `canvasRm` (`names`), `canvasMove` (`name`, `x`, `y`, `size?`: the

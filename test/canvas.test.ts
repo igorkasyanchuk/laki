@@ -6,6 +6,7 @@ import { cpSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, rmSyn
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { frameActs } from '../src/renderer/src/canvasMenu.ts'
 import { connect, fresh, until } from './helpers.ts'
 
 // a PNG of one pixel
@@ -251,4 +252,12 @@ test('S72 storage folder: links, canvas.json, .laki-copied.json and a README.md 
   await rig.rpc('briefSave', { ws: ws.id, id: b.id, title: 'A spec', blocks: [], markdown: 'two' })
   replaced(join(b.path, 'README.md'))
   assert.equal(readFileSync(yours, 'utf8'), 'mine', 'your file as it was')
+})
+
+test('F68: a live route has Open in Preview and Copy URL, never Open or Keep; a drawn frame as before; no address: no Copy URL', () => {
+  const url = 'http://localhost:4000/cart'
+  assert.deepEqual(frameActs({ path: '/cart' }, { url, preview: true }), ['live', 'size', 'preview', 'url', 'fit'])
+  assert.deepEqual(frameActs({}, { url, preview: true }), ['live', 'size', 'open', 'keep', 'fit'])
+  assert.deepEqual(frameActs({ path: '/cart' }, { preview: true }), ['live', 'size', 'preview', 'fit'])
+  assert.deepEqual(frameActs({ path: '/cart' }, { url }), ['live', 'size', 'url', 'fit'], 'a browser elsewhere: no Preview')
 })

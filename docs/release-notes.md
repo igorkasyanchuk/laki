@@ -34,6 +34,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Needs you ends with Left unshipped: workspaces Laki would have archived as untouched, kept for unpushed commits, unsaved changes or a queued message, with Open, Ship and Delete.
 - Needs you: an agent that waits says when its prompt cache goes cold, and what your answer costs more after that.
 - What an agent shows you: a PDF, a Word document, slides, an Excel workbook and a sound open in the window, a PDF with notes that go back to it.
+- The Canvas: a live page's right click has Open in Preview and Copy URL.
 
 ## 0.108.0 · Dec 23, 2026
 

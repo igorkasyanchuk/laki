@@ -1638,7 +1638,8 @@ line, after the tab restarts.
   click outside ends it); drag one by its name to move it: it lines up with the others' edges and middles, ⌘ held to move
   it freely. Right click: *Use it live*, *Size* (Mac 1440, Tablet 768, Phone 390), *Open* (the artifacts
   viewer, where *Comment* points at a part of it for the agent), *Keep as artifact* (a copy among the workspace's
-  Artifacts, kept when the frame changes), *Fit this frame*. Frames run sandboxed like HTML artifacts: their scripts
+  Artifacts, kept when the frame changes), *Fit this frame*; a live page of the dev server (below) has *Open in Preview* and
+  *Copy URL* in place of *Open* and *Keep as artifact*. Frames run sandboxed like HTML artifacts: their scripts
   run, but nothing reaches Laki, your files or the network beyond the CDNs artifacts may use. A frame can also be a live
   page of the workspace's dev server (`path: /checkout`: drawn from its `localhost` port as the Preview draws it, never
   another site; `laki canvas put <name> --path /checkout`), and the agent can draw arrows between frames (a flow, with

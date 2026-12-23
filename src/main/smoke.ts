@@ -1959,6 +1959,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, () => js<boolean>("(f => f.length === 3 && f.every(e => e.getBoundingClientRect().width > 20))([...document.querySelectorAll('.cv-frame')])")],
     ['canvas-menu', () => ctx('.cv-frame:nth-child(3)'), () => hasText('.menu-item', 'Keep as artifact')],
     ['canvas-keep', async () => (await clickText('.menu-item', 'Keep as artifact'), await js("localStorage.setItem('laki.panelW', '340')")), () => hasText('.cv-say', 'Kept as landing.html')],
+    // F68: a live route's own menu: Open in Preview, at that route
+    ['canvas-route', async () => {
+      const cw = (await rpc<View>('state')).workspaces.find(x => x.canvas)!
+      await rpc('canvasPut', { ws: cw.id, frames: [{ name: 'cart', path: '/cart' }] })
+      await waitFor(() => has('.cv-frame:nth-child(4)'), 'its live frame', 8000)
+      await ctx('.cv-frame:nth-child(4)')
+      await waitFor(() => hasText('.menu-item', 'Copy URL'), 'its menu')
+      await clickText('.menu-item', 'Open in Preview')
+    }, () => js<boolean>("document.querySelector('.web-tools input')?.value.endsWith('/cart')")],
     // Brief (Labs), late (its claude tab would be one more to answer in the bubble steps): on; a new claude tab's tab bar Brief button, New brief…, a title and a checklist typed (BlockNote's
     // [ ] rule, keys as a person types them), Send: the fake claude echoes the two lines, the page closes on the agent's tab, kept
     ['brief', async () => {
