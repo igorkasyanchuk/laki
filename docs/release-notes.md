@@ -88,6 +88,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Workflows: two agent blocks that share a tab but name different models or efforts are pointed out, instead of the second running on the first one's.
 - Scheduled tasks: a workflow task's limit on open PRs counts the PRs of the worktrees its runs made.
 - Workflows: a webhook block sends an `idempotency-key` header, the same when a request is sent again after a restart or an error, so the receiver doesn't do it twice.
+- Scheduled tasks: the pause between an event task's runs counts from a run that started, not from a skipped one; an event that comes too soon keeps its *Run it*.
 
 ## 0.108.0 · Dec 23, 2026
 

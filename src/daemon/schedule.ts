@@ -967,9 +967,7 @@ async function onEvent(s: Schedule, ev: TaskEventIn, now: number) {
     const said = s.askBot && (state.runs ?? []).some(r => r.schedule === s.id && r.skipped && r.at >= day && r.what.startsWith('dropped:'))
     if (s.askBot && !said) botHooks.say?.(s.askBot, `My routine “${titleOf(s)}” heard ${today} events today, its most: I skip the rest until tomorrow.`)
     // W15: its event kept for a click (Run it), the rule's CAPPED_KEPT newest alone; redacted and cut first: state.json keeps it
-    const held = keptEvent(ev)
-    for (const r of (state.runs ?? []).filter(r => r.schedule === s.id && r.skipped && r.held).slice(CAPPED_KEPT - 1)) delete r.held
-    return void logRun({ ...base, skipped: true, held, what: `${s.askBot ? 'dropped' : 'skipped'}: ${ev.words}, ${today} today already (its most)` })
+    return void logRun({ ...base, skipped: true, held: heldOn(s, ev), what: `${s.askBot ? 'dropped' : 'skipped'}: ${ev.words}, ${today} today already (its most)` })
   }
   if (ev.fork) {
     // a fork's PR (or a CI run of one): its text and code are a stranger's, so no agent starts on it until you say;
@@ -980,11 +978,20 @@ async function onEvent(s: Schedule, ev: TaskEventIn, now: number) {
     if (!quiet) broadcast({ ev: 'scheduled', run: r.id, project: s.project, state: 'waiting', name: r.name, text: `${r.name}: ${ev.words} is from a fork, held until you start it (Scheduled tasks)` })
     return
   }
-  if (s.last !== undefined && now - s.last < gap) return void logRun({ ...base, skipped: true, what: `skipped: ${ev.words}, ${Math.round((now - s.last) / 60e3)} min after its last run (at least ${t.gap ?? EVENT_GAP} apart)` })
+  // W51: since a run that started (ranAt; before it was kept: last), never a skip or one put off; one starting now is within
+  // it. Its event kept as a day limit's is: Run it starts it
+  const ran = s.ranAt ?? s.last
+  const soon = gap > 0 && (starts.has(s.id) ? 'as its run starts' : ran !== undefined && now - ran < gap ? `${Math.round((now - ran) / 60e3)} min after its last run` : '')
+  if (soon) return void logRun({ ...base, skipped: true, held: heldOn(s, ev), what: `skipped: ${ev.words}, ${soon} (at least ${t.gap ?? EVENT_GAP} apart)` })
   // W49: the ones before it still start one by one: behind them
   const cur = s.again?.why === 'line' ? live(s) : undefined
   if (cur?.again) return void (defer(cur, base, cur.again, { event: ev }) && Object.assign(base, { retry: now, what: `waits its turn: ${ev.words}, behind ${waitingOn(cur.again).length - 1} more` }), logRun(base))
   await runSchedule(s, now, { event: ev })
+}
+// a skipped event's, for its row: the task's CAPPED_KEPT newest alone
+function heldOn(s: Schedule, ev: TaskEventIn) {
+  for (const r of (state.runs ?? []).filter(r => r.schedule === s.id && r.skipped && r.held).slice(CAPPED_KEPT - 1)) delete r.held
+  return keptEvent(ev)
 }
 // an event kept in state.json: redacted and cut first
 const keptEvent = (ev: TaskEventIn) => Object.fromEntries(Object.entries(redactDeep(ev)).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, HOOK_BODY) : v])) as TaskEventIn
@@ -1111,7 +1118,8 @@ export async function eventTick(now = clock()) {
   }
 }
 
-// a held run (a fork's, or one past its runs a day: W15): started now, as you asked (Run it, on its log entry)
+const TOO_SOON = / apart\)$/ // W51: a row its gap skipped
+// a held run (a fork's, one past its runs a day: W15, or inside its gap: W51): started now, as you asked (Run it, on its log entry)
 export async function scheduleRelease(o: { run: string }) {
   const r = state.runs?.find(x => x.id === o.run && x.held)
   if (!r) throw new Error(`no held run ${o.run}`)
@@ -1121,7 +1129,7 @@ export async function scheduleRelease(o: { run: string }) {
   state.runs = state.runs!.filter(x => x !== r) // its run's entry says it instead (one event, one entry)
   save()
   changed()
-  return runSchedule(s, clock(), { event: { ...ev, fork: false }, asked: true, late: ev.fork ? 'you started it, from a fork' : r.skipped ? 'you started it, past its runs a day' : 'you started it' })
+  return runSchedule(s, clock(), { event: { ...ev, fork: false }, asked: true, late: ev.fork ? 'you started it, from a fork' : r.skipped && !TOO_SOON.test(r.what) ? 'you started it, past its runs a day' : 'you started it' })
 }
 
 const runName = (s: Schedule, at: number) => stamp(s.name || (s.widget && !s.prompt ? `${widgetName(s.widget)}: ${s.action ?? 'fetch'}` : s.prompt.split(/\s+/).slice(0, 6).join(' ')), at)
@@ -1326,13 +1334,25 @@ function unlike(s: Schedule, t: Tab): string | undefined {
 
 // one run: a new workspace with the agent and the prompt, or the prompt to the workspace's agent. asked: Run now (its
 // condition isn't checked: you asked); late: a catch-up's words (T2), before what it did
-export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boolean; late?: string; event?: TaskEventIn; again?: boolean; waited?: string /* W49: its event's place in line */ } = {}): Promise<ScheduleRun> {
+type RunOpts = { asked?: boolean; late?: string; event?: TaskEventIn; again?: boolean; waited?: string /* W49: its event's place in line */ }
+const starts = new Map<string, number>() // W51: the tasks a run of which is being started now, and how many
+export async function runSchedule(s: Schedule, now = clock(), o: RunOpts = {}): Promise<ScheduleRun> {
+  starts.set(s.id, (starts.get(s.id) ?? 0) + 1)
+  try {
+    return await startRun(s, now, o)
+  } finally {
+    const n = starts.get(s.id)! - 1
+    n ? starts.set(s.id, n) : starts.delete(s.id)
+  }
+}
+async function startRun(s: Schedule, now: number, o: RunOpts): Promise<ScheduleRun> {
   s = state.schedules?.find(x => x.id === s.id) ?? s // scheduleSet replaces a task: the current one
   safeSeen({ kind: 'task', id: s.id, name: s.name || s.id })
   const r: ScheduleRun = { id: randomUUID().slice(0, 8), schedule: s.id, project: s.project, name: runName(s, now), at: now, ok: true, what: '', ...(o.event && { event: o.event.words }), ...(o.asked && { asked: true }), ...(s.after && s.afterRun && !o.asked && { after: s.afterRun }) }
   let check = ''
   let found = '' // what its check printed
   let head: string | undefined
+  s.ranAt ??= s.last ?? 0 // W51: one saved before it was kept: its last, once
   s.last = now
   try {
     if (projectArchived(s.project)) throw new Error(`${s.project} is archived: bring it back to run its tasks`)
@@ -1519,6 +1539,7 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
     if (r.tab && s.maxUsd) r.cost0 = tabCost(r.tab)
     if (r.tab) r.state = 'running' // T1: filled in as its turns end (runEnded)
     if (head && r.tab) s.lastHead = head // T3 commits: the next run waits for newer ones
+    ;(live(s) ?? s).ranAt = now // W51: something started
   } catch (e) {
     r.ok = false
     r.what = (e as Error).message

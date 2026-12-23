@@ -1213,7 +1213,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                         Run it
                       </button>
                     )}
-                    {r.held && <span className="tag">{r.skipped ? 'day limit' : r.held.fork ? 'fork' : 'line full'}</span>}
+                    {r.held && <span className="tag">{r.skipped ? (/ apart\)$/.test(r.what) ? 'too soon' : 'day limit') : r.held.fork ? 'fork' : 'line full'}</span>}
                     {r.active && api.openRun && (
                       <button type="button" className="link small" data-tip="The run still going, that this one waited for" onClick={e => (e.stopPropagation(), api.openRun!(r.active!))} onKeyDown={e => e.stopPropagation()}>
                         Open run

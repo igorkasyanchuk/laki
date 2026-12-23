@@ -552,6 +552,35 @@ const hooked = async (rig: Rig, o: object = {}) => {
   return { p, s, post, bodies }
 }
 
+// W51: the gap is from a run that started, never from a skip
+test('W51: an event whose run was skipped leaves the gap alone; one inside it is held with Run it; two at once start one run', async t => {
+  const rig = await fresh(t)
+  const flag = join(rig.home, 'go')
+  const { s, post, bodies } = await hooked(rig, { trigger: { event: 'webhook', hook: 'in' }, onlyIf: { kind: 'cmd', cmd: `test -f ${flag}` } })
+  await post(1) // its only if says no
+  assert.deepEqual((await runsOf(rig, s.id)).map(r => [r.skipped, r.held, r.tab]), [[true, undefined, undefined]])
+  writeFileSync(flag, '')
+  await post(2)
+  assert.deepEqual((await bodies()).length, 1, 'the second runs')
+  await post(3)
+  const [soon] = await runsOf(rig, s.id)
+  assert.match(soon.what, /^skipped: webhook in, 0 min after its last run \(at least 30 apart\)$/)
+  assert.match(soon.held.body, /body-3-/)
+  assert.match((await rig.rpc('scheduleRelease', { run: soon.id })).what, /^you started it, webhook in: started/)
+  await until(async () => (await bodies()).join() === 'body-2-,body-3-', 'Run it started the third')
+
+  // two in one tick
+  const p2 = await rig.rpc('scheduleSet', { project: s.project, preset: 'claude', ws: 'new', name: 'Twice', prompt: 'twice', trigger: { event: 'webhook', hook: 'in' }, onlyIf: { kind: 'cmd', cmd: 'sleep 0.3' } })
+  await rig.rpc('scheduleSet', { id: s.id, on: false })
+  const k = (await rig.rpc('hookAdd', { name: 'in2', kind: 'key', signed: false })).secret
+  await rig.rpc('scheduleSet', { id: p2.id, trigger: { event: 'webhook', hook: 'in2' } })
+  const port = (await rig.rpc('hookList')).port
+  await Promise.all([1, 2].map(n => fetch(`http://127.0.0.1:${port}/hook/in2`, { method: 'POST', body: `body-${n}-`, headers: { 'x-laki-key': k } })))
+  await until(async () => (await runsOf(rig, p2.id)).length === 2, 'both logged')
+  const both = await runsOf(rig, p2.id)
+  assert.deepEqual([both.filter(r => r.tab).length, both.filter(r => /as its run starts/.test(r.what) && r.held).length], [1, 1])
+})
+
 test('W49: three webhooks at a plan limit, a restart, then the reset: three runs, in order, one at a time', async t => {
   let used = 97
   const reset = Date.now() + 3600e3
