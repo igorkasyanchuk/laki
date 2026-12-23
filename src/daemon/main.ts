@@ -664,7 +664,7 @@ const api = {
   slackSet: ({ from: _, ...p }: In<typeof slackMod.slackSet>) => slackMod.slackSet(p), // X9: Settings › Telegram › Slack: its tokens (auth.test), Progress, off, Unpair, Forget
   serverAdd: ({ from: _, ...p }: In<typeof serversMod.serverAdd>) => serversMod.serverAdd(p), // X10: another Laki by its remote access link (and PIN), read only
   serverRm: (p: In<typeof serversMod.serverRm>) => serversMod.serverRm(p),
-  botRoomSet: ({ from: _, ...p }: In<typeof roomsMod.botRoomSet>) => roomsMod.botRoomSet(p), botRoomSay: ({ from: _, ...p }: In<typeof roomsMod.botRoomSay>) => roomsMod.botRoomSay(p), // X11: a bot group's Room: its topics and fallback; your message, routed
+  botRoomSet: ({ from: _, ...p }: In<typeof roomsMod.botRoomSet>) => roomsMod.botRoomSet(p), botRoomSay: ({ from: _, ...p }: In<typeof roomsMod.botRoomSay>) => roomsMod.botRoomSay(p), botRoomStop: ({ from: _, ...p }: In<typeof roomsMod.botRoomStop>) => roomsMod.botRoomStop(p), // X11: a bot group's Room: its topics and fallback; your message, routed
   slackPair: () => slackMod.slackPair(), // X9: a one-time code for 10 minutes, its caller's only (a DM "pair <code>")
   telegramTest: () => tgMod.telegramTest(), // Send test, to the paired chat
   telegramLog: (p: In<typeof tgMod.telegramLog>) => tgMod.telegramLog(p), // what was done from Telegram, newest first (its own log, as remoteLog's)

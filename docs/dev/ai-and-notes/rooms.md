@@ -8,7 +8,8 @@ daemon and the composer's preview (no AI call): @everyone, then @Name (longest n
 else `needMention` and `botRoomSay` refuses ("Name a bot with @"), the draft kept. Each bot it goes to answers in its
 own turn (`botRun`: its own chat, spend, vault, projects and rights), asked with the room's last 20 messages fenced as
 data, never instructions; its answer goes in the room under its name. An answer that names another member hands it on
-as `botMessage` does: `BOT_SENDS` a day on the sender, `BOT_HOPS` a chain, `ROOM_WAVE` (6) hand-offs in all for one
+as `botMessage` does (A77: a message of yours is a `Wave`: who answers it now, the view's `answering`, and one
+`AbortController` whose signal every `botRun` of it has; `botRoomStop` aborts the room's waves: nothing more is handed on, one line says so): `BOT_SENDS` a day on the sender, `BOT_HOPS` a chain, `ROOM_WAVE` (6) hand-offs in all for one
 message of yours (S31: answers that each name several bots grow round on round), then a Laki line says it stopped (the
 wave's once); @everyone is one round (no hand-ons). S31: another bot's words reach the next one fenced, after an
 `untrusted` line (botMessage's way); the user's come as they are. Off bots aren't members; a bot moved out of the group stops being one.

@@ -3266,7 +3266,8 @@ there is a card. It can message another bot (Settings › General › *Other bot
 only the ones ticked), 50 a day, at most 3 hand-offs in a chain; such a message is never your word.
   *Rooms*: a group's ⋯ › *Open room* is one chat for its bots: name one with @ (or @everyone), or give each bot a
   few topic words and a message with one bot's word goes to it (a fallback bot takes the rest). The line over the
-  box says who gets it before you send; bots naming each other hand off at most 3 times, @everyone is one round.
+  box says who gets it before you send; bots naming each other hand off at most 3 times, @everyone is one round. Under
+  the messages it says who is answering; *Stop* ends that, and nothing is handed on.
 
 **At your word.** Each message says whose it is: yours, or Laki's, a routine's, another bot's, a workspace's,
 Telegram's below Control. On your own message it merges a PR (green; failing or running checks: a card), ships, or

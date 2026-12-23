@@ -37,7 +37,7 @@ import { ACT_CHIPS, type ActChip, actIn, boardColumn, followWords, botMentionsOf
 import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { ago } from '../../shared/widget'
 import { Composer, PromptInput, useDraft } from './PromptInput'
-import { Folded, LoneRefs } from './MarkdownView'
+import { Folded, LoneRefs, Markdown } from './MarkdownView'
 import { isPage, PageCard, PageRuns } from './BotPage'
 import { ask as confirm, askText, BotFace, colorVar, Elapsed, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, ON, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
 import { chatActs } from './UserMsg'
@@ -1013,10 +1013,20 @@ function BotRoomView({ group, view, onClose }: { group: string; view: View; onCl
             <div key={m.id} className={`bot-room-msg ${m.who === 'you' ? 'you' : m.who === 'laki' ? 'laki' : ''}`}>
               <b>{m.who === 'you' ? 'You' : m.who === 'laki' ? 'Laki' : (m.name ?? m.who)}</b>
               {m.to && <span className="muted small"> → {names(m.to)}</span>}
-              <div className="bot-room-text">{m.text}</div>
+              {m.who === 'you' || m.who === 'laki' ? <div className="bot-room-text">{m.text}</div> : <Markdown src={m.text} />}
             </div>
           ))}
         </div>
+        {!!room?.answering?.length && (
+          <div className="row small" role="status">
+            <span className="grow muted">{names(room.answering)} {room.answering.length === 1 ? 'is' : 'are'} answering…</span>
+            {hasCap(view, 'room.stop') && (
+              <button type="button" className="ai-stop" data-tip="They stop, and nothing is handed on" onClick={() => void api.call('botRoomStop', { group }).catch(fail(setErr))}>
+                <Icon name="stop" size={10} /> Stop
+              </button>
+            )}
+          </div>
+        )}
         <details className="bot-room-topics">
           <summary className="small">Topics and fallback</summary>
           {ms.map(b => (

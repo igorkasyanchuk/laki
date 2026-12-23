@@ -96,3 +96,31 @@ test('S31: a Room: answers that each name every other bot stop at ROOM_WAVE hand
   const stops = (await room()).msgs.filter((m: any) => m.who === 'laki').map((m: any) => m.text)
   assert.deepEqual(stops, ['Stopped: 6 hand-offs between bots for one message. Say who goes on.'])
 })
+
+test('A77: a Room says who is answering; Stop ends the wave: the one at work, the one still to come, and no hand-off after', async t => {
+  let slow = true
+  const or = await openrouter(t, [], () => ({ ...reply({ content: '@Alpha @Beta over to you' }), ...(slow && { delay: 60_000 }) }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const ids: string[] = []
+  for (const name of ['Alpha', 'Beta']) ids.push((await rig.rpc('botAdd', { name })).id), await rig.rpc('botSet', { id: ids.at(-1), group: 'Crew' })
+  const room = async () => (await rig.rpc('state')).botRooms.find((x: any) => x.group === 'Crew')
+  assert.deepEqual(await rig.rpc('botRoomStop', { group: 'Crew' }), { stopped: 0 }, 'nothing at work')
+  await rig.rpc('botRoomSay', { group: 'Crew', text: '@Alpha go' })
+  await until(() => or.hits.length === 1, 'asked')
+  assert.deepEqual((await room()).answering, [ids[0]])
+  await rig.rpc('botRoomSay', { group: 'Crew', text: '@Beta you too' })
+  await until(async () => (await room()).answering?.length === 2, 'both')
+  slow = false
+  assert.deepEqual(await rig.rpc('botRoomStop', { group: 'Crew' }), { stopped: 2 })
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${ids[0]}` })).busy && !(await rig.rpc('aiState', { chat: `bot:${ids[1]}` })).busy, 'their turns over')
+  const n = or.hits.length
+  await sleep(500)
+  assert.equal(or.hits.length, n, 'no hand-off')
+  assert.deepEqual((await room()).msgs.map((m: any) => [m.who, m.text]), [['you', '@Alpha go'], ['you', '@Beta you too'], ['laki', 'Stopped by you: Alpha, Beta.']])
+  assert.equal((await room()).answering, undefined)
+  // the next message goes as ever
+  await rig.rpc('botRoomSay', { group: 'Crew', text: '@Alpha again' })
+  await until(async () => (await room()).msgs.some((m: any) => m.who === ids[0]), 'answered')
+})

@@ -34,7 +34,7 @@ import { AGENT_NAMES, agentBin, LIMIT_AGENTS, endpointOk, MASK, type TurnMark, L
   PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, NET_OK, NET_NO, netEntryOk, type PR, type PRAllow, prAllows, PR_OFF, prefixOk, RESET_AGENTS, type Preset,
   ownPriceOk, priceYours, prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
   type Sep, type Settings, SLEEP_AFTER, specsOn, botsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
-  type MachineLoad, type View, type TurnChanges, type TabLoop, agentOn, CHAT_KEEP_DAYS, NO_PROJECT, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, type TabStuck, wsShown } from '../shared/types.ts'
+  type BotRoom, type MachineLoad, type View, type TurnChanges, type TabLoop, agentOn, CHAT_KEEP_DAYS, NO_PROJECT, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, type TabStuck, wsShown } from '../shared/types.ts'
 import type { PromptCtx, PromptRec } from '../shared/promptHistory.ts'
 import { promptAdd, promptNoise, typedOf } from '../shared/promptHistory.ts'
 import { CAPS } from '../shared/caps.ts'
@@ -501,6 +501,7 @@ const hookCmd = (st: string) => [...cliEnv, ...hookArgv.map(q), 'hook', st].join
 
 // where an agent's hook files are, and the command its hooks run (`<argv> hook <state>`): this Mac's `laki hook`, or
 // an SSH host's script (hostHooks)
+export const roomHooks: { answering?: (room: BotRoom) => string[] } = {} // A77: botRooms.ts'
 export type Hooks = { dir: string; argv: string[]; cmd: (st: string) => string }
 export const localHooks: Hooks = { dir, argv: ['/usr/bin/env', ...cliEnv, ...hookArgv], cmd: hookCmd }
 
@@ -939,7 +940,7 @@ export function view(): View {
     ...(t => t && { telegram: t })(tgView()), // Settings › Telegram: no token, no code
     ...(s => s && { slack: s })(slackView()), // X9: Settings › Telegram › Slack: the same
     ...(s => s && { servers: s })(serversView()), // X10: other Lakis' snapshots, read only
-    ...(state.settings?.bots === true && state.botRooms?.length && { botRooms: state.botRooms }), // X11
+    ...(state.settings?.bots === true && state.botRooms?.length && { botRooms: state.botRooms.map(r => (at => (at?.length ? { ...r, answering: at } : r))(roomHooks.answering?.(r))) }), // X11, A77
     ...((m => m && { managed: m })(managedView())),
   }
 }

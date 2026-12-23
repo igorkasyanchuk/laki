@@ -583,6 +583,7 @@ export const GATES: Record<string, Gate> = {
   telegramSet: { who: 'from', agent: { no: "set up the user's Telegram bot, its level or pairing (the user does, in Settings › Telegram)" }, remote: 'no' },
   slackSet: { who: 'from', agent: { no: "set up the user's Slack app or who's paired (the user does, in Settings › Telegram › Slack)" }, remote: 'no' }, // X9
   botRoomSet: { who: 'from', agent: { no: "set a bot room's topics (the user's)" }, remote: 'full' }, // X11
+  botRoomStop: { who: 'from', agent: { no: "stop a bot room's answers" }, remote: 'answer' }, // A77: as botStop
   botRoomSay: { who: 'from', agent: { no: "write in a bot room (the user's own words)" }, remote: 'full' },
   serverAdd: { who: 'from', agent: { no: "add another Laki to read (its remote access link: the user's)" }, remote: 'no' }, // X10
   serverRm: { who: 'from', agent: { no: 'remove another Laki' }, remote: 'no' },
