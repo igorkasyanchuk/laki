@@ -141,6 +141,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   }
   // one of fix-cart-total's reports, big
   const report = async (file: string) => {
+    if (await has('.shown-modal')) await nap(450) // one just up doesn't close yet (Shown.tsx EARLY_MS)
     await key('Escape')()
     const c = await named('fix-cart-total')
     if (!(await has('.artifacts'))) {
