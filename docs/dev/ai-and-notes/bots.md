@@ -39,7 +39,7 @@ level, `botAsk` and `botStop` at answer, the rest at Full):
 - `botAsk { id, text, images?, queue? }`: `aiAsk` on its chat with the caller's rpc (`aiRpcOf`). Every ask of a bot's
   chat (a queued one, an answer's next ask too) first passes `botMay`: Bots on, Laki AI on, the bot on, today's spend
   under its `cap` (`botSpend` adds each ask's cost as it ends; codex exec says none, so it counts nothing).
-- `botStop { id }`: `aiStop` on its chat.
+- `botStop { id, thread? }`: `aiStop` on its chat, or on that thread's.
 - `botSlash { id, text, thread? }` (F75; the user's, Full): a command of its box (`shared/botSlash.ts` `parseSlash`: the
   whole message one line that starts with one it knows; `slashNo`: why not), run with no turn: `/task` (`botTask`), `/fresh`
   (`aiRotate`, the main chat's; refused while it asks or a message waits), `/snooze`, `/stop`; `aiWake.note` says what it did.

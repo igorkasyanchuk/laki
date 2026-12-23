@@ -1307,7 +1307,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
                 <i />
               </span>
               <span className="ai-shimmer">Working…</span>
-              <button className="ai-stop" onClick={() => api.call('botStop', { id: b.id }).catch(fail(setErr))}>
+              <button className="ai-stop" data-tip={thread ? `This thread alone: what else ${b.name} works on goes on` : b.turns ? `Stops all ${b.turns} of its chats at work` : undefined} onClick={() => api.call('botStop', { id: b.id, ...(thread && { thread: thread.id }) }).catch(fail(setErr))}>
                 <Icon name="stop" size={10} /> Stop
               </button>
             </div>

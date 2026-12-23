@@ -891,7 +891,7 @@ export function botsView(): BotView[] | undefined {
     const { usd: spentDay, guess } = botSpendToday(b) // L4: the bar's meter
     const capDay = botCapToday(b)
     return { ...b, tasks, ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay, ...(guess && { spentEst: true as const }) }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
-      state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((w => w && { waits: w })(botsPaused() ? undefined : waitingOf(b))), ...((m => m && { ask: askCardOf(m) })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))) }
+      ...(n => n > 1 && { turns: n })(wake?.turns(b.id) ?? 0), state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((w => w && { waits: w })(botsPaused() ? undefined : waitingOf(b))), ...((m => m && { ask: askCardOf(m) })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))) }
   })
 }
 // U9: the open question the Board's card shows (asksYou's: after your last message), the newest
@@ -1706,12 +1706,16 @@ export function botFollow(o: { id: string; ws: string; on: boolean }) {
   changed()
   return { ok: true }
 }
-// Stop: its events dropped and its workspaces followed no more (your next message: again)
-export function botQuiet(id: string) {
-  evSet(id, [])
-  delete state.bots?.find(b => b.id === id)?.joins // A42
-  for (const w of state.workspaces) if (w.fromBot?.id === id) w.fromBot.stopped = true
-  followsOff(id)
+// Stop: its events dropped and its workspaces followed no more (your next message: again). thread (A99): that one's alone:
+// the events that would wake it, its joins and waits, the workspaces started from it
+export function botQuiet(id: string, thread?: string) {
+  const b = state.bots?.find(x => x.id === id)
+  if (!b) return
+  evSet(id, thread ? (pending.get(id) ?? []).filter(e => wokenChat(b, e) !== botChat(id, thread)) : [])
+  b.joins = thread ? b.joins?.filter(j => j.thread !== thread) : undefined // A42
+  if (!b.joins?.length) delete b.joins
+  for (const w of state.workspaces) if (w.fromBot?.id === id && (!thread || w.fromBot.thread === thread)) w.fromBot.stopped = true
+  followsOff(id, undefined, thread)
   save()
 }
 // laki_tell_bot, laki bot tell: an agent tells the bot that works with its workspace (it started it, or messaged it)

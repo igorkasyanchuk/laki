@@ -230,9 +230,10 @@ At once: a turn's tool calls carry their chat (tools.ts aiRpc's `botChat`); its 
 another chat or bot. main.ts hands BOT_OWN methods `botChat`; each `botNow(id)` that meant "the chat this call is from"
 is `turnChat(id, botChat)` now (botVaultAsk, botHttp, botPlan's card, botTasks' origin and give, botMessage, botFiles'
 and botRoutine's cards, botShell, botCalled, botRemember's memo, botMade); `botNow` stays for "a chat at work" (a
-batch's failure card, a call that names none). `turnMay`: a router's chats each take a turn (`BOT_TURNS` 3 at most, never
+call that names none). `turnMay`: a router's chats each take a turn (`BOT_TURNS` 3 at most, never
 the last free one of `AI_AT_ONCE`; ponytail: a count, not a budget); any other bot, one at once as before. Stop in the
-main chat (`aiStop`, `botStop`) stops all its turns; a lane's, that lane's. No lock between lanes (ponytail: two lanes
+main chat (`aiStop`, `botStop`) stops all its turns; a lane's, that lane's (A99: `botStop`'s `thread`: `botQuiet` drops the
+events, joins and `follows` of that thread and stops following its workspaces alone). No lock between lanes (ponytail: two lanes
 may touch one file; their workspaces are their own).
 
 A25: Inbox. `Bot.inbox` (the window's alone: main.ts' botSet check with level, folders…). bots.ts `botTell` takes

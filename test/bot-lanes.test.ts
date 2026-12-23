@@ -152,3 +152,51 @@ test('A97: a check-in set in a thread wakes that thread; one of a thread closed 
   await rig.rpc('scheduleTick', { now: two.at + 1000 })
   await until(async () => (await chat()).some((m: any) => m.laki && /\(asked in the thread “Cart”, closed since\) Your check-in: the docs/.test(m.text)), 'the main chat')
 })
+
+test("A99: Stop in a lane stops that lane: the other's turn, events and workspace stay; the main chat's stops both; another bot's thread refused; its next message follows again", async t => {
+  const or = await openrouter(t, [], (body: any) => (/slow/.test(JSON.stringify(body.messages.at(-1))) ? { ...reply({ content: 'Slowly done.' }), delay: 2500 } : (or.answers.shift() ?? reply({ content: 'Seen.' }))))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Desk' })
+  const other = await rig.rpc('botAdd', { name: 'Other' })
+  await rig.rpc('botSet', { id: bot.id, router: true })
+  for (const name of ['a', 'b']) {
+    or.answers.push(call('laki_new_workspace', { project: p.id, prompt: name, preset: 'claude', name }), reply({ content: `Started ${name}.` }))
+    await rig.rpc('botAsk', { id: bot.id, text: `task ${name}`, target: 'here' })
+  }
+  const view = async () => (await rig.rpc('state')).bots.find((b: any) => b.id === bot.id)
+  const [la, lb] = (await view()).threads.map((x: any) => x.id)
+  const of = (th: string) => rig.rpc('aiState', { chat: `bot:${bot.id}:${th}` })
+  const stopped = async () => (await rig.rpc('state')).workspaces.filter((w: any) => w.fromBot).map((w: any) => [w.id, !!w.fromBot.stopped])
+  const both = async () => {
+    const asks = [la, lb].map(thread => rig.rpc('botAsk', { id: bot.id, thread, text: 'slow please' }).then((r: any) => r.text, (e: Error) => e.message))
+    await until(async () => (await of(la)).busy && (await of(lb)).busy, 'both at work')
+    return asks
+  }
+  await rig.rpc('botThread', { id: other.id, op: 'new', title: 'Theirs' })
+  await rig.rpc('botThread', { id: other.id, op: 'new', title: 'Theirs too' })
+  await rig.rpc('botThread', { id: other.id, op: 'new', title: 'And this' })
+  await assert.rejects(rig.rpc('botStop', { id: bot.id, thread: 't3' }), /Desk has no such thread/)
+  const [a, b] = await both()
+  assert.equal((await view()).turns, 2)
+  // b's agent ends while b answers: its event waits behind that turn
+  const tab = (await until(() => rig.tab('b'), 'its agent')).id
+  await rig.rpc('hook', { tab, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('hook', { tab, state: 'done', payload: { last_assistant_message: 'Lane b is over.' } })
+  assert.deepEqual(await rig.rpc('botStop', { id: bot.id, thread: la }), { stopped: true })
+  assert.match(String(await a), /stopped/)
+  assert.deepEqual(await stopped(), [['a', true], ['b', false]])
+  assert.equal(await b, 'Slowly done.', "the other's turn ends as it would")
+  await until(async () => (await of(lb)).chat.some((m: any) => m.laki && /Lane b is over\./.test(m.text)), 'its event kept')
+  await until(async () => !(await of(lb)).busy, 'its turn over')
+  // your next message there: followed again
+  await rig.rpc('botAsk', { id: bot.id, thread: la, text: 'go on' })
+  assert.deepEqual(await stopped(), [['a', false], ['b', false]])
+  // the main chat's: all of it, as before
+  const more = await both()
+  await rig.rpc('botStop', { id: bot.id })
+  for (const x of more) assert.match(String(await x), /stopped/)
+  assert.deepEqual(await stopped(), [['a', true], ['b', true]])
+})

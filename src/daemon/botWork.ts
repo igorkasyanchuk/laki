@@ -342,6 +342,15 @@ export function botTask(o: { id?: unknown; op?: unknown; text?: unknown; pri?: u
   for (const t of unblocked(was, b.tasks!)) botReport(b.id, `Unblocked: “${t.text}” (${t.id}): what it waited on is done or gone`)
   return done({ task: x })
 }
+// a bot's Stop: its turns end (F16: its main chat's, a router's lanes' too) and it follows nothing till your next message;
+// thread (A99): that chat's turn alone, and what that one follows
+export function botStop(o: { id?: string; thread?: unknown }) {
+  const b = findBot(o.id)
+  const t = o.thread === undefined ? undefined : b.threads?.find(x => x.id === o.thread)
+  if (o.thread !== undefined && !t) throw new Error(`${b.name} has no such thread`)
+  botQuiet(b.id, t?.id)
+  return aiStop({ chat: botChat(b.id, t?.id) })
+}
 // F75: a slash command of a bot's chat (shared/botSlash.ts), run with no turn, while it works too: what it did, a Laki
 // line there (never your word to its model); why not: thrown, the box says it. /tasks is the page's
 export function botSlash(o: { id?: unknown; text?: unknown; thread?: unknown }) {
@@ -353,7 +362,7 @@ export function botSlash(o: { id?: unknown; text?: unknown; thread?: unknown }) 
   if (no) throw new Error(no)
   if (s.cmd === 'stop') {
     if (!aiStop({ chat }).stopped) throw new Error('nothing is at work here')
-    if (!o.thread) botQuiet(b.id) // as the chat's Stop (main.ts botStop): it follows nothing till your next message
+    botQuiet(b.id, botThreadOf(chat)) // as the chat's Stop (botStop)
     return { said: 'stopped' } // its turn's own line says so in the chat
   }
   if (s.cmd === 'fresh') {
@@ -1333,4 +1342,4 @@ export function botTidyAnswer(p: { id?: string; yes?: boolean }) {
   }
   return { applied: p.yes === true }
 }
-export const botWorkApi = { botFileUndo, botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botSlash, botTask, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }
+export const botWorkApi = { botStop, botFileUndo, botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botSlash, botTask, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }

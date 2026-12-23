@@ -80,7 +80,7 @@ const drop = (tab: Tab, is: (f: BotFollow) => boolean) => {
 }
 // the bot read them (bots.ts, its wake answered), or its wait is over some other way
 export const followsRead = (ids: readonly string[]) => void (ids.length && state.tabs.forEach(t => drop(t, f => ids.includes(f.id))))
-export const followsOff = (bot: string, tab?: string) => void state.tabs.forEach(t => (!tab || t.id === tab) && drop(t, f => f.bot === bot))
+export const followsOff = (bot: string, tab?: string, thread?: string) => void state.tabs.forEach(t => (!tab || t.id === tab) && drop(t, f => f.bot === bot && (!thread || f.thread === thread)))
 // its own Esc before its next message (laki_send's interrupt): the turn it stops is told to nobody
 const ownEsc = new Map<string, number>()
 export const followInterrupt = (tab: Tab, by?: Follower) => void (by && (ownEsc.set(tab.id, Date.now()), drop(tab, f => f.bot === by.bot && f.state === 'armed')))
