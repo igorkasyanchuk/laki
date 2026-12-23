@@ -84,6 +84,7 @@ test("release.sh: a failed audit or evals stops the release, one that was killed
   const bin = mkdtempSync(join(tmpdir(), 'laki-npm-'))
   writeFileSync(join(bin, 'npm'), '#!/bin/sh\ncase "$*" in *audit:deps*) r=$AUDIT;; *eval:ai*) r=$EVAL;; *) r=0;; esac\n[ "$r" = killed ] && kill -9 $PPID\nexit $r\n', { mode: 0o755 })
   writeFileSync(join(bin, 'node'), '#!/bin/sh\necho tests: passed\n', { mode: 0o755 }) // the stamp's: no test run
+  writeFileSync(join(bin, 'git'), '#!/bin/sh\n[ "$1" != rev-parse ] || echo tree\n', { mode: 0o755 }) // linux.sh's copy has no .git
   const run = (AUDIT: string, EVAL: string) => {
     const { LAKI_SKIP_AUDIT: _a, LAKI_SKIP_EVAL: _e, ...env } = process.env
     const r = spawnSync('bash', ['-c', `set -eo pipefail\nROOT=. RETEST=0\n${sh.match(/^(say|die)\(\) .*$/gm)!.join('\n')}\n${part}`], { cwd: root, encoding: 'utf8', env: { ...env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: bin, OPENROUTER_API_KEY: 'fake-key', AUDIT, EVAL } })

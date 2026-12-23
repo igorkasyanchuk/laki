@@ -238,7 +238,7 @@ test('refresh on an event fetches a url source too', async t => {
 
 // an extension that keeps every event it gets, a line each
 const keeper = (rig: any, id: string, events: string[], extra: object = {}) =>
-  make(rig, id, { name: id, on: Object.fromEntries(events.map(e => [e, 'keep'])), actions: { keep: `cat >> "${rig.env.HOME}/${id}.log"; echo >> "${rig.env.HOME}/${id}.log"` }, ...extra })
+  make(rig, id, { name: id, on: Object.fromEntries(events.map(e => [e, 'keep'])), actions: { keep: `printf '%s\\n' "$(cat)" >> "${rig.env.HOME}/${id}.log"` /* one write: a daemon stopped between two would join its line to the next */ }, ...extra })
 const kept = (rig: any, id: string) => (f => (existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []))(join(rig.env.HOME, `${id}.log`))
 
 test('events: a new tab, a port newly listening (once), a ship, a usage limit; laki widget events lists them', async t => {
@@ -496,6 +496,7 @@ test('events: artifact.new: once per new file; none for a rewrite, a restart, sc
   const at = (...s: string[]) => join(storage, ...s)
   const got = () => kept(rig, 'arts')
   const count = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).artifacts
+  await rig.rpc('linkRm', { ws: ws.id, url: 'https://none.invalid' }) // answers after a scan: the daemon's first one only learns what's there
   mkdirSync(at('scratch'), { recursive: true })
   writeFileSync(at('scratch', 'gen.py'), 'x')
   writeFileSync(at('.hidden.md'), 'x')

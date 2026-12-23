@@ -882,7 +882,7 @@ test('W46: a workflow task’s openPr counts the worktrees its runs made; a clos
   const pr = (state: string) => writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 9, state, url: 'https://github.com/o/r/pull/9', headRefOid: 'a1b2c3d', statusCheckRollup: [] }))
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { scheduleAtOnce: 0, workflows: true })
-  await rig.rpc('flowSave', { id: 'nightly', text: '# Nightly\nruns in: worktree\n\n## start\ninput: task\nnext: done\n\n## done\nend: success\n' })
+  await rig.rpc('flowSave', { id: 'nightly', text: '# Nightly\nruns in: worktree\nwhen done: keep\n\n## start\ninput: task\nnext: done\n\n## done\nend: success\n' }) // keep: or the run itself archives it, soon or late
   const s = await rig.rpc('scheduleSet', { project: p.id, workflow: 'nightly', prompt: 'deps', when: 'every day at 2am', openPr: 1 })
   const st = () => rig.rpc('state')
   const made = async () => (await st()).workspaces.filter((w: any) => w.flowTask === s.id)

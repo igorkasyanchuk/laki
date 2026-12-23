@@ -19,9 +19,9 @@ test("X42: a message to an agent carries the files another agent here changed si
     await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab)?.changes?.files?.some((f: any) => f.path === file), `${file} in its turn`)
   }
   // alone: its own changes never come back to it
-  await rig.rpc('send', { target: a.id, text: 'first' })
+  await rig.rpc('send', { target: a.id, text: 'hush first' }) // hush: this test drives A's hooks; the fake's own, late, would clear its files
   await turn(a.id, 'solo.ts')
-  await rig.rpc('send', { target: a.id, text: 'again alone' })
+  await rig.rpc('send', { target: a.id, text: 'hush again alone' })
   await until(async () => (await rig.screen(a.id)).includes('again alone'), 'typed')
   assert.ok(!(await rig.screen(a.id)).includes('another agent here'), 'one agent: nothing')
 
