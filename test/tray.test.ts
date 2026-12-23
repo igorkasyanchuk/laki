@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { crc32, deflateSync } from 'node:zlib'
-import { topRiskLine } from '../src/shared/walk.ts'
+import { TURN_LINE, topRiskLine, turnLines } from '../src/shared/walk.ts'
 import { answerCall, changedPath, noAt, PEEK_FILES, PEEK_MAX, peekOf, plainCards, RISK_LINE, riskOk, bounceOf, changesText, dockProgress, hhmm, INBOX_ASKS, INBOX_DONE, INBOX_WORKING, inboxCards, inboxOf, quietChoices, quietLets, quietSummary, stateOf, TRAY_PX, TRAY_STATES, trayBitmap, trayTip, trayTitle } from '../src/shared/tray.ts'
 
 const tab = (o: object) => ({ id: Math.random().toString(36).slice(2), workspace: 'w1', kind: 'agent', status: 'idle', done: false, ...o }) as any
@@ -225,6 +225,10 @@ test("inboxOf: a finished turn's files ride on its card (a sum, a line a file); 
   assert.equal(d.diff!.split('\n').at(-1), '… 8 more', '12 files shown of 20')
   assert.equal(z.diff, undefined, 'no changes: no files box')
   assert.equal(changesText({ at: 1, add: 1, del: 0, n: 1, files: [{ path: 'a', add: 1, del: 0, status: 'A' }] }), '1 file · +1 −0\nA a  +1 −0')
+  // B25: a changed line under a file that has one, as the diff's own; none past Everything (What a push says)
+  const one = { at: 1, add: 2, del: 0, n: 2, files: [{ path: 'a.ts', add: 1, del: 0, status: 'M', line: '+ return total' }, { path: 'b.ts', add: 1, del: 0, status: 'M' }] }
+  assert.equal(changesText(one), '2 files · +2 −0\nM a.ts  +1 −0\n+ return total\nM b.ts  +1 −0')
+  assert.ok(!inboxOf(view([tab({ id: 'd', status: 'idle', done: true, needAt: 2, changes: one })]), undefined, false, undefined, true)[0].diff!.includes('return total'))
 })
 
 test('inboxCards: a finished one keeps its diff (cut at 4,000) and its Reply; a working one gets none', () => {
@@ -325,6 +329,16 @@ test('the riskiest changed line: auth before a migration before a delete before 
   assert.equal(topRiskLine(fileDiff('src/auth.ts', ['+}', '+', '+// a note'])), undefined, 'nothing to read in it')
   const long = topRiskLine(fileDiff('src/auth.ts', [`+  return allow(${'user, '.repeat(60)})`]))!.line
   assert.ok(long.length <= RISK_LINE && long.endsWith('…'), long)
+})
+
+test("B25: a changed line of each file asked for, the one that says most, a secret in it masked, 80 characters at most; none where only marks changed", () => {
+  const diff = [fileDiff('src/a.ts', ["+import { x } from './x'", '+  const n = 2', '+  if (!cart) return 0']), fileDiff('config.yml', [`+token: ghp_${'a1B2'.repeat(9)}`]), fileDiff('src/b.ts', ['+}']), fileDiff('src/c.ts', [`+const all = [${'one, '.repeat(40)}]`]), fileDiff('src/d.ts', ['+const d = 1'])].join('\n')
+  const l = turnLines(diff, ['src/a.ts', 'config.yml', 'src/b.ts', 'src/c.ts'])
+  assert.equal(l.get('src/a.ts'), '+ if (!cart) return 0')
+  assert.match(l.get('config.yml')!, /^\+ token: /)
+  assert.ok(!l.get('config.yml')!.includes('a1B2'))
+  assert.deepEqual([l.has('src/b.ts'), l.has('src/d.ts')], [false, false], 'nothing to read, not asked for')
+  assert.ok(l.get('src/c.ts')!.length <= TURN_LINE && l.get('src/c.ts')!.endsWith('…'))
 })
 
 test("the riskiest line shows no secret: a key's shape, a key's block, a weak password by its name", () => {

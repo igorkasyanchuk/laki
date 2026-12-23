@@ -131,20 +131,29 @@ export function topRiskLine(diff: string): RiskLine | undefined {
   for (const { file, n } of files) {
     const reason = WEIGHT[n]
     const odd = reason === HIDDEN_RISK // a comment hides one too: that line itself, never another
-    const lines = hunks
-      .filter(h => h.file === file)
-      .slice(0, 50)
-      .flatMap(h => maskSecrets(h.text.slice(h.text.indexOf('\n') + 1).slice(0, 20_000)).split('\n').map((l, i, all) => ({ l, n: () => newLine(h.text.split('\n', 1)[0], all, i) })))
-      .flatMap(({ l, n }) => (l[0] === '+' || l[0] === '-' ? [{ n, sign: l[0], code: showHidden(l.slice(1)).replace(/\s+/g, ' ').trim(), hidden: hiddenIn(l.slice(1)).length > 0 }] : []))
-      .filter(l => (odd ? l.sign === '+' && l.hidden : !DULL.test(l.code)))
-    const score = (l: (typeof lines)[number]) => (DECIDES.test(l.code) ? 2 : 0) + (l.sign === (reason === 'deletes' ? '-' : '+') ? 1 : 0)
-    const top = lines.length ? lines.reduce((a, b) => (score(b) > score(a) ? b : a)) : undefined
-    if (!top) continue
-    const line = `${top.sign} ${hide(file, top.code.slice(odd ? Math.max(0, top.code.indexOf('<U+') - 60) : 0).slice(0, 400))}`
-    const at = top.n()
-    return { file, reason, ...(at && { n: at }), line: line.length > RISK_LINE ? `${line.slice(0, RISK_LINE - 1).trimEnd()}…` : line }
+    const top = tellingLine(hunks, file, reason === 'deletes' ? '-' : '+', RISK_LINE, odd)
+    if (top) return { file, reason, ...top }
   }
 }
+// a file's changed line that says most (one that decides something, then its sign's), masked, then cut to max; none: only
+// marks, imports and comments. odd: the one with hidden characters
+function tellingLine(hunks: { file?: string; text: string }[], file: string, sign: '+' | '-', max: number, odd = false): { n?: number; line: string } | undefined {
+  const lines = hunks
+    .filter(h => h.file === file)
+    .slice(0, 50)
+    .flatMap(h => maskSecrets(h.text.slice(h.text.indexOf('\n') + 1).slice(0, 20_000)).split('\n').map((l, i, all) => ({ l, n: () => newLine(h.text.split('\n', 1)[0], all, i) })))
+    .flatMap(({ l, n }) => (l[0] === '+' || l[0] === '-' ? [{ n, sign: l[0], code: showHidden(l.slice(1)).replace(/\s+/g, ' ').trim(), hidden: hiddenIn(l.slice(1)).length > 0 }] : []))
+    .filter(l => (odd ? l.sign === '+' && l.hidden : !DULL.test(l.code)))
+  const score = (l: (typeof lines)[number]) => (DECIDES.test(l.code) ? 2 : 0) + (l.sign === sign ? 1 : 0)
+  const top = lines.length ? lines.reduce((a, b) => (score(b) > score(a) ? b : a)) : undefined
+  if (!top) return
+  const line = `${top.sign} ${hide(file, top.code.slice(odd ? Math.max(0, top.code.indexOf('<U+') - 60) : 0).slice(0, 400))}`
+  const at = top.n()
+  return { ...(at && { n: at }), line: line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line }
+}
+// B25: one such line of each of these files, for a finished turn's card (turns.ts)
+export const TURN_LINE = 80
+export const turnLines = (diff: string, paths: string[]) => (hunks => new Map(paths.flatMap(p => (l => (l ? [[p, l.line] as const] : []))(tellingLine(hunks, p, '+', TURN_LINE)))))(hunksOf(diff))
 
 // the model's answer, strictly: the first JSON object in it (a fenced one too), {"steps":[{title, why, hunks:[{file,
 // start, risky?}]}]}, between min(3, hunks) and 7 steps, every field its type; anything else: undefined

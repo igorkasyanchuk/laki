@@ -2028,7 +2028,8 @@ cards on screen),
 then the workflow runs that ask you (a confirm by a click only), what's at work and what just finished, each with *Reply* (a line to that agent, sent without bringing up Laki's
 window; a mic too with Settings › Voice › Cloud or Local Whisper) and *Peek* (its last answer in a line, 240 characters
 at most with anything shaped like a secret masked, and the five files it changed most, there in the card; the island's
-finished card has it too; none for a private project's in Recording mode), and a *New task…* box (the quick bar with what you typed).
+finished card has it too; none for a private project's in Recording mode), its changed files with a line of what changed in
+the first three (secrets masked, none with *What a push says* past *Everything*), and a *New task…* box (the quick bar with what you typed).
 A finished turn that touched a sign-in, a migration, a lock file or deleted a lot shows its riskiest changed line on the
 card, here and on the island, with why before it (*auth*, *migration*, *deletes*, *lockfile*): one line, 90 characters at
 most, secrets masked. A click opens that file in Changes. It's a guess by the file's name and the line's words, to say where to

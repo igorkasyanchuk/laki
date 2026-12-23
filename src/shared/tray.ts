@@ -170,7 +170,7 @@ export function inboxOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows' | 'popu
     .filter(t => t.done && t.status !== 'running' && t.status !== 'waiting')
     .sort((a, b) => (b.needAt ?? 0) - (a.needAt ?? 0))
     .slice(0, INBOX_DONE)
-    .map((t): InboxItem => ({ tab: t.id, title: title(t), body: (signedOutNow(t) ? 'Signed out: open it to sign in' : t.progress?.note || 'Finished').replace(/\s+/g, ' ').slice(0, 120), kind: 'done', ...(t.changes && t.changes.n > 0 && { diff: changesText(t.changes) }), ...((p => p && { peek: p })(peekOf(t.last, t.changes, hidden(ws.get(t.workspace)!.project), plain))) }))
+    .map((t): InboxItem => ({ tab: t.id, title: title(t), body: (signedOutNow(t) ? 'Signed out: open it to sign in' : t.progress?.note || 'Finished').replace(/\s+/g, ' ').slice(0, 120), kind: 'done', ...(t.changes && t.changes.n > 0 && { diff: changesText(t.changes, plain || hidden(ws.get(t.workspace)!.project)) }), ...((p => p && { peek: p })(peekOf(t.last, t.changes, hidden(ws.get(t.workspace)!.project), plain))) }))
   return [...asks, ...pops, ...runs, ...working, ...done]
 }
 
@@ -220,11 +220,11 @@ export function peekOk(p: unknown): Peek | undefined {
   const risk = riskOk(o.risk)
   return summary || files.length ? { summary, files, ...(risk && { risk }) } : undefined
 }
-// a finished turn's files for its Inbox card (above its Reply): a line in all, then one a file, the first 12
-// ponytail: names and counts only (the view has no hunks); a snippet would need the daemon's git diff per turn
-export const changesText = (c: TurnChanges) => {
+// a finished turn's files for its Inbox card (above its Reply): a line in all, then one a file, the first 12, a changed line
+// under the first three (B25: the daemon's, TurnFile.line); plain: no code
+export const changesText = (c: TurnChanges, plain = false) => {
   const l = c.files.slice(0, 12)
-  return [`${c.n} file${c.n === 1 ? '' : 's'} · +${c.add} −${c.del}`, ...l.map(f => `${f.status} ${f.path}  +${f.add} −${f.del}`), ...(c.n > l.length ? [`… ${c.n - l.length} more`] : [])].join('\n').slice(0, 4000)
+  return [`${c.n} file${c.n === 1 ? '' : 's'} · +${c.add} −${c.del}`, ...l.flatMap(f => [`${f.status} ${f.path}  +${f.add} −${f.del}`, ...(f.line && !plain ? [f.line] : [])]), ...(c.n > l.length ? [`… ${c.n - l.length} more`] : [])].join('\n').slice(0, 4000)
 }
 const str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '')
 // B12: a card's choice that says no and takes words with it (an agent's ask's), its place among its actions; -1: none

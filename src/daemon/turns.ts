@@ -20,7 +20,7 @@ import { widgetEvent } from './widgets.ts'
 import { dir } from './dir.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { typedOf } from '../shared/promptHistory.ts'
-import { HIDDEN_RISK, holdLine, isTestPath, matchesRiskHold, type RiskLine, riskWeight, riskWords, topRiskLine } from '../shared/walk.ts'
+import { HIDDEN_RISK, holdLine, isTestPath, matchesRiskHold, type RiskLine, riskWeight, riskWords, topRiskLine, turnLines } from '../shared/walk.ts'
 import { diff, genMark, g as gHere, gStdin, inside, treeOf, turnDir } from './files.ts'
 import { chunked } from './ship.ts'
 import { chatRead, usageWs } from './meters.ts'
@@ -462,8 +462,8 @@ async function turnEnded(tab: Tab, ws: Workspace): Promise<RiskLine | undefined>
     changed()
     // B1: its riskiest line, once it's read: the card and its Undo don't wait for it, nor does it land on the next turn's
     const mine = r.changes
-    const risk = mine && (await riskOfTurn(ws, before!, after, files).catch(() => undefined)) // none is no harm
-    if (risk && r.changes === mine) (r.changes = { ...mine, risk }), changed()
+    const [risk, lines] = mine ? await Promise.all([riskOfTurn(ws, before!, after, files).catch(() => undefined), linesOfTurn(ws, before!, after, files).catch(() => undefined)]) : [] // none is no harm
+    if ((risk || lines?.size) && r.changes === mine) (r.changes = { ...mine!, ...(risk && { risk }), files: mine!.files.map(f => (l => (l ? { ...f, line: l } : f))(lines?.get(f.path))) }), changed()
     return risk
   } catch (e) {
     said(ws, e)
@@ -483,6 +483,12 @@ async function riskOfTurn(ws: Workspace, from: string, to: string, files: TurnFi
     .sort((a, b) => a.n - b.n)
     .slice(0, 40)
   return marked.length ? topRiskLine(await g(ws, ['diff', ...PLAIN, from, to, '--', ...marked.map(x => x.f.path)])) : undefined
+}
+// B25: a changed line of each of its first TURN_LINES files (walk.ts turnLines: masked, 80 characters), for the Inbox's card
+const TURN_LINES = 3
+async function linesOfTurn(ws: Workspace, from: string, to: string, files: TurnFile[]) {
+  const l = files.slice(0, TURN_LINES).filter(f => f.add + f.del > 0 && f.add + f.del <= 5000).map(f => f.path)
+  return l.length ? turnLines(await g(ws, ['diff', ...PLAIN, from, to, '--', ...l]), l) : undefined
 }
 // the files that differ between two trees: git's status (no renames: a rename is its delete and its add) and lines
 async function filesOf(ws: Workspace, from: string, to: string): Promise<TurnFile[]> {
