@@ -176,3 +176,58 @@ test("C27: a claude with no /effort: this turn only isn't sent, Keep waits for i
   assert.equal((await rig.rpc('send', { target: tab.id, text: 'but this', effort: 'high', keep: true })).effort, 'next restart')
   await until(async () => /answer: but this/.test(await rig.screen(tab.id)), 'sent')
 })
+
+// R144: what to put back is on the tab, so a restart keeps it; a tab with a model of its own never leaves it as Claude
+// Code's default; one closed in the middle says what to type
+test('R144: this turn only over a daemon restart, for a tab with its own model (flags, nothing typed), and for one closed before its turn ends', async t => {
+  const rig = await fresh(t, { env: { LAKI_MODEL_WAIT_MS: '3000', FAKE_SAVES_DEFAULT: '1' } })
+  const saved = join(rig.home, '.claude', 'settings.json')
+  mkdirSync(join(rig.home, '.claude'), { recursive: true })
+  writeFileSync(saved, JSON.stringify({ model: 'opus', effortLevel: 'medium' }))
+  const cfg = () => JSON.parse(readFileSync(saved, 'utf8'))
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'kept' })
+  const tab = await rig.tab(ws.id)
+  const at = async (id = tab.id) => (await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === id)
+  const said = async (words: string, id = tab.id) => (await rig.screen(id)).split(words).length - 1
+  const idle = (id = tab.id) => until(async () => (await at(id)).status === 'idle', 'idle')
+  await until(async () => /> $/m.test(await rig.screen(tab.id)), 'claude up')
+  await rig.rpc('send', { target: tab.id, text: 'hello' })
+  await until(async () => (await said('answer: hello')) === 1, 'a first turn')
+  await idle()
+  // the daemon goes in the middle of the turn, its terminal goes on (the pty host)
+  await rig.rpc('send', { target: tab.id, text: 'slow work', effort: 'xhigh' })
+  assert.deepEqual([(await at()).turnOnly.effort, cfg().effortLevel], ['medium', 'xhigh'])
+  await until(async () => (await said('Working…')) === 1, 'at work')
+  await until(() => JSON.parse(readFileSync(join(rig.data, 'pty.json'), 'utf8'))[tab.id]?.status === 'running', 'its turn kept')
+  const daemon = rig.info().pid
+  process.kill(daemon, 'SIGKILL')
+  await until(() => { try { process.kill(daemon, 0); return false } catch { return true } }, 'the daemon gone')
+  await rig.start()
+  assert.equal((await at()).status, 'running', 'still its turn')
+  await rig.rpc('input', { tab: tab.id, data: '\x1b' }) // it ends
+  await until(async () => (await said('level to medium')) === 1 && !(await at()).turnOnly, 'typed back once')
+  await sleep(2500) // past the next tick
+  assert.deepEqual([await said('level to medium'), cfg()], [1, { model: 'opus', effortLevel: 'medium' }])
+
+  // a model of its own: this turn's as a flag, then its own again; no /model typed, the default as it was
+  const own = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', model: 'sonnet' })
+  await until(async () => (await at(own.id)).resumeId && /> $/m.test(await rig.screen(own.id)), 'its session')
+  const starts = () => rig.fakeLog().filter((l: { bin: string; tab: string }) => l.bin === 'claude' && l.tab === own.id).map((l: { args: string[] }) => l.args[l.args.indexOf('--model') + 1])
+  await rig.rpc('send', { target: own.id, text: 'look closer', model: 'haiku' })
+  await until(async () => (await said('answer: look closer', own.id)) === 1, 'the message, on it')
+  await until(() => starts().length === 3, 'its own again')
+  assert.deepEqual(starts(), ['sonnet', 'haiku', 'sonnet'])
+  await until(async () => !(await at(own.id)).turnOnly, 'nothing left to put back')
+  assert.deepEqual([await said('Set model to', own.id), cfg().model], [0, 'opus'])
+
+  // closed before the turn ends: what it left as the default is said, with what to type
+  const app = await rig.connect()
+  t.after(() => app.close())
+  await idle()
+  await rig.rpc('send', { target: tab.id, text: 'slow work', model: 'haiku' })
+  await rig.rpc('tabClose', { id: tab.id })
+  const n = await until(() => app.events.find(e => e.ev === 'notice' && /default changed/.test(e.title)), 'said')
+  assert.match(n.text, /type in a Claude Code chat: \/model opus$/)
+  assert.equal(cfg().model, 'haiku', 'never written by Laki')
+})

@@ -3,18 +3,38 @@
 // is set (the window's model chip, Slack's and Telegram's !model, !effort); "this turn only" types the ones before back
 // as that turn ends. keep writes model and effort on the tab, so a restart starts with them (agentCmd.ts' flags). An
 // agent with no such command (codex, a claude too old for /effort) takes them from its next restart only: keep, or it's
-// refused. Claude itself saves what either command sets as its default for new sessions (tried on 2.1.356; max is the
-// session's only): put back, that's the one before
+// refused. Claude itself saves what either command sets as its default for new sessions, in the account's settings.json
+// (tried on 2.1.357: model; modelSettings[<model id>].effortLevel, read before the older effortLevel; max is the
+// session's only, /effort auto and /model default clear theirs): put back, that's the one before. So what to put back is
+// on the tab (Tab.turnOnly, R144: a restart keeps it), with the defaults as they were; and a tab with a model or effort of
+// its own that isn't the default is started again with this turn's as flags, then with its own: flags save nothing. Laki
+// only reads that file
 // ponytail: claude's own only; codex's /model is a picker
-import { EFFORTS, MODELS, type Agent, type Tab } from '../shared/types.ts'
-import { changed, presetOf, resolveTarget, rtOf, save, sessions, tracked, typeInto, wsLog } from './core.ts'
-import { statusOf } from './meters.ts'
+import { join } from 'node:path'
+import { readJson } from '../shared/conn.ts'
+import { EFFORTS, MODELS, type Agent, type Tab, type TurnOnly } from '../shared/types.ts'
+import { accountNamed, homeDir } from './accounts.ts'
+import { alertShow } from './alerts.ts'
+import { changed, presetOf, resolveTarget, rtOf, save, sessions, state, tracked, typeInto, wsLog } from './core.ts'
+import { meterView, statusOf } from './meters.ts'
+import { asleep, sleepNow, wake } from './resources.ts'
 
 const MODEL_ID = /^[\w.:/@[\]-]{1,80}$/
 const SET = { model: /Set model to|model set to/i, effort: /Set effort level to|Effort level set to/i } // claude's confirms
 type Kind = keyof typeof SET
 export const WAIT_MS = Number(process.env.LAKI_MODEL_WAIT_MS) || 6000
-const back = new Map<string, { model?: string; effort?: string }>() // a tab's, to type again as its turn ends (this turn only)
+const held = new Map<string, Tab>() // tabs with something to put back (turnBackTick)
+const sending = new Set<string>() // tabs whose message isn't typed yet: nothing is put back meanwhile
+
+// what claude starts a new session with there: the account's settings.json, read only. efforts: by model id, '' for the
+// older one of every model. An SSH host's isn't read: none
+function savedOf(tab: Tab): TurnOnly['def'] {
+  if (state.workspaces.find(w => w.id === tab.workspace)?.host) return { efforts: {} }
+  const j = readJson<{ model?: unknown; effortLevel?: unknown; modelSettings?: Record<string, { effortLevel?: unknown } | null> }>(join(accountNamed(tab.account)?.dir ?? homeDir('claude'), 'settings.json'))
+  const efforts = Object.fromEntries([['', j?.effortLevel] as [string, unknown], ...Object.entries(j?.modelSettings ?? {}).map(([k, v]) => [k, v?.effortLevel] as [string, unknown])].filter((x): x is [string, string] => typeof x[1] === 'string'))
+  return { ...(typeof j?.model === 'string' && { model: j.model }), efforts }
+}
+const effortIn = (tab: Tab, def: TurnOnly['def']) => def.efforts[statusOf(tab)?.model?.replace(/\[1m\]$/i, '') ?? ''] ?? def.efforts['']
 
 // a model or effort for this agent, or why not (the words go to Slack, Telegram, the window as they are)
 export function turnPick(preset: string | undefined, o: { model?: unknown; effort?: unknown }) {
@@ -41,19 +61,35 @@ export async function sendWith<R extends object>(p: { target: string; model?: un
     if (effort) tab.effort = effort
     save(), changed()
   }
+  const own = { model: tab.model || presetOf(tab)?.model?.trim() || undefined, effort: tab.effort || presetOf(tab)?.effort?.trim() || undefined }
+  const def = tab.turnOnly?.def ?? (keep ? { efforts: {} } : savedOf(tab)) // one not put back yet: as it was before that one
+  // its own isn't the default: typed back, it would be (R144)
+  const flags = !keep && !state.workspaces.find(w => w.id === tab.workspace)?.host && ((!!model && !!own.model && own.model !== def.model) || (!!effort && !!own.effort && own.effort !== effortIn(tab, def)))
   let now = false // the effort, taken as it runs
   let r: R
+  sending.add(tab.id), held.set(tab.id, tab)
   try {
-    if (claude && model) await liveSet(tab, 'model', model, keep ? undefined : tab.model || presetOf(tab)?.model?.trim() || 'default')
-    if (claude && effort)
-      now = await liveSet(tab, 'effort', effort, was).then(
-        () => true,
-        e => { if (!keep) throw e; return false }, // kept: its next restart has it
-      )
+    if (flags) {
+      ready(tab, model ? 'model' : 'effort')
+      if (meterView(tab).background?.now.length) throw new Error(`${tab.name} has a command in the background, and this turn's ${model ? 'model' : 'effort'} needs a restart: once it ends, or keep it`)
+      sleepNow(tab.id) // what's sent next wakes it, with these (agentCmd.ts), and waits until it's up
+      tab.turnOnly = { def, flags: { ...tab.turnOnly?.flags, ...(model && { model }), ...(effort && { effort }) } }
+      now = true
+      save()
+    } else {
+      if (claude && model) await liveSet(tab, 'model', model, def, keep ? undefined : (own.model ?? def.model ?? 'default'))
+      if (claude && effort)
+        now = await liveSet(tab, 'effort', effort, def, was).then(
+          () => true,
+          e => { if (!keep) throw e; return false }, // kept: its next restart has it
+        )
+    }
     r = await go()
   } catch (e) {
     turnBack(tab) // nothing went: this turn's typed back now, not left on till some later turn ends
     throw e
+  } finally {
+    sending.delete(tab.id)
   }
   return { ...r, ...(model && { model: claude ? 'now' : 'next restart' }), ...(effort && { effort: now ? 'now' : 'next restart' }) }
 }
@@ -62,13 +98,22 @@ const later = (tab: Tab, what: string) => `${tab.name} takes ${what} from its ne
 const effortNow = (tab: Tab) => statusOf(tab)?.effort ?? (tab.effort || presetOf(tab)?.effort?.trim() || undefined)
 
 // one of claude's own commands typed into it, idle, and its screen's word that it's set; was: what to put back after
-async function liveSet(tab: Tab, kind: Kind, to: string, was?: string) {
+function ready(tab: Tab, kind: Kind) {
   const s = sessions.get(tab.id)
   if (!s || s.exited) throw new Error(`${tab.name} isn't running`)
   if (rtOf(tab.id).status !== 'idle') throw new Error(`${tab.name} is ${rtOf(tab.id).status === 'waiting' ? 'asking you something' : 'working'}: change its ${kind} when it's idle`)
+}
+async function liveSet(tab: Tab, kind: Kind, to: string, def: TurnOnly['def'], was?: string) {
+  ready(tab, kind)
   if (!(await typed(tab, kind, to))) throw new Error(kind === 'effort' ? later(tab, 'an effort') : `${tab.name} didn't say its model was set: nothing sent`)
-  if (was) back.set(tab.id, { [kind]: was, ...back.get(tab.id) }) // the first one before stays
-  else delete back.get(tab.id)?.[kind] // kept: nothing to put back
+  if (was) tab.turnOnly = { [kind]: was, ...tab.turnOnly, def } // the first one before stays
+  else if (tab.turnOnly) (delete tab.turnOnly[kind], delete tab.turnOnly.flags?.[kind]), tidy(tab) // kept: nothing to put back
+  save()
+}
+// nothing left to put back: gone from the tab
+function tidy(tab: Tab) {
+  const b = tab.turnOnly
+  if (b && !b.model && !b.effort && !b.flags?.model && !b.flags?.effort) delete tab.turnOnly
 }
 async function typed(tab: Tab, kind: Kind, to: string) {
   const s = sessions.get(tab.id)!
@@ -85,22 +130,63 @@ async function typed(tab: Tab, kind: Kind, to: string) {
 }
 // this turn only: the model and effort before, typed again as the turn ends, one after the other (main.ts adds it to
 // core's turnEnds). One at work again by then (a queued message) gets them as that turn ends
+const going = new Set<string>()
 export function turnBack(tab: Tab) {
-  const b = back.get(tab.id)
-  if (!b) return
-  setTimeout(async () => {
-    for (const kind of ['model', 'effort'] as const) {
-      const s = sessions.get(tab.id)
-      if (!s || s.exited) return void back.delete(tab.id)
-      if (rtOf(tab.id).status !== 'idle' || back.get(tab.id) !== b) return
-      const to = b[kind]
-      if (!to) continue
-      delete b[kind]
-      if (!(await typed(tab, kind, to))) wsLog({ id: tab.workspace }, `${tab.name} didn't say its ${kind} is back to ${to}`)
-    }
-    if (back.get(tab.id) === b) back.delete(tab.id)
-  }, 300)
+  if (!tab.turnOnly || going.has(tab.id)) return
+  going.add(tab.id)
+  setTimeout(() => void putBack(tab).catch(e => wsLog({ id: tab.workspace }, `${tab.name}: its model or effort isn't back: ${(e as Error).message}`)).finally(() => going.delete(tab.id)), 300)
 }
+async function putBack(tab: Tab) {
+  const b = tab.turnOnly
+  const free = () => tab.turnOnly === b && !sending.has(tab.id) && state.tabs.includes(tab) && !!sessions.get(tab.id) && !sessions.get(tab.id)!.exited && rtOf(tab.id).status === 'idle'
+  if (!b || !free()) return
+  if (b.flags) {
+    if (tab.queue?.length || meterView(tab).background?.now.length) return // later (turnBackTick): what's queued goes to it, what runs would end with it
+    delete tab.turnOnly
+    save()
+    sleepNow(tab.id), wake(tab.id) // its own flags again; what's sent meanwhile waits
+    return
+  }
+  // the effort first: it was set for this turn's model. max is the session's only: the default before it, then max
+  const effort = b.effort && (b.effort === 'max' ? [effortIn(tab, b.def) ?? 'auto', 'max'] : [(b.model && effortIn(tab, b.def)) || b.effort])
+  for (const [kind, tos] of [['effort', effort], ['model', b.model && [b.model]]] as const) {
+    for (const to of tos || []) {
+      if (!free()) return
+      if (!(await typed(tab, kind, to)) && !sessions.get(tab.id)?.exited) wsLog({ id: tab.workspace }, `${tab.name} didn't say its ${kind} is back to ${to}`)
+    }
+    if (tab.turnOnly !== b || !sessions.get(tab.id) || sessions.get(tab.id)!.exited) return // gone in the middle: turnBackTick says it
+    delete b[kind]
+    tidy(tab), save()
+  }
+}
+// R144: one its turn's end missed: a daemon restarted in the middle, a tab asleep then, or gone before it (closed, its
+// agent ended): then what its commands left as claude's default is said once, Laki never writes it
+export function turnBackTick() {
+  for (const t of state.tabs) if (t.turnOnly) held.set(t.id, t)
+  for (const [id, t] of held) {
+    if (sending.has(id)) continue // its commands are being typed: what to put back comes with them
+    const s = sessions.get(id)
+    if (t.turnOnly && state.tabs.includes(t) && (asleep.has(id) || (s && !s.exited))) {
+      if (!asleep.has(id) && !t.queue?.length && rtOf(id).status === 'idle') turnBack(t)
+      continue
+    }
+    held.delete(id)
+    if (t.turnOnly) leftSaid(t, t.turnOnly)
+  }
+}
+function leftSaid(t: Tab, { def, flags }: TurnOnly) {
+  delete t.turnOnly
+  save()
+  if (flags) return // flags saved nothing
+  const now = savedOf(t)
+  const cmds = [
+    ...(now.model !== def.model ? [`/model ${def.model ?? 'default'}`] : []),
+    ...[...new Set([...Object.keys(now.efforts), ...Object.keys(def.efforts)])].filter(k => now.efforts[k] !== def.efforts[k]).map(k => `/effort ${def.efforts[k] ?? 'auto'}${k && ` (on ${k})`}`),
+  ]
+  if (cmds.length) void alertShow({ title: "Claude Code's default changed", text: `A tab ended before its turn did, so what was picked for that turn is Claude Code's default for new sessions now. To put it back, type in a Claude Code chat: ${cmds.join(', then ')}` }, 'notice', 'Laki')
+}
+// before the tabs start again (main.ts, ahead of restoreAll): one whose terminal went with the daemon starts with its own
+export const turnBackStart = () => state.tabs.forEach(t => t.turnOnly?.flags && !sessions.has(t.id) && delete t.turnOnly)
 // Slack's and Telegram's: a message's leading !model <name> and !effort <level> taken off it, for send's model and effort
 // (this turn only); the rest goes on as the message. The names are checked by send (turnPick): an unknown one is said back
 export function turnPrefix(text: string): { text: string; model?: string; effort?: string } {

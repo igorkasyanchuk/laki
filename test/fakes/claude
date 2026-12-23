@@ -205,6 +205,15 @@ const drawQuiz = () => {
 }
 const drawMenu = () => process.stdout.write(MENU.map((m, i) => `\x1b[2K${i + 1 === menu ? '❯' : ' '} ${i + 1}. ${m}`).join('\r\n') + '\r\n')
 const turn = text => {
+  if (process.env.FAKE_SAVES_DEFAULT && /^\/(model|effort) /.test(text)) { // R144: as the real one: its account's settings.json
+    const f = require('node:path').join(process.env.CLAUDE_CONFIG_DIR || require('node:path').join(process.env.HOME, '.claude'), 'settings.json')
+    const j = (() => { try { return JSON.parse(require('node:fs').readFileSync(f, 'utf8')) } catch { return {} } })()
+    const [k, v] = text.slice(1).split(' ')
+    if (k === 'model') v === 'default' ? delete j.model : (j.model = v)
+    else if (v !== 'max') v === 'auto' ? delete j.effortLevel : (j.effortLevel = v)
+    require('node:fs').mkdirSync(require('node:path').dirname(f), { recursive: true })
+    require('node:fs').writeFileSync(f, JSON.stringify(j))
+  }
   if (text.startsWith('/model ')) return void process.stdout.write(`  ⎿  Set model to ${text.slice(7)}\r\n> `) // U66: its own command, no turn (no hooks)
   if (text.startsWith('/effort ')) return void process.stdout.write(process.env.FAKE_NO_EFFORT ? '  ⎿  Unknown command: /effort\r\n> ' : `  ⎿  Set effort level to ${text.slice(8)} (saved as your default for new sessions)\r\n> `) // C27
   if (text.startsWith('hush')) return // typed, no hook at all: a test drives this turn's hooks itself (none of the fake's, late under load, lands on its next one)

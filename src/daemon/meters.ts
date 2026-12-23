@@ -1002,7 +1002,7 @@ export const statusDir = join(dir, 'statusline')
 export const statusSh = join(dir, 'statusline.sh')
 export const STATUS_FRESH = 10 * 60_000
 export const statusOn = () => state.settings?.statusBridge !== false
-type Line = { mtime: number; session?: string; effort?: string /* C27: what it runs with */; used?: number; pct?: number; max?: number; limits: UsageWindow[] }
+type Line = { mtime: number; session?: string; model?: string /* its id */; effort?: string /* C27: what it runs with */; used?: number; pct?: number; max?: number; limits: UsageWindow[] }
 const lines = new Map<string, Line>()
 // a tab's, read again only when it changed (an mtime of its own); none: not written, or the setting off
 export function statusOf(t: Tab): Line | undefined {
@@ -1020,6 +1020,7 @@ export function statusOf(t: Tab): Line | undefined {
   const line: Line = {
     mtime,
     session: typeof j?.session_id === 'string' ? j.session_id : undefined,
+    model: typeof j?.model?.id === 'string' ? j.model.id : undefined,
     effort: EFFORTS.claude!.find(e => e === j?.effort?.level),
     used: u && typeof u === 'object' ? (num(u.input_tokens) ?? 0) + (num(u.cache_creation_input_tokens) ?? 0) + (num(u.cache_read_input_tokens) ?? 0) : undefined,
     pct: num(cw?.used_percentage),

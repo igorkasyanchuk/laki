@@ -2954,7 +2954,9 @@ middle left out, with secrets hidden. With a failed step, that one is marked and
 
 The model button by the Reader's box (*Opus · High ▾*: the tab's, else its profile's, *Agent picks* with none; Claude Code and Codex tabs) picks another model or effort for the next message, on the same tab:
 *This turn only* has Claude Code switch with its own `/model` and `/effort` first, then gets your words, and the ones
-before come back as that turn ends (Claude Code itself saves what either sets as its default for new sessions); *Keep*
+before come back as that turn ends, after a restart of Laki too (Claude Code itself saves what either sets as its default
+for new sessions; a tab with a model or effort of its own is restarted with this turn's instead, so your default stays,
+and a tab closed before its turn ends has Laki say what to type to get it back); *Keep*
 puts them on the tab, so a restart starts with them too. Codex's, and those of a Claude Code too old for `/effort`,
 change from the agent's next restart, so they are kept. No new tab, and your profile stays as it is. From Slack or Telegram,
 start the message with `!model haiku` (or `!effort high`); a name the agent doesn't know is said back and nothing goes.

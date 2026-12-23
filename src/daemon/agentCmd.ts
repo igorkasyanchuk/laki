@@ -159,8 +159,8 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
   // the tab's model and effort (only claude and codex take one: EFFORTS), after the preset's args: picked for this
   // workspace, they win over a preset's own
   // a profile's model and effort when the workspace picked none
-  const model = tab.model || pr?.model?.trim()
-  const effort = tab.effort || (EFFORTS[tab.preset as Agent]?.includes(pr?.effort ?? '') ? pr!.effort : undefined)
+  const model = tab.turnOnly?.flags?.model || tab.model || pr?.model?.trim() // turnOnly: R144, this turn's
+  const effort = tab.turnOnly?.flags?.effort || tab.effort || (EFFORTS[tab.preset as Agent]?.includes(pr?.effort ?? '') ? pr!.effort : undefined)
   // opencode's model goes in its inline config: some versions' TUI refuses -m ("Unrecognized flag"), every one reads
   // OPENCODE_CONFIG_CONTENT, over the one the tab's env has (its profile's, else its project's, else Settings')
   // its instructions too: Laki's note in a 0600 file of the tab's (<data>/opencode/notes), named in the config's

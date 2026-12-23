@@ -890,7 +890,11 @@ export type BotFollow = { id: string; bot: string; name: string; thread?: string
 // A36: what wakes an agent later (daemon/wakeOn.ts): until checks, merged, review or ws:<id>; pr: its number; head: the PR's head then, when
 // the branch was past it; rev: its reviews then
 export type WakeOn = { until: string; text: string; at: number; pr?: number; head?: string; rev?: string; came?: { said: string; more?: string; at: number } /* R69: it came while the agent wasn't running: told once it's started */ }
+// a model or effort for one turn (turnModel.ts): what to type back as it ends, and claude's saved defaults before it
+// (def); flags: the tab was started with them instead (nothing to type back, its own flags at the next start)
+export type TurnOnly = { model?: string; effort?: string; def: { model?: string; efforts: Record<string, string> }; flags?: { model?: string; effort?: string } }
 export type Tab = {
+  turnOnly?: TurnOnly // R144
   wakeOn?: WakeOn
   follows?: BotFollow[]
   riskHeld?: RiskHeld // R50: kept across a restart; gone as you keep or undo it, or its next turn starts
@@ -2548,4 +2552,6 @@ export const ARCHIVE_FAILED = "was not archived: its uncommitted files couldn't 
 export const CHAT_KEEP_DAYS = 365 // settings.chatKeepDays unset: Claude Code's own default is 30, after which Laki's Reader, resume and search lose a chat
 // C18: Settings' terminal history, 1,000 to 50,000 lines (5,000 unset), the daemon's headless terminals and xterm's
 export const SCROLLBACK = 5000
+export const FONT_SIZE = 13 // a terminal's, from the start
+export const SCROLL = 3 // its scroll speed: xterm's own 1 crawls through a long agent session
 export const scrollbackOf = (n?: unknown) => (Number.isInteger(n) && (n as number) >= 1000 && (n as number) <= 50000 ? (n as number) : SCROLLBACK)

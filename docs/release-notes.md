@@ -9,6 +9,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A deleted workspace's artifacts whose folder can't be read just then (a disk that isn't there) stay where they are, and Laki says where. It took the folder for an empty one.
 - *Fold the stack* checks every stacked branch against origin first: a commit a teammate pushed to a stacked PR stops it, and a paused rebase in one does too, before any PR is closed.
 - What a bot works on stays inside the projects and folders you gave it, as its other tools do: another project's spec, workspace or PR is refused.
+- *This turn only* for a model or effort always ends with the turn: after a restart of Laki too, and never as Claude Code's default for new sessions. If a tab is closed before its turn ends, Laki says what to type.
 
 ## 0.108.0 · Dec 23, 2026
 
