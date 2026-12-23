@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLAT, LIVE_OVERLAP_MS, LIVE_WAITING, liveJoin, livePieces, liveQueue, liveUsd, phoneCall, type PhoneRun, pieceEnd, routeOf, type RouteTab, speechSpan, talkDefault, talkFlows, talkingOver, talkName, talkNext, talkShot, talkTime, type TalkTo, UTTER_END_MS } from '../src/shared/talk.ts'
-import { convoNext, convoTake, heldWord, spokenNo, talkStopped } from '../src/shared/talk.ts'
+import { convoNext, convoTake, heardNotes, heardOf, heldWord, spokenNo, talkStopped } from '../src/shared/talk.ts'
 import { heldSay, heldSpoken, PILL_MAX, pillAnswer } from '../src/shared/speak.ts'
 import { liveEngineOf, liveFinal, liveOn, rateTimes, voicePerMinute, voicePrice, voiceRecords } from '../src/shared/types.ts'
 import { VOICE_MODELS } from '../src/shared/voiceModels.ts'
@@ -20,6 +20,14 @@ const list: TalkTo[] = [
   { tab: 'c', name: 'dark-mode', status: 'waiting', at: 300 },
   { tab: 'd', name: 'docs', status: 'idle' },
 ]
+
+test("B27: the end that wasn't written down and the AI fix not taken reach the small windows, in words; nothing to say: none", () => {
+  const r = { text: 'open the PR and', cut: 'no internet', aiSkipped: 'too different', fixed: ['x'], swaps: [] }
+  assert.deepEqual(heardOf(r), { text: 'open the PR and', cut: 'no internet', aiSkipped: 'too different' })
+  assert.deepEqual(heardNotes(heardOf(r)), ["The end wasn't written down: no internet", 'AI fix not taken: it changed too much'])
+  assert.deepEqual(heardOf({ text: 'open it' }), { text: 'open it' })
+  assert.deepEqual([heardNotes({}), heardNotes(undefined), heardNotes({ cut: '' })], [[], [], []])
+})
 
 test('Q2: the default: the agent that asked last, else the one last sent to while it is there, else a new task', () => {
   assert.equal(talkDefault(list, 'a'), 'c', 'the newest ask, over the last sent')

@@ -2,7 +2,7 @@
 // island at the notch, the pinned circle, drops on the bar, dragging it, the talk key's pill (Q2) and its dictation,
 // whether Laki is in front (setFront), Fn's watch; main's floats IPC and the bubbles' own (each checks its window:
 // floater, card, menu, voice, talkW)
-import { AI_TO, NOTE_TO, SEL_SKIP, selectionOf, selLabel, flowLink, type FlowRef, talkDefault, type TalkFlow, talkFlows, talkShot, TODO_TO, withSelection } from '../shared/talk.ts'
+import { AI_TO, type Heard, heardOf, NOTE_TO, SEL_SKIP, selectionOf, selLabel, flowLink, type FlowRef, talkDefault, type TalkFlow, talkFlows, talkShot, TODO_TO, withSelection } from '../shared/talk.ts'
 import { changedPath } from '../shared/tray.ts'
 import { sayOf } from '../shared/ask.ts'
 import { budgetText, type WorkflowItem } from '../shared/workflow.ts'
@@ -890,7 +890,7 @@ const fromTalk = (e: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) => !!t
 ipcMain.handle('talk-text', async (e, audio: unknown) => {
   if (!fromTalk(e) && !(voice && !voice.isDestroyed() && e.sender === voice.webContents)) return { error: 'not the talk pill' } // or Say it's, in the cloud
   if (typeof audio !== 'string' || !audio || audio.length > 24 << 20) return { error: 'no recording' }
-  return rpc<{ text: string }>('voiceText', { audio }).catch((err: Error) => ({ error: err.message }))
+  return rpc<Heard>('voiceText', { audio }).then(heardOf).catch((err: Error) => ({ error: err.message }))
 })
 ipcMain.handle('talk-send', async (e, tab: unknown, said: unknown, project: unknown, withSel: unknown) => {
   if (!fromTalk(e)) return { error: 'not the talk pill' }
@@ -980,9 +980,9 @@ ipcMain.handle('talk-live-chunk', async (e, p: unknown) => {
 ipcMain.handle('talk-live-text', async (e, said: unknown) => {
   if (!fromTalk(e)) return { error: 'not the talk pill' }
   const s = (said && typeof said === 'object' ? said : {}) as Record<string, unknown>
-  if (typeof s.text === 'string') return rpc<{ text: string }>('voiceText', { text: s.text.slice(0, 20000) }).catch((err: Error) => ({ error: err.message })) // every piece heard: cleaned as the window's (fillers, your word fixes)
+  if (typeof s.text === 'string') return rpc<Heard>('voiceText', { text: s.text.slice(0, 20000) }).then(heardOf).catch((err: Error) => ({ error: err.message })) // every piece heard: cleaned as the window's (fillers, your word fixes)
   if (typeof s.audio !== 'string') return { error: 'nothing heard' }
-  return rpc<{ text: string }>('voiceText', { audio: s.audio, ...(typeof s.before === 'string' && { before: s.before }), ...(s.over === true && { over: true }), ...(typeof s.pause === 'number' && { pause: s.pause }) }).catch((err: Error) => ({ error: err.message }))
+  return rpc<Heard>('voiceText', { audio: s.audio, ...(typeof s.before === 'string' && { before: s.before }), ...(s.over === true && { over: true }), ...(typeof s.pause === 'number' && { pause: s.pause }) }).then(heardOf).catch((err: Error) => ({ error: err.message }))
 })
 // B17: the agents' windows that wait, with choices a spoken pick may answer (the bubbles' items'), newest first; answered
 // as its button's click (popupAnswer), only one the pill was shown
@@ -1101,7 +1101,7 @@ ipcMain.on('talk-listen-stop', (e, keep: unknown) => fromTalk(e) && (listen ? (l
 ipcMain.handle('talk-fix', (e, text: unknown) => {
   if (!fromTalk(e)) return { error: 'not the talk pill' }
   if (typeof text !== 'string') return { error: 'no text' }
-  return rpc<{ text: string }>('voiceText', { text: text.slice(0, 20000) }).catch((err: Error) => ({ error: err.message }))
+  return rpc<Heard>('voiceText', { text: text.slice(0, 20000) }).then(heardOf).catch((err: Error) => ({ error: err.message }))
 })
 // Settings › Voice's: the languages it recognizes on this Mac ({ none }: not in this build)
 ipcMain.handle('speech-locales', e => {

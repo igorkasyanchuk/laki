@@ -7,7 +7,7 @@ import { appendFileSync } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { floatOpts, floats, guardFloat, talkW } from './floater.ts'
 import { rpc } from '../shared/conn.ts'
-import { cardPick } from '../shared/talk.ts'
+import { cardPick, type Heard as Written, heardOf } from '../shared/talk.ts'
 import type { Peek } from '../shared/tray.ts'
 import { answerCall, changedPath, inboxCards } from '../shared/tray.ts'
 import { bulkOk, bulkPick, OPEN_TAB } from '../shared/ask.ts'
@@ -214,7 +214,7 @@ ipcMain.handle('inbox-reply', async (e, key: unknown, text: unknown) => {
 ipcMain.handle('inbox-voice', async (e, audio: unknown) => {
   if (!inboxSender(e) || floats.cloudVoice !== true) return { error: 'Enable Cloud or Local Whisper in Settings › Voice' }
   if (typeof audio !== 'string' || !audio || audio.length > 25_000_000) return { error: 'no recording' }
-  return rpc<{ text: string }>('voiceText', { audio }).catch((err: Error) => ({ error: err.message }))
+  return rpc<Written>('voiceText', { audio }).then(heardOf).catch((err: Error) => ({ error: err.message }))
 })
 // Allow N safe: each card marked safe, checked again against the daemon's view now (still waiting on the same ask, bulkOk
 // still: never a standing or broad choice, a risky command, a secret or a plan) and answered with its plain yes

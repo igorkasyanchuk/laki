@@ -14,6 +14,7 @@ import type { Peek } from '../../shared/tray'
 import type { RiskLine } from '../../shared/walk'
 import { noAt } from '../../shared/tray'
 import { askScope, OPEN_TAB, sayable } from '../../shared/ask'
+import { type Heard, heardNotes } from '../../shared/talk'
 import { sayWhy, whyKey } from './sayWhy'
 import { recordMic, wavB64 } from './voiceRec'
 import { setBroadcast } from './broadcast'
@@ -35,7 +36,7 @@ type Bridge = {
     usage(): void
     quiet(minutes: number): void
     reply(key: string, text: string): Promise<{ error?: string; queued?: number }>
-    voiceText(audio: string): Promise<{ text?: string; error?: string }>
+    voiceText(audio: string): Promise<Partial<Heard> & { error?: string }>
     allowSafe(): Promise<{ allowed: number; left: number }>
   }
 }
@@ -137,9 +138,9 @@ function replyEl(c: Card, voice: boolean) {
       mic.classList.remove('rec')
       note.textContent = 'Writing it down…'
       const audio = await r.stop(true)
-      const w = audio ? await bridge?.voiceText(await wavB64(audio)) : { error: 'Nothing heard' }
+      const w = audio ? await bridge?.voiceText(await wavB64(audio)) : { error: 'Nothing heard', text: undefined }
       const [box, said] = [onScreen('input', i), onScreen('.reply-note', note)]
-      said.textContent = w?.error ?? ''
+      said.textContent = w?.error ?? heardNotes(w).join('. ')
       if (w?.text) (box.value = replyText = `${box.value.trim()} ${w.text}`.trim()), box.focus()
     }
     f.append(mic)

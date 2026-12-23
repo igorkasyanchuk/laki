@@ -276,3 +276,7 @@
   in Quiet): earcon.ts' Web Audio sines, a rising 520→680 Hz chime as a recording starts, a 620 Hz tick as it's sent,
   a falling low one when the mic fails. voice.ts' Fn and mic (from the view: its settings, `dnd.until`); the talk pill
   by App's floats `earcons` (main's FloatOpts, the pill's `Talk.earcons`; none in a smoke run or each conversation turn).
+- **What wasn't written down** (B27): voiceText's `cut` and `aiSkipped` reach the small windows (shared/talk.ts `heardOf`,
+  through `talk-text`, `talk-live-text`, `talk-fix`, `inbox-voice`) and are said as `heardNotes` has them, on the pill, Say
+  it, the Inbox's mic and the phone. With its end missing, words answer nothing and start nothing on the pill: `cutShown`
+  shows them and who gets them for `CUT_MS` (Tab, ⏎, Esc), then they go as a message.

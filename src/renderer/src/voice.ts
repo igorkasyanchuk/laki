@@ -12,7 +12,7 @@ import { api, bridge } from './api'
 import { wsShown } from './text'
 import { levels, MIC, wavB64 } from './voiceRec'
 import type { LiveSaid } from './voiceCloudLive'
-import { FLAT, FN0, type FnDo, type FnState, fnStep, HOLD_MS, liveUsd, QUIET_MS, quietSay, silenceEnd, VOICE_MAX_MS, VOICE_SHORT_MS } from '../../shared/talk'
+import { FLAT, FN0, type FnDo, type FnState, fnStep, heardNotes, HOLD_MS, liveUsd, QUIET_MS, quietSay, silenceEnd, VOICE_MAX_MS, VOICE_SHORT_MS } from '../../shared/talk'
 
 let settings: VoiceSettings = {}
 let tabs: TabView[] = [] // which terminal's agent shows a menu (its ask): no typing into it
@@ -292,14 +292,14 @@ async function write(what: Promise<LiveSaid>, target: HTMLElement | null, may: b
     const said = await what
     if (mine !== writing) return // Esc as Cloud live's last piece was written: nothing of it is sent
     const { text, fixed, fillers, swaps, cut, aiSkipped } = await api.call<{ text: string; fixed?: string[]; fillers?: number; swaps?: { term: string; heard: string }[]; cut?: string; aiSkipped?: string }>('voiceText', said)
-    const more = [...((await notes) ?? []), cut && `the end wasn't written down: ${cut}`].filter(Boolean)
+    const more = [...((await notes) ?? []), ...heardNotes({ cut })].filter(Boolean)
     if (mine !== writing) return
     set({ phase: 'idle' })
     if (text) remember(text)
     const typed = !!text && (await insert(text, target, may, force))
     // Q6: typed into a field: Undo takes it back (as ⌘Z there would)
     const back = typed && typedIn && (typedIn instanceof HTMLTextAreaElement || typedIn instanceof HTMLInputElement) ? swaps : undefined // a terminal's typing can't be taken back a word at a time
-    if ((more.length || (text && (typed || fixed?.length || fillers || aiSkipped))) && now.phase === 'idle') say([now.said, ...more, typed && 'Typed', fixed?.length && `Word fixes: ${fixed.join(', ')}`, fillers && `${fillers} filler word${fillers > 1 ? 's' : ''} removed`, aiSkipped && 'AI fix not taken: it changed too much' /* B24 */].filter(Boolean).join(' · '), typed ? () => typedIn && undoIn(typedIn) : undefined, back?.length ? back : undefined)
+    if ((more.length || (text && (typed || fixed?.length || fillers || aiSkipped))) && now.phase === 'idle') say([now.said, ...more, typed && 'Typed', fixed?.length && `Word fixes: ${fixed.join(', ')}`, fillers && `${fillers} filler word${fillers > 1 ? 's' : ''} removed`, ...heardNotes({ aiSkipped }) /* B24 */].filter(Boolean).join(' · '), typed ? () => typedIn && undoIn(typedIn) : undefined, back?.length ? back : undefined)
   } catch (e) {
     if (mine === writing) say((e as Error).message)
   }

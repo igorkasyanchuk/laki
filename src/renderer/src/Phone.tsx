@@ -10,7 +10,7 @@ import { quietChoices, quietUntil } from '../../shared/tray'
 import type { IconName } from './ui'
 import { Icon, keep, load, Num, trapTab } from './ui'
 import { still } from './motion'
-import { liveLine, liveUsd, phoneCall, type PhoneCall, type PhoneRun, type PopupTalk, quietWatch, routeOf, type RouteTab, talkFlows, VOICE_MAX_MS, VOICE_SHORT_MS } from '../../shared/talk'
+import { CUT_MS, type Heard, heardNotes, liveLine, liveUsd, phoneCall, type PhoneCall, type PhoneRun, type PopupTalk, quietWatch, routeOf, type RouteTab, talkFlows, VOICE_MAX_MS, VOICE_SHORT_MS } from '../../shared/talk'
 import { pillAnswer, speakable } from '../../shared/speak'
 import { utter } from './say'
 import { levels, MIC, recordMic, wavB64 } from './voiceRec'
@@ -348,13 +348,13 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
     try {
       const heard = await r.stop(true)
       if (!heard) return void (setPhase(''), setMsg(''))
-      const { text, cut } = await api.call<{ text: string; cut?: string }>('voiceText', heard.said)
+      const { text, cut, aiSkipped } = await api.call<Heard>('voiceText', heard.said)
       const c = phoneCall(routeOf(text, { tabs: t.tabs, flows: flows.current, projects: t.projects, aiOn: t.aiOn, aiWord: t.aiWord, note: t.note, todo: t.todo, last: t.tabs.find(x => x.tab === t.front)?.project }), { tabs: t.tabs, front: t.front, answerOnly: api.answerOnly, flows: flows.current, runs: t.runs, projects: t.projects, popups: t.popups })
       if ('none' in c) return void (setPhase(''), flash(c.none))
       if ('open' in c) return void (setPhase(''), flash(`${c.to}: opening it`), t.open(c.open))
       setPhase('route')
-      setMsg(`${[heard.note, cut && `The end wasn't written down: ${cut}`].filter(Boolean).map(x => `${x}. `).join('')}→ ${c.to}${(s => s && `: ${s}`)('text' in c.params ? c.params.text : 'add' in c.params ? c.params.add : 'prompt' in c.params ? c.params.prompt : 'task' in c.params ? c.params.task : '')}${'confirm' in c && c.confirm ? ` in “${c.confirm}”: tap Send now` : ''}`)
-      next.current = { c, timer: 'confirm' in c && c.confirm ? 0 : window.setTimeout(() => void go(), 2000) } // S75: a window's pick that isn't plain: Send now only
+      setMsg(`${[heard.note, ...heardNotes({ cut, aiSkipped })].filter(Boolean).map(x => `${x}. `).join('')}→ ${c.to}${(s => s && `: ${s}`)('text' in c.params ? c.params.text : 'add' in c.params ? c.params.add : 'prompt' in c.params ? c.params.prompt : 'task' in c.params ? c.params.task : '')}${'confirm' in c && c.confirm ? ` in “${c.confirm}”: tap Send now` : ''}`)
+      next.current = { c, timer: 'confirm' in c && c.confirm ? 0 : window.setTimeout(() => void go(), cut ? CUT_MS : 2000) } // S75: a window's pick that isn't plain: Send now only
     } catch (e) {
       setPhase('')
       flash(`Not heard: ${(e as Error).message}`)

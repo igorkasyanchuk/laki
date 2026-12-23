@@ -4375,6 +4375,8 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   in 2 s; any key or the talk key stops it. A choice that holds from now on ("don't ask again", "always"), a risky
   command, a secret or a plan is never answered by voice: the card says *click to answer*. Neither an agent nor
   remote access can turn it on.
+  When the end of what you said couldn't be written down, the pill says so, answers and starts nothing, and shows the
+  words for 5 s before they go (⏎ now, Esc not at all).
   *Speak Laki AI's answers* (off until on, with Laki AI on; *Try* plays a sample): a question you asked Laki AI with the
   key gets its answer read out by the pill, the first two sentences only, without code, links, paths or anything
   secret-shaped, in a voice of the answer's language when macOS has one; Esc or the key again stops it, and it never

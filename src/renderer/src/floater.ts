@@ -19,7 +19,7 @@ import type { Ask } from '../../shared/types'
 import { base64, dropText, initials, noteWhole, wavOf } from './text'
 import type { SpeechLine } from '../../shared/speech'
 import { spokenMode } from '../../shared/ask'
-import { type ConvoNote, convoNext, convoTake, guardOf, neverAsk, heldWord, liveLine, liveUsd, popupPick, type PopupTalk, spokenNo, talkStopped } from '../../shared/talk'
+import { type ConvoNote, convoNext, convoTake, CUT_MS, guardOf, type Heard, heardNotes, neverAsk, heldWord, liveLine, liveUsd, popupPick, type PopupTalk, spokenNo, talkStopped } from '../../shared/talk'
 import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLOW_ASKS, flowSpoken, NOTE_TO, TODO_TO, type Route, routeOf, spokenAnswer, type RouteTab, type TalkFlow, talkDefault, talkingOver, talkName, talkNext, talkTime, VOICE_MAX_MS, VOICE_SHORT_MS, FLAT, levelOf, QUIET_MS, quietSay } from '../../shared/talk'
 import { personalOutput } from '../../shared/speak'
 import { HIDDEN, stripHidden, voiceFix } from '../../shared/types'
@@ -107,9 +107,9 @@ type Bridge = {
     onTalkKey: (cb: () => void) => void
     onTalkSpeak?: (cb: (text: string) => void) => void
     onTalkNote?: (cb: (n: TalkNote) => void) => void
-    talkText: (audio: string) => Promise<{ text?: string; error?: string }>
+    talkText: (audio: string) => Promise<Partial<Heard> & { error?: string }>
     talkLiveChunk?: (p: { id: string; audio?: string; end?: true }) => Promise<{ text?: string; cost?: number }> // B13
-    talkLiveText?: (said: object) => Promise<{ text?: string; error?: string }>
+    talkLiveText?: (said: object) => Promise<Partial<Heard> & { error?: string }>
     talkPopup?: (id: string, a: { choice: string } | { values: Record<string, string> }) => Promise<{ error?: string }> // B17: popupAnswer
     talkGuard?: (text: string) => Promise<{ pattern?: string; until?: number; silent?: number; error?: string }> // X32: guardAdd
     talkSend: (tab: string, text: string, project?: string, selection?: boolean) => Promise<{ kept?: boolean; error?: string; queued?: boolean; new?: boolean; ai?: boolean; speak?: boolean; shot?: boolean; noShot?: string }>
@@ -118,7 +118,7 @@ type Bridge = {
     talkListen: () => Promise<{ error?: string }>
     onTalkHeard: (cb: (x: SpeechLine | { kind: 'end' }) => void) => void
     talkListenStop: (keep: boolean) => void
-    talkFix: (text: string) => Promise<{ text?: string; error?: string }>
+    talkFix: (text: string) => Promise<Partial<Heard> & { error?: string }>
     talkAnswer: (tab: string, n: number, label: string, say?: string) => Promise<{ error?: string }>
     talkList?: () => Promise<TalkTab[]>
     onTalkHeld?: (cb: (id: string) => void) => void
@@ -972,7 +972,8 @@ function voicePage() {
       if (!w || w.error || !w.text?.trim()) return void ((note.textContent = w?.error ? `Not written down: ${w.error}` : 'Nothing heard'), note.classList.add('bad'))
       text.setRangeText(w.text.trim(), text.selectionStart, text.selectionEnd, 'end')
       text.dispatchEvent(new Event('input'))
-      note.textContent = hint
+      note.textContent = heardNotes(w).join('. ') || hint // B27
+      note.classList.toggle('bad', !!w.cut)
       return void text.focus()
     }
     if (opening) return
@@ -1141,6 +1142,7 @@ function talkPage() {
   let ai = false // Laki AI on: a Tab target
   let phase: 'wait' | 'rec' | 'writing' | 'route' | 'answer' | 'sending' | 'sent' | 'speak' | 'card' | 'agent' = 'wait' // speak: Laki AI's answer awaited, then read out; agent: a conversation's agent at work, its finish awaited
   let routed: { text: string; t: ReturnType<typeof setTimeout> } | undefined // Q5: shown before it goes
+  let aside = '' // B27: said with where the words went: Laki AI's fix wasn't taken
   let stopRec: ((send: boolean) => void) | undefined
   let closeLate = false // a conversation's end said first: the pill goes a moment later
   let lateT: ReturnType<typeof setTimeout> | undefined
@@ -1458,7 +1460,7 @@ function talkPage() {
       if (ended) return
       ended = true
       onHeard = undefined
-      void bridge?.talkFix(text).then(w => heard(w?.text ?? text), () => heard(text))
+      void bridge?.talkFix(text).then(w => heard(w?.text ?? text, null, 0, w), () => heard(text))
     }
     onHeard = x => {
       if (x.kind === 'level') setLevel(x.level), x.level >= FLAT && (loud = Date.now()), convo && (ep = convoEp(ep, x.level))
@@ -1505,9 +1507,9 @@ function talkPage() {
     const w = await lv.stop().then(x => bridge!.talkLiveText!(x.said), (e: Error) => ({ error: e.message, text: undefined }))
     heardEl.hidden = true
     if (w?.error) return void ((convo = undefined), say(w.error, true), setTimeout(close, 4000))
-    void heard(w?.text?.trim() || undefined, null)
+    void heard(w?.text?.trim() || undefined, null, 0, w)
   }
-  async function heard(given?: string, audio?: Blob | null, skip = 0) { // skip: ms of the recording before its speech
+  async function heard(given?: string, audio?: Blob | null, skip = 0, was?: Partial<Heard>) { // skip: ms of the recording before its speech; was: what came with the words given
     phase = 'writing'
     say('Writing it down…')
     let text = given ?? ''
@@ -1518,11 +1520,14 @@ function talkPage() {
         const w = await bridge?.talkText(base64(wavOf(pcm.subarray(Math.min(pcm.length, Math.floor((skip / 1000) * 16000))), 16000))) // billed by the second: not the wait before it
         if (w?.error) return void ((convo = undefined), say(w.error, true), setTimeout(close, 4000))
         text = w?.text?.trim() ?? ''
+        was = w
       } catch (e) {
         return void ((convo = undefined), say((e as Error).message, true), setTimeout(close, 4000))
       }
     }
-    if (!text) return convo ? void listenNow() : void (say('Nothing heard', true), setTimeout(close, 1500))
+    if (!text) return convo ? void listenNow() : void (say([...heardNotes(was), 'Nothing heard'][0], true), setTimeout(close, was?.cut ? 4000 : 1500))
+    aside = heardNotes({ aiSkipped: was?.aiSkipped })[0] ?? ''
+    if (was?.cut) return cutShown(text, was)
     if (convo) {
       heardEl.textContent = `“${text}”`
       heardEl.hidden = false
@@ -1585,6 +1590,19 @@ function talkPage() {
     phase = 'route'
     say(`${r.how}: sends in a moment · Tab: another · ⏎ now · Esc stops it`)
     routed = { text: r.rest, t: setTimeout(() => void send(r.rest), routeLong(r, list, cfg!)) }
+  }
+  // B27: its end wasn't written down: no answer, no command, nothing started; the words and who gets them shown CUT_MS
+  // (Tab: another, ⏎: now, Esc: not at all), then they go
+  function cutShown(text: string, was: Partial<Heard>) {
+    const r = cfg && routeOf(text, { tabs: list, projects: cfg.projects, aiOn: cfg.aiOn, aiWord: cfg.aiWord, note: cfg.note, todo: cfg.todo, last: cfg.last })
+    const at = r && routeTo(r)
+    if (at && r.rest) (to = at.tab), (toProject = at.project), (text = r.rest)
+    show()
+    phase = 'route'
+    heardEl.textContent = `“${text}”`
+    heardEl.hidden = false
+    say(`${heardNotes(was).join('. ')} · sends in ${CUT_MS / 1000} s · Tab: another · ⏎ now · Esc stops it`, true)
+    routed = { text, t: setTimeout(() => void send(text), CUT_MS) }
   }
   // "Run <workflow>." (Q5): one that can start, as a spoken answer is shown (2 s · ⏎ now · Tab: the words as a message
   // instead · Esc stops it), then started; several: their names, nothing started; one with inputs to give, not allowed
@@ -1693,11 +1711,12 @@ function talkPage() {
       const copied = await navigator.clipboard?.writeText(text).then(() => true, () => false)
       return void (say(`Not sent: ${r.error}${copied ? '. Copied, paste it' : ''}`, true), after(5000))
     }
+    if (r?.new && aside && !convo) return void (say(`Started a new task · ${aside}`), after(2500))
     if (r?.new) return convo ? void (say(`Started a new task: ${name}`), after(2000)) : close() // the new task's window has it
-    if (r?.kept) return void (say(`Added to ${name}`), (undo.hidden = false), after(4000)) // Q5b: a note's line, a Backlog's item; Undo takes it out
+    if (r?.kept) return void (say(`Added to ${name}${aside && ` · ${aside}`}`), (undo.hidden = false), after(4000)) // Q5b: a note's line, a Backlog's item; Undo takes it out
     if (r?.ai && r.speak) return void ((phase = 'speak'), say(`Asked Laki AI${r.shot ? ' with your screen' : ''}: its answer is read out here · Esc stops${r.noShot ? ` (no screen: ${r.noShot})` : ''}`, !!r.noShot), (waitSpeak = setTimeout(() => (convo ? next() : close()), 120_000))) // a long answer, or one queued behind another: given up on
     if (r?.ai) return void (say(`Asked Laki AI${r.shot ? ' with your screen' : ''}: its answer is on the AI page${r.noShot ? ` (no screen: ${r.noShot})` : ''}`, !!r.noShot), after(r.noShot ? 5000 : 2500))
-    say(`${r?.queued ? `Sent to ${name}: it gets it when its turn ends` : `Sent to ${name}`}${convo && to ? ' · read out when it finishes · Esc ends' : ''}`)
+    say(`${r?.queued ? `Sent to ${name}: it gets it when its turn ends` : `Sent to ${name}`}${convo && to ? ' · read out when it finishes · Esc ends' : ''}${aside && ` · ${aside}`}`)
     undo.hidden = !r?.queued
     if (convo && to) return void ((convo.agent = to), (phase = 'agent')) // an agent's: its finish read out (main's talk-note), then it listens
     after(4000)

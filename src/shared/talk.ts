@@ -651,6 +651,13 @@ export function popupPick(text: string, p: PopupTalk): PopupPick | undefined {
   }
 }
 
+// B27: what the daemon's voiceText says beside the words: the end it couldn't write down (cut, why), and Laki AI's fix it
+// didn't take. heardOf: its answer as main hands it to a small window; heardNotes: both in words, for whoever shows them.
+// Words with their end missing answer nothing and start nothing: shown CUT_MS with who they'd go to, then sent
+export type Heard = { text: string; cut?: string; aiSkipped?: string }
+export const heardOf = (r: Heard): Heard => ({ text: r.text, ...(r.cut && { cut: r.cut }), ...(r.aiSkipped && { aiSkipped: r.aiSkipped }) })
+export const heardNotes = (r?: { cut?: string; aiSkipped?: string }): string[] => [...(r?.cut ? [`The end wasn't written down: ${r.cut}`] : []), ...(r?.aiSkipped ? ['AI fix not taken: it changed too much'] : [])]
+export const CUT_MS = 5000
 // X32: a rule for the night, said or typed in a line: "Until 09:00, don't push", "до ранку не пуш", "до утра не мержить".
 // Its until (when.ts parseAt; morning: 9:00), what it holds back (a word: push, deploy, merge…) and its note; a rule for a
 // day at most. guardHits: the live ones a permission's command or tool has as a whole word (any characters in a pattern
