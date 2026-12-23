@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.109.0 · Dec 23, 2026
 
 - Give a workspace of yours to a bot to look after: *Give to bot…* in its menu, with a note; *Take back* ends it. It hears its turns, checks and PR, and asks you before it merges, ships or archives (`laki bot follow`).
 - Voice: "Remind me to check the build at 5pm" (or "Нагадай завтра о 9…") to the talk key or the phone's talk button sets a reminder; with no time said, it asks when.
