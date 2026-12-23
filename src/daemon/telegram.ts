@@ -599,7 +599,7 @@ const wsState = (ws: string) => (st => (st.some(r => r.status === 'waiting') ? '
 const DOTS: Record<string, string> = { waiting: '🟡', running: '🔵', done: '🟢', idle: '⚪', none: '▫️' }
 // a workspace as words (wsWords: no name kept, its id's: do-we-need-to is "do we need to"; a PR-named one its PR's title)
 const wsWordsOf = (w: Pick<Workspace, 'id' | 'name'>) => wsWords({ ...w, pr: prs.get(w.id) })
-const wsName = (id: string) => (w => (w ? wsWordsOf(w) : id))(state.workspaces.find(x => x.id === id))
+export const wsName = (id: string) => (w => (w ? wsWordsOf(w) : id))(state.workspaces.find(x => x.id === id))
 // a workspace a command names (ok: the ones it may be): by its name or words first, then by its id
 const wsIs = (arg: string, ok: (w: Workspace) => boolean) => {
   const a = arg.toLowerCase()
@@ -967,6 +967,31 @@ function tabFor(m: TgMessage, arg: string) {
   return w ? state.tabs.find(t => t.workspace === w.id && tracked(t)) : undefined
 }
 const DOT: Record<string, string> = { waiting: '🟡', running: '🔵', idle: '🟢' }
+// /status, and Slack's (M37): who needs you, works, is done; an ask's words redacted, none with titles only; nothing Recording mode hides
+export type StatusView = { tabs: { id: string; name: string; workspace: string; status: string; done: boolean }[]; flows?: FlowView[] }
+export function statusGroups(v: StatusView, titles: boolean) {
+  const tabs = v.tabs.filter(t => tracked(state.tabs.find(x => x.id === t.id) ?? ({} as never)) && shownWs(t.workspace))
+  const group = (title: string, l: typeof tabs, q = false) => ({
+    title,
+    n: l.length,
+    rows: l.slice(0, 15).map(t => ({ dot: DOT[t.status] ?? '⚪', text: `${wsName(t.workspace)} · ${t.name}`, ask: q && !titles ? (p => p && redact(cut(`${p.tool}: ${p.what}`, 120)))(rtOf(t.id).perm) : undefined, code: true })),
+  })
+  // M6: the workflow runs that wait on you (one whose agent asks is among the tabs)
+  const runs = (v.flows ?? []).filter(r => !r.sim && r.wait && FLOW_ASKS.includes(r.wait.kind) && r.status === 'waiting' && (r.ws ? !!shownWs(r.ws) : !(state.settings?.recording && state.projects.find(p => p.id === r.project)?.private)))
+  const asks = { title: 'Workflows that ask', n: runs.length, rows: runs.slice(0, 15).map(r => ({ dot: '🟡', text: cut(r.name, 80), ask: !titles && r.wait && 'question' in r.wait ? redact(cut(r.wait.question, 200)) : undefined, code: false })) }
+  return [group('Needs you', tabs.filter(t => t.status === 'waiting'), true), asks, group('Working', tabs.filter(t => t.status === 'running')), group('Done', tabs.filter(t => t.status === 'idle' && t.done))].filter(g => g.n)
+}
+/** The lines that fit in max characters, then how many more. */
+export function fitLines(all: string[], max: number) {
+  let size = 0
+  const fit = all.filter(l => (size += l.length + 1) <= max)
+  return `${fit.join('\n')}${fit.length < all.length ? `\n…and ${all.length - fit.length} more` : ''}`
+}
+/** quiet 2h, 30m, off (nothing said: an hour): its minutes; undefined: no time. */
+export const quietFor = (arg: string) => (/^off$/i.test(arg) ? 'off' : (n => (n && Number(n[1]) ? Number(n[1]) * (/^h/i.test(n[2] ?? 'm') ? 60 : 1) : undefined))(/^(\d{1,4})\s*(m|min|h|hours?)?$/i.exec(arg || '1h')))
+export const quietSaid = (until: number) => `Do not disturb until ${new Date(until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}: only an important workspace's asks come.`
+/** a workspace named in words, one a chat may see: its first agent's tab */
+export const tabNamed = (arg: string) => (w => w && state.tabs.find(t => t.workspace === w.id && tracked(t)))(wsIs(arg, x => !!shownWs(x.id)))
 async function command(c: string, arg: string, m: TgMessage) {
   const known = COMMANDS.find(x => x[0] === c)
   if (c === 'cancel') return void sayIn(m, newIn ? ((newIn = undefined), 'Dropped: no new workspace.') : 'Nothing to cancel.')
@@ -1000,27 +1025,17 @@ async function command(c: string, arg: string, m: TgMessage) {
   }
   const titles = !!state.telegram?.detail
   if (c === 'status') {
-    const v = await act<{ tabs: { id: string; name: string; workspace: string; status: string; done: boolean }[]; flows?: FlowView[] }>('state', {})
-    const rows = v.tabs.filter(t => tracked(state.tabs.find(x => x.id === t.id) ?? ({} as never)) && shownWs(t.workspace))
-    const group = (title: string, l: typeof rows, q = false) =>
-      l.length ? [`<b>${title} · ${l.length}</b>`, ...l.slice(0, 15).map(t => `${DOT[t.status] ?? '⚪'} ${esc(wsName(t.workspace))} · ${esc(t.name)}${q && !titles ? (p => (p ? `: <code>${esc(redact(cut(`${p.tool}: ${p.what}`, 120)))}</code>` : ''))(rtOf(t.id).perm) : ''}`)] : []
-    // M6: the workflow runs that wait on you (one whose agent asks is among the tabs)
-    const runs = (v.flows ?? []).filter(r => !r.sim && r.wait && FLOW_ASKS.includes(r.wait.kind) && r.status === 'waiting' && (r.ws ? !!shownWs(r.ws) : !(state.settings?.recording && state.projects.find(p => p.id === r.project)?.private)))
-    const asks = runs.length ? [`<b>Workflows that ask · ${runs.length}</b>`, ...runs.slice(0, 15).map(r => `🟡 ${esc(cut(r.name, 80))}${!titles && r.wait && 'question' in r.wait ? `: ${esc(redact(cut(r.wait.question, 200)))}` : ''}`)] : []
-    const all = [...group('Needs you', rows.filter(t => t.status === 'waiting'), true), ...asks, ...group('Working', rows.filter(t => t.status === 'running')), ...group('Done', rows.filter(t => t.status === 'idle' && t.done))]
+    const groups = statusGroups(await act<StatusView>('state', {}), titles)
     // Telegram takes 4,096 characters: the lines that fit, then how many more
-    let size = 0
-    const fit = all.filter(l => (size += l.length + 1) <= 3600)
-    return void sayIn(m, fit.length ? `${fit.join('\n')}${fit.length < all.length ? `\n…and ${all.length - fit.length} more` : ''}` : 'Nothing needs you, nothing is working.')
+    const said = fitLines(groups.flatMap(g => [`<b>${g.title} · ${g.n}</b>`, ...g.rows.map(r => `${r.dot} ${esc(r.text)}${r.ask ? `: ${r.code ? `<code>${esc(r.ask)}</code>` : esc(r.ask)}` : ''}`)]), 3600)
+    return void sayIn(m, said || 'Nothing needs you, nothing is working.')
   }
   if (c === 'find') return sayFind(m, arg, titles) // awaited: a refusal reaches command's catch (Not done), never unhandled
   if (c === 'quiet') {
-    if (/^off$/i.test(arg)) return void (await act('dndSet', { off: true }), sayIn(m, 'Do not disturb is off.'))
-    const n = /^(\d{1,4})\s*(m|min|h|hours?)?$/i.exec(arg || '1h')
-    if (!n || !Number(n[1])) return void sayIn(m, 'How long? /quiet 2h, /quiet 30m, /quiet off')
-    const minutes = Number(n[1]) * (/^h/i.test(n[2] ?? 'm') ? 60 : 1)
-    const r = await act<{ until: number }>('dndSet', { minutes })
-    return void sayIn(m, `Do not disturb until ${new Date(r.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}: only an important workspace's asks come.`)
+    const min = quietFor(arg)
+    if (!min) return void sayIn(m, 'How long? /quiet 2h, /quiet 30m, /quiet off')
+    if (min === 'off') return void (await act('dndSet', { off: true }), sayIn(m, 'Do not disturb is off.'))
+    return void sayIn(m, quietSaid((await act<{ until: number }>('dndSet', { minutes: min })).until))
   }
   if (c === 'new') {
     // its project: the longest name (or id) the words start with, so a name with spaces works

@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import WebSocket from 'ws'
 import { readCapped, readJson, writeAtomic } from '../shared/conn.ts'
 import type { Slack, SlackView } from '../shared/types.ts'
+import { tgScreen } from '../shared/tgmd.ts'
 import { changed, fileSave, imageSave, log, runningNow, runningSay, save, state } from './core.ts'
 import { turnPrefix } from './turnModel.ts'
 import { dir } from './dir.ts'
@@ -19,6 +20,7 @@ import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
 import type { PhoneFile } from './phoneFile.ts'
 import { pushText, type Push } from './push.ts'
 import { redact } from './share.ts'
+import { fitLines, quietFor, quietSaid, statusGroups, type StatusView, tabNamed, wsName } from './telegram.ts'
 import { heardWords } from './voiceNote.ts'
 
 // Slack's Web API, or tests' fake on this Mac (LAKI_SLACK_API, as LAKI_TELEGRAM_API)
@@ -254,6 +256,40 @@ function botNamed(text: string, heard = false) {
     if (m?.[1].trim()) return { id: b.id, name: b.name, text: m[1].trim() }
   }
 }
+// M37: what Telegram's Answer reads, in a paired person's DM (never a channel, where others are): status, diff <workspace>,
+// screen <workspace>, quiet [30m|2h|off]; a workspace Recording mode hides isn't there. undefined: none of these
+const HELP = 'Send *status*, *diff &lt;workspace&gt;*, *screen &lt;workspace&gt;*, *quiet 2h* (30m, off), *bots*, *stop all*, or “Name: task” for a bot.'
+const LONG = 3400
+const tick = (s: string) => plain(s.replace(/`/g, "'"))
+async function command(text: string): Promise<string | undefined> {
+  const [, word, rest = ''] = /^\/?(status|help|(?:diff|screen|quiet)(?=\s|$))\s*([^]*)$/i.exec(text) ?? []
+  const c = word?.toLowerCase()
+  const arg = rest.trim()
+  if (!c || (arg && (c === 'status' || c === 'help'))) return // "status of the release?" is no command
+  if (c === 'help') return HELP
+  const act = slackHooks.call!
+  if (c === 'status') return fitLines(statusGroups((await act('state', {})) as StatusView, false).flatMap(g => [`*${g.title} · ${g.n}*`, ...g.rows.map(r => `${r.dot} ${plain(r.text)}${r.ask ? `: ${r.code ? `\`${tick(r.ask)}\`` : plain(r.ask)}` : ''}`)]), LONG) || 'Nothing needs you, nothing is working.'
+  if (c === 'quiet') {
+    const min = quietFor(arg)
+    if (!min) return 'How long? quiet 2h, quiet 30m, quiet off'
+    if (min === 'off') return (await act('dndSet', { off: true }), 'Do not disturb is off.')
+    return quietSaid(((await act('dndSet', { minutes: min })) as { until: number }).until)
+  }
+  const t = arg ? tabNamed(arg) : undefined
+  if (!t) return arg ? `No workspace ${plain(arg.slice(0, 80))} with an agent: *status* lists those at work.` : `Which one? ${c} &lt;workspace&gt;`
+  const head = `*${plain(t.name)}* in *${plain(wsName(t.workspace))}*`
+  if (c === 'screen') {
+    // its last lines that fit, as Slack will count them
+    let size = 0
+    const lines = tgScreen(redact(String(await act('screen', { target: t.id, lines: 40 })))).split('\n').reverse()
+    const shown = lines.map(tick).filter(l => (size += l.length + 1) <= LONG)
+    return `${head}\n\`\`\`\n${shown.reverse().join('\n')}\n\`\`\``
+  }
+  const { files } = (await act('diff', { ws: t.workspace })) as { files: { path: string; add: number; del: number }[] }
+  if (!files.length) return `${head}: no changes`
+  const sum = (k: 'add' | 'del') => files.reduce((n, f) => n + f[k], 0)
+  return `${head}: +${sum('add')} −${sum('del')} · ${files.length} file${files.length === 1 ? '' : 's'}\n${fitLines(files.map(f => `\`${tick(f.path.slice(-120))}\` +${f.add} −${f.del}`), LONG)}`
+}
 const AI_WHERE = 'Slack, in a thread: answer short, in plain Markdown; laki:// links and Laki\'s pages don\'t open there. From there your tools do only what the chat may: read the workspaces, screens and diffs, message an agent; anything else is for the Mac.'
 type Ev = { type?: string; subtype?: string; bot_id?: string; user?: string; text?: string; channel?: string; channel_type?: string; ts?: string; thread_ts?: string; files?: { name?: string; mimetype?: string; size?: number; url_private_download?: string }[] }
 async function message(ev: Ev) {
@@ -273,7 +309,7 @@ async function message(ev: Ev) {
     told.delete(u)
     log(`slack: paired ${u}`)
     save(), changed()
-    return void quiet(say(channel, `Paired: Laki's asks come here, and “Name: task” goes to that bot. /bots lists them.`, thread))
+    return void quiet(say(channel, `Paired: Laki's asks come here. ${HELP}`, thread))
   }
   if (!paired(u)) return refuse(u, channel, thread)
   if (/^\/?bots$/i.test(text)) return void quiet(say(channel, botsList(), thread))
@@ -317,8 +353,12 @@ async function message(ev: Ev) {
     const how = (r: unknown) => ((x => (x?.steered ? `_Sent into ${name()}'s turn._` : x?.queued ? `_Queued for ${name()}: it goes when its turn ends._` : `_Sent to ${name()}._`))(r as { steered?: boolean; queued?: number } | undefined))
     return void (await words().then(t => slackHooks.call?.('send', { target: tab, whenIdle: true, steer: true, ...turnPrefix(t) /* U66: !model, !effort */ })).then(r => quiet(say(channel, how(r), thread)), e => quiet(say(channel, `Not sent: ${slackScrub((e as Error).message)}`, thread))))
   }
+  if (ev.channel_type === 'im' && !bot && !ev.files?.length) {
+    const r = await command(text).catch((e: Error) => `Not done: ${plain(slackScrub(e.message))}`)
+    if (r) return (log(`slack: ${u} ${text.split(/\s/)[0]}`), quiet(say(channel, r, thread)))
+  }
   const b = botNamed(text) ?? (spoke ? botNamed(text, true) : undefined) ?? (bot && (text || ev.files?.length) ? { id: bot.id, name: bot.name, text } : undefined)
-  if (!b) return void quiet(say(channel, 'Name a bot: “Reviewer: look at the open PRs”. /bots lists them.', thread))
+  if (!b) return void quiet(say(channel, ev.channel_type === 'im' ? HELP : 'Name a bot: “Reviewer: look at the open PRs”. /bots lists them.', thread))
   if (!slackHooks.ai) return
   const images: string[] = []
   const files: string[] = []

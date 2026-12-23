@@ -470,6 +470,53 @@ test('M20: stop all from Slack: the count first, a wrong number stops nothing, t
   await until(async () => (await status()).every((x: string) => x !== 'running'), 'both stopped', 15000)
 })
 
+test('M37: status, diff, screen and quiet in a paired person\'s DM: a secret masked, a private workspace left out in Recording mode; none in a channel, nor for anyone else', async t => {
+  const s = await fakeSlack(t)
+  const rig = await fresh(t, { env: { LAKI_SLACK_API: s.url } })
+  await rig.rpc('slackSet', { appToken: APP, botToken: BOT })
+  const { code } = await rig.rpc('slackPair')
+  await until(() => s.up(), 'the socket')
+  let n = 1
+  const asked = async (text: string, o: object = {}) => {
+    const was = s.of('chat.postMessage').length
+    s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text, ts: `${++n}.0`, ...o })
+    return (await until(() => s.of('chat.postMessage')[was], `an answer to ${text}`))!.body.text as string
+  }
+  assert.match(await asked(`pair ${code}`), /^Paired: .*\*status\*.*\*diff .*\*screen .*\*quiet 2h\*.*\*bots\*.*\*stop all\*.*“Name: task”/)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'fix-login' })
+  const tab = await rig.tab(w.id)
+  await until(async () => (await rig.screen(tab.id)).includes('>'), 'claude up')
+  assert.equal(await asked('Status'), 'Nothing needs you, nothing is working.')
+  await rig.rpc('input', { tab: tab.id, data: `slow ghp_${'a1B2'.repeat(9)} \`<!channel>\r` })
+  await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id).status === 'running', 'at work')
+  assert.match(await asked('/status'), /^\*Working · 1\*\n🔵 fix login · claude$/)
+  const screen = await asked('SCREEN fix-login')
+  assert.match(screen, /^\*claude\* in \*fix login\*\n```\n[^]*'&lt;!channel&gt;[^]*\n```$/)
+  assert.ok(!screen.includes('a1B2a1B2'), 'a secret masked')
+  assert.ok(screen.length <= 3500)
+  assert.equal(await asked('diff fix-login'), '*claude* in *fix login*: no changes')
+  writeFileSync(join((await rig.rpc('state')).workspaces.find((x: any) => x.id === w.id).path, 'new.txt'), 'one\ntwo\n')
+  assert.match((await until(async () => (r => !/no changes/.test(r) && r)(await asked('diff fix-login')), 'its new file')) as string, /: \+2 −0 · 1 file\n`new\.txt` \+2 −0$/)
+  assert.match(await asked('diff'), /^Which one\?/)
+  assert.match(await asked('screen nope'), /^No workspace nope with an agent/)
+  assert.match(await asked('quiet 30m'), /^Do not disturb until/)
+  assert.ok((await rig.rpc('state')).dnd?.until > Date.now() + 25 * 60_000)
+  assert.match(await asked('quiet soon'), /^How long\?/)
+  assert.equal(await asked('quiet off'), 'Do not disturb is off.')
+  assert.equal((await rig.rpc('state')).dnd, undefined)
+  // no command: the help in a DM; a channel's mention gets none of it
+  assert.match(await asked('status of the release?'), /^Send \*status\*/)
+  assert.match(await asked('<@UBOT> screen fix-login', { type: 'app_mention', channel: 'C1', channel_type: 'channel' }), /^Name a bot/)
+  // Recording mode: a private workspace isn't there; someone not paired: told no, and no more
+  await rig.rpc('wsSet', { id: w.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  assert.equal(await asked('status'), 'Nothing needs you, nothing is working.')
+  for (const c of ['screen', 'diff']) assert.match(await asked(`${c} fix-login`), /^No workspace fix-login/)
+  await rig.rpc('settingsSet', { recording: false })
+  assert.doesNotMatch(await asked('status', { user: 'U9', channel: 'DU9' }), /fix.login|Working/)
+})
+
 // U66: a reply under an agent's file with a leading !model: its /model first, then the words; an unknown effort said back
 test('U66: !model in a Slack thread: the agent switches first, then gets the words; !effort turbo is said back and not sent', async t => {
   const s = await fakeSlack(t)

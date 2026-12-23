@@ -111,7 +111,8 @@ or a run's harmless one, M11: `slTaps: run.quick`, as Telegram's; any other wait
 `apps.connections.open` (the app token), a `ws` client to its URL (wss:, or 127.0.0.1 for tests' `LAKI_SLACK_API`), each
 envelope acknowledged before it's handled (a slash command's text in its ack), a drop again in 1 s doubling to 60 s
 (1 s after a `hello`), only while someone's paired or a code waits. Its calls through main.ts' `slackHooks.call`:
-Telegram's gate at Answer (`TELEGRAM_OK`'s `answer` methods, `TG_SAYS`, ANSWER's checks); "Name: task" to that bot's
+Telegram's gate at Answer (`TELEGRAM_OK`'s `answer` methods, `TG_SAYS`, ANSWER's checks); M37: `status`, `diff`, `screen`,
+`quiet` in the DM alone (`command`, on telegram.ts' `statusGroups`, `quietFor`, `tabNamed`: nothing Recording mode hides); "Name: task" to that bot's
 chat (`aiAsk`, queued); C15: with `progress`, its *is on it* line is edited (`chat.update`) with the newest tool its
 turn called (`slackHooks.tool`, main.ts: the chat's last tool line since then, `aiState`'s, not a Laki line), `LIVE_MS`
 (30 s; `LAKI_SLACK_LIVE_MS`, tests') apart at most and only when it changed; its answer stops it, the line left as it
