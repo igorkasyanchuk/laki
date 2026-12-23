@@ -248,7 +248,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
         const [blocks, rows] = await js<[number, number]>("[document.querySelectorAll('.full-review .dl-block').length, document.querySelectorAll('.full-review .dl-block .dl-add').length]")
         if (blocks !== 8 || rows > 2000) throw new Error(`${blocks} blocks, ${rows} rows drawn`)
         // the comment box on one of its first rows stays while the view is far down; so does a selection there
-        const row = "document.querySelectorAll('.full-review .dl-block .dl-add')[5]"
+        const row = "document.querySelector('.full-review .dl-block').querySelectorAll('.dl-add')[5]"
         const far = async () => {
           await js("document.querySelectorAll('.full-review .dl-block')[5].scrollIntoView({ block: 'center' })")
           await waitFor(() => js<boolean>("!!document.querySelectorAll('.full-review .dl-block')[5].firstElementChild"), 'its far rows')
@@ -260,6 +260,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
         await far()
         if (!(await has('.fr-cpop textarea'))) throw new Error('the comment box went')
         await near()
+        await waitFor(() => js<boolean>(`!!${row}`), 'its first rows')
         await js(`${row}.dispatchEvent(new MouseEvent('click', { bubbles: true }))`)
         await waitFor(async () => !(await has('.fr-cpop')), 'the comment box closed')
         await far()
@@ -270,6 +271,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
         await far()
         if (!(await js<boolean>("getSelection().toString().includes('row 6')"))) throw new Error('the selection went')
         await js('getSelection().removeAllRanges()')
+        // it alone: the change map marks the rows in view, their hunk's head in a block not drawn
+        await js("(e => (Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, 'long.txt'), e.dispatchEvent(new Event('input', { bubbles: true })), 0))(document.querySelector('.full-review .fr-filter input, .full-review input.fr-filter'))")
+        await waitFor(() => has('.full-review .cmap'), 'the change map')
+        await far()
+        await waitFor(() => js<boolean>("(m => { const [f, r] = [m.querySelector('b'), m].map(x => x.getBoundingClientRect()), y = f.top + f.height / 2; return [...m.querySelectorAll('i')].some(i => (b => b.top <= y && b.bottom >= y)(i.getBoundingClientRect())) })(document.querySelector('.full-review .cmap'))"), 'the map marked where you are')
+        await js("(e => (Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, ''), e.dispatchEvent(new Event('input', { bubbles: true })), 0))(document.querySelector('.full-review .fr-filter input, .full-review input.fr-filter'))")
         await js("document.querySelectorAll('.full-review, .full-review *').forEach(e => e.dispatchEvent(new CustomEvent('laki-find')))")
         await waitFor(() => has('.full-review .diff-find input'), 'the find bar')
         await typeIn('.full-review .diff-find input', 'row 2950')
