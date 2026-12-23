@@ -11,7 +11,7 @@ import { createPortal } from 'react-dom'
 import { usePageSlot } from './StatusBar'
 import { routeRoom } from '../../shared/roomRoute'
 import { Modal } from './panels'
-import { askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_PROMPTS, BOT_STARTERS, BOT_TEAMS, BOT_WIP, effortsFor, fromOutside, fromWords, IDLE_MAX, TAB_COLORS, WAKE_MAX } from '../../shared/types'
+import { type AiSettings, askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_PROMPTS, BOT_STARTERS, BOT_TEAMS, BOT_WIP, effortsFor, fromOutside, fromWords, IDLE_MAX, TAB_COLORS, WAKE_MAX } from '../../shared/types'
 import { hasCap } from '../../shared/caps'
 import { focusDone, focusOf } from '../../shared/botFocus'
 import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotFocus, BotNext, BotProcOut, BotThread, BotView, PlanKind, View } from '../../shared/types'
@@ -47,6 +47,14 @@ type ChatData = { chat: AiMsg[]; busy: boolean; queue?: string[] }
 const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
 // A44: where it works: what it started, and its part of yours
 const worksIn = (view: View, b: BotView) => botWorkspacesOf(b, view.workspaces.filter(w => !w.archived), view.tabs)
+
+// U118: what a bot has when its own is unset: Settings › AI's now, a click opens it
+const aiNow = (ai?: AiSettings) => ai?.preset ?? BACKENDS[ai?.backend ?? 'openrouter']
+const AiLink = ({ children }: { children: ReactNode }) => (
+  <button type="button" className="link" onClick={() => openExternal('laki://settings/ai?spot=Runs%20with')}>
+    Settings › AI ({children})
+  </button>
+)
 
 export function BotIcon({ b, size = 14 }: { b: Pick<BotView, 'icon' | 'color'> & Partial<Pick<BotView, 'face' | 'state' | 'unread' | 'off'>>; size?: number }) {
   return (
@@ -1520,8 +1528,9 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
     // its workspaces quiet for you: it hears their agents (daemon phone.ts botQuiet)
     muteWs: name => flip(`${name}: muted for you`, b.muteWs !== false, on => void set({ muteWs: on }), "It hears when their agents finish. You hear only what it can't answer: a permission, a plan, a secret, a form (a choice too, unless it answers them). Unmute one in its menu."),
     router: name =>
-      flip(`${name}: send each message where it belongs`, !!b.router, on => void set({ router: on }), "Before its turn, your message goes to a task already open, a new task, or its answer here. Decided by Settings › AI › Fast model, else its backend's own.",
-        b.router && (
+      flip(`${name}: send each message where it belongs`, !!b.router, on => void set({ router: on }), "Before its turn, your message goes to a task already open, a new task, or its answer here",
+        b.router && (<>
+          <p className="muted small">Decided by <AiLink>{view.settings.ai?.fastModels?.[view.settings.ai.backend ?? 'openrouter'] || 'its Fast model, else its backend’s own'}</AiLink>.</p>
           <BotField name="Dispatch rules" says="Where a message goes, in your words.">
             {by => (
               <textarea
@@ -1535,7 +1544,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
               />
             )}
           </BotField>
-        )),
+          </>)),
     inbox: name => flip(`${name}: accept files from its workspaces`, !!b.inbox, on => void set({ inbox: on }), 'Their agents may send files with what they tell it (5 a time, 50 MB a workspace): Artifacts › Inbox. Copies; its vault, memory and settings stay out of reach.'),
     talk: name =>
       others.length > 0 && (
@@ -1557,9 +1566,9 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
       ),
     rotate: name => <BotFresh b={b} name={name} />,
     model: name => (
-      <BotField name={name} says="Its agent, model and effort; unset, Settings › AI's.">
+      <BotField name={name} says={<>Its agent, model and effort; unset, <AiLink>{aiNow(view.settings.ai)}</AiLink>.</>}>
         <div className="bot-runs">
-          <BackendPick label="" value={{ backend: b.backend, preset: b.preset }} inherit={`As Settings › AI (${view.settings.ai?.preset ?? BACKENDS[view.settings.ai?.backend ?? 'openrouter']})`} onPick={v => void set({ backend: v.backend ?? null, preset: v.preset ?? null, effort: null })} />
+          <BackendPick label="" value={{ backend: b.backend, preset: b.preset }} inherit={`As Settings › AI (${aiNow(view.settings.ai)})`} onPick={v => void set({ backend: v.backend ?? null, preset: v.preset ?? null, effort: null })} />
           <ModelPicker agent={backend} preset={b.preset} value={b.model} placeholder="its model (its profile's, else Settings › AI's)" onChange={model => void set({ model: model ?? '' })} />
           {!!efforts?.length && (
             <select value={b.effort ?? ''} onChange={e => void set({ effort: e.target.value || null })} aria-label="Effort">
@@ -1734,7 +1743,7 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
     <>
       <div className="bot-field">
         <span>Runs with</span>
-        <BackendPick label="" value={via} inherit={`As Settings › AI (${view.settings.ai?.preset ?? BACKENDS[view.settings.ai?.backend ?? 'openrouter']})`} onPick={setVia} />
+        <BackendPick label="" value={via} inherit={`As Settings › AI (${aiNow(view.settings.ai)})`} onPick={setVia} />
       </div>
       <div className="bot-field">
         <span>What {team ? 'they' : 'it'} may do</span>

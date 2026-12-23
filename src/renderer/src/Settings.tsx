@@ -1233,9 +1233,10 @@ export function SettingsPage(p: {
               file={p.projectFile}
               rename={p.renameProjects}
               script={p.script}
-              global={{ actions: s.actions, templates: s.templates, simulator: s.simulator === true, flows: flowsOn(s), branchPrefix: s.branchPrefix }}
+              global={{ actions: s.actions, templates: s.templates, simulator: s.simulator === true, flows: flowsOn(s), branchPrefix: s.branchPrefix, doneCheck: s.doneCheck, costWarn: s.costWarn }}
+              onCheckAll={() => set({ doneCheck: true })}
               taken={p.projects?.filter(x => x.id !== project.id).flatMap(x => x.config?.actions?.map(a => a.slug) ?? [])}
-              onGlobal={openSec}
+              onGlobal={(sec, title) => (title ? go({ sec, title }) : openSec(sec))}
               kept={p.call && p.kept && { list: p.kept.filter(k => k.scope === project.id), forget: k => p.call!('secretForget', { scope: k.scope, label: k.label }) }}
               mcpShare={p.call && mcpShareOf(p.call, project.id)}
               onMemory={p.onMemory && (() => p.onMemory!(project.id))}

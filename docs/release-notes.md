@@ -61,6 +61,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Settings' Find opens each setting it names (plan limits, the terminal's weight and cursor, and more led nowhere); one that shows only with another on points at that one.
 - Settings stays on *Basic* when a search or a link opens All: that visit only, with *Back to Basic*.
 - Tips and errors name the Settings section a setting is in now, and a message that names one has *Open* to it.
+- A project's Done check says when it is off for every project, with *Turn on*; its cost warning and a bot's agent show what Settings has now, a click away.
 
 ## 0.107.0 · Dec 22, 2026
 

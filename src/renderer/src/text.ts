@@ -4,7 +4,7 @@ import { plainLine, tookText } from '../../shared/island.ts'
 import { fenced, untrusted } from '../../shared/fence.ts'
 import { opLeft, opWords } from '../../shared/nextStep.ts'
 import { replySays, typedOf } from '../../shared/promptHistory.ts'
-import { type BotAct, type BotView, type CheckTally, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
+import { type BotAct, type BotView, type CheckTally, COST_WARN, type CostWarn, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
 export type { Template }
 
 import { clock, hc } from './clock.ts'
@@ -47,6 +47,11 @@ export function draftPut<D>(m: Drafts<D>, project: string, d: D | undefined, at 
 }
 export const draftNewest = <D>(m: Drafts<D>) => Object.values(m).sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0]
 // a secret's name as the agent will know it (/secret, PromptInput.tsx askSecret); '' none
+// U118: a project's Done check: off for every project in Settings, no script to run yet, or on; and what a cost warning
+// "as in Settings" is now
+export const checkState = (everywhere: boolean | undefined, scripts: (string | undefined)[]): 'off' | 'none' | 'on' => (everywhere === false ? 'off' : scripts.some(s => s?.trim()) ? 'on' : 'none')
+export const costSays = (c?: CostWarn) => (c?.on === true ? `$${c.yellow ?? COST_WARN.yellow}, then $${c.red ?? COST_WARN.red}` : 'off')
+
 export const secretName = (s?: string | null) => (s ?? '').trim().replace(/\s+/g, '_').slice(0, 60)
 // a workspace's name from what was typed, not the template around it (as the daemons do: its first words)
 export const nameOf = (prompt: string) => taskTitle(prompt, 4) || undefined // its words, no links, paths or please

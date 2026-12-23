@@ -1,9 +1,9 @@
 // a project's settings (its scripts, env, folders, templates, actions), and the fields Settings' global sections share
 // with it. Settings.tsx re-exports it.
-import { type MouseEvent, useEffect, useRef, useState } from 'react'
+import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { api, bridge } from './api'
 import { act, ask, Icon, IconButton, iconItems, iconWords, ProjectMark, Switch, TAB_COLORS, useMenu } from './ui'
-import { MAIL_OK, mergeActions, parseMails, type RunAction, type Template, templatesFor } from './text'
+import { checkState, costSays, MAIL_OK, mergeActions, parseMails, type RunAction, type Template, templatesFor } from './text'
 import { actionSlug, type Agent, AGENT_NAMES, EFFORTS, PERMS, AGENT_VARS, AGENTS, CHECK_STEPS, COST_WARN, effortsFor, UNANSWERED_DAYS, type CostWarn, type DoneCheck, type Memory, type MergeMethod, type PRAllow, prAllows, prefixOk, type SecretKept } from '../../shared/types'
 import { EffortPick, ModelPicker, PermPick, useAgentModels } from './ModelPicker'
 import { Group, Says, Scope } from './SettingsKit'
@@ -584,19 +584,21 @@ export function ActionsField({ value = [], onChange, taken = [], permMax }: { va
   )
 }
 
+export type GlobalSec = 'actions' | 'templates' | 'git' | 'notifications'
 // #3: a project's cost warning: Settings' (none of its own), its own amounts, or off here
-function CostWarnField({ value, onSave }: { value?: CostWarn; onSave: (v: CostWarn | null) => unknown }) {
+function CostWarnField({ value, all, link, onSave }: { value?: CostWarn; all?: CostWarn; link: ReactNode; onSave: (v: CostWarn | null) => unknown }) {
   const mode = value?.on === false ? 'off' : value?.yellow || value?.red ? 'own' : 'all'
   const own = { yellow: value?.yellow ?? COST_WARN.yellow, red: value?.red ?? COST_WARN.red }
   return (
     <Group title="Cost warning" hint="Its workspaces' cost turns yellow, then red, past these dollars (its agents' chats at API prices), and Laki tells you once at each" act={
         <select aria-label="Cost warning" value={mode} onChange={e => onSave(e.target.value === 'off' ? { on: false } : e.target.value === 'own' ? own : null)}>
-          <option value="all">As in Settings › Notifications</option>
+          <option value="all">As in Settings ({costSays(all)})</option>
           <option value="own">Its own amounts</option>
           <option value="off">Off here</option>
         </select>
       }
     >
+      {mode === 'all' && <p className="hint">Every project's: {link}</p>}
       {mode === 'own' && (
         <span className="nt-when">
           {(['yellow', 'red'] as const).map(k => (
@@ -798,9 +800,10 @@ export function ProjectSection(p: {
   file?: (id: string) => Promise<ProjectConfig>
   rename?: boolean
   script?: keyof Scripts
-  global?: { actions?: RunAction[]; templates?: Template[]; simulator?: boolean; flows?: boolean; branchPrefix?: string; profiles?: { name: string; agent: string }[] } // Settings' own, which go with this project's (profiles: for MCP servers' switches) (simulator: its switch, which this project's may override; flows: Workflows on)
+  global?: { actions?: RunAction[]; templates?: Template[]; simulator?: boolean; flows?: boolean; branchPrefix?: string; doneCheck?: boolean; costWarn?: CostWarn; profiles?: { name: string; agent: string }[] } // Settings' own, which go with this project's (profiles: for MCP servers' switches) (simulator: its switch, which this project's may override; flows: Workflows on)
   taken?: (string | undefined)[] // the other projects' action slugs (an action's slug is unique everywhere)
-  onGlobal?: (sec: 'actions' | 'templates') => void
+  onGlobal?: (sec: GlobalSec, title?: string) => void
+  onCheckAll?: () => void // U118: the Done check back on for every project
   onMemory?: () => void // Settings' Memory row: the project page's Memory
   onAllow?: (allow: AllowRule[]) => Promise<unknown> // F14: its auto-answer rules, the whole list (refused: the daemon says why)
   onAlwaysAsk?: (globs: string[]) => Promise<unknown> // F15: its Always ask for, the whole list
@@ -818,9 +821,9 @@ export function ProjectSection(p: {
   // the lists' note: how many the global ones and these make together (fewer: one here replaces a global one)
   const count = (global: number, own: number, all: number) => `${global} global + ${own} here, ${all} in all`
   const named = (l?: Template[]) => (l ?? []).filter(t => t.name.trim())
-  const globalLink = (sec: 'actions' | 'templates', label: string) =>
+  const globalLink = (sec: GlobalSec, label: string, title?: string) =>
     p.onGlobal ? (
-      <button type="button" className="link" onClick={() => p.onGlobal?.(sec)}>
+      <button type="button" className="link" onClick={() => p.onGlobal?.(sec, title)}>
         {label}
       </button>
     ) : (
@@ -883,7 +886,7 @@ export function ProjectSection(p: {
           </div>
         </Group>
       )}
-      <CostWarnField value={p.project.costWarn} onSave={costWarn => p.onSave({ config: sent(c), costWarn })} />
+      <CostWarnField value={p.project.costWarn} all={p.global?.costWarn} link={globalLink('notifications', 'Settings › Notifications', 'Cost warning')} onSave={costWarn => p.onSave({ config: sent(c), costWarn })} />
       {p.project.host && (
         // #2 (daemon/hosts.ts keepOn)
         <Group title="Connection">
@@ -967,22 +970,28 @@ export function ProjectSection(p: {
           </Switch>
         )}
       </Group>
-      {p.project.git && !p.project.host && (checkNow => (
+      {p.project.git && !p.project.host && ((checkNow, state) => (
         <Group title="Done check" hint="As an agent's turn ends having changed files, these run in its worktree before you're told it's done. They run as you, on whatever the agent changed: an agent that may only edit files can make them run anything. A failing script goes back to the agent with its output, 3 times in a row, then it's over to you. None ticked: off (a repo's .laki.json can bring its own check)">
+          {state === 'off' && (
+            <p className="hint">
+              Off for every project: nothing runs. <button type="button" className="link" onClick={p.onCheckAll}>Turn on</button> · {globalLink('git', 'Settings › Git & worktrees', 'Done check')}
+            </p>
+          )}
+          {state === 'none' && <p className="hint">No scripts yet: set lint, test or another under Scripts.</p>}
           <div className="setting-box">
             {CHECK_STEPS.map(k => (
               (has => (
-                <Switch key={k} className="switch-row" disabled={!has} on={!!checkNow.steps?.includes(k)} onChange={v => setC(y => ({ ...y, check: { ...checkNow, steps: CHECK_STEPS.filter(x => (x === k ? v : checkNow.steps?.includes(x))) } }))}>
+                <Switch key={k} className="switch-row" disabled={!has || state === 'off'} on={!!checkNow.steps?.includes(k)} onChange={v => setC(y => ({ ...y, check: { ...checkNow, steps: CHECK_STEPS.filter(x => (x === k ? v : checkNow.steps?.includes(x))) } }))}>
                   <Says title={`Run ${k}`} hint={has ? `${c[k]?.trim() || file[k]}${k === 'format' ? ' (it may change files)' : ''}` : `Set the ${k} script under Scripts first`} />
                 </Switch>
               ))(!!(c[k]?.trim() || file[k]?.trim()))
             ))}
-            <Switch className="switch-row" disabled={!checkNow.steps?.includes('test')} on={!!checkNow.retryFlaky} onChange={v => setC(y => ({ ...y, check: { ...checkNow, retryFlaky: v || undefined } }))}>
+            <Switch className="switch-row" disabled={!checkNow.steps?.includes('test') || state === 'off'} on={!!checkNow.retryFlaky} onChange={v => setC(y => ({ ...y, check: { ...checkNow, retryFlaky: v || undefined } }))}>
               <Says title="Run failed tests once more" hint="On the same files: passing then, they're flaky, and nothing goes back to the agent. Seen 3 times in 14 days, Laki suggests a task to fix one" />
             </Switch>
             <FlakyTests project={p.project.id} flakes={p.project.flakes} />
             <label className="switch-row">
-              <select value={checkNow.review ?? ''} aria-label="Second opinion" onChange={e => setC(y => ({ ...y, check: { ...checkNow, review: (e.target.value || undefined) as DoneCheck['review'], reviewModel: undefined, reviewEffort: undefined } }))}>
+              <select value={checkNow.review ?? ''} disabled={state === 'off'} aria-label="Second opinion" onChange={e => setC(y => ({ ...y, check: { ...checkNow, review: (e.target.value || undefined) as DoneCheck['review'], reviewModel: undefined, reviewEffort: undefined } }))}>
                 <option value="">None</option>
                 <option value="claude">Claude Code</option>
                 <option value="codex">Codex</option>
@@ -992,7 +1001,7 @@ export function ProjectSection(p: {
             {checkNow.review && <ReviewModel agent={checkNow.review} check={checkNow} onChange={x => setC(y => ({ ...y, check: { ...checkNow, ...x } }))} />}
           </div>
         </Group>
-      ))(c.check ?? file.check ?? {})}
+      ))(c.check ?? file.check ?? {}, checkState(p.global?.doneCheck, CHECK_STEPS.map(k => c[k]?.trim() || file[k])))}
       <Group title="Env" hint={`For every tab, setup and teardown${file.env && Object.keys(file.env).length ? ` · .laki.json has ${Object.keys(file.env).join(', ')}` : ''}`}>
         <EnvField value={c.env} onChange={env => setC(y => ({ ...y, env }))} />
       </Group>

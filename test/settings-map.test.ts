@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { checkState, costSays } from '../src/renderer/src/text.ts'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BASIC, FIND, findKey, freshOf, HELP, isBasic, OLD_TITLES, PARENTS, SECTIONS, settingsLink, spotSection, spotTitle, viewFor, viewSaved } from '../src/shared/settingsMap.ts'
@@ -102,4 +103,17 @@ test('U117: the setting a message names, for its toast: its section and card; no
   assert.deepEqual(settingsLink('Off: Settings › Git & worktrees › Sync the base branch turns it on'), { section: 'git', spot: 'Sync the base branch' })
   assert.deepEqual(settingsLink('Archived: Settings › Terminal'), { section: 'terminal' })
   for (const t of ['Settings › Labs', 'open System Settings › General', 'no setting here', 'Settings › Terminals now', 'its Settings › Vault']) assert.equal(settingsLink(t), undefined, t)
+})
+
+test('U118: a project says when Settings turned its Done check off, and what a cost warning as in Settings is', () => {
+  assert.equal(checkState(false, ['npm test']), 'off')
+  assert.equal(checkState(undefined, [undefined, ' ']), 'none')
+  assert.equal(checkState(undefined, [undefined, 'npm test']), 'on')
+  assert.equal(checkState(true, ['npm test']), 'on')
+  assert.equal(costSays(), 'off')
+  assert.equal(costSays({ on: false, yellow: 2 } as Parameters<typeof costSays>[0]), 'off')
+  assert.equal(costSays({ on: true, yellow: 2, red: 9 }), '$2, then $9')
+  const src = (f: string) => readFileSync(join(import.meta.dirname, '../src/renderer/src', f), 'utf8')
+  assert.match(src('SettingsProject.tsx'), /checkState\(p\.global\?\.doneCheck/)
+  for (const f of ['Settings.tsx', 'Dialogs.tsx']) assert.match(src(f), /doneCheck: (s|settings)\.doneCheck, costWarn/, `${f}: a project's page knows it`)
 })

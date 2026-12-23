@@ -4,14 +4,14 @@
 // the user's alone: kept with the project in the daemon. App.tsx passes a ProjectApi.
 import { useEffect, useState } from 'react'
 import { memoryFit } from '../../shared/memoryFit'
-import { type CompactLogLine, type Memory, type MemoryFrom, MEMORY_MAX, MEMORY_TRASH_DAYS, type Plan, type PlanKind, type Project, type ProjectConfig, type RunAction, type Schedule, type Template } from '../../shared/types'
+import { type CostWarn, type CompactLogLine, type Memory, type MemoryFrom, MEMORY_MAX, MEMORY_TRASH_DAYS, type Plan, type PlanKind, type Project, type ProjectConfig, type RunAction, type Schedule, type Template } from '../../shared/types'
 import { ago } from '../../shared/widget'
 import { describe } from '../../shared/when'
 import { Markdown } from './MarkdownView'
 import { NotesView } from './panels'
 import { at, soon, WHERE } from './Schedules'
 import { Says } from './SettingsKit'
-import { ProjectSection } from './SettingsProject'
+import { type GlobalSec, ProjectSection } from './SettingsProject'
 import { bridge } from './api'
 import { Ghosts, ask, Icon, IconButton, keep, load, Page, ProjectMark, Switch } from './ui'
 import './pagetitle.css'
@@ -29,8 +29,9 @@ export type ProjectApi = {
   save(o: { notes?: string; memory?: Memory[]; inRepo?: boolean }): Promise<unknown>
   saveSettings(o: { name?: string; config: ProjectConfig; notes?: string; color?: string; icon?: string }): unknown
   file(id: string): Promise<ProjectConfig>
-  global?: { actions?: RunAction[]; templates?: Template[]; simulator?: boolean; flows?: boolean; branchPrefix?: string; profiles?: { name: string; agent: string }[] } // Settings' own, which go with the project's (flows: Workflows on)
-  onGlobal(sec: 'actions' | 'templates'): void
+  global?: { actions?: RunAction[]; templates?: Template[]; simulator?: boolean; flows?: boolean; branchPrefix?: string; doneCheck?: boolean; costWarn?: CostWarn; profiles?: { name: string; agent: string }[] } // Settings' own, which go with the project's (flows: Workflows on)
+  onGlobal(sec: GlobalSec, title?: string): void
+  onCheckAll(): void
   schedules(): void // the Scheduled tasks page, at this project: making and changing them is there
   newSchedule(): void // the same, on a new task's form
   setSchedule(id: string, on: boolean): Promise<unknown>
@@ -82,7 +83,7 @@ export function ProjectPage({ project: p, schedules, tab: at, onTab, api, onClos
         {tab === 'specs' && api.specs && <Specs key={p.id} specs={api.specs} />}
         {tab === 'settings' && (
           <div className="settings-main form pp-settings">
-            <ProjectSection key={p.id} project={{ ...p, git: p.git !== false }} noNotes rename file={api.file} global={api.global} onGlobal={api.onGlobal} onSave={api.saveSettings} />
+            <ProjectSection key={p.id} project={{ ...p, git: p.git !== false }} noNotes rename file={api.file} global={api.global} onGlobal={api.onGlobal} onCheckAll={api.onCheckAll} onSave={api.saveSettings} />
           </div>
         )}
       </div>
