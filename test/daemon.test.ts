@@ -613,6 +613,7 @@ test("A18: reuse or reap: --reuse hands a new task to an idle or asleep helper; 
   const tabs = async () => (await rig.rpc('state')).tabs.filter((x: any) => x.workspace === ws.id)
   const tab = async (id: string) => (await tabs()).find((x: any) => x.id === id)
   const idleNow = async (id: string) => {
+    await sleep(300) // what it was sent typed whole first (its Enter is 150 ms after): asleep midway, it goes back in the queue, and one with a queue isn't free
     await rig.rpc('hook', { tab: id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
     await rig.rpc('hook', { tab: id, state: 'done', payload: { last_assistant_message: 'done' } })
     await until(async () => (await tab(id))?.status === 'idle' && (await tab(id))?.resumeId, `${id} idle with a chat`)

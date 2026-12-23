@@ -63,6 +63,7 @@ test('kept turns: three survive a restart, each diff its own; rewind, and a rewi
   assert.deepEqual([read('a.txt'), read('b.txt')], ['one\ntwo\n', null], 'as they were')
   await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Done.' } })
   await until(async () => (await rig.tab(ws.id)).status === 'idle', 'its turn ended')
+  await sleep(500) // its files as it ended are looked at first: an edit right then would be the turn's
   // your own edit since, then a rewind to before turn 2: the files of then; what was there is turn 4
   writeFileSync(file('mine.txt'), 'my own\n')
   const back = await rig.rpc('turnRewind', { ws: ws.id, n: 2 })
