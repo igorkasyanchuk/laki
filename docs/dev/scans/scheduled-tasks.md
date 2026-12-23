@@ -209,7 +209,8 @@ clock chip sets the task's limit and, below it, every task's and how many at onc
 Needs retry's ✕ (U111) keeps that run's id in this window (`laki.noRetry`, the last 100): its task's next failure shows.
 Needs retry (C26, renderer/runs.ts `needsRetry`, over the runs the view has): over the Runs list, a row for each task whose
 newest run (a skip and a held one passed over) failed (`ok` false, `state` failed) or was missed (`missed:`), with why and
-*Retry* (`scheduleRun`); a gone or archived task's isn't there. The head counts failed and missed runs apart.
+*Retry* (`scheduleRun`); a gone or archived task's isn't there. The head counts failed and missed runs apart, and a run's row says which (V87, `runClass`: `missed`, *Missed: …*, a
+clock in the waiting color; `failed` for the rest that went wrong).
 
 A run's spend limit (C25, `maxUsd`, over 0 to 1000; dropped for a workflow, an extension and a bot's; unset: none):
 `overUsd`, looked at where the time limit is (`timeTick`) and stopping the same way, *spend limit $2* its `said` and `cost`

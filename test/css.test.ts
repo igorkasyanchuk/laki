@@ -544,3 +544,13 @@ test('V86: a bot’s card answers the pointer in Frosted: its hover comes after 
   }
   assert.doesNotMatch(/\[data-look='frosted'\] \.bot-col-needs \.bot-card \{([^}]*)\}/.exec(css)?.[1] ?? '', /background/)
 })
+
+test('V87: the Scheduled page’s lists take Frosted’s card, solid where the form is; Needs retry keeps its edge, a miss its color', () => {
+  const css = sheet('schedules.css')
+  const all = ':is(.sched-form, .sched-example, .schedules .sched-list)'
+  const card = css.indexOf(`[data-look='frosted'] ${all} { border-color: transparent; border-radius: var(--r-l);`)
+  const edge = css.indexOf("[data-look='frosted'] .schedules .sched-list.sched-retry { border-left-color: var(--waiting); }")
+  assert.ok(card > 0 && edge > card, 'the edge after the card, which clears its borders')
+  assert.ok(css.includes(`@media (prefers-reduced-transparency: reduce) { [data-look='frosted'] ${all} { background: var(--panel); } }`))
+  assert.match(css, /\.sched-run\.missed \.sched-run-dot \{ color: var\(--waiting\);/)
+})

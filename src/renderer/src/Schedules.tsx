@@ -13,7 +13,7 @@ import type { HookRow } from '../../shared/hookMap'
 import { ago } from '../../shared/widget'
 import { bothClocks, describe, nearTimes, nextRun, parseAfter, parseWhen, partsOf, type Rule, stamp, wsTitle, zoneName, zoneOf } from '../../shared/when'
 import { CheckFirst, type CheckTest } from './CheckFirst'
-import { needsRetry, runFailed, runIcon, runLine, runMissed } from './runs'
+import { needsRetry, runClass, runFailed, runIcon, runLine, runMissed } from './runs'
 import { EVENT_WORDS, triggerWords } from './triggerWords'
 import { ask, askText, cardOpen, choose, escapes, Icon, IconButton, type IconName, keep, load, type MenuItem, ON, Page, ScrollEdge, Switch, useMenu, act } from './ui'
 import './stats.css'
@@ -1165,13 +1165,13 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
           </div>
           {retry.length > 0 && (
             <div className="sched-list sched-retry" role="group" aria-label="Needs retry">
-              <div className="sched-run muted small">Needs retry</div>
+              <h4>Needs retry <span className="muted">{retry.length}</span></h4>
               {retry.map(r => {
                 const s = schedules.find(x => x.id === r.schedule)!
                 return (
-                  <div key={r.id} className={`sched-run failed ${isLive(r) ? 'live' : ''}`} {...goTo(r)}>
+                  <div key={r.id} className={`sched-run ${runClass(r)} ${isLive(r) ? 'live' : ''}`} {...goTo(r)}>
                     <span className="sched-run-dot">
-                      <Icon name={runMissed(r) ? 'clock' : 'x'} size={11} />
+                      <Icon name={runMissed(r) ? 'clock' : 'x' /* a turn that failed too, whatever its state */} size={11} />
                     </span>
                     <b>{titleOf(s)}</b>
                     <span className="muted" data-tip={runLine(r)}>
@@ -1198,7 +1198,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                 return (
                   <Fragment key={r.id}>
                   <div
-                    className={`sched-run ${r.ok ? '' : 'failed'} ${r.skipped ? 'skipped' : ''} ${r.state ? `is-${r.state}` : ''} ${live ? 'live' : ''}`}
+                    className={`sched-run ${runClass(r)} ${r.state ? `is-${r.state}` : ''} ${live ? 'live' : ''}`}
                     {...goTo(r)}
                   >
                     <span className="sched-run-dot">

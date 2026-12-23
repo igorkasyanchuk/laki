@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { needsRetry, runFailed, runMissed } from '../src/renderer/src/runs.ts'
+import { needsRetry, runClass, runFailed, runIcon, runLine, runMissed } from '../src/renderer/src/runs.ts'
 import { until, fresh, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
@@ -577,4 +577,9 @@ test('C26: Needs retry: each task whose newest run failed or was missed, once; o
   assert.deepEqual(needsRetry(runs, tasks, [runs[1].id]).map(r => r.schedule), ['turn', 'late'], 'U111: dismissed: not the failure before it either')
   assert.deepEqual(needsRetry([{ ...runs[1], id: 'newer' }, ...runs], tasks, [runs[1].id]).map(r => r.id)[0], 'newer', 'a newer one shows')
   assert.deepEqual([runs.filter(runFailed).length, runs.filter(runMissed).length], [5, 2], 'counted apart')
+  // V87: a miss has a class, a glyph and a word of its own; the failure's red stays for failures
+  const of = (s: string) => (r => [runClass(r), runIcon(r)])(runs.find(r => r.schedule === s)!)
+  assert.deepEqual(['late', 'turn', 'gone', 'fixed', 'skips'].map(of), [['missed', 'clock'], ['failed', 'x'], ['failed', 'x'], ['', 'check'], ['skipped', 'minus']])
+  assert.equal(runClass(runs.filter(r => r.schedule === 'skips')[1]), 'skipped', 'a skip that is not ok')
+  assert.equal(runLine(runs.find(r => r.schedule === 'late')!), 'Missed: the Mac woke after 10:00')
 })
