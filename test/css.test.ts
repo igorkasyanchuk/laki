@@ -533,3 +533,14 @@ test('V85: Latest is a glass float in Frosted, solid where glass is off, with no
   assert.match(motion, /:is\(\.rd-end > \.rd-chip, \.rd-box > \.rd-re\) \{ transition: [^}]*var\(--spring\); \}/)
   assert.equal(motion.match(/html:not\(\[data-motion='none'\]\)/g)?.length, 3)
 })
+
+test('V86: a bot’s card answers the pointer in Frosted: its hover comes after the glass that hid it, solid, in Needs you too', () => {
+  const css = sheet('bots.css')
+  const glass = css.indexOf("[data-look='frosted'] :is(.bot-starter, .bot-art-view, .bot-mem, .bot-routine, .bot-card, .bot-dock, .bots-digest) { border-color: transparent;")
+  for (const card of ['.bot-card', '.bot-starter']) {
+    const hover = css.indexOf(`[data-look='frosted'] ${card}:hover`)
+    assert.ok(glass > 0 && hover > glass, card)
+    assert.match(css.slice(hover, css.indexOf('}', hover)), /background-color: color-mix\(in srgb, var\(--\w+\) \d+%, var\(--panel\)\)/, card)
+  }
+  assert.doesNotMatch(/\[data-look='frosted'\] \.bot-col-needs \.bot-card \{([^}]*)\}/.exec(css)?.[1] ?? '', /background/)
+})

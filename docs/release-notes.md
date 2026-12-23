@@ -15,6 +15,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A Word document's lists keep their numbers and letters, nested ones theirs, and a table shows its header row.
 - The Reader's Copy and Reply no longer sit over an answer's last line in a narrow pane.
 - Frosted: the Reader's Latest button is glass over the chat, and it and the Replying strip rise into place.
+- Frosted: a bot's card lights up under the pointer again.
 
 ## 0.108.0 · Dec 23, 2026
 
