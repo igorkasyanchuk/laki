@@ -1514,7 +1514,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await nap(300)
       await click(row((await named('dark-mode')).id))()
       const [i, y] = was.split(':').map(Number)
-      await waitFor(async () => (([a, b]) => a === i && Math.abs(b - y) < 3)((await top().catch(() => '')).split(':').map(Number)), `the message of before (${was})`).catch(async e => { throw new Error(`${e instanceof Error ? e.message : e}: at ${await top()}`) })
+      await waitFor(() => js<boolean>(`Math.abs((document.querySelector('.reader-scroll [data-i="${i}"]')?.getBoundingClientRect().top ?? -999) - document.querySelector('.reader-scroll').getBoundingClientRect().top - ${y}) < 3`), `the message of before (${was})`).catch(async e => { throw new Error(`${e instanceof Error ? e.message : e}: at ${await top()}`) })
       if (!(await has('.rd-end'))) throw new Error('no way back to the end')
       await click('.rd-end')()
       await nap(600)
