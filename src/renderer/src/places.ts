@@ -20,9 +20,11 @@ export type ReviewPlace = { path: string; off: number }
 export const reviewPlaces = new Map<string, ReviewPlace>()
 export const reviewAt = (ws: string, asked: { ws: string; path: string }) => (asked.ws === ws && asked.path ? undefined : reviewPlaces.get(ws))
 
-// a box scrolled so that el's top is off px from its own, for a few frames: what's above has its height only once drawn
-// (content-visibility)
-export function holdAt(box: HTMLElement, el: HTMLElement, off: number, frames = 5) {
+// a box scrolled so that el's top is off px from its own, for a few frames: what's around has its height only once drawn
+// (content-visibility), so the first may stop short, at the box's end for now (data-jumped: the Reader isn't pinned by it)
+export function holdAt(box: HTMLElement, el: HTMLElement, off: number, frames = 8) {
+  if (frames > 0) box.dataset.jumped = '1'
+  else delete box.dataset.jumped
   box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - off
   if (frames > 0) requestAnimationFrame(() => el.isConnected && holdAt(box, el, off, frames - 1))
 }

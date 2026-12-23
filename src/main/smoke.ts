@@ -224,7 +224,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['review-place', async () => {
       const top = () => js<string>("(b => b && (t => (e => (e ? `${e.querySelector('[data-file]').dataset.file}:${Math.round(e.getBoundingClientRect().top - t)}` : ''))([...b.querySelectorAll('section.fr-file')].findLast(e => e.getBoundingClientRect().top <= t + 8)))(b.getBoundingClientRect().top))(document.querySelector('.full-review .fr-diff'))")
       const here = await js<string>("document.querySelector('[data-row^=\"ws:\"].on, [data-row^=\"ws:\"][aria-current]')?.dataset.row ?? ''")
-      await size(1440, 260)
+      await js("document.head.append(Object.assign(document.createElement('style'), { id: 'tall', textContent: '.fr-file { min-height: 700px }' }))") // the demo's diff is short
       await nap(300)
       await js("document.querySelector('.full-review .fr-diff').scrollTo(0, 260)")
       await nap(300)
@@ -236,7 +236,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const [f, y] = was.split(':')
       await waitFor(async () => (([a, b]) => a === f && Math.abs(Number(b) - Number(y)) < 3)(((await top()) ?? '').split(':')), `${was} again`)
     }, '.full-review'],
-    ['review-place-off', async () => (await js("document.querySelector('.full-review .fr-diff').scrollTo(0, 0)"), await size(1440, 900)), '.full-review'],
+    ['review-place-off', () => js("document.getElementById('tall').remove(), document.querySelector('.full-review .fr-diff').scrollTo(0, 0)"), '.full-review'],
     // T18: two columns (its key's event) once the diff has 900px (the files and the comments folded away): each changed
     // line's row has an old and a new cell; then one again
     ['review-split', async () => {
