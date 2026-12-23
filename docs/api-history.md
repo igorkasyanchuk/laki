@@ -421,3 +421,4 @@ needs no bump: `settingsSet` keeps any field.
 412: a state's patch has `bots` by item too, for a socket that says it takes them (`/ws?patch=1&items=workspaces,tabs,bots`); one that doesn't gets the list whole, as before (R140)
 413: `browse`'s `emulate` (`text`: dark, light, none) and `screenshot`'s `full`, `selector` or `ref` (`size`, `cut` in its answer): F54
 414: `botArtifactRead` answers a .pdf as `{ kind: 'pdf', pdf }`, its pages as `fileRead`'s (a Mac's, PDF_MAX); one it can't draw refused with why (F58, cap `bot.pdf`)
+415: `health`: what needs attention, atop Settings (`[{ id, what, section, spot }]`: an agent signed out, hooks that don't run, a key in plain text, what Telegram or Slack stopped on), kept; the user's own, on this Mac (F63, cap `health`)

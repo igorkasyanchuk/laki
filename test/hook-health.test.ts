@@ -62,6 +62,25 @@ test('a claude tab with hooks off says so once prompted, with why; a hook clears
   assert.deepEqual([ping.code, ping.out, ping.err], [0, '', ''])
 })
 
+test('F63: what needs attention: an agent signed out is one row, none once signed in; an agent is refused', async t => {
+  // LAKI_HEALTH_MS: every ask checks again; claude by its key (this Mac's own Keychain may have its sign-in)
+  const rig = await fresh(t, { env: { LAKI_HEALTH_MS: '1', ANTHROPIC_API_KEY: 'fake-secret', OPENAI_API_KEY: '' } })
+  const rows = await rig.rpc('health')
+  assert.deepEqual(rows.map((r: { id: string; section: string }) => [r.id, r.section]), [['signin:codex', 'presets']])
+  assert.ok(!JSON.stringify(rows).includes('fake-secret'))
+  mkdirSync(join(rig.home, '.codex'), { recursive: true })
+  writeFileSync(join(rig.home, '.codex/auth.json'), '{}')
+  assert.deepEqual(await rig.rpc('health'), [])
+  // a key set in Settings' Environment counts as well
+  rmSync(join(rig.home, '.codex/auth.json'))
+  assert.equal((await rig.rpc('health')).length, 1)
+  await rig.rpc('settingsSet', { env: { OPENAI_API_KEY: 'fake-secret' } })
+  assert.deepEqual(await rig.rpc('health'), [])
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  await assert.rejects(rig.rpc('health', { from: { ws: ws.id, tab: (await rig.tab(ws.id)).id } }), /can't read what needs attention/)
+})
+
 test('hookCause: the first likely why', t => {
   const d = mkdtempSync(join(tmpdir(), 'laki-hooks-'))
   t.after(() => rmSync(d, { recursive: true, force: true }))

@@ -1,0 +1,30 @@
+// F63: what needs attention, for the group atop Settings: the doctor's quick checks (an agent found and signed in, Laki's
+// hooks run, their files read, a key left in plain text) and what Telegram or Slack last stopped on. No git or disk scan.
+// Kept: checked a minute after the daemon starts, once a day, and as Settings opens (again: once the last is AGAIN old)
+import type { HealthRow } from '../shared/types.ts'
+import { HOME_ACCOUNT } from '../shared/types.ts'
+import { accountUsed } from './accounts.ts'
+import { agentsFound, hookFilesOk, hooksRun, state } from './core.ts'
+import { keysLeft } from './keychain.ts'
+
+const AGAIN = Number(process.env.LAKI_HEALTH_MS) || 10_000
+let last: { at: number; rows: HealthRow[] } | undefined
+let under: Promise<HealthRow[]> | undefined
+export const health = (): Promise<HealthRow[]> => (last && Date.now() - last.at < AGAIN ? Promise.resolve(last.rows) : (under ??= check().finally(() => (under = undefined))))
+
+// id: names the trouble, so a dismissed one shows again once it's another (another agent signed out, another reason)
+async function check(): Promise<HealthRow[]> {
+  const [agents, hooks] = await Promise.all([agentsFound(), hooksRun()])
+  const files = hookFilesOk()
+  const out = agents.filter(a => a.signedIn === false && !((a.id === 'claude' || a.id === 'codex') && accountUsed(a.id) !== HOME_ACCOUNT)).map(a => a.id) // on another account: its own sign-in says so there
+  const keys = keysLeft()
+  const rows: HealthRow[] = []
+  if (!agents.some(a => a.found)) rows.push({ id: 'noAgent', what: 'No agent found on this Mac: install Claude Code or Codex', section: 'presets' })
+  if (out.length) rows.push({ id: `signin:${out.join()}`, what: `Not signed in: ${out.join(', ')}. Run it in a terminal and sign in, or set its API key`, section: 'presets', spot: 'Accounts' })
+  const hook = !hooks.ok ? hooks : !files.ok ? files : undefined
+  if (hook) rows.push({ id: `hooks:${hook.why ?? ''}`, what: `Agents' hooks don't reach Laki: ${hook.why ?? 'its hook command fails'}`, section: 'presets' })
+  if (keys.length) rows.push({ id: `keys:${keys.map(k => k.name).join()}`, what: `${keys.length === 1 ? 'A key is' : `${keys.length} keys are`} in plain text, not in the Keychain: ${keys.map(k => k.file).join(', ')}`, section: 'security', spot: 'Keys in plain text' })
+  for (const [name, notice] of [['Telegram', state.telegram?.notice], ['Slack', state.slack?.notice]]) if (notice) rows.push({ id: `${name}:${notice}`, what: `${name}: ${notice}`, section: 'telegram' })
+  last = { at: Date.now(), rows }
+  return rows
+}

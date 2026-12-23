@@ -1,0 +1,36 @@
+// F63: Settings' Needs attention: what the daemon's health check found (health.ts), each with where it's put right and a
+// dismissal, kept on this Mac until that trouble changes; the nav has a dot by each one's section
+import { useEffect, useState } from 'react'
+import type { HealthRow } from '../../shared/types'
+import { Group } from './SettingsKit'
+import { Icon, IconButton, keep, load } from './ui'
+
+const OFF = 'laki.healthOff'
+export function useHealth(read?: () => Promise<HealthRow[]>) {
+  const [rows, setRows] = useState<HealthRow[]>([])
+  const [off, setOff] = useState(() => load<string[]>(OFF, []))
+  useEffect(() => void read?.().then(setRows, e => console.warn('health', e)), []) // as Settings opens
+  const dismiss = (id: string) => {
+    const now = [...off.filter(x => rows.some(r => r.id === x)), id] // those gone by now with it
+    keep(OFF, now)
+    setOff(now)
+  }
+  return { rows: rows.filter(r => !off.includes(r.id)), dismiss }
+}
+export function NeedsAttention({ rows, dismiss, onFix }: ReturnType<typeof useHealth> & { onFix: (r: HealthRow) => void }) {
+  if (!rows.length) return null
+  return (
+    <Group title="Needs attention">
+      <div className="setting-box health">
+        {rows.map(r => (
+          <div key={r.id} className="row">
+            <Icon name="alertCircle" />
+            <span className="grow">{r.what}</span>
+            <button type="button" onClick={() => onFix(r)}>Fix</button>
+            <IconButton icon="x" title="Dismiss until it changes" onClick={() => dismiss(r.id)} />
+          </div>
+        ))}
+      </div>
+    </Group>
+  )
+}

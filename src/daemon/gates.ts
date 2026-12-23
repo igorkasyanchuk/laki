@@ -247,6 +247,7 @@ export const GATES: Record<string, Gate> = {
   dbRead: { who: 'from', agent: 'own', remote: 'answer', read: true },
   detach: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   device: { who: 'from', agent: 'own', remote: 'no' }, // remote no: an app's window. An agent's look at other apps' windows: asked, none sandboxed or in Recording mode (main.ts windowAsk, boxNo)
+  health: { who: 'from', agent: { no: 'read what needs attention in Settings' }, remote: 'no' },
   diagnostics: { who: 'from', agent: { no: 'read the diagnostics (they hold the logs)' }, remote: 'no' },
   diff: { who: 'from', agent: 'own', remote: 'answer', read: true, telegram: 'answer', client: { scope: 'read', ws: 'ws' } },
   branchTidy: { who: 'from', agent: { no: "delete Laki's merged branches (the user does, in Settings › Resources)" }, remote: 'no' },

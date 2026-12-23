@@ -307,6 +307,7 @@ export function Pages({ app }: { app: AppCtx }) {
           renameProjects
           skill={{ app: 'Laki', load: () => api.call<SkillInfo[]>('skills').then(r => (stale(r), r)), set: (agent, on, skill) => api.call<SkillInfo[]>('skillSet', { agent, on, skill }).then(r => (stale(r), r)), doctor: () => api.call<Doctor>('doctor'), ...(hasCap(view, 'skill.audit') && { audit: () => api.call('skillAudit') }) }}
           accounts={layoutsOn ? accountsApi : undefined}
+          health={bridge && hasCap(view, 'health') ? () => api.call('health') : undefined}
           hooks={hasCap(view, 'hooks.seen') ? () => api.call('hooksSeen') : undefined}
           localModels={hasCap(view, 'local.models') ? () => api.call('localModels') : undefined}
           localPull={hasCap(view, 'local.pull')}

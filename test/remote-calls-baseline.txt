@@ -45,6 +45,7 @@ Dialogs.tsx dataBackup: Backup only with the bridge
 Dialogs.tsx dataRestore: Backup only with the bridge
 Dialogs.tsx diskTidy: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
 Dialogs.tsx gitTidy: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+Dialogs.tsx health: Settings' Needs attention is read only with the window's bridge
 Dialogs.tsx keptOpen: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
 Dialogs.tsx keptRm: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
 Dialogs.tsx projectClone: the dialog opens only with the bridge

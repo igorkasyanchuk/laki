@@ -30,6 +30,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Extensions and workflows can answer artifact.new: a new file among a workspace's artifacts.
 - ⌘K finds every setting: a plain switch turns on or off right there, the rest open in Settings.
 - Find a setting finds a project's own cards too: its Done check, scripts, env, rules, branch prefix.
+- Settings says what needs attention: an agent signed out, hooks that don't reach Laki, a key in plain text, Telegram or Slack stopped, each with Fix.
 
 ## 0.108.0 · Dec 23, 2026
 

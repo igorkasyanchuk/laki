@@ -12,7 +12,7 @@ import { Terminal } from '@xterm/xterm'
 import { termBroadcast } from './termBc'
 import { type CSSProperties, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { WaitKind } from '../../shared/ask'
-import { agentOn, profileOn, PERM_RANK, PERM_WORDS, type Agent, CHAT_KEEP_DAYS, prefixOk, SCROLLBACK, voiceRecords, WS_TRASH_DAYS, BACKUP_DIR, type Cap, type CostWarn, type KeyLeft, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, type NotifyKind, type OwnPrice, type QuotaSource, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, type ServerView, type SlackView, specsOn, type TelegramView, type VoiceSettings, type Webhook, type WhenDone } from '../../shared/types'
+import { agentOn, profileOn, PERM_RANK, PERM_WORDS, type Agent, CHAT_KEEP_DAYS, prefixOk, SCROLLBACK, voiceRecords, WS_TRASH_DAYS, BACKUP_DIR, type Cap, type CostWarn, type HealthRow, type KeyLeft, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, type NotifyKind, type OwnPrice, type QuotaSource, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, type ServerView, type SlackView, specsOn, type TelegramView, type VoiceSettings, type Webhook, type WhenDone } from '../../shared/types'
 import { isCopilot, isCursor } from '../../shared/install'
 import { ago } from '../../shared/widget'
 import { exportable, importable, type RunAction, STALE_AFTER, type Template } from './text'
@@ -34,6 +34,7 @@ import { MemoryList } from './Project'
 import { releaseNotes } from './releaseNotes'
 import { version } from '../../../package.json'
 import { ResetDot, Resets, Fresh, Group, Says, Scope, Shown } from './SettingsKit'
+import { NeedsAttention, useHealth } from './SettingsHealth'
 import { changedRows, defaultSays } from './settingDefaults'
 import { ChangeColors, CssGuide, DesignMini, FontPick, InterfacePreview, SidePreview } from './SettingsLook'
 import type { AllowRule } from '../../shared/ask'
@@ -682,6 +683,7 @@ export function SettingsPage(p: {
   scriptLogs?: () => void // development mode's setup and teardown runs
   presets: Preset[] // the daemon's: the settings', or its defaults
   accounts?: AccountsApi // claude's and codex's sign-ins (an older daemon: none)
+  health?: () => Promise<HealthRow[]> // F63: what needs attention, as this opens
   hooks?: () => Promise<Record<string, HookSeen>> // Agents & profiles: each agent's last hook (the daemon's hooksSeen)
   localModels?: () => Promise<LocalModel[]> // C6: Agents & profiles' Local models (the daemon's localModels)
   localPull?: boolean // C17: its pull and unload (a daemon with them)
@@ -738,6 +740,7 @@ export function SettingsPage(p: {
   const [login, setLogin] = useState<boolean | null>(null) // Start Laki at login: the login item (macOS; null: hidden)
   useEffect(() => void bridge?.loginItem?.().then(setLogin, () => {}), [])
   useEffect(() => void bridge?.touchId?.().then(setTouchCan, () => {}), [])
+  const health = useHealth(p.health)
   const findRef = useRef(findQ)
   findRef.current = findQ
   const findEl = useRef<HTMLInputElement>(null)
@@ -1189,6 +1192,7 @@ export function SettingsPage(p: {
               {x.group !== sections[i - 1]?.group && <div className="settings-nav-head">{x.group}</div>}
               <button className={sec === x.id ? 'on' : ''} onClick={() => openSec(x.id)}>
                 <Icon name={x.icon} /> {x.label}
+                {health.rows.some(r => r.section === x.id) && <i className="set-dot" role="img" aria-label="needs attention" />}
                 {fresh.some(f => f[0] === x.id) && <span className="set-new" data-tip={`New since your last version: ${fresh.filter(f => f[0] === x.id).map(f => f[1]).join(', ')}`}>new</span>}
               </button>
             </Fragment>
@@ -1211,6 +1215,7 @@ export function SettingsPage(p: {
         <div className="settings-main form" data-basic={basic ? '' : undefined}>
           <ScrollEdge glass />
           {basic && <h2 className="basic-head">{basic.label}</h2>}
+          <NeedsAttention {...health} onFix={r => (r.spot ? go({ sec: r.section, title: r.spot }) : (setView('all'), openSec(r.section)))} />
           {p.managed && (
             <div className="setting-box managed-box" role="note">
               <Says

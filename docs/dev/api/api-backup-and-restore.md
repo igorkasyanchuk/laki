@@ -80,6 +80,10 @@
     `copyIncludes`' copies are. On a host every one counts (nothing is copied there), and none inside a submodule does.
   `unsavedWhy` puts it in words for a log (Archive on merge's, when idle's, a workflow's `stays`);
   `doctor` (the first-run screen's: git, `gh auth status`, `cloudflared` (optional; Welcome's ? says what for), which agents are on PATH, and each found one's `signedIn` (U4: its sign-in's file or Keychain item there, never read; an API key in the env; grok and opencode: unset));
+  `health` (F63, daemon/health.ts; the user's, on this Mac): what needs attention, atop Settings: the doctor's quick checks
+  (`agentsFound`, `hooksRun`, `hookFilesOk`, `keysLeft`; no git, no disk) and Telegram's and Slack's `notice`, each a line
+  with the section and card that put it right; kept 10 s, checked a minute after the daemon starts, daily, and as Settings opens;
+  renderer SettingsHealth.tsx (`laki.healthOff`: what you dismissed, by `id`, which names the trouble),
   `doctorFix` (`laki doctor --fix`, the user's only: `refreshSkills` and `cliRefresh` as at a start, each saying what it
   wrote, then folderMove's `repairWorktrees`: `git worktree repair` for a worktree there that `brokenOf` calls moved or
   unlinked, a line each);

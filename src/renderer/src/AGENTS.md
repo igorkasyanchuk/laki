@@ -167,6 +167,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/SettingsTalk.tsx` | Settings › Voice › Talk key's options (where it goes, push to talk, answers, Conversation and what it reads out, spoken answers, the selection) and Out loud, out of Settings.tsx for its room |
 | `src/renderer/src/SettingsClients.tsx` | T12: Settings › Security › Trusted clients (daemon/clients.ts, clientLog.ts): each client's name, scopes, when it was made, its last call and calls today, with Rotate (it asks on the Allow card, as laki client rotate does) and Revoke (asks here first) |
 | `src/renderer/src/SettingsConnect.tsx` | Settings' connect sections: phone pushes, Telegram, tunnels, remote access and the simulators. Settings.tsx re-exports it. |
+| `src/renderer/src/SettingsHealth.tsx` | F63: Settings' Needs attention: `useHealth` (rows, dismissals), the group |
 | `src/renderer/src/SettingsExtensions.tsx` | Settings › Extensions: the list, each one's card (where it shows, updates, its settings, its tools) and Laki AI's extension chats where you left off. Settings.tsx re-exports it. |
 | `src/renderer/src/SettingsKit.tsx` | Settings' own building blocks: a setting's title and hint, a titled card of settings (Group), a section's scope note. Settings.tsx re-exports it. |
 | `src/renderer/src/SettingsLook.tsx` | Settings › Appearance's type: a font picked from every one this Mac has, the sidebar's look as App puts it on the sidebar (data-ph-*, --ph-*, --side-font and SideLook's variables) |

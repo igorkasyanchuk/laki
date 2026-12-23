@@ -4326,16 +4326,22 @@ export async function accountLogin(p: { id: string; agent: string }) {
 // the agent browser and the sidebar's timers (browse.ts), as other modules import them from here
 export { BROWSE_OPS, browse, type BrowseIn, browseDone, browserFlowSave, browserImport, TIMER_ACTS, timer } from './browse.ts'
 
+// each agent that's on: found on PATH, and signed in where there's a cheap way to tell (doctor's, health.ts')
+export const agentsFound = () =>
+  Promise.all(AGENTS.filter(id => agentOn(state.settings, id)).map(async id => {
+    const found = onPath(agentBin(id))
+    const s = found ? await signedIn(id) : undefined
+    return { id, found, ...(s !== undefined && { signedIn: s }) }
+  }))
 // the first-run screen's checks
 export async function doctor(): Promise<Doctor> {
   const said = onPath('gh') ? (ghCount(['auth', 'status']), await run('gh', ['auth', 'status'], { timeout: 8000 }).then(r => `${r.stdout}${r.stderr}`, () => null)) : undefined
   const gh = said === undefined ? 'missing' : said === null ? 'out' : 'in'
   // its token's codespace scope (cloud workspaces'): optional, said where it's missing
   const agents = await Promise.all(
-    AGENTS.filter(id => agentOn(state.settings, id)).map(async id => {
-      const found = onPath(agentBin(id))
-      const [s, version] = found ? await Promise.all([signedIn(id), run(agentBin(id), ['--version'], { timeout: 5000, env: { ...process.env, ...state.settings?.env } }).then(r => /\d+\.\d+\.\d+[\w.+-]*/.exec(r.stdout)?.[0], () => undefined)]) : []
-      return { id, found, ...(s !== undefined && { signedIn: s }), ...(newerThanTested(id, version) && { version, untested: TESTED[id] }) } // newer than Laki was checked with: an info line
+    (await agentsFound()).map(async a => {
+      const version = a.found ? await run(agentBin(a.id), ['--version'], { timeout: 5000, env: { ...process.env, ...state.settings?.env } }).then(r => /\d+\.\d+\.\d+[\w.+-]*/.exec(r.stdout)?.[0], () => undefined) : undefined
+      return { ...a, ...(newerThanTested(a.id, version) && { version, untested: TESTED[a.id] }) } // newer than Laki was checked with: an info line
     }),
   )
   const loose = (await Promise.all(state.projects.map(async p => ({ project: p.name, loose: (await gitTidyMod.loose?.(p)) ?? 0 })))).filter(x => x.loose > 0) // B8: over gitTidy.ts' LOOSE_MANY; count-objects only (no du)
@@ -4398,20 +4404,20 @@ export function troubled(e: unknown) {
 // file or Keychain item (security without -w: the item's attributes, not its secret), codex's auth.json, or the API key
 // in the environment. undefined: no cheap way to tell (grok, opencode; agy's sign-in, Antigravity's: where it keeps it isn't said)
 async function signedIn(id: Agent): Promise<boolean | undefined> {
-  const env = process.env
-  if (id === 'claude') return !!env.ANTHROPIC_API_KEY || existsSync(join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), '.credentials.json')) || (process.platform === 'darwin' && (await run('security', ['find-generic-password', '-s', 'Claude Code-credentials'], { timeout: 3000 }).then(() => true, () => false)))
+  const env: NodeJS.ProcessEnv = { ...process.env, ...state.settings?.env } // as its tabs get it
+  if (id === 'claude') return !!(env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN || env.CLAUDE_CODE_USE_BEDROCK || env.CLAUDE_CODE_USE_VERTEX) || existsSync(join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), '.credentials.json')) || (process.platform === 'darwin' && (await run('security', ['find-generic-password', '-s', 'Claude Code-credentials'], { timeout: 3000 }).then(() => true, () => false)))
   if (id === 'codex') return !!env.OPENAI_API_KEY || existsSync(join(env.CODEX_HOME || join(homedir(), '.codex'), 'auth.json'))
   if (id === 'gemini') return env.GEMINI_API_KEY ? true : undefined
   return undefined
 }
 
 // doctor's hooks: Laki's hook command runs, as agents run it (hook ping: no RPC, exits at once)
-const hooksRun = () =>
+export const hooksRun = () =>
   new Promise<{ ok: boolean; why?: string }>(done =>
     execFile(hookArgv[0], [...hookArgv.slice(1), 'hook', 'ping'], { env: { ...plainEnv(), ...Object.fromEntries(cliEnv.map(e => e.split('='))) }, timeout: 2000 }, e => done(e ? { ok: false, why: `Laki's hook command fails (${firstLine(e)}): restart Laki; if it stays, install the app again. ${hookCmd('ping')}` } : { ok: true })),
   )
 // and the files that point agents at it (writeHooks, at the daemon's start) are there and read
-function hookFilesOk(): { ok: boolean; why?: string } {
+export function hookFilesOk(): { ok: boolean; why?: string } {
   for (const f of Object.keys(hookFiles(localHooks)))
     try {
       const text = readFileSync(join(dir, f), 'utf8')
