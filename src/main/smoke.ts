@@ -514,6 +514,17 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => hasText('.plan-actions button', 'Turn into a Spec'), 'its button')
       await clickText('.plan-actions button', 'Turn into a Spec')
     }, async () => (await hasText('.plan-actions button.primary', 'Start')) && (await hasText('.editor-wrap .bn-editor', 'Source'))],
+    // F70: files beside it: a .json as a tree, a .csv as a table
+    ['spec-files', async () => {
+      const at = { project: mention.project, kind: 'spec' as const, slug: 'turned-idea' }
+      await rpc('planWrite', { ...at, path: 'prices.json', text: '{"plan":"pro","usd":12,"seats":[1,5,20]}' })
+      await rpc('planWrite', { ...at, path: 'prices.csv', text: 'plan,usd\npro,12\nteam,40\n' })
+      await link(`laki://specs/${at.project}/spec/${mention.slug}`)()
+      await waitFor(async () => !(await hasText('.plan-title + *, .editor-wrap', 'Source')), 'the other spec')
+      await link(`laki://specs/${at.project}/spec/${at.slug}`)()
+      await waitFor(() => has('.out-json .jv'), 'the tree')
+      await js("document.querySelector('.plan-out').scrollIntoView()")
+    }, () => hasText('.out-csv td', 'team')],
     ['spec-mention-off', async () => (await key('Escape')(), specsWas === false && (await rpc('settingsSet', { specs: false }))), async () => (await rpc<View>('state')).settings.specs === specsWas],
     ['board', async () => (await rpc('presetSave', { name: 'yolo', rm: true }).catch(() => {}), await rpc<View>('state').then(v => (v.settings.agent ? rpc('presetSave', { name: v.settings.agent, rm: true }) : undefined)).catch(() => {}), await link('laki://board')()), '.board'],
     // behind a rail page the sidebar is hidden but keeps its box (its scroll with it), the main area over it; down to the

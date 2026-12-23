@@ -42,7 +42,8 @@ the open one alone, 1100px at most: its title (the last crumb, `onTitle`), the e
 change and as it closes; a title change saves what the editor holds, `onReady`), its files (`OutFile`: `.md` through
 `Markdown` (mermaid too), `.html` in an iframe `sandbox="allow-scripts"` from `GET /plan/`, `.diagram.json`
 (`normalizeDiagram`) through `DiagramView`, `.mmd` through `Markdown` as a ```` ```mermaid ```` block (its text and
-why when Mermaid can't draw it), images, text), *Start* (a spec: App's new-workspace page, `specPrompt`) or
+why when Mermaid can't draw it), a `.json` through `JsonView` (broken: its text), a `.csv` through `CsvTable` (its first
+200 rows; F70, shownView.ts `outView`), images, text), *Start* (a spec: App's new-workspace page, `specPrompt`) or
 *Brainstorm with Laki AI* (`aiAsk` with `brainstormPrompt` in its own chat, `shared/plans.ts`; the files every 2 s
 meanwhile; Laki AI off: Settings › AI); beside it *Turn into a Spec* (F69, `planPromote`: README.md, `files/` and the
 `*.diagram.json` under a fresh slug, a *Source* section at the end; not spec.json, so the editor loads the README.md; a

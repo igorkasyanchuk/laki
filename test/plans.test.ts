@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { blocksToMarkdown, containerOf, diagramToText, layoutDiagram, liftDiagrams, normalizeDiagram, readmeBody, restoreBlocks, SEQ } from '../src/renderer/src/specmd.ts'
 import { brainstormPrompt, PLAN_ASKS, PLAN_CHAT_IDLE, PLAN_TEMPLATES, planChat, planTemplates, specPrompt } from '../src/shared/plans.ts'
+import { outView } from '../src/renderer/src/shownView.ts'
 import { fresh, until } from './helpers.ts'
 
 test('specs and brainstorms: on unless turned off, folders outside the repo, the editor’s save, files, agents’ output', async t => {
@@ -409,4 +410,10 @@ test('Brainstorm with Laki AI: a chat of its own, in its folder; its ideas land 
   // deleted: its chat with it
   await rig.rpc('planRm', { project: p.id, kind: 'brainstorm', slug: b.slug })
   await assert.rejects(rig.rpc('aiState', { chat }), /no brainstorm dark-mode/)
+})
+
+test('F70: which view a spec’s file gets: JSON a tree, broken JSON its text, a CSV a table, a name Laki draws nothing for none', () => {
+  const of = (path: string, text?: string) => outView(path, text)
+  assert.deepEqual([of('data.json'), of('data.json', '{"a":1}'), of('data.JSON', '{"a":'), of('rows.csv', 'a,b'), of('notes.txt', '{}'), of('map.diagram.json', '{'), of('app.wasm')], ['json', 'json', 'text', 'csv', 'text', 'diagram', 'none'])
+  assert.deepEqual(['a.md', 'a.mmd', 'a.html', 'a.svg'].map(p => of(p)), ['md', 'mermaid', 'page', 'image'])
 })

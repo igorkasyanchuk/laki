@@ -7,7 +7,7 @@
 // Loaded as the page opens (App's lazy import).
 import type { Call } from '../../shared/api'
 import { sendKeyName, sendTip } from '../../shared/keys'
-import { memo, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, memo, type MouseEvent, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { BRAINSTORM_OUTPUT, brainstormPrompt, PLAN_ASKS, PLAN_CHAT_IDLE, PLAN_TEMPLATES, planChat, planRef } from '../../shared/plans'
 import { type AiMsg, PLAN_KINDS, type Plan, type PlanFile, type PlanKind, type PlanTemplate, type Project } from '../../shared/types'
 import { ago } from '../../shared/widget'
@@ -24,8 +24,12 @@ import { ReadDiagram, SpecEditor, useEscape } from './SpecEditor'
 import { specLink } from './links'
 import { Composer, PromptInput, useDraft } from './PromptInput'
 import { normalizeDiagram } from './specmd'
-import { shortPath } from './text'
+import { outView } from './shownView'
+import { CsvTable } from './SidePanel'
+import { csvSep, jsonOf, parseCsv, shortPath } from './text'
 import { Edge, Ghosts, ask, Icon, IconButton, keep, load as stored, type MenuItem, Page, ScrollEdge, useMenu } from './ui'
+
+const JsonView = lazy(() => import('./JsonView')) // F70: with the first .json
 
 export type SpecsApi = {
   call: Call
@@ -734,19 +738,19 @@ const fileData = (f: File) =>
 const OutFile = memo(OutFileNow, (a, b) => a.f.path === b.f.path && a.f.at === b.f.at && a.dir === b.dir && a.pageKey === b.pageKey) // the files' poll: only a changed one again
 function OutFileNow({ at, dir, f, api, pageKey, onChange }: { at: Ref; dir: string; f: PlanFile; api: SpecsApi; pageKey?: string; onChange: () => void }) {
   const links = useMemo(() => api.links?.([]), [api.links])
-  const ext = f.path.toLowerCase().match(/\.diagram\.json$|\.[^.]+$/)?.[0] ?? ''
-  const [body, setBody] = useState<{ text?: string; image?: string } | null>(null)
+  const [body, setBody] = useState<{ text?: string; image?: string; cut?: boolean } | null>(null)
+  const view = outView(f.path, body?.text)
   const [big, setBig] = useState(false)
   const [editing, setEditing] = useState(false) // a diagram of its own, in the editor a spec's has
   const [src, setSrc] = useState('')
   const remove = () => void ask(`Delete ${f.path}?`, { text: "The file goes from this folder: it can't be brought back.", ok: 'Delete', danger: true }).then(y => void (y && api.call('planFileRm', { ...at, path: f.path }).then(onChange, () => {})))
-  const page = ext === '.html' || ext === '.htm'
+  const page = view === 'page'
   useEffect(() => {
     if (page) daemonBase().then(b => setSrc(`${b}/plan/${encodeURIComponent(at.project)}/${at.kind}/${at.slug}/${f.path.split('/').map(encodeURIComponent).join('/')}?key=${pageKey ?? ''}&at=${f.at}`))
-    else if (['.md', '.diagram.json', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.txt', '.mmd'].includes(ext)) api.call('planFile', { ...at, path: f.path }).then(setBody, () => setBody({}))
+    else if (view !== 'none') api.call('planFile', { ...at, path: f.path }).then(setBody, () => setBody({}))
   }, [f.at])
   const diagram = useMemo(() => {
-    if (ext !== '.diagram.json' || !body?.text) return null
+    if (view !== 'diagram' || !body?.text) return null
     try {
       return normalizeDiagram(JSON.parse(body.text))
     } catch {
@@ -755,7 +759,7 @@ function OutFileNow({ at, dir, f, api, pageKey, onChange }: { at: Ref; dir: stri
   }, [body])
   const head = (
     <div className="out-head">
-      <Icon name={page ? 'globe' : ext === '.md' ? 'file' : diagram ? 'board' : 'image'} />
+      <Icon name={page ? 'globe' : diagram ? 'board' : view === 'image' ? 'image' : view === 'csv' ? 'table' : 'file'} />
       <b className="grow mono small">{f.path}</b>
       <span className="muted small">{ago(f.at)}</span>
       {diagram && <button className="small" data-tip="Change this diagram: move, add, connect" onClick={() => setEditing(true)}>Edit</button>}
@@ -769,19 +773,33 @@ function OutFileNow({ at, dir, f, api, pageKey, onChange }: { at: Ref; dir: stri
       {head}
       {page && src && <iframe className="out-page" title={f.path} src={src} sandbox="allow-scripts" loading="lazy" /* a prototype runs once scrolled to */ />}
       {page && big && src && <BigPage title={f.path} src={src} onClose={() => setBig(false)} />}
-      {ext === '.md' && body?.text !== undefined && (
+      {view === 'md' && body?.text !== undefined && (
         <div className="out-md">
           <Markdown src={body.text} html />
         </div>
       )}
-      {ext === '.txt' && body?.text !== undefined && <pre className="out-text">{body.text}</pre>}
-      {ext === '.mmd' && body?.text !== undefined && <Markdown src={`\`\`\`\`mermaid\n${body.text}\n\`\`\`\``} /> /* V21: drawn (Mermaid: its text and why, when it can't) */}
+      {view === 'text' && body?.text !== undefined && <pre className="out-text">{body.text}{body.cut && '\n…'}</pre>}
+      {view === 'json' && body?.text !== undefined && <div className="out-json"><Suspense fallback={null}><JsonView shown={jsonOf(body.text, false)} size={f.size} /></Suspense></div>}
+      {view === 'csv' && body?.text !== undefined && <OutCsv path={f.path} text={body.text} cut={body.cut} />}
+      {view === 'mermaid' && body?.text !== undefined && <Markdown src={`\`\`\`\`mermaid\n${body.text}\n\`\`\`\``} /> /* V21: drawn (Mermaid: its text and why, when it can't) */}
       {body?.image && <img className="out-img" src={body.image} alt={f.path} />}
       {diagram && <DiagramLinksCtx.Provider value={links}><DiagramView value={diagram} /></DiagramLinksCtx.Provider>}
       {diagram && big && <ReadDiagram value={diagram} title={f.path} onClose={() => setBig(false)} />}
       {diagram && editing && <EditDiagram value={diagram} onClose={() => setEditing(false)} onSave={d => api.call('planWrite', { ...at, path: f.path, text: JSON.stringify(d, null, 1) }).then(() => (setEditing(false), onChange()))} />}
-      {ext === '.diagram.json' && body && !diagram && <p className="warn small">Not a diagram Laki can draw.</p>}
+      {view === 'diagram' && body && !diagram && <p className="warn small">Not a diagram Laki can draw.</p>}
     </div>
+  )
+}
+
+// F70: a .csv as a table, its first rows; the whole file in its app (Show in Finder)
+const OUT_ROWS = 200
+function OutCsv({ path, text, cut }: { path: string; text: string; cut?: boolean }) {
+  const rows = useMemo(() => parseCsv(text, csvSep(path, text)).rows, [path, text])
+  return (
+    <>
+      <div className="out-csv">{rows.length ? <CsvTable path={path} text="" grid={rows.slice(0, OUT_ROWS + 1)} edit={false} onText={() => {}} /> : <p className="muted small">Empty.</p>}</div>
+      {rows.length > OUT_ROWS + 1 && <p className="muted small out-more">The first {OUT_ROWS} rows of {cut ? 'more than ' : ''}{rows.length - 1}.</p>}
+    </>
   )
 }
 

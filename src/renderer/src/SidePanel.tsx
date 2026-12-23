@@ -1651,7 +1651,7 @@ export function actionMenu({ agent, terminal }: ReturnType<typeof actionsFor>, t
 // Esc: as it was), + Row, + Column, × on a row's number. Each change is the whole file again (toCsv), as the text edit's.
 // grid: rows as they are (an Excel sheet's), read only
 const CSV_MAX = 2000 // ponytail: rows shown; the rest is there, edited in Raw
-function CsvTable({ path, text, edit, onText, grid }: { path: string; text: string; edit: boolean; onText: (t: string) => void; grid?: string[][] }) {
+export function CsvTable({ path, text, edit, onText, grid }: { path: string; text: string; edit: boolean; onText: (t: string) => void; grid?: string[][] }) {
   const sep = useMemo(() => csvSep(path, text), [path]) // the file's, not each edit's
   const { rows, quoted } = useMemo(() => (grid ? { rows: grid, quoted: [] } : parseCsv(text, sep)), [text, sep, grid])
   const cols = rows.reduce((n, r) => Math.max(n, r.length), 0)
