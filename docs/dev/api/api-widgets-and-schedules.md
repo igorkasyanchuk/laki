@@ -91,7 +91,8 @@ refuses an off one's `open`, `copy` and `say` with a toast), `widgetRm` (Setting
   lines, `VOICE_FIXES` at most, whole words in any case, the longest first; `fixed`: what changed, for the bar); a 429 or 5xx is tried again after `VOICE_AGAIN` (1 s, 2.5 s;
   `LAKI_VOICE_AGAIN`: tests' shorter waits), then refused with OpenRouter's message and the provider's `raw`; nothing kept. `LAKI_AI_API` is tests' fake, as for Laki AI.
   **Project words** (#V1, `voice.vocab` unless false; shared/vocab.ts): daemon/voice.ts `voiceVocab` builds at most 100 terms
-  from the app window's focused workspace first (its name, branch, tabs, and the base names of `git diff --name-only -z
+  from the workspace spoken to first (B33: `ws`, a workspace's or a tab's id, of `voiceText`, `voiceLiveChunk` and
+  `voiceWords`: the pill's pick, a card's, the phone's tab in front, a chat reply's; none, or one that's hidden: the focused window's, this Mac's before a phone's; its name, branch, tabs, and the base names of `git diff --name-only -z
   <base>`), then the other live workspaces, the projects and the profiles; none Recording mode hides (phone.ts
   `hidden`, a private project's). Sent as the request's top-level `prompt` (OpenRouter's STT docs list one, context
   such as vocabulary that a provider may ignore; a newer page lists only `language`, so a 400 that names the prompt is

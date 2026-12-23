@@ -886,11 +886,13 @@ export function talk() {
   void w.loadURL(url)
 }
 const fromTalk = (e: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) => !!talkW && !talkW.isDestroyed() && e.sender === talkW.webContents
+// B33: who the words are for, for the daemon's voice calls: that tab's workspace's names are known first ('' or '@ai': nobody's)
+const wordsFor = (tab: unknown) => (typeof tab === 'string' && /^[\w-]{1,64}$/.test(tab) ? { ws: tab } : {})
 // what it heard, written down (the daemon's voiceText: Settings › Voice's cloud model, its word fixes)
-ipcMain.handle('talk-text', async (e, audio: unknown) => {
+ipcMain.handle('talk-text', async (e, audio: unknown, tab: unknown) => {
   if (!fromTalk(e) && !(voice && !voice.isDestroyed() && e.sender === voice.webContents)) return { error: 'not the talk pill' } // or Say it's, in the cloud
   if (typeof audio !== 'string' || !audio || audio.length > 24 << 20) return { error: 'no recording' }
-  return rpc<Heard>('voiceText', { audio }).then(heardOf).catch((err: Error) => ({ error: err.message }))
+  return rpc<Heard>('voiceText', { audio, ...wordsFor(tab) }).then(heardOf).catch((err: Error) => ({ error: err.message }))
 })
 ipcMain.handle('talk-send', async (e, tab: unknown, said: unknown, project: unknown, withSel: unknown) => {
   if (!fromTalk(e)) return { error: 'not the talk pill' }
@@ -973,16 +975,16 @@ async function voiceTodo(text: string, pid?: string): Promise<{ kept?: boolean; 
 // B13: Cloud live from the talk pill: its pieces to the daemon's voiceLiveChunk (an id of the pill's, a WAV piece or
 // end), then its words, or the recording from where a piece failed, written down by voiceText; the pill's alone
 ipcMain.handle('talk-live-chunk', async (e, p: unknown) => {
-  const o = (p && typeof p === 'object' ? p : {}) as { id?: unknown; audio?: unknown; end?: unknown }
+  const o = (p && typeof p === 'object' ? p : {}) as { id?: unknown; audio?: unknown; end?: unknown; tab?: unknown }
   if (!fromTalk(e) || typeof o.id !== 'string') return Promise.reject(new Error('not the talk pill'))
-  return rpc('voiceLiveChunk', { id: o.id.slice(0, 64), ...(typeof o.audio === 'string' && { audio: o.audio }), ...(o.end === true && { end: true }) })
+  return rpc('voiceLiveChunk', { id: o.id.slice(0, 64), ...(typeof o.audio === 'string' && { audio: o.audio }), ...(o.end === true && { end: true }), ...wordsFor(o.tab) })
 })
-ipcMain.handle('talk-live-text', async (e, said: unknown) => {
+ipcMain.handle('talk-live-text', async (e, said: unknown, tab: unknown) => {
   if (!fromTalk(e)) return { error: 'not the talk pill' }
   const s = (said && typeof said === 'object' ? said : {}) as Record<string, unknown>
-  if (typeof s.text === 'string') return rpc<Heard>('voiceText', { text: s.text.slice(0, 20000) }).then(heardOf).catch((err: Error) => ({ error: err.message })) // every piece heard: cleaned as the window's (fillers, your word fixes)
+  if (typeof s.text === 'string') return rpc<Heard>('voiceText', { text: s.text.slice(0, 20000), ...wordsFor(tab) }).then(heardOf).catch((err: Error) => ({ error: err.message })) // every piece heard: cleaned as the window's (fillers, your word fixes)
   if (typeof s.audio !== 'string') return { error: 'nothing heard' }
-  return rpc<Heard>('voiceText', { audio: s.audio, ...(typeof s.before === 'string' && { before: s.before }), ...(s.over === true && { over: true }), ...(typeof s.pause === 'number' && { pause: s.pause }) }).then(heardOf).catch((err: Error) => ({ error: err.message }))
+  return rpc<Heard>('voiceText', { audio: s.audio, ...(typeof s.before === 'string' && { before: s.before }), ...(s.over === true && { over: true }), ...(typeof s.pause === 'number' && { pause: s.pause }), ...wordsFor(tab) }).then(heardOf).catch((err: Error) => ({ error: err.message }))
 })
 // B17: the agents' windows that wait, with choices a spoken pick may answer (the bubbles' items'), newest first; answered
 // as its button's click (popupAnswer), only one the pill was shown
@@ -1047,13 +1049,13 @@ ipcMain.handle('talk-open', e => from(e) && !!floats.talkConvo && !!talkW && !ta
 // run, a build without swiftc): Cloud only
 const speechBin = () => (p => (mac && existsSync(p) ? p : undefined))(join(dirname(process.execPath), 'laki-speech'))
 // #V9: the words to expect (yours, the project's), a second at most: none, it listens without them
-const speechWords = () => Promise.race([rpc<{ terms: string[] }>('voiceWords').then(r => r.terms.filter(t => typeof t === 'string' && !t.startsWith('-')), () => []), new Promise<string[]>(r => setTimeout(() => r([]), 1000))])
+const speechWords = (tab?: unknown) => Promise.race([rpc<{ terms: string[] }>('voiceWords', wordsFor(tab)).then(r => r.terms.filter(t => typeof t === 'string' && !t.startsWith('-')), () => []), new Promise<string[]>(r => setTimeout(() => r([]), 1000))])
 let listen: SpeechRun | null = null
-ipcMain.handle('talk-listen', async e => {
+ipcMain.handle('talk-listen', async (e, tab: unknown) => {
   if (!fromTalk(e)) return { error: 'not the talk pill' }
   const bin = speechBin()
   if (!bin || !floats.speech) return { error: "On this Mac isn't in this build: Settings › Voice › Talk key, Cloud" }
-  const words = await speechWords()
+  const words = await speechWords(tab)
   if (!fromTalk(e)) return { error: 'the pill closed' } // meanwhile: nothing would stop the mic
   const run: SpeechRun = (listen = speechRun(bin, { locale: floats.speech, words }, x => listen === run && talkW && !talkW.isDestroyed() && talkW.webContents.send('talk-heard', x)))
   void run.done.then(() => listen === run && (listen = null))
@@ -1098,10 +1100,10 @@ ipcMain.handle('talk-answer', async (e, tab: unknown, n: unknown, label: unknown
 // B26: none listening any more (it ended by itself): a keep's end said, so the pill isn't left writing
 ipcMain.on('talk-listen-stop', (e, keep: unknown) => fromTalk(e) && (listen ? (listen.stop(keep === true), keep !== true && (listen = null)) : keep === true && talkW && !talkW.isDestroyed() && talkW.webContents.send('talk-heard', { kind: 'end' })))
 // what it wrote down, cleaned as Cloud's is (the daemon's voiceText: fillers out, word fixes in)
-ipcMain.handle('talk-fix', (e, text: unknown) => {
+ipcMain.handle('talk-fix', (e, text: unknown, tab: unknown) => {
   if (!fromTalk(e)) return { error: 'not the talk pill' }
   if (typeof text !== 'string') return { error: 'no text' }
-  return rpc<Heard>('voiceText', { text: text.slice(0, 20000) }).then(heardOf).catch((err: Error) => ({ error: err.message }))
+  return rpc<Heard>('voiceText', { text: text.slice(0, 20000), ...wordsFor(tab) }).then(heardOf).catch((err: Error) => ({ error: err.message }))
 })
 // Settings › Voice's: the languages it recognizes on this Mac ({ none }: not in this build)
 ipcMain.handle('speech-locales', e => {

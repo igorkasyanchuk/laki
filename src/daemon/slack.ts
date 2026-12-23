@@ -331,7 +331,7 @@ async function message(ev: Ev) {
     ev.files = ev.files!.filter(f => !clips.includes(f))
     try {
       const said: string[] = []
-      for (const f of clips) said.push(await heardWords(await fileData(f), voiceExt(f), p => slackHooks.call!('voiceText', p), true))
+      for (const f of clips) said.push(await heardWords(await fileData(f), voiceExt(f), p => slackHooks.call!('voiceText', { ...p, ws: ev.thread_ts && threads().get(`${channel}:${ev.thread_ts}`) }), true)) // B33: the agent's its thread is under
       const words = said.filter(Boolean).join('\n')
       if (!words) return void quiet(say(channel, 'Not heard: no words in it.', thread))
       quiet(say(channel, `🎙 _${plain(redact(words)).replace(/\s+/g, ' ').slice(0, 500)}_`, thread))

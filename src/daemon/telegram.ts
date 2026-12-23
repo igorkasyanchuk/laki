@@ -496,7 +496,7 @@ async function take(u: Update, gap: boolean) {
   let heardText: string | undefined
   if (m.voice || m.audio) {
     try {
-      heardText = await heard((m.voice ?? m.audio)!)
+      heardText = await heard((m.voice ?? m.audio)!, to || inWs || state.telegram?.focus)
     } catch (e) {
       return void sayIn(m, `Not heard: ${esc(scrub((e as Error).message))}`)
     }
@@ -919,10 +919,10 @@ function aiGo(text: string, images: string[], thread?: number, pick?: { id: stri
     .finally(() => (clearInterval(tick), (aiAt = 0)))
 }
 // a voice note's words (voiceNote.ts), as it came where this Mac has no ffmpeg
-async function heard(f: TgFile) {
+async function heard(f: TgFile, ws?: string /* B33: the tab or workspace it's said to */) {
   spend('send')
   const { buf, path } = await download(f)
-  return heardWords(buf, extname(path).slice(1).toLowerCase() || 'ogg', p => act<{ text?: string }>('voiceText', p))
+  return heardWords(buf, extname(path).slice(1).toLowerCase() || 'ogg', p => act<{ text?: string }>('voiceText', { ...p, ws }))
 }
 // a message's words, a photo's or a file's path after them (Laki's images or files)
 async function wordsOf(m: TgMessage) {

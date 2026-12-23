@@ -348,7 +348,7 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
     try {
       const heard = await r.stop(true)
       if (!heard) return void (setPhase(''), setMsg(''))
-      const { text, cut, aiSkipped } = await api.call<Heard>('voiceText', heard.said)
+      const { text, cut, aiSkipped } = await api.call<Heard>('voiceText', { ...heard.said, ws: t.front })
       const c = phoneCall(routeOf(text, { tabs: t.tabs, flows: flows.current, projects: t.projects, aiOn: t.aiOn, aiWord: t.aiWord, note: t.note, todo: t.todo, last: t.tabs.find(x => x.tab === t.front)?.project }), { tabs: t.tabs, front: t.front, answerOnly: api.answerOnly, flows: flows.current, runs: t.runs, projects: t.projects, popups: t.popups })
       if ('none' in c) return void (setPhase(''), flash(c.none))
       if ('open' in c) return void (setPhase(''), flash(`${c.to}: opening it`), t.open(c.open))

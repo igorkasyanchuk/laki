@@ -4354,8 +4354,8 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   recognizer expects), before the word fixes. *Suggest words* offers the names your prompts use often (code names,
   `kebab-case`, `camelCase`; your projects' names too while *Your project's words* is off); a click adds one. *Fix with Laki AI* (off) sends the text it heard (never the audio) to Laki AI with these
   words, which puts right the ones it misheard: a call each time you talk, in the call log.
-  *Your project's words* (on): workspace, tab, branch and project names, your profiles and the files the focused
-  workspace changed go to the model as a hint, and where the transcript has their words (*checkout flow*, *use
+  *Your project's words* (on): workspace, tab, branch and project names, your profiles and the files changed in the
+  workspace you talk to (its agent picked in the pill, on a card or by a reply; none picked: the one in front) go to the model as a hint, and where the transcript has their words (*checkout flow*, *use
   session*) they become the name (*checkout-flow*, *useSession*); only whole runs of words, never a guess by sound. The
   bar underlines each for a moment, and a click on one puts back what it heard. A private workspace's names stay out
   while Recording mode is on.

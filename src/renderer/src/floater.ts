@@ -107,18 +107,18 @@ type Bridge = {
     onTalkKey: (cb: () => void) => void
     onTalkSpeak?: (cb: (text: string) => void) => void
     onTalkNote?: (cb: (n: TalkNote) => void) => void
-    talkText: (audio: string) => Promise<Partial<Heard> & { error?: string }>
-    talkLiveChunk?: (p: { id: string; audio?: string; end?: true }) => Promise<{ text?: string; cost?: number }> // B13
-    talkLiveText?: (said: object) => Promise<Partial<Heard> & { error?: string }>
+    talkText: (audio: string, tab?: string /* B33: who gets it: its workspace's names first */) => Promise<Partial<Heard> & { error?: string }>
+    talkLiveChunk?: (p: { id: string; audio?: string; end?: true; tab?: string }) => Promise<{ text?: string; cost?: number }> // B13
+    talkLiveText?: (said: object, tab?: string) => Promise<Partial<Heard> & { error?: string }>
     talkPopup?: (id: string, a: { choice: string } | { values: Record<string, string> }) => Promise<{ error?: string }> // B17: popupAnswer
     talkGuard?: (text: string) => Promise<{ pattern?: string; until?: number; silent?: number; error?: string }> // X32: guardAdd
     talkSend: (tab: string, text: string, project?: string, selection?: boolean) => Promise<{ kept?: boolean; error?: string; queued?: boolean; new?: boolean; ai?: boolean; speak?: boolean; shot?: boolean; noShot?: string }>
     talkUndo: () => Promise<{ error?: string }>
     talkClose: () => void
-    talkListen: () => Promise<{ error?: string }>
+    talkListen: (tab?: string) => Promise<{ error?: string }>
     onTalkHeard: (cb: (x: SpeechLine | { kind: 'end' }) => void) => void
     talkListenStop: (keep: boolean) => void
-    talkFix: (text: string) => Promise<Partial<Heard> & { error?: string }>
+    talkFix: (text: string, tab?: string) => Promise<Partial<Heard> & { error?: string }>
     talkAnswer: (tab: string, n: number, label: string, say?: string) => Promise<{ error?: string }>
     talkList?: () => Promise<TalkTab[]>
     onTalkHeld?: (cb: (id: string) => void) => void
@@ -969,7 +969,7 @@ function voicePage() {
       note.textContent = 'Writing it down…'
       const audio = await r.stop(true)
       level(0)
-      const w = audio && (await bridge?.talkText(await wavB64(audio)))
+      const w = audio && (await bridge?.talkText(await wavB64(audio), reply?.tab ?? to.value))
       if (!w || w.error || !w.text?.trim()) return void ((note.textContent = w?.error ? `Not written down: ${w.error}` : 'Nothing heard'), note.classList.add('bad'))
       text.setRangeText(w.text.trim(), text.selectionStart, text.selectionEnd, 'end')
       text.dispatchEvent(new Event('input'))
@@ -1388,7 +1388,7 @@ function talkPage() {
     // B13: Cloud live (not in a conversation: each of its turns is short): its pieces written down as you talk, the words
     // so far under the pill, its cap a recording's (voiceCloudLive.ts, the phone's and the window's); else one recording
     let capNote = ''
-    const lv = stream && liveCap && !convo ? (await (liveMod ??= import('./voiceCloudLive'))).cloudLive(stream, { cap: liveCap.cap, call: (_m, p) => bridge!.talkLiveChunk!(p), on: (text, usd) => phase === 'rec' && ((heardEl.textContent = liveLine(text, usd, 90)), (heardEl.hidden = !text)), capped: usd => ((capNote = `Stopped at your limit a recording (${liveUsd(usd)})`), stopRec?.(true)) }) : undefined
+    const lv = stream && liveCap && !convo ? (await (liveMod ??= import('./voiceCloudLive'))).cloudLive(stream, { cap: liveCap.cap, call: (_m, p) => bridge!.talkLiveChunk!({ ...p, tab: to }), on: (text, usd) => phase === 'rec' && ((heardEl.textContent = liveLine(text, usd, 90)), (heardEl.hidden = !text)), capped: usd => ((capNote = `Stopped at your limit a recording (${liveUsd(usd)})`), stopRec?.(true)) }) : undefined
     const ctx = stream && new AudioContext()
     const an = ctx?.createAnalyser()
     if (an && ctx && stream) (an.fftSize = 512), ctx.createMediaStreamSource(stream).connect(an)
@@ -1461,7 +1461,7 @@ function talkPage() {
       if (ended) return
       ended = true
       onHeard = undefined
-      void bridge?.talkFix(text).then(w => heard(w?.text ?? text, null, 0, w), () => heard(text))
+      void bridge?.talkFix(text, to).then(w => heard(w?.text ?? text, null, 0, w), () => heard(text))
     }
     onHeard = x => {
       if (x.kind === 'level') setLevel(x.level), x.level >= FLAT && (loud = Date.now()), convo && (ep = convoEp(ep, x.level))
@@ -1484,7 +1484,7 @@ function talkPage() {
     phase = over ? 'speak' : 'rec'
     box.classList.add('rec')
     if (convo && !over) say(CONVO_HINT)
-    const r = await bridge?.talkListen()
+    const r = await bridge?.talkListen(to)
     if (r?.error) return void ((phase = 'wait'), (mic = false), (convo = undefined), box.classList.remove('rec'), say(r.error, true))
     stopRec = keep => {
       stopRec = undefined
@@ -1505,7 +1505,7 @@ function talkPage() {
   async function lvHeard(lv: { stop: () => Promise<{ said: object }> }, note: string) {
     phase = 'writing'
     say(`${note ? `${note}. ` : ''}Writing it down…`)
-    const w = await lv.stop().then(x => bridge!.talkLiveText!(x.said), (e: Error) => ({ error: e.message, text: undefined }))
+    const w = await lv.stop().then(x => bridge!.talkLiveText!(x.said, to), (e: Error) => ({ error: e.message, text: undefined }))
     heardEl.hidden = true
     if (w?.error) return void ((convo = undefined), say(w.error, true), setTimeout(close, 4000))
     void heard(w?.text?.trim() || undefined, null, 0, w)
@@ -1518,7 +1518,7 @@ function talkPage() {
       try {
         const b = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await audio.arrayBuffer())
         const pcm = b.getChannelData(0)
-        const w = await bridge?.talkText(base64(wavOf(pcm.subarray(Math.min(pcm.length, Math.floor((skip / 1000) * 16000))), 16000))) // billed by the second: not the wait before it
+        const w = await bridge?.talkText(base64(wavOf(pcm.subarray(Math.min(pcm.length, Math.floor((skip / 1000) * 16000))), 16000)), to) // billed by the second: not the wait before it
         if (w?.error) return void ((convo = undefined), say(w.error, true), setTimeout(close, 4000))
         text = w?.text?.trim() ?? ''
         was = w

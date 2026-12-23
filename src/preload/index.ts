@@ -205,18 +205,18 @@ contextBridge.exposeInMainWorld('laki', {
     onTalkKey: (cb: () => void) => ipcRenderer.on('talk-key', () => cb()),
     onTalkSpeak: (cb: (text: string) => void) => ipcRenderer.on('talk-speak', (_e, t) => typeof t === 'string' && cb(t)), // Laki AI's answer, to read out ('': none)
     onTalkNote: (cb: (n: { tab: string; kind: 'done' | 'ask' | 'end'; text: string; list: object[]; alert?: string }) => void) => ipcRenderer.on('talk-note', (_e, n) => cb(n)), // Q14: an agent's finish or ask in a conversation; end: Quiet, Recording mode or the switch off
-    talkText: (audio: string): Promise<{ text?: string; error?: string }> => ipcRenderer.invoke('talk-text', audio),
-    talkLiveChunk: (p: { id: string; audio?: string; end?: true }): Promise<{ text?: string; cost?: number }> => ipcRenderer.invoke('talk-live-chunk', p), // B13: Cloud live's pieces
-    talkLiveText: (said: object): Promise<{ text?: string; error?: string }> => ipcRenderer.invoke('talk-live-text', said),
+    talkText: (audio: string, tab?: string /* B33: who gets it */): Promise<{ text?: string; error?: string }> => ipcRenderer.invoke('talk-text', audio, tab),
+    talkLiveChunk: (p: { id: string; audio?: string; end?: true; tab?: string }): Promise<{ text?: string; cost?: number }> => ipcRenderer.invoke('talk-live-chunk', p), // B13: Cloud live's pieces
+    talkLiveText: (said: object, tab?: string): Promise<{ text?: string; error?: string }> => ipcRenderer.invoke('talk-live-text', said, tab),
     talkPopup: (id: string, a: object): Promise<{ error?: string }> => ipcRenderer.invoke('talk-popup', id, a), // B17
     talkGuard: (text: string): Promise<{ pattern?: string; until?: number; error?: string }> => ipcRenderer.invoke('talk-guard', text), // X32
     talkSend: (tab: string, text: string, project?: string, selection?: boolean): Promise<{ kept?: boolean; error?: string; queued?: boolean; new?: boolean; ai?: boolean; speak?: boolean; shot?: boolean; noShot?: string }> => ipcRenderer.invoke('talk-send', tab, text, project, selection), // Q10: shot: the screen went with it to Laki AI; Q11: selection: with the selection main has (the pill's × leaves it out)
     talkUndo: (): Promise<{ error?: string }> => ipcRenderer.invoke('talk-undo'),
     // the on-device engine (Laki Speech, main's): start, its lines, stop (keep: its final text), Cloud's cleanup of that text
-    talkListen: (): Promise<{ error?: string }> => ipcRenderer.invoke('talk-listen'),
+    talkListen: (tab?: string): Promise<{ error?: string }> => ipcRenderer.invoke('talk-listen', tab),
     onTalkHeard: (cb: (x: object) => void) => ipcRenderer.on('talk-heard', (_e, x) => cb(x)),
     talkListenStop: (keep: boolean) => ipcRenderer.send('talk-listen-stop', keep),
-    talkFix: (text: string): Promise<{ text?: string; error?: string }> => ipcRenderer.invoke('talk-fix', text),
+    talkFix: (text: string, tab?: string): Promise<{ text?: string; error?: string }> => ipcRenderer.invoke('talk-fix', text, tab),
     talkAnswer: (tab: string, n: number, label: string, say?: string): Promise<{ error?: string }> => ipcRenderer.invoke('talk-answer', tab, n, label, say), // a spoken yes or no (B12: and why) to a waiting ask; tab 'alert:<id>', label keep or undo: a held turn's (B11)
     talkList: (): Promise<object[]> => ipcRenderer.invoke('talk-list'), // B14: the agents now, before a kept ask is read
     onTalkHeld: (cb: (id: string) => void) => ipcRenderer.on('talk-held', (_e, id) => cb(id)), // B11: the held turn asked about now; '' none
@@ -242,7 +242,7 @@ contextBridge.exposeInMainWorld('laki', {
     sharePause: () => ipcRenderer.send('inbox-share'), // its Pause once, while the screen is shared
     quiet: (minutes: number) => ipcRenderer.send('inbox-quiet', minutes), // its Quiet: 30, 60 minutes, End (0)
     reply: (key: string, text: string): Promise<{ error?: string; queued?: number }> => ipcRenderer.invoke('inbox-reply', key, text), // a finished one's quick reply, Laki's window left as it is
-    voiceText: (audio: string): Promise<{ text?: string; error?: string }> => ipcRenderer.invoke('inbox-voice', audio), // its mic (Settings › Voice: Cloud)
+    voiceText: (audio: string, key: string): Promise<{ text?: string; error?: string }> => ipcRenderer.invoke('inbox-voice', audio, key), // its mic (Settings › Voice: Cloud)
     allowSafe: (): Promise<{ allowed: number; left: number }> => ipcRenderer.invoke('inbox-allow-safe'), // its Allow N safe (main checks each again)
   },
   // the screenshot's editor window (annotate.html): the picture in, the drawn one and a note out

@@ -37,7 +37,7 @@ type Bridge = {
     quiet(minutes: number): void
     sharePause(): void
     reply(key: string, text: string): Promise<{ error?: string; queued?: number }>
-    voiceText(audio: string): Promise<Partial<Heard> & { error?: string }>
+    voiceText(audio: string, key: string): Promise<Partial<Heard> & { error?: string }>
     allowSafe(): Promise<{ allowed: number; left: number }>
   }
 }
@@ -146,7 +146,7 @@ function replyEl(c: Card, voice: boolean) {
       mic.classList.remove('rec')
       note.textContent = 'Writing it down…'
       const audio = await r.stop(true)
-      const w = audio ? await bridge?.voiceText(await wavB64(audio)) : { error: 'Nothing heard', text: undefined }
+      const w = audio ? await bridge?.voiceText(await wavB64(audio), c.key) : { error: 'Nothing heard', text: undefined }
       const [box, said] = [onScreen('input', i), onScreen('.reply-note', note)]
       said.textContent = w?.error ?? heardNotes(w).join('. ')
       if (w?.text) (box.value = replyText = `${box.value.trim()} ${w.text}`.trim()), box.focus()

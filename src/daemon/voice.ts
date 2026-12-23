@@ -34,15 +34,16 @@ export async function voiceSpend(): Promise<VoiceSpend> {
 // them. B7: the project's words are looked up once a recording (a minute at most), not a git diff a piece
 const LIVE_PIECE_MS = 10_000
 const liveCalls = new Map<string, AbortController>()
-const liveTerms = new Map<string, { at: number; terms: Promise<string[]> }>()
+const liveTerms = new Map<string, { at: number; ws: unknown; terms: Promise<string[]> }>()
 const TERMS_MS = 60_000
-function termsFor(id: string) {
+function termsFor(id: string, ws: unknown) {
   for (const [k, x] of liveTerms) if (Date.now() - x.at > TERMS_MS) liveTerms.delete(k)
-  const x = liveTerms.get(id) ?? { at: Date.now(), terms: voiceVocab().catch(() => []) }
+  const was = liveTerms.get(id)
+  const x = was && was.ws === ws ? was : { at: Date.now(), ws, terms: voiceVocab(ws).catch(() => []) } // B33: another picked as you talk: its words from then on
   liveTerms.set(id, x)
   return x.terms
 }
-export async function voiceLiveChunk(o: { id?: unknown; audio?: unknown; end?: unknown }): Promise<{ text: string; cost?: number }> {
+export async function voiceLiveChunk(o: { id?: unknown; audio?: unknown; end?: unknown; ws?: unknown }): Promise<{ text: string; cost?: number }> {
   const id = typeof o.id === 'string' && /^[\w-]{1,64}$/.test(o.id) ? o.id : ''
   if (!id) throw new Error('id: the recording')
   if (o.end === true) return liveTerms.delete(id), liveCalls.get(id)?.abort(), { text: '' }
@@ -55,7 +56,7 @@ export async function voiceLiveChunk(o: { id?: unknown; audio?: unknown; end?: u
   const call = new AbortController()
   liveCalls.set(id, call)
   try {
-    const terms = v.vocab === false ? [] : await termsFor(id)
+    const terms = v.vocab === false ? [] : await termsFor(id, o.ws)
     const m: unknown = v.liveModel
     const r = await transcribe(audio, 'wav', (typeof m === 'string' && m.trim()) || sttModel(), terms, call.signal)
     return { text: r.text.trim().slice(0, 4000), ...(r.usd !== undefined && { cost: r.usd }) }
@@ -68,9 +69,9 @@ const sttModel = () => (m => (typeof m === 'string' && m.trim()) || VOICE_MODEL)
 const AUDIO_FORMATS = ['wav', 'mp3', 'ogg', 'oga', 'm4a', 'webm', 'flac']
 // before: Cloud live's words the audio goes on from (a piece failed there: voiceCloudLive.ts), over and pause as liveJoin
 // takes them; the audio can't be written down: those words all the same, and why (cut)
-export async function voiceText(o: { audio?: unknown; text?: unknown; format?: unknown; before?: unknown; over?: unknown; pause?: unknown }) {
+export async function voiceText(o: { audio?: unknown; text?: unknown; format?: unknown; before?: unknown; over?: unknown; pause?: unknown; ws?: unknown }) {
   if (!voiceOn(state.settings)) throw new Error('Voice is off: turn it on in Settings › Voice')
-  const terms = state.settings?.voice?.vocab === false ? [] : await voiceVocab().catch(() => []) // #V1: this project's words
+  const terms = state.settings?.voice?.vocab === false ? [] : await voiceVocab(o.ws).catch(() => []) // #V1: this project's words
   if (typeof o.text === 'string') return voiceAi(voiceClean(o.text.slice(0, 20000), terms), terms) // the talk key's on-device engine wrote it down (main's laki-speech): Cloud's cleanup only
   const audio = typeof o.audio === 'string' ? o.audio : ''
   if (!audio) throw new Error('no audio')
@@ -143,8 +144,8 @@ async function voiceAi<T extends { text: string; fixed?: string[] }>(r: T, terms
   return { ...r, text: t, fixed: [...(r.fixed ?? []), 'Laki AI'] }
 }
 // #V9: your words and the project's (main's Laki Speech gets them as phrases to expect), and words to add to your list
-export async function voiceWords() {
-  const terms = state.settings?.voice?.vocab === false ? yourWords(state.settings?.voice?.words).terms : await voiceVocab().catch(() => [])
+export async function voiceWords(o: { ws?: unknown }) {
+  const terms = state.settings?.voice?.vocab === false ? yourWords(state.settings?.voice?.words).terms : await voiceVocab(o?.ws).catch(() => [])
   return { terms }
 }
 // (the project's own words go in by themselves while Your project's words is on: then only your prompts' names)
@@ -153,12 +154,13 @@ export async function voiceSuggest() {
   const project = state.settings?.voice?.vocab === false ? await voiceVocab().catch(() => [] as string[]) : []
   return { words: vocabSuggest(promptList().map(p => p.text), project.slice(0, 30), mine) }
 }
-// #V1: the vocabulary, from what the app's window shows: the focused workspace first (its files changed against its
-// base), the rest after; none of what Recording mode hides
-async function voiceVocab() {
-  const c = [...clients].find(x => !x.remote && x.view?.focused) ?? [...clients].find(x => !x.remote && x.view)
-  const id = c?.view?.ws ?? state.tabs.find(t => t.id === c?.view?.tab)?.workspace
-  const w = state.workspaces.find(x => x.id === id && !x.archived && !hidden(x))
+// #V1: the vocabulary: the workspace spoken to first (its files changed against its base), the rest after; none of what
+// Recording mode hides. B33: forWs: who gets the words, a workspace or a tab's (the pill's, a card's, a reply's), else
+// what's looked at: this Mac's focused window, a phone's, any window's
+async function voiceVocab(forWs?: unknown) {
+  const views = [...clients].filter(x => x.view).sort((a, b) => Number(!!b.view!.focused) - Number(!!a.view!.focused) || Number(!!a.remote) - Number(!!b.remote))
+  const seen = [forWs, ...views.map(x => x.view!.ws ?? x.view!.tab)]
+  const w = seen.map(id => state.workspaces.find(x => (x.id === id || (typeof id === 'string' && x.id === state.tabs.find(t => t.id === id)?.workspace)) && !x.archived && !hidden(x))).find(Boolean)
   const files = w?.kind === 'worktree' && w.base && !w.host ? (await git(w, '--no-optional-locks', 'diff', '--name-only', '-z', w.base).catch(() => '')).split('\0').filter(Boolean).slice(0, 200) : []
   const live = state.workspaces.filter(x => !x.archived)
   const mine = yourWords(state.settings?.voice?.words).terms // #V9: yours first
