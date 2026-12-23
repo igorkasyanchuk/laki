@@ -5,10 +5,12 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A bot remembers what you're working on together: "add one more" means that page, file or PR, and its Done: comes with the link once it has checked every item itself.
+- Page previews run by themselves as they come in sight: in a bot's chat, the Artifacts strip and *Larger*, and a PR's artifacts. No *Run* to click; the ones you scroll past stop. On a phone a tap still starts each.
+- The Reader's model button changes a running Claude's effort too, with no restart: for this turn only, or kept.
 - *Created by* moved from the tab bar to the status bar and follows the open tab: a bot's or an agent's tab in your workspace names who opened it.
 - A browser's ⋯ has *Delete browser, keep session*: its row goes, your sign-ins stay, and ＋ › *Browser* › *Kept* opens it again at the same address, after a restart too.
 - A click on a terminal shows that terminal and puts the keyboard in it, its row already selected too. The rail's *Terminal* with none open says so and never leaves a browser there, a hidden page can't come to the front, and a web address in a terminal opens on ⌘-click only.
-- Page previews run by themselves as they come in sight: in a bot's chat, the Artifacts strip and *Larger*, and a PR's artifacts. No *Run* to click; the ones you scroll past stop. On a phone a tap still starts each.
 - Plan limits are listed from the shortest window to the longest for every subscription, so the status bar's ring is always the shortest one's (the 5-hour before the week).
 - A bot's Settings are easier to read: cards by subject, each field's name, what it does, then its control, and On at the top.
 - An agent can't change a project's MCP tool rules, its *Messages between agents* or its sidebar groups any more: they're yours, in Laki's window.
@@ -28,12 +30,10 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's files keep their names in any language, and two of them no longer replace each other.
 - A bot reads a long file in parts, from any line or its end; on OpenRouter and Your endpoint it saw only the first 4,000 characters.
 - A bot's message for its agents reaches the agents, several at once, and never a shell.
-- A bot remembers what you're working on together: "add one more" means that page, file or PR, and its Done: comes with the link once it has checked every item itself.
 - A workflow that waits for you is pushed to your phone from a bot's workspace too, and to Telegram with Only when I ask when you talk to that workspace there.
 - Broadcast mode covers secrets on the cards on screen and in the menu bar's Inbox too.
 - A reply from the menu bar's Inbox or a notification is never typed into a permission menu: it waits in the queue, or, if the agent is gone, stays on a card.
 - Bots hear that a PR conflicts with its base, don't call it done, and can update the branch in Laki; `laki update <ws>` does it from a terminal.
-- The Reader's model button changes a running Claude's effort too, with no restart: for this turn only, or kept.
 - Global memory and a project's Memory say how many older memories don't fit, so agents don't see them.
 - After you switch the default Claude or Codex account, Laki offers to restart the open chats on it.
 - The model buttons of New workspace and the Reader name the model the chat uses, not the word *Model*.
