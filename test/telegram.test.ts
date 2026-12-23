@@ -1304,6 +1304,13 @@ test('F36, F37: a window that waits is pushed when you are away: its choices as 
   }
   await rig.rpc('wsSet', { id: w.id, muted: true })
   await none('While muted')
+  // a workflow's form there too: no tab of its own, its workspace's mute all the same
+  await rig.rpc('flowSave', { id: 'form', text: '# Form\nruns in: here\n\n## start\ninput: none\nnext: pick\n\n## pick\npopup: Form muted\nform: {"properties":{"size":{"enum":["s","m"]}}}\nnext: done\n\n## done\nend: success\n' })
+  const flow = await rig.rpc('flowStart', { workflow: 'form', project: p.id, ws: w.id })
+  await until(() => rig.rpc('state').then(v => v.popups?.[0]), 'its form')
+  await sleep(400)
+  assert.ok(!b.of('sendMessage').some(c => String(c.body.text).includes('Form muted')), 'a muted form')
+  await rig.rpc('flowStop', { id: flow.id })
   await rig.rpc('wsSet', { id: w.id, muted: false })
   await rig.rpc('dndSet', { minutes: 5 })
   await none('While quiet')

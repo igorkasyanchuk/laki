@@ -1698,7 +1698,7 @@ export function botsWake() {
         const msg = (e as Error).message
         log(`bot ${b.name}: wake-up${tries ? ` (again, ${tries})` : ''}: ${msg}`)
         if (took && msg === 'stopped') return evDone(id, go) // your Stop isn't tried again
-        if (!(took && last)) for (const ws of was.keys()) (fb => fb && (fb.wakes && fb.wakes--, Object.assign(fb, was.get(ws))))(followOf(state.workspaces.find(w => w.id === ws))) // no wake spent; R84: nor an idle one; R101: only the ones this wake counted (its own), never another bot's
+        if (!(took && last)) for (const ws of was.keys()) (fb => fb?.id === id && (fb.wakes && fb.wakes--, Object.assign(fb, was.get(ws))))(followOf(state.workspaces.find(w => w.id === ws))) // no wake spent; R84: nor an idle one; R101: only the ones this wake counted (its own), never another bot's
         save()
         // R102: each event by its own tries: one at its last lost (its chat says it failed (took), or the line below),
         // the rest again, each at its own next
@@ -1801,6 +1801,7 @@ export function botKeepOff(o: { ws: string }) {
   if (!k) throw new Error(`${wsShown(ws)} was given to no bot`)
   delete ws.keptBy
   if (ws.muted === false && !ws.fromBot) delete ws.muted // Unmute was about this bot's mute
+  for (const t of state.tabs) if (t.workspace === ws.id) followsOff(k.id, t.id) // its messages' turns there: told to nobody
   evDone(k.id, (pending.get(k.id) ?? []).filter(e => e.ws === ws.id || e.gave === ws.id))
   joinLeave(k.id, t => t.ws === ws.id)
   save()

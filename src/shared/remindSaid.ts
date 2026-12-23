@@ -15,6 +15,8 @@ const NUM: Record<string, number> = {
 }
 const N = `(?:\\d+|${Object.keys(NUM).sort((a, b) => b.length - a.length).join('|')})`
 const HOUR = `(?:\\d{1,2}(?:[:.]\\d{2})?|${Object.keys(NUM).filter(k => k.length > 2).sort((a, b) => b.length - a.length).join('|')})`
+// "Remind me how the login works": asked of who hears it, never a reminder without a time (що: "that" too, so it asks)
+const QUESTION = /^(?:again,?\s+)?(?:what|how|why|which|who|whose|where|when|if|whether|як|чому|навіщо|як(?:ий|а|е|і|у)|хто|де|коли|скільки)(?![\p{L}'-])/iu
 const DAYS: [string, string][] = [['понеділ(?:ок|ка)', 'monday'], ['вівтор(?:ок|ка)', 'tuesday'], ['серед[ауи]', 'wednesday'], ['четвер(?:га)?', 'thursday'], ["п'ятниц[яюі]", 'friday'], ['субот[ауи]', 'saturday'], ['неділ[яюі]', 'sunday']]
 const EN_DAY = '(?:mon|tues|wednes|thurs|fri|satur|sun)days?'
 // one piece of a time; several in a row are one phrase
@@ -66,7 +68,7 @@ export function remindCall(words: string, now = Date.now()): RemindCall | Remind
     const text = w && without(...c)
     if (w && text) return callOf(text, w)
   }
-  if (/^(?:remind|reminder)$/i.test(m[1])) return
+  if (/^(?:remind|reminder)$/i.test(m[1]) || QUESTION.test(rest)) return
   const day = head ?? (tail?.end === rest.length ? tail : undefined) // a day and no time (tomorrow): kept for the answer
   const text = day ? without(day) : without()
   return text ? { ask: `When? “${text.slice(0, 60)}”`, text, when: day?.s ?? '' } : undefined

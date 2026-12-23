@@ -1220,7 +1220,7 @@ export function renameBlock(wf: Workflow, from: string, to: string) {
     if (b.max?.to === from) b.max.to = to
     if (b.session === from) b.session = to
     if (b.of === from) b.of = to
-    for (const k of ['text', 'title', 'url', 'system', 'question', 'show', 'file', 'from', 'link', 'of', 'value', 'cmd', 'items'] as const) if (typeof b[k] === 'string') (b as Record<string, unknown>)[k] = sub(b[k])
+    for (const k of ['text', 'title', 'url', 'system', 'question', 'show', 'file', 'from', 'link', 'of', 'value', 'cmd', 'items', 'files'] as const) if (typeof b[k] === 'string') (b as Record<string, unknown>)[k] = sub(b[k])
     if (b.headers) b.headers = b.headers.map(h => sub(h)!)
   }
   return wf

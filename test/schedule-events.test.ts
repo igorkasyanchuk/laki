@@ -597,6 +597,16 @@ test('W52: a runs-a-day limit of 2 holds after 205 rows of another task; a dayâ€
   assert.match(r.held.body, /body-3-/)
 })
 
+// a run begun before midnight, logged after it, is none of today's: the count of today stays
+test('W52: a run logged past midnight leaves the new dayâ€™s count', async () => {
+  const { todayOf } = await import('../src/daemon/schedule.ts')
+  const day = new Date(2026, 11, 23).getTime()
+  const s = { id: 'x', today: { day, events: 2, after: 1 } } as any
+  todayOf(s, day - 10_000).events++
+  assert.deepEqual([s.today, todayOf(s, day + 20_000)], [{ day, events: 2, after: 1 }, { day, events: 2, after: 1 }])
+  assert.deepEqual(todayOf(s, new Date(2026, 11, 24, 1).getTime()), { day: new Date(2026, 11, 24).getTime(), events: 0, after: 0 })
+})
+
 test('W49: three webhooks at a plan limit, a restart, then the reset: three runs, in order, one at a time', async t => {
   let used = 97
   const reset = Date.now() + 3600e3

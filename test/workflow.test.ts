@@ -596,6 +596,7 @@ end: failed · notify: yes · phone: yes
   const re = renameBlock(JSON.parse(JSON.stringify(workflow)), 'msgs', 'inbox')
   assert.deepEqual([re.blocks[0].to, re.blocks[2].text, check(re)], [{ next: 'inbox' }, '{"messages": {{steps.inbox.output}}, "note": "{{task}}"}', []])
   assert.throws(() => renameBlock(JSON.parse(JSON.stringify(workflow)), 'msgs', 'triage'), /called triage already/)
+  assert.equal(renameBlock(parse('## a\nrun: x\nout: path\nok: b\n\n## b\npopup: Look\nfiles: {{steps.a.path}}\n', 'x').workflow, 'a', 'shot').blocks[1].files, '{{steps.shot.path}}')
   const names = flowVars(workflow).map(v => v.name)
   assert.ok(['task', 'steps.msgs.output', 'steps.msgs.list', 'steps.triage.urgent', 'steps.triage.urgent.p', 'steps.triage.level.level', 'steps.triage.answers'].every(n => names.includes(n)), names.join(' '))
 
@@ -2175,6 +2176,15 @@ test('W36: a Show you block compares two files and its form waits, then fills it
   r = await until(async () => (x => x.status === 'done' && x)(await get(run.id)), 'it went on')
   assert.deepEqual([r.vars['steps.pick.json.size'], r.vars['steps.pick.json.why'], r.cur], ['s', 'a fix', 'small'])
 
+  // Recently shown: none of a workspace Recording mode hides
+  const recent = async () => (await rig.rpc('showsRecent')).some((x: any) => x.title === 'How big?')
+  assert.equal(await recent(), true)
+  await rig.rpc('wsSet', { id: r.ws, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  assert.equal(await recent(), false)
+  await rig.rpc('settingsSet', { recording: false })
+  await rig.rpc('wsSet', { id: r.ws, private: false })
+
   // stopped while it waits: the window goes
   const two = await rig.rpc('flowStart', { workflow: 's', project: p.id })
   await until(async () => (await rig.rpc('state')).popups?.length === 1, 'up')
@@ -2239,4 +2249,12 @@ test('W37: a stuck step passed over by one of its ways, its output yours; a way 
   assert.deepEqual(r.decisions.filter((d: any) => d.you).map((d: any) => [d.block, d.exit]), [['shape', 'ok'], ['hook', 'ok']])
   assert.ok(r.log.some((l: string) => /you passed it over: ok/.test(l)))
   await assert.rejects(over({ exit: 'ok' }), /isn't stuck/)
+  // nothing given: its fields and out: names empty, never the braces
+  const two = (await rig.rpc('flowStart', { workflow: 'stuck', project: p.id })).id
+  for (const b of ['shape', 'hook']) {
+    await until(async () => (r => r.status === 'waiting' && r.cur === b)(await rig.rpc('flowGet', { id: two })), `stuck on ${b}`)
+    await rig.rpc('flowStepOverride', { id: two, exit: 'ok' })
+  }
+  const bare = await until(async () => (x => x.status === 'done' && x)(await rig.rpc('flowGet', { id: two })), 'done')
+  assert.deepEqual(['steps.shape.json', 'steps.shape.json.size', 'steps.shape.answer', 'steps.hook.url'].map(k => bare.vars[k]), ['', '', '', ''])
 })

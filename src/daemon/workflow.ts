@@ -26,7 +26,7 @@ import { tabConsult } from './consult.ts'
 import { agentAnswer, ANSWER_MAX, clip, LOG_DETAIL, noFields, typedSend, unmatched } from './flowSchema.ts'
 import { popupShow } from './alerts.ts'
 import { CALL_TIMEOUT, decideSend, type Got, hookSend, llmSend, type Send, why } from './flowSend.ts'
-import { answerAsk, carryFromRun, filesOf, jsonOf, nextAsk, quickWait, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, exitsOf, fill, FLOW_ENDED, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
+import { SCHEMA_KINDS, answerAsk, carryFromRun, filesOf, jsonOf, nextAsk, quickWait, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, exitsOf, fill, FLOW_ENDED, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
 import { capOver } from './cap.ts'
 import { BUSY, busyPhase } from '../shared/screens.ts'
 import { awake, napAdd, napsGet, napsSet, napTick } from './flowSleep.ts'
@@ -2219,6 +2219,11 @@ export function flowStepOverride(o: { id: string; exit: string; output?: string 
     kill0(r)
     Object.assign(r, { status: 'running' as FlowStatus, wait: undefined })
     if (given !== undefined) keepVars(r, b, vars), b.out?.length && outs(r, b, given)
+    else {
+      // nothing given: what the blocks after it read of it is empty, never the braces or an earlier visit's fields
+      if (b.schema) keepVars(r, b, {})
+      for (const k of [...(SCHEMA_KINDS.includes(b.kind) ? ['answer'] : []), ...(b.out ?? [])]) r.vars[`steps.${b.id}.${k}`] ??= ''
+    }
     leave(r, b, o.exit, `you passed it over: ${o.exit}${given === undefined ? '' : `, its output yours: “${clip(given, 60)}”`}`, true)
   }
   if (w.tab && tabStatus(w.tab) === 'running') (r.status = 'running'), esc(r, b, w.tab, go) // a stalled agent's turn, stopped first

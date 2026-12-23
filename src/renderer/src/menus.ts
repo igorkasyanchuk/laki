@@ -90,7 +90,8 @@ export function menusOf(app: AppBase) {
   const botItems = (w: WorkspaceView): MenuItem[] => {
     if (!settings.bots || !hasCap(view, 'bot.keep') || w.browser !== undefined || isTerm(w)) return []
     if (w.keptBy) return [{ label: `Take back from ${w.keptBy.name}`, icon: 'robot', run: () => void call('botKeepOff', { ws: w.id }).then(() => done(`${wsName(w)}: yours alone again`), fail) }]
-    const bots = w.fromBot && !w.fromBot.stopped && !w.fromBot.unfollowed ? [] : (view?.bots ?? []).filter(b => !b.off && (!b.projects?.length || b.projects.includes(w.project)))
+    const its = w.fromBot && !w.fromBot.stopped && !w.fromBot.unfollowed && view?.bots?.some(b => b.id === w.fromBot!.id && !b.off) // off or deleted: it follows nothing
+    const bots = its ? [] : (view?.bots ?? []).filter(b => !b.off && (!b.projects?.length || b.projects.includes(w.project)))
     const give = async (id: string, name: string) => {
       const note = await askText(`Give ${wsName(w)} to ${name}?`, { text: 'It hears its turns, its Done check and its PR, and asks you before it merges, ships or archives.', placeholder: 'What to do with it, if you like', ok: 'Give', multi: true })
       if (note !== null) call('botKeepWs', { id, ws: w.id, note }).then(() => done(`${name} looks after ${wsName(w)}`), fail)

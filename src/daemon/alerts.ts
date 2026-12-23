@@ -308,7 +308,7 @@ function popupWaits(l: Live, o: PopupAsk, own?: string) {
   changed()
   const bot = typeof o.chat === 'string' ? botOf(o.chat)?.name : undefined
   const tab = state.tabs.find(t => t.id === l.ev.tab)
-  setImmediate(() => phonePopup({ id, from: own ?? tab?.name ?? bot ?? (o.by === 'ai' ? 'Laki AI' : 'A script'), title, text, ...(tab && { tab: tab.id }), taps: popupTaps(l.ev).map(x => x.label) })) // once it waits (waitOn, just below)
+  setImmediate(() => phonePopup({ id, from: own ?? tab?.name ?? bot ?? (o.by === 'ai' ? 'Laki AI' : 'A script'), title, text, ...(tab ? { tab: tab.id } : typeof l.ev.ws === 'string' && { ws: l.ev.ws }), taps: popupTaps(l.ev).map(x => x.label) })) // once it waits (waitOn, just below)
   const p = waitOn(id, choices, { ...l.ev, body: undefined, files: undefined, ui: undefined, form: undefined }, 'popup', o.gone, own, undefined, undefined, l.detached) // alerts.json keeps its words, not its body
   return l.detached !== undefined ? (void p, { id, waits: true as const }) : p
 }
@@ -340,7 +340,7 @@ export async function popupShow(o: PopupAsk, own?: string, forWs?: string) { // 
   const title = clean(String(o.title ?? '').replace(MD_LINK, '$1'), 80) || clean(w.title, 80) || (tab ? named(tab) : 'Laki')
   const ev = { ev: 'popup', id, title, text: textOf(body, w.what, !!o.html), body, ...w.what, mode, choices, ...((choices.length || w.asks) && { waits: true }), ...(o.stay === true && { stay: true }), name: own ?? originOf(tab, o.by).replace(/^message from /, ''), ...(o.notify === true && !quiet && { notify: true }), ...(tab ? { tab: tab.id, ws: tab.workspace } : forWs && { ws: forWs }) } as Ev
   broadcast(ev)
-  pastAdd({ id, title, name: String(ev.name), at: Date.now(), by, refs: w.refs.slice(0, w.what.files?.length ?? 0), body, ...(w.what.compare && { compare: true }), ...(w.what.ui && { ui: w.what.ui }), ...(w.what.form && { asks: w.what.form.map(f => f.title) }), ...(tab && { tab: tab.id, ws: tab.workspace }) }) // U60
+  pastAdd({ id, title, name: String(ev.name), at: Date.now(), by, refs: w.refs.slice(0, w.what.files?.length ?? 0), body, ...(w.what.compare && { compare: true }), ...(w.what.ui && { ui: w.what.ui }), ...(w.what.form && { asks: w.what.form.map(f => f.title) }), ...(tab ? { tab: tab.id, ws: tab.workspace } : forWs && { ws: forWs }) }) // U60
   log(`popup ${id}${tab ? ` from ${tab.id}` : ''}: ${title}`)
   const l: Live = { owner: ownerOf(o), by, ev, what: w.what, asks: w.asks, sent: Date.now(), last: Promise.resolve(), ...(o.wait === false && { detached: tab?.id ?? '' }) }
   live.set(id, l)

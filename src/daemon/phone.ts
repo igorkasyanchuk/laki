@@ -528,9 +528,9 @@ export { POPUP_TAPS } // M22: shared/popupTaps.ts', Needs you's buttons keep to 
 export const popupHooks: { view?: () => PopupView[]; pick?: (id: string, n: number, label: string) => boolean /* n: from 0; label: as pushed */ } = {}
 const popupUp = (id: string) => popupHooks.view?.().find(p => p.id === id)
 const ON_MAC = 'Open Laki on your Mac to answer.'
-export function phonePopup(p: { id: string; from: string; title: string; text: string; tab?: string; taps: string[] }) {
+export function phonePopup(p: { id: string; from: string; title: string; text: string; tab?: string; ws?: string /* a workflow's window (W36): no tab */; taps: string[] }) {
   const tab = state.tabs.find(t => t.id === p.tab)
-  const ws = state.workspaces.find(x => x.id === tab?.workspace)
+  const ws = state.workspaces.find(x => x.id === (tab?.workspace ?? p.ws))
   const t = rowOf(to('waiting', false, ws?.id), 'ask')
   if (!t.hook && !t.tg && !t.sl) return
   const no = () => !!tab?.muted || ownMute(ws) || hidden(ws) || quiet(ws, true) || !!popupUp(p.id)?.hid // a bot's mute aside: a window waits for you, not it

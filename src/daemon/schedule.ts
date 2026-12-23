@@ -1138,10 +1138,11 @@ const runName = (s: Schedule, at: number) => stamp(s.name || (s.widget && !s.pro
 const agentRun = (r: ScheduleRun) => r.ok && !r.skipped && !!r.tab
 const eventRun = (r: ScheduleRun) => !!r.event && !r.skipped && r.retry === undefined && (!r.held || !!r.held.fork) // W49: one put off counts as it waits and as it runs, not its row; one held past the line doesn't
 const afterRun = (r: ScheduleRun) => !!r.after && !r.skipped
-function todayOf(s: Schedule, now: number) {
+export function todayOf(s: Schedule, now: number) {
   const day = new Date(now).setHours(0, 0, 0, 0)
+  if (s.today && now < s.today.day) return { day, events: 0, after: 0 } // a run begun before midnight, logged after it: none of today's, whose count stays
   const rows = s.today ? [] : (state.runs ?? []).filter(r => r.schedule === s.id && r.at >= day) // one saved before: the log's, once
-  if (s.today?.day !== day) s.today = { day, events: rows.filter(eventRun).length, after: rows.filter(afterRun).length }
+  if (!s.today || s.today.day < day) s.today = { day, events: rows.filter(eventRun).length, after: rows.filter(afterRun).length }
   return s.today
 }
 // the log's cut (RUNS_KEPT), the oldest skips first, then the oldest of any; each task's newest RUNS_EACH, what's held for

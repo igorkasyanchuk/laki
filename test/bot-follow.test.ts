@@ -761,6 +761,23 @@ test('W54: a workspace given to a bot wakes it as its own would, past a restart,
   assert.equal((await wsOf()).keptBy, undefined)
 })
 
+test('W54: Take back ends what the bot waits on there: its message goes to the agent, its turn’s end to nobody', async t => {
+  const { or, rig, bot, agent, turn, end, send, heard, waits } = await world(t)
+  const a = await agent('claude', 'mine')
+  await rig.rpc('botKeepWs', { id: bot.id, ws: a.ws })
+  await heard(1)
+  await turn(a.tab)
+  await send(a.tab, 'do it')
+  assert.deepEqual(await waits(), [`${a.tab} queued`])
+  await rig.rpc('botKeepOff', { ws: a.ws })
+  assert.deepEqual(await waits(), [])
+  const n = or.hits.length
+  await end(a.tab, 'First.')
+  await until(async () => /answer: do it/.test(await rig.screen(a.tab)), 'its message typed')
+  await sleep(1500)
+  assert.equal(or.hits.length, n)
+})
+
 test('W54: a given workspace stops at its idle limit as one it started does', async t => {
   const { rig, bot, heard, agent, turn, end } = await world(t)
   await rig.rpc('botSet', { id: bot.id, idleMax: 2 }) // the diff scan's first answer counts as a move
