@@ -12,6 +12,7 @@ import type { WebviewTag } from 'electron'
 import { bridge } from './api'
 import { useLoad } from './Diff'
 import { Icon, IconButton, ON, useMenu } from './ui'
+import { edgeLine } from '../../shared/canvasEdge'
 import { pinchWebview } from './pinch'
 import './pinch.css'
 import { type Guide, snap } from './snap'
@@ -198,7 +199,7 @@ export function CanvasTab({ canvas, ws }: { canvas: CanvasApi; ws: string }) {
               {d!.edges!.map((e, i) => {
                 const [a, b] = [frames.find(f => f.name === e.from), frames.find(f => f.name === e.to)]
                 if (!a || !b) return null
-                const [ax, ay, bx, by] = a.x + a.w <= b.x ? [a.x + a.w, a.y + a.h / 2, b.x, b.y + b.h / 2] : b.x + b.w <= a.x ? [a.x, a.y + a.h / 2, b.x + b.w, b.y + b.h / 2] : [a.x + a.w / 2, a.y + a.h, b.x + b.w / 2, b.y]
+                const [ax, ay, bx, by] = edgeLine(a, b)
                 return (
                   <g key={i}>
                     <line x1={ax} y1={ay} x2={bx} y2={by} markerEnd="url(#cv-arrow)" />

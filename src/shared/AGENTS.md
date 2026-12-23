@@ -8,6 +8,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 |---|---|
 | `src/shared/flowWords.ts` | a workflow's block kinds, exits, whole-line keys and run statuses: what the window needs before the Workflows page (highlight.ts, the status bar); workflow.ts gives them too |
 | `src/shared/cursorHook.ts` | cursor-agent as an agent: `cursorHook` (its hooks' JSON as Laki's states: its chat's id, a turn's start, its end and last answer from its transcript, Esc's two stops as one interrupted), `cursorAnswer`, `cursorModels` (`cursor-agent models`) (`test/cursor.test.ts`) |
+| `src/shared/canvasEdge.ts` | F53: where an arrow between two canvas frames starts and ends (`edgeLine`): the Canvas tab's and the exported page's |
 | `src/shared/hookMap.ts` | X50: `hookMap`, a workspace's hook settings file into rows (event, command, can hold Stop, installs or fetches), never run; `hookFiles`, the files hookWhy and scheduleHooks read (`test/schedule.test.ts`) |
 | `src/shared/hostListens.ts` | F42: `hostListens`, an SSH host's answer (its agent tabs' pid files, ps, ss or lsof) into each tab's listening ports, only those under its agent (`test/host-keep.test.ts`) |
 | `src/shared/hold.ts` | Q15's push to talk, pure: `flagsOf` (a flagsChanged mask as 1 Fn, 2 Right Option alone; floater.ts' JXA watch is built from its masks), `holdStep` (arm, open, send, close or nothing), `HOLD_MS` (`test/hold.test.ts`) |

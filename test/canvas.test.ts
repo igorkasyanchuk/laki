@@ -6,7 +6,10 @@ import { cpSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, rmSyn
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, until } from './helpers.ts'
+import { connect, fresh, until } from './helpers.ts'
+
+// a PNG of one pixel
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 
 test('#8 canvas: put, read, move, keep, export, rm; served sandboxed; laki canvas; an agent draws on its own only', async t => {
   const rig = await fresh(t)
@@ -100,6 +103,35 @@ test('F48 canvas: a path frame is kept, another host refused; edges kept; pins r
   await rig.rpc('canvasExport', { ws: ws.id })
   const w = (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id)
   assert.match(readFileSync(join(w.storage, 'canvas.html'), 'utf8'), /Live: \/cart on the workspace/)
+})
+
+// F53: the exported page keeps the arrows, the pins and, when the app and the dev server answer, a picture of a live route
+test('F53 canvas export: edge labels, pin texts and a live route\'s picture, all escaped', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'out' })
+  await rig.rpc('canvasPut', { ws: ws.id, frames: [{ name: 'home', html: '<h1>home</h1>' }, { name: 'cart', path: '/cart' }, { name: 'gone', path: '/gone' }], edges: [{ from: 'home', to: 'cart', label: 'Buy <b>"now"</b>' }] })
+  await rig.rpc('canvasPins', { ws: ws.id, pins: [{ frame: 'home', x: 10, y: 20, text: 'Bigger </span><script>alert(1)</script>' }] })
+  const app = await connect(rig)
+  app.notify('view', { tab: null, tabs: [], focused: false, browse: true })
+  let at = ''
+  const answer = setInterval(() => {
+    for (const m of app.events.splice(0)) {
+      if (m.ev !== 'browse') continue
+      if (m.op === 'open') at = m.url
+      const down = m.op === 'open' && at.endsWith('/gone')
+      app.call('browseDone', down ? { id: m.req, ok: false, error: 'a page that broke' } : { id: m.req, ok: true, result: m.op === 'screenshot' ? { url: at, png: PNG } : {} })
+    }
+  }, 20)
+  t.after(() => clearInterval(answer))
+  await until(async () => (await rig.rpc('browse', { ws: ws.id, op: 'back' }).catch(() => null)) !== null, 'the app window')
+  assert.deepEqual(await rig.rpc('canvasExport', { ws: ws.id }), { path: 'canvas.html', frames: 3 })
+  const out = readFileSync(join((await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id).storage, 'canvas.html'), 'utf8')
+  assert.match(out, /<line x1="430" y1="486" x2="510" y2="486" marker-end/)
+  assert.match(out, /<text x="470" y="478">Buy &lt;b>&quot;now&quot;&lt;\/b><\/text>/)
+  assert.match(out, /left:50px;top:84px"><b>1<\/b><span>Bigger &lt;\/span>&lt;script>alert/)
+  assert.ok(out.includes(`<img alt="cart"`) && out.includes(`base64,${PNG}`), 'the route as a picture')
+  assert.match(out, /Live: \/gone on the workspace/, 'one it could not take: its path')
 })
 
 test('F50: laki canvas put --path makes a live route frame, --edge adds an arrow (the ones before stay, the same pair replaced)', async t => {

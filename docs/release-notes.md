@@ -20,6 +20,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - New Workspace, Existing branch: typing says how many branches match and ⏎ takes the first; the warning waits until you leave the field.
 - Back and forward (⌘[ ⌘], a three-finger swipe) slide the page the way you go; the sidebar stays still.
 - Cursor: a tab shows how full its context is, one stuck on the same failing command is marked, laki consult can ask it, and a batch's steps can go to it.
+- Canvas: the exported page keeps its arrows and your numbered comments, and shows a live route as a picture.
 
 ## 0.108.0 · Dec 23, 2026
 

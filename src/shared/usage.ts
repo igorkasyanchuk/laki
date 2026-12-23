@@ -153,7 +153,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               HTML frames at real sizes, side by side (the side panel's Canvas tab):
                                               put: a page (a file, or stdin) as a frame, new or replaced; read: the
                                               frames, or one's HTML; shot: its PNG at its size, and any overflow;
-                                              keep: as an artifact; export: all of them as one page (canvas.html)
+                                              keep: as an artifact; export: all of them as one page (canvas.html), arrows and comments too
   laki schedule [ls] | log                    scheduled tasks and their next runs | the last runs
   laki schedule add <project> --when "weekdays at 9am" | --at "*/20 9-17 * * 1-5" | --on ci.failed|pr.opened|pr.review|issue.opened|push [--branch b] [--label l] [--by others|me|any] | --on comment [--word fix] [--login a,b] [--reply] | --on webhook --hook <name> [--hook-event e] | --on away|back [--away 15m] [--wait 2m] | --after <task> [--any] [--tz Europe/London] [--preset p] [--model m] [--effort e] [--where new|same|folder|folder-new|parent|<ws>] [--fresh] [--base <branch>] [--no-setup] [--name n] [--only-if commits|prs:failing|prs:review|prs:any|issues[:label]|limit:5h|week:<% left>|cmd:"…"] [--check "<cmd>"] [--notify never|needs|always] [--missed skip|catchup] [--catch-until 10:00] [--keep-runs 5] [--keep-empty] [--no-secrets] [--report-to me|ai|maker|<tab>] <prompt>
                                               a prompt for an agent at those times; {{DD-MM-YY}} in the name or

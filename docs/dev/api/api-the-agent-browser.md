@@ -11,7 +11,7 @@
   number, op and error said (`stepsSay`; the CLI exits 1, MCP's result is an error).
 - the canvas (#8, canvas.ts; FROM, AGENT_OWN through main.ts' `OWN_READS`: an agent's own workspace's or a worker's).
   F48: a frame's `path` instead of `html` (a route from `/`: no scheme, host, `//`, backslash or space; no page written,
-  an old one removed; Keep refuses it, export says *Live*, `canvasShot` opens `http://localhost:$PORT<path>`); `canvasPut`'s
+  an old one removed; Keep refuses it, `canvasShot` opens `http://localhost:$PORT<path>`); `canvasPut`'s
   `edges` (`{ from, to, label? }`, 200 at most, both frames there, the list replaced; edges alone are a put too) and
   `canvasRead`'s; `canvasPins` (the window's, AGENT_NO: the panel's pins, 50 at most, numbered) and `canvasComments`
   (OWN_READS: `laki_canvas comments`, `laki canvas comments`); a frame removed takes its edges and pins (`save`). The
@@ -23,7 +23,7 @@
   title?, x?, y? }`, 60 at most, 2 MB of HTML each; size: `viewportOf`'s, a phone's by default; a name again keeps its
   place, size and title; a new one goes after the rightmost), `canvasRm` (`names`), `canvasMove` (`name`, `x`, `y`, `size?`: the
   panel's drag, and its *Size*), `canvasKeep` (`name`: copied to `<name>.html` among the Artifacts, `-2`… when taken), `canvasExport`
-  (one page, `canvas.html` among the Artifacts, each frame an `iframe sandbox srcdoc` at its place), `canvasShot` (`name`:
+  (one page, `canvas.html` among the Artifacts, each frame an `iframe sandbox srcdoc` at its place; F53: the arrows as SVG (shared/canvasEdge.ts `edgeLine`, the panel's too), the pins as numbered notes, a route's `canvasShot` as a `data:` picture, or *Live* and its path when no window or dev server answers; 20 MB of pictures at most), `canvasShot` (`name`:
   `browse`'s viewport at its size, open its artifact URL, screenshot, then `scroll` for `overflow`: how far its page
   goes past the frame's bottom). Frames are `<storage>/.canvas/<name>.html` with `canvas.json` (`{ frames: [{ name,
   title?, w, h, x, y, at }] }`), written one call at a time per workspace; hidden, so not counted among the Artifacts;

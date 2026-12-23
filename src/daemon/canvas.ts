@@ -6,9 +6,10 @@
 // F48: a frame can be a live route of the workspace's dev server instead (path: /checkout, never a host: the window
 // draws it from its localhost port in the Preview's sandbox); edges, arrows between frames; pins, the user's numbered
 // comments on frames (the panel's Comment mode), which laki_canvas comments reads
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { edgeLine } from '../shared/canvasEdge.ts'
 import { SHARED, writeAtomic } from '../shared/conn.ts'
 import { viewportOf } from '../shared/types.ts'
 import { scanArtifacts } from './artifacts.ts'
@@ -231,26 +232,56 @@ export async function canvasKeep(p: { ws: string; name?: unknown }) {
 }
 
 // the whole canvas as one page among its Artifacts (canvas.html): each frame at its place and size, in a sandboxed
-// frame of its own, to open in a browser or send
+// frame of its own, the arrows and the numbered pins over them, to open in a browser or send. A live route has no page to
+// put there: a picture of it as it is now (F53), or, with no dev server or no Laki window to take one, its path in words
 export async function canvasExport(p: { ws: string }) {
   const { ws, dir, root } = dirOf(p.ws)
-  return serial(ws.id, () => exportNow(ws, dir, root))
+  const shots = await routeShots(ws.id, (await layout(dir)).filter(f => f.path)) // before the queue: a put doesn't wait for them
+  return serial(ws.id, () => exportNow(ws, dir, root, shots))
 }
-async function exportNow(ws: { id: string; name?: string }, dir: string, root: string) {
-  const frames = await layout(dir)
+const SHOTS_MAX = 20 << 20 // of base64 in one page; past it, their paths in words
+async function routeShots(ws: string, frames: Frame[]) {
+  const shots = new Map<string, string>()
+  let room = SHOTS_MAX
+  for (const f of frames) {
+    try {
+      const png = readFileSync((await canvasShot({ ws, name: f.name })).path).toString('base64')
+      if ((room -= png.length) < 0) break
+      shots.set(`${f.name} ${f.path}`, png)
+    } catch (e) {
+      if (/needs Laki's window|nothing listens on|didn't answer/.test((e as Error).message)) break // the next would say the same
+    }
+  }
+  return shots
+}
+async function exportNow(ws: { id: string; name?: string }, dir: string, root: string, shots: Map<string, string>) {
+  const { frames, edges, pins } = await whole(dir)
   if (!frames.length) throw new Error('no frames on the canvas yet: laki canvas put')
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
   const pad = 40
   const [x0, y0] = [Math.min(...frames.map(f => f.x)), Math.min(...frames.map(f => f.y))]
-  const parts = await Promise.all(
-    frames.map(async f => {
+  const at = (f: Frame) => ({ ...f, x: f.x - x0 + pad, y: f.y - y0 + pad + 24 })
+  const by = new Map(frames.map(f => [f.name, at(f)]))
+  const lines = edges.map(e => {
+    const [ax, ay, bx, by2] = edgeLine(by.get(e.from)!, by.get(e.to)!)
+    return `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by2}" marker-end="url(#to)"/>${e.label ? `<text x="${(ax + bx) / 2}" y="${(ay + by2) / 2 - 8}">${esc(e.label)}</text>` : ''}`
+  })
+  const arrows = lines.length ? `<svg><defs><marker id="to" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs>${lines.join('')}</svg>` : ''
+  const notes = pins.map(p => (f => `<div class="n" style="left:${f.x + (Number(p.x) || 0)}px;top:${f.y + (Number(p.y) || 0)}px"><b>${Number(p.n) || ''}</b><span>${esc(p.text)}</span></div>`)(by.get(p.frame)!))
+  const parts = frames.map(f => {
       const note = (s: string) => `<p style="font:14px system-ui;padding:24px;color:#555">${esc(s)}</p>`
       const html = f.path ? note(`Live: ${f.path} on the workspace's dev server`) : (() => { try { return pageOf(dir, f.name) } catch (e) { return note((e as Error).message) } })() // S71: one refused says so in its place
-      const [x, y] = [f.x - x0 + pad, f.y - y0 + pad + 24]
-      return `<div class="t" style="left:${x}px;top:${y - 24}px">${esc(f.title ?? f.name)} · ${f.w}×${f.h}</div><iframe sandbox="allow-scripts" title="${esc(f.title ?? f.name)}" style="left:${x}px;top:${y}px;width:${f.w}px;height:${f.h}px" srcdoc="${esc(html)}"></iframe>`
-    }),
-  )
-  const page = `<!doctype html><meta charset="utf-8"><title>Canvas · ${esc(ws.name ?? ws.id)}</title><style>body{margin:0;background:#e9e9ec;font:12px system-ui,sans-serif}iframe{position:absolute;border:0;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.2)}.t{position:absolute;color:#555}</style>${parts.join('\n')}\n`
+      const { x, y } = by.get(f.name)!
+      const head = `<div class="t" style="left:${x}px;top:${y - 24}px">${esc(f.title ?? f.name)} · ${f.w}×${f.h}${f.path ? ` · ${esc(f.path)}` : ''}</div>`
+      const shot = f.path && shots.get(`${f.name} ${f.path}`)
+      if (shot) return `${head}<img alt="${esc(f.title ?? f.name)}" style="left:${x}px;top:${y}px;width:${f.w}px;height:${f.h}px" src="data:image/png;base64,${shot}">`
+      return `${head}<iframe sandbox="allow-scripts" title="${esc(f.title ?? f.name)}" style="left:${x}px;top:${y}px;width:${f.w}px;height:${f.h}px" srcdoc="${esc(html)}"></iframe>`
+  })
+  const page = `<!doctype html><meta charset="utf-8"><title>Canvas · ${esc(ws.name ?? ws.id)}</title><style>body{margin:0;background:#e9e9ec;font:12px system-ui,sans-serif}\
+iframe,img{position:absolute;border:0;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.2)}.t{position:absolute;color:#555;white-space:nowrap}\
+svg{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}line{stroke:#777;stroke-width:1.5}path,text{fill:#555}text{text-anchor:middle}\
+.n{position:absolute;display:flex;gap:4px;align-items:flex-start}.n b{flex:none;min-width:22px;box-sizing:border-box;padding:0 6px;border-radius:11px;background:#2f6fed;color:#fff;line-height:22px;text-align:center}\
+.n span{max-width:220px;padding:4px 8px;border-radius:6px;background:#fff;color:#222;box-shadow:0 1px 4px rgba(0,0,0,.3);white-space:pre-wrap;overflow-wrap:anywhere}</style>${[arrows, ...parts, ...notes].join('\n')}\n`
   writeNoFollow(root, join(root, 'canvas.html'), page) // S70: never through a link put there
   void scanArtifacts()
   return { path: 'canvas.html', frames: frames.length }
