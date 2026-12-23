@@ -3795,7 +3795,8 @@ title large at the top and small in the glass head once you scroll.
   variables worth changing, each in this theme's color, a click copies `var(--name)`; the classes of the main parts;
   examples, *Add* puts one at the end),
   *Floating bubbles* (while you're in another app, a drop stuck to the screen's right or left edge, over every app and
-  Space, with a circle per agent working or waiting for you (a pulse), two letters from its workspace's name inside (none the same; pr-, issue- and numbers skipped): hover one for
+  Space, with a circle per workspace whose agent works or waits for you (a pulse; its other agents that wait too get an
+  island card and a name on the talk pill, *workspace · agent*), two letters from its workspace's name inside (none the same; pr-, issue- and numbers skipped): hover one for
   its card, as the sidebar's: its name, project, branch and `$PORT`, its agents, what it asked or last said, its PR
   (state, checks, review, conflicts), diff size and ports; click to open it in Laki (one waiting for you: the click
   pins its card instead, to answer there: its options as buttons, 1–9 too, or a line to answer in words, and *Open

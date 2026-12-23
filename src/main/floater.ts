@@ -9,7 +9,7 @@ import { budgetText, type WorkflowItem } from '../shared/workflow.ts'
 import { app, BrowserWindow, type BrowserWindowConstructorOptions, ipcMain, Menu, type MenuItemConstructorOptions, nativeTheme, powerMonitor, screen, session, systemPreferences, webContents } from 'electron'
 import { BROWSER, floatTimes, local, protectedKind } from './guards.ts'
 import { followDelay, FOLLOW_MS } from '../shared/island.ts'
-import { GROW_MIN, type CardEvent, type CardLife, cardQueue, flowAsksOk, type FlowChip, cardRect, coversScreen, fullScreen, hasNotch, islandDisplay, type IslandOn, lifeStep, pillRect, type Pin, type PinEv, pinStep, type Rect, type Win } from '../shared/island.ts'
+import { GROW_MIN, capFloats, type CardEvent, type CardLife, cardQueue, flowAsksOk, type FlowChip, cardRect, coversScreen, fullScreen, hasNotch, islandDisplay, type IslandOn, lifeStep, pillRect, type Pin, type PinEv, pinStep, type Rect, type Win } from '../shared/island.ts'
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
@@ -39,7 +39,7 @@ const mac = process.platform === 'darwin' // index.ts' too: this module's own, r
 // the voice window are the bar's window.open: the four share one renderer process. Dragged anywhere (floater-drag: the
 // page sends how far the pointer went, so its cursors work; macOS's drag regions take them away), it snaps to the
 // edge nearest where it's let go (left, right, top or bottom: a row there, its windows below or above it), and stays there
-type Float = { next?: Next /* X41 */; tab: string; status?: string; at?: number; ask?: { options: { n: number; label: string }[]; tool?: string; what?: string; question?: string; steps?: boolean }; held?: boolean; unseen?: boolean } // held: a waiting one's secret or plan (the talk key never answers those) // unseen: done, not looked at (a stale one shows as idle)
+type Float = { next?: Next /* X41 */; tab: string; status?: string; at?: number; ask?: { options: { n: number; label: string }[]; tool?: string; what?: string; question?: string; steps?: boolean }; held?: boolean; extra?: boolean /* B29: its workspace's bubble shows another agent: a card and a name, no bubble */; unseen?: boolean } // held: a waiting one's secret or plan (the talk key never answers those) // unseen: done, not looked at (a stale one shows as idle)
 type FloatOpts = {
   popups?: TalkPop[] /* B23: the app's waiting windows (Needs you's), a bubble or not: the pill's spoken pick answers them */
   still?: boolean /* Settings › Appearance › Motion: None: the bubbles' pulses stop (body[data-still]) */
@@ -286,7 +286,7 @@ ipcMain.on('floats', (e, items: unknown, colors: unknown, opts: unknown) => {
   const holdWas = !!floats.hold
   const bcWas = floats.bc === true
   floats = {
-    items: Array.isArray(items) ? items.slice(0, 12).map(x => (({ started: _s, usual: _u, ...rest }) => ({ ...rest, ...floatTimes(x) }))((x && typeof x === 'object' ? x : {}) as Float & { started?: unknown; usual?: unknown })) : [], // a turn's started and usual: checked (guards.ts)
+    items: Array.isArray(items) ? capFloats(items.slice(0, 60).map(x => (({ started: _s, usual: _u, ...rest }) => ({ ...rest, ...floatTimes(x) }))((x && typeof x === 'object' ? x : {}) as Float & { started?: unknown; usual?: unknown })), 12) : [], // a turn's started and usual: checked (guards.ts)
     colors: colors && typeof colors === 'object' ? (colors as Record<string, string>) : {},
     style: STYLES.includes(o.style as string) ? o.style! : 'glow',
     cards: o.cards !== false,
@@ -301,7 +301,7 @@ ipcMain.on('floats', (e, items: unknown, colors: unknown, opts: unknown) => {
     at: o.at === 'notch' ? 'notch' : 'edge',
     ...((o.islandOn === 'main' || o.islandOn === 'pointer') && { islandOn: o.islandOn }),
     ...(typeof o.notchWidth === 'number' && Number.isFinite(o.notchWidth) && { notchWidth: o.notchWidth }),
-    ...(Array.isArray(o.talk) && { talk: o.talk.slice(0, 12) }),
+    ...(Array.isArray(o.talk) && { talk: capFloats(o.talk.filter(x => !!x && typeof x === 'object'), 12) }),
     ...(Array.isArray(o.popups) && { popups: o.popups.slice(0, 12).filter((p): p is TalkPop => !!p && typeof p === 'object' && typeof p.id === 'string' && typeof p.title === 'string' && (Array.isArray(p.choices) ? p.choices.every(c => typeof c === 'string') : !!p.pick)) }),
     ...(o.talkAi === true && { talkAi: true }),
     ...(o.selection === true && { selection: true }),

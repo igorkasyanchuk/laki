@@ -259,7 +259,7 @@
   `getCursorScreenPoint` as it's placed): shared/island.ts (its pure parts:
   `hasNotch` by a built-in screen's menu bar over 24 points, `pillRect` (`NOTCH` 200, ponytail: Electron doesn't say the
   notch's width; Settings' *Notch width*, `settings.notchWidth`, `notchOf`: 160 to 240), `cardRect`, `cardQueue` (asks first, then finished ones, newest first by the float's `at`, its
-  `needAt`), `lifeStep` (an ask folds only on Esc; a finished one `DONE_FOLD` 6 s after it showed unless the pointer is
+  `needAt`), `atWorkOf` (B29: a workspace's shown agent, then its other waiting ones, `extra`: a card and a talk pill's name, `extraName`, no bubble; `capFloats`: Bubbles at most counts bubbles alone), `lifeStep` (an ask folds only on Esc; a finished one `DONE_FOLD` 6 s after it showed unless the pointer is
   on it, and as it leaves after being on it), `fullScreen` (ponytail: a screen with no menu bar; main's `menuBarHides`, `_HIHideMenuBar`: never then), `coversScreen`
   (with `_HIHideMenuBar`: the front ordinary window on the island's screen covers it; floater.ts `fsCheck`, osascript's JXA
   `CGWindowListCopyWindowInfo` once per Space or front-app change (`subscribeWorkspaceNotification`), never a timer:

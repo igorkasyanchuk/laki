@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { dropText } from '../src/renderer/src/text.ts'
-import { islandGrow, followDelay, FOLLOW_IDLE, FOLLOW_IDLE_S, FOLLOW_MAX, FOLLOW_MS, cardQueue, cardRect, floatChip, flowChip, coversScreen, DONE_FOLD, dotsText, fullScreen, hasNotch, islandDisplay, lifeStep, NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf, type Pin, PIN_GRACE, type PinEv, pillRect, pinStep, pinWhat, plainLine, plainLines, replyOf, tookText, type Win, WING } from '../src/shared/island.ts'
+import { atWorkOf, capFloats, extraName, islandGrow, followDelay, FOLLOW_IDLE, FOLLOW_IDLE_S, FOLLOW_MAX, FOLLOW_MS, cardQueue, cardRect, floatChip, flowChip, coversScreen, DONE_FOLD, dotsText, fullScreen, hasNotch, islandDisplay, lifeStep, NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf, type Pin, PIN_GRACE, type PinEv, pillRect, pinStep, pinWhat, plainLine, plainLines, replyOf, tookText, type Win, WING } from '../src/shared/island.ts'
 
 // a MacBook's built-in screen (a 38-point menu bar around its notch), an external one (24), one with a full-screen app
 const macbook = { bounds: { x: 0, y: 0, width: 1512, height: 982 }, workArea: { x: 0, y: 38, width: 1512, height: 944 }, internal: true }
@@ -260,4 +260,18 @@ test("B8: a run's question as a card has it: in the chip, checked by main; a spo
   assert.equal(flowSpoken({ ...a, quick: undefined }, 'yes'), undefined, 'one that ships: by a click')
   assert.equal(flowSpoken({ ...a, kind: 'confirm' }, 'yes'), undefined)
   assert.equal(flowSpoken({ ...a, options: ['A', 'B', 'C'] }, 'yes'), undefined)
+})
+
+test("B29: a workspace's other waiting agents get an island card and a name of their own, no bubble; Bubbles at most counts bubbles", () => {
+  // as appFloats.ts builds them
+  const list = (ws: string, tabs: { tab: string; name: string; status: string; at?: number }[]) => atWorkOf(tabs).map(({ t, extra }) => ({ ...t, name: extra ? extraName(ws, t.name) : ws, ...(extra && { extra }) }))
+  const bubbles = (l: { extra?: boolean }[]) => l.filter(f => !f.extra).length
+  const two = list('cart', [{ tab: 'a', name: 'claude', status: 'waiting', at: 1 }, { tab: 'b', name: 'codex', status: 'waiting', at: 2 }])
+  assert.deepEqual([bubbles(two), cardQueue(two).map(f => f.name)], [1, ['cart · codex', 'cart']])
+  const mixed = list('cart', [{ tab: 'a', name: 'claude', status: 'running' }, { tab: 'b', name: 'codex', status: 'waiting' }])
+  assert.deepEqual([mixed.map(f => f.tab), bubbles(mixed), cardQueue(mixed).length], [['b'], 1, 1], 'the one that asks, the one at work aside')
+  assert.deepEqual([atWorkOf([{ status: 'running' }, { status: 'running' }]).length, atWorkOf([{ status: 'idle' }]).length], [1, 0])
+  // a cap of 2 bubbles: the extras don't use it up
+  const many = capFloats([...two, ...list('docs', [{ tab: 'c', name: 'claude', status: 'waiting' }]), ...list('site', [{ tab: 'd', name: 'claude', status: 'running' }])], 2)
+  assert.deepEqual(many.map(f => f.tab), ['a', 'b', 'c'])
 })

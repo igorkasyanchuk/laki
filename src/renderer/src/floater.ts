@@ -47,7 +47,7 @@ function scoped(b: HTMLElement, n: number, text: string, agent?: string) {
 // B15: phase, a working one that thinks (a slower pulse, Thinking, never its words); B18: thought, its last turn's
 // thinking, folded on its card (this Mac's alone); X41: next, its run's next ask, answerable now (its chip opens the menu)
 type FloatMore = { phase?: 'thinking'; thought?: { s: number; text: string }; next?: { run: string; question: string; options: string[]; picked?: string } }
-export type Float = FloatMore & { popup?: PopupTalk /* B16: its agent's window that waits for you; B17: its choices, for the talk pill */; peek?: Peek /* a finished one's (tray.ts peekOf): the island's Peek */; started?: number; usual?: number /* a working one's turn (ms): its ring */; plan?: [number, number] /* its plan's done and total: a ring of its own, over the turn's */; tab: string; name: string; project: string; status: 'running' | 'waiting' | 'idle' | 'done'; color?: string; last?: string; perm?: { tool: string; what: string }; branch?: string; agents?: string; pr?: { state: string; text: string; meta: string }; lines?: string[]; chip?: string /* its diff and its agents' cost: +12 −3 · $0.42 (App.tsx floatChip) */; agent?: string; at?: number; ask?: Ask; answer?: string; took?: number }
+export type Float = FloatMore & { extra?: boolean /* B29: no bubble of its own (island.ts atWorkOf) */; popup?: PopupTalk /* B16: its agent's window that waits for you; B17: its choices, for the talk pill */; peek?: Peek /* a finished one's (tray.ts peekOf): the island's Peek */; started?: number; usual?: number /* a working one's turn (ms): its ring */; plan?: [number, number] /* its plan's done and total: a ring of its own, over the turn's */; tab: string; name: string; project: string; status: 'running' | 'waiting' | 'idle' | 'done'; color?: string; last?: string; perm?: { tool: string; what: string }; branch?: string; agents?: string; pr?: { state: string; text: string; meta: string }; lines?: string[]; chip?: string /* its diff and its agents' cost: +12 −3 · $0.42 (App.tsx floatChip) */; agent?: string; at?: number; ask?: Ask; answer?: string; took?: number }
 type Colors = Record<string, string>
 type Drop = { text?: string; paths: string[] } // Q9: what was dropped on a bubble: text or a link, files' and pictures' paths
 type Floats = { items: Float[]; colors: Colors; style?: string; still?: boolean; bc?: boolean /* S59: Broadcast mode */; add?: boolean; menu?: 'stack' | 'card'; doneAlert?: boolean; ai?: boolean; at?: 'edge' | 'notch'; flow?: FlowChip }
@@ -420,10 +420,11 @@ else {
   function render(up = false, pop = false) {
     if (!cur) return
     tipped = '' // its buttons are made anew: a move names one again
-    const { items, colors, style, add, doneAlert, still: calm } = cur
+    const { items: all, colors, style, add, doneAlert, still: calm } = cur
     paint(colors)
     document.body.dataset.at = cur.at ?? 'edge'
-    if (cur.at === 'notch') return pillRender(items, cur.flow)
+    if (cur.at === 'notch') return pillRender(all, cur.flow)
+    const items = all.filter(f => !f.extra) // B29: one a workspace
     bar.querySelectorAll('.isl').forEach(x => x.remove())
     document.body.dataset.fstyle = style || 'glow'
     document.body.toggleAttribute('data-still', !!calm) // Motion: None: no pulse

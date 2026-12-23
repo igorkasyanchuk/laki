@@ -58,6 +58,19 @@ export function islandGrow(from: number, to: number, radius = 22) {
   return { win, solid: Math.min(from, to), clip0: clip(from), clip1: clip(to) }
 }
 
+// B29: a workspace's agents as the bubbles' list has them: the one its bubble shows (one that asks first, else one at
+// work), then its other ones that ask, extra: an island card and a name on the talk pill each, no bubble
+export const atWorkOf = <T extends { status: string }>(tabs: T[]): { t: T; extra?: true }[] => {
+  const first = tabs.find(t => t.status === 'waiting') ?? tabs.find(t => t.status === 'running')
+  return first ? [{ t: first }, ...tabs.filter(t => t !== first && t.status === 'waiting').map(t => ({ t, extra: true as const }))] : []
+}
+export const extraName = (ws: string, tab: string) => `${ws} · ${tab}`
+// max bubbles (Settings' Bubbles at most), the extra ones beside them, EXTRAS at most
+const EXTRAS = 24
+export function capFloats<F extends { tab: string; extra?: boolean }>(items: F[], max: number): F[] {
+  const n = { bubble: 0, extra: 0 }
+  return items.filter(f => (f.extra ? n.extra++ < EXTRAS : n.bubble++ < max))
+}
 // the cards to show, one at a time: those that ask first, then the finished ones, each newest first (at: since when)
 export type Needs = { tab: string; status?: string; at?: number }
 export const cardQueue = <F extends Needs>(items: F[]) =>
