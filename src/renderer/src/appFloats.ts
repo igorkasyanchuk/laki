@@ -5,7 +5,7 @@ import { hasCap } from '../../shared/caps'
 import { emojiOf } from '../../shared/icons'
 import { floatChip, flowChip } from '../../shared/island'
 import { flowWaits, popupWaits } from '../../shared/nextStep'
-import { peekOf, plainCards, type TurnThought, turnThought } from '../../shared/tray'
+import { agentShown, peekOf, plainCards, type TurnThought, turnThought } from '../../shared/tray'
 import { planPair } from '../../shared/todos'
 import { api } from './api'
 import { bridge } from './api'
@@ -77,7 +77,7 @@ export function useFloats(o: { view: View | null; live: WorkspaceView[]; tabsByW
   const { floats, floatOpts, floatKey } = useMemo(() => {
     const asks = view ? popupWaits(view) : []
     const atWork = fs?.floater === false && !talkOn ? [] : live.flatMap(w => {
-      const ag = (tabsByWs.get(w.id) ?? []).filter(t => t.kind === 'agent')
+      const ag = (tabsByWs.get(w.id) ?? []).filter(t => agentShown(w, t)) // B28: a muted one: none
       const t = ag.find(t => t.status === 'waiting') ?? ag.find(t => t.status === 'running')
       const last = t && (t.status === 'waiting' ? waits.current.get(t.id) || t.ask?.options.map(o => o.label).join(' / ') : t.last && `Its last turn: ${t.last}`) // working: what it said the turn before
       const p = t && asks.find(x => x.tab && ag.some(y => y.id === x.tab)) // B16: a window of its agent's that waits: a chip under its circle
@@ -88,7 +88,7 @@ export function useFloats(o: { view: View | null; live: WorkspaceView[]; tabsByW
     const recent = (!recentN && !doneAlert) || (fs?.floater === false && !talkOn) ? [] : live
       .filter(w => !workingWs.has(w.id))
       .flatMap(w => {
-        const t = (tabsByWs.get(w.id) ?? []).filter(t => t.kind === 'agent' && t.status !== 'exited' && active.current[t.id]).sort((a, b) => active.current[b.id] - active.current[a.id])[0]
+        const t = (tabsByWs.get(w.id) ?? []).filter(t => agentShown(w, t) && t.status !== 'exited' && active.current[t.id]).sort((a, b) => active.current[b.id] - active.current[a.id])[0]
         return t && (!recentFor || (doneAlert && freshDone(t)) || Date.now() - active.current[t.id] < recentFor) ? [{ t, w, at: active.current[t.id] }] : []
       })
       .sort((a, b) => Number(freshDone(b.t)) - Number(freshDone(a.t)) || b.at - a.at)

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { crc32, deflateSync } from 'node:zlib'
 import { TURN_LINE, topRiskLine, turnLines } from '../src/shared/walk.ts'
-import { answerCall, changedPath, noAt, PEEK_FILES, PEEK_MAX, peekOf, plainCards, RISK_LINE, riskOk, bounceOf, changesText, dockProgress, hhmm, INBOX_ASKS, INBOX_DONE, INBOX_WORKING, inboxCards, inboxOf, quietChoices, quietLets, quietSummary, stateOf, TRAY_PX, TRAY_STATES, trayBitmap, trayTip, trayTitle } from '../src/shared/tray.ts'
+import { agentShown, answerCall, changedPath, noAt, PEEK_FILES, PEEK_MAX, peekOf, plainCards, RISK_LINE, riskOk, bounceOf, changesText, dockProgress, hhmm, INBOX_ASKS, INBOX_DONE, INBOX_WORKING, inboxCards, inboxOf, quietChoices, quietLets, quietSummary, stateOf, TRAY_PX, TRAY_STATES, trayBitmap, trayTip, trayTitle } from '../src/shared/tray.ts'
 
 const tab = (o: object) => ({ id: Math.random().toString(36).slice(2), workspace: 'w1', kind: 'agent', status: 'idle', done: false, ...o }) as any
 const view = (tabs: any[], workspaces: any[] = [{ id: 'w1' }]) => ({ tabs, workspaces }) as any
@@ -229,6 +229,13 @@ test("inboxOf: a finished turn's files ride on its card (a sum, a line a file); 
   const one = { at: 1, add: 2, del: 0, n: 2, files: [{ path: 'a.ts', add: 1, del: 0, status: 'M', line: '+ return total' }, { path: 'b.ts', add: 1, del: 0, status: 'M' }] }
   assert.equal(changesText(one), '2 files · +2 −0\nM a.ts  +1 −0\n+ return total\nM b.ts  +1 −0')
   assert.ok(!inboxOf(view([tab({ id: 'd', status: 'idle', done: true, needAt: 2, changes: one })]), undefined, false, undefined, true)[0].diff!.includes('return total'))
+})
+
+test("B28: whose agents get a bubble: not a muted tab's, nor a muted or archived workspace's; a bot's whose agent needs you (not muted in the view) does", () => {
+  const w = (o = {}) => ({ id: 'w', ...o }) as any
+  assert.ok(agentShown(w(), tab({})))
+  assert.ok(agentShown(w({ fromBot: { id: 'b' }, muted: false }), tab({ status: 'waiting' })))
+  for (const [ws, t] of [[w({ muted: true }), tab({})], [w({ archived: true }), tab({})], [w(), tab({ muted: true })], [w(), tab({ kind: 'shell' })], [undefined, tab({})]] as const) assert.equal(agentShown(ws, t), false)
 })
 
 test('inboxCards: a finished one keeps its diff (cut at 4,000) and its Reply; a working one gets none', () => {

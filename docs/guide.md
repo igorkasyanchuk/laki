@@ -2015,8 +2015,8 @@ goes to its buttons (*Open*, *Changes*, *Ship*, *All actions*) and Esc back to t
 A workspace shows its most urgent tab. A terminal that waits or finishes while off screen sends a macOS
 notification; click it to jump there. Settings › General picks which (waiting, finished, usage limit) and the
 sound, or turns them off; a workspace's or tab's menu mutes just it, and a project's ⋯ › *Mute project* mutes all its
-workspaces (ones made later too: no notifications, sounds, cards, phone pushes or Needs you count; a muted mark by its
-name). A workspace a bot starts is muted for you while the bot follows it, but for what the bot can't answer (Bots, below). The Dock icon counts the tabs that wait
+workspaces (ones made later too: no notifications, sounds, cards, phone pushes, floating bubbles, island cards or Needs you
+count, and the talk pill doesn't offer them; a muted mark by its name). A window an agent there opened still waits for its answer. A workspace a bot starts is muted for you while the bot follows it, but for what the bot can't answer (Bots, below). The Dock icon counts the tabs that wait
 for you or finished while you looked away (muted ones aside); so does Laki's mark in the menu bar, whose menu lists
 those tabs (waiting first, with what they ask): a click opens one. Its *New Workspace…* opens the new-workspace page in a
 small window of its own over the app you're in, as the bubbles' + does; *Open Laki* shows the global hotkey beside it,

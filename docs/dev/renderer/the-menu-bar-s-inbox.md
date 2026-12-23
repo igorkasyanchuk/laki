@@ -11,7 +11,7 @@ color), its Edit's or Write's `diff`, `explain` for a command with Laki AI on an
 same; `ask-explain` takes the Inbox's sender as the cards'), then the workflow runs that ask (B8: nextStep.ts
 `flowWaits`, 5 at most: `run`, a card with no tab, its choices `flowAnswer`'s with the question as shown; a confirm's
 `click`: no key answers it; Open: its run's page, `&open=<run>`), then 3 at work, then 3 finished (`kind: 'done'`: done and
-idle, the newest `needAt` first; main's card: tone `ok`, `reply`); muted and archived workspaces aside. The badge's `sum`:
+idle, the newest `needAt` first; main's card: tone `ok`, `reply`); muted and archived workspaces aside (`agentShown`, the bubbles', the island's and the talk pill's rule too: B28, appFloats.ts). The badge's `sum`:
 `today` (costs on, not in Recording mode) and `quiet` (the view's `dnd`); main adds `voice` (`floats.cloudVoice`). Main (`barInbox`) then sets no context
 menu on the tray: its `click` opens `inboxOpen`, its `right-click` pops the menu (`trayBuilt`). The panel is the cards'
 page, `ask.html?window=inbox` (`&solid` with Reduce transparency: a solid window, else the `popover` vibrancy), a

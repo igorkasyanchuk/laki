@@ -72,6 +72,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Phone pushes that stop getting to your phone are said: after three failures in a row a notice in the window and Settings › Phone pushes say which way and why.
 - The menu bar Inbox's finished card shows one changed line of its first three files, secrets masked.
 - The talk pill, Say it, the menu bar Inbox's mic and the phone's talk button say when the end of what you said wasn't written down (the pill then waits 5 s before it sends) or when the AI fix wasn't taken.
+- Muted workspaces and tabs no longer show as floating bubbles, island cards or in the talk pill.
 
 ## 0.108.0 · Dec 23, 2026
 

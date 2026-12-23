@@ -7,7 +7,7 @@ import { popupTaps } from './popupTaps.ts'
 import { counted, flowWaits, heard, popupWaits, signedOutNow } from './nextStep.ts'
 import type { Card } from '../main/cards.ts'
 import type { FlowAsk } from './island.ts'
-import type { DigestRow, TabView, TurnChanges, View } from './types.ts'
+import type { DigestRow, TabView, TurnChanges, View, WorkspaceView } from './types.ts'
 import { maskSecrets } from './secrets.ts'
 import type { RiskLine } from './walk.ts'
 
@@ -145,12 +145,15 @@ export function trayBitmap(state: TrayState, o: { quiet?: boolean; drop?: boolea
 // safe: one Allow N safe may answer (shared/ask.ts bulkOk, as Needs you's Allow all: a plain yes … no, nothing risky, no
 // secret or plan, none outside its worktree unless it's sandboxed; with its time, so main knows it's the same ask)
 export type InboxItem = { popup?: { id: string; choices: string[] } /* B23: an agent's window that waits (tab: POPUP and its id): its safe choices, none: a form, opened */; run?: FlowAsk /* B8: a workflow run's question: no tab */; peek?: Peek; tab: string; title: string; body: string; kind: 'ask' | 'working' | 'done'; options?: { n: number; label: string; scope?: string }[]; diff?: string; explain?: boolean; secret?: string /* X1: secretText */; at?: number; safe?: true }
+// whose agents the Inbox, the bubbles, the island and the talk pill show (B28): not archived, nor muted, the tab or its
+// workspace (the view's muted: a muted project's, and a bot's while its agents need nothing of yours)
+export const agentShown = (w: Pick<WorkspaceView, 'archived' | 'muted'> | undefined, t: Pick<TabView, 'kind' | 'muted'>) => !!w && !w.archived && !w.muted && t.kind === 'agent' && !t.muted
 export const INBOX_ASKS = 9
 export const INBOX_WORKING = 3
 export const INBOX_DONE = 3
 export function inboxOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows' | 'popups'>, said: (tab: string) => string | undefined = () => undefined, explain = false, hidden: (project: string) => boolean = () => false, plain = false): InboxItem[] {
   const ws = new Map(view.workspaces.map(w => [w.id, w]))
-  const tabs = view.tabs.filter(t => t.kind === 'agent' && !t.muted && ws.has(t.workspace) && !ws.get(t.workspace)!.muted && !ws.get(t.workspace)!.archived)
+  const tabs = view.tabs.filter(t => agentShown(ws.get(t.workspace), t))
   const title = (t: TabView) => (w => `${w.name || w.id} · ${t.name}`.slice(0, 90))(ws.get(t.workspace)!)
   const asks = tabs
     .filter(t => t.status === 'waiting')
