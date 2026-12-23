@@ -6,10 +6,10 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import { inScope, limitMark, overlaps, retryReset, stepActive, stepOver, validateBatch } from '../src/daemon/botBatch.ts'
 import { writeNoFollow } from '../src/daemon/storageIO.ts'
-import { BOT_KEY, fresh, openrouter, reply, until } from './helpers.ts'
+import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
 
@@ -675,4 +675,47 @@ test('A81: a step that names a model and no profile goes to the agent that runs 
   assert.match(await plan({ model: 'gpt-x', effort: 'turbo' }), /effort turbo\?/)
   assert.match(await plan({ preset: 'claude', effort: 'minimal' }), /effort minimal\? low, medium/)
   assert.equal((await first()).model, 'claude-opus-5-6', 'none planned')
+})
+
+// A91: an API error Laki sends continue after (settings.continueOnError) is no end of a step
+async function errored(t: TestContext, env: Record<string, string>, prompts: string[]) {
+  const queue: object[] = []
+  const or = await openrouter(t, [], () => queue.shift() ?? reply({ content: 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_BATCH_SWEEP_MS: '200', ...env } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true, continueOnError: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Planner' })
+  queue.push(call('laki_bot_plan', { project: p.id, title: 'Errs', steps: prompts.map(prompt => ({ prompt })) }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'plan it' })
+  const card = (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.findLast((m: any) => m.ask)
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
+  const saved = () => JSON.parse(readFileSync(join(rig.data, 'bots', bot.id, 'batches.json'), 'utf8')).at(-1)
+  const step = (id: string) => saved().steps.find((x: any) => x.id === id)
+  const view = async () => (await rig.rpc('state')).bots[0].batches[0]
+  return { rig, saved, step, view }
+}
+test('A91: a step whose agent stops on an API error goes on with the continue Laki sends: done, one reduce', async t => {
+  const { rig, saved, step, view } = await errored(t, { LAKI_CONTINUE_MS: '1500' }, ['apierror please'])
+  await until(() => step('m1').goesOnBy, 'it stopped on the error')
+  assert.deepEqual([saved().status, step('m1').status, (await view()).map.goesOn], ['running', 'running', 1])
+  assert.match((await view()).steps[0].why, /^continues after an API error \(its agent stopped on an error/)
+  await until(() => step('m1').status === 'done', 'continued, then done')
+  assert.equal(step('m1').goesOnBy, undefined)
+  await until(() => step('r').tabId, 'its reduce')
+  await sleep(400)
+  assert.equal(rig.fakeLog().filter((l: any) => l.bin === 'claude' && l.args.some((a: string) => a.includes('The reduce step of'))).length, 1)
+})
+test('A91: an error again after the continue fails the step at once; a continue Laki skipped, once its time is past', async t => {
+  const { rig, step } = await errored(t, { LAKI_CONTINUE_MS: '300', LAKI_BATCH_GOES_ON_MS: '1500', FAKE_CONTINUE_FAILS: '1' }, ['apierror please', 'hush: quiet'])
+  await until(() => step('m1').status === 'failed', 'failed twice')
+  assert.match(step('m1').why, /^its agent stopped on an error: /)
+  const tab = await until(() => step('m2').tabId, 'the other at work')
+  await until(async () => (await rig.tab(step('m2').workspaceId))?.resumeId, 'its agent up')
+  await rig.rpc('hook', { tab, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('input', { tab, data: 'half a line' }) // yours: Laki types no continue over it
+  await rig.rpc('hook', { tab, state: 'failed', payload: { hook_event_name: 'StopFailure', error: 'server_error', error_details: 'API Error: 500' } })
+  assert.equal(step('m2').status, 'running')
+  await until(() => step('m2').status === 'failed', 'never continued')
+  assert.match(step('m2').why, /^its agent stopped on an error/)
 })

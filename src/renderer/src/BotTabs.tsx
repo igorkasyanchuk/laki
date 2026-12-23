@@ -931,7 +931,7 @@ export function BotBatches({ b, presets = [] }: { b: BotView; presets?: Preset[]
           <span className="bot-batch-pills" aria-label={`Map ${x.map.done} of ${x.map.n} done`}>
             {Array.from({ length: x.map.n }, (_, i) => <i key={i} className={i < x.map.done ? 'done' : i < x.map.done + x.map.running ? 'run' : i < x.map.done + x.map.running + x.map.failed ? 'fail' : ''} />)}
           </span>
-          <span className="muted small">{said[x.status] ?? x.status} · map {x.map.done}/{x.map.n}{x.map.paused ? ` · ${x.map.paused} paused (limit)` : ''} · reduce {x.reduce}</span>
+          <span className="muted small">{said[x.status] ?? x.status} · map {x.map.done}/{x.map.n}{x.map.paused ? ` · ${x.map.paused} paused (limit)` : ''}{x.map.goesOn ? ` · ${x.map.goesOn} continue${x.map.goesOn === 1 ? 's' : ''} after an API error` : ''} · reduce {x.reduce}</span>
           {x.scopes.map(s => <span key={s} className="bot-batch-lock small" data-tip="Steps that write here go one at a time"><Icon name="lock" size={10} /> {s}</span>)}
           {bridge && x.status === 'held' && (
             <>
