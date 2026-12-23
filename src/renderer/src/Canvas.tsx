@@ -13,6 +13,7 @@ import { bridge } from './api'
 import { useLoad } from './Diff'
 import { Icon, IconButton, ON, useMenu } from './ui'
 import { pinchWebview } from './pinch'
+import './pinch.css'
 import { type Guide, snap } from './snap'
 import './canvas.css'
 

@@ -12,4 +12,5 @@ contextBridge.executeInMainWorld({
 })
 
 // a pinch zooms the page (shared/pinch.ts): how it stands, to the window that shows it; the page itself gets nothing
-pinchPage(v => ipcRenderer.sendToHost('laki-pinch', v), PINCH_MAX)
+const unzoom = pinchPage(v => ipcRenderer.sendToHost('laki-pinch', v), PINCH_MAX)
+ipcRenderer.on('laki-pinch-reset', unzoom) // V82: the capsule's Reset

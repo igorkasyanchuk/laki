@@ -11,6 +11,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - What a bot works on stays inside the projects and folders you gave it, as its other tools do: another project's spec, workspace or PR is refused.
 - *This turn only* for a model or effort always ends with the turn: after a restart of Laki too, and never as Claude Code's default for new sessions. If a tab is closed before its turn ends, Laki says what to type.
 - *Restart them*, after you switch the default account, leaves a chat with a command or a dev server running in the background as it is and names it. It stopped them without a word.
+- A page zoomed with a pinch (a browser, the Preview, an HTML artifact) shows how large it is in its corner; a click puts it back.
 
 ## 0.108.0 · Dec 23, 2026
 

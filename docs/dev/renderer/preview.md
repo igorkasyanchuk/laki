@@ -40,7 +40,9 @@ menu of them, when there are more; read by `imageRead`, kept by
 A pinch zooms a page (`shared/pinch.ts`): `pinchPage` runs in the page (`preload/page.ts` for every `<webview>`: Browsers,
 the Preview, Compare sizes, the Canvas's live frames; an HTML artifact's sandboxed frame by the daemon's `?pinch=1`, `PINCH`)
 and only says how the view stands (`laki-pinch` to its host, `artPinch` by postMessage); `renderer/src/pinch.ts` scales the
-frame's element in its box, 1 to 3 times, the numbers held to it. A wheel with ctrlKey is the pinch, one the page takes
+frame's element in its box, 1 to 3 times, the numbers held to it, and past 1 puts a capsule over the box's corner (V82,
+`.pinch-cap`, pinch.css: *2.1× ✕*): a click puts it back and tells the page (`laki-pinch-reset`, `artPinchReset`), whose
+own zoom would come back with the next pinch. A wheel with ctrlKey is the pinch, one the page takes
 itself (a map) is left to it; two fingers move the view, at its edge the page scrolls; under 1.05 it settles at 1. The page's
 layout, its ⌘± zoom and its screenshots stay as they are. Not Electron's `setVisualZoomLevelLimits`: Chromium gives a pinch
 over a page inside a window to the window.

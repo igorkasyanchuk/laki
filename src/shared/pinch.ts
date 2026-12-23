@@ -8,7 +8,7 @@ export const PINCH_MAX = 3
 // a trackpad's pinch comes as a wheel with ctrlKey. A page that takes it itself (a map) keeps it. The listener is passive
 // while nothing is zoomed, so it never holds up a page's scrolling.
 // ponytail: not over a frame inside the page (its wheel stays in there)
-// Its source is put in a page as it is: ASCII, nothing from outside it
+// Its source is put in a page as it is: ASCII, nothing from outside it. Its answer puts it back at 1 (V82: the capsule's Reset)
 export function pinchPage(say: (v: PinchView) => void, max: number) {
   let [z, x, y] = [1, 0, 0]
   let end: ReturnType<typeof setTimeout> | undefined
@@ -33,6 +33,7 @@ export function pinchPage(say: (v: PinchView) => void, max: number) {
   }
   addEventListener('wheel', wheel, { passive: true })
   say({ z, x, y }) // a new page starts as it is
+  return () => void set(1, 0, 0)
 }
 // hi: the page has it (Artifacts.tsx: one with none, a link's, is drawn as it is)
-export const PINCH = `<script>parent !== window && (parent.postMessage({ laki: 'artPinch', hi: true }, '*'), (${pinchPage})(v => parent.postMessage({ laki: 'artPinch', z: v.z, x: v.x, y: v.y }, '*'), ${PINCH_MAX}))</script>`
+export const PINCH = `<script>parent !== window && (parent.postMessage({ laki: 'artPinch', hi: true }, '*'), (r => addEventListener('message', e => e.source === parent && e.data && e.data.laki === 'artPinchReset' && r()))((${pinchPage})(v => parent.postMessage({ laki: 'artPinch', z: v.z, x: v.x, y: v.y }, '*'), ${PINCH_MAX})))</script>`

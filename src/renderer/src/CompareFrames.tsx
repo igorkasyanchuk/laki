@@ -7,6 +7,7 @@ import type { WebviewTag } from 'electron'
 import { isDevUrl } from '../../shared/cert'
 import { bridge } from './api'
 import { pinchWebview } from './pinch'
+import './pinch.css'
 import type { Fitted } from './text'
 import './compareFrames.css'
 

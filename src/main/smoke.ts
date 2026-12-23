@@ -1341,7 +1341,10 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await inFrame(-25)
       ws.pinched = { ...(await named('dark-mode')), name: await js<string>("document.querySelector('iframe.art-frame').style.scale") }
       writeFileSync(join(dir, 'art-pinched.png'), (await w.webContents.capturePage()).toPNG())
-      await inFrame(50)
+      if (!/^\d\.\d× ✕$/.test(await js<string>("document.querySelector('.art-big > .pinch-cap')?.textContent ?? ''"))) throw new Error('no zoom capsule') // V82
+      await js("document.querySelector('.art-big > .pinch-cap').click()")
+      await nap(300)
+      if (await has('.pinch-cap')) throw new Error('the capsule stays at 1×')
     }, async () => Number(ws.pinched?.name) > 1.2 && (await js<string>("document.querySelector('iframe.art-frame').style.scale")) === ''],
     ['view-as-page-back', () => clickText('.modal button', 'Back'), async () => !(await has('iframe.art-frame'))],
     // Outline: a Markdown file in Files, its headings under Go to heading…, a raw <h2> among them

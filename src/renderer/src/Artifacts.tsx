@@ -14,6 +14,7 @@ import { recentGroups } from './fold'
 import { Markdown, outlineItems } from './MarkdownView'
 import { Modal, VIEWED } from './panels'
 import { pinched, unpinched } from './pinch'
+import './pinch.css'
 import { BigPic, closeTo, type FileAct, FileCard, Icon, IconButton, type MenuItem, openFrom, useMenu } from './ui'
 const MediaNotes = lazy(() => import('./MediaNotes').then(m => ({ default: m.MediaNotes }))) // #7: loads as Comment is pressed (npm run size)
 const DocView = lazy(() => import('./DocView')) // C24

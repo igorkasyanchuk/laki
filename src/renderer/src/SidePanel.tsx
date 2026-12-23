@@ -29,6 +29,7 @@ import { type actionsFor, COMPARE, csvSep, type Fitted, fitSizes, jsonOf, fileTr
 import { slideAgain } from './slide'
 import { navTry } from './pageNav'
 import { pinchOf, pinchWebview } from './pinch'
+import './pinch.css'
 import { Ghosts, ask, askText, type FileAct, FileCard, Icon, IconButton, type IconName, keep, keyTip, load, type MenuItem, ON, useMenu, act, ScrollEdge } from './ui'
 
 export type { IssueView } from './Issue'
