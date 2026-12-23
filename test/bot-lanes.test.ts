@@ -124,3 +124,31 @@ test("F16: a router's two lanes take a turn at once; lane A's key with lane B's 
   await rig.rpc('aiStop', { chat: chatA })
   await tc
 })
+
+test('A97: a check-in set in a thread wakes that thread; one of a thread closed since, the main chat, which says where it was asked', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const chat = async (th?: string) => (await rig.rpc('aiState', { chat: `bot:${bot.id}${th ? `:${th}` : ''}` })).chat
+  const wakes = async () => (await rig.rpc('state')).bots[0].wakes ?? []
+  const th = await rig.rpc('botThread', { id: bot.id, op: 'new', title: 'Cart' })
+  const set = async (note: string) => {
+    or.answers.push(call('laki_bot_wake', { in: '2h', note }), reply({ content: 'Set.' }))
+    await rig.rpc('botAsk', { id: bot.id, thread: th.id, text: `look later: ${note}` })
+    return (await wakes()).find((w: any) => w.note === note)
+  }
+  const one = await set('the cart')
+  assert.equal(one.thread, th.id)
+  or.answers.push(reply({ content: 'Looked.' }))
+  await rig.rpc('scheduleTick', { now: one.at + 1000 })
+  await until(async () => (await chat(th.id)).some((m: any) => m.laki && /Your check-in: the cart/.test(m.text)), 'its thread woken')
+  assert.deepEqual(await chat(), [], 'not the main chat')
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}:${th.id}` })).busy, 'its turn over')
+  const two = await set('the docs')
+  await rig.rpc('botThread', { id: bot.id, op: 'close', thread: th.id })
+  or.answers.push(reply({ content: 'Looked.' }))
+  await rig.rpc('scheduleTick', { now: two.at + 1000 })
+  await until(async () => (await chat()).some((m: any) => m.laki && /\(asked in the thread “Cart”, closed since\) Your check-in: the docs/.test(m.text)), 'the main chat')
+})

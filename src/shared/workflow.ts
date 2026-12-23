@@ -1477,7 +1477,7 @@ export type FlowRun = {
   sim?: FlowSim // W7: simulated: nothing runs, each block's way given, replayed or picked
   task: string
   trigger: string
-  fromBot?: { id: string; name: string; wakes?: number } // W9: a bot started it (laki_workflow_run): its end and each question for the user wake it (daemon/workflow.ts toBot), WAKE_MAX at most
+  fromBot?: { id: string; name: string; wakes?: number; thread?: string /* A97: the bot's thread it was started in */ } // W9: a bot started it (laki_workflow_run): its end and each question for the user wake it (daemon/workflow.ts toBot), WAKE_MAX at most
   by?: string // an agent started it (flowStart's by: 'agent') or its event did: whose; its flow.ended is that agent's too
   evWs?: string // the workspace the event that started it came from: one live run of the workflow per such workspace
   hops?: number // the event's hops (a chain of events): its flow.ended is one more

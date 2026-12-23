@@ -786,11 +786,12 @@ export function botTurnEnd(chat: string, text: string, asked: boolean, own: bool
   if (fact) setImmediate(holdDone, b, chat, fact, tg ? ws : undefined) // once this turn has let go of the chat
 }
 // a workspace its wsNew made: Created by, by the bot's name now
-export function botMade(w: { id?: string } | undefined, bot: unknown, chat?: string) {
+// at (A97): the thread what it's part of was ordered in (a batch's step, a workflow's run: made later, no turn of that chat)
+export function botMade(w: { id?: string } | undefined, bot: unknown, chat?: string, made?: { thread?: string }) {
   const b = state.bots?.find(x => x.id === bot)
   const ws = b && state.workspaces.find(x => x.id === w?.id)
   if (!ws) return
-  const at = turnChat(b.id, chat)
+  const at = made ? chatFor(b.id, made.thread) : turnChat(b.id, chat)
   const thread = botThreadOf(at) ?? (b.router && at === botChat(b.id) ? laneFor(b, ws) : undefined) // F9: started from a thread: its events wake that one; F16: a router's main chat: its task's lane
   ws.fromBot = { id: b.id, name: b.name, ...(thread && { thread }) }
   save()
@@ -934,6 +935,8 @@ export const botNow = (id: string) => wake?.active(id) ?? botChat(id)
 // F16: the chat a bot's call is from (main.ts gives its own calls botChat, botOfCall's: checked); none given (a test's
 // call, an older laki mcp's), the one at work (botNow). Its cards, asks, Activity, memory and workspaces go there
 export const turnChat = (id: string, chat?: unknown) => (typeof chat === 'string' && botIdOf(chat) === id && wake?.busy(chat) ? chat : botNow(id))
+// A97: the chat of a thread of its while that's open, else (closed, gone, none) its main one
+export const chatFor = (id: string, thread?: string) => botChat(id, thread && state.bots?.find(x => x.id === id)?.threads?.some(t => t.id === thread && !t.archived) ? thread : undefined)
 // S21: where its turn running now came from (botRemember's F10 source; a suggestion's too)
 export const botMemo = (id: string, chat?: unknown) => wake?.memo(turnChat(id, chat))
 const botBusy = (id: string) => !!wake?.active(id)

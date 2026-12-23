@@ -36,7 +36,7 @@ import { agentModels, modelsKnown, usageWho } from './accounts.ts'
 import { outcomesOf, statusLimits } from './meters.ts'
 import { usage } from './usage.ts'
 import { aiCard, aiCardDone, aiCardNow, aiWake } from './ai.ts'
-import { botDir, botMade, botNow, botReport, botStepAsk, findBot, setBatchesOf, turnChat } from './bots.ts'
+import { botChat, botDir, botMade, botReport, botThreadOf, chatFor, botStepAsk, findBot, setBatchesOf, turnChat } from './bots.ts'
 import { changed, exec, findProject, firstLine, input, log, modelCheck, presetNamed, presets, rtOf, send, settingUp, startsAskless, state, turnEnds, turnStarts, turnWaits, wsNew } from './core.ts'
 import { sleptIn } from './flowSleep.ts'
 import { SILENT_MS, stuckHooks } from './stuck.ts'
@@ -107,6 +107,10 @@ export function validateBatch(steps: StepIn[]): { steps: Omit<BotPlanStep, 'outp
 }
 
 const where = (b: BotBatch) => join(botDir(b.bot), 'batches', b.id)
+// A97: the chat it was planned in (its thread closed since: the main one): its cards, notes and end
+const chatOf = (b: BotBatch) => chatFor(b.bot, b.thread)
+// its open card there closed: one made before A97, or in a thread closed since, looked for in the bot's other chats
+const cardDone = (b: BotBatch) => void [chatOf(b), botChat(b.bot), ...(state.bots?.find(x => x.id === b.bot)?.threads ?? []).map(t => botChat(b.bot, t.id))].some(c => aiCardDone(c, b.id))
 const stepOf = (b: BotBatch, id: string) => b.steps.find(x => x.id === id)
 const mapsOf = (b: BotBatch) => b.steps.filter(x => x.phase === 'map')
 const reduceOf = (b: BotBatch) => b.steps.find(x => x.phase === 'reduce')!
@@ -129,7 +133,8 @@ export async function botPlan(p: { bot?: string; botChat?: string; project?: unk
   const ctx = await routeCtx(findProject(String(p.project ?? '')).id)
   for (const x of v.steps) route(x, x.model && !x.preset ? { ...ctx, agents: await runners(x.id, x.model, ctx.agents) } : ctx)
   const id = randomUUID().slice(0, 8)
-  const b: BotBatch = { id, bot: bot.id, project, title: s(p.title, 80) ?? 'A batch', status: 'proposed', ...(max !== undefined && max !== MAX_MIN && { maxMinutes: max as number }), at: Date.now(), steps: v.steps.map(x => ({ ...x, status: 'waiting' as const, outputPath: join(botDir(bot.id), 'batches', id, x.phase === 'map' ? `map-${x.id.slice(1)}.md` : 'reduce.md') })) }
+  const thread = botThreadOf(turnChat(bot.id, p.botChat))
+  const b: BotBatch = { id, bot: bot.id, ...(thread && { thread }), project, title: s(p.title, 80) ?? 'A batch', status: 'proposed', ...(max !== undefined && max !== MAX_MIN && { maxMinutes: max as number }), at: Date.now(), steps: v.steps.map(x => ({ ...x, status: 'waiting' as const, outputPath: join(botDir(bot.id), 'batches', id, x.phase === 'map' ? `map-${x.id.slice(1)}.md` : 'reduce.md') })) }
   const was = all.get(bot.id) ?? []
   for (const x of was) if (x.status === 'proposed') Object.assign(x, { status: 'cancelled', end: Date.now() }) // a newer plan: the one it wasn't run stands no more
   all.set(bot.id, [...was.filter(ended).slice(-KEPT), ...was.filter(x => !ended(x)), b])
@@ -238,7 +243,7 @@ const stopTab = (tab: string) => input(tab, '\x1b')
 export function botBatchCancel(p: { id?: string; batch?: string }, say = true) {
   const b = batchOf(p.id, p.batch)
   if (ended(b)) return { ...view(b), stopped: 0, kept: [] as string[], said: `${b.title} is ${b.status} already.` }
-  aiCardDone(botNow(b.bot), b.id)
+  cardDone(b)
   Object.assign(b, { status: 'cancelled', end: Date.now() })
   const stopped = b.steps.filter(x => x.status === 'running')
   for (const x of stopped) {
@@ -250,7 +255,7 @@ export function botBatchCancel(p: { id?: string; batch?: string }, say = true) {
   const kept = stopped.flatMap(x => (w => (w ? [w.name ?? w.id] : []))(state.workspaces.find(w => w.id === x.workspaceId)))
   const n = stopped.length
   const said = `Cancelled the batch ${b.title}${n ? `: ${n} running step${n === 1 ? '' : 's'} stopped` : ''}${kept.length ? `; ${kept.length === 1 ? 'its workspace stays' : 'their workspaces stay'}: ${kept.join(', ')}` : ''}.`
-  if (say) aiWake.note(botNow(b.bot), said)
+  if (say) aiWake.note(chatOf(b), said)
   return { ...view(b), stopped: n, kept, said }
 }
 // held (a step failed), or its reduce failed: its failed steps again, (reduce) on to its reduce with the rest, or (allow: R30) the changes its
@@ -274,7 +279,7 @@ export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean
   } else if (b.status !== 'held') throw new Error(`${b.title} isn't held: it's ${b.status}`)
   if (p.reduce && r.status !== 'failed' && !mapsOf(b).some(x => x.status === 'done')) throw new Error('no map step is done: nothing to reduce')
   if (p.allow && !b.steps.some(x => x.status === 'failed' && x.outside?.length)) throw new Error(`no step of ${b.title} changed more than its plan allows`)
-  aiCardDone(botNow(b.bot), b.id) // decided: its row's buttons, not the card's
+  cardDone(b) // decided: its row's buttons, not the card's
   if (p.allow) {
     // A34: one with a schema isn't done yet: its result is read against it first (asked once more when it doesn't match)
     const over = b.steps.filter(x => x.status === 'failed' && x.outside?.length)
@@ -332,13 +337,13 @@ function pump(b: BotBatch) {
     save(b.bot)
     const ok = maps.filter(x => x.status === 'done').length
     const over = failed.some(x => x.outside?.length) ? ['Allow the changes'] : []
-    aiCardNow(botNow(b.bot), `${b.title}: ${failed.length} map step${failed.length === 1 ? '' : 's'} failed (${failed.map(x => `${x.title}: ${x.why ?? 'failed'}`).join('; ')}). Its reduce waits.`, ['Retry failed', `Reduce with ${ok} result${ok === 1 ? '' : 's'}`, 'Cancel batch', ...over], { kind: 'batch', id: b.bot, label: b.title, text: `${b.id}:held` })
+    aiCardNow(chatOf(b), `${b.title}: ${failed.length} map step${failed.length === 1 ? '' : 's'} failed (${failed.map(x => `${x.title}: ${x.why ?? 'failed'}`).join('; ')}). Its reduce waits.`, ['Retry failed', `Reduce with ${ok} result${ok === 1 ? '' : 's'}`, 'Cancel batch', ...over], { kind: 'batch', id: b.bot, label: b.title, text: `${b.id}:held` })
     return
   }
   if (!maps.some(x => x.status === 'done')) {
     Object.assign(b, { status: 'cancelled', end: Date.now() })
     save(b.bot)
-    return aiWake.note(botNow(b.bot), `${b.title} ended: no map step is left with a result (${maps.map(x => `${x.title}: ${x.why ?? x.status}`).join('; ')}).`)
+    return aiWake.note(chatOf(b), `${b.title} ended: no map step is left with a result (${maps.map(x => `${x.title}: ${x.why ?? x.status}`).join('; ')}).`)
   }
   const r = reduceOf(b)
   Object.assign(b, { status: 'reducing' })
@@ -438,7 +443,7 @@ async function start(b: BotBatch, x: BotPlanStep) {
     const perm = (x.perm = permClamp(x.perm, `batch ${b.id} step ${x.id}`)) ?? agentPerm({ preset: x.preset ?? 'claude' }, bot.id) // A83: its own, else its bot's (A85), else a codex's as Settings says
     if (startsAskless({ preset: x.preset ?? 'claude', perm })) throw new Error(`${x.preset ?? 'claude'} would never ask in that mode: the user starts that`) // a bot's, as an agent's
     const ws = await wsNew({ project: b.project, preset: x.preset ?? 'claude', prompt, name: x.title, ...(x.model && { model: x.model }), ...(x.effort && { effort: x.effort }), ...(perm && { perm }) })
-    botMade(ws, bot.id)
+    botMade(ws, bot.id, undefined, { thread: b.thread })
     if (ws.fromBot) (ws.fromBot.unfollowed = true), (ws.fromBot.batch = true) // the batch tells the bot, once: not each turn end; still muted for you (phone.ts botQuiet)
     const tab = state.tabs.find(t => t.workspace === ws.id && t.kind === 'agent')
     Object.assign(x, { workspaceId: ws.id, ...(tab && { tabId: tab.id }) })
@@ -456,7 +461,7 @@ async function start(b: BotBatch, x: BotPlanStep) {
       }
     }
     // R31: cancelled while it started. ponytail: an Esc this early may come before its agent reads its prompt
-    if (x.status !== 'running') return void (tab && stopTab(tab.id), save(b.bot), aiWake.note(botNow(b.bot), `${x.title} started as ${b.title} was cancelled: stopped, its workspace stays: ${ws.name ?? ws.id}.`))
+    if (x.status !== 'running') return void (tab && stopTab(tab.id), save(b.bot), aiWake.note(chatOf(b), `${x.title} started as ${b.title} was cancelled: stopped, its workspace stays: ${ws.name ?? ws.id}.`))
     if (!tab) throw new Error('its agent tab never started')
     save(b.bot)
     if (wsOfStep(x) && (x.readOnly || x.writeScope)) before(b, x, ws).catch(e => log(`batch ${b.id} ${x.id}: ${(e as Error).message}`))
@@ -508,7 +513,7 @@ function ended1(b: BotBatch, x: BotPlanStep, ok: boolean, why?: string, last?: s
   if (x.outside) {
     b.status = 'held'
     save(b.bot)
-    return aiCardNow(botNow(b.bot), `${b.title}: its reduce ${why}.`, ['Run it again', 'Allow the changes', 'Cancel batch'], { kind: 'batch', id: b.bot, label: b.title, text: `${b.id}:reduce` })
+    return aiCardNow(chatOf(b), `${b.title}: its reduce ${why}.`, ['Run it again', 'Allow the changes', 'Cancel batch'], { kind: 'batch', id: b.bot, label: b.title, text: `${b.id}:reduce` })
   }
   finish(b, x, ok, why, last)
 }
@@ -517,7 +522,7 @@ function finish(b: BotBatch, x: BotPlanStep, ok: boolean, why?: string, last?: s
   Object.assign(b, { status: ok ? 'done' : 'failed', end: Date.now() })
   save(b.bot)
   const left = mapsOf(b).filter(m => m.status !== 'done').length
-  botReport(b.bot, ok ? `Your batch "${b.title}" is done${left ? ` (${left} map step${left === 1 ? '' : 's'} left out)` : ''}. Its result: ${x.outputPath}` : `Your batch "${b.title}": its reduce failed (${why ?? 'its agent stopped'})`, ok ? (last ?? '').slice(0, 400) : undefined)
+  botReport(b.bot, ok ? `Your batch "${b.title}" is done${left ? ` (${left} map step${left === 1 ? '' : 's'} left out)` : ''}. Its result: ${x.outputPath}` : `Your batch "${b.title}": its reduce failed (${why ?? 'its agent stopped'})`, ok ? (last ?? '').slice(0, 400) : undefined, b.thread)
 }
 // a worker you took away (its workspace deleted or archived, its tab closed): never a turn end to hear, so looked for
 function goneWhy(x: BotPlanStep) {

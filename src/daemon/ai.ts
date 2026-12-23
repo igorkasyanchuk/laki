@@ -2450,7 +2450,7 @@ export function aiCardDone(chat: string, batch: string) {
   const t = thread(chat)
   const open = t.chat.filter(m => askOpen(m) && m.ask!.act?.kind === 'batch' && m.ask!.act.text?.split(':')[0] === batch)
   for (const m of open) m.ask!.picked = 'Answered in its batch'
-  if (open.length) changed(t)
+  return !!open.length && (changed(t), true)
 }
 const turnRpc = (t: Thread) => t.rpc ?? aiHooks.local!
 export async function aiMerge(p: { ws?: string; method?: string; chat?: string }) {

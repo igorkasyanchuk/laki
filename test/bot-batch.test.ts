@@ -719,3 +719,42 @@ test('A91: an error again after the continue fails the step at once; a continue 
   await until(() => step('m2').status === 'failed', 'never continued')
   assert.match(step('m2').why, /^its agent stopped on an error/)
 })
+
+test("A97: a batch planned in a thread: its failed step's card there while another chat is at work; the row's Retry closes it there; its end tells that thread", async t => {
+  const queue: object[] = []
+  const or = await openrouter(t, [], () => queue.shift() ?? reply({ content: 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Planner' })
+  const th = await rig.rpc('botThread', { id: bot.id, op: 'new', title: 'Survey' })
+  const of = async (thread?: string) => rig.rpc('aiState', { chat: `bot:${bot.id}${thread ? `:${thread}` : ''}` })
+  queue.push(call('laki_bot_plan', { project: p.id, title: 'Two', steps: [{ prompt: 'hush: a' }] }))
+  await rig.rpc('botAsk', { id: bot.id, thread: th.id, text: 'plan it' })
+  const card = (await of(th.id)).chat.findLast((m: any) => m.ask)
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}:${th.id}`, id: card.ask.id, n: 0 })
+  const saved = () => JSON.parse(readFileSync(join(rig.data, 'bots', bot.id, 'batches.json'), 'utf8')).at(-1)
+  assert.equal(saved().thread, th.id)
+  const step = (id: string) => until(() => saved().steps.find((x: any) => x.id === id && x.tabId && x.status === 'running'), `${id} at work`)
+  const end = async (tab: string, state: string, payload: object) => {
+    await rig.rpc('hook', { tab, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+    await rig.rpc('hook', { tab, state, payload })
+  }
+  const first = await step('m1')
+  assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === first.workspaceId).fromBot.thread, th.id)
+  // the main chat at work as the step fails
+  queue.push({ delay: 2500, ...reply({ content: 'Slow.' }) })
+  const slow = rig.rpc('botAsk', { id: bot.id, text: 'take your time' })
+  await until(async () => (await of()).busy, 'at work')
+  await end(first.tabId, 'failed', { hook_event_name: 'StopFailure', error: 'server_error' })
+  const held = await until(async () => (await of(th.id)).chat.find((m: any) => m.ask?.act?.text === `${saved().id}:held`), 'its card in the thread')
+  assert.ok(!(await of()).chat.some((m: any) => m.ask), 'none in the main chat')
+  await slow
+  await rig.rpc('botBatchRetry', { id: bot.id, batch: saved().id })
+  assert.equal((await of(th.id)).chat.find((m: any) => m.ask?.id === held.ask.id).ask.picked, 'Answered in its batch')
+  await end((await step('m1')).tabId, 'done', { last_assistant_message: 'a' })
+  await end((await step('r')).tabId, 'done', { last_assistant_message: 'all' })
+  await until(async () => (await of(th.id)).chat.some((m: any) => m.laki && /Your batch "Two" is done/.test(m.text)), 'its end in the thread')
+  assert.ok(!(await of()).chat.some((m: any) => /Your batch/.test(m.text)))
+})

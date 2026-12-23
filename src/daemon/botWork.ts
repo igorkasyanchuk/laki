@@ -97,7 +97,8 @@ export function botWake(o: { bot?: string; botChat?: string; in?: string; at?: s
   const note = line(o.note, 300)
   if (!note) throw new Error('what to look at then (note)')
   if ((b.wakes?.length ?? 0) >= BOT_WAKES) throw new Error(`${BOT_WAKES} check-ins at most: cancel one first`)
-  b.wakes = [...(b.wakes ?? []), { id: randomUUID().slice(0, 8), at, note }].sort((x, y) => x.at - y.at)
+  const thread = botThreadOf(turnChat(b.id, o.botChat)) // A97
+  b.wakes = [...(b.wakes ?? []), { id: randomUUID().slice(0, 8), at, note, ...(thread && { thread }) }].sort((x, y) => x.at - y.at)
   return done({ wake: b.wakes.find(w => w.note === note && w.at === at), at: new Date(at).toISOString() })
 }
 // schedule.ts' tick (botHooks.tick): each check-in due goes to its chat; done tasks past 30 days drop off; a task waiting
@@ -112,14 +113,14 @@ export function botsTick(t = now()) {
     if (due.length) {
       b.wakes = b.wakes!.filter(w => w.at > t)
       if (!b.wakes.length) delete b.wakes
-      for (const w of due) botReport(b.id, `Your check-in: ${w.note}`)
+      for (const w of due) botReport(b.id, `Your check-in: ${w.note}`, undefined, w.thread)
       moved = true
     }
     // R12: a task waiting WAIT_CHECK with nothing to bring it back (no check-in about it, no workspace of its it follows):
     // asked once (checkedAt) to set a check-in, open it again or close it; a bot off, paused or past its spend skipped
     const stuck = b.tasks?.filter(x => x.state === 'waiting' && !x.checkedAt && t - (x.waitAt ?? x.at) >= WAIT_CHECK && !checkIn(b, x) && !botWorkspacesOf(b, state.workspaces.filter(w => !w.archived && x.ws?.includes(w.id)), state.tabs).some(({ ws, why }) => (why === 'started' ? !ws.fromBot!.stopped && !ws.fromBot!.unfollowed : state.tabs.some(y => y.workspace === ws.id && y.follows?.some(f => f.bot === b.id && f.state !== 'told'))))) ?? []
     if (stuck.length && !botsPaused() && (() => { try { return botMay(b), true } catch { return false } })()) {
-      for (const x of stuck) (x.checkedAt = t), botReport(b.id, `Your task “${x.text}” (${x.id}) has waited ${Math.floor((t - (x.waitAt ?? x.at)) / 86400e3)} days with nothing to bring it back: set a check-in for it (laki_bot_wake), open it again, or mark it done (laki_bot_tasks)`)
+      for (const x of stuck) (x.checkedAt = t), botReport(b.id, `Your task “${x.text}” (${x.id}) has waited ${Math.floor((t - (x.waitAt ?? x.at)) / 86400e3)} days with nothing to bring it back: set a check-in for it (laki_bot_wake), open it again, or mark it done (laki_bot_tasks)`, undefined, (f => (f?.id === b.id ? f.thread : undefined))(state.workspaces.find(w => w.id === x.ws?.[0])?.fromBot))
       moved = true
     }
     const old = b.tasks?.filter(x => x.state === 'done' && (x.doneAt ?? x.at) < t - 30 * 86400e3) ?? []

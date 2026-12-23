@@ -35,7 +35,7 @@ import { isLive, killGroup } from './resources.ts'
 import { linkAdd } from './artifacts.ts'
 import { flowAsk, flowBreakPush, flowPhone, hidden as wsHidden, mutedWs, riskGate, unheld } from './phone.ts'
 import { aiComplete, aiDecide } from './ai.ts'
-import { botMade, botMay, botReport, botRun, botsPaused } from './bots.ts'
+import { botMade, botMay, botReport, botRun, botsPaused, botThreadOf } from './bots.ts'
 import { eventHooks, eventWs, HOPS_MAX, widgetEvent, widgetUse } from './widgets.ts'
 import { abortAfter, copyTree, move, readCapped, readJson, SHARED, writeAtomic } from '../shared/conn.ts'
 import { budgetNow, chatSpent, costNow, parTabs, turnCost, turnFrom } from './flowCost.ts'
@@ -514,7 +514,8 @@ function picked(ref: string, project?: string, self?: FlowRun): Workspace {
   return ws
 }
 
-type Start = { tz?: string /* W17: its schedule's time zone */; check?: string /* W18: what its schedule's Check first printed: {{check_output}} */; fromBot?: string /* W9: main.ts' call sets it, a bot's only */; workflow?: string /* none: again's or from's run says it */; source?: WorkflowSource; project?: string; ws?: string; task?: string; dry?: boolean; trigger?: string; by?: 'agent'; agent?: string; editor?: boolean; inputs?: Record<string, string>; event?: Record<string, unknown>; evWs?: string; hops?: number; again?: string; from?: { run: string; block: string }; budget?: string; tab?: string; simulate?: { from?: string; answers?: Record<string, string | string[]>; fixture?: string }; dryRun?: boolean; breakpoints?: unknown; step?: unknown } // simulate (W7): simStart's (dryRun: the same, nothing runs; dry: only outward actions said); evWs, hops: an event's (its workspace, its hops); budget: this run's ('' none), over the file's
+type Start = { tz?: string /* W17: its schedule's time zone */; check?: string /* W18: what its schedule's Check first printed: {{check_output}} */; fromBot?: string /* W9: main.ts' call sets it, a bot's only */; fromChat?: string /* A97: and the chat of its that calls */;
+  workflow?: string /* none: again's or from's run says it */; source?: WorkflowSource; project?: string; ws?: string; task?: string; dry?: boolean; trigger?: string; by?: 'agent'; agent?: string; editor?: boolean; inputs?: Record<string, string>; event?: Record<string, unknown>; evWs?: string; hops?: number; again?: string; from?: { run: string; block: string }; budget?: string; tab?: string; simulate?: { from?: string; answers?: Record<string, string | string[]>; fixture?: string }; dryRun?: boolean; breakpoints?: unknown; step?: unknown } // simulate (W7): simStart's (dryRun: the same, nothing runs; dry: only outward actions said); evWs, hops: an event's (its workspace, its hops); budget: this run's ('' none), over the file's
 
 // the tab you picked in Run: an agent tab of the run's workspace, alive (picked() refuses a workspace a live run has);
 // its agent's blocks that run in the run's session (session: run) go to it, as `run:<preset>` keys. Never an agent's
@@ -613,7 +614,7 @@ export async function flowStart(o: Start) {
   if (old) r.of = old.id
   ;(tz => tz && (r.tz = tz))((typeof o.tz === 'string' && zoneOf(o.tz)) || wf.tz) // W17
   if (typeof o.check === 'string' && o.check) r.vars.check_output = r.vars['check.output'] = scrub(r, o.check.slice(0, ANSWER_MAX + 100)) // W18; W26: as the schedule's prompt spells it too
-  if (o.fromBot) (b => b && (r.fromBot = { id: b.id, name: b.name }))(state.bots?.find(x => x.id === o.fromBot))
+  if (o.fromBot) (b => b && (r.fromBot = { id: b.id, name: b.name, ...(t => t && { thread: t })(botThreadOf(o.fromChat)) }))(state.bots?.find(x => x.id === o.fromBot))
   if (o.by !== 'agent') Object.assign(r, breaksOf(o))
   if (lined.inner.length) Object.assign(r, { inner: lined.inner, calls: lined.calls })
   for (const k of yours) r.tabs[k] = mine!.id
@@ -770,7 +771,7 @@ async function begin(r: FlowRun) {
   }
   r.ws = ws.id
   if (r.where === 'worktree' && !r.pick) ws.flow = r.id // its row's mark: made by this run (wsNew set it already, before its events)
-  if (r.fromBot && !r.pick) botMade(ws, r.fromBot.id) // W9: a bot's run's own workspace is the bot's: its turns wake it too
+  if (r.fromBot && !r.pick) botMade(ws, r.fromBot.id, undefined, { thread: r.fromBot.thread }) // W9: a bot's run's own workspace is the bot's: its turns wake it too
   if (r.first && r.of && ws.flow === r.of) ws.flow = r.id // Run from here in the worktree its run made: this one's now
   say(r, `in ${ws.name ?? ws.id} (${ws.kind === 'worktree' ? `worktree, branch ${ws.branch}` : 'the project folder'}${r.first ? ', its run’s' : r.pick ? ', the one you picked' : ''})`)
   enter(r, (r.first && blockOf(r, r.first)) || r.flow.blocks.find(b => b.kind === 'start')!)
@@ -2142,7 +2143,7 @@ function toBot(r: FlowRun, what: string, quoted?: string) {
   const fb = r.fromBot
   if (!fb || r.sim || (fb.wakes ?? 0) >= WAKE_MAX) return
   const ws = wsOf(r)
-  if (botReport(fb.id, `Workflow ${JSON.stringify(r.flow.name)}, run ${r.id}${ws ? `, in ${JSON.stringify(ws.name ?? ws.id)}` : ''}: ${what}`, quoted)) fb.wakes = (fb.wakes ?? 0) + 1, save()
+  if (botReport(fb.id, `Workflow ${JSON.stringify(r.flow.name)}, run ${r.id}${ws ? `, in ${JSON.stringify(ws.name ?? ws.id)}` : ''}: ${what}`, quoted, fb.thread)) fb.wakes = (fb.wakes ?? 0) + 1, save()
 }
 // W8: an ask with a deadline, at each tick: its reminder once (a notification, a push with its choices when it says
 // phone: yes), then past it its else, decided as no one's (you: false)
