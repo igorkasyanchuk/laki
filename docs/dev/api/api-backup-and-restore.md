@@ -112,7 +112,7 @@
   archived or SSH one refused. R60: on a Mac the sandbox hides the Keychain, so claude signs in as a sandboxed bot does (`claudeSignIn.ts` `boxSignIn`: a key of the env's, else
   the account's setup-token by a sentinel through `claudeProxy.ts`; `accountToken { account, token }`, the user's alone, Settings › Agents & profiles; `AccountView.boxToken`: one is kept); neither:
   `CONSULT_SIGN_IN`, before anything starts. Each kept (`ConsultRecord`: who asked, agent, model, prompt, answer, ms, cost, ok or why) in
-  `<data>/consults/<ws>.json` (0600, the newest 50; the answer through share.ts `redact`), a `consult` event; `consultList` reads them, newest first (Info's
+  `<data>/consults/<ws>.json` (0600, the newest 50; the answer through share.ts `redact`; with a schema `schema: { tries, failed }`, counts alone: over 0 failed, Info's *schema failed*), a `consult` event; `consultList` reads them, newest first (Info's
   *Consultations*, the `consults` cap; an agent its own workspace's only: `OWN_READS`).
   `schema` (`--schema f.json`, the file read by the CLI; API 365): `shared/jsonSchema.ts` `askJson` asks for JSON only, checks
   it (`schemaErrors`: type, properties, required, additionalProperties, items, enum, const, bounds, anyOf, oneOf, pattern (node's vm, 100 ms), format's date-time, uri and email; `jsonIn` takes the

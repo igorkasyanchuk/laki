@@ -46,6 +46,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's batch opens to its steps: how each stands and why, its workspace, its result, and Retry of one failed step alone.
 - Bot rooms: answers show as Markdown, a line says who is answering, and Stop ends it with nothing handed on.
 - `laki wait-on --until` takes several workspaces (`ws:a,b,c`: one message once all their agents are done, or one asks you) and a shared fact (`shared:<key>`: its new value comes with it).
+- Info's *Consultations* mark an answer that never matched the JSON Schema it was asked for (*schema failed*), and *Continue in new tab* says how much of a long answer it leaves out.
 
 ## 0.108.0 · Dec 23, 2026
 

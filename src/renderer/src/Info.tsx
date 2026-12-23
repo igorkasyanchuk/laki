@@ -851,6 +851,7 @@ function Consults({ ws, load, tabName, onCopy, onStop, onGo }: { ws: string; loa
           <summary>
             <b>{c.live ? 'Consulting' : 'Consulted'} {c.preset}</b>{' '}
             <span className="muted small">{c.live ? [`${Math.round(c.ms / 1000)} s`, c.files ? `${c.files} file${c.files === 1 ? '' : 's'} read` : '', c.step && c.step !== 'starting' && c.step].filter(Boolean).join(' · ') : [c.model, `${Math.round(c.ms / 100) / 10} s`, c.cost !== undefined && `$${c.cost.toFixed(3)}`, c.parentTab && `by ${tabName?.(c.parentTab) ?? c.parentTab}`, !c.ok && (c.error === 'stopped' ? 'stopped' : 'failed')].filter(Boolean).join(' · ')}</span>
+            {!!c.schema?.failed && <span className="tag tag-warn" data-tip={`Its answer isn't the JSON it was asked for, after ${c.schema.tries} tries`}>schema failed</span>}
             {c.live && onStop && <button type="button" className="link small" onClick={e => (e.preventDefault(), onStop(c.id))}>Stop</button>}
           </summary>
           <p className="muted small">{c.prompt}</p>

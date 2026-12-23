@@ -76,6 +76,7 @@ export async function tabConsult(p: { ws?: unknown; preset?: unknown; model?: un
     // --schema: JSON that matches it, one follow-up naming what didn't (shared/jsonSchema.ts; a one-off each: the question again)
     const j = schema ? await askJson(once, prompt, schema, true) : undefined
     rec.answer = (j ? j.answer : await once(prompt)).slice(0, ANSWER_MAX)
+    if (j) rec.schema = { tries: j.tries, failed: j.errors.length } // A80: an answer that never matched is no plain success
     rec.ok = true
     return { id: rec.id, answer: rec.answer, model: rec.model, ms: rec.ms, ...(rec.cost !== undefined && { cost: rec.cost }), ...(j && { json: j.value, errors: j.errors, tries: j.tries, ...(j.first && { first: j.first }) }) }
   } catch (e) {

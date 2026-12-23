@@ -43,9 +43,10 @@ export function fillEvent(prompt0: string, ev: Pick<TaskEventIn, 'kind' | 'words
   return more.length ? `${text}\n\n${more.join('\n')}` : text
 }
 // X38: a consult's question and answer for a new tab's box (Info's Continue in new tab): its answer fenced as data, a
-// draft you send or change, nothing sent on its own
+// draft you send or change, nothing sent on its own. A80: a longer one says how much is left out
+const CONSULT_DRAFT_MAX = 8000
 export const consultDraft = (c: { preset: string; prompt: string; answer: string }) =>
-  `A ${c.preset} consult asked: ${c.prompt.replace(/\s+/g, ' ').slice(0, 300)}\n${untrusted('Its answer')}\n${fenced(c.answer.slice(0, 8000))}\n\nGo on from it: `
+  `A ${c.preset} consult asked: ${c.prompt.replace(/\s+/g, ' ').slice(0, 300)}\n${untrusted('Its answer')}\n${fenced(c.answer.slice(0, CONSULT_DRAFT_MAX))}\n${c.answer.length > CONSULT_DRAFT_MAX ? `Cut: its first ${CONSULT_DRAFT_MAX.toLocaleString('en-US')} characters of ${c.answer.length.toLocaleString('en-US')} (Info › Consultations has it).\n` : ''}\nGo on from it: `
 // X40: a second agent opened where another's work isn't committed: what the one before believed, five lines at most,
 // as a draft in its box (never sent on its own). The agent's words on one line each, in quotes, its own and nothing
 // that runs: what you send is yours to read first

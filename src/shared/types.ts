@@ -1044,7 +1044,7 @@ export const SECRET_WAIT = 15 * 60_000 // laki secret's wait for your answer, th
 export const ALERT_WAIT = 30 * 60_000 // laki alert's wait for your pick, then timedOut (daemon/alerts.ts)
 // A17: one laki consult (daemon/consult.ts): who asked (parentTab), which agent and model, its prompt (300 characters) and
 // answer, how long and what it cost; ok, or why not
-export type ConsultRecord = { id: string; ws: string; parentTab?: string; preset: string; model: string; prompt: string; answer: string; ms: number; cost?: number; at: number; ok: boolean; error?: string; live?: true /* X38: at work now: what it did so far */; files?: number; step?: string }
+export type ConsultRecord = { id: string; ws: string; parentTab?: string; preset: string; model: string; prompt: string; answer: string; ms: number; cost?: number; at: number; ok: boolean; error?: string; schema?: { tries: number; failed: number } /* A80: one was given: its tries, how many of its rules the last answer broke (counts only) */; live?: true /* X38: at work now: what it did so far */; files?: number; step?: string }
 // A20: a bot's alerts, notices and popups on its own (a turn not from your own message): off, notice (notices and
 // popovers: the default), all (alerts and modal popups too); POPUP_RATE an hour at most
 export type BotAlerts = 'off' | 'notice' | 'all'

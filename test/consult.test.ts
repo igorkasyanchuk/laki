@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { consultDraft } from '../src/shared/fence.ts'
 import { fresh, until } from './helpers.ts'
 
 // S27's sandbox hides a Mac's Keychain (R60): the rest sign in with a key
@@ -120,6 +121,9 @@ test("--schema: a consult's JSON checked, one follow-up naming what was wrong; -
   const bad = await rig.cli('consult', ws.id, '--schema', file, 'jsonbad: how many?')
   assert.equal(bad.code, 1)
   assert.match(bad.err, /doesn't match the schema.*\$\.n: integer expected, got string/)
+  // A80: kept with what its schema made of it: counts, none of its words
+  const kept = await rig.rpc('consultList', { ws: ws.id })
+  assert.deepEqual(kept.map((c: any) => [c.ok, c.schema]), [[true, { tries: 2, failed: 1 }], [true, { tries: 2, failed: 0 }], [true, { tries: 2, failed: 0 }]])
   writeFileSync(file, '[1]')
   assert.match((await rig.cli('consult', ws.id, '--schema', file, 'json')).err, /a JSON object/)
 })
@@ -220,4 +224,10 @@ test('A56: council: two other profiles, read-only calls (no tools), three lines;
   }
   await rig.rpc('settingsSet', { presets: [{ name: 'claude', agent: 'claude' }, { name: 'second', agent: 'claude' }] })
   await assert.rejects(rig.rpc('council', { prompt: 'x', preset: 'claude' }), /two other Claude or Codex profiles/)
+})
+
+test('A80: consultDraft says how much of a long answer it cut', () => {
+  const of = (n: number) => consultDraft({ preset: 'codex', prompt: 'why?', answer: 'x'.repeat(n) })
+  assert.match(of(12_000), /\n```\nCut: its first 8,000 characters of 12,000 /)
+  assert.ok(!of(8000).includes('Cut:') && of(8000).endsWith('\n\nGo on from it: '))
 })
