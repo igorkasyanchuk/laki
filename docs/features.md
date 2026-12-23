@@ -437,7 +437,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   and asks in your sidebar, read only, through its remote access link.
 - **The phone, offline**: what you send (an answer, a message, a new workspace) while the Mac is out of reach waits on the
   phone, kept even if the page closes, and goes once it's back; a talk button sends your words to an agent by its name,
-  a new task or Laki AI, shown 2 seconds first.
+  a new task or Laki AI, shown 2 seconds first; Laki AI's answer stays in the pill, read out if you like.
 - **Linux**: an AppImage for x64 and arm64 (Ubuntu, Debian, Fedora) that updates itself in place, checked against the
   release's checksums, with Go back; on Ubuntu 23.10 and later, one AppArmor profile keeps Chromium's sandbox on.
 - **Headless**: on a server with no screen, `./Laki.AppImage --headless --tailscale`, and Laki in your browser

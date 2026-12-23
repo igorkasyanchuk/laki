@@ -288,7 +288,8 @@ https, with no # (the link's token or PIN), query or credentials. `handoffNow` o
 `invalidateCurrentActivity` otherwise: remote access stopped or moved, Recording mode, Laki in the background. A paired
 device gets in with its cookie; another sees the PIN page. ponytail: not tried across two devices yet.
 
-The phone's talk button (M22): a short phrase that names a waiting window's choice answers it (`popupAnswer`, remote's
+M27: Laki AI's answer stays in the phone's talk pill (speak.ts `pillAnswer`: plain, 600 characters) till a tap or the next recording, and is read
+out (`speakable`, `utter`) with Settings › Voice › Speak Laki AI's answers, never in Quiet or Recording mode. The phone's talk button (M22): a short phrase that names a waiting window's choice answers it (`popupAnswer`, remote's
 `answer` level), *Picked: …*; a sentence still goes to the agent, a form never by voice (docs/dev/renderer/agents-windows.md). M24: while it listens, after `QUIET_MS` of nothing (talk.ts
 `quietWatch`, the Mac bar's `FLAT` and `quietSay`), its pill says *I can't hear you* with the input's name, gone as it
 hears something.

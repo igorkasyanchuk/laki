@@ -2425,6 +2425,7 @@ html[data-motion='none'] .app.phone-bar-on > .phone-bar { transition: none; }
 .pb-talk { flex: none; width: 48px; height: 48px; padding: 0; display: grid; place-items: center; border-radius: var(--r-pill); background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift-2); color: var(--fg); touch-action: none; } /* solid: it floats over the terminal, never a blur over its canvas */
 .pb-talk.on { background: var(--accent); color: var(--accent-fg); }
 .pb-talk-pill { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; padding: var(--sp-2) var(--sp-4); border-radius: var(--r-pill); background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift-2); }
+.pb-talk-answer { max-height: 40vh; overflow: auto; border-radius: var(--r-l); color: var(--fg); text-align: left; white-space: normal; }
 .pb-talk-msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app.phone-bar-on .status { height: 26px; padding-bottom: 0; }
 .app.phone-bar-on .side-foot { height: var(--h-m); padding-bottom: 0; }

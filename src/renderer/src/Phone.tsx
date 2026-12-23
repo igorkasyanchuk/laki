@@ -11,6 +11,8 @@ import type { IconName } from './ui'
 import { Icon, keep, load, Num, trapTab } from './ui'
 import { still } from './motion'
 import { liveLine, liveUsd, phoneCall, type PhoneCall, type PhoneRun, type PopupTalk, quietWatch, routeOf, type RouteTab, talkFlows, VOICE_MAX_MS, VOICE_SHORT_MS } from '../../shared/talk'
+import { pillAnswer, speakable } from '../../shared/speak'
+import { utter } from './say'
 import { levels, MIC, recordMic, wavB64 } from './voiceRec'
 import type { LiveSaid } from './voiceCloudLive'
 import { api } from './api'
@@ -259,7 +261,7 @@ export function useDrawerSwipe(on: boolean, open: boolean, set: (open: boolean) 
 // the phone's talk button: tap to talk and tap again, or hold and let go (HOLD_TALK); the words (the daemon's voiceText)
 // go where their first words say (shared/talk.ts routeOf, phoneCall): an agent by its name, "New task…", Laki AI, "Run
 // <workflow>" (M8; a short answer goes to the run that asks), else the tab in front. Shown 2 s first (Send now, Cancel), then sent, by this connection's own calls: Answer only's gates hold
-export type PhoneTalkCtx = { popups?: PopupTalk[] /* M22: windows that wait, newest first: a short pick answers one */; tabs: RouteTab[]; projects: { id: string; name: string }[]; aiOn: boolean; aiWord?: string; note?: boolean; todo?: boolean; voiceNote?: string /* M26: "Note…" and "To-do…" said first, Settings › Voice's; the note's id */; front?: string; runs?: PhoneRun[]; flowsOn?: boolean; open: (link: string) => void; live?: { cap?: number } /* Cloud live is on (M10) */ }
+export type PhoneTalkCtx = { popups?: PopupTalk[] /* M22: windows that wait, newest first: a short pick answers one */; tabs: RouteTab[]; projects: { id: string; name: string }[]; aiOn: boolean; aiWord?: string; note?: boolean; todo?: boolean; voiceNote?: string /* M26: "Note…" and "To-do…" said first, Settings › Voice's; the note's id */; front?: string; runs?: PhoneRun[]; flowsOn?: boolean; open: (link: string) => void; speak?: boolean /* M27: Laki AI's answer read out too */; live?: { cap?: number } /* Cloud live is on (M10) */ }
 type Rec = { device?: string; stop: (keep: boolean) => Promise<{ said: LiveSaid; note?: string } | null> }
 async function wholeRec(on?: (l: number) => void): Promise<Rec> {
   const r = await recordMic(on)
@@ -301,16 +303,26 @@ const HOLD_TALK = 450
 function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
   const [phase, setPhase] = useState<'' | 'rec' | 'hear' | 'route'>('')
   const [msg, setMsg] = useState('')
+  const [answer, setAnswer] = useState('') // M27: Laki AI's, kept in the pill till you close it or talk again
+  const asks = useRef(0) // the newest ask's answer only, and none over a new recording
   const rec = useRef<Rec | null>(null)
   const down = useRef(0)
   const flows = useRef<ReturnType<typeof talkFlows<WorkflowItem>>>([]) // "Run <name>"'s, asked as the mic opens
   const next = useRef<{ c: Extract<PhoneCall, { method: string }>; timer: number } | null>(null)
   const said = useRef(0)
+  const shut = () => {
+    asks.current++
+    setAnswer('')
+    if (t.speak) speechSynthesis.cancel()
+  }
   const flash = (m: string) => (setMsg(m), clearTimeout(said.current), (said.current = window.setTimeout(() => setMsg(''), 3500)))
-  useEffect(() => () => (clearTimeout(said.current), next.current && clearTimeout(next.current.timer), void rec.current?.stop(false)), [])
+  useEffect(() => () => (clearTimeout(said.current), next.current && clearTimeout(next.current.timer), void rec.current?.stop(false), shut()), [])
   const quit = useRef(false) // let go (or tapped) while the mic was still starting: stopped as soon as it's on
   const said0 = useRef('') // M24: what the pill says under a quiet line: Listening…, or the live words
   const start = async () => {
+    shut()
+    clearTimeout(said.current)
+    if (t.speak) speechSynthesis.speak(new SpeechSynthesisUtterance('')) // iOS speaks later only after one said in a tap
     setPhase('rec')
     setMsg((said0.current = 'Listening… tap to stop'))
     quit.current = false
@@ -361,7 +373,24 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
     if (!n) return
     clearTimeout(n.timer)
     setPhase('')
-    const c = n.c // send and wsNew kept while the Mac is out of reach (outbox.ts), as the bar's
+    const c = n.c
+    if (c.method === 'aiAsk') {
+      const at = ++asks.current
+      clearTimeout(said.current)
+      setMsg('Laki AI is on it…')
+      return void (await api.call<{ text?: string }>('aiAsk', c.params).then(
+        r => {
+          if (at !== asks.current) return
+          const a = pillAnswer(r)
+          if (!a) return flash('Laki AI answered: its page has it')
+          setMsg('')
+          setAnswer(a)
+          if (t.speak) speechSynthesis.speak(utter(speakable(r.text!)))
+        },
+        (e: Error) => at === asks.current && flash(`Not sent: ${e.message}`),
+      ))
+    }
+    // send and wsNew kept while the Mac is out of reach (outbox.ts), as the bar's
     await (c.method === 'noteSave' ? noteDown(c.params.add) : c.method === 'send' || c.method === 'wsNew' ? api.callKept<unknown>(c.method, c.params) : api.call<unknown>(c.method, c.params)).then(
       r => flash(r && typeof r === 'object' && 'kept' in r ? `Queued for ${c.to}: it goes when the Mac is back` : c.method === 'flowStart' ? `Started ${c.to}` : c.method === 'noteSave' || c.method === 'todoAdd' ? `Added to ${c.to}` : c.method === 'flowAnswer' ? `Answered ${c.to}` : c.method === 'popupAnswer' ? c.to : `Sent to ${c.to}`),
       (e: Error) => flash(`Not sent: ${e.message}`),
@@ -370,6 +399,11 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
   const cancel = () => (next.current && clearTimeout(next.current.timer), (next.current = null), setPhase(''), flash('Not sent'))
   return (
     <div className="pb-talk-wrap">
+      {answer && (
+        <button type="button" className="pb-talk-pill pb-talk-answer" aria-label={`Laki AI: ${answer}. Tap to close`} onClick={shut}>
+          <span role="status">{answer}</span>
+        </button>
+      )}
       {msg && (
         <div className="pb-talk-pill" role="status" aria-live="polite">
           <span className="pb-talk-msg">{msg}</span>

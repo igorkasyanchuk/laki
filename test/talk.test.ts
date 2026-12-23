@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLAT, LIVE_OVERLAP_MS, LIVE_WAITING, liveJoin, livePieces, liveQueue, liveUsd, phoneCall, type PhoneRun, pieceEnd, routeOf, type RouteTab, speechSpan, talkDefault, talkFlows, talkingOver, talkName, talkNext, talkShot, talkTime, type TalkTo, UTTER_END_MS } from '../src/shared/talk.ts'
 import { convoNext, convoTake, heldWord, spokenNo, talkStopped } from '../src/shared/talk.ts'
-import { heldSay, heldSpoken } from '../src/shared/speak.ts'
+import { heldSay, heldSpoken, PILL_MAX, pillAnswer } from '../src/shared/speak.ts'
 import { liveEngineOf, liveFinal, liveOn, rateTimes, voicePerMinute, voicePrice, voiceRecords } from '../src/shared/types.ts'
 import { VOICE_MODELS } from '../src/shared/voiceModels.ts'
 import { liveStart, liveStop, speechRun, speechSweep } from '../src/main/speech.ts'
@@ -766,4 +766,11 @@ test('S75: phoneCall marks a window pick confirm when an agent waits or two wind
   assert.deepEqual(call(idle, one), { method: 'popupAnswer', params: { id: 'w1', choice: 'Left layout' }, to: 'Picked: Left layout' }, 'one window, nothing waiting: as before')
   assert.equal((call(idle, two) as { confirm?: string }).confirm, 'Which layout?', 'two windows: tapped')
   assert.equal((call([{ ...idle[0], status: 'waiting' }], one) as { confirm?: string }).confirm, 'Which layout?', 'an agent waiting: tapped')
+})
+
+test("M27: Laki AI's answer in the phone's pill: its words, capped; one with none says nothing", () => {
+  assert.equal(pillAnswer({ text: '**Two** agents run: [cart](https://x.y) and `api`.\n\n- cart waits' }), 'Two agents run: cart and api. cart waits')
+  const long = pillAnswer({ text: 'A sentence of some words here. '.repeat(60) })
+  assert.ok(long.length <= PILL_MAX && long.endsWith('.'), long.slice(-40))
+  for (const r of [undefined, null, {}, { text: 3 }, { text: '' }]) assert.equal(pillAnswer(r), '')
 })

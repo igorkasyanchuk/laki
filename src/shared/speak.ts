@@ -37,6 +37,10 @@ export function speakable(text: string, max = SPEAK_MAX, o: { code?: 'summary' |
   return out
 }
 
+// M27: Laki AI's answer in the phone's talk pill: its words without the marks, code or links, this long at most; '': it said none
+export const PILL_MAX = 600
+export const pillAnswer = (r: unknown) => (t => (typeof t === 'string' ? speakable(t, PILL_MAX, { code: 'summary', sentences: Infinity }) : ''))((r as { text?: unknown } | null | undefined)?.text)
+
 const baseOf = (p: string) => p.trim().split('/').filter(Boolean).pop() ?? ''
 
 // a script's languages, the most spoken first; Latin script: the user's own language (prefer's first)
