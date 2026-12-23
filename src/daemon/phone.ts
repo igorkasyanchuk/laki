@@ -73,6 +73,8 @@ const FAILS = 3
 type Went = { key: string; n: number; why: string; ok?: number }
 const went: Partial<Record<PushFail['to'], Went>> = {}
 const hookKey = (w?: Webhook) => `${w?.format ?? 'ntfy'} ${w?.url ?? ''}`
+// whose it is now: another bot or person paired starts from none
+const wentKey = (to: PushFail['to']) => (to === 'webhook' ? hookKey(state.settings?.webhook) : to === 'telegram' ? `${state.telegram?.bot?.id} ${state.telegram?.user?.id}` : `${state.slack?.team} ${state.slack?.users?.map(u => u.id).join()}`)
 function pushWent(to: PushFail['to'], key: string, e?: Error) {
   const w = went[to]?.key === key ? went[to]! : (went[to] = { key, n: 0, why: '' })
   const said = w.n >= FAILS
@@ -83,8 +85,12 @@ function pushWent(to: PushFail['to'], key: string, e?: Error) {
   if (said || w.n >= FAILS) changed()
 }
 export function pushFails(): PushFail[] {
-  const on = { webhook: pushOn(state.settings?.webhook) && went.webhook?.key === hookKey(state.settings?.webhook), telegram: tgOn(), slack: slackOn() }
-  return (Object.keys(on) as PushFail['to'][]).flatMap(to => (w => (on[to] && w && w.n >= FAILS ? [{ to, n: w.n, why: w.why, ...(w.ok && { ok: w.ok }) }] : []))(went[to]))
+  const on = { webhook: pushOn(state.settings?.webhook), telegram: tgOn(), slack: slackOn() }
+  return (Object.keys(on) as PushFail['to'][]).flatMap(to => {
+    if (!on[to]) delete went[to] // turned off: from none once it's on again
+    const w = went[to]
+    return w && w.n >= FAILS && w.key === wentKey(to) ? [{ to, n: w.n, why: w.why, ...(w.ok && { ok: w.ok }) }] : []
+  })
 }
 // a push to each: buttons (a nonce, kept in awaiting with what it asks) where taps come back (ask), Telegram's message
 // id kept with it for tgDone. tgTaps false: none on Telegram (remote access's Keep: never from Telegram)
@@ -97,15 +103,16 @@ function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep'
   const what = o.what ?? p.tab
   if (t.hook) pushTo(t.hook, { ...p, ...(nonce && hook ? { nonce, key: tapKey() } : ask?.held !== undefined && { options: undefined, note: undefined }) }) // M12: no tap comes back: no Keep to read as one
      .then(() => pushWent('webhook', hookKey(t.hook)), e => (pushWent('webhook', hookKey(t.hook), e), log(`push ${what}: ${e.message}`)))
+  const [tgKey, slKey] = [wentKey('telegram'), wentKey('slack')]
   if (t.tg)
     tgPush({ ...p, ...o.tg, ...(nonce && tg && { nonce }) }).then(
-      msg => (pushWent('telegram', ''), void (nonce && msg && (a => a && (a.msg = msg))(awaiting.get(nonce)))),
-      e => (pushWent('telegram', '', e), log(`telegram ${what}: ${e.message}`)),
+      msg => (pushWent('telegram', tgKey), void (nonce && msg && (a => a && (a.msg = msg))(awaiting.get(nonce)))),
+      e => (pushWent('telegram', tgKey, e), log(`telegram ${what}: ${e.message}`)),
     )
   if (t.sl)
     slackPush({ ...p, ...o.sl, ...(nonce && sl && { nonce }), taps: o.slTaps !== false }).then(
-      refs => (pushWent('slack', ''), void (nonce && sl && refs.length && (a => (a ? (a.slMsg = refs) : slackDone(refs, p, 'Answered in Laki')))(awaiting.get(nonce)))), // answered before its cards were up: their buttons gone at once
-      e => (pushWent('slack', '', e), log(`slack ${what}: ${e.message}`)),
+      refs => (pushWent('slack', slKey), void (nonce && sl && refs.length && (a => (a ? (a.slMsg = refs) : slackDone(refs, p, 'Answered in Laki')))(awaiting.get(nonce)))), // answered before its cards were up: their buttons gone at once
+      e => (pushWent('slack', slKey, e), log(`slack ${what}: ${e.message}`)),
     )
 }
 // X49: a tab at its plan limit, told whoever opened its workspace: when it resets, and a button that goes on with the

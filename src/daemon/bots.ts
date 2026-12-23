@@ -1101,16 +1101,19 @@ function asksBack() {
       const from = k.o?.sender && state.bots?.find(x => x.id === k.o.sender!.bot)
       const tell = (what: string, quoted?: string) => from && botReport(from.id, what, quoted, k.o.sender?.thread)
       const fail = (why: string) => (k.run ? askHooks.ended?.(k.run, undefined, new Error(why)) : from || log(`bot ${b.name}: an ask kept over a restart: ${why}`))
+      // no sender and no run to tell (a suggestion's Start, a helper's Done:): its own chat has it
+      const own = (what: string, then: string) => k.run || k.o?.sender || wake?.note(botChat(b.id), `[Laki] ${what} “${line(k.text.split('\n')[0].replace(/^\[Laki\] /, ''), 160)}”. ${then}: tell me if you still want it.`)
       if (k.state === 'started') {
         tell(`${b.name} may not have answered your message: Laki restarted while it worked on it.`, k.text)
         fail('Laki restarted while its bot worked on it')
-        if (!k.run && !k.o?.sender) wake?.note(botChat(b.id), `[Laki] A restart cut my work on “${line(k.text.split('\n')[0].replace(/^\[Laki\] /, ''), 160)}”. I don't start it again: tell me if you still want it.`)
+        own('A restart cut my work on', "I don't start it again")
         continue
       }
       const why = b.off ? `${b.name} is off` : k.o?.sender && !from ? 'its sender is gone' : from && from.talk?.to && !from.talk.to.includes(b.id) ? `${from.name} may no longer message ${b.name}` : from && b.talk?.closed ? `${b.name} takes no messages from other bots now` : undefined
       if (why) {
         tell(`Your message to ${b.name} wasn't sent again after a restart: ${why}.`, k.text)
         fail(why)
+        own('After a restart I left out', `Not started (${why})`)
         continue
       }
       log(`bot ${b.name}: ${from ? `${from.name}'s message` : k.run ? 'a routine' : 'an ask'} kept over a restart, asked again`)

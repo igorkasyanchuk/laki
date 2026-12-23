@@ -1690,4 +1690,5 @@ test("A102: a suggestion's Start, a new bot's first task and a helper's Done: ar
   await rig.start()
   await until(() => !existsSync(file), 'dropped')
   assert.equal(asked(/Look once more/), 0)
+  await until(async () => (await chatOf(scout.id)).some((m: any) => /“Look once more”[^]*Scout is off/.test(m.text ?? '')), 'and said in its chat')
 })

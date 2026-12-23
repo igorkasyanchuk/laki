@@ -31,6 +31,13 @@ const DETAIL_SAYS = (d: Webhook['detail']) =>
       ? 'Only which agent, in which workspace, waits or is done. Nothing it shows: no question, no choices, no buttons.'
       : "The agent's name and workspace, the question it asks or its last question, and its numbered choices, as they are on its screen: a command or a file path may be among them."
 type AtMac = { pushAtMac?: 'hold' | 'push'; pushAfter?: number; pushIdle?: number }
+// M38: the ways that fail, why and since when: all of them on Phone pushes, Telegram's and Slack's on their own too
+const PushFails = ({ l, to }: { l?: PushFail[]; to?: PushFail['to'] }) =>
+  l?.filter(f => !to || f.to === to).map(f => (
+    <p key={f.to} className="error small" role="status">
+      {PUSH_TO[f.to]} don't get to your phone: {f.why} ({f.n} in a row{f.ok ? `, the last that did ${new Date(f.ok).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : ''}).
+    </p>
+  ))
 export function WebhookSection({ w, onChange: put, test, mac, onMac, fails }: { w: Webhook; onChange: (w: Webhook) => void; test?: (w: Webhook) => Promise<unknown>; mac?: AtMac; onMac?: (o: AtMac) => void; fails?: PushFail[] }) {
   // a URL or format answers can't use (a public ntfy.sh topic) turns them off: the daemon refuses them on
   const onChange = (n: Webhook) => put(n.answer && !answerOk(n) ? { ...n, answer: false } : n)
@@ -51,11 +58,7 @@ export function WebhookSection({ w, onChange: put, test, mac, onMac, fails }: { 
         subscribes to; Slack: an incoming webhook; generic JSON gets{' '}
         <code>{'{event, workspace, tab, agent, message, ts}'}</code>. Muted workspaces and tabs don't push. Telegram has its own section (Settings › Telegram).
       </p>
-      {fails?.map(f => (
-        <p key={f.to} className="error small" role="status">
-          {PUSH_TO[f.to]} don't get to your phone: {f.why} ({f.n} in a row{f.ok ? `, the last that did ${new Date(f.ok).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : ''}).
-        </p>
-      ))}
+      <PushFails l={fails} />
       <Group title="Where to">
       <div className="grid2">
         <label>
@@ -177,7 +180,7 @@ const LEVELS: [TgLevel, string, string][] = [
 ]
 // X9: Slack (daemon/slack.ts), under Telegram: your own Slack app in Socket Mode (no public port, no tunnel), its two
 // tokens, who's paired (a code a person DMs it), Progress (off: asks only) and off
-export function SlackSection({ sl, call }: { sl: SlackView; call: Call }) {
+export function SlackSection({ sl, call, fails }: { sl: SlackView; call: Call; fails?: PushFail[] }) {
   const [app, setApp] = useState('')
   const [bot, setBot] = useState('')
   const [said, setSaid] = useState('')
@@ -193,6 +196,7 @@ export function SlackSection({ sl, call }: { sl: SlackView; call: Call }) {
         Your own Slack app in Socket Mode: Laki opens the connection, so there's no public port or tunnel. Agents' asks come as cards with Allow and Deny; “Reviewer: look at the
         open PRs” in a DM or a mention goes to that bot, its answer in the same thread; /bots lists them. Docs › Slack has the app manifest to paste.
       </p>
+      <PushFails l={fails} to="slack" />
       {sl.notice && <p className="warn small">{sl.notice}</p>}
       <Group title="1 · Your Slack app" hint="Its app-level token (connections:write) and its bot token">
         {sl.token ? (
@@ -245,7 +249,7 @@ export function SlackSection({ sl, call }: { sl: SlackView; call: Call }) {
     </>
   )
 }
-export function TelegramSection({ tg, call }: { tg?: TelegramView; call: Call }) {
+export function TelegramSection({ tg, call, fails }: { tg?: TelegramView; call: Call; fails?: PushFail[] }) {
   const [token, setToken] = useState('')
   const [said, setSaid] = useState('') // the last call's outcome
   const [code, setCode] = useState<{ link: string; until: number }>() // the pairing link while it waits (only this window has it)
@@ -268,6 +272,7 @@ export function TelegramSection({ tg, call }: { tg?: TelegramView; call: Call })
         Your own Telegram bot brings Laki's pushes to your phone: an agent waits for you, an agent is done. At the Answer level, a tap on a push's button
         answers the agent, and a reply to a push goes to it. Set it up once in three steps; it takes about two minutes.
       </p>
+      <PushFails l={fails} to="telegram" />
       {tg?.notice && (
         <p className="warn small">
           {tg.notice}{' '}

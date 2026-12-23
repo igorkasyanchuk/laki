@@ -313,7 +313,7 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
   const shut = () => {
     asks.current++
     setAnswer('')
-    if (t.speak) speechSynthesis.cancel()
+    if (t.speak) window.speechSynthesis?.cancel() // none in some web views
   }
   const flash = (m: string) => (setMsg(m), clearTimeout(said.current), (said.current = window.setTimeout(() => setMsg(''), 3500)))
   useEffect(() => () => (clearTimeout(said.current), next.current && clearTimeout(next.current.timer), void rec.current?.stop(false), shut()), [])
@@ -322,7 +322,7 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
   const start = async () => {
     shut()
     clearTimeout(said.current)
-    if (t.speak) speechSynthesis.speak(new SpeechSynthesisUtterance('')) // iOS speaks later only after one said in a tap
+    if (t.speak) window.speechSynthesis?.speak(new SpeechSynthesisUtterance('')) // iOS speaks later only after one said in a tap
     setPhase('rec')
     setMsg((said0.current = 'Listening… tap to stop'))
     quit.current = false
@@ -385,7 +385,7 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
           if (!a) return flash('Laki AI answered: its page has it')
           setMsg('')
           setAnswer(a)
-          if (t.speak) speechSynthesis.speak(utter(speakable(r.text!)))
+          if (t.speak) window.speechSynthesis?.speak(utter(speakable(r.text!)))
         },
         (e: Error) => at === asks.current && flash(`Not sent: ${e.message}`),
       ))

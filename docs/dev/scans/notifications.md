@@ -104,9 +104,9 @@ Telegram has buttons for such a wait only when it's harmless (M6, `run.quick`: s
 you's or a breakpoint's, no word that ships, sends, merges, deletes… in its question or choices (`safeFlowButtons`), and
 no answer that goes straight to an `OUTWARD` action; a confirm's never. `takeTap` takes Telegram's then (`a.flow && a.tg`).
 
-M38: how each way's pushes went (`pushWent`, phone.ts: the webhook by its address, Telegram, Slack; in memory): 3 failed in a
-row are the view's `pushFails` (`{ to, n, why, ok }`, no address or token in it), until one gets there, Send test does, or its
-address changes: a line in Settings › Phone pushes and one toast (App.tsx). A Slack push counts as failed when no paired person got it.
+M38: how each way's pushes went (`pushWent`, phone.ts: each by whose it is, `wentKey`: the webhook's address, Telegram's bot and person, Slack's team and people; in memory): 3 failed in a
+row are the view's `pushFails` (`{ to, n, why, ok }`, no address or token in it), until one gets there, Send test does, its
+address or pairing changes or it's turned off: a line in Settings › Phone pushes (Telegram's and Slack's on their own page too, `PushFails`) and one toast (App.tsx). A Slack push counts as failed when no paired person got it.
 
 X9: Slack (`slack.ts`, `state.slack`, the view's `slack` by `slackView`: no token, no code) rides `phone.ts`' `send`
 as Telegram does: `to()`'s `sl` (an agent's waits; a turn's end only with `progress`), the nonce kept with `sl` and its
@@ -294,7 +294,7 @@ its name and `art` (its place: the service worker opens `#ws=…&art=…`, App o
 its own tag. Phone.tsx' *Sent from Mac* lists them on the remote page. M13: a Slack voice clip (audio by type, else by
 name) is heard as Telegram's voice notes are (voiceNote.ts `heardWords`: ffmpeg to WAV, piped; none: said in the thread),
 shown back, then taken as typed words.
-M35: an Office file's text (`secretInOffice`: officeText.ts, on a copy of the bytes that go) is looked into as a text file's is; not read whole (locked, broken, too big): the archive's warning.
+M35: an Office file's every part (`secretInOffice`: sheet.ts `officeSecret`, in the sheet worker, on a copy of the bytes that go: what the readers leave out too, comments, notes, headers, link addresses) is looked into; not read whole (locked, broken, too big, an object or macros in it): the archive's warning.
 
 A83: agentWaits.ts `waitCardsWire` (turnWaits): a bot's, a helper's (parentTab, helper) or a bot-started workspace's agent
 that waits on what its bot may not answer (waitKind perm, a plan, a secret, a form) puts one alertShow card on screen at

@@ -21,7 +21,7 @@ import { changed, clients, type Conn, exec, findProject, findWs, firstLine, git,
 import { dir } from './dir.ts'
 import { away, broken, HERE, hostUp, live, slot, sshIn } from './hosts.ts'
 import { diffFiles } from './pr.ts'
-import { type Sheet, SHEET_MAX, TOO_BIG } from './sheet.ts'
+import { type officeSecret, type Sheet, SHEET_MAX, TOO_BIG } from './sheet.ts'
 import { type Doc, DOC_MAX } from './doc.ts'
 import { type Deck, SLIDES_MAX } from './slides.ts'
 import { PDF_MAX, pdfOf } from './pdf.ts'
@@ -1096,20 +1096,22 @@ function sheetWorker() {
   throw new Error('sheet worker not found')
 }
 let sheetLine: Promise<unknown> = Promise.resolve() // one workbook (or deck, or document) at a time: never several 256 MB workers at once
+type SheetKind = 'slides' | 'doc' | 'secret'
 export function sheetsOf(path: string): Promise<Sheet[]>
 export function sheetsOf(path: string, kind: 'slides'): Promise<Deck>
 export function sheetsOf(path: string, kind: 'doc'): Promise<Doc>
-export function sheetsOf(path: string, kind?: 'slides' | 'doc') {
+export function sheetsOf(path: string, kind: 'secret'): Promise<ReturnType<typeof officeSecret>>
+export function sheetsOf(path: string, kind?: SheetKind) {
   const p = sheetLine.then(() => sheetRead(path, kind))
   sheetLine = p.catch(() => {})
   return p
 }
-function sheetRead(path: string, kind?: 'slides' | 'doc') {
-  return new Promise<Sheet[] | Deck | Doc>((res, rej) => {
+function sheetRead(path: string, kind?: SheetKind) {
+  return new Promise<Sheet[] | Deck | Doc | ReturnType<typeof officeSecret>>((res, rej) => {
     const w = new Worker(sheetWorker(), { workerData: { path, kind }, resourceLimits: { maxOldGenerationSizeMb: 256 } })
     const big = () => rej(new Error(TOO_BIG))
     const t = setTimeout(() => (big(), void w.terminate()), SHEET_MS)
-    w.once('message', (m: { sheets?: Sheet[]; slides?: Deck; doc?: Doc; err?: string }) => (m.sheets || m.slides || m.doc ? res((m.sheets ?? m.slides ?? m.doc)!) : rej(new Error(m.err))))
+    w.once('message', (m: { sheets?: Sheet[]; slides?: Deck; doc?: Doc; secret?: ReturnType<typeof officeSecret>; err?: string }) => (r => (r ? res(r) : rej(new Error(m.err))))(m.sheets ?? m.slides ?? m.doc ?? m.secret))
     w.once('error', (e: NodeJS.ErrnoException) => (e.code === 'ERR_WORKER_OUT_OF_MEMORY' ? big() : rej(e)))
     w.once('exit', () => (clearTimeout(t), big())) // a settled promise ignores it
   })

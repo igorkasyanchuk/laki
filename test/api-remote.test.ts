@@ -509,7 +509,7 @@ test('D7: answer only: what a phone may do at each level, set on the Mac only, i
   await rig.rpc('settingsSet', { remoteLevel: 'full' })
   for (const [m, p] of refused) assert.doesNotMatch((await far(m, p)).error ?? '', /answer only/, `${m} at full`)
   assert.match((await far('botBatchRetry', { id: 'nope', batch: 'b' })).error ?? '', /no batch b/)
-  assert.match((await far('botBatchRetry', { id: 'nope', batch: 'b', allow: true })).error ?? '', /not over remote access/)
+  for (const allow of [true, 1, 'yes']) assert.match((await far('botBatchRetry', { id: 'nope', batch: 'b', allow })).error ?? '', /not over remote access/, String(allow))
   await until(() => c.events.findLast(e => e.ev === 'state')?.view.remote.level === 'full', 'its view says full')
 })
 

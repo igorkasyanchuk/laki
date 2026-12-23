@@ -17,6 +17,7 @@ import { AI_BACKENDS, wsWords } from '../src/shared/types.ts'
 import { parse as parseFlow, quickWait, safeFlowButtons } from '../src/shared/workflow.ts'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 import { docx, locked, pptx, xlsx } from './office.ts'
+import { zip } from './zip.ts'
 
 const TOKEN = '11111:fake-secret-fake-secret-fake-secret'
 const ME = 42 // the paired user (a private chat's id is its user's)
@@ -29,7 +30,7 @@ async function bot(t: { after: (f: () => void) => void }, o: { topics?: boolean;
   let id = 0
   let msg = 100
   let next: object | undefined
-  const broken = { on: false } // A52: every file refused
+  const broken = { on: false, words: false } // A52: every file refused; M38: every message
   const gone = new Set<number>() // topics deleted in Telegram: a message there is refused
   const srv = createServer(async (q, r) => {
     const raw: Buffer[] = []
@@ -55,6 +56,7 @@ async function bot(t: { after: (f: () => void) => void }, o: { topics?: boolean;
     }
     if (call.method === 'getFile') return ok({ file_id: call.body.file_id, file_unique_id: 'u', file_path: call.body.file_id === 'big' ? undefined : call.body.file_id === 'doc' ? 'documents/notes.txt' : call.body.file_id === 'voice' ? 'voice/file_2.oga' : 'photos/file_1.jpg' })
     if (/^send/.test(call.method) && gone.has(Number(call.body.message_thread_id))) return void r.writeHead(400).end(JSON.stringify({ ok: false, error_code: 400, description: 'Bad Request: message thread not found' }))
+    if (broken.words && call.method === 'sendMessage') return void r.writeHead(403).end(JSON.stringify({ ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' }))
     if (broken.on && /^send(Photo|Document)$/.test(call.method)) return void r.writeHead(502).end(JSON.stringify({ ok: false, error_code: 502, description: 'Bad Gateway' }))
     if (call.method === 'sendPhoto' && call.body.photo.name === 'tall.png') return void r.writeHead(400).end(JSON.stringify({ ok: false, error_code: 400, description: 'Bad Request: PHOTO_INVALID_DIMENSIONS' }))
     if (/^send(Message|Photo|Document)$/.test(call.method)) return ok({ message_id: (call.id = ++msg), chat: { id: call.body.chat_id, type: 'private' }, date: Math.floor(Date.now() / 1000) })
@@ -628,7 +630,7 @@ test("M36: /new --branch and the menu's On branch start on a local branch as it 
   const said = async (text: string) => {
     const n = b.of('sendMessage').length
     b.message(text)
-    return (await until(() => b.of('sendMessage')[n], `an answer to ${text}`))!
+    return (await until(() => b.of('sendMessage').slice(n).find(c => !/ is done<\/b>| is waiting for you<\/b>/.test(c.body.text)), `an answer to ${text}`))! // never a push of one it started
   }
   const press = async (c: Call, label: RegExp) => {
     const n = b.of('editMessageText').length
@@ -1204,9 +1206,21 @@ test("M35: an Office file's text is looked into before it goes: one with a key s
   const send = (name: string, data: Buffer) => (writeFileSync(join(me.storage, name), data), rig.rpc('phoneSend', { path: join(me.storage, name), caption: 'Here', from: { ws: w.id } }))
   const [key, note] = [`token: ghp_${'a1B2'.repeat(9)}`, 'Archive: contents not checked for secrets']
   for (const [name, data] of [['plan.docx', docx('# Plan', key)], ['costs.xlsx', xlsx({ Costs: [['a', 'b'], ['1', key]] })], ['deck.pptx', pptx(['Hello'], [key])]] as const) await assert.rejects(send(name, data), /has what looks like/, name)
+  // where the readers don't look: a comment (in two runs), a link's address, a header, the 21st sheet, a cell's note
+  const body = { 'word/document.xml': '<w:document><w:body><w:p><w:r><w:t>Ship it</w:t></w:r></w:p></w:body></w:document>' }
+  const ghp = key.slice(7)
+  const hidden: [string, Buffer][] = [
+    ['comment.docx', zip({ ...body, 'word/comments.xml': `<w:comments><w:comment w:id="0"><w:p><w:r><w:t>${ghp.slice(0, 9)}</w:t></w:r><w:r><w:t>${ghp.slice(9)}</w:t></w:r></w:p></w:comment></w:comments>` })],
+    ['link.docx', zip({ ...body, 'word/_rels/document.xml.rels': `<Relationships><Relationship Id="r1" Target="https://example.com/?k=${ghp}" TargetMode="External"/></Relationships>` })],
+    ['header.docx', zip({ ...body, 'word/header1.xml': `<w:hdr><w:p><w:r><w:t>Key:</w:t><w:br/><w:t>${ghp}</w:t></w:r></w:p></w:hdr>` })],
+    ['many.xlsx', xlsx(Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`S${i}`, [[i === 20 ? key : 'a']]])))],
+    ['note.xlsm', zip({ 'xl/workbook.xml': '<workbook/>', 'xl/comments1.xml': `<comments><comment ref="A1"><text><t>${ghp}</t></text></comment></comments>` })],
+  ]
+  for (const [name, data] of hidden) await assert.rejects(send(name, data), /has what looks like/, name)
   assert.equal(b.of('sendDocument').length, 0, 'none of them went')
   for (const [name, data] of [['plan.docx', docx('# Plan', 'Ship it')], ['costs.xlsx', xlsx({ Costs: [['a', '1']] })], ['deck.pptx', pptx(['Hello'])]] as const) assert.equal((await send(name, data)).note, undefined, name)
   assert.doesNotMatch(b.of('sendDocument').map(c => c.body.caption).join(), /not checked/)
+  assert.equal((await send('object.docx', zip({ ...body, 'word/embeddings/oleObject1.bin': 'x', 'word/media/image1.png': 'y' }))).note, note, 'an object in it: not looked into')
   for (const name of ['locked.docx', 'locked.xlsm']) assert.equal((await send(name, locked)).note, note, name)
   assert.match(b.of('sendDocument').at(-1)!.body.caption, /^Here\s+Archive: contents not checked/)
 })
@@ -1468,4 +1482,36 @@ test('M28: a bot asked from Telegram sends its later routine and Done lines ther
   await held(() => b.message('Helper Bot: is it in now?'), 'Friday')
   await until(() => out('the Friday row is there') === 1, 'the one asked there')
   assert.equal(out('the Tuesday row'), 0, 'nothing of the one asked in the window')
+})
+
+test("M38: Telegram's pushes that fail are in the view; off and on again, or another person paired, starts from none", async t => {
+  const { b, rig } = await paired(t, { LAKI_PUSH_WAIT_MS: '50' })
+  await rig.rpc('settingsSet', { pushAtMac: 'push' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const tab = await rig.tab((await rig.rpc('wsNew', { project: p.id, preset: 'claude' })).id)
+  await until(async () => (await rig.screen(tab.id)).includes('>'), 'claude up')
+  const fails = async () => (await rig.rpc('state')).pushFails
+  const three = async () => {
+    b.broken.words = true
+    for (let i = 0; i < 3; i++) {
+      const was = b.of('sendMessage').length
+      await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+      await sleep(150) // the view goes out with it running: that turn's end is a new push
+      await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { hook_event_name: 'Stop', last_assistant_message: 'done' } })
+      await until(() => b.of('sendMessage').length > was, 'its push')
+    }
+    const [f] = await until(fails, 'said')
+    assert.deepEqual([f.to, f.n, /blocked by the user/.test(f.why)], ['telegram', 3, true])
+  }
+  await rig.rpc('telegramSet', { done: true })
+  await three()
+  await rig.rpc('telegramSet', { off: true })
+  assert.equal(await fails(), undefined, 'off: nothing to say')
+  await rig.rpc('telegramSet', { off: false })
+  assert.equal(await fails(), undefined, 'on again: from none')
+  await three()
+  await rig.rpc('telegramSet', { unpair: true })
+  b.message(`/start ${new URL((await rig.rpc('telegramPair')).link).searchParams.get('start')}`, { from: 70 })
+  await until(async () => (await rig.rpc('state')).telegram?.user, 'another one paired')
+  assert.equal(await fails(), undefined, "not the last one's")
 })

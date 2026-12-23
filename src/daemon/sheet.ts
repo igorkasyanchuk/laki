@@ -5,6 +5,7 @@
 // read once per call, 96 MB inflated in all (a zip bomb: SheetTooBig), shared strings no more than cells can show.
 // Pure (test/sheet.test.ts); the daemon runs it in a worker (sheetWorker.ts)
 import { inflateRawSync } from 'node:zlib'
+import { secretsIn, type SecretSpan } from '../shared/secrets.ts'
 
 export type Sheet = { name: string; rows: string[][]; cut?: boolean } // cut: more rows or columns than shown
 export const SHEET_ROWS = 2001 // the head and 2000 more (SidePanel's CSV_MAX)
@@ -218,4 +219,28 @@ export function readSheets(buf: Buffer): Sheet[] {
     const { rows, cut } = read.get(part) ?? (r => (read.set(part, r), r))(rowsOf(part ? text(part) : '', strings, dates, shift))
     return { name: s.name || `Sheet ${i + 1}`, rows, ...(cut && { cut }) }
   })
+}
+
+// M35: the first secret in an Office file, every part of it looked into (phoneFile.ts): what the readers leave out too (its
+// comments, notes, headers, link addresses, formulas, every sheet). Each word of its XML by itself, then a line's joined (a
+// key in two runs), then its longer attributes. whole: nothing was left out: an object, macros or a part that isn't UTF-8
+// isn't looked into; pictures and fonts go as pictures do
+const AS_IS = /\.(png|jpe?g|gif|bmp|tiff?|emf|wmf|wdp|webp|mp4|m4v|mov|mp3|wav|m4a|odttf|fntdata)$|(^|\/)printerSettings\d*\.bin$/i
+const LINE_END = /<\/(?:\w+:)?(?:p|c|si|row|comment|f)>|<(?:\w+:)?(?:br|cr|tab)\b[^>]*>/g
+export function officeSecret(buf: Buffer): { found?: SecretSpan; whole: boolean } {
+  let whole = true
+  for (const [name, part] of unzip(buf)) {
+    if (!/\.(xml|rels|vml|svg)$/i.test(name)) {
+      if (!name.endsWith('/') && !AS_IS.test(name)) whole = false
+      continue
+    }
+    const b = part()
+    if (b.includes(0)) whole = false
+    const xml = b.toString('utf8')
+    for (const text of [xml.replace(/<[^>]*>/g, '\n'), xml.replace(LINE_END, '\n').replace(/<[^>]*>/g, ''), [...xml.matchAll(/=(?:"([^"]{12,})"|'([^']{12,})')/g)].map(m => m[1] ?? m[2]).join('\n')]) {
+      const found = secretsIn(unxml(text))[0]
+      if (found) return { found, whole }
+    }
+  }
+  return { whole }
 }

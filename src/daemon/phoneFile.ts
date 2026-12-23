@@ -17,7 +17,7 @@ import { agentCaller, changed, log, save, state } from './core.ts'
 import { hidden, mutedWs, ownMute } from './phone.ts'
 import { aiOwnTurn } from './ai.ts'
 import { botOf } from './bots.ts'
-import { officeText } from './officeText.ts'
+import { sheetsOf } from './files.ts'
 import { pushTo, webPush } from './push.ts'
 import { dndOn } from './queue.ts'
 import { redact } from './share.ts'
@@ -163,16 +163,17 @@ export function secretInFile(d: Buffer, path: string) {
   }
   return secretsIn(d.toString('latin1'))[0] ?? secretsIn(thin.toString('latin1', 0, n))[0]
 }
-// M35: an Office file's text (officeText.ts), the whole of it: read from a copy of the bytes that go, so what was checked is
-// what's sent. undefined: not looked into (locked, broken, past the reader's limits): it goes as an archive does
+// M35: an Office file's every part (sheet.ts officeSecret, in the worker): read from a copy of the bytes that go, so what was
+// checked is what's sent. undefined: not looked into, or not the whole of it (locked, broken, past the reader's limits, an
+// object or macros in it): it goes as an archive does
 const OFFICE = /\.(doc[xm]|xls[xm]|pptx)$/i
 async function secretInOffice(d: Buffer, path: string) {
   const at = mkdtempSync(join(tmpdir(), 'laki-send-'))
   try {
     const copy = join(at, `file${extname(path)}`)
     writeFileSync(copy, d, { mode: 0o600 })
-    const r = await officeText(copy, d.length)
-    return r && (found => (found || !r.cut ? { found } : undefined))(secretsIn(r.text)[0])
+    const { found, whole } = await sheetsOf(copy, 'secret')
+    return found || whole ? { found } : undefined
   } catch (e) {
     log(`phone file: ${basename(path)} not looked into: ${(e as Error).message}`)
   } finally {

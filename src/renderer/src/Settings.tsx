@@ -2872,7 +2872,7 @@ export function SettingsPage(p: {
             <OutLoud s={s} set={set} />
           )}
           {sec === 'webhook' && <WebhookSection fails={p.pushFails} w={s.webhook ?? {}} onChange={webhook => set({ webhook })} test={p.webhookTest} mac={{ pushAtMac: s.pushAtMac, pushAfter: s.pushAfter, pushIdle: s.pushIdle }} onMac={set} />}
-          {sec === 'telegram' && p.call && p.telegram && (<><TelegramSection tg={p.telegram} call={p.call} />{!!bridge && <SlackSection sl={p.slack ?? { token: false }} call={p.call} />}</>)}
+          {sec === 'telegram' && p.call && p.telegram && (<><TelegramSection tg={p.telegram} call={p.call} fails={p.pushFails} />{!!bridge && <SlackSection sl={p.slack ?? { token: false }} call={p.call} fails={p.pushFails} />}</>)}
           {on('pr') && (
             <>
               <h2>Pull requests</h2>
