@@ -49,6 +49,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Info's *Consultations* mark an answer that never matched the JSON Schema it was asked for (*schema failed*), and *Continue in new tab* says how much of a long answer it leaves out.
 - Fixed: a batch step that named a model but no profile could go to another agent (claude, with an effort too): it goes to the one that runs that model, and a model none runs is refused.
 - Fixed: bots giving one task to each other could go round without end: a give counts as a hand-off now, and the fourth in a chain is refused, as a message's is.
+- Fixed: an agent's question in a bot's workspace whose choices Laki couldn't read stayed quiet though the bot couldn't answer it: after 5 seconds it's yours, as any other.
 
 ## 0.108.0 · Dec 23, 2026
 

@@ -177,7 +177,8 @@ workspace (it's the bot's: `fromBot.id`). One it can't answer, or a bot that's o
 A90: a bot's workspaces are muted for you (phone.ts `botQuiet`) only while it can hear them: `hearHooks.hears`, bots.ts
 `botHears`: on, bots not paused, no snooze or quiet hours (`restTill`), under its Spend a day. An ask its mute kept from
 the phone (`quietAsks`: its words and the wait's start) goes out once when it stops hearing while that wait still stands
-(`prune`, with each view); Do not disturb and your own mute as ever; heard again, muted again, no second push.
+(`prune`, with each view); A87: a question (AskUserQuestion) whose menu isn't read in `MENU_MS` (5 s) is one it can't
+answer: the same; Do not disturb and your own mute as ever; heard again, muted again, no second push.
 A30: a step's `schema` (JSON Schema, an object or its text; `schemaProblems` refuses one that can't be checked): its
 prompt asks for that JSON, `typed` checks its file, else its last answer (`schemaCheck`, as a workflow block's: X22), and
 sends it what was wrong once (`fixed`); again wrong, it failed with why (*Retry failed* starts it anew). Its reduce finds

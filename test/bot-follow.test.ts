@@ -581,6 +581,34 @@ test('A90: a bot paused, snoozed or past its spend a day mutes nothing: the ask 
   assert.equal(got.filter(x => [a.tab, b.tab, c.tab].includes(x.tab)).length, 3, 'one push each')
 })
 
+// A87: a question whose choices Laki couldn't read is none the bot can answer: yours, after a moment for its menu
+test("A87: an agent's question with no menu read is pushed once after the wait; a menu in time: never; muted by you: never", async t => {
+  const { rig, p, bot, as, hook } = await world(t, { LAKI_PUSH_WAIT_MS: '100', LAKI_MENU_MS: '1500' })
+  const { got, webhook } = await pushes(t)
+  await rig.rpc('settingsSet', { webhook })
+  await rig.rpc('botSet', { id: bot.id, answerAgents: true })
+  const up = async (name: string, prompt?: string) => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name, ...(prompt && { prompt }), ...as })
+    return { ws: ws.id as string, tab: (await until(() => rig.tab(ws.id), 'its agent')).id as string }
+  }
+  const idle = (tab: string) => until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab)?.status === 'idle', 'idle')
+  const asks = (tab: string) => hook(tab, 'waiting', { hook_event_name: 'PermissionRequest', tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Which color?' }] } })
+  const muted = async (ws: string) => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws).muted === true
+  const none = await up('none')
+  const mine = await up('mine')
+  await rig.rpc('wsSet', { id: mine.ws, muted: true })
+  await Promise.all([idle(none.tab), idle(mine.tab)])
+  const read = await up('read', 'quiz')
+  await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === read.tab)?.ask?.options?.length, 'its menu')
+  await Promise.all([asks(none.tab), asks(mine.tab)])
+  await sleep(700)
+  assert.deepEqual([got.length, await muted(none.ws)], [0, true], "the bot's for a moment")
+  await until(() => got.length, 'its push')
+  await sleep(1200)
+  assert.deepEqual(got.map(x => x.tab), [none.tab], 'that one alone, once')
+  assert.deepEqual([await muted(none.ws), await muted(read.ws), await muted(mine.ws)], [false, true, true])
+})
+
 // M31: what a bot can't decide in its workspace is yours: a turn Risk Hold holds, an agent failing the same command
 test('M31: a held turn and a loop in a bot’s workspace are pushed and lift its mute while they last; one you muted: neither', async t => {
   const { rig, p, as, hook, turn } = await world(t, { LAKI_PUSH_WAIT_MS: '100' })

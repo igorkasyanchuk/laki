@@ -128,8 +128,11 @@ export function botQuiet(ws: Workspace, tabs?: readonly TabView[]) {
   // M31: a turn Risk Hold holds, an agent failing the same command: yours to decide, never the bot's
   if (tabs ? tabs.some(t => t.riskHeld || t.loop) : state.tabs.some(t => t.workspace === ws.id && (t.riskHeld || (rtOf(t.id).loop && rtOf(t.id).status === 'running')))) return false
   const waits = tabs ? tabs.filter(t => t.status === 'waiting') : state.tabs.filter(t => t.workspace === ws.id && statusOf(t) === 'waiting').map(t => tabView(t, 'waiting'))
-  return !waits.some(t => (tool => (tool ? tool !== 'AskUserQuestion' || !b.answerAgents : botCant(t, !!b.answerAgents)))(rtOf(t.id).perm?.tool)) // its hook's ask, its menu read or not
+  // A87: its hook's question whose menu isn't read: drawn after the hook, so the bot's for MENU_MS; not read by then, yours
+  const unread = (t: TabView) => !t.ask?.options.length && Date.now() - (rtOf(t.id).waitAt ?? Date.now()) >= MENU_MS
+  return !waits.some(t => (tool => (tool ? tool !== 'AskUserQuestion' || !b.answerAgents || unread(t) : botCant(t, !!b.answerAgents)))(rtOf(t.id).perm?.tool))
 }
+const MENU_MS = Number(process.env.LAKI_MENU_MS) || 5000 // the env: tests'
 // A90: the asks a bot's mute kept from the phone (tab: its words and the wait's start, noted as the view has it): one whose bot stops hearing while it
 // still waits is pushed then, once (looked at with each view: prune). ponytail: in memory, a restart forgets them
 const quietAsks = new Map<string, { text: string; at?: number }>()
@@ -167,7 +170,10 @@ export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = f
   const ws = state.workspaces.find(x => x.id === tab.workspace)
   if (quiet(ws, kind === 'waiting')) return // U8: Do not disturb: an important workspace's ask only
   const t = to(kind, bell, tab.workspace)
-  if (kind === 'waiting' && !bell && ws && !ownMute(ws) && botQuiet(ws)) quietAsks.set(tab.id, { text })
+  if (kind === 'waiting' && !bell && ws && !ownMute(ws) && botQuiet(ws)) {
+    quietAsks.set(tab.id, { text })
+    if (rtOf(tab.id).perm?.tool === 'AskUserQuestion') setTimeout(() => quietAsks.has(tab.id) && (quietOver(), changed()), MENU_MS + 50).unref() // A87: its menu unread then: told once, the mute lifted
+  }
   if ((!t.hook && !t.tg && !t.sl) || pushed.get(tab.id) === kind || (!bell && (tab.muted || mutedWs(ws))) || hidden(ws)) return
   pushed.set(tab.id, kind)
   // #1: at the Mac a turn's end shows there only; an ask goes to the phone only if it still waits after pushAfter (you
