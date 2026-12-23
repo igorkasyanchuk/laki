@@ -1703,10 +1703,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // U108: scrolled up, another workspace and back: the same message where it was
     ['reader-place', async () => {
       const top = () => js<string>("(t => (e => (e ? `${e.dataset.i}:${Math.round(e.getBoundingClientRect().top - t)}` : ''))([...document.querySelectorAll('.reader-scroll [data-i]')].find(e => e.getBoundingClientRect().top >= t)))(document.querySelector('.reader-scroll')?.getBoundingClientRect().top)")
-      await js("(s => s.scrollTo(0, Math.max(0, s.scrollHeight - s.clientHeight - 700)))(document.querySelector('.reader-scroll'))")
+      // your last prompt a little under the top, whatever the pane's size: a message that starts in view
+      await js("(s => s.scrollBy(0, [...s.querySelectorAll('.rd-you')].at(-1).getBoundingClientRect().top - s.getBoundingClientRect().top - 60))(document.querySelector('.reader-scroll'))")
       await waitFor(() => has('.rd-end'), 'scrolled up')
       await nap(300)
       const was = await top()
+      if (!was) throw new Error('no message starts in view')
       await click(row((await named('checkout-flow')).id))()
       await waitFor(async () => (await top().catch(() => '')) !== was, 'the other workspace')
       await nap(300)
@@ -2466,7 +2468,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     if (!why && !sheet.length && (await sticks().catch(() => [])).length) await nap(500), (why = (await sticks().catch(() => [])).join('; ') || undefined)
     out.push({ name, ok: !why, ms: Date.now() - at, ...(why && { why }), ...(sheet.length && { facts: await facts().catch(() => undefined) }) })
     writeFileSync(join(dir, 'result.json'), JSON.stringify(out, null, 2)) // so far: a window killed midway shows where
-    if (/(^|-)(palette|get-started|ship-sheet)$/.test(name)) await key('Escape')()
+    if (/(^|-)(palette|palette-setting|get-started|ship-sheet)$/.test(name)) await key('Escape')()
   }
   writeFileSync(join(dir, 'result.json'), JSON.stringify(out, null, 2))
   writeFileSync(join(dir, 'done'), '') // every step ran: a window quit midway exits 0 without it (ui-smoke.ts)
