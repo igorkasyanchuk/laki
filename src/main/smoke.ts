@@ -2199,6 +2199,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       if (await has('.settings-page[role=dialog]')) await click('.settings-page[role=dialog] .settings-head button[aria-label^="Close"]')() // a rail page (the Board: Esc stays) by its ×
       if (await has('.full-review')) await clickText('.tab-list > .tab[data-gi]', 'claude')
       ws.cart ??= await named('fix-cart-total')
+      if (await has('.bots-page')) await link(`laki://ws/${ws.cart.id}`)(), await waitFor(async () => !(await has('.bots-page')), 'the Bots page gone') // no × of its own, and a phone has no row under it
       await click(row(ws.cart.id))()
       await readAs('terminal')
     }

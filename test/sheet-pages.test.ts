@@ -17,7 +17,7 @@ test('every sheet page has a selector that must show and one that must not', () 
 
 test('Projects and the Reader forbid the Review tab, left open by the page before', () => {
   for (const p of ['projects', 'reader']) for (const phone of [false, true]) assert.match(sheetSel(p, phone)!.not, /\.full-review\b/)
-  assert.match(sheetSel('projects', true)!.not, /\.board\b/) // the phone's walk ends on the Board
+  assert.match(sheetSel('projects', true)!.not, /\.board\b.*\.bots-page\b/) // the phone's walk ends on the Board, then a bot
   assert.equal(sheetSel('nope'), undefined)
 })
 

@@ -36,9 +36,9 @@ const SEL: Record<string, SheetSel> = {
   'followup-strip': { want: '.followup-strip', not: '.pdf, .doc-text' },
   'secret-dialog': { want: '.ask-box', not: '.followup-strip, .pdf' },
 }
-// a phone's row click hides the sidebar: its workspace's tab bar instead, no rail page (the Board, its last) over it
+// a phone's row click hides the sidebar: its workspace's tab bar instead, no rail page (Bots, its last; the Board) over it
 const PHONE: Record<string, Partial<SheetSel>> = {
-  projects: { want: '.app.narrow .tab-list', not: '.full-review, .board' },
+  projects: { want: '.app.narrow .tab-list', not: '.full-review, .board, .bots-page' },
   'needs-you': { want: '.app.narrow .sidebar .needs-cards > .need' }, // in the drawer
 }
 
