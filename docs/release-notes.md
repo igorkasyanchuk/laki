@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.108.0 · Dec 23, 2026
 
 - A bot remembers what you're working on together: "add one more" means that page, file or PR, and its Done: comes with the link once it has checked every item itself.
 - Page previews run by themselves as they come in sight: in a bot's chat, the Artifacts strip and *Larger*, and a PR's artifacts. No *Run* to click; the ones you scroll past stop. On a phone a tap still starts each.
