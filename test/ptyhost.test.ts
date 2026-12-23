@@ -9,7 +9,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { frame, PTY_PROTO, reader } from '../src/ptyhost/proto.ts'
-import { fresh, seen, sleep, until } from './helpers.ts'
+import { stopDaemon } from '../src/shared/conn.ts'
+import { daemonCmd, fresh, seen, sleep, until } from './helpers.ts'
 
 const hostTs = fileURLToPath(new URL('../src/ptyhost/main.ts', import.meta.url))
 const running = (pid: number) => {
@@ -319,7 +320,26 @@ test("a daemon killed mid-command starts again: the terminal still runs, its out
   await rig.start()
   await rig.rpc('input', { tab: shell.id, data: 'echo "third $$"\r' })
   await until(async () => (await rig.screen(target)).includes(`third ${pid}`), 'the same shell again')
-  // a plain stop ends the terminals and the host
+  // stopped by its pid, as an app it refuses stops it (another copy of Laki: the bar's Restart, freshDaemon): kept too.
+  // stopDaemon ends only a built daemon, so not from source (LAKI_TEST_SRC=1)
+  const stopKeep = join(rig.data, 'stop-keep')
+  if (daemonCmd().at(-1)!.endsWith('daemon.js')) {
+    const was = process.env.LAKI_HOME
+    process.env.LAKI_HOME = rig.data // conn.ts' folder
+    try {
+      assert.ok(await stopDaemon(rig.info().pid), 'it stopped')
+    } finally {
+      if (was === undefined) delete process.env.LAKI_HOME
+      else process.env.LAKI_HOME = was
+    }
+    assert.ok(running(Number(pid)), 'the shell goes on')
+    assert.ok(!existsSync(stopKeep), 'its word taken back')
+    await rig.start()
+    await rig.rpc('input', { tab: shell.id, data: 'echo "fourth $$"\r' })
+    await until(async () => (await rig.screen(target)).includes(`fourth ${pid}`), 'the same shell under the next daemon')
+  }
+  // a plain stop ends the terminals and the host (a word left for another daemon's pid is none of its)
+  writeFileSync(stopKeep, '1')
   await rig.stop()
   await until(() => !running(Number(pid)) && !existsSync(join(rig.data, 'pty.sock')), 'the shell and the host gone')
   // the setting turned off, then a crash: the host left behind is ended as the next daemon starts, nothing runs unseen

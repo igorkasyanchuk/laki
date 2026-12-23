@@ -5208,7 +5208,7 @@ comes back instead), and never a Private workspace's or project's; closing a tab
 
 With *Terminals outlive the daemon* on (Settings › General › Power; on for a new install, and an install from before is asked once), none of that is
 needed for tabs started since: their terminals run in a small process of their own, and a daemon that crashed, was
-restarted from the yellow bar or stopped with `laki stop --keep` finds agents and shells still running, mid-turn too,
+restarted from the yellow bar (or by another copy of Laki, a build beside the installed app) or stopped with `laki stop --keep` finds agents and shells still running, mid-turn too,
 their screens as they were. A plain `laki stop` and *Quit Laki Completely* still end them.
 
 ## Managed policy (teams)

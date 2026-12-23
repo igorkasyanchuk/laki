@@ -44,8 +44,8 @@ npm run dev                       # Electron + renderer dev server on :5199
   windows) fail quietly or fall back. The AppImage's starter is AppImage's static type2 runtime
   (`build.toolsets.appimage`, electron-builder's `1.0.3`): no libfuse2, and on arm64 no `libz.so` (the old toolset's
   wanted both; Ubuntu has neither by default). Tried on Ubuntu 24.04 arm64 (a live session) with `--no-sandbox`.
-- The maintainer's daemon may run, real agents in it, in `~/.laki` or `~/.laki-electron` (an old name; `dataDir`
-  in `src/shared/conn.ts` keeps one): never stop it, never point tests at it.
+- **In a Laki tab** (`$LAKI_TAB` set): never open a build on the real data, stop the daemon or release from there; the
+  tests, `npm run demo` and `test:ui` are safe (`docs/dev/in-laki.md`).
 - Releasing: `docs/release.md` (checks, both builds, `scripts/pack-smoke.sh` once before each release);
   `scripts/release.sh` (`npm run release`, `docs/manual-release.md`) does all of it for macOS arm64/x64 and Linux
   arm64/x64 (Docker), signed and notarized when a Developer ID is in the Keychain (`--adhoc` otherwise), into

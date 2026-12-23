@@ -55,6 +55,16 @@ export const envAllowOf = (agent: string | undefined, envAllow?: readonly string
 // a CI's. Not PATH, HOME, SSH_AUTH_SOCK, LANG, proxies or anything a profile sets on purpose
 export const STARTER_ENV = /^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|PREFIX|CONFIG_PARAMETERS|CONFIG_COUNT|CONFIG_KEY_\d+|CONFIG_VALUE_\d+)|FORCE_COLOR|NO_COLOR|CI|INIT_CWD|npm_.*)$/
 
+// what Laki gives a tab's programs (core.ts lakiEnv, isolation.ts), but LAKI_HOME: a process that starts a Laki of its
+// own from one (npm test, the demo world, a build opened from an agent's tab) is no tab's. With LAKI_TAB left in,
+// ensureDaemon starts no daemon (S4). Nothing is dropped outside a tab: a PORT there is yours. true: it was in one
+export const TAB_ENV = /^(LAKI_(APP|WORKSPACE|TAB|TAB_TOKEN|TAB_TOKEN_FILE|HOOK|HOOK_FILE|URL|SLOT|DB_SUFFIX|PROJECT_PATH|STORAGE_FOLDER|PROGRESS|STATUSLINE_DIR|STATUSLINE_CMD|DAEMON_PORT)|PORT(_[1-9])?|COMPOSE_PROJECT_NAME|OPENCODE_CONFIG_DIR)$/
+export function leaveTab(env: Record<string, string | undefined>) {
+  if (!('LAKI_TAB' in env)) return false
+  for (const k of Object.keys(env)) if (TAB_ENV.test(k)) delete env[k]
+  return true
+}
+
 // a key-store name (envKeys.ts, keychain.ts) as you'd read it: the variable and where it's set, or what the secret is.
 // Names only, never a value (the view's secretsLocked, secretsHeld; alerts.ts lockedNotice)
 const KEY_NAMES: Record<string, string> = { openrouter: "Laki AI's OpenRouter key", endpoint: "Laki AI's endpoint key", telegram: "the Telegram bot's token", 'push:url': "the phone push's URL", 'push:replyTopic': "the phone push's reply topic", 'proxy:out': 'the outbound proxy', 'widget-secrets': "the extensions' secrets", 'remote:e2e': "remote access's secret" }

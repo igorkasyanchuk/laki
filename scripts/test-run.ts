@@ -1,6 +1,7 @@
 // npm test: every test file, 4 at a time (LAKI_TEST_CONCURRENCY: 1 to 16), the longest first (test-order.ts), through node:test's run(), which keeps
 // the order it's given (node --test sorts its files by name); the spec reporter and test-history.ts' on stdout, as
 // the CLI's flags gave them. Files named: those only, in that order. Exit 1 on a failure
+import './leave-tab.ts'
 import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { run } from 'node:test'

@@ -14,6 +14,7 @@ import type { AddressInfo } from 'node:net'
 import { type Channel, channel, keyOf, PAGE } from '../src/daemon/e2e.ts'
 // Cursor's bundle as this Mac has it (openIn.ts installedAs: a renamed one, Grok Build, opens too): what open -a names
 export const CURSOR_APP = ['Cursor', 'Grok Build'].find(n => existsSync(`/Applications/${n}.app`)) ?? 'Cursor'
+import '../scripts/leave-tab.ts'
 import { STARTER_ENV } from '../src/shared/env.ts'
 import { historyPaths } from '../scripts/test-report.ts'
 

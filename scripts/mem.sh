@@ -1,6 +1,7 @@
 #!/bin/bash
 # Memory with 3 workspaces x 2 tabs (fake claude + shell): the packaged app starts its daemon itself.
 set -e
+unset LAKI_TAB LAKI_TAB_TOKEN LAKI_TAB_TOKEN_FILE LAKI_HOOK LAKI_HOOK_FILE LAKI_WORKSPACE LAKI_DAEMON_PORT # run in a Laki tab: this world is no tab's (src/shared/env.ts leaveTab)
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 APP=${APP:-$ROOT/dist/$([ "$(uname -m)" = arm64 ] && echo mac-arm64 || echo mac)/Laki.app} # APP=…/dist/mac/Laki.app: the Intel build, under Rosetta
 BIN="$APP/Contents/MacOS/Laki"

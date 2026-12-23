@@ -8,6 +8,7 @@ import type { AddressInfo } from 'node:net'
 import { basename, dirname, extname, join } from 'node:path'
 import { test } from 'node:test'
 import WebSocket from 'ws'
+import { TAB_ENV } from '../src/shared/env.ts'
 import { connect, CURSOR_APP, daemonCmd, fresh, shared, until, sleep } from './helpers.ts'
 
 const world = shared() // one daemon for this file's plain tests (helpers.ts shared); the ones with an env or a restart take fresh
@@ -498,6 +499,10 @@ test("daemon start: its starter's GIT_DIR, FORCE_COLOR and npm_* are left out (S
   const env = (await until(() => existsSync(out) && readFileSync(out, 'utf8'), 'its env', 20000)) as string
   for (const k of Object.keys(starter)) assert.doesNotMatch(env, new RegExp(`^${k}=`, 'm'), k)
   assert.match(env, /^HOME=/m, 'the rest as it was')
+  // what Laki gives a tab is what leaveTab takes back, or npm test and the demo in a Laki tab see a new one
+  const given = [...env.matchAll(/^(LAKI_\w+)=/gm)].map(m => m[1]).filter(k => !(k in rig.env))
+  assert.ok(given.includes('LAKI_TAB'))
+  assert.deepEqual(given.filter(k => !TAB_ENV.test(k)), [], 'add it to shared/env.ts TAB_ENV')
   const named = (await rig.rpc('doctor')).starterEnv as string[]
   for (const k of Object.keys(starter)) assert.ok(named.includes(k), `doctor names ${k}`)
   assert.ok(!named.includes('HOME') && !named.includes('PATH'), 'names it left out only')

@@ -4,6 +4,7 @@
 # bundled hook command, then the app window connects (app://laki origin) and captures a screenshot. Temp home; nothing
 # real is touched.
 set -e
+unset LAKI_TAB LAKI_TAB_TOKEN LAKI_TAB_TOKEN_FILE LAKI_HOOK LAKI_HOOK_FILE LAKI_WORKSPACE LAKI_DAEMON_PORT # run in a Laki tab: this world is no tab's (src/shared/env.ts leaveTab)
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 if [ "$(uname)" = Linux ]; then # a display from Xvfb; Chromium's sandbox wants a setuid helper or user namespaces
   APP=${APP:-$ROOT/dist/$([ "$(uname -m)" = aarch64 ] && echo linux-arm64-unpacked || echo linux-unpacked)}

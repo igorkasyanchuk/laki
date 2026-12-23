@@ -56,8 +56,10 @@ node-pty's children belong to the daemon (session.ts), so a crash or a restart e
   turn under way (`status` running or waiting, `turnAt`: `ptyTurns` in changed()'s flush, written only as it changes),
   so an adopted agent mid-turn reads so (its queue waits for its Stop, workflows don't send) instead of idle.
 - **Stops.** A crash, a kill, and `shutdown { keep: true }` (`laki stop --keep`, the app's restart of an older daemon
-  after an update) leave the host's terminals running. A plain `laki stop`, *Quit Laki Completely* and SIGTERM end them
-  and the host, as before.
+  after an update) leave the host's terminals running. So does `stopDaemon` (conn.ts: the SIGTERM of an app whose
+  `shutdown` the daemon refuses, another copy of Laki's): a signal can't say keep, so `<data>/stop-keep` does, with the
+  daemon's pid (`keepAsked`; removed once the daemon is gone). A plain `laki stop`, *Quit Laki Completely* and any other
+  SIGTERM end them and the host.
 - **Versions.** `PTY_PROTO` changes only when an older host can't serve a newer daemon (ops are added, never changed).
   A host of another version is quit and started again only when it holds no live terminal; until then it keeps the
   terminals it has, and new ones run in the daemon (R9: `ptyTakes`, the host's own protocol only). One started anew

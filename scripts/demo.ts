@@ -3,6 +3,7 @@
 //   node --experimental-strip-types scripts/demo.ts [dir]      stop: LAKI_HOME=<dir>/data laki stop
 // LAKI_DEMO_RICH=1: more to show (the README's GIF): three projects in colors, groups, a PR per workspace with its
 // checks, reviewers and authors' pictures (GitHub's own octocat and hubot, dependabot)
+import './leave-tab.ts'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'

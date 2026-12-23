@@ -4,6 +4,7 @@
 // name holds its basename, and INDIRECT's; for one with none of these, the tests npm run test:cov last saw run it (E13:
 // test-map.ts). A changed source file with nothing at all is named (unmapped; the renderer's .tsx apart: test:ui's) and test:fast
 // runs too. Not a CI: a local shortcut
+import './leave-tab.ts'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, dirname, join, normalize } from 'node:path'

@@ -12,6 +12,7 @@ import { createRequire } from 'node:module'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { appToken, daemonInfo, dataDir, ensureDaemon, freshDaemon, logLine, NODE_API, pairRefused, pidRunning, pingStep, rpc, stopDaemon, writeAtomic } from '../shared/conn.ts'
+import { leaveTab } from '../shared/env.ts'
 import { appOf, helperBin } from '../shared/helper.ts'
 import { DROP_IMG, DROP_NO, DROP_TEXT_MAX, type DropFile, dropPayload, plainText } from '../shared/talk.ts'
 import { keyFor } from '../shared/keys.ts'
@@ -43,6 +44,7 @@ if (process.env.ELECTRON_RUN_AS_NODE) {
 // a dev build's: the page its windows load and the daemon's extra origin. An installed app takes neither from its
 // environment (launchctl setenv reaches every launch), nor passes them on to the daemon and agents
 if (app.isPackaged) delete process.env.ELECTRON_RENDERER_URL, delete process.env.LAKI_DEV_ORIGIN, delete process.env.LAKI_DEV
+leaveTab(process.env) // opened from a Laki tab: no tab's (with LAKI_TAB it stopped the daemon and could start none, S4); its LAKI_HOME kept
 delete process.env.LAKI_TAB_TOKEN_FILE
 delete process.env.LAKI_HOOK, delete process.env.LAKI_HOOK_FILE // nor its hooks' key (the daemon drops them too)
 delete process.env.LAKI_TAB_TOKEN // S12: opened from a Laki tab (open passes the environment on): the app's own calls are yours, not that tab's agent's
@@ -1548,7 +1550,7 @@ export async function quitCompletely() {
   const pid = daemonInfo()?.pid
   const asked = await rpc('shutdown', {}, 10000).then(() => true, () => false) // the daemon first asks who calls (lsof, ps): a busy Mac takes a while, and a call given up is refused
   for (let i = 0; asked && pid && i < 40 && running(pid); i++) await new Promise(r => setTimeout(r, 250))
-  if (pid && running(pid)) await stopDaemon(pid) // refused (another Laki, or the app before an update, started it): as the Restart button stops it
+  if (pid && running(pid)) await stopDaemon(pid, false, false) // refused (another Laki, or the app before an update, started it): as the Restart button stops it
   app.quit()
 }
 

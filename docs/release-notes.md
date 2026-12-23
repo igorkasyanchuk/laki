@@ -3,6 +3,11 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- With *Terminals outlive the daemon* on, opening another copy of Laki (a build beside the installed app) and restarting the daemon from it keeps your agents and shells running, mid-turn too. It ended them all. From this version on: an older daemon still ends them.
+- Laki opened from one of its own tabs starts its daemon. It stopped the old one, then said that `laki` in a Laki tab never starts one.
+
 ## 0.109.0 · Dec 23, 2026
 
 - Give a workspace of yours to a bot to look after: *Give to bot…* in its menu, with a note; *Take back* ends it. It hears its turns, checks and PR, and asks you before it merges, ships or archives (`laki bot follow`).

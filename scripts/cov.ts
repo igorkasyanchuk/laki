@@ -3,6 +3,7 @@
 // runner sets, reaches them, and each writes its coverage as it exits (one killed doesn't). Not a gate (E3). Each test
 // file runs on its own, 4 at a time, into a coverage folder of its own: what it ran goes to .git/laki/test-map.json too
 // (E13: test-map.ts)
+import './leave-tab.ts'
 import { spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

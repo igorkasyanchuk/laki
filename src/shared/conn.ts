@@ -294,15 +294,30 @@ export const pidRunning = (pid: number) => {
 }
 // a Laki daemon (its command line runs out/main/daemon.js) stopped by SIGTERM, its own whole shutdown; false: not one,
 // or still there 15 s on. The Restart button's, a daemon from before an update, Quit Laki Completely's
-// hung: it doesn't answer (its event loop blocked: its SIGTERM handler never runs), so SIGKILL after 5 s; the pty host's
-// terminals go on either way
-export async function stopDaemon(pid: number, hung = false) {
+// hung: it doesn't answer (its event loop blocked: its SIGTERM handler never runs), so SIGKILL after 5 s.
+// keep: the pty host's terminals go on, as with shutdown { keep: true } (all but Quit Laki Completely). A signal can't
+// say so: <data>/stop-keep does, with the daemon's pid (keepAsked, main.ts' SIGTERM). A daemon from before it reads no
+// such file and ends them, as it did
+const keepFile = () => join(dataDir(), 'stop-keep')
+export function keepAsked(pid = process.pid) {
+  try {
+    return readFileSync(keepFile(), 'utf8') === String(pid)
+  } catch {
+    return false
+  }
+}
+export async function stopDaemon(pid: number, hung = false, keep = true) {
   if (!pidRunning(pid) || !isDaemonCmd(spawnSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }).stdout ?? '')) return false
   logLine(join(dataDir(), 'daemon.log'), hung ? `the app stops the daemon (pid ${pid}): it didn't answer (the window's Restart)` : `the app stops the daemon (pid ${pid}): it refused this app's shutdown (another Laki, or the one before an update, started it)`)
+  rmSync(keepFile(), { force: true })
+  try {
+    if (keep) writeFileSync(keepFile(), String(pid), { mode: 0o600 })
+  } catch {} // a full disk: a plain stop
   process.kill(pid, 'SIGTERM')
   for (let i = 0; i < (hung ? 20 : 60) && pidRunning(pid); i++) await new Promise(r => setTimeout(r, 250))
   if (hung && pidRunning(pid)) process.kill(pid, 'SIGKILL')
   for (let i = 0; hung && i < 20 && pidRunning(pid); i++) await new Promise(r => setTimeout(r, 100))
+  rmSync(keepFile(), { force: true })
   return !pidRunning(pid)
 }
 // a hung daemon (main pings it every 5 s while a window is open): this many misses in a row is hung, the next answer

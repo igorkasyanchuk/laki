@@ -33,7 +33,7 @@ export function mainOf(app: AppCtx) {
         <>
         {full && <IconButton icon="minimize" title={kt('Exit full screen', 'full')} className="full-exit" onClick={() => toggleFull(false)} />}
         <TabBar app={app} />
-        {connected && staleDaemon(view) && <StaleDaemon restart={bridge && restartDaemon} newer={newerDaemon(view)} />}
+        {connected && staleDaemon(view) && <StaleDaemon restart={bridge && restartDaemon} newer={newerDaemon(view)} kept={!!view.settings.ptyHost && !view.ptyHostOff && !view.ptyInDaemon} />}
         {hung === 'yes' && (
           <div className="stale-bar soft" role="alert">
             <Icon name="alertCircle" size={16} />

@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { AGENT_KEY_ENV, envAllowOf, envSplit, secretLooking } from '../src/shared/env.ts'
+import { AGENT_KEY_ENV, envAllowOf, envSplit, leaveTab, secretLooking } from '../src/shared/env.ts'
 import { abortAfter, copyTree, logLine, logTail, pingStep, readJson, rotateLog, SHARED, writeAtomic } from '../src/shared/conn.ts'
 import { devOrigins } from '../src/daemon/wsGuard.ts'
 import { firstLoad, windowLoad } from '../scripts/size.ts'
@@ -2923,4 +2923,13 @@ test('U112: a document opens in its app from the preview, a text file in the edi
   assert.deepEqual(headOpen('src/app.ts', true), { label: 'Open in editor', own: false })
   assert.deepEqual(headOpen('notes.md', true, 'Open'), { label: 'Open', own: false }, 'an artifact')
   assert.deepEqual([headOpen('a.docx', false), headOpen('a.ts', false)], [undefined, undefined])
+})
+
+test("leaveTab: a Laki tab's variables go, its LAKI_HOME and the rest stay; outside a tab nothing does", () => {
+  const tab: Record<string, string> = { LAKI_TAB: 't1', LAKI_WORKSPACE: 'w', LAKI_TAB_TOKEN_FILE: '/x', PORT: '3110', PORT_1: '3111', LAKI_HOME: '/data', LAKI_TEST_SLOW: '2', PATH: '/bin' }
+  assert.equal(leaveTab(tab), true)
+  assert.deepEqual(tab, { LAKI_HOME: '/data', LAKI_TEST_SLOW: '2', PATH: '/bin' })
+  const none = { PORT: '3000', COMPOSE_PROJECT_NAME: 'mine' }
+  assert.equal(leaveTab(none), false)
+  assert.deepEqual(none, { PORT: '3000', COMPOSE_PROJECT_NAME: 'mine' })
 })

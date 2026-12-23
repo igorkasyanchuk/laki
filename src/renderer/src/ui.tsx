@@ -1011,7 +1011,8 @@ export class Boundary extends Component<{ title?: string; onClose?: () => void; 
 // The daemon outlives the app, so after an update it can be an older one that lacks what this app asks of
 // it. The status bar says so; restarting it (one click: the bar says what it cuts off) ends the agents, which resume.
 // why: another Laki's daemon refused this window (the splash's: it never gets a view to show the bar)
-export function StaleDaemon({ restart, newer, why }: { restart?: () => Promise<unknown> /* none: a phone's page */; newer?: boolean; why?: string }) {
+// kept: its terminals go on (the pty host's); undefined: not known (no view: another Laki's daemon turned this window away)
+export function StaleDaemon({ restart, newer, why, kept }: { restart?: () => Promise<unknown> /* none: a phone's page */; newer?: boolean; why?: string; kept?: boolean }) {
   const [step, setStep] = useState<'' | 'busy'>('') // one click: the bar says what a restart cuts off
   const [err, setErr] = useState('') // why it didn't restart: said, not swallowed
   useEffect(() => {
@@ -1024,8 +1025,8 @@ export function StaleDaemon({ restart, newer, why }: { restart?: () => Promise<u
     <div className="stale-bar" role="alert">
       <Icon name="conflict" size={16} />
       <span>
-        <b>Restart Laki's daemon.</b> {why ? `It won't take this window: ${why}.` : newer ? "It's from a later Laki than this app (you went back), so the two may not fit until it restarts." : "It's older than this app, so what's new in it fails until it restarts."} Every agent stops and resumes; a turn in
-        progress is cut off.{err && <span className="stale-err"> It didn't restart: {err}</span>}
+        <b>Restart Laki's daemon.</b> {why ? `It won't take this window: ${why}.` : newer ? "It's from a later Laki than this app (you went back), so the two may not fit until it restarts." : "It's older than this app, so what's new in it fails until it restarts."}{' '}
+        {kept ? 'Terminals opened with Terminals outlive the daemon on go on; any other restarts.' : `${kept === undefined ? 'Unless Terminals outlive the daemon is on, every' : 'Every'} agent stops and resumes; a turn in progress is cut off.`}{err && <span className="stale-err"> It didn't restart: {err}</span>}
       </span>
       {restart ? <button disabled={step === 'busy'} onClick={() => (setStep('busy'), setErr(''), restart().catch((e: Error) => (setStep(''), setErr(e.message))))}>
         {step === 'busy' ? 'Restarting…' : 'Restart the daemon'}
