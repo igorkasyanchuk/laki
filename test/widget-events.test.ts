@@ -1,7 +1,7 @@
 // Extensions' events (widget.json's on), streams (stream: true) and push (laki widget push)
 import { strict as assert } from 'node:assert'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -483,4 +483,47 @@ test("a workspace an agent made: its workspace.new and its tabs' tab.new are the
   assert.deepEqual([agentOf(byRun), byRun.flows], ['agent', []])
   const [blockTab] = await until(() => evs('tab.new', rws).then(l => l.length && l), "its agent block's tab")
   assert.equal(agentOf(blockTab), 'agent')
+})
+
+// F60: a new file among a workspace's artifacts, once; 20 a scan; what was there as the daemon started is no news
+test('events: artifact.new: once per new file; none for a rewrite, a restart, scratch/ or a hidden file; 30 at once: 20', async t => {
+  const rig = await fresh(t, { env: { LAKI_PORT_SCAN_MS: '150' } }) // the scan the artifacts go with
+  keeper(rig, 'arts', ['artifact.new'])
+  await on(rig, 'arts')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'shell' }) // a tab: its storage folder is made for one
+  const storage: string = await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).storage, 'its storage folder')
+  const at = (...s: string[]) => join(storage, ...s)
+  const got = () => kept(rig, 'arts')
+  const count = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).artifacts
+  mkdirSync(at('scratch'), { recursive: true })
+  writeFileSync(at('scratch', 'gen.py'), 'x')
+  writeFileSync(at('.hidden.md'), 'x')
+  mkdirSync(at('reports'))
+  writeFileSync(at('reports', 'Totals.PDF'), 'one')
+  await until(() => got().length, 'its event')
+  assert.deepEqual([got()[0].path, got()[0].kind, got()[0].ws.id], ['reports/Totals.PDF', 'pdf', ws.id])
+  writeFileSync(at('reports', 'Totals.PDF'), 'two, longer')
+  writeFileSync(at('notes'), 'x') // a file with no extension, after the rewrite: its event says the rewrite's scan is over
+  await until(() => got().length > 1, 'the next one')
+  assert.deepEqual(got().map(e => [e.path, e.kind]), [['reports/Totals.PDF', 'pdf'], ['notes', '']])
+  // a restart: what's there already is no news, what comes after is
+  await rig.stop()
+  writeFileSync(at('while-off.md'), 'x')
+  await rig.start()
+  await until(async () => (await count()) === 3, 'scanned again')
+  writeFileSync(at('after.md'), 'x')
+  await until(() => got().length > 2, 'one after the restart')
+  assert.equal(got()[2].path, 'after.md')
+  // 30 at once (a folder moved in): 20 events, the rest in its log
+  const from = join(rig.home, 'batch')
+  mkdirSync(from)
+  for (let i = 0; i < 30; i++) writeFileSync(join(from, `f${i}.csv`), 'x')
+  renameSync(from, at('batch'))
+  await until(() => got().length >= 23, '20 of them')
+  await until(async () => (await count()) === 34, 'all counted')
+  writeFileSync(at('last.md'), 'x')
+  await until(() => got().some(e => e.path === 'last.md'), 'the one after')
+  assert.equal(got().length, 24, '20 of the 30')
+  assert.match(rig.out, /10 more new files, no event for them/)
 })

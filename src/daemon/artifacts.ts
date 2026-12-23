@@ -7,7 +7,8 @@ import { closeSync, existsSync, lstatSync, openSync, readdirSync, readSync, real
 import { lstat, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { basename, extname, join, relative, sep } from 'node:path'
 import { SHARED, writeAtomic } from '../shared/conn.ts'
-import type { ArtPick, KeptArts, Link, Tab } from '../shared/types.ts'
+import { widgetEvent } from './widgetEvents.ts'
+import type { ArtPick, KeptArts, Link, Tab, Workspace } from '../shared/types.ts'
 import { changed, findWs, KEPT_META, keptRoot, log, openPath, type Runtime, state, storageOf, wsLog } from './core.ts'
 
 // the status bar's Artifacts: the files in each live workspace's storage folder (hidden ones, and hidden folders, not
@@ -16,6 +17,20 @@ import { changed, findWs, KEPT_META, keptRoot, log, openPath, type Runtime, stat
 export const artifacts = new Map<string, number>()
 export const links = new Map<string, Link[]>() // its kept links, newest first: the info panel's, the gallery's first
 export const canvases = new Map<string, number>() // #8: its canvas's frames (.canvas/*.html, canvas.ts): the side panel's Canvas tab
+// F60: each workspace's artifacts as last scanned, for artifact.new: a path not there before. null: archived, or not
+// scanned yet since the daemon started; its next scan only fills it (what's there is no news)
+const known = new Map<string, Set<string> | null>()
+let primed = false // the first scan since the daemon started is over: a workspace unknown after it is a new one
+const NEWS = 20 // events a scan; the rest a line in the log
+function news(w: Workspace, all: string[], room: number) {
+  const now = new Set(all.filter(counted))
+  const had = known.has(w.id) ? known.get(w.id) : primed ? new Set<string>() : null
+  known.set(w.id, now)
+  const added = had ? [...now].filter(f => !had.has(f)) : []
+  for (const path of added.slice(0, room)) widgetEvent('artifact.new', { path, kind: extname(path).slice(1).toLowerCase() }, w.id)
+  if (added.length > room) log(`artifact.new ${w.id}: ${added.length - room} more new files, no event for them (${NEWS} a scan)`)
+  return Math.max(0, room - added.length)
+}
 let scanning: Promise<void> | undefined
 let rescan: Promise<void> | undefined
 // a .url file's link (an Internet shortcut: [InternetShortcut], URL=…): http(s), or file:/// (a page an agent made on
@@ -57,11 +72,14 @@ export function scanArtifacts(): Promise<void> {
 async function scanOnce() {
   let moved = false
   try {
-    for (const m of [artifacts, links, canvases]) for (const id of m.keys()) if (!state.workspaces.some(w => w.id === id)) m.delete(id) // removed ones
+    let room = NEWS
+    for (const m of [artifacts, links, canvases, known]) for (const id of m.keys()) if (!state.workspaces.some(w => w.id === id)) m.delete(id) // removed ones
     for (const w of state.workspaces) {
       let all = w.storage && !w.archived ? await walkFiles(w.storage) : []
       // a .url file (an agent saved one, or an older Laki did): its link moved into LINKS, the file gone
       if (all.some(f => /\.url$/i.test(f)) && (await serial(() => fileUrls(w.storage!, all)))) all = await walkFiles(w.storage!)
+      if (w.archived) known.set(w.id, null)
+      else if (w.storage) room = news(w, all, room)
       const ls = w.storage && !w.archived ? viewOf(await readLinks(w.storage)) : []
       const n = all.filter(counted).length + ls.length // the status bar's count: a link is one too; Laki's own (the Proof card's…) and scratch/ aren't (F14: shared/storage.ts)
       if ((artifacts.get(w.id) ?? 0) !== n) (moved = true), n ? artifacts.set(w.id, n) : artifacts.delete(w.id)
@@ -69,6 +87,7 @@ async function scanOnce() {
       const fr = w.storage && !w.archived ? canvasCount(w.storage) : 0 // F48: a live route has no page; R91: read as Laki's
       if ((canvases.get(w.id) ?? 0) !== fr) (moved = true), fr ? canvases.set(w.id, fr) : canvases.delete(w.id)
     }
+    primed = true
   } finally {
     if (moved) changed()
   }

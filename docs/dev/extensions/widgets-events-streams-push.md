@@ -12,7 +12,8 @@ an agent's `run` (in `CALLER`) and `ship`, whose `ship.done` is the agent's too,
 tab's `onExit` after a `scanPRs` (`ship.done`: `ok`, `exit`, `pr`), workflow.ts `finish` (`flow.ended`), `checkLimit`
 (`limit.hit`, once per limit: `limitSent`, a reset within a minute the same), `addTab` and `replaceTab` (`tab.new`; not
 `restoreAll`'s), `scanPorts` (`port.open`: a port not in the last scan's, `rootTab` its tab; a tab `restoredAt` in its
-first `RESTORED_QUIET` minute only notes). `widgetEmit` (`laki widget emit`, MCP's `laki_extension_emit`): `custom.<name>`
+first `RESTORED_QUIET` minute only notes), artifacts.ts `news` (`artifact.new`, F60: a counted path not in the workspace's
+last scan, 20 a scan and the rest a log line; the first scan since the daemon started, or since it was restored, only notes). `widgetEmit` (`laki widget emit`, MCP's `laki_extension_emit`): `custom.<name>`
 (`CUSTOM_EVENT`), `data` (`EVENT_MAX`), `from` (`widget`: the CLI's `LAKI_WIDGET`; `tab`; `agent`: `agentCaller`'s, or
 `ai` Laki AI's; MCP's `laki_extension_emit` always an agent's, `LAKI_TAB` or not), `hops` (the handler's `LAKI_EVENT_HOPS`
 + 1, past `HOPS_MAX` 3 dropped and logged), `agent` (an emit `from.widget` while `handling` has that extension at an agent's
