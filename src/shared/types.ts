@@ -658,6 +658,7 @@ export type Workspace = {
   client?: string // T1: the trusted client (an app outside Laki: laki client) that started it, by its name then: Created by
   botWith?: { /* before R56: each tab's follows now (bots.ts botsWire takes it over) */ id: string; name: string; tab?: string; skip?: number; told?: number } // Bots: a bot that messaged its agent (tab) and didn't start it: told of that tab's next turn end or question, once (bots.ts botSent: skip, the ends before its message's turn; told, its agent's laki_tell_bot)
   fromBot?: { id: string; name: string; batch?: true /* a batch step's (botBatch.ts): unfollowed, muted for you while its batch runs */; thread?: string /* F9: started from that thread of its: its events wake that one */; wakes?: number; idle?: number /* W31: wakes in a row that found nothing moved */; mark?: string /* its diff, PR and the bot's tasks at the last wake */; stopped?: true; unfollowed?: true } // Bots: the bot that started it (its tools' wsNew), by its name then: Created by, a click to its chat. wakes: the times its events woke the bot (bots.ts WAKE_MAX); stopped: followed no more (the limit, Stop, Done:) until your next message to it; unfollowed: you stopped following it here (the bot's Work tab), your messages don't bring it back, Follow again does
+  keptBy?: { id: string; name: string; thread?: string; wakes?: number; idle?: number; mark?: string; stopped?: true } // W54: the bot you gave it to (Give to bot…): it hears its turns, Done check and PR as fromBot's does (botLive.ts followOf), with none of its rights: merge, ship and archive ask you
   autoArchived?: number // the merged PR it was archived for (settings.archiveMerged): once, so an Undo stays
   touchedAt?: number // settings.archiveIdle's: the last look it saw, or when it was restored (ms)
   fork?: boolean // a fork's PR (or a fork of one): its .laki.json isn't read, the repo's is
@@ -2451,7 +2452,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 425
+export const API = 426
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

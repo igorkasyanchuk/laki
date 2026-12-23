@@ -86,6 +86,17 @@ export function menusOf(app: AppBase) {
     null,
     ...showItems(),
   ]
+  // W54: a workspace of yours for a bot to look after, with a note if you like; Take back. Not one a bot started and follows
+  const botItems = (w: WorkspaceView): MenuItem[] => {
+    if (!settings.bots || !hasCap(view, 'bot.keep') || w.browser !== undefined || isTerm(w)) return []
+    if (w.keptBy) return [{ label: `Take back from ${w.keptBy.name}`, icon: 'robot', run: () => void call('botKeepOff', { ws: w.id }).then(() => done(`${wsName(w)}: yours alone again`), fail) }]
+    const bots = w.fromBot && !w.fromBot.stopped && !w.fromBot.unfollowed ? [] : (view?.bots ?? []).filter(b => !b.off && (!b.projects?.length || b.projects.includes(w.project)))
+    const give = async (id: string, name: string) => {
+      const note = await askText(`Give ${wsName(w)} to ${name}?`, { text: 'It hears its turns, its Done check and its PR, and asks you before it merges, ships or archives.', placeholder: 'What to do with it, if you like', ok: 'Give', multi: true })
+      if (note !== null) call('botKeepWs', { id, ws: w.id, note }).then(() => done(`${name} looks after ${wsName(w)}`), fail)
+    }
+    return bots.length ? [{ label: 'Give to bot…', icon: 'robot', items: bots.map(b => ({ label: b.name, run: () => void give(b.id, b.name) })) }] : []
+  }
   const wsMenu = (w: WorkspaceView): MenuItem[] => [
     ...stepItem(w),
     ...laterItems(w),
@@ -97,6 +108,7 @@ export function menusOf(app: AppBase) {
     ...(w.pinned ? [] : groupItems(w)),
     ...runItems(w),
     ...flowMenu(w),
+    ...botItems(w),
     null,
     // No project's (a plain folder of its own): it made a project of its own, in place; archived as a worktree is
     ...(view?.projects.find(p => p.id === w.project)?.kind === 'scratch'

@@ -888,6 +888,33 @@ test("bot powers: on its own turn only the workspaces it started act at once; an
   assert.ok(!(await chat()).some((m: any) => / It isn't a workspace I started\.$/.test(m.text ?? '') && m.ask?.act?.id === mine.id), 'its own: never said not to be')
 })
 
+// W54: a workspace given to it is followed, never its own: its routine's merge there is a card, and never ask refuses it
+test('bot powers: a given workspace is followed, its merge from a routine still asks', async t => {
+  let merges = 0
+  const or = await openrouter(t, [], body => (/\[Routine: /.test(text(body.messages.findLast((m: any) => m.role !== 'system'))) ? (merges++, call('laki_pr_merge', { ws: 'docs' })) : reply({ content: 'Seen.' })))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  mkdirSync(rig.env.FAKE_GH)
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, config: { pr: { land: true } } })
+  const bot = await rig.rpc('botAdd', { name: 'Maintainer', projects: [p.id] })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'docs' })
+  const now = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id)
+  writeFileSync(join(rig.env.FAKE_GH, `pr-${(await now()).branch.replace(/\//g, '_')}.json`), JSON.stringify({ number: 58, title: 'PR 58', state: 'OPEN', url: 'https://github.com/o/r/pull/58', headRefOid: 'abc', mergeable: 'MERGEABLE', statusCheckRollup: [{ conclusion: 'SUCCESS' }] }))
+  await rig.rpc('prRefresh', { ws: ws.id })
+  await until(async () => (await now()).pr?.checks === 'pass', 'green')
+  await rig.rpc('botKeepWs', { id: bot.id, ws: ws.id })
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
+  await until(async () => (await chat()).some((m: any) => m.text === 'Seen.'), 'told')
+  const s = await rig.rpc('scheduleSet', { askBot: bot.id, prompt: 'ship them', when: 'every day at 4am', name: 'Shipper' })
+  await rig.rpc('scheduleRun', { id: s.id })
+  const card = await until(async () => (await chat()).find((m: any) => m.ask?.act?.kind === 'merge'), 'the card')
+  assert.match(card.text, /It isn't a workspace I started\.$/)
+  assert.equal(merges, 1)
+  assert.doesNotMatch(readFileSync(rig.env.FAKE_LOG, 'utf8'), /gh pr merge/)
+})
+
 // R13: a bot's done waits while its work isn't over (an agent at work or asking, an open PR, a check-in that names it);
 // force with a why of 20+ characters marks it anyway, the why in its Activity; the user's tick is never held
 test("bot powers: a task's done waits on its workspace's agent, open PR and check-in; force with why; the user's tick isn't held", async t => {

@@ -16,6 +16,7 @@ import { LOCK_MAX, type LockDiff, lockDiff } from '../shared/lockDiff.ts'
 import { type Collision, generatedOf, lockReadable, overlaps, RADAR_SKIP, type Ranges, rangesOf } from '../shared/overlap.ts'
 import { importPath, importsIn, type SplitFile, splitPlan as planOf } from '../shared/split.ts'
 import type { Blame, Broken, Conflict, Stat, Workspace } from '../shared/types.ts'
+import { followOf } from '../shared/botLive.ts'
 import { FILE_MAX } from '../shared/types.ts'
 import { changed, clients, type Conn, exec, findProject, findWs, firstLine, git, log, noNested, prOf, q, run, save, shellCwd, state, trustedCfg, within, wsLog } from './core.ts'
 import { dir } from './dir.ts'
@@ -784,7 +785,7 @@ export async function scanStats(ask?: string, first = new Set<string>()): Promis
     // workspaces a shown window has selected (core's setView scans again as that changes)
     const all = state.settings?.diffStat === true
     const seen = !all && state.settings?.fullReview !== false ? onScreen() : undefined
-    const wanted = (w: Workspace) => !w.archived && !away(w) && (all || !!w.race || !!seen?.has(w.id) || (!!w.fromBot && !w.fromBot.stopped && !w.fromBot.unfollowed) /* W31: its bot's idle count */) && state.projects.find(p => p.id === w.project)?.git !== false
+    const wanted = (w: Workspace) => !w.archived && !away(w) && (all || !!w.race || !!seen?.has(w.id) || (f => !!f && !f.stopped && !f.unfollowed)(followOf(w)) /* W31: its bot's idle count */) && state.projects.find(p => p.id === w.project)?.git !== false
     for (const id of stats.keys()) if (!state.workspaces.some(w => w.id === id && wanted(w))) (stats.delete(id), changed())
     const ids = new Set(state.workspaces.filter(w => !w.archived).map(w => w.id))
     for (const k of newKept.keys()) if (!ids.has(k.split('\0')[0])) newKept.delete(k)

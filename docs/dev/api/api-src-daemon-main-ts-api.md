@@ -71,7 +71,7 @@ agents call* (SettingsAgents.tsx `AgentCalls`). Tested in `test/tool-days.test.t
 - Bots (Labs, API 301; `docs/dev/ai-and-notes/bots.md`): `botAdd { name, about?, icon?, color?, projects? }`,
   `botSet { id, … }` (all or nothing), `botRm { id }` (its folder to the Trash), `botAsk { id, text, images?, queue? }`
   (Laki AI's `aiAsk` on its chat `bot:<id>`), `botStop { id }`, `botFollow { id, ws, on }` (API 303: the Work tab's Stop
-  following, Follow again): the user's alone (an agent, a trusted client, Telegram:
+  following, Follow again), `botKeepWs { id, ws, note? }` and `botKeepOff { ws }` (API 426: Give to bot…, Take back): the user's alone (an agent, a trusted client, Telegram:
   refused; a phone: `botAsk`, `botStop` at answer). A tool call's `bot` (`shared/tools.ts`, a bot's chat) is taken off
   before the handler and kept only from that bot's own turn (`botWork.ts` `botOfCall`: Laki AI's tools in the daemon,
   or its `laki mcp`'s with its key; never remote access's, a client's or an agent's), then `bots.ts` `botScope` keeps it to the bot's projects, and

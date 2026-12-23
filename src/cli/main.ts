@@ -1980,7 +1980,7 @@ async function main() {
     }
     case 'bot': {
       const [sub = 'ls', name, ...words] = rest
-      const view = async () => await rpc<{ bots?: BotView[]; workspaces: { id: string; name?: string; branch?: string; archived?: boolean; fromBot?: { id: string } }[]; schedules?: { id: string; name?: string; prompt: string; when?: string; on?: boolean; askBot?: string }[] }>('state')
+      const view = async () => await rpc<{ bots?: BotView[]; workspaces: { id: string; name?: string; branch?: string; archived?: boolean; fromBot?: { id: string }; keptBy?: { id: string } }[]; schedules?: { id: string; name?: string; prompt: string; when?: string; on?: boolean; askBot?: string }[] }>('state')
       const named = async () => {
         if (!name) throw new Error(`which bot? laki bot ${sub} <name> (laki bot ls lists them)`)
         const v = await view()
@@ -1992,6 +1992,10 @@ async function main() {
       const o = { about: str('about'), instructions: str('instructions'), goal: str('goal'), backend: str('backend'), preset: str('profile'), icon: str('icon'), group: str('group') }
       const opts = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))
       if (sub === 'pause' || sub === 'resume') return (r => out(r, r.paused ? 'bots paused (laki bot resume)' : 'bots resumed'))(await rpc<{ paused: boolean }>('botsPause', { on: sub === 'pause' })) // R15
+      if (sub === 'unfollow') { // W54: its name is the workspace's
+        if (!name) throw new Error('which workspace? laki bot unfollow <ws>')
+        return out(await rpc<unknown>('botKeepOff', { ws: name, from: caller() }), `took ${name} back`)
+      }
       if (sub === 'owner') return (r => out(r, r.path))(await rpc<{ text: string; path: string }>('botOwner')) // A11: About you's file (--json: its text too)
       if (sub === 'tell') return (r => out(r, `told ${r.told}${r.sent ? `, ${r.sent.length} file(s) to its inbox` : ''}`))(await rpc<{ told: string; sent?: string[] }>('botTell', { text: [name, ...words].join(' '), from: caller(), ...(tellFiles.length && { files: tellFiles }) })) // its workspace's bot: an agent's tab's
       if (sub === 'ls') {
@@ -2106,10 +2110,14 @@ async function main() {
         const row = (x: BotTask) => `${short(x.id)} ${{ open: '[ ]', waiting: '[…]', done: '[x]' }[x.state]} ${x.pri ? `(${x.pri}) ` : ''}${x.text}${x.state === 'waiting' ? `  waits${x.waitOn ? ` on ${on[x.waitOn]}` : ''}${x.waitAt ? ` for ${long(Date.now() - x.waitAt)}` : ''}${x.waitNote ? `: ${x.waitNote}` : ''}` : ''}${x.state !== 'done' && x.after?.length ? `  after ${x.after.map(short).join(', ')}` : ''}`
         return out(list, list.map(row).join('\n') || 'no tasks')
       }
+      if (sub === 'follow') { // W54
+        if (!words[0]) throw new Error(`which workspace? laki bot follow ${b.name} <ws> [note]`)
+        return (r => out(r, `gave ${r.ws} to ${r.bot}`))(await rpc<{ bot: string; ws: string }>('botKeepWs', { id: b.id, ws: words[0], ...(words[1] && { note: words.slice(1).join(' ') }), from: caller() }))
+      }
       if (sub === 'stop') return out(await rpc<unknown>('botStop', { id: b.id, from: caller() }), `${b.name} stopped: it follows no workspace until your next message`)
       if (sub === 'workspaces') {
-        const ws = v.workspaces.filter(w => w.fromBot?.id === b.id)
-        return out(ws, ws.map(w => `${w.name || w.branch || w.id}${w.archived ? ' (archived)' : ''}`).join('\n') || 'none started')
+        const ws = v.workspaces.filter(w => w.fromBot?.id === b.id || w.keptBy?.id === b.id)
+        return out(ws, ws.map(w => `${w.name || w.branch || w.id}${w.archived ? ' (archived)' : ''}${w.fromBot?.id === b.id ? '' : ' (given)'}`).join('\n') || 'none started')
       }
       if (sub === 'routines') {
         const rs = (v.schedules ?? []).filter(x => x.askBot === b.id)

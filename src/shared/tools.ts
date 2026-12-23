@@ -968,7 +968,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_bot_workspaces',
     title: 'Its workspaces (a bot)',
     does: 'read',
-    description: "Bots only: the workspaces you work in: why (only the started are yours to merge, ship or archive), project, its tabs' state, its PR and checks, its Done check, its last line, whether you follow it.",
+    description: "Bots only: the workspaces you work in: why (only the started are yours to merge, ship or archive; given to you: look after it), project, its tabs' state, its PR and checks, its Done check, its last line, whether you follow it.",
     max: 12000,
     inputSchema: obj({}),
     run: () => rpc('botWorkspaces', {}),

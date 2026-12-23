@@ -544,14 +544,14 @@ function BotsBoard({ bots, onOpen }: { bots: BotView[]; onOpen: (id: string) => 
 // sidebar row's mark and word), its PR, its wake-ups (WAKE_MAX) or stopped, Stop following, Follow again (botFollow); and
 // yours, with why it's there (a task of its, a tab it opened, an agent it messaged): the mark its part there has, no wake-ups
 // of their own. A click opens it
-const WHY: Record<Exclude<BotWhy, 'started'>, string> = { task: 'a task of its', tab: 'opened a tab', messaged: 'messaged its agent' }
+const WHY: Record<Exclude<BotWhy, 'started' | 'given'>, string> = { task: 'a task of its', tab: 'opened a tab', messaged: 'messaged its agent' }
 function BotWork({ b, view }: { b: BotView; view: View }) {
   const [err, setErr] = useState('')
   const all = worksIn(view, b)
   if (!all.length) return <p className="muted bot-work-none">It follows the workspaces it starts: none yet.</p>
   const follow = (ws: string, on: boolean) => (setErr(''), api.call('botFollow', { id: b.id, ws, on }).catch(fail(setErr)))
   const row = ({ ws: w, why, tabs }: (typeof all)[number]) => {
-    const fb = why === 'started' ? w.fromBot! : undefined
+    const fb: typeof w.fromBot = why === 'started' ? w.fromBot! : why === 'given' ? w.keptBy! : undefined
     const off = !!(fb?.stopped || fb?.unfollowed)
     const st = rollup(view.tabs.filter(t => t.workspace === w.id && (!tabs || tabs.includes(t.id))))
     const pill = w.pr && prPill(w.pr)
@@ -562,13 +562,14 @@ function BotWork({ b, view }: { b: BotView; view: View }) {
           <b>{wsName(w)}</b>
           <span className="muted small">{SAID[st]}</span>
           {pill && <span className={`ws-pill t-${pill.tone}`}>{pill.text}</span>}
-          {why !== 'started' ? <span className="muted small bot-wakes">{WHY[why]}</span> : (f => <span className={`muted small bot-wakes${f.warn ? ' near' : ''}`} data-tip={f.tip}>{f.text}</span>)(followWords(fb!, b.idleMax ?? IDLE_MAX, WAKE_MAX)) /* U84 */}
+          {why !== 'started' && why !== 'given' ? <span className="muted small bot-wakes">{WHY[why]}</span> : (f => <span className={`muted small bot-wakes${f.warn ? ' near' : ''}`} data-tip={f.tip}>{f.text}</span>)(followWords(fb!, b.idleMax ?? IDLE_MAX, WAKE_MAX)) /* U84 */}
         </button>
-        {fb && (
+        {fb && (why === 'started' || off) && (
           <button className="small" onClick={() => void follow(w.id, off)}>
             {off ? 'Follow again' : 'Stop following'}
           </button>
         )}
+        {why === 'given' && <button className="small" onClick={() => (setErr(''), void api.call('botKeepOff', { ws: w.id }).catch(fail(setErr)))}>Take back</button>}
       </div>
     )
   }
@@ -590,7 +591,8 @@ function BotWork({ b, view }: { b: BotView; view: View }) {
     <div className="bot-work">
       <p className="muted small bot-work-wip">{`${b.working ?? 0} of ${b.wip ?? BOT_WIP} working`}</p>
       {group(`Started by ${b.name}`, all.filter(x => x.why === 'started'))}
-      {group('Working in yours', all.filter(x => x.why !== 'started'))}
+      {group('Given by you', all.filter(x => x.why === 'given'))}
+      {group('Working in yours', all.filter(x => x.why !== 'started' && x.why !== 'given'))}
       {err && <div className="ai-err">{err}</div>}
     </div>
   )

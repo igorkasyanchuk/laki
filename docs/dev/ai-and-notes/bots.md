@@ -116,7 +116,7 @@ stand`. The Work tab (Bots.tsx `BotWork`) lists the view's workspaces with its `
 row's mark and word (Glyph.tsx `rollup`, `SAID`), its PR's pill (`prPill`), `<wakes> wakes, <idle> idle of <idleMax>` (U84, text.ts `followWords`: amber with *stops after 1 more idle wake-up*
 one before it stops) or why it stopped (*paused by you*, *stopped: idle limit*, *stopped: wake limit*, *stopped*),
 a click to it; `botFollow { id, ws, on }` (the user's alone) sets `fromBot.unfollowed` (its queued events dropped; your
-messages don't clear it, unlike `stopped`) or clears it with `stopped` and `wakes`. The bots list says how many it
+messages don't clear it, unlike `stopped`; W54's `keptBy`: ai-and-notes.md) or clears it with `stopped` and `wakes`. The bots list says how many it
 follows.
 
 **Its own memory** (`laki_bot_remember { text }`, `shared/tools.ts`; listed only in a bot's chat: ai.ts `toolsFor`,

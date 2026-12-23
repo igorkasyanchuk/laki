@@ -432,3 +432,4 @@ needs no bump: `settingsSet` keeps any field.
 423: the view's `pushFails`: a way pushes go to the phone (webhook, Telegram, Slack) that failed 3 or more in a row, and why (M38)
 424: `line` on the first three files of a tab's `changes`: one changed line, masked (B25)
 425: `flowStepOverride`: a step a workflow run is stuck on, passed over by the user by one of its ways (W37)
+426: `botKeepWs`, `botKeepOff`: a workspace of yours given to a bot to follow (`Workspace.keptBy`), and taken back (W54)

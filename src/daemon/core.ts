@@ -2522,7 +2522,7 @@ export function wsSet(o: { waitingOn?: string | null; id: string; color?: string
   if (o.autoMerge !== undefined) w.autoMerge = o.autoMerge || undefined
   if (o.autoLand && !w.autoLand && w.fix?.land) retry.add(`${w.id}:land`) // the head it tried may go again
   if (o.autoLand !== undefined) w.autoLand = o.autoLand || undefined
-  if (o.muted !== undefined) w.muted = o.muted ? true : w.fromBot ? false : undefined // false: you unmuted one a bot started (phone.ts botQuiet)
+  if (o.muted !== undefined) w.muted = o.muted ? true : w.fromBot || w.keptBy ? false : undefined // false: you unmuted one a bot started (phone.ts botQuiet)
   if (o.important !== undefined) w.important = o.important || undefined
   if (o.private !== undefined) w.private = o.private || undefined // Recording mode hides it
   if (o.pinned !== undefined) w.pinned = o.pinned || undefined

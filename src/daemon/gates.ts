@@ -182,6 +182,8 @@ export const GATES: Record<string, Gate> = {
   botAnswer: { who: 'from', agent: 'own', remote: 'no', client: { scope: 'botAnswer', ws: null } }, // X12: a trusted client's answer to a bot's plain question (the user's are aiAnswer); never an agent's (agentNo)
   botAsk: { who: 'from', agent: 'ok', remote: 'answer', client: { scope: 'bot', ws: null } }, // an agent's: its workspace's request, never the user's word (main.ts)
   botFollow: { who: 'from', agent: { no: "change what one of the user's bots follows" }, remote: 'full' },
+  botKeepWs: { who: 'from', agent: { no: 'give a workspace to a bot' }, remote: 'full' }, // W54
+  botKeepOff: { who: 'from', agent: { no: 'take a workspace back from a bot' }, remote: 'full' },
   botShowNow: { who: 'from', agent: { no: "wake one of the user's bots" }, remote: 'full' },
   botRemember: { who: 'from', agent: { no: "a bot's memory (its own tool, laki_bot_remember)" }, remote: 'answer' }, // a bot's ask's own tool: its chat's rpc, yours or the phone's
   botRm: { who: 'from', agent: { no: "delete one of the user's bots" }, remote: 'full' },

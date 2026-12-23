@@ -240,6 +240,9 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki bot tasks <name> add <text> [--pri high|normal|low] | done <id> | give <id> <bot|me>   yours to change; an id's
                                               first characters are enough
   laki bot stop <name>                        stop what it's answering; it follows no workspace until your next message
+  laki bot follow <name> <ws> [note]          give it a workspace of yours to look after: it hears its turns, Done
+                                              check and PR, asks you before it merges, ships or archives (yours only)
+  laki bot unfollow <ws>                      take it back
   laki bot on|off|rm <name>                   turn it on or off | delete it (yours only)
   laki bot export <name> [file]               its setup as a file (printed without one): no permissions, folders or vault
   laki bot import <file>                      a bot from that file, at Laki only, its routines off

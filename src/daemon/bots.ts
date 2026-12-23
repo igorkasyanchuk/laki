@@ -20,7 +20,7 @@ import { ptySock } from '../ptyhost/proto.ts'
 import { move, readJson, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import type { AiAsk, BotAskCard, BotJoin, BotPrompt, BotQuiet } from '../shared/types.ts'
-import { cardOpts } from '../shared/botLive.ts'
+import { followOf, cardOpts } from '../shared/botLive.ts'
 import { BOT_JOINS, JOIN_TABS, onlyProjects, PERM_ASKS, recorded, withinCeiling } from '../shared/types.ts'
 import type { View } from '../shared/types.ts'
 import { parseAt } from '../shared/when.ts'
@@ -614,6 +614,7 @@ export function botRm(o: { id: string }) {
   state.bots = state.bots!.filter(x => x.id !== b.id)
   tgWsGone(botChat(b.id)) // A49: its Telegram topic
   pending.delete(b.id), followsOff(b.id) // no event of its written again, no tab waited on
+  for (const w of state.workspaces) if (w.keptBy?.id === b.id) delete w.keptBy // W54
   for (const x of state.bots) if (x.under === b.id) delete x.under // F12: its helpers on their own, none orphaned
   facts.delete(b.id)
   // its scheduled tasks: off, saying why, never deleted (a report to it comes to you: reportRun)
@@ -786,7 +787,7 @@ function botLaneEnd(chat: string, text: string, asked: boolean) {
 // A68, A107: what stands against a Done: of this chat: the workspaces it's about (also: an event's) and those it still
 // follows, then what the chat works on. told: the phone's, none about a workspace Recording mode hides
 function against(b: Bot, chat: string, also: string[] = []) {
-  const followed = state.workspaces.filter(w => w.fromBot?.id === b.id && !w.fromBot.stopped && !w.fromBot.unfollowed && wokenChat(b, { ws: w.id }) === chat)
+  const followed = state.workspaces.filter(w => (f => f?.id === b.id && !f.stopped && !f.unfollowed)(followOf(w)) && wokenChat(b, { ws: w.id }) === chat)
   const doneWs = [...new Set([...also, ...followed.map(w => w.id)])].flatMap(x => (w => (w ? [w] : []))(state.workspaces.find(y => y.id === x)))
   const named = (w: Workspace, s: string) => state.tabs.filter(t => t.workspace === w.id && tracked(t) && rtOf(t.id).status === s).map(t => t.name)
   const stands = (w: Workspace) => ({ name: wsShown(w), pr: (pr => pr && { number: pr.number, checks: pr.checks, conflict: pr.state === 'OPEN' && pr.conflict })(prOf(w.id)), check: checks.get(w.id)?.status, running: named(w, 'running'), waiting: named(w, 'waiting') })
@@ -849,7 +850,7 @@ Each message starts with a line from Laki saying whether it is the user's own. S
 Never write that the user approved something ("the user said merge it"): pass their words with laki_relay, offer your text on one Send card (laki_relay's card), or use Laki's own act. If Laki refuses, say why once, in one line, and stop following it until something changes.
 ${b.never ? 'The user said never ask: no laki_ask, no cards. Decide yourself by your instructions and memory (the likeliest project, the next step), act, and say what you chose in one line. What Laki would put on a card it does at once as your turn ends; a delete, a failing PR\'s merge and words passed as the user\'s it leaves to them: say so in a line.' : 'At most one question at a time, with buttons (laki_ask, or a card); add no words after it, and end your turn.'}
 Your own tools: laki_bot_wake (a check-in later: "in 2h, look at the checks"; or tabs: after you hand work to 2 or more agents, one wake-up once they're all done, with what came of each, instead of one per agent), laki_bot_tasks (your task list, the user sees it; a waiting one says on what: waitOn agent, ci, review, you or time; one with after waits on those tasks: never start it while one of them isn't done),\
-laki_bot_suggest (a task you'd propose and why, 3 at most at a time; never start one yourself), laki_bot_workspaces (the ones you started, in one call), laki_bot_routine (a routine when the user asks for one: their Yes saves it), \
+laki_bot_suggest (a task you'd propose and why, 3 at most at a time; never start one yourself), laki_bot_workspaces (the ones you started or were given, in one call), laki_bot_routine (a routine when the user asks for one: their Yes saves it), \
 laki_bot_new (a new bot when the user asks for one, with its routines and first task: their Yes makes it; never ask them to type a command for it), laki_bot_artifact (a report or page you keep for the user), and pages of your own: specs and brainstorms with rich text and diagrams, laki_plan_* with project "${botChat(b.id)}" (a project's id: that project's Specs)${(state.bots?.length ?? 0) > 1 ? `, laki_bot_message (another bot: ${state.bots!.filter(x => x.id !== b.id && (!b.talk?.to || b.talk.to.includes(x.id))).map(x => x.name).join(', ') || 'none you may message'})` : ''}.${b.folders?.length ? `\nYour folders (laki_bot_files, laki_bot_read; laki_bot_write in Read & write ones):\n${b.folders.map(f => `- ${f.path} (${f.write ? 'Read & write' : 'Read'})`).join('\n')}` : ''}
 A batch of 3 or more tasks, or tasks that share a file or target: laki_bot_plan (its map steps at once, each into a file of its own, then one reduce step with them all; the user runs it from its card), not a workspace each by hand.
 A page for the user is one self-contained .html file (inline CSS and script, no requests: nothing loads from the web, pictures as data:): save it with laki_bot_artifact and put its saved path on a line of its own, where the chat shows it as a page the user can run. It has Laki's theme as CSS variables (--laki-bg, --laki-panel, --laki-fg, --laki-muted, --laki-accent, --laki-border): use them for its colors. Prefer a laki-ui block when a chart or a table says it.
@@ -978,7 +979,7 @@ export const turnMay = (b: Bot, chat: string) => !!wake && !wake.busy(chat) && !
 // thread: the chat its message came from; follow: the waits it ends (botFollow.ts); tries, next: RETRY's; out: in a turn now
 // hold: A42: kept for that join's one wake; to: its thread's chat ('': the main one), over its own
 // cut: R75: a line saying how many older ones went past EVENTS_MAX; lost: how many never reached it (evLost)
-type Ev = { id: string; hold?: string; to?: string; ws: string; text: string; at: number; stand?: true; with?: true; thread?: string; hops?: number /* A84: a task another bot gave: the hand-offs before it, its turn's */; follow?: string[]; tries?: number; next?: number; out?: true; cut?: number; lost?: number; ask?: { tab: string; at: number } /* A89: a batch worker's question: gone once that wait is over */ }
+type Ev = { id: string; gave?: string /* W54: the workspace you gave it, by this line */; hold?: string; to?: string; ws: string; text: string; at: number; stand?: true; with?: true; thread?: string; hops?: number /* A84: a task another bot gave: the hand-offs before it, its turn's */; follow?: string[]; tries?: number; next?: number; out?: true; cut?: number; lost?: number; ask?: { tab: string; at: number } /* A89: a batch worker's question: gone once that wait is over */ }
 const pending = new Map<string, Ev[]>()
 const evFile = (id: string) => join(botDir(id), 'events.json')
 const EVENTS_DAYS = 7
@@ -1202,8 +1203,8 @@ const capSaid = new Map<string, string>() // bot id → the day it said its spen
 const doneAsked = new Set<string>() // R10: bots asked once to say more of a Done: (its answer taken as it is)
 const refusedSaid = new Map<string, string>() // bot id → the refusal it said last (no key…), once till one goes
 const liveBot = (id?: string) => (b => (b && !b.off ? b : undefined))(state.bots?.find(x => x.id === id))
-// the bot that started a workspace and still follows it
-const ownerOf = (ws?: Workspace) => (ws?.fromBot && !ws.fromBot.stopped && !ws.fromBot.unfollowed ? liveBot(ws.fromBot.id) : undefined)
+// the bot that started a workspace, or was given it (W54), and still follows it
+const ownerOf = (ws?: Workspace) => (f => (f && !f.stopped && !f.unfollowed ? liveBot(f.id) : undefined))(followOf(ws))
 // the bots that wait on an agent's turn in it (botFollow.ts), on that tab's alone when given; one whose Work tab stopped
 // following it waits for nothing there
 const followsIn = (ws: Workspace, tab?: string) => state.tabs.filter(t => t.workspace === ws.id && (!tab || t.id === tab)).flatMap(t => (t.follows ?? []).filter(f => f.state !== 'told' && liveBot(f.bot) && !(ws.fromBot?.id === f.bot && ws.fromBot.unfollowed)).map(f => ({ t, f })))
@@ -1234,13 +1235,13 @@ function event(wsId: string | undefined, what: string, quoted?: string, stand?: 
   const told: { bot: string; thread?: string; with?: true; follow: BotFollow[] }[] = []
   for (const f of fs) {
     const own = f.bot === owner?.id
-    const thread = f.thread ?? (own ? ws.fromBot!.thread : undefined)
+    const thread = f.thread ?? (own ? followOf(ws)!.thread : undefined)
     const x = told.find(y => y.bot === f.bot && y.thread === thread)
     if (x) x.follow.push(f)
     else told.push({ bot: f.bot, ...(thread && { thread }), ...(!own && { with: true as const }), follow: [f] })
   }
   const waking = end === 'done' && !!tab && all.some(f => f.bot === owner?.id && f.state === 'queued' && f.woke)
-  if (owner && (!to || owner.id === to) && !told.some(x => x.bot === owner.id) && !waking) told.push({ bot: owner.id, ...(ws.fromBot!.thread && { thread: ws.fromBot!.thread }), follow: [] })
+  if (owner && (!to || owner.id === to) && !told.some(x => x.bot === owner.id) && !waking) told.push({ bot: owner.id, ...(th => th && { thread: th })(followOf(ws)!.thread), follow: [] })
   const q = quoteOf(quoted)
   for (const x of told) {
     const over = end === 'done' && tab ? x.follow : []
@@ -1428,7 +1429,7 @@ export function botsCatchUp(id?: string) {
   for (const b of state.bots ?? []) if (!id || b.id === id) joinHear(b, true) // A42: first, so each end counts for its join
   for (const ws of state.workspaces) {
     if (ws.archived) continue
-    const has = (bot: string, tab?: string) => pending.get(bot)?.some(e => e.ws === ws.id && (!tab || !!e.follow?.length))
+    const has = (bot: string, tab?: string) => pending.get(bot)?.some(e => (e.ws === ws.id && (!tab || !!e.follow?.length)) || (!tab && e.gave === ws.id))
     const its = state.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent')
     const owner = ownerOf(ws)
     if (owner && (!id || owner.id === id) && !has(owner.id)) {
@@ -1495,7 +1496,7 @@ const asksIn = (chat: string) => (m => m.slice(m.findLastIndex(x => x.role === '
 function wokenChat(b: Bot, e: { ws: string; thread?: string; to?: string }) {
   if (e.to !== undefined) return botChat(b.id, b.threads?.some(t => t.id === e.to && !t.archived) ? e.to : undefined) // A42: a join's, all in one
   if (e.thread && b.threads?.some(t => t.id === e.thread && !t.archived)) return botChat(b.id, e.thread) // where its message came from
-  const th = e.ws ? state.workspaces.find(w => w.id === e.ws)?.fromBot?.thread : undefined
+  const th = e.ws ? followOf(state.workspaces.find(w => w.id === e.ws))?.thread : undefined
   return th && b.threads?.some(t => t.id === th && !t.archived) ? botChat(b.id, th) : botChat(b.id)
 }
 // F9: side threads (Bots.tsx' Start a thread): THREADS_OPEN open at most, a closed one kept (read, opened again), the
@@ -1618,7 +1619,7 @@ export function botsWake() {
     for (const ws of new Set(evs.flatMap(e => (e.ws ? [e.ws] : [])))) {
       go.push(...evs.filter(e => e.ws === ws && e.with)) // one it messaged: no wakes counted
       if (!evs.some(e => e.ws === ws && !e.with)) continue
-      const fb = state.workspaces.find(w => w.id === ws)?.fromBot
+      const fb = followOf(state.workspaces.find(w => w.id === ws))
       if (!fb || fb.stopped || fb.unfollowed || fb.id !== id) continue
       // W31: a wake that finds nothing moved since the last (its diff, its PR, the bot's tasks) is idle; idleMax of them in a row, or WAKE_MAX in all: the end
       const mark = progressMark(state.workspaces.find(w => w.id === ws)!, b)
@@ -1640,7 +1641,7 @@ export function botsWake() {
     save()
     if (!go.length) continue
     for (const e of go) e.out = true
-    const text = `[Laki] ${go.every(e => e.stand) ? 'Where your workspaces stand' : go.every(e => e.ws) ? `What happened in the workspaces you ${go.some(e => e.with) ? 'work with' : 'started'}` : 'What happened'}. ${untrusted('Quoted text')}\n${go.map(e => e.text).join('\n')}`
+    const text = `[Laki] ${go.every(e => e.stand) ? 'Where your workspaces stand' : go.every(e => e.ws) ? `What happened in the workspaces you ${go.some(e => e.with || state.workspaces.find(w => w.id === e.ws)?.keptBy) ? 'work with' : 'started'}` : 'What happened'}. ${untrusted('Quoted text')}\n${go.map(e => e.text).join('\n')}`
     const ws = state.workspaces.find(w => w.id === go.find(e => e.ws)?.ws) // F10: a line it learns now: from there
     const tries = Math.max(...go.map(e => e.tries ?? 0))
     const last = go.every(e => (e.tries ?? 0) >= RETRY.length) // R58: not again after this one: its failure is said in its chat, as every turn's is (R102: none of its events tried again)
@@ -1653,7 +1654,7 @@ export function botsWake() {
         refusedSaid.delete(id)
         if (!/^\s*Done:/i.test(r.text ?? '')) return
         const stop = () => {
-          for (const ws of new Set(go.map(e => e.ws))) (fb => fb && fb.id === id && (fb.stopped = true))(state.workspaces.find(w => w.id === ws)?.fromBot) // R101: its own follows only, never another bot's it messaged
+          for (const ws of new Set(go.map(e => e.ws))) (fb => fb && fb.id === id && (fb.stopped = true))(followOf(state.workspaces.find(w => w.id === ws))) // R101: its own follows only, never another bot's it messaged
           save()
         }
         // R10: a Done: that says too little ("Done: task complete"): asked once what changed and where, before you're
@@ -1680,7 +1681,7 @@ export function botsWake() {
         const msg = (e as Error).message
         log(`bot ${b.name}: wake-up${tries ? ` (again, ${tries})` : ''}: ${msg}`)
         if (took && msg === 'stopped') return evDone(id, go) // your Stop isn't tried again
-        if (!(took && last)) for (const ws of was.keys()) (fb => fb && (fb.wakes && fb.wakes--, Object.assign(fb, was.get(ws))))(state.workspaces.find(w => w.id === ws)?.fromBot) // no wake spent; R84: nor an idle one; R101: only the ones this wake counted (its own), never another bot's
+        if (!(took && last)) for (const ws of was.keys()) (fb => fb && (fb.wakes && fb.wakes--, Object.assign(fb, was.get(ws))))(followOf(state.workspaces.find(w => w.id === ws))) // no wake spent; R84: nor an idle one; R101: only the ones this wake counted (its own), never another bot's
         save()
         // R102: each event by its own tries: one at its last lost (its chat says it failed (took), or the line below),
         // the rest again, each at its own next
@@ -1717,28 +1718,74 @@ export function botsNewDay() {
   const day = dayOf(now())
   for (const [id, said] of capSaid) if (said !== day) capSaid.delete(id), botsCatchUp(id), setImmediate(botsWake)
 }
+const followAnew = (f: NonNullable<Workspace['fromBot']>) => (delete f.stopped, delete f.wakes, delete f.idle, delete f.mark)
 // your message to it: what it stopped following (the limit, Stop, Done:) it follows again, its counts from 0
 // A99: a thread you stopped stays so till a message there (chat; none: the main one)
 export function botHeard(id: string, chat?: string) {
   const open = asksYou(id) // your answer to its question, maybe hours later: where its workspaces stand goes after it
   const still = new Set<string | undefined>()
   for (const t of state.bots?.find(b => b.id === id)?.threads ?? []) if (t.stopped) t.archived || t.id === botThreadOf(chat) ? delete t.stopped : still.add(t.id)
-  for (const w of state.workspaces) if (w.fromBot?.id === id && !(w.fromBot.stopped && w.fromBot.thread && still.has(w.fromBot.thread)) && (w.fromBot.stopped || w.fromBot.wakes || w.fromBot.mark !== undefined)) delete w.fromBot.stopped, delete w.fromBot.wakes, delete w.fromBot.idle, delete w.fromBot.mark // W31: idle from 0 too
+  for (const w of state.workspaces) {
+    const f = followOf(w)
+    if (f?.id === id && !(f.stopped && f.thread && still.has(f.thread)) && (f.stopped || f.wakes || f.mark !== undefined)) followAnew(f) // W31: idle from 0 too
+  }
   save()
   if (open) botsCatchUp(id)
 }
 // the Work tab's Stop following / Follow again: one workspace it started, its events dropped or back (its wakes from 0)
 export function botFollow(o: { id: string; ws: string; on: boolean }) {
   const b = findBot(o.id)
-  const fb = findWs(String(o.ws)).fromBot
+  const w = findWs(String(o.ws))
+  if (w.keptBy?.id === b.id) return o.on ? (followAnew(w.keptBy), save(), changed(), { ok: true }) : botKeepOff({ ws: w.id })
+  const fb = w.fromBot
   if (fb?.id !== b.id) throw new Error(`${b.name} didn't start that workspace`)
-  if (o.on) delete fb.stopped, delete fb.wakes, delete fb.unfollowed, delete fb.idle, delete fb.mark
+  if (o.on && ownerOf(w) && w.keptBy) throw new Error(`${w.keptBy.name} looks after it: take it back first`) // W54: one bot at most
+  if (o.on) followAnew(fb), delete fb.unfollowed
   else {
     fb.unfollowed = true
     delete fb.batch // your Stop following: you hear it (phone.ts botQuiet)
     evDone(b.id, (pending.get(b.id) ?? []).filter(e => e.ws === o.ws))
     joinLeave(b.id, t => t.ws === o.ws)
   }
+  save()
+  changed()
+  return { ok: true }
+}
+// W54: Give to bot…: a workspace of yours for a bot to look after, one bot at most: it hears its turns, Done check and PR
+// (followOf), and one line now, where it stands and your note. No right of a workspace it started (ai.ts mine)
+const KEEP_NOTE = 2000
+export function botKeepWs(o: { id: string; ws: string; note?: string }) {
+  if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
+  const b = findBot(o.id)
+  const ws = findWs(String(o.ws))
+  if (phoneHidden(ws)) throw new Error(`no workspace ${o.ws}`) // Recording mode
+  if (b.off) throw new Error(`${b.name} is off: turn it on first`)
+  if (ws.archived || ws.botTerm) throw new Error(ws.archived ? `${wsShown(ws)} is archived: restore it first` : "that's a bot's own terminal")
+  if (b.projects?.length && !b.projects.includes(ws.project)) throw new Error(`${wsShown(ws)} isn't in ${b.name}'s projects (its Settings › General)`)
+  const other = ownerOf(ws)
+  if (other && other.id !== b.id) throw new Error(`${other.name} follows it already: ${ws.keptBy ? 'take it back first' : 'its Workspaces tab stops that'}`)
+  if (ws.keptBy && ws.keptBy.id !== b.id) botKeepOff({ ws: ws.id }) // the one before is off or stopped
+  if (ws.fromBot?.id === b.id) delete ws.keptBy, followAnew(ws.fromBot), delete ws.fromBot.unfollowed // its own, followed again
+  else ws.keptBy = { id: b.id, name: b.name }
+  const its = state.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent')
+  const says = standing(ws, its, true)
+  const note = typeof o.note === 'string' ? line(o.note, KEEP_NOTE) : ''
+  evSet(b.id, (pending.get(b.id) ?? []).filter(e => e.gave !== ws.id || e.out)) // given again before it read the first
+  evAdd(b.id, { ws: '', gave: ws.id, text: `- ${where(ws)}, workspace ${ws.id}: the user gave you this workspace to look after: you hear its agents' turns, its Done check and its PR; merging, shipping or archiving it asks the user.${note ? ` The user's own words: ${JSON.stringify(note)}.` : ''} Where it stands: ${says?.what ?? (its.length ? 'its agent works' : 'no agent in it yet')}${quoteOf(says?.quoted)}` })
+  save()
+  changed()
+  setImmediate(botsWake)
+  return { bot: b.name, ws: ws.id }
+}
+// Take back: its events dropped, its waits there over
+export function botKeepOff(o: { ws: string }) {
+  const ws = findWs(String(o.ws))
+  const k = ws.keptBy
+  if (!k) throw new Error(`${wsShown(ws)} was given to no bot`)
+  delete ws.keptBy
+  if (ws.muted === false && !ws.fromBot) delete ws.muted // Unmute was about this bot's mute
+  evDone(k.id, (pending.get(k.id) ?? []).filter(e => e.ws === ws.id || e.gave === ws.id))
+  joinLeave(k.id, t => t.ws === ws.id)
   save()
   changed()
   return { ok: true }
@@ -1753,7 +1800,7 @@ export function botQuiet(id: string, thread?: string) {
   if (!b.joins?.length) delete b.joins
   for (const t of b.threads ?? []) if (!thread) delete t.stopped
     else if (t.id === thread) t.stopped = true
-  for (const w of state.workspaces) if (w.fromBot?.id === id && (!thread || w.fromBot.thread === thread)) w.fromBot.stopped = true
+  for (const w of state.workspaces) (f => f?.id === id && (!thread || f.thread === thread) && (f.stopped = true))(followOf(w))
   followsOff(id, undefined, thread)
   save()
 }
@@ -1767,7 +1814,7 @@ export function botTell(p: { from?: unknown; text?: unknown; files?: unknown }) 
   const text = typeof p.text === 'string' ? p.text.trim() : ''
   if (!text) throw new Error('laki bot tell: what to tell it')
   const f = state.settings?.bots === true ? followed(tab.workspace) : undefined
-  if (!f) throw new Error('no bot works with this workspace (one that started it, or sent its agent a task)')
+  if (!f) throw new Error('no bot works with this workspace (one that started it, was given it, or sent its agent a task)')
   const here = followsIn(f.ws, tab.id)
   const at = here.length ? tab.id : undefined // no wait on this tab: the bot that waits on another one of the workspace
   const bw = (at ? here : followsIn(f.ws)).map(x => x.f) // its wakes aren't counted (WAKE_MAX): TELL_MAX a task it sent

@@ -702,3 +702,77 @@ test("A103: a cap's reason that no Esc used never reaches a later one: gone as a
   const esc = 'was stopped (Esc) before it finished done'
   assert.deepEqual(said, ['the cap working', esc, esc, esc])
 })
+
+// W54: a workspace of yours given to a bot: a line at once with where it stands and your note, its events and limits as
+// one it started, kept over a restart; one live bot at most; Take back ends it; the user's alone
+test('W54: a workspace given to a bot wakes it as its own would, past a restart, till you take it back', async t => {
+  const { or, rig, bot, as, heard, lakis, agent, turn, end } = await world(t)
+  const a = await agent('claude', 'mine')
+  const wsOf = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === a.ws)
+  await turn(a.tab), await end(a.tab, 'Half way.')
+  await sleep(300)
+  assert.equal(or.hits.length, 0, 'yours: no bot hears it')
+  assert.match((await rig.cli('bot', 'follow', 'Helper', a.ws, 'keep', 'it "green"')).out, /gave .* to Helper/)
+  const said = await heard(1)
+  assert.match(said, /"mine" \(repo\), workspace \S+: the user gave you this workspace to look after/)
+  assert.match(said, /The user's own words: "keep it \\"green\\""\. Where it stands: claude ended its turn/)
+  assert.match(said, /Half way\./)
+  assert.deepEqual((await rig.rpc('botWorkspaces', as)).map((x: any) => [x.id, x.why, x.following]), [[a.ws, 'given to you', true]])
+  assert.equal((await wsOf()).keptBy.wakes, undefined, 'no wake of its counted for the give')
+
+  await turn(a.tab), await end(a.tab, 'Done now.')
+  assert.match(await heard(2), /What happened in the workspaces you work with[^]*"mine" \(repo\): claude ended its turn[^]*Done now\./)
+  assert.equal((await wsOf()).keptBy.wakes, 1)
+
+  // one bot at most, none of Recording mode's; the user's alone
+  const other = await rig.rpc('botAdd', { name: 'Other' })
+  await assert.rejects(rig.rpc('botKeepWs', { id: other.id, ws: a.ws }), /Helper follows it already/)
+  await assert.rejects(rig.rpc('botKeepWs', { id: bot.id, ws: a.ws, from: { ws: a.ws, tab: a.tab } }), /an agent can't/)
+  await rig.rpc('wsSet', { id: a.ws, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  await assert.rejects(rig.rpc('botKeepWs', { id: bot.id, ws: a.ws }), /no workspace/)
+  await rig.rpc('settingsSet', { recording: false })
+
+  // Stop, then your message: from 0, as one it started; then a restart
+  await rig.rpc('botStop', { id: bot.id })
+  assert.equal((await wsOf()).keptBy.stopped, true)
+  await turn(a.tab), await end(a.tab, 'Unheard.')
+  await rig.rpc('botAsk', { id: bot.id, text: 'go on' })
+  assert.deepEqual((await wsOf()).keptBy, { id: bot.id, name: 'Helper' })
+  await rig.stop()
+  await rig.start()
+  const n = (await lakis()).length
+  await until(async () => (await rig.tab(a.tab))?.status !== 'running', 'its tab back')
+  await turn(a.tab), await end(a.tab, 'After it.')
+  await until(async () => /"mine" \(repo\)/.test((await lakis()).slice(n).join('\n')), 'heard after a restart')
+
+  // Take back: its events go nowhere; then the other may have it, and gone with that bot
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+  await rig.cli('bot', 'unfollow', a.ws)
+  assert.equal((await wsOf()).keptBy, undefined)
+  const m = (await lakis()).length
+  await turn(a.tab), await end(a.tab, 'Yours.')
+  await sleep(800)
+  assert.equal((await lakis()).length, m)
+  await assert.rejects(rig.rpc('botKeepOff', { ws: a.ws }), /given to no bot/)
+  await rig.rpc('botKeepWs', { id: other.id, ws: a.ws })
+  assert.equal((await wsOf()).keptBy.name, 'Other')
+  await rig.rpc('botRm', { id: other.id })
+  assert.equal((await wsOf()).keptBy, undefined)
+})
+
+test('W54: a given workspace stops at its idle limit as one it started does', async t => {
+  const { rig, bot, heard, agent, turn, end } = await world(t)
+  await rig.rpc('botSet', { id: bot.id, idleMax: 2 }) // the diff scan's first answer counts as a move
+  const a = await agent('claude', 'mine')
+  await rig.rpc('botKeepWs', { id: bot.id, ws: a.ws })
+  await heard(1)
+  const wsOf = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === a.ws)
+  for (let i = 2; i < 12 && !(await wsOf()).keptBy.stopped; i++) {
+    await turn(a.tab), await end(a.tab, `Turn ${i}`)
+    await until(async () => (await wsOf()).keptBy.stopped || (await wsOf()).keptBy.wakes === i - 1, `wake ${i - 1}`)
+    await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+  }
+  assert.equal((await wsOf()).keptBy.stopped, true)
+  assert.ok((await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.some((x: any) => /I stop following mine: say continue/.test(x.text)))
+})

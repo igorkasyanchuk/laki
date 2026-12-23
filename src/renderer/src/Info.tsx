@@ -81,6 +81,7 @@ export type WsInfo = {
   started?: { id: string; name: string }[] // the ones its agents started
   client?: string // T1: the trusted client that started it (laki client)
   fromBot?: { id: string; name: string } // Bots: the bot that started it
+  keptBy?: { id: string; name: string } // W54: the one you gave it to
   copied?: { behind: string[]; diverged: string[] } // copied.ts: copied files (.env…) the checkout changed since
   tabBy?: MadeBy // who made its open tab (types.ts madeBy), when that's not you
 }
@@ -716,6 +717,13 @@ export function InfoTab(p: {
             <Row k="created by" tip="A bot started this one (Bots): a click opens its chat">
               <a href="#" onClick={e => (e.preventDefault(), p.onOpen(`laki://bots/${encodeURIComponent(w.fromBot!.id)}`))}>
                 {w.fromBot.name}
+              </a>
+            </Row>
+          )}
+          {w.keptBy && (
+            <Row k="followed by" tip="You gave it to this bot: it hears its turns, Done check and PR. Take back: its menu">
+              <a href="#" onClick={e => (e.preventDefault(), p.onOpen(`laki://bots/${encodeURIComponent(w.keptBy!.id)}`))}>
+                {w.keptBy.name}
               </a>
             </Row>
           )}

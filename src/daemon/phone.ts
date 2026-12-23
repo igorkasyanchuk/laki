@@ -10,6 +10,7 @@ import { botCant, denyOf, groupAsks, secretText, type WaitKind, waitKind } from 
 import type { Ask } from '../shared/types.ts'
 import { badgeOf } from '../shared/nextStep.ts'
 import { plainLines } from '../shared/island.ts'
+import { followOf } from '../shared/botLive.ts'
 import { ALERT_WAIT, answerOk, type Bot, botsOn, type PopupView, type PushFail, pushOn, type Tab, type TabView, type Webhook, type Workspace } from '../shared/types.ts'
 import type { RiskLine } from '../shared/walk.ts'
 import { answered } from './askStreak.ts'
@@ -142,13 +143,13 @@ export const ownMute = (ws?: Workspace) => !!ws && (!!ws.muted || !!state.projec
 export const mutedWs = (ws?: Workspace) => ownMute(ws) || (!!ws && botQuiet(ws))
 export const hearHooks: { hears?: (b: Bot) => boolean } = {} // A90: bots.ts botHears: a bot off, paused, resting or past its spend a day hears nothing
 export const batchHooks: { runs?: (ws: string) => boolean } = {} // botBatch.ts: a batch not ended has a step there
-// a workspace a bot started and still follows is muted for you (its Settings' Muted for you, on unless turned off): the
+// a workspace a bot started, or you gave it (W54), and it still follows is muted for you (its Settings' Muted for you, on unless turned off): the
 // bot hears its agents' asks and finishes. Not while one of them waits on what that bot can't answer (shared/ask.ts
 // botCant), nor once you unmuted it (muted: false) or the bot let it go (stopped, unfollowed, off, deleted, Bots off), nor
 // while it hears nothing itself (hearHooks: paused, snoozed, its quiet hours, past its spend a day), nor while a turn of
 // it is held (Risk Hold) or an agent there loops
 export function botQuiet(ws: Workspace, tabs?: readonly TabView[]) {
-  const fb = ws.fromBot
+  const fb = followOf(ws)
   if (ws.muted !== undefined || !fb || fb.stopped || (fb.unfollowed && !(fb.batch && batchHooks.runs?.(ws.id))) || !botsOn(state.settings)) return false // a batch's: while it runs, the batch tells its bot
   const b = state.bots?.find(x => x.id === fb.id && !x.off)
   if (!b || b.muteWs === false || hearHooks.hears?.(b) === false) return false
@@ -157,7 +158,8 @@ export function botQuiet(ws: Workspace, tabs?: readonly TabView[]) {
   const waits = tabs ? tabs.filter(t => t.status === 'waiting') : state.tabs.filter(t => t.workspace === ws.id && statusOf(t) === 'waiting').map(t => tabView(t, 'waiting'))
   // A87: its hook's question whose menu isn't read: drawn after the hook, so the bot's for MENU_MS; not read by then, yours
   const unread = (t: TabView) => !t.ask?.options.length && Date.now() - (rtOf(t.id).waitAt ?? Date.now()) >= MENU_MS
-  return !waits.some(t => (tool => (tool ? tool !== 'AskUserQuestion' || !b.answerAgents || unread(t) : botCant(t, !!b.answerAgents)))(rtOf(t.id).perm?.tool))
+  const answers = !!b.answerAgents && !ws.keptBy // botAnswer.ts: only in a workspace it started
+  return !waits.some(t => (tool => (tool ? tool !== 'AskUserQuestion' || !answers || unread(t) : botCant(t, answers)))(rtOf(t.id).perm?.tool))
 }
 const MENU_MS = Number(process.env.LAKI_MENU_MS) || 5000 // the env: tests'
 // A90: the asks a bot's mute kept from the phone (tab: its words and the wait's start, noted as the view has it): one whose bot stops hearing while it
