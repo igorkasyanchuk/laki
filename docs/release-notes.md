@@ -69,6 +69,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - `laki phone send` looks for secrets in a .docx, .xlsx or .pptx too: one with a key stays on the Mac, a clean one no longer carries the warning.
 - Telegram: `/new <project> --branch <name> <task>` starts a workspace on a local branch you have, and a project's 🌿 On branch in /menu lists the free ones to pick from (Control level).
 - Slack: `status`, `diff <workspace>`, `screen <workspace>` and `quiet 2h` in the DM with Laki's app, as in Telegram.
+- Phone pushes that stop getting to your phone are said: after three failures in a row a notice in the window and Settings › Phone pushes say which way and why.
 
 ## 0.108.0 · Dec 23, 2026
 

@@ -10,7 +10,7 @@ import { botCant, denyOf, groupAsks, secretText, type WaitKind, waitKind } from 
 import type { Ask } from '../shared/types.ts'
 import { badgeOf } from '../shared/nextStep.ts'
 import { plainLines } from '../shared/island.ts'
-import { ALERT_WAIT, answerOk, type Bot, botsOn, type PopupView, pushOn, type Tab, type TabView, type Webhook, type Workspace } from '../shared/types.ts'
+import { ALERT_WAIT, answerOk, type Bot, botsOn, type PopupView, type PushFail, pushOn, type Tab, type TabView, type Webhook, type Workspace } from '../shared/types.ts'
 import type { RiskLine } from '../shared/walk.ts'
 import { answered } from './askStreak.ts'
 import { answer, changed, clients, log, rtOf, save, sessions, state, statusOf, tabView, touched, view } from './core.ts'
@@ -20,8 +20,8 @@ import { type Push, pushTo, replies, type Tap, tapOf, type Vapid, vapidNew, webP
 import { flowHooks } from './schedule.ts'
 import { saysNo } from './rpcGates.ts'
 import { redact } from './share.ts'
-import { tgAnswers, tgDone, tgOn, tgPush } from './telegram.ts'
-import { type SlackRef, slackDone, slackOn, slackPush } from './slack.ts'
+import { scrub, tgAnswers, tgDone, tgOn, tgPush } from './telegram.ts'
+import { type SlackRef, slackDone, slackOn, slackPush, slackScrub } from './slack.ts'
 import { risky } from '../shared/ask.ts'
 import { register } from './ticks.ts'
 import { unansweredHeard } from './unanswered.ts'
@@ -66,6 +66,26 @@ function to(kind: 'waiting' | 'done' | 'any', bell = false, ws?: string): To {
   // the webhook's waits, on while one of its rows is (phone's waitKind picks the row as the menu is drawn)
   return { hook: pushOn(w) && on(w.waiting !== false || Object.values(w.waits ?? {}).some(Boolean), w.done === true) ? w : undefined, tg: tgOn() && asked && on(t?.waiting, t?.done !== false), sl: slackOn() && (kind === 'waiting' || (kind === 'done' && !!state.slack?.progress)) }
 }
+// M38: each way out as its pushes went: the last that got there, how many failed in a row since and why the last did (no
+// address, token or chat in it). FAILS of them: in the view (pushFails), till one gets there, its address changes or it's
+// turned off. ponytail: in memory, a restart counts from none
+const FAILS = 3
+type Went = { key: string; n: number; why: string; ok?: number }
+const went: Partial<Record<PushFail['to'], Went>> = {}
+const hookKey = (w?: Webhook) => `${w?.format ?? 'ntfy'} ${w?.url ?? ''}`
+function pushWent(to: PushFail['to'], key: string, e?: Error) {
+  const w = went[to]?.key === key ? went[to]! : (went[to] = { key, n: 0, why: '' })
+  const said = w.n >= FAILS
+  if (e) {
+    const code = (e.cause as { code?: string } | undefined)?.code // fetch failed: why, in its cause alone
+    w.n++, (w.why = redact(slackScrub(scrub(`${e.message}${code ? ` (${code})` : ''}`))).replace(/https?:\/\/\S+/g, 'its address').slice(0, 160))
+  } else (w.n = 0), (w.ok = Date.now())
+  if (said || w.n >= FAILS) changed()
+}
+export function pushFails(): PushFail[] {
+  const on = { webhook: pushOn(state.settings?.webhook) && went.webhook?.key === hookKey(state.settings?.webhook), telegram: tgOn(), slack: slackOn() }
+  return (Object.keys(on) as PushFail['to'][]).flatMap(to => (w => (on[to] && w && w.n >= FAILS ? [{ to, n: w.n, why: w.why, ...(w.ok && { ok: w.ok }) }] : []))(went[to]))
+}
 // a push to each: buttons (a nonce, kept in awaiting with what it asks) where taps come back (ask), Telegram's message
 // id kept with it for tgDone. tgTaps false: none on Telegram (remote access's Keep: never from Telegram)
 function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep' | 'key' | 'held' | 'popup' | 'group' | 'goOn' | 'tool'>, o: { ms?: number; what?: string; tgTaps?: boolean; tg?: Partial<Push>; slTaps?: boolean; sl?: Partial<Push> } = {}) {
@@ -76,16 +96,16 @@ function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep'
   if (nonce) awaiting.set(nonce, { ...ask!, until: Date.now() + (o.ms ?? 864e5), hook, tg, sl, push: p }), hook && listen(t.hook!)
   const what = o.what ?? p.tab
   if (t.hook) pushTo(t.hook, { ...p, ...(nonce && hook ? { nonce, key: tapKey() } : ask?.held !== undefined && { options: undefined, note: undefined }) }) // M12: no tap comes back: no Keep to read as one
-     .catch(e => log(`push ${what}: ${e.message}`))
+     .then(() => pushWent('webhook', hookKey(t.hook)), e => (pushWent('webhook', hookKey(t.hook), e), log(`push ${what}: ${e.message}`)))
   if (t.tg)
     tgPush({ ...p, ...o.tg, ...(nonce && tg && { nonce }) }).then(
-      msg => void (nonce && msg && (a => a && (a.msg = msg))(awaiting.get(nonce))),
-      e => log(`telegram ${what}: ${e.message}`),
+      msg => (pushWent('telegram', ''), void (nonce && msg && (a => a && (a.msg = msg))(awaiting.get(nonce)))),
+      e => (pushWent('telegram', '', e), log(`telegram ${what}: ${e.message}`)),
     )
   if (t.sl)
     slackPush({ ...p, ...o.sl, ...(nonce && sl && { nonce }), taps: o.slTaps !== false }).then(
-      refs => void (nonce && sl && refs.length && (a => (a ? (a.slMsg = refs) : slackDone(refs, p, 'Answered in Laki')))(awaiting.get(nonce))), // answered before its cards were up: their buttons gone at once
-      e => log(`slack ${what}: ${e.message}`),
+      refs => (pushWent('slack', ''), void (nonce && sl && refs.length && (a => (a ? (a.slMsg = refs) : slackDone(refs, p, 'Answered in Laki')))(awaiting.get(nonce)))), // answered before its cards were up: their buttons gone at once
+      e => (pushWent('slack', '', e), log(`slack ${what}: ${e.message}`)),
     )
 }
 // X49: a tab at its plan limit, told whoever opened its workspace: when it resets, and a button that goes on with the
@@ -574,7 +594,7 @@ export function phoneRemoteIdle(text: string) {
   if (t.hook || t.tg || t.sl) send(t, { event: 'remote', workspace: '', tab: '', agent: 'Laki', title: text, options: [{ n: 1, label: 'Keep' }] }, { keep: true, key: 'keep' }, { ms: 15 * 60_000, what: 'remote access', tgTaps: false, tg: { options: undefined }, slTaps: false, sl: { options: undefined } })
 }
 // Settings' Send test: the webhook as the page has it, answered (not fired and forgotten)
-export const webhookTest = (w: Webhook) => pushTo(w ?? {}, { event: 'test', workspace: '', tab: '', agent: 'Laki' }).then(() => true)
+export const webhookTest = (w: Webhook) => pushTo(w ?? {}, { event: 'test', workspace: '', tab: '', agent: 'Laki' }).then(() => (pushWent('webhook', hookKey(w)), true))
 
 // M4: Web Push's taps (the service worker's action, POST /tap: main.ts), signed as ntfy's are
 export async function tapIn(body: string) {

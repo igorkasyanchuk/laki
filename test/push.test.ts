@@ -205,6 +205,51 @@ test('pushes: one per state change of a tab, done only when on, none when muted;
   await assert.rejects(rig.rpc('webhookTest', {}), /needs a URL/)
 })
 
+test('M38: three pushes in a row that fail are in the view, with why and no address; the next that gets there clears it, and so does another address', async t => {
+  let status = 404
+  let got = 0
+  const server = createServer((req, res) => (req.resume(), got++, res.writeHead(status).end()))
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
+  t.after(() => void server.close())
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/topic-fake-secret`
+  const rig = await fresh(t, { env: { LAKI_PUSH_WAIT_MS: '50' } })
+  const proj = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: proj.id, preset: 'claude' })
+  const tab = await rig.tab(ws.id)
+  await until(async () => (await rig.screen(tab.id)).includes('>'), 'claude up')
+  await rig.rpc('settingsSet', { webhook: { url, format: 'json', waiting: false, done: true }, pushAtMac: 'push' })
+  const turn = async () => {
+    const was = got
+    await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+    await sleep(150) // the view goes out with it running: that turn's end is a new push
+    await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { hook_event_name: 'Stop', last_assistant_message: 'done' } })
+    await until(() => got > was, 'its push')
+  }
+  const fails = async () => (await rig.rpc('state')).pushFails
+  await turn(), await turn()
+  await sleep(100)
+  assert.equal(await fails(), undefined, 'two: not yet')
+  await turn()
+  assert.deepEqual(await until(fails, 'said'), [{ to: 'webhook', n: 3, why: 'the webhook answered 404 Not Found' }])
+  assert.ok(!JSON.stringify(await fails()).includes('fake-secret'))
+  status = 200
+  await turn()
+  await until(async () => !(await fails()), 'one got there: gone')
+  // nothing answers there: why, the address left out; Send test that gets there clears it, and so does another address
+  status = 500
+  await turn(), await turn(), await turn()
+  const [f] = await until(fails, 'again')
+  assert.ok(f.ok > Date.now() - 60_000, 'when the last one got there')
+  status = 200
+  await rig.rpc('webhookTest', { url, format: 'json' })
+  assert.equal(await fails(), undefined)
+  status = 500
+  await turn(), await turn(), await turn()
+  await until(fails, 'and again')
+  await rig.rpc('settingsSet', { webhook: { url: `${url}-2`, format: 'json', done: true } })
+  assert.equal(await fails(), undefined)
+})
+
 test("answer from the phone: a workflow's Ask you pushed with its choices, a tap answers it and the run goes on; not once the app answered; no buttons without Answer from the phone", async t => {
   const posts: any[] = []
   const queue: string[] = []

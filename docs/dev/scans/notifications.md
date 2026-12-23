@@ -104,6 +104,10 @@ Telegram has buttons for such a wait only when it's harmless (M6, `run.quick`: s
 you's or a breakpoint's, no word that ships, sends, merges, deletes… in its question or choices (`safeFlowButtons`), and
 no answer that goes straight to an `OUTWARD` action; a confirm's never. `takeTap` takes Telegram's then (`a.flow && a.tg`).
 
+M38: how each way's pushes went (`pushWent`, phone.ts: the webhook by its address, Telegram, Slack; in memory): 3 failed in a
+row are the view's `pushFails` (`{ to, n, why, ok }`, no address or token in it), until one gets there, Send test does, or its
+address changes: a line in Settings › Phone pushes and one toast (App.tsx). A Slack push counts as failed when no paired person got it.
+
 X9: Slack (`slack.ts`, `state.slack`, the view's `slack` by `slackView`: no token, no code) rides `phone.ts`' `send`
 as Telegram does: `to()`'s `sl` (an agent's waits; a turn's end only with `progress`), the nonce kept with `sl` and its
 cards (`slMsg`, `slackDone` edits them), `takeTap(tap, false, true)` for a paired user's `block_actions` (an agent's ask,

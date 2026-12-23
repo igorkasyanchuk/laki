@@ -82,6 +82,7 @@ export async function slackPush(p: Push & { nonce?: string; taps?: boolean }): P
     ...(more ? [{ type: 'context', elements: [{ type: 'mrkdwn', text: p.taps === false ? `${p.tab ? 'A risky command: answer' : 'Answer'} it in Laki on your Mac.` : 'Its other choices (always allow…): in Laki on your Mac.' }] }] : []),
   ]
   const refs: SlackRef[] = []
+  let bad: Error | undefined
   for (const u of state.slack?.users ?? []) {
     try {
       const channel = await dmOf(u.id)
@@ -89,9 +90,10 @@ export async function slackPush(p: Push & { nonce?: string; taps?: boolean }): P
       const m = await say(channel, text, undefined, blocks)
       if (m.ts) refs.push({ channel, ts: m.ts })
     } catch (e) {
-      log(`slack: a push to ${u.id}: ${slackScrub((e as Error).message)}`)
+      log(`slack: a push to ${u.id}: ${slackScrub((bad = e as Error).message)}`)
     }
   }
+  if (bad && !refs.length) throw bad // nobody has it (M38)
   return refs
 }
 // an agent's file (phoneFile.ts), to each paired user: in a thread of its own, under a line that says who it's from

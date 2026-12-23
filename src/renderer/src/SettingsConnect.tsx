@@ -1,6 +1,6 @@
 // Settings' connect sections: phone pushes, Telegram, tunnels, remote access and the simulators. Settings.tsx re-exports it.
 import type { Call, ParamsOf } from '../../shared/api'
-import { ANSWER_WHY, answerOk, type InHook, type KeyLeft, type NamedTunnel, type SimCheck, type SimDev, type SlackView, type TelegramView, type TgLevel, type Webhook, webhookUrl } from '../../shared/types'
+import { ANSWER_WHY, answerOk, type InHook, type KeyLeft, type NamedTunnel, PUSH_TO, type PushFail, type SimCheck, type SimDev, type SlackView, type TelegramView, type TgLevel, type Webhook, webhookUrl } from '../../shared/types'
 import { pinPrint } from '../../shared/pins'
 import { secretLabel } from '../../shared/env'
 import { hookCurl } from '../../shared/clientRecipes'
@@ -31,7 +31,7 @@ const DETAIL_SAYS = (d: Webhook['detail']) =>
       ? 'Only which agent, in which workspace, waits or is done. Nothing it shows: no question, no choices, no buttons.'
       : "The agent's name and workspace, the question it asks or its last question, and its numbered choices, as they are on its screen: a command or a file path may be among them."
 type AtMac = { pushAtMac?: 'hold' | 'push'; pushAfter?: number; pushIdle?: number }
-export function WebhookSection({ w, onChange: put, test, mac, onMac }: { w: Webhook; onChange: (w: Webhook) => void; test?: (w: Webhook) => Promise<unknown>; mac?: AtMac; onMac?: (o: AtMac) => void }) {
+export function WebhookSection({ w, onChange: put, test, mac, onMac, fails }: { w: Webhook; onChange: (w: Webhook) => void; test?: (w: Webhook) => Promise<unknown>; mac?: AtMac; onMac?: (o: AtMac) => void; fails?: PushFail[] }) {
   // a URL or format answers can't use (a public ntfy.sh topic) turns them off: the daemon refuses them on
   const onChange = (n: Webhook) => put(n.answer && !answerOk(n) ? { ...n, answer: false } : n)
   const tapOk = answerOk(w)
@@ -51,6 +51,11 @@ export function WebhookSection({ w, onChange: put, test, mac, onMac }: { w: Webh
         subscribes to; Slack: an incoming webhook; generic JSON gets{' '}
         <code>{'{event, workspace, tab, agent, message, ts}'}</code>. Muted workspaces and tabs don't push. Telegram has its own section (Settings › Telegram).
       </p>
+      {fails?.map(f => (
+        <p key={f.to} className="error small" role="status">
+          {PUSH_TO[f.to]} don't get to your phone: {f.why} ({f.n} in a row{f.ok ? `, the last that did ${new Date(f.ok).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : ''}).
+        </p>
+      ))}
       <Group title="Where to">
       <div className="grid2">
         <label>

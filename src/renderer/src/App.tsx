@@ -1,7 +1,7 @@
 import type { Call, Method, ParamsOf } from '../../shared/api'
 import { unloadStep } from '../../shared/browserBudget'
 import { type CSSProperties, type Dispatch, lazy, type SetStateAction, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { liveOn, profileOn, stripHidden, voiceRecords, type AchievementsKept, type Agent, type ArtPick, AGENT_NAMES, aiOn, botsOn, flowsOn as flowsOnIn, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
+import { liveOn, profileOn, PUSH_TO, stripHidden, voiceRecords, type AchievementsKept, type Agent, type ArtPick, AGENT_NAMES, aiOn, botsOn, flowsOn as flowsOnIn, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
 import { ruleFrom } from '../../shared/ask'
 import { stamp } from '../../shared/stamp'
 import { newsSince, type UpdateState } from '../../shared/update'
@@ -694,6 +694,13 @@ export function App() {
       e => (/^(the AI is still|the AI is at work|not connected)/.test(e.message) && tries < 240 ? void setTimeout(() => askLater(text, tries + 1), 15000) : say(`${tries >= 240 || /^(Laki AI is off|ask something|no OpenRouter API key|not connected)/.test(e.message) ? 'Not asked' : 'Failed'}: ${e.message} (${clip(text)})`)),
     )
   }
+  // M38: pushes that stopped getting to the phone: said once, till they go again
+  const failsSaid = useRef<string[]>([])
+  useEffect(() => {
+    const now = view?.pushFails ?? []
+    for (const f of now) if (bridge && !failsSaid.current.includes(f.to)) toast(`${PUSH_TO[f.to]} don't get to your phone: ${f.why}`, () => setDialog({ section: f.to === 'webhook' ? 'webhook' : 'telegram' }), 'Settings')
+    failsSaid.current = now.map(f => f.to)
+  }, [view?.pushFails])
   useEffect(() => {
     const n = missed.current.length
     if (n) toast(n > 1 ? `${n} messages for later weren't sent: Laki was closed when they were due` : `A message for later wasn't sent: Laki was closed at ${clock(missed.current[0].end)} (${clip(missed.current[0].text!, 40)})`)

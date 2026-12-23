@@ -429,3 +429,4 @@ needs no bump: `settingsSet` keeps any field.
 420: a bot room's `answering` in the view (the bots at work on its messages); `botRoomStop({ group })`: they stop, nothing is handed on (A77, cap `room.stop`)
 421: a bot's Activity rows of files it replaced (`undo`); `botFileUndo({ id, at })`: the old one back while nothing changed it since (A93, cap `bot.fileUndo`)
 422: `botStop`'s `thread`: that thread's turn alone, and what it follows; a bot's `turns` in the view: its chats at work, more than one (A99)
+423: the view's `pushFails`: a way pushes go to the phone (webhook, Telegram, Slack) that failed 3 or more in a row, and why (M38)

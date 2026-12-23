@@ -288,6 +288,7 @@ export function Pages({ app }: { app: AppCtx }) {
           here={ws?.project}
           projects={view.projects.filter(p => !p.kind).map(p => ({ ...p, git: p.git !== false })) /* Terminals and Browsers: not projects, nothing to set */}
           kept={view.secretsKept ?? []}
+          pushFails={view.pushFails}
           secrets={{ held: view.secretsHeld, locked: view.secretsLocked, left: view.secretsLeft }}
           archived={view.archivedProjects}
           updateIdle={!!view.updateIdle}

@@ -79,7 +79,7 @@ import { helperBin } from '../shared/helper.ts'
 import { type GateBy, toolGate, toolGateOn, urlKey, scanWidgets, widgetEvent, widgetGates, widgetHome, widgetsGone, widgetsOff, widgetsView, widgetTick, widgetTools, toolsKey, toolResult } from './widgets.ts'
 import { artifacts, canvases, keepPublished, links, type Published, publishedBy } from './artifacts.ts'
 import { asleep, behind, isLive, restoredAt, sleepNow, wake } from './resources.ts'
-import { botQuiet, phone, phoneLong, prune, pushed, riskTold } from './phone.ts'
+import { botQuiet, phone, phoneLong, prune, pushed, pushFails, riskTold } from './phone.ts'
 import { lastKeep, screenSaid } from './reply.ts'
 import { tgMigrate, tgView, tgWsGone } from './telegram.ts'
 import { slackView } from './slack.ts'
@@ -939,6 +939,7 @@ export function view(): View {
     ...(askFrosted.on && !state.settings?.frostedAsked && (state.settings?.design ?? 'classic') === 'classic' && { askFrosted: true }),
     ...(t => t && { telegram: t })(tgView()), // Settings › Telegram: no token, no code
     ...(s => s && { slack: s })(slackView()), // X9: Settings › Telegram › Slack: the same
+    ...(l => l.length > 0 && { pushFails: l })(pushFails()), // M38
     ...(s => s && { servers: s })(serversView()), // X10: other Lakis' snapshots, read only
     ...(state.settings?.bots === true && state.botRooms?.length && { botRooms: state.botRooms.map(r => (at => (at?.length ? { ...r, answering: at } : r))(roomHooks.answering?.(r))) }), // X11, A77
     ...((m => m && { managed: m })(managedView())),

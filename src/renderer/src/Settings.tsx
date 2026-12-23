@@ -12,7 +12,7 @@ import { Terminal } from '@xterm/xterm'
 import { termBroadcast } from './termBc'
 import { type CSSProperties, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { WaitKind } from '../../shared/ask'
-import { agentOn, profileOn, PERM_RANK, PERM_WORDS, type Agent, CHAT_KEEP_DAYS, prefixOk, SCROLLBACK, voiceRecords, WS_TRASH_DAYS, BACKUP_DIR, type Cap, type CostWarn, type HealthRow, type KeyLeft, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, type NotifyKind, type OwnPrice, type QuotaSource, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, type ServerView, type SlackView, specsOn, type TelegramView, type VoiceSettings, type Webhook, type WhenDone } from '../../shared/types'
+import { agentOn, profileOn, type PushFail, PERM_RANK, PERM_WORDS, type Agent, CHAT_KEEP_DAYS, prefixOk, SCROLLBACK, voiceRecords, WS_TRASH_DAYS, BACKUP_DIR, type Cap, type CostWarn, type HealthRow, type KeyLeft, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, type NotifyKind, type OwnPrice, type QuotaSource, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, type ServerView, type SlackView, specsOn, type TelegramView, type VoiceSettings, type Webhook, type WhenDone } from '../../shared/types'
 import { isCopilot, isCursor } from '../../shared/install'
 import { ago } from '../../shared/widget'
 import { exportable, importable, type RunAction, STALE_AFTER, type Template } from './text'
@@ -648,6 +648,7 @@ export function SettingsPage(p: {
   ptyHostOff?: string // R9: why new terminals run in the daemon (view.ptyHostOff)
   ptyInDaemon?: number // and how many of them a restart of it stops
   backupLast?: { at: number; file: string; bytes: number } // #B2: the last weekly backup (view.backupLast)
+  pushFails?: PushFail[] // Phone pushes: the ways that fail (view.pushFails)
   secrets?: { held?: string[]; locked?: string[]; left?: KeyLeft[] } // Security › With Laki closed: the Keychain's names (view.secretsHeld, secretsLocked); left: key files still in plain text (secretsLeft)
   clients?: { show: (label: string) => void; copy: (text: string) => void; view?: OpenFrom } // T12: Security › Trusted clients (the app's window: a client's list is yours); view: What's open's
   onUpdateIdle?: (on: boolean) => void
@@ -2870,7 +2871,7 @@ export function SettingsPage(p: {
           {sec === 'voice' && bridge && (
             <OutLoud s={s} set={set} />
           )}
-          {sec === 'webhook' && <WebhookSection w={s.webhook ?? {}} onChange={webhook => set({ webhook })} test={p.webhookTest} mac={{ pushAtMac: s.pushAtMac, pushAfter: s.pushAfter, pushIdle: s.pushIdle }} onMac={set} />}
+          {sec === 'webhook' && <WebhookSection fails={p.pushFails} w={s.webhook ?? {}} onChange={webhook => set({ webhook })} test={p.webhookTest} mac={{ pushAtMac: s.pushAtMac, pushAfter: s.pushAfter, pushIdle: s.pushIdle }} onMac={set} />}
           {sec === 'telegram' && p.call && p.telegram && (<><TelegramSection tg={p.telegram} call={p.call} />{!!bridge && <SlackSection sl={p.slack ?? { token: false }} call={p.call} />}</>)}
           {on('pr') && (
             <>
