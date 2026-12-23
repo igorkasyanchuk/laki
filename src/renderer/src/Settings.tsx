@@ -7,7 +7,7 @@ import type { Call } from '../../shared/api'
 import { BrowserGate, SignInsGroup, Terminals, TrustedClients, WhatsOpen } from './SettingsClients'
 import type { OpenFrom } from '../../shared/whatsOpen'
 import { FitAddon } from '@xterm/addon-fit'
-import { BASIC, FIND, findKey, freshOf, isBasic, PARENTS, SECTIONS, settingHits, type SettingsView, spotSection, spotTitle, viewFor, viewSaved } from '../../shared/settingsMap'
+import { BASIC, FIND, findKey, freshOf, isBasic, PARENTS, projectHits, SECTIONS, settingHits, type SettingsView, spotSection, spotTitle, viewFor, viewSaved } from '../../shared/settingsMap'
 import { Terminal } from '@xterm/xterm'
 import { termBroadcast } from './termBc'
 import { type CSSProperties, Fragment, useEffect, useMemo, useRef, useState } from 'react'
@@ -657,6 +657,7 @@ export function SettingsPage(p: {
   onPaths?: (id: string, paths: string[]) => Promise<unknown> // F6: a project's folders in a monorepo
   renameProjects?: boolean
   section?: string // where it opens: a section's id, or project:<id>
+  here?: string // the project you're in: its cards first in Find (F62)
   script?: keyof Scripts // a project's script tab to show
   spot?: string // a group's title to open at, lit (Run ▾'s Edit the run script…, Edit actions…)
   skill?: SkillApi
@@ -1011,6 +1012,7 @@ export function SettingsPage(p: {
     ? []
     : [
         ...settingHits(findQ, sections).map(r => (isBasic([r.sec, r.title]) ? { ...r, where: `${r.where} · Basic` } : r)),
+        ...projectHits(findQ, p.projects ?? [], p.here),
         ...(p.projects ?? []).filter(x => hits(`${x.name} project`)).map(x => ({ sec: `project:${x.id}`, title: x.name, where: 'Project' })),
       ])
   const changed = changedRows(s, p.managed?.keys).filter(r => sections.some(x => x.id === r.sec)) // U120: not as Laki has them; each stated on Reset (an unset key wouldn't replace the saved one)

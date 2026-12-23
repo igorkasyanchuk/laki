@@ -285,6 +285,7 @@ export function Pages({ app }: { app: AppCtx }) {
             if (s.presets && s.presets.length > (settings.presets ?? view.presets).length) earn('profile')
             call('settingsSet', s).catch(() => {})
           }}
+          here={ws?.project}
           projects={view.projects.filter(p => !p.kind).map(p => ({ ...p, git: p.git !== false })) /* Terminals and Browsers: not projects, nothing to set */}
           kept={view.secretsKept ?? []}
           secrets={{ held: view.secretsHeld, locked: view.secretsLocked, left: view.secretsLeft }}

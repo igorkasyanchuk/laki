@@ -29,6 +29,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - PDF notes: a page with a box on no words (a chart, a scan) goes to the agent as a picture with its boxes drawn on.
 - Extensions and workflows can answer artifact.new: a new file among a workspace's artifacts.
 - ⌘K finds every setting: a plain switch turns on or off right there, the rest open in Settings.
+- Find a setting finds a project's own cards too: its Done check, scripts, env, rules, branch prefix.
 
 ## 0.108.0 · Dec 23, 2026
 

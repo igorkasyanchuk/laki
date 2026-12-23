@@ -3668,8 +3668,8 @@ and what it costs; a hint stays one line, the rest is in its ? card.
 *Basic | All*, above the sections: Basic shows the settings most people change, in four parts (*Agents*: the default
 agent and sign-ins; *Notifications*; *Look*: theme, interface font, terminal text; *Git & PRs*: worktrees, the Done
 check, PR checks), All every section. A new install starts on Basic, one with projects on All; Find a setting and a
-link to a section open All. ⌘F goes to *Find a setting*; ↓↑ pick a match, ⏎ opens it, Esc clears the words first.
-⌘K finds them too: a plain switch shows On or Off there and ⏎ turns it (*Undo* in its toast), ⇥ opens it in Settings. Appearance is three sections: *Theme & type*, *Layout* (the rail, sidebar, rows, bars,
+link to a section open All. ⌘F goes to *Find a setting*; ↓↑ pick a match, ⏎ opens it, Esc clears the words first. A project's own
+cards (its Done check, scripts, branch prefix…) come up too, the project you're in first. ⌘K finds settings too: a plain switch shows On or Off there and ⏎ turns it (*Undo* in its toast), ⇥ opens it in Settings. Appearance is three sections: *Theme & type*, *Layout* (the rail, sidebar, rows, bars,
 window designs and, under them, *Window*: glass, how see-through each part is with a *Reset* (Frosted's *Window* starts at 0: the sidebar see-through, the main card solid, menus and dialogs frosted; past 0 they're tinted glass with a lit rim; Settings, the Board, Bots, the Reader and the
 review run on under the list, which floats over them as glass, a terminal never), the background picture) and *Extras* (floating bubbles, Dock icon, Custom CSS). *Reset the interface* is General ›
 *Reset* (type reset to go on). A new install starts with the base fetched from origin before each worktree (*Sync the

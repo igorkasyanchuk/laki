@@ -380,6 +380,32 @@ export function settingHits(q: string, sections: readonly { id: string; label: s
   return hits.filter((r, i) => hits.findIndex(x => x.sec === r.sec && x.title === r.title) === i)
 }
 
+// F62: a project's own cards (SettingsProject.tsx, Settings › <project>): the title as the page writes it, words it goes by
+export const PROJECT_FIND: [string, string][] = [
+  ['Done check', 'done check test lint verify run after turn ends second opinion reviewer flaky'],
+  ['Scripts', 'setup teardown run dev server test lint format deploy script command ticket pr title'],
+  ['Env', 'env environment variables'],
+  ['MCP servers', 'mcp server tools import'],
+  ['Auto-answer rules', 'allow permission approve ask bash command rule automatically yes'],
+  ['Always ask for', 'permission path files protected sensitive ask never automatically'],
+  ['MCP tool rules', 'mcp tool deny ask argument permission'],
+  ['Worktrees', 'worktree folder where path submodules location'],
+  ['Branch prefix', 'git branch name feature'],
+  ['Cost warning', 'cost spend money dollars budget limit cap'],
+  ['Kept secrets', 'secret password token key forget'],
+]
+// the cards a search finds in each project (its name and "project" count as words too, but one of them alone finds the
+// project itself, not its cards): the one you're in first (here), then as they are
+export function projectHits(q: string, projects: readonly { id: string; name: string }[], here?: string): SettingHit[] {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+  return [...projects].sort((a, b) => +(b.id === here) - +(a.id === here)).flatMap(p =>
+    PROJECT_FIND.filter(([title, more]) => {
+      const card = `${title} ${more}`.toLowerCase()
+      return words.some(w => card.includes(w)) && words.every(w => `${card} ${p.name.toLowerCase()} project settings`.includes(w))
+    }).map(([title]) => ({ sec: `project:${p.id}`, title, where: p.name }))
+  )
+}
+
 // U10: Settings' Basic view (Basic | All, atop its nav): four heads, each some sections' cards by their titles ('*': all
 // of that section's), what most people change; All is every section as it is
 export const BASIC: { id: string; label: string; icon: IconName; cards: [string, string][] }[] = [
@@ -411,6 +437,7 @@ export const PARENTS: Record<string, string> = {
   'Show progress': 'Progress on tabs', 'Progress in the sidebar': 'Show progress', 'Lock by double tap': 'Hold Fn to talk',
 }
 export const spotSection = (section: string, spot: string) => {
+  if (section.startsWith('project:')) return section // F62: a project's own card (Branch prefix), not Settings'
   const t = spotTitle(spot).toLowerCase()
   if (FIND.some(f => f[0] === section && f[1].toLowerCase() === t)) return section
   return MOVED_CARDS[`${section}|${spot.toLowerCase()}`] ?? FIND.find(f => f[1].toLowerCase() === t)?.[0] ?? section

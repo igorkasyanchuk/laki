@@ -6,7 +6,7 @@ import { oldName } from './caps.ts'
 import { describe, type Edge, groupsOf, tabsOf } from './layout.ts'
 import { dist, norm } from './talk.ts'
 import { BRAINSTORM_OUTPUT, DIAGRAM_FORMAT, DIAGRAM_IN_DOC } from './plans.ts'
-import { FIND, HELP, isBasic, SECTIONS } from './settingsMap.ts'
+import { FIND, HELP, isBasic, PROJECT_FIND, projectHits, SECTIONS } from './settingsMap.ts'
 import { type Collision, overlapLines } from './overlap.ts'
 import { diffText } from './diffText.ts'
 import { untestedText } from './lcov.ts'
@@ -1993,7 +1993,11 @@ export const skillTools = (rpc: Rpc): Tool[] => [
       const v: View = await rpc('state')
       const named = words.filter(w => !/^(on|off|is|it|to|in|of|at|do|my|me|be|the|and|how|set|now|where|what|turn|change)$/.test(w)) // a key's words, not the question's
       const values = Object.fromEntries(Object.entries(v.settings ?? {}).filter(([k, val]) => said(k, val) && named.some(w => k.toLowerCase().includes(w))))
-      return { settings: hits.map(h => ({ where: `Settings › ${label(h.sec)} › ${h.title}`, link: `laki://settings/${h.sec}?spot=${encodeURIComponent(h.title)}`, ...(isBasic([h.sec, h.title]) && { basic: true }), ...(HELP[h.title] && { help: HELP[h.title] }) })), values, note: hits.length ? undefined : 'nothing by those words: try others, or Settings › Find a setting' }
+      // F62: a project's own cards: the project it names, or the one asked from, first; the few that fit best
+      const here = v.workspaces?.find(w => w.id === process.env.LAKI_WORKSPACE)?.project
+      const mine = named.filter(w => PROJECT_FIND.some(([t, more]) => `${t} ${more}`.toLowerCase().includes(w)))
+      const cards = !mine.length ? [] : (v.projects ?? []).filter(p => !p.kind).flatMap(p => projectHits(mine.join(' '), [p]).map(h => ({ ...h, n: +words.some(w => p.name.toLowerCase().includes(w)) * 2 + +(p.id === here) }))).sort((x, y) => y.n - x.n).slice(0, 4)
+      return { ...(cards.length && { projects: cards.map(h => ({ where: `Settings › ${h.where} › ${h.title}`, link: `laki://settings/${encodeURIComponent(h.sec)}?spot=${encodeURIComponent(h.title)}` })) }), settings: hits.map(h => ({ where: `Settings › ${label(h.sec)} › ${h.title}`, link: `laki://settings/${h.sec}?spot=${encodeURIComponent(h.title)}`, ...(isBasic([h.sec, h.title]) && { basic: true }), ...(HELP[h.title] && { help: HELP[h.title] }) })), values, note: hits.length || cards.length ? undefined : 'nothing by those words: try others, or Settings › Find a setting' }
     },
   },
 ]

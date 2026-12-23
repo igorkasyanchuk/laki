@@ -5,7 +5,8 @@ import { changedRows, DEFAULTS, defaultSays, TOGGLES } from '../src/renderer/src
 import { checkState, costSays } from '../src/renderer/src/text.ts'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { BASIC, FIND, findKey, freshOf, HELP, isBasic, OLD_TITLES, PARENTS, SECTIONS, settingHits, settingsLink, spotSection, spotTitle, viewFor, viewSaved } from '../src/shared/settingsMap.ts'
+import { BASIC, FIND, findKey, freshOf, HELP, isBasic, OLD_TITLES, PARENTS, PROJECT_FIND, projectHits, SECTIONS, settingHits, settingsLink, spotSection, spotTitle, viewFor, viewSaved } from '../src/shared/settingsMap.ts'
+import { parseLink } from '../src/renderer/src/links.ts'
 import { skillTools } from '../src/shared/tools.ts'
 import * as types from '../src/shared/types.ts'
 
@@ -184,4 +185,20 @@ test("F61: ⌘K finds every setting: a plain switch turns there, never remote ac
   // one kept apart by a card with the same title twice
   const all = settingHits('sidebar')
   assert.equal(new Set(all.map(r => `${r.sec}|${r.title}`)).size, all.length)
+})
+
+test("F62: a project's cards are found, the project you're in first; each is a card on its page; the tool links them", async () => {
+  const page = readFileSync(join(import.meta.dirname, '../src/renderer/src/SettingsProject.tsx'), 'utf8')
+  for (const [t] of PROJECT_FIND) assert.ok(page.includes(`title="${t}"`) || page.includes(`title = '${t}'`), `${t}: a card on a project's page`)
+  const ps = [{ id: 'web', name: 'Web' }, { id: 'shop', name: 'Shop' }]
+  assert.deepEqual(projectHits('branch prefix', ps, 'shop').map(h => [h.sec, h.title, h.where]), [['project:shop', 'Branch prefix', 'Shop'], ['project:web', 'Branch prefix', 'Web']])
+  assert.deepEqual(projectHits('web done check', ps).map(h => h.sec), ['project:web'])
+  for (const q of ['', 'web', 'project settings', 'zzz']) assert.deepEqual(projectHits(q, ps), [], q)
+  assert.equal(spotSection('project:web', 'Branch prefix'), 'project:web', "its own card, not Settings › Git & worktrees'")
+  const rpc = async (m: string) => (m === 'state' ? { settings: {}, projects: [...ps, { id: '~', name: 'Terminals', kind: 'term' }], workspaces: [] } : {})
+  const tool = skillTools(rpc as never).find(t => t.name === 'laki_settings_find')!
+  const r = (await tool.run({ q: 'the done check of shop' })) as { projects: { where: string; link: string }[] }
+  assert.deepEqual(r.projects[0], { where: 'Settings › Shop › Done check', link: 'laki://settings/project%3Ashop?spot=Done%20check' })
+  assert.deepEqual(parseLink(r.projects[0].link), { to: 'settings', section: 'project:shop', spot: 'Done check' })
+  assert.equal(((await tool.run({ q: 'copy selected text' })) as { projects?: unknown }).projects, undefined)
 })

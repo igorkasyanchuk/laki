@@ -81,4 +81,6 @@ goes without it, the strip staying for the next message.
   and the sections by name, 8 at most, under *Settings* (`kind: 'setting'`; `paletteGroups` halves their score, so an
   action that fits as well stays first). settingDefaults.ts `TOGGLES`, DEFAULTS' plain switches (not remote access's, nor
   one under a switch of its own, `PARENTS`), turn in place through `settingsSet`, Undo in the toast; ⇥ has *Open in
-  Settings*. A setting that asks first (Touch ID, bypass) isn't in DEFAULTS, so it only opens.
+  Settings*. A project's own cards (F62): settingsMap.ts `PROJECT_FIND`, found by `projectHits` in Settings' Find (the
+  project you're in first) and by `laki_settings_find` (`projects`, `laki://settings/project:<id>?spot=<card>`); a new card on
+  a project's page gets its row there. A setting that asks first (Touch ID, bypass) isn't in DEFAULTS, so it only opens.
