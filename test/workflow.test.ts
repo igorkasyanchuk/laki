@@ -2050,3 +2050,60 @@ test('W34: safeFlowButtons and quickWait refuse a Ukrainian merge, delete, deplo
   assert.equal(quickWait(run(['Злити', 'Ні'])), false)
   assert.equal(quickWait(run(['Видалити', 'Ні'])), false)
 })
+
+// W35: an agent block's consult: that agent's one answer from the run's folder, read only, no tab
+const CONSULT = `# Second opinion
+runs in: main
+
+## start
+input: none
+next: ask
+
+## ask
+agent: claude · model: haiku · consult: yes
+> side: what is here?
+out: verdict
+next: both
+error: bad
+
+## both
+parallel: all
+  ## a
+  agent: claude · consult: yes
+  > side: one
+  ## b
+  run: echo b
+ok: done
+fail: bad
+
+## done
+end: success
+
+## bad
+end: failed
+`
+test('W35: a consult block: one answer from that agent, no tab, its cost the run’s; what needs a tab is refused beside it; Stop ends it', async t => {
+  const { workflow, problems } = parse(CONSULT, 'c')
+  assert.deepEqual([problems, check(workflow)], [[], []])
+  assert.deepEqual(parse(toFile(workflow), 'c').workflow, workflow)
+  assert.deepEqual(check(parse(CONSULT.replace('model: haiku · consult: yes', 'consult: yes · perm: plan · session: new'), 'c').workflow), ['ask: perm: is for an agent in a tab, and a consult has none (it only reads)', 'ask: session: is for an agent in a tab, and a consult has none (it only reads)'])
+  assert.match(check(parse(CONSULT.replace('agent: claude · model', 'agent: pi · model'), 'c').workflow).join(), /ask: pi can't be consulted/)
+  const rig = await fresh(t, { env: { ANTHROPIC_API_KEY: 'fake-secret' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('flowSave', { id: 'c', text: CONSULT })
+  const run = await rig.rpc('flowStart', { workflow: 'c', project: p.id })
+  const done = await until(async () => (r => r.status !== 'running' && r)(await rig.rpc('flowGet', { id: run.id })), 'it ended', 20000)
+  assert.equal(done.status, 'done', done.log.join('\n'))
+  assert.match(done.vars['steps.ask.answer'], /^Answer from p-session in /)
+  assert.match(done.vars['steps.a.answer'], /^Answer from p-session in /)
+  assert.equal(done.cost, 0.004)
+  const v = await rig.rpc('state')
+  assert.equal(v.tabs.length, 0, 'no tab')
+  assert.equal((await rig.rpc('consultList', { ws: done.ws })).length, 2, 'kept in Consultations')
+
+  await rig.rpc('flowSave', { id: 'c', text: CONSULT.replace('> side: what is here?', '> slow down') })
+  const slow = await rig.rpc('flowStart', { workflow: 'c', project: p.id })
+  await until(async () => (await rig.rpc('consultList', { ws: done.ws }))[0].live, 'at work')
+  await rig.rpc('flowStop', { id: slow.id })
+  await until(async () => (await rig.rpc('consultList', { ws: done.ws })).some((c: any) => !c.live && !c.ok && /slow down/.test(c.prompt)), 'ended with the run')
+})

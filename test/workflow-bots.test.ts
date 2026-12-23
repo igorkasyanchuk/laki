@@ -1,6 +1,6 @@
 // W9: workflows and bots. A run a bot starts wakes it at a question and at its end (once each); laki_workflow_runs reads
-// and stops a run, kept to the bot's projects; a Bot block asks a bot and takes its answer, an off bot fails it, and the
-// checker keeps it out of parallel
+// and stops a run, kept to the bot's projects; a Bot block asks a bot and takes its answer, an off bot fails it.
+// W35: two of them at once in a parallel, one in a for-each
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
@@ -99,13 +99,11 @@ test('W9: a run a bot started wakes it at its question and at its end, once each
   assert.match(tools[1], /Runner works in .* only|outside|project/i)
 })
 
-test('W9: a Bot block asks the bot as the workflow’s request and takes its answer; an off bot fails it; not inside parallel', async t => {
-  // the file: read back; in parallel: the checker says no
+test('W9: a Bot block asks the bot as the workflow’s request and takes its answer; an off bot fails it', async t => {
+  // the file: read back
   const { workflow, problems } = parse(ASKS('Helper'), 'asks')
   assert.deepEqual([problems, check(workflow)], [[], []])
   assert.deepEqual(parse(toFile(workflow), 'asks').workflow, workflow)
-  const par = parse('# P\nruns in: main\n\n## start\ninput: task\nnext: both\n\n## both\nparallel: all\n  ## a\n  bot: Helper\n  > hi\n  ## b\n  run: echo b\nok: done\nfail: done\n\n## done\nend: success\n', 'p').workflow
-  assert.ok(check(par).some(p => /a Bot block .* can't run inside a parallel block/.test(p)), check(par).join('\n'))
   assert.ok(check(parse(ASKS(''), 'x').workflow).some(p => /bot: which one/.test(p)))
 
   const or = await openrouter(t, [])
@@ -191,4 +189,68 @@ test("A97: a run a bot started in a thread tells that thread of its question and
   assert.deepEqual(await chat(), [], 'nothing in the main chat')
   const mine = await rig.rpc('flowStart', { workflow: 'ship', project: a.id, task: 'v2', fromBot: bot.id, fromChat: `bot:${bot.id}:${th.id}` })
   assert.equal((await rig.rpc('flowGet', { id: mine.id })).fromBot, undefined)
+})
+
+const TWO = `# Two
+runs in: main
+
+## start
+input: none
+next: both
+
+## both
+parallel: all
+  ## one
+  bot: Ada
+  > Look at the API
+  ## two
+  bot: Bea
+  > Look at the page
+ok: list
+fail: bad
+
+## list
+each: ["x", "y"]
+  ## say
+  bot: Ada
+  > Sum up {{item}}
+ok: done
+fail: bad
+
+## done
+end: success
+
+## bad
+end: failed
+`
+test('W35: two bots at once in a parallel, one in a for-each, their cost the run’s; Stop ends both their turns', async t => {
+  const { workflow, problems } = parse(TWO, 'two')
+  assert.deepEqual([problems, check(workflow)], [[], []])
+  assert.deepEqual(parse(toFile(workflow), 'two').workflow, workflow)
+  let hold = false
+  const or = await openrouter(t, [], body => {
+    const q = said(body.messages.findLast((m: any) => m.role === 'user'))
+    return { ...reply({ content: `Seen: ${/Look at the (\w+)/.exec(q)?.[1] ?? 'an item'}` }, { prompt_tokens: 10, completion_tokens: 5, cost: 0.01 }), ...(hold ? { delay: 30_000 } : {}) }
+  })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bots = [await rig.rpc('botAdd', { name: 'Ada' }), await rig.rpc('botAdd', { name: 'Bea' })]
+  await rig.rpc('flowSave', { id: 'two', text: TWO })
+  const run = await rig.rpc('flowStart', { workflow: 'two', project: p.id })
+  const done = await until(async () => (r => r.status !== 'running' && r)(await rig.rpc('flowGet', { id: run.id })), 'it ended', 20000)
+  assert.equal(done.status, 'done', done.log.join('\n'))
+  assert.deepEqual([done.vars['steps.one.answer'], done.vars['steps.two.answer'], done.vars['steps.list.count']], ['Seen: API', 'Seen: page', '2'])
+  assert.ok(Math.abs(done.cost - 0.04) < 1e-9, String(done.cost))
+
+  hold = true
+  const n = or.hits.length
+  const again = await rig.rpc('flowStart', { workflow: 'two', project: p.id })
+  await until(() => or.hits.length >= n + 2, 'both at work at once')
+  const busy = async () => Promise.all(bots.map(async b => !!(await rig.rpc('aiState', { chat: `bot:${b.id}` })).busy))
+  assert.deepEqual(await busy(), [true, true])
+  await rig.rpc('flowStop', { id: again.id })
+  await until(async () => !(await busy()).some(Boolean), 'both stopped')
+  assert.equal((await rig.rpc('flowGet', { id: again.id })).status, 'stopped')
 })

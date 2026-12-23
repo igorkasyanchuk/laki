@@ -5,6 +5,7 @@ import { askJson, jsonFields, schemaCheck, schemaFields } from '../shared/jsonSc
 import { type Block, blockName, lastJson } from '../shared/workflow.ts'
 
 export const ANSWER_MAX = 20000 // an answer kept in a variable
+export const LOG_DETAIL = 4000 // an entry's detail (a prompt, an answer, a command's output) in the log
 export const clip = (s: string, n = 100) => {
   const l = String(s ?? '').trim().split('\n')[0]
   return l.length > n ? `${l.slice(0, n - 1)}…` : l

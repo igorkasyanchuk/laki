@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { askJson, schemaGiven } from '../shared/jsonSchema.ts'
 import { type AiCall, type ConsultRecord, HOME_ACCOUNT, type Preset, type Workspace } from '../shared/types.ts'
+import { CONSULT_AGENTS } from '../shared/workflow.ts'
 import { accountNamed } from './accounts.ts'
 import { aiOnce, type Progress } from './ai.ts'
 import { broadcast, findWs, log, modelCheck, presetNamed, presets } from './core.ts'
@@ -22,7 +23,6 @@ import { dir } from './dir.ts'
 import { redact } from './share.ts'
 
 const CONSULTS = 50
-const AGENTS = ['claude', 'codex', 'grok', 'gemini', 'opencode', 'cursor'] as const
 const ANSWER_MAX = 20_000
 const SYSTEM = "Another coding agent in Laki asks you one question about the code in this folder. Answer it in full, plainly, in one reply: what you found, where (file:line), what you'd do. You may read files; change nothing. There is no follow-up."
 const fileOf = (ws: string) => join(dir, 'consults', `${ws.replace(/[^\w.-]/g, '_')}.json`)
@@ -52,8 +52,8 @@ export async function tabConsult(p: { ws?: unknown; preset?: unknown; model?: un
   const schema = p.schema === undefined ? undefined : schemaGiven(typeof p.schema === 'string' ? p.schema : JSON.stringify(p.schema))
   const name = typeof p.preset === 'string' && p.preset.trim() ? p.preset.trim() : 'claude'
   const pre: Preset | undefined = presetNamed(name) ?? presets().find(x => x.agent === name)
-  const agent = (pre?.agent ?? name) as (typeof AGENTS)[number]
-  if (!AGENTS.includes(agent)) throw new Error(`consult: ${AGENTS.join(', ')} or a profile of theirs`)
+  const agent = (pre?.agent ?? name) as (typeof CONSULT_AGENTS)[number]
+  if (!CONSULT_AGENTS.includes(agent)) throw new Error(`consult: ${CONSULT_AGENTS.join(', ')} or a profile of theirs`)
   const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined)
   const model = str(p.model, 100) ?? pre?.model?.trim() ?? undefined
   const effort = str(p.effort, 20) ?? pre?.effort

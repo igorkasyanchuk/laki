@@ -695,7 +695,7 @@ const gives = (b: Block) => (n => n.length > 0 && `→ ${n.join(', ')}`)([...(b.
 function subOf(b: Block, wf: Workflow) {
   switch (b.kind) {
     case 'start': return b.input === 'task' ? 'a task' : b.input === 'none' ? '' : 'a task, if given'
-    case 'agent': return [b.agent || 'claude', b.use, b.model, b.effort, permWords(permOf(wf, b), b.fast, b.agent || 'claude')].filter(Boolean).join(' · ')
+    case 'agent': return [b.agent || 'claude', b.consult && 'consult', b.use, b.model, b.effort, !b.consult && permWords(permOf(wf, b), b.fast, b.agent || 'claude')].filter(Boolean).join(' · ')
     case 'run': return b.cmd ?? ''
     case 'llm': return [b.model || 'Settings › AI’s model', gives(b)].filter(Boolean).join(' · ')
     case 'bot': return [b.bot || 'which bot?', gives(b)].filter(Boolean).join(' · ')

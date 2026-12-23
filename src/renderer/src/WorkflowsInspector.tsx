@@ -212,6 +212,25 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
   const text = (v: string | undefined, f: (x: Block, v: string) => void, area = false, ph = '') =>
     <Typed area={area} rows={area ? 5 : undefined} value={v ?? ''} placeholder={ph} onText={t => set(x => f(x, t))} />
   const agents = wf.blocks.filter(x => x.kind === 'agent' && x.id !== b.id)
+  // what an agent, an AI call or a bot inside a parallel or a for-each block is asked. Read only, so two of a parallel's
+  // never edit the run's worktree at once: an agent in plan mode, in a tab of its own, or a consult, with no tab
+  const kidAsk = (c: Block, i: number) =>
+    (c.kind === 'agent' || c.kind === 'llm' || c.kind === 'bot') && (
+      <>
+        {c.kind === 'bot' && <Typed value={c.bot ?? ''} placeholder="Reviewer" aria-label="Which bot" onText={v => set(x => void (x.children![i].bot = v.trim() || undefined))} />}
+        <Typed area rows={2} value={c.text ?? ''} placeholder="Its prompt" aria-label="Its prompt" onText={v => set(x => void (x.children![i].text = v || undefined))} />
+        {c.kind === 'agent' && !c.consult && (
+          <Switch className="switch-row" on={c.perm === 'plan'} onChange={v => set(x => void (x.children![i].perm = v ? 'plan' : undefined))}>
+            Read only (plan mode)
+          </Switch>
+        )}
+        {c.kind === 'agent' && (
+          <Switch className="switch-row" on={!!c.consult} onChange={v => set(x => void Object.assign(x.children![i], v ? { consult: true, perm: undefined, fast: undefined, subagents: undefined, session: undefined, use: undefined } : { consult: undefined }))}>
+            A consult: one answer, no tab, it only reads
+          </Switch>
+        )}
+      </>
+    )
   // an agent block's: its preset's agent, its permission modes, the workflow's as it applies to it
   const prof = presets.find(p => p.name === (b.agent ?? 'claude'))
   const ag = (prof?.agent ?? b.agent ?? 'claude') as Agent
@@ -256,9 +275,10 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
             )}
             {field(
               'Session',
-              <select value={b.session ?? 'run'} onChange={e => set(x => void (x.session = e.target.value === 'run' ? undefined : e.target.value))}>
+              <select value={b.consult ? '@consult' : (b.session ?? 'run')} onChange={e => set(x => (v => void (v === '@consult' ? Object.assign(x, { consult: true, session: undefined, perm: undefined, fast: undefined, subagents: undefined, use: undefined }) : Object.assign(x, { consult: undefined, session: v === 'run' ? undefined : v })))(e.target.value))}>
                 <option value="run">The run’s tab</option>
                 <option value="new">A tab of its own</option>
+                <option value="@consult">No tab: a consult, it only reads</option>
                 {agents.map(a => (
                   <option key={a.id} value={a.id}>{blockName(a)}’s tab</option>
                 ))}
@@ -268,7 +288,7 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
           <div className="wf-row2">
             <ModelEffort ag={prof?.agent === 'command' ? (prof.acp ? 'acp' : 'command') : ag} preset={prof?.name} model={b.model} effort={b.effort} field={field} onModel={m => set(x => void (x.model = m))} onEffort={e => set(x => void (x.effort = e))} />
           </div>
-          {(perms.length > 0 || b.perm) &&
+          {!b.consult && (perms.length > 0 || b.perm) &&
             field(
               'How freely it acts',
               <select value={b.perm ?? ''} onChange={e => set(x => void (x.perm = e.target.value || undefined))}>
@@ -280,14 +300,14 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
               </select>,
               neverAsks(prof?.agent ?? ag, permOf(wf, b, ag) ?? prof?.perm, prof?.args) ? 'Never asks: an agent can’t start this workflow, only you' : 'Unattended, an agent that asks waits for you. Blocks sharing its tab need the same.',
             )}
-          {(FAST[ag] || b.fast) && (
+          {!b.consult && (FAST[ag] || b.fast) && (
             <Switch className="switch-row" on={!!b.fast} onChange={v => set(x => void (x.fast = v || undefined))}>
               Fast mode: more speed, more usage{!b.fast && prof?.fast ? ' (on in its profile)' : ''}
             </Switch>
           )}
-          {(SUBAGENTS[ag] || b.subagents) && field('Max subagents at once', <Typed type="number" min={1} max={SUBAGENTS_MAX} value={b.subagents ?? ''} placeholder={prof?.subagents ? `its profile’s: ${prof.subagents}` : 'the agent’s'} onText={v => set(x => void (x.subagents = subagentsOk(Number(v)) ? Number(v) : undefined))} />)}
+          {!b.consult && (SUBAGENTS[ag] || b.subagents) && field('Max subagents at once', <Typed type="number" min={1} max={SUBAGENTS_MAX} value={b.subagents ?? ''} placeholder={prof?.subagents ? `its profile’s: ${prof.subagents}` : 'the agent’s'} onText={v => set(x => void (x.subagents = subagentsOk(Number(v)) ? Number(v) : undefined))} />)}
           {field('Timeout (minutes)', <Typed type="number" min={1} value={b.timeout ?? AGENT_TIMEOUT} onText={v => set(x => void (x.timeout = Number(v) && Number(v) !== AGENT_TIMEOUT ? Number(v) : undefined))} />, 'No answer by then: Esc, and its error way. Time it waits for you doesn’t count; silent 10 min, Laki checks in once, then asks you')}
-          {field(
+          {!b.consult && field(
             'Agent action',
             <select
               value={used ? ref(used) : (b.use ?? '')}
@@ -341,7 +361,7 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
                   </select>
                   <IconButton icon="x" title="Remove it" disabled={(b.children?.length ?? 0) <= 1} onClick={() => set(x => void x.children!.splice(i, 1))} />
                 </div>
-                {(c.kind === 'agent' || c.kind === 'llm') && <Typed area rows={2} value={c.text ?? ''} placeholder="Its prompt" aria-label="Its prompt" onText={v => set(x => void (x.children![i].text = v || undefined))} />}
+                {kidAsk(c, i)}
                 {c.kind === 'run' && <Typed value={c.cmd ?? ''} placeholder="npm test" aria-label="Its command" onText={v => set(x => void (x.children![i].cmd = v))} />}
                 {c.kind === 'webhook' && <Typed value={c.url ?? ''} placeholder="https://example.com/hook" aria-label="Its URL" onText={v => set(x => void (x.children![i].url = v.trim()))} />}
                 {c.kind === 'call' && (
@@ -350,15 +370,6 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
                     <Typed value={c.with?.task ?? ''} placeholder={`Its task: {{${b.as || 'item'}}}`} aria-label="Its task" onText={v => set(x => (k => void ((k.with = { ...k.with, task: v }), v || delete k.with.task, Object.keys(k.with).length || delete k.with))(x.children![i]))} />
                     <Switch className="switch-row" on={!!c.confirmEach} onChange={v => set(x => void (x.children![i].confirmEach = v || undefined))}>
                       Its ships, merges and approvals ask for every item
-                    </Switch>
-                  </>
-                )}
-                {c.kind === 'agent' && (
-                  // a tab of its own in the run's workspace; read only: plan mode, so two never edit the worktree at once
-                  <>
-                    <Typed area rows={2} value={c.text ?? ''} placeholder="Its task" aria-label="Its task" onText={v => set(x => void (x.children![i].text = v || undefined))} />
-                    <Switch className="switch-row" on={c.perm === 'plan'} onChange={v => set(x => void (x.children![i].perm = v ? 'plan' : undefined))}>
-                      Read only (plan mode)
                     </Switch>
                   </>
                 )}
@@ -398,7 +409,7 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
                   <IconButton icon="x" title="Remove it" disabled={(b.children?.length ?? 0) <= PAR_MIN} onClick={() => set(x => void x.children!.splice(i, 1))} />
                 </div>
                 {c.kind === 'run' && <Typed value={c.cmd ?? ''} placeholder="npm test" aria-label="Its command" onText={v => set(x => void (x.children![i].cmd = v))} />}
-                {c.kind === 'llm' && <Typed area rows={2} value={c.text ?? ''} placeholder="Its prompt" aria-label="Its prompt" onText={v => set(x => void (x.children![i].text = v || undefined))} />}
+                {kidAsk(c, i)}
                 {c.kind === 'webhook' && <Typed value={c.url ?? ''} placeholder="https://example.com/hook" aria-label="Its URL" onText={v => set(x => void (x.children![i].url = v.trim()))} />}
               </div>
             ))}

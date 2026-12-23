@@ -64,9 +64,9 @@ export const OUT_NAME = /^[a-z][\w-]{0,40}$/i
 export const OUT_TAKEN = ['answer', 'output', 'code', 'status', 'head']
 export const OUT_KINDS: BlockKind[] = ['agent', 'llm', 'bot', 'run', 'webhook']
 export const SCHEMA_KINDS: BlockKind[] = ['agent', 'llm', 'bot'] // X22: what schema: takes
-// parallel: its children run together (agents, each in a tab of its own; commands, AI calls, webhooks), join: all (every
+// parallel: its children run together (agents, each in a tab of its own; commands, AI calls, webhooks, bots), join: all (every
 // one ok) or any (the first ok); each gives its own steps.<child>.*
-export const PAR_KINDS: BlockKind[] = ['run', 'llm', 'webhook', 'agent']
+export const PAR_KINDS: BlockKind[] = ['run', 'llm', 'webhook', 'agent', 'bot']
 export const PAR_MIN = 2
 export const PAR_MAX = 6
 export const JOINS = ['all', 'any'] as const
@@ -76,7 +76,7 @@ export const JOINS = ['all', 'any'] as const
 // EACH_KINDS, with no ways out of their own. Its outputs: steps.<id>.items[n].<name> (each body block's out: names,
 // output: the last one's answer or output), steps.<id>.count (items run), steps.<id>.failed (with continue: yes). A call
 // (W20) runs its workflow once per item: it sees the item through with: alone, has no for-each of its own (check)
-export const EACH_KINDS: BlockKind[] = ['agent', 'llm', 'run', 'webhook', 'action', 'save', 'extension', 'call']
+export const EACH_KINDS: BlockKind[] = ['agent', 'llm', 'bot', 'run', 'webhook', 'action', 'save', 'extension', 'call']
 export const EACH_MAX = 10
 export const EACH_CAP = 50
 export const EACH_BODY = 10
@@ -133,6 +133,7 @@ export const MAX_BLOCKS = 100 // a workflow's blocks: past it, it won't run (and
 export const RETRY_KINDS: BlockKind[] = ['agent', 'run', 'llm', 'decide', 'extension'] // what retry: takes
 export const RETRY_MAX = 5
 export const TIMEOUT_MAX = 1440 // a block's timeout: a day at most
+export const CONSULT_AGENTS = ['claude', 'codex', 'grok', 'gemini', 'opencode', 'cursor'] as const // who answers a consult (daemon/consult.ts; an agent block's consult: yes)
 export const AGENT_TIMEOUT = 60 // an agent block's minutes for its turn, unless it says (time it waits for you doesn't count)
 export const ASK_WAIT_MAX = 7 * 1440 // W8: an ask's wait: (its deadline), a week at most
 // an ask's wait: or remind: 90, 90 min, 2h: minutes; a string: what's wrong
@@ -177,6 +178,7 @@ export type Block = {
   fast?: boolean // agent: fast mode (claude, codex: FAST)
   subagents?: number // agent: the most subagents at once in the tab it starts (claude, codex: SUBAGENTS; unset: its profile's)
   session?: string // agent: run (the run's agent tab, the default), new, or a block's id (its tab)
+  consult?: boolean // agent (W35): one read-only answer, no tab (daemon/consult.ts), one of CONSULT_AGENTS or a profile of theirs
   cmd?: string // run
   timeout?: number // agent, run, wait, llm, decide, webhook: minutes
   retry?: number // agent, run, llm, decide, extension: tries again after a bad exit (fail, error), 1 to RETRY_MAX times
@@ -330,7 +332,7 @@ export const bypassIn = (wf: Workflow, profile?: (b: Block) => Pick<Preset, 'age
   wf.blocks.filter(b => {
     const p = b.kind === 'agent' ? profile?.(b) : undefined
     const agent = p?.agent ?? (b.agent || 'claude')
-    return b.kind === 'agent' && neverAsks(agent, permOf(wf, b, agent) ?? p?.perm, p?.args)
+    return b.kind === 'agent' && !b.consult && neverAsks(agent, permOf(wf, b, agent) ?? p?.perm, p?.args)
   })
 // the tab an agent block's prompt goes to in a run: its own (session new), another block's (session: <id>), else the
 // run's tab of its agent
@@ -567,6 +569,7 @@ function set(b: Block, k: string, v: string, at: string, problems: string[]) {
     case 'fast': return void (b.fast = yes(v) || undefined)
     case 'subagents': return void (subagentsOk(Number(v)) ? (b.subagents = Number(v)) : problems.push(`${at}: subagents: how many at once, 1 to ${SUBAGENTS_MAX}`))
     case 'session': return void (b.session = v || undefined)
+    case 'consult': return void (b.consult = yes(v) || undefined)
     case 'run': return void (b.cmd = v)
     case 'timeout': return void (b.timeout = num(v.replace(/\s*min(utes)?$/, ''), at, problems, TIMEOUT_MAX))
     case 'retry': return void (Number.isInteger(Number(v)) && v !== '' ? (b.retry = Number(v)) : problems.push(`${at}: retry: how many times it tries again, 1 to ${RETRY_MAX}`)) // check() says what's out of range
@@ -631,7 +634,7 @@ function blockFile(b: Block): string[] {
   if (b.name && b.name !== b.id) L.push(`name: ${one(b.name)}`)
   switch (b.kind) {
     case 'start': if (b.input) L.push(`input: ${b.input}`); if (b.inputs?.length) L.push(`inputs: ${b.inputs.map(inputText).join(', ')}`); break
-    case 'agent': L.push([`agent: ${b.agent || 'claude'}`, b.model && `model: ${b.model}`, b.effort && `effort: ${b.effort}`, b.perm && `perm: ${b.perm}`, b.fast && 'fast: yes', b.subagents && `subagents: ${b.subagents}`, b.session && b.session !== 'run' && `session: ${b.session}`, b.use && `use: ${one(b.use)}`, b.json && 'json: yes'].filter(Boolean).join(' · ')); if (b.timeout) L.push(`timeout: ${b.timeout}`); break
+    case 'agent': L.push([`agent: ${b.agent || 'claude'}`, b.model && `model: ${b.model}`, b.effort && `effort: ${b.effort}`, b.perm && `perm: ${b.perm}`, b.fast && 'fast: yes', b.subagents && `subagents: ${b.subagents}`, b.session && b.session !== 'run' && `session: ${b.session}`, b.use && `use: ${one(b.use)}`, b.consult && 'consult: yes', b.json && 'json: yes'].filter(Boolean).join(' · ')); if (b.timeout) L.push(`timeout: ${b.timeout}`); break
     case 'bot': L.push(`bot: ${one(b.bot ?? '')}`); if (b.timeout) L.push(`timeout: ${b.timeout}`); break
     case 'llm': L.push(`llm: ${b.model ?? ''}`.trimEnd()); if (b.system) L.push(`system: ${one(b.system)}`); if (b.temperature !== undefined) L.push(`temperature: ${b.temperature}`); if (b.json !== undefined) L.push(`json: ${b.json ? 'yes' : 'no'}`); if (b.timeout) L.push(`timeout: ${b.timeout}`); break
     case 'decide':
@@ -747,7 +750,7 @@ export function filesFinder(ids: () => string[], read: (id: string) => string | 
     return got
   }
 }
-const PAR_NO: Partial<Record<BlockKind, string>> = { ask: 'an ask', parallel: 'a parallel block', bot: 'a Bot block (one turn of a bot at a time)' }
+const PAR_NO: Partial<Record<BlockKind, string>> = { ask: 'an ask', parallel: 'a parallel block' }
 // W9: a wait block's time, as check() sees it: exactly one of checks, for, until, hours; a length or a time that reads
 // (checked against now: until's words have a next time), within WAIT_DAYS
 function pauseProblem(b: Block): string | undefined {
@@ -778,12 +781,12 @@ export function check(wf: Workflow, calls?: Calls): string[] {
     const host = hostOf.get(b)
     if (host?.kind === 'each') {
       if (b.kind === 'each') out.push(`${blockName(b)}: a for-each block can't run inside another`)
-      else if (!EACH_KINDS.includes(b.kind)) out.push(`${blockName(b)}: a ${BLOCK_NAMES[b.kind]} block can't run inside a for-each block: agent, AI call, command, webhook, action, save, extension and Run workflow blocks can`)
+      else if (!EACH_KINDS.includes(b.kind)) out.push(`${blockName(b)}: a ${BLOCK_NAMES[b.kind]} block can't run inside a for-each block: agent, AI call, bot, command, webhook, action, save, extension and Run workflow blocks can`)
       if (Object.keys(b.to ?? {}).length || b.max || b.options?.length) out.push(`${blockName(b)}: a for-each block's blocks have no ways out of their own: they run in order, then its ok: or fail: go on`)
       // what others see, once per item: a trusted workflow's, asked each time
       if (b.kind === 'action' && OUTWARD.includes(b.action ?? '') && (!b.confirmEach || b.confirm === false || calls?.untrusted)) out.push(`${blockName(b)}: ${ACTIONS[b.action!]?.toLowerCase() ?? b.action} for every item needs confirm: each${b.confirm === false ? ' (not ask first: no)' : ''}${calls?.untrusted ? ', in a workflow you trust' : ''}`)
     } else if (host) {
-      if (!PAR_KINDS.includes(b.kind)) out.push(`${blockName(b)}: ${PAR_NO[b.kind] ?? `a ${BLOCK_NAMES[b.kind]} block`} can't run inside a parallel block (yet): agents, commands, AI calls and webhooks can`)
+      if (!PAR_KINDS.includes(b.kind)) out.push(`${blockName(b)}: ${PAR_NO[b.kind] ?? `a ${BLOCK_NAMES[b.kind]} block`} can't run inside a parallel block (yet): agents, commands, AI calls, webhooks and bots can`)
       if (Object.keys(b.to ?? {}).length || b.max || b.options?.length) out.push(`${blockName(b)}: a parallel block's blocks have no ways out of their own: its ok: and fail: go on`)
       if (b.retry !== undefined) out.push(`${blockName(b)}: retry: isn't for a parallel block's blocks`)
     } else {
@@ -808,6 +811,11 @@ export function check(wf: Workflow, calls?: Calls): string[] {
     if (b.kind === 'run' && !b.cmd?.trim()) out.push(`${blockName(b)} has no command`)
     if (b.kind === 'run') for (const n of new Set(shellFill(b.cmd ?? '', {}).single)) out.push(`${blockName(b)}: {{${n}}} is inside single quotes, where it never fills in: use double quotes or none`)
     if (b.kind !== 'agent' && (b.perm !== undefined || b.fast !== undefined || b.subagents !== undefined)) out.push(`${blockName(b)}: perm:, fast: and subagents: are for agent blocks`)
+    if (b.consult && b.kind !== 'agent') out.push(`${blockName(b)}: consult: is for agent blocks`)
+    else if (b.consult) {
+      if (isAgent(b.agent ?? '') && !(CONSULT_AGENTS as readonly string[]).includes(b.agent!)) out.push(`${blockName(b)}: ${b.agent} can't be consulted: ${CONSULT_AGENTS.join(', ')} can`)
+      for (const k of ['perm', 'fast', 'subagents', 'session', 'use'] as const) if (b[k]) out.push(`${blockName(b)}: ${k}: is for an agent in a tab, and a consult has none (it only reads)`)
+    }
     if (b.kind === 'agent') {
       // offline: an agent's own name is checked, a preset's waits for the run (flowStart)
       const ag = b.agent || 'claude'
@@ -849,7 +857,7 @@ export function check(wf: Workflow, calls?: Calls): string[] {
   }
   // blocks that share a tab start it once, in the first one's mode: another mode there needs a tab of its own
   const first = new Map<string, Block>()
-  for (const b of wf.blocks.filter(x => x.kind === 'agent')) {
+  for (const b of wf.blocks.filter(x => x.kind === 'agent' && !x.consult)) {
     const k = tabKey(by, b)
     const a = first.get(k)
     if (!a) first.set(k, b)
@@ -1380,7 +1388,7 @@ export function hints(wf: Workflow, presets: (Pick<Preset, 'name' | 'perm'> & { 
   const permIn = (x: Block) => permOf(wf, x) ?? presets.find(p => p.name === (x.agent || 'claude'))?.perm
   // a parallel's agents share the run's worktree: two that may edit it at once step on each other's changes
   for (const p of wf.blocks.filter(x => x.kind === 'parallel')) {
-    const writers = (p.children ?? []).filter(x => x.kind === 'agent' && permIn(x) !== 'plan')
+    const writers = (p.children ?? []).filter(x => x.kind === 'agent' && !x.consult && permIn(x) !== 'plan')
     if (writers.length > 1) out.push(`${blockName(p)}: ${writers.map(blockName).join(', ')} may all edit the same worktree at once: give all but one perm: plan (read only)`)
   }
   const all = [...wf.blocks, ...wf.blocks.flatMap(x => (x.kind === 'parallel' ? (x.children ?? []) : []))] // a parallel's agents too
@@ -1391,7 +1399,7 @@ export function hints(wf: Workflow, presets: (Pick<Preset, 'name' | 'perm'> & { 
     const schema = (b?.kind === 'each' ? b.children?.findLast(x => x.schema) : b)?.schema
     return !!schema && /^(one of |true or false|a (whole )?number)/.test(schemaFields(schema).find(f => f.name === field)?.what ?? '')
   }
-  for (const b of all.filter(x => x.kind === 'agent' && ['auto', 'acceptEdits', 'bypassPermissions'].includes(permIn(x) ?? ''))) {
+  for (const b of all.filter(x => x.kind === 'agent' && !x.consult && ['auto', 'acceptEdits', 'bypassPermissions'].includes(permIn(x) ?? ''))) {
     const out1 = [...new Set([...(b.text ?? '').matchAll(/\{\{\s*([\w.?[\]-]+)\s*\}\}/g)].map(m => m[1]).filter(k => outsideVar(k, wf.on, all) && !fixed(k)))]
     // W12: a model's answer to an agent that never asks: what it read (a ticket, a page) may speak through it
     const json = permIn(b) === 'bypassPermissions' ? out1.filter(k => JSON_VAR.test(k)) : []
@@ -1675,7 +1683,7 @@ var <NAME>: <value> (any number of these lines: its variables, {{vars.NAME}}; th
 
 Then a "## <id>" per block (id: letters, digits, - _ ?). A block's first kind key sets its kind:
 - ## start, with "input: task" and "next: <block>": where it begins. {{task}} is what the user asked: input: task needs one to run, task? takes one if given, none asks for none (a workflow that needs no words, e.g. a review of the workspace's PR). Its inputs, besides the task, on one line: "inputs: issue:number, base:branch=main, reviewer?, size:choice(s|m|l)=m" (name[?][:kind][=default]; kinds text (the default), number, branch, choice(a|b|…); ? optional): each is {{inputs.<name>}}, asked for as the run starts (laki_workflow_run's inputs); a scheduled run takes the defaults.
-- agent: <preset: claude, codex…> · model: <opus…> · effort: <high…> · perm: auto|acceptEdits|plan|bypassPermissions · fast: yes · subagents: <the most it runs at once> · session: run|new|<agent block id> · use: <an agent action's slug: laki_workflows lists them>, then the prompt as "> " lines (timeout: <minutes>, 60 unless said: then Esc and its error way). Waits for the agent's turn to end; exits next, error. One that prints nothing for 10 minutes is nudged once, then asks the user (Nudge again, Try again, Skip it, Stop the run). Its answer is {{steps.<id>.answer}}; json: yes (JSON mode) tells it to end with one JSON object or list, and its answer is that JSON (bare in a decide's state, json() in a case's JS). session run (the default): the run's tab of that agent; <block id>: the same tab as that block. use: one of the user's agent actions (Run ▾'s, in Settings or the project's: laki_actions): its prompt goes first, the block's "> " lines after it (none needed). perm: how freely it acts (claude and codex; unset: the head's perm:, else its profile's (Settings › Agents & profiles), else the agent's own, which asks, and an unattended run stops at its first permission prompt): ${PERM_IDS.map(id => `${id} (${PERMS.claude!.find(p => p[0] === id)![2].replace(/;/g, ',')})`).join(', ')}; codex's are its sandbox and approvals in the same spirit (plan: read only). An agent can't start a workflow with a bypassPermissions block. fast: yes is fast mode (claude, codex: more speed, more usage; unset: its profile's). Blocks sharing a tab (session run of the same agent, or session: <block>) need the same perm, fast and subagents: the tab starts once.
+- agent: <preset: claude, codex…> · model: <opus…> · effort: <high…> · perm: auto|acceptEdits|plan|bypassPermissions · fast: yes · subagents: <the most it runs at once> · session: run|new|<agent block id> · use: <an agent action's slug: laki_workflows lists them>, then the prompt as "> " lines (timeout: <minutes>, 60 unless said: then Esc and its error way). Waits for the agent's turn to end; exits next, error. One that prints nothing for 10 minutes is nudged once, then asks the user (Nudge again, Try again, Skip it, Stop the run). Its answer is {{steps.<id>.answer}}; json: yes (JSON mode) tells it to end with one JSON object or list, and its answer is that JSON (bare in a decide's state, json() in a case's JS). session run (the default): the run's tab of that agent; <block id>: the same tab as that block. use: one of the user's agent actions (Run ▾'s, in Settings or the project's: laki_actions): its prompt goes first, the block's "> " lines after it (none needed). consult: yes: no tab: one answer from that agent, which only reads the run's files (a second opinion, a review); not with perm, fast, subagents, session or use. perm: how freely it acts (claude and codex; unset: the head's perm:, else its profile's (Settings › Agents & profiles), else the agent's own, which asks, and an unattended run stops at its first permission prompt): ${PERM_IDS.map(id => `${id} (${PERMS.claude!.find(p => p[0] === id)![2].replace(/;/g, ',')})`).join(', ')}; codex's are its sandbox and approvals in the same spirit (plan: read only). An agent can't start a workflow with a bypassPermissions block. fast: yes is fast mode (claude, codex: more speed, more usage; unset: its profile's). Blocks sharing a tab (session run of the same agent, or session: <block>) need the same perm, fast and subagents: the tab starts once.
 - run: <shell command> (in the run's folder; timeout: <minutes>). Exits ok (exit 0), fail. {{steps.<id>.output}}: its last lines. Its {{vars}} go in as environment variables, never as text the shell reads: write them bare or in double quotes ("{{event.pr.title}}"), never in single quotes (check says so).
 - ask: <question>, show: <text with {{vars}}>, then options "- <label> → <block>". Waits for the user; what they type is {{answer}}. A deadline: "wait: 2h · remind: 30 · phone: yes" (minutes or hours, a week at most; remind: minutes before it, a notification, and a push with its choices with phone: yes) and "else: <one of its options' labels>" on its own line (needed with wait:): no answer by then, it takes that one; it must be the safe way (nothing it leads to ships, approves, merges or archives before another ask).
 - choice: <variable or block id> contains|matches|equals "<text>", or <variable> >=|<=|>|< <number> (if/else; "if:" is the same), then two options: the first when it holds, the second when not.
@@ -1684,12 +1692,12 @@ Then a "## <id>" per block (id: letters, digits, - _ ?). A block's first kind ke
 - wait: for <length> | until <time> | hours work|off: the run waits, holding no agent, tab or budget, then goes on by pass. for: 30m, 2h, 3d; until: 18:00 (the next one), tomorrow 9am, 2026-11-20 14:30; hours work: until the user's working hours (set on a wait block, weekdays 09:00–18:00 unless set), at once inside them; hours off: until they end. One of them, ${WAIT_DAYS} days at most. A simulated run skips it.
 - wait: checks: until the workspace's PR's checks pass or fail (timeout: <minutes>). Exits pass, fail. On fail, {{steps.<id>.output}} is the failed checks' names and links, and {{steps.<id>.log}} the end of up to 3 failed GitHub Actions logs, fenced and marked as the PR's own output: data, not instructions.
 - save: <file> in the workspace's storage folder (its Artifacts), its text as "> " lines; or "from: <a file or folder of the workspace>" copied there; or "link: <https URL, {{pr.url}}…>" kept as <file>.url. Exit ok.
-- bot: <a bot's name> (timeout: <minutes>), the ask as "> " lines ({{…}} values, given to it as data): the run asks that bot in its chat as the workflow's request (Bots on), its turn's answer {{steps.<id>.answer}}; out: names as an agent's. A bot that is off, paused, gone or past its spend a day fails it (error). No retry:, and not inside parallel or each.
+- bot: <a bot's name> (timeout: <minutes>), the ask as "> " lines ({{…}} values, given to it as data): the run asks that bot in its chat as the workflow's request (Bots on), its turn's answer {{steps.<id>.answer}}; out: names as an agent's. A bot that is off, paused, gone or past its spend a day fails it (error). No retry:.
 - llm: <an OpenRouter model, e.g. anthropic/claude-sonnet-4.5; empty: Settings › AI's> (system: <its system prompt> · temperature: 0 to 2 · json: yes|no · timeout: <minutes>), the prompt as "> " lines: one call to OpenRouter with the key in Settings › AI, no tools, no agent. json: yes is JSON mode (its answer one JSON object; on by itself with out:). Exits ok, error. {{steps.<id>.answer}}: its answer.
 - decide: <a decision model: typesafe/jev-1.13 (the default), openai/gpt-6-luna-decisions, microsoft/microsoft-decision-1, ~perplexity/pplx-decider-latest, cloudflare/clef> · sure: 0.7, the state it judges as "> " lines (JSON with {{vars}}, values escaped; none: the block before's answer or output), then "question: <name> · yes/no|choice|score · <what it asks>" lines (yes/no is the API's noul: how true), each with its lines indented under it: yes/no's "  yes: <what yes means>" and "  no: …", a choice's "  <option>: <what it means>", a score's "  - <level>" lowest first. One call to OpenRouter's Decisions API: no text, probabilities. Each answer is {{steps.<id>.<name>}} (yes or no; the option; the level's number), with .p (its probability), .confidence, .score, .level (a score's words); {{steps.<id>.answers}} all of it as JSON. Under sure (yes/no between 1-sure and sure; a choice or score less confident) it asks the user. Its ways out: "ok: <block>" and "error: <block>", then route with a case (numbers, JS); or "route: <a question's name>" and a line per answer of it: "- yes → <block>", "- no → <block>", "- <option> → <block>", "- <level number> → <block>" (and error:).
 - webhook: <https URL (http only to localhost)> · method: POST|PUT|PATCH|GET|DELETE (POST unless said), "header: Name: value" lines ({{env.NAME}}: Settings' or the project's env, for a secret), the body as "> " lines (JSON when it starts with { or [: values go in escaped), or "from: <a file of the workspace>" sent as it is; no body: the run's variables as JSON. Exits ok (2xx), error (a redirect too: not followed). {{steps.<id>.status}}, {{steps.<id>.output}}: the response.
-- parallel: all|any, then ${PAR_MIN} to ${PAR_MAX} blocks indented under it, each "  ## <id>" and its own lines indented the same: run:, llm: or webhook: blocks (no agent, ask or parallel inside one, for now), with no ways out of their own. They start together, each with its own {{steps.<child>.*}}. all: ok once every one is ok, fail at the first that fails (the rest are stopped); any: ok with the first that's ok (the rest are stopped), fail when all failed. Exits ok, fail.
-- each: <a list: {{steps.<id>.answer}}, {{steps.<id>.output}}…, a JSON list or a line each> · as: <name, item unless said> · max: <items, ${EACH_MAX} unless said, ${EACH_CAP} at most> · continue: yes, then 1 to ${EACH_BODY} blocks indented under it, each "  ## <id>" and its own lines indented the same: agent:, llm:, run:, webhook:, action:, save:, extension: or workflow: blocks (no each inside one, nor in a workflow it runs; that workflow gets the item through its with: lines, as with task: {{item}}), with no ways out of their own. They run in order once per item, the item as {{item}} (an object's fields as {{item.<field>}}): outside text, so agents see it fenced as data and commands get it as an environment variable. A failing item fails the block (the rest don't run) unless continue: yes. An outward action (ship, approve, merge, archive) inside, or in a workflow it runs (the line goes on the workflow: block), needs "confirm: each": it asks each time. After it: {{steps.<id>.count}}, {{steps.<id>.failed}}, and each item's {{steps.<id>.items[<n>].output}} (its last block's answer or output; n from 0) and {{steps.<id>.items[<n>].<name>}} for its blocks' out: names, and a schema's answer as {{steps.<id>.items[<n>].json}} and {{steps.<id>.items[<n>].json.<field>}}. Exits ok, fail.
+- parallel: all|any, then ${PAR_MIN} to ${PAR_MAX} blocks indented under it, each "  ## <id>" and its own lines indented the same: agent:, run:, llm:, webhook: or bot: blocks (no ask or parallel inside one), with no ways out of their own. They start together, each with its own {{steps.<child>.*}}. all: ok once every one is ok, fail at the first that fails (the rest are stopped); any: ok with the first that's ok (the rest are stopped), fail when all failed. Exits ok, fail.
+- each: <a list: {{steps.<id>.answer}}, {{steps.<id>.output}}…, a JSON list or a line each> · as: <name, item unless said> · max: <items, ${EACH_MAX} unless said, ${EACH_CAP} at most> · continue: yes, then 1 to ${EACH_BODY} blocks indented under it, each "  ## <id>" and its own lines indented the same: agent:, llm:, bot:, run:, webhook:, action:, save:, extension: or workflow: blocks (no each inside one, nor in a workflow it runs; that workflow gets the item through its with: lines, as with task: {{item}}), with no ways out of their own. They run in order once per item, the item as {{item}} (an object's fields as {{item.<field>}}): outside text, so agents see it fenced as data and commands get it as an environment variable. A failing item fails the block (the rest don't run) unless continue: yes. An outward action (ship, approve, merge, archive) inside, or in a workflow it runs (the line goes on the workflow: block), needs "confirm: each": it asks each time. After it: {{steps.<id>.count}}, {{steps.<id>.failed}}, and each item's {{steps.<id>.items[<n>].output}} (its last block's answer or output; n from 0) and {{steps.<id>.items[<n>].<name>}} for its blocks' out: names, and a schema's answer as {{steps.<id>.items[<n>].json}} and {{steps.<id>.items[<n>].json.<field>}}. Exits ok, fail.
 - workflow: <another workflow's id or name, in the same place: yours run yours, a project's its project's>, then "with task: <its task>" and "with <NAME>: <value>" lines for its variables and inputs ({{vars}} filled): runs that workflow's blocks inside this run (its workspace, budget and log). Its end success is ok, failed or stopped is fail; what its blocks name with out: comes back as {{steps.<id>.<name>}}, the last schema's answer in it as {{steps.<id>.json}} and {{steps.<id>.json.<field>}}, its end's words as {{steps.<id>.output}}. ${CALL_DEPTH} deep at most, never round in a loop; one whose start says input: task needs with task:.
 - extension: <an extension's id: laki_extensions lists them>: fetches it now (one that's turned on; a per-workspace one for the run's workspace), waits, then its data: {{steps.<id>.data}} as JSON, and each field of it as {{steps.<id>.<field>}} (a list or an object as JSON). Exits ok, error (off, no fetch, the fetch failed).
 - retry: <1 to 5> on an agent, run, llm, decide or extension block: a bad exit (fail, error) tries the block again that many times, 10 s after the first and 60 s after each later one, before it takes that way ("retry: 2 · retry on: 1, 75" on a run block: only those exit codes are tried again; unset: any but 0). An agent's next try goes to the same tab.

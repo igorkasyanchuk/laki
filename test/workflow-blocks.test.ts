@@ -43,8 +43,8 @@ test('workflow parallel: the file reads back; check takes agents, refuses an ask
   assert.ok(flowVars(workflow).some(v => v.name === 'steps.b.n'), 'a child’s outputs are variables too')
   const bad = (kids: string) => check(parse(PAR('all', kids)).workflow)
   assert.deepEqual(bad(kid('a', 'echo a') + '  ## w\n  agent: claude\n  > hi\n'), [])
-  assert.ok(bad(kid('a', 'echo a') + '  ## q\n  ask: Go?\n  - Yes → done\n  - No → bad\n').includes("q: an ask can't run inside a parallel block (yet): agents, commands, AI calls and webhooks can"))
-  assert.ok(bad(kid('a', 'echo a') + '  ## in\n  parallel: all\n').includes("in: a parallel block can't run inside a parallel block (yet): agents, commands, AI calls and webhooks can"))
+  assert.ok(bad(kid('a', 'echo a') + '  ## q\n  ask: Go?\n  - Yes → done\n  - No → bad\n').includes("q: an ask can't run inside a parallel block (yet): agents, commands, AI calls, webhooks and bots can"))
+  assert.ok(bad(kid('a', 'echo a') + '  ## in\n  parallel: all\n').includes("in: a parallel block can't run inside a parallel block (yet): agents, commands, AI calls, webhooks and bots can"))
   // two agents in one worktree that may both edit it: a hint (it still runs); one of them read only, none
   const ag = (id: string, perm = '') => `  ## ${id}\n  agent: claude\n${perm && `  perm: ${perm}\n`}  > look at {{steps.cmd.output}}\n`
   assert.deepEqual(hints(parse(PAR('all', ag('x') + ag('y'))).workflow), ['both: x, y may all edit the same worktree at once: give all but one perm: plan (read only)'])

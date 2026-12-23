@@ -2472,7 +2472,7 @@ curl -sS -X POST '<its URL>' -H 'Content-Type: application/json' -H "X-Laki-Time
 
 A **workflow** is a graph of blocks Laki runs for a task: agents think inside their blocks, and Laki decides what
 happens between them. The blocks: *Agent* (a prompt to claude, codex or a preset, or one of Run ▾'s *agent actions*,
-picked from the sidebar's *Agent actions* or in the block, `use: <its slug>` in the file; it waits for the turn to end),
+picked from the sidebar's *Agent actions* or in the block, `use: <its slug>` in the file; it waits for the turn to end; its *Session* can be *No tab: a consult* (`consult: yes`): one answer from that agent, which only reads the run's files, for a second opinion or a review),
 *Run command* (`npm test`: ok or fail by its exit code; its `{{…}}` go in as environment variables, never as text the shell reads: write them bare or in double quotes, not single), *If / else* (two ways, by what a block said: contains, matches,
 equals), *Case* (if / elsif / else: its branches in order, the first that holds wins, *else* last; each tests the case's
 variable or one of its own, so *if the change is only specs → approve, else → a full review* is a Case on what an agent
@@ -2483,7 +2483,7 @@ folder, its Artifacts: text such as an agent's answer, a file or folder of the w
 at most; its cost among Laki AI's calls), *Bot* (with Bots on: `bot: Reviewer` asks that bot in its chat, as the
 workflow's request, never your word, the run's values given to it as data; its answer is `{{steps.<id>.answer}}`, its
 Outputs as an agent's; it counts in the bot's spend a day and the run's budget; a bot that is off, paused, gone or past
-its spend a day fails it with why; not inside *Parallel* or *For each*, and no *Tries again*), *Webhook* (a request to another system: POST unless changed, headers such as
+its spend a day fails it with why; no *Tries again*), *Webhook* (a request to another system: POST unless changed, headers such as
 `Authorization: Bearer {{env.MY_TOKEN}}` from Settings' or the project's env, never logged; the body is your text, a
 workspace file, or else the run's variables as JSON; ok on 2xx, else error; 429 and 5xx are tried twice more, after
 the server's Retry-After), *AI decision* (a decision model on OpenRouter: Jev, GPT-6 Luna Decisions,

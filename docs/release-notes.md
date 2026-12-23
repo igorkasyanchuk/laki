@@ -76,6 +76,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Every agent that waits gets its island card and its name on the talk pill, not only the first one of a workspace.
 - While you share the screen the menu bar names Broadcast mode too, Pause Once turns it off with the others, and the menu bar's Inbox has a Pause once of its own.
 - What you dictate to an agent (the talk key, Say it, the Inbox, the phone, Telegram and Slack) is written down with the names of its own workspace, not of the one in front.
+- Workflows: a Bot block works inside Parallel and For each, and an Agent block can be a consult: one read-only answer from that agent, with no tab.
 
 ## 0.108.0 · Dec 23, 2026
 

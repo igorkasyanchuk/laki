@@ -152,7 +152,7 @@ Pause all and its spend a day hold it), `WAKE_MAX` a run. The run row says *by <
 (`shared/tools.ts`, group flows): `flowGet`'s status, block, question and `steps.*` (400 characters each), `act` stop
 (`flowStop`), pause and resume (`flowHold`); `BOT_WHERE` keeps `flowStop` and `flowHold` to a run of the bot's projects;
 `flowAnswer` stays the user's. **The Bot block** (`kind: 'bot'`, `bot:` a name or id, its text the ask, `out:` as an
-agent's, `timeout:`; no `retry:`; `PAR_NO` and `EACH_KINDS` keep it out of parallel and each): `botSend` fills its text
+agent's, `timeout:`; no `retry:`; W35: in a parallel and a for-each too, stopped with the group's one signal): `botSend` fills its text
 with `dataFill` (the run's values fenced as data), checks `botMay` and `botsPaused`, then `bots.ts` `botRun` with the
 origin `the workflow "<name>"'s request` and the block's `signal`; `aiAsk` now returns its turn's `cost`, the run's too.
 Stopped, or past its `timeout:`, the signal takes its ask back (W10, `botRun`): one still waiting in the bot's line never

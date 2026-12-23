@@ -21,8 +21,10 @@ import { redact, redactDeep } from './share.ts'
 import { FIXTURE_MAX, heard, heardNow } from './flowHeard.ts'
 import { repoRead, repoWrite } from './projectMemory.ts'
 import { schemaAgain } from '../shared/jsonSchema.ts'
-import { agentAnswer, ANSWER_MAX, clip, noFields, typedSend, unmatched } from './flowSchema.ts'
-import { answerAsk, carryFromRun, jsonOf, nextAsk, quickWait, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
+import { tabConsult } from './consult.ts'
+import { agentAnswer, ANSWER_MAX, clip, LOG_DETAIL, noFields, typedSend, unmatched } from './flowSchema.ts'
+import { CALL_TIMEOUT, decideSend, type Got, hookSend, llmSend, type Send, why } from './flowSend.ts'
+import { answerAsk, carryFromRun, jsonOf, nextAsk, quickWait, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, exitsOf, fill, FLOW_ENDED, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
 import { capOver } from './cap.ts'
 import { BUSY, busyPhase } from '../shared/screens.ts'
 import { awake, napAdd, napsGet, napsSet, napTick } from './flowSleep.ts'
@@ -34,22 +36,19 @@ import { ciLogs, prAct, scanPRs } from './pr.ts'
 import { isLive, killGroup } from './resources.ts'
 import { linkAdd } from './artifacts.ts'
 import { flowAsk, flowBreakPush, flowPhone, hidden as wsHidden, mutedWs, riskGate, unheld } from './phone.ts'
-import { aiComplete, aiDecide } from './ai.ts'
 import { botMade, botMay, botReport, botRun, botsPaused, botThreadOf } from './bots.ts'
 import { eventHooks, eventWs, HOPS_MAX, widgetEvent, widgetUse } from './widgets.ts'
-import { abortAfter, copyTree, move, readCapped, readJson, SHARED, writeAtomic } from '../shared/conn.ts'
+import { abortAfter, copyTree, move, readJson, SHARED, writeAtomic } from '../shared/conn.ts'
 import { budgetNow, chatSpent, costNow, parTabs, turnCost, turnFrom } from './flowCost.ts'
 import { isolationEnv } from '../shared/isolation.ts'
 import { safeOn, safeSeen } from './safe.ts'
 import { hostScript, hostUp, live as hostLive, sshOpts } from './hosts.ts'
-import { fetchPublic, localUrl, refuseOwnPort } from './netAddr.ts'
 import { wsDir } from './sparse.ts'
 
 const MAX_FILE = 256 << 10
 const FLOWS_KEPT = 100 // ended runs kept (live ones always)
 const RUN_TIMEOUT = 10 // a run block's minutes, unless it says
-const CALL_TIMEOUT = 2 // an AI call's or a webhook's
-const BODY_MAX = 10 << 20 // a webhook's file
+
 const WAIT_TIMEOUT = 60 // a wait block's
 const BREAKS_MAX = 100 // a run's breakpoints
 // flowStart's breakpoints and step (the canvas's dots, the user's; never an agent's start): block ids; step: parked first
@@ -59,7 +58,6 @@ const breaksOf = (o: { breakpoints?: unknown; step?: unknown }) => ({
 })
 const OUTPUT_LINES = 80 // a command's last lines kept
 const LOG_LINES = 1000 // a run's log entries kept
-const LOG_DETAIL = 4000 // an entry's detail (a prompt, an answer, a command's output) in the log
 const LOG_BYTES = 256 << 10 // a run's log, details and all (state.json keeps it): past it, the oldest details go
 const DETAILED = 10 // the newest ended runs keep their details; older ones keep only their lines
 const RESUME_AFTER = Number(process.env.LAKI_FLOW_RESUME_MS) || 8000 // after a restart: the agents' tabs come back first (tests' shorter)
@@ -525,7 +523,7 @@ function yourTab(wf: WorkflowItem, o: Start, t: Tab | undefined, pick?: Workspac
   if (!t || t.kind !== 'agent' || !isLive(t)) throw new Error('that tab is gone, or not an agent’s')
   if (!pick || t.workspace !== pick.id) throw new Error(`that tab is in another workspace than the run's`)
   const ag = tabAgent(t, presets())
-  const mine = wf.blocks.filter(b => b.kind === 'agent' && (!b.session || b.session === 'run') && agentOf(b.agent) === ag)
+  const mine = wf.blocks.filter(b => b.kind === 'agent' && !b.consult && (!b.session || b.session === 'run') && agentOf(b.agent) === ag)
   // a block's own permission mode (or the head's) is what it may do: a tab in another one would act otherwise. The tab's
   // now: claude's read off its screen (⇧⇥ changes it), else what it started in
   const live = rtOf(t.id).mode
@@ -697,7 +695,7 @@ function simWhat(r: FlowRun, b: Block, vars: Record<string, string>): string {
     case 'agent': {
       const acts = (l?: RunAction[]) => l?.filter(a => a.target !== 'shell')
       const action = findAction(acts(state.settings?.actions), acts(state.projects.find(p => p.id === r.project)?.config?.actions), b.use)
-      return [`${b.agent || 'claude'}${b.use && !action ? ` (no agent action “${b.use}” here)` : ''}:`, ...[action && stamp(action.text, Date.now()), b.text].filter(t => t?.trim()).map(t => dataFill(r, t!, vars)), answerAsk(b)].filter(Boolean).join('\n\n')
+      return [`${b.agent || 'claude'}${b.consult ? ' (a consult, no tab)' : ''}${b.use && !action ? ` (no agent action “${b.use}” here)` : ''}:`, ...[action && stamp(action.text, Date.now()), b.text].filter(t => t?.trim()).map(t => dataFill(r, t!, vars)), answerAsk(b)].filter(Boolean).join('\n\n')
     }
     case 'run':
       return `$ ${f(b.cmd)}`
@@ -946,7 +944,7 @@ async function work(r: FlowRun, b: Block) {
       // its words (none: its name) end the log, and the notification it asks for
       return finish(r, b.result === 'stopped' ? 'stopped' : b.result === 'failed' ? 'failed' : 'done', fill(b.text ?? '', vars).trim().slice(0, 500) || blockName(b), b.notify, b.notify && b.phone, b)
     case 'agent':
-      return agent(r, b)
+      return b.consult ? consulted(r, b) : agent(r, b)
     case 'run':
       return command(r, b)
     case 'bot':
@@ -1500,12 +1498,12 @@ async function parallel(r: FlowRun, b: Block, vars: Record<string, string>) {
       const sp: Span = { block: c.id, parent: b.id, start: Date.now() } // its own time, beside the others'
       ;(r.spans ??= []).push(sp)
       const min = c.timeout ?? (c.kind === 'run' ? RUN_TIMEOUT : c.kind === 'agent' ? AGENT_TIMEOUT : CALL_TIMEOUT)
-      const signal = c.kind === 'agent' ? ctl.signal : abortAfter(min * 60000, ctl.signal) // an agent's clock is its own (agentSend: a usage limit's wait isn't its time)
+      const signal = c.kind === 'agent' && !c.consult ? ctl.signal : abortAfter(min * 60000, ctl.signal) // an agent's clock is its own (agentSend: a usage limit's wait isn't its time)
       const log = (line: string, detail?: string) => mine() && say(r, `  ${line}`, detail)
       let got: Got
       try {
         const hook = c.kind === 'webhook' ? hookSend(c, outVars(r, vars), envOf(ws), ws?.path, outVars(r, runBody(r))) : undefined
-        const send = hook ?? (c.kind === 'run' ? cmdSend(r, c, ws!, vars, min) : c.kind === 'agent' ? agentSend(r, b, c, ws!, vars, min, back && c.id in back ? back[c.id] : undefined) : llmSend(c, outVars(r, vars), `${r.flow.name} · ${blockName(c)}`, (t, v) => dataFill(r, t, v)))
+        const send = hook ?? (c.kind === 'run' ? cmdSend(r, c, ws!, vars, min) : c.kind === 'bot' ? botSend(r, c, vars) : c.consult ? consultSend(r, c, ws!, vars, min) : c.kind === 'agent' ? agentSend(r, b, c, ws!, vars, min, back && c.id in back ? back[c.id] : undefined) : llmSend(c, outVars(r, vars), `${r.flow.name} · ${blockName(c)}`, (t, v) => dataFill(r, t, v)))
         got = hook && r.dry ? { exit: 'ok', why: hook.dry, vars: {} } : await send(signal, log)
       } catch (e) {
         got = { exit: c.kind === 'run' ? 'fail' : 'error', why: why(e, min), vars: {} }
@@ -1783,22 +1781,16 @@ function outs(r: FlowRun, b: Block, text: string) {
 // stopped with the run (kill0). The same requests go alone as the inspector's Test (flowTest). Each kind's *Send checks
 // the block first (what's wrong throws: the run asks you), then gives what sends it
 
-// what a request gave: its exit and why, the variables it sets, the text out: reads, what a decision isn't sure of
-type Got = { exit: string; why: string; vars: Record<string, string>; text?: string; unsure?: string[]; cost?: number; guess?: number } // cost: the call's (USD), the run's r.cost; guess: its models' with no price, the budget's alone (A88)
-type Send = (signal: AbortSignal, say: (line: string, detail?: string) => void) => Promise<Got>
-
 // a request under way for this run: its signal (the block's timeout, or a stop), and whether it still counts
 function request(r: FlowRun, b: Block) {
   kill0(r)
   const ctl = new AbortController()
   calls.set(r.id, ctl)
-  const min = b.timeout ?? CALL_TIMEOUT
+  const min = b.timeout ?? (b.kind === 'agent' ? AGENT_TIMEOUT : CALL_TIMEOUT)
   r.wait = { kind: 'run' }
   touch()
   return { signal: abortAfter(min * 60000, ctl.signal), mine: () => calls.get(r.id) === ctl && (calls.delete(r.id), true), min }
 }
-const why = (e: unknown, min: number) => ((e as Error).name === 'TimeoutError' ? `nothing after ${min} min` : (e as Error).message)
-
 async function sent(r: FlowRun, b: Block, send: Send) {
   const q = request(r, b)
   try {
@@ -1811,22 +1803,6 @@ async function sent(r: FlowRun, b: Block, send: Send) {
     leave(r, b, got.exit, got.why)
   } catch (e) {
     if (q.mine()) leave(r, b, 'error', why(e, q.min))
-  }
-}
-
-// an AI call: the prompt (and out:'s ask) to OpenRouter, its answer as {{steps.<id>.answer}}
-function llmSend(b: Block, vars: Record<string, string>, ask: string, f: (text: string, vars: Record<string, string>) => string = fill): Send { // f: a run's dataFill (W1); Test's: as typed
-  const prompt = [f(b.text ?? '', vars), !b.schema && b.out?.length && outAsk(b.out)].filter(Boolean).join('\n\n')
-  return async (signal, say) => {
-    say(`${blockName(b)}: asks ${b.model || 'Settings › AI’s model'}`, prompt)
-    const call = async (prompt: string) => {
-      const a = await aiComplete({ model: b.model, prompt, system: b.system && f(b.system, vars), temperature: b.temperature, json: b.schema ? b.schema.type === 'object' : (b.json ?? !!b.out?.length), signal, ask, from: 'workflows' }) // JSON mode answers with an object only
-      say(`${a.model} answered${a.cost ? ` ($${a.cost.toFixed(4)})` : ''}`, a.text)
-      return a
-    }
-    if (b.schema) return typedSend(b, prompt, true, call, say, e => why(e, b.timeout ?? CALL_TIMEOUT))
-    const a = await call(prompt)
-    return { exit: 'ok', why: `${a.model}: “${clip(a.text, 80)}”`, vars: { [`steps.${b.id}.answer`]: a.text.slice(-ANSWER_MAX) }, text: a.text, cost: a.cost }
   }
 }
 
@@ -1858,55 +1834,33 @@ function botSend(r: FlowRun, b: Block, vars: Record<string, string>): Send {
   }
 }
 
-// an AI decision: the state (its template filled, JSON's values escaped; else what the block before gave) and the
-// questions to the Decisions API. Each answer is steps.<id>.<name> (yes/no, the option, the level's number) with .p,
-// .confidence and .score; one under sure is left to you (unsure)
-function decideSend(b: Block, vars: Record<string, string>, before: string, ask: string): Send {
-  const text = b.text?.trim() ? jsonFill(b.text, vars) : before
-  let st: unknown = text
-  let words = false // a template that isn't JSON once filled (an unknown {{var}}): sent as words, and said
-  try {
-    st = JSON.parse(text)
-  } catch {
-    words = /^\s*[[{]/.test(text)
-  }
-  const model = b.model || DECIDE_MODELS[0].id
-  const qs = b.qs ?? []
-  const sure = b.sure ?? SURE
+// W35: an agent block's consult: one question to that agent in the run's folder, read only, no tab and no turn of the
+// run's (consult.ts tabConsult, kept in the workspace's Consultations); its answer as a turn's, its cost the run's. A
+// stop or its timeout ends its process
+function consulted(r: FlowRun, b: Block): void | Promise<void> {
+  const ws = wsOf(r)
+  if (!ws || ws.archived) throw new Error('its workspace is gone')
+  if (settingUp(ws)) return later(r, b, consulted)
+  return sent(r, b, consultSend(r, b, ws, varsOf(r), b.timeout ?? AGENT_TIMEOUT))
+}
+function consultSend(r: FlowRun, b: Block, ws: Workspace, vars: Record<string, string>, min: number): Send {
+  const preset = b.agent || 'claude'
+  const prompt = [dataFill(r, b.text ?? '', vars), !b.schema && answerAsk(b)].filter(Boolean).join('\n\n')
   return async (signal, say) => {
-    say(`${blockName(b)}: asks ${model} ${qs.map(q => q.name).join(', ')}${words ? ' (its state isn’t JSON: sent as words)' : ''}`, clip(text, LOG_DETAIL))
-    const a = await aiDecide({ model, state: st, questions: apiQuestions(qs), signal, ask })
-    const got: Record<string, string> = { [`steps.${b.id}.answers`]: JSON.stringify(a.answers) }
-    const unsure: string[] = []
-    const said: string[] = []
-    for (const q of qs) {
-      const x = a.answers[q.name]
-      if (!x) throw new Error(`${a.model} gave no answer to ${q.name}`)
-      const k = `steps.${b.id}.${q.name}`
-      const pct = (n: number) => `${Math.round(n * 100)}%`
-      if (q.type === 'yes/no') {
-        const p = Number(x.noul)
-        got[k] = p >= sure ? 'yes' : p <= 1 - sure ? 'no' : ''
-        got[`${k}.p`] = String(p)
-        said.push(`${q.name}: ${got[k] || '?'} (yes ${pct(p)})`)
-      } else {
-        const conf = Number(x.confidence ?? 1)
-        const level = q.type === 'score' ? Math.round(Number(x.score)) : -1
-        const bad = q.type === 'score' ? !q.opts[level] : !q.opts.some(o => o.label === x.choice) // not one it could be: yours
-        got[k] = q.type === 'choice' ? String(x.choice ?? '') : String(level)
-        got[`${k}.confidence`] = String(conf)
-        got[`${k}.p`] = String(x.probabilities?.[got[k]] ?? conf)
-        if (q.type === 'score') (got[`${k}.score`] = String(x.score)), (got[`${k}.level`] = q.opts[level]?.text ?? '')
-        if (conf < sure || bad) got[k] = ''
-        said.push(`${q.name}: ${got[k] === '' ? '?' : q.type === 'score' ? `${got[`${k}.score`]} (${q.opts[level]?.text ?? level})` : got[k]}, ${pct(conf)} sure`)
-      }
-      if (got[k] === '') unsure.push(q.name)
+    say(`${blockName(b)}: consults ${preset}`, prompt)
+    const call = async (text: string) => {
+      const a = await tabConsult({ ws: ws.id, preset, model: b.model, effort: b.effort, prompt: text, signal })
+      say(`${preset} answered${a.cost ? ` ($${a.cost.toFixed(4)})` : ''}`, a.answer)
+      return { text: a.answer, cost: a.cost }
     }
-    say(`${a.model} decided${a.cost ? ` ($${a.cost.toFixed(5)})` : ''}`, said.join('\n'))
-    // routed: the way its question's answer names (one it isn't sure of: yours, once you settle it)
-    return { exit: b.route ? got[`steps.${b.id}.${b.route}`] || 'ok' : 'ok', why: said.join(' · '), vars: got, unsure, cost: a.cost }
+    if (b.schema) return (g => ({ ...g, exit: g.exit === 'ok' ? 'next' : g.exit }))(await typedSend(b, prompt, true, call, say, e => why(e, min)))
+    const { text, cost } = await call(prompt)
+    const a = agentAnswer(b, { last: text, failed: false }, x => scrub(r, x))
+    if (a.noJson) say(`${blockName(b)}: no JSON in its answer (its words kept)`)
+    return { exit: 'next', why: `${preset}: “${clip(text, 80)}”`, vars: a.vars, text, cost }
   }
 }
+
 // a decision's way out: its route question's answer (yes, an option, a level's number), else ok
 const routeOf = (r: FlowRun, b: Block) => (b.route ? r.vars[`steps.${b.id}.${b.route}`] || 'ok' : 'ok')
 // what a decision isn't sure of, one question at a time: the options are the answers it could be, yours is kept
@@ -1929,78 +1883,6 @@ function unsure(r: FlowRun, b: Block, names: string[]) {
   toBot(r, 'asks the user', q.ask)
 }
 
-// a webhook: its URL, headers and body filled ({{env.NAME}} too: Settings' and the project's env, never kept in the
-// run), a JSON body's values escaped; or a file of the workspace (root); or the run's variables as JSON. dry: what a
-// dry run says instead
-const TYPES: Record<string, string> = { json: 'application/json', html: 'text/html', txt: 'text/plain', md: 'text/markdown', csv: 'text/csv', xml: 'application/xml', pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', zip: 'application/zip' }
-const TRIES = 3 // a webhook's: again after a 429 or a 5xx, or no answer at all
-function hookSend(b: Block, vars: Record<string, string>, envs: Record<string, string>, root: string | undefined, all: Record<string, string>): Send & { dry: string } {
-  const env = Object.fromEntries(Object.entries(envs).map(([k, v]) => [`env.${k}`, String(v)]))
-  const masked = Object.fromEntries(Object.keys(env).map(k => [k, '••••']))
-  // a value after the ? is encoded (an answer's & or # stays in its parameter); before it, as it is (a URL a step gave)
-  const tpl = b.url ?? ''
-  const q0 = tpl.indexOf('?')
-  const enc = Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, encodeURIComponent(v)]))
-  const urlOf = (e: Record<string, string>) => (q0 < 0 ? fill(tpl, { ...vars, ...e }) : `${fill(tpl.slice(0, q0), { ...vars, ...e })}?${fill(tpl.slice(q0 + 1), { ...enc, ...e })}`).trim()
-  const url = urlOf(env)
-  if (!/^https?:\/\/\S+$/i.test(url)) throw new Error(`${b.url}: not an http(s) URL`)
-  // what it sends holds env's secrets and the run's answers: plain http only to this Mac (a relay of yours, tests')
-  if (!/^(https:|http:\/\/(127\.0\.0\.1|localhost|\[::1\])([:/?#]|$))/i.test(url)) throw new Error(`${b.url}: an https URL (http only to this Mac)`)
-  const method = b.method ?? 'POST'
-  const headers: Record<string, string> = {}
-  for (const h of b.headers ?? []) {
-    const i = h.indexOf(':')
-    headers[h.slice(0, i).trim().toLowerCase()] = fill(h.slice(i + 1).trim(), { ...vars, ...env })
-  }
-  let body: string | Blob | undefined
-  let shown: string | undefined // the body as the log has it: never a secret
-  let type = 'application/json'
-  if (method !== 'GET') {
-    if (b.from) {
-      if (!root) throw new Error('a file body needs a workspace')
-      const top = realpathSync(root)
-      const src = resolve(root, fill(b.from, vars).trim())
-      if (!existsSync(src) || !within(top, realpathSync(src)) || !statSync(src).isFile()) throw new Error(`${b.from}: no such file in the workspace`)
-      if (statSync(src).size > BODY_MAX) throw new Error(`${b.from}: over 10 MB`)
-      body = new Blob([readFileSync(src)])
-      type = TYPES[src.split('.').pop()!.toLowerCase()] ?? 'application/octet-stream'
-    } else if (b.text?.trim()) {
-      body = jsonFill(b.text, { ...vars, ...env })
-      shown = jsonFill(b.text, { ...vars, ...masked })
-      type = /^\s*[[{]/.test(b.text) ? 'application/json' : 'text/plain; charset=utf-8'
-    } else body = shown = JSON.stringify(all)
-    headers['content-type'] ??= type
-  }
-  const send: Send = async (signal, say) => {
-    say(`${blockName(b)}: ${method} ${urlOf(masked).replace(/\?.*$/, '?…')}`, body instanceof Blob ? `(${b.from}, ${body.size} bytes)` : shown)
-    refuseOwnPort(url) // S16: never Laki's own (its API, the proxy, inbound webhooks, a share)
-    for (let n = 1; ; n++) {
-      let res: Response | undefined
-      try {
-        // a 3xx is its answer: the body and headers go nowhere else. A name: by the address it resolves to, never this
-        // Mac's, the LAN's or a cloud's metadata (fetchPublic); plain fetch only to a URL naming this Mac itself
-        res = localUrl(url) ? await fetch(url, { method, headers, body, signal, redirect: 'manual' }) : await fetchPublic(url, { method, headers, body, signal })
-      } catch (e) {
-        if (signal.aborted || n >= TRIES) throw e
-      }
-      if (res && (n >= TRIES || (res.status !== 429 && res.status < 500))) {
-        const text = (await readCapped(res, ANSWER_MAX)).text // the rest isn't read
-        if (text.trim()) say(`${blockName(b)}: ${res.status}`, text)
-        return { exit: res.ok ? 'ok' : 'error', why: `${res.status} ${res.statusText}`.trim(), vars: { [`steps.${b.id}.status`]: String(res.status), [`steps.${b.id}.output`]: text }, text }
-      }
-      // Retry-After's seconds (30 at most), else 2 s, then 6 s
-      const after = Math.min(30, Number(res?.headers.get('retry-after')) || 2 * 3 ** (n - 1))
-      await res?.body?.cancel().catch(() => {}) // its socket back
-      say(`${blockName(b)}: ${res ? res.status : 'no answer'}, again in ${after} s`)
-      await new Promise<void>((ok, fail) => {
-        const stop = () => (clearTimeout(t), fail(signal.reason))
-        const t = setTimeout(() => (signal.removeEventListener('abort', stop), ok()), after * 1000)
-        signal.addEventListener('abort', stop, { once: true })
-      })
-    }
-  }
-  return Object.assign(send, { dry: `dry run: would ${method} ${new URL(url).origin}` })
-}
 const envOf = (ws?: Workspace) => ({ ...state.settings?.env, ...(ws && projectConfig(ws).env) }) as Record<string, string>
 // W3: every value Laki itself puts in a command's env (Settings', the project's, a preset's; 8+ characters) masked in
 // what a run keeps, logs and passes on (an AI call's prompt and an AI decision's, a webhook's body and URL, Ship's

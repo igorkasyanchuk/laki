@@ -1,6 +1,6 @@
 ### Workflows: parallel, for-each and call blocks
 
-Parallel blocks (`parallel: all|any`, `children`: `PAR_MIN`-`PAR_MAX` of `PAR_KINDS`, run, llm, webhook and agent, written
+Parallel blocks (`parallel: all|any`, `children`: `PAR_MIN`-`PAR_MAX` of `PAR_KINDS`, run, llm, webhook, agent and bot, written
 indented under it as `  ## id` and its lines: `parse`'s `lineOf` takes a child's lines as a block's; `blockFile` writes
 them back; ids unique across the workflow, children's included; `check` refuses another kind, a way out of its own and
 `retry:`): `parallel()` is one step to the rest of the engine (one `cur`, one decision, one visit). It starts the children
@@ -30,10 +30,14 @@ child's outside text. Each child's lines go in the log indented, its variables
 (`steps.<child>.*`, its `out:`) through `scrub`, its cost into the run's. `all`: the first bad exit leaves `fail` and
 aborts the rest, else `ok` once every one is; `any`: the first ok leaves `ok`, all bad `fail`. Simulate takes it as one
 block (`simWhat`: each child's); the canvas draws its children in the node (`wf-kids`; a run's `r.par` colors them).
+An agent block's `consult: yes` (W35, top level or in either group): `consultSend`, one `tabConsult` (consult.ts:
+read only, no tab, no turn of the run's, kept in Consultations) under the block's signal, `answer`, `json`, `out:` as a
+turn's and its cost the run's; `check` refuses beside it what is a tab's (perm, fast, subagents, session, use) and an
+agent not in `CONSULT_AGENTS`.
 For-each blocks (`each: <items>`, `as:` (unset: item), `max: N` (`limit`: `EACH_MAX` 10 unset, `EACH_CAP` 50 at most;
 `max: N → id` stays the visits' limit), `continue: yes` (`goOn`), its body as `children`, indented as a parallel's, run
 in order): `check` refuses no items, a max past 50, an `as:` that's taken (`EACH_TAKEN`), no body or more than
-`EACH_BODY`, a kind not in `EACH_KINDS` (agent, llm, run, webhook, action, save, extension, call: never another each), a way
+`EACH_BODY`, a kind not in `EACH_KINDS` (agent, llm, bot, run, webhook, action, save, extension, call: never another each), a way
 out of a body block's own, and an outward action in it (`OUTWARD`) without `confirm: each` (`confirmEach`; never with `ask
 first: no`) or in a workflow that isn't trusted (`calls.untrusted`). A call in it (W20) runs its workflow per item: `down`
 follows it as any call (a loop, `CALL_DEPTH`) and, however deep, refuses a for-each in it and an outward action without
