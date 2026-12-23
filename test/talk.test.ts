@@ -813,4 +813,7 @@ test('W38: "remind me…" and "нагадай…" are a reminderAdd at the time 
   assert.equal(remindWhen(said('Нагадай перевірити білд') as RemindAsk, 'о 17:00', now)?.params.at, at(23, 17))
   for (const t of ['Remind the agent to be brief', 'Reminders page is broken', 'Fix it and remind me at 5pm', 'Remind me', 'Remind me how the auth flow works', 'Remind me what this branch does', 'Remind me again why we picked port 5199', 'Remind me which tests failed today', 'Нагадай мені, як працює вхід']) assert.equal(said(t), undefined, t)
   assert.equal((said('Remind me to ask what broke') as RemindAsk).text, 'ask what broke')
+  // a time inside its words is theirs: asked when; a please after the time is none of them
+  assert.deepEqual(['Remind me to tell Ann about the 5pm meeting', 'Remind me tomorrow to check the 10:30 deploy'].map(t => (({ text, when }) => [text, when])(said(t) as RemindAsk)), [['tell Ann about the 5pm meeting', ''], ['check the 10:30 deploy', 'tomorrow']])
+  assert.deepEqual((said('Remind me to call Ann at 5pm, please') as { params: object }).params, { text: 'call Ann', at: at(23, 17) })
 })

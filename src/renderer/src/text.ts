@@ -1241,6 +1241,9 @@ export function promptsOf(said: ReaderLine[], q = '') {
   }
   return out
 }
+// the Reader at its chat's end, scrolled: still at it? near enough, or shifted down by the browser as the chat or the box
+// under it grew; never by you, through something you opened there (opened), nor up
+export const keepsEnd = (o: { left: number; pinned: boolean; up: boolean; opened: boolean; resized: boolean }) => o.left < 40 || (o.pinned && !o.up && (!o.opened || o.resized))
 // F57: a prompt of that list put back in the box, whole: alone in an empty one, else after what's there, a blank line between
 export const reusePrompt = (was: string, prompt: string) => (was.trim() ? `${was.trimEnd()}\n\n${prompt}` : prompt)
 // F6: the small line under a Reader's message, by its index: under yours, when you sent it; under a finished turn's

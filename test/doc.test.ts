@@ -71,6 +71,10 @@ test('V83: items keep their numbers, nested ones theirs; a header row by its mar
     ] },
   ])
   assert.deepEqual(listsOf(items.slice(7)).map(l => [l.kind, l.start, l.items.length]), [['decimal', 4, 1], ['bullet', 1, 2], ['decimal', 4, 1], ['decimal', 6, 3], ['bullet', 1, 1]])
+  // a daemon from before the numbers sends no kind: bullets, never a loop with no end
+  const old = [{ k: 'li', t: 'a' }, { k: 'li', t: 'b', n: 1 }, { k: 'li', t: 'c' }] as never as Parameters<typeof listsOf>[0]
+  assert.deepEqual(listsOf(old), [{ kind: 'bullet', start: 1, depth: 0, items: [{ t: 'a', in: [{ kind: 'bullet', start: 1, depth: 1, items: [{ t: 'b', in: [] }] }] }, { t: 'c', in: [] }] }])
+  assert.equal(itemMark(old[0]), '•')
   assert.deepEqual([itemMark({ kind: 'letter', i: 28 }), itemMark({ kind: 'roman', i: 1994 }), itemMark({ kind: 'letter', i: 0 })], ['ab.', 'mcmxciv.', '0.'])
 })
 

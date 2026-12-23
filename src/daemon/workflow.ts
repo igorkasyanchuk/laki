@@ -2220,9 +2220,10 @@ export function flowStepOverride(o: { id: string; exit: string; output?: string 
     Object.assign(r, { status: 'running' as FlowStatus, wait: undefined })
     if (given !== undefined) keepVars(r, b, vars), b.out?.length && outs(r, b, given)
     else {
-      // nothing given: what the blocks after it read of it is empty, never the braces or an earlier visit's fields
+      // nothing given: what the blocks after it read of it is empty, never the braces or what an earlier visit gave; a
+      // command's out: names stay as it printed them now
       if (b.schema) keepVars(r, b, {})
-      for (const k of [...(SCHEMA_KINDS.includes(b.kind) ? ['answer'] : []), ...(b.out ?? [])]) r.vars[`steps.${b.id}.${k}`] ??= ''
+      for (const k of [...(SCHEMA_KINDS.includes(b.kind) ? ['answer'] : []), ...(b.out ?? [])].map(k => `steps.${b.id}.${k}`)) r.vars[k] = (b.kind === 'run' && r.vars[k]) || ''
     }
     leave(r, b, o.exit, `you passed it over: ${o.exit}${given === undefined ? '' : `, its output yours: “${clip(given, 60)}”`}`, true)
   }

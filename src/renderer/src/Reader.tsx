@@ -38,7 +38,7 @@ import { tookText } from '../../shared/island'
 import type { TimeSpent } from '../../shared/spend'
 import { Trim, type TrimApi } from './Spend'
 import { coldCache } from '../../shared/types'
-import { lastStep, latestSays, type LeftAt, leftAt, type Mention, pathText, picsIn, promptsOf, reusePrompt, saidTime, type ReaderKid, type ReaderLine, readerShown, readerTimes, replySource, replyTo, retrying, retryText, saidAt, sendsToEnd, silentFor, toolSummary, quoteOf, unsentInto, withMentions } from './text'
+import { keepsEnd, lastStep, latestSays, type LeftAt, leftAt, type Mention, pathText, picsIn, promptsOf, reusePrompt, saidTime, type ReaderKid, type ReaderLine, readerShown, readerTimes, replySource, replyTo, retrying, retryText, saidAt, sendsToEnd, silentFor, toolSummary, quoteOf, unsentInto, withMentions } from './text'
 import { sendIs } from '../../shared/keys'
 import { limitSaid, optLabel, ruleFrom } from '../../shared/ask'
 import { quickReplies, selReplies } from '../../shared/nextStep'
@@ -123,7 +123,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     ro.observe(m)
     // U107: a strip over the box (a picture, the queue) takes the chat's room, or the chat grows by itself (a picture in it
     // loads): a pinned one stays at its end. Not when it grew by what you opened in it: that stays where you clicked
-    const grown = new ResizeObserver(es => pinned.current && !(touched.current && es.every(e => e.target !== scroll.current)) && anchor.current === undefined && scroll.current && !glide.current.frame && toEnd(scroll.current, false))
+    const grown = new ResizeObserver(es => ((high.current = scroll.current?.clientHeight ?? 0), pinned.current) && !(touched.current && es.every(e => e.target !== scroll.current)) && anchor.current === undefined && scroll.current && !glide.current.frame && toEnd(scroll.current, false))
     for (const x of [scroll.current, scroll.current?.querySelector('.reader-col')]) if (x) grown.observe(x)
     return () => {
       ro.disconnect()
@@ -199,6 +199,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   )
   const touched = useRef(false) // U107: you clicked in the chat since its last words: what opens there isn't scrolled away
   const pinned = useRef(true) // at the bottom: it stays there as the chat grows
+  const high = useRef(0) // the chat's box as last seen (onScroll)
   // U102: the same as state, for the button back to the end: null at it, else where the chat ended then
   const [away, setAway] = useState<LeftAt | null>(null)
   const pin = (on: boolean) => {
@@ -589,8 +590,9 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
         const s = e.currentTarget
         if (glide.current.frame && Math.abs(s.scrollTop - glide.current.at) <= 1) return // the glide's own
         cancelAnimationFrame(glide.current.frame), (glide.current.frame = 0)
-        // only up leaves the end: as the box or the chat grows, the browser's own shift down comes here before their observer
-        pin(!s.dataset.jumped && (s.scrollHeight - s.scrollTop - s.clientHeight < 40 || (pinned.current && s.scrollTop >= glide.current.at)))
+        // as the box or the chat grows, the browser's own shift down comes here before their observer: still at the end
+        pin(!s.dataset.jumped && keepsEnd({ left: s.scrollHeight - s.scrollTop - s.clientHeight, pinned: pinned.current, up: s.scrollTop < glide.current.at, opened: touched.current, resized: s.clientHeight !== high.current }))
+        high.current = s.clientHeight
         if (pinned.current) glide.current.at = s.scrollTop
         delete s.dataset.jumped
       }}>

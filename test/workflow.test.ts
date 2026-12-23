@@ -2229,6 +2229,33 @@ ok: done
 end: success
 > {{steps.shape.json.size}} {{steps.hook.url}}
 `
+const ROUND = `# Round
+runs in: main
+
+## start
+input: none
+next: ask
+
+## ask
+llm:
+> Say it
+ok: once
+
+## once
+run: mkdir second
+max: 5
+ok: ask
+fail: tell
+
+## tell
+run: echo '{"url":"https://example.com/2"}'; exit 3
+out: url
+ok: done
+
+## done
+end: success
+> {{steps.ask.answer}} {{steps.tell.url}}
+`
 test('W37: a stuck step passed over by one of its ways, its output yours; a way it lacks, a wrong shape and an agent are refused', async t => {
   const rig = await fresh(t) // no key: the AI call fails at once
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -2257,4 +2284,13 @@ test('W37: a stuck step passed over by one of its ways, its output yours; a way 
   }
   const bare = await until(async () => (x => x.status === 'done' && x)(await rig.rpc('flowGet', { id: two })), 'done')
   assert.deepEqual(['steps.shape.json', 'steps.shape.json.size', 'steps.shape.answer', 'steps.hook.url'].map(k => bare.vars[k]), ['', '', '', ''])
+  // in a loop, nor what its visit before gave; what a command printed this time stays
+  await rig.rpc('flowSave', { id: 'round', text: ROUND })
+  const round = (await rig.rpc('flowStart', { workflow: 'round', project: p.id })).id
+  for (const [b, n, output] of [['ask', 1, 'first'], ['ask', 2], ['tell', 1]] as const) {
+    await until(async () => (r => r.status === 'waiting' && r.cur === b && r.visits[b] === n)(await rig.rpc('flowGet', { id: round })), `stuck on ${b} ${n}`)
+    await rig.rpc('flowStepOverride', { id: round, exit: 'ok', ...(output && { output }) })
+  }
+  const last = await until(async () => (x => x.status === 'done' && x)(await rig.rpc('flowGet', { id: round })), 'done')
+  assert.deepEqual([last.vars['steps.ask.answer'], last.vars['steps.tell.url']], ['', 'https://example.com/2'])
 })

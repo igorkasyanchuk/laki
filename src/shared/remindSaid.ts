@@ -57,10 +57,11 @@ export function remindCall(words: string, now = Date.now()): RemindCall | Remind
   const said = words.replace(/[’ʼ]/g, "'")
   const m = START.exec(said)
   if (!m) return
-  const rest = said.slice(m[0].length).trim().replace(/[.!?…]+$/, '')
+  const rest = said.slice(m[0].length).trim().replace(/[.!?…]+$/, '').replace(/[\s,]+(?:please|thanks|будь ласка)$/iu, '')
   const all = [...rest.matchAll(new RegExp(PHRASE, 'giu'))].map(x => ({ i: x.index, end: x.index + x[0].length, s: x[0] }))
   const head = all[0]?.i === 0 ? all[0] : undefined
-  const tail = all.at(-1) === head ? undefined : all.at(-1)
+  const last = all.at(-1)
+  const tail = last !== head && last?.end === rest.length ? last : undefined // one inside is a word of it: the 5pm meeting
   const without = (...cut: (typeof all)[number][]) =>
     cut.toSorted((a, b) => b.i - a.i).reduce((t, c) => `${t.slice(0, c.i)} ${t.slice(c.end)}`, rest).replace(/\s+/g, ' ').replace(/^[\s,:–—-]*(?:(?:to|that|about|про|що|щоб)\s+)?/i, '').replace(/[\s,:–—-]+$/, '')
   for (const c of [head && [head], head && tail && [head, tail], tail && [tail]]) {
@@ -69,7 +70,7 @@ export function remindCall(words: string, now = Date.now()): RemindCall | Remind
     if (w && text) return callOf(text, w)
   }
   if (/^(?:remind|reminder)$/i.test(m[1]) || QUESTION.test(rest)) return
-  const day = head ?? (tail?.end === rest.length ? tail : undefined) // a day and no time (tomorrow): kept for the answer
+  const day = head ?? tail // a day and no time (tomorrow): kept for the answer
   const text = day ? without(day) : without()
   return text ? { ask: `When? “${text.slice(0, 60)}”`, text, when: day?.s ?? '' } : undefined
 }

@@ -8,7 +8,7 @@ import { connect, fresh, sleep, until } from './helpers.ts'
 import { matchesIn, stepTo } from '../src/renderer/src/findText.ts'
 import { typedOf } from '../src/shared/promptHistory.ts'
 import { runsLabel } from '../src/shared/modelLabel.ts'
-import { latestSays, leftAt, picsIn, promptsOf, replySource, replyTo, reusePrompt, sendsToEnd, unsentInto } from '../src/renderer/src/text.ts'
+import { keepsEnd, latestSays, leftAt, picsIn, promptsOf, replySource, replyTo, reusePrompt, sendsToEnd, unsentInto } from '../src/renderer/src/text.ts'
 
 const line = (o: object) => JSON.stringify(o) + '\n'
 
@@ -668,4 +668,14 @@ test('F57: a prompt from the list goes in the box whole, after what is there', (
   const said = [{ who: 'you' as const, text: replyTo('agent', 'Done.') + `\n\n${long}` }]
   assert.equal(promptsOf(said)[0].text.length, 300, 'the list shows its start')
   assert.equal(reusePrompt('', typedOf(said[promptsOf(said)[0].i].text)), long, 'the box gets all 2,000 characters, without the quote')
+})
+
+test('the Reader stays at its chat\'s end as the box under it grows, and leaves it for your scroll through what you opened', () => {
+  const at = { left: 300, pinned: true, up: false, opened: false, resized: false }
+  assert.equal(keepsEnd(at), true) // the chat grew by itself, before its observer ran
+  assert.equal(keepsEnd({ ...at, opened: true }), false) // down through a long output you opened
+  assert.equal(keepsEnd({ ...at, opened: true, resized: true }), true) // the box took its room
+  assert.equal(keepsEnd({ ...at, up: true }), false)
+  assert.equal(keepsEnd({ ...at, pinned: false }), false)
+  assert.equal(keepsEnd({ ...at, pinned: false, up: true, left: 39 }), true)
 })

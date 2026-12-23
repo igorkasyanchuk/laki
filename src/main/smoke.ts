@@ -1679,6 +1679,16 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => hasText('.reader .rd-agent', 'And the caret.'), 'the last one')
       await nap(500)
     }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll')) && !document.querySelector('.rd-end')")],
+    // something long opened at the end: your scroll down through it leaves the end, so the next line doesn't take you there
+    ['reader-opened', async () => {
+      await click('.reader .rd-agent:last-of-type')()
+      await js("document.querySelector('.reader-col').append(Object.assign(document.createElement('div'), { id: 'tall', style: 'height:2000px' }))")
+      await nap(200)
+      await js("document.querySelector('.reader-scroll').scrollBy(0, 300)")
+      await waitFor(() => has('.rd-end'), 'the end left')
+      await js("document.querySelector('#tall').remove()")
+      await nap(200)
+    }, async () => !(await has('.rd-end'))],
     // ▼ with no prompt after it: the end too
     ['reader-next-end', async () => {
       await js("document.querySelector('.reader-scroll').scrollTo(0, document.querySelector('.reader-scroll').scrollHeight - 1200)")
