@@ -42,7 +42,9 @@ Seven small features that share the prompt box, the queue and a workspace's bran
   lines whose middles a box covers. shared/artPick.ts `pdfNotes` makes the one message: the
   user's notes by number, each with its page and place, then the quoted words by the same numbers in one block headed by
   `untrusted` and `fenced` (S79; none quoted: no block), each cut at 300 characters (`pdfQuote`, what the note's row shows
-  too: one line, a click opens it, its x drops it and keeps the box). Unsent notes (and the one being
+  too: one line, a click opens it, its x drops it and keeps the box). F59: a page with a note on no words (`pdfShotPages`)
+  goes as a picture with its notes' boxes drawn on (noteShot.ts `markedShot`, MediaNotes' too; `shot`: imageSave), named
+  in the message; one that can't be saved: the error, the notes kept. Unsent notes (and the one being
   written) outlive a switch of file, tab or workspace (U101, noteKeep.ts, MediaNotes.tsx' too): a Map by workspace,
   storage or workspace, and path, in memory until they're sent or removed; a PDF that got shorter loses only the notes on
   pages it no longer has. A saved note's number and page is a button that scrolls its mark into view and lights it

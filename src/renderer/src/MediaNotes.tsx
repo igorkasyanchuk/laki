@@ -5,12 +5,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { clock, type MediaMark, mediaNotes } from '../../shared/artPick'
 import { noteKey, notesDrop, notesKeep, notesOf } from './noteKeep'
+import { markedShot } from './noteShot'
 import { Icon, IconButton } from './ui'
 import './mediaNotes.css'
 
 type Draft = Omit<MediaMark, 'note'> & { note: string }
 const NEAR = 0.3 // s: a video's marks show on the frame this close to their time
-const MAX_W = 1600 // px: a frame's picture at most this wide
 
 // keyed by its path where it's shown: another file is another one, its unsent notes taken up again (noteKeep.ts)
 export function MediaNotes({ ws, path, src, video, shot, onSend, onStop }: { ws: string; path: string; src: string; video: boolean; shot?: (png: string) => Promise<string>; onSend: (text: string) => Promise<unknown>; onStop: () => void }) {
@@ -60,32 +60,7 @@ export function MediaNotes({ ws, path, src, video, shot, onSend, onStop }: { ws:
   const frame = async (ms: MediaMark[], s?: number) => {
     const el = media.current!
     if (video && s !== undefined && Math.abs(el.currentTime - s) > 0.01) await new Promise<void>(ok => ((el.onseeked = () => ((el.onseeked = null), ok())), (el.currentTime = s)))
-    const w0 = video ? el.videoWidth : el.naturalWidth
-    const h0 = video ? el.videoHeight : el.naturalHeight
-    const k = Math.min(1, MAX_W / (w0 || 1))
-    const c = document.createElement('canvas')
-    c.width = Math.round(w0 * k)
-    c.height = Math.round(h0 * k)
-    const g = c.getContext('2d')!
-    g.drawImage(el, 0, 0, c.width, c.height)
-    const ink = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#e8743b'
-    const r = Math.max(10, c.width / 70)
-    for (const m of ms) {
-      const [x, y, w, h] = [m.x * c.width, m.y * c.height, m.w * c.width, m.h * c.height]
-      g.lineWidth = Math.max(2, c.width / 400)
-      g.strokeStyle = ink
-      if (w || h) g.strokeRect(x, y, w, h)
-      g.fillStyle = ink
-      g.beginPath()
-      g.arc(x, y, r, 0, Math.PI * 2)
-      g.fill()
-      g.fillStyle = '#fff'
-      g.font = `bold ${Math.round(r * 1.2)}px system-ui, sans-serif`
-      g.textAlign = 'center'
-      g.textBaseline = 'middle'
-      g.fillText(String(m.n), x, y + 1)
-    }
-    return c.toDataURL('image/png').replace(/^data:image\/png;base64,/, '')
+    return markedShot(el, ms)
   }
   const send = async () => {
     const all = draft?.note.trim() ? [...marks, draft] : marks

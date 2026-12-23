@@ -394,7 +394,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
       return (
         <div className="art-md">
           <Suspense fallback={null}>
-            <PdfView key={f.path} ws={ws} path={f.path} doc={c.pdf} here="storage" onSend={a.comment} />
+            <PdfView key={f.path} ws={ws} path={f.path} doc={c.pdf} here="storage" shot={a.shot} onSend={a.comment} />
           </Suspense>
         </div>
       )

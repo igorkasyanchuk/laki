@@ -375,6 +375,7 @@ export function bodyOf(app: AppCtx) {
                       },
                       send: c => panelApi(ws).toAgent(fileNoteText(c), true),
                       text: t => panelApi(ws).toAgent(t, true),
+                      shot: png => panelApi(ws).saveImage(png),
                     }
               }
             />

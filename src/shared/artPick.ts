@@ -98,11 +98,14 @@ export type PdfMark = { n: number; page: number; x: number; y: number; w: number
 // the quote as it's sent and shown (S79): one line, 300 characters at most
 export const pdfQuote = (q?: string) => (t => (t.length > 300 ? `${t.slice(0, 300)}…` : t))((q ?? '').replace(/\s+/g, ' ').trim())
 // S79: what you wrote first, by number; the PDF's own words apart, by the same numbers, fenced and said to be outside text
-export function pdfNotes(path: string, here: 'storage' | 'workspace', marks: PdfMark[]) {
+// F59: shots: the pages that have a box on no words, a picture each with its boxes drawn on (imageSave's path)
+export const pdfShotPages = (marks: PdfMark[]) => [...new Set(marks.filter(m => !pdfQuote(m.quote)).map(m => m.page))].sort((a, b) => a - b)
+export function pdfNotes(path: string, here: 'storage' | 'workspace', marks: PdfMark[], shots: { path: string; ns: number[] }[] = []) {
   const quotes = marks.flatMap(m => (q => (q ? [`${m.n}. ${q}`] : []))(pdfQuote(m.quote)))
   return [
     `Notes on the PDF ${path} (in ${here === 'storage' ? '$LAKI_STORAGE_FOLDER' : 'this workspace'}), each on a page:`,
     ...marks.map(m => `${m.n}. page ${m.page}, ${whereOf(m)}: ${m.note.trim()}`),
+    ...(shots.length ? [`The pages, with the marked boxes drawn on: ${shots.map(s => `${s.path} (${s.ns.join(', ')})`).join(', ')}`] : []),
     ...(quotes.length ? ['', untrusted("The PDF's words there, by the same numbers"), fenced(quotes.join('\n'))] : []),
   ].join('\n')
 }

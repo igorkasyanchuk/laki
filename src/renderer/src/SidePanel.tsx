@@ -1875,7 +1875,7 @@ export function FilePreview(p: {
   onReveal?: () => void
   // Comment on code (a file of the workspace's, not a kept one): a line number's click or a selection's Comment opens a
   // box under it; add: into the Review tab's Yours (reviewNotes), send: to the workspace's agent, as a diff comment goes
-  comment?: { agent?: string; add: (c: FileNote) => Promise<unknown>; send: (c: FileNote) => Promise<unknown>; text?: (t: string) => Promise<unknown> /* #5: a PDF's notes, one message */ }
+  comment?: { agent?: string; add: (c: FileNote) => Promise<unknown>; send: (c: FileNote) => Promise<unknown>; text?: (t: string) => Promise<unknown> /* #5: a PDF's notes, one message */; shot?: (png: string) => Promise<string> /* F59: its page with their boxes */ }
   db?: (q: object) => Promise<DbRows> // #1: a SQLite database's rows and queries (dbRead)
 }) {
   const [f, setF] = useState<FileContent | null>(null)
@@ -2103,7 +2103,7 @@ export function FilePreview(p: {
         )}
         {!!f?.pdf?.pages.length && (
           <Suspense fallback={null}>
-            <PdfView key={p.path} ws={p.ws} path={p.path} doc={f.pdf} here={p.storage ? 'storage' : 'workspace'} onSend={p.comment?.text} />
+            <PdfView key={p.path} ws={p.ws} path={p.path} doc={f.pdf} here={p.storage ? 'storage' : 'workspace'} shot={p.comment?.shot} onSend={p.comment?.text} />
           </Suspense>
         )}
         {f?.db && p.db && <DbView key={p.path} tables={f.db.tables} read={p.db} onCopy={t => void navigator.clipboard.writeText(t)} />}

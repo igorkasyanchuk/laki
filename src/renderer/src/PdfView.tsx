@@ -4,9 +4,10 @@
 // the words quoted or the place (artPick.ts pdfNotes). Marks sit by fractions of the page, so they follow the zoom; where
 // you were in each PDF is kept while the window is open. Lazy: its own chunk, with its CSS
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { type PdfMark, pdfNotes, pdfQuote } from '../../shared/artPick'
+import { type PdfMark, pdfNotes, pdfQuote, pdfShotPages } from '../../shared/artPick'
 import type { PdfDoc, PdfPage } from '../../daemon/pdf'
 import { noteKey, notesDrop, notesKeep, notesOf, onPages } from './noteKeep'
+import { markedShot } from './noteShot'
 import { still } from './motion'
 import { Icon, IconButton } from './ui'
 import './pdfView.css'
@@ -58,7 +59,7 @@ function Quote({ text, onDrop }: { text?: string; onDrop: () => void }) {
 }
 
 // keyed by its path where it's shown: another file is another PdfView, its unsent notes taken up again (noteKeep.ts)
-export default function PdfView({ ws, path, doc, here, onSend }: { ws: string; path: string; doc: PdfDoc; here: 'storage' | 'workspace'; onSend?: (text: string) => Promise<unknown> }) {
+export default function PdfView({ ws, path, doc, here, shot, onSend }: { ws: string; path: string; doc: PdfDoc; here: 'storage' | 'workspace'; shot?: (png: string) => Promise<string> /* F59: a page's picture saved: its path */; onSend?: (text: string) => Promise<unknown> }) {
   const key = noteKey(ws, here, path)
   const [was] = useState(() => onPages(notesOf<PdfMark>(key), doc.count))
   const [marks, setMarks] = useState<PdfMark[]>(was.marks)
@@ -141,7 +142,15 @@ export default function PdfView({ ws, path, doc, here, onSend }: { ws: string; p
     setBusy(true)
     setErr('')
     try {
-      await onSend(pdfNotes(path, here, all))
+      const shots: { path: string; ns: number[] }[] = []
+      for (const n of shot ? pdfShotPages(all) : []) {
+        const img = root.current?.querySelector<HTMLImageElement>(`.pdf-page[data-n="${n}"] > img`)
+        if (!img) continue
+        await img.decode() // one never scrolled to
+        const on = all.filter(m => m.page === n)
+        shots.push({ path: await shot!(markedShot(img, on)), ns: on.map(m => m.n) })
+      }
+      await onSend(pdfNotes(path, here, all, shots))
       notesDrop(key) // also when this view is gone by now
       setMarks([])
       setDraft(null)

@@ -26,6 +26,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Bots: a line a bot remembers twice is kept once, and pushes no older one out.
 - Reader: the list of your prompts puts one back in the box (⇧⏎ or its pencil), whole.
 - Bots: a PDF in a bot's Artifacts opens in place, its pages drawn.
+- PDF notes: a page with a box on no words (a chart, a scan) goes to the agent as a picture with its boxes drawn on.
 
 ## 0.108.0 · Dec 23, 2026
 

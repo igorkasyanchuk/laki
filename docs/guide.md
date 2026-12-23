@@ -1752,7 +1752,8 @@ pictures and with deleted text left out. An old `.doc` or an encrypted one says 
 A PDF (up to 50 MB, on a Mac) shows as its pages, drawn by macOS, the first 30 of them, with − and + to zoom. To comment:
 *Text* (select words on a page) or *Box* (drag one on a page), then say what to change; each note is numbered on its
 page, and *Send n notes* gives them to the agent in one message, each with its page and place, then the words quoted (a
-box's are the words in it) apart, marked as the PDF's text and not yours. A note shows its quote: click it to read it all,
+box's are the words in it) apart, marked as the PDF's text and not yours. A page with a box on no words (a chart, a scan)
+goes along as a picture with its boxes drawn on. A note shows its quote: click it to read it all,
 the x beside it leaves it out, and its number leads back to its place on the page. Keys, once you're in the PDF: *t* and
 *b* pick Text and Box, *+* *−* and *0* zoom, ⌘⏎ sends the notes; Esc leaves the note you're writing with its words kept,
 Esc again takes it out. Artifacts show a PDF the same way, its first page as its card's picture; a locked or
