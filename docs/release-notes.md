@@ -64,6 +64,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Fixed: a suggestion a bot made in an event's thread could count as made in your own chat, so its words reached the bot unfenced on Start.
 - "Note: …" and "To-do in Shop: …" said first work from the phone's talk button and the bubbles' Say it too: into your Voice note or that project's Backlog, not to an agent.
 - The phone's talk button shows Laki AI's answer, and reads it out with Speak Laki AI's answers on; a tap closes it.
+- Fixed: a shared tab's link stopped (or past its hours) while a reader's request was under way could still answer it once; a tab closed as its link was being made got one.
 
 ## 0.108.0 · Dec 23, 2026
 

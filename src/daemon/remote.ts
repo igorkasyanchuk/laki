@@ -537,6 +537,7 @@ export async function shareStart(o: { tab: string; hours?: number }): Promise<{ 
   const hours = Number(o.hours ?? 0)
   if (!SHARE_HOURS.includes(hours)) throw new Error(`for how long: ${SHARE_HOURS.filter(Boolean).join(', ')} hours, or 0 (until stopped)`)
   await cfReady(false)
+  if (!state.tabs.some(t => t.id === tab.id)) throw new Error('its tab was closed meanwhile') // M29: no link to what's gone
   const s: ShareRun = shareOf(tab.id) ?? { id: randomUUID(), tab: tab.id, ws: tab.workspace, v: 0, title: tab.name, sub: '', md: '', body: '' }
   if (o.hours !== undefined) s.until = hours ? Date.now() + hours * 3600e3 : undefined // asked again: from now
   shares.set(s.id, s)
@@ -614,10 +615,12 @@ async function shareServe(q: IncomingMessage, r: ServerResponse) {
   const u = new URL(q.url ?? '/', 'http://x')
   const m = /^\/s\/([0-9a-f-]{36})(\.md|\.json)?$/.exec(u.pathname)
   const s = m && shares.get(m[1])
-  if (s?.until && Date.now() >= s.until) stopShares({ tab: s.tab }) // its hours are up: a tick may not have come yet
+  const over = () => (s?.until && Date.now() >= s.until && stopShares({ tab: s.tab }), !s || !shares.has(s.id)) // its hours are up: a tick may not have come yet
   const head = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex' }
-  if (q.method !== 'GET' || !s || !shares.has(s.id)) return void r.writeHead(404, { ...head, 'content-type': 'text/plain' }).end('This share has ended, or never was.')
+  const none = () => void r.writeHead(404, { ...head, 'content-type': 'text/plain' }).end('This share has ended, or never was.')
+  if (q.method !== 'GET' || !s || over()) return none()
   await shareRead(s)
+  if (over()) return none() // M29: stopped while it was read
   if (!state.tabs.some(t => t.id === s.tab)) s.sub = 'The tab was closed: this is what it showed last'
   else s.sub = 'Live · view-only · updates as it goes'
   if (m[2] === '.md') {
