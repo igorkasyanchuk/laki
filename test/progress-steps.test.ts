@@ -38,7 +38,8 @@ test('laki_progress with steps: in the view, updated by a second call, kept past
   const c = await rig.cli('progress', '--tab', tab.id, '--step', 'done:One', '--step', 'active:Two')
   assert.equal(c.code, 0, c.err)
   assert.match(c.out, /^50% · 2 steps/)
-  // the turn ends: the summary stays; the next prompt clears it
+  // the turn ends: the summary stays; the next prompt clears it (its agent up first: its start would clear it too)
+  await until(async () => /> $/m.test(await rig.screen(tab.id)), 'claude up')
   await rig.rpc('hook', { tab: tab.id, state: 'running', payload: {} })
   await rig.rpc('progress', { tab: tab.id, pct: 40, note: 'half' })
   await rig.rpc('hook', { tab: tab.id, state: 'done', payload: {} })

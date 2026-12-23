@@ -2910,7 +2910,7 @@ const flowFixtureExpect = async (o: { project?: string; name?: unknown; workflow
   repoWrite(p.path, `${FIXTURES}/${name}.json`, text)
   return { name, path, end }
 }
-export const fixtureApi = { flowFixtures, flowFixtureSave, flowFixtureExpect, flowStepOverride: (p: Parameters<typeof flowStepOverride>[0]) => flowStepOverride(p) }
+export const fixtureApi = { flowFixtures, flowFixtureSave, flowFixtureExpect, flowStepOverride }
 flowHooks.find = o => flowFind(o)
 // Answer from the phone (core's phoneTick): what a run waits on now (its block, question and choices: a push for an
 // earlier question with the same choices never answers this one), and a tap's answer

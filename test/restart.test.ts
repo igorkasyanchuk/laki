@@ -604,7 +604,7 @@ test('R131: a trash Restore cut half way goes on from its own worktree: files, q
     await until(async () => /> /.test(await rig.screen((await rig.tab(ws.id)).id)), 'claude up')
     writeFileSync(join(ws.path, 'wip.txt'), 'only here\n')
     await rig.rpc('send', { target: ws.id, text: 'slow one' })
-    await until(async () => (await rig.tab(ws.id)).status === 'running', 'its turn')
+    await until(async () => /esc to interrupt/.test(await rig.screen((await rig.tab(ws.id)).id)), 'its turn') // typed: one still on its way goes back in the queue (R118)
     await rig.rpc('send', { target: ws.id, text: 'and then this', whenIdle: true })
     assert.equal((await rig.rpc('wsRm', { id: ws.id })).trashed, true)
     return ws
