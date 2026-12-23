@@ -18,7 +18,7 @@ import { botWorkspacesOf } from '../shared/botLive.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
 import type { BotProc, BotProcOut } from '../shared/types.ts'
 import { AI_BACKENDS, restTill } from '../shared/types.ts'
-import { type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SENDS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
+import { giveHeld, type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SENDS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
 import { keptEnv } from '../shared/env.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { ctxKnown, ctxWindow, sizeNamed } from '../shared/ctxWindow.ts'
@@ -301,6 +301,8 @@ export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: 
 // its talk settings either way; a bot's own give (laki_bot_tasks give) counts as a message (BOT_SENDS, BOT_HOPS)
 function taskGive(b: Bot, x: BotTask, to: unknown, byBot: boolean, chat?: string) {
   if (x.state === 'done') throw new Error('a done task stays: give an open one')
+  const held = giveHeld(b.tasks ?? [], x) // W43
+  if (held) throw new Error(held)
   let name = 'your To-dos'
   if (to === 'me') {
     if (byBot) throw new Error("only the user gives a task to their To-dos: ask them (its Tasks tab's Give to…)")

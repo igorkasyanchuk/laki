@@ -1389,6 +1389,12 @@ test('W6: bot task dependencies: cycles refused; a failed blocker holds its depe
   await assert.rejects(rig.rpc('botSet', { id: bot.id, tasks: [{ ...a, after: [c.id] }, b, c] }), /a cycle/)
   assert.equal((await tasks({ op: 'list' })).tasks.find((x: any) => x.id === a.id).after, undefined, 'refused whole')
 
+  // W43: one that still waits is given to no one; nothing changes
+  const taker = await rig.rpc('botAdd', { name: 'Taker' })
+  for (const to of ['Taker', 'me']) await assert.rejects(rig.rpc('botTaskGive', { id: bot.id, task: b.id, to }), /it waits on “Migrate the schema”: give it once that's done/)
+  await assert.rejects(tasks({ op: 'give', id: b.id, to: 'Taker' }), /it waits on “Migrate the schema”/)
+  assert.deepEqual([(await tasks({ op: 'list' })).tasks.length, (await rig.rpc('state')).bots.find((x: any) => x.id === taker.id).tasks ?? []], [3, []])
+
   // its agent stops on an error: told once that its blocker failed, B and C still wait
   const hold = (n: string) => rig.rpc('hook', { tab: tab.id, state: n === 'go' ? 'running' : 'failed', payload: n === 'go' ? { hook_event_name: 'UserPromptSubmit', prompt: 'x' } : { hook_event_name: 'StopFailure', last_assistant_message: 'API error' } })
   await hold('go')

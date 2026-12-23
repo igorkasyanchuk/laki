@@ -1711,6 +1711,8 @@ export type BotTask = { id: string; text: string; state: 'open' | 'waiting' | 'd
 export const BOT_AFTER = 5 // W6: a task's blockers at most
 // W6: its blockers not done yet (one gone from the list: not one)
 export const blockersOf = (list: BotTask[], x: BotTask) => (x.after ?? []).flatMap(id => list.filter(t => t.id === id && t.state !== 'done'))
+// W43: why it isn't given to another yet: what it waits on isn't done, and the taker wouldn't know of it
+export const giveHeld = (list: BotTask[], x: BotTask) => (l => (l.length ? `it waits on ${l.map(t => `“${t.text.length > 40 ? `${t.text.slice(0, 40)}…` : t.text}”`).join(', ')}: give it once that's done` : ''))(blockersOf(list, x))
 export const taskOrder = (x: BotTask) => (x.pri === 'high' ? 0 : x.pri === 'low' ? 2 : 1) // F11: a list's order, high first
 export const BOT_WAIT_ON = ['agent', 'ci', 'review', 'you', 'time'] as const
 export type BotWaitOn = (typeof BOT_WAIT_ON)[number]
