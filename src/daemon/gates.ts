@@ -549,7 +549,7 @@ export const GATES: Record<string, Gate> = {
   mcpConfirm: { who: 'from', agent: { no: "confirm an MCP server's command (the user does, on New workspace's card)" }, remote: 'no' },
   limitGoOn: { who: 'from', agent: { no: "start another agent on a tab's work at its plan limit (the user does, on its card)" }, remote: 'answer' },
   council: { who: 'from', agent: { no: "ask the user's other profiles about a plan (the user does, on New workspace: it's their plan's money)" }, remote: 'full' },
-  flakyClear: { who: 'from', agent: { no: "clear a project's flaky tests (the user does, in Settings › Project)" }, remote: 'full' },
+  flakyClear: { who: 'from', agent: { no: "clear a project's flaky tests (the user does, in Settings › the project)" }, remote: 'full' },
   flakyFix: { who: 'from', agent: { no: "suggest a flaky test's fix from Settings (the user does; an agent says laki suggest)" }, remote: 'full' },
   suggestAnswer: { who: 'from', agent: { no: 'start or dismiss a suggested task (the user picks, on its card)' }, remote: 'full' },
   tabAccount: { who: 'from', agent: { no: "move a tab to another of the user's accounts (the user does, from the tab)" }, remote: 'no' },

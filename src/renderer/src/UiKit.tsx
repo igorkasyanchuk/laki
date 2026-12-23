@@ -187,7 +187,7 @@ const wordsOf = (n: string) => `${n} ${n.replace(/([a-z])([A-Z])/g, '$1 $2')} ${
 function IconGallery({ copy }: { copy: (text: string) => void }) {
   const [q, setQ] = useState('')
   const [pick, setPick] = useState<IconName>('check')
-  const look = useSyncExternalStore(onIconLook, iconLook) // Settings › Appearance › Icons' pack: what's drawn here
+  const look = useSyncExternalStore(onIconLook, iconLook) // Settings › Theme & type › Icons' pack: what's drawn here
   const pack = ICON_PACKS.find(([p]) => p === look.pack)?.[1]
   const own = (n: IconName) => look.pack !== 'laki' && iconOf(n, look).box === 16 // the pack lacks it: Laki's own
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
@@ -204,7 +204,7 @@ function IconGallery({ copy }: { copy: (text: string) => void }) {
       <div className="kit-icons-head">
         <input className="kit-find" value={q} onChange={e => setQ(e.target.value)} placeholder={`Find one of ${NAMES.length} icons: check, weather, arrow…`} spellCheck={false} autoFocus />
         <span className="muted small">
-          A click copies its name. Drawn in {pack} (Settings › Appearance › Icons): a name is the same in every pack, so it follows the one picked. Any emoji works too: {'"icon": "🚀"'}.
+          A click copies its name. Drawn in {pack} (Settings › Theme & type › Icons): a name is the same in every pack, so it follows the one picked. Any emoji works too: {'"icon": "🚀"'}.
         </span>
       </div>
       <div className="kit-icons-body">

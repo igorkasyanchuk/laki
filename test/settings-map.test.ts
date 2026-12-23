@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { BASIC, FIND, findKey, freshOf, HELP, isBasic, OLD_TITLES, PARENTS, SECTIONS, spotSection, spotTitle, viewFor, viewSaved } from '../src/shared/settingsMap.ts'
+import { BASIC, FIND, findKey, freshOf, HELP, isBasic, OLD_TITLES, PARENTS, SECTIONS, settingsLink, spotSection, spotTitle, viewFor, viewSaved } from '../src/shared/settingsMap.ts'
 import { skillTools } from '../src/shared/tools.ts'
 
 test("laki_settings_find: where a setting is, a link that opens it lit, the values its words name; never a private one's", async () => {
@@ -93,4 +93,13 @@ test('U115: a link or a search shows All for that visit; what you picked stays',
   const src = readFileSync(join(import.meta.dirname, '../src/renderer/src/Settings.tsx'), 'utf8')
   assert.equal(src.match(/keep\('laki\.settingsView'/g)?.length, 1, 'saved in one place')
   assert.match(src, /const pickView = .*keep\('laki\.settingsView', v\)/, "the radio's click")
+})
+
+test('U117: the setting a message names, for its toast: its section and card; none for one that is not there', () => {
+  assert.deepEqual(settingsLink('Bots are off: Settings › General › Pages, on your Mac.'), { section: 'general', spot: 'Pages' })
+  assert.deepEqual(settingsLink('add a webhook first: Settings › Tunnels › Webhooks (laki hook add)'), { section: 'tunnels', spot: 'Webhooks' })
+  assert.deepEqual(settingsLink('Off in Settings › Git & worktrees.'), { section: 'git' })
+  assert.deepEqual(settingsLink('Off: Settings › Git & worktrees › Sync the base branch turns it on'), { section: 'git', spot: 'Sync the base branch' })
+  assert.deepEqual(settingsLink('Archived: Settings › Terminal'), { section: 'terminal' })
+  for (const t of ['Settings › Labs', 'open System Settings › General', 'no setting here', 'Settings › Terminals now', 'its Settings › Vault']) assert.equal(settingsLink(t), undefined, t)
 })

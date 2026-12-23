@@ -1,6 +1,6 @@
 ## Density, cursors, scrollbars, edges
 
-- **Density** (Settings › Appearance, `settings.density`, themes.ts `applyTheme`: `--density` on the document, Compact
+- **Density** (Settings › Theme & type, `settings.density`, themes.ts `applyTheme`: `--density` on the document, Compact
   0.82, Roomy 1.18; the phone page never Compact): `--sp-1…6` and `--h-s/m/l` are `round(nearest, calc(var(--…-base) *
   var(--density)), 1px)` on `:root`, a sidebar row's `--ws-h` and a project head's `--ph-h` too; type, hairlines,
   corners and icons never (`test/css.test.ts`: no `--fs-*` times `--density`). The 40px tab bar keeps its height (the

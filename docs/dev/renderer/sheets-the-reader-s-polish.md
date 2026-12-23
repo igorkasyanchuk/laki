@@ -74,3 +74,5 @@ the draft is the message as it will go (promptHistory.ts `withReply`), so a rest
 it with nothing of their own; `splitReply` takes it apart again for the box's strip (`.rd-re`) and for a sent message's line
 over its words. `typedOf` leaves it out: your prompts' history and the ▲▼ list have your words. A command (`/compact`, `!ls`)
 goes without it, the strip staying for the next message.
+- **A toast's Open** (U117): one whose words name a setting (*Settings › General › Pages*) gets *Open* after its own
+  buttons: AppParts.tsx `useToasts` reads it with settingsMap.ts `settingsLink` (loaded then, out of the first load).

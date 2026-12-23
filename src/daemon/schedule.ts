@@ -808,7 +808,7 @@ function triggerOf(v: unknown, s: Schedule): TaskTrigger | undefined {
   if (event === 'webhook') {
     const hook = text('hook')
     const names = (state.settings?.inHooks ?? []).map(h => h.name)
-    if (!names.includes(hook)) throw new Error(names.length ? `which webhook? ${names.join(', ')}` : 'add a webhook first: Settings › Webhooks (laki hook add)')
+    if (!names.includes(hook)) throw new Error(names.length ? `which webhook? ${names.join(', ')}` : 'add a webhook first: Settings › Tunnels › Webhooks (laki hook add)')
     const hookEvent = text('hookEvent')
     if (hookEvent && !/^[\w.:-]{1,60}$/.test(hookEvent)) throw new Error(`its event ${hookEvent}? a word as the webhook sends it (issues, push, Issue)`)
     return { event, hook, ...(hookEvent && { hookEvent }), ...(gap !== undefined && { gap }), ...(perDay !== undefined && { perDay }) }

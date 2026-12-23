@@ -3099,7 +3099,7 @@ export function leadMode(fromTab: string | undefined, agent: Agent, preset: stri
 async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace> {
   const proj = findProject(o.project)
   if (proj.kind === 'scratch') o = { ...o, local: true, another: true, pr: undefined, base: undefined, codespace: undefined } // a folder of its own each
-  if (proj.archived) throw new Error(`${proj.name} is archived: bring it back first (Settings › Projects › Archived projects)`)
+  if (proj.archived) throw new Error(`${proj.name} is archived: bring it back first (Settings › Archived projects)`)
   if (typeof o.name !== 'string') o = { ...o, name: undefined } // an RPC's number or object: no name (slug and trim take text)
   const asked = o.name?.trim() // the caller's, not one made below from the prompt (another's words, a PR's, an issue's)
   // an agent's (MCP's from alone: its preset unknown). ponytail: Laki AI's laki_shell and laki_run_action tabs and

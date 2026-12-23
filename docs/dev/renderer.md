@@ -33,7 +33,7 @@ Split by topic, word for word: read the file for the part you change, and keep i
 - [The talk pill: held turns, a no with its reason, other agents' asks](renderer/the-talk-pill-held-turns-and-other-asks.md): B11, B12, B14:
   `heldSpoken`, `heldAlerts`, `spokenNo`, `sayWhy.ts`, `convoTake`.
 - [The menu bar's Inbox](renderer/the-menu-bar-s-inbox.md): Settings › General › Menu bar click (`settings.menuBarClick`:
-- [Density, cursors, scrollbars, edges](renderer/density-cursors-scrollbars-edges.md): - **Density** (Settings › Appearance, `settings.density`, themes.ts `applyTheme`:
+- [Density, cursors, scrollbars, edges](renderer/density-cursors-scrollbars-edges.md): - **Density** (Settings › Theme & type, `settings.density`, themes.ts `applyTheme`:
 - [Toasts and submenus](renderer/toasts-and-submenus.md): - **A menu grows out of its control** (ui.tsx `growFrom`, `Opened.from`):
 - [The README's stills and the contact sheet](renderer/the-readme-s-stills-and-the-contact.md): `LAKI_DEMO_RICH=1 npm run test:ui` takes the README's six stills (main's `uiSmoke` readme steps) in a demo world whose fake agents talk like the real ones:
 - [One Laki at a time, and Settings › Notifications](renderer/one-laki-at-a-time-and-settings.md): `src/main/single.ts` is index.ts' first import:

@@ -1,7 +1,7 @@
 // U9: one word per thing (docs/glossary.md): Help's and Settings' words carry none of the retired ones
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { FIND, HELP, SECTIONS } from '../src/shared/settingsMap.ts'
@@ -33,4 +33,17 @@ test('terms: laki ext is laki widget, --race is --fan', () => {
   const run = (...a: string[]) => execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', join(import.meta.dirname, '../src/cli/main.ts'), ...a], { encoding: 'utf8', env: { ...process.env, LAKI_HOME: '/nonexistent-laki-home' } })
   assert.equal(run('help', 'ext'), run('help', 'widget'))
   assert.match(run('help', 'new'), /--race claude,codex/)
+})
+
+// U116: a tip or an error that says "Settings › X" names a section there is (settingsMap.ts SECTIONS), its card after it
+// ("Settings › General › Updates"). System Settings is macOS's; the rest below aren't Laki's Settings: a project's, a bot's
+// tabs, another app's
+const NOT_SECTIONS = ['Archived projects' /* in its nav */, 'the project', 'its name', 'Find a setting', '…', '${', /* a bot's */ 'Vault', 'Tools', 'Permissions', 'Folders', 'Projects', 'Skills', 'Runs with', 'Alerts & popups', /* others' */ 'Developer', 'Components', 'Languages & Frameworks']
+test('U116: a Settings path in the app’s words names a section that is there', () => {
+  const dir = join(import.meta.dirname, '../src')
+  const known = [...SECTIONS.map(s => s.label), ...NOT_SECTIONS]
+  const bad = (readdirSync(dir, { recursive: true }) as string[]).filter(f => /\.tsx?$/.test(f)).flatMap(f =>
+    readFileSync(join(dir, f), 'utf8').split('\n').flatMap((l, i) =>
+      [...l.replace(/(^|\s)\/\/ .*$/, '').replace(/\/\*.*?\*\//g, '').matchAll(/(System )?Settings › ([\p{L}$…][^›]{1,39})/gu)].filter(m => !m[1] && !known.some(k => m[2].startsWith(k) || k.startsWith(`${m[2].trim()} `) /* cut by the line's end */)).map(m => `${f}:${i + 1}: Settings › ${m[2]}`)))
+  assert.deepEqual(bad, [], 'say the section it is in now, then the card')
 })

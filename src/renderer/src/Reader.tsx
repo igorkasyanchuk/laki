@@ -594,7 +594,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     else {
       const n = run.reduce((k, j) => k + (said![j].who === 'tool' ? said![j].text.split('\n').length : 1), 0)
       rows.push(
-        <button key={`h${first}`} type="button" className="link rd-hidden muted small" data-tip="Settings › Appearance › Tool calls in the Reader hides these" onClick={() => setOpened(o => new Set(o).add(first))}>
+        <button key={`h${first}`} type="button" className="link rd-hidden muted small" data-tip="Settings › Layout › Tool calls in the Reader hides these" onClick={() => setOpened(o => new Set(o).add(first))}>
           {n} {n === 1 ? 'step' : 'steps'} hidden · Show
         </button>,
         ...run.flatMap(j => apps.filter(a => a.at === j).map(a => <McpApp key={a.id} app={a} tab={tab} api={api} />)), // an app stays: it's the call's own page

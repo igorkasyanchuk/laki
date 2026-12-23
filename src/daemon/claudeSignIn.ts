@@ -60,6 +60,6 @@ export function signInHelp(e: Error, how: SignInWay): Error {
   const said = e.message.trim().replace(/\s+/g, ' ').slice(0, 200)
   if (how === 'token') return new Error(`claude refused this bot's token (it said: ${said}). Make a new one: in a terminal, claude setup-token, then paste it in the bot's Settings › Runs with`)
   if (how === 'consult') return new Error(`claude refused this account's setup-token (it said: ${said}). Make a new one: in a terminal, claude setup-token, then paste it in Settings › Agents & profiles`)
-  if (how === 'env') return new Error(`claude refused the sign-in its env gives it (it said: ${said}). Check the key or token in its profile's env (Settings › Agents) or Settings › General's`)
+  if (how === 'env') return new Error(`claude refused the sign-in its env gives it (it said: ${said}). Check the key or token in its profile's env (Settings › Agents & profiles) or Settings › General's`)
   return new Error(`claude isn't signed in (it said: ${said}). In a terminal, run claude and type /login, then ask again`)
 }

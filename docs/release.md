@@ -69,7 +69,7 @@ draft to the public releases repo: [manual-release.md](manual-release.md).
    `APP=$PWD/dist/mac/Laki.app scripts/pack-smoke.sh` (under Rosetta).
    Then `npm run mem` on the same build: the daemon's, the window's and the pty host's memory against package.json's
    `lakiMem`, 10% allowed (`npm run release` runs it; it uses a `--user-data-dir` of its own, so an open Laki can stay;
-   `npm run mem -- --write` raises the budget on purpose). Go back (Settings › Updates) is checked by hand once on a
+   `npm run mem -- --write` raises the budget on purpose). Go back (Settings › General › Updates) is checked by hand once on a
    signed build: update it, then *Go back to <version>*.
    `npm run release` also compares the contact sheet with the last published release's (`npm run test:sheet` with
    `LAKI_SHEET_BASE=~/.laki-release/sheet/base`: the default look and Frosted, dark and light) after `test:ui`, and asks

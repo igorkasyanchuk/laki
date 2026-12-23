@@ -958,7 +958,7 @@ async function command(c: string, arg: string, m: TgMessage) {
   if (c === 'menu') return void sendView(m, projectsView())
   if (c === 'bots') {
     const list = state.settings?.bots ? (state.bots ?? []) : []
-    if (!list.length) return void sayIn(m, state.settings?.bots ? 'No bots yet: add one on the Bots page on your Mac.' : 'Bots are off: Settings › Labs, on your Mac.')
+    if (!list.length) return void sayIn(m, state.settings?.bots ? 'No bots yet: add one on the Bots page on your Mac.' : 'Bots are off: Settings › General › Pages, on your Mac.')
     const st = (id: string) => (b => (b?.off ? 'off' : b?.state === 'working' ? 'working' : b?.state === 'asks' ? 'asks you' : 'idle'))(tgHooks.botsView?.().find(x => x.id === id))
     return void sayIn(m, `<b>Bots</b> · ${list.length}\n${list.map(b => `• <b>${esc(b.name)}</b>: ${st(b.id)}`).join('\n')}\n\n<i>“${esc(list[0].name)}: check my PRs” gives one a task.</i>`)
   }

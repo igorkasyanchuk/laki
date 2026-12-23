@@ -245,7 +245,7 @@ export function App() {
   const { notices, answer: answerNotice } = useNotices() // laki notice's cards, in the same corner
   const [sharing, setSharing] = useState<string | null>(null) // the tab whose Share popover is open
   const [reply, setReply] = useState<{ tab: string; text: string; x: number; y: number; quote?: true /* the Reader's: words, not output (U39) */ } | null>(null) // Reply on a terminal's selected text
-  const { notes, setNotes, note, setNote, toast, done, fail } = useToasts()
+  const { notes, setNotes, note, setNote, toast, done, fail } = useToasts(setDialog)
   const [menu, showMenu] = useMenu()
   const [gallery, setGalleryOf] = useState<string | null>(null) // the workspace whose Artifacts show over the status bar
   const [artAt, setArtAt] = useState<{ ws: string; path: string } | null>(null) // M17: and the one opened big there (a file sent to this phone)
@@ -1543,7 +1543,7 @@ export function App() {
     const off = (why: string) => once('off', () => (toast(why), api.call('updateIdle', { on: false })))
     if (upd.status === 'checking' || upd.status === 'downloading') return
     if (upd.status === 'ready') return void (!busy(idleAsk.by) && once('install', () => bridge!.update!('install')))
-    if (upd.latest && upd.status === 'available') return void (upd.install && upd.latest.feed ? once('download', () => bridge!.update!('download')) : off("Laki can't update itself here: Settings › Updates opens the release's page"))
+    if (upd.latest && upd.status === 'available') return void (upd.install && upd.latest.feed ? once('download', () => bridge!.update!('download')) : off("Laki can't update itself here: Settings › General › Updates opens the release's page"))
     // an error from before this ask (an earlier check's): looked again first; one from a step of its own stops it
     if (upd.status === 'error') return void (idleGo.current.startsWith(`${idleAsk.at}:`) ? off(`Update when idle stopped: ${upd.error}`) : once('check', () => bridge!.update!('check')))
     if ((upd.checked ?? 0) < idleAsk.at && !upd.latest) return void once('check', () => bridge!.update!('check')) // looked for since it was asked

@@ -401,7 +401,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   a drag to swipe, your keyboard to type, a screenshot into the agent's prompt; an Android phone paired over Wi-Fi by a QR code (no cable); a device nobody used for 15 minutes asleep until you look again, the running ones kept within half the memory; a device per workspace, or floated over
   every app; an emulator it starts has no window but Laki's. A *Review* tab puts every changed file's diff in one page, with comments gathered and
   posted as one PR review; its *Walk through* (Laki AI) puts the changes in 3 to 7 steps to read in order, marking
-  what to read with care. Diffs come *Filled* or *Quiet* (the code's own colors on a light tint; Settings › Appearance). One-click layouts put the agent beside the preview, the diff or a shell. Files' *Show ignored files* (the eye, ⌘K) lists what git ignores, dimmed; a folder like `node_modules` lists its files as you open it. In a window of its own too (its head's window button, ⌘K): it follows Laki's workspace, its comments go to that agent, and closing it puts it back.
+  what to read with care. Diffs come *Filled* or *Quiet* (the code's own colors on a light tint; Settings › Theme & type). One-click layouts put the agent beside the preview, the diff or a shell. Files' *Show ignored files* (the eye, ⌘K) lists what git ignores, dimmed; a folder like `node_modules` lists its files as you open it. In a window of its own too (its head's window button, ⌘K): it follows Laki's workspace, its comments go to that agent, and closing it puts it back.
 - **Artifacts**: a folder per workspace, outside the repo, for what its agents make for you (screenshots, reports; in
   folders of their own, which you open and back out of) and links to what they publish (Claude artifacts, sites, gists:
   kept on their own as an agent publishes them; a page an agent made elsewhere on this Mac too, as a `file:///` link): counted in the status bar, a gallery of previews (pages live, links first,
@@ -473,7 +473,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **Get started**: the first steps in a window that ticks them as you go, what's left at the sidebar's bottom.
 - **Rail**: like Slack's (Projects, Board, Schedule, Terminal, Browser, with what needs you on each) beside a list of
   the one you pick, and up to 5 pins: workspaces in their color, specs and brainstorms. *Hide the rail* (its right
-  click, Settings › Appearance) gives its room to the page: it slides out as the pointer reaches the window's left edge.
+  click, Settings › Layout) gives its room to the page: it slides out as the pointer reaches the window's left edge.
 - **Swipe on rows**: two fingers across a workspace's row or a Needs you card: left snoozes it an hour (further left
   archives, with Undo), right marks it seen (Settings › Layout › *Swipe on rows*, on on a Mac).
 - **Looks**: icons from Tabler (the default), Lucide or Laki's own, at your line width and size; six Dock icons to pick from; 104 themes, 82 of which change shapes and type too (some after films' and games' screens); glass; your

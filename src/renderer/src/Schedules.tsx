@@ -387,11 +387,11 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
     setSpot(undefined)
   }, [spot, form?.id])
   const setTrigger = (k: Partial<TaskTrigger>) => setForm(f => (f?.trigger ? { ...f, trigger: { ...f.trigger, ...k } } : f))
-  const hooks = (view.settings.inHooks ?? []).map(h => h.name) // Settings › Webhooks: what a webhook task may name
+  const hooks = (view.settings.inHooks ?? []).map(h => h.name) // Settings › Tunnels › Webhooks: what a webhook task may name
   const hookMenu = (e: React.MouseEvent) => openMenu(e, hooks.map(h => ({ label: h, icon: 'zap', hint: form?.trigger?.hook === h ? ON : undefined, run: () => setTrigger({ hook: h }) }) as MenuItem))
   const eventMenu = (e: React.MouseEvent) =>
     openMenu(e, [
-      ...EVENT_WORDS.filter(([k]) => awayOn || (k !== 'away' && k !== 'back')).map(([k, words, icon]) => (k === 'webhook' ? { label: `When ${words}`, icon, hint: form?.trigger?.event === k ? ON : hooks.length ? undefined : 'Settings › Webhooks first', disabled: !hooks.length, run: () => setTrigger({ event: k, hook: form?.trigger?.hook ?? hooks[0], branch: undefined, label: undefined, by: undefined }) } : { label: `When ${words}`, icon, hint: form?.trigger?.event === k ? ON : undefined, run: () => setTrigger({ event: k }) }) as MenuItem),
+      ...EVENT_WORDS.filter(([k]) => awayOn || (k !== 'away' && k !== 'back')).map(([k, words, icon]) => (k === 'webhook' ? { label: `When ${words}`, icon, hint: form?.trigger?.event === k ? ON : hooks.length ? undefined : 'Settings › Tunnels › Webhooks first', disabled: !hooks.length, run: () => setTrigger({ event: k, hook: form?.trigger?.hook ?? hooks[0], branch: undefined, label: undefined, by: undefined }) } : { label: `When ${words}`, icon, hint: form?.trigger?.event === k ? ON : undefined, run: () => setTrigger({ event: k }) }) as MenuItem),
       null,
       { label: 'At times instead', icon: 'clock', run: () => set({ trigger: undefined }) },
     ])
@@ -712,7 +712,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                   </>
                 ) : form.trigger!.event === 'webhook' ? (
                   <>
-                    <button type="button" className="nw-chip" aria-haspopup="menu" data-tip="Which of Settings › Webhooks" onClick={hookMenu}>
+                    <button type="button" className="nw-chip" aria-haspopup="menu" data-tip="Which of Settings › Tunnels › Webhooks" onClick={hookMenu}>
                       <Icon name="zap" />
                       <span className="nw-chip-text">{form.trigger!.hook ?? 'a webhook'}</span>
                       <Icon name="chevron" size={11} />

@@ -346,7 +346,7 @@ export function statusBarOf(app: AppCtx) {
           )}
           {!connected && <span className="warn" data-tip={problem}>{problem ? 'not connected: hover for why' : 'reconnecting…'}</span>}
           {upd?.latest && ( // a newer release: here until you update (Settings › General › Updates: its notes, Update)
-            <button className={`sb-update ${upd.status === 'ready' ? 'sb-ready' : ''}`} data-tip={`Laki ${upd.version} → ${upd.latest.version}: what's new and Update in Settings › Updates`} onClick={() => setDialog({ section: 'general', spot: 'Updates' })}>
+            <button className={`sb-update ${upd.status === 'ready' ? 'sb-ready' : ''}`} data-tip={`Laki ${upd.version} → ${upd.latest.version}: what's new and Update in Settings › General › Updates`} onClick={() => setDialog({ section: 'general', spot: 'Updates' })}>
               <Icon name="download" size={11} />
               {view?.updateIdle ? 'Updates when idle' : upd.status === 'ready' ? 'Restart to update' : upd.status === 'downloading' ? `Downloading ${upd.latest.version}…` : `Update to ${upd.latest.version}`}
             </button>

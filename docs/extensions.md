@@ -256,7 +256,7 @@ when it has them) and its own fields, 64 KB at most:
 | `pr.new_commits` | a PR's head changed and then stayed put 5 minutes | `project`, `number`, `title`, `url`, `branch`, `sha`, `by` (the PR's author) |
 | `base.failed` | the default branch's CI went from passing to failing | `project`, `base` (`branch`, `sha`, `check`, `title`, `url`, `pr`, `log`: its failed log's tail) |
 | `base.fixed` | the default branch's CI passes again after failing | `project`, `base` (`branch`, `sha`, `check`, `title`, `url`, `pr`) |
-| `webhook` | a POST to one of Settings › Webhooks, its signature checked | `name`, `event` (X-GitHub-Event, else the body's type), `body` (its JSON), `project` when the hook names one |
+| `webhook` | a POST to one of Settings › Tunnels › Webhooks, its signature checked | `name`, `event` (X-GitHub-Event, else the body's type), `body` (its JSON), `project` when the hook names one |
 
 PR events come from Laki's PR scans: the first scan after the daemon starts only notes where each PR is, so a restart
 replays nothing; so do ports a tab brought back at start listens on in its first minute. `laki widget events` lists
@@ -460,7 +460,7 @@ The quickest way to draw one: `widget.json`'s `"ui"`, elements as JSON that foll
 copy: Settings › Extensions › *UI kit*, or `laki widget kit [element] [--json]` in a terminal. Every icon an
 `icon` can name (Laki's own and 252 generic ones: arrows, files, messages, people, media, devices, weather, money,
 time, places, tools, shapes), found by name or group, a click to copy it: Settings › Extensions › *Icons* (`laki widget
-kit icons`); any emoji works too. Each is drawn in the icon pack the person picked (Settings › Appearance › *Icons*:
+kit icons`); any emoji works too. Each is drawn in the icon pack the person picked (Settings › Theme & type › *Icons*:
 Tabler by default, Lucide, or Laki's own, which draws a name a pack lacks): a name looks at home in each.
 
 `ui` is one element (the preview and the full view alike; the full view shows every row) or `{ "preview": …, "full": … }`.

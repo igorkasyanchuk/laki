@@ -165,7 +165,7 @@ export const syncRun = (p: { mode?: 'both' | 'pull' | 'push'; send?: boolean }) 
 export const syncResolve = (p: { undo?: boolean }) => one(() => resolve(p))
 export const syncStop = () => one(stopped)
 
-// Settings › Sync's state: the repo and, with fetch, how far each side is ahead; a merge waiting: its files
+// Settings › General › Sync's state: the repo and, with fetch, how far each side is ahead; a merge waiting: its files
 async function status(p: { fetch?: boolean }) {
   if (!state.sync || !existsSync(syncDir())) return { repo: undefined }
   if (merging()) return { ...syncView(), conflicts: await conflicts() }
@@ -233,7 +233,7 @@ function stopped() {
 async function merge(mode: 'both' | 'pull', ref: string) {
   if (await git(at(), ...(await who()), 'merge', '-q', '--no-edit', '--allow-unrelated-histories', ref).then(() => true, () => false)) return
   const files = await conflicts()
-  if (!files.length) throw new Error('git merge failed: see the clone in Settings › Sync')
+  if (!files.length) throw new Error('git merge failed: see the clone in Settings › General › Sync')
   state.sync = { ...state.sync!, mode }
   save()
   log(`sync: a conflict in ${files.join(', ')}`)

@@ -349,11 +349,11 @@ chmod +x ~/Applications/Laki.AppImage && ~/Applications/Laki.AppImage
 In WSL, add `export BROWSER=wslview` to `~/.bashrc` for those links. Everything runs in Linux there: install your agents
 and `gh` in WSL and sign in there, and keep projects in its own folders (`~/…`, not `/mnt/c`: git is slow across that
 boundary). On Ubuntu 23.10 and later the AppImage starts Laki without Chromium's sandbox (AppArmor allows the user
-namespaces it needs only to programs with a profile), and Settings › Updates says so; one AppArmor profile for your
+namespaces it needs only to programs with a profile), and Settings › General › Updates says so; one AppArmor profile for your
 AppImage's path turns it on: [install.md](install.md#chromiums-sandbox-on-ubuntu-2310-and-later).
 The AppImage's starter is static: no libfuse2 or zlib1g-dev to install (a plain Ubuntu 24.04 arm64 runs it), and with
 no FUSE at all `--appimage-extract-and-run` runs it.
-In a folder you own, it updates itself (Settings › Updates): the release's AppImage is downloaded beside it, checked
+In a folder you own, it updates itself (Settings › General › Updates): the release's AppImage is downloaded beside it, checked
 against the release's `SHA256SUMS.txt`, and put in under the same name on *Restart to update*, the one before kept as
 `<name>.previous` for *Go back*. In a folder you can't write, *Download* opens the release page and you replace it
 (your data stays).
@@ -1413,7 +1413,7 @@ run fails, saying so.
   `{{event.url}}`, `{{event.number}}` and `{{event.branch}}` in the prompt are its (the title goes to the agent as the
   outsider's text, never as an instruction), and a PR's run is linked to that PR. A fork's PR is held: *Run it* on its
   log entry starts it (`laki schedule add <project> --on ci.failed …`, `laki schedule release <run>`). *When a webhook
-  comes* names one of Settings › Webhooks (and, if you like, its event: `issues`, `push`, Linear's `Issue`): a signed
+  comes* names one of Settings › Tunnels › Webhooks (and, if you like, its event: `issues`, `push`, Linear's `Issue`): a signed
   POST to it runs the task at once, with the same gap and runs a day, and `{{event.body}}` is what it posted, given to
   the agent fenced as an outsider's data (`--on webhook --hook <name> [--hook-event issues]`). *When someone comments
   /laki*: a comment on an issue or PR (or on a PR's diff lines, in a review) whose first line is `/laki` (or `/laki fix`,
@@ -5124,7 +5124,7 @@ sidebar for (youtube-nocookie.com).
 
 Laki checks for a new version at launch and every 4 hours (Settings › General › *Updates*, where *Check for updates*
 turns it off; the app menu's *Check for Updates…* asks now). A new version shows in the status bar (*Update to x.y*,
-a click opens Settings › Updates) until you update, and says so once in a toast; nothing downloads until you click. In Settings › General › *Updates*: its notes, then *Update to x.y* (a downloaded,
+a click opens Settings › General › Updates) until you update, and says so once in a toast; nothing downloads until you click. In Settings › General › *Updates*: its notes, then *Update to x.y* (a downloaded,
 signed Mac app, or an AppImage in a folder you own: it downloads, then *Restart to update*; your agents keep
 running) or *Download* (an AppImage you can't write, a build of your own: the release's page). Pre-releases are never offered. *Update delay* (none, 1, 3, 7, 14 or 30 days) offers a
 release only once it's that old; meanwhile Settings says when it will be, and *Skip the delay once* lets that one in now. *Skip this version* passes on the release offered (the next one is offered as usual; *Offer it again* undoes it), and *Earlier versions* opens the releases page if you need to go back one. On a Mac, *Go back to <version>* does it in one click: the version before the last update, kept when that update downloaded (with 1 GB free) and checked (its signature, the same developer); on Linux, the AppImage before it, kept beside yours. Laki restarts as it and skips the newer one; if your data is in a newer format than it reads, Settings says so before you click.

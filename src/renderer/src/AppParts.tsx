@@ -523,7 +523,8 @@ export function notifyBlocked(toast: (text: string, act?: () => void, label?: st
 }
 
 // the toasts (ui.tsx Toasts: several stack), App's: a toast, a success (done), a failure (fail), a busy one (setNote)
-export function useToasts() {
+// open: a toast that names a setting (settingsLink) gets an Open to it, after its own buttons (U117)
+export function useToasts(open?: (to: { section: string; spot?: string }) => void) {
   const [notes, setNotes] = useState<Toast[]>([]) // the toast, maybe with Undo (or another action: label); ok: done, not a failure; busy: under way, until the next one (ui.tsx Toasts: several stack)
   const noteN = useRef(0)
   const note = notes.length > 0
@@ -536,7 +537,10 @@ export function useToasts() {
     recent.add({ id, at, text, undo, label, err }) // U41: ⌘K's Recent actions has it after the toast is gone
     const kept = recent.get().some(x => x.id === id && x.undo)
     setNotes(l => [...l.filter(x => !x.busy && x.text !== text), { id, at, text, undo: kept ? () => void recent.undo(id).then(why => why && fail(new Error(why))) : undo, label, ok, err, more }]) // the same words again: once, its timer anew
-    setTimeout(() => setNotes(l => l.filter(x => x.id !== id)), ms ?? (undo ? 8000 : 6000)) // each its own
+    const names = !!open && text.includes('Settings › ')
+    // the map of settings is Settings' chunk, not the first load's
+    if (names) void import('../../shared/settingsMap').then(m => m.settingsLink(text)).then(to => to && setNotes(l => l.map(x => (x.id === id ? { ...x, more: [...(more ?? []), { label: label === 'Open' || more?.some(m => m.label === 'Open') ? 'Open Settings' : 'Open', run: () => open(to) }] } : x))))
+    setTimeout(() => setNotes(l => l.filter(x => x.id !== id)), ms ?? (undo || names ? 8000 : 6000)) // each its own
   }
   const done = (text: string, undo?: () => void) => toast(text, undo, undefined, true) // a success, with a check
   const fail = (e: unknown) => toast((e as Error).message, undefined, undefined, false, true)

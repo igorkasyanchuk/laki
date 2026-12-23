@@ -158,7 +158,7 @@ export function mainOf(app: AppCtx) {
           <div className="stale-bar soft" role="status">
             <Icon name="brush" size={16} />
             <span>
-              <b>Try Frosted?</b> The macOS look: glass panels and rounder corners. Settings › Appearance › Design switches back.
+              <b>Try Frosted?</b> The macOS look: glass panels and rounder corners. Settings › Layout › Design switches back.
             </span>
             <button onClick={() => void api.call('settingsSet', { design: 'frosted', frostedAsked: true })}>Try Frosted</button>
             <button className="ghost" onClick={() => void api.call('settingsSet', { frostedAsked: true })}>

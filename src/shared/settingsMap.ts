@@ -380,6 +380,18 @@ export const spotSection = (section: string, spot: string) => {
   if (FIND.some(f => f[0] === section && f[1].toLowerCase() === t)) return section
   return MOVED_CARDS[`${section}|${spot.toLowerCase()}`] ?? FIND.find(f => f[1].toLowerCase() === t)?.[0] ?? section
 }
+// U117: the setting a message names ("turn them on in Settings › General › Pages"): its section, and its card or title for
+// the spot; none when no section is called that (a project's, a bot's, macOS's System Settings)
+export function settingsLink(text: string): { section: string; spot?: string } | undefined {
+  const at = /(?<!System )Settings › (.+)/.exec(text)?.[1]
+  const sec = at && SECTIONS.filter(s => at.startsWith(s.label) && !/^[\p{L}\d]/u.test(at.slice(s.label.length))).sort((a, b) => b.label.length - a.label.length)[0]
+  if (!at || !sec) return
+  const rest = /^ › (.+)/.exec(at.slice(sec.label.length))?.[1]
+  if (!rest) return { section: sec.id }
+  const known = FIND.filter(f => f[0] === sec.id && rest.toLowerCase().startsWith(f[1].toLowerCase())).sort((a, b) => b[1].length - a[1].length)[0]?.[1]
+  const spot = known ?? rest.split(/ › |[.,;:()"]/)[0].trim()
+  return { section: sec.id, ...(spot && { spot }) }
+}
 // the settings in Basic's cards (Find a setting marks them, laki_settings_find says basic: true)
 const BASIC_SET = new Set(['notifications|An agent waits for you', 'notifications|A turn finished', 'notifications|Quiet', 'general|New workspaces start', 'presets|Agents & profiles', 'presets|Accounts', 'presets|Sandbox', 'notifications|macOS notifications', 'notifications|Sound', 'notifications|A plan limit is', 'notifications|A turn runs longer than', 'needs|Needs you list', 'needs|Older finishes go under Earlier', 'appearance|Follow the system', 'appearance|Favorites', 'appearance|Terminals use', 'appearance|Interface font', 'appearance|Text size', 'appearance|Accent color', 'appearance|Pages size', 'terminal|Font', 'terminal|Font size', 'git|Folder for worktrees', 'git|Branch prefix', 'git|Sync the base branch', 'git|Done check', 'git|Collision radar', 'git|Archive workspace when its PR merges', 'pr|Check pull requests every', 'pr|Tries in a row'])
 export const isBasic = (f: [string, string, string?]) => BASIC_SET.has(`${f[0]}|${f[1]}`)
