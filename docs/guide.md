@@ -4434,7 +4434,8 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   Tab sends your words as a message instead, Esc stops it), then starts it in the project you last talked to (a
   project's own: in its project), the words after the name as its task. Two of that name: it names them and starts
   neither; one with inputs to give, not allowed yet or run in a workspace you pick opens on its Run sheet in Workflows.
-  Without the start word a workspace of that name gets it, as before.
+  Without the start word a workspace of that name gets it, as before. "Remind me to check the build at 5pm" (or
+  *Нагадай завтра о 9…*) sets a Calendar reminder, on the phone too: shown 2 s first; with no time in it, it asks when, once.
 - *Agent skill*: installs a skill for Claude Code, Codex, Antigravity, Grok or OpenCode in your home folder
   (`~/.claude/skills/laki`, `~/.codex/…`, `~/.gemini/config/…` (Antigravity's), `~/.grok/…`, `~/.config/opencode/…`, or `$XDG_CONFIG_HOME/opencode/…` when you set it), so every session knows Laki (Pi: Laki's tabs give it every skill by `--skill`, from Laki's data folder; `~/.pi` is never written): what it is, and how to drive it with its CLI (list
   projects and workspaces, start a workspace with an agent and a prompt, message agents, read their screens).

@@ -1003,6 +1003,8 @@ ipcMain.handle('talk-popup', async (e, id: unknown, a: unknown) => {
 })
 // X32: a rule for the night, said to the pill: the daemon's guardAdd reads it again
 ipcMain.handle('talk-guard', (e, text: unknown) => (fromTalk(e) && typeof text === 'string' ? rpc<{ pattern: string; until: number; silent?: number }>('guardAdd', { text: text.slice(0, 300) }).catch((err: Error) => ({ error: err.message })) : { error: 'not the talk pill' }))
+// W38: a reminder said to the pill, its time read by the page (shared/remindSaid.ts): the daemon's reminderAdd checks it
+ipcMain.handle('talk-remind', (e, r: { text?: unknown; at?: unknown; every?: unknown } | undefined) => (fromTalk(e) && typeof r?.text === 'string' && typeof r.at === 'number' ? rpc('reminderAdd', { text: r.text.slice(0, 2000), at: r.at, ...(typeof r.every === 'string' && { every: r.every }), by: 'your voice' }).then(() => ({}), (err: Error) => ({ error: err.message })) : { error: 'not now' }))
 // Undo: only a send still in its queue (typed into a terminal, it can't be taken back)
 ipcMain.handle('talk-undo', async e => {
   if (fromTalk(e) && talkTakeBack) return (f => ((talkTakeBack = null), f().then(() => ({}), (err: Error) => ({ error: err.message }))))(talkTakeBack)

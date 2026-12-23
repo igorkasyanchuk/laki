@@ -210,6 +210,7 @@ contextBridge.exposeInMainWorld('laki', {
     talkLiveText: (said: object, tab?: string): Promise<{ text?: string; error?: string }> => ipcRenderer.invoke('talk-live-text', said, tab),
     talkPopup: (id: string, a: object): Promise<{ error?: string }> => ipcRenderer.invoke('talk-popup', id, a), // B17
     talkGuard: (text: string): Promise<{ pattern?: string; until?: number; error?: string }> => ipcRenderer.invoke('talk-guard', text), // X32
+    talkRemind: (r: { text: string; at: number; every?: string }): Promise<{ error?: string }> => ipcRenderer.invoke('talk-remind', r), // W38
     talkSend: (tab: string, text: string, project?: string, selection?: boolean): Promise<{ kept?: boolean; error?: string; queued?: boolean; new?: boolean; ai?: boolean; speak?: boolean; shot?: boolean; noShot?: string }> => ipcRenderer.invoke('talk-send', tab, text, project, selection), // Q10: shot: the screen went with it to Laki AI; Q11: selection: with the selection main has (the pill's × leaves it out)
     talkUndo: (): Promise<{ error?: string }> => ipcRenderer.invoke('talk-undo'),
     // the on-device engine (Laki Speech, main's): start, its lines, stop (keep: its final text), Cloud's cleanup of that text

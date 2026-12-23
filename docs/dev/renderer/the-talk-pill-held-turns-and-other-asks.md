@@ -22,3 +22,9 @@ ask is kept (`convo.later`, one a tab, the oldest first; `+N waiting` on the pil
 answers a kept ask: you haven't heard it. "next", a click on
 `+N waiting`, or the agent's finish reads the oldest (`later`: one answered meanwhile is skipped, main's `talk-list`) and the conversation
 goes on with that agent.
+
+**A reminder said** (W38): `remindCall` (shared/remindSaid.ts) reads "Remind me…", "Reminder: …", "Нагадай…" at the very start,
+after the ask cards and a night's rule (X32), before windows, asks and routes; its time words, in English for when.ts
+`whenOf`, at the start or the end. The pill shows it 2 s (Tab: a message instead), then `talk-remind` → `reminderAdd`; the
+phone's button calls it itself (Answer only too). No time: `remind` holds it, the pill listens once more (`remindWhen`), the
+phone's next recording within a minute is the time. Off with *Route by first words*. `test/talk.test.ts`.

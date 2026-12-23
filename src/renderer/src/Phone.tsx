@@ -10,6 +10,7 @@ import { quietChoices, quietUntil } from '../../shared/tray'
 import type { IconName } from './ui'
 import { Icon, keep, load, Num, trapTab } from './ui'
 import { still } from './motion'
+import type { RemindAsk, RemindCall } from '../../shared/remindSaid'
 import { CUT_MS, type Heard, heardNotes, liveLine, liveUsd, phoneCall, type PhoneCall, type PhoneRun, type PopupTalk, quietWatch, routeOf, type RouteTab, talkFlows, VOICE_MAX_MS, VOICE_SHORT_MS } from '../../shared/talk'
 import { pillAnswer, speakable } from '../../shared/speak'
 import { utter } from './say'
@@ -308,7 +309,8 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
   const rec = useRef<Rec | null>(null)
   const down = useRef(0)
   const flows = useRef<ReturnType<typeof talkFlows<WorkflowItem>>>([]) // "Run <name>"'s, asked as the mic opens
-  const next = useRef<{ c: Extract<PhoneCall, { method: string }>; timer: number } | null>(null)
+  const next = useRef<{ c: Extract<PhoneCall, { method: string }> | RemindCall; timer: number } | null>(null)
+  const remind = useRef<(RemindAsk & { at: number }) | null>(null) // W38: a reminder said with no time: what's said next, within a minute, is its time
   const said = useRef(0)
   const shut = () => {
     asks.current++
@@ -349,7 +351,14 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
       const heard = await r.stop(true)
       if (!heard) return void (setPhase(''), setMsg(''))
       const { text, cut, aiSkipped } = await api.call<Heard>('voiceText', { ...heard.said, ws: t.front })
-      const c = phoneCall(routeOf(text, { tabs: t.tabs, flows: flows.current, projects: t.projects, aiOn: t.aiOn, aiWord: t.aiWord, note: t.note, todo: t.todo, last: t.tabs.find(x => x.tab === t.front)?.project }), { tabs: t.tabs, front: t.front, answerOnly: api.answerOnly, flows: flows.current, runs: t.runs, projects: t.projects, popups: t.popups })
+      const asked = remind.current && Date.now() - remind.current.at < 60_000 ? remind.current : null
+      remind.current = null
+      const { remindCall, remindWhen } = await import('../../shared/remindSaid') // its own chunk
+      const when = asked && !cut ? remindWhen(asked, text) : undefined
+      if (asked && !when) return void (setPhase(''), flash(`No time in “${text.slice(0, 40)}”: no reminder set`))
+      const rem = cut ? undefined : (when ?? remindCall(text))
+      if (rem && 'ask' in rem) return void ((remind.current = { ...rem, at: Date.now() }), setPhase(''), flash(`${rem.ask}: tap and say a time`))
+      const c = rem ?? phoneCall(routeOf(text, { tabs: t.tabs, flows: flows.current, projects: t.projects, aiOn: t.aiOn, aiWord: t.aiWord, note: t.note, todo: t.todo, last: t.tabs.find(x => x.tab === t.front)?.project }), { tabs: t.tabs, front: t.front, answerOnly: api.answerOnly, flows: flows.current, runs: t.runs, projects: t.projects, popups: t.popups })
       if ('none' in c) return void (setPhase(''), flash(c.none))
       if ('open' in c) return void (setPhase(''), flash(`${c.to}: opening it`), t.open(c.open))
       setPhase('route')
@@ -392,7 +401,7 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
     }
     // send and wsNew kept while the Mac is out of reach (outbox.ts), as the bar's
     await (c.method === 'noteSave' ? noteDown(c.params.add) : c.method === 'send' || c.method === 'wsNew' ? api.callKept<unknown>(c.method, c.params) : api.call<unknown>(c.method, c.params)).then(
-      r => flash(r && typeof r === 'object' && 'kept' in r ? `Queued for ${c.to}: it goes when the Mac is back` : c.method === 'flowStart' ? `Started ${c.to}` : c.method === 'noteSave' || c.method === 'todoAdd' ? `Added to ${c.to}` : c.method === 'flowAnswer' ? `Answered ${c.to}` : c.method === 'popupAnswer' ? c.to : `Sent to ${c.to}`),
+      r => flash(r && typeof r === 'object' && 'kept' in r ? `Queued for ${c.to}: it goes when the Mac is back` : c.method === 'reminderAdd' ? `Set ${c.to}` : c.method === 'flowStart' ? `Started ${c.to}` : c.method === 'noteSave' || c.method === 'todoAdd' ? `Added to ${c.to}` : c.method === 'flowAnswer' ? `Answered ${c.to}` : c.method === 'popupAnswer' ? c.to : `Sent to ${c.to}`),
       (e: Error) => flash(`Not sent: ${e.message}`),
     )
   }

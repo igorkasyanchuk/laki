@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { type RemindAsk, remindCall, remindWhen } from '../src/shared/remindSaid.ts'
 import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLAT, LIVE_OVERLAP_MS, LIVE_WAITING, liveJoin, livePieces, liveQueue, liveUsd, phoneCall, type PhoneRun, pieceEnd, routeOf, type RouteTab, speechSpan, talkDefault, talkFlows, talkingOver, talkName, talkNext, talkShot, talkTime, type TalkTo, UTTER_END_MS } from '../src/shared/talk.ts'
 import { convoNext, convoTake, heardNotes, heardOf, heldWord, spokenNo, talkStopped } from '../src/shared/talk.ts'
 import { heldSay, heldSpoken, PILL_MAX, pillAnswer } from '../src/shared/speak.ts'
@@ -781,4 +782,34 @@ test("M27: Laki AI's answer in the phone's pill: its words, capped; one with non
   const long = pillAnswer({ text: 'A sentence of some words here. '.repeat(60) })
   assert.ok(long.length <= PILL_MAX && long.endsWith('.'), long.slice(-40))
   for (const r of [undefined, null, {}, { text: 3 }, { text: '' }]) assert.equal(pillAnswer(r), '')
+})
+
+// W38: a reminder said: its time by the Calendar's own parser, at the start or the end; none: asked once
+test('W38: "remind me…" and "нагадай…" are a reminderAdd at the time said; no time in it is asked for once; other words are never one', () => {
+  const now = new Date(2026, 11, 23, 12, 0).getTime() // a Wednesday
+  const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime()
+  const said = (t: string) => remindCall(t, now)
+  assert.deepEqual(said('Remind me to check the build at 5pm.'), { method: 'reminderAdd', params: { text: 'check the build', at: at(23, 17) }, to: 'a reminder Wed 23 Dec, 17:00' })
+  for (const [t, text, when] of [
+    ['Remind me tomorrow at 9 to call Ann', 'call Ann', at(24, 9)],
+    ['Remind me tomorrow to call Ann at 9', 'call Ann', at(24, 9)],
+    ['Remind me in twenty minutes to stretch', 'stretch', at(23, 12, 20)],
+    ['Remind me in an hour, check prod', 'check prod', at(23, 13)],
+    ['Remind me tonight at 8 to deploy', 'deploy', at(23, 20)],
+    ['Remind me to fix the 5 tests at 17:30', 'fix the 5 tests', at(23, 17, 30)],
+    ['Reminder: dentist on Friday at 10', 'dentist', at(25, 10)],
+    ['Нагадай завтра о 9 подзвонити Ані', 'подзвонити Ані', at(24, 9)],
+    ['Нагадай мені через 20 хвилин випити води', 'випити води', at(23, 12, 20)],
+    ['Нагадай о п’ятій вечора забрати пакунок', 'забрати пакунок', at(23, 17)],
+  ] as const) {
+    const r = said(t) as { params: { text: string; at: number } }
+    assert.deepEqual([r?.params?.text, r?.params?.at], [text, when], t)
+  }
+  assert.deepEqual((said('Remind me every weekday at 9 am to stand up') as { params: object }).params, { text: 'stand up', at: at(24, 9), every: 'every weekday at 9 am' })
+  // no time: asked, a day said kept; then a time, an hour alone, or none
+  const ask = said('Remind me to call Ann tomorrow') as RemindAsk
+  assert.deepEqual([ask.text, ask.when, /^When\?/.test(ask.ask)], ['call Ann', 'tomorrow', true])
+  assert.deepEqual(['at 9pm', '9', 'in ten minutes', 'no idea'].map(t => remindWhen(ask, t, now)?.params.at), [at(24, 21), at(24, 9), at(23, 12, 10), undefined])
+  assert.equal(remindWhen(said('Нагадай перевірити білд') as RemindAsk, 'о 17:00', now)?.params.at, at(23, 17))
+  for (const t of ['Remind the agent to be brief', 'Reminders page is broken', 'Fix it and remind me at 5pm', 'Remind me']) assert.equal(said(t), undefined, t)
 })

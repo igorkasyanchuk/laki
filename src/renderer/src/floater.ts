@@ -20,6 +20,7 @@ import { base64, dropText, initials, noteWhole, wavOf } from './text'
 import type { SpeechLine } from '../../shared/speech'
 import { spokenMode } from '../../shared/ask'
 import { type ConvoNote, convoNext, convoTake, CUT_MS, guardOf, type Heard, heardNotes, neverAsk, heldWord, liveLine, liveUsd, popupPick, type PopupTalk, spokenNo, talkStopped } from '../../shared/talk'
+import { type RemindAsk, type RemindCall, remindCall, remindWhen } from '../../shared/remindSaid'
 import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLOW_ASKS, flowSpoken, NOTE_TO, TODO_TO, type Route, routeOf, spokenAnswer, type RouteTab, type TalkFlow, talkDefault, talkingOver, talkName, talkNext, talkTime, VOICE_MAX_MS, VOICE_SHORT_MS, FLAT, levelOf, QUIET_MS, quietSay } from '../../shared/talk'
 import { personalOutput } from '../../shared/speak'
 import { HIDDEN, stripHidden, voiceFix } from '../../shared/types'
@@ -112,6 +113,7 @@ type Bridge = {
     talkLiveText?: (said: object, tab?: string) => Promise<Partial<Heard> & { error?: string }>
     talkPopup?: (id: string, a: { choice: string } | { values: Record<string, string> }) => Promise<{ error?: string }> // B17: popupAnswer
     talkGuard?: (text: string) => Promise<{ pattern?: string; until?: number; silent?: number; error?: string }> // X32: guardAdd
+    talkRemind?: (r: { text: string; at: number; every?: string }) => Promise<{ error?: string }> // W38: reminderAdd
     talkSend: (tab: string, text: string, project?: string, selection?: boolean) => Promise<{ kept?: boolean; error?: string; queued?: boolean; new?: boolean; ai?: boolean; speak?: boolean; shot?: boolean; noShot?: string }>
     talkUndo: () => Promise<{ error?: string }>
     talkClose: () => void
@@ -1143,6 +1145,7 @@ function talkPage() {
   let ai = false // Laki AI on: a Tab target
   let phase: 'wait' | 'rec' | 'writing' | 'route' | 'answer' | 'sending' | 'sent' | 'speak' | 'card' | 'agent' = 'wait' // speak: Laki AI's answer awaited, then read out; agent: a conversation's agent at work, its finish awaited
   let routed: { text: string; t: ReturnType<typeof setTimeout> } | undefined // Q5: shown before it goes
+  let remind: RemindAsk | undefined // W38: a reminder said with no time: the next words are its time, asked once
   let aside = '' // B27: said with where the words went: Laki AI's fix wasn't taken
   let stopRec: ((send: boolean) => void) | undefined
   let closeLate = false // a conversation's end said first: the pill goes a moment later
@@ -1330,6 +1333,7 @@ function talkPage() {
   }
   bridge?.onTalk(c => {
     clearTimeout(lateT)
+    remind = undefined
     setBroadcast(c.bc === true)
     paint(c.colors)
     list = c.list
@@ -1382,7 +1386,7 @@ function talkPage() {
     phase = over ? 'speak' : 'rec'
     box.classList.add('rec')
     if (ear && !over && !convo) earcon('start') // a conversation's every turn: no chime each time
-    if (!over) say(convo ? CONVO_HINT : HINT)
+    if (!over) say(remind ? `${remind.ask} · say a time · Esc drops it` : convo ? CONVO_HINT : HINT)
     let ep: Ep = {}
     let spoke: number | undefined // a conversation's: where this utterance's speech began (the silence before it isn't sent)
     // B13: Cloud live (not in a conversation: each of its turns is short): its pieces written down as you talk, the words
@@ -1483,7 +1487,8 @@ function talkPage() {
     const over = phase === 'speak'
     phase = over ? 'speak' : 'rec'
     box.classList.add('rec')
-    if (convo && !over) say(CONVO_HINT)
+    if (remind) say(`${remind.ask} · say a time · Esc drops it`)
+    else if (convo && !over) say(CONVO_HINT)
     const r = await bridge?.talkListen(to)
     if (r?.error) return void ((phase = 'wait'), (mic = false), (convo = undefined), box.classList.remove('rec'), say(r.error, true))
     stopRec = keep => {
@@ -1528,6 +1533,12 @@ function talkPage() {
     }
     if (!text) return convo ? void listenNow() : void (say([...heardNotes(was), 'Nothing heard'][0], true), setTimeout(close, was?.cut ? 4000 : 1500))
     aside = heardNotes({ aiSkipped: was?.aiSkipped })[0] ?? ''
+    if (remind) {
+      const w = was?.cut || (convo && convoEnd(text, lang)) ? undefined : remindWhen(remind, text)
+      const { text: what } = remind
+      remind = undefined
+      return w ? remindIt(w, `${what} ${text}`) : void (say(`No time in “${text.slice(0, 40)}”: no reminder set`, true), after(3500))
+    }
     if (was?.cut) return cutShown(text, was)
     if (convo) {
       heardEl.textContent = `“${text}”`
@@ -1555,6 +1566,15 @@ function talkPage() {
       const g = await bridge.talkGuard(text)
       if (g?.error) return void (say(g.error, true), after(3500))
       return void (say(`Until ${new Date(g.until!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}: no ${g.pattern} without your word${g.silent ? `. ${neverAsk(g.silent)}` : ''}`), after(g.silent ? 4000 : 2500))
+    }
+    // W38: "remind me to … at 5pm": a reminder, never a message (Tab: a message after all); no time in it: asked once
+    const rem = cfg && bridge?.talkRemind ? remindCall(text) : undefined
+    if (rem && 'method' in rem) return remindIt(rem, text)
+    if (rem) {
+      remind = rem
+      phase = 'wait'
+      mic = true
+      return void (engine === 'mac' && !smokeRun ? listen() : record(smokeRun))
     }
     // B17: a window an agent opened that waits: a short pick among its choices answers it (popupAnswer), never a message
     const pp = popups[0] && popupPick(text, popups[0]) // the one the pill shows
@@ -1627,6 +1647,23 @@ function talkPage() {
       },
     }
     say(`Workflow ${f.name}: ${f.blocks} block${f.blocks === 1 ? '' : 's'}${f.budget ? ` · budget ${f.budget}` : ''} · starts in 2 s, ⏎ now · Tab: send it as a message · Esc stops it`)
+    asking.t = setTimeout(() => asking?.go(), 2000)
+  }
+  function remindIt(r: RemindCall, text: string) {
+    show()
+    phase = 'answer'
+    asking = {
+      text,
+      go: async () => {
+        asking = undefined
+        phase = 'sending'
+        const x = await bridge?.talkRemind?.(r.params)
+        phase = 'sent'
+        say(x?.error ? `Not set: ${x.error}` : `Set ${r.to}`, !!x?.error)
+        after(x?.error ? 4000 : 2000)
+      },
+    }
+    say(`${r.to[2].toUpperCase()}${r.to.slice(3)}: “${r.params.text.slice(0, 80)}” · in 2 s, ⏎ now · Tab: send it as a message · Esc drops it`)
     asking.t = setTimeout(() => asking?.go(), 2000)
   }
   function answerRun(w: FlowAsk, n: number, text: string) {
