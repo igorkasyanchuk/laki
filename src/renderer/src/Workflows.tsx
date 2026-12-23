@@ -1981,6 +1981,26 @@ function RunDiff({ a, b, onClose }: { a: FlowRun; b: FlowRun; onClose: () => voi
   )
 }
 
+// W37: a stuck step passed over: the way it goes, and what it should have given the blocks after it
+function PassOver({ b, go }: { b: Block; go: (exit: string, output?: string) => void }) {
+  const ways = exitsOf(b).filter(e => !e.max)
+  const [exit, setExit] = useState((ways.find(e => !e.bad) ?? ways[0])?.name ?? '')
+  const [text, setText] = useState('')
+  return (
+    <details>
+      <summary className="wf-hint">Pass this step over</summary>
+      <textarea className="wf-ask-text" rows={2} value={text} placeholder={b.schema ? 'What it should have given: JSON, if any' : 'What it should have given, if anything'} aria-label="Its output" onChange={e => setText(e.target.value)} />
+      <div className="wf-ask-btns">
+        <select value={exit} aria-label="Which way it goes" onChange={e => setExit(e.target.value)}>
+          {ways.map(e => (
+            <option key={e.name}>{e.name}</option>
+          ))}
+        </select>
+        <button className="btn" onClick={() => go(exit, text.trim() || undefined)}>Go on that way</button>
+      </div>
+    </details>
+  )
+}
 function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onAgain, others = [] }: { others?: FlowView[]; id: string; entry?: FlowView; ahead: number; api: WorkflowsApi; pname: (id?: string) => string; ws: WorkspaceView[]; tabs: string[]; onGone: () => void; onDelete: (r: FlowView) => void; onAgain: (id: string, block?: string) => void }) {
   const [r, setR] = useState<FlowRun | null>(null)
   const [menu, openMenu] = useMenu()
@@ -2144,6 +2164,7 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
               ))}
             </div>
           )}
+          {asking.kind === 'stuck' && !r.sim && (b => b && <PassOver key={`${b.id}:${r.at}`} b={b} go={(exit, output) => api.call<FlowRun>('flowStepOverride', { id, exit, output }).then(setR, e => api.toast((e as Error).message))} />)(blockIn(r, r.cur))}
         </div>
       )}
       {(r.shown?.length ?? 0) > 0 && (

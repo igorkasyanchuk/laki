@@ -2195,3 +2195,48 @@ test('W36: a Show you block compares two files and its form waits, then fills it
   r = await until(async () => (x => x.status === 'done' && x)(await get(sim.id)), 'simulated')
   assert.deepEqual([r.cur, all().length], ['big', n])
 })
+
+// W37: a step it's stuck on, passed over by the user
+const STUCK = `# Stuck
+runs in: main
+
+## start
+input: none
+next: shape
+
+## shape
+llm:
+> Shape it
+schema: {"type":"object","properties":{"size":{"enum":["s","m"]}},"required":["size"]}
+ok: hook
+
+## hook
+run: exit 3
+out: url
+ok: done
+
+## done
+end: success
+> {{steps.shape.json.size}} {{steps.hook.url}}
+`
+test('W37: a stuck step passed over by one of its ways, its output yours; a way it lacks, a wrong shape and an agent are refused', async t => {
+  const rig = await fresh(t) // no key: the AI call fails at once
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('flowSave', { id: 'stuck', text: STUCK })
+  const { id } = await rig.rpc('flowStart', { workflow: 'stuck', project: p.id })
+  const at = (block: string) => until(async () => (r => r.status === 'waiting' && r.cur === block && r)(await rig.rpc('flowGet', { id })), `stuck on ${block}`)
+  const over = (o: object) => rig.rpc('flowStepOverride', { id, ...o })
+  await at('shape')
+  await assert.rejects(over({ exit: 'next' }), /shape has no way next: ok, error/)
+  await assert.rejects(over({ exit: 'ok', output: '{"size":"xl"}' }), /doesn't match its schema/)
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  await assert.rejects(rig.rpc('flowStepOverride', { id, exit: 'ok', from: { ws: ws.id, tab: (await rig.tab(ws.id)).id } }), /pass over a step/)
+  await over({ exit: 'ok', output: '{"size":"m"}' })
+  await at('hook')
+  await over({ exit: 'ok', output: '{"url":"https://example.com/1"}' })
+  const r = await until(async () => (x => x.status === 'done' && x)(await rig.rpc('flowGet', { id })), 'done')
+  assert.deepEqual([r.vars['steps.shape.json.size'], r.vars['steps.hook.url']], ['m', 'https://example.com/1'])
+  assert.deepEqual(r.decisions.filter((d: any) => d.you).map((d: any) => [d.block, d.exit]), [['shape', 'ok'], ['hook', 'ok']])
+  assert.ok(r.log.some((l: string) => /you passed it over: ok/.test(l)))
+  await assert.rejects(over({ exit: 'ok' }), /isn't stuck/)
+})

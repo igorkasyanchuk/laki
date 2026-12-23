@@ -2182,6 +2182,32 @@ export async function flowAnswer(o: { id: string; n: number; text?: string; q?: 
   tryAgain(r, b)
   return r
 }
+// W37: a step the run is stuck on, passed over by you: it leaves by one of its own ways, what it should have given (its
+// answer, else its output; a block with a schema: JSON that matches it) yours to say. The user's alone (gates.ts)
+export function flowStepOverride(o: { id: string; exit: string; output?: string }) {
+  const r = flowGet(o)
+  const w = r.wait
+  if (r.status !== 'waiting' || w?.kind !== 'stuck' || r.sim) throw new Error("that run isn't stuck on a step")
+  const b = blockOf(r, r.cur)!
+  const ways = exitsOf(b).filter(e => !e.max).map(e => e.name)
+  if (!ways.includes(o.exit)) throw new Error(`${blockName(b)} has no way ${String(o.exit).slice(0, 40)}: ${ways.join(', ')}`)
+  const given = typeof o.output === 'string' && o.output.trim() ? o.output.slice(0, ANSWER_MAX) : undefined
+  const vars: Record<string, string> = {}
+  if (given !== undefined) {
+    const a = agentAnswer(b, { last: given, failed: false }, x => x)
+    if (a.errors.length) throw new Error(`its output doesn't match ${b.kind === 'popup' ? 'its form' : 'its schema'}: ${clip(a.errors[0], 200)}`)
+    Object.assign(vars, a.vars, b.kind === 'run' || b.kind === 'webhook' ? { [`steps.${b.id}.output`]: given } : {})
+  }
+  const go = () => {
+    kill0(r)
+    Object.assign(r, { status: 'running' as FlowStatus, wait: undefined })
+    if (given !== undefined) keepVars(r, b, vars), b.out?.length && outs(r, b, given)
+    leave(r, b, o.exit, `you passed it over: ${o.exit}${given === undefined ? '' : `, its output yours: “${clip(given, 60)}”`}`, true)
+  }
+  if (w.tab && tabStatus(w.tab) === 'running') (r.status = 'running'), esc(r, b, w.tab, go) // a stalled agent's turn, stopped first
+  else go()
+  return r
+}
 // its working time (spent): brought up to date at each block, each flowTick and its end, what passed while it was
 // running since the last look (flowResume restarts the clock: Laki closed isn't working time). ponytail: a change of
 // status between two looks counts as the later one's (a few seconds); the Mac asleep mid-run counts
@@ -2861,7 +2887,7 @@ const flowFixtureExpect = async (o: { project?: string; name?: unknown; workflow
   repoWrite(p.path, `${FIXTURES}/${name}.json`, text)
   return { name, path, end }
 }
-export const fixtureApi = { flowFixtures, flowFixtureSave, flowFixtureExpect }
+export const fixtureApi = { flowFixtures, flowFixtureSave, flowFixtureExpect, flowStepOverride: (p: Parameters<typeof flowStepOverride>[0]) => flowStepOverride(p) }
 flowHooks.find = o => flowFind(o)
 // Answer from the phone (core's phoneTick): what a run waits on now (its block, question and choices: a push for an
 // earlier question with the same choices never answers this one), and a tap's answer

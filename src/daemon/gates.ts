@@ -302,6 +302,7 @@ export const GATES: Record<string, Gate> = {
   flowSave: { who: 'caller', agent: 'ok', remote: 'full' },
   flowStart: { who: 'caller', agent: 'ok', remote: 'full' },
   flowStep: { who: 'from', agent: { no: 'step a paused workflow run on (the user does: its Step)' }, remote: 'full' },
+  flowStepOverride: { who: 'from', agent: { no: 'pass over a step a workflow run is stuck on (the user does)' }, remote: 'full' }, // W37
   flowStop: { who: 'from', agent: 'ok', remote: 'full' },
   flowTest: { who: 'from', agent: { no: "test a workflow's block (a model call or a webhook, as the user)" }, remote: 'full' },
   flowTrash: { who: 'open', agent: 'ok', remote: 'full' },

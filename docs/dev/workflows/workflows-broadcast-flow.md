@@ -179,6 +179,11 @@ nested one parks as any). `simTrace`'s `skippedIn` has those the calls it came t
 failure is 80 characters on the call's way, whole in the log's detail (`back`, `leave`'s `detail`). `test/workflow-blocks.test.ts`.
 
 
+**A stuck step passed over** (W37): `flowStepOverride { id, exit, output? }`, the user's alone (gates.ts), for a run that
+waits as `stuck`: `exit` one of the block's own ways, `output` its answer (a command's or a webhook's output; a schema's
+JSON, checked), its `out:` names read from it; a stalled agent's turn is stopped first (`esc`); the decision is yours
+(`you`) in the log. The run page's *Pass this step over*.
+
 **Show you with files or a form** (W36): a popup block with `files:` (comma-separated, `{{vars}}` filled, then split:
 `filesOf`), `compare: yes` or `form:` (a flat JSON Schema, kept as the block's `schema`; `check` through `formProblem`,
 askForm.ts) goes through `showYou`: alerts.ts `popupShow` as Laki's own (no rate, not kept in alerts.json) with `forWs`, so

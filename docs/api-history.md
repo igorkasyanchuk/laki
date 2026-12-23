@@ -431,3 +431,4 @@ needs no bump: `settingsSet` keeps any field.
 422: `botStop`'s `thread`: that thread's turn alone, and what it follows; a bot's `turns` in the view: its chats at work, more than one (A99)
 423: the view's `pushFails`: a way pushes go to the phone (webhook, Telegram, Slack) that failed 3 or more in a row, and why (M38)
 424: `line` on the first three files of a tab's `changes`: one changed line, masked (B25)
+425: `flowStepOverride`: a step a workflow run is stuck on, passed over by the user by one of its ways (W37)

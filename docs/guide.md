@@ -2538,7 +2538,9 @@ An Agent block gives its turn an hour (*Timeout*, `timeout: 30` in minutes): pas
 the block takes its *error* way. Time the run waits for you or for a usage limit doesn't count. An agent that prints
 nothing for 10 minutes while it works gets one line typed into its tab (*Laki here: nothing printed for 10 minutes.
 Finish this step, or say what is blocking you.*); silent 10 more, the run asks you: *Nudge again*, *Try again* (Esc,
-then its prompt again), *Skip it* (on to its *next* with no answer) or *Stop the run*.
+then its prompt again), *Skip it* (on to its *next* with no answer) or *Stop the run*. A run stuck on any step (a webhook that fails, an answer
+that never fits its schema) has *Pass this step over* under its buttons: pick the way it goes and, if you like, type what
+it should have given; its log says it was you.
 
 An AI decision's questions come in Jev's three kinds: *How true* (`noul`: yes or no, by how sure), *Choice* (one of
 its options) and *Score* (graded with a rubric: one of its levels). Its *Ways out*: one line (*ok*, for a Case after
