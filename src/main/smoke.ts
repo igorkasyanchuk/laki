@@ -254,7 +254,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
           await waitFor(() => js<boolean>("!!document.querySelectorAll('.full-review .dl-block')[5].firstElementChild"), 'its far rows')
           await nap(400)
         }
-        const near = () => js("document.querySelector('.full-review [data-file=\"long.txt\"]').scrollIntoView({ block: 'start' })")
+        const near = () => js("document.querySelector('.full-review .dl-block').scrollIntoView({ block: 'start' })") // not its head: that sticks
         await js(`${row}.dispatchEvent(new MouseEvent('click', { bubbles: true }))`)
         await waitFor(() => has('.fr-cpop textarea'), 'the comment box')
         await far()
