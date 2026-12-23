@@ -80,6 +80,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Workflows: a Show you block can show files of the workspace, compare two pictures, and hold a form the run waits for.
 - Workflows: a step a run is stuck on can be passed over: pick the way it goes and, if you like, what it should have given.
 - Voice: "Remind me to check the build at 5pm" (or "Нагадай завтра о 9…") to the talk key or the phone's talk button sets a reminder; with no time said, it asks when.
+- Calendar: with 500 reminders still to ring, a new one is refused; before, the oldest was dropped without a word.
 
 ## 0.108.0 · Dec 23, 2026
 

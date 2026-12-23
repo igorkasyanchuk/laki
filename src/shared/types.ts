@@ -1867,7 +1867,7 @@ export type Todo = { id: string; project: string; text: string; at: number; imag
 // workspace or a project; it rings once as it's due (fired) while the app is open, done: ticked off
 // every: the words of a repeating one (when.ts whenOf: every weekday at 9am); at is then its next time, moved on as it rings
 export type Reminder = { id: string; at: number; text: string; made: number; ws?: string; project?: string; by?: string; done?: boolean; fired?: boolean; every?: string; important?: boolean } // important: it rings as a card on screen until closed
-export const REMINDERS_MAX = 500 // past it the oldest rung ones go
+export const REMINDERS_MAX = 500 // past it the oldest rung ones go; with none rung, no more are taken (W39)
 // a tile on the Desk: an extension's id and its size in the Desk's grid (DESK_COLS across, rows of DESK_ROW px)
 // x, y: its cell, columns from the left and rows from the top, 0 first (none: the first spot it fits, deskLayout)
 export type DeskTile = { id: string; w: number; h: number; tab?: string; x?: number; y?: number } // tab: a DeskTab's id (none, or one gone: the first tab)

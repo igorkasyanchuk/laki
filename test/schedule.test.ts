@@ -1108,3 +1108,17 @@ test('W44: a Plan task never goes into an Auto tab: a new tab in Plan, then that
   const d = await rig.rpc('scheduleRun', { id: (await set({ name: 'Haiku', prompt: 'small', model: 'haiku' })).id })
   assert.match(d.what, /there has another model\)$/)
 })
+
+test('W39: 500 reminders still to ring: the next add is refused and all stay; a rung one makes room', async t => {
+  const rig = await fresh(t)
+  const c = await rig.connect()
+  t.after(() => c.close())
+  const at = Date.now() + 3600_000
+  await Promise.all(Array.from({ length: 500 }, (_, i) => c.call('reminderAdd', { at: at + i * 1000, text: `r${i}` })))
+  const left = async () => ((await rig.rpc('state')).reminders as { text: string }[]).map(r => r.text)
+  await assert.rejects(rig.rpc('reminderAdd', { at, text: 'one more' }), /500 reminders are still to ring: delete one first/)
+  assert.deepEqual([(await left()).length, (await left()).includes('r0'), (await left()).includes('one more')], [500, true, false])
+  await rig.rpc('reminderTick', { now: at + 500 }) // r0 rings
+  await rig.rpc('reminderAdd', { at, text: 'one more' })
+  assert.deepEqual([(await left()).length, (await left()).includes('r0'), (await left()).includes('one more')], [500, false, true])
+})

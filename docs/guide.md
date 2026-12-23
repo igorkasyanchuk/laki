@@ -3124,7 +3124,7 @@ picks one), and a workspace it's about if any. Words that repeat (*every weekday
 copy button opens a new one filled in with its words, time and workspace. Laki AI and agents add them too, when you ask
 (*remind me to check the release tomorrow at 10*; `laki remind "tomorrow at 10am" Check the release`, `laki remind
 "every weekday at 9:30" Standup`, MCP's
-`laki_reminder`); `laki reminders` lists them (`laki reminders done <id>`, `laki reminders rm <id>`). As one is due Laki notifies you (a toast too, *Open* goes to its workspace); one due while Laki was
+`laki_reminder`); `laki reminders` lists them (`laki reminders done <id>`, `laki reminders rm <id>`). 500 at most are kept: past that the oldest that rang go; with 500 still to ring, a new one is refused. As one is due Laki notifies you (a toast too, *Open* goes to its workspace); one due while Laki was
 closed rings as it opens. Tick it off when it's done; the rail's count is the ones that rang and aren't.
 
 ### My Desk

@@ -103,8 +103,12 @@ export function reminderAdd(o: { at?: number | string; every?: string; text: str
   const by = (typeof o.by === 'string' && o.by.trim().slice(0, 80)) || byTab(o.tab) // said, else the tab it came from
   const r: Reminder = { id: randomUUID().slice(0, 8), at, text, made: clock(), ...(every && { every }), ...(ws && { ws: ws.id }), ...(project && { project }), ...(by && { by }), ...(o.important === true && { important: true }) }
   const all = [...state.reminders!, r]
-  // ponytail: past REMINDERS_MAX the oldest rung ones go, then the oldest; a list, not a database
-  while (all.length > REMINDERS_MAX) all.splice(all.findIndex(x => x.fired) >= 0 ? all.findIndex(x => x.fired) : 0, 1)
+  // ponytail: past REMINDERS_MAX the oldest rung (or done) ones go; a list, not a database. W39: never one still to ring
+  while (all.length > REMINDERS_MAX) {
+    const i = all.findIndex(x => x !== r && (x.fired || x.done))
+    if (i < 0) throw new Error(`${REMINDERS_MAX} reminders are still to ring: delete one first`)
+    all.splice(i, 1)
+  }
   state.reminders = all.sort((a, b) => a.at - b.at)
   save()
   changed()
