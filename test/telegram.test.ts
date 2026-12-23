@@ -15,6 +15,7 @@ import { mdToTg, tgScreen } from '../src/shared/tgmd.ts'
 import { AI_BACKENDS, wsWords } from '../src/shared/types.ts'
 import { parse as parseFlow, quickWait, safeFlowButtons } from '../src/shared/workflow.ts'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
+import { docx, locked, pptx, xlsx } from './office.ts'
 
 const TOKEN = '11111:fake-secret-fake-secret-fake-secret'
 const ME = 42 // the paired user (a private chat's id is its user's)
@@ -1153,6 +1154,21 @@ test("A52: tries that fail don't use up the 10 files in 10 minutes, and say why;
   const got = await Promise.allSettled(Array.from({ length: 12 }, () => rig.rpc('phoneSend', { path, from })))
   assert.equal(got.filter(x => x.status === 'fulfilled').length, 10)
   await assert.rejects(rig.rpc('phoneSend', { path, from }), /10 files in 10 minutes at most/)
+})
+
+test("M35: an Office file's text is looked into before it goes: one with a key stays, a clean one carries no warning, an encrypted one does", async t => {
+  const { b, rig } = await paired(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'fix-login' })
+  const me = await until(() => rig.rpc('state').then(v => v.workspaces.find((x: any) => x.id === w.id && x.storage)), 'its folder')
+  const send = (name: string, data: Buffer) => (writeFileSync(join(me.storage, name), data), rig.rpc('phoneSend', { path: join(me.storage, name), caption: 'Here', from: { ws: w.id } }))
+  const [key, note] = [`token: ghp_${'a1B2'.repeat(9)}`, 'Archive: contents not checked for secrets']
+  for (const [name, data] of [['plan.docx', docx('# Plan', key)], ['costs.xlsx', xlsx({ Costs: [['a', 'b'], ['1', key]] })], ['deck.pptx', pptx(['Hello'], [key])]] as const) await assert.rejects(send(name, data), /has what looks like/, name)
+  assert.equal(b.of('sendDocument').length, 0, 'none of them went')
+  for (const [name, data] of [['plan.docx', docx('# Plan', 'Ship it')], ['costs.xlsx', xlsx({ Costs: [['a', '1']] })], ['deck.pptx', pptx(['Hello'])]] as const) assert.equal((await send(name, data)).note, undefined, name)
+  assert.doesNotMatch(b.of('sendDocument').map(c => c.body.caption).join(), /not checked/)
+  for (const name of ['locked.docx', 'locked.xlsm']) assert.equal((await send(name, locked)).note, note, name)
+  assert.match(b.of('sendDocument').at(-1)!.body.caption, /^Here\s+Archive: contents not checked/)
 })
 
 test("M17: what went to the phone is kept for its page (phone/, the newest 10) and told by Web Push, its name and place, never its bytes; a remote page can't send one", async t => {

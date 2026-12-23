@@ -8,7 +8,8 @@
 // Send to phone, byUser: the window's, never an agent's): while quiet too, as you asked for it now; the rest holds. A49: a
 // bot too (chat: main.ts' word, never the caller's): what its chat may show, RATE of its own, none while Recording mode is on
 // or its Alerts & popups are Off on its own turn; into its own topic and thread, a reply there its message
-import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 import { secretsIn } from '../shared/secrets.ts'
 import { HIDDEN, type Workspace } from '../shared/types.ts'
@@ -16,6 +17,7 @@ import { agentCaller, changed, log, save, state } from './core.ts'
 import { hidden, mutedWs, ownMute } from './phone.ts'
 import { aiOwnTurn } from './ai.ts'
 import { botOf } from './bots.ts'
+import { officeText } from './officeText.ts'
 import { pushTo, webPush } from './push.ts'
 import { dndOn } from './queue.ts'
 import { redact } from './share.ts'
@@ -57,12 +59,16 @@ export async function phoneSend(o: { path?: unknown; caption?: unknown; as?: unk
   const wp = !!ws?.storage && hook?.format === 'webpush' && !!webPush.devices?.().length // M17
   if (tgNo && slNo && !wp) throw new Error(`not sent: ${tgOn() ? tgNo : `${tgNo}, nor is Slack: Settings › Telegram sets them up`}`)
   const count = mine ? 'you' : bot ? `bot:${bot.id}` : ws!.id // yours don't use up its agents'
-  if (lately(count).length + (going.get(count) ?? 0) >= RATE) throw new Error(`not sent: ${RATE} files in 10 minutes at most${mine ? '' : bot ? ' from a bot' : ' from a workspace'}`)
+  const full = () => {
+    if (lately(count).length + (going.get(count) ?? 0) >= RATE) throw new Error(`not sent: ${RATE} files in 10 minutes at most${mine ? '' : bot ? ' from a bot' : ' from a workspace'}`)
+  }
+  full()
 
   const data = read(f.path)
-  const found = secretInFile(data, f.path)
+  const office = OFFICE.test(f.path) ? await secretInOffice(data, f.path) : undefined
+  const found = secretInFile(data, f.path) ?? office?.found
   if (found) throw new Error(`not sent: ${basename(f.path)} has what looks like ${/^(an?|the) /i.test(found.kind) ? found.kind : `${/^[aeiou]/i.test(found.kind) ? 'an' : 'a'} ${found.kind}`} in it`)
-  const packed = isPacked(data, f.path)
+  const packed = !office && isPacked(data, f.path)
   const picture = /^\.(png|jpe?g|webp)$/i.test(extname(f.path)) && data.length <= PHONE_PIC_MAX
   if (o.as === 'photo' && !picture) throw new Error(`not sent: ${basename(f.path)} can't go as a photo: a PNG, JPEG or WebP of 10 MB at most can`)
   const said = redact(String(o.caption ?? '').replace(UNSEEN, ' ').trim())
@@ -77,6 +83,7 @@ export async function phoneSend(o: { path?: unknown; caption?: unknown; as?: unk
     ws: bot ? `bot:${bot.id}` : ws!.id,
     ...(bot && { bot: { id: bot.id, name: bot.name } }),
   }
+  if (office) full() // others went on while it was read
   going.set(count, (going.get(count) ?? 0) + 1)
   let tries: [string, Promise<unknown>][] = []
   let got: PromiseSettledResult<unknown>[] = []
@@ -156,9 +163,25 @@ export function secretInFile(d: Buffer, path: string) {
   }
   return secretsIn(d.toString('latin1'))[0] ?? secretsIn(thin.toString('latin1', 0, n))[0]
 }
+// M35: an Office file's text (officeText.ts), the whole of it: read from a copy of the bytes that go, so what was checked is
+// what's sent. undefined: not looked into (locked, broken, past the reader's limits): it goes as an archive does
+const OFFICE = /\.(doc[xm]|xls[xm]|pptx)$/i
+async function secretInOffice(d: Buffer, path: string) {
+  const at = mkdtempSync(join(tmpdir(), 'laki-send-'))
+  try {
+    const copy = join(at, `file${extname(path)}`)
+    writeFileSync(copy, d, { mode: 0o600 })
+    const r = await officeText(copy, d.length)
+    return r && (found => (found || !r.cut ? { found } : undefined))(secretsIn(r.text)[0])
+  } catch (e) {
+    log(`phone file: ${basename(path)} not looked into: ${(e as Error).message}`)
+  } finally {
+    rmSync(at, { recursive: true, force: true })
+  }
+}
 // a compressed one can't be looked into: it goes, and says so
 const PACKED = 'Archive: contents not checked for secrets'
-const isPacked = (d: Buffer, path: string) => /\.(zip|docx|xlsx|pptx|jar|epub|gz|tgz|bz2|xz|zst|7z|rar|dmg)$/i.test(path) || /^(PK\x03\x04|\x1f\x8b|BZh|\xfd7zXZ|7z\xbc\xaf|\x28\xb5\x2f\xfd|Rar!)/.test(d.toString('latin1', 0, 6))
+const isPacked = (d: Buffer, path: string) => /\.(zip|doc[xm]|xls[xm]|pptx|jar|epub|gz|tgz|bz2|xz|zst|7z|rar|dmg)$/i.test(path) || /^(PK\x03\x04|\x1f\x8b|BZh|\xfd7zXZ|7z\xbc\xaf|\x28\xb5\x2f\xfd|Rar!)/.test(d.toString('latin1', 0, 6))
 // the file the path named as it was checked: no link in its place since
 function read(path: string) {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW)

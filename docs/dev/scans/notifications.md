@@ -288,6 +288,7 @@ its name and `art` (its place: the service worker opens `#ws=…&art=…`, App o
 its own tag. Phone.tsx' *Sent from Mac* lists them on the remote page. M13: a Slack voice clip (audio by type, else by
 name) is heard as Telegram's voice notes are (voiceNote.ts `heardWords`: ffmpeg to WAV, piped; none: said in the thread),
 shown back, then taken as typed words.
+M35: an Office file's text (`secretInOffice`: officeText.ts, on a copy of the bytes that go) is looked into as a text file's is; not read whole (locked, broken, too big): the archive's warning.
 
 A83: agentWaits.ts `waitCardsWire` (turnWaits): a bot's, a helper's (parentTab, helper) or a bot-started workspace's agent
 that waits on what its bot may not answer (waitKind perm, a plan, a secret, a form) puts one alertShow card on screen at

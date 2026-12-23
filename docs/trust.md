@@ -92,8 +92,9 @@ home folder), and the refusal doesn't say whether it's there: an `.env`, git's f
 folder (`~/.ssh`, `~/.aws`, `~/.kube`, `~/.config/gh`, the Keychains, browsers' profiles, an agent's `auth.json`…);
 `.netrc`, `.npmrc`, `.pypirc`, `.git-credentials`, `.docker/config.json` and the like in any folder; Laki's data folder.
 Before a file goes to the phone, the whole of it is also read for secrets by their shape, a database's or a UTF-16
-file's text too, and one that has any stays. Pictures and videos go as they are. A compressed archive (`.zip`, `.docx`,
-`.xlsx`, `.gz`, `.tgz`) can't be read: it goes with *Archive: contents not checked for secrets* in its caption.
+file's text too, and one that has any stays. Pictures and videos go as they are. The text of a
+`.docx`, `.xlsx` or `.pptx` is read the same way. Another compressed archive (`.zip`, `.gz`, `.tgz`), or an Office file that
+is encrypted, broken or too big to read, goes with *Archive: contents not checked for secrets* in its caption.
 
 ### In the code, but never contacted by Laki
 
