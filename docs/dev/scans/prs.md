@@ -17,7 +17,9 @@ From scans.md (pr.ts): how a workspace's PR is found and kept current, what each
   `ghAuth` keeps `state.ghOut[host]` (`''`: this Mac, else the SSH host; saved, so a restart doesn't tell it again), told
   once (`ghOut`: a notification) with a bar (FolderGone.tsx `GhOut`: *Sign in* types `gh auth login` in a terminal there,
   not run; *Check again* scans; its × holds until it's signed in and out again); a good scan there clears it and scans
-  the rest. The timer's scans
+  the rest. A remote that isn't a GitHub host gh knows (R141, `GH_NOT_HOST`, before `GH_OUT`: gh's words name `gh auth
+  login` too) is no sign-out and no failure: `prNone` (the view's) says it where the PR would be, asked again as a branch
+  with none is. The timer's scans
   (`scanPRs(true)`) skip a branch gh found none for within `NONE_EVERY` (5 minutes; `LAKI_PR_NONE_MS`), and past it one
   on a remote whose head there hasn't moved since that answer (P3, `noneAt`'s `head`: `remoteHead`,
   `refs/remotes/*/<branch>`'s sha) for `UNPUSHED_EVERY`; where its project's list answered (under 100) without it and a

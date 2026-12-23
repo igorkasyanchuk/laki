@@ -8,7 +8,7 @@ import { storageOf } from './storage.ts'
 import { diffPath } from '../shared/diffPath.ts'
 import { LOCKFILE } from '../shared/overlap.ts' // a lock file, regenerated rather than merged by hand
 import { type Check, tallyOf, type GitOp, type Tab, fillTemplate, PR_STUCK_CHECKS, PR_STUCK_REVIEW, type PRStuck, type FixWhat, type MergeQueue, type GhCard, GH_LINK, jobOf, runOf, MERGE_METHODS, type MergeMethod, newReview, type PR, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type PRFix, type PRLabel, refsIn, type Workspace } from '../shared/types.ts'
-import { agentOf, type At, broadcast, busyShells, changed, prChanges, exec, findProject, findWs, projectArchived, firstLine, gated, type GateOpts, GH_OUT, ghCount, ghSaid, ghSays, git, gitGuard, log, SAFE_GIT, ports, prHead, prs, rtOf, run, saidTried, save, send, sessions, shellAgents, state, tabsOf, tracked, unsavedWhy, wsArchive, wsLog } from './core.ts'
+import { agentOf, type At, broadcast, busyShells, changed, prChanges, exec, findProject, findWs, projectArchived, firstLine, gated, type GateOpts, GH_NOT_HOST, GH_OUT, ghCount, ghSaid, ghSays, git, gitGuard, log, SAFE_GIT, ports, prHead, prNone, prs, rtOf, run, saidTried, save, send, sessions, shellAgents, state, tabsOf, tracked, unsavedWhy, wsArchive, wsLog } from './core.ts'
 import { agentSaid } from './worked.ts'
 import { FLOW_ENDED } from '../shared/workflow.ts'
 import { fenced } from '../shared/fence.ts'
@@ -391,7 +391,7 @@ export function scanPRs(bg = false, only?: Set<string>, why = bg ? 'timer' : 'ev
   const now = Date.now()
   if (bg && now - limitedAt < LIMITED) return Promise.resolve()
   void csRefresh()
-  for (const m of [scanFails, requiredAt, scannedAt, unpushedAt, remoteSaid]) for (const id of m.keys()) if (!state.workspaces.some(w => w.id === id)) m.delete(id) // removed ones'
+  for (const m of [scanFails, requiredAt, scannedAt, unpushedAt, remoteSaid, prNone]) for (const id of m.keys()) if (!state.workspaces.some(w => w.id === id)) m.delete(id) // removed ones'
   // workspaces in parallel: each gh call may take seconds
   const scanned = state.workspaces.filter(ws => (!only || only.has(ws.id)) && !ws.archived && !projectArchived(ws.project) && !away(ws) && (ws.kind === 'worktree' || ws.prUrl) && (ws.host || existsSync(ws.path)) && !(bg && !ws.prUrl && now - (noneAt.get(ws.id)?.at ?? 0) < NONE_EVERY) && !(bg && quiet(ws, now)))
   if (!scanned.length) return Promise.resolve()
@@ -721,6 +721,14 @@ async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
     // gh failed (a rate limit, the network, a timeout, an answer that isn't JSON): the last PR stays, and from the
     // third failure in a row it's marked as of the last good scan (asOf): its chip dimmed. No switch acts (autoPR runs
     // after a good scan only); the merge queue and Telegram's Merge wait on it
+    if (!lab && GH_NOT_HOST.test(said)) { // R141: not on GitHub, no sign-out: said in its PR panel alone, asked again as a branch with no PR is
+      noneAt.set(ws.id, { at: Date.now(), head: ws.kind === 'worktree' ? await remoteHead(ws) : '' })
+      const had = prs.get(ws.id)
+      if (had && !had.asOf) prs.set(ws.id, { ...had, asOf: scanFails.get(ws.id)?.okAt ?? Date.now() }), changed()
+      const why = ghSays(e, 'the PR')
+      if (prNone.get(ws.id) !== why) prNone.set(ws.id, why), changed()
+      return ghAuth(ws, false)
+    }
     if (!lab && GH_OUT.test(said)) { // not GitHub's silence (scanFails): its PR is as of the last good scan from now
       const had = prs.get(ws.id)
       if (had && !had.signedOut) prs.set(ws.id, { ...had, asOf: had.asOf ?? scanFails.get(ws.id)?.okAt ?? Date.now(), signedOut: true }), changed()
@@ -735,6 +743,7 @@ async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
       return
     }
     if (!lab) ghAuth(ws, false)
+    if (prNone.delete(ws.id)) changed()
     scanFails.delete(ws.id)
     prSeen.set(ws.id, null) // none: the next one found is pr.opened
     noneAt.set(ws.id, { at: Date.now(), head: ws.kind === 'worktree' ? await remoteHead(ws) : '' })
@@ -743,6 +752,7 @@ async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
     return
   }
   if (!lab) ghAuth(ws, false)
+  if (prNone.delete(ws.id)) changed()
   noneAt.delete(ws.id)
   scanFails.set(ws.id, { n: 0, okAt: Date.now() }) // a new pr: no asOf
   if (!ws.prUrl && ws.prOff && sameRef(pr.url, ws.prOff)) return void (prs.delete(ws.id) && changed()) // detached (prDetach): not followed

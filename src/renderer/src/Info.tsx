@@ -44,6 +44,7 @@ export type PRInfo = {
   signedOut?: true // or gh isn't signed in
 }
 export type WsInfo = {
+  prNone?: string // R141: why it has no PR to look for (not on GitHub)
   url?: string // F5: its own address to $PORT (wsProxy.ts)
   id: string
   project?: string // its project (Hide tests is kept per project)
@@ -487,7 +488,7 @@ export function PRSection({ w, threads, onOpen, onToggle, onFix, onLog, onAct, o
       </h3>
       {!pr ? (
         <>
-          <p className="muted small">{w.kind === 'worktree' ? `None for ${w.branch} yet. Ship opens one.` : 'None.'}</p>
+          <p className="muted small">{w.prNone ? `${w.prNone}.` : w.kind === 'worktree' ? `None for ${w.branch} yet. Ship opens one.` : 'None.'}</p>
           {onAttach && (
             <button className="small" onClick={onAttach} data-tip="One opened another way, or on another branch: by its URL or number">
               <Icon name="link" /> Attach a PR…

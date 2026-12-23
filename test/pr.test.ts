@@ -276,6 +276,34 @@ test("gh isn't signed in: said once, its PR as of the last good scan, not GitHub
   assert.equal((await st()).ghOut, undefined)
 })
 
+test("R141: a remote that isn't a GitHub host: said in its workspace alone, no sign-out; a real one is still told and clears", async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '3600000' } })
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const one = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'one' })
+  const two = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'two' })
+  const say = (ws: { branch: string }, text: string) => writeFileSync(join(gh, `pr-${ws.branch.replaceAll('/', '_')}.json`), text)
+  const notHost = 'none of the git remotes configured for this repository point to a known GitHub host. To tell gh about a new GitHub host, please use `gh auth login`'
+  const good = JSON.stringify({ number: 6, state: 'OPEN', url: 'https://example.invalid/pr/6', headRefOid: 'h1', statusCheckRollup: [] })
+  const app = await rig.connect()
+  const st = () => rig.rpc('state')
+  const whys = async () => (await st()).workspaces.map((w: { prNone?: string }) => !!w.prNone && /isn't a GitHub host gh knows.*--hostname/.test(w.prNone))
+  say(one, notHost), say(two, good)
+  for (let i = 0; i < 4; i++) await rig.rpc('prRefresh')
+  assert.deepEqual([(await st()).ghOut, await whys()], [undefined, [true, false]])
+  say(two, 'To get started with GitHub CLI, please run:  gh auth login')
+  await rig.rpc('prRefresh')
+  assert.ok((await st()).ghOut['']) // the real one, told
+  await until(() => app.events.filter(e => e.ev === 'ghOut').length === 1, 'told once')
+  say(two, good)
+  await rig.rpc('prRefresh')
+  assert.equal((await st()).ghOut, undefined, "cleared: the other one's answer never held it")
+  say(one, good)
+  await rig.rpc('prRefresh')
+  assert.deepEqual(await whys(), [false, false])
+})
+
 test('autoFix and autoReview: they wait for an agent; CI goes over to you after 3 fixes in a row; a pass starts over', async t => {
   const rig = await world(t)
   const gh = rig.env.FAKE_GH

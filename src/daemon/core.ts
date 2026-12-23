@@ -257,6 +257,7 @@ export const rt = new Map<string, Runtime>()
 export const ports = new Map<string, number[]>()
 export const procs = new Map<string, Record<number, Proc>>() // what listens on each port, by workspace (scanPorts)
 export const prs = new Map<string, PR>()
+export const prNone = new Map<string, string>() // R141: why a workspace has no PR to look for (pr.ts scanPR): said where its PR would be
 export const prOf = (ws: string) => prs.get(ws)
 // what follows agents' turns (workflows): each turn's end, its last answer, a usage limit's reset, a failure
 export const checks = new Map<string, CheckRun>() // Done means checked (verify.ts): each workspace's last check
@@ -819,7 +820,7 @@ function wsView(w: Workspace, c = projectConfig(w), proj = state.projects.find(p
     portNames,
     url: wsProxyUrl(w), // F5: <ws>.<project>.localhost (wsProxy.ts)
     tunnels: tunnelsOf(w.id),
-    pr: prs.get(w.id),
+    pr: prs.get(w.id), prNone: prNone.get(w.id),
     run: !!c.run,
     scripts: RUN_SCRIPTS.filter(k => typeof c[k] === 'string' && c[k].trim()),
     // what the scans found: its diff's size, a broken worktree, the radar, the Done check, its proof, annotations
@@ -2942,10 +2943,14 @@ export type NewWs = { caller?: { ws?: string; tab?: string }; project: string; n
 
 // gh's failure as a line you can act on: not installed, not signed in, not found
 export const GH_OUT = /gh auth login|not logged in|authenticat/i
+// R141: a remote that isn't a GitHub host gh knows (Bitbucket, a git server of yours, a GitHub Enterprise not signed in):
+// gh's words name gh auth login too, so it goes before GH_OUT
+export const GH_NOT_HOST = /known GitHub host/i
 export function ghSays(x: unknown, what: string, e = (x ?? {}) as { stderr?: unknown; message?: string; code?: unknown }) {
   const err = String(e.stderr || e.message)
   if (e.code === 'ENOENT') return `gh isn't installed: ${process.platform === 'darwin' ? 'brew' : 'sudo apt'} install gh, then gh auth login`
   if (/exec: gh: not found|gh: command not found|command not found: gh/.test(err)) return "gh isn't installed on the SSH host: install it there, then gh auth login" // exec's
+  if (GH_NOT_HOST.test(err)) return "This repository's remote isn't a GitHub host gh knows. For GitHub Enterprise: gh auth login --hostname <host>"
   if (GH_OUT.test(err)) return "gh isn't signed in: run gh auth login"
   if (/could not resolve to (a pull ?request|an issue)|no pull requests found|not found/i.test(err)) return `${what} not found`
   return `gh: ${err.trim().split('\n')[0]}`

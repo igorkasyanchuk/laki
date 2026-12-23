@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- A project on Bitbucket or your own git server no longer makes Laki say that `gh` isn't signed in: its PR panel says that its remote isn't on GitHub.
+
 ## 0.108.0 · Dec 23, 2026
 
 - A bot remembers what you're working on together: "add one more" means that page, file or PR, and its Done: comes with the link once it has checked every item itself.
