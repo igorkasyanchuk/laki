@@ -434,3 +434,4 @@ needs no bump: `settingsSet` keeps any field.
 425: `flowStepOverride`: a step a workflow run is stuck on, passed over by the user by one of its ways (W37)
 426: `botKeepWs`, `botKeepOff`: a workspace of yours given to a bot to follow (`Workspace.keptBy`), and taken back (W54)
 427: `shared`'s `scope: 'task'`: a board of facts for every workspace of one bot task; the bot's Workspaces tab reads it with `task: { bot, thread? }` (W55)
+428: the view's bots' `refs`: the links, PRs, issues and artifacts a bot's last answer names, four at most (U163)

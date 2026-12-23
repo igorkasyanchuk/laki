@@ -171,7 +171,7 @@ function ArtBody({ o, raw }: { o: Opened; raw: boolean }) {
 }
 // Artifacts: its own files and its workspaces', grouped by the day they came; a text one read in place
 // pdf: the daemon draws a PDF's pages (F58); an older one's: in Finder
-export function BotArtifacts({ b, pdf }: { b: BotView; pdf?: boolean }) {
+export function BotArtifacts({ b, pdf, at: atFile }: { b: BotView; pdf?: boolean; at?: string /* U163: the file to open as it comes (a Board card's chip) */ }) {
   const opens = (name: string) => TEXT.test(name) || MEDIA.test(name) || (!!pdf && /\.pdf$/i.test(name))
   const [list, setList] = useState<Art[]>()
   const [err, setErr] = useState('')
@@ -213,7 +213,11 @@ export function BotArtifacts({ b, pdf }: { b: BotView; pdf?: boolean }) {
     if (open && !view.current?.contains(document.activeElement)) (from.current = document.activeElement), view.current?.focus({ preventScroll: true })
   }, [open?.path])
   const load = () => void api.call<Art[]>('botArtifacts', { id: b.id }).then(setList, fail(setErr))
+  const read = (a: Pick<Art, 'path'>) => void api.call<Read>('botArtifactRead', { id: b.id, path: a.path }).then(r => (setErr(''), setOpen({ path: a.path, ...r })), fail(setErr))
+  const page = (a: Art) => a.ws || !bridge /* a phone has no bot's page (botPage is the window's) */ ? void bridge?.openFile?.(a.path, a.path.replace(/\/[^/]*$/, '')) /* a workspace's page: its own viewer's way */ : void pageInfo(b.id, a.path).then(setBig, fail(setErr))
+  const show = (a: Art) => (/\.html?$/i.test(a.name) ? page(a) : opens(a.name) ? read(a) : bridge?.openPath?.(a.path.replace(/\/[^/]*$/, '')))
   useEffect(load, [b.id])
+  useEffect(() => void (f => f && show(f))(atFile && list?.find(a => !a.ws && a.name === atFile)), [atFile, !list]) // U163
   if (!list) return <p className="muted">{err || 'Looking…'}</p>
   if (!list.length)
     return (
@@ -226,7 +230,6 @@ export function BotArtifacts({ b, pdf }: { b: BotView; pdf?: boolean }) {
     )
   const inboxes = [...list.filter(a => a.inbox).reduce((m, a) => m.set(a.inbox!, [...(m.get(a.inbox!) ?? []), a]), new Map<string, Art[]>())] // A25: by workspace
   const mb = (n: number) => (n < 1 << 20 ? `${Math.ceil(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
-  const read = (a: Pick<Art, 'path'>) => void api.call<Read>('botArtifactRead', { id: b.id, path: a.path }).then(r => (setErr(''), setOpen({ path: a.path, ...r })), fail(setErr))
   // F51: ‹ › among the ones it opens in place, in the list's order
   const inPlace = list.filter(a => !/\.html?$/i.test(a.name) && opens(a.name))
   const at = open ? inPlace.findIndex(a => a.path === open.path) : -1
@@ -244,7 +247,6 @@ export function BotArtifacts({ b, pdf }: { b: BotView; pdf?: boolean }) {
   }
   const copy = ({ path, text }: Opened) => void navigator.clipboard.writeText(text!).then(() => (setErr(''), setCopied(path), setTimeout(() => setCopied(c => (c === path ? '' : c)), 1500)), fail(setErr))
   const kindOf = (path: string) => (/\.md$/i.test(path) ? 'md' : /\.jsonl?$/i.test(path) ? 'json' : '')
-  const page = (a: Art) => a.ws || !bridge /* a phone has no bot's page (botPage is the window's) */ ? void bridge?.openFile?.(a.path, a.path.replace(/\/[^/]*$/, '')) /* a workspace's page: its own viewer's way */ : void pageInfo(b.id, a.path).then(setBig, fail(setErr))
   return (
     <section className="bot-part" aria-label="Files" {...drop}>
       <h4 className="muted small">Files</h4>
@@ -283,7 +285,7 @@ export function BotArtifacts({ b, pdf }: { b: BotView; pdf?: boolean }) {
               </div>
               {files.map(a => (
                 <div key={a.path} className="bot-art">
-                  <button type="button" className="bot-art-open" onClick={() => (/\.html?$/i.test(a.name) ? page(a) : opens(a.name) ? read(a) : bridge?.openPath?.(a.path.replace(/\/[^/]*$/, '')))}>
+                  <button type="button" className="bot-art-open" onClick={() => show(a)}>
                     <Icon name="file" size={13} />
                     <b>{a.name.split('/').pop()}</b>
                     <span className="muted small" data-tip="Added">{dayClock(a.at)}</span>
@@ -303,7 +305,7 @@ export function BotArtifacts({ b, pdf }: { b: BotView; pdf?: boolean }) {
           <h4 className="muted small">{g.label}</h4>
           {g.ws.map(a => (
             <div key={a.path} className="bot-art">
-              <button type="button" className="bot-art-open" onClick={() => (/\.html?$/i.test(a.name) ? page(a) : opens(a.name) ? read(a) : bridge?.openPath?.(a.path.replace(/\/[^/]*$/, '')))}>
+              <button type="button" className="bot-art-open" onClick={() => show(a)}>
                 <Icon name={/\.html?$/i.test(a.name) ? 'globe' : MEDIA.test(a.name) ? 'image' : 'file'} size={13} />
                 <b>{a.name}</b>
                 <span className="muted small" data-tip="Added">{a.from} · {dayClock(a.at)}</span>

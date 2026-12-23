@@ -46,6 +46,10 @@ gives each card what it needs, so the renderer works out no schedules: `ask` (th
 message: `openAsk`, its id, text and first four options; a click is `aiAnswer` as the chat's card), `next` (`nextOf`: a
 task it marked waiting, else its soonest check-in or its routine's next run, whichever first), `spend` and `capAt`
 (cap.ts `botSpent`, `botCapToday`).
+U163: a card's chips (`BotChips`): the workspaces it works in, three at most, each with its PR, then the view's `refs`
+(botLive.ts `botRefs` on its last answer, read once a message: links, PRs, issues, its own artifacts by name; fenced code
+and secret-looking text left out). Its × closes the card in this window only (botCards.ts, `laki.botsBoardClosed`: the
+answer and question it had), so a new one brings it back; *Show closed* has the rest.
 
 U7: a page with a composer at the window's foot (a bot's chat, Laki AI) sets `--toast-bottom` on the root while it's
 drawn (ui.tsx `useToastLift`: its top's distance from the foot and `--sp-6`, as it grows or the window resizes), so a

@@ -802,6 +802,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // U89: no spend there (its ⋯ › Spend & details): the counts only
     ['bots-bar', async () => {}, async () => (await hasText('.status .sb-page', 'Pause all')) && (await js<boolean>("/ (on|at work)$/.test(document.querySelector('.status .sb-page .sb-bots-stats > span')?.textContent ?? '') && !/[$][0-9]/.test(document.querySelector('.status .sb-page')?.textContent ?? '')")) && !(await has('.bots-foot'))],
     ['bots-board', () => clickText('.status .sb-bots-view button', 'Board'), async () => (await hasText('.bot-col-waiting .bot-card', 'Helper')) && (await js<boolean>("document.querySelectorAll('.bots-cols .bot-col').length === 3"))],
+    // U163: a card closed on the board only: Show closed has it, Put back
+    ['bots-card-closed', () => js("document.querySelector('.bot-col-waiting .bot-card [aria-label=\"Close this card\"]').click()"), async () => !(await hasText('.bots-cols .bot-card', 'Helper')) && (await hasText('.bots-off button', 'Show closed'))],
+    ['bots-card-back', async () => (await clickText('.bots-off button', 'Show closed'), await waitFor(() => has('.bots-off .bot-card'), 'the closed card'), await clickText('.bots-off .bot-card button', 'Put back')), () => hasText('.bots-cols .bot-card', 'Helper')],
     ['bots-list', () => clickText('.status .sb-bots-view button', 'List'), '.bots-list'],
     // ⌘[ and ⌘]: a workspace, the rail's Bots (the bot you had last), the Board and another bot are each a place, and the
     // keys go on from a chat's box; back to the workspace, then forward again
@@ -819,7 +822,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await to(first, 'from the rail')
       await clickText('.status .sb-bots-view button', 'Board')
       await to('board', 'picked')
-      await clickText('.bot-card', other)
+      await js(`[...document.querySelectorAll('.bot-card')].find(e => e.textContent.includes(${q(other)}))?.querySelector('.bot-card-open')?.click()`)
       await to(other, 'from its card')
       for (const w of ['board', first, 'workspace']) await go('['), await to(w, 'with ⌘[')
       for (const w of [first, 'board', other]) await go(']'), await to(w, 'with ⌘]')

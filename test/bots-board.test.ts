@@ -1,7 +1,8 @@
 // U9: the Bots Board's columns (text.ts boardColumn): Needs you, Working, Waiting, off apart. No daemon: test:fast
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cardOpts } from '../src/shared/botLive.ts'
+import { botRefs, cardOpts } from '../src/shared/botLive.ts'
+import { closeCard, isClosed } from '../src/renderer/src/botCards.ts'
 import { boardColumn, cmdLine, cmdWords, faceOf, newFromOf } from '../src/renderer/src/text.ts'
 
 test('bots board: a bot that asks, failed or is over its spend needs you; working; the rest wait; off apart', () => {
@@ -49,4 +50,37 @@ test("cmdWords: a tool's command as a shell splits it, and back the same", () =>
 test("U113: a card has four of a question's answers and says how many more its chat has", () => {
   assert.deepEqual(cardOpts(['a', 'b', 'c', 'd', 'e', 'f']), { options: ['a', 'b', 'c', 'd'], more: 2 })
   assert.deepEqual(cardOpts(['a', 'b']), { options: ['a', 'b'] })
+})
+
+test('U163: a closed card stays closed till a new answer or a new question; a deleted bot leaves the list', () => {
+  const b = { id: 'a', at: 5, ask: { id: 'q1' } }
+  const c = { id: 'c', at: 1 }
+  const closed = closeCard({}, [b, c], 'a')
+  assert.deepEqual([isClosed(b, closed), isClosed(c, closed)], [true, false])
+  assert.equal(isClosed({ ...b, at: 6 }, closed), false, 'a new answer')
+  assert.equal(isClosed({ ...b, ask: { id: 'q2' } }, closed), false, 'a new question')
+  assert.equal(isClosed({ id: 'a', at: 5 }, closed), false, 'its question answered')
+  assert.deepEqual(Object.keys(closeCard(closed, [b, c], 'c')), ['a', 'c'])
+  assert.deepEqual(Object.keys(closeCard(closed, [c], 'c')), ['c'], 'a is deleted')
+  assert.deepEqual(closeCard(closed, [b, c], 'a', false), {}, 'put back')
+})
+
+test("U163: botRefs: a Markdown link, a bare URL, #12, an artifact by its name; code and what looks like a secret left out", () => {
+  const art = (n: string) => (['report.html', 'data/a.csv'].includes(n) ? n : undefined)
+  assert.deepEqual(botRefs('See [the **docs**](https://x.dev/a?b=1) and https://github.com/me/app/pull/7, then #12 and `report.html`.', { repo: 'me/app', art }), [
+    { label: 'the docs', href: 'https://x.dev/a?b=1' },
+    { label: 'me/app#7', href: 'https://github.com/me/app/pull/7' },
+    { label: '#12', href: 'https://github.com/me/app/issues/12' },
+    { label: 'report.html', art: 'report.html' },
+  ])
+  assert.deepEqual(botRefs('PR 12 is up. [sheet](data/a.csv), nope.txt, laki://ws/w1', { repo: 'me/app', art }), [
+    { label: '#12', href: 'https://github.com/me/app/pull/12' },
+    { label: 'sheet', art: 'data/a.csv' },
+    { label: 'laki://ws/w1', href: 'laki://ws/w1' },
+  ])
+  assert.deepEqual(botRefs('#12 with no repo'), [])
+  assert.deepEqual(botRefs('```sh\ncurl https://x.dev/a\n```\nhttps://y.dev/ and https://y.dev/'), [{ label: 'y.dev', href: 'https://y.dev/' }], 'fenced code out, each once')
+  assert.deepEqual(botRefs('https://x.dev/cb?token=a8Fk29dLqPz71mNc4 https://me:a8Fk29dLqPz7@x.dev/ ok'), [], 'secrets')
+  assert.equal(botRefs('https://a.dev https://b.dev https://c.dev https://d.dev https://e.dev').length, 4)
+  assert.equal(botRefs(`[${'x'.repeat(80)}](https://a.dev)`)[0].label.length, 40)
 })

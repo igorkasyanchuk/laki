@@ -9,6 +9,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - With *Terminals outlive the daemon* on, opening another copy of Laki (a build beside the installed app) and restarting the daemon from it keeps your agents and shells running, mid-turn too. It ended them all. From this version on: an older daemon still ends them.
 - Laki opened from one of its own tabs starts its daemon. It stopped the old one, then said that `laki` in a Laki tab never starts one.
 - Fixed: a phone at Answer only could start or retry a bot's batch from its card, and a phone at Full could allow changes past its plan. Both follow the phone's access now: *Cancel* works from any, *Allow the changes* only on the Mac, and a refused pick leaves the card open.
+- Bots › Board: a card has buttons for the workspaces its bot works in, their PRs, and the links and files its last answer names. × closes a card on the board only; a new answer or question brings it back.
 
 ## 0.109.0 · Dec 23, 2026
 

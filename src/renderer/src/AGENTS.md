@@ -56,6 +56,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/announce.ts` | screen readers: asks and finishes as one line for App's live region (`SayRegion`), at most every 5 s, merged (`sayLine`, `announcer`: pure, `test/announce.test.ts`) |
 | `src/renderer/src/useDaemon.ts` | App's daemon connection: every event (`api.on`) to its state, notification, toast or answer, and the bridge's (a notification's tab, laki:// links, the menu bar's screenshot); `DaemonCtx`, App's setters, refs and handlers it reads (the first render's, connected once) |
 | `src/renderer/src/menus.ts` | `menusOf`: the ⋯ and right-click menus of a workspace (`wsMenu`), a tab (`tabMenu`), a file (`fileMenu`) and a project (`projectActions`), and the sidebar's *Show ›* (`showItems`) |
+| `src/renderer/src/botCards.ts` | U163: the Bots Board's closed cards (this window only): `cardKey`, `isClosed`, `closeCard` |
 | `src/renderer/src/listFilter.ts` | A list's quick filter, pure (U73): `matchWords`, `listMatch` (every word in an item's name, group, project or state), `stepIn` (the arrows' pick); Bots.tsx' list, Workflows.tsx' index |
 | `src/renderer/src/menuModel.ts` | Menus: macOS: Laki's menu items as a plain list for main's `menu-popup` (guards.ts `menuModelOk` checks it), colors as a submenu, each run by its id |
 | `src/renderer/src/viewShare.ts` | a `state` event's view sharing the last one's objects where nothing changed (by id and JSON), so ui.tsx' `Kept` rows, tabs and panes draw again only where something did |

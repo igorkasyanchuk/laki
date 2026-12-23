@@ -190,9 +190,16 @@
 .narrow .bots-cols { grid-template-columns: minmax(0, 1fr); }
 .bot-col { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
 .bot-col-head { margin: 0; font-size: var(--fs-2); font-weight: 600; }
-.bot-card { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--panel); cursor: pointer; min-width: 0; }
+.bot-card { position: relative; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--panel); cursor: pointer; min-width: 0; }
 .bot-card:hover { background: var(--hover); }
-.bot-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* U163: the card opens its chat (a button under the rest); its own buttons sit over that */
+.bot-card-open { position: absolute; inset: 0; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
+.bot-card-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.bot-card :is(.bot-card-ask, .bot-card-chips, .bot-card-head button) { position: relative; }
+.bot-card-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); width: fit-content; max-width: 100%; min-width: 0; }
+.bot-chip { display: inline-flex; align-items: center; gap: var(--sp-1); max-width: 100%; padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-pill); background: none; color: var(--muted); font-size: var(--fs-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-chip:hover { color: var(--fg); background: var(--hover); }
+.bot-card-chips .ws-pill { background: none; cursor: pointer; }
 .bot-card.off { opacity: 0.6; }
 .bot-col-needs .bot-card { border-color: var(--waiting); }
 .bot-card-head, .bot-card-foot { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }

@@ -9,7 +9,7 @@
 import { UI_LINES, uiWords } from '../shared/uiBlock.ts'
 import { ROUTES_MAX } from './botRoute.ts'
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, sep } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -20,7 +20,7 @@ import { ptySock } from '../ptyhost/proto.ts'
 import { move, readJson, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import type { AiAsk, BotAskCard, BotJoin, BotPrompt, BotQuiet } from '../shared/types.ts'
-import { followOf, cardOpts } from '../shared/botLive.ts'
+import { botRefs, followOf, cardOpts } from '../shared/botLive.ts'
 import { BOT_JOINS, JOIN_TABS, onlyProjects, PERM_ASKS, recorded, withinCeiling } from '../shared/types.ts'
 import type { View } from '../shared/types.ts'
 import { parseAt } from '../shared/when.ts'
@@ -38,7 +38,7 @@ import { botPhone, hearHooks, hidden as phoneHidden, unheld } from './phone.ts'
 import { tgWsGone } from './telegram.ts'
 import { type FollowEnd, type Follower, followHooks, followOn, followsOff, followsRead, followWhy } from './botFollow.ts'
 import { hhmm } from './schedule.ts'
-import { agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, prChanges, prOf, presets, railTaken, resolveTarget, rtOf, save, sessions, state, tracked, turnEnds, turnStarts, turnWaits, wsRm } from './core.ts'
+import { agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, onGitHub, prChanges, prOf, presets, railTaken, resolveTarget, rtOf, save, sessions, state, tracked, turnEnds, turnStarts, turnWaits, wsRm } from './core.ts'
 import { chatRead } from './meters.ts'
 import { botCapToday, botSpendToday, botSpent } from './cap.ts'
 import { dayOf, redact } from './share.ts'
@@ -937,8 +937,24 @@ export function botsView(): BotView[] | undefined {
     const { usd: spentDay, guess } = botSpendToday(b) // L4: the bar's meter
     const capDay = botCapToday(b)
     return { ...b, tasks, ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay, ...(guess && { spentEst: true as const }) }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
-      ...(n => n > 1 && { turns: n })(wake?.turns(b.id) ?? 0), state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((w => w && { waits: w })(botsPaused() ? undefined : waitingOf(b))), ...((m => m && { ask: askCardOf(m) })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))) }
+      ...(n => n > 1 && { turns: n })(wake?.turns(b.id) ?? 0), state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...((r => r.length && { refs: r })(said ? refsOf(b, said) : [])), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((w => w && { waits: w })(botsPaused() ? undefined : waitingOf(b))), ...((m => m && { ask: askCardOf(m) })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))) }
   })
+}
+// U163: what its last answer names (botRefs), read once a message; #12 on its projects' one GitHub repo; an artifact: a
+// plain file of its own folder there, by its name or its path
+const refsRead = new WeakMap<AiMsg, NonNullable<BotView['refs']>>()
+function refsOf(b: Bot, m: AiMsg) {
+  const had = refsRead.get(m)
+  if (had) return had
+  const repos = new Set(state.projects.filter(p => !p.host && b.projects?.includes(p.id)).map(p => onGitHub(p.path)))
+  const root = join(botDir(b.id), 'artifacts')
+  const art = (name: string) => {
+    const n = (name.startsWith(`${root}/`) ? name.slice(root.length + 1) : name).replace(/^(\.\/)+/, '').replace(/^artifacts\//, '')
+    return n.split('/').some(x => !x || x.startsWith('.')) || !lstatSync(join(root, n), { throwIfNoEntry: false })?.isFile() ? undefined : n
+  }
+  const refs = botRefs(m.text, { ...(repos.size === 1 && { repo: [...repos][0] || undefined }), art })
+  refsRead.set(m, refs)
+  return refs
 }
 // U9: the open question the Board's card shows (asksYou's: after your last message), the newest
 // and as its line there: a secret's, or a permission with more to read than the line holds (S35), is answered in its chat
