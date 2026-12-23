@@ -299,7 +299,7 @@ function fakeSpeech(t: { after: (f: () => void) => void }, body = '') {
   const bin = join(dir, 'laki-speech')
   writeFileSync(bin, `#!${process.execPath}
 const fs = require('node:fs'), a = process.argv.slice(2), say = o => console.log(JSON.stringify(o))
-fs.writeFileSync(${JSON.stringify(join(dir, 'args.json'))}, JSON.stringify(a))
+fs.writeFileSync(${JSON.stringify(join(dir, 'args.new'))}, JSON.stringify(a)); fs.renameSync(${JSON.stringify(join(dir, 'args.new'))}, ${JSON.stringify(join(dir, 'args.json'))}) // whole once it's there
 ${body}
 if (a[0] === '--wav') fs.writeFileSync(a[1], Buffer.alloc(8000, 7))
 const end = () => (say({ final: 'Fix the bug.' }), process.exit(0))
