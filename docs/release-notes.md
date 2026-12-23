@@ -53,6 +53,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - On a phone, buttons that only work on the Mac (change a scheduled task, a bot's secrets, repair a folder, expose a port…) are off or say so, instead of failing on a tap.
 - A chat at its end stays there when a picture, a queued message or a Reply takes room under it.
 - Switch tabs or workspaces and back: the Reader and the Review tab are where you left them.
+- Reply on a long answer quotes its last paragraph, where its question is; a click on a reply's quote goes to the message it answers.
 
 ## 0.107.0 · Dec 22, 2026
 

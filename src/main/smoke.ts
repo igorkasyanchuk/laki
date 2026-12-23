@@ -224,11 +224,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['review-place', async () => {
       const top = () => js<string>("(b => b && (t => (e => (e ? `${e.querySelector('[data-file]').dataset.file}:${Math.round(e.getBoundingClientRect().top - t)}` : ''))([...b.querySelectorAll('section.fr-file')].findLast(e => e.getBoundingClientRect().top <= t + 8)))(b.getBoundingClientRect().top))(document.querySelector('.full-review .fr-diff'))")
       const here = await js<string>("document.querySelector('[data-row^=\"ws:\"].on, [data-row^=\"ws:\"][aria-current]')?.dataset.row ?? ''")
-      await size(1440, 300)
+      await size(1440, 260)
+      await nap(300)
       await js("document.querySelector('.full-review .fr-diff').scrollTo(0, 260)")
       await nap(300)
       const was = await top()
-      if (!was || was.endsWith(':0')) throw new Error(`the diff didn't scroll: ${was}`)
+      if (!was || was.endsWith(':0')) throw new Error(`the diff didn't scroll: ${was} ${await js<string>("(b => [b.scrollTop, b.scrollHeight, b.clientHeight].join())(document.querySelector('.full-review .fr-diff'))")}`)
       await click(row((await named('dark-mode')).id))()
       await waitFor(async () => (await top()) !== was, 'the other workspace')
       await click(here ? `[data-row="${here}"]` : row((await named('fix-cart-total')).id))()
@@ -1513,7 +1514,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await nap(300)
       await click(row((await named('dark-mode')).id))()
       const [i, y] = was.split(':').map(Number)
-      await waitFor(async () => (([a, b]) => a === i && Math.abs(b - y) < 3)((await top().catch(() => '')).split(':').map(Number)), `the message of before (${was})`)
+      await waitFor(async () => (([a, b]) => a === i && Math.abs(b - y) < 3)((await top().catch(() => '')).split(':').map(Number)), `the message of before (${was})`).catch(async e => { throw new Error(`${e instanceof Error ? e.message : e}: at ${await top()}`) })
       if (!(await has('.rd-end'))) throw new Error('no way back to the end')
       await click('.rd-end')()
       await nap(600)
@@ -1568,7 +1569,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       mouse('mouseMove', at.x, at.y) // Copy and Reply under the answer it's over
       await waitFor(() => js<boolean>("getComputedStyle([...document.querySelectorAll('.reader-scroll .rd-agent > .msg-acts')].at(-1)).opacity === '1'"), 'its bar')
     }, async () => (await js<string>("document.querySelector('.rd-box .rd-re')?.textContent ?? ''")).startsWith('Replying to: Two helpers') && (await js<string>("document.querySelector('.reader .rd-box textarea').value")) === 'do this one differently'],
-    ['reply-to-off', () => js("document.querySelector('.rd-box .rd-re button').click()"), async () => !(await has('.rd-box .rd-re')) && (await js<string>("document.querySelector('.reader .rd-box textarea').value")) === 'do this one differently'],
+    ['reply-to-source', click('.rd-box .rd-re .grow'), '.reader-scroll .rd-agent.rd-hit'], // U109: its quote goes to the message
+    ['reply-to-off', () => js("document.querySelector('.rd-box .rd-re [aria-label^=\"Not a reply\"]').click()"), async () => !(await has('.rd-box .rd-re')) && (await js<string>("document.querySelector('.reader .rd-box textarea').value")) === 'do this one differently'],
     // ⌘[ from the chat's own box leaves the workspace for the page before; ⌘] comes back to it
     ['reader-nav', async () => {
       const go = (k: string, from: string) => js(`document.querySelector(${q(from)}).dispatchEvent(new KeyboardEvent('keydown', { key: ${q(k)}, metaKey: true, bubbles: true, cancelable: true }))`)

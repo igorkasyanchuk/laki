@@ -20,6 +20,9 @@ ResizeObserver keeps a pinned chat at its end as it does; U107: a second one on 
 over the box, a picture that loads), until you click in the chat (`touched`: what you opened stays put). Which Reader: the one with the focus, else the first in sight; none, the keys go on. #8's Tools… is
 `WsTools.tsx`, #1's card `Elicit.tsx`.
 
+- **A reply's quote** (U109, text.ts): `replyTo` takes a message whole up to 280 characters, a longer one's last paragraph
+  outside its fenced code; the strip and a sent message's quote are buttons to the message (`replySource`, the newest
+  before it; `toMsg`, a search's jump too).
 - **Where you were reading** (U108, `places.ts`, this window's memory only): a Reader going away keeps the first message in
   sight and its offset (`readKeep`; at its end: nothing), with Latest / New reply's count and how much of the chat was loaded;
   the tab's next Reader puts it back with its first words drawn (`readAt`: gone, the end; `holdAt`, a few frames: heights

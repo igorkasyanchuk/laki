@@ -162,7 +162,7 @@
 .rd-box:has(> :is(.rd-pulse, .rd-re)) { flex-wrap: wrap; row-gap: var(--sp-1); } .rd-box:has(> :is(.rd-pulse, .rd-re)) textarea { min-width: 0; }
 /* Reply on a message: the one the next message answers, the box's first row (over U38's); on a message sent as one, over its words */
 .rd-re { order: -3; flex: 1 0 100%; box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; height: var(--h-s); padding: 0 var(--sp-1) 0 var(--sp-2); color: var(--muted); }
-.rd-re .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-re .grow { min-width: 0; padding: 0; border: none; background: none; color: inherit; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rd-re .grow:hover { color: var(--fg); }
 .rd-you > .rd-re { height: auto; margin-bottom: var(--sp-1); padding: 0 0 0 var(--sp-3); border-left: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); }
 .rd-pulse { order: -2; flex: 1 0 100%; box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; height: var(--h-s); margin-left: calc(var(--sp-2) - var(--sp-4)); padding: 0 var(--sp-4); border: 0; border-radius: calc(min(var(--r-pill), 23px) - var(--sp-2)) calc(min(var(--r-pill), 23px) - var(--sp-2)) var(--r-s) var(--r-s); background: none; color: var(--fg); font-size: var(--fs-1); }
 .rd-pulse:hover { background: var(--hover); }

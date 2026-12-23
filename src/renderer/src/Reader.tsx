@@ -38,7 +38,7 @@ import { tookText } from '../../shared/island'
 import type { TimeSpent } from '../../shared/spend'
 import { Trim, type TrimApi } from './Spend'
 import { coldCache } from '../../shared/types'
-import { lastStep, latestSays, type LeftAt, leftAt, type Mention, pathText, picsIn, promptsOf, saidTime, type ReaderKid, type ReaderLine, readerShown, readerTimes, replyTo, retrying, retryText, saidAt, sendsToEnd, silentFor, toolSummary, quoteOf, unsentInto, withMentions } from './text'
+import { lastStep, latestSays, type LeftAt, leftAt, type Mention, pathText, picsIn, promptsOf, saidTime, type ReaderKid, type ReaderLine, readerShown, readerTimes, replySource, replyTo, retrying, retryText, saidAt, sendsToEnd, silentFor, toolSummary, quoteOf, unsentInto, withMentions } from './text'
 import { sendIs } from '../../shared/keys'
 import { limitSaid, optLabel, ruleFrom } from '../../shared/ask'
 import { quickReplies, selReplies } from '../../shared/nextStep'
@@ -484,6 +484,10 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     const i = saidAt(said, jump)
     if (i < 0) return
     setJump(undefined)
+    toMsg(i)
+  }, [jump, said, shown])
+  const toMsg = (i: number) => {
+    if (i < 0) return
     let f = i // its hidden run's first line (flush's key)
     while (f > 0 && !shown[f - 1]) f--
     if (!shown[i]) setOpened(o => new Set(o).add(f))
@@ -497,7 +501,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
         setTimeout(() => el.classList.remove('rd-hit'), 2000)
       }),
     )
-  }, [jump, said, shown])
+  }
   // F6: when each message was sent, and each finished turn's end, length and cost
   const times = useMemo(() => (look.times === false ? [] : readerTimes(said ?? [], running)), [said, running, look.times])
   const runCode = useMemo(() => (api.run ? (text: string, same?: boolean) => api.run!(tab, text, same) : undefined), [tab.id])
@@ -532,12 +536,12 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     ) : x.who === 'you' && agentSaid(x.text) ? (
       // S63: another agent's message (laki send from its tab): its sender named, its words as it sent them
       (m => (
-        <You key={i} i={i} width={paneW} text={m.text}>
+        <You key={i} i={i} width={paneW} text={m.text} onSource={re => toMsg(replySource(said!, re, i))}>
           <div className="rd-from small muted" data-tip="Sent by another agent through Laki, not by you" data-msg={m.id}>From {m.tab} in {m.ws}{m.re && ` · answers ${m.re}` /* A66: its thread */}</div>
         </You>
       ))(agentSaid(x.text)!)
     ) : x.who === 'you' ? (
-      <You key={i} i={i} width={paneW} text={x.text} stopped={x.stopped} onEdit={x.stopped && !running && said!.slice(i + 1).every(y => y.who === 'think') ? () => (setDraft(splitReply(x.text)), box.current?.focus()) : undefined}>
+      <You key={i} i={i} width={paneW} text={x.text} onSource={re => toMsg(replySource(said!, re, i))} stopped={x.stopped} onEdit={x.stopped && !running && said!.slice(i + 1).every(y => y.who === 'think') ? () => (setDraft(splitReply(x.text)), box.current?.focus()) : undefined}>
         {/* U19: Copy, Edit (into the box), Send again: a new turn, never an undo of what the agent did */}
         <UserMsgActions text={x.text} onReply={() => reply('you', x.text)} onEdit={() => setDraft([splitReply(x.text)[0], typedOf(x.text)])} onResend={() => api.send(tab.id, x.text)} busy={running} />
       </You>
@@ -788,7 +792,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           {re && (
             <div className="rd-re small" onKeyDown={e => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), setRe(''), box.current?.focus())}>
               <Icon name="reply" size={12} />
-              <span className="grow" data-tip={replySays(re)}>Replying to: {plainLine(replySays(re), 160)}</span>
+              <button type="button" className="grow" data-tip={replySays(re)} onClick={() => toMsg(replySource(said ?? [], re))}>Replying to: {plainLine(replySays(re), 160)}</button>
               <IconButton icon="x" title="Not a reply (Esc)" onClick={() => (setRe(''), box.current?.focus())} />
             </div>
           )}
@@ -1115,7 +1119,7 @@ export function promptJump(dir: -1 | 1, from?: Element | null): false | (() => v
 // once per message and width (width: the Reader's own, 0 while a hidden tab's: its ResizeObserver's); under 200 characters and 10 lines never measured
 const mayFold = (s: string) => s.length >= 200 || s.split('\n').length > 10
 // stopped: you stopped its turn there; onEdit: it never answered it, so Edit and resend puts it back in the box
-function You({ i, text: sent, stopped, onEdit, width, children }: { i: number; text: string; stopped?: boolean; onEdit?: () => void; width: number; children?: ReactNode }) {
+function You({ i, text: sent, stopped, onEdit, onSource, width, children }: { i: number; text: string; stopped?: boolean; onEdit?: () => void; onSource: (re: string) => void /* U109: to the message it answered */; width: number; children?: ReactNode }) {
   const [re, text] = splitReply(sent) // the message it answered, over its words
   const [open, setOpen] = useState(false)
   const [long, setLong] = useState(false)
@@ -1132,7 +1136,7 @@ function You({ i, text: sent, stopped, onEdit, width, children }: { i: number; t
       {re && (
         <div className="rd-re small" data-tip={replySays(re)}>
           <Icon name="reply" size={12} />
-          <span className="grow">{plainLine(replySays(re), 160)}</span>
+          <button type="button" className="grow" onClick={() => onSource(re)}>{plainLine(replySays(re), 160)}</button>
         </div>
       )}
       <div ref={el} className={may && !open ? 'rd-fold' : undefined} data-over={long && !open ? '' : undefined}>{linkify(text)}</div>

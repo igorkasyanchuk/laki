@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { connect, fresh, sleep, until } from './helpers.ts'
 import { matchesIn, stepTo } from '../src/renderer/src/findText.ts'
 import { runsLabel } from '../src/shared/modelLabel.ts'
-import { latestSays, leftAt, picsIn, sendsToEnd, unsentInto } from '../src/renderer/src/text.ts'
+import { latestSays, leftAt, picsIn, replySource, replyTo, sendsToEnd, unsentInto } from '../src/renderer/src/text.ts'
 
 const line = (o: object) => JSON.stringify(o) + '\n'
 
@@ -628,4 +628,24 @@ test('C30: runsLabel: the pick, then the tab\'s, then the profile\'s (said in th
   assert.equal(m({ tab: 'gpt-5.5' }).text, 'gpt-5.5', 'not one it lists: never another whose name has the words')
   const e = (o: object) => runsLabel('effort', o)
   assert.deepEqual([e({ pick: 'high', profile: 'low' }), e({ profile: 'low' }), e({})], [{ text: 'High', tip: 'high', set: true }, { text: 'Low', tip: 'low, from its profile', set: true }, { text: 'Default effort', tip: "the model's own", set: false }])
+})
+
+test("U109: Reply on a long answer quotes its last paragraph outside its code; the quote finds its message", () => {
+  const intro = 'I looked at the cart. '.repeat(20)
+  const asks = replyTo('agent', `${intro}\n\n- one\n- two\n\nShall I drop the old column?`)
+  assert.equal(asks, 'Replying to your earlier message:\n> Shall I drop the old column?')
+  const code = `${intro}\n\nRun this:\n\n\`\`\`sh\nnpm test\n\nnpm run lint\n\`\`\`\n`
+  assert.equal(replyTo('agent', code), 'Replying to your earlier message:\n> Run this:')
+  assert.equal(replyTo('agent', 'Short.\n\nDone?'), 'Replying to your earlier message:\n> Short.\n>\n> Done?')
+  assert.match(replyTo('agent', `\`\`\`\n${'x y '.repeat(100)}\n\`\`\``), /^Replying to your earlier message:\n> /, 'nothing but code: its start')
+  const said = [
+    { who: 'agent', text: `${intro}\n\nShall I drop the old column?` },
+    { who: 'you', text: `${asks}\n\nyes` },
+    { who: 'agent', text: 'Dropped.' },
+  ]
+  assert.equal(replySource(said, asks), 0)
+  assert.equal(replySource(said, replyTo('you', said[1].text)), 1)
+  assert.equal(replySource(said, asks, 0), -1)
+  assert.equal(replySource(said, replyTo('agent', 'Gone since.')), -1)
+  assert.equal(replySource([{ who: 'agent', text: 'word '.repeat(200) }], replyTo('agent', 'word '.repeat(200))), 0, 'one cut short')
 })
