@@ -1,7 +1,7 @@
 // U120: a setting that isn't as Laki has it: a dot and a Reset by its title (SettingsKit's Says), and Settings' Changed (n).
 // Each: its title as the page writes it, its key, its value from the start; by section. test/settings-map.test.ts holds
 // them to the pages
-import { CHAT_KEEP_DAYS, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, STORAGE_DAYS, WS_TRASH_DAYS } from '../../shared/types.ts'
+import { CHAT_KEEP_DAYS, FONT_SIZE, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, SCROLL, SCROLLBACK, STORAGE_DAYS, WS_TRASH_DAYS } from '../../shared/types.ts'
 
 type Value = string | number | boolean
 // ponytail: switches, picks and numbers only. Not here: secrets, lists, fonts and themes (their own Reset or picker), and
@@ -56,9 +56,9 @@ export const DEFAULTS: Record<string, [title: string, key: string, def: Value][]
     ['New tabs open as a split', 'splitNew', false], ['Close tabs without asking', 'closeNoAsk', false], ['Workspace addresses', 'wsUrls', true],
     ['Progress on tabs', 'progress', false], ['Smooth scrolling', 'termSmooth', true], ['Smooth cursor', 'termCursorGlide', false],
     ['Copy selected text', 'copyOnSelect', true], ['Recent pictures on a terminal', 'termPictures', true], ['Mac editing keys', 'editKeys', true],
-    ['Show progress', 'progressAt', 'tab'], ['Progress in the sidebar', 'progressLook', 'pct'], ['Font size', 'fontSize', 13], ['History', 'scrollback', 5000],
+    ['Show progress', 'progressAt', 'tab'], ['Progress in the sidebar', 'progressLook', 'pct'], ['Font size', 'fontSize', FONT_SIZE], ['History', 'scrollback', SCROLLBACK],
     ['Weight', 'fontWeight', '400'], ['Line height', 'lineHeight', 1.15], ['Letter spacing', 'letterSpacing', 0], ['Minimum contrast', 'minContrast', 1],
-    ['Style', 'cursorStyle', 'block'], ['Padding', 'termPad', 'normal'], ['Scroll speed', 'scrollSpeed', 3], ['Predict typing on SSH tabs', 'predictTyping', 'off'],
+    ['Style', 'cursorStyle', 'block'], ['Padding', 'termPad', 'normal'], ['Scroll speed', 'scrollSpeed', SCROLL], ['Predict typing on SSH tabs', 'predictTyping', 'off'],
     ['Programs may copy to the clipboard', 'termClip', 'ask'], ['A file path clicked', 'fileClick', 'preview'],
   ],
   usage: [

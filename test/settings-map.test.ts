@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BASIC, FIND, findKey, freshOf, HELP, isBasic, OLD_TITLES, PARENTS, SECTIONS, settingsLink, spotSection, spotTitle, viewFor, viewSaved } from '../src/shared/settingsMap.ts'
 import { skillTools } from '../src/shared/tools.ts'
+import * as types from '../src/shared/types.ts'
 
 test("laki_settings_find: where a setting is, a link that opens it lit, the values its words name; never a private one's", async () => {
   const rpc = async (m: string) => (m === 'state' ? { settings: { copyOnSelect: false, envCopy: 'secret', webhookCopy: { url: 'x' } } } : {})
@@ -130,6 +131,9 @@ test('U118: a project says when Settings turned its Done check off, and what a c
   for (const f of ['Settings.tsx', 'Dialogs.tsx']) assert.match(src(f), /doneCheck: (s|settings)\.doneCheck, costWarn/, `${f}: a project's page knows it`)
 })
 
+// E31: a start value as a page writes it: 'word', 13 or a constant's name
+const WORD = `'[^']*'|-?[\\d.]+|[A-Z][A-Z_]+`
+const CONST: Record<string, unknown> = { ...types }
 test('U120: what is not as Laki has it: only what differs, never a locked one; the table says what the pages do', () => {
   assert.deepEqual(changedRows({}), [])
   assert.deepEqual(changedRows({ reader: true, fontSize: 13, whenDone: null, wsUrls: undefined, themeLight: 'x', prScan: '1' }), [])
@@ -151,5 +155,16 @@ test('U120: what is not as Laki has it: only what differs, never a locked one; t
       return typeof def === 'boolean' ? near.includes(def ? `s.${key} !== false` : `s.${key}`) && !(!def && near.includes(`s.${key} !== false`)) : near.includes(`s.${key} ??`)
     })
     assert.ok(ok, `${title}: ${key}, ${def} from the start`)
+    if (typeof def === 'boolean') continue
+    // E31: a number's or a word's start as the page writes it, everywhere it does: after s.<key> ?? (or ||), and as the
+    // helper's argument after its key; a literal, or a constant in CONST. One the page writes otherwise fails here
+    const calls = at.flatMap(m => (m[1] ? [new RegExp(`'${key}', (${WORD})`).exec(src.slice(m.index, m.index + 700))?.[1]] : []))
+    const reads = [...src.matchAll(new RegExp(`\\bs\\.${key} (?:\\?\\?|\\|\\|) (${WORD})`, 'g'))].map(m => m[1])
+    const said = [...calls, ...reads].filter(x => x !== undefined)
+    assert.ok(said.length, `${title}: ${key}'s start isn't read off the page: write it as s.${key} ?? <it>`)
+    for (const x of said) {
+      const v = /^['"]/.test(x) ? x.slice(1, -1) : /^-?[\d.]+$/.test(x) ? Number(x) : CONST[x]
+      assert.equal(v, def, `${title}: ${key} starts at ${x}${v === undefined ? ' (not in CONST)' : ` (${v})`} on the page, ${def} in DEFAULTS`)
+    }
   }
 })

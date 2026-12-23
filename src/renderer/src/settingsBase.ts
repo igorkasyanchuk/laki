@@ -3,7 +3,7 @@
 import { smoothMs } from './text'
 import type { FontWeight } from '@xterm/xterm'
 import { SECTIONS } from '../../shared/settingsMap'
-import { aiOn, botsOn, type Design, flowsOn, specsOn } from '../../shared/types'
+import { aiOn, botsOn, type Design, flowsOn, FONT_SIZE, SCROLL, specsOn } from '../../shared/types'
 import type { AppSettings } from './Settings'
 import type { IconName } from './ui'
 
@@ -53,7 +53,7 @@ export const rowMarkUsed = (s: Pick<AppSettings, 'nextStep' | 'radar' | 'livePla
 export const rowMarkSet = (s: Pick<AppSettings, 'prMarks' | 'rowMarks'>, m: RowMark, v: boolean): Partial<AppSettings> =>
   m === 'pr' ? { prIcon: v } : m === 'approved' || m === 'mine' || m === 'commented' ? { prMarks: { ...s.prMarks, [m]: v } } : m === 'stat' ? { diffStat: v } : { rowMarks: { ...s.rowMarks, [m]: v } }
 
-export const FONT_SIZE = 13
+export { FONT_SIZE, SCROLL }
 
 export const PAGE_ZOOMS = [0.9, 1, 1.1, 1.25, 1.5]
 
@@ -64,7 +64,6 @@ export const fontStack = (f?: string) => [f?.trim() && JSON.stringify(f.trim()),
 export const MONO_OWN = ['JetBrains Mono', 'Fira Code', 'Cascadia Code', 'Source Code Pro', 'IBM Plex Mono', 'Geist Mono', 'Hack', 'Iosevka', 'Inconsolata', 'Roboto Mono', 'Victor Mono',
   'iA Writer Mono', 'Cascadia Mono', 'Noto Sans Mono', 'DejaVu Sans Mono', 'Ubuntu Mono', 'Fira Mono', 'Space Mono', 'Red Hat Mono', 'Martian Mono', 'Commit Mono', 'Monaspace Neon', 'Intel One Mono', 'Maple Mono', 'Anonymous Pro']
 
-export const SCROLL = 3 // xterm's own 1 crawls through a long agent session
 // the terminal's typography and cursor, as xterm options (size and family: Term's props, zoom changes them)
 export const termLook = (s: AppSettings) => ({
   lineHeight: s.lineHeight ?? 1.15,
