@@ -56,6 +56,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Reply on a long answer quotes its last paragraph, where its question is; a click on a reply's quote goes to the message it answers.
 - A saved browser screenshot's button names where it goes (*Attach to fix-cart-total*); *Attach to…* picks another workspace.
 - *Needs retry*: a click opens the failed run's workspace, ✕ dismisses it until the task fails again.
+- A Word document, slides, a spreadsheet or a PDF in the file preview has *Open* (in its app) in place of *Open in editor*.
+- A bot's card on its Board says *+2 more* when its question has more answers than fit; a click opens its chat.
 
 ## 0.107.0 · Dec 22, 2026
 

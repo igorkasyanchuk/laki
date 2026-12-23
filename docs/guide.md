@@ -1567,7 +1567,7 @@ line, after the tab restarts.
   ignored folder such as `node_modules` lists its entries as you open it. Search filters by path. New file and new folder go in the selected folder; a new file opens in
   your editor. A click on a file previews it next to the terminal (text with line numbers, code in color up
   to 50 KB, or an image),
-  with *Open in editor*; a double-click opens it in the editor. The pencil edits a text file right there, for small
+  with *Open in editor* (a Word document, slides, a spreadsheet or a PDF: *Open*, in its app); a double-click opens it in the editor. The pencil edits a text file right there, for small
   changes (no completion): ⌘S or *Save* writes it, Esc or *Cancel* drops the edit (asked first when you changed
   something; closing its tab, ⌘W, asks too). Each file you open is a tab over the preview, with its own unsaved edit (a
   dot): a click goes to one, ✕ or a middle click closes it, ⌘W the one in front. Drag the preview's left edge to make it

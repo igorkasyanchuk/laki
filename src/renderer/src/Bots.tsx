@@ -490,6 +490,11 @@ function BotsBoard({ bots, onOpen }: { bots: BotView[]; onOpen: (id: string) => 
                 {o}
               </button>
             ))}
+            {!!b.ask.more && (
+              <button className="link" data-tip="Its other answers, in its chat" onClick={() => onOpen(b.id)}>
+                +{b.ask.more} more
+              </button>
+            )}
           </div>
         </div>
       )}

@@ -35,7 +35,7 @@ import { planRef } from '../src/shared/plans.ts'
 import { snap as lineUp } from '../src/renderer/src/snap.ts'
 import { barRows, barTip, CmdMarks, cmdText } from '../src/shared/osc133.ts'
 import { barPaint, osc133, stepCmd } from '../src/renderer/src/termLines.ts'
-import { attachTo, compareAt, compareFade, pillPos, pillSplit, pillUp, replyTo, reviewMap, reviewSegSays, tileOld, withQuote } from '../src/renderer/src/text.ts'
+import { attachTo, compareAt, headOpen, compareFade, pillPos, pillSplit, pillUp, replyTo, reviewMap, reviewSegSays, tileOld, withQuote } from '../src/renderer/src/text.ts'
 import { describeHours, parseHours, parseWhen, stamp } from '../src/shared/when.ts'
 import { ago, render, spark } from '../src/shared/widget.ts'
 import { appBinOk, appOf, helperBin, launcherOurs, lsAppExe } from '../src/shared/helper.ts'
@@ -2916,4 +2916,11 @@ test('U110: a saved screenshot goes to the workspace visited last that has an ag
   assert.deepEqual(to(['c', 'b'], ws), ['Attach to a workspace with a very lon…', 'Attach to billing', 'Attach to admin'])
   assert.deepEqual(to([], [ws[1]]), ['Attach to billing'], 'none visited yet')
   assert.deepEqual(to(['a', 'b'], []), [])
+})
+
+test('U112: a document opens in its app from the preview, a text file in the editor; a phone has neither', () => {
+  for (const f of ['a/Plan.docx', 'deck.PPTX', 'q4.xlsx', 'r.pdf']) assert.deepEqual(headOpen(f, true), { label: 'Open', own: true }, f)
+  assert.deepEqual(headOpen('src/app.ts', true), { label: 'Open in editor', own: false })
+  assert.deepEqual(headOpen('notes.md', true, 'Open'), { label: 'Open', own: false }, 'an artifact')
+  assert.deepEqual([headOpen('a.docx', false), headOpen('a.ts', false)], [undefined, undefined])
 })

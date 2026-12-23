@@ -1,6 +1,7 @@
 // U9: the Bots Board's columns (text.ts boardColumn): Needs you, Working, Waiting, off apart. No daemon: test:fast
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { cardOpts } from '../src/shared/botLive.ts'
 import { boardColumn, cmdLine, cmdWords, faceOf, newFromOf } from '../src/renderer/src/text.ts'
 
 test('bots board: a bot that asks, failed or is over its spend needs you; working; the rest wait; off apart', () => {
@@ -43,4 +44,9 @@ test("newFromOf: a chat's New line goes over the first that came since you read 
 test("cmdWords: a tool's command as a shell splits it, and back the same", () => {
   assert.deepEqual(cmdWords(`npx -y mcp-remote --header="X-Team: core" 'two words' don't ""`), ['npx', '-y', 'mcp-remote', '--header=X-Team: core', 'two words', "don't", ''])
   for (const words of [['npx', '--header=X-Team: core', 'two words', '', "it's here"], ['node', '{"a":1, "b":2}']]) assert.deepEqual(cmdWords(cmdLine(words)), words)
+})
+
+test("U113: a card has four of a question's answers and says how many more its chat has", () => {
+  assert.deepEqual(cardOpts(['a', 'b', 'c', 'd', 'e', 'f']), { options: ['a', 'b', 'c', 'd'], more: 2 })
+  assert.deepEqual(cardOpts(['a', 'b']), { options: ['a', 'b'] })
 })

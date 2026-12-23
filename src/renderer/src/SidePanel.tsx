@@ -25,7 +25,7 @@ import type { PdfDoc } from '../../daemon/pdf'
 import type { Coverage } from '../../shared/lcov'
 import { useCoverage } from './Covered'
 import { ago, type AutoKey, type Check, type FixWhat, type LabelApi, type PRAct, PRSection, type WsInfo } from './Info'
-import { type actionsFor, COMPARE, csvSep, type Fitted, fitSizes, jsonOf, fileTree, forgeName, prName, findFiles, pageAsks, sealed, viewModes, parseCsv, parseSize, type Moved, type Picked, pickPrompt, pickWords, previewAddr, previewUrl, type RunAction, SIZES, type Suggestion, toCsv } from './text'
+import { type actionsFor, COMPARE, csvSep, type Fitted, fitSizes, jsonOf, fileTree, forgeName, headOpen, prName, findFiles, pageAsks, sealed, viewModes, parseCsv, parseSize, type Moved, type Picked, pickPrompt, pickWords, previewAddr, previewUrl, type RunAction, SIZES, type Suggestion, toCsv } from './text'
 import { slideAgain } from './slide'
 import { navTry } from './pageNav'
 import { pinchOf, pinchWebview } from './pinch'
@@ -2037,10 +2037,12 @@ export function FilePreview(p: {
         )}
         {editable && <IconButton icon="pencil" title="Edit here: small changes, ⌘S saves" onClick={startEdit} />}
         <IconButton icon="refresh" title="Reload" onClick={() => setN(x => x + 1)} />
-        <button className="small" data-tip={p.openLabel ?? 'Open in editor'} onClick={p.onOpen}>
-          <Icon name="code" />
-          <span className="pv-wide"> {p.openLabel ?? 'Open in editor'}</span>
-        </button>
+        {(o => o && (
+          <button className="small" data-tip={o.own ? 'Open in its app' : o.label} onClick={(o.own && p.onDefault) || p.onOpen}>
+            <Icon name={o.own ? 'file' : 'code'} />
+            <span className="pv-wide"> {o.label}</span>
+          </button>
+        ))(headOpen(p.path, !!bridge, p.openLabel))}
           </>
         )}
         <IconButton icon="x" title={keyTip('Close', 'closeTab')} onClick={p.onClose} />
@@ -2095,7 +2097,7 @@ export function FilePreview(p: {
         )}
         {f?.doc && (
           <Suspense fallback={null}>
-            <DocView doc={f.doc} />
+            <DocView doc={f.doc} onOpen={bridge && p.onDefault} />
           </Suspense>
         )}
         {!!f?.pdf?.pages.length && (

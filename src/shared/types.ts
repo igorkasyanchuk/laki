@@ -1724,7 +1724,7 @@ export type BotToolTest = { ok: true; ms: number; tools: { name: string; descrip
 export type BotTurnLine = { kind: 'trigger'; at: number; origin?: string; text: string } | { kind: 'call'; at: number; name: string; args: string; result: string } | { kind: 'end'; at: number; ms: number; text?: string; cost?: number; model?: string; error?: string }
 export type BotTurnRow = { at: number; text: string; origin?: string; calls: number; cost?: number; error?: string; open?: true /* no end yet: at work, or cut by a restart */ }
 export type BotProcOut = { pid: number; cmd: string; cwd: string; at: number; end?: number; exit?: number | string; adopted?: true; out: string } // botProcOut: its output's last 32 KB, masked
-export type BotAskCard = { id: string; text: string; options: string[]; vault?: true /* a secret it asks for: typed on its chat's card only (no options here) */; open?: true /* more to read than this line: answered on its chat's card (no options here either) */ }
+export type BotAskCard = { id: string; text: string; options: string[]; more?: number /* U113: options past the card's, in its chat */; vault?: true /* a secret it asks for: typed on its chat's card only (no options here) */; open?: true /* more to read than this line: answered on its chat's card (no options here either) */ }
 // U12: While you were away (botWork.ts botsDigest): a row per bot that did something since; failed: the first such
 export type BotDigestRow = { id: string; name: string; merged: number; shipped: number; archived: number; other: number; done: string[]; failed: number; spend: number }
 export type BotDigest = { since: number; rows: BotDigestRow[]; spend: number; needs: number; failed?: string }

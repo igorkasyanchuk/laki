@@ -422,6 +422,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['art-doc', () => report('plan.docx'), async () => (await hasText('.modal .doc-text h1', 'Q4 plan')) && (await js<boolean>("document.querySelectorAll('.modal .doc-text ul li').length === 2 && document.querySelectorAll('.modal .doc-text table td').length === 4"))],
     ['art-doc-off', key('Escape'), async () => !(await has('.modal'))],
     ['art-close', async () => (await clickText('.artifacts .art-chip', 'All'), await js("document.querySelector('.artifacts .art-head > .ib:last-of-type')?.click()")), async () => !(await has('.artifacts'))],
+    // U112: a .docx of the worktree beside the tabs: Open (its app), no Open in editor
+    ['pv-doc', async () => {
+      const c = await named('fix-cart-total')
+      writeFileSync(join(c.path, 'plan.docx'), readFileSync(join(c.storage!, 'reports/plan.docx')))
+      await link(`laki://ws/${c.id}/file?path=plan.docx`)()
+    }, async () => (await hasText('.preview .doc-text h1', 'Q4 plan')) && (await js<boolean>("(l => l.includes('Open') && !l.includes('Open in editor'))([...document.querySelectorAll('.preview .pv-head button')].map(b => b.textContent.trim()))"))],
+    ['pv-doc-off', async () => (await click('.preview .pv-head [aria-label^="Close"]')(), rmSync(join((await named('fix-cart-total')).path, 'plan.docx'), { force: true })), async () => !(await has('.preview .doc-text'))],
     // U25: a spec by its laki://specs link; @ in it lists the workspaces, a pick leaves @name linked (a chip), README.md
     // the link
     ['spec-mention', async () => {

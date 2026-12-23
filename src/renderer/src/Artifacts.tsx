@@ -401,7 +401,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
       return (
         <div className="art-md">
           <Suspense fallback={null}>
-            <DocView key={f.path} doc={c.doc} />
+            <DocView key={f.path} doc={c.doc} onOpen={a.open && (() => a.open!(f.path))} />
           </Suspense>
         </div>
       )

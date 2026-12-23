@@ -541,6 +541,7 @@ export function PanelWindow() {
           load={o => api.call<FileContent>('fileRead', { ws, path: shown.path, storage: shown.storage, media: true, ...o })}
           db={q => api.call<DbRows>('dbRead', { ws, path: shown.path, storage: shown.storage, ...q })}
           onOpen={() => void api.call('openIn', { ws, app: shown.storage ? 'default' : 'editor', file: shown.path, storage: shown.storage }).catch(fail)}
+          onDefault={() => void api.call('openIn', { ws, app: 'default', file: shown.path, storage: shown.storage }).catch(fail)}
           onReveal={() => void api.call('openIn', { ws, app: 'finder', file: shown.path, storage: shown.storage }).catch(fail)}
           openLabel={shown.storage ? 'Open' : undefined}
           readOnly={shown.storage}

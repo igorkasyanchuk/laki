@@ -70,3 +70,5 @@ export const workspacePulse = <T extends LiveTab>(tabs: T[], ws: string, active?
     .map(t => ({ t, status: t.status, since: since(t) }))
     .sort(order)
     .map(x => x.t)
+// U113: the answers a bot's Board card has room for; more: how many it leaves for the chat (a question has up to 6)
+export const cardOpts = (options: string[], max = 4) => ({ options: options.slice(0, max), ...(options.length > max && { more: options.length - max }) })

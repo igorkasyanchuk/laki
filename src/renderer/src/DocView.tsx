@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import type { Doc, DocBlock } from '../../daemon/doc'
 import './doc.css'
 
-export default function DocView({ doc }: { doc: Doc }) {
+export default function DocView({ doc, onOpen }: { doc: Doc; onOpen?: () => void /* in its app */ }) {
   const out: ReactNode[] = []
   for (let i = 0; i < doc.blocks.length; ) {
     const b = doc.blocks[i]
@@ -19,7 +19,7 @@ export default function DocView({ doc }: { doc: Doc }) {
   return (
     <div className="md doc-text">
       {out.length ? out : <p className="muted">No text in it.</p>}
-      {doc.cut && <p className="muted small">Showing the start of the document. Open it in its app for the rest.</p>}
+      {doc.cut && <p className="muted small">Showing the start of the document. {onOpen ? <button type="button" className="link small" onClick={onOpen}>Open it in its app</button> : 'Open it in its app'} for the rest.</p>}
     </div>
   )
 }

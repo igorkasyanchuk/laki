@@ -20,6 +20,7 @@ import { ptySock } from '../ptyhost/proto.ts'
 import { move, readJson, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import type { AiAsk, BotAskCard, BotJoin, BotPrompt, BotQuiet } from '../shared/types.ts'
+import { cardOpts } from '../shared/botLive.ts'
 import { BOT_JOINS, JOIN_TABS, onlyProjects, PERM_ASKS, recorded, withinCeiling } from '../shared/types.ts'
 import type { View } from '../shared/types.ts'
 import { parseAt } from '../shared/when.ts'
@@ -899,7 +900,7 @@ function askCardOf(m: AiMsg): BotAskCard {
   if (m.ask!.act?.kind === 'vault') return { ...ask, options: [], vault: true }
   if (m.ask!.perm && (m.text.includes('\n') || plainLine(m.text, Infinity).length > ASK_LINE)) return { ...ask, options: [], open: true }
   if (m.ask!.questions) return { ...ask, text: many(m.ask!.questions), options: [], open: true }
-  return { ...ask, options: m.ask!.options.slice(0, 4) }
+  return { ...ask, ...cardOpts(m.ask!.options) }
 }
 const openAsk = (msgs: AiMsg[]) => msgs.slice(msgs.findLastIndex(x => x.role === 'user') + 1).findLast(askOpen)
 // U9: what a waiting bot waits on: a task it marked waiting, its soonest check-in or its routine's next run, whichever

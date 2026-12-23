@@ -1246,6 +1246,9 @@ export function runText(text: string) {
   let more = false // the line before was a command ending in a backslash
   return lines.flatMap(l => ((keep, cont) => ((more = keep && l.endsWith('\\')), keep ? [cont ? l.replace(/^> /, '') : l.replace(cmd, '')] : []))(more || cmd.test(l), more)).join('\n')
 }
+// U112: the open button in a file preview's head: a document's own app (a .docx in an editor is bytes), else the editor;
+// none on a phone (both open on the Mac)
+export const headOpen = (path: string, mac: boolean, label = 'Open in editor') => (!mac ? undefined : /\.(doc[xm]|ppt[xm]|xls[xm]|pdf)$/i.test(path) ? { label: 'Open', own: true } : { label, own: false })
 export const isPage = (path: string) => /\.html?$/i.test(path) // View as page: an HTML file
 // U102: where the chat ended as you scrolled up in the Reader: how many messages (the ones not loaded counted too), and the
 // last one's length, as an agent's next words join its last message
