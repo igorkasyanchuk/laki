@@ -8,12 +8,22 @@ import { HELP } from '../../shared/settingsMap'
 export const withVars = (t: ReactNode) => (typeof t === 'string' && t.includes('{{') ? t.split(/(\{\{[^{}]+\}\})/).map((p, i) => (i % 2 ? <code key={i} className="var">{p}</code> : p)) : t)
 // the titles new since the last version (settingsMap's freshOf) in the section open: a "new" chip on each, this visit
 export const Fresh = createContext<ReadonlySet<string>>(new Set())
+// U120: the open section's settings that aren't as Laki has them, by title: what it was, and the way back
+export const Resets = createContext<ReadonlyMap<string, { was: string; reset: () => void }>>(new Map())
+export function ResetDot({ title }: { title: string }) {
+  const r = useContext(Resets).get(title)
+  if (!r) return null
+  // in a switch's button it's a span, as HelpQ's ?: its click and keys kept from the switch
+  const go = (e: MouseEvent | KeyboardEvent) => (e.stopPropagation(), e.preventDefault(), r.reset())
+  return <span role="button" tabIndex={0} className="set-reset" aria-label={`Changed. Reset ${title}`} data-tip={`Changed by you. Back to Laki's: ${r.was}`} onClick={go} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && go(e)}>Reset</span>
+}
 export const Says = ({ title, hint }: { title: ReactNode; hint?: ReactNode }) => (
   <span className="switch-text">
     <span>
       {title}
       {typeof title === 'string' && <HelpQ title={title} />}
       {typeof title === 'string' && <NewChip title={title} />}
+      {typeof title === 'string' && <ResetDot title={title} />}
     </span>
     {hint && <span className="muted">{withVars(hint)}</span>}
   </span>

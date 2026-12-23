@@ -277,6 +277,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await clickText('.settings-main .switch-row.sub', 'Keep the screen on')
     }, () => hasText('.settings-main .switch-row.sub[aria-checked="true"]', 'Keep the screen on')],
     ['settings-screen-off', () => clickText('.settings-main .switch-row', 'Keep the Mac awake'), async () => !(await hasText('.settings-main .switch-row.sub', 'Keep the screen on'))],
+    // U120: a setting not as Laki has it: a dot and Reset by it, and in the nav's Changed (n); Reset puts it back
+    ['settings-changed', async () => {
+      await link('laki://settings/layout?spot=Turn timers')()
+      await waitFor(() => hasText('.settings-main .switch-row', 'Turn timers'), 'Layout')
+      await clickText('.settings-main .switch-row', 'Turn timers')
+      await waitFor(() => js<boolean>("!!document.querySelector('[aria-label=\"Changed. Reset Turn timers\"]')"), 'its Reset')
+      await click('.settings-changed')()
+    }, async () => (await hasText('.settings-nav > button', 'Turn timers')) && !(await hasText('.settings-nav > button', 'Achievements'))],
+    ['settings-reset', async () => (await click('.settings-changed')(), await click('[aria-label="Changed. Reset Turn timers"]')()), async () => (await js<boolean>("!document.querySelector('[aria-label=\"Changed. Reset Turn timers\"]')")) && (await hasText('.settings-main .switch-row[aria-checked="false"]', 'Turn timers'))],
     ['settings-notify', link('laki://settings/general?spot=Quiet'), async () => (await hasText('.settings-nav > button.on', 'Notifications')) && (await js<number>("document.querySelectorAll('.nt-table tbody tr').length")) >= 6],
     // every section of Settings, its rows that fold open and the talk key's drawn: nothing past its card nor over the next
     // (sticks, below), at this width and in a narrow window with a wide font (Quiet's Start and Speak's Try ran past it)

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { changedRows, DEFAULTS, defaultSays } from '../src/renderer/src/settingDefaults.ts'
 import { checkState, costSays } from '../src/renderer/src/text.ts'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -127,4 +128,28 @@ test('U118: a project says when Settings turned its Done check off, and what a c
   const src = (f: string) => readFileSync(join(import.meta.dirname, '../src/renderer/src', f), 'utf8')
   assert.match(src('SettingsProject.tsx'), /checkState\(p\.global\?\.doneCheck/)
   for (const f of ['Settings.tsx', 'Dialogs.tsx']) assert.match(src(f), /doneCheck: (s|settings)\.doneCheck, costWarn/, `${f}: a project's page knows it`)
+})
+
+test('U120: what is not as Laki has it: only what differs, never a locked one; the table says what the pages do', () => {
+  assert.deepEqual(changedRows({}), [])
+  assert.deepEqual(changedRows({ reader: true, fontSize: 13, whenDone: null, wsUrls: undefined, themeLight: 'x', prScan: '1' }), [])
+  const s = { fontSize: 15, reader: false, doneCheck: false }
+  assert.deepEqual(changedRows(s).map(r => [r.sec, r.title, r.key, r.def]), [['git', 'Done check', 'doneCheck', true], ['layout', 'Reader view', 'reader', true], ['terminal', 'Font size', 'fontSize', 13]])
+  assert.deepEqual(changedRows(s, ['doneCheck', 'reader']).map(r => r.key), ['fontSize'])
+  assert.deepEqual([true, false, 'tab', 0].map(defaultSays), ['on', 'off', 'tab', '0'])
+  const rows = Object.values(DEFAULTS).flat()
+  assert.equal(new Set(rows.map(r => r[1])).size, rows.length, 'a key once')
+  assert.ok(Object.keys(DEFAULTS).every(sec => SECTIONS.some(x => x.id === sec)))
+  const dir = join(import.meta.dirname, '../src/renderer/src')
+  const src = readdirSync(dir).filter(f => /^Settings.*\.tsx$/.test(f)).map(f => readFileSync(join(dir, f), 'utf8')).join('\n')
+  for (const [title, key, def] of rows) {
+    const at = [...src.matchAll(new RegExp(`title="${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"|\\b(row|seg|pick)\\('${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'`, 'g'))]
+    // the control just before its words (a switch, a select), or in the helper's own arguments
+    const ok = at.some(m => {
+      if (m[1]) return src.slice(m.index, m.index + 700).includes(`'${key}'`)
+      const near = src.slice(Math.max(0, m.index - 900), m.index + 700)
+      return typeof def === 'boolean' ? near.includes(def ? `s.${key} !== false` : `s.${key}`) && !(!def && near.includes(`s.${key} !== false`)) : near.includes(`s.${key} ??`)
+    })
+    assert.ok(ok, `${title}: ${key}, ${def} from the start`)
+  }
 })

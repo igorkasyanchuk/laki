@@ -33,7 +33,8 @@ import { Markdown } from './MarkdownView'
 import { MemoryList } from './Project'
 import { releaseNotes } from './releaseNotes'
 import { version } from '../../../package.json'
-import { Fresh, Group, Says, Scope, Shown } from './SettingsKit'
+import { ResetDot, Resets, Fresh, Group, Says, Scope, Shown } from './SettingsKit'
+import { changedRows, defaultSays } from './settingDefaults'
 import { ChangeColors, CssGuide, DesignMini, FontPick, InterfacePreview, SidePreview } from './SettingsLook'
 import type { AllowRule } from '../../shared/ask'
 import type { McpServer } from '../../shared/mcp'
@@ -702,7 +703,7 @@ export function SettingsPage(p: {
   // one with projects on All; a link to a section, or Find a setting, goes to All
   const [viewKept, setViewKept] = useState(() => viewSaved(load<SettingsView | null>('laki.settingsView', null), p.projects?.length ?? 0))
   const [view, setView] = useState(() => viewFor(viewKept, !!(p.section || p.spot)))
-  const pickView = (v: SettingsView) => (keep('laki.settingsView', v), setViewKept(v), setView(v), openSec(v === 'basic' ? BASIC[0].id : 'general')) // your click only: a link's or Find's All is for this visit (U115)
+  const pickView = (v: SettingsView) => (setOnlyChanged(false), keep('laki.settingsView', v), setViewKept(v), setView(v), openSec(v === 'basic' ? BASIC[0].id : 'general')) // your click only: a link's or Find's All is for this visit (U115)
   const [sec, setSec] = useState(() => (x => (sections.some(y => y.id === x) || (view === 'basic' && BASIC.some(y => y.id === x)) || p.projects?.some(y => `project:${y.id}` === x) ? x : view === 'basic' ? BASIC[0].id : 'general'))((p.section && p.spot ? spotSection(p.section, p.spot) : p.section) ?? load('laki.settingsSec', 'general'))) // spotSection: an old link to a setting that moved // a Basic head only in Basic (a link's spot opens All)
   const basic = view === 'basic' ? (BASIC.find(b => b.id === sec) ?? BASIC[0]) : undefined
   // Release notes: their own chunk, loaded as the section opens (releaseNotes.ts)
@@ -956,7 +957,7 @@ export function SettingsPage(p: {
     const v = (s[k] ?? def) as V
     return (
       <label>
-        {label}
+        <span>{label} <ResetDot title={label} /></span>
         <select value={String(v)} onChange={e => set({ [k]: typeof def === 'number' ? Number(e.target.value) : e.target.value } as Partial<AppSettings>)}>
           {[...new Set([...opts, v])].map(o => (
             <option key={o} value={String(o)}>
@@ -1016,6 +1017,9 @@ export function SettingsPage(p: {
         ...(p.projects ?? []).filter(x => hits(`${x.name} project`)).map(x => ({ sec: `project:${x.id}`, title: x.name, where: 'Project' })),
       ]
         .filter((r, i, all) => all.findIndex(x => x.sec === r.sec && x.title === r.title) === i)) // FIND has a card more than once (Layout's Sidebar): one row, one key (a key twice left a stale row in the nav)
+  const changed = changedRows(s, p.managed?.keys).filter(r => sections.some(x => x.id === r.sec)) // U120: not as Laki has them; each stated on Reset (an unset key wouldn't replace the saved one)
+  const [onlyChanged, setOnlyChanged] = useState(false)
+  const resets = new Map(changed.filter(r => on(r.sec)).map(r => [r.title, { was: defaultSays(r.def), reset: () => set({ [r.key]: r.def } as Partial<AppSettings>) }]))
   const findPick = findClamp(findAt, found.length)
   const pickedEl = useRef<HTMLButtonElement>(null)
   useEffect(() => void pickedEl.current?.scrollIntoView({ block: 'nearest' }), [findPick, findQ]) // U87: the arrows' pick stays in view
@@ -1163,13 +1167,26 @@ export function SettingsPage(p: {
               ))}
             </div>
           )}
+          {!findQ.trim() && (onlyChanged || changed.length > 0) && (
+            <button type="button" className={`settings-changed ${onlyChanged ? 'on' : ''}`} aria-pressed={onlyChanged} onClick={() => setOnlyChanged(x => !x)} data-tip="Only the settings that aren't as Laki has them">
+              Changed ({changed.length})
+            </button>
+          )}
+          {!findQ.trim() && onlyChanged && changed.map(r => (
+            <button key={r.key} type="button" onClick={() => go(r)}>
+              <span className="find-hit">
+                {r.title}
+                <span className="muted small">{sections.find(x => x.id === r.sec)?.label}</span>
+              </span>
+            </button>
+          ))}
           {!findQ.trim() && !basic && viewKept === 'basic' && <button type="button" className="link small settings-back" onClick={() => pickView('basic')}>Back to Basic</button>}
-          {!findQ.trim() && basic && BASIC.map(x => (
+          {!findQ.trim() && !onlyChanged && basic && BASIC.map(x => (
             <button key={x.id} className={basic.id === x.id ? 'on' : ''} onClick={() => openSec(x.id)}>
               <Icon name={x.icon} /> {x.label}
             </button>
           ))}
-          {!findQ.trim() && !basic && sections.map((x, i) => (
+          {!findQ.trim() && !onlyChanged && !basic && sections.map((x, i) => (
             <Fragment key={x.id}>
               {x.group !== sections[i - 1]?.group && <div className="settings-nav-head">{x.group}</div>}
               <button className={sec === x.id ? 'on' : ''} onClick={() => openSec(x.id)}>
@@ -1178,19 +1195,20 @@ export function SettingsPage(p: {
               </button>
             </Fragment>
           ))}
-          {!findQ.trim() && !basic && !!p.projects?.length && <div className="settings-nav-head">Project settings</div>}
-          {!findQ.trim() && !basic && p.projects?.map(x => (
+          {!findQ.trim() && !onlyChanged && !basic && !!p.projects?.length && <div className="settings-nav-head">Project settings</div>}
+          {!findQ.trim() && !onlyChanged && !basic && p.projects?.map(x => (
             <button key={x.id} className={sec === `project:${x.id}` ? 'on' : ''} onClick={() => openSec(`project:${x.id}`)} data-tip={x.path}>
               <ProjectMark p={x} or={x.host ? 'server' : x.git === false ? 'folder' : 'fork'} size={14} /> <span>{x.name}</span>
             </button>
           ))}
-          {!findQ.trim() && !basic && !!p.archived?.length && (
+          {!findQ.trim() && !onlyChanged && !basic && !!p.archived?.length && (
             <button className={sec === 'archived' ? 'on' : ''} onClick={() => openSec('archived')} data-tip="Projects you archived: out of the sidebar and pickers">
               <Icon name="archive" size={14} /> <span>Archived projects</span>
             </button>
           )}
         </nav>
         <Fresh.Provider value={freshHere}>
+        <Resets.Provider value={resets}>
         <Shown.Provider value={shown}>
         <div className="settings-main form" data-basic={basic ? '' : undefined}>
           <ScrollEdge glass />
@@ -3036,6 +3054,7 @@ export function SettingsPage(p: {
           )}
         </div>
         </Shown.Provider>
+        </Resets.Provider>
         </Fresh.Provider>
       </div>
       {toTop}
