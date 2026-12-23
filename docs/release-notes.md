@@ -5,6 +5,9 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Give a workspace of yours to a bot to look after: *Give to bot…* in its menu, with a note; *Take back* ends it. It hears its turns, checks and PR, and asks you before it merges, ships or archives (`laki bot follow`).
+- Voice: "Remind me to check the build at 5pm" (or "Нагадай завтра о 9…") to the talk key or the phone's talk button sets a reminder; with no time said, it asks when.
+- ⌘K finds every setting: a plain switch turns on or off right there, the rest open in Settings.
 - A project on Bitbucket or your own git server no longer makes Laki say that `gh` isn't signed in: its PR panel says that its remote isn't on GitHub.
 - A deleted workspace's artifacts whose folder can't be read just then (a disk that isn't there) stay where they are, and Laki says where. It took the folder for an empty one.
 - *Fold the stack* checks every stacked branch against origin first: a commit a teammate pushed to a stacked PR stops it, and a paused rebase in one does too, before any PR is closed.
@@ -28,7 +31,6 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Bots: a PDF in a bot's Artifacts opens in place, its pages drawn.
 - PDF notes: a page with a box on no words (a chart, a scan) goes to the agent as a picture with its boxes drawn on.
 - Extensions and workflows can answer artifact.new: a new file among a workspace's artifacts.
-- ⌘K finds every setting: a plain switch turns on or off right there, the rest open in Settings.
 - Find a setting finds a project's own cards too: its Done check, scripts, env, rules, branch prefix.
 - Settings says what needs attention: an agent signed out, hooks that don't reach Laki, a key in plain text, Telegram or Slack stopped, each with Fix.
 - Needs you ends with Left unshipped: workspaces Laki would have archived as untouched, kept for unpushed commits, unsaved changes or a queued message, with Open, Ship and Delete.
@@ -79,7 +81,6 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Workflows: a Bot block works inside Parallel and For each, and an Agent block can be a consult: one read-only answer from that agent, with no tab.
 - Workflows: a Show you block can show files of the workspace, compare two pictures, and hold a form the run waits for.
 - Workflows: a step a run is stuck on can be passed over: pick the way it goes and, if you like, what it should have given.
-- Voice: "Remind me to check the build at 5pm" (or "Нагадай завтра о 9…") to the talk key or the phone's talk button sets a reminder; with no time said, it asks when.
 - Calendar: with 500 reminders still to ring, a new one is refused; before, the oldest was dropped without a word.
 - Workflows: a command stopped at its timeout always goes the fail way, even when it exits with 0.
 - Workflows: `out:` with a name like constructor or toString no longer stops the daemon; it's empty unless the JSON has it.
@@ -90,9 +91,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Workflows: a webhook block sends an `idempotency-key` header, the same when a request is sent again after a restart or an error, so the receiver doesn't do it twice.
 - Scheduled tasks: the pause between an event task's runs counts from a run that started, not from a skipped one; an event that comes too soon keeps its *Run it*.
 - Scheduled tasks: a busy task's log no longer makes another one forget its last run or its runs a day.
-- Give a workspace of yours to a bot to look after: *Give to bot…* in its menu, with a note; *Take back* ends it. It hears its turns, checks and PR, and asks you before it merges, ships or archives (`laki bot follow`).
 - The workspaces a bot starts for one task share a board of facts (`laki_shared` with scope *task*, `laki shared --task`); the bot's Workspaces tab shows it, with Delete.
-- The Reader stays at the chat's end as its box grows with a long message
+- The Reader stays at the chat's end as its box grows with a long message.
 
 ## 0.108.0 · Dec 23, 2026
 
