@@ -173,7 +173,7 @@ export function routeOf(text: string, o: { tabs: RouteTab[]; flows?: RouteFlow[]
 // choice's own words) while no agent waits goes to the one workflow run that asks something harmless (quick), at Answer
 // only too; a Confirm's and what ships, merges or deletes stay a tap's
 export type PhoneRun = { id: string; name: string; kind: string; quick?: true; question: string; options: string[] }
-export type PhoneCall = { method: 'popupAnswer'; params: { id: string; choice: string }; to: string; confirm?: string /* S75: the window's title: tapped, never sent by itself */ } | { method: 'flowStart'; params: { workflow: string; source: string; project: string; task?: string; trigger: 'voice' }; to: string } | { method: 'flowAnswer'; params: { id: string; n: number; q: string }; to: string } | { open: string; to: string } | { method: 'send'; params: { target: string; text: string }; to: string } | { method: 'wsNew'; params: { project?: string; prompt: string }; to: string } | { method: 'aiAsk'; params: { text: string }; to: string } | { none: string }
+export type PhoneCall = { method: 'noteSave'; params: { add: string }; to: string } | { method: 'todoAdd'; params: { project: string; text: string }; to: string } /* M26 */ | { method: 'popupAnswer'; params: { id: string; choice: string }; to: string; confirm?: string /* S75: the window's title: tapped, never sent by itself */ } | { method: 'flowStart'; params: { workflow: string; source: string; project: string; task?: string; trigger: 'voice' }; to: string } | { method: 'flowAnswer'; params: { id: string; n: number; q: string }; to: string } | { open: string; to: string } | { method: 'send'; params: { target: string; text: string }; to: string } | { method: 'wsNew'; params: { project?: string; prompt: string }; to: string } | { method: 'aiAsk'; params: { text: string }; to: string } | { none: string }
 // which choice a short answer is: yes or no of two (flowSpoken), or one's own words
 const runPick = (w: PhoneRun, text: string) => {
   if (w.kind !== 'ask' || !w.quick) return
@@ -206,6 +206,12 @@ export function phoneCall(r: Route, o: { tabs: RouteTab[]; front?: string; answe
     if (hits.length) return { none: `${hits.length} workflows ask: answer them in Needs you` }
   }
   if (!r.rest) return { none: r.how ? `Nothing after “${r.how}”: say it again with what to do` : 'Nothing heard' }
+  // M26: a note (Phone.tsx adds the time and finds the note named Voice) or a Backlog's item, as the talk key's
+  if (t.kind === 'note' || t.kind === 'todo') {
+    if (o.answerOnly) return { none: `Answer only: ${r.how} is changed on the Mac, or with Full access` }
+    if (t.kind === 'note') return { method: 'noteSave', params: { add: r.rest }, to: r.how }
+    return t.project ? { method: 'todoAdd', params: { project: t.project, text: r.rest }, to: r.how } : { none: 'Which project? Say “To-do in” and its name' }
+  }
   const tab = (id?: string) => o.tabs.find(x => x.tab === id)
   const waiting = o.tabs.filter(x => x.status === 'waiting').sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0]
   const to = t.kind === 'tab' ? tab(t.tab) : t.kind === 'default' ? (tab(o.front) ?? waiting) : undefined

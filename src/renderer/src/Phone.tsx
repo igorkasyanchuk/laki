@@ -259,7 +259,7 @@ export function useDrawerSwipe(on: boolean, open: boolean, set: (open: boolean) 
 // the phone's talk button: tap to talk and tap again, or hold and let go (HOLD_TALK); the words (the daemon's voiceText)
 // go where their first words say (shared/talk.ts routeOf, phoneCall): an agent by its name, "New task…", Laki AI, "Run
 // <workflow>" (M8; a short answer goes to the run that asks), else the tab in front. Shown 2 s first (Send now, Cancel), then sent, by this connection's own calls: Answer only's gates hold
-export type PhoneTalkCtx = { popups?: PopupTalk[] /* M22: windows that wait, newest first: a short pick answers one */; tabs: RouteTab[]; projects: { id: string; name: string }[]; aiOn: boolean; aiWord?: string; front?: string; runs?: PhoneRun[]; flowsOn?: boolean; open: (link: string) => void; live?: { cap?: number } /* Cloud live is on (M10) */ }
+export type PhoneTalkCtx = { popups?: PopupTalk[] /* M22: windows that wait, newest first: a short pick answers one */; tabs: RouteTab[]; projects: { id: string; name: string }[]; aiOn: boolean; aiWord?: string; note?: boolean; todo?: boolean; voiceNote?: string /* M26: "Note…" and "To-do…" said first, Settings › Voice's; the note's id */; front?: string; runs?: PhoneRun[]; flowsOn?: boolean; open: (link: string) => void; live?: { cap?: number } /* Cloud live is on (M10) */ }
 type Rec = { device?: string; stop: (keep: boolean) => Promise<{ said: LiveSaid; note?: string } | null> }
 async function wholeRec(on?: (l: number) => void): Promise<Rec> {
   const r = await recordMic(on)
@@ -337,16 +337,23 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
       const heard = await r.stop(true)
       if (!heard) return void (setPhase(''), setMsg(''))
       const { text, cut } = await api.call<{ text: string; cut?: string }>('voiceText', heard.said)
-      const c = phoneCall(routeOf(text, { tabs: t.tabs, flows: flows.current, projects: t.projects, aiOn: t.aiOn, aiWord: t.aiWord, note: false, todo: false }), { tabs: t.tabs, front: t.front, answerOnly: api.answerOnly, flows: flows.current, runs: t.runs, projects: t.projects, popups: t.popups })
+      const c = phoneCall(routeOf(text, { tabs: t.tabs, flows: flows.current, projects: t.projects, aiOn: t.aiOn, aiWord: t.aiWord, note: t.note, todo: t.todo, last: t.tabs.find(x => x.tab === t.front)?.project }), { tabs: t.tabs, front: t.front, answerOnly: api.answerOnly, flows: flows.current, runs: t.runs, projects: t.projects, popups: t.popups })
       if ('none' in c) return void (setPhase(''), flash(c.none))
       if ('open' in c) return void (setPhase(''), flash(`${c.to}: opening it`), t.open(c.open))
       setPhase('route')
-      setMsg(`${[heard.note, cut && `The end wasn't written down: ${cut}`].filter(Boolean).map(x => `${x}. `).join('')}→ ${c.to}${(s => s && `: ${s}`)('text' in c.params ? c.params.text : 'prompt' in c.params ? c.params.prompt : 'task' in c.params ? c.params.task : '')}${'confirm' in c && c.confirm ? ` in “${c.confirm}”: tap Send now` : ''}`)
+      setMsg(`${[heard.note, cut && `The end wasn't written down: ${cut}`].filter(Boolean).map(x => `${x}. `).join('')}→ ${c.to}${(s => s && `: ${s}`)('text' in c.params ? c.params.text : 'add' in c.params ? c.params.add : 'prompt' in c.params ? c.params.prompt : 'task' in c.params ? c.params.task : '')}${'confirm' in c && c.confirm ? ` in “${c.confirm}”: tap Send now` : ''}`)
       next.current = { c, timer: 'confirm' in c && c.confirm ? 0 : window.setTimeout(() => void go(), 2000) } // S75: a window's pick that isn't plain: Send now only
     } catch (e) {
       setPhase('')
       flash(`Not heard: ${(e as Error).message}`)
     }
+  }
+  // M26: a line with the time at the end of the note named Voice (made on first use), as the talk key's (main's voiceNote)
+  const noteDown = async (text: string) => {
+    const had = (await api.call('noteList', {})).some(n => n.id === t.voiceNote)
+    const id = had ? t.voiceNote! : (await api.call('noteNew', { title: 'Voice' })).id
+    if (!had) await api.call('settingsSet', { voiceNote: id })
+    return api.call('noteSave', { id, add: `${new Date().toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${text}` })
   }
   const go = async () => {
     const n = next.current
@@ -355,8 +362,8 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
     clearTimeout(n.timer)
     setPhase('')
     const c = n.c // send and wsNew kept while the Mac is out of reach (outbox.ts), as the bar's
-    await (c.method === 'send' || c.method === 'wsNew' ? api.callKept<unknown>(c.method, c.params) : api.call<unknown>(c.method, c.params)).then(
-      r => flash(r && typeof r === 'object' && 'kept' in r ? `Queued for ${c.to}: it goes when the Mac is back` : c.method === 'flowStart' ? `Started ${c.to}` : c.method === 'flowAnswer' ? `Answered ${c.to}` : c.method === 'popupAnswer' ? c.to : `Sent to ${c.to}`),
+    await (c.method === 'noteSave' ? noteDown(c.params.add) : c.method === 'send' || c.method === 'wsNew' ? api.callKept<unknown>(c.method, c.params) : api.call<unknown>(c.method, c.params)).then(
+      r => flash(r && typeof r === 'object' && 'kept' in r ? `Queued for ${c.to}: it goes when the Mac is back` : c.method === 'flowStart' ? `Started ${c.to}` : c.method === 'noteSave' || c.method === 'todoAdd' ? `Added to ${c.to}` : c.method === 'flowAnswer' ? `Answered ${c.to}` : c.method === 'popupAnswer' ? c.to : `Sent to ${c.to}`),
       (e: Error) => flash(`Not sent: ${e.message}`),
     )
   }
@@ -378,7 +385,7 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
         type="button"
         className={`pb-talk ${phase === 'rec' ? 'on' : ''}`}
         aria-pressed={phase === 'rec'}
-        aria-label={phase === 'rec' ? 'Stop and send' : 'Talk: an agent by its name, New task, Run and a workflow, or Laki AI first'}
+        aria-label={phase === 'rec' ? 'Stop and send' : 'Talk: an agent by its name, New task, Note, To-do, Run and a workflow, or Laki AI first'}
         disabled={phase === 'hear'}
         onPointerDown={() => (phase === 'rec' ? void stop() : phase === '' && ((down.current = Date.now()), void start()))}
         onPointerUp={() => phase === 'rec' && down.current && Date.now() - down.current > HOLD_TALK && ((down.current = 0), void stop())}

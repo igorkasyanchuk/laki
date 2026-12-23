@@ -759,6 +759,12 @@ ipcMain.handle('voice-send', async (e, tab: unknown, text: unknown, project: unk
   if (typeof text !== 'string' || !text.trim()) return { error: 'nothing to send' }
   if (text.length > 20000) return { error: 'too long: 20,000 characters at most' }
   if (tab === AI_TO && !fromCard) return (r => ('ai' in r && voice?.close(), r))(aiAsked(text.trim())) // Q5: its name said first
+  if (!fromCard && (tab === NOTE_TO || tab === TODO_TO)) { // M26
+    const r = await (tab === NOTE_TO ? voiceNote(text.trim()) : voiceTodo(text.trim(), floats.route?.projects.find(p => p.id === project)?.id))
+    talkTakeBack = null // Undo is the talk pill's
+    if (r.kept) voice?.close()
+    return r
+  }
   if (typeof tab === 'string' && tab) {
     if (fromCard ? !floats.items.some(x => x.tab === tab) : !voiceTabs.has(tab)) return { error: 'not an agent this window offered' }
     talkProject = (floats.items as (Float & { pid?: string })[]).find(x => x.tab === tab)?.pid ?? talkProject

@@ -4416,11 +4416,11 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   button" goes to that workspace's agent (its name as you say it, a letter or two off is fine), "@pay: retry" to the
   agent named pay, "New task in Shop: add a dark mode" to a new task in that project, and *Laki AI's name* (Laki
   unless you set another) to Laki AI. It shows where it goes for a moment first (Tab picks another, Esc stops it),
-  then sends the rest; with no name first it goes where it would have. Never a terminal. In the talk key's pill two
-  words more, each its own switch: "Note: check prod limits" (or *Нотатка*) adds a line with the time to the note named
+  then sends the rest; with no name first it goes where it would have. Never a terminal. Two
+  words more, each its own switch, in the talk key's pill, *Say it* and the phone's talk button (Full access): "Note: check prod limits" (or *Нотатка*) adds a line with the time to the note named
   *Voice* (made the first time), and "To-do in Shop: update deps" (*Todo*, *Справа*) adds it to that project's Backlog,
   or the last project you talked to; only at the very start, the word not kept. The pill says *Goes to Notes › Voice*
-  or *Backlog · Shop* first; *Undo* takes the line or the item out again. "Run deploy check." (*Start*, *Workflow*,
+  or *Backlog · Shop* first; the talk key's *Undo* takes the line or the item out again. "Run deploy check." (*Start*, *Workflow*,
   *Запусти*, then a workflow's name) starts that workflow: the pill shows its name, blocks and budget for 2 s (⏎ now,
   Tab sends your words as a message instead, Esc stops it), then starts it in the project you last talked to (a
   project's own: in its project), the words after the name as its task. Two of that name: it names them and starts

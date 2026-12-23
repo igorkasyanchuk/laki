@@ -1013,7 +1013,7 @@ function voicePage() {
       // Q5: its first words name who gets it (the word fixes first: macOS's dictation has none of its own); else the
       // agent that asked last or the one last sent to, as the talk pill's
       const tabs: RouteTab[] = items.map(f => ({ tab: f.tab, name: f.name, status: f.status, at: f.at, project: (f as Float & { pid?: string }).pid, alias: (f as Float & { alias?: string }).alias }))
-      const r = routeOf(text.value, { tabs, projects: route.projects, aiOn: route.aiOn, aiWord: route.aiWord, fixes: route.fixes, fix: voiceFix, note: false, todo: false }) // a note or a To-do: the talk key's pill's
+      const r = routeOf(text.value, { tabs, projects: route.projects, aiOn: route.aiOn, aiWord: route.aiWord, fixes: route.fixes, fix: voiceFix, note: route.note, todo: route.todo, last: route.last })
       const at = routeTo(r)
       if (at && !r.rest) return void ((note.textContent = `Nothing after “${r.how}”: say what to do`), note.classList.add('bad'))
       if (at && [...to.options].some(o => o.value === at.tab)) return void ((text.value = r.rest), (to.value = at.tab), (newIn = at.project), later(r.how, routeLong(r, tabs, route)))
@@ -1024,7 +1024,7 @@ function voicePage() {
     }
     if (!reply && to.value === PICK) return void ((note.textContent = 'Pick who gets it first'), note.classList.add('bad'), to.focus())
     send.disabled = true
-    const r = await bridge?.voiceSend(reply ? reply.tab : to.value, text.value, !reply && !to.value ? newIn : undefined)
+    const r = await bridge?.voiceSend(reply ? reply.tab : to.value, text.value, !reply && (!to.value || to.value === TODO_TO) ? newIn : undefined)
     send.disabled = false
     if (r?.error) (note.textContent = r.error), note.classList.add('bad') // its text kept
     else if (r?.queued) (note.textContent = 'Queued: it gets it when its turn ends'), note.classList.remove('bad'), setTimeout(() => bridge?.voiceClose(), 1200)
@@ -1081,6 +1081,8 @@ function voicePage() {
       ...(where === 'new' ? [] : [opt(PICK, 'Pick who gets it…', { disabled: true, selected: true })]),
       ...items.map(f => opt(f.tab, `${f.name} · ${WORDS[f.status] ?? f.status}`)),
       ...(route?.aiOn ? [opt(AI_TO, 'Laki AI')] : []),
+      ...(route && route.note !== false ? [opt(NOTE_TO, talkName([], NOTE_TO))] : []), // M26: "Note…", "To-do…" said first
+      ...(route && route.todo !== false ? [opt(TODO_TO, talkName([], TODO_TO))] : []),
       opt('', 'A new session…', { selected: where === 'new' }),
     )
     to.hidden = where === 'new'

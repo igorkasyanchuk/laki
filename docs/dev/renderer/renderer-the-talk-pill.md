@@ -96,8 +96,8 @@
   utterance ends by itself), counted, sent, listening again. Tested in `test/talk.test.ts` and `test/speak.test.ts`.
   B8, a workflow's question instead: renderer-phones.md, the island.
 - **Route by first words** (Q5, `settings.voice.route`, unset on; `aiWord`): shared/talk.ts `routeOf` (pure, tested
-  in `test/talk.test.ts`). Q5b first, the talk pill's only (`note`, `todo`: `voice.routeNote`, `routeTodo`, unset on;
-  the Say it window passes them off): `NOTE_WORD` (note, нотатка, замітка) and `TODO_IN` / `TODO_AT` (to-do, todo,
+  in `test/talk.test.ts`). Q5b first (`note`, `todo`: `voice.routeNote`, `routeTodo`, unset on; M26: the Say
+  it window and the phone's talk button too: talk.ts `phoneCall`, Phone.tsx `noteDown`; refused at Answer only): `NOTE_WORD` (note, нотатка, замітка) and `TODO_IN` / `TODO_AT` (to-do, todo,
   справа, зробити; `in|for|on|в|у|для <project>` then a colon or comma) at the very start → `@note` / `@todo` (its
   project, else `last`); main's `voiceNote` (the note `settings.voiceNote`, else `noteNew` Voice; a paragraph block
   `voice-<ms>` and its Markdown line, `noteSave`) and `voiceTodo` (`todoAdd`), each leaving `talkTakeBack` for the

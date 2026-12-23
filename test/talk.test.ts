@@ -245,6 +245,11 @@ test("the phone's talk button: routeOf's pick as its call; nothing named, the ta
   assert.deepEqual(call('Old ask: yes', { answerOnly: true }), { method: 'send', params: { target: 't5', text: 'yes' }, to: 'old-ask' })
   for (const text of ['New task: add a field', 'Laki, hi there', 'Dark mode, darker']) assert.match((call(text, { answerOnly: true }) as { none: string }).none, /^Answer only/, text)
   assert.equal('none' in phoneCall({ target: { kind: 'default' }, rest: 'hm', how: '' }, { tabs: tabs }), true, 'nothing named, nothing waiting: asked who')
+  // M26: a note and a To-do: their own calls, never a message to the tab in front; refused at Answer only
+  assert.deepEqual(call('Note: check the limits', { front: 't1' }), { method: 'noteSave', params: { add: 'check the limits' }, to: 'Notes › Voice' })
+  assert.deepEqual(call('To-do in Shop: update deps', { front: 't1' }), { method: 'todoAdd', params: { project: 'shop', text: 'update deps' }, to: 'Backlog · Shop' })
+  for (const text of ['Note: check the limits', 'To-do in Shop: update deps']) assert.match((call(text, { answerOnly: true }) as { none: string }).none, /^Answer only: (Notes|Backlog)/)
+  assert.deepEqual(phoneCall(routeOf('Note: x', { tabs: list, projects, note: false }), { tabs: list, front: 't1' }), { method: 'send', params: { target: 't1', text: 'Note: x' }, to: 'checkout-flow' }, 'turned off: words like any')
 })
 
 // M8: workflows from the phone: started with Full access, a harmless ask answered at Answer only too
