@@ -300,9 +300,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
           await size(wd, 900)
           await link('laki://settings')()
           await waitFor(() => has('.settings-nav > button.on'), 'Settings')
-          const names = await js<string[]>("[...document.querySelectorAll('.settings-nav > button')].map(b => b.textContent.trim())")
+          const names = await js<string[]>("[...document.querySelectorAll('.settings-nav > button:not(.settings-changed, .settings-back)')].map(b => b.textContent.trim())")
           for (const [i, name] of names.entries()) {
-            await js(`document.querySelectorAll('.settings-nav > button')[${i}]?.click()`)
+            await js(`document.querySelectorAll('.settings-nav > button:not(.settings-changed, .settings-back)')[${i}]?.click()`)
             await nap(250)
             await js("document.querySelectorAll('.settings-main details').forEach(d => (d.open = true)); document.querySelectorAll('.settings-main [aria-expanded=\"false\"]:not([aria-haspopup])').forEach(b => b.click())")
             await nap(200)
