@@ -1178,7 +1178,7 @@ export function App() {
     return () => window.removeEventListener('keydown', f, true)
   }, [picked.length > 0, !!dialog])
   useEffect(() => setPicked(p => (p.some(id => !live.some(w => w.id === id)) ? p.filter(id => live.some(w => w.id === id)) : p)), [live]) // archived or deleted meanwhile
-  // a Browsers page closes (⌘W) as a browser's tab does: no question, the next one of its project selected; Undo (or
+  // a Browsers page closes (⌘W) as a browser's tab does: no question, the next one of its project selected if it's the one shown; Undo (or
   // ⇧⌘T on a Browsers page: reopenPage) opens it again, its name, color, group and pin too (closedPages.ts, the last 10)
   const closed = useRef<ClosedPage[]>(null!)
   closed.current ??= keptLoad(load(KEPT_KEY, []))
@@ -1187,7 +1187,7 @@ export function App() {
   const closePage = async (w: WorkspaceView) => {
     if (going[w.id]) return // a held ⌘W: it's on its way
     const i = order.findIndex(x => x.id === w.id)
-    const next = order.slice(i + 1).find(x => x.project === w.project) ?? order.slice(0, Math.max(0, i)).reverse().find(x => x.project === w.project)
+    const next = ws?.id !== w.id ? undefined : (order.slice(i + 1).find(x => x.project === w.project) ?? order.slice(0, Math.max(0, i)).reverse().find(x => x.project === w.project))
     const p = view?.projects.find(x => x.id === w.project)
     const ids = p && view ? rowsOf(p, view.workspaces).map(x => x.id) : []
     const group = ids.slice(0, ids.indexOf(w.id)).reverse().find(x => !!p?.seps?.some(s => s.id === x))

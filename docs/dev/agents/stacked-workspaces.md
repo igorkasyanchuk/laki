@@ -7,7 +7,7 @@ parent's branch). Ship (ship.ts) opens its PR against the parent's branch while 
 parent's base (`stackBase`). The PR scan, seeing the parent's PR merged, sets the children's `parentMerged`
 (`stackMerged`): nextStep's `restack`, *Move onto <base>* (a click: `wsRestack`, AGENT_NO, not while its agent works):
 `git rebase --onto <the parent's base> <where the two branches part, else parentTip>`, or `git merge <base>` where the
-project merges with merge commits (`config.mergeMethod`); conflicts put back and over to its agent (as `wsUpdate`); then
+project merges with merge commits (`config.mergeMethod`); conflicts put back and over to its agent (as `wsUpdate`; a merge or rebase paused in it: refused, `noneOpen`); then
 its base is that one, the stacking fields go, and with an open PR its branch is pushed with `--force-with-lease
 --force-if-includes` and `gh pr edit <n> --base <base>`. R125: refused first (Fold too) while origin's copy of its branch
 has a commit neither HEAD nor the branch's reflog has (`originAhead`: a teammate's, fetched by anyone; its own, rebased or

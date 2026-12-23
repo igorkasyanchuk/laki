@@ -761,27 +761,27 @@ function against(b: Bot, chat: string, also: string[] = []) {
   const named = (w: Workspace, s: string) => state.tabs.filter(t => t.workspace === w.id && tracked(t) && rtOf(t.id).status === s).map(t => t.name)
   const stands = (w: Workspace) => ({ name: wsShown(w), pr: (pr => pr && { number: pr.number, checks: pr.checks, conflict: pr.state === 'OPEN' && pr.conflict })(prOf(w.id)), check: checks.get(w.id)?.status, running: named(w, 'running'), waiting: named(w, 'waiting') })
   const f = focusOf(b, botThreadOf(chat))
-  return { fact: doneFacts(doneWs.map(stands), f), told: doneFacts(doneWs.filter(w => !phoneHidden(w)).map(stands), state.settings?.recording ? undefined : f) }
+  return { ws: doneWs.map(w => w.id), fact: doneFacts(doneWs.map(stands), f), told: doneFacts(doneWs.filter(w => !phoneHidden(w)).map(stands), state.settings?.recording ? undefined : f) }
 }
 // its Done: held: one follow-up from Laki with why, its answer taken as it is (no notice meanwhile); still a Done: then,
-// it goes to the messenger chat that asked
-function holdDone(b: Bot, chat: string, fact: string) {
+// it goes to the messenger chat that asked. about: the workspaces it's about (botOut's); none: nobody there asked, so nowhere
+function holdDone(b: Bot, chat: string, fact: string, about?: string[]) {
   doneAsked.add(b.id)
   changed()
   const free = () => (doneAsked.delete(b.id), changed())
   wake!.ask(chat, DONE_FACT(fact)).then(
-    r => (free(), /^\s*Done:/i.test(r.text ?? '') && botOut(b.id, r.text)),
+    r => (free(), about && /^\s*Done:/i.test(r.text ?? '') && botOut(b.id, r.text, about)),
     (e: Error) => (free(), log(`bot ${b.name}: ${e.message}`)),
   )
 }
 // a turn of its ended (ai.ts aiAsk): a lane's line in the main chat; A107: a Done: at the end of the user's own turn
-// looked at as a wake-up's is
-export function botTurnEnd(chat: string, text: string, asked: boolean, own: boolean) {
+// looked at as a wake-up's is; tg: the turn came from Telegram, so its held Done: goes there (one from the window: never)
+export function botTurnEnd(chat: string, text: string, asked: boolean, own: boolean, tg: boolean) {
   if (botThreadOf(chat)) botLaneEnd(chat, text, asked)
   const b = botOf(chat)
   if (!b || !own || asked || !wake || !/^\s*Done:/i.test(text)) return
-  const { fact } = against(b, chat)
-  if (fact) setImmediate(holdDone, b, chat, fact) // once this turn has let go of the chat
+  const { fact, ws } = against(b, chat)
+  if (fact) setImmediate(holdDone, b, chat, fact, tg ? ws : undefined) // once this turn has let go of the chat
 }
 // a workspace its wsNew made: Created by, by the bot's name now
 export function botMade(w: { id?: string } | undefined, bot: unknown, chat?: string) {
@@ -1614,10 +1614,10 @@ export function botsWake() {
         // A68: what its workspaces say against it (red checks, a failed Done check, an agent at work; R82: one waiting for
         // you, checks or a Done check still running): said once a wake-up, followed on. R82: the event's workspaces and
         // every one it still follows in this chat (a catch-up's report names none)
-        const { fact, told } = against(b, chat, go.flatMap(e => (e.ws ? [e.ws] : [])))
+        const { fact, told, ws: about } = against(b, chat, go.flatMap(e => (e.ws ? [e.ws] : [])))
         if (!fact) phoneSaid.delete(id) // R94: a Done that passes: the next fact is pushed again
         else if (told && phoneSaid.get(id) !== told) phoneSaid.set(id, told), botPhone(b.name, told) // R94: the same fact once, not each wake-up
-        if (fact && wake) return holdDone(b, chat, fact)
+        if (fact && wake) return holdDone(b, chat, fact, about)
         botOut(id, r.text, go.flatMap(e => (e.ws ? [e.ws] : []))) // M28: its Done: to the messenger chat that asked it
         if (doneOk((r.text ?? '').trim().split('\n')[0], tasks) || !wake) return stop()
         doneAsked.add(id)

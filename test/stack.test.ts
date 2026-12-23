@@ -250,6 +250,11 @@ test("Move onto: a commit on origin's branch this one never had is never pushed 
   await assert.rejects(rig.rpc('wsRestack', { ws: b.id }), /waits for your answer in tm-b: answer it first, then move it once its turn ends/)
   await hook('idle', { hook_event_name: 'Stop', last_assistant_message: 'done' })
   await until(async () => (await rig.tab(b.id)).status === 'idle', 'its turn ended')
+  // a merge paused in it: refused, what's resolved stays
+  git(b.path, 'merge', '-q', '--no-commit', '--no-ff', git(b.path, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'side'))
+  await assert.rejects(rig.rpc('wsRestack', { ws: b.id }), /a merge is paused in tm-b: continue or abort it first, then move it/)
+  git(b.path, 'rev-parse', '--verify', 'MERGE_HEAD')
+  git(b.path, 'merge', '--abort')
   // the teammate
   const mate = join(rig.home, 'mate')
   git(rig.home, 'clone', '-q', '-b', b.branch, remote, mate)

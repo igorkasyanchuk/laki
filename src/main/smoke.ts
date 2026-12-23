@@ -1244,6 +1244,21 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       try {
         const b = await rpc<{ id: string }>('quickNew', { kind: 'browsers', url })
         await waitFor(async () => (await link(`laki://ws/${b.id}`)(), await nap(300), (await was()) === ''), 'its page') // again until the window's view has it
+        // another one deleted by its row while this one shows: this one stays on screen
+        const more = [await rpc<{ id: string }>('quickNew', { kind: 'browsers', url: `${url}?2` }), await rpc<{ id: string }>('quickNew', { kind: 'browsers', url: `${url}?3` })]
+        const [other, third] = more
+        for (const x of more) await waitFor(() => has(row(x.id)), 'its row')
+        await link(`laki://ws/${b.id}`)()
+        await waitFor(() => has(`${row(b.id)}.sel`), 'the first one shown')
+        await pick(row(other.id), 'Delete browser, keep session')
+        await waitFor(async () => !(await has(row(other.id))), 'the other deleted')
+        await nap(300)
+        if (!(await has(`${row(b.id)}.sel`))) throw new Error('deleting another browser moved the window off this one')
+        await rpc('wsRm', { id: third.id })
+        await js("localStorage.removeItem('laki.closedPages')")
+        w.webContents.reload() // the window's own copy of them too
+        await nap(1500)
+        await waitFor(() => has(row(b.id)), 'the window again')
         await pick(row(b.id), 'Delete browser, keep session')
         await waitFor(async () => !(await rows()).length, 'it deleted')
         w.webContents.reload()

@@ -702,7 +702,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     if (said && r.cont) (t.chat.at(-1)!.ask = { id: randomBytes(6).toString('hex'), options: ['Continue'], cont: true }), changed(t) // R74: its summary at the ceiling: Continue goes on
     if (bot) clientBotTurn(t.id, r.text, t.asked ? t.chat.findLast(m => m.ask)?.ask : undefined, p.client) // X12: a client that asked it hears back (its webhook)
     if (bot?.under && p.sender?.bot !== bot.under && !t.asked && /^\s*Done:/i.test(r.text)) botDoneUp(bot, r.text, t.hops ?? 0) // F12: a helper's Done: to its lead (one its lead asked for goes back by laki_bot_message)
-    if (bot) botTurnEnd(t.id, r.text, !!t.asked, !!t.own) // F16: a lane's Done: or ask, a line in the main chat; A107: your turn's Done: looked at
+    if (bot) botTurnEnd(t.id, r.text, !!t.asked, !!t.own, tg) // F16: a lane's Done: or ask, a line in the main chat; A107: your turn's Done: looked at
     return { text: r.text, ...(p.laki && r.cost && { cost: r.cost }) } // W9: the daemon's own ask (botRun: a Bot block's run counts it)
   } catch (e) {
     const msg = ctl.signal.aborted ? 'stopped' : (e as Error).message

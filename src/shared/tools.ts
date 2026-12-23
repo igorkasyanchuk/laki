@@ -1463,7 +1463,7 @@ async function runMany(rpc: Rpc, v: View, refs: string[], text: string) {
       out.push({ ws: ref, error: 'on an SSH host: laki_run a tab there alone' })
       continue
     }
-    if (w && v.tabs.some(x => x.workspace === w.id && x.kind === 'agent')) out.push({ ws: ref, error: "that workspace has an agent: laki_send for a message, or name its shell's tab id for a command" })
+    if (w && v.tabs.some(x => x.workspace === w.id && x.kind === 'agent' && x.status !== 'exited')) out.push({ ws: ref, error: "that workspace has an agent: laki_send for a message, or name its shell's tab id for a command" })
     else if (w) {
       // a session: its shell at its prompt, else a new one (its prompt waited for once, below)
       const sh = v.tabs.find(x => x.workspace === w.id && atPrompt(x)) ?? (await rpc<{ id: string }>('tabNew', { ws: w.id, preset: 'shell' }).then(x => ((made = true), x), () => undefined))

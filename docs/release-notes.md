@@ -19,6 +19,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An archived workspace comes back even when its branch was deleted meanwhile: Restore makes the branch again where it was.
 - *Move onto* and *Fold the stack* never push over a commit someone else put on the PR's branch: they stop and ask you to pull it in first.
 - Rewind, Undo, Update and *Move onto* wait while an agent asks you something: its turn isn't over, so its files don't move under it.
+- Update and *Move onto* stop while a merge or rebase is paused in the workspace: the conflicts already resolved in it stay.
 - A scheduled run that hits its spend or time limit while its agent waits for a permission really stops once you answer: the card says Allow runs this step only.
 - When GitHub's `gh` is signed out, Laki says so: one notification and a bar with *Sign in*, on this Mac or an SSH host. Before, PRs and checks just stopped updating.
 - The Reader's message box grows as a long line wraps, up to 8 lines, and the chat stays at its end.

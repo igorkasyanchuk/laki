@@ -22,6 +22,9 @@ test('A107: the words that go on with it, a link without its token, words quoted
   for (const s of ['what is on my list?', 'additional work is planned', 'Now let us look at the site instead', `also ${'x'.repeat(200)}`]) assert.ok(!followUp(s), s)
   assert.ok(addsItem('add a task about limits') && !addsItem('also, what did it cost?'))
   assert.equal(cleanLink('https://me:pw@x.dev/a?tab=2&access_token=abc&s=a8f3kd93kfld0s9dk3l2k4j5h6g7#id_token=q'), 'https://x.dev/a?tab=2')
+  // the page's own id stays, a token beside it doesn't
+  for (const u of ['https://drive.google.com/open?id=1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms', 'https://www.notion.so/team/Board?p=1f0e2d3c4b5a69788796a5b4c3d2e1f0&pm=s', 'https://x.dev/browse?key=SHOP-12&pageId=9f8e7d6c5b4a39281706f5e4d3c2b1a0']) assert.equal(cleanLink(u), u)
+  assert.equal(cleanLink('https://x.dev/a?id=7&key=a8f3kd93&sessionId=a8f3kd93kfld0s9dk3l2k4j5h6g7&state=a8f3kd93kfld0s9dk3l2k4j5h6g7'), 'https://x.dev/a?id=7')
   assert.throws(() => cleanLink('file:///etc/passwd'), /http or https/)
   assert.ok(quotedIn('Status bar', '<li>\n<b>Status</b> bar</li>') && !quotedIn('bar', '<li>barrel</li>') && !quotedIn('.', 'a.b'))
   const f: BotFocus = { kind: 'link', ref: 'https://x.dev/a', title: 'Backlog', at: 1, items: [{ id: 'a', text: 'limits', state: 'done', at: 1 }, { id: 'b', text: 'status bar', state: 'open', at: 1 }] }

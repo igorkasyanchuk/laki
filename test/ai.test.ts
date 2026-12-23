@@ -866,6 +866,15 @@ test('ai: laki_ui moves the window; laki_find; laki_run in several shells; laki_
   assert.equal(ran.match(/both-21/g)?.length, 2, ran)
   await seen(app, (e: any) => e.ev === 'focus' && e.tab === s1.id, 'its tab shown (Show its work)')
 
+  // its agent ended: the workspace's shell takes the command
+  await rig.rpc('send', { target: `${b.id}/${(await rig.tab(b.id)).id}`, text: 'exit' })
+  await until(async () => (await rig.tab(b.id)).status === 'exited', 'its agent ended')
+  or.answers.push(call('c1b', 'laki_run', { tabs: [b.id], text: 'echo alone-$((20+2))' }))
+  await rig.rpc('aiAsk', { text: 'run it in dark mode' })
+  const q1 = (await rig.rpc('aiState')).chat.at(-1)
+  assert.deepEqual(await rig.rpc('aiAnswer', { id: q1.ask.id, n: 0 }), { ran: true })
+  assert.match((await rig.rpc('aiState')).chat.at(-1).text, /alone-22/)
+
   // delete: what it would lose said, nothing deleted by the model, Yes deletes
   writeFileSync(join(b.path, 'wip.txt'), 'x')
   or.answers.push(call('c2', 'laki_delete', { id: b.id }))

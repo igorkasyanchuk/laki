@@ -9,13 +9,20 @@ export const FOCUS_KINDS = ['link', 'file', 'spec', 'workspace', 'pr'] as const
 export const focusOf = (b: Bot, thread?: string): BotFocus | undefined => (thread ? b.threads?.find(t => t.id === thread) : b)?.focus
 export const focusDone = (f: BotFocus) => f.items.filter(i => i.state === 'done').length
 
-// a link as it may be kept: who it signs in as (its user info), and what looks like a token in its query or hash, left out
-const SIGNED = /(^|[_-])(token|apikey|key|sig|signature|secret|auth|pass|password|code|session|jwt)([_-]|$)/i
+// a link as it may be kept: who it signs in as (its user info), and what looks like a token in its query or hash, left out.
+// Which page it is stays, however long (?id=, ?pageId=, Notion's ?p= and ?v=), and an issue's ?key=SHOP-12
+const SIGNED = /(^|[_-])(token|apikey|sig|signature|secret|auth|pass|password|code|session|jwt)([_-]|$)/i
+const KEY = /(^|[_-])key([_-]|$)/i
+const PAGE = /(^|[_-])(id|p|v)$/i
+const ISSUE = /^[a-z][a-z0-9_]*-\d+$/i
 export function cleanLink(raw: string) {
   const u = new URL(raw)
   if (!/^https?:$/.test(u.protocol)) throw new Error('a link: http or https')
   u.username = u.password = ''
-  for (const [k, v] of [...u.searchParams]) if (SIGNED.test(k) || /^(?=.*\d)(?=.*[a-z])[\w.~+/=-]{24,}$/i.test(v)) u.searchParams.delete(k)
+  for (const [key, v] of [...u.searchParams]) {
+    const k = key.replace(/([a-z])(?=[A-Z])/g, '$1_') // sessionId as session_id
+    if (SIGNED.test(k) || (KEY.test(k) ? !ISSUE.test(v) : !PAGE.test(k) && /^(?=.*\d)(?=.*[a-z])[\w.~+/=-]{24,}$/i.test(v))) u.searchParams.delete(key)
+  }
   if (u.hash.includes('=')) u.hash = ''
   return u.href
 }

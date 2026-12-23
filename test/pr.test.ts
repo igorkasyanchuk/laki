@@ -1311,6 +1311,30 @@ test('#C1: where merging the base in conflicts: each file, its places and kind, 
   assert.match(text, /```text\nnotes/, 'fenced')
 })
 
+test('Update over a paused merge or rebase is refused: what was resolved in it stays, and it can still be continued', async t => {
+  const rig = await fresh(t)
+  const g = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+  const commit = (cwd: string, f: string, text: string) => (writeFileSync(join(cwd, f), text), g(cwd, 'add', '.'), g(cwd, 'commit', '-qm', text.trim()))
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const base = g(rig.repo, 'branch', '--show-current').trim()
+  const mk = (name: string) => rig.rpc('wsNew', { project: p.id, preset: 'none', name, base })
+  const [other, a, b] = [await mk('other'), await mk('pm'), await mk('pr')]
+  commit(other.path, 'f.txt', 'theirs\n')
+  for (const x of [a, b]) commit(x.path, 'f.txt', 'mine\n')
+  commit(rig.repo, 'moved.txt', 'the base moved\n')
+  assert.throws(() => g(a.path, 'merge', other.branch))
+  assert.throws(() => g(b.path, 'rebase', other.branch))
+  for (const x of [a, b]) writeFileSync(join(x.path, 'f.txt'), 'both\n'), g(x.path, 'add', 'f.txt')
+  for (const [x, name, kind] of [[a, 'pm', 'merge'], [b, 'pr', 'rebase']] as const)
+    for (const how of [undefined, 'rebase']) {
+      await assert.rejects(rig.rpc('wsUpdate', { ws: x.id, how, fetch: how === undefined }), new RegExp(`a ${kind} is paused in ${name}: continue or abort it first, then update`))
+      assert.equal(g(x.path, 'show', ':f.txt'), 'both\n', `${kind}: still resolved`)
+    }
+  assert.deepEqual(await rig.rpc('wsUpdate', { ws: a.id, how: 'continue' }), { continued: 'merge' })
+  assert.deepEqual(await rig.rpc('wsUpdate', { ws: b.id, how: 'continue' }), { continued: 'rebase' })
+  assert.deepEqual(await rig.rpc('wsUpdate', { ws: a.id }), { merged: true }) // over: it updates
+})
+
 test("P0: Update's merge and rebase run none of the repo's git hooks (they'd run as you, outside any sandbox)", async t => {
   const rig = await fresh(t)
   const g = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8' })

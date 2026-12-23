@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import type { Workspace } from '../shared/types.ts'
 import { changed, exec, findProject, findWs, git, gitGuard, hasRef, prs, SAFE_GIT, save, send, state, tabsOf, tracked, wsArchive, wsLog, wsRm } from './core.ts'
 import { scanStats, splitPlan, treeOf, turnIndex } from './files.ts'
-import { atWork, scanPRs } from './pr.ts'
+import { atWork, noneOpen, putBack, scanPRs } from './pr.ts'
 import { hooksOf, hooksSnap, shipSecrets } from './ship.ts'
 
 type NewOn = { on?: unknown; project?: unknown; base?: unknown; branch?: unknown }
@@ -76,6 +76,7 @@ export async function wsRestack(o: { ws: string; from?: { tab?: string } }, was?
   if (!follow && (!ws.parent || !ws.parentMerged)) throw new Error(`${ws.name ?? ws.id} isn't on top of a merged workspace`)
   gitGuard(ws, 'moved') // a planted rebase todo: before its git runs
   atWork(ws, 'move it', o.from?.tab)
+  noneOpen(ws, 'move it')
   await originAhead(ws)
   const onto = follow ? parent!.branch : ontoOf(ws)
   const has = (r: string) => git(ws, 'rev-parse', '--verify', '-q', `${r}^{commit}`).then(s => s.trim(), () => '')
@@ -89,8 +90,8 @@ export async function wsRestack(o: { ws: string; from?: { tab?: string } }, was?
   if (!follow) await git(ws, ...SAFE_GIT, 'fetch', '--quiet', 'origin', `refs/heads/${remote.slice('origin/'.length)}`).catch(() => {})
   const target = !follow && onto !== remote && (await has(remote)) && (await git(ws, 'merge-base', '--is-ancestor', onto, remote).then(() => true, () => false)) ? remote : onto
   if (!merges && !tip) throw new Error(`where ${ws.name ?? ws.id} left ${parent?.name ?? 'its parent'} isn't known: rebase it yourself (git rebase --onto ${onto} <its parent's last commit>)`)
-  const stop = async (how: string, e: unknown) => {
-    await git(ws, ...SAFE_GIT, how, '--abort').catch(() => {})
+  const stop = async (how: 'merge' | 'rebase', e: unknown) => {
+    await putBack(ws, how, e)
     const why = String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]
     const agent = tabsOf(ws.id).find(t => t.kind === 'agent' && tracked(t))
     if (!agent) throw new Error(`moving onto ${onto} conflicts (put back as it was): ${why}`)

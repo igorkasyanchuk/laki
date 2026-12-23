@@ -1394,4 +1394,22 @@ test('M28: a bot asked from Telegram sends its later routine and Done lines ther
   await rig.rpc('scheduleRun', { id: s.id })
   const line = await until(() => b.of('sendMessage').find(c => /^🤖 <b>Helper Bot<\/b>: Done: the nightly passed/.test(c.body.text)), 'its routine line in the chat')
   assert.ok(!line!.body.text.includes('ghp_fakeTelegramToken'), 'a secret masked')
+  // a Done: held (an item not checked), then said again: to Telegram when it was asked there, never when asked in the window
+  await rig.rpc('telegramSet', { level: 'control' })
+  const chat = `bot:${helper.id}`
+  const free = () => until(async () => !(await rig.rpc('aiState', { chat })).busy, 'free')
+  const held = async (ask: () => unknown, day: string) => {
+    await free()
+    or.answers.push(reply({ content: `Done: the ${day} row is on the board, as you asked today.` }), reply({ content: `Done: the ${day} row is there, seen on the board now.` }))
+    await ask()
+    await until(async () => (await rig.rpc('aiState', { chat })).chat.some((m: any) => m.text?.startsWith(`Done: the ${day} row is there`)), 'said again')
+    await free()
+  }
+  const out = (words: string) => b.of('sendMessage').filter(c => c.body.text.includes(words)).length
+  or.answers.push(reply({ content: '', tool_calls: [{ id: 'f1', type: 'function', function: { name: 'laki_bot_focus', arguments: JSON.stringify({ op: 'set', kind: 'link', ref: 'https://127.0.0.1:1/board', title: 'Board', items: ['a new row'] }) } }] }), reply({ content: 'The board it is.' }))
+  await rig.rpc('botAsk', { id: helper.id, text: 'We work on the board' })
+  await held(() => rig.rpc('botAsk', { id: helper.id, text: 'is it in?' }), 'Tuesday')
+  await held(() => b.message('Helper Bot: is it in now?'), 'Friday')
+  await until(() => out('the Friday row is there') === 1, 'the one asked there')
+  assert.equal(out('the Tuesday row'), 0, 'nothing of the one asked in the window')
 })

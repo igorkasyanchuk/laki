@@ -1037,6 +1037,15 @@ export function atWork(ws: Workspace, what: string, but?: string) {
   if (by('waiting')) throw new Error(`${by('waiting')} waits for your answer in ${ws.name ?? ws.id}: answer it first, then ${what} once its turn ends`)
 }
 
+// git stopped in the middle of another merge or rebase there: one more refuses to start, and its --abort would throw away
+// what's resolved. ponytail: this Mac's folders (opOf); on an SSH host putBack alone keeps it
+export function noneOpen(ws: Workspace, what: string) {
+  const op = ws.host ? undefined : opOf(ws.path)
+  if (op) throw new Error(`a ${op.kind} is paused in ${ws.name ?? ws.id}: continue or abort it first, then ${what}`)
+}
+// one that stopped, put back as it was; git's 128: it never started, so what's paused there isn't its own
+export const putBack = async (ws: Workspace, how: 'merge' | 'rebase', e: unknown) => void ((e as { code?: unknown }).code !== 128 && (await git(ws, ...SAFE_GIT, how, '--abort').catch(() => {})))
+
 // F8: Update (the status bar's ↓n): the base merged into the workspace's branch when that is clean (merge-tree said so:
 // git merge, no editor), else over to its agent, as the fix-conflicts switch says it; rebase: onto the base, put back
 // as it was when it stops. Never a fetch, never a push; no hooks, no fsmonitor (SAFE_GIT: a repo's hooks would run as you,
@@ -1066,6 +1075,7 @@ export async function wsUpdate(o: { ws: string; how?: unknown; fetch?: boolean /
   }
   if (ws.kind !== 'worktree' || !ws.base) throw new Error(`${ws.id} has no base branch to update from`)
   gitGuard(ws, 'updated') // a planted rebase todo or submodule config: before its git runs
+  noneOpen(ws, 'update')
   const remote = o.fetch === true && /^origin\/(.+)/.exec(ws.base)?.[1]
   // refs/heads/: a branch may be named --upload-pack=…, which git would read as an option and run
   if (remote) await git(ws, ...SAFE_GIT, 'fetch', 'origin', `refs/heads/${remote}`).catch(e => { throw new Error(`fetching ${ws.base}: ${firstLine((e as { stderr?: string }).stderr || (e as Error).message)}`) })
@@ -1073,7 +1083,7 @@ export async function wsUpdate(o: { ws: string; how?: unknown; fetch?: boolean /
   if (o.how === 'rebase') {
     busy()
     await git(ws, ...SAFE_GIT, 'rebase', ws.base).catch(async e => {
-      await git(ws, ...SAFE_GIT, 'rebase', '--abort').catch(() => {})
+      await putBack(ws, 'rebase', e)
       throw new Error(`rebase onto ${ws.base} stopped (put back as it was): ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`)
     })
     wsLog(ws, `update: rebased onto ${ws.base}`)
@@ -1083,7 +1093,7 @@ export async function wsUpdate(o: { ws: string; how?: unknown; fetch?: boolean /
   if ((await mergeClean(ws)) === false) return { ...tellAgent(ws, `This branch is behind ${ws.base}, and merging it in conflicts. Merge it in (git merge ${ws.base}; no rebase, no force push), resolve the conflicts keeping what both sides meant, run what you can locally, commit the merge, then say what you changed.` + (await conflictLines(ws))), told: true }
   busy()
   await git(ws, ...SAFE_GIT, 'merge', '--no-edit', ws.base).catch(async e => {
-    await git(ws, ...SAFE_GIT, 'merge', '--abort').catch(() => {}) // merge-tree had no answer and it conflicts: put back as it was
+    await putBack(ws, 'merge', e) // merge-tree had no answer and it conflicts: put back as it was
     throw new Error(`merging ${ws.base} in: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`)
   })
   wsLog(ws, `update: merged ${ws.base} in`)
