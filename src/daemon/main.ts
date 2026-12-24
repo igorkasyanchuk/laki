@@ -514,7 +514,7 @@ const api = {
     // A18: --reuse: an idle or asleep agent tab that fits, sent the prompt (woken) instead of a new one
     const parent = core.agentTab(caller) ?? core.agentTab(from)
     const byBot = typeof ofBot === 'string' ? ofBot : undefined // A41: main.ts' own word, never the caller's
-    const fit = p.reuse && spec.kind === 'agent' && spec.preset ? resourcesMod.helperFit(at.id, { preset: spec.preset, name: p.name, model: p.model, effort: p.effort, parent: parent?.id, bot: byBot }) : undefined
+    const fit = p.reuse && spec.kind === 'agent' && spec.preset ? resourcesMod.helperFit(at.id, { preset: spec.preset, name: p.name, model: p.model, effort: p.effort, perm: spec.perm, sandbox: spec.sandbox, parent: parent?.id, bot: byBot }) : undefined
     if (fit) {
       if (byBot && close === true) fit.closeRead = true
       if (p.prompt) core.send({ target: fit.id, text: p.prompt, whenIdle: true, follow })

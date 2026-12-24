@@ -14,7 +14,7 @@ import { agyChat } from './agentUsage.ts'
 import { scanArtifacts } from './artifacts.ts'
 import { progName } from './peer.ts'
 import { wsPort } from '../shared/isolation.ts'
-import { bgTell, broadcast, changed, CLONE_DIRS, findTab, findWs, log, machine, ports, recHidden, prs, procs, projectConfig, queued, restoreNow, childEnv, shell, rt, rtOf, run, save, used, sessions, spawnTab, state, storageHas, tabStatus } from './core.ts'
+import { bgTell, broadcast, changed, CLONE_DIRS, findTab, findWs, log, machine, modeNow, modeStart, ports, recHidden, prs, procs, projectConfig, queued, restoreNow, childEnv, shell, rt, rtOf, run, save, used, sandboxed, sessions, spawnTab, state, storageHas, tabStatus } from './core.ts'
 import { syncBranches } from './pr.ts'
 import { ranOf, scriptLog } from './scriptLogs.ts'
 import { gitFacts } from './gitTidy.ts'
@@ -328,9 +328,13 @@ const resumable = (t: Tab) =>
 export const HELPERS = 3
 export const helpersOf = (parent: string) => state.tabs.filter(t => t.parentTab === parent)
 // A41: bot: its own only (Tab.byBot), never yours nor another bot's, nor one you promoted
-export function helperFit(ws: string, o: { preset: string; name?: string; model?: string; effort?: string; parent?: string; bot?: string }) {
+// S84: a mode asked for (perm; '': the agent's own) is the one it's in now, asleep the one it wakes in; not known now: it
+// doesn't fit. So with the sandbox. Not asked for: any, as its model
+const actsAs = (t: Tab, o: { perm?: string; sandbox?: boolean }) =>
+  (o.perm === undefined || (asleep.has(t.id) ? modeStart(t) ?? 'default' : rt.get(t.id)?.modeUnknown ? 'unknown' : modeNow(t) ?? 'default') === (o.perm || 'default')) && (o.sandbox === undefined || sandboxed(t) === o.sandbox)
+export function helperFit(ws: string, o: { preset: string; name?: string; model?: string; effort?: string; perm?: string; sandbox?: boolean; parent?: string; bot?: string }) {
   const name = o.name?.trim().toLowerCase()
-  return state.tabs.find(t => t.workspace === ws && t.kind === 'agent' && t.preset === o.preset && (!o.parent || (t.parentTab === o.parent && !t.userTouched)) && (!o.bot || helperOf(t, o.bot)) && (!name || (t.name.toLowerCase().startsWith(name) && !/[\p{L}\p{N}]/u.test(t.name[name.length] ?? ''))) && (!o.model || t.model === o.model) && (!o.effort || t.effort === o.effort) /* A82 */ && isLive(t) && tabStatus(t.id) === 'idle' && !t.riskHeld && !t.queue?.length && !rt.get(t.id)?.limit)
+  return state.tabs.find(t => t.workspace === ws && t.kind === 'agent' && t.preset === o.preset && (!o.parent || (t.parentTab === o.parent && !t.userTouched)) && (!o.bot || helperOf(t, o.bot)) && (!name || (t.name.toLowerCase().startsWith(name) && !/[\p{L}\p{N}]/u.test(t.name[name.length] ?? ''))) && (!o.model || t.model === o.model) && (!o.effort || t.effort === o.effort) /* A82 */ && actsAs(t, o) && isLive(t) && tabStatus(t.id) === 'idle' && !t.riskHeld && !t.queue?.length && !rt.get(t.id)?.limit)
 }
 const helperOf = (t: Tab, bot: string) => t.byBot === bot && t.helper !== false && !t.userTouched
 // A41: one of its own a bot may close unasked: its work done and told, nothing of yours in it (a draft, a queue, a held

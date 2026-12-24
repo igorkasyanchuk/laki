@@ -2762,11 +2762,9 @@ export const tabNeverAsks = (t: Tab) => (pr => neverAsks(t.preset, t.perm ?? pr?
 export function modeNow(t: Tab): string | undefined {
   const r = rt.get(t.id)
   if (r?.modeUnknown) return
-  if (r?.mode) return r.mode
-  const pr = presetOf(t)
-  const args = ownArgs(t.preset, pr?.args)
-  return permInArgs(t.preset, args) ? permOfArgs(t.preset, args) : t.perm || pr?.perm
+  return r?.mode ?? modeStart(t)
 }
+export const modeStart = (t: Tab) => ((pr, args) => (permInArgs(t.preset, args) ? permOfArgs(t.preset, args) : t.perm ?? pr?.perm) || undefined)(presetOf(t), ownArgs(t.preset, presetOf(t)?.args)) // the mode a (re)start is in ('': the agent's own, over its profile's)
 export function bypassNo(t: Tab) {
   if (policy()?.bypass === false) return 'Your managed policy requires approvals'
   if (sandboxed(t)) return 'Its sandbox rules this out'

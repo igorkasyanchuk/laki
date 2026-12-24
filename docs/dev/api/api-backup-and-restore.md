@@ -90,7 +90,7 @@
   unlinked, a line each);
 - A18, reuse or reap: an agent tab an agent opens in its own workspace is its helper (`parentTab`, addTab). `tabNew`'s
   `reuse` (`laki tab --reuse`, laki_new_tab's): resources.ts `helperFit` (an idle or asleep agent tab of that preset, its
-  name or one starting with it, its model when given; an agent's: one of its own helpers you never touched) gets the
+  name or one starting with it, its model, mode (S84: `modeNow`, asleep `modeStart`) and sandbox when given; an agent's: one of its own helpers you never touched) gets the
   prompt (`send`, which wakes it), `{ ...tab, reused: true }`; none: a new tab. After a new helper, `helperTidy`: past
   `HELPERS` (3) idle ones of that parent, the oldest unused sleeps (none `userTouched`: core's `touched` marks a helper
   you typed in, messaged or answered; none that can't resume). `tabSleep` (`laki sleep`) from an agent: only a helper it

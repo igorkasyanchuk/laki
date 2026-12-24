@@ -32,6 +32,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - After a restart a bot hears every agent it waits on in one workspace, not only the first; what an agent told its bot while bots were paused is there after Resume; and two agents that finish while one Done check runs are each told once.
 - Changes and Review read and draw a diff again only when something in it changed, and Review keeps the files you opened with *Load diff*.
 - A long chat with a bot or Laki AI sends its windows and your phone only what changed in it, not all of its messages each time.
+- `laki tab --reuse` with a mode or a sandbox asked for (`--perm plan`) takes only a helper that's in it, else opens a new tab: a read-only review went to one that edits files.
 
 ## 0.109.0 · Dec 23, 2026
 
