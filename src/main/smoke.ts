@@ -1773,7 +1773,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const reply = (n: number) => js(`document.querySelectorAll('.reader .rd-agent .msg-acts button[aria-label^="Reply"]')[${n}].click()`)
       const strip = () => js<string>("document.querySelector('.rd-box .rd-re')?.textContent ?? ''")
       await reply(0)
-      await waitFor(async () => (await strip()).startsWith('Replying to: Two helpers'), 'the strip')
+      await waitFor(async () => (await strip()).startsWith('Replying to: Waiting on both'), 'the strip')
       await js("document.querySelector('.reader .rd-box textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))")
       await waitFor(async () => !(await strip()), 'Esc drops it')
       await reply(0)
@@ -1786,7 +1786,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const at = await js<{ x: number; y: number }>("(r => ({ x: r.x + r.width / 2, y: r.bottom - 12 }))([...document.querySelectorAll('.reader-scroll .rd-agent:has(> .msg-acts)')].at(-1).getBoundingClientRect())")
       mouse('mouseMove', at.x, at.y) // Copy and Reply under the answer it's over
       await waitFor(() => js<boolean>("getComputedStyle([...document.querySelectorAll('.reader-scroll .rd-agent > .msg-acts')].at(-1)).opacity === '1'"), 'its bar')
-    }, async () => (await js<string>("document.querySelector('.rd-box .rd-re')?.textContent ?? ''")).startsWith('Replying to: Two helpers') && (await js<string>("document.querySelector('.reader .rd-box textarea').value")) === 'do this one differently'],
+    }, async () => (await js<string>("document.querySelector('.rd-box .rd-re')?.textContent ?? ''")).startsWith('Replying to: Waiting on both') && (await js<string>("document.querySelector('.reader .rd-box textarea').value")) === 'do this one differently'],
     ['reply-to-source', click('.rd-box .rd-re .grow'), '.reader-scroll .rd-agent.rd-hit'], // U109: its quote goes to the message
     ['reply-to-off', () => js("document.querySelector('.rd-box .rd-re [aria-label^=\"Not a reply\"]').click()"), async () => !(await has('.rd-box .rd-re')) && (await js<string>("document.querySelector('.reader .rd-box textarea').value")) === 'do this one differently'],
     // V84: a split pane's Reader is too narrow for Copy and Reply beside the column: under the last line, never over it
@@ -2162,6 +2162,36 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       for (const k of ['ArrowDown', 'ArrowDown', 'Escape']) await press(k), await nap(150)
       await type('')
     }, async () => (await has('.bots-page .ai-composer textarea')) && !(await has('.pi-complete'))],
+    // R164: its box from a line to its cap and scrolled, typed as you would: it never shrinks, and stays at the end as you
+    // type there, where it was as you type in the middle; the caret readable, in front or not; Broadcast mode's copy as wide as its text
+    ['bot-caret', async () => {
+      const el = "document.querySelector('.bots-page .ai-composer textarea')"
+      const add = async (t: string) => (await w.webContents.insertText(t), await nap(60)) // as typed; the scroll to the caret: the next frame's
+      const at = () => js<{ h: number; top: number; left: number }>(`(e => ({ h: e.offsetHeight, top: Math.round(e.scrollTop), left: Math.round(e.scrollHeight - e.clientHeight - e.scrollTop) }))(${el})`)
+      w.webContents.focus()
+      await js(`${el}.focus()`)
+      let was = await at()
+      for (let i = 0; i < 30; i++) {
+        await add(i % 5 === 2 ? 'one long line that wraps over the box, and then some more of it so it wraps at any width '.repeat(3) : `line ${i + 1}`)
+        await add('\n')
+        const now = await at()
+        if (now.h < was.h || now.top < was.top || now.left > 24) throw new Error(`line ${i + 1}: ${JSON.stringify(was)} to ${JSON.stringify(now)}`)
+        was = now
+      }
+      if (!was.top) throw new Error('never scrolled')
+      for (const c of 'last') await add(c)
+      if ((await at()).h !== was.h || (await at()).left > 24) throw new Error(`typed at the end: ${JSON.stringify(await at())}`)
+      await js(`${el}.setSelectionRange(${el}.value.length >> 1, ${el}.value.length >> 1), ${el}.blur(), ${el}.focus()`)
+      await add('m')
+      const mid = await at()
+      for (const c of 'iddle') await add(c)
+      if ((await at()).top !== mid.top || (await at()).h !== mid.h) throw new Error(`typed in the middle: ${JSON.stringify(mid)} to ${JSON.stringify(await at())}`)
+      const ink = () => js<boolean>(`(() => { const p = document.createElement('i'); p.style.color = 'var(--accent-ink)'; document.documentElement.append(p); const x = getComputedStyle(p).color; p.remove(); return getComputedStyle(${el}).caretColor === x })()`)
+      for (const front of [false, true]) if (w.webContents.send('front', front), await nap(200), !(await ink())) throw new Error(`the caret's color, ${front ? 'in front' : 'behind another app'}`)
+      await rpc('settingsSet', { broadcast: true })
+      await add(' see /Users/someone/projects/shop ')
+      await waitFor(() => js<boolean>(`document.querySelector('.bc-mirror')?.clientWidth === ${el}.clientWidth && document.querySelector('.bc-mirror').scrollHeight === ${el}.scrollHeight`), "Broadcast mode's copy, as wide as the text")
+    }, async () => (await rpc('settingsSet', { broadcast: false }), await js(`(e => (e.select(), document.execCommand('delete')))(document.querySelector('.bots-page .ai-composer textarea'))`), await js<boolean>("document.querySelector('.bots-page .ai-composer textarea').value === '' && !document.querySelector('.bc-mirror')"))],
     ['bot-pins', async () => (botAi?.close(), await rpc('botSet', { id: (await rpc<View>('state')).bots![0].id, pinned: true, railPin: true }), await waitFor(() => has('.rail-pin[aria-label^="Reviewer"]'), 'its rail pin')), () => js<boolean>("!!document.querySelector('.bots-pinned .bot-row .glyph') && !document.querySelector('.settings-page[aria-label=\"Bots\"] > .settings-head [aria-label^=\"Close\"]') && document.querySelector('.main')?.dataset.flush === ''")],
     ['bot-memory', () => clickText('.bot-bar [role=tab]', 'Memory'), () => has('.bot-mem-tab .mem-new textarea')],
     ['bot-settings', async () => {

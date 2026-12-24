@@ -189,7 +189,8 @@
   background and panels, so a light theme's bright accent stays bright where it fills; the selection is the accent at `--sel-a` (`::selection`;
   `selAlpha`: `SEL_A`, 30%, a light theme's `SEL_A_LIGHT`, 24%, less where its text wouldn't read 4.5:1, 7:1 in High contrast, on those same backgrounds;
   `test/contrast.test.ts`), grey while the window isn't in use (`html.away`), and every field's caret is the accent
-  (`:where(input, textarea, [contenteditable])`, a rule's own winning: a PIN's boxes); `--on-waiting`/`--on-error` are
+  as text, `--accent-ink` (R164: readable in every theme and with your own accent, and not greyed by `html.away`, whose `--accent` on `.app` is the fills';
+  `:where(input, textarea, [contenteditable])`, a rule's own winning: a PIN's boxes); `--on-waiting`/`--on-error` are
   labels on those fills (`onAccent`). `test/contrast.test.ts` holds every theme to WCAG ratios (text 4.5; hints, status
   marks and terminal colors 3, a mark on the selection 2.5 (its shape tells it too), the dim grey 2.5; on the main area,
   the sidebar, the rail, panels and the selection; a gradient theme's on both ends): a new theme or color must pass it. A look that fills a selected tab or row gives its marks the text's

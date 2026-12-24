@@ -126,8 +126,9 @@ function boxes() {
       z = Math.max(z, Number(st.zIndex) || 0)
       if (st.overflow !== 'visible') (c => Object.assign(v, { t: Math.max(v.t, c.top), l: Math.max(v.l, c.left), b: Math.min(v.b, c.bottom), r: Math.min(v.r, c.right) }))(a.getBoundingClientRect())
     }
-    const clip = `inset(${v.t - r.top}px ${r.right - v.r}px ${r.bottom - v.b}px ${v.l - r.left}px)`
-    Object.assign(m.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, zIndex: String(z + 1), color: m.dataset.color ?? '', whiteSpace: box instanceof HTMLTextAreaElement ? 'pre-wrap' : 'pre', clipPath: clip, display: v.b > v.t && v.r > v.l ? '' : 'none' })
+    const bar = Math.max(0, box.offsetWidth - box.clientWidth - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth)) // R164: a scrolled box's scrollbar takes room from its text: the copy wraps as it does, or the caret sits off its letters
+    const clip = `inset(${v.t - r.top}px ${Math.max(0, r.right - bar - v.r)}px ${r.bottom - v.b}px ${v.l - r.left}px)`
+    Object.assign(m.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width - bar}px`, height: `${r.height}px`, zIndex: String(z + 1), color: m.dataset.color ?? '', whiteSpace: box instanceof HTMLTextAreaElement ? 'pre-wrap' : 'pre', clipPath: clip, display: v.b > v.t && v.r > v.l ? '' : 'none' })
     const text = box.value + (box.value.endsWith('\n') ? '​' : '') // a last empty line keeps its height
     if (m.textContent !== text) m.textContent = text
     m.scrollTop = box.scrollTop

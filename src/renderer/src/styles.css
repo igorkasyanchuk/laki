@@ -191,7 +191,7 @@ select:not([multiple], [size], :disabled):hover { --muted: var(--fg); }
 .model-pick:hover > .icon-svg { color: var(--fg); }
 ::selection { background: color-mix(in srgb, var(--accent) var(--sel-a), transparent); color: inherit; } /* --sel-a: themes.ts selAlpha, less where its text wouldn't read */
 html.away ::selection { background: color-mix(in srgb, var(--fg) 16%, transparent); } /* the window not in use: grey */
-:where(input, textarea, [contenteditable]) { caret-color: var(--accent); } /* the caret follows the accent everywhere (a rule's own wins: a PIN's boxes) */
+:where(input, textarea, [contenteditable]) { caret-color: var(--accent-ink); } /* the caret follows the accent everywhere, as text does (R164): readable in every theme, and not greyed with the accent's fills (html.away); a rule's own wins: a PIN's boxes */
 .spacer, .grow { flex: 1; }
 .muted { color: var(--muted); }
 .small { font-size: var(--fs-2); }
@@ -274,7 +274,7 @@ html.away ::selection { background: color-mix(in srgb, var(--fg) 16%, transparen
 .pin-boxes:not(:focus-within):hover .pin-box { border-color: color-mix(in srgb, var(--fg) 28%, var(--line)); }
 .pin-box.full { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: color-mix(in srgb, var(--accent) 6%, var(--bg)); animation: pin-pop 0.18s ease-out; }
 .pin-boxes:focus-within .pin-box.at { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 26%, transparent); }
-.pin-boxes:focus-within .pin-box.at::after { content: ''; width: 2px; height: 42%; border-radius: var(--r-xs); background: var(--accent); animation: pin-caret 1s steps(1) infinite; }
+.pin-boxes:focus-within .pin-box.at::after { content: ''; width: 2px; height: 42%; border-radius: var(--r-xs); background: var(--accent-ink); animation: pin-caret 1s steps(1) infinite; }
 .pin-boxes.bad .pin-box { border-color: color-mix(in srgb, var(--error) 70%, var(--line)); }
 .pin-card > .pin-boxes.shake { animation: pin-shake 0.4s; } /* not its rise's delay */
 .pin-card.ok .pin-box { border-color: color-mix(in srgb, #22c55e 60%, var(--line)); }

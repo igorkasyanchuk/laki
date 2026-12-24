@@ -37,6 +37,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A setup script that fails is said over its agent's box and on the workspace's row, with its last lines, *Run setup again*, *Tell the agent* and *Dismiss*; it used to go unseen while the agent started in a half-made worktree.
 - `laki next`: what needs you now, over every workspace, in the terminal: questions first, then what broke, then what can move on, with the command that does it (`--count` for a shell prompt, `--json` for a script).
 - Quiet works from a phone at *Answer only*, as it does from Telegram: a tap on it did nothing but show an error.
+- The text cursor is easy to see in every box and every theme: it takes your accent as text does, not as a fill, which was nearly invisible in some themes and greyed when Laki thought it was behind another app; in Broadcast mode it's back beside its letters in a long message.
 
 ## 0.109.0 · Dec 23, 2026
 
