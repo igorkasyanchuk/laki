@@ -375,7 +375,8 @@ workspace; chips over the list (text.ts `ACT_CHIPS`, `actIn`: All, Answers, PRs,
 `BotJoin` on `Bot.joins` (5 at most; state.json), and follows each tab it follows no other way. bots.ts `event` gives each event its
 `calm` (a turn that ended as it should, a Done check passed, a PR opened, passed, reviewed or merged): one of a join's tab (a PR's: its
 workspace) is kept with `hold`, in events.json as any, its `to` the chat the join was asked in. `joinEnd` counts the tab (`done`,
-or `lost`: an error, a close, a stop: those, an ask and a limit go at once). The last tab, `by` (`joinTick`, botsTick's) or *Wake now*
+or `lost`: an error, a close, a stop: those, an ask and a limit go at once). W60: not while the bot's own message still
+waits in that tab's queue (`toCome`): the turn before it (yours) is told as ever, the join goes on to that message's turn. The last tab, `by` (`joinTick`, botsTick's) or *Wake now*
 (`botShowNow { id, join }`): `joinOver` lets them go under one line of Laki's, so the bot takes one turn for them all.
 `joinHear` hears an end nothing told (first in `botsCatchUp`, a restart's; in `joinTick`, a tab a minute idle: the bot was Off, or
 a quiet screen ended its turn with no hook); its own close of a tab (`joinLeave`) and `cancel` drop it quietly.

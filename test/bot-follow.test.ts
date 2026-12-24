@@ -395,6 +395,45 @@ test('A42: four tabs, one wake with what came of each; an error at once, the res
   assert.match(await heard(m + 1), /2 of 2 done[^]*unheard/)
 })
 
+test("W60: a wait on several tabs doesn't end at the turn before the bot's own queued message: one wake, with that message's answer; its tab closed first: said, not waited on", async t => {
+  const { or, rig, p, bot, as, turn, end, send, heard, lakis, tabs, waits, chatOf } = await world(t, { LAKI_QUIET_MS: '30000' })
+  const own = async (name: string) => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name, ...as })
+    const tab = await until(() => rig.tab(ws.id), 'its agent')
+    await until(async () => /> $/m.test(await rig.screen(tab.id)) && (await tabs()).find((x: any) => x.id === tab.id).status === 'idle', `${name} up`)
+    return { ws: ws.id as string, tab: tab.id as string }
+  }
+  const joins = async () => (await rig.rpc('state')).bots[0].joins
+  const both = async (one: { tab: string }, two: { tab: string }, q: string) => {
+    await rig.rpc('send', { target: one.tab, text: 'hush: yours first' }) // U: the user's
+    await turn(one.tab)
+    assert.equal((await send(one.tab, q)).queued, 1)
+    await send(two.tab, 'hush: the other part'), await turn(two.tab)
+    or.answers.push(call('laki_bot_wake', { tabs: [one.tab, two.tab] }), reply({ content: 'I wait.' }))
+    await rig.rpc('botAsk', { id: bot.id, text: 'wait for them' })
+    await end(two.tab, 'the other part is in')
+    await until(async () => (await joins())?.[0]?.done.length === 1, 'one of two')
+  }
+  const [one, two] = [await own('one'), await own('two')]
+  await both(one, two, 'hush: then mine')
+  await end(one.tab, 'yours is done')
+  assert.deepEqual([(await joins())?.[0]?.done, (await lakis()).length], [[two.tab], 0], 'still waited on')
+  await until(async () => (await waits()).includes(`${one.tab} armed`), 'its message typed')
+  await turn(one.tab)
+  await end(one.tab, 'mine is done')
+  const said = await heard(1)
+  assert.match(said, /2 of 2 done/)
+  for (const w of [/the other part is in/, /mine is done/]) assert.match(said, w)
+  await sleep(700)
+  assert.deepEqual([(await lakis()).length, await joins()], [1, undefined])
+  // the tab closed with its message still in the queue: nothing comes of it
+  await until(async () => !(await waits()).length && !(await chatOf()).busy, 'read')
+  await both(one, two, 'hush: never read')
+  await rig.rpc('tabClose', { id: one.tab })
+  assert.match(await heard(2), /was closed \(its tab\) before it finished/)
+  assert.equal(await joins(), undefined)
+})
+
 test('R64: a wait on two tabs that ends while its bot is Off: what the first said is let go on disk too, read after a restart; one held for no wait at all heals', async t => {
   const { or, rig, bot, agent, send, turn, end, lakis, chatOf } = await world(t, { LAKI_QUIET_MS: '30000' })
   const two = [await agent('claude', 'one'), await agent('claude', 'two')]

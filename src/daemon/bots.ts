@@ -1297,13 +1297,15 @@ function event(wsId: string | undefined, what: string, quoted?: string, stand?: 
     const j = joinOf(x.bot, tab, ws.id)
     evAdd(x.bot, { ...(j && calm && joinHolds(j)), ws: ws.id, text: `- ${where(ws)}: ${what}${q}`, ...(stand && { stand }), ...(x.with && { with: true as const }), ...(x.thread && { thread: x.thread }), ...(over.length && { follow: over.map(f => f.id) }) })
     if (over.length) save()
-    if (j && tab && end === 'done') joinEnd(x.bot, j, tab, calm)
+    if (j && tab && end === 'done' && !toCome(x.bot, tab)) joinEnd(x.bot, j, tab, calm)
   }
   if (told.length) setImmediate(botsWake) // after the hook's other listeners (a check starting, a workflow's)
 }
 // ---------- A42: several tabs, one wake (laki_bot_wake's tabs): each one's clean end waits in its events (Ev.hold) till
 // the last one's, or `by`; an error, a close, a stop, an ask, a limit goes at once, the rest waited on still
 const joinOf = (bot: string, tab: string | undefined, ws: string) => state.bots?.find(b => b.id === bot)?.joins?.find(j => j.tabs.some(t => (tab ? t.id === tab : t.ws === ws)))
+// W60: the bot's own message still waits in that tab's queue: the end of the turn before it isn't what it waits on
+const toCome = (bot: string, id: string) => (t => !!t?.queue?.length && !t.queueHeld && sessions.get(id)?.exited === false && !!t.follows?.some(f => f.bot === bot && f.state === 'queued'))(state.tabs.find(t => t.id === id))
 const joinHolds = (j: BotJoin) => ({ hold: j.id, to: j.thread ?? '' })
 const joinName = (t: BotJoin['tabs'][number]) => (w => `${t.agent} in ${w ? where(w) : JSON.stringify(t.ws)}`)(state.workspaces.find(x => x.id === t.ws))
 // a tab with work to come: its turn, its queue, its Done check, a turn held for you
