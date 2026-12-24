@@ -297,6 +297,9 @@
   (`openTab`), as before. Esc (`floater-pin`), the card's blur (a click elsewhere; `PIN_GRACE`: the bar's press blurs it
   before its click), the answer (`floater-answer`, `floater-reply-send`) or its ask gone (each `floats`: `list`) unpin
   it. While pinned, hovers don't move the card. `npm run test:ui`'s `bubble-answer` answers a waiting demo tab there.
+  B35: a workspace's agents that wait (`askersOf`, by the float's `ws`): a count on its circle (`.fl-n`, no names), the
+  others `sibs` of the pinned card, a tab each (`floater-pin` with that tab, checked against the list); `askerAfter` is
+  `pinStep`'s next: the card goes on with it as one is answered, here or elsewhere; Esc and a blur close it.
 - **A drop on a bubble** (Q9, edge): the bar's `dragover` on a circle or the + lights it (`.hot`) and names where it
   goes in the card window (`floater-tip`); `drop`: each file by its path only (preload's `pathOf`: Laki never reads or
   uploads it), a picture with no file of its own saved first (`floater-image`: `imageSave`), else the text or the

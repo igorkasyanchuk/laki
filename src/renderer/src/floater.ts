@@ -11,7 +11,7 @@ import './floater.css'
 import { setBroadcast } from './broadcast'
 import { askScope, denyOf, letsSecret, optLabel, permVerb, secretText } from '../../shared/ask'
 import { sayWhy, whyKey } from './sayWhy'
-import { dotsText, FLOW_WHY, GROW_MS, islandGrow, pinWhat, plainLines, POPUP, replyOf, tookText, turnRing } from '../../shared/island'
+import { askersOf, dotsText, FLOW_WHY, GROW_MS, islandGrow, pinWhat, plainLines, POPUP, replyOf, tookText, turnRing } from '../../shared/island'
 import type { FlowAsk, FlowChip } from '../../shared/island'
 import type { Peek } from '../../shared/tray'
 import type { RiskLine } from '../../shared/walk'
@@ -48,7 +48,8 @@ function scoped(b: HTMLElement, n: number, text: string, agent?: string) {
 // B15: phase, a working one that thinks (a slower pulse, Thinking, never its words); B18: thought, its last turn's
 // thinking, folded on its card (this Mac's alone); X41: next, its run's next ask, answerable now (its chip opens the menu)
 type FloatMore = { phase?: 'thinking'; thought?: { s: number; text: string }; next?: { run: string; question: string; options: string[]; picked?: string } }
-export type Float = FloatMore & { extra?: boolean /* B29: no bubble of its own (island.ts atWorkOf) */; popup?: PopupTalk /* B16: its agent's window that waits for you; B17: its choices, for the talk pill */; peek?: Peek /* a finished one's (tray.ts peekOf): the island's Peek */; started?: number; usual?: number /* a working one's turn (ms): its ring */; plan?: [number, number] /* its plan's done and total: a ring of its own, over the turn's */; tab: string; name: string; project: string; status: 'running' | 'waiting' | 'idle' | 'done'; color?: string; last?: string; perm?: { tool: string; what: string }; branch?: string; agents?: string; pr?: { state: string; text: string; meta: string }; lines?: string[]; chip?: string /* its diff and its agents' cost: +12 −3 · $0.42 (App.tsx floatChip) */; agent?: string; at?: number; ask?: Ask; answer?: string; took?: number }
+export type Float = FloatMore & { ws?: string; who?: string /* its tab's name */; sibs?: { tab: string; who: string }[] /* B35: its workspace's agents that wait, on a pinned card */;
+  extra?: boolean /* B29: no bubble of its own (island.ts atWorkOf) */; popup?: PopupTalk /* B16: its agent's window that waits for you; B17: its choices, for the talk pill */; peek?: Peek /* a finished one's (tray.ts peekOf): the island's Peek */; started?: number; usual?: number /* a working one's turn (ms): its ring */; plan?: [number, number] /* its plan's done and total: a ring of its own, over the turn's */; tab: string; name: string; project: string; status: 'running' | 'waiting' | 'idle' | 'done'; color?: string; last?: string; perm?: { tool: string; what: string }; branch?: string; agents?: string; pr?: { state: string; text: string; meta: string }; lines?: string[]; chip?: string /* its diff and its agents' cost: +12 −3 · $0.42 (App.tsx floatChip) */; agent?: string; at?: number; ask?: Ask; answer?: string; took?: number }
 type Colors = Record<string, string>
 type Drop = { text?: string; paths: string[] } // Q9: what was dropped on a bubble: text or a link, files' and pictures' paths
 type Floats = { items: Float[]; colors: Colors; style?: string; still?: boolean; bc?: boolean /* S59: Broadcast mode */; add?: boolean; menu?: 'stack' | 'card'; doneAlert?: boolean; ai?: boolean; at?: 'edge' | 'notch'; flow?: FlowChip }
@@ -87,7 +88,7 @@ type Bridge = {
     dropImage: (data: string, ext: string) => Promise<{ path?: string; error?: string }>
     dropSend: (tab: string, text: string) => Promise<{ error?: string }>
     click: (tab: string) => void
-    pin: (ev: 'esc') => void
+    pin: (ev: string) => void
     replySend: (tab: string, text: string) => Promise<{ error?: string }>
     cardSize: (tab: string, w: number, h: number) => void
     onVoice: (cb: (items: Float[], colors: Colors, to: string, reply?: Float, route?: RouteCfg, cloud?: boolean) => void) => void
@@ -458,6 +459,8 @@ else {
       } else if (f.status === 'running' && f.started && f.usual) d.classList.add('ring'), (d.dataset.started = String(f.started)), (d.dataset.usual = String(f.usual))
       d.onmouseenter = () => !drag?.moved && hover(f.tab, along(d))
       d.onmouseleave = () => !drag?.moved && hover('')
+      const askers = askersOf(all, f.ws).length // B35: more than one of its agents wait: how many, no names
+      if (askers) d.append(el('span', String(askers), 'fl-n')), d.setAttribute('aria-label', `${askers} agents wait for you`)
       bar.append(d)
       if (f.next && !f.popup) {
         // X41: its workflow's next question, answerable now: a click opens its circle's menu (main: Next, its choices, Undo)
@@ -547,6 +550,18 @@ function pinnedCard(f: Float, draft: string) {
   const bad = (t: string) => ((note.textContent = t), note.classList.add('bad'), fit())
   const a = f.ask
   const parts: HTMLElement[] = [el('b', f.name), el('div', `${f.agent ?? 'agent'} asks · ${f.project}`, 'meta')]
+  if (f.sibs) {
+    // B35: its workspace's other agents that wait: a click has the card ask that one's; answered, it goes on with the next
+    const tabs = el('div', '', 'pin-sibs')
+    tabs.setAttribute('role', 'tablist')
+    for (const x of f.sibs) {
+      const b = Object.assign(el('button', x.who, x.tab === f.tab ? 'on' : '') as HTMLButtonElement, { onclick: () => x.tab !== f.tab && bridge?.pin(x.tab) })
+      b.setAttribute('role', 'tab')
+      b.setAttribute('aria-selected', String(x.tab === f.tab))
+      tabs.append(b)
+    }
+    parts.push(tabs)
+  }
   let cut = false
   if (a?.tool) {
     const w = pinWhat(a.what ?? '')

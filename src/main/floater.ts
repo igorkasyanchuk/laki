@@ -9,7 +9,7 @@ import { budgetText, type WorkflowItem } from '../shared/workflow.ts'
 import { app, BrowserWindow, type BrowserWindowConstructorOptions, ipcMain, Menu, type MenuItemConstructorOptions, nativeTheme, powerMonitor, screen, session, systemPreferences, webContents } from 'electron'
 import { BROWSER, floatTimes, local, protectedKind } from './guards.ts'
 import { followDelay, FOLLOW_MS } from '../shared/island.ts'
-import { GROW_MIN, capFloats, type CardEvent, type CardLife, cardQueue, flowAsksOk, type FlowChip, cardRect, coversScreen, fullScreen, hasNotch, islandDisplay, type IslandOn, lifeStep, pillRect, type Pin, type PinEv, pinStep, type Rect, type Win } from '../shared/island.ts'
+import { askerAfter, askersOf, GROW_MIN, capFloats, type CardEvent, type CardLife, cardQueue, flowAsksOk, type FlowChip, cardRect, coversScreen, fullScreen, hasNotch, islandDisplay, type IslandOn, lifeStep, pillRect, type Pin, type PinEv, pinStep, type Rect, type Win } from '../shared/island.ts'
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
@@ -39,7 +39,7 @@ const mac = process.platform === 'darwin' // index.ts' too: this module's own, r
 // the voice window are the bar's window.open: the four share one renderer process. Dragged anywhere (floater-drag: the
 // page sends how far the pointer went, so its cursors work; macOS's drag regions take them away), it snaps to the
 // edge nearest where it's let go (left, right, top or bottom: a row there, its windows below or above it), and stays there
-type Float = { next?: Next /* X41 */; tab: string; status?: string; at?: number; ask?: { options: { n: number; label: string }[]; tool?: string; what?: string; question?: string; steps?: boolean }; held?: boolean; extra?: boolean /* B29: its workspace's bubble shows another agent: a card and a name, no bubble */; unseen?: boolean } // held: a waiting one's secret or plan (the talk key never answers those) // unseen: done, not looked at (a stale one shows as idle)
+type Float = { next?: Next /* X41 */; ws?: string; who?: string; agent?: string; tab: string; status?: string; at?: number; ask?: { options: { n: number; label: string }[]; tool?: string; what?: string; question?: string; steps?: boolean }; held?: boolean; extra?: boolean /* B29: its workspace's bubble shows another agent: a card and a name, no bubble */; unseen?: boolean } // held: a waiting one's secret or plan (the talk key never answers those) // unseen: done, not looked at (a stale one shows as idle)
 type FloatOpts = {
   popups?: TalkPop[] /* B23: the app's waiting windows (Needs you's), a bubble or not: the pill's spoken pick answers them */
   still?: boolean /* Settings › Appearance › Motion: None: the bubbles' pulses stop (body[data-still]) */
@@ -650,11 +650,12 @@ const openTab = (tab: string, panel?: 'changes', file?: string) => (app.focus({ 
 // Q4: an edge circle's click (shared/island.ts pinStep): a waiting one's card pinned to answer from, else (or the pinned
 // one again) its tab opened, as before
 export let pinned: Pin = { tab: '' }
+let pinWs: string | undefined // B35: its workspace, kept as its agent leaves the list
 let pinTop = 0 // the pinned circle's place along the bar
 let pinSent = '' // what the pinned card was last sent: the same again isn't (its reply keeps what's typed)
 export function pinGo(ev: PinEv) {
   const was = pinned.tab
-  const r = pinStep(pinned, ev, Date.now())
+  const r = pinStep(pinned, ev, Date.now(), askerAfter(floats.items, pinWs, pinned.tab)) // B35
   pinned = r.pin
   if (card && !card.isDestroyed()) {
     if (was && !pinned.tab) (pinSent = ''), (dropFor = null), card.setIgnoreMouseEvents(true), card.setFocusable(false), card.hide(), (hover = null)
@@ -665,12 +666,14 @@ export function pinGo(ev: PinEv) {
 function pinCard() {
   const f = floats.items.find(x => x.tab === pinned.tab)
   if (!card || card.isDestroyed() || !f) return
-  const msg = JSON.stringify([f, floats.colors, dropFor])
+  pinWs = f.ws
+  const sibs = dropFor?.tab === f.tab ? [] : askersOf(floats.items, f.ws).map(x => ({ tab: x.tab, who: x.who ?? x.agent ?? 'agent' })) // B35
+  const msg = JSON.stringify([f, floats.colors, dropFor, sibs])
   if (msg === pinSent) return
   pinSent = msg
   card.setIgnoreMouseEvents(false)
   card.setFocusable(true)
-  card.webContents.send('card', f, floats.colors, true, dropFor?.tab === f.tab ? dropFor.drop : undefined)
+  card.webContents.send('card', { ...f, ...(sibs.length && { sibs }) }, floats.colors, true, dropFor?.tab === f.tab ? dropFor.drop : undefined)
 }
 // Q9: a drop on a circle or the +: files by their paths (preload's pathOf; Laki never reads or uploads one, the agent
 // gets the path and has your file access anyway), a picture with no file saved as one (imageSave), text or a link.
@@ -721,7 +724,7 @@ ipcMain.on('floater-click', (e, tab: unknown) => {
   const f = floats.items.find(x => x.tab === tab)
   if (f) pinGo({ kind: 'click', tab, waiting: f.status === 'waiting' })
 })
-ipcMain.on('floater-pin', (e, ev: unknown) => card && e.sender === card.webContents && ev === 'esc' && pinned.tab && pinGo({ kind: 'esc' }))
+ipcMain.on('floater-pin', (e, ev: unknown) => card && e.sender === card.webContents && pinned.tab && (ev === 'esc' ? pinGo({ kind: 'esc' }) : (to => to && pinGo({ kind: 'to', tab: to.tab }))(askersOf(floats.items, pinWs).find(x => x.tab === ev)))) // B35: another of its askers
 // the pinned card's one-line reply to an agent that asks in words (no menu): typed in now, as your answer. Not send's
 // agent: true, which refuses a tab that asks (only you answer it: this is you); the bubbles' tabs are agents' only, and
 // one with a menu gets its options instead (replyOf)

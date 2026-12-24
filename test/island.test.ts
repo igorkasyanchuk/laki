@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { dropText } from '../src/renderer/src/text.ts'
-import { atWorkOf, capFloats, extraName, islandGrow, followDelay, FOLLOW_IDLE, FOLLOW_IDLE_S, FOLLOW_MAX, FOLLOW_MS, cardQueue, cardRect, floatChip, flowChip, coversScreen, DONE_FOLD, dotsText, fullScreen, hasNotch, islandDisplay, lifeStep, NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf, type Pin, PIN_GRACE, type PinEv, pillRect, pinStep, pinWhat, plainLine, plainLines, replyOf, tookText, type Win, WING } from '../src/shared/island.ts'
+import { askerAfter, askersOf, atWorkOf, capFloats, extraName, islandGrow, followDelay, FOLLOW_IDLE, FOLLOW_IDLE_S, FOLLOW_MAX, FOLLOW_MS, cardQueue, cardRect, floatChip, flowChip, coversScreen, DONE_FOLD, dotsText, fullScreen, hasNotch, islandDisplay, lifeStep, NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf, type Pin, PIN_GRACE, type PinEv, pillRect, pinStep, pinWhat, plainLine, plainLines, replyOf, tookText, type Win, WING } from '../src/shared/island.ts'
 
 // a MacBook's built-in screen (a 38-point menu bar around its notch), an external one (24), one with a full-screen app
 const macbook = { bounds: { x: 0, y: 0, width: 1512, height: 982 }, workArea: { x: 0, y: 38, width: 1512, height: 944 }, internal: true }
@@ -274,4 +274,16 @@ test("B29: a workspace's other waiting agents get an island card and a name of t
   // a cap of 2 bubbles: the extras don't use it up
   const many = capFloats([...two, ...list('docs', [{ tab: 'c', name: 'claude', status: 'waiting' }]), ...list('site', [{ tab: 'd', name: 'claude', status: 'running' }])], 2)
   assert.deepEqual(many.map(f => f.tab), ['a', 'b', 'c'])
+})
+
+test('B35: a workspace whose agents wait: counted on its circle, switched on its card in the list\'s order, the next one shown as one is answered', () => {
+  const items = [{ tab: 'a', ws: 'w', status: 'waiting' }, { tab: 'x', ws: 'v', status: 'waiting' }, { tab: 'b', ws: 'w', status: 'waiting', extra: true }, { tab: 'c', ws: 'w', status: 'running' }, { tab: 'd', status: 'waiting' }]
+  assert.deepEqual([askersOf(items, 'w').map(x => x.tab), askersOf(items, 'v'), askersOf(items), askersOf([], 'w')], [['a', 'b'], [], [], []], 'one alone: no count')
+  assert.deepEqual([askerAfter(items, 'w', 'a'), askerAfter(items, 'w', 'b'), askerAfter(items, 'v', 'x'), askerAfter(items, undefined, 'd')], ['b', 'a', undefined, undefined])
+  const at = (p: Pin, ev: PinEv, next?: string) => pinStep(p, ev, 1, next).pin.tab
+  assert.equal(at({ tab: 'a' }, { kind: 'to', tab: 'b' }), 'b')
+  assert.equal(at({ tab: 'a' }, { kind: 'answered' }, 'b'), 'b')
+  assert.equal(at({ tab: 'a' }, { kind: 'list', waiting: ['b'] }, 'b'), 'b', 'answered elsewhere')
+  assert.equal(at({ tab: 'a' }, { kind: 'list', waiting: ['a', 'b'] }, 'b'), 'a', 'it still waits')
+  assert.deepEqual([at({ tab: 'a' }, { kind: 'esc' }, 'b'), at({ tab: 'a' }, { kind: 'blur' }, 'b'), at({ tab: '' }, { kind: 'list', waiting: [] }, 'b'), at({ tab: '' }, { kind: 'answered' }, 'b')], ['', '', '', ''], 'closed: nothing comes up by itself')
 })
