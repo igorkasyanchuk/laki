@@ -16,6 +16,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Laki watches one port a workspace: its own `$PORT`. No other port is looked for, shown or stopped (an SSH host's neither), and the ⚠ for a server on another workspace's port is gone. Terminals and Browsers have no `PORT`, and nothing is scanned for them. An idle agent with a server on any other port still isn't put to sleep, nor its workspace archived by itself.
 - After a restart each shell tab opens in the folder it was last in: also when that folder has letters beyond English ones, when macOS was slow to say, or when a program ran in front. A folder that's gone is named, and the shell starts in the workspace's.
 - What you send from the Reader is in the chat at once: it rises from the box, says Sending…, Sent, or that the agent reads it at its next step, and becomes the chat's own line. A message you send Claude mid-turn stays in its chat now; it was left out.
+- A long answer in the Reader reads from its start: *Read from the start* at the chat's end takes you to its first line, and as you read a bar has your question, the section you're in (a menu of them) and how far you are. The ▲▼ buttons no longer hide under the glass at the top.
 
 ## 0.109.0 · Dec 23, 2026
 

@@ -20,7 +20,7 @@
   @starting-style { html:not([data-motion='none']) .rd-end > .rd-chip { opacity: 0; translate: -50% 6px; } html:not([data-motion='none']) .rd-box > .rd-re { opacity: 0; translate: 0 6px; } }
 }
 /* ▲▼ to your previous / next prompt (Reader.tsx promptJump): the Reader's top right corner, over the scroll, faint until hovered */
-.rd-jump { position: absolute; top: var(--sp-3); right: var(--sp-5); z-index: 2; display: flex; flex-direction: column; gap: var(--sp-1); opacity: .45; transition: opacity var(--t-fast); }
+.rd-jump { position: absolute; top: var(--sp-3); right: var(--sp-5); z-index: 3; display: flex; flex-direction: column; gap: var(--sp-1); opacity: .45; transition: opacity var(--t-fast); }
 .rd-jump:hover, .rd-jump:focus-within { opacity: 1; }
 .rd-jump button { width: var(--h-s); height: var(--h-s); padding: 0; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--panel); color: var(--muted); font-size: var(--fs-1); line-height: 1; }
 .rd-jump button:hover, .rd-jump button.on { color: var(--fg); }

@@ -105,6 +105,12 @@ the render that has the real one leaves `.rd-live` off, so it takes the bubble's
 queue's strip has it. What's left 5 s after the turn is over goes. claude writes a message typed into a running turn as a
 `queued_command` attachment: share.ts `chatOf` reads it as a line of yours.
 
+**A long answer from its start** (U133, `ReaderBar.tsx`, readerTurns.ts `readingAt`): an answer of 1.3 panes or more. At the chat's end
+(its turn over) `.rd-end.rd-start` offers *Read from the start* (`holdAt` its first line, unpinned); *New reply* and *Latest* go
+before it. Inside it `.rd-read` lies over the chat, no height of its own: your question (`toMsg`), the section
+(`outlineItems`), a line that fills. `readStore` measures only the row under the top edge, once a frame, from the Reader's own
+`onScroll` and as a turn ends, and is a store of its own: a scroll draws the bar, never the chat. A phone has no sections.
+
 **A file's hover card in the Reader** (U165): an answer's file link has the terminal's card (LinkPeek.tsx `usePeek`, a PR link's too), read
 by `ReaderApi.peek` (App's `peekImage`, `peekDoc`), for a picture, a Markdown file or a plain text (peek.ts `peekOf`: never
 `.env`); a click on the card opens the file. From the keyboard the focused link shows it, Tab goes in, Esc closes it. A touch

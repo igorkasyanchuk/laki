@@ -1,0 +1,19 @@
+/* U133: a long answer's bar over the chat (ReaderBar.tsx): no height of its own, so nothing moves as it comes; left of the
+   ▲▼ buttons. With the window, not the first load */
+.rd-read { position: relative; z-index: 3; /* over the glass on the chat's top edge (ui.tsx ScrollEdge) */ flex: none; height: 0; }
+.rd-read-bar { position: absolute; top: var(--sp-3); left: var(--sp-5); right: calc(var(--sp-5) + var(--h-s) + var(--sp-4)); max-width: 740px; margin-inline: auto; display: flex; align-items: center; gap: var(--sp-3); height: var(--h-m); padding: 0 var(--sp-4); box-sizing: border-box; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--panel); box-shadow: var(--lift-1); font-size: var(--fs-2); }
+.rd-read-bar > button { min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-read-asked { flex: 1 1 auto; text-align: left; }
+.rd-read-head { flex: 0 1 auto; max-width: 45%; color: var(--muted); }
+.rd-read-bar > button:hover { color: var(--accent-ink); }
+.rd-read-line { position: absolute; inset: auto 0 0; width: 100%; height: 2px; appearance: none; border: 0; background: none; }
+.rd-read-line::-webkit-progress-bar { background: none; }
+.rd-read-line::-webkit-progress-value { background: var(--accent); }
+.reader-scroll .rd-agent .md :is(h1, h2, h3, h4, h5, h6) { scroll-margin-top: 56px; }
+[data-look='frosted'] .rd-read-bar { border-color: transparent; background: var(--f-fill), color-mix(in srgb, var(--bg) 82%, transparent); box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 1px var(--f-edge), var(--lift-1); backdrop-filter: blur(18px) saturate(1.5); }
+:is(html.contrast, html.opaque)[data-look='frosted'] .rd-read-bar { background: var(--panel); backdrop-filter: none; }
+@media (prefers-reduced-transparency: reduce) { [data-look='frosted'] .rd-read-bar { background: var(--panel); backdrop-filter: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='none']) .rd-read-bar { transition: opacity var(--t-fast) ease-out; }
+  @starting-style { html:not([data-motion='none']) .rd-read-bar { opacity: 0; } }
+}

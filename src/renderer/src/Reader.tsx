@@ -19,6 +19,7 @@ import { ask, BigPic, closeTo, Icon, IconButton, type MenuItem, ON, openFrom, Sc
 import { clock } from './clock'
 import type { PeekKind, PeekText } from './peek'
 import { landed, type OnWay, wayWords } from './readerTurns'
+import { ReadBar, ReadStart, readStore } from './ReaderBar'
 import { holdAt, joinTail, readAt, readKeep, readPlaces, rowKey } from './places'
 import { replySays, splitReply, typedOf, withReply } from '../../shared/promptHistory'
 import { UserMsgActions } from './UserMsg'
@@ -331,6 +332,15 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     s?.addEventListener('laki-reader-end', back)
     return () => s?.removeEventListener('laki-reader-end', back)
   })
+  // U133: the answer under the top edge, when it's taller than the pane (ReaderBar.tsx): read as you scroll, as a turn ends and
+  // as the pane's size changes
+  const [reading] = useState(readStore)
+  const measure = () => reading.measure(scroll.current, () => pinned.current, tab.status === 'running')
+  useEffect(() => {
+    measure()
+    const t = setTimeout(measure, 500) // again once it's painted: a long answer has its height only then (content-visibility)
+    return () => clearTimeout(t)
+  }, [said, tab.status, paneW])
   const latest = latestSays(away, said ?? [], (said?.length ?? 0) + earlier)
   const more = () => {
     const s = scroll.current
@@ -605,8 +615,10 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           {peek && said && <PromptPeek said={said} typed={peek === 'typed'} onPin={() => setPeek('typed')} onLeave={() => setPeek(false)} onPick={peekPick} onReuse={peekReuse} onClose={() => (setPeek(false), box.current?.focus())} />}
         </div>
       )}
+      <ReadBar store={reading} said={said ?? NONE} toMsg={toMsg} phone={phone} />
       <div className="reader-scroll" ref={scroll} data-find onScroll={e => {
         const s = e.currentTarget
+        measure()
         if (glide.current.frame && Math.abs(s.scrollTop - glide.current.at) <= 1) return // the glide's own
         cancelAnimationFrame(glide.current.frame), (glide.current.frame = 0)
         // as the box or the chat grows, the browser's own shift down comes here before their observer: still at the end
@@ -690,6 +702,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           )}
         </div>
       </div>
+      {!latest && <ReadStart store={reading} scroll={() => scroll.current} unpin={() => pin(false)} />}
       {latest && ( // no height of its own, out of the scroll: over the box's top edge (frosted.css knows it stands between them)
         <div className="rd-end">
           <button type="button" className={latest === 'Latest' ? 'rd-chip' : 'rd-chip new'} data-tip="To the end of the chat, and stay there" onClick={() => (back(), !phone && box.current?.focus({ preventScroll: true }))}>

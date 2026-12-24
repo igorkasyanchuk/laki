@@ -9,7 +9,7 @@ import { chatOf } from '../src/daemon/share.ts'
 import { matchesIn, stepTo } from '../src/renderer/src/findText.ts'
 import { typedOf } from '../src/shared/promptHistory.ts'
 import { runsLabel } from '../src/shared/modelLabel.ts'
-import { landed, wayWords } from '../src/renderer/src/readerTurns.ts'
+import { landed, readingAt, wayWords } from '../src/renderer/src/readerTurns.ts'
 import { keepsEnd, latestSays, leftAt, picsIn, promptsOf, replySource, replyTo, reusePrompt, sendsToEnd, unsentInto } from '../src/renderer/src/text.ts'
 
 const line = (o: object) => JSON.stringify(o) + '\n'
@@ -702,4 +702,17 @@ test('U132: a message typed into a running claude turn is a line of yours, a bac
   const q = (o: object) => line({ type: 'attachment', attachment: { type: 'queued_command', ...o } })
   const said = chatOf('claude', line({ type: 'user', message: { content: 'Fix it' } }) + line({ type: 'assistant', message: { content: [{ type: 'text', text: 'On it.' }] } }) + q({ prompt: 'and the tests', commandMode: 'prompt' }) + q({ prompt: '<task-notification>done</task-notification>', commandMode: 'task-notification' }) + q({ prompt: [{ type: 'text', text: 'like this' }, { type: 'image' }], commandMode: 'prompt' }))
   assert.deepEqual(said.map(x => [x.who, x.text]), [['you', 'Fix it'], ['agent', 'On it.'], ['you', 'and the tests'], ['you', 'like this'], ['you', '[an image]']])
+})
+
+test("U133: readingAt: at the end of a tall answer its start is offered; inside it, how far; one that fits, or whose start is in sight, nothing", () => {
+  const at = (top: number, bottom: number, end = false, viewHeight = 600) => readingAt({ top, bottom, viewTop: 100, viewHeight, end })
+  assert.equal(at(-100, 600, true), undefined, 'fits: under 1.3 heights')
+  assert.deepEqual(at(-1100, 700, true), { is: 'start', screens: 3 })
+  assert.equal(at(100, 1900), undefined, 'its first line in sight')
+  assert.deepEqual(at(-200, 1600), { is: 'middle', at: 0.25 })
+  assert.deepEqual(at(-1099, 701), { is: 'middle', at: 1 })
+  assert.equal(at(-1200, 600), undefined, 'its end in sight, the chat goes on under it')
+  assert.equal(at(-1900, 90, true), undefined, 'behind you')
+  assert.equal(at(-200, 1600, false, 1500), undefined, 'the pane grew: it fits')
+  assert.equal(at(-200, 1600, false, 0), undefined, 'hidden')
 })

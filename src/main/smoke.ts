@@ -1676,29 +1676,29 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       readerSays('agent_message', 'One more: the focus ring.')
       await waitFor(() => hasText('.rd-end button', 'New reply'), 'New reply')
       if (await js<boolean>("document.querySelector('.reader-scroll').scrollTop > 0")) throw new Error('it left the place you were reading')
-      await click('.rd-end button')()
-      await waitFor(async () => !(await has('.rd-end')), 'the button gone')
+      await click('.rd-end:not(.rd-start) button')()
+      await waitFor(async () => !(await has('.rd-end:not(.rd-start)')), 'the button gone')
       readerSays('agent_message', 'And the caret.')
       await waitFor(() => hasText('.reader .rd-agent', 'And the caret.'), 'the last one')
       await nap(500)
-    }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll')) && !document.querySelector('.rd-end')")],
+    }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll')) && !document.querySelector('.rd-end:not(.rd-start)')")],
     // something long opened at the end: your scroll down through it leaves the end, so the next line doesn't take you there
     ['reader-opened', async () => {
       await click('.reader .rd-agent:last-of-type')()
       await js("document.querySelector('.reader-col').append(Object.assign(document.createElement('div'), { id: 'tall', style: 'height:2000px' }))")
       await nap(200)
       await js("document.querySelector('.reader-scroll').scrollBy(0, 300)")
-      await waitFor(() => has('.rd-end'), 'the end left')
+      await waitFor(() => has('.rd-end:not(.rd-start)'), 'the end left')
       await js("document.querySelector('#tall').remove()")
       await nap(200)
-    }, async () => !(await has('.rd-end'))],
+    }, async () => !(await has('.rd-end:not(.rd-start)'))],
     // ▼ with no prompt after it: the end too
     ['reader-next-end', async () => {
       await js("document.querySelector('.reader-scroll').scrollTo(0, document.querySelector('.reader-scroll').scrollHeight - 1200)")
-      await waitFor(() => has('.rd-end'), 'scrolled up')
+      await waitFor(() => has('.rd-end:not(.rd-start)'), 'scrolled up')
       await click('.rd-jump button[aria-label="Your next prompt"]')()
       await nap(600)
-    }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll')) && !document.querySelector('.rd-end')")],
+    }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll')) && !document.querySelector('.rd-end:not(.rd-start)')")],
     // U124: ten letters typed in the box draw none of the chat's lines again (React's props of each are the very ones
     // they were: a drawn line has new ones), a new message does
     ['reader-type', async () => {
@@ -1718,7 +1718,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const top = () => js<string>("(t => (e => (e ? `${e.dataset.i}:${Math.round(e.getBoundingClientRect().top - t)}` : ''))([...document.querySelectorAll('.reader-scroll [data-i]')].find(e => e.getBoundingClientRect().top >= t)))(document.querySelector('.reader-scroll')?.getBoundingClientRect().top)")
       // your last prompt a little under the top, whatever the pane's size: a message that starts in view
       await js("(s => s.scrollBy(0, [...s.querySelectorAll('.rd-you')].at(-1).getBoundingClientRect().top - s.getBoundingClientRect().top - 60))(document.querySelector('.reader-scroll'))")
-      await waitFor(() => has('.rd-end'), 'scrolled up')
+      await waitFor(() => has('.rd-end:not(.rd-start)'), 'scrolled up')
       await nap(300)
       const was = await top()
       if (!was) throw new Error('no message starts in view')
@@ -1728,10 +1728,10 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click(row((await named('dark-mode')).id))()
       const [i, y] = was.split(':').map(Number)
       await waitFor(() => js<boolean>(`Math.abs((document.querySelector('.reader-scroll [data-i="${i}"]')?.getBoundingClientRect().top ?? -999) - (document.querySelector('.reader-scroll')?.getBoundingClientRect().top ?? 0) - ${y}) < 3`), `the message of before (${was})`).catch(async e => { throw new Error(`${e instanceof Error ? e.message : e}: at ${await top()}`) })
-      if (!(await has('.rd-end'))) throw new Error('no way back to the end')
-      await click('.rd-end button')()
+      if (!(await has('.rd-end:not(.rd-start)'))) throw new Error('no way back to the end')
+      await click('.rd-end:not(.rd-start) button')()
       await nap(600)
-    }, async () => !(await has('.rd-end'))],
+    }, async () => !(await has('.rd-end:not(.rd-start)'))],
     // U107: Reply on the last answer puts a strip over the box: the chat stays at its end
     ['reader-reply-end', async () => {
       const at = () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll'))")
@@ -1821,7 +1821,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => hasText('.reader .rd-agent', 'Slide 429'), 'a chat past 400')
       await nap(500)
       await js("(s => s.scrollTo(0, s.scrollHeight / 2))(document.querySelector('.reader-scroll'))")
-      await waitFor(() => has('.rd-end'), 'scrolled up')
+      await waitFor(() => has('.rd-end:not(.rd-start)'), 'scrolled up')
       await nap(400)
       const first = () => js<string>("(t => (e => `${/Slide \\d+/.exec(e.textContent)}:${Math.round(e.getBoundingClientRect().top - t)}`)([...document.querySelectorAll('.reader-scroll .rd-agent')].find(e => e.getBoundingClientRect().top >= t)))(document.querySelector('.reader-scroll').getBoundingClientRect().top)")
       const was = await first()
@@ -1829,7 +1829,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await nap(1500)
       if ((await first()) !== was) throw new Error(`${was} went to ${await first()}`)
       readerSays('agent_message', `\`\`\`js\nconst long = '${'x'.repeat(400)}'\n\`\`\`\n\n| Token | Color |\n|---|---|\n${Array.from({ length: 70 }, (_, i) => `| token-${i} | #${i} |`).join('\n')}`)
-      await click('.rd-end button')()
+      await click('.rd-end:not(.rd-start) button')()
       await waitFor(() => hasText('.reader .md-table', 'token-69'), 'its table')
       await nap(500)
       const table = await js<string>("(t => (t.scrollTo(0, 300), t.clientHeight > document.querySelector('.reader-scroll').clientHeight * 0.72 ? 'too tall' : Math.abs(t.querySelector('th').getBoundingClientRect().top - t.getBoundingClientRect().top) > 2 ? 'its header went' : ''))([...document.querySelectorAll('.reader .md-table')].at(-1))")
@@ -1838,6 +1838,26 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await nap(200)
     }, () => js<boolean>("(c => c.scrollWidth <= c.clientWidth)([...document.querySelectorAll('.reader .md-code.wrapped pre')].at(-1))")],
     ['reader-slide-off', () => clickText('.reader .md-code-head button', 'Wrap'), async () => !(await has('.md-code.wrapped'))],
+    // U133: a long answer at the chat's end: Read from the start takes you to its first line; inside it a bar with your
+    // question, the section and a line that fills
+    ['reader-long', async () => {
+      readerSays('user_message', 'Explain the whole token system')
+      readerSays('agent_message', ['Alpha', 'Beta', 'Gamma'].map(h => `## ${h} tokens\n\n${Array.from({ length: 25 }, (_, i) => `${h} ${i}: what it colors and why.`).join('\n\n')}`).join('\n\n'))
+      await waitFor(() => hasText('.reader .rd-agent', 'Gamma 24'), 'the long answer')
+      await waitFor(() => hasText('.rd-end button', 'Read from the start'), 'the way to its start')
+      await clickText('.rd-end button', 'Read from the start')
+      await nap(400)
+      await waitFor(() => js<boolean>("!document.querySelector('.reader-scroll').dataset.jumped"), 'it settled')
+      const top = await js<number>("(s => [...s.querySelectorAll('.rd-agent')].at(-1).getBoundingClientRect().top - s.getBoundingClientRect().top)(document.querySelector('.reader-scroll'))")
+      if (top < 0 || top > 90) throw new Error(`its first line is ${top} px from the top`)
+      if (await has('.rd-read')) throw new Error('the bar over an answer whose start is in sight')
+      await js("(s => s.scrollBy(0, [...s.querySelectorAll('.rd-agent h2')].at(-2).getBoundingClientRect().top - s.getBoundingClientRect().top + 60))(document.querySelector('.reader-scroll'))")
+      await waitFor(() => hasText('.rd-read-asked', 'Explain the whole token system'), 'its question')
+      await waitFor(() => hasText('.rd-read-head', 'Beta tokens'), 'its section')
+      const line = await js<number>("document.querySelector('.rd-read-line').value")
+      if (!(line > 0.2 && line < 0.7)) throw new Error(`${line} of the way`)
+    }, '.rd-read-bar'],
+    ['reader-long-end', async () => (await clickText('.rd-end button', 'Latest'), await nap(700)), async () => !(await has('.rd-read'))],
     // U132: what you send is in the chat at once, on its way, then the transcript's own in its place
     ['reader-sent', async () => {
       await js("(t => (t.focus(), Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, 'a word on its way'), t.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.reader .rd-box textarea'))")

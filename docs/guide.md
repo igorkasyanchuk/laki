@@ -2763,6 +2763,11 @@ digit right after the closing one, so "$5 and $10" stays text (`\$` is a dollar)
 written, and copying a selection gives the LaTeX back. Notes and Specs' editors show it as typed.
 ⌥-click types it into the workspace's last shell tab at its prompt instead. A block with a hidden character in it (a bidi mark, a zero-width space, a control) has Copy only.
 
+What you send is in the chat at once (*Sending…*, *Sent*, or that the agent reads it at its next step) and becomes the
+chat's own line. A finished answer taller than the pane has *Read from the start* at the chat's end; as you read inside a
+long one, a bar at the top has your question (a click goes to it), the section you're in (a click lists them) and a line
+that fills.
+
 Settings › Layout › *Tool calls in the Reader*: *Show all*, *Hide successful* (a run of steps that all worked folds
 into *n steps hidden · Show*; one with a failed call stays, *1 failed* in red) or *Final answer only* (your messages and
 each turn's last answer). The steps at work now always show. *Scroll to latest when sending* (on): off, sending leaves
