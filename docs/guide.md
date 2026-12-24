@@ -1751,6 +1751,11 @@ slide goes to the agent with the deck, the slide, what you picked and its words 
 100 slides show; an old `.ppt` or an encrypted deck says to open it in its app. Artifacts show a deck the same way.
 A Word document (`.docx`, up to 50 MB) shows as its text, read only: headings, paragraphs, lists and tables, without its
 pictures and with deleted text left out. An old `.doc` or an encrypted one says to open it in its app.
+A Markdown or Word file, in the side panel's preview or as an artifact: select some of its words and press *Comment*, then
+say what to change there; the words stay marked with a number, and *Send to the agent* sends all your notes in one message,
+each with the words it's on (marked as the file's text, not yours). ⏎ adds a note, Esc leaves its field with what you
+typed kept, and notes not sent yet are still there when you come back to the file.
+
 A PDF (up to 50 MB, on a Mac) shows as its pages, drawn by macOS, the first 30 of them, with − and + to zoom. To comment:
 *Text* (select words on a page) or *Box* (drag one on a page), then say what to change; each note is numbered on its
 page, and *Send n notes* gives them to the agent in one message, each with its page and place, then the words quoted (a

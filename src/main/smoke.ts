@@ -494,6 +494,16 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['pdf-off', async () => (await click('.pdf .art-note button[aria-label="Take it out"]')(), await key('Escape')()), async () => !(await has('.modal'))],
     // C24, E29: a Word document's text: its heading, its items, its table
     ['art-doc', () => report('plan.docx'), async () => (await hasText('.modal .doc-text h1', 'Q4 plan')) && (await js<boolean>("document.querySelectorAll('.modal .doc-text ul li').length === 2 && document.querySelectorAll('.modal .doc-text table th').length === 2 && document.querySelectorAll('.modal .doc-text table td').length === 2"))],
+    // U134: words of it selected, Comment, a note: its words lit with a number, Send ready, not sent; Esc keeps what's typed
+    ['art-doc-note', async () => {
+      await js("(() => { const p = document.querySelector('.modal .doc-text li'); getSelection().selectAllChildren(p); const b = p.getBoundingClientRect(); p.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: b.left + 60, clientY: b.bottom })) })()")
+      await waitFor(() => has('.text-notes-pill button'), 'the Comment button')
+      await click('.text-notes-pill button')()
+      await waitFor(() => has('.modal .art-draft input'), 'its field')
+      await js("(e => { e.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, 'Say by when'); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector('.modal .art-draft input'))")
+      await nap(60)
+      await js("document.querySelector('.modal .art-draft input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))")
+    }, async () => (await hasText('.modal .art-draft button', 'Say by when')) && (await has('.modal .text-notes-over .art-n')) && (await js<boolean>("CSS.highlights.get('laki-notes')?.size === 1 && [...document.querySelectorAll('.modal .buttons button.primary')].some(b => !b.disabled && b.textContent.trim() === 'Send to the agent (1)')"))],
     ['art-doc-off', key('Escape'), async () => !(await has('.modal'))],
     ['art-close', async () => (await clickText('.artifacts .art-chip', 'All'), await js("document.querySelector('.artifacts .art-head > .ib:last-of-type')?.click()")), async () => !(await has('.artifacts'))],
     // U112: a .docx of the worktree beside the tabs: Open (its app), no Open in editor

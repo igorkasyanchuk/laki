@@ -1,0 +1,9 @@
+/* U134: notes on a Markdown or Word file's words (TextNotes.tsx, lazy) */
+::highlight(laki-notes) { background-color: color-mix(in srgb, var(--accent) 28%, transparent); }
+.text-noted, .art-md.text-noted { position: relative; }
+.text-notes-over { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.text-notes-over > .art-n { position: absolute; translate: var(--sp-1) -40%; display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 var(--sp-1); border-radius: var(--r-pill); background: var(--accent); color: var(--accent-fg, #fff); font-size: var(--fs-1); line-height: 1; }
+.text-notes-foot { position: sticky; bottom: 0; padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--line); background: var(--panel); }
+.term-reply.text-notes-pill { z-index: var(--z-pop); }
+.text-notes-hint { align-self: center; }
+.art-draft > .link.grow { text-align: start; }

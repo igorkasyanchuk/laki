@@ -231,7 +231,7 @@ export function Pages({ app }: { app: AppCtx }) {
       await api.call('canvasPut', { ws: w.id, frames: [{ name, html: c.text }] })
       toast(`${name} is on ${w.name ?? w.id}'s canvas`)
     }
-    return {
+    return { ws: w.id,
       path: v.path,
       page: artPage(w, v.path, v.wt),
       read: () => api.call<FileContent>('fileRead', at),
