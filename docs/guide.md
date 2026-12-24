@@ -3501,6 +3501,8 @@ for yours); Stop in the main chat stops them all, Stop in a task's thread only t
 steps run at once (its Workspaces at once, one at a time with *Run sequentially*), each in a worktree of its own and
 writing its result to a file of its own; a step is read only unless it names what it writes, and two that write one
 thing go one after the other. Then one reduce step gets every result and writes the one answer, and the bot is told.
+Its Workspaces at once counts all its batches and its other workspaces; paused, off or past its spend a day, it starts no
+step (the row says what it waits for), those at work go on, and the rest follow once it may.
 Its card in the chat shows both phases and the write scopes; *Run plan*, *Run sequentially* or *Cancel*. Over the chat's
 box each batch shows its map steps (a dot each), its write scopes (a lock each) and its reduce; a failed map step holds
 it before the reduce with *Retry failed*, *Reduce with* the rest, or *Cancel*. A click on its name opens its steps: how

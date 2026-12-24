@@ -34,7 +34,7 @@ import { stats } from './files.ts'
 import { plainLine } from '../shared/island.ts'
 import { trashRoot } from './archive.ts'
 import { taskDrop } from './mailbox.ts'
-import { botPhone, hearHooks, hidden as phoneHidden, unheld } from './phone.ts'
+import { batchHooks, botPhone, hearHooks, hidden as phoneHidden, unheld } from './phone.ts'
 import { tgWsGone } from './telegram.ts'
 import { type FollowEnd, type Follower, followHooks, followOn, followsOff, followsRead, followWhy } from './botFollow.ts'
 import { hhmm } from './schedule.ts'
@@ -334,10 +334,24 @@ function patch(b: Bot, o: Record<string, unknown>) {
 // A wsNew or wsFan past it is refused, never queued (a check-in waits for one); the user's own workspaces never count
 // one still starting counts too (idle, no hook heard yet, made in the last 2 minutes): a few wsNew in one turn never pass
 // it before their agents are up. ponytail: 2 minutes; an agent that never hooks stops counting then
-export const botWorking = (id: string, t = now()) => state.workspaces.filter(w => w.fromBot?.id === id && !w.archived && state.tabs.some(x => x.workspace === w.id && x.kind === 'agent' && (r => r.status === 'running' || r.status === 'waiting' || (r.status === 'idle' && !r.hooked && t - w.created < 120e3))(rtOf(x.id)))).length
+const workingIn = (id: string, t = now()) => state.workspaces.filter(w => w.fromBot?.id === id && !w.archived && state.tabs.some(x => x.workspace === w.id && x.kind === 'agent' && (r => r.status === 'running' || r.status === 'waiting' || (r.status === 'idle' && !r.hooked && t - w.created < 120e3))(rtOf(x.id)))).map(w => w.id)
+// W58: its batches' steps too, one with no workspace yet, or whose agent is idle as its Done check runs
+export const botWorking = (id: string, t = now()) => new Set([...workingIn(id, t), ...(batchHooks.busy?.(id) ?? [])]).size
+// how many more it may start (Workspaces at once), and why none at all: Pause all, off, its spend a day
+export function botStarts(b: Bot): { room: number; why?: string } {
+  const max = b.wip ?? BOT_WIP
+  const n = botWorking(b.id)
+  const room = Math.max(0, max - n)
+  if (botsPaused()) return { room, why: 'bots are paused' }
+  try {
+    botMay(b)
+  } catch (e) {
+    return { room, why: (e as Error).message }
+  }
+  return { room }
+}
 function botWip(b: Bot, more: number) {
-  const n = botWorking(b.id), max = b.wip ?? BOT_WIP
-  if (n + more > max) throw new Error(`${n} of ${max} are working: wait for one, or raise it in Limits`)
+  if (more > botStarts(b).room) throw new Error(`${botWorking(b.id)} of ${b.wip ?? BOT_WIP} are working: wait for one, or raise it in Limits`)
 }
 // R11: Fresh chat (botWork.ts botRotate): daily at HH:MM, after 1 to 1000 turns, at 10 to 95% of its context; none of
 // them (null, never): never
@@ -570,6 +584,7 @@ export function botSet(o: { id: string; name?: string; about?: string; instructi
   if (rested && !restTill(b, now())) queueMicrotask(botsWake) // L7: woken (or quiet hours off): what waited goes now, not at the next tick
   if (o.tasks !== undefined) for (const t of unblocked(was, b.tasks ?? [])) botReport(b.id, `Unblocked: “${t.text}” (${t.id}): what it waited on is done or gone`) // W6
   for (const k of Object.keys(b) as (keyof Bot)[]) if (b[k] === undefined) delete b[k]
+  batchHooks.free?.() // W58
   return done(b)
 }
 // F12: a helper's Done: (ai.ts, as its turn ends) to its lead's chat as Laki's line, never a notice of yours (botAsks.ts):

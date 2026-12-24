@@ -846,3 +846,61 @@ test("W56: a restart during a step's Done check checks it again and ends it once
   assert.equal((await rig.rpc('state')).workspaces.filter((w: any) => w.fromBot?.batch).length, 3, 'one reduce')
   assert.equal(saved().status, 'reducing')
 })
+
+// W58: what holds a bot holds its batches: no new worker, those at work go on
+test('W58: a batch starts no step under Pause all, with its bot off or past its spend a day, says why, and goes on after; two of one bot share its Workspaces at once', async t => {
+  const four = [{}, {}, {}, {}, {}]
+  const { rig, bot, saved, up, at, end } = await seeded(t, { wip: 2, batches: [{ id: 'one', steps: four }, { id: 'two', steps: [{}, {}] }] })
+  const running = () => ['one', 'two'].flatMap(b => saved(b).steps.filter((x: any) => x.status === 'running'))
+  const made = async () => (await rig.rpc('state')).workspaces.length
+  const row = async (id: string) => (await rig.rpc('state')).bots[0].batches.find((x: any) => x.id === id)
+  await up('m1'), await up('m2')
+  await sleep(600) // a few sweeps
+  assert.deepEqual(running().map((x: any) => x.title), ['one m1', 'one m2'], 'two at once, of both')
+  assert.match((await row('two')).waits, /its other workspaces are at work/)
+  // Pause all: one ends, none starts; Resume: the next
+  await rig.rpc('botsPause', { on: true })
+  await end(at('m1').tabId, 'one read')
+  await until(() => at('m1').status === 'done', 'its end heard')
+  await sleep(600)
+  assert.equal(await made(), 2, 'none new while paused')
+  assert.equal((await row('one')).waits, undefined, 'one is still at work')
+  await end(at('m2').tabId, 'two read')
+  await until(async () => (await row('one')).waits === 'bots are paused', 'says why')
+  await rig.rpc('botsPause', { on: false })
+  await up('m3'), await up('m4')
+  assert.equal(running().length, 2)
+  // off, then on
+  await rig.rpc('botSet', { id: bot.id, off: true })
+  await end(at('m3').tabId, 'three read'), await end(at('m4').tabId, 'four read')
+  await until(async () => /Planner is off/.test((await row('one')).waits ?? ''), 'its reduce waits too')
+  await sleep(500)
+  assert.deepEqual([await made(), saved('one').status], [4, 'running'])
+  await rig.rpc('botSet', { id: bot.id, off: false })
+  const r = await up('r')
+  const m = await up('m1', 'two')
+  assert.ok(running().length <= 2)
+  await end(r.tabId, 'summed up')
+  await until(() => saved('one').status === 'done', 'done')
+  await end(m.tabId, 'read'), await up('r', 'two')
+})
+
+test('W58: a step over a spend cap is paused, not failed on time, and nothing new starts; it goes on once the cap is raised', async t => {
+  const { rig, bot, saved, up, at, end } = await seeded(t, { env: { LAKI_METER_MS: '200' }, wip: 1, batches: [{ id: 'one', steps: [{}, {}, {}] }] })
+  const m = await up('m1')
+  await rig.stop()
+  const file = join(rig.data, 'state.json')
+  const st = JSON.parse(readFileSync(file, 'utf8'))
+  const day = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(new Date())
+  Object.assign(st.bots[0], { cap: 1, spent: { day, usd: 5 } })
+  writeFileSync(file, JSON.stringify(st))
+  await rig.start()
+  const row = async () => (await rig.rpc('state')).bots[0].batches[0]
+  await until(async () => (await row()).map.paused === 1, 'paused at its cap', 15000)
+  assert.ok(at('m1').limitAt)
+  await rig.rpc('botSet', { id: bot.id, cap: 100 })
+  await until(async () => !(await row()).map.paused, 'under it again', 15000)
+  assert.deepEqual([at('m1').status, at('m1').paused > 0, saved().status], ['running', true, 'running'])
+  await end(m.tabId, 'read')
+  await up('m2')
+})

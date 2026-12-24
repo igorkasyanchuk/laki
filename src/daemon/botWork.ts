@@ -12,7 +12,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { move, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
-import { hidden } from './phone.ts'
+import { batchHooks, hidden } from './phone.ts'
 import { plainLine } from '../shared/island.ts'
 import { followOf, botWorkspacesOf } from '../shared/botLive.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
@@ -1246,7 +1246,7 @@ export function botsPause(o: { on?: boolean }) {
   const on = o.on !== false
   if (on !== botsPaused()) {
     state.settings = { ...state.settings, botsPaused: on || undefined }
-    if (!on) botsResume()
+    if (!on) botsResume(), batchHooks.free?.()
     log(on ? 'bots paused' : 'bots resumed'), save(), changed()
   }
   return { paused: on }

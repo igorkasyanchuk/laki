@@ -142,7 +142,9 @@ function groupOf(tab: Tab, a: Ask) {
 export const ownMute = (ws?: Workspace) => !!ws && (!!ws.muted || !!state.projects.find(p => p.id === ws.project)?.muted)
 export const mutedWs = (ws?: Workspace) => ownMute(ws) || (!!ws && botQuiet(ws))
 export const hearHooks: { hears?: (b: Bot) => boolean } = {} // A90: bots.ts botHears: a bot off, paused, resting or past its spend a day hears nothing
-export const batchHooks: { runs?: (ws: string) => boolean } = {} // botBatch.ts: a batch not ended has a step there
+// botBatch.ts: a batch not ended has a step there; W58: a bot's steps at work (a workspace's id, or a name of its own while
+// it's being made), and what a bot may start changed: its batches go on
+export const batchHooks: { runs?: (ws: string) => boolean; busy?: (bot: string) => string[]; free?: () => void } = {}
 // a workspace a bot started, or you gave it (W54), and it still follows is muted for you (its Settings' Muted for you, on unless turned off): the
 // bot hears its agents' asks and finishes. Not while one of them waits on what that bot can't answer (shared/ask.ts
 // botCant), nor once you unmuted it (muted: false) or the bot let it go (stopped, unfollowed, off, deleted, Bots off), nor

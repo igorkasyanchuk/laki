@@ -152,7 +152,7 @@ plan cancels an older proposed one) and puts a card (act `batch`, text its id) i
 *Run sequentially*, *Cancel* (ai.ts `aiAnswer` hands the pick to `batchPick`, which
 goes through the caller's rpc (S85): an answer-only phone can only cancel, *Allow the changes* is the Mac's, and a refused
 pick leaves the card open; `shared/batchCard.ts` hides what a window may not pick). `pump`: map steps while it has room
-(`Bot.wip`, 1 when sequential; `after` done), each a workspace of the bot's (`wsNew`, `botMade` then `unfollowed`: the
+(W58: bots.ts `botStarts`, one rule with `botWip`: `Bot.wip` less its workspaces at work and every batch's running steps, none under Pause all, off or past its spend a day; none at work then: `waits` says why, in its row; looked at again by the sweep and `batchHooks.free`: Resume, botSet, a cap lifted; 1 when sequential; `after` done), each a workspace of the bot's (`wsNew`, `botMade` then `unfollowed`: the
 batch tells it once) with its prompt and where its result goes (R30: `$LAKI_STORAGE_FOLDER/batch-<id>-<step>.md`, which a
 wrapped tab can write; `wrote` reads it, a plain file only, 1 MB at most, and keeps it in
 `<botDir>/batches/<id>/map-<n>.md`, the folder 0700);
@@ -172,7 +172,7 @@ R76: a step fails when its worker can't go on: stuck.ts `stuckHooks.step` (`step
 or nothing from it for `SILENT_MS`, its turn stopped; `stuckScan` watches a step's tab though no lead or bot follows it),
 or past the batch's `maxMinutes` (1 to 1440, unset 60: `overWhy` in the sweep, a wait on the user counts; R83: minutes
 of work, `stepActive`: never while it waits at its plan limit, and less that wait, `limitMark`'s `paused`, and the Mac's
-sleep, flowSleep.ts' `sleptIn`; the batch's line says *n paused (limit)*). `turnStarts`
+sleep, flowSleep.ts' `sleptIn`; W58: a workspace over a spend cap (`capOver`) is paused as well; the batch's line says *n paused (limit)*). `turnStarts`
 marks a step `began`; after a restart one running that never began gets its prompt typed again once it's idle (`retype`,
 `promptOf`; once: `began` set then).
 R31: `botBatchCancel` stops each running step's turn as its Stop does (Esc in its tab: `stopTab`, core's `input`;

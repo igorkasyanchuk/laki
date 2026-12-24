@@ -20,6 +20,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A finished turn in the Reader folds into one line, *Worked 4 min · 38 steps*, and its answer stays; a click opens it, at the failed step if one failed, and ⌘F finds what's folded. The turn at work shows as before. Settings › Layout › Tool calls in the Reader › *Show all* brings every step back.
 - A Done check that fails past its tries, or a goal that can't go on, reaches your phone: its agent is idle by then, and the push was dropped. A bot's *Done:* isn't taken while that check still fails.
 - A bot batch's step ends once its project's Done check passed, so the reduce never reads work the check sent back; one that keeps failing fails the step, and the batch asks you.
+- A bot's batches keep to its limits: under Pause all, with the bot off or past its spend a day, no new step starts (its row says what it waits for, and it goes on after), and Workspaces at once counts all of a bot's batches together. A step stopped by a spend cap waits for you to raise it instead of failing on time.
 
 ## 0.109.0 · Dec 23, 2026
 
