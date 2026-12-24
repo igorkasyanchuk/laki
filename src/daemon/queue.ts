@@ -273,9 +273,14 @@ const landed = (id: string, f: Flight) => {
   if (left.length) inFlight.set(id, left)
   else inFlight.delete(id)
 }
+// R155: the last messages typed into a tab, when, and its last answer by then: laki ask (askWaits.ts askNow) tells its
+// question's turn from the one under way as it waited, and one taken out of the queue from one its agent got
+const went = new WeakMap<Tab, { f: Flight; at: number; last?: string }[]>()
+export const wentIn = (tab: Tab, is: (text: string) => boolean, after = 0) => went.get(tab)?.findLast(x => x.at >= after && x.f.msgs.some(m => is(m.text)))
 function flyIn(tab: Tab, s: Session, msgs: Flying[], began: boolean, guard?: Flight['guard']) {
   const f: Flight = { msgs, s, began, guard, note: rtOf(tab.id).noteDue, last: lastSent.get(tab.id) }
   inFlight.set(tab.id, [...(inFlight.get(tab.id) ?? []), f])
+  went.set(tab, [...(went.get(tab) ?? []), { f, at: Date.now(), last: rtOf(tab.id).last }].slice(-20))
   save()
   void typeInto(s, textFor(tab, noteFirst(tab, withSiblings(tab, msgs.map(m => m.text).join('\n\n')))), true, f).then(ok => ok || undelivered(tab, f))
 }
@@ -303,6 +308,7 @@ function undelivered(tab: Tab, f: Flight) {
   const back = f.stopped || f.menu || f.s.exited || f.s.killed ? all.filter(x => x.s === f.s) : [f]
   for (const x of back) landed(tab.id, x), f.menu && (x.menu = true) // R165: none after it is typed either: in order, once it's answered
   if (!state.tabs.includes(tab)) return
+  went.set(tab, (went.get(tab) ?? []).filter(x => !back.includes(x.f)))
   const msgs = back.flatMap(x => x.msgs)
   for (const m of msgs.toReversed()) (tab.queue = [m.text, ...(tab.queue ?? [])]), followBack(tab, m.text, m.follow, m.by)
   mineSet(tab, [...(tab.queueMine ?? []), ...msgs.flatMap(m => (m.mine ? [m.text] : []))])

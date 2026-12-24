@@ -236,15 +236,19 @@ export async function askAgent(rpc: Rpc, target: string, question: string, me = 
   // drops it; the target read alone as the view moves (viewTick), not the whole view each second
   if (agent) await rpc('askWait', { target, on: true, minutes }).catch((e: Error) => { if (/^a cycle/.test(e.message)) throw e }) // an older daemon: no map
   try {
+    const after = Date.now()
     const r = await rpc<{ tab: string; sent?: boolean }>('send', { target, text, whenIdle: true, agent: true }, 150000) // another workspace's: the user is asked first
     let was = v0.tabs.find(t => t.id === r.tab)?.last
     let ran = false
     let seq = (await rpc<{ seq: number }>('viewTick', { after: -1 })).seq
     for (const end = Date.now() + waitMs; Date.now() < end; seq = (await rpc<{ seq: number }>('viewTick', { after: seq, wait: Math.max(1, Math.min(10, Math.ceil((end - Date.now()) / 1000))) }, 30000)).seq) {
-      const t = await rpc<{ gone?: true; status?: string; last?: string; queue?: string[]; limit?: number; ask?: string }>('askNow', { tab: r.tab })
+      const t = await rpc<{ gone?: true; status?: string; last?: string; queue?: string[]; limit?: number; ask?: string; went?: { last?: string } | null }>('askNow', { tab: r.tab, text, after })
       if (t.gone) throw new Error(`${target} closed before it answered`)
       const queued = t.queue?.some(q => q === text || agentSaid(q)?.text === text) // still waiting for its turn (an agent's: signed, S63)
       // A65: not an answer, and none soon. A73: one it took up already is never asked again (a second copy would queue)
+      // R155: out of its queue and never typed in: nobody answers it, least of all the turn under way (an older daemon: went unsaid)
+      if (!queued && t.went === null) throw new Error(`your question to ${target} was taken out of its queue, or changed there, before its agent got it: no answer comes`)
+      if (t.went) was = t.went.last // its answer is the one after this
       if (t.status === 'waiting') return queued ? `(${target} is waiting for the user${t.ask ? `: ${t.ask}` : ''}; your question is queued, not started: laki screen ${target})` : `(${target} started on your question and now waits for the user${t.ask ? `: ${t.ask}` : ''}; do not ask again: laki screen ${target})`
       if (queued) was = t.last
       else if (t.status === 'running') ran = true
