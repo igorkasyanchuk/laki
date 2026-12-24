@@ -4,7 +4,7 @@ import { plainLine, tookText } from '../../shared/island.ts'
 import { fenced, untrusted } from '../../shared/fence.ts'
 import { opLeft, opWords } from '../../shared/nextStep.ts'
 import { replySays, typedOf } from '../../shared/promptHistory.ts'
-import { type BotAct, type BotView, type CheckTally, type SetupFail, COST_WARN, type CostWarn, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type Suggestion as SuggestedTask, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
+import { type BotAct, type BotView, type CheckTally, type SetupFail, COST_WARN, type CostWarn, FILE_MAX, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type Suggestion as SuggestedTask, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
 export type { Template }
 
 import { clock, hc } from './clock.ts'
@@ -1928,3 +1928,14 @@ export function branchLine(o: { typed: string; branches: string[]; out: Record<s
 // F73: Needs you › Suggested: the open tasks agents suggested, in workspaces you haven't muted
 export type Suggested = { w: WorkspaceView; s: SuggestedTask }
 export const suggestedIn = (ws: WorkspaceView[]): Suggested[] => ws.flatMap(w => (w.archived || w.muted ? [] : (w.suggests ?? []).filter(s => !s.answered).map(s => ({ w, s }))))
+
+// how a file pasted or dropped in is attached (PromptInput's keepFile): a picture (ext) and any other file kept by the
+// daemon, one too big or a folder (U135: never read) by its own path when the agent can reach it (at), else why not
+const PIC_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }
+export function keepHow(f: { type: string; size: number; dir?: boolean }, o: { files: boolean; at: () => string | undefined }): { ext?: string; at?: string; no?: string } {
+  if (f.dir) return (at => (at ? { at } : { no: 'a folder goes in by its path, in the app on this Mac only' }))(o.at())
+  const ext = PIC_EXT[f.type]
+  if (!ext && !o.files) return { no: 'PNG, JPEG, GIF or WebP only' }
+  if (f.size <= (ext ? 20 << 20 : FILE_MAX)) return { ext }
+  return (at => (at ? { at } : { no: `over ${ext ? 20 : 25} MB` }))(o.at())
+}

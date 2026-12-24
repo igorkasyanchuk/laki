@@ -1836,6 +1836,7 @@ export function App() {
     send: (tab, text, files) => call('send', { target: tab, text, whenIdle: true, steer: true, ...(files?.length && { attached: files }) }), // C12: the pictures it kept, its turn's
     ...(hasCap(view, 'artifact.pick') && { artifacts: (t: TabView) => (view?.workspaces.find(w => w.id === t.workspace)?.host ? Promise.reject(new Error("Its agent runs on another machine: the artifacts on this Mac aren't there")) : api.call<ArtPick[]>('artifactPick', { ws: t.workspace })) }), // its box's Artifacts…: paths in the message, on this Mac
     run: (t, text, same) => runIn(t.workspace, text, same),
+    local: t => !viewRef.current?.workspaces.find(w => w.id === t.workspace)?.host,
     mentions: t => mentionsOf(viewRef.current, t.workspace), // @ in its box: your other workspaces, your projects
     proof: t => (p => (p?.tab === t.id ? p : undefined))(view?.workspaces.find(w => w.id === t.workspace)?.proof), // the Proof card: its last checked turn's
     openProof: (t, path) => openFile({ ws: t.workspace, path, storage: true }),

@@ -1824,6 +1824,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await nap(300)
     }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll'))")],
     ['reader-grow-off', () => js("(t => (Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ''), t.dispatchEvent(new Event('input', { bubbles: true })), t.blur()))(document.querySelector('.reader .rd-box textarea'))"), '.reader .rd-box textarea'],
+    // U135: a file dropped on the box: a chip, nothing added as a project, no toast; ✕ takes it off
+    ['reader-file', async () => {
+      await js(`(d => (d.items.add(new File(['%PDF-1.4 small'], 'plan.pdf', { type: 'application/pdf' })), ['dragover', 'drop'].map(k => document.querySelector('.reader .rd-box').dispatchEvent(new DragEvent(k, { bubbles: true, cancelable: true, dataTransfer: d })))))(new DataTransfer()), 0`)
+      await waitFor(() => hasText('.reader .rd-images .prompt-file', 'plan.pdf'), 'its chip')
+    }, async () => !(await has('.toast.error, .rd-img-err')) && (await js<boolean>("!document.querySelector('.reader .rd-box button[type=submit]').disabled"))],
+    ['reader-file-off', () => js("document.querySelector('.reader .rd-images .prompt-file button:last-child').click()"), async () => !(await has('.reader .rd-images'))],
     // U39: words selected in an agent's message: Reply under them as the mouse lets go (SelPill.tsx ReaderReply); a press hides it
     ['reader-reply', () => js("(() => { const p = [...document.querySelectorAll('.reader .rd-agent')].flatMap(e => [...e.querySelectorAll('p, li')]).find(e => e.textContent.trim().length > 3 && e.getBoundingClientRect().height); if (!p) return; const r = document.createRange(); r.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(r); const b = p.getBoundingClientRect(); p.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: b.left + 20, clientY: b.bottom })) })()"), '.reader .term-reply button'],
     ['reader-reply-off', () => js("document.querySelector('.reader .rd-agent')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), getSelection().removeAllRanges()"), () => js<boolean>("!document.querySelector('.reader .term-reply')")],

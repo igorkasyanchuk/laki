@@ -5,7 +5,7 @@
 // tools (the caller's pickers) on the right. App.tsx passes in how the daemon saves an image and how dictation starts.
 import { Fragment, type ReactNode, type Ref as ReactRef, type RefObject, useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
 import { type ImproveAt, useImprove } from './Improve'
-import { type ActionFile, type ArtPick, FILE_MAX, stripHidden, type Template, templatesFor, type View } from '../../shared/types'
+import { type ActionFile, type ArtPick, stripHidden, type Template, templatesFor, type View } from '../../shared/types'
 import { ArtPicker } from './ArtPick'
 import { sendIs } from '../../shared/keys'
 import { maskSecrets, secretNamed, secretsIn } from '../../shared/secrets'
@@ -14,7 +14,7 @@ import { ago, bytes } from '../../shared/widget'
 import { api, bridge, openExternal } from './api'
 import type { ChatDraft } from './drafts'
 import { mentionText, useRefDrop } from './refDrop'
-import { type AgentCommand, botMentionsOf, completeInto, lineRange, type Mention, completions, pathText, type Ref, said, secretName, type Trigger, triggerAt, withPaths } from './text'
+import { type AgentCommand, botMentionsOf, completeInto, lineRange, type Mention, completions, keepHow, pathText, type Ref, said, secretName, type Trigger, triggerAt, withPaths } from './text'
 import type { PromptMode, PromptRec, PromptScope } from '../../shared/promptHistory'
 import { promptModes, promptsIn, withRecent } from '../../shared/promptHistory'
 import { askText, Icon, keep, load, type MenuItem, useMenu } from './ui'
@@ -166,7 +166,6 @@ export const FileChip = ({ path, size, lines, far, onOpen, onRemove }: { path: s
 )
 
 // what agents read (claude, codex): other images (HEIC, SVG, …) are refused
-const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }
 
 const read = (f: File) =>
   new Promise<string>((res, rej) => {
@@ -180,12 +179,9 @@ const read = (f: File) =>
 // saveFile (fileSave), else refused; too big, refused before it's read (past the socket's maxPayload the connection drops).
 // local (the agent on this Mac): one too big goes as its own path (a file picked or dropped: the app's pathOf), read
 // where it is, never copied; a pasted one has none, nor does a phone's page (no bridge): refused as before
-export async function keepFile(f: File, save: (base64: string, ext: string) => Promise<string>, saveFile?: (base64: string, name: string) => Promise<string>, local = false): Promise<{ path: string; url?: string; far?: true }> {
-  const ext = EXT[f.type]
-  const big = f.size > (ext ? 20 << 20 : FILE_MAX)
-  const at = big && local && (ext || saveFile) ? bridge?.pathOf?.(f) : undefined
+export async function keepFile(f: File, save: (base64: string, ext: string) => Promise<string>, saveFile?: (base64: string, name: string) => Promise<string>, local = false, dir = false): Promise<{ path: string; url?: string; far?: true }> {
+  const { ext, at, no } = keepHow({ type: f.type, size: f.size, dir }, { files: !!saveFile, at: () => (local ? bridge?.pathOf?.(f) : undefined) })
   if (at) return { path: at, far: true }
-  const no = !ext && !saveFile ? 'PNG, JPEG, GIF or WebP only' : big ? `over ${ext ? 20 : 25} MB` : ''
   if (no) throw new Error(no)
   const url = await read(f)
   const data = url.slice(url.indexOf(',') + 1)

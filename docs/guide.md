@@ -2841,8 +2841,9 @@ Code's is answered by a copy of its chat (forked, reading files but changing not
 its chat so far. *Send to main chat* under an answer gives it to the agent when its turn ends; + starts the side chat
 over. Its box is the same as Laki AI's: paste or drop pictures and files, the mic, @ a file, ↑ for your last prompts,
 and what you typed stays until you send it. Every prompt box (the Reader's, Laki AI's, a bot's, a spec's, the
-extension studio's, New workspace) is one glass capsule, ringed while its answer runs; the Reader's takes pasted or
-dropped pictures too (a thumbnail over it, the pencil draws on one).
+extension studio's, New workspace) is one glass capsule, ringed while its answer runs; the Reader's takes any pasted or
+dropped file too: a picture is a thumbnail over it (the pencil draws on one), another file a chip, a folder or one over
+25 MB goes by its own path (in the app, for an agent on this Mac).
 
 **Continue in Codex** (or *Claude Code*): a Claude Code or Codex tab's right click starts the other agent in a tab beside
 it, in the same worktree, told to read a handover first: a file in the workspace's storage folder with the chat so far

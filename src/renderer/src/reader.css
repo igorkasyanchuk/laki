@@ -123,6 +123,7 @@
 .rd-box textarea { field-sizing: content; max-height: calc(8lh + 2 * var(--sp-4)); overflow-y: auto; }
 .rd-box textarea:placeholder-shown:not(.rd-ghost) { field-sizing: fixed; }
 .rd-box textarea:focus { outline: none; border-color: var(--accent); }
+.rd-box[data-over] textarea { border-color: var(--accent); } /* U135: files over it */
 .rd-box textarea:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
 /* M4: a phone's box (.narrow): the field across the top row, the mode chip, the buttons and Send (at the right) on a
    row under it, each 44px to touch (ui-sheet's layout fact: the field 80% of the box at least); a narrow pane's too (data-tight) */

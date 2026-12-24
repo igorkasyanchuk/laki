@@ -33,7 +33,7 @@ import { UiBlock } from './UiBlock'
 import { drafts, draftsDue, keepDraft, takeDraftPics } from './drafts'
 export { carryDraft, flushDraft } from './drafts' // App's, with the Reader's other names
 import type { Img } from './PromptInput'
-import { askSecret, historyKey, keepFile, linesOf, longPaste, pastedFile, plainKey, richPaste, redrawn, SECRET_CMD, SecretChip, Thumb, useComplete, useHiddenPaste, usePromptHistory, withImages } from './PromptInput'
+import { askSecret, FileChip, historyKey, keepFile, linesOf, longPaste, pastedFile, plainKey, richPaste, redrawn, SECRET_CMD, SecretChip, Thumb, useComplete, useHiddenPaste, usePromptHistory, withImages } from './PromptInput'
 import { useSecretHint } from './secretHint'
 import { useImprove } from './Improve'
 import { OpinionButton } from './Opinion'
@@ -73,7 +73,7 @@ export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the 
   v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean; earlier?: number; live?: boolean }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; step?: (tab: string, id: string) => Promise<StepOut> /* C31: a tool step's output */; onChat?: (tab: string, f: () => void) => () => void /* A5: the daemon's chat event */; appCall?: (tab: string,
   id: string, name: string, args: unknown) => Promise<unknown>; send: (tab: string, text: string, files?: string[]) => Promise<unknown>; answer: (tab: string, n: number,
   label: string, say?: string) => void; alwaysAllow?: (tab: TabView) => void; review: (tab: TabView) => void; turnFiles?: (tab: TabView) => Promise<string> /* U136: its last turn's diff */; turnFile?: (tab: TabView, path: string) => void /* that file in Changes' This turn */; undo: (tab: TabView) => void;
-  mentions?: (tab: TabView) => Mention[]; run?: (tab: TabView, text: string, same?: boolean) => unknown; proof?: (tab: TabView) => Proof | undefined;
+  local?: (tab: TabView) => boolean /* its agent is on this Mac: a file's own path is one it can read */; mentions?: (tab: TabView) => Mention[]; run?: (tab: TabView, text: string, same?: boolean) => unknown; proof?: (tab: TabView) => Proof | undefined;
   openProof?: (tab: TabView, path: string) => void; proofImage?: (tab: TabView, path: string) => Promise<string | undefined>; spend?: (tab: TabView) => Promise<SpendView>; composer?: (tab: TabView) => ReactNode /* C13: the extensions placed over its prompt box (Widgets.tsx ComposerMarks) */; turnChips?: (tab: TabView,
   marks: TurnMark[]) => React.ReactNode; drag?: (tab: TabView, path: string) => void; files?: (tab: TabView) => Promise<{ files: string[]; root?: string; at?: string /* F6: the folder of it the agent starts in */ }>;
   openAt?: (tab: TabView, path: string, line?: number, editor?: boolean) => void; peek?: (tab: TabView, path: string, kind: PeekKind) => Promise<PeekText | undefined | null> /* U165 */; next?: (sent: string) => void /* Send and next's jump (App's nextNeed) */; nextKey?: string;
@@ -402,13 +402,30 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     return () => removeEventListener('laki-draft-pic', on)
   }, [tab.id])
   const saveImg = (data: string, ext: string) => daemon.call<string>('imageSave', { data, ext, ws: tab.workspace })
-  const takeImgs = (fs: File[]) => {
-    const pics = fs.filter(f => f.type.startsWith('image/'))
+  const saveFile = (data: string, name: string) => daemon.call<string>('fileSave', { data, name, ws: tab.workspace })
+  // U135: files of all kinds, as the prompt boxes take them: a picture its thumbnail, another a chip, a folder or one too big its
+  // own path; what can't go said over the box, the others still in. Always taken: never the window's (a project)
+  const [taking, setTaking] = useState(0) // still being kept: nothing is sent without them
+  const [fileOver, setFileOver] = useState(false) // files over the box
+  const takeFiles = (fs: { f: File; dir: boolean }[]) => {
+    if (!fs.length) return false
     setImgErr('')
-    for (const f of pics) void keepFile(f, saveImg).then(k => setImgs(x => [...x, { path: k.path, url: k.url }]), (e: Error) => setImgErr(`${f.name || 'image'}: ${e.message}`))
-    return pics.length > 0
+    const no = (f: File, e: Error) => setImgErr(was => [was, `${f.name || 'image'}: ${e.message}`].filter(Boolean).join(' · '))
+    for (const { f, dir } of fs) {
+      setTaking(n => n + 1)
+      void keepFile(f, saveImg, saveFile, api.local?.(tab), dir)
+        .then(k => setImgs(x => [...x, k.url ? { path: k.path, url: k.url } : { path: k.path, ...(!dir && { size: f.size }), ...(k.far && { far: true as const }) }]), (e: Error) => no(f, e))
+        .finally(() => setTaking(n => n - 1))
+    }
+    return true
   }
-  const filesIn = (l: DataTransferItemList) => Array.from(l).flatMap(i => (f => (f ? [f] : []))(i.kind === 'file' ? i.getAsFile() : null))
+  const filesIn = (l: DataTransferItemList) => Array.from(l).flatMap(i => (f => (f ? [{ f, dir: !!i.webkitGetAsEntry?.()?.isDirectory }] : []))(i.kind === 'file' ? i.getAsFile() : null))
+  const dropIn = {
+    onDragOver: (e: React.DragEvent) => e.dataTransfer.types.includes('Files') && (e.preventDefault(), (e.dataTransfer.dropEffect = 'copy'), setFileOver(true)),
+    onDragLeave: (e: React.DragEvent) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setFileOver(false),
+    onKeyDownCapture: (e: React.KeyboardEvent) => e.key === 'Escape' && setFileOver(false),
+    onDrop: (e: React.DragEvent) => (setFileOver(false), e.dataTransfer.types.includes('Files') && (e.preventDefault(), takeFiles(filesIn(e.dataTransfer.items)), box.current?.focus())),
+  }
   // your quick replies: the words quoted with one's text, after what's in the box, or sent (⌥)
   const mine = selReplies(look.quick)
   const quickReply = (words: string, reply: string, now: boolean) => {
@@ -428,7 +445,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     const t = text.trim()
     const sec = SECRET_CMD.exec(t) // #1: /secret (NAME): its dialog, a chip, nothing sent yet
     if (sec) return void (setText(''), askSecret(sec[1] ?? '', tab.workspace).then(i => i && setImgs(x => [...x, i]), (e: Error) => setImgErr(e.message)).finally(() => box.current?.focus()))
-    if (!t && !imgs.length) return
+    if (taking || (!t && !imgs.length)) return
     const was = imgs
     const to = /^(\/[\w:-]+(\s|$)|!)/.test(t) ? '' : re // a command goes as it is: the agent knows it by its first character
     setText('')
@@ -689,7 +706,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           {late.length > 0 && <div className="rd-marks">{api.turnChips!(tab, late)}</div>}
           {onWay.filter(m => !outs.box.some(it => it.tab === tab.id && it.method === 'send' && outText(it) === m.text) /* the outbox's own bubble, below */).map(m => (
             <div key={m.key} className="rd-you rd-pending rd-way">
-              {m.pics.length > 0 && <div className="rd-way-pics">{m.pics.map(i => <Thumb key={i.path} i={i} />)}</div>}
+              {m.pics.length > 0 && <div className="rd-way-pics">{m.pics.map(i => (i.url ? <Thumb key={i.path} i={i} /> : <FileChip key={i.path} path={i.path} size={i.size} far={i.far} />))}</div>}
               {m.shows}
               <div role="status" className="muted small">{wayWords(m.state, AGENT_NAMES[tab.preset as Agent] ?? tab.name)}</div>
             </div>
@@ -804,14 +821,16 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
         )}
         {hidden.line}
         {imgErr && <p className="warn small rd-img-err">{imgErr}</p>}
+        {taking > 0 && <p role="status" className="muted small rd-img-err">Attaching…</p>}
         {imgs.length > 0 && (
           <div className="prompt-images rd-images">
-            {imgs.map(i => i.secret ? <SecretChip key={i.path} name={i.secret} onRemove={() => setImgs(x => x.filter(y => y !== i))} /> : <Thumb key={i.path} i={i} onRemove={() => setImgs(x => x.filter(y => y !== i))} onDraw={() => void redrawn(i, saveImg).then(k => k && setImgs(x => x.map(y => (y === i ? k : y))), (e: Error) => setImgErr(e.message))} />)}
+            {imgs.map(i => i.secret ? <SecretChip key={i.path} name={i.secret} onRemove={() => setImgs(x => x.filter(y => y !== i))} /> : !i.url ? <FileChip key={i.path} path={i.path} size={i.size} far={i.far} onRemove={() => setImgs(x => x.filter(y => y !== i))} />
+              : <Thumb key={i.path} i={i} onRemove={() => setImgs(x => x.filter(y => y !== i))} onDraw={() => void redrawn(i, saveImg).then(k => k && setImgs(x => x.map(y => (y === i ? k : y))), (e: Error) => setImgErr(e.message))} />)}
           </div>
         )}
         {api.composer?.(tab)}
         <form className="rd-box composer capsule" data-run={running ? '' : undefined} data-ref-drop={api.mentions ? '' : undefined} ref={fabOver} onSubmit={e => (e.preventDefault(), send())}
-          onDragOver={e => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={e => takeImgs(filesIn(e.dataTransfer.items)) && e.preventDefault()}>
+          data-over={fileOver ? '' : undefined} {...dropIn}>
           {tab.status === 'idle' && pulse /* V39: its first row, one glass with it: --rd-dock has it */}
           {re && (
             <div className="rd-re small" onKeyDown={e => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), setRe(''), box.current?.focus())}>
@@ -835,7 +854,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
             value={text}
             rows={Math.min(6, text.split('\n').length)} // no field-sizing (reader.css): its own lines only
             className={ghost ? 'rd-ghost' : undefined}
-            placeholder={ghost ?? (tab.status === 'running' ? `Message ${tab.name}: ${tab.steers ? 'it goes into this turn' : 'it goes as this turn ends'}` : `Message ${tab.name}`)}
+            placeholder={fileOver ? 'Drop to attach' : ghost ?? (tab.status === 'running' ? `Message ${tab.name}: ${tab.steers ? 'it goes into this turn' : 'it goes as this turn ends'}` : `Message ${tab.name}`)}
             data-tip={ghost ? 'Laki AI\'s guess at your next message · Tab takes it, Esc hides it' : undefined}
             data-history
             data-send-next={tab.id} // App's Send and next key: laki-send-next
@@ -843,7 +862,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
             onSelect={at.look}
             onBlur={at.blur} {...at.aria}
             onPaste={e => {
-              if (takeImgs(filesIn(e.clipboardData.items))) return void e.preventDefault() // V20: a picture: a thumbnail over the box
+              if (takeFiles(filesIn(e.clipboardData.items))) return void e.preventDefault() // V20, U135: a picture or a file: over the box
               // #10: a long paste kept as a file (as a prompt box's chip), its path in at the caret; ⇧⌘V: as text
               const md = richPaste(e.clipboardData, e.currentTarget.value) // formatted text: its Markdown
               const { text: t, removed } = hidden.clean(md ?? e.clipboardData.getData('text/plain'))
@@ -852,7 +871,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
               const el = e.currentTarget
               const [a, b, was] = [el.selectionStart, el.selectionEnd, el.value]
               const put = (s: string) => setText(v => (v === was ? `${v.slice(0, a)}${a && !/\s$/.test(v.slice(0, a)) ? ' ' : ''}${s}${v.slice(b)}` : `${v}${v && !/\s$/.test(v) ? ' ' : ''}${s}`)) // typed in meanwhile: at the end
-              void keepFile(pastedFile(t), () => Promise.reject(new Error('text only')), (data, name) => daemon.call<string>('fileSave', { data, name, ws: tab.workspace })).then(
+              void keepFile(pastedFile(t), () => Promise.reject(new Error('text only')), saveFile).then(
                 k => put(`[pasted text, ${linesOf(t)} lines: ${k.path}] `),
                 () => put(t), // not kept: as text, as before
               )
@@ -894,7 +913,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           )}
           {mic}
           {(q => (
-            <button type="submit" className={`primary${q ? ' rd-queue' : ''}`} disabled={!text.trim() && !imgs.length} data-tip={q ? `Into Laki's queue: ${queueWhy(tab)}` : tab.status === 'running' && tab.steers ? `Goes into this turn at once: ${tab.name} gets to it as it works` : undefined}>
+            <button type="submit" className={`primary${q ? ' rd-queue' : ''}`} disabled={taking > 0 || (!text.trim() && !imgs.length)} data-tip={q ? `Into Laki's queue: ${queueWhy(tab)}` : tab.status === 'running' && tab.steers ? `Goes into this turn at once: ${tab.name} gets to it as it works` : undefined}>
               {q && <Icon name="clock" size={13} />}
               {q ? 'Queue' : 'Send'}
             </button>

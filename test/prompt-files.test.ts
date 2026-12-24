@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { keepHow } from '../src/renderer/src/text.ts'
 import { fresh } from './helpers.ts'
 
 test("a prompt's files: two attachments stored, none without; one outside the workspace dropped; Laki's box's own pictures too", async t => {
@@ -29,4 +30,14 @@ test("a prompt's files: two attachments stored, none without; one outside the wo
   await rig.rpc('send', { target: tab, text: 'hush with a picture', attached: [kept, away] })
   await prompt({})
   assert.deepEqual(await asked(), [kept], "its own kept picture; never a path outside")
+})
+
+test('U135: what is dropped on a box: a picture and a file kept, a folder and one too big by their own path where the agent can read it, else why not', () => {
+  const MB = 1 << 20
+  const how = (type: string, size: number, o: { dir?: boolean; at?: string; files?: boolean } = {}) => keepHow({ type, size, dir: o.dir }, { files: o.files !== false, at: () => o.at })
+  assert.deepEqual([how('image/png', 5), how('application/pdf', 5), how('image/svg+xml', 5)], [{ ext: 'png' }, { ext: undefined }, { ext: undefined }], 'kept')
+  assert.deepEqual([how('', 96, { dir: true, at: '/u/src' }), how('image/jpeg', 21 * MB, { at: '/u/a.jpg' }), how('text/csv', 26 * MB, { at: '/u/a.csv' })], [{ at: '/u/src' }, { at: '/u/a.jpg' }, { at: '/u/a.csv' }], 'read where it is')
+  assert.match(how('', 96, { dir: true }).no!, /a folder goes in by its path/)
+  assert.deepEqual([how('image/jpeg', 21 * MB).no, how('text/csv', 26 * MB).no, how('text/csv', 5, { files: false }).no], ['over 20 MB', 'over 25 MB', 'PNG, JPEG, GIF or WebP only'])
+  assert.equal(how('text/csv', 26 * MB, { files: false, at: '/u/a.csv' }).no, 'PNG, JPEG, GIF or WebP only')
 })
