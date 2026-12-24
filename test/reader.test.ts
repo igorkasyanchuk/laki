@@ -9,8 +9,8 @@ import { chatOf } from '../src/daemon/share.ts'
 import { matchesIn, stepTo } from '../src/renderer/src/findText.ts'
 import { typedOf } from '../src/shared/promptHistory.ts'
 import { runsLabel } from '../src/shared/modelLabel.ts'
-import { landed, readingAt, wayWords } from '../src/renderer/src/readerTurns.ts'
-import { keepsEnd, latestSays, leftAt, picsIn, promptsOf, replySource, replyTo, reusePrompt, sendsToEnd, unsentInto } from '../src/renderer/src/text.ts'
+import { landed, readingAt, wayWords, workOf, workWords } from '../src/renderer/src/readerTurns.ts'
+import { keepsEnd, latestSays, leftAt, picsIn, promptsOf, readerShown, replySource, replyTo, reusePrompt, sendsToEnd, unsentInto } from '../src/renderer/src/text.ts'
 
 const line = (o: object) => JSON.stringify(o) + '\n'
 
@@ -715,4 +715,20 @@ test("U133: readingAt: at the end of a tall answer its start is offered; inside 
   assert.equal(at(-1900, 90, true), undefined, 'behind you')
   assert.equal(at(-200, 1600, false, 1500), undefined, 'the pane grew: it fits')
   assert.equal(at(-200, 1600, false, 0), undefined, 'hidden')
+})
+
+test("V90: fold: a finished turn is your message, its last answer, what you stopped and its subagents; the turn at work whole", () => {
+  const you = (text: string, at?: number) => ({ who: 'you' as const, text, at })
+  const agent = (text: string, at?: number, end?: number) => ({ who: 'agent' as const, text, at, end })
+  const tool = (text: string, more: object = {}) => ({ who: 'tool' as const, text, ...more })
+  const said = [you('Fix it', 1000), { who: 'think' as const, text: 'hm' }, agent('Looking.', 3000), tool('Read: a\nRead: b'), tool('Bash: npm test', { fail: 1 }), agent('Fixed.', 241_000, 250_000), you('More', 300_000), agent('On it.'), tool('Edit: a')]
+  assert.deepEqual(readerShown(said, 'fold', true), [true, false, false, false, false, true, true, true, true], 'at work: whole')
+  assert.deepEqual(readerShown(said, 'fold', false), [true, false, false, false, false, true, true, true, false], 'steps after the last answer fold too')
+  assert.deepEqual(readerShown([you('Go'), tool('Bash: a', { stopped: true }), { who: 'new' as const, text: '' }, agent('Hi'), tool('Subagent: x', { kid: { id: '', task: 'x', steps: [] } }), tool('Bash: b')], 'fold', false), [true, true, true, true, true, false])
+  assert.deepEqual(workOf(said, 1, 4), { ms: 240_000, steps: 3, failed: 1, fail: 4 })
+  assert.equal(workWords(workOf(said, 1, 4)), 'Worked 4 min · 3 steps')
+  assert.deepEqual(workOf([you('a'), tool('Read: a')], 1, 1), { steps: 1, failed: 0 }, 'no times: none said')
+  assert.equal(workWords({ steps: 1, failed: 0 }), '1 step')
+  assert.equal(workOf([you('a', 1000), tool('Read: a', { at: 4000 }), you('b', 90_000)], 1, 1).ms, 3000, 'no answer: to its last step, not your next message')
+  assert.deepEqual([12_000, 3_900_000].map(ms => workWords({ ms, steps: 0, failed: 0 })), ['Worked 12 s', 'Worked 1 h 5 min'])
 })

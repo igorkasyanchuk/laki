@@ -42,7 +42,7 @@ export const DEFAULTS: Record<string, [title: string, key: string, def: Value][]
     ['Status bar', 'statusBar', true], ['Memory warning', 'loadPill', false], ['GitHub pictures', 'avatars', true], ['One next step', 'nextStep', true],
     ['Reader view', 'reader', true], ['MCP Apps in the Reader', 'mcpApps', true], ['Times in the Reader', 'readerTimes', true],
     ['Scroll to latest when sending', 'readerScroll', true], ["The agent's plan, live", 'livePlan', true], ['Turn timers', 'timers', false],
-    ['Tool calls in the Reader', 'readerTools', 'all'], ['Menus', 'menus', 'laki'],
+    ['Tool calls in the Reader', 'readerTools', 'fold'], ['Menus', 'menus', 'laki'],
   ],
   extras: [
     ['Show them', 'floater', true], ['Follow active display', 'floaterFollow', false], ['Finished ones stand out', 'floaterDone', true],

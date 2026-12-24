@@ -283,7 +283,7 @@ export type AppSettings = Paint & {
   radar?: boolean // Collision radar: overlapping changes between worktrees, checked on its own (unset: off; a workspace's Check overlaps asks)
   reader?: boolean // Reader view: an agent tab as its chat, a Terminal | Reader switch on it (unset: on)
   mcpApps?: boolean // MCP Apps under their calls in the Reader (unset: on)
-  readerTools?: 'ok' | 'final' // the Reader's tool calls: all (unset), hide successful, final answer only
+  readerTools?: 'all' | 'ok' | 'final' // the Reader's tool calls: a finished turn's folded (unset), all, hide successful, final answer only
   readerTimes?: boolean // F6: times under the Reader's messages (on unless false)
   readerScroll?: boolean // the Reader scrolls to the latest as you send (unset: on)
   sendKey?: 'mod' // a chat's box sends with ⌘⏎ (unset: ⏎)
@@ -2260,12 +2260,13 @@ export function SettingsPage(p: {
                 )}
                 {s.reader !== false && (
                   <label className="switch-row">
-                    <select value={s.readerTools ?? 'all'} onChange={e => set({ readerTools: e.target.value === 'ok' || e.target.value === 'final' ? e.target.value : undefined })}>
+                    <select value={s.readerTools ?? 'fold'} onChange={e => set({ readerTools: (['all', 'ok', 'final'] as const).find(x => x === e.target.value) })}>
+                      <option value="fold">Fold finished turns</option>
                       <option value="all">Show all</option>
                       <option value="ok">Hide successful</option>
                       <option value="final">Final answer only</option>
                     </select>
-                    <Says title="Tool calls in the Reader" hint="Fold the steps that worked, or show only the final answers" />
+                    <Says title="Tool calls in the Reader" hint="A finished turn's steps in one line, or all of them, or fewer" />
                   </label>
                 )}
                 {s.reader !== false && (

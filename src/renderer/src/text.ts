@@ -1206,7 +1206,9 @@ export function retryText(r: NonNullable<TabView['retry']>, now = Date.now()) {
 // which lines of a Reader chat show with Settings › Appearance › Tool calls in the Reader (tools): all (none); ok: a
 // run of tool calls shows only when one of them failed; final: your messages and each turn's last answer (an answer
 // right before your next message, a new session, or the end). The last line while it runs, and a run you stopped, show
-// either way
+// either way. fold (V90, what an unset one is): the turn at work whole (running: it asks you something too); a finished one
+// its last answer, what you stopped and its subagents' launches
+export type ReaderTools = 'ok' | 'final' | 'fold'
 // #2: a codex subagent's launch (the daemon's share.ts Kid): its task, its steps, its report, how it ended (none: at work)
 export type ReaderKid = { id: string; task: string; steps: string[]; more?: number; report?: string; end?: 'done' | 'failed' | 'stopped' }
 // C11: the pictures a tool line names (Read: shot.png, Bash: screencapture -x a/b.webp): png, jpeg and webp paths, each
@@ -1311,7 +1313,18 @@ export function latestSays(left: LeftAt | null, said: ReaderLine[], total: numbe
 export const unsentInto = (unsent: string, now: string) => (!now.trim() ? unsent : !unsent.trim() ? now : `${unsent.trimEnd()}\n\n${now}`)
 // what you send takes the Reader to its end, unless Settings turned that off: you stay where you were reading
 export const sendsToEnd = (look: { scroll?: boolean }) => look.scroll !== false
-export function readerShown(said: ReaderLine[], tools: 'ok' | 'final' | undefined, running: boolean) {
+export function readerShown(said: ReaderLine[], tools: ReaderTools | undefined, running: boolean) {
+  if (tools === 'fold') {
+    let live = running
+    let answered = false
+    return said.toReversed().map(x => {
+      const mine = x.who === 'you' || x.who === 'new' // a turn starts here: what's before it is another's
+      const show = live || mine || x.who === 'screen' || !!x.stopped || !!x.kid || (x.who === 'agent' && !answered)
+      answered = !mine && (answered || x.who === 'agent')
+      if (mine) live = false
+      return show
+    }).reverse()
+  }
   return said.map((x, i) => {
     if (!tools || x.who === 'you' || x.who === 'new' || x.who === 'screen' || (running && i === said.length - 1)) return true
     if (x.who === 'think') return false // a thought goes with its steps; the last one, at work, shows (above)

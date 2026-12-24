@@ -15,10 +15,10 @@ import { AskCmd, AskDiff, AskSecretStrip, AskSteps, Choice, choiceProps, DiffFin
 import { ProofList } from './Proof'
 import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
-import { ask, BigPic, closeTo, Icon, IconButton, type MenuItem, ON, openFrom, ScrollEdge, useMenu, useNear } from './ui'
+import { ask, BigPic, closeTo, Fold, Icon, IconButton, type MenuItem, ON, openFrom, ScrollEdge, useMenu, useNear } from './ui'
 import { clock } from './clock'
 import type { PeekKind, PeekText } from './peek'
-import { landed, type OnWay, wayWords } from './readerTurns'
+import { landed, type OnWay, wayWords, workOf, workWords } from './readerTurns'
 import { ReadBar, ReadStart, readStore } from './ReaderBar'
 import { holdAt, joinTail, readAt, readKeep, readPlaces, rowKey } from './places'
 import { replySays, splitReply, typedOf, withReply } from '../../shared/promptHistory'
@@ -41,7 +41,7 @@ import { tookText } from '../../shared/island'
 import type { TimeSpent } from '../../shared/spend'
 import { Trim, type TrimApi } from './Spend'
 import { coldCache } from '../../shared/types'
-import { keepsEnd, lastStep, latestSays, type LeftAt, leftAt, type Mention, pathText, picsIn, promptsOf, reusePrompt, saidTime, type ReaderKid, type ReaderLine, readerShown, readerTimes, replySource, replyTo, retrying, retryText, saidAt, sendsToEnd, silentFor, toolSummary, quoteOf, unsentInto, withMentions } from './text'
+import { keepsEnd, lastStep, latestSays, type LeftAt, leftAt, type Mention, pathText, picsIn, promptsOf, reusePrompt, saidTime, type ReaderKid, type ReaderLine, readerShown, type ReaderTools, readerTimes, replySource, replyTo, retrying, retryText, saidAt, sendsToEnd, silentFor, toolSummary, quoteOf, unsentInto, withMentions } from './text'
 import { sendIs } from '../../shared/keys'
 import { limitSaid, optLabel, ruleFrom } from '../../shared/ask'
 import { quickReplies, selReplies } from '../../shared/nextStep'
@@ -82,7 +82,7 @@ export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the 
 // the agents whose chats Laki reads (meters.ts' tailOf)
 export const readable = (t?: TabView) => !!t && t.kind === 'agent' && (t.preset === 'claude' || t.preset === 'codex' || t.preset === 'pi' || t.preset === 'acp') // acp: an ACP agent's (Labs), the Reader only; pi: its session file (share.ts chatOf)
 // Settings › Appearance's: which tool calls show (text.ts readerShown), and whether sending scrolls to the latest (on unless false)
-export type ReaderLook = { profile?: { model?: string; effort?: string } /* C30: its tab's profile's */; thoughts?: boolean /* settings.thinking: a chat's thoughts shown (unset: yes) */; tools?: 'ok' | 'final'; scroll?: boolean; times?: boolean; cold?: boolean; quick?: unknown /* settings.selReplies */ } // times: F6, on unless false; cold: C4's line, on unless false
+export type ReaderLook = { profile?: { model?: string; effort?: string } /* C30: its tab's profile's */; thoughts?: boolean /* settings.thinking: a chat's thoughts shown (unset: yes) */; tools?: ReaderTools; scroll?: boolean; times?: boolean; cold?: boolean; quick?: unknown /* settings.selReplies */ } // times: F6, on unless false; cold: C4's line, on unless false
 
 // a running claude's permission modes (the chip, a tab's menu): the one on ticked, Bypass red, and greyed with why when it can't be had
 export const modeItems = (tab: TabView, set: (mode: string) => unknown): MenuItem[] =>
@@ -233,7 +233,11 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     setText(v => reusePrompt(v, typedOf(said?.[i]?.text ?? '')))
     setTimeout(() => (el => el && (el.focus(), el.setSelectionRange(el.value.length, el.value.length)))(box.current)) // once it's in
   }
-  const [opened, setOpened] = useState<Set<number>>(new Set()) // the hidden runs shown by a click, by their lines' places in the whole chat (U164)
+  // the hidden runs shown, by their lines' places in the whole chat (U164). true: by a click, it opens and shuts softly;
+  // false: at once (a search's, a jump's, a turn that ended as you read it). From the start: the line you left this tab at
+  const wasAt = () => new Map((p => (p ? [[p.n, false]] : []))(readPlaces.get(tab.id)))
+  const [opened, setOpened] = useState<Map<number, boolean>>(wasAt)
+  const openAll = (lines: number[], soft = false) => setOpened(o => new Map([...lines.map(n => [n, soft] as const), ...o]))
   const [jump, setJump] = useState<{ who: string; text: string; at?: number }>() // Search chats' message to scroll to
   useEffect(() => {
     const take = () => (j => j && (jumps.delete(tab.id), setJump(j)))(jumps.get(tab.id))
@@ -249,7 +253,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     let alive = true
     v.current = undefined
     watching.current = false
-    setOpened(new Set()) // another tab's
+    setOpened(wasAt()) // another tab's
     const go = () =>
       api.read(tab.id, v.current, limit).then(
         r => {
@@ -529,7 +533,16 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   const uiDraw = useMemo(() => (json: string) => <UiBlock json={json} onSend={text => void api.send(tab.id, text).catch(() => {})} trusted={repo ? ['github.com'] : undefined} />, [tab.id, !!repo])
   // the chat's lines: what Tool calls in the Reader hides goes in runs, each one line (n steps hidden · Show)
   const running = tab.status === 'running'
-  const shown = useMemo(() => readerShown(said ?? NONE, look.tools, running), [said, look.tools, running])
+  const fold = look.tools === 'fold'
+  const busy = running || (fold && tab.status === 'waiting') // V90: it asks you something: its turn isn't over
+  const shown = useMemo(() => readerShown(said ?? NONE, look.tools, busy), [said, look.tools, busy])
+  // V90: a turn that ends (or that you add to) while you read up in the chat stays as it is, its capsule over it
+  const [was, setWas] = useState({ shown, earlier, tab: tab.id, fold })
+  if (was.shown !== shown) {
+    setWas({ shown, earlier, tab: tab.id, fold })
+    const went = fold && was.fold && was.tab === tab.id && !pinned.current ? shown.flatMap((s, i) => (!s && was.shown[earlier + i - was.earlier] ? [earlier + i] : [])) : []
+    if (went.length) openAll(went)
+  }
   // a jump: its message found, its hidden run shown, scrolled to the middle and lit a moment. Not among them yet: the
   // next read (ponytail: one older than the Reader's last 400 messages never is)
   useEffect(() => {
@@ -539,16 +552,22 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     setJump(undefined)
     toMsg(i)
   }, [jump, said, shown])
-  const toMsg = (i: number) => {
+  // ⌘F's words in what's folded: opened, so they're found
+  const findIn = (word: string) => {
+    const at = (said ?? NONE).flatMap((x, i) => (!shown[i] && x.text.toLowerCase().includes(word) ? [earlier + i] : []))
+    if (at.length) pin(false), openAll(at)
+  }
+  const toMsg = (i: number, steps = false /* its run's steps too */) => {
     if (i < 0) return
     let f = i // its hidden run's first line (flush's key)
     while (f > 0 && !shown[f - 1]) f--
-    if (!shown[i]) setOpened(o => new Set(o).add(earlier + f))
+    if (!shown[i]) openAll([earlier + f])
     pin(false)
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         const el = scroll.current?.querySelector<HTMLElement>(`[data-i="${i}"]`)
         if (!el) return
+        if (steps && el instanceof HTMLDetailsElement) el.open = true
         el.scrollIntoView({ block: 'center' })
         pin((s => s.scrollHeight - s.scrollTop - s.clientHeight < 40)(scroll.current!)) // in sight already: nothing scrolled, no onScroll
         el.classList.add('rd-hit')
@@ -594,9 +613,11 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     edit: (d, focus = true) => (setDraft(d), focus && box.current?.focus()),
     reply,
     big: (src, alt, el) => openFrom(el, () => setBig({ src, alt })),
-    open: lines => setOpened(o => new Set([...o, ...lines])),
+    // V90: with a failed step, its run opened and in sight
+    open: (lines, fail) => (openAll(lines, fail === undefined), fail !== undefined && toMsg(fail, true)),
+    shut: lines => setOpened(o => new Map([...o].filter(([n]) => !lines.includes(n)))),
   }
-  const acts = useMemo((): RowActs => ({ source: (...a) => latestActs.current!.source(...a), edit: (...a) => latestActs.current!.edit(...a), reply: (...a) => latestActs.current!.reply(...a), big: (...a) => latestActs.current!.big(...a), open: (...a) => latestActs.current!.open(...a) }), [])
+  const acts = useMemo((): RowActs => ({ source: (...a) => latestActs.current!.source(...a), edit: (...a) => latestActs.current!.edit(...a), reply: (...a) => latestActs.current!.reply(...a), big: (...a) => latestActs.current!.big(...a), open: (...a) => latestActs.current!.open(...a), shut: (...a) => latestActs.current!.shut(...a) }), [])
   return (
     <UiBlocks.Provider value={uiDraw}>
     <RunCode.Provider value={runCode}>
@@ -628,7 +649,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
         delete s.dataset.jumped
       }}>
         <ScrollEdge glass />
-        <DiffFind at={scroll} what="the chat" /> {/* ⌘F: the chat's words, as a diff's (Diff.tsx), from the selection */}
+        <DiffFind at={scroll} what="the chat" unfold={findIn} /> {/* ⌘F: the chat's words, as a diff's (Diff.tsx), from the selection */}
         {/* a picture in a message opens large (one in a link stays the link's), zooming from where it was */}
         <div
           className="reader-col"
@@ -658,7 +679,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
             </div>
           )}
           <Chips.Provider value={m => api.turnChips?.(tab, m)}>
-          <ReaderRows said={said ?? NONE} earlier={earlier} shown={shown} times={times} apps={apps} opened={opened} chipsAt={chipsAt} running={running} exited={tab.status === 'exited'} thoughts={look.thoughts !== false} width={paneW} known={known} allowed={allowed} ws={tab.workspace} api={api} tabOf={tabOf} acts={acts} />
+          <ReaderRows said={said ?? NONE} earlier={earlier} shown={shown} fold={fold} times={times} apps={apps} opened={opened} chipsAt={chipsAt} running={running} exited={tab.status === 'exited'} thoughts={look.thoughts !== false} width={paneW} known={known} allowed={allowed} ws={tab.workspace} api={api} tabOf={tabOf} acts={acts} />
           </Chips.Provider>
           {tab.changes && tab.status !== 'running' && <TurnCard tab={tab} api={api} />}
           {tab.status !== 'running' && api.openProof && (p => p && <div className="rd-proof"><ProofList p={p} open={path => api.openProof!(tab, path)} spend={api.spend && (() => api.spend!(tab))} image={api.proofImage && (path => api.proofImage!(tab, path))} /></div>)(api.proof?.(tab))}
@@ -944,8 +965,8 @@ const ENDS = { closed: 'You closed it without an answer', timedOut: 'No answer i
 // U124: the chat's lines, on their own: a letter typed in the box, a quote set or the tab's progress draws none of them
 // again, only what they show does (said's untouched messages are the same objects: U123). tabOf, acts: always the
 // Reader's latest, never new; api: App's readerLive, the same
-type RowActs = { source: (re: string, i: number) => void; edit: (draft: [string, string], focus?: boolean) => void; reply: (who: 'you' | 'agent', words: string) => void; big: (src: string, alt: string, el: HTMLElement) => void; open: (lines: number[]) => void }
-const ReaderRows = memo(function ReaderRows({ said, earlier, shown, times, apps, opened, chipsAt, running, exited, thoughts, width, known, allowed, ws, api, tabOf, acts }: { said: Said[]; earlier: number /* above said */; shown: boolean[]; times: ReturnType<typeof readerTimes>; apps: App[]; opened: Set<number>; chipsAt: Map<number, TurnMark[]>; running: boolean; exited: boolean; thoughts: boolean; width: number; known?: Known; allowed?: TabView['allowed']; ws: string; api: ReaderApi; tabOf: () => TabView; acts: RowActs }) {
+type RowActs = { source: (re: string, i: number) => void; edit: (draft: [string, string], focus?: boolean) => void; reply: (who: 'you' | 'agent', words: string) => void; big: (src: string, alt: string, el: HTMLElement) => void; open: (lines: number[], fail?: number) => void; shut: (lines: number[]) => void }
+const ReaderRows = memo(function ReaderRows({ said, earlier, shown, fold, times, apps, opened, chipsAt, running, exited, thoughts, width, known, allowed, ws, api, tabOf, acts }: { said: Said[]; earlier: number /* above said */; shown: boolean[]; fold: boolean; times: ReturnType<typeof readerTimes>; apps: App[]; opened: Map<number, boolean>; chipsAt: Map<number, TurnMark[]>; running: boolean; exited: boolean; thoughts: boolean; width: number; known?: Known; allowed?: TabView['allowed']; ws: string; api: ReaderApi; tabOf: () => TabView; acts: RowActs }) {
   const k = (i: number, part?: string) => rowKey(earlier, i, part)
   const shownCards = (x: Said, i: number) => (x.shown ?? []).filter(s => s.end !== 'none').map((s, c) => <ShowCard key={k(i, `w${c}.`)} s={s} again={s.id && api.showAgain ? () => api.showAgain!(tabOf().id, s.id!) : undefined} />)
   const line = (x: Said, i: number) => [
@@ -1008,15 +1029,30 @@ const ReaderRows = memo(function ReaderRows({ said, earlier, shown, times, apps,
     if (!run.length) return
     const first = run[0]
     const lines = run.map(j => earlier + j) // every one: the window slides past the first (U164)
-    if (run.some(j => opened.has(earlier + j))) rows.push(...run.flatMap(j => line(said[j], j)))
+    const at = run
+    const all = () => at.flatMap(j => line(said[j], j))
+    // an app stays (it's the call's own page), and what it showed you
+    const stay = () => [...at.flatMap(j => apps.filter(a => a.at === j).map(a => <McpApp key={a.id} app={a} tab={tabOf()} api={api} />)), ...at.flatMap(j => shownCards(said[j], j))]
+    const by = run.find(j => opened.has(earlier + j))
+    const open = by !== undefined
+    if (fold && run.some(j => said[j].who !== 'think')) { // V90. A thought alone is one line already
+      const w = workOf(said, first, run.at(-1)!)
+      rows.push(
+        <button key={k(first, 'h')} type="button" className="rd-work" aria-expanded={open} data-tip={open ? 'Fold it' : 'What it did on the way'} onClick={() => (open ? acts.shut(lines) : acts.open(lines, w.fail))}>
+          {workWords(w)}{w.failed > 0 && <span className="rd-tool-fail">· {w.failed} failed</span>}<Icon name={open ? 'chevron' : 'chevronRight'} size={11} />
+        </button>,
+      )
+      if (open && !opened.get(earlier + by)) rows.push(...all()) // the rows it had: nothing is drawn anew
+      else rows.push(<Fold key={k(first, 'f')} open={open}>{on => on && <div className="rd-worked">{all()}</div>}</Fold>)
+      if (!open) rows.push(...stay())
+    } else if (open || fold) rows.push(...all())
     else {
       const n = run.reduce((sum, j) => sum + (said[j].who === 'tool' ? said[j].text.split('\n').length : 1), 0)
       rows.push(
         <button key={k(first, 'h')} type="button" className="link rd-hidden muted small" data-tip="Settings › Layout › Tool calls in the Reader hides these" onClick={() => acts.open(lines)}>
           {n} {n === 1 ? 'step' : 'steps'} hidden · Show
         </button>,
-        ...run.flatMap(j => apps.filter(a => a.at === j).map(a => <McpApp key={a.id} app={a} tab={tabOf()} api={api} />)), // an app stays: it's the call's own page
-        ...run.flatMap(j => shownCards(said[j], j)), // and what it showed you
+        ...stay(),
       )
     }
     run = []

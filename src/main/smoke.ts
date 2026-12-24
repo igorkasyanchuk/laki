@@ -1635,7 +1635,11 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const l = (payload: object) => `${JSON.stringify({ type: 'response_item', payload })}\n`
       const ran = (id: string, cmd: string, output: string) => l({ type: 'function_call', name: 'shell', arguments: JSON.stringify({ command: cmd }), call_id: id }) + l({ type: 'function_call_output', call_id: id, output: JSON.stringify({ output, metadata: { exit_code: 0 } }) })
       appendFileSync(f, ran('st1', 'npm run lint', 'no problems') + ran('st2', 'npm run typecheck', 'src/theme.ts\nFound 0 errors in 48 files.'))
+      // V90: its turn is over: in one capsule, a click opens it
+      await waitFor(() => hasText('.rd-work', '2 steps'), 'its capsule')
+      await js("[...document.querySelectorAll('.rd-work')].at(-1).click()")
       await waitFor(() => hasText('.rd-tool .rd-step', 'npm run typecheck'), 'its steps')
+      await nap(400)
       await js("[...document.querySelectorAll('.rd-tool')].at(-1).querySelector('summary').click()")
       await nap(300)
       await js("[...document.querySelectorAll('.rd-tool')].at(-1).querySelectorAll('.rd-step-line button')[1].click()")

@@ -2768,7 +2768,9 @@ chat's own line. A finished answer taller than the pane has *Read from the start
 long one, a bar at the top has your question (a click goes to it), the section you're in (a click lists them) and a line
 that fills.
 
-Settings › Layout › *Tool calls in the Reader*: *Show all*, *Hide successful* (a run of steps that all worked folds
+Settings › Layout › *Tool calls in the Reader*: *Fold finished turns* (the default: once a turn ends, its steps and what it
+said on the way go into one line, *Worked 4 min · 38 steps*, and its answer stays; a click opens it, at the first failed step
+if one failed; ⌘F finds what's folded), *Show all*, *Hide successful* (a run of steps that all worked folds
 into *n steps hidden · Show*; one with a failed call stays, *1 failed* in red) or *Final answer only* (your messages and
 each turn's last answer). The steps at work now always show. *Scroll to latest when sending* (on): off, sending leaves
 you where you were reading. *Times in the Reader* (on): under your messages, when you sent each (today's as 14:02, an

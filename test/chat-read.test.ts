@@ -171,6 +171,6 @@ test('U124: the Reader hands its lines nothing that a typed letter changes', () 
   const src = readFileSync(join(import.meta.dirname, '../src/renderer/src/Reader.tsx'), 'utf8')
   assert.match(src, /const ReaderRows = memo\(/)
   const use = src.match(/<ReaderRows ([^\n]*) \/>/)![1]
-  assert.deepEqual([...use.matchAll(/(\w+)=\{/g)].map(m => m[1]).sort(), ['acts', 'allowed', 'api', 'apps', 'chipsAt', 'earlier', 'exited', 'known', 'opened', 'running', 'said', 'shown', 'tabOf', 'thoughts', 'times', 'width', 'ws'])
+  assert.deepEqual([...use.matchAll(/(\w+)=\{/g)].map(m => m[1]).sort(), ['acts', 'allowed', 'api', 'apps', 'chipsAt', 'earlier', 'exited', 'fold', 'known', 'opened', 'running', 'said', 'shown', 'tabOf', 'thoughts', 'times', 'width', 'ws'])
   assert.doesNotMatch(use, /=>|=\{\{|\btext\b|\bre\b/, 'no draft, no quote, nothing made on the spot')
 })

@@ -83,7 +83,7 @@ export const FIND: [string, string, string?][] = [
   ['usage', "Ask agy for Antigravity's plan limits", 'usage ring 5-hour weekly agy gemini quota'],
   ['layout', 'Reader view', 'reader chat conversation transcript terminal read phone messages'],
   ['layout', 'Times in the Reader', 'time timestamp when sent duration how long took cost turn message reader chat'],
-  ['layout', 'Tool calls in the Reader', 'hide tool calls steps bash read search successful failed final answer only chat reader quiet'],
+  ['layout', 'Tool calls in the Reader', 'fold finished turns worked hide tool calls steps bash read search successful failed final answer only chat reader quiet'],
   ['layout', 'Scroll to latest when sending', 'reader scroll bottom jump yank keep position reading send'],
   ['keys', 'Send with', 'enter cmd command return send message newline chat composer reader ai'],
   ['layout', 'MCP Apps in the Reader', 'mcp app apps ui resource server tool reader interactive'],
@@ -468,7 +468,7 @@ export const HELP: Record<string, SettingHelp> = {
     cost: "Your look and layout, gone: you type reset to go on, and nothing undoes it.",
   },
   "Tool calls in the Reader": {
-    what: "Hide successful: a run of steps that all worked folds to one line (a failed one still shows). Final answer only: your messages and its last answer of each turn. A click on n steps hidden shows them.",
+    what: "Fold finished turns: once a turn ends, its steps and words on the way go into one line (Worked 4 min · 38 steps), its answer stays. Show all: every step in its place. Hide successful: a run of steps that all worked folds to one line (a failed one still shows). Final answer only: your messages and its last answer of each turn. A click on the line shows what it holds.",
     when: "Long turns full of reads and searches, when you only want what it did and said.",
     cost: "Nothing: the steps at work now always show.",
   },

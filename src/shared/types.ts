@@ -1250,7 +1250,7 @@ export type Settings = {
   browserGate?: 'off' | 'risky' | 'forms' // #8: the agent browser's risky steps ask first (daemon/browserGate.ts; unset: risky)
   browserAllow?: string[] // #8: Always on this site: "<host> <kind>"
   shareSkills?: boolean // #5: Share my skills between agents (daemon/shareSkills.ts): on only if true
-  readerTools?: 'ok' | 'final' // the Reader's tool calls: all (unset), ok: a run whose calls all worked hidden (a failed one's shows), final: only your messages and its last answer of each turn; the run at work shows either way, the hidden ones under "n steps hidden · Show"
+  readerTools?: 'all' | 'ok' | 'final' // the Reader's tool calls: a finished turn's folded into one line (unset, V90), all, ok: a run whose calls all worked hidden (a failed one's shows), final: only your messages and its last answer of each turn; the run at work shows either way, the hidden ones under "n steps hidden · Show"
   readerScroll?: boolean // the Reader scrolls to the latest as you send (on unless false)
   readerTimes?: boolean // F6: the Reader's small lines of when a message was sent and a turn's end, length and cost (on unless false)
   sendKey?: 'mod' // a chat's box sends with ⌘⏎, ⏎ a new line (unset: ⏎ sends, ⇧⏎ a new line): keys.ts sendIs

@@ -32,3 +32,28 @@ export function readingAt(a: { top: number; bottom: number; viewTop: number; vie
   if (a.bottom <= a.viewTop + a.viewHeight) return undefined
   return { is: 'middle', at: Math.round(Math.min(1, (a.viewTop - a.top) / (h - a.viewHeight)) * 200) / 200 }
 }
+
+// V90: what a finished turn folded (its lines from to to): how long from the line before it (your message) to the one after
+// (the answer), its steps, how many failed and the first run with one. None of the times known: no ms
+export type Work = { ms?: number; steps: number; failed: number; fail?: number }
+export function workOf(said: ReaderLine[], from: number, to: number): Work {
+  const run = said.slice(from, to + 1)
+  const tools = run.filter(x => x.who === 'tool' && !x.kid)
+  const fail = run.findIndex(x => x.who === 'tool' && !!x.fail)
+  const start = said[from - 1]?.end ?? said[from - 1]?.at
+  const next = said[to + 1]
+  const end = (next?.who === 'you' || next?.who === 'new' ? undefined : next?.at) ?? said[to].end ?? said[to].at // no answer: its last step's
+  return {
+    ...(start && end && end > start && { ms: end - start }),
+    steps: tools.reduce((n, x) => n + x.text.split('\n').length, 0),
+    failed: tools.reduce((n, x) => n + (x.fail ?? 0), 0),
+    ...(fail >= 0 && { fail: from + fail }),
+  }
+}
+// Worked 4 min · 38 steps; no times: 38 steps
+export function workWords({ ms, steps }: Work) {
+  const s = Math.round((ms ?? 0) / 1000)
+  const min = Math.round(s / 60)
+  const took = !s ? '' : s < 60 ? `${s} s` : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`
+  return [took && `Worked ${took}`, steps && `${steps} ${steps === 1 ? 'step' : 'steps'}`].filter(Boolean).join(' · ') || 'Worked'
+}

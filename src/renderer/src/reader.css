@@ -3,6 +3,12 @@
 /* Reader view (Reader.tsx): over the terminal, which stays attached under it */
 .reader { position: absolute; inset: 0; z-index: 9; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); font: var(--fs-3)/1.55 var(--ui-font); }
 .reader-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; container-type: size; } /* its height: a tall table's (U164); its width: a wide block's room (100cqi, the scrollbar in it: a turn's padding past it hidden, never scrolled to) */
+/* V90: a finished turn's steps and words on the way, in one capsule; open, they go under it */
+.rd-work { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--h-s); padding: 0 var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-pill); background: color-mix(in srgb, var(--fg) 4%, transparent); color: var(--muted); font-size: var(--fs-2); }
+.rd-work:hover, .rd-work[aria-expanded='true'] { color: var(--fg); }
+.rd-worked { display: flex; flex-direction: column; gap: var(--sp-4); }
+[data-look='frosted'] .rd-work { border-color: transparent; background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 1px var(--f-edge); }
+[data-look='frosted'] .rd-work:hover { background: var(--f-fill-up); }
 /* U132: a message on its way, till the chat has it: it rises from the box to the chat's end */
 .rd-pending.rd-way { opacity: 1; white-space: pre-wrap; } .rd-way > .small { margin-top: var(--sp-1); white-space: normal; }
 .rd-way-pics { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-2); }
