@@ -991,3 +991,37 @@ test("S87: a file told goes to the bot that waits on that tab, not to the worksp
   assert.equal((await rig.rpc('botTell', { text: 'PLAN-5', files: ['plan.md'], from: { tab: t2 } })).inbox, (await rig.rpc('state')).bots.find((b: any) => b.id === bot.id).name)
   assert.equal(box(bot.id), 1)
 })
+
+// S86: a bot kept to other projects hears nothing of what it looked after here, nor holds it muted for you
+test('S86: its projects narrowed: a workspace given, one it started and one it messaged outside them tell it nothing more, what waited is dropped, it is told once; one inside goes on; none listed: nothing changes', async t => {
+  const { rig, p, bot, as, agent, send, turn, end, lakis } = await world(t, { LAKI_QUIET_MS: '300' })
+  const dir2 = join(rig.home, 'other')
+  execFileSync('git', ['clone', '-q', rig.repo, dir2], { env: rig.env })
+  const p2 = await rig.rpc('projectAdd', { path: dir2 })
+  const ws = async (id: string) => (await rig.rpc('state')).workspaces.find((w: any) => w.id === id)
+  const given = await agent('claude', 'given'), told = await agent('claude', 'told')
+  await rig.rpc('botKeepWs', { id: bot.id, ws: given.ws })
+  const made = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'made', ...as })
+  const inside = await rig.rpc('wsNew', { project: p2.id, preset: 'claude', name: 'inside', ...as })
+  await until(async () => (await lakis()).some(x => /gave you this workspace/.test(x)), 'it read that')
+  await send(told.tab, 'hush: a part'), await turn(told.tab)
+  await rig.rpc('botSet', { id: bot.id, projects: [p.id, p2.id] })
+  assert.equal((await ws(given.ws)).keptBy.id, bot.id, 'still in them')
+  // an end it hasn't read, then narrowed: dropped
+  await rig.rpc('botsPause', { on: true })
+  await turn(given.tab), await end(given.tab, 'GIVEN-1')
+  await rig.rpc('botSet', { id: bot.id, projects: [p2.id] })
+  await rig.rpc('botsPause', { on: false })
+  assert.equal((await ws(given.ws)).keptBy, undefined)
+  assert.equal((await ws(made.id)).fromBot.id, bot.id, 'history')
+  assert.notEqual((await ws(made.id)).mutedBy, 'bot', "yours to hear now")
+  const mt = (await rig.tab(made.id)).id
+  await turn(given.tab), await end(given.tab, 'GIVEN-2'), await end(told.tab, 'TOLD-1'), await turn(mt), await end(mt, 'MADE-1')
+  const it = (await rig.tab(inside.id)).id
+  await turn(it), await end(it, 'INSIDE-1')
+  await until(async () => (await lakis()).some(x => x.includes('INSIDE-1')), 'one inside is heard')
+  await sleep(600)
+  assert.doesNotMatch((await lakis()).join('\n'), /GIVEN-|TOLD-|MADE-/)
+  const chat = (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.map((m: any) => m.text).filter((x: string) => /Its projects changed/.test(x ?? ''))
+  assert.deepEqual([chat.length, /given/.test(chat[0]), /made/.test(chat[0]), /inside|told/.test(chat[0])], [1, true, true, false])
+})

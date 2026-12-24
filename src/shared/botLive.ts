@@ -9,6 +9,9 @@ import type { Bot, BotView, BotWaitOn, TabView, Workspace, WorkspaceView } from 
 // read this; what a bot may do there reads fromBot alone (ai.ts mine)
 export const followOf = (w?: Pick<Workspace, 'fromBot' | 'keptBy'>): NonNullable<Workspace['fromBot']> | undefined => w?.keptBy ?? w?.fromBot
 
+// S86: a workspace's project is one of the bot's (its list empty: every one): outside it it hears nothing, whatever it started
+export const botIn = (b: Pick<Bot, 'projects'>, project?: string) => !b.projects?.length || b.projects.includes(project ?? '')
+
 // A44: the workspaces a bot works in, each once, and why: it started it; you gave it to it (given); one of its tasks names it; it opened a tab there
 // (byBot); it messaged an agent there and waits on that turn, or just heard its end (follows). tabs: its part of one it
 // didn't start (the tabs it opened or messaged; none named: the task's, all of it). Only in its projects. It says where a bot
@@ -20,9 +23,9 @@ type InTab = Pick<TabView, 'id' | 'workspace'> & Partial<Pick<TabView, 'byBot' |
 export function botWorkspacesOf<W extends InWs>(bot: InBot, workspaces: W[], tabs: InTab[]): { ws: W; why: BotWhy; tabs?: string[] }[] {
   const linked = new Set((bot.tasks ?? []).flatMap(t => t.ws ?? []))
   return workspaces.flatMap((ws): { ws: W; why: BotWhy; tabs?: string[] }[] => {
+    if (!botIn(bot, ws.project)) return []
     if (ws.fromBot?.id === bot.id) return [{ ws, why: 'started' }]
     if (ws.keptBy?.id === bot.id) return [{ ws, why: 'given' }]
-    if (bot.projects?.length && !bot.projects.includes(ws.project ?? '')) return []
     if (linked.has(ws.id)) return [{ ws, why: 'task' }]
     const opened = tabs.filter(t => t.workspace === ws.id && t.byBot === bot.id)
     const told = tabs.filter(t => t.workspace === ws.id && t.follows?.some(f => f.bot === bot.id))

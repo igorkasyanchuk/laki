@@ -68,6 +68,7 @@ test('botWorkspacesOf: started, a task of its, a tab it opened, an agent it mess
   const b = { ...bot({ tasks: [{ id: 't', text: 'x', state: 'open', ws: ['task', 'a'] }] }), projects: ['p'] }
   const its = (x = b as Parameters<typeof botWorkspacesOf>[0]) => botWorkspacesOf(x, spaces, tabs).map(y => [y.ws.id, y.why, y.tabs])
   assert.deepEqual(its(), [['a', 'started', undefined], ['task', 'task', undefined], ['opened', 'tab', ['o1', 'o2']], ['told', 'messaged', ['m1']]])
+  assert.deepEqual(its({ ...b, projects: ['q'] }), [['else', 'tab', ['e1']]], 'S86: one it started outside them: not its any more')
   assert.deepEqual(its({ ...b, projects: undefined }).at(-1), ['else', 'tab', ['e1']], 'no projects: every one')
   assert.deepEqual(keys(b, { workspaces: spaces, tabs }).sort(), ['t:a1', 't:k1', 't:m1', 't:o1', 't:o2'])
   assert.deepEqual(keys(b, { workspaces: spaces, tabs }, 'thread'), [], 'a side thread: its own alone')

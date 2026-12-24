@@ -20,6 +20,7 @@ import { writeAtomic } from '../shared/conn.ts'
 import { agentTab, broadcast, changed, findWs, log, state, storageOf } from './core.ts'
 import { dir } from './dir.ts'
 import { taskThread } from './bots.ts'
+import { botIn } from '../shared/botLive.ts'
 import { hidden } from './phone.ts'
 
 const MAIL_MAX = 500
@@ -137,6 +138,7 @@ function taskOf(p: { from?: unknown; ws?: unknown; task?: unknown; byBot?: unkno
   const at = ws ? ws.fromBot! : p.byBot ? { id: String(p.byBot), thread: taskThread(String(p.byBot), p.byChat) } : { id: String(said?.bot ?? ''), thread: said?.thread ? String(said.thread) : undefined }
   const b = state.bots?.find(x => x.id === at.id)
   if (!b || (at.thread && !b.threads?.some(t => t.id === at.thread))) throw new Error(b ? "that task's thread is gone, and its board with it" : at.id ? 'its bot is gone, and its board with it' : "whose task board? scope task is for a bot's agents and the bot (yours: its Workspaces tab)")
+  if (ws && !botIn(b, ws.project)) throw new Error("this workspace isn't in its bot's projects any more, nor part of that task") // S86
   return { key: taskKey(at.id, at.thread), ws: ws?.id }
 }
 // a task board gone: with its bot (no thread given: all of it), its thread, or the last workspace of the task

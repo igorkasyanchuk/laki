@@ -20,7 +20,7 @@ import { ptySock } from '../ptyhost/proto.ts'
 import { move, readJson, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import type { AiAsk, BotAskCard, BotJoin, BotPrompt, BotQuiet } from '../shared/types.ts'
-import { botRefs, followOf, cardOpts } from '../shared/botLive.ts'
+import { botIn, botRefs, followOf, cardOpts } from '../shared/botLive.ts'
 import { BOT_JOINS, JOIN_TABS, onlyProjects, PERM_ASKS, recorded, withinCeiling } from '../shared/types.ts'
 import type { View } from '../shared/types.ts'
 import { parseAt } from '../shared/when.ts'
@@ -583,7 +583,15 @@ export function botSet(o: { id: string; name?: string; about?: string; instructi
   const rested = !!restTill(b, now())
   patch(next, o) // all or nothing: one bad value changes none
   if (o.tools !== undefined) next.tools = toolsOf(next, o.tools) // A13
+  const out = o.projects === undefined ? [] : state.workspaces.filter(w => botIn(b, w.project) && !botIn(next, w.project))
+  const kept = out.filter(w => ownerOf(w) === b)
   Object.assign(b, next)
+  // S86: what's outside its projects now: taken back, what it was to hear of it dropped (fromBot stays: history), said once
+  for (const w of out) {
+    if (w.keptBy?.id === b.id) delete w.keptBy, w.muted === false && !w.fromBot && delete w.muted
+    keepDrop(b.id, w)
+  }
+  if (kept.length) wake?.note(botChat(b.id), `[Laki] Its projects changed: it no longer looks after ${kept.map(w => wsShown(w)).join(', ')}`)
   if (rested && !restTill(b, now())) queueMicrotask(botsWake) // L7: woken (or quiet hours off): what waited goes now, not at the next tick
   if (o.tasks !== undefined) for (const t of unblocked(was, b.tasks ?? [])) botReport(b.id, `Unblocked: “${t.text}” (${t.id}): what it waited on is done or gone`) // W6
   for (const k of Object.keys(b) as (keyof Bot)[]) if (b[k] === undefined) delete b[k]
@@ -822,7 +830,7 @@ function botLaneEnd(chat: string, text: string, asked: boolean) {
 // A68, A107: what stands against a Done: of this chat: the workspaces it's about (also: an event's) and those it still
 // follows, then what the chat works on. told: the phone's, none about a workspace Recording mode hides
 function against(b: Bot, chat: string, also: string[] = []) {
-  const followed = state.workspaces.filter(w => (f => f?.id === b.id && !f.stopped && !f.unfollowed)(followOf(w)) && wokenChat(b, { ws: w.id }) === chat)
+  const followed = state.workspaces.filter(w => ownerOf(w) === b && wokenChat(b, { ws: w.id }) === chat)
   const doneWs = [...new Set([...also, ...followed.map(w => w.id)])].flatMap(x => (w => (w ? [w] : []))(state.workspaces.find(y => y.id === x)))
   const named = (w: Workspace, s: string) => state.tabs.filter(t => t.workspace === w.id && tracked(t) && rtOf(t.id).status === s).map(t => t.name)
   const stands = (w: Workspace) => ({ name: wsShown(w), pr: (pr => pr && { number: pr.number, checks: pr.checks, conflict: pr.state === 'OPEN' && pr.conflict })(prOf(w.id)), check: checks.get(w.id)?.status, running: named(w, 'running'), waiting: named(w, 'waiting') })
@@ -903,7 +911,7 @@ function owesTick(b: Bot) {
   for (const id of new Set(b.owes?.map(x => x.ws))) {
     const ws = state.workspaces.find(w => w.id === id)
     const f = followOf(ws)
-    const why = b.off ? 'it was turned off' : !ws || ws.archived ? 'its workspace was archived' : f?.id === b.id && (f.stopped || f.unfollowed) ? 'it follows that workspace no more' : ''
+    const why = b.off ? 'it was turned off' : !ws || ws.archived ? 'its workspace was archived' : f?.id === b.id && (f.stopped || f.unfollowed || !botIn(b, ws.project)) ? 'it follows that workspace no more' : ''
     if (why) owedSay(b, x => x.ws === id, `What you asked ${b.name} for${ws ? ` (${JSON.stringify(wsShown(ws))})` : ''} isn't done: ${why}. Nothing more comes of it by itself`)
   }
 }
@@ -1354,11 +1362,12 @@ const capSaid = new Map<string, string>() // bot id → the day it said its spen
 const doneAsked = new Set<string>() // R10: bots asked once to say more of a Done: (its answer taken as it is)
 const refusedSaid = new Map<string, string>() // bot id → the refusal it said last (no key…), once till one goes
 const liveBot = (id?: string) => (b => (b && !b.off ? b : undefined))(state.bots?.find(x => x.id === id))
-// the bot that started a workspace, or was given it (W54), and still follows it
-const ownerOf = (ws?: Workspace) => (f => (f && !f.stopped && !f.unfollowed ? liveBot(f.id) : undefined))(followOf(ws))
+// the bot that started a workspace, or was given it (W54), and still follows it; S86: only in its projects, as every wait
+const ownerOf = (ws?: Workspace) => (f => (f && !f.stopped && !f.unfollowed ? hearsOf(f.id, ws!) : undefined))(followOf(ws))
+const hearsOf = (id: string, ws: Workspace) => (b => (b && botIn(b, ws.project) ? b : undefined))(liveBot(id))
 // the bots that wait on an agent's turn in it (botFollow.ts), on that tab's alone when given; one whose Work tab stopped
 // following it waits for nothing there
-const followsIn = (ws: Workspace, tab?: string) => state.tabs.filter(t => t.workspace === ws.id && (!tab || t.id === tab)).flatMap(t => (t.follows ?? []).filter(f => f.state !== 'told' && liveBot(f.bot) && !(ws.fromBot?.id === f.bot && ws.fromBot.unfollowed)).map(f => ({ t, f })))
+const followsIn = (ws: Workspace, tab?: string) => state.tabs.filter(t => t.workspace === ws.id && (!tab || t.id === tab)).flatMap(t => (t.follows ?? []).filter(f => f.state !== 'told' && hearsOf(f.bot, ws) && !(ws.fromBot?.id === f.bot && ws.fromBot.unfollowed)).map(f => ({ t, f })))
 // a workspace a bot hears of: one it started and still follows, else one with an agent it messaged
 function followed(id?: string) {
   const ws = state.workspaces.find(w => w.id === id && !w.archived)

@@ -124,3 +124,8 @@ took it away, Reduce with the rest): left out too. An SSH host's project: from t
 **Whose inbox a file told goes to** (A25, S87): `botTell` picks who hears it once: the workspace's owner, else the bot that
 waits on that tab (none does: on the workspace's others); the words go to all of them, the files to the owner, else to
 the one; two that wait and no owner: refused before anything is copied. Its answer names both (`told`, `inbox`).
+
+**Only its projects** (S86): `botIn` (botLive.ts) is in every lookup of who hears a workspace (bots.ts `ownerOf`,
+`followsIn`, so events, standing lines, catch-ups; phone.ts `botQuiet`; the Workspaces tab; a task's board). `botSet` with
+other projects drops what's outside them now: `keptBy`, its waiting events, waits and joins there; `fromBot` stays, as
+history, and its rights with it (ai.ts `mine`). It's told once, by name.
