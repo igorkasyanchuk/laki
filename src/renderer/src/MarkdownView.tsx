@@ -2,11 +2,11 @@
 // review comments; links open in the browser. A ```mermaid block is a diagram: mermaid's SVG (securityLevel strict:
 // its labels are text, no scripts or links), the library loaded the first time one shows. Math ($x$, $$…$$: markdown.ts)
 // is KaTeX's, loaded the first time a formula shows
-import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { openExternal } from './api'
 import { highlight } from './highlight'
 import { BARE_PATH, canRun, pathAt, proposalOf, runText, sealed, wholePage } from './text'
-import { Icon, type IconName, type MenuItem, useMenu, useNear, ZoomPic } from './ui'
+import { Icon, type IconName, keep, load, type MenuItem, useMenu, useNear, ZoomPic } from './ui'
 import { type Block, ghRefs, type Inline, loneRef, mediaRefs, markdown, REF_HINT, type Table, tableAs, texOf } from '../../shared/markdown'
 import type { GhRef } from '../../shared/markdown'
 import { LinkPeek } from './LinkPeek'
@@ -151,7 +151,12 @@ function MathBlock({ tex }: { tex: string }) {
     </div>
   )
 }
+// U164: a chat's code with its long lines wrapped: one choice for every block of this window, kept
+const wrap = { on: load('laki.codeWrap', false), heard: new Set<() => void>() }
+const wrapSet = (on: boolean) => ((wrap.on = on), keep('laki.codeWrap', on), wrap.heard.forEach(f => f()))
+const wrapHear = (f: () => void) => (wrap.heard.add(f), () => void wrap.heard.delete(f))
 function Code({ text, lang }: { text: string; lang?: string }) {
+  const wrapped = useSyncExternalStore(wrapHear, () => wrap.on)
   const chat = useContext(InChat)
   const run = useContext(RunCode)
   const [copied, setCopied] = useState(false)
@@ -175,7 +180,7 @@ function Code({ text, lang }: { text: string; lang?: string }) {
   // a chat's block: a head with its language and lines, Copy (a check a moment after) and Run; a whole HTML page or a
   // Markdown text (release notes, a README's draft), Code | Preview, the code first; Copy is the code's either way
   return (
-    <div className="md-code">
+    <div className={wrapped ? 'md-code wrapped' : 'md-code'}>
       <div className="md-code-head">
         <span className="md-code-lang">{lang || 'text'}</span>
         <span className="muted">
@@ -195,6 +200,11 @@ function Code({ text, lang }: { text: string; lang?: string }) {
         {run && canRun(lang, text) && (
           <button type="button" className="link small" data-tip="A new shell tab with it typed: press ⏎ there to run it. ⌥-click: into the last shell tab" onClick={e => run(runText(text), e.altKey)}>
             ▷ Run
+          </button>
+        )}
+        {!((page || doc) && shown) && (
+          <button type="button" className="link small" aria-pressed={wrapped} data-tip="Long lines on several rows, in every code block of the chats" onClick={() => wrapSet(!wrapped)}>
+            Wrap
           </button>
         )}
         <button type="button" className="link small md-copy" aria-label={copied ? 'Copied' : 'Copy the code'} onClick={() => void navigator.clipboard.writeText(text).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)), () => {})}>
@@ -506,6 +516,7 @@ function mdBlock(b: Block, k: number): React.ReactNode {
 // a table, with a copy menu on hover (shared/markdown.ts tableAs): Markdown, CSV (Numbers, a sheet), HTML (a real table
 // in Mail, Docs, Notion or Word; its words as plain text beside it)
 function MdTable({ b }: { b: Table }) {
+  const chat = useContext(InChat) // U164: a tall one scrolls in its own box there, its header in sight
   const [menu, openMenu] = useMenu()
   const [copied, setCopied] = useState('')
   const copy = (as: 'md' | 'csv' | 'html') => {
@@ -515,7 +526,7 @@ function MdTable({ b }: { b: Table }) {
     void put.then(done, () => (setCopied('no'), setTimeout(() => setCopied(''), 2000))) // the clipboard refused (a page without its permission)
   }
   return (
-    <div className="md-table">
+    <div className={chat ? 'md-table in-chat' : 'md-table'}>
       <button type="button" className="md-table-copy" aria-label={copied === 'no' ? 'Not copied: the clipboard refused' : copied ? 'Copied' : 'Copy the table'} data-tip={copied === 'no' ? 'Not copied: the clipboard refused' : 'Copy the table: Markdown, CSV or HTML'} onClick={e => openMenu(e, [{ label: 'Copy as Markdown', icon: 'copy', run: () => copy('md') }, { label: 'Copy as CSV', icon: 'copy', tip: 'For Numbers or a spreadsheet', run: () => copy('csv') }, { label: 'Copy as HTML', icon: 'copy', tip: 'Pastes as a table in Mail, Docs, Notion or Word', run: () => copy('html') }], 'right')}>
         <Icon name={copied === 'no' ? 'x' : copied ? 'check' : 'copy'} size={12} />
       </button>

@@ -38,3 +38,6 @@ export function joinTail<L>(was: { said: L[]; earlier: number } | undefined, r: 
   if (!was || off < 0 || was.said.length < off + r.tail) return
   return [...was.said.slice(off, off + r.tail), ...(r.said ?? [])]
 }
+// U164: a row's key: its message's place in the whole chat (the ones above the window counted), so a row stays its own as
+// the window of 400 slides and the browser's scroll anchoring holds what you read. part: which of the message's rows
+export const rowKey = (earlier: number, i: number, part = '') => `${part}${earlier + i}`

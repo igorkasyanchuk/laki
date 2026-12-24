@@ -516,7 +516,7 @@ test('V84: a narrow Reader gives Copy and Reply a row under the last line, a tou
   const css = sheet('reader.css')
   const measure = /\.reader \{ --rd-measure: (\w+); \}/.exec(css)?.[1]
   assert.ok(css.includes(`@media not (pointer: coarse) { @container (max-width: calc(${measure} + 144px)) { .rd-agent:has(> .msg-acts) { padding-bottom: calc(var(--h-s) + 2 * var(--sp-1) + 2px); } } }`))
-  assert.match(css, /\.reader-scroll \{[^}]*container-type: inline-size;/)
+  assert.match(css, /\.reader-scroll \{[^}]*container-type: size;/)
   assert.match(css, /@media \(pointer: coarse\) \{ \.rd-agent > \.msg-acts \{ position: static;/)
 })
 

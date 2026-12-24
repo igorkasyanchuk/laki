@@ -92,3 +92,9 @@ page* (the menu, Changes) is another thing: the page live, with its scripts and 
 `joinTail` puts it onto the Reader's lines, the ones before the same objects. No capability: an older daemon sends it whole. Its lines
 are `ReaderRows` (memo, U124): the box's draft, a quote and the tab's progress draw none again; what a line does goes through
 `acts` and `tabOf` (the latest render's), an extension's chips through the `Chips` context.
+
+**A chat past 400 messages** (U164): `ReaderRows` gets how many messages are above the window (`earlier`) and keys each row by its
+message's place in the whole chat (places.ts `rowKey`), so as the window slides the rows left are the same nodes and the
+browser's scroll anchoring holds what you read; the opened hidden runs are kept by those places too. A chat's code blocks
+have *Wrap* (MarkdownView.tsx, one choice for all, `laki.codeWrap`), and its table is 70% of the pane at most
+(`.md-table.in-chat`, `cqb`: `.reader-scroll` is a size container) and scrolls under its header.

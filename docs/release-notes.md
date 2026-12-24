@@ -10,6 +10,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Laki opened from one of its own tabs starts its daemon. It stopped the old one, then said that `laki` in a Laki tab never starts one.
 - Fixed: a phone at Answer only could start or retry a bot's batch from its card, and a phone at Full could allow changes past its plan. Both follow the phone's access now: *Cancel* works from any, *Allow the changes* only on the Mac, and a refused pick leaves the card open.
 - Bots › Board: a card has buttons for the workspaces its bot works in, their PRs, and the links and files its last answer names. × closes a card on the board only; a new answer or question brings it back.
+- The Reader keeps the place you read as new messages come, in a chat past 400 messages too.
+- In a chat, *Wrap* on a code block breaks its long lines (in every block), and a tall table scrolls in its own box under its header.
 
 ## 0.109.0 · Dec 23, 2026
 

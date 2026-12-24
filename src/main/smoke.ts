@@ -1814,6 +1814,30 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await go(']', 'body')
       await waitFor(async () => !(await has(board)), 'the workspace with ⌘]')
     }, '.reader .rd-box textarea'],
+    // U164: past 400 messages the oldest go off the top as new ones come: what you read stays where it is. A tall table
+    // scrolls in its own box, its header in sight; Wrap wraps every code block of the chat
+    ['reader-slide', async () => {
+      for (let i = 0; i < 430; i++) readerSays(i % 2 ? 'agent_message' : 'user_message', `Slide ${i}: ${'a line of the long chat '.repeat(1 + (i % 7))}`)
+      await waitFor(() => hasText('.reader .rd-agent', 'Slide 429'), 'a chat past 400')
+      await nap(500)
+      await js("(s => s.scrollTo(0, s.scrollHeight / 2))(document.querySelector('.reader-scroll'))")
+      await waitFor(() => has('.rd-end'), 'scrolled up')
+      await nap(400)
+      const first = () => js<string>("(t => (e => `${/Slide \\d+/.exec(e.textContent)}:${Math.round(e.getBoundingClientRect().top - t)}`)([...document.querySelectorAll('.reader-scroll .rd-agent')].find(e => e.getBoundingClientRect().top >= t)))(document.querySelector('.reader-scroll').getBoundingClientRect().top)")
+      const was = await first()
+      for (let i = 430; i < 470; i++) readerSays(i % 2 ? 'agent_message' : 'user_message', `Slide ${i}: one more.`), i % 10 === 9 && (await nap(300))
+      await nap(1500)
+      if ((await first()) !== was) throw new Error(`${was} went to ${await first()}`)
+      readerSays('agent_message', `\`\`\`js\nconst long = '${'x'.repeat(400)}'\n\`\`\`\n\n| Token | Color |\n|---|---|\n${Array.from({ length: 70 }, (_, i) => `| token-${i} | #${i} |`).join('\n')}`)
+      await click('.rd-end button')()
+      await waitFor(() => hasText('.reader .md-table', 'token-69'), 'its table')
+      await nap(500)
+      const table = await js<string>("(t => (t.scrollTo(0, 300), t.clientHeight > document.querySelector('.reader-scroll').clientHeight * 0.72 ? 'too tall' : Math.abs(t.querySelector('th').getBoundingClientRect().top - t.getBoundingClientRect().top) > 2 ? 'its header went' : ''))([...document.querySelectorAll('.reader .md-table')].at(-1))")
+      if (table) throw new Error(`the table: ${table}`)
+      await clickText('.reader .md-code-head button', 'Wrap')
+      await nap(200)
+    }, () => js<boolean>("(c => c.scrollWidth <= c.clientWidth)([...document.querySelectorAll('.reader .md-code.wrapped pre')].at(-1))")],
+    ['reader-slide-off', () => clickText('.reader .md-code-head button', 'Wrap'), async () => !(await has('.md-code.wrapped'))],
     // Frosted's fill under the open tab follows it as a title changes its size, or an earlier tab's: never over the +
     ['tab-fill', async () => {
       designWas = (await rpc<View>('state')).settings.design ?? 'classic'
