@@ -105,7 +105,7 @@ you's or a breakpoint's, no word that ships, sends, merges, deletes… in its qu
 no answer that goes straight to an `OUTWARD` action; a confirm's never. `takeTap` takes Telegram's then (`a.flow && a.tg`).
 
 M38: how each way's pushes went (`pushWent`, phone.ts: each by whose it is, `wentKey`: the webhook's address, Telegram's bot and person, Slack's team and people; in memory): 3 failed in a
-row are the view's `pushFails` (`{ to, n, why, ok }`, no address or token in it), until one gets there, Send test does, its
+row are the view's `pushFails` (`{ to, n, why, ok }`, no address or token in it), until one gets there, Send test does (M40: phone.ts `telegramTest`, `slackTest`, `webhookTest`; a row of Needs attention meanwhile, health.ts), its
 address or pairing changes or it's turned off: a line in Settings › Phone pushes (Telegram's and Slack's on their own page too, `PushFails`) and one toast (App.tsx). A Slack push counts as failed when no paired person got it.
 
 X9: Slack (`slack.ts`, `state.slack`, the view's `slack` by `slackView`: no token, no code) rides `phone.ts`' `send`

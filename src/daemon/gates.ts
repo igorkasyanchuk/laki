@@ -591,6 +591,7 @@ export const GATES: Record<string, Gate> = {
   serverAdd: { who: 'from', agent: { no: "add another Laki to read (its remote access link: the user's)" }, remote: 'no' }, // X10
   serverRm: { who: 'from', agent: { no: 'remove another Laki' }, remote: 'no' },
   slackPair: { who: 'from', agent: { no: 'pair a Slack user with Laki (its code would let anyone in)' }, remote: 'no' },
+  slackTest: { who: 'from', agent: { no: 'send a push to Slack (Settings › Telegram › Slack)' }, remote: 'no' },
   telegramTest: { who: 'from', agent: { no: 'send a push to Telegram (Settings › Telegram)' }, remote: 'no' },
   termAnswer: { who: 'from', agent: { no: "allow a terminal to act as the user (they do, in Laki's window)" }, remote: 'no' },
   termList: { who: 'from', agent: { no: 'list the terminals the user allowed' }, remote: 'no' },

@@ -21,7 +21,7 @@ import { type Push, pushTo, replies, type Tap, tapOf, type Vapid, vapidNew, webP
 import { flowHooks } from './schedule.ts'
 import { saysNo } from './rpcGates.ts'
 import { redact } from './share.ts'
-import { scrub, tgAnswers, tgDone, tgOn, tgPush } from './telegram.ts'
+import { scrub, telegramTest as tgTest, tgAnswers, tgDone, tgOn, tgPush } from './telegram.ts'
 import { type SlackRef, slackDone, slackOn, slackPush, slackScrub } from './slack.ts'
 import { risky } from '../shared/ask.ts'
 import { register } from './ticks.ts'
@@ -626,6 +626,14 @@ export function phoneRemoteIdle(text: string) {
   if (t.hook || t.tg || t.sl) send(t, { event: 'remote', workspace: '', tab: '', agent: 'Laki', title: text, options: [{ n: 1, label: 'Keep' }] }, { keep: true, key: 'keep' }, { ms: 15 * 60_000, what: 'remote access', tgTaps: false, tg: { options: undefined }, slTaps: false, sl: { options: undefined } })
 }
 // Settings' Send test: the webhook as the page has it, answered (not fired and forgotten)
+// M40: Telegram's and Slack's Send test, the same: one that gets there ends that way's failures
+export const telegramTest = () => tgTest().then(() => (pushWent('telegram', wentKey('telegram')), true))
+export async function slackTest() {
+  if (!slackOn()) throw new Error(state.slack?.users?.length ? 'turned off: turn it on first' : 'pair someone first (step 2)')
+  await slackPush({ event: 'test', workspace: '', tab: '', agent: 'Laki' })
+  pushWent('slack', wentKey('slack'))
+  return true
+}
 export const webhookTest = (w: Webhook) => pushTo(w ?? {}, { event: 'test', workspace: '', tab: '', agent: 'Laki' }).then(() => (pushWent('webhook', hookKey(w)), true))
 
 // M4: Web Push's taps (the service worker's action, POST /tap: main.ts), signed as ntfy's are

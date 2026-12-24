@@ -338,7 +338,7 @@ export function Pages({ app }: { app: AppCtx }) {
           }}
           webhookTest={w => api.call('webhookTest', w)}
           telegram={hasCap(view, 'telegram') ? (view.telegram ?? { token: false }) : undefined}
-          slack={view.slack} servers={view.servers}
+          slack={view.slack} slackTest={hasCap(view, 'slack.test')} servers={view.servers}
           cli={{ state: () => api.call('cliState'), install: () => api.call('cliInstall'), remove: () => api.call('cliRemove') }}
           uninstall={hasCap(view, 'uninstall') ? o => api.call('uninstall', o) : undefined}
           sync={hasCap(view, 'sync')}

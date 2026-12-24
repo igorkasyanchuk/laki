@@ -665,7 +665,7 @@ const api = {
   serverRm: (p: In<typeof serversMod.serverRm>) => serversMod.serverRm(p),
   botRoomSet: ({ from: _, ...p }: In<typeof roomsMod.botRoomSet>) => roomsMod.botRoomSet(p), botRoomSay: ({ from: _, ...p }: In<typeof roomsMod.botRoomSay>) => roomsMod.botRoomSay(p), botRoomStop: ({ from: _, ...p }: In<typeof roomsMod.botRoomStop>) => roomsMod.botRoomStop(p), // X11: a bot group's Room: its topics and fallback; your message, routed
   slackPair: () => slackMod.slackPair(), // X9: a one-time code for 10 minutes, its caller's only (a DM "pair <code>")
-  telegramTest: () => tgMod.telegramTest(), // Send test, to the paired chat
+  telegramTest: () => phoneMod.telegramTest(), slackTest: () => phoneMod.slackTest(), // Send test, to the paired chat; M40: Slack's, a DM to each paired
   telegramLog: (p: In<typeof tgMod.telegramLog>) => tgMod.telegramLog(p), // what was done from Telegram, newest first (its own log, as remoteLog's)
   uiReset: () => core.uiReset(),
   portKill: (p: In<typeof resourcesMod.portKill>) => resourcesMod.portKill(p),

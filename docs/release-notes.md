@@ -38,6 +38,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A workspace a bot starts for one of its tasks is that task's from the start: the task waits on its agent, and can't be marked done while it works.
 - A bot knows its spend today and how many of its workspaces are at work, and is told once as either gets near its limit.
 - A message to several agents goes once to an agent named twice (by its workspace and its tab).
+- Slack has a *Send test* too, a push that fails three times in a row shows in Settings' *Needs attention*, and a test that gets through clears it.
 - What you attach to a message to a bot reaches it: a picture, a PDF, a text file or any other is copied into its Artifacts (from/you), so a bot in its sandbox reads it on any turn, hands it on to another bot, and still has it after Laki tidied your pastes. A file that wasn't a picture was dropped, and a sandboxed Codex or Claude couldn't open the pictures.
 
 ## 0.110.0 · Dec 24, 2026

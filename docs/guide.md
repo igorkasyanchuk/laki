@@ -4198,7 +4198,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   *Format*: ntfy (a topic's URL, e.g. `https://ntfy.sh/<a topic only you know>`, which the ntfy app subscribes to),
   Slack (an incoming webhook) or generic JSON (`{event,
   workspace, tab, agent, message, ts}`); Telegram is *Telegram*, below. Once per wait or turn; muted workspaces and tabs don't push. It goes to that
-  URL only (`https://`: it holds what the agent asks), and *Send test* sends one now. When three pushes in a row don't get there (its webhook, Telegram or Slack), this page and a notice in the window say why, until one does. A wait goes a moment later,
+  URL only (`https://`: it holds what the agent asks), and *Send test* sends one now. When three pushes in a row don't get there (its webhook, Telegram or Slack; each has its *Send test*, and one that gets there clears it), Settings' *Needs attention*, this page and a notice in the window say why, until one does. A wait goes a moment later,
   with the agent's numbered choices as lines of text (JSON: `options` too). *What a push says*: *Everything* (the default),
   *Only which workspace* (which agent in which workspace waits or is done: nothing off its screen, no question,
   choices or buttons, for a service you'd rather not show your commands) or *Nothing but "An agent needs you"* (no

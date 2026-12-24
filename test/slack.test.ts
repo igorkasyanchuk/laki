@@ -17,6 +17,7 @@ async function fakeSlack(t: { after: (f: () => void) => void }) {
   const uploads: number[] = []
   const noScope = { on: false }
   const noUpload = { on: false }
+  const noPost = { on: false }
   let sock: WebSocket | undefined
   let opens = 0
   let ts = 100
@@ -36,6 +37,7 @@ async function fakeSlack(t: { after: (f: () => void) => void }) {
       if (method === 'auth.test') return ok({ user_id: 'UBOT', team: 'Acme' })
       if (method === 'conversations.open') return ok({ channel: { id: `D${body.users}` } })
       if (method === 'users.info') return ok({ user: { real_name: 'Ada' } })
+      if (method === 'chat.postMessage' && noPost.on) return res.end(JSON.stringify({ ok: false, error: 'channel_not_found' }))
       if (method === 'chat.postMessage') return ok({ ts: `${++ts}.0` })
       if (method === 'files.getUploadURLExternal') return noScope.on ? res.end(JSON.stringify({ ok: false, error: 'missing_scope' })) : ok({ upload_url: `http://127.0.0.1:${port}/upload/F1`, file_id: 'F1' })
       return ok()
@@ -63,6 +65,7 @@ async function fakeSlack(t: { after: (f: () => void) => void }) {
     uploads,
     noScope,
     noUpload,
+    noPost,
     acks,
     opens: () => opens,
     up: () => !!sock && sock.readyState === 1,
@@ -647,4 +650,42 @@ test('M30: long turns, loops and remote access idle go to a paired Slack alone, 
   const idle = (await until(() => posts().find(c => /Remote access turns off/.test(c.body.text)), 'the warning in Slack'))!
   assert.ok(!buttons(idle), 'no Keep button: the Mac\'s or the phone\'s')
   assert.ok(on)
+})
+
+// M40: Slack's Send test, and its failing pushes in Settings' Needs attention till one gets there
+test("M40: three pushes Slack refuses are a line of Needs attention; Send test says why while it fails, and one that gets there clears it", async t => {
+  const s = await fakeSlack(t)
+  const rig = await fresh(t, { env: { LAKI_SLACK_API: s.url, LAKI_PUSH_WAIT_MS: '50', LAKI_HEALTH_MS: '1' } })
+  await assert.rejects(rig.rpc('slackTest'), /pair someone first/)
+  await rig.rpc('slackSet', { appToken: APP, botToken: BOT, progress: true })
+  await assert.rejects(rig.rpc('slackTest'), /pair someone first/)
+  const { code } = await rig.rpc('slackPair')
+  await until(() => s.up(), 'the socket')
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: `pair ${code}`, ts: '3.0' })
+  await until(async () => (await rig.rpc('state')).slack.users?.length === 1, 'paired')
+  await rig.rpc('settingsSet', { pushAtMac: 'push' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const tab = await rig.tab((await rig.rpc('wsNew', { project: p.id, preset: 'claude' })).id)
+  await until(async () => (await rig.screen(tab.id)).includes('>'), 'claude up')
+  const fails = async () => (await rig.rpc('state')).pushFails
+  const line = async () => (await rig.rpc('health')).filter((r: any) => r.id.startsWith('push:'))
+  assert.deepEqual(await line(), [])
+  s.noPost.on = true
+  for (let i = 0; i < 3; i++) {
+    const was = s.of('chat.postMessage').length
+    await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+    await sleep(150) // the view goes out with it running: that turn's end is a new push
+    await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { hook_event_name: 'Stop', last_assistant_message: 'done' } })
+    await until(() => s.of('chat.postMessage').length > was, 'its push')
+  }
+  await until(async () => (await fails())?.[0]?.to === 'slack', 'said')
+  assert.deepEqual((await line()).map((r: any) => [r.what, r.section]), [["Slack's pushes don't get to your phone: Slack: channel_not_found", 'telegram']])
+  await assert.rejects(rig.rpc('slackTest'), /channel_not_found/)
+  assert.equal((await fails()).length, 1, 'still')
+  s.noPost.on = false
+  assert.equal(await rig.rpc('slackTest'), true)
+  assert.match(s.of('chat.postMessage').at(-1)!.body.text, /Laki: pushes reach you/)
+  assert.deepEqual([await fails(), await line()], [undefined, []], 'cleared')
+  await rig.rpc('slackSet', { off: true })
+  await assert.rejects(rig.rpc('slackTest'), /turned off/)
 })

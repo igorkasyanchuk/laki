@@ -649,7 +649,7 @@ export function SettingsPage(p: {
   ptyHostOff?: string // R9: why new terminals run in the daemon (view.ptyHostOff)
   ptyInDaemon?: number // and how many of them a restart of it stops
   backupLast?: { at: number; file: string; bytes: number } // #B2: the last weekly backup (view.backupLast)
-  pushFails?: PushFail[] // Phone pushes: the ways that fail (view.pushFails)
+  pushFails?: PushFail[]; slackTest?: boolean // Phone pushes: the ways that fail (view.pushFails); M40: Slack's Send test, the daemon has it
   secrets?: { held?: string[]; locked?: string[]; left?: KeyLeft[] } // Security › With Laki closed: the Keychain's names (view.secretsHeld, secretsLocked); left: key files still in plain text (secretsLeft)
   clients?: { show: (label: string) => void; copy: (text: string) => void; view?: OpenFrom } // T12: Security › Trusted clients (the app's window: a client's list is yours); view: What's open's
   onUpdateIdle?: (on: boolean) => void
@@ -2874,7 +2874,7 @@ export function SettingsPage(p: {
             <OutLoud s={s} set={set} />
           )}
           {sec === 'webhook' && <WebhookSection fails={p.pushFails} w={s.webhook ?? {}} onChange={webhook => set({ webhook })} test={p.webhookTest} mac={{ pushAtMac: s.pushAtMac, pushAfter: s.pushAfter, pushIdle: s.pushIdle }} onMac={set} />}
-          {sec === 'telegram' && p.call && p.telegram && (<><TelegramSection tg={p.telegram} call={p.call} fails={p.pushFails} />{!!bridge && <SlackSection sl={p.slack ?? { token: false }} call={p.call} fails={p.pushFails} />}</>)}
+          {sec === 'telegram' && p.call && p.telegram && (<><TelegramSection tg={p.telegram} call={p.call} fails={p.pushFails} />{!!bridge && <SlackSection sl={p.slack ?? { token: false }} call={p.call} fails={p.pushFails} test={p.slackTest} />}</>)}
           {on('pr') && (
             <>
               <h2>Pull requests</h2>

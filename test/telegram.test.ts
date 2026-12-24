@@ -1512,6 +1512,11 @@ test("M38: Telegram's pushes that fail are in the view; off and on again, or ano
   }
   await rig.rpc('telegramSet', { done: true })
   await three()
+  await assert.rejects(rig.rpc('telegramTest'), /blocked by the user/)
+  b.broken.words = false
+  assert.equal(await rig.rpc('telegramTest'), true)
+  assert.equal(await fails(), undefined, 'M40: its Send test got there')
+  await three()
   await rig.rpc('telegramSet', { off: true })
   assert.equal(await fails(), undefined, 'off: nothing to say')
   await rig.rpc('telegramSet', { off: false })
