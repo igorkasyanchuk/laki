@@ -56,6 +56,8 @@ if [ "$(uname)" = Darwin ]; then
   fi
 fi
 laki() { ELECTRON_RUN_AS_NODE=1 "$NODEBIN" "$RES/cli.js" "$@"; }
+# a Laki you work in may run from this very app, this terminal in it: not what's tried here (pgrep leaves its ancestors out)
+WAS=$(ps -axo pid=,command= | grep -F "$APP/Contents/" | awk '{ print $1 }' | tr '\n' ',')
 ELECTRON_RUN_AS_NODE=1 "$NODEBIN" "$RES/daemon.js" > "$H/daemon.out" 2>&1 &
 APP_PID=
 # a failed step (set -e) leaves no window, daemon or pty host behind (a running one stops the next release at its
@@ -91,6 +93,8 @@ for i in $(seq 100); do [ -f "$H/shot.png" ] && break; sleep 0.1; done
 S=$(date +%s); $X "$BIN" $NOSB --user-data-dir="$H/userdata" > /dev/null 2>&1
 [ $(($(date +%s) - S)) -le 4 ] && kill -0 $APP_PID || { echo "a second start didn't hand over and end at once"; exit 1; }
 echo "a second start hands over"
+# its window, daemon and pty host have no file of your Laki's open (scripts/isolated.ts; a container has none)
+[ "$(uname)" = Linux ] || node --experimental-strip-types --no-warnings "$ROOT/scripts/isolated.ts" --running="$APP" --but="$WAS" || { echo "the app under test isn't apart from your Laki (above)"; exit 1; }
 # an agent that asks in a workspace the window doesn't show: the app posts a notification (a finished turn doesn't on a
 # new install, as this one is: core's NEW_DEFAULTS)
 laki new repo --preset claude --name other --prompt "menu" > /dev/null

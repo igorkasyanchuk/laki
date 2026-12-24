@@ -17,6 +17,9 @@ scripts/release.sh publish 0.25.0        # after reading the draft: it goes live
 git push                                 # the release commit
 ```
 
+Or from Laki itself, with Laki open: Run ▾ › *Deploy…* (`npm run release:laki`), the same script in a process and a clone
+of its own, with a dry run that uploads nothing: [dev/release-from-laki.md](dev/release-from-laki.md).
+
 [docs/release.md](release.md) is the checklist behind it; `npm run dmg` still makes a quick local dmg, ad-hoc, uploaded
 nowhere.
 
@@ -139,7 +142,7 @@ A full run takes 30 to 60 minutes; Linux x64, emulated on Apple silicon, is the 
 
 ## What it does
 
-1. **Preflight**: a clean tree on `main`, not behind `origin`; `## Next` in the notes; `gh` signed in and the
+1. **Preflight**: the Mac plugged in; a clean tree on `main`, not behind `origin`; `## Next` in the notes; `gh` signed in and the
    releases repo public; Docker running; Laki.app quit; Rosetta; the Developer ID in the Keychain and the notary
    profile answering. It stops here, before anything changes, if one is missing.
 2. **Checks**: `npm ci`, `npm run typecheck`, `npm test`, and beside it (each into a log, read out and judged once the
@@ -188,7 +191,7 @@ A full run takes 30 to 60 minutes; Linux x64, emulated on Apple silicon, is the 
 | `--retest` | the tests even when they passed on this very clean tree and node (`node_modules/.laki-tests-ok`, `scripts/test-stamp.ts`: a rerun skips them then, said loudly; a tree with anything uncommitted always runs them) |
 | `--from=build\|sign\|smoke\|upload` | a rerun after a later stage failed starts there, each stage before it skipped loudly (the checks too): `build` (the build, its size, the window's smoke test, the sheet), `sign` (electron-builder: signing, notarizing), `smoke` (pack-smoke, the memory budget), `upload` (commit, tag, upload); each needs what the one before left in `dist/release/<v>` |
 | `scripts/release.sh upload <v>` | upload `dist/release/<v>` to its draft again (`--clobber`), e.g. after a failed upload |
-| `scripts/release.sh publish <v>` | push the tag `v<v>`; the draft goes live and, unless it's a pre-release, *latest* and the tap's cask; its contact sheet becomes the baseline |
+| `scripts/release.sh publish <v>` | push the tag `v<v>`; the draft goes live and, unless it's a pre-release, *latest* and the tap's cask; its contact sheet becomes the baseline. Again after it stopped halfway: only what's left |
 | `LAKI_SKIP_EVAL=1` | no Laki AI evals against a model (said loudly); without `OPENROUTER_API_KEY` they're skipped with a warning too |
 | `LAKI_SKIP_SHEET=1` | no contact sheet against the last release's (said loudly); `LAKI_SHEET_YES=1`: the sheet runs, but changed pages don't ask |
 | `scripts/release.sh tap <v>` | the tap's cask to a published `v<v>` again, e.g. after a failed bump |

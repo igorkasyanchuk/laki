@@ -39,6 +39,7 @@ import { tgWsGone } from './telegram.ts'
 import { type FollowEnd, type Follower, followHooks, followOn, followsOff, followsRead, followWhy } from './botFollow.ts'
 import { hhmm } from './schedule.ts'
 import { agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, onGitHub, prChanges, prOf, presets, proofs, railTaken, resolveTarget, rtOf, save, sessions, state, tracked, turnEnds, turnStarts, turnWaits, wsRm } from './core.ts'
+import { restoredAt } from './resources.ts'
 import { chatRead } from './meters.ts'
 import { botCapToday, botSpendToday, botSpent } from './cap.ts'
 import { dayOf, redact } from './share.ts'
@@ -333,8 +334,9 @@ function patch(b: Bot, o: Record<string, unknown>) {
 // R14: Workspaces at once (Bot.wip, BOT_WIP when unset): its own workspaces (fromBot) with an agent at work or asking.
 // A wsNew or wsFan past it is refused, never queued (a check-in waits for one); the user's own workspaces never count
 // one still starting counts too (idle, no hook heard yet, made in the last 2 minutes): a few wsNew in one turn never pass
-// it before their agents are up. ponytail: 2 minutes; an agent that never hooks stops counting then
-const workingIn = (id: string, t = now()) => state.workspaces.filter(w => w.fromBot?.id === id && !w.archived && state.tabs.some(x => x.workspace === w.id && x.kind === 'agent' && (r => r.status === 'running' || r.status === 'waiting' || (r.status === 'idle' && !r.hooked && t - w.created < 120e3))(rtOf(x.id)))).map(w => w.id)
+// it before their agents are up. Not one a restart brought back: its first hook may come before the daemon answers, and
+// is lost. ponytail: 2 minutes; an agent that never hooks stops counting then
+const workingIn = (id: string, t = now()) => state.workspaces.filter(w => w.fromBot?.id === id && !w.archived && state.tabs.some(x => x.workspace === w.id && x.kind === 'agent' && (r => r.status === 'running' || r.status === 'waiting' || (r.status === 'idle' && !r.hooked && t - w.created < 120e3 && !restoredAt.has(x.id)))(rtOf(x.id)))).map(w => w.id)
 // W58: its batches' steps too, one with no workspace yet, or whose agent is idle as its Done check runs
 export const botWorking = (id: string, t = now()) => new Set([...workingIn(id, t), ...(batchHooks.busy?.(id) ?? [])]).size
 // how many more it may start (Workspaces at once), and why none at all: Pause all, off, its spend a day

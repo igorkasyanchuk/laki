@@ -47,7 +47,12 @@ This replaces the daemon every agent runs under, the one that builds it included
    `dist/live/Laki.app`, and press *Restart the daemon* if it asks.
 5. The Dock, notifications and links open `/Applications/Laki.app`, which switches the daemon back.
 
-Releases (`npm run release`) run from a terminal outside Laki, for the same reason.
+## A release
+
+The project's Deploy script (`npm run release:laki`, Run ▾ › *Deploy…*) releases `origin/main` from here, in a process
+and a clone of its own that the switch above doesn't touch: [release-from-laki.md](release-from-laki.md). It's the
+user's to start; an agent has `npm run release:laki -- --dry-run`. Plain `npm run release` still wants a terminal
+outside Laki, with Laki quit.
 
 ## When it stopped anyway
 

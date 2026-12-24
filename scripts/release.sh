@@ -9,6 +9,9 @@
 #   scripts/release.sh tidy <x.y.z>       the other published releases' builds out of every worktree's dist/release (publish's)
 #   scripts/release.sh tap <x.y.z>        the tap's cask to a published release (again, after a failed bump)
 #   scripts/release.sh cask <x.y.z> <SHA256SUMS.txt>   print that cask
+# Started from Laki (Run ▾ › Deploy, npm run release:laki: scripts/release-run.ts, docs/dev/release-from-laki.md) it's this
+# script too, in a clone of its own, with LAKI_RELEASE_RUN: the run's folder, where it says its stages and asks.
+# LAKI_DRY_RUN=1 (that one's --dry-run): the same steps against a fake GitHub on this Mac
 set -eo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
@@ -17,8 +20,25 @@ TAP=${REPO%%/*}/homebrew-laki # brew install --cask <owner>/laki/laki
 # the contact sheet's pictures between releases, out of dist and the checkout (a release's worktree goes): base, the
 # last published release's; <version>, a release's own until publish makes it the base
 SHEETS=$HOME/.laki-release/sheet
+RUN=${LAKI_RELEASE_RUN:-}
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
-die() { printf '\033[31m%s\033[0m\n' "$*" >&2; exit 1; }
+die() { [ -z "${RUN:-}" ] || printf '%s\n' "$*" > "$RUN/error"; printf '\033[31m%s\033[0m\n' "$*" >&2; exit 1; }
+# mark <stage> [value]: where it is, a line of the run's stages file (release-run.ts STAGES reads it); version, draft and
+# live carry theirs. Nothing outside such a run
+mark() { [ -z "$RUN" ] || printf '%s\t%s\t%s\n' "$(date +%s)" "$1" "${2:-}" >> "$RUN/stages"; }
+# before each smoke test of a run from Laki: a new empty LAKI_HOME, its folders printed and checked to be its own, no
+# process of it with a file of your Laki open (scripts/isolated.ts)
+apart() {
+  [ -n "$RUN" ] || return 0
+  LAKI_HOME=$(mktemp -d "$TMPDIR/laki-home.XXXXXX")
+  export LAKI_HOME
+  node --experimental-strip-types --no-warnings scripts/isolated.ts "$@" || die "not apart from the Laki you work in (above): no release"
+}
+# a dry run never reaches GitHub, Apple or your Keychain: its gh is the fake, its origin a folder of the run
+if [ "${LAKI_DRY_RUN:-}" = 1 ]; then
+  [ -n "$RUN" ] && [ "$(command -v gh)" = "$RUN/bin/gh" ] && [ "$(git remote get-url --push origin)" = "$RUN/origin.git" ] ||
+    die "LAKI_DRY_RUN=1 is npm run release:laki -- --dry-run's: no fake GitHub here"
+fi
 # v<v> on the releases repo: draft, published or none; anything else gh says stops the script (in $(…) too: an
 # assignment's status is the substitution's), so a failed look never reads as "none" and makes a second draft
 rel() {
@@ -40,6 +60,7 @@ upload() {
   local v=$1 dir=dist/release/$1 f notes a bin
   [ -d "$dir" ] || die "no $dir: build it first"
   [ -n "$(files "$v")" ] || die "nothing to upload in $dir"
+  mark upload
   notes=$(mktemp) # this version's section of docs/release-notes.md (scripts/notes.ts stamped it "## <v> · <date>")
   awk -v h="## $v" 'index($0, h " ") == 1 || $0 == h { on = 1; next } on && /^## / { exit } on' docs/release-notes.md > "$notes"
   [ -s "$notes" ] || echo "Laki $v" > "$notes"
@@ -64,8 +85,9 @@ upload() {
   # the Linux updater's trust (src/main/appimage.ts): SHA256SUMS.txt signed with the Keychain's release key, its .sig
   # uploaded beside it; no key here (an ad-hoc build): said loudly, no .sig, and Linux copies won't update from it
   local k=0
-  node --experimental-strip-types --no-warnings scripts/sums-key.ts sign "$dir/SHA256SUMS.txt" || k=$?
+  if [ "${LAKI_DRY_RUN:-}" = 1 ]; then k=dry; else node --experimental-strip-types --no-warnings scripts/sums-key.ts sign "$dir/SHA256SUMS.txt" || k=$?; fi
   case $k in
+    dry) echo "[dry run] SHA256SUMS.txt not signed: the Keychain's release key isn't read" ;;
     0) f="$f SHA256SUMS.txt.sig" ;;
     3)
       rm -f "$dir/SHA256SUMS.txt.sig"
@@ -93,7 +115,9 @@ upload() {
       ;;
   esac
   rm -f "$notes"
-  echo "Draft: $(gh release view "v$v" -R "$REPO" --json url -q .url)"
+  s=$(gh release view "v$v" -R "$REPO" --json url -q .url)
+  mark draft "$s"
+  echo "Draft: $s"
 }
 
 # a published release's contact sheet pictures become the next release's baseline; none kept (LAKI_SKIP_SHEET): it stays
@@ -102,17 +126,34 @@ sheetKeep() {
   rm -rf "$SHEETS/base" && mv "$SHEETS/$1" "$SHEETS/base" && echo "Contact sheet baseline: v$1's ($SHEETS/base)"
 }
 
+# run again after it stopped halfway, it goes on from there: live already with this very tag, nothing is published twice
 publish() {
-  local v=$1 s
+  local v=$1 s tag
   s=$(rel "$v")
-  [ "$s" = draft ] || die "no draft v$v on $REPO (it's $s)"
-  git rev-parse -q --verify "refs/tags/v$v" > /dev/null || die "no tag v$v here: scripts/release.sh makes it"
-  git push origin "refs/tags/v$v"
-  case $v in
-    *-*) gh release edit "v$v" -R "$REPO" --draft=false ;;
-    *) gh release edit "v$v" -R "$REPO" --draft=false --latest ;;
-  esac
-  echo "Live: $(gh release view "v$v" -R "$REPO" --json url -q .url)"
+  [ "$s" != none ] || die "no draft v$v on $REPO (it's $s)"
+  tag=$(git rev-parse -q --verify "refs/tags/v$v") || die "no tag v$v here: scripts/release.sh makes it"
+  mark publish
+  if [ "$s" = published ]; then
+    s=$(git ls-remote origin "refs/tags/v$v")
+    [ "${s%%$'\t'*}" = "$tag" ] || die "v$v is published on $REPO already, and origin's tag v$v isn't this one: nothing done"
+    case $v in
+      *-*) ;;
+      *) # an older one: the tap would go back to it
+        s=$(gh release list -R "$REPO" --json tagName,isLatest -q '.[] | select(.isLatest) | .tagName')
+        [ "$s" = "v$v" ] || die "v$v is published already and isn't the latest (${s:-none is}): nothing done. Its cask alone: scripts/release.sh tap $v"
+        ;;
+    esac
+    echo "v$v is live already: only what comes after it is left"
+  else
+    git push origin "refs/tags/v$v"
+    case $v in
+      *-*) gh release edit "v$v" -R "$REPO" --draft=false ;;
+      *) gh release edit "v$v" -R "$REPO" --draft=false --latest ;;
+    esac
+  fi
+  s=$(gh release view "v$v" -R "$REPO" --json url -q .url)
+  mark live "$s"
+  echo "Live: $s"
   sheetKeep "$v"
   tidy "$v"
   echo "Push $(git branch --show-current) when you're ready: the release commit is on it."
@@ -179,12 +220,19 @@ EOF
 
 # a published release into the tap: its cask written through GitHub's API (no clone); a pre-release leaves it be
 tap() {
-  local v=$1 sums file sha
+  local v=$1 sums file sha was
   case $v in *-*) echo "v$v is a pre-release: the tap stays as it is"; return ;; esac
   [ "$(rel "$v")" = published ] || die "v$v isn't published on $REPO: the tap stays as it is"
   sums=$(mktemp) file=$(mktemp)
   gh release download "v$v" -R "$REPO" -p SHA256SUMS.txt -O "$sums" --clobber
   cask "$v" "$sums" > "$file" || die "no Laki-$v-arm64.dmg in v$v's SHA256SUMS.txt: the tap stays as it is"
+  was=$(gh api "repos/$TAP/contents/Casks/laki.rb" -q .content 2> /dev/null | base64 -d 2> /dev/null) || was=
+  if [ -n "$was" ] && [ "$was" = "$(cat "$file")" ]; then # run again: no second commit of the same cask
+    rm -f "$sums" "$file"
+    echo "Tap: at $v already"
+    return
+  fi
+  mark tap
   sha=$(gh api "repos/$TAP/contents/Casks/laki.rb" -q .sha 2> /dev/null) || sha= # none yet: the first one
   gh api -X PUT "repos/$TAP/contents/Casks/laki.rb" -f message="laki $v" -f content="$(base64 < "$file")" \
     ${sha:+-f "sha=$sha"} > /dev/null || die "$TAP's cask wasn't written: scripts/release.sh tap $v"
@@ -226,18 +274,44 @@ awake() {
   exec caffeinate -dimsu env LAKI_CAFFEINATED=1 bash "$ROOT/scripts/release.sh" "$@"
 }
 awake "$@"
+# one release at a time on this Mac, a run from Laki or this one (~/.laki-release/lock.json, by pid and start time)
+[ -n "$RUN" ] || node --experimental-strip-types --no-warnings scripts/release-run.ts _lock $$ || exit 1
 export LAKI_RELEASE=1 # its builds' doc links at its own tag (types.ts docUrl), pushed at publish; linux.sh passes it on
+# a question for you in a run from Laki: its deploy tab asks it (release-run.ts follow) and leaves your answer here; it
+# waits as long as you take, a tab closed or Laki restarted meanwhile too
+askRun() {
+  rm -f "$RUN/answer"
+  printf '%s\n' "$1" > "$RUN/ask"
+  while [ ! -f "$RUN/answer" ]; do sleep 1; done
+  cat "$RUN/answer"
+  rm -f "$RUN/ask" "$RUN/answer"
+}
+# pack-smoke.sh on a Mac build: <its folder in $OUT> <arch>. The daemon's "who's calling" check wants a terminal, and a run
+# from Laki has none: script gives it one, its output shown after (as dmg.sh does)
+smoke() {
+  local app=$ROOT/$OUT/$1/Laki.app h=$T/laki-smoke-$2
+  apart "the packaged app ($2)" --app="$app" --home="$h"
+  if [ -z "$RUN" ]; then APP=$app bash scripts/pack-smoke.sh "$h"; return; fi
+  rm -f "$T/smoke.status"
+  script -q "$T/smoke.log" bash -c 'APP="$1" bash scripts/pack-smoke.sh "$2"; echo $? > "$3"' _ "$app" "$h" "$T/smoke.status" < /dev/null > /dev/null || true
+  cat "$T/smoke.log"
+  [ "$(cat "$T/smoke.status" 2> /dev/null)" = 0 ] || die "the packaged app's smoke test ($2) failed: no release"
+}
 want() { case ",$SKIP," in *",$1,"*) return 1 ;; esac; }
 for s in ${SKIP//,/ }; do case $s in mac-arm64 | mac-x64 | linux-arm64 | linux-x64) ;; *) die "--skip: no $s (mac-arm64, mac-x64, linux-arm64, linux-x64)" ;; esac; done
 want mac-arm64 || want mac-x64 || want linux-arm64 || want linux-x64 || die "--skip leaves nothing to build"
 
 say "Preflight"
+mark preflight
 # ponytail: Apple silicon only. An Intel Mac has only node-pty's x64 binary and can't run the arm64 smoke test
 [ "$(uname)" = Darwin ] && [ "$(uname -m)" = arm64 ] || die "release from an Apple silicon Mac"
+# an hour or more of work, and under 20% the spare worktree's tests fail (worktreeOps.ts onPower)
+case $(pmset -g batt 2> /dev/null) in *"'Battery Power'"*) die "on battery: plug the Mac in first" ;; esac
 [ -z "$(git status --porcelain)" ] || die "commit first: the release commit takes only the version and the notes"
 BRANCH=$(git branch --show-current)
 [ "$BRANCH" = main ] || [ $ANY = 1 ] || die "on ${BRANCH:-a detached HEAD}: release from main (or --any-branch)"
 git fetch -q origin
+[ -z "$RUN" ] || [ "$(git rev-parse HEAD)" = "$(git rev-parse refs/remotes/origin/main)" ] || die "origin/main has moved on since this release began (at $(git rev-parse --short HEAD)): start a new one (npm run release:laki -- fresh)"
 [ "$(git rev-list --count 'HEAD..@{upstream}' 2> /dev/null || echo 0)" = 0 ] || die "$BRANCH is behind its upstream: pull first"
 grep -qx '## Next' docs/release-notes.md || die "docs/release-notes.md has no '## Next': add this release's lines under it"
 if [ $UPLOAD = 1 ]; then
@@ -248,7 +322,9 @@ fi
 if want linux-arm64 || want linux-x64; then
   docker info > /dev/null 2>&1 || die "start Docker for the Linux builds (or --skip=linux-arm64,linux-x64)"
 fi
-if want mac-arm64 || want mac-x64; then # the smoke test opens the packaged app, and Laki.app holds the single-instance lock
+# the smoke test opens the packaged app, and Laki.app holds the single-instance lock. A run from Laki leaves yours open:
+# each window it opens has a --user-data-dir and a LAKI_HOME of its own, checked before each (apart)
+if [ -z "$RUN" ] && { want mac-arm64 || want mac-x64; }; then
   [ "$(osascript -e 'application id "dev.laki.app" is running' 2> /dev/null)" != true ] ||
     die "quit Laki.app first (⌘Q: its daemon and agents keep running)"
 fi
@@ -262,7 +338,10 @@ if [ -f "$ROOT/.env" ]; then set -a; . "$ROOT/.env" || die ".env: not a shell fi
 PROFILE=${APPLE_KEYCHAIN_PROFILE:-laki-notary}
 if [ $ADHOC = 1 ]; then # package.json's identity "-": what `npm run dmg` makes; nothing to notarize with
   unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_KEYCHAIN_PROFILE
+  [ "${LAKI_DRY_RUN:-}" != 1 ] || echo "[dry run] notarization: nothing goes to Apple"
   echo "Ad-hoc: a download opens only through System Settings › Privacy & Security › Open Anyway, and can't auto-update."
+elif [ "${LAKI_DRY_RUN:-}" = 1 ]; then
+  die "a dry run is --adhoc: it never signs with your Developer ID or notarizes"
 else
   IDS=$(security find-identity -v -p codesigning | sed -n 's/.*"Developer ID Application: \(.*\)"$/\1/p')
   if [ -n "$LAKI_SIGN_ID" ]; then # .env's: that one, never another the Keychain happens to list first
@@ -296,6 +375,7 @@ at() { # the stage $1 runs: none of --from's, or at or after it
 skipped() { printf '\n\033[1;31m!!! --from=%s: %s SKIPPED\033[0m\n\n' "$FROM" "$1"; }
 
 say "Checks"
+! at checks || mark checks
 # npm ci only when package-lock.json or node changed since the last one here (node_modules/.laki-lock-sha), or
 # --fresh-install: a release after another on the same dependencies skips the reinstall
 LOCK_SHA="$(shasum -a 256 package-lock.json | cut -d' ' -f1) $(node -v)"
@@ -334,7 +414,8 @@ TREE=$(git rev-parse 'HEAD^{tree}') DIRTY=$(git status --porcelain)
 if said=$(node --experimental-strip-types --no-warnings scripts/test-stamp.ts check "$TREE" "$(node -v)" ${DIRTY:+dirty} $([ $RETEST = 1 ] && echo retest)); then
   printf '\n\033[1;33m!!! %s\033[0m\n\n' "$said"
 else
-  npm run test:release || { [ ${#bg[@]} = 0 ] || bgStop; die "the tests failed: no release"; } # npm test, then a file that failed run once more alone (scripts/test-rerun.ts)
+  # not this run's: a test that starts this script would write its error and its stages into them
+  env -u LAKI_RELEASE_RUN -u LAKI_DRY_RUN npm run test:release || { [ ${#bg[@]} = 0 ] || bgStop; die "the tests failed: no release"; } # npm test, then a file that failed run once more alone (scripts/test-rerun.ts)
   [ -n "$DIRTY" ] || node --experimental-strip-types --no-warnings scripts/test-stamp.ts write "$TREE" "$(node -v)"
 fi
 [ ${#bg[@]} = 0 ] || wait "${bg[@]}" || true
@@ -378,6 +459,7 @@ linuxStart() {
 linuxWait() {
   [ ${#lp[@]} -gt 0 ] || return 0
   say "Linux ${LIN[*]}: waiting for Docker"
+  mark linux
   local failed= i a
   for i in "${!LIN[@]}"; do wait "${lp[$i]}" || failed+=" ${LIN[$i]}"; done
   lp=()
@@ -398,7 +480,10 @@ BUMPED=1
 node --experimental-strip-types --no-warnings scripts/notes.ts
 V=$(node -p "require('./package.json').version")
 echo "Laki $V"
+mark version "$V"
 ! git rev-parse -q --verify "refs/tags/v$V" > /dev/null || die "the tag v$V exists already"
+s=$(git ls-remote origin "refs/tags/v$V") || die "origin doesn't say whether it has a tag v$V: try again"
+[ -z "$s" ] || die "the tag v$V is on origin already"
 if [ $UPLOAD = 1 ]; then
   s=$(rel "$V")
   [ "$s" = none ] || die "$REPO has a v$V already ($s)"
@@ -417,6 +502,7 @@ if [ ${#MAC[@]} -gt 0 ]; then
     node --experimental-strip-types --no-warnings scripts/x64-pty.ts || die "node-pty's Intel binary: not as package-lock.json pins it"
   fi
   if at build; then
+  mark build
   npm run build
   # the window's first load against package.json's lakiSize (scripts/size.ts, 3% allowed), as dmg.sh checks it
   npm run size || die "over the first load's size budget: no release. Smaller, or raised on purpose: npm run size -- --write"
@@ -425,6 +511,8 @@ if [ ${#MAC[@]} -gt 0 ]; then
     printf '\n\033[1;31m!!! LAKI_SKIP_UI=1: the window is NOT smoke-tested (npm run test:ui)\033[0m\n\n'
   else
     say "Smoke test: the window (npm run test:ui: Laki's window shows on your screen for about half a minute)"
+    mark window
+    apart "the window (npm run test:ui)"
     npm run test:ui || die "the window's smoke test failed: no release. Its screenshots: $ROOT/dist/ui-smoke"
   fi
   # the contact sheet (scripts/ui-sheet.ts): the default look and Frosted, dark and light, against the last published
@@ -433,6 +521,8 @@ if [ ${#MAC[@]} -gt 0 ]; then
     printf '\n\033[1;31m!!! LAKI_SKIP_SHEET=1: the contact sheet is NOT compared with the last release (npm run test:sheet)\033[0m\n\n'
   else
     say "Contact sheet: the default look and Frosted, dark and light, against the last release's (Laki's window shows for about a minute)"
+    mark sheet
+    apart "the contact sheet"
     [ -d "$SHEETS/base" ] || { mkdir -p "$SHEETS/base"; echo "No baseline yet: made $SHEETS/base. Once v$V is published, its pictures become it."; }
     SHEET_LOG=$(mktemp)
     LAKI_SHEET_LOOKS=classic,frosted LAKI_SHEET_THEMES= LAKI_SHEET_SET= LAKI_SHEET_BASE=$SHEETS/base npm run test:sheet | tee "$SHEET_LOG" ||
@@ -441,7 +531,7 @@ if [ ${#MAC[@]} -gt 0 ]; then
     if grep -Eq '^changed: [1-9]|, [0-9]+ failed: ' "$SHEET_LOG" && [ "${LAKI_SHEET_YES:-}" != 1 ]; then # changed or failed pages
       echo "The sheet: $ROOT/dist/ui-sheet/index.html"
       a=
-      read -r -p "Looked at the sheet? [y/N] " a < /dev/tty || a=
+      if [ -n "$RUN" ]; then a=$(askRun "Looked at the sheet? ($ROOT/dist/ui-sheet/index.html)"); else read -r -p "Looked at the sheet? [y/N] " a < /dev/tty || a=; fi
       [[ $a == [yY]* ]] || { rm -f "$SHEET_LOG"; die "the sheet's changed or failed pages weren't looked at: no release (LAKI_SHEET_YES=1 doesn't ask)"; }
     fi
     rm -f "$SHEET_LOG"
@@ -449,11 +539,13 @@ if [ ${#MAC[@]} -gt 0 ]; then
   else skipped "the build, its size, the window's smoke test and the sheet are"; fi
   linuxStart # Docker beside the signing and Apple's notarization
   if at sign; then
+  mark sign
   if [ $ADHOC = 0 ]; then # asked at the preflight too, an hour of tests and builds ago: a locked screen hides them since
     xcrun notarytool history --keychain-profile "$PROFILE" > /dev/null 2>&1 ||
       die "the notary credentials are not readable now (a locked screen hides them): unlock the Mac and run npm run release again"
   fi
   npx electron-builder --mac dmg zip "${MAC[@]}" "${SIGN[@]}" --publish never "-c.directories.output=$OUT"
+  mark verify
   for app in "$OUT"/mac*/Laki.app; do
     codesign --verify --deep --strict "$app"
     if [ $ADHOC = 0 ]; then
@@ -463,9 +555,10 @@ if [ ${#MAC[@]} -gt 0 ]; then
   done
   else skipped "electron-builder (signing, notarizing) is: $OUT's builds as they are"; fi
   if at smoke; then
+  mark smoke
   T=${TMPDIR:-/tmp}
-  if want mac-arm64; then say "Smoke test: macOS arm64"; APP=$ROOT/$OUT/mac-arm64/Laki.app bash scripts/pack-smoke.sh "$T/laki-smoke-arm64"; fi
-  if want mac-x64; then say "Smoke test: macOS x64"; APP=$ROOT/$OUT/mac/Laki.app bash scripts/pack-smoke.sh "$T/laki-smoke-x64"; fi
+  if want mac-arm64; then say "Smoke test: macOS arm64"; smoke mac-arm64 arm64; fi
+  if want mac-x64; then say "Smoke test: macOS x64"; smoke mac x64; fi
   # the memory budget (scripts/mem.ts: package.json's lakiMem, 10% allowed) on this Mac's own build, in a demo world
   HOSTMAC=$([ "$(uname -m)" = arm64 ] && echo mac-arm64 || echo mac)
   linuxWait # Docker done first: its load would weigh on the memory samples
@@ -473,6 +566,8 @@ if [ ${#MAC[@]} -gt 0 ]; then
     printf '\n\033[1;31m!!! LAKI_SKIP_MEM=1: the memory budget is NOT checked (npm run mem)\033[0m\n\n'
   elif [ -d "$ROOT/$OUT/$HOSTMAC/Laki.app" ]; then
     say "Memory: the $HOSTMAC build in a demo world (npm run mem: its window shows for about a minute)"
+    mark memory
+    apart "the memory budget (npm run mem)" --app="$ROOT/$OUT/$HOSTMAC/Laki.app"
     APP=$ROOT/$OUT/$HOSTMAC/Laki.app npm run mem || die "over the memory budget: no release. Smaller, or raised on purpose: npm run mem -- --write"
   fi
   else skipped "the packaged app's smoke test and the memory budget are"; linuxWait; fi
@@ -483,6 +578,7 @@ linuxStart
 linuxWait
 
 say "Release files"
+mark files
 (cd "$OUT" && ls -lh $(files "$V"))
 if [ $UPLOAD = 0 ]; then
   echo "Built in $OUT. --no-upload: no commit, no tag, nothing uploaded."
@@ -490,6 +586,7 @@ if [ $UPLOAD = 0 ]; then
 fi
 
 say "Commit and tag"
+mark commit
 git commit -qm "Release $V" -- package.json package-lock.json docs/release-notes.md
 git tag -a "v$V" -m "Laki $V"
 DONE=1

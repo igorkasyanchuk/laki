@@ -1,0 +1,115 @@
+# A release started from Laki
+
+`npm run release:laki` (`scripts/release-run.ts`) releases Laki from a tab of the Laki you work in. `scripts/release.sh`
+still does the releasing, with every check it has in a terminal ([manual-release.md](../manual-release.md)); this runs it
+as a process of its own, away from your Laki, and shows it in the tab.
+
+## Once
+
+The project's Settings › Scripts › *Deploy*: `npm run release:laki`. Not in a `.laki.json`: one in the repo would hold
+back every new workspace's setup until it's trusted. What a release needs besides (the Developer ID, `.env`, the notary
+profile, `gh`, the release key) is [manual-release.md › Once](../manual-release.md#once).
+
+## Each release
+
+1. `## Next` written in the notes, everything on `origin/main`, your `main` pulled, Docker started, the Mac plugged in.
+   Laki stays open.
+2. In a workspace at `main` as origin has it: Run ▾ › *Deploy…*, and type the version it says. The tab shows the stages,
+   the log and what it asks (*Looked at the sheet?*). Close the tab, quit Laki, restart its daemon: it goes on;
+   *Deploy…* again shows it. Keep the Mac unlocked until the notarization is done.
+3. At the end: the draft's link, the files, their checksums; the report is in the workspace's Artifacts too. Read the
+   draft, open a download of it.
+4. *Deploy…* again, and type the version: the tag is pushed, the draft goes live, the Homebrew tap follows, and the
+   release commit is pushed to `main` (moved meanwhile: it says what to merge). Then `git pull` in your checkout.
+
+| `npm run release:laki --` … | |
+|---|---|
+| (nothing) | the one under way; else a stopped one (⏎ goes on, `n` starts over); else a draft to publish (`n`: a new one instead, for a draft you deleted); else a new one |
+| `patch`, `1.0.0`, `--skip=linux-x64`… | a new one with release.sh's options, but `--from` and `--any-branch`; the last one's very options: as with nothing, so a Deploy script may have some |
+| `status [--json]`, `follow` | where it is |
+| `resume`, `fresh` | go on with the one that stopped, from the stage it stopped in; a new one |
+| `publish`, `answer y`, `stop` | make the draft live, once its version is typed; answer what it asks from another terminal; end it |
+| `--dry-run` with any of these | a rehearsal (below), with a folder and a lock of its own |
+
+A real start, resume, publish, answer or stop wants a terminal and refuses Claude Code's shell: a release is the user's.
+A start waits for its version typed too: an agent's `laki run <ws> deploy` opens the same tab as the button does.
+That keeps an agent from starting one by mistake, it isn't a wall: one you let run anything can open a terminal.
+
+## How it works
+
+- **The process.** The tab starts a detached worker (`_work`: a session and a process group of its own, its output in
+  `release.log`) and only reads what it writes, so nothing of Laki's holds it: not the tab, the pty host or the daemon.
+  Its environment is what `releaseEnv` names, as `env -i` would: no variable of the tab, no path of a Laki. A key it
+  needs (`OPENROUTER_API_KEY`, `GH_TOKEN`) goes through the environment and into no file.
+- **The folder**: `~/.laki-release/` (`lock.json`, `runs/<id>/`, and release.sh's `sheet/`). A run has `run.json`,
+  `release.log`, `report.md` and `src`, a clone at `origin/main`: no worktree's `out/` or `dist/` is read or written.
+  A new run removes the clones of those before it, but a draft's, or one's that stopped in its upload: until it's live,
+  its commit, tag and builds are there.
+- **What it releases**: `origin/main`, only. It refuses a workspace, or your `main`, that isn't exactly there, or has
+  changes not committed; release.sh checks its clone again (on main, clean, at origin/main).
+- **One at a time.** `lock.json` has the holder's pid and start time, so one whose process is gone, or whose pid is
+  another program's now, is taken over (`takeLock`: one taker of many). `npm run release` in a terminal takes the same
+  lock, and ends what a crashed run left first. A second start is refused and shows the first.
+- **No version twice.** Before anything is built: no tag `v<x>` here or on origin, no draft or release on the releases
+  repo. release.sh asks again as the version moves and before it uploads. `publish` run again goes on from where it
+  stopped: a release that's live with this very tag isn't published again, a cask already written isn't committed again,
+  and one that isn't the latest any more is refused, so the tap never goes back.
+- **After a crash** (`run.json` says running and nobody holds the lock): what it left running ends first (its process
+  group, when it works in the run's folder; whatever runs from its clone; its Linux containers), the clone goes back to its commit, and
+  release.sh goes on at the stage it was in (`--from`, `fromOf`), what it did after its worker died counted. Stages
+  before it passed on that very commit in that clone; `origin/main` moved on since: it says to start a new one. Committed and tagged already: only the upload is done again, into the same draft.
+- **Stages.** release.sh's `mark` writes a line at each into the run's `stages`; `stagesOf` reads them. Its questions go
+  through `ask` and `answer` files (`askRun`), so they wait for a tab to come.
+
+### `run.json`
+
+`v` (1), `id`, `mode` (`real`, `dry`), `job` (`release`, `publish`), `status` (`running`, `failed`, `stopped`, `built`:
+`--no-upload`, `drafted`, `published`), `args`, `repo`, `sha`, `version`, `tries`, `startedAt`, `updatedAt`, `endedAt`,
+`pid`, `stages` (`id`, `state`: `todo`, `run`, `done`, `skip`, `fail`; `at`, `end`), `ask`, `error`, `draft`, `live`,
+`out`, `files` (`name`, `size`, `sha256`), `left`. Written whole, by rename, by the lock's holder only. `status --json`
+adds `crashed` and `dir`.
+
+### Apart from your Laki
+
+Before the window's walk, the sheet, each packaged app's smoke test and the memory budget, `scripts/isolated.ts` prints
+where the checkout, the temp folder, the empty `LAKI_HOME` and the app are, and which Lakis run now. The release stops
+if one of them meets `~/.laki`, `~/.laki-electron`, the data folder of the Laki you started it from, the window's
+`~/Library/Application Support/Laki`, the installed app or a running one, if a tab's variable is left, or if a process of the run has a file of those open. `pack-smoke.sh`
+asks the same of the app, daemon and pty host it started (`--running`). Each window under test has a `--user-data-dir`
+of its own, so yours can stay open (from a terminal, `npm run release` still wants it quit), and such a copy doesn't
+register for `laki://` links.
+
+Still shared, as macOS keeps them by the app's id or for the whole Mac: its preferences domain (`dev.laki.app`), the
+Dock, notifications, and the screen: test windows show over your work for a few minutes.
+
+## The dry run
+
+```bash
+npm run release:laki -- --dry-run [--skip=mac-x64,linux-arm64,linux-x64]
+npm run release:laki -- publish --dry-run --confirm=<version>
+```
+
+The same worker, clone and release.sh, on the checkout's own `HEAD` (committed, any branch), in
+`$TMPDIR/laki-release-dry`, with an empty `HOME`. An agent may run it. Mind the `--` before `--dry-run`: npm keeps the
+option for itself without it, and the script refuses then. What's real: `npm ci`, the checks, the build,
+the window's walk, the packaging, `codesign --verify`, the smoke tests, the memory budget, the commit, the tag, the
+checksums. What isn't, each said in the log with `[dry run]`:
+
+| | instead |
+|---|---|
+| GitHub: the draft, the release, the tap | `scripts/release-gh.ts`, a `gh` that keeps them in `<run>/github` |
+| `git push` | `<run>/origin.git`, a bare repo |
+| the Developer ID, notarization, `spctl`, `stapler` | `--adhoc`: ad-hoc signed, nothing goes to Apple |
+| the release key's signature of `SHA256SUMS.txt` | none: the Keychain isn't read |
+| Laki AI's evals (they cost money) | skipped, as with no key |
+
+release.sh refuses `LAKI_DRY_RUN=1` without that `gh` and that origin. `--from=build` leaves the checks out, loudly.
+
+Tests: `test/release-run.test.ts` runs the real release.sh in a toy repo: whole, refused twice, stopped, killed in a
+smoke test, an upload and a publish, and compares your `HOME` before and after.
+
+## Going back
+
+`npm run release` in a terminal works as it did. A run in the way: `stop`, then `rm -rf ~/.laki-release/runs/<id>`; the
+lock of a process that's gone is nobody's. A draft you don't want, a bad release:
+[manual-release.md](../manual-release.md#when-something-fails).
