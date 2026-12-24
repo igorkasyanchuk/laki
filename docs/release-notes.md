@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.110.0 · Dec 24, 2026
 
 - What you send from the Reader is in the chat at once: it rises from the box, says Sending…, Sent, or that the agent reads it at its next step, and becomes the chat's own line. A message you send Claude mid-turn stays in its chat now; it was left out.
 - A long answer in the Reader reads from its start: *Read from the start* at the chat's end takes you to its first line, and as you read a bar has your question, the section you're in (a menu of them) and how far you are. The ▲▼ buttons no longer hide under the glass at the top.
