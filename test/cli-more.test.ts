@@ -834,3 +834,36 @@ test('laki shared and laki inbox: the board by hand, a stale version, another wo
   assert.match(back.messages[0].text, /```text\n5173, see --strict-port\n```/)
   assert.match((await as(a.id, 'inbox', 'reply', 'm00000000', 'x')).err, /no message m00000000 of yours/)
 })
+
+// F84: what needs you, over every workspace, in the terminal
+test('F84: laki next: an ask, then a failing PR, with nothing of the ones at work, muted or idle; --count, --json, --project; a control character never printed; none: one calm line', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  assert.equal((await rig.cli('next')).out, 'Nothing needs you now.\n')
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  writeFileSync(join(rig.env.FAKE_GH, 'pr-laki_red.json'), JSON.stringify({ number: 7, state: 'OPEN', title: 'A \u001b[31mred one', url: 'https://github.com/o/r/pull/7', headRefOid: 'a1', statusCheckRollup: [{ __typename: 'CheckRun', name: 'test', status: 'COMPLETED', conclusion: 'FAILURE' }] }))
+  const make = async (name: string) => (await rig.rpc('wsNew', { project: p.id, preset: 'claude', name })).id as string
+  const red = await make('red'), asks = await make('asks'), muted = await make('muted')
+  await make('idle')
+  await rig.rpc('prRefresh')
+  for (const id of [asks, muted]) {
+    const tab = await until(() => rig.tab(id), 'its agent')
+    await until(async () => (await rig.screen(tab.id)).includes('>'), 'up')
+    await rig.rpc('send', { target: tab.id, text: 'ask me' })
+    await until(async () => (await rig.tab(id)).status === 'waiting', 'waiting')
+  }
+  await rig.rpc('wsSet', { id: muted, muted: true })
+  const said = (await rig.cli('next')).out
+  assert.match(said, /^◆ asks {2}Answer claude: .*\n✗ red {2}Fix CI: #7's failing checks, sent to the agent\n2 need you\n$/)
+  assert.ok(!said.includes('\u001b'))
+  assert.equal((await rig.cli('next', '--count')).out, '2\n')
+  const rows = JSON.parse((await rig.cli('next', '--json')).out)
+  assert.deepEqual(rows.map((r: any) => [r.ws, r.name, r.project, r.step.id, r.untrusted]), [[asks, 'asks', 'repo', 'answer', true], [red, 'red', 'repo', 'ci', true]])
+  assert.equal((await rig.cli('next', '--project', 'repo', '--count')).out, '2\n')
+  assert.match((await rig.cli('next', '--project', 'nope')).err, /no project nope/)
+  // the text alone: the command where there's one, a row cut to the terminal, its words on one line
+  const { nextText } = await import('../src/cli/next.ts')
+  const row = { ws: 'w1', name: 'a\u001b[2Jb', project: 'x', step: { id: 'setup' as const, label: 'Run setup again', tip: 'one\ntwo '.repeat(30), tone: 'bad' as const } }
+  const lines = nextText([row], 40).split('\n')
+  assert.deepEqual([lines.length, lines[0].length, lines[1], lines[2], /[\u001b]/.test(lines[0])], [3, 40, '    laki run w1 setup', '1 needs you', false])
+})

@@ -10,3 +10,4 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/cli/mcp.ts` | `laki mcp`: the MCP server over stdio, its `ext_*` tools; elicitation before a delete or overwrite tool outside a tab (`elicit`) |
 | `src/cli/can.ts` | `laki can <agent\|phone\|telegram\|client> [method]`: the daemon's `GATES` (gates.ts, imported: no daemon) as groups per caller, each with what main.ts still checks beyond the table; pure (`test/can.test.ts`) |
 | `src/cli/completion.ts` | `laki completion zsh|bash|fish`: scripts from usage.ts' `completionWords`; names through `laki _complete` (main.ts: a running daemon only) |
+| `src/cli/next.ts` | F84: `laki next`: `nextRows` (each workspace's nextStep that waits for you, as the window counts; asks, broken, go), `nextText` (its lines, the command where there's one) |

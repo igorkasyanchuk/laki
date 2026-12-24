@@ -22,6 +22,7 @@ import { FLAGS, helpFor, nearest, nearFlag, subsOf, USAGE } from '../shared/usag
 import { appOf } from '../shared/helper.ts'
 import { hhmm } from '../shared/tray.ts'
 import { VERSION } from '../shared/version.ts'
+import { nextRows, nextText } from './next.ts'
 import { mcp } from './mcp.ts'
 import { RECIPE_IDS, RECIPES, recipeOf, recipeText } from '../shared/clientRecipes.ts'
 import type { Spend, TimeSpent } from '../shared/spend.ts'
@@ -122,6 +123,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'secret' && a === '--field') fieldArgs.push(argv[++i] ?? '') // laki secret's only
   else if (!textOnly && args[0] === 'canvas' && a === '--title') flags.title = argv[++i] ?? '' // laki canvas put's
   else if (!textOnly && args[0] === 'canvas' && (a === '--path' || a === '--edge')) a === '--edge' ? edgeArgs.push(argv[++i] ?? '') : (flags.path = argv[++i] ?? '') // F50: a live route, arrows
+  else if (!textOnly && args[0] === 'next' && (a === '--count' || a === '--project')) flags[k] = a === '--count' ? true : (argv[++i] ?? '') // F84: laki next's
   else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
   else if (!textOnly && args[0] === 'bot' && a === '--fresh') flags.fresh = argv[++i] ?? '' // laki bot set's (R11): when, not laki tab's --fresh
   else if (!textOnly && args[0] === 'bot' && ['--quiet', '--notify', '--wake-model', '--cap', '--snooze', '--last', '--thread', '--pri', '--no-wait'].includes(a)) flags[k] = a === '--no-wait' ? true : (argv[++i] ?? '') // L2, L3: laki bot set's and laki bot chat's; F74: ask's, tasks add's
@@ -644,6 +646,14 @@ async function main() {
         }
       }
       return
+    }
+    case 'next': {
+      // F84: what needs you now, over every workspace, by the window's own next step
+      const v: View = await rpc('state')
+      if (typeof flags.project === 'string' && !v.projects.some(p => p.id === flags.project || p.name?.toLowerCase() === String(flags.project).toLowerCase())) throw new Error(`no project ${flags.project}: laki project lists them`)
+      const rows = nextRows(v, typeof flags.project === 'string' ? flags.project : undefined)
+      if (flags.count) return out(rows.length, String(rows.length))
+      return out(rows.map(r => ({ ...r, untrusted: true })), nextText(rows, process.stdout.isTTY ? process.stdout.columns : undefined)) // untrusted: a PR's title, a question's words are others'
     }
     case 'client': {
       // T1: trusted clients (daemon/clients.ts): an app outside Laki with a token of its own; add and rotate ask in the window

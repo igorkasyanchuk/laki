@@ -14,6 +14,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki drafts [--all] | send|delete <tab>…    what's typed in tabs' boxes and not sent: list, send (queued behind a turn) or delete (it prints what it was)
   laki sync [status] | now|pull|push [--send] | connect <repo> [--first merge|theirs] | create <name> | finish|undo|stop    settings, workflows and extensions through a private git repo, between your Macs
   laki ls [--json]                            projects, workspaces, tabs and their status
+  laki next [--project <name>] [--count] [--json]   what needs you now, over every workspace: questions, what broke, what can move on (--count: how many)
   laki limits [--agent claude] [--json]       how much of each agent's plan is used, and when it resets
   laki limits --use-reset [account]           spend one of a Codex account's plan-limit resets, after your yes on Laki's card
   laki usage [--today | --from <day>] [--to <day>] [--json]   tokens and ≈ API price by agent and model for those days (YYYY-MM-DD; the last 30 unless said; --today: this Mac's day), and by bot
@@ -362,6 +363,13 @@ script: projects (id, path), workspaces (id, branch, path, port, pr, tabs: a | b
 (id, workspace, kind, status: running, waiting, idle, exited).
 
   laki ls --json | jq -r '.tabs[] | select(.status == "waiting") | "\\(.workspace)/\\(.name)"'`,
+  next: `One line for each workspace that needs you, as the app's next step says it: questions first (◆), then what broke (✗),
+then what can move on (›), the longest waiting first; a command under it where the CLI has one. Not one at work, archived,
+muted, hidden or Waiting on… something. --json: ws, name, project, step (id, label, tip, tone), since. Always exit 0.
+
+  laki next
+  laki next --project app --json | jq -r '.[] | select(.step.tone == "ask") | .name'
+  laki next --count                          for a shell prompt or a status bar`,
   new: `Makes a workspace: a git worktree on a new branch (or the folder itself with --local), set up by the project's setup
 script, with the agent started on the prompt. Prints the new workspace's id. In a Laki tab, . is this tab's project.
 Write the prompt as for a colleague who hasn't seen this conversation: the goal, where to look, how to tell it's done.
