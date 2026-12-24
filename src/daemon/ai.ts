@@ -345,7 +345,7 @@ function thread(id = ''): Thread {
 // the AI page's chat as the daemon starts: what was waiting in it goes (main.ts)
 export const aiResume = () => void (Array.isArray(readJson<{ queued?: unknown }>(chatPath)?.queued) && thread('')) // only with something queued: else it loads as it's first asked for
 function changed(t: Thread) {
-  t.chat = t.chat.slice(-KEEP)
+  if (threads.get(t.id) !== t) return; t.chat = t.chat.slice(-KEEP) // R169: deleted (aiForget) while its turn ran: its last words go nowhere, its file stays gone
   const queued = [...(t.going ?? []), ...(t.queue ?? [])].filter(q => q.rpc === aiHooks.local).map(({ rpc: _, at: __, ...q }) => q)
   try {
     if (!botIdOf(t.id) || botOf(t.id)) writeAtomic(t.file, JSON.stringify({ chat: t.chat, resume: t.resume, at: t.at, ended: t.ended, ...(t.sum && { sum: t.sum }), ...(queued.length && { queued }) }), 0o600) // R7: whole or not at all; a deleted bot's: its folder is in the Trash
@@ -361,7 +361,7 @@ const parts = new Map<string, { seq: number; n: number; sent?: string }>()
 const chatsSent = new Map<string, ChatSent>() // R154: each chat as its last event left it in the windows
 const chatEv = (t: Thread) => (o => (chatsSent.set(t.id, o.sent), o.ev))(chatOut(chatsSent.get(t.id), t.chat))
 function partOut(id: string, text: string) {
-  const p = parts.get(id) ?? { seq: 0, n: 0 }
+  const p = parts.get(id) ?? { seq: 0, n: 0 }; if (!threads.has(id)) return // R169: deleted
   parts.set(id, p)
   const whole = p.sent === undefined || p.n % 50 === 0 || !text.startsWith(p.sent) // a new round's text: whole
   p.seq++
@@ -529,11 +529,11 @@ export function aiTick(now = Date.now()) {
       if (!working) threads.delete(t.id) // read again from its file when opened: ended there too
     }
 }
-// a spec or brainstorm deleted: its chat with it
+// a bot, extension, spec or brainstorm deleted: its chat with it, what it had queued too. R169: what was sent of it goes, its
+// numbers stay for an id that can come back (all but a bot's): a window that followed the old one takes the new one's events
 export function aiForget(id: string) {
-  busy.get(id)?.()
-  threads.delete(id)
-  parts.delete(id)
+  busy.get(id)?.(), (t => t && (t.queue = undefined))(threads.get(id)), threads.delete(id)
+  botIdOf(id) ? (parts.delete(id), chatsSent.delete(id)) : (Object.assign(parts.get(id) ?? {}, { sent: undefined }), Object.assign(chatsSent.get(id) ?? {}, { msgs: [] }))
 }
 
 // the page's: the conversation, whether it works, the key's there, the last calls and totals

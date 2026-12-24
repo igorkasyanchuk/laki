@@ -1517,6 +1517,40 @@ test('A7: OpenRouter streams: its text as it comes (partial), tool calls in piec
   await assert.rejects(rig.rpc('aiAsk', { text: 'and?' }), /OpenRouter sent nothing for 1 s/)
 })
 
+// R169: a deleted chat's text isn't kept, nor put back by the turn the deletion cut; one made again under its id goes on
+// from its numbers, so a window that followed the old one rebuilds the new one
+test("R169: a spec deleted while its chat's turn runs: nothing of it is sent or written after; one made again by its name has a chat of its own the same window follows", async t => {
+  const or = await openrouter(t, [reply({ content: 'The first answer.' }), { slow: true }, reply({ content: 'Anew.' })])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const make = () => rig.rpc('planNew', { project: p.id, kind: 'spec', title: 'Again' })
+  const plan = await make()
+  const chat = `plan:${p.id}/spec/${plan.slug}`
+  const ws = await rig.connect()
+  const evs = () => ws.events.filter(e => e.ev === 'ai' && e.of === chat && (e.chat || e.delta))
+  await rig.rpc('aiAsk', { chat, text: 'one' })
+  const cut = rig.rpc('aiAsk', { chat, text: 'two' }).catch((e: Error) => e.message)
+  await until(() => or.hits.length === 2, 'its second turn asks')
+  await rig.rpc('aiAsk', { chat, text: 'three', queue: true })
+  await until(async () => (await rig.rpc('aiState', { chat })).queue.length === 1, 'one queued')
+  const at = (await rig.rpc('aiState', { chat })).chatSeq
+  await rig.rpc('planRm', { project: p.id, kind: 'spec', slug: plan.slug })
+  assert.equal(await cut, 'stopped')
+  const folder = plan.path ?? plan.dir
+  await new Promise(r => setTimeout(r, 300))
+  if (folder) assert.equal(existsSync(folder), false, 'its folder stays gone')
+  assert.equal(evs().at(-1)!.chatSeq, at, 'no event of its last words')
+  assert.equal(or.hits.length, 2, 'what was queued goes with it')
+  assert.equal((await make()).slug, plan.slug)
+  assert.deepEqual((s => [s.chat, s.chatSeq])(await rig.rpc('aiState', { chat })), [[], at], 'none of the old one, its number on')
+  await rig.rpc('aiAsk', { chat, text: 'hi' })
+  const now = await rig.rpc('aiState', { chat })
+  assert.deepEqual(now.chat.map((m: any) => m.text), ['hi', 'Anew.'])
+  await until(() => evs().at(-1)!.chatSeq === now.chatSeq, 'its events')
+  assert.deepEqual(evs().reduce((s: ChatHere | undefined, e) => chatNext(s, e), undefined), { chat: now.chat, seq: now.chatSeq }, 'rebuilt from the old one on')
+})
+
 // R154: a chat's change as what changed, rebuilt by the window
 test('R154: a message added, one answered in place, the head trimmed, a chat started over: rebuilt from what changed; one missed or a misfit: asked again', () => {
   const m = (n: number, more: object = {}) => ({ role: 'ai' as const, text: `m${n} ${'x'.repeat(200)}`, at: n, ...more })

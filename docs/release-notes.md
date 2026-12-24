@@ -31,6 +31,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A restart as a bot's batch step starts, with *prompt typed in once the agent is ready* on, no longer gives the step its prompt twice.
 - A workspace's Artifacts keep at most 60 files' previews in memory, and none of a file's old versions.
 - Sync stops, and says which files, when the repo has a file where this Mac has an extension's folder with a `.env` or a key in it; it removed them, the only copy.
+- A deleted bot's, extension's or spec's chat leaves Laki's memory at once, and a turn it cut no longer brings a deleted spec's folder back.
 - What you attach to a message to a bot reaches it: a picture, a PDF, a text file or any other is copied into its Artifacts (from/you), so a bot in its sandbox reads it on any turn, hands it on to another bot, and still has it after Laki tidied your pastes. A file that wasn't a picture was dropped, and a sandboxed Codex or Claude couldn't open the pictures.
 
 ## 0.110.0 · Dec 24, 2026
