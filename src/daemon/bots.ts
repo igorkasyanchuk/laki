@@ -1936,6 +1936,34 @@ export function botKeepWs(o: { id: string; ws: string; note?: string }) {
   setImmediate(botsWake)
   return { bot: b.name, ws: ws.id }
 }
+// A110: a task given to another bot takes its workspaces along: the ones the giver follows now, that the other may work in.
+// The new one hears them (followOf), the giver no more: its events, messages' turns and joins there are over. stays: why
+// one didn't go. byBot: a bot's own give never passes on what you gave it. said: where each stands, for the one message
+// that tells the new bot of the task. No right moves: merge, ship and archive of one it didn't start ask you (ai.ts mine)
+export type Stayed = { ws: string; name?: string; why: string }
+export function botHandWs(from: Bot, to: Bot, ids: readonly string[], byBot: boolean): { stayed: Stayed[]; said: string } {
+  const stayed: Stayed[] = []
+  const said: string[] = []
+  for (const id of ids) {
+    const ws = state.workspaces.find(w => w.id === id)
+    if (!ws) continue
+    const no = phoneHidden(ws) ? 'hidden by Recording mode' : ws.archived ? 'archived' : to.projects?.length && !to.projects.includes(ws.project) ? `not in ${to.name}'s projects` : (o => (o?.id === to.id ? '' : o?.id !== from.id ? `${from.name} doesn't follow it` : byBot && ws.keptBy && !ws.keptBy.by ? `the user gave it to ${from.name}: only they pass it on` : undefined))(ownerOf(ws))
+    if (no) stayed.push({ ws: id, ...(!phoneHidden(ws) && { name: wsShown(ws) }), why: no })
+    if (no !== undefined) continue // '': the new one follows it already
+    if (ws.fromBot?.id === to.id) delete ws.keptBy, followAnew(ws.fromBot), delete ws.fromBot.unfollowed
+    else ws.keptBy = { id: to.id, name: to.name, by: from.id }
+    keepDrop(from.id, ws)
+    const its = state.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent')
+    const says = standing(ws, its, true)
+    said.push(`- ${where(ws)}, workspace ${ws.id}: ${says?.what ?? (its.length ? 'its agent works' : 'no agent in it yet')}${quoteOf(says?.quoted)}`)
+  }
+  return { stayed, said: said.length ? `\nYou follow its workspace${said.length > 1 ? 's' : ''} from now on (its agents' turns, its Done check, its PR; merging, shipping or archiving asks the user). Where ${said.length > 1 ? 'they stand' : 'it stands'}:\n${said.join('\n')}` : '' }
+}
+const keepDrop = (bot: string, ws: Workspace) => {
+  for (const t of state.tabs) if (t.workspace === ws.id) followsOff(bot, t.id) // its messages' turns there: told to nobody
+  evDone(bot, (pending.get(bot) ?? []).filter(e => e.ws === ws.id || e.gave === ws.id))
+  joinLeave(bot, t => t.ws === ws.id)
+}
 // Take back: its events dropped, its waits there over
 export function botKeepOff(o: { ws: string }) {
   const ws = findWs(String(o.ws))
@@ -1943,9 +1971,7 @@ export function botKeepOff(o: { ws: string }) {
   if (!k) throw new Error(`${wsShown(ws)} was given to no bot`)
   delete ws.keptBy
   if (ws.muted === false && !ws.fromBot) delete ws.muted // Unmute was about this bot's mute
-  for (const t of state.tabs) if (t.workspace === ws.id) followsOff(k.id, t.id) // its messages' turns there: told to nobody
-  evDone(k.id, (pending.get(k.id) ?? []).filter(e => e.ws === ws.id || e.gave === ws.id))
-  joinLeave(k.id, t => t.ws === ws.id)
+  keepDrop(k.id, ws)
   save()
   changed()
   return { ok: true }

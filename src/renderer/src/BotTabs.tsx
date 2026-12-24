@@ -74,7 +74,7 @@ export function BotTasks({ b, bots, onSpec }: { b: BotView; bots: BotView[]; onS
   const [menu, openMenu] = useMenu()
   const tasks = b.tasks ?? []
   const save = (next: BotTask[]) => void set(b, { tasks: next }, setErr)
-  const give = (x: BotTask, to: string) => void (setErr(''), api.call('botTaskGive', { id: b.id, task: x.id, to }).catch(fail(setErr)))
+  const give = (x: BotTask, to: string) => void (setErr(''), api.call<{ stayed?: { name?: string; why: string }[] }>('botTaskGive', { id: b.id, task: x.id, to }).then(r => r.stayed?.length && setErr(`Given. ${r.stayed.map(w => `${w.name ?? 'A workspace'} stays with ${b.name}: ${w.why}`).join('. ')}`), fail(setErr)))
   const takers = bots.filter(y => y.id !== b.id && !y.talk?.closed && (!b.talk?.to || b.talk.to.includes(y.id)))
   const row = (x: BotTask) => (
     <li key={x.id} className={`bot-task t-${x.state}`}>

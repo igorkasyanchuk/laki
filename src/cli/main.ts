@@ -2116,7 +2116,7 @@ async function main() {
           if (hits.length !== 1) throw new Error(hits.length ? `${ref} is ${hits.length} tasks: ${hits.map(t => short(t.id)).join(', ')}` : `which task? laki bot tasks ${b.name} lists them${ref ? ` (none starts with ${ref})` : ''}`)
           if (op === 'done') return out(await rpc<unknown>('botTask', { id: b.id, op, task: hits[0].id, from: caller() }), `done: ${hits[0].text}`)
           if (!to) throw new Error(`to whom? laki bot tasks ${b.name} give ${ref} <bot|me>`)
-          return (r => out(r, `gave it to ${r.to}: ${hits[0].text}`))(await rpc<{ to: string }>('botTaskGive', { id: b.id, task: hits[0].id, to: words.slice(2).join(' '), from: caller() }))
+          return (r => out(r, `gave it to ${r.to}: ${hits[0].text}${(r.stayed ?? []).map(s => `\n  ${s.name ?? s.ws} stays with ${b.name}: ${s.why}`).join('')}`))(await rpc<{ to: string; stayed?: { ws: string; name?: string; why: string }[] }>('botTaskGive', { id: b.id, task: hits[0].id, to: words.slice(2).join(' '), from: caller() }))
         }
         if (op) unknown('bot', `tasks ${b.name} ${op}`)
         const long = (ms: number) => (ms < 3600e3 ? `${Math.max(1, Math.round(ms / 60e3))} min` : ms < 2 * 86400e3 ? `${Math.round(ms / 3600e3)} h` : `${Math.round(ms / 86400e3)} days`)

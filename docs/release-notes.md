@@ -9,6 +9,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot says what it does: its row, its Board card and its chat have one line, *Checking PR #26 · 12s*, *Working · last: updated its tasks · 3s ago* or *Waiting for fix-cart / claude · 4m*, and a hover its last three steps. It said only *Working…*.
 - A file in a Reader turn's card opens in place: a click shows its changes under it, with *Open in Changes* for the rest.
 - Comment on the words of a Markdown or Word file: select some in an artifact or in the side panel's preview, *Comment*, say what to change; the words stay marked, and *Send to the agent* sends all your notes in one message.
+- A bot's task given to another bot takes its work along: the new one follows the task's workspaces (their agents' turns, Done check and PR), and gets its spec, what it waits on and where each workspace stands, in one message. The one that gave it went on hearing of them, and the new one never did. A workspace that can't go along stays, and it says why.
 - What you attach to a message to a bot reaches it: a picture, a PDF, a text file or any other is copied into its Artifacts (from/you), so a bot in its sandbox reads it on any turn, hands it on to another bot, and still has it after Laki tidied your pastes. A file that wasn't a picture was dropped, and a sandboxed Codex or Claude couldn't open the pictures.
 
 ## 0.110.0 · Dec 24, 2026

@@ -103,3 +103,11 @@ projects; no text, path, URL, command, question or result is stored, logged or s
 for it. The window turns a key into words, with the workspace's name or PR number from its own view (masked, 60 letters;
 hidden by Recording mode: no name). `botLine` is the one place that picks what a row says. A turn's end drops a call with
 no end; an ACP agent that never says one has it dropped at its next words or call. Slack's live line is its own.
+
+**A task given to another bot** (A110, botWork.ts `taskGive`, bots.ts `botHandWs`) takes along who follows its workspaces:
+`ws.keptBy` is the new bot (`by`: the bot that handed it on, not you), the giver's events, messages' turns and joins there
+are dropped (`keepDrop`, Take back's too), its spec (in a project the new one may use), `waitOn` and `waitNote` are copied
+(`after` isn't). Only a workspace the giver follows now goes, not one archived, hidden by Recording mode, or out of the
+other's projects; a bot's own give never passes on one you gave it (`keptBy` with no `by`); your click does. Those come
+back as `stayed: [{ ws, name?, why }]`. The new bot gets one message: the task, each workspace with where it stands. No
+right moves: merge, ship and archive read `fromBot` (ai.ts `mine`).

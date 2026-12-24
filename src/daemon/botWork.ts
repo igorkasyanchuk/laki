@@ -39,7 +39,7 @@ import { artFile, artifactList, artifacts, artNo, links } from './artifacts.ts'
 import { fileSafe, freeIn } from './botKit.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
-import { CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked } from './bots.ts'
+import { CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
 import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActFile, botActs } from './botActs.ts'
 import { capOver } from './cap.ts'
@@ -305,6 +305,7 @@ function taskGive(b: Bot, x: BotTask, to: unknown, byBot: boolean, chat?: string
   const held = giveHeld(b.tasks ?? [], x) // W43
   if (held) throw new Error(held)
   let name = 'your To-dos'
+  let stayed: Stayed[] = []
   if (to === 'me') {
     if (byBot) throw new Error("only the user gives a task to their To-dos: ask them (its Tasks tab's Give to…)")
     todoListAdd(x.text, { label: `from ${b.name}`, href: `laki://bots/${b.id}` })
@@ -325,10 +326,19 @@ function taskGive(b: Bot, x: BotTask, to: unknown, byBot: boolean, chat?: string
       if (n >= BOT_SENDS) throw new Error(`${BOT_SENDS} messages to other bots today: more tomorrow`)
       b.sent = { day, n: n + 1 }
     }
-    const y: BotTask = { id: randomUUID().slice(0, 8), text: x.text, state: 'open', ...(x.pri && { pri: x.pri }), from: b.name, at: now(), ...(x.ws?.length && { ws: x.ws }) }
+    // A110: what it is about goes along: who follows its workspaces, its spec, what it waits on; in one message
+    const may = (project?: string) => !them.projects?.length || them.projects.includes(project ?? '')
+    const its = x.ws?.filter(id => may(state.workspaces.find(w => w.id === id)?.project))
+    const waits = x.state === 'waiting' && (x.waitOn || x.waitNote)
+    const y: BotTask = {
+      id: randomUUID().slice(0, 8), text: x.text, state: waits ? 'waiting' : 'open', ...(x.pri && { pri: x.pri }), from: b.name, at: now(), ...(its?.length && { ws: its }),
+      ...(x.spec && may(x.spec.project) && { spec: x.spec }), ...(waits && { waitAt: now(), ...(x.waitOn && { waitOn: x.waitOn }), ...(x.waitNote && { waitNote: x.waitNote }) }),
+    }
     ;(them.tasks ??= []).push(y)
     name = them.name
-    botReport(them.id, `${b.name} gave you a task (${y.id}, in your Tasks): ${y.text}`, undefined, undefined, hops)
+    const hand = botHandWs(b, them, x.ws ?? [], byBot)
+    stayed = hand.stayed
+    botReport(them.id, `${b.name} gave you a task (${y.id}, in your Tasks): ${y.text}${y.spec ? ` Its spec: ${y.spec.project}/${y.spec.slug}.` : ''}${waits ? ` It waits${y.waitOn ? ` on ${y.waitOn}` : ''}${y.waitNote ? `: ${JSON.stringify(y.waitNote)}` : ''}.` : ''}${hand.said}`, undefined, undefined, hops)
   }
   const was = b.tasks!.map(t => ({ ...t }))
   b.tasks = b.tasks!.filter(t => t !== x)
@@ -336,7 +346,7 @@ function taskGive(b: Bot, x: BotTask, to: unknown, byBot: boolean, chat?: string
   if (!byBot) for (const t of unblocked(was, b.tasks)) botReport(b.id, `Unblocked: “${t.text}” (${t.id}): what it waited on was given away`)
   botAct(b.id, { kind: 'task', label: `gave “${line(x.text, 60)}” to ${name}`, origin: byBot ? 'on its own' : 'your click' })
   save(), changed()
-  return { gave: x.id, to: name }
+  return { gave: x.id, to: name, ...(stayed.length && { stayed }) }
 }
 // F74: one task added or ticked done by the user (laki bot tasks add, done; the chat's /task): never the whole list
 // (botSet tasks), which would take back what the bot changed meanwhile. Your tick is never held (notDone)
