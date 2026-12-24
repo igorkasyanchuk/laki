@@ -64,7 +64,7 @@ export const factsOf = (paths: string[]): ProofFacts => {
 
 const running = new Map<string, ChildProcess | 'review'>() // a workspace's check under way: its script, or the review
 const stops = new Map<string, number>() // each workspace's Stops so far: a host's step that began before one isn't run (step)
-const again = new Set<string>() // a turn ended while its check ran: once more after
+const again = new Map<string, Set<Tab>>() // turns ended while its check ran, by workspace: each one's own check after (R151)
 const lastTree = new Map<string, string>() // the worktree as the last check saw it: the same again, nothing to check
 
 // the project's check: the app's (projectSet's check, even with none ticked) over a trusted .laki.json's
@@ -267,7 +267,7 @@ export async function check(tab: Tab, o: { force?: boolean } = {}) {
   const ws = state.workspaces.find(w => w.id === tab.workspace)
   const c = ws && checkOf(ws)
   if (!ws || !c) return
-  if (running.has(ws.id)) return void again.add(ws.id)
+  if (running.has(ws.id)) return void again.set(ws.id, (again.get(ws.id) ?? new Set()).add(tab))
   if (settingUp(ws)) return void say(ws, tab, 'skipped', '')
   const was = checks.get(ws.id)
   let tree = ''
@@ -347,7 +347,9 @@ export async function check(tab: Tab, o: { force?: boolean } = {}) {
     proofKeep(ws, folder, proof)
     running.delete(ws.id)
     changed()
-    if (again.delete(ws.id)) setTimeout(() => void check(tab), 0)
+    const next = again.get(ws.id)
+    again.delete(ws.id)
+    if (next) setTimeout(async () => { for (const t of next) if (state.tabs.includes(t)) await checkTold(t) }, 0) // one after another: each tab's end is told once, a tree unchanged since: skipped
   }
 }
 
@@ -466,14 +468,14 @@ checkHooks.will = tab => wants(tab) || tab.goalRun?.state === 'working' // A1b: 
 checkHooks.prompt = (tab, prompt) => goalPrompt(tab, prompt)
 turnStarts.add(tab => void (proofs.get(tab.workspace)?.tab === tab.id && proofs.delete(tab.workspace) && changed())) // its next turn: the card was the last one's
 const checkTold = (tab: Tab, force = false) =>
-  void check(tab, { force }).catch(e => {
+  check(tab, { force }).catch(e => {
     wsLog({ id: tab.workspace }, `check: ${(e as Error).message}`)
     const ws = state.workspaces.find(w => w.id === tab.workspace)
     if (ws) for (const f of checkEnds) f(ws, tab, 'skipped', '') // the turn's end still told (Bots wait for it)
   })
-checkHooks.again = tab => (ws => !!ws && !!checkOf(ws) && (checkTold(tab, true), true))(state.workspaces.find(w => w.id === tab.workspace))
+checkHooks.again = tab => (ws => !!ws && !!checkOf(ws) && (void checkTold(tab, true), true))(state.workspaces.find(w => w.id === tab.workspace))
 turnEnds.add((tab, o) => {
-  if (!o.limit && !o.failed && wants(tab)) checkTold(tab)
+  if (!o.limit && !o.failed && wants(tab)) void checkTold(tab)
   if (tab.goalRun?.state === 'working') void goalEnd(tab, o).catch(e => wsLog({ id: tab.workspace }, `goal: ${(e as Error).message}`))
 })
 

@@ -36,7 +36,7 @@ R15: Pause all (`botsPause` in botWork.ts, `settings.botsPaused`; `settingsSet` 
 page's old copy never changes it): `botsWake` holds everything (its workspaces' events, check-ins, reports, `botRun`'s
 asks), `botsView`'s `held` counts them (the banner); `botHooks.may` (main.ts) skips a scheduled task's ask with "bots are
 paused", `botMessage` refuses another bot's, Telegram's `aiNo` says so; `botsTick` weighs no Fresh chat. Your own
-messages (`aiAsk` in its chat) go. Resume (`botsResume`): the held workspace events drop (stale), `botsCatchUp` queues
+messages (`aiAsk` in its chat) go. Resume (`botsResume`): the held workspace events drop (stale; not what an agent told it itself, `Ev.said`), `botsCatchUp` queues
 where each followed workspace stands, then `botsWake` sends each bot one message with the rest (check-ins, reports).
 
 U9: the Board (Bots.tsx `BotsBoard`, its dialog's `board`, a place for back and forward as each bot is; `laki.botsBoard`, `laki.botLast` kept: appCtx.ts `botsAt` and text.ts

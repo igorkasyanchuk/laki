@@ -94,6 +94,8 @@
   `laki.checkOffered`); SettingsProject.tsx' *Done check* group. `checkTidy`: hourly, gone workspaces' last trees and
   `<data>/check` (each check's own index before 0.42).
   Off in Settings (`doneCheck: false`), a project's own card says so, its switches greyed and kept (text.ts `checkState`, U118).
+  R151: a turn that ends while the workspace's check runs is kept by its tab (`again`) and checked after, each tab's by
+  itself: the same tree is *skipped*, so every tab's end is told once (`checkEnds`).
 - Flaky tests (F29, `daemon/flaky.ts`; `check.retryFlaky`): a failed `test` step whose output `testFails` read (not one past its
   time, nor stopped) runs once more when `treeOf` is the check's own tree, before and after: passing, the step passes with
   `flaky` (the names), the first run is in the proof with `flaky` (no failure: `failedNeed`, proofMd), no try is spent and

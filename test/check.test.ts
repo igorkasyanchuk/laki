@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { proofMd } from '../src/shared/proof.ts'
 import { flakeDrop } from '../src/daemon/flaky.ts'
-import { fresh, until, sleep } from './helpers.ts'
+import { connect, fresh, until, sleep } from './helpers.ts'
 
 test('a turn that changed files is checked: a failing test goes back to the agent, then passes; the review notes; an unchanged turn skips', async t => {
   const rig = await fresh(t, { env: { FAKE_TURN_MS: '1500' } })
@@ -331,4 +331,30 @@ test('R152: a check failed past its tries: one alert on Telegram, nothing to tap
   await until(async () => (await check()).status === 'over', 'over again', 30000)
   await sleep(400)
   assert.equal(alerts().length, 1, 'muted')
+})
+
+// R151: two agents in one workspace: a turn that ends while the other's check runs is told of by itself
+test("R151: a second tab's turn that ends during the first one's check is told once, as its own", async t => {
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '200' } })
+  const app = await connect(rig)
+  const [started, go] = [join(rig.home, 'started'), join(rig.home, 'go')]
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, config: { test: `echo x >> ${started}; while [ ! -f ${go} ]; do sleep 0.1; done`, check: { steps: ['test'] } } })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const a = await until(() => rig.tab(ws.id), 'A')
+  const b = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  const idle = (id: string) => until(async () => /> $/m.test(await rig.screen(id)) && (await rig.rpc('state')).tabs.find((x: any) => x.id === id).status === 'idle', `${id} up`)
+  await idle(a.id), await idle(b.id)
+  await rig.rpc('send', { target: a.id, text: 'run echo hi > a.txt' })
+  await until(() => existsSync(started), "A's check at work")
+  await rig.rpc('send', { target: b.id, text: 'only a question' })
+  await until(async () => /answer: only a question/.test(await rig.screen(b.id)), "B's turn over")
+  await idle(b.id)
+  await sleep(200)
+  writeFileSync(go, '')
+  const ends = () => app.events.filter((e: any) => e.ev === 'check').map((e: any) => [e.tab, e.status])
+  await until(() => ends().length >= 2, 'both told')
+  await sleep(500)
+  assert.deepEqual(ends(), [[a.id, 'passed'], [b.id, 'skipped']])
+  assert.equal(readFileSync(started, 'utf8'), 'x\n', 'run once')
 })

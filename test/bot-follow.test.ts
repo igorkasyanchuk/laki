@@ -832,3 +832,84 @@ test('W54: a given workspace stops at its idle limit as one it started does', as
   assert.equal((await wsOf()).keptBy.stopped, true)
   assert.ok((await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.some((x: any) => /I stop following mine: say continue/.test(x.text)))
 })
+
+// R149: what one tab said holds back no other's
+test('R149: after a restart each tab a bot waits on in one workspace is told once; one told already stays once', async t => {
+  const { or, rig, bot, tabs, agent, turn, end, send, lakis, waits, chatOf } = await world(t, { LAKI_QUIET_MS: '30000' })
+  const one = await agent('claude', 'one')
+  const two = await rig.rpc('tabNew', { ws: one.ws, preset: 'claude' })
+  await until(async () => /> $/m.test(await rig.screen(two.id)) && (await tabs()).find((x: any) => x.id === two.id).status === 'idle', 'the second up')
+  const both = [one.tab, two.id]
+  const file = join(rig.data, 'state.json')
+  const events = join(rig.data, 'bots', bot.id, 'events.json')
+  // each armed, its end unheard: the daemon went before it (its follow set back, its event gone)
+  const unheard = async (from: number, words: string[], pending: number) => {
+    await rig.rpc('botsPause', { on: true }) // its events wait
+    for (const [i, tab] of both.entries()) await send(tab, `hush: part ${from + i}`), await turn(tab), await end(tab, words[i])
+    await rig.stop()
+    const st = JSON.parse(readFileSync(file, 'utf8'))
+    const list = JSON.parse(readFileSync(events, 'utf8'))
+    assert.equal(list.length, 2)
+    const keep = list.slice(0, pending)
+    for (const x of st.tabs) for (const f of x.follows ?? []) if (!keep.some((e: any) => e.follow?.includes(f.id))) f.state = 'armed'
+    delete st.settings.botsPaused
+    writeFileSync(file, JSON.stringify(st))
+    writeFileSync(events, JSON.stringify(keep))
+    const n = or.hits.length
+    await rig.start()
+    await until(async () => or.hits.length > n && !(await waits()).length && !(await chatOf()).busy, 'read')
+    await sleep(500)
+  }
+  const said = async (w: string) => (await lakis()).join('\n').split(w).length - 1
+  await unheard(1, ['ALPHA-1 is in', 'BETA-1 is in'], 0)
+  assert.deepEqual([await said('ALPHA-1 is in'), await said('BETA-1 is in')], [1, 1])
+  await unheard(3, ['ALPHA-2 is in', 'BETA-2 is in'], 1)
+  assert.deepEqual([await said('ALPHA-2 is in'), await said('BETA-2 is in')], [1, 1])
+})
+
+// R150: an agent's own words aren't Laki's line on where it stands: Resume keeps them
+test("R150: what an agent tells its bot while bots are paused, and its file, are read once after Resume, a restart included", async t => {
+  const { rig, bot, tabs, agent, turn, send, lakis, chatOf } = await world(t, { LAKI_QUIET_MS: '30000' })
+  await rig.rpc('botSet', { id: bot.id, inbox: true })
+  const { tab, ws } = await agent('claude', 'one')
+  const store = (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws).storage
+  await send(tab, 'hush: your part'), await turn(tab)
+  for (const [n, restart] of [['731', false], ['732', true]] as const) {
+    await rig.rpc('botsPause', { on: true })
+    writeFileSync(join(store, `report-${n}.md`), 'x')
+    const told = await rig.rpc('botTell', { text: `BLOCK-${n}: which port?`, files: [`report-${n}.md`], from: { tab } })
+    assert.equal(told.sent.length, 1)
+    if (restart) {
+      assert.equal((await rig.cli('stop', '--keep')).code, 0) // its agent goes on
+      await rig.start()
+      await until(async () => (await tabs()).find((x: any) => x.id === tab)?.status === 'running', 'still at work')
+    }
+    await rig.rpc('botsPause', { on: false })
+    await until(async () => (await lakis()).some(x => x.includes(`BLOCK-${n}`)) && !(await chatOf()).busy, 'read')
+    await rig.rpc('botsPause', { on: true }), await rig.rpc('botsPause', { on: false }) // drained again
+    await sleep(500)
+    const all = (await lakis()).join('\n')
+    assert.deepEqual([all.split(`BLOCK-${n}`).length - 1, all.split(`- report-${n}.md (md`).length - 1], [1, 1])
+  }
+})
+
+// R151: the same, as a bot that waits on the second tab hears it
+test("R151: a bot that waits on a second tab hears that tab's words once, though its turn ended during the first one's check", async t => {
+  const { rig, p, tabs, agent, turn, end, send, heard, lakis, waits, chatOf } = await world(t, { LAKI_QUIET_MS: '30000' })
+  const [started, go] = [join(rig.home, 'started'), join(rig.home, 'go')]
+  await rig.rpc('projectSet', { id: p.id, config: { test: `touch ${started}; while [ ! -f ${go} ]; do sleep 0.1; done`, check: { steps: ['test'] } } })
+  const one = await agent('claude', 'one')
+  const two = await rig.rpc('tabNew', { ws: one.ws, preset: 'claude' })
+  await until(async () => /> $/m.test(await rig.screen(two.id)) && (await tabs()).find((x: any) => x.id === two.id).status === 'idle', 'the second up')
+  writeFileSync(join((await rig.rpc('state')).workspaces.find((w: any) => w.id === one.ws).path, 'a.txt'), 'x')
+  await turn(one.tab), await end(one.tab, 'ALPHA is in') // the user's own
+  await until(() => existsSync(started), "the first's check at work")
+  await send(two.id, 'hush: your part'), await turn(two.id), await end(two.id, 'BETA is in')
+  await sleep(200)
+  writeFileSync(go, '')
+  assert.match(await heard(1), /BETA is in/)
+  await until(async () => !(await waits()).length && !(await chatOf()).busy, 'its wait over')
+  await sleep(400)
+  const all = (await lakis()).join('\n')
+  assert.deepEqual([all.split('BETA is in').length - 1, all.includes('ALPHA is in')], [1, false])
+})

@@ -29,6 +29,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The weekly backup no longer waits because of some other .tgz in its folder, and Settings' *Needs attention* says when there is no backup after two weeks of work, or the weekly one stopped.
 - A file of Laki's that can't be read for a moment (no permission, too many open files) is kept aside as `.unread-<time>` instead of being written over with an empty one, and a workspace's shared facts refuse a change until they can be read.
 - Sync keeps a copy of your workflows, extensions and synced settings before the repo's take their place, and *Use the repository's* first names the ones the repo hasn't: they were removed with no copy.
+- After a restart a bot hears every agent it waits on in one workspace, not only the first; what an agent told its bot while bots were paused is there after Resume; and two agents that finish while one Done check runs are each told once.
 
 ## 0.109.0 · Dec 23, 2026
 
