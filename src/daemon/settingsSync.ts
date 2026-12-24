@@ -118,6 +118,22 @@ function prune(from: string, into: string, dry = false): string[] {
 const taken = (name: string) => (f => !lstatSync(f, { throwIfNoEntry: false }) || isDir(f))(join(syncDir(), name)) // readIn's: a file or a link by that name: left
 const lacks = () => Object.fromEntries(folders().map(([name, into]) => [name, existsSync(into) && taken(name) ? readdirSync(into).filter(n => !SKIP.has(n) && !onlyLeft(join(into, n)) && !lstatSync(join(syncDir(), name, n), { throwIfNoEntry: false })).sort() : []])) as { workflows: string[]; widgets: string[] }
 const removes = () => folders().some(([name, into]) => existsSync(into) && taken(name) && prune(join(syncDir(), name), into, true).length > 0)
+// R167: a folder here where the repo has a file, with what's never sent in it (a secret's file, a link): taking that file in
+// would remove the only copy (aside leaves those out too), so nothing is read in. Said by path, the first 3; none: undefined
+function onlyHere(): string | undefined {
+  const at: string[] = []
+  const held = (f: string): string[] => (left(f) ? [basename(f)] : isDir(f) ? readdirSync(f).flatMap(n => (SKIP.has(n) ? [] : held(join(f, n)))) : [])
+  const walk = (from: string, into: string, rel: string) => {
+    for (const n of readdirSync(into)) {
+      const [there, here] = [join(from, n), join(into, n)]
+      if (SKIP.has(n) || left(here) || !isDir(here) || !lstatSync(there, { throwIfNoEntry: false })) continue
+      if (isDir(there)) walk(there, here, `${rel}/${n}`)
+      else if (holds(here)) at.push(`${rel}/${n} here has files Sync never sends (${[...new Set(held(here))].slice(0, 3).join(', ')})`)
+    }
+  }
+  for (const [name, into] of folders()) if (existsSync(into) && isDir(join(syncDir(), name))) walk(join(syncDir(), name), into, name)
+  return at.length ? `${at.slice(0, 3).join('; ')}${at.length > 3 ? ` and ${at.length - 3} more` : ''}: the repository has a file by that name. Move them, then sync again` : undefined
+}
 // what's here now, kept beside before the repo's goes over it: the synced settings, workflows and extensions, links and
 // secrets' files left out as the clone leaves them (readIn leaves those here). Its path; it throws: nothing is read in
 const ASIDES = 5 // ponytail: the newest five kept, by their names
@@ -232,6 +248,8 @@ async function setup(p: { repo?: string; create?: string; first?: 'merge' | 'the
   if (!theirs) return run({ mode: 'push' }).catch(e => (stop(), Promise.reject(e))) // empty: this Mac's go up
   if (!p.first) return (gone => (stop(), { repo, ask: true, lacks: gone }))(lacks()) // Merge both or Use the repository's: Settings asks, then connects again with it
   if (p.first === 'theirs') {
+    const no = onlyHere()
+    if (no) return stop(), Promise.reject(new Error(no))
     let kept: string
     try {
       kept = aside()
@@ -290,6 +308,8 @@ async function finish(mode: 'both' | 'pull', send?: boolean) {
     if (hereKey() === key) break
     if (n === 9) throw new Error('Your settings, workflows or extensions kept changing meanwhile: Sync now again')
   }
+  const no = onlyHere()
+  if (no) throw new Error(no) // state.sync.mine stays: the next sync goes on here
   const kept = removes() ? aside() : undefined
   readIn()
   // read in: nothing to go on with, so a push that's refused leaves a next sync that fetches

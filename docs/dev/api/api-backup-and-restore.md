@@ -217,7 +217,7 @@
   fsmonitor nor symlink; `repo` refused with a leading `-` or a control character); `readIn` takes them back (`settingsSet` with a synced key the repo lacks as undefined, the folders replaced:
   `prune` removes what the clone lacks inside them too, as cpSync only adds; `scanWidgets`). R147: before Use the repository's, and before a pull that
   `removes` something here, `aside` copies the synced settings and folders into `<data>/sync-before-<time>` (0700, by `copy`, the newest 5; it fails:
-  nothing is read in), answered as `aside`; the first connect's `ask` has `lacks`: this Mac's workflows and extensions the repo hasn't. `syncSetup` (`repo`: owner/name or a git URL; `create`: `gh repo create --private`; GitHub's visibility
+  nothing is read in), answered as `aside`; R167: a folder here with a secret's file or a link in it where the repo has a file (`onlyHere`): refused before either, naming it; the first connect's `ask` has `lacks`: this Mac's workflows and extensions the repo hasn't. `syncSetup` (`repo`: owner/name or a git URL; `create`: `gh repo create --private`; GitHub's visibility
   through `gh repo view`, PUBLIC refused; off GitHub a URL is taken as yours) clones it (`gh repo clone`, the user's
   protocol); an empty repo gets this Mac's (`syncRun` push); one with `settings.json` and no `first` answers `ask`
   (Merge both or Use the repository's) and leaves nothing behind; `theirs` reads it in; `merge` commits this Mac's on an
