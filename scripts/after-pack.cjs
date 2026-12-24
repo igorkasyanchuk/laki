@@ -84,6 +84,7 @@ function swiftHelper(ctx, app, name, title, without) {
   const arch = ctx.arch === 1 ? 'x86_64' : 'arm64'
   try {
     execFileSync('xcrun', ['swiftc', '-O', '-swift-version', '5', '-target', `${arch}-apple-macos13.0`, '-o', join(app, `Contents/MacOS/${name}`), join(ctx.packager.projectDir, `native/${name}.swift`)], { stdio: ['ignore', 'ignore', 'pipe'] })
+    execFileSync('codesign', ['--force', '--sign', '-', join(app, `Contents/MacOS/${name}`)], { stdio: 'ignore' }) // the linker signs arm64 code only: the app's binary is signed before this one, and refuses an unsigned one beside it (x64). Signed again with the rest
     console.log(`  • ${title}: Contents/MacOS/${name} (${arch})`)
   } catch (e) {
     console.log(`  • ${title} skipped: no swiftc here (${String(e.stderr || e.message).trim().split('\n')[0].slice(0, 120)}); ${without}`)

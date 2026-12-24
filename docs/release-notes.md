@@ -14,6 +14,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A setup script that fails is said over its agent's box and on the workspace's row, with its last lines, *Run setup again*, *Tell the agent* and *Dismiss*; it used to go unseen while the agent started in a half-made worktree.
 - Fix failing CI waits when the same checks fail on the PR's base branch too, and says *Red on main too*, instead of sending the agent after a failure that isn't its own.
 - A second copy of Laki opened beside yours on data of its own (`--user-data-dir`) no longer takes over `laki://` links.
+- The Reader: *Latest*, pressed right as you're back in a chat, goes to its end. The place you had read could pull you back.
+- A PDF's note: a quick drag makes its box. One let go as fast as it was drawn left nothing.
 - A bot's batch goes on right after Laki restarts. It could wait up to two minutes, taking the agents that had just come back for ones still starting.
 - ⌘J goes to everything that waits for your answer: a window an agent put up, a bot or a workflow run that asks too, not only agents' tabs. It said *Nothing needs you* with those in the list.
 - `laki next`: what needs you now, over every workspace, in the terminal: questions first, then what broke, then what can move on, with the command that does it (`--count` for a shell prompt, `--json` for a script).

@@ -18,7 +18,12 @@ export const root = realpathSync(fileURLToPath(new URL('..', import.meta.url)))
 // a path as it resolves, one not made yet by the folder that's there
 export const real = (p: string): string => (existsSync(p) ? realpathSync(p) : dirname(p) === p ? p : join(real(dirname(p)), basename(p)))
 export const under = (p: string, dir: string) => p === dir || p.startsWith(`${dir}/`)
-export const out = (cmd: string, args: string[]) => spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 256 << 20 }).stdout ?? ''
+// what a program says, whatever its code; one that didn't run at all (a Mac out of processes) throws: never read as nothing open, nobody there
+export function out(cmd: string, args: string[]) {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 256 << 20 })
+  if (r.error) throw r.error
+  return r.stdout
+}
 
 // your Laki's: its data folders (the account's home, whatever HOME says; the one a release was started from, elsewhere
 // too: release-run.ts' LAKI_RELEASE_LIVE), the window's, the installed app

@@ -10,8 +10,8 @@ import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { spawn as pty } from '@lydell/node-pty'
-import { files, trespass } from '../scripts/isolated.ts'
-import { alive, dotEnv, fromOf, newStages, nextVersion, readLock, releaseEnv, type Run, reportText, spent, stagesOf, takeLock } from '../scripts/release-run.ts'
+import { files, out, trespass } from '../scripts/isolated.ts'
+import { alive, current, dotEnv, fromOf, newStages, nextVersion, readLock, releaseEnv, type Run, reportText, spent, stagesOf, takeLock, told, waits } from '../scripts/release-run.ts'
 import { fresh } from './helpers.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -57,6 +57,11 @@ test('stagesOf: release.sh’s marks over the tries before: done, running, skipp
   const of = (o: Partial<Run>) => spent({ mode: 'real', job: 'release', status: 'failed', stages: newStages(), ...o } as Run)
   assert.deepEqual([of({}), of({ status: 'drafted' }), of({ job: 'publish' }), of({ job: 'publish', status: 'published' }), of({ mode: 'dry', status: 'drafted' })], [true, false, false, true, true])
   assert.equal(of({ stages: stagesOf(newStages(), '1\tcommit\t\n2\tupload\t\n', 1).stages }), false, 'its upload failed: the draft may be there')
+  // its worker died in the tests, release.sh went on to the draft: run.json doesn't know, the stages file does
+  const dir = temp('told')
+  writeFileSync(join(dir, 'stages'), '1\tchecks\t\n2\tversion\t0.2.0\n3\tupload\t\n4\tdraft\thttps://d\n')
+  const orphan = told(dir, { mode: 'real', job: 'release', status: 'running', stages: newStages() } as Run, newStages(), 1)
+  assert.deepEqual([orphan.version, orphan.draft, spent(orphan)], ['0.2.0', 'https://d', false], 'its clone stays')
   assert.deepEqual([nextVersion('0.109.0'), nextVersion('0.109.3', 'patch'), nextVersion('0.109.0', 'major'), nextVersion('0.109.0', '1.0.0-beta.1'), nextVersion('0.109.0', 'preminor'), nextVersion('1.0.0-beta.1')], ['0.110.0', '0.109.4', '1.0.0', '1.0.0-beta.1', undefined, undefined])
 })
 
@@ -93,6 +98,18 @@ test('isolated.ts: a file open in a data folder of yours is a trespass, one besi
   const open = files('p12\nfcwd\nn/work/src\nn/Users/x/.laki-electron/state.json\nnlocalhost:80\np13\nn/Users/x/.laki-electronic/a\nn/Users/x/.laki-electron/worktrees/w/a.js\n')
   assert.equal(open.length, 4)
   assert.deepEqual(trespass(open, ['/Users/x/.laki-electron', '/Users/x/.laki'], ['/Users/x/.laki-electron/worktrees/w']), [{ pid: 12, path: '/Users/x/.laki-electron/state.json' }])
+  assert.throws(() => out('/no/such/ps', []), /ENOENT/, 'a ps or lsof that did not run is no proof of anything')
+})
+
+test('a draft that waits is still the one publish takes after a later run failed or went out; one whose clone is gone is not', () => {
+  const base = temp('two')
+  const put = (id: string, o: Partial<Run>, cloned = true) => (mkdirSync(join(base, 'runs', id), { recursive: true }), writeFileSync(join(base, 'runs', id, 'run.json'), JSON.stringify({ v: 1, id, mode: 'real', job: 'release', stages: newStages(), ...o })), cloned && writeFileSync(join(base, 'runs', id, 'cloned'), 'x'))
+  put('a', { status: 'drafted', startedAt: 1 })
+  put('b', { status: 'drafted', startedAt: 2 }, false)
+  put('c', { status: 'failed', startedAt: 3 })
+  assert.deepEqual([current(base)?.run.id, current(base, waits)?.run.id], ['c', 'a'])
+  put('d', { status: 'published', job: 'publish', startedAt: 4 })
+  assert.deepEqual([current(base)?.run.id, current(base, waits)?.run.id], ['d', 'a'])
 })
 
 // ---------- the whole of it
@@ -320,6 +337,16 @@ test('the worker killed in the tests, release.sh done without it: gone on with, 
   const term = spawnSync(process.execPath, w.args(['_lock', String(process.pid)]), { cwd: w.repo, env: w.env, encoding: 'utf8' })
   assert.equal(term.status, 0, term.stderr)
   for (const p of left) assert.throws(() => process.kill(p, 0), `${p} ended`)
+
+  // stop ends one left behind too
+  rmSync(join(w.base, 'lock.json')) // the terminal's: this test
+  w.go('fresh', ...START)
+  await until(() => w.runs().length === 3 && w.calls().includes('release'), 'the third run’s tests')
+  await crash(w, false)
+  const on = spawnSync('pgrep', ['-g', String(w.state().pid)], { encoding: 'utf8' }).stdout.trim().split('\n').map(Number)
+  assert.ok(on[0], 'release.sh runs on')
+  assert.equal(w.run('stop').code, 0)
+  for (const p of on) assert.throws(() => process.kill(p, 0), `${p} ended`)
 })
 
 // the two moments a second go could double something: the release committed and tagged but not uploaded, and live but
@@ -367,8 +394,15 @@ test('killed while it uploads, then while it publishes: one commit, one tag, one
   // a later one is out since: publish of this one again takes neither the tap nor the builds back
   const json = join(w.last(), 'github/releases/v0.2.0/release.json')
   writeFileSync(json, readFileSync(json, 'utf8').replace('"latest":true', '"latest":false'))
-  const old = spawnSync('/bin/bash', ['scripts/release.sh', 'publish', '0.2.0'], { cwd: src, encoding: 'utf8', env: { ...w.env, LAKI_RELEASE_RUN: w.last(), LAKI_DRY_RUN: '1', PATH: `${join(w.last(), 'bin')}:${w.env.PATH}` } })
+  const byHand = () => spawnSync('/bin/bash', ['scripts/release.sh', 'publish', '0.2.0'], { cwd: src, encoding: 'utf8', env: { ...w.env, LAKI_RELEASE_RUN: w.last(), LAKI_DRY_RUN: '1', PATH: `${join(w.last(), 'bin')}:${w.env.PATH}` } })
+  const old = byHand()
   assert.deepEqual([old.status, /isn't the latest/.test(old.stderr), w.gh(/-X PUT/).length], [1, true, 1], old.stderr)
+  // nor does a draft of it, a newer one live
+  writeFileSync(json, readFileSync(json, 'utf8').replace('"isDraft":false', '"isDraft":true'))
+  mkdirSync(join(w.last(), 'github/releases/v0.10.0'))
+  writeFileSync(join(w.last(), 'github/releases/v0.10.0/release.json'), '{"tagName":"v0.10.0","isDraft":false,"latest":true}')
+  const late = byHand()
+  assert.deepEqual([late.status, /v0\.10\.0 is live and newer than v0\.2\.0/.test(late.stderr), w.gh(/--draft=false/).length, w.gh(/-X PUT/).length], [1, true, 1, 1], late.stderr)
 })
 
 test('a real one: never without your terminal or from an agent, only main as origin has it, and no version made twice', mac, async () => {
@@ -391,7 +425,7 @@ test('a real one: never without your terminal or from an agent, only main as ori
   assert.equal(signs(join(w.dir, 'wt')), 'LAKI_SIGN_ID=B')
   writeFileSync(join(w.dir, 'wt/.env'), 'LAKI_SIGN_ID=C')
   assert.equal(signs(join(w.dir, 'wt')), 'LAKI_SIGN_ID=C')
-  // in a terminal, with a gh that knows v0.2.0 as a draft or says not found
+  // in a terminal, with no gh, then one that knows v0.2.0 as a draft or says not found
   const gh = (body: string) => writeFileSync(join(w.dir, 'bin/gh'), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
   const inTab = (env = {}, ...a: string[]) =>
     new Promise<string>(ok => {
@@ -400,6 +434,7 @@ test('a real one: never without your terminal or from an agent, only main as ori
       t.onData(d => /Type 0\.2\.0 to release it/.test((said += d)) && !/Not started/.test(said) && t.write('\r')) // ⏎, as nobody typed it
       t.onExit(() => ok(said))
     })
+  assert.match(await inTab(), /gh can't look at o\/laki-releases: spawnSync gh ENOENT/)
   gh('echo "release not found" >&2; exit 1')
   assert.match(await inTab({ CLAUDECODE: '1' }), /A release is the user's/)
   assert.match(await inTab({}, '--any-branch'), /are npm run release's/)
@@ -436,6 +471,8 @@ test('in a tab: its question answered there, the draft left as one with ⏎, pub
     return o
   }
   const t = tab(...START)
+  await until(() => w.calls().includes('build') || t.code !== undefined, 'its log to go by')
+  t.type('\r') // ⏎ before there's a question: no answer to it
   await until(() => /Looked at the sheet\?.*\[y\/N\]/.test(t.said) || t.code !== undefined, 'its question')
   assert.match(w.state().ask ?? '', /^Looked at the sheet\?/)
   t.type('y\r')

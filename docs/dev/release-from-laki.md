@@ -28,7 +28,7 @@ profile, `gh`, the release key) is [manual-release.md › Once](../manual-releas
 | `patch`, `1.0.0`, `--skip=linux-x64`… | a new one with release.sh's options, but `--from` and `--any-branch`; the last one's very options: as with nothing, so a Deploy script may have some |
 | `status [--json]`, `follow` | where it is |
 | `resume`, `fresh` | go on with the one that stopped, from the stage it stopped in; a new one |
-| `publish`, `answer y`, `stop` | make the draft live, once its version is typed; answer what it asks from another terminal; end it |
+| `publish`, `answer y`, `stop` | make the draft live, once its version is typed (the last draft that waits, a later run or not); answer what it asks from another terminal; end it |
 | `--dry-run` with any of these | a rehearsal (below), with a folder and a lock of its own |
 
 A real start, resume, publish, answer or stop wants a terminal and refuses Claude Code's shell: a release is the user's.
@@ -56,7 +56,7 @@ That keeps an agent from starting one by mistake, it isn't a wall: one you let r
   and one that isn't the latest any more is refused, so the tap never goes back.
 - **After a crash** (`run.json` says running and nobody holds the lock): what it left running ends first (its process
   group, when it works in the run's folder; whatever runs from its clone; its Linux containers), the clone goes back to its commit, and
-  release.sh goes on at the stage it was in (`--from`, `fromOf`), what it did after its worker died counted. Stages
+  release.sh goes on at the stage it was in (`--from`, `fromOf`), what it did after its worker died counted (`stop` only ends what it left). Stages
   before it passed on that very commit in that clone; `origin/main` moved on since: it says to start a new one. Committed and tagged already: only the upload is done again, into the same draft.
 - **Stages.** release.sh's `mark` writes a line at each into the run's `stages`; `stagesOf` reads them. Its questions go
   through `ask` and `answer` files (`askRun`), so they wait for a tab to come.

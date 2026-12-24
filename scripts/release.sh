@@ -128,23 +128,23 @@ sheetKeep() {
 
 # run again after it stopped halfway, it goes on from there: live already with this very tag, nothing is published twice
 publish() {
-  local v=$1 s tag
+  local v=$1 s tag latest=
   s=$(rel "$v")
   [ "$s" != none ] || die "no draft v$v on $REPO (it's $s)"
   tag=$(git rev-parse -q --verify "refs/tags/v$v") || die "no tag v$v here: scripts/release.sh makes it"
   mark publish
+  # an older one than the latest is refused, live already or a draft: latest and the tap would go back to it
+  case $v in *-*) ;; *) latest=$(gh release list -R "$REPO" --json tagName,isLatest -q '.[] | select(.isLatest) | .tagName') ;; esac
   if [ "$s" = published ]; then
     s=$(git ls-remote origin "refs/tags/v$v")
     [ "${s%%$'\t'*}" = "$tag" ] || die "v$v is published on $REPO already, and origin's tag v$v isn't this one: nothing done"
     case $v in
       *-*) ;;
-      *) # an older one: the tap would go back to it
-        s=$(gh release list -R "$REPO" --json tagName,isLatest -q '.[] | select(.isLatest) | .tagName')
-        [ "$s" = "v$v" ] || die "v$v is published already and isn't the latest (${s:-none is}): nothing done. Its cask alone: scripts/release.sh tap $v"
-        ;;
+      *) [ "$latest" = "v$v" ] || die "v$v is published already and isn't the latest (${latest:-none is}): nothing done. Its cask alone: scripts/release.sh tap $v" ;;
     esac
     echo "v$v is live already: only what comes after it is left"
   else
+    [ -z "$latest" ] || [ "$(printf '%s\n' "$latest" "v$v" | sort -V | tail -1)" = "v$v" ] || die "$latest is live and newer than v$v: nothing done, every Laki would be offered the older one"
     git push origin "refs/tags/v$v"
     case $v in
       *-*) gh release edit "v$v" -R "$REPO" --draft=false ;;
@@ -407,7 +407,7 @@ else
   echo 1 > "$BG/eval.code"
   (nice -n 10 npm run eval:ai -- --release --model "$EVAL_MODEL" > "$BG/eval.log" 2>&1 && echo 0 > "$BG/eval.code") & bg+=($!)
 fi
-bgStop() { for p in "${bg[@]}"; do pkill -TERM -P "$p" 2> /dev/null; kill "$p" 2> /dev/null; done; rm -rf "$BG"; } # each one's npm too (it ends its own child): the eval spends money
+bgStop() { for p in "${bg[@]}"; do pkill -TERM -P "$p" 2> /dev/null || true; kill "$p" 2> /dev/null || true; done; rm -rf "$BG"; } # each one's npm too (it ends its own child): the eval spends money; one done already fails neither (set -e)
 # a rerun on the very clean tree whose tests passed (scripts/test-stamp.ts: node_modules/.laki-tests-ok, its tree and
 # node) skips them, loudly; --retest runs them. A tree with anything uncommitted: always run, never stamped
 TREE=$(git rev-parse 'HEAD^{tree}') DIRTY=$(git status --porcelain)

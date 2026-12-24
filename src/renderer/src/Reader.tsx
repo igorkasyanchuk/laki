@@ -20,7 +20,7 @@ import { clock } from './clock'
 import type { PeekKind, PeekText } from './peek'
 import { landed, type OnWay, wayWords, workOf, workWords } from './readerTurns'
 import { ReadBar, ReadStart, readStore } from './ReaderBar'
-import { holdAt, joinTail, readAt, readKeep, readPlaces, rowKey } from './places'
+import { holdAt, joinTail, letGo, readAt, readKeep, readPlaces, rowKey } from './places'
 import { replySays, splitReply, typedOf, withReply } from '../../shared/promptHistory'
 import { UserMsgActions } from './UserMsg'
 import { still } from './motion'
@@ -330,7 +330,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     else glide.current.frame = requestAnimationFrame(step)
   }
   // U102: back to the end, and it stays there again: the button's click, and ▼ (⌥⌘↓) past your last prompt (promptJump)
-  const back = () => scroll.current && (delete scroll.current.dataset.jumped, pin(true), toEnd(scroll.current, true))
+  const back = () => scroll.current && (letGo(scroll.current), pin(true), toEnd(scroll.current, true))
   useEffect(() => {
     const s = scroll.current
     s?.addEventListener('laki-reader-end', back)

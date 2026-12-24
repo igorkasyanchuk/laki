@@ -22,7 +22,8 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER
 cd "$H/repo" && git init -q -b main && echo hi > README.md && echo '{"setup":"echo setup-ran"}' > .laki.json && git add -A && git commit -qm init
 # docs/dev/helper.md: the app's binary runs no JavaScript as node (an old launcher's call ends at once, with a word,
 # never as a window: perl's alarm if it did), Laki Node does
-OUT=$(ELECTRON_RUN_AS_NODE=1 perl -e 'alarm 20; exec @ARGV' "$BIN" -e 'console.log("ran" + "-as-node")' 2>&1 || true)
+# (90 s: Rosetta translates the whole of a new Intel build at its first start)
+OUT=$(ELECTRON_RUN_AS_NODE=1 perl -e 'alarm 90; exec @ARGV' "$BIN" -e 'console.log("ran" + "-as-node")' 2>&1 || true)
 case $OUT in *ran-as-node*) echo "the app's binary still runs JavaScript as node (the runAsNode fuse is on)"; exit 1 ;; esac
 [ "$(uname)" = Linux ] || case $OUT in *"doesn't run scripts"*) ;; *) echo "the app's binary as node didn't end with its word: $OUT"; exit 1 ;; esac
 [ "$(ELECTRON_RUN_AS_NODE=1 "$NODEBIN" -e 'console.log("ran" + "-as-node")')" = ran-as-node ] || { echo "Laki Node doesn't run as node: $NODEBIN"; exit 1; }
@@ -71,7 +72,7 @@ reap() {
   true
 }
 trap reap EXIT
-for i in $(seq 50); do [ -f "$LAKI_HOME/daemon.json" ] && break; sleep 0.1; done
+for i in $(seq 600); do [ -f "$LAKI_HOME/daemon.json" ] && break; sleep 0.1; done # a minute at most: an Intel build under Rosetta, Docker beside it
 laki project add "$H/repo"
 laki new repo --preset claude --name packed --prompt "hello from the bundle"
 for i in $(seq 100); do laki ls | grep -q "○● claude" && break; sleep 0.1; done

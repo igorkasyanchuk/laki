@@ -127,13 +127,15 @@ export default function PdfView({ ws, path, doc, here, shot, onSend }: { ws: str
     from.current = { page, ...frac(e, e.currentTarget) }
     setDrag({ ...from.current, w: 0, h: 0 })
   }
-  const move = (e: React.PointerEvent) => from.current && (p => setDrag({ page: from.current!.page, x: Math.min(p.x, from.current!.x), y: Math.min(p.y, from.current!.y), w: Math.abs(p.x - from.current!.x), h: Math.abs(p.y - from.current!.y) }))(frac(e, e.currentTarget))
-  const up = (pg: PdfPage) => {
-    if (!from.current || !drag) return
+  const boxTo = (e: React.PointerEvent, f = from.current!) => (p => ({ page: f.page, x: Math.min(p.x, f.x), y: Math.min(p.y, f.y), w: Math.abs(p.x - f.x), h: Math.abs(p.y - f.y) }))(frac(e, e.currentTarget))
+  const move = (e: React.PointerEvent) => from.current && setDrag(boxTo(e))
+  const up = (e: React.PointerEvent, pg: PdfPage) => {
+    if (!from.current) return
+    const box = boxTo(e) // where it's let go, not the last box drawn: a quick drag's move and release come in one frame, before it's drawn
     from.current = null
     setDrag(null)
-    if (drag.w < 0.01 && drag.h < 0.01) return // a click, no box
-    start(pg.n, drag, linesIn(pg, drag) || undefined)
+    if (box.w < 0.01 && box.h < 0.01) return // a click, no box
+    start(pg.n, box, linesIn(pg, box) || undefined)
   }
   const send = async () => {
     const all = draft?.note.trim() ? [...marks, draft] : marks
@@ -218,7 +220,7 @@ export default function PdfView({ ws, path, doc, here, shot, onSend }: { ws: str
           <div key={p.n} className="pdf-page" data-n={p.n} style={{ width: `${zoom * 100}%`, aspectRatio: `${p.w} / ${p.h}` }}>
             <img src={p.image} alt={`Page ${p.n}`} draggable={false} />
             <TextLayer page={p} />
-            {onSend && mode === 'box' && <div className="pdf-draw" role="presentation" onPointerDown={e => down(e, p.n)} onPointerMove={move} onPointerUp={() => up(p)} onPointerCancel={() => ((from.current = null), setDrag(null))} />}
+            {onSend && mode === 'box' && <div className="pdf-draw" role="presentation" onPointerDown={e => down(e, p.n)} onPointerMove={move} onPointerUp={e => up(e, p)} onPointerCancel={() => ((from.current = null), setDrag(null))} />}
             {marks.filter(m => m.page === p.n).map(m => mark(m))}
             {draft?.page === p.n && mark(draft, 'draft')}
             {drag?.page === p.n && mark(drag, 'draft')}

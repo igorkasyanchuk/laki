@@ -27,11 +27,17 @@ export const reviewAt = (ws: string, asked: { ws: string; path: string }) => (as
 
 // a box scrolled so that el's top is off px from its own, for a few frames: what's around has its height only once drawn
 // (content-visibility), so the first may stop short, at the box's end for now (data-jumped: the Reader isn't pinned by it)
+const holds = new WeakMap<HTMLElement, number>()
 export function holdAt(box: HTMLElement, el: HTMLElement, off: number, frames = 8) {
   if (frames > 0) box.dataset.jumped = '1'
   else delete box.dataset.jumped
   box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - off
-  if (frames > 0) requestAnimationFrame(() => (el.isConnected ? holdAt(box, el, off, frames - 1) : delete box.dataset.jumped))
+  if (frames > 0) holds.set(box, requestAnimationFrame(() => (el.isConnected ? holdAt(box, el, off, frames - 1) : delete box.dataset.jumped)))
+}
+// its frames left end: you asked for another place meanwhile (Latest, right as you're back), and they'd take you from it
+export function letGo(box: HTMLElement) {
+  cancelAnimationFrame(holds.get(box) ?? 0)
+  delete box.dataset.jumped
 }
 
 // U123: a chat's read onto the one here (meters.ts windowed): all of it, or (tail) its lines from there on; the ones
