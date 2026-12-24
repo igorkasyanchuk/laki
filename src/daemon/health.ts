@@ -5,6 +5,7 @@ import type { HealthRow } from '../shared/types.ts'
 import { HOME_ACCOUNT } from '../shared/types.ts'
 import { accountUsed } from './accounts.ts'
 import { agentsFound, hookFilesOk, hooksRun, state } from './core.ts'
+import { backupMissing } from './dataBackup.ts'
 import { keysLeft } from './keychain.ts'
 
 const AGAIN = Number(process.env.LAKI_HEALTH_MS) || 10_000
@@ -25,6 +26,8 @@ async function check(): Promise<HealthRow[]> {
   if (hook) rows.push({ id: `hooks:${hook.why ?? ''}`, what: `Agents' hooks don't reach Laki: ${hook.why ?? 'its hook command fails'}`, section: 'presets' })
   if (keys.length) rows.push({ id: `keys:${keys.map(k => k.name).join()}`, what: `${keys.length === 1 ? 'A key is' : `${keys.length} keys are`} in plain text, not in the Keychain: ${keys.map(k => k.file).join(', ')}`, section: 'security', spot: 'Keys in plain text' })
   for (const [name, notice] of [['Telegram', state.telegram?.notice], ['Slack', state.slack?.notice]]) if (notice) rows.push({ id: `${name}:${notice}`, what: `${name}: ${notice}`, section: 'telegram' })
+  const backup = backupMissing()
+  if (backup) rows.push({ ...backup, section: 'general', spot: 'Backup' })
   last = { at: Date.now(), rows }
   return rows
 }

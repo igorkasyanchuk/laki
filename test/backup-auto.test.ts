@@ -68,6 +68,53 @@ test('#B2: the default folder (~/Documents/Laki backups) is made the first time,
   await until(() => existsSync(folder) && readdirSync(folder).some(n => /^laki-weekly-.*\.tgz$/.test(n)), 'a backup in the folder it made', 20000)
 })
 
+test("R146: only Laki's own backups make the weekly one wait: another .tgz doesn't, one you made does, said once", async t => {
+  const rig = await fresh(t, { env: { LAKI_BACKUP_MS: '1500' } })
+  const [other, own] = [join(rig.home, 'other'), join(rig.home, 'own')]
+  mkdirSync(other), mkdirSync(own)
+  writeFileSync(join(other, 'foreign.tgz'), 'x')
+  const later = new Date(Date.now() + 600_000) // fresh for as long as this runs
+  utimesSync(join(other, 'foreign.tgz'), later, later)
+  await rig.rpc('settingsSet', { backupEvery: 'weekly', backupDir: other })
+  await until(() => readdirSync(other).some(n => n.startsWith('laki-weekly-')), 'made beside it', 20000)
+  assert.ok(existsSync(join(other, 'foreign.tgz')))
+  const mine = join(own, 'laki-backup-2026-12-01-090000.tgz')
+  writeFileSync(mine, 'x')
+  utimesSync(mine, later, later)
+  await rig.rpc('settingsSet', { backupDir: own })
+  await until(() => rig.out.includes(`weekly backup: not due, ${mine} is fresh`), 'said in the log', 20000)
+  await new Promise(ok => setTimeout(ok, 3500))
+  assert.deepEqual(readdirSync(own), ['laki-backup-2026-12-01-090000.tgz'])
+  assert.equal(rig.out.split('weekly backup: not due').length, 2, 'once a day')
+})
+
+test('R146: Needs attention: no backup after two weeks with workspaces; one made: none; a weekly one that stopped two weeks ago', async t => {
+  const rig = await fresh(t, { env: { LAKI_HEALTH_MS: '1', ANTHROPIC_API_KEY: 'fake-secret', OPENAI_API_KEY: 'fake-secret' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const rows = async () => (await rig.rpc('health')).filter((r: any) => r.id.startsWith('backup')).map((r: any) => [r.id, r.section, r.spot])
+  const edit = async (f: (s: any) => void) => {
+    await rig.stop()
+    const file = join(rig.data, 'state.json')
+    const s = JSON.parse(readFileSync(file, 'utf8'))
+    f(s)
+    writeFileSync(file, JSON.stringify(s))
+    await rig.start()
+  }
+  assert.deepEqual(await rows(), [], 'a new Laki')
+  const DAY = 86400e3
+  await edit(s => (s.workspaces[0].created = Date.now() - 20 * DAY))
+  assert.deepEqual(await rows(), [['backup:none', 'general', 'Backup']])
+  await rig.rpc('dataBackup', { file: join(rig.home, 'mine.tgz') }) // yours, by any name
+  assert.equal((await rig.rpc('state')).backupLast.file, join(rig.home, 'mine.tgz'))
+  assert.deepEqual(await rows(), [])
+  const at = Date.now() - 15 * DAY
+  await edit(s => ((s.backupLast.at = at), (s.settings = { ...s.settings, backupEvery: 'weekly', backupDir: join(rig.home, 'gone') })))
+  assert.deepEqual(await rows(), [[`backup:${new Date(at).toISOString().slice(0, 10)}`, 'general', 'Backup']])
+  await rig.rpc('settingsSet', { backupEvery: 'off' })
+  assert.deepEqual(await rows(), [])
+})
+
 test("R47: a listing's bytes, bsdtar's and GNU tar's; noRoom keeps 50 MB over them", async () => {
   process.env.LAKI_HOME = join(tmpdir(), 'laki-none') // dataBackup.ts' import: never yours
   const { listedBytes, noRoom } = await import('../src/daemon/dataBackup.ts')

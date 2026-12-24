@@ -26,6 +26,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot hears what a passed Done check left: the reviewer's notes, what you asked for that isn't in the diff, and weakened tests; it decides what to do with them.
 - A bot that gives another bot work hears what came of it, in the thread it asked from, not only that it was taken on; and that nothing will, when the workspace is archived or the other bot is turned off.
 - A helper's *Done:* reaches its lead only once nothing speaks against it: a PR that conflicts or fails its checks holds it back.
+- The weekly backup no longer waits because of some other .tgz in its folder, and Settings' *Needs attention* says when there is no backup after two weeks of work, or the weekly one stopped.
 
 ## 0.109.0 · Dec 23, 2026
 

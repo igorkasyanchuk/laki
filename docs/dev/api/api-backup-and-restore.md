@@ -31,12 +31,13 @@
   `backup` cap); `test/cli-more.test.ts`; `usage-days.json` (the Usage page's days) in `BACKUP_KEEP` too.
   **Weekly** (#B2): `settings.backupEvery` (`weekly`; unset or `off`: none) and `backupDir` (~ is home), the user's alone
   (AGENT_SETTINGS_NO, REMOTE_KEYS' `backup.*`; a client has no settingsSet). `backupTick` (main.ts' ticks, hourly;
-  `LAKI_BACKUP_MS` is both the tick and the week, tests'): once the newest `.tgz` in the folder is that old,
+  `LAKI_BACKUP_MS` is both the tick and the week, tests'): once the newest of Laki's own there (R146: `OWN`: weekly and Back up…'s names, and `backupLast.file`; never another `.tgz`; a skip is logged once a day) is that old,
   `dataBackup` into `laki-weekly-<YYYY-MM-DD-HHMMSS>.tgz`, `state.backupLast { at, file, bytes }` (this Mac's: MACHINE,
   out of archives; the view's `backupLast`), then all but the newest 4 matching `WEEKLY` removed, nothing else. A
   failure: a daemon.log line and a notice, a day apart at most. `dataBackup`'s RPC then `weeklyOffer`: once
   (`backupOffered`), when `backupEvery` was never set, a notice with Every week (the Mac's) or No; Every week sets it
-  on, into that backup's folder. `test/backup-auto.test.ts`.
+  on, into that backup's folder. A backup of yours is `backupLast` too. `backupMissing`: health.ts' row (none in two weeks of a Laki with
+  workspaces or bots; a weekly one two weeks late). `test/backup-auto.test.ts`.
 - memory's compaction (`daemon/memory.ts`): `memoryCompact` (`project`: its learned memories, never the user's, to Laki
   AI's model through `ai.ts` `aiOnce` (OpenRouter's `aiComplete`, or `claude -p`/`codex exec` with no tools), back as
   `{memories: [{text, from}]}`; an answer that isn't one, empty or longer changes nothing; what changed meanwhile
