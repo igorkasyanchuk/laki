@@ -99,6 +99,12 @@ browser's scroll anchoring holds what you read; the opened hidden runs are kept 
 have *Wrap* (MarkdownView.tsx, one choice for all, `laki.codeWrap`), and its table is 70% of the pane at most
 (`.md-table.in-chat`, `cqb`: `.reader-scroll` is a size container) and scrolls under its header.
 
+**A message on its way** (U132): the box's `send` draws it at the chat's end at once (`.rd-way`: *Sending…*, *Sent*, *<agent> reads it at its
+next step*), till a later line of yours in the transcript holds its words (readerTurns.ts `landed`, by places in the whole chat);
+the render that has the real one leaves `.rd-live` off, so it takes the bubble's place with no entrance. Queued by Laki: the
+queue's strip has it. What's left 5 s after the turn is over goes. claude writes a message typed into a running turn as a
+`queued_command` attachment: share.ts `chatOf` reads it as a line of yours.
+
 **A file's hover card in the Reader** (U165): an answer's file link has the terminal's card (LinkPeek.tsx `usePeek`, a PR link's too), read
 by `ReaderApi.peek` (App's `peekImage`, `peekDoc`), for a picture, a Markdown file or a plain text (peek.ts `peekOf`: never
 `.env`); a click on the card opens the file. From the keyboard the focused link shows it, Tab goes in, Esc closes it. A touch

@@ -18,6 +18,7 @@ import { Glyph } from './Glyph'
 import { ask, BigPic, closeTo, Icon, IconButton, type MenuItem, ON, openFrom, ScrollEdge, useMenu, useNear } from './ui'
 import { clock } from './clock'
 import type { PeekKind, PeekText } from './peek'
+import { landed, type OnWay, wayWords } from './readerTurns'
 import { holdAt, joinTail, readAt, readKeep, readPlaces, rowKey } from './places'
 import { replySays, splitReply, typedOf, withReply } from '../../shared/promptHistory'
 import { UserMsgActions } from './UserMsg'
@@ -45,7 +46,7 @@ import { limitSaid, optLabel, ruleFrom } from '../../shared/ask'
 import { quickReplies, selReplies } from '../../shared/nextStep'
 import { outbox, outText } from './outbox'
 import { nudgeSaid, planNow } from '../../shared/todos'
-import { type Agent, CLAUDE_MODES, EFFORTS, HIDDEN, sendQueues, type TabView } from '../../shared/types'
+import { type Agent, AGENT_NAMES, CLAUDE_MODES, EFFORTS, HIDDEN, sendQueues, type TabView } from '../../shared/types'
 import { runsLabel } from '../../shared/modelLabel'
 import { type StepOut, ToolSteps } from './ToolSteps'
 import { EffortPick, ModelPicker, modelsNow } from './ModelPicker'
@@ -358,6 +359,18 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   const why = useSayWhy(tab.status === 'waiting' ? tab.ask : undefined, (n, label, say) => api.answer(tab.id, n, label, say)) // No, and say why
   const explain = useExplain(tab.id, tab.status === 'waiting' ? tab.ask : undefined, api.explain && (() => api.explain!(tab.id)), tab.preset) // ? or E: what its command will do
   const outs = useSyncExternalStore(outbox.on, outbox.get)
+  // U132: what you sent that the chat hasn't got yet (readerTurns.ts); what's left once its turn is over goes 5 s later (a
+  // command the agent keeps out of its chat), so none stays for good
+  const [way, setWay] = useState<OnWay[]>([])
+  const onWay = useMemo(() => (way.length ? landed(way.filter(x => x.tab === tab.id), said ?? [], earlier) : way), [way, said, earlier, tab.id])
+  const landing = way.length > onWay.length // the real one is drawn in its place now: no entrance of its own
+  const over = tab.status !== 'running' && tab.status !== 'waiting' && onWay.length > 0
+  useEffect(() => void (landing && setWay(w => w.filter(x => x.tab !== tab.id || onWay.includes(x)))), [landing])
+  useEffect(() => {
+    if (!over) return
+    const t = setTimeout(() => setWay(w => w.filter(x => x.state === 'sending')), 5000)
+    return () => clearTimeout(t)
+  }, [over, onWay.length])
   const phone = useSyncExternalStore(onPhone, isPhone) // quick replies over the box: a phone's (≤640px)
   const [arts, setArts] = useState(false) // Artifacts…' picker open
   // V20: pictures pasted or dropped in (imageSave, to its workspace's storage), thumbnails over the box, their paths
@@ -410,7 +423,12 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     const turn = tm.model || tm.effort ? { ...(tm.model && { model: tm.model }), ...(tm.effort && { effort: tm.effort }), keep: !!tm.keep || !liveModel } : undefined
     if (turn) setTm({})
     const files = was.filter(i => !i.secret).map(i => i.path) // C12: its turn's (askedFiles); a secret's file never
-    void (turn ? daemon.call('send', { target: tab.id, text: msg, ...(files.length && { attached: files }), ...turn }) : api.send(tab.id, msg, files)).catch((e: Error) => (setDraft(([r, v]) => [r || to, unsentInto(t, v)]), setImgs(x => [...was, ...x]), turn && setTm({ ...turn, open: true, err: e.message })))
+    // U132: in the chat at once, till its transcript has it; one Laki queues shows in the queue's strip instead
+    const key = `${Date.now()}.${Math.random()}`
+    setWay(w => [...w, { key, tab: tab.id, text: msg, shows: t, pics: was.filter(i => !i.secret), after: (said?.length ?? 0) + earlier, state: 'sending' }])
+    const drop = () => setWay(w => w.filter(x => x.key !== key))
+    const went = (r?: { queued?: number; steered?: boolean }) => (r?.queued ? drop() : setWay(w => w.map(x => (x.key === key ? { ...x, state: r?.steered ? 'steered' : 'sent' } : x))))
+    void (turn ? daemon.call('send', { target: tab.id, text: msg, ...(files.length && { attached: files }), ...turn }) : api.send(tab.id, msg, files)).then(r => went(r as Parameters<typeof went>[0])).catch((e: Error) => (drop(), setDraft(([r, v]) => [r || to, unsentInto(t, v)]), setImgs(x => [...was, ...x]), turn && setTm({ ...turn, open: true, err: e.message })))
   }
   // Send and next: sent now, or false (nothing to send, a pasted secret's line shown first); App's key asks by
   // laki-send-next on the box (canceled: stay), the Send menu by api.next
@@ -575,7 +593,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     <FileRefs.Provider value={fileRefs}>
     <PinLink.Provider value={pinLink}>
     <GhRepo.Provider value={ghRepo}>
-    <div className={fading ? 'reader rd-live' : 'reader'} data-reader={tab.id} data-tight={paneW > 0 && paneW < 520 ? '' : undefined /* a narrow pane: the box in two rows, as a phone's */}>
+    <div className={fading && !landing ? 'reader rd-live' : 'reader'} data-reader={tab.id} data-tight={paneW > 0 && paneW < 520 ? '' : undefined /* a narrow pane: the box in two rows, as a phone's */}>
       <ReaderReply scroll={scroll} quick={mine} onQuick={quickReply} onReply={onReply} onSelection={onSelection} />
       {(said?.filter(x => x.who === 'you').length ?? 0) > 1 && (
         <div className="rd-jump" onMouseEnter={() => peekSoon(true)} onMouseLeave={() => peekSoon(false)}>
@@ -633,6 +651,13 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           {tab.changes && tab.status !== 'running' && <TurnCard tab={tab} api={api} />}
           {tab.status !== 'running' && api.openProof && (p => p && <div className="rd-proof"><ProofList p={p} open={path => api.openProof!(tab, path)} spend={api.spend && (() => api.spend!(tab))} image={api.proofImage && (path => api.proofImage!(tab, path))} /></div>)(api.proof?.(tab))}
           {late.length > 0 && <div className="rd-marks">{api.turnChips!(tab, late)}</div>}
+          {onWay.filter(m => !outs.box.some(it => it.tab === tab.id && it.method === 'send' && outText(it) === m.text) /* the outbox's own bubble, below */).map(m => (
+            <div key={m.key} className="rd-you rd-pending rd-way">
+              {m.pics.length > 0 && <div className="rd-way-pics">{m.pics.map(i => <Thumb key={i.path} i={i} />)}</div>}
+              {m.shows}
+              <div role="status" className="muted small">{wayWords(m.state, AGENT_NAMES[tab.preset as Agent] ?? tab.name)}</div>
+            </div>
+          ))}
           {/* the remote page's outbox, this tab's: what you sent while the link was down, at the end where it will land */}
           {outs.box.filter(it => it.tab === tab.id && it.method === 'send').map(it => (
             <div key={it.cid} className="rd-you rd-pending">

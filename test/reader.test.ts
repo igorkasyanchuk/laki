@@ -5,9 +5,11 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, 
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, sleep, until } from './helpers.ts'
+import { chatOf } from '../src/daemon/share.ts'
 import { matchesIn, stepTo } from '../src/renderer/src/findText.ts'
 import { typedOf } from '../src/shared/promptHistory.ts'
 import { runsLabel } from '../src/shared/modelLabel.ts'
+import { landed, wayWords } from '../src/renderer/src/readerTurns.ts'
 import { keepsEnd, latestSays, leftAt, picsIn, promptsOf, replySource, replyTo, reusePrompt, sendsToEnd, unsentInto } from '../src/renderer/src/text.ts'
 
 const line = (o: object) => JSON.stringify(o) + '\n'
@@ -678,4 +680,26 @@ test('the Reader stays at its chat\'s end as the box under it grows, and leaves 
   assert.equal(keepsEnd({ ...at, up: true }), false)
   assert.equal(keepsEnd({ ...at, pinned: false }), false)
   assert.equal(keepsEnd({ ...at, pinned: false, up: true, left: 39 }), true)
+})
+
+// U132: a message sent shows at once, till the chat has it
+test('U132: landed: a sent message goes once a later line of yours holds it, each line one of them, notes round it or not', () => {
+  const you = (text: string) => ({ who: 'you' as const, text })
+  const m = (text: string, after: number) => ({ text, after })
+  const chat = [you('yes'), { who: 'agent' as const, text: 'Done.' }]
+  assert.equal(landed([m('yes', 2)], chat).length, 1, 'an old one like it is not it')
+  assert.deepEqual(landed([m('yes', 2)], [...chat, you('yes')]), [])
+  const two = [m('go on', 2), m('go on', 2)]
+  assert.equal(landed(two, [...chat, you('go on')]).length, 1, 'two alike: one line, one of them')
+  assert.deepEqual(landed(two, [...chat, you('go on'), { who: 'tool', text: 'Read: a' }, you('go on')]), [])
+  assert.deepEqual(landed([m('Fix  it\nnow ', 2)], [...chat, you('[Laki] b.ts changed since your last turn\n\nFix it\nnow\n\n@shop: its folder')]), [], 'text round it')
+  assert.deepEqual(landed([m('late', 500)], [you('late')], 500), [], 'counted with the ones above the window')
+  assert.equal(landed([m('late', 501)], [you('late')], 500).length, 1)
+  assert.deepEqual([wayWords('sending', 'Claude Code'), wayWords('sent', 'Codex'), wayWords('steered', 'Claude Code')], ['Sending…', 'Sent', 'Claude Code reads it at its next step'])
+})
+
+test('U132: a message typed into a running claude turn is a line of yours, a background task\'s end is not', () => {
+  const q = (o: object) => line({ type: 'attachment', attachment: { type: 'queued_command', ...o } })
+  const said = chatOf('claude', line({ type: 'user', message: { content: 'Fix it' } }) + line({ type: 'assistant', message: { content: [{ type: 'text', text: 'On it.' }] } }) + q({ prompt: 'and the tests', commandMode: 'prompt' }) + q({ prompt: '<task-notification>done</task-notification>', commandMode: 'task-notification' }) + q({ prompt: [{ type: 'text', text: 'like this' }, { type: 'image' }], commandMode: 'prompt' }))
+  assert.deepEqual(said.map(x => [x.who, x.text]), [['you', 'Fix it'], ['agent', 'On it.'], ['you', 'and the tests'], ['you', 'like this'], ['you', '[an image]']])
 })

@@ -3,6 +3,13 @@
 /* Reader view (Reader.tsx): over the terminal, which stays attached under it */
 .reader { position: absolute; inset: 0; z-index: 9; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); font: var(--fs-3)/1.55 var(--ui-font); }
 .reader-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; container-type: size; } /* its height: a tall table's (U164); its width: a wide block's room (100cqi, the scrollbar in it: a turn's padding past it hidden, never scrolled to) */
+/* U132: a message on its way, till the chat has it: it rises from the box to the chat's end */
+.rd-pending.rd-way { opacity: 1; white-space: pre-wrap; } .rd-way > .small { margin-top: var(--sp-1); white-space: normal; }
+.rd-way-pics { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='none']) .reader .rd-way { transition: opacity var(--t-fast) ease-out, translate var(--t-spring) var(--spring); }
+  @starting-style { html:not([data-motion='none']) .reader .rd-way { opacity: 0; translate: 0 48px; } }
+}
 /* U102: back to the chat's end, over the box's top edge while you read above: no height, so nothing moves as it comes */
 .rd-end { position: relative; z-index: 2; flex: none; height: 0; }
 .rd-end > .rd-chip { position: absolute; bottom: var(--sp-3); left: 50%; translate: -50% 0; box-shadow: var(--lift-2); white-space: nowrap; }

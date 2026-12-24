@@ -1838,6 +1838,14 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await nap(200)
     }, () => js<boolean>("(c => c.scrollWidth <= c.clientWidth)([...document.querySelectorAll('.reader .md-code.wrapped pre')].at(-1))")],
     ['reader-slide-off', () => clickText('.reader .md-code-head button', 'Wrap'), async () => !(await has('.md-code.wrapped'))],
+    // U132: what you send is in the chat at once, on its way, then the transcript's own in its place
+    ['reader-sent', async () => {
+      await js("(t => (t.focus(), Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, 'a word on its way'), t.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.reader .rd-box textarea'))")
+      await nap(100)
+      await clickText('.reader .rd-box button', 'Send')
+      await waitFor(() => hasText('.reader .rd-way', 'a word on its way'), 'its bubble')
+    }, () => hasText('.reader .rd-way [role="status"]', 'Sent')],
+    ['reader-landed', async () => readerSays('user_message', 'a word on its way'), async () => !(await has('.rd-way')) && (await hasText('.reader .rd-you:not(.rd-way)', 'a word on its way'))],
     // U165: a file's name in an answer: its card on a hover, inside the window, more of it as it scrolls; the wheel over it
     // leaves the chat; from the keyboard Tab goes in and Esc closes it
     ['reader-peek', async () => {
