@@ -38,6 +38,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - `laki next`: what needs you now, over every workspace, in the terminal: questions first, then what broke, then what can move on, with the command that does it (`--count` for a shell prompt, `--json` for a script).
 - Quiet works from a phone at *Answer only*, as it does from Telegram: a tap on it did nothing but show an error.
 - The text cursor is easy to see in every box and every theme: it takes your accent as text does, not as a fill, which was nearly invisible in some themes and greyed when Laki thought it was behind another app; in Broadcast mode it's back beside its letters in a long message.
+- A click on a notification about a bot, a workflow run, a stuck PR, a scheduled run or a reminder opens that place, not only Laki.
 
 ## 0.109.0 · Dec 23, 2026
 

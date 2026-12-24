@@ -173,6 +173,8 @@ export const FLOW_ASKS = ['ask', 'confirm', 'stuck', 'decide'] // a run's own qu
 // B16: what main's focus-tab takes where a tab's id goes, to bring an agent's window that waits up in Laki: the menu bar's
 // item, its bubble's chip (POPUP and its id)
 export const POPUP = '@popup:'
+// U138: and for a notification that has no tab: what the window does as it's clicked (noteClicks.ts keeps it, by number)
+export const CLICK = '@click:'
 // why each waits, where its buttons are (the run's page, Needs you's row, the island's and the Inbox's card)
 export const FLOW_WHY: Record<string, string> = { confirm: 'before it does something others see', stuck: 'it can’t go on by itself', decide: 'the model isn’t sure' }
 // B8: a run's question as a card has it (the island's, the menu bar's Inbox's): its choices, answered by their number with

@@ -650,7 +650,7 @@ export function App() {
     if (t.then === 'send') {
       setTimer(id, () => null)
       const tab = viewRef.current?.tabs.find(x => x.id === t.tab)
-      const say = (text: string, ok?: boolean) => (notify('Message for later', text, ok ? t.tab! : '', () => tab && selectTab(tab.id), viewRef.current?.settings.notifySound), toast(text, undefined, undefined, ok))
+      const say = (text: string, ok?: boolean) => (notify('Message for later', text, ok ? t.tab! : '', () => tab && (setDialog(null), selectTab(tab.id)), viewRef.current?.settings.notifySound), toast(text, undefined, undefined, ok))
       if (!tab) return say(`Not sent: its agent tab is gone (${clip(t.text!)})`)
       return void api.call<{ queued?: number }>('send', { target: tab.id, text: stamp(t.text!, Date.now()), whenIdle: true, steer: true }).then(
         r => say(`${r?.queued ? `Queued for ${tab.name}, busy now` : `Sent to ${tab.name}`}: ${clip(t.text!)}`, true),
@@ -661,7 +661,7 @@ export function App() {
     if (t.then === 'remind') {
       const w = viewRef.current?.workspaces.find(x => x.id === t.ws && !x.archived)
       const say = w ? wsName(w) : 'a workspace that is gone now'
-      notify('Reminder', say, (w && viewRef.current?.tabs.find(x => x.workspace === w.id)?.id) ?? '', () => w && setWsId(w.id), viewRef.current?.settings.notifySound) // its click: there
+      notify('Reminder', say, (w && viewRef.current?.tabs.find(x => x.workspace === w.id)?.id) ?? '', () => w && (setDialog(null), setWsId(w.id)), viewRef.current?.settings.notifySound) // its click: there
       return toast(`Reminder: ${say}`, w && (() => setWsId(w.id)), 'Open')
     }
     // no video now, or the command's workspace gone: only the notice (which says so for the command)

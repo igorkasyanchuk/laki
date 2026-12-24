@@ -17,6 +17,7 @@ import type { Preset, Settings } from '../../shared/types'
 import { baseKey, type Channel, channel, fromB64, keyGet, keyPut } from './e2e'
 import { confirmCode } from '../../shared/pins'
 import { nextTry, onResume, PROBE_MS } from './reconnect'
+import { keepClick } from './noteClicks'
 
 // a notification's button: a waiting agent's choice (n, and its words: refused if the menu changed), or a pick
 export type NotifyAction = { text: string; scope?: string /* a standing permission's choice in full (shared/ask.ts askScope): the on-screen card draws its rule */; reply?: boolean /* U15: a free-text question's Reply field (macOS), not a button */; stop?: boolean; n?: number; label?: string; pick?: 'first' | 'last'; tool?: { req: string; allow: 'once' | 'always' | 'deny' }; alert?: { id: string; choice: string } } // tool: an extension's tool call's answer (widgetToolAnswer)
@@ -571,7 +572,7 @@ export const setQuiet = (on: boolean) => void (quiet = on)
 export { allowTap, setHaptics } from './haptic' // App's, through this import (its lines are counted)
 export function notify(title: string, body: string, tab: string, onClick: () => void, sound?: string, actions?: NotifyAction[], card?: Card, speak?: string) {
   if (quiet && !quietLets(card)) return
-  if (bridge) return bridge.notify(title, body, tab, sound, actions, card, quiet ? undefined : speak)
+  if (bridge) return bridge.notify(title, body, tab || keepClick(onClick), sound, actions, card, quiet ? undefined : speak)
   if (!('Notification' in window)) return
   if (Notification.permission === 'default') Notification.requestPermission()
   if (Notification.permission === 'granted') new Notification(title, { body, silent: sound === 'none' }).onclick = onClick

@@ -18,6 +18,7 @@ import { DROP_IMG, DROP_NO, DROP_TEXT_MAX, type DropFile, dropPayload, plainText
 import { keyFor } from '../shared/keys.ts'
 import { veiled, type View } from '../shared/types.ts'
 import { bulkPick, hotkeyAnswer } from '../shared/ask.ts'
+import { CLICK } from '../shared/island.ts'
 import { hhmm } from '../shared/tray.ts'
 import { CONFIRM, type ConfirmWhat } from '../shared/confirm.ts'
 import { allowFrameNavigate, AGENT_BROWSER, certAsk, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, glassPlan, hapticOf, nativeGlass, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
@@ -680,12 +681,13 @@ export const earn = (id: 'hotkey' | 'bubble') => win?.webContents.send('earn', i
 // Laki to the front: the first window; with a tab (a notification's, a bubble's, the menu bar's), the window routed
 // shows it (one with it selected, else the one in front last: a New Window's too)
 export function show(tab?: string, panel?: 'changes', file?: string /* one of the changes (U44) */) {
+  const click = !!tab?.startsWith(CLICK) // U138: the first window keeps those (it alone notifies): gone with it, just Laki
   if (!win) {
-    pendingTab = tab ?? null
+    pendingTab = click ? null : (tab ?? null)
     create()
     return
   }
-  const w = (tab && routed({ tab })) || win
+  const w = (tab && !click && routed({ tab })) || win
   front(w)
   if (tab) w.webContents.send('focus-tab', tab, panel, file)
 }

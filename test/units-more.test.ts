@@ -2980,3 +2980,14 @@ test("leaveTab: a Laki tab's variables go, its LAKI_HOME and the rest stay; outs
   assert.equal(leaveTab(none), false)
   assert.deepEqual(none, { PORT: '3000', COMPOSE_PROJECT_NAME: 'mine' })
 })
+
+// U138: a notification with no tab of its own opens what it's about
+test("U138: a click's callback is kept by its id, runs once; an unknown id does nothing; 50 kept, the oldest gone", async () => {
+  const { keepClick, runClick } = await import('../src/renderer/src/noteClicks.ts')
+  const ran: number[] = []
+  const ids = Array.from({ length: 52 }, (_, i) => keepClick(() => void ran.push(i)))
+  assert.ok(ids.every(x => /^@click:\d+$/.test(x)) && new Set(ids).size === 52)
+  runClick('@click:0'), runClick('t1')
+  runClick(ids[51]), runClick(ids[51]), runClick(ids[2]), runClick(ids[1]), runClick(ids[0])
+  assert.deepEqual(ran, [51, 2])
+})
