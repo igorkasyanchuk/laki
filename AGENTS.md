@@ -31,7 +31,8 @@ npm run audit:deps                # scripts/audit.ts: npm audit of what ships, h
 npm run prices                    # scripts/prices.ts: LiteLLM's model price table into src/shared/prices.json (claude-*, gpt-5*, grok-*, gemini-*; cache, 1-hour write, long-prompt rates; dated), models.dev's context windows into models.json, by hand before a release; PRICE_OWN wins; never fetched by the app; dmg warns past 30 days
 npm run usage:check               # the usage ledger against a recount from the transcripts, fails past 1% (scripts/usage-check.ts; only reads)
 npm run eval:ai -- --model <id>   # Laki AI on a real model (OPENROUTER_API_KEY, never saved), each ask of scripts/ai-evals.json in a demo world (--many: 40 workspaces): tool, args, answer, turns, never; pass or fail, total, cost; into dist/ai-evals; --release: release.sh's gate (scripts/ai-evals.ts; not in test, check or dmg)
-npm run release                   # every platform from this Mac to a draft on the public releases repo, test:ui, then test:sheet, after its build and before signing (LAKI_SKIP_UI=1, LAKI_SKIP_SHEET=1 skip loudly; docs/manual-release.md)
+npm run release                   # every platform from this Mac to a draft on the releases repo (docs/manual-release.md)
+npm run release:laki              # from a Laki tab: the user's; yours: -- --dry-run (docs/dev/release-from-laki.md)
 npm run dev                       # Electron + renderer dev server on :5199
 ```
 
@@ -44,7 +45,7 @@ npm run dev                       # Electron + renderer dev server on :5199
   windows) fail quietly or fall back. The AppImage's starter is AppImage's static type2 runtime
   (`build.toolsets.appimage`, electron-builder's `1.0.3`): no libfuse2, and on arm64 no `libz.so` (the old toolset's
   wanted both; Ubuntu has neither by default). Tried on Ubuntu 24.04 arm64 (a live session) with `--no-sandbox`.
-- **In a Laki tab** (`$LAKI_TAB` set): never open a build on the real data, stop the daemon or release from there; the
+- **In a Laki tab** (`$LAKI_TAB` set): never open a build on the real data, stop the daemon or release there; the
   tests, `npm run demo` and `test:ui` are safe (`docs/dev/in-laki.md`).
 - Releasing: `docs/release.md` (checks, both builds, `scripts/pack-smoke.sh` once before each release);
   `scripts/release.sh` (`npm run release`, `docs/manual-release.md`) does all of it for macOS arm64/x64 and Linux

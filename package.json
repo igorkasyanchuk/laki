@@ -47,6 +47,7 @@
     "pack:x64": "node --experimental-strip-types --no-warnings scripts/x64-pty.ts && electron-vite build && electron-builder --dir --x64 --publish never",
     "pack:linux": "bash scripts/linux.sh",
     "release": "bash scripts/release.sh",
+    "release:laki": "node --experimental-strip-types --no-warnings scripts/release-run.ts",
     "daemon": "node --experimental-strip-types --no-warnings src/daemon/main.ts",
     "dev:web": "vite src/renderer --port 5199 --strictPort --host 127.0.0.1",
     "demo": "node --experimental-strip-types --no-warnings scripts/demo.ts"

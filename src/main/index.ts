@@ -1562,7 +1562,7 @@ export async function quitCompletely() {
 appMenu()
 
 app.whenReady().then(async () => {
-  if (app.isPackaged) app.setAsDefaultProtocolClient('laki')
+  if (app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) app.setAsDefaultProtocolClient('laki') // a copy tried beside yours (a smoke test's, docs/dev/in-laki.md) leaves your laki:// links alone
   if (!dev) serveApp()
   await Promise.all([daemon().catch(e => dialog.showErrorBox('Laki', `The daemon didn't start: ${e.message}`)), moveStorage()])
   create(!showAtLaunch({ mac, atLogin: mac && app.getLoginItemSettings().wasOpenedAtLogin, check: !!smoke || !!capture }))

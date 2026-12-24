@@ -13,6 +13,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - In a chat, *Wrap* on a code block breaks its long lines (in every block), and a tall table scrolls in its own box under its header.
 - A setup script that fails is said over its agent's box and on the workspace's row, with its last lines, *Run setup again*, *Tell the agent* and *Dismiss*; it used to go unseen while the agent started in a half-made worktree.
 - Fix failing CI waits when the same checks fail on the PR's base branch too, and says *Red on main too*, instead of sending the agent after a failure that isn't its own.
+- A second copy of Laki opened beside yours on data of its own (`--user-data-dir`) no longer takes over `laki://` links.
+- A bot's batch goes on right after Laki restarts. It could wait up to two minutes, taking the agents that had just come back for ones still starting.
 - ⌘J goes to everything that waits for your answer: a window an agent put up, a bot or a workflow run that asks too, not only agents' tabs. It said *Nothing needs you* with those in the list.
 - `laki next`: what needs you now, over every workspace, in the terminal: questions first, then what broke, then what can move on, with the command that does it (`--count` for a shell prompt, `--json` for a script).
 - Bots › Board: a card has buttons for the workspaces its bot works in, their PRs, and the links and files its last answer names. × closes a card on the board only; a new answer or question brings it back.
