@@ -16,7 +16,7 @@ import { fenced, oneLine, untrusted } from '../shared/fence.ts'
 import { type Collision, overlapLines } from '../shared/overlap.ts'
 import { statText } from '../shared/diffText.ts'
 import { untestedText } from '../shared/lcov.ts'
-import { AI_BACKENDS, type BotTask, type BotView, type PrArtifact } from '../shared/types.ts'
+import { AI_BACKENDS, type BotTask, type BotView, type PrArtifact, WS_TRASH_DAYS, type WsTrashed } from '../shared/types.ts'
 import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiBackendRow, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, handOp, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type OmniHit, type OmniKind, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
 import { FLAGS, helpFor, nearest, nearFlag, subsOf, USAGE } from '../shared/usage.ts'
 import { appOf } from '../shared/helper.ts'
@@ -318,6 +318,8 @@ async function fixturesCheck(paths: string[]) {
 // laki widget dev [folder]: your extension's folder (this one by default) linked, on and watched; then its fetches and
 // actions as they run, a line each, until Ctrl-C (the link stays). --off <id|folder> unlinks, --list lists them
 // who runs this (the daemon's agentCaller tells an agent's tab from yours): laki widget's action, on, dev, run and check
+// what the trash kept of a deleted workspace: 1 uncommitted file, 2 unpushed commits
+const trashKept = (r: WsTrashed) => [r.dirty && `${r.dirty} uncommitted file${r.dirty === 1 ? '' : 's'}`, r.unpushed && `${r.unpushed} unpushed commit${r.unpushed === 1 ? '' : 's'}`].filter(Boolean).join(', ') || 'its files'
 const caller = () => ({ ws: process.env.LAKI_WORKSPACE, tab: process.env.LAKI_TAB })
 // the workspace whose folder this runs in (the deepest one)
 async function wsHere() {
@@ -970,6 +972,23 @@ async function main() {
       const r = await rpc('canvasExport', { ws })
       return out(r, `${r.path} in its Artifacts: ${r.frames} frames`)
     }
+    case 'trash': {
+      // F83: deleted workspaces whose files or commits Laki kept: the list, or one back (Delete forever: the window's alone)
+      const [sub = 'ls', ref] = rest
+      if (sub !== 'ls' && sub !== 'restore') unknown('trash', sub)
+      const l = await rpc<WsTrashed[]>('wsTrashList', { from: caller() })
+      if (sub === 'ls') {
+        const v: View = await rpc('state')
+        const days = v.settings.wsTrashDays ?? WS_TRASH_DAYS
+        const left = (r: WsTrashed) => Math.max(0, Math.ceil(days - (Date.now() - r.deletedAt) / 86400e3))
+        return out(l, l.length ? l.map(r => `${r.id.padEnd(24)}  ${(r.name ?? r.branch).padEnd(24)}  ${(v.projects.find(p => p.id === r.project)?.name ?? r.project).padEnd(16)}  ${trashKept(r)}, deleted ${new Date(r.deletedAt).toLocaleString()}, ${left(r)} day${left(r) === 1 ? '' : 's'} left`).join('\n') : 'No deleted workspaces')
+      }
+      if (!ref) throw new Error('usage: laki trash restore <id|name> (laki trash lists them)')
+      const named = l.some(r => r.id === ref) ? l.filter(r => r.id === ref) : l.filter(r => r.name === ref)
+      if (named.length !== 1) throw new Error(named.length ? `${named.length} deleted workspaces are named ${ref}: ${named.map(r => r.id).join(', ')}` : `no deleted workspace ${ref}: laki trash lists them`)
+      const w = await rpc<{ id: string; path: string }>('wsTrashRestore', { id: named[0].id, from: caller() }, 120000)
+      return out(w, `${w.id}  ${w.path}`)
+    }
     case 'rm':
     case 'archive':
     case 'restore':
@@ -998,8 +1017,19 @@ async function main() {
         }
       }
       if (flags['keep-artifacts'] && flags['delete-artifacts']) throw new Error('--keep-artifacts or --delete-artifacts, not both')
-      const r = await rpc<{ held?: GateHeld[]; dirty?: number; ignored?: string[]; subs?: string[]; id?: string; path?: string; detached?: { branch: string; commits: number }; left?: string } | undefined>(m, { id: rest[0], ...(cmd === 'archive' && { ifClean: !flags.force, force: !!flags.force, from: caller() }), ...(cmd === 'rm' && { from: caller(), ...(flags['delete-artifacts'] && { dropArtifacts: true }) }) }, 120000) // C5: rm keeps its artifacts (--keep-artifacts, the default) unless --delete-artifacts
+      const r = await rpc<{ trashed?: boolean; held?: GateHeld[]; dirty?: number; ignored?: string[]; subs?: string[]; id?: string; path?: string; detached?: { branch: string; commits: number }; left?: string } | undefined>(m, { id: rest[0], ...(cmd === 'archive' && { ifClean: !flags.force, force: !!flags.force, from: caller() }), ...(cmd === 'rm' && { from: caller(), ...(flags['delete-artifacts'] && { dropArtifacts: true }) }) }, 120000).catch(async (e: Error) => {
+        // F83: not archived, deleted: the command that brings it back
+        const x = cmd === 'restore' && /^no workspace /.test(e.message) ? (await rpc<WsTrashed[]>('wsTrashList', { from: caller() }).catch(() => [])).find(y => y.id === rest[0] || y.name === rest[0]) : undefined
+        throw x ? new Error(`${rest[0]} was deleted, not archived: laki trash restore ${x.id} brings it back`) : e
+      }) // C5: rm keeps its artifacts (--keep-artifacts, the default) unless --delete-artifacts
       if (r?.held) held('archive', { held: r.held })
+      if (r?.trashed) {
+        // F83: what it kept, and the way back (an agent's: the user's to bring back)
+        const l = await rpc<WsTrashed[]>('wsTrashList', { from: caller() }).catch(() => [])
+        const x = l.find(y => y.id === rest[0]) ?? l.find(y => y.name === rest[0])
+        if (r.left) console.error(`${r.left} couldn't be removed whole: what's left is there, remove it yourself`)
+        return out(r, x ? `Deleted. Kept: ${trashKept(x)}. laki trash restore ${x.id} brings it back` : 'Deleted. Its files and commits are kept in Settings › Resources › Deleted workspaces')
+      }
       if (cmd === 'archive' && r?.dirty) {
         out(r, `Not archived: ${r.dirty} uncommitted path${r.dirty === 1 ? '' : 's'}${r.ignored?.length ? ` (ignored files of its own: ${r.ignored.slice(0, 5).join(', ')})` : ''}${r.subs?.length ? ` (submodules with work not committed or pushed: ${r.subs.join(', ')})` : ''}.\nCommit them first${r.subs?.length ? " (a submodule's: commit and push it there)" : ''}, or laki archive ${rest[0]} --force (you, not an agent): Restore brings uncommitted files back, not ignored ones or a submodule's work`)
         process.exit(1)

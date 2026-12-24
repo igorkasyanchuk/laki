@@ -4816,6 +4816,8 @@ laki archive fix-the-login | restore … | fork … | rm …
 laki archive fix-the-login --force   # with uncommitted work too (kept, back with restore; not a submodule's work or ignored files)
 laki rm fix-the-login   # when work would go with it, names it, deletes nothing and exits 1: uncommitted files, commits not pushed, submodule changes, ignored files, a paused merge
 laki rm fix-the-login --force   # deletes it anyway: files and commits go to the trash, submodule changes and ignored files don't
+laki trash                         # deleted workspaces whose files or commits are kept: what, and the days left
+laki trash restore fix-the-login   # one back: its worktree, files and commits
 laki rm fix-the-login --delete-artifacts   # its artifacts too (by default they're kept: Settings › Resources › Artifacts of deleted workspaces)
 laki rename . "fix the login redirect"                  # in a Laki tab: . is its own workspace
 laki rename . "login redirect" --asked                  # an agent, over a name you gave it: only when you asked
