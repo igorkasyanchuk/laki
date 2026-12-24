@@ -84,3 +84,12 @@ conflicts, `autoMerge`, sends it to its agent): a bot's alone, no extension's ev
 `doneFacts` holds a Done: by it after failing checks; `laki_bot_workspaces` and `laki_state` have `conflict: true`.
 `laki_update_branch` and `laki update <ws>` call `wsUpdate` with `fetch` (the remote's base first; `already`: nothing
 new), a bot's only for a workspace it started (`botScope`).
+
+**What you attach to a bot's message** (R163, `botAttach.ts` `botAttached`, called at one place, ai.ts `aiAsk`, before the
+message is queued or said): the box's attachments (`images`, a picture or any file) and Telegram's and Slack's (their path
+on a line of the words) are copied into the bot's `artifacts/from/you/<day>/` (0600, 10 a message, FILE_MAX each, `createIn`),
+and the turn and the chat have the copies' paths; a picture goes to the model too. Your own message only: an agent's, a
+client's or another bot's brings none (a bot's `laki_bot_message` `files` are copied by `filesTo`, the pictures among them
+to the other's model). A sandboxed bot reads its artifacts, never `images/_global` or `files/_global`; claude's
+`--add-dir` and the sandbox's read list have the turn's own pictures, not the whole `<data>/images`. Refused, nothing said:
+a link, a path outside Laki's pastes, one tidied since. The copies stay as the bot's other artifacts do.

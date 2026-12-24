@@ -12,9 +12,9 @@ import { type ChildProcess, type ChildProcessByStdio, execFile, spawn } from 'no
 import type { Readable } from 'node:stream'
 import { createHash, randomBytes } from 'node:crypto'
 import { readFile as readFileAsync } from 'node:fs/promises'
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { abortAfter, readJson, rotateLog, writeAtomic } from '../shared/conn.ts'
-import { basename, dirname, extname, join, sep } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile, codexFlag, probesReady } from './agentCli.ts'
@@ -65,6 +65,7 @@ import { botAct, helperClose } from './botActs.ts'
 import { turnRec } from './botTurns.ts'
 import { keepTrace, lazyTools, memoryNote, traceAdd, traceNote } from './aiGroups.ts'; import { focusTurn } from './botFocus.ts'
 import { botNewMade, botRotate } from './botWork.ts'
+import { botAttached, imageOk } from './botAttach.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
 
 const keyPath = join(dir, 'ai-key')
@@ -609,8 +610,8 @@ export const tgRpcs = new WeakSet<Rpc>()
 export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; target?: string /* A26: the box's thread for a router's message */; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom; client?: string /* X12: a trusted client's request */; batch?: true /* U11: a several-questions card's answer: yours, but no act's OK */; again?: true /* R58: bots.ts RETRY */ }, rpc: Rpc, was?: AiMsg /* R43: the message as it is in this chat already (botRoute.ts) */, onAccepted?: () => void /* R48: it's in a turn or the queue now; a refusal before that leaves it as it was */): Promise<{ text?: string; queued?: number; cost?: number }> {
   const s = state.settings?.ai ?? {}
   if (!aiOn(state.settings)) throw new Error('Laki AI is off: Settings › AI')
-  const ask = (p.text ?? '').trim()
-  const images = (p.images ?? []).filter(imageOk)
+  let ask = (p.text ?? '').trim()
+  let images = p.images ?? []
   if (!ask && !images.length) throw new Error('ask something')
   const t = thread(p.chat)
   const bot = botOf(t.id)
@@ -623,6 +624,10 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   if (elsewhere && !p.queue) throw new Error(`${bot.name} is at work in ${botThreadOf(at) ? `its thread “${bot.threads?.find(x => x.id === botThreadOf(at))?.title ?? botThreadOf(at)}”` : 'its main chat'}: send it once that's done, or Stop it there`)
   // 4.2: a secret never goes to a bot's model: its vault takes it (the box's Save to vault…, its Settings › Vault)
   if (bot && secretsIn(ask).length) throw new Error(`a secret in it (${secretsIn(ask)[0].kind}): it never goes to ${bot.name}. ${tgRpcs.has(rpc) ? "Add it in Laki's window: the bot's Settings › Vault" : 'Save to vault… keeps it for its requests'}`)
+  // R163: yours to a bot: its files into its artifacts, now (before it waits in the queue); any other's: only pictures it may have
+  if (bot && !p.origin && !p.laki && !p.sender) ({ text: ask, images } = botAttached(bot.id, ask, images))
+  else images = images.filter(i => imageOk(i, bot?.id))
+  if (!ask && !images.length) throw new Error('ask something')
   if (p.queue && (busy.has(t.id) || elsewhere)) {
     if ((t.queue ??= []).length >= QUEUE_MAX) throw new Error(`${QUEUE_MAX} messages wait already: let it answer first`)
     t.queue.push({ text: ask, images, context: typeof p.context === 'string' ? p.context : undefined, rpc, ...(p.origin && { origin: p.origin }), ...(p.laki && { laki: true }), ...(typeof p.target === 'string' && p.target && { target: p.target }), at: Date.now() })
@@ -809,16 +814,6 @@ export function aiRewind(p: { chat?: string; at: number; text?: string }) {
   if (t.sum && t.sum.upTo >= p.at) t.sum = undefined
   changed(t)
   return { dropped }
-}
-
-// a pasted image is the daemon's own (imageSave: <data>/images): nothing else of the Mac goes to a model
-function imageOk(path: unknown) {
-  if (typeof path !== 'string') return false
-  try {
-    return realpathSync(path).startsWith(realpathSync(join(dir, 'images')) + sep)
-  } catch {
-    return false
-  }
 }
 
 // a tool the model asked for, shown in the conversation; its result (or failure) goes back to the model
@@ -1754,12 +1749,12 @@ async function claude(o: Opts) {
   const sk = sessionKey(o)
   const resume = o.t.resume
   const prompt = o.images.length ? `${o.ask}\n\nImages (read them): ${o.images.join(' ')}` : o.ask
-  const box = await boxOf(o, true, () => [cfg, sys.file, o.images.length ? join(dir, 'images') : undefined])
+  const box = await boxOf(o, true, () => [cfg, sys.file, ...o.images])
   const cfg = secretFile(JSON.stringify({ mcpServers: { ...box?.tools, laki: box?.bridge.server ?? mcpServer(o.t.id, true) } }), 'json')
   const sys = await sysArgs(system(o.t))
   // Laki only: Read; Ask me: its own tools, each new kind asked (laki_permission); Full: none asked. Its folders and projects added
   const own = box ? [...[...box.writes, ...box.reads].flatMap(d => ['--add-dir', d]), ...(box.level === 'full' ? ['--permission-mode', 'bypassPermissions'] : [])] : ['--tools', 'Read']
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--mcp-config', cfg, '--strict-mcp-config', ...own, ...(o.images.length ? ['--add-dir', join(dir, 'images')] : []), '--allowedTools', 'mcp__laki', '--permission-prompt-tool', 'mcp__laki__laki_permission', ...sys.args, ...(model ? ['--model', model] : []), ...effortArgs('claude', o.effort), ...(resume[sk] ? ['--resume', resume[sk]] : []), '--', prompt]
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--mcp-config', cfg, '--strict-mcp-config', ...own, ...[...new Set(o.images.map(dirname))].flatMap(d => ['--add-dir', d]), '--allowedTools', 'mcp__laki', '--permission-prompt-tool', 'mcp__laki__laki_permission', ...sys.args, ...(model ? ['--model', model] : []), ...effortArgs('claude', o.effort), ...(resume[sk] ? ['--resume', resume[sk]] : []), '--', prompt]
   const r = o.r
   let failed = ''
   try {
@@ -1798,7 +1793,7 @@ async function codex(o: Opts) {
   const model = o.model
   const sk = sessionKey(o)
   const resume = o.t.resume
-  const box = await boxOf(o, false, () => [tokenFile, mineFile])
+  const box = await boxOf(o, false, () => [tokenFile, mineFile, ...o.images])
   const m = box?.bridge.server ?? mcpServer(o.t.id)
   const toml = (v: unknown) => JSON.stringify(v) // a TOML basic string or array of them reads as JSON does
   const { LAKI_TAB_TOKEN: token, LAKI_AI_KEY: key, ...rest } = m.env as Record<string, string> // S13: a file's path in its -c flags, not the token (nor a bot's key)

@@ -3,6 +3,7 @@
 // it may read or write (laki_bot_files, laki_bot_read, laki_bot_write) and the files it keeps (laki_bot_artifact; the
 // Artifacts tab's botArtifacts). Each tool is its own chat's: call() gives its bot (main.ts), GATES keeps agents out.
 // Every path is realpath'd and must stay inside the bot's folder or one of its folders: no symlink gets out
+import { isPic } from './botAttach.ts'
 import type { ChildProcess } from 'node:child_process'
 import { execFile, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
@@ -434,7 +435,7 @@ export async function botMessage(o: { bot?: string; botChat?: string; to?: strin
   from.sent = { day, n: n + 1 }
   save()
   const said = files.length ? `${text}\n\nFiles (copies, in your Artifacts):\n${files.map(f => `- ${f}`).join('\n')}` : text
-  const p = botRun(to.id, said, () => {}, { origin: `${from.name} (another bot)`, sender: { bot: from.id, name: from.name, ...(thread && { thread }) }, hops: turn.hops + 1, files }, true) // R103: kept over a restart
+  const p = botRun(to.id, said, () => {}, { origin: `${from.name} (another bot)`, sender: { bot: from.id, name: from.name, ...(thread && { thread }) }, hops: turn.hops + 1, files, ...(files.some(isPic) && { images: files.filter(isPic) }) }, true) // R103: kept over a restart
   aiBotDid(turnChat(from.id, o.botChat), { kind: 'message', label: to.name })
   const later = () =>
     p.then(
