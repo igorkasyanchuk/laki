@@ -66,6 +66,7 @@ import { turnRec } from './botTurns.ts'
 import { keepTrace, lazyTools, memoryNote, traceAdd, traceNote } from './aiGroups.ts'; import { focusTurn } from './botFocus.ts'
 import { botNewMade, botRotate } from './botWork.ts'
 import { botAttached, imageOk } from './botAttach.ts'
+import { doingEnd, doingOver, doingStart } from './botDoing.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
 
 const keyPath = join(dir, 'ai-key')
@@ -116,8 +117,8 @@ export type Reply = { error?: ApiError; model?: string; usage?: Usage; text?: un
 export const errOf = (e?: ApiError) => (typeof e === 'string' ? e : e?.message)
 // a line of claude -p's stream-json or codex exec's --json, as it may come
 type CliUsage = { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number; cached_input_tokens?: number /* codex's: of input_tokens */ }
-type ClaudeLine = { type?: string; subtype?: string; session_id?: string; model?: string; message?: { content?: { type?: string; id?: string; name?: unknown; input?: unknown; tool_use_id?: string; content?: unknown }[]; usage?: CliUsage }; result?: string; is_error?: boolean; total_cost_usd?: number; usage?: CliUsage }
-type CodexLine = { type?: string; thread_id?: string; message?: string; usage?: CliUsage; item?: { type?: string; text?: string; server?: string; tool?: string; arguments?: unknown; result?: unknown; error?: unknown }; error?: { message?: string } }
+type ClaudeLine = { type?: string; subtype?: string; session_id?: string; model?: string; message?: { content?: { type?: string; id?: string; name?: unknown; input?: unknown; tool_use_id?: string; is_error?: boolean; content?: unknown }[]; usage?: CliUsage }; result?: string; is_error?: boolean; total_cost_usd?: number; usage?: CliUsage }
+type CodexLine = { type?: string; thread_id?: string; message?: string; usage?: CliUsage; item?: { id?: string; type?: string; text?: string; server?: string; tool?: string; arguments?: unknown; result?: unknown; error?: unknown }; error?: { message?: string } }
 const target = (backend = state.settings?.ai?.backend): Target => {
   if (backend !== 'endpoint') return { url: api(), key: readKey(), model: state.settings?.ai?.models?.openrouter || AI_MODEL, or: true, name: 'OpenRouter', redirect: 'follow' }
   const e = state.settings?.aiEndpoint
@@ -719,7 +720,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     Object.assign(call, { model: r.model, in: r.in, out: r.out, ...(r.cached && { cachedIn: r.cached }), cost: r.cost, ...(r.est && { est: true as const }), tools: r.calls, ms: Date.now() - t0 })
     t.rec = void t.rec?.end({ text: r.text, cost: r.cost, model: r.model, ...(call.error && { error: call.error }) })
     if (r.in) (t.lastIn = r.last ?? r.in), (t.lastModel = r.model) // its context now, and whose (A92): the last request's prompt, cached tokens in it (every backend's in counts them)
-    busy.delete(t.id)
+    busy.delete(t.id), doingOver(t.id)
     if (bot) botKeyDrop(t.id) // F16: its key goes with its turn
     const yes = ctl.signal.aborted ? [] : (t.autoYes ?? [])
     t.autoYes = undefined
@@ -820,17 +821,17 @@ export function aiRewind(p: { chat?: string; at: number; text?: string }) {
 // a read tool runs under the ask's Stop (core.ts toolStop: its commands and requests end with it); a write runs to its
 // end (a wsNew half made would be worse), its result dropped
 async function runTool(t: Thread, list: Tool[], name: string, args: unknown, signal?: AbortSignal) {
-  const tool = list.find(x => x.name === toolNow(name))
-  say(t, 'tool', `${name} ${JSON.stringify(args ?? {})}`)
+  const tool = list.find(x => x.name === toolNow(name)), call = randomBytes(6).toString('hex') // U167: its line in the window
+  doingStart(t.id, call, name, args), say(t, 'tool', `${name} ${JSON.stringify(args ?? {})}`)
   try {
     if (!tool) throw new Error(`no tool ${name}`)
     const r = await (tool.does === 'read' && signal ? toolStop.run(signal, () => tool.run(args ?? {})) : tool.run(toolArgs(name, args) ?? {})) // A70: an old name's arguments
     const text = typeof r === 'string' ? r : JSON.stringify(r)
     const max = tool.max ?? TOOL_TEXT
-    t.rec?.call(name, args, text), traceAdd(t, name, args, text) // F45, A62: what it saw
+    doingEnd(t.id, call), t.rec?.call(name, args, text), traceAdd(t, name, args, text) // F45, A62: what it saw
     return text.length > max ? `${text.slice(0, max)}\n[truncated: shown ${max} of ${text.length} chars]` : text
   } catch (e) {
-    return (f => (t.rec?.call(name, args, f), traceAdd(t, name, args, f), f))(`failed: ${(e as Error).message}`)
+    return (f => (doingEnd(t.id, call, true), t.rec?.call(name, args, f), traceAdd(t, name, args, f), f))(`failed: ${(e as Error).message}`)
   }
 }
 
@@ -1765,8 +1766,9 @@ async function claude(o: Opts) {
       if (j.type === 'assistant' && j.message?.usage) r.last = (u => (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0))(j.message.usage)
       if (j.type === 'assistant')
         for (const b of j.message?.content ?? []) {
-          if (b.type === 'tool_use') (r.calls++, say(o.t, 'tool', `${String(b.name).replace(/^mcp__laki__/, '')} ${JSON.stringify(b.input ?? {})}`), b.id && o.t.rec && used.set(b.id, b))
+          if (b.type === 'tool_use') (r.calls++, b.id && doingStart(o.t.id, b.id, b.name, b.input), say(o.t, 'tool', `${String(b.name).replace(/^mcp__laki__/, '')} ${JSON.stringify(b.input ?? {})}`), b.id && o.t.rec && used.set(b.id, b))
         }
+      if (j.type === 'user') for (const b of j.message?.content ?? []) if (b.type === 'tool_result' && b.tool_use_id) doingEnd(o.t.id, b.tool_use_id, b.is_error === true)
       if (j.type === 'user' && o.t.rec) // F45: a tool's result, with its call
         for (const b of j.message?.content ?? []) (u => u && (used.delete(b.tool_use_id!), o.t.rec?.call(String(u.name).replace(/^mcp__laki__/, ''), u.input, typeof b.content === 'string' ? b.content : JSON.stringify(b.content ?? ''))))(b.type === 'tool_result' && b.tool_use_id ? used.get(b.tool_use_id) : undefined)
       if (j.type === 'result') {
@@ -1831,9 +1833,9 @@ async function codex(o: Opts) {
     await cli<CodexLine>(o, 'codex', args, j => {
       if (j.type === 'thread.started' && j.thread_id) (resume[sk] = j.thread_id), usageSkip(j.thread_id)
       const it = j.item
-      if (j.type === 'item.started' && it?.type === 'mcp_tool_call') (r.calls++, say(o.t, 'tool', `${it.server && it.server !== 'laki' ? `mcp__${it.server}__` : ''}${it.tool} ${JSON.stringify(it.arguments ?? {})}`))
+      if (j.type === 'item.started' && it?.type === 'mcp_tool_call') (r.calls++, doingStart(o.t.id, String(it.id), it.server === 'laki' ? it.tool : `mcp__${it.server}__${it.tool}`, it.arguments), say(o.t, 'tool', `${it.server && it.server !== 'laki' ? `mcp__${it.server}__` : ''}${it.tool} ${JSON.stringify(it.arguments ?? {})}`))
       if (j.type === 'item.completed' && it?.type === 'agent_message') r.text = it.text ?? ''
-      if (j.type === 'item.completed' && it?.type === 'mcp_tool_call') o.t.rec?.call(`${it.server && it.server !== 'laki' ? `mcp__${it.server}__` : ''}${it.tool}`, it.arguments, JSON.stringify(it.result ?? it.error ?? '')) // F45
+      if (j.type === 'item.completed' && it?.type === 'mcp_tool_call') doingEnd(o.t.id, String(it.id), !!it.error), o.t.rec?.call(`${it.server && it.server !== 'laki' ? `mcp__${it.server}__` : ''}${it.tool}`, it.arguments, JSON.stringify(it.result ?? it.error ?? '')) // F45
       if (j.type === 'turn.completed') (r.in += j.usage?.input_tokens ?? 0), (r.out += j.usage?.output_tokens ?? 0), (r.cached = (r.cached ?? 0) + (j.usage?.cached_input_tokens ?? 0))
       if (j.type === 'turn.failed' || j.type === 'error') failed = j.error?.message ?? j.message ?? 'failed'
     }, box).catch(e => {
@@ -1858,6 +1860,7 @@ async function acp(o: Opts) {
   mkdirSync(cwd, { recursive: true, mode: 0o700 })
   const r = o.r
   const lines = new Map<string, AiMsg>() // a tool call's line in the chat, by its id: its update names it better (grok's use_tool)
+  let ends = false // U167: it says when a call ends
   const made: string[] = []
   const box = await boxOf(o, false, () => made) // its files (made below) read back: the profile's built as it starts, after them
   const resume = o.t.resume
@@ -1879,8 +1882,11 @@ async function acp(o: Opts) {
     file: (data, ext) => (f => (made.push(f), f))(secretFile(data, ext)),
     rm: f => rmSync(f, { force: true }),
     name: `Laki AI · ${o.backend}`,
-    onText: text => void (r.text = text),
+    onText: text => void ((r.text = text), ends || doingOver(o.t.id)),
+    onToolEnd: (id, failed) => ((ends = true), doingEnd(o.t.id, id, failed)),
     onTool: (id, name, input) => {
+      if (!ends && !lines.has(id)) doingOver(o.t.id) // an agent that says no call's end: its last one is over by now
+      doingStart(o.t.id, id, name, input)
       const text = `${name} ${JSON.stringify(input ?? {})}`.slice(0, 2000)
       const had = lines.get(id)
       if (had) return void (had.text !== text && ((had.text = text), changed(o.t)))

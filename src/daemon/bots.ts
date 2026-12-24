@@ -48,6 +48,7 @@ import { dir, inRig } from './dir.ts'
 import { GATES } from './gates.ts'
 import { actsToday, helperClose } from './botActs.ts'
 import { inboxTake, procsDrop, procsView } from './botWork.ts'
+import { doingOf } from './botDoing.ts'
 import { planBrief } from './plans.ts'
 import { artifacts } from './artifacts.ts'
 import { effortsSaid } from './accounts.ts'
@@ -1013,7 +1014,9 @@ export function botsView(): BotView[] | undefined {
     const { usd: spentDay, guess } = botSpendToday(b) // L4: the bar's meter
     const capDay = botCapToday(b)
     return { ...b, tasks, ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay, ...(guess && { spentEst: true as const }) }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
-      ...(n => n > 1 && { turns: n })(wake?.turns(b.id) ?? 0), state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...((r => r.length && { refs: r })(said ? refsOf(b, said) : [])), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((w => w && { waits: w })(botsPaused() ? undefined : waitingOf(b))), ...((m => m && { ask: askCardOf(m) })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))) }
+      ...(n => n > 1 && { turns: n })(wake?.turns(b.id) ?? 0),
+      state: f.busy || wake?.active(b.id) ? 'working' /* F9: a side chat that ended says nothing of another at work */ : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...((r => r.length && { refs: r })(said ? refsOf(b, said) : [])), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((w => w && { waits: w })(botsPaused() ? undefined : waitingOf(b))), ...((m => m && { ask: askCardOf(m) })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))),
+      ...((d => d && { doing: d })(doingOf(b.id))) }
   })
 }
 // U163: what its last answer names (botRefs), read once a message; #12 on its projects' one GitHub repo; an artifact: a

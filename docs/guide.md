@@ -3434,6 +3434,10 @@ agents at work go on. Resume: each bot hears where its workspaces stand now, onc
 *Workspaces at once* (a bot's Settings › Limits, 3 unless you change it): a bot starts no more workspaces while that
 many of its own have an agent at work or asking. Its Work tab says how many.
 
+**What it does now**: a bot's row, its Board card and its chat say its step in one line, *Checking PR #26 · 12s*; between
+steps, *Working · last: updated its tasks · 3s ago*; with its turn over, what it waits for (*Waiting for fix-cart / claude
+· 4m*). A hover shows its last three steps, each with ✓ or that it didn't work. Only the kind of step is said, never what's in it.
+
 **Board** (the Bots page's head: List or Board, kept; ⌘K Bots: Board): every bot as a card in three columns, Needs you
 (it asks, its last turn failed, or it's over its spend a day), Working and Waiting; off ones under Show off. A card
 has its last line, how long ago, what it waits on (a task, its next check-in or routine) and today's spend; one that

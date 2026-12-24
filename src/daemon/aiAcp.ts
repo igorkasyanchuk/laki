@@ -78,6 +78,7 @@ export type AcpTurn = {
   name: string // Resources' name
   onText?: (text: string) => void
   onTool?: (id: string, name: string, input: unknown) => void
+  onToolEnd?: (id: string, failed: boolean) => void // U167: by its status, a title or not
   permission?: (tool: string, input: unknown) => Promise<boolean> // a tool not Laki's: the chat's ask
   own?: 'ask' | 'full' // a bot at Ask me or Full (bots.ts botBox): its own tools on, asked or not
   wrap?: (cmd: string, args: string[]) => { cmd: string; args: string[]; done?: () => void } // its sandbox around the process (done: its file gone as it ends)
@@ -175,9 +176,11 @@ function run(o: AcpTurn, name: string, args: string[], env: NodeJS.ProcessEnv): 
         text += String(u.content.text ?? '')
         return o.onText?.(text)
       }
-      if (u.sessionUpdate !== 'tool_call' && !(u.sessionUpdate === 'tool_call_update' && u.title)) return
+      const over = u.sessionUpdate === 'tool_call_update' && !!u.toolCallId && (u.status === 'completed' || u.status === 'failed')
+      if (u.sessionUpdate !== 'tool_call' && !(u.sessionUpdate === 'tool_call_update' && u.title)) return void (over && o.onToolEnd?.(u.toolCallId!, u.status === 'failed'))
       const tool = lakiName(u) ?? String(u.title ?? u.kind ?? 'a tool')
       if (tool !== 'search_tool' && u.toolCallId) o.onTool?.(u.toolCallId, tool, inputOf(u)) // grok's search for a tool: not one
+      if (over) o.onToolEnd?.(u.toolCallId!, u.status === 'failed')
     }
     createInterface({ input: c.stdout! }).on('line', l => {
       let m: Msg

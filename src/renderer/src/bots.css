@@ -203,6 +203,7 @@
 .bot-card.off { opacity: 0.6; }
 .bot-col-needs .bot-card { border-color: var(--waiting); }
 .bot-card-head, .bot-card-foot { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.bot-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ai-working .bot-line { min-width: 0; } .bot-line .elapsed { font-variant-numeric: tabular-nums; }
 .bot-card-last { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-card-ask { display: flex; flex-direction: column; gap: var(--sp-2); cursor: auto; }
 .bot-card-opts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }

@@ -93,3 +93,13 @@ client's or another bot's brings none (a bot's `laki_bot_message` `files` are co
 to the other's model). A sandboxed bot reads its artifacts, never `images/_global` or `files/_global`; claude's
 `--add-dir` and the sandbox's read list have the turn's own pictures, not the whole `<data>/images`. Refused, nothing said:
 a link, a path outside Laki's pastes, one tidied since. The copies stay as the bot's other artifacts do.
+
+**What a bot does now** (U167): each tool call of a bot's turn, as it starts and ends (ai.ts: OpenRouter's `runTool`,
+claude's `tool_use` and `tool_result`, codex's `mcp_tool_call`, an ACP agent's `tool_call_update` by its status), is a
+record in `daemon/botDoing.ts`: `{ key, ws?, thread?, at, end?, failed? }`, in memory only, the last 3 finished kept a bot
+(`BotView.doing`). The rule: a closed list (`shared/botDoing.ts`), never a cleanup. A tool not in it, or another MCP
+server's, gives no record; arguments only choose between fixed keys; `ws` is an id the daemon found among the bot's own
+projects; no text, path, URL, command, question or result is stored, logged or sent, and the model's words are never read
+for it. The window turns a key into words, with the workspace's name or PR number from its own view (masked, 60 letters;
+hidden by Recording mode: no name). `botLine` is the one place that picks what a row says. A turn's end drops a call with
+no end; an ACP agent that never says one has it dropped at its next words or call. Slack's live line is its own.

@@ -25,6 +25,7 @@ import { stamp } from '../../shared/stamp'
 import { whenOk } from '../../shared/widgetSchema'
 import { isPlace, schedulesOf } from './AppParts'
 import type { Call } from '../../shared/api'
+import { workingLine } from '../../shared/botDoing'
 import type { PanelTab } from './SidePanel'
 
 // the rail layout (Settings › Appearance › Layout): a kind each, its words, its icon
@@ -301,7 +302,7 @@ export function chromeOf(r: ChromeIn) {
   const botsRailMark = botsHere && botsPaused ? <span className="rail-dot rail-paused" /> : botsHere && (botsRailAsk || offRail.some(b => b.unread)) ? <span className={`rail-dot${botsRailAsk ? ' bad' : ''}`} /> : undefined
   const botButton = (b: BotView) => {
     if (b.face) faceCss ??= import('./bots.css') // V14: its character draws from the Bots page's CSS, loaded once one's pinned
-    const says = b.state === 'asks' ? 'asks you' : b.state === 'working' ? 'working' : b.unread ? 'news' : b.off ? 'off' : 'idle'
+    const says = b.state === 'asks' ? 'asks you' : b.state === 'working' ? (l => (l?.text ?? 'working'))(workingLine(b, view)) : b.unread ? 'news' : b.off ? 'off' : 'idle'
     const tip = `${b.name} · ${says} · right click: unpin, color`
     return (
       <button key={`bot:${b.id}`} type="button" className="rail-kind rail-pin nodrag" aria-current={botsOf(dialog)?.bots === b.id || undefined} aria-label={tip} data-tip={tip} onClick={e => (e.detail && e.currentTarget.blur(), setDialog({ bots: b.id }))} onContextMenu={e => (e.preventDefault(), openMenu(e, [{ label: 'Open', icon: 'robot', run: () => setDialog({ bots: b.id }) }, { label: 'Unpin from the rail', icon: 'pin', run: () => void call('botSet', { id: b.id, railPin: null }).catch(fail) }, { colors: TAB_COLORS, value: b.color, pick: c => void call('botSet', { id: b.id, color: c ?? null }).catch(fail) }]))}>
