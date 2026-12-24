@@ -575,3 +575,25 @@ test("R164: every field's caret is the accent as text (--accent-ink), one rule f
   assert.match(readFileSync(new URL('../src/renderer/src/styles.css', import.meta.url), 'utf8'), /:where\(input, textarea, \[contenteditable\]\) \{ caret-color: var\(--accent-ink\); \}/)
   for (const f of files) assert.doesNotMatch(readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8'), /\.away[^{}]*\{[^}]*--accent-ink:/, f)
 })
+
+// V92: .rd-steps was the Reader's plan row in components.css and its opened tool steps in reader.css: each took the other's
+// padding. A bare .name { … } in two sheets of the first load is one name for two things, or one thing in two places
+test('V92: no class has a rule of its own in two of the first load\'s style sheets', () => {
+  // one element each, its second rule beside what it goes with
+  const SHARED: Record<string, string> = {
+    '.voice-bar': "components.css gives it a solid ground over a chat",
+    '.rd-you': 'styles.css places its actions, with the side chat\'s bubble',
+    '.rd-agent': 'styles.css skips drawing one out of sight, with the other long lists',
+    '.rd-peek': "styles.css gives it the floating cards' surface",
+  }
+  const main = readFileSync(new URL('../src/renderer/src/main.tsx', import.meta.url), 'utf8')
+  const files = [...main.matchAll(/^import '\.\/([\w-]+\.css)'/gm)].map(m => m[1])
+  assert.ok(files.length > 4, 'main.tsx\' sheets found')
+  const at = new Map<string, Set<string>>()
+  for (const f of files)
+    postcss.parse(readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8')).each(n => {
+      if (n.type === 'rule') for (const s of n.selectors) if (/^\.[\w-]+$/.test(s)) at.set(s, (at.get(s) ?? new Set()).add(f))
+    })
+  const twice = [...at].filter(([s, l]) => l.size > 1 && !(s in SHARED)).map(([s, l]) => `${s}: ${[...l].join(', ')}`)
+  assert.deepEqual(twice, [], 'rename one, or put both in one file; shared on purpose: in SHARED, with why')
+})

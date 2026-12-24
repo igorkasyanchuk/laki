@@ -284,7 +284,7 @@ html[data-motion='none'] dialog.overlay::backdrop { transition: none; }
 .step-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (prefers-reduced-motion: no-preference) { .step-dot.now { animation: step-now 1.6s ease-in-out infinite; } }
 @keyframes step-now { 50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent); } }
-.rd-steps { padding: var(--sp-1) 0; }
+.rd-plan { padding: var(--sp-1) 0; }
 /* V89: back and forward (ui.tsx pageMorph's go): the page slides 24px that way as it fades, in the box it ends in: over the
    sidebar neither passes. Its .settings-page goes with it, no name of its own */
 html[data-travel] { --go: -24px; } html[data-travel='back'] { --go: 24px; }

@@ -723,7 +723,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
               <Glyph s="running" /> {tab.team ? `Team ${tab.team.n}/${tab.team.m} working` : (now ?? 'Working')}…
             </div>
           )}
-          {tab.plan && <div className="rd-steps"><StepDots plan={tab.plan} onPick={stepPut} /></div> /* F46 */}
+          {tab.plan && <div className="rd-plan"><StepDots plan={tab.plan} onPick={stepPut} /></div> /* F46 */}
           {retrying(tab) && <RetryNote retry={tab.retry!} />}
           {tab.failed && (
             <div className="rd-failed small">
