@@ -9,6 +9,7 @@ import type { AiItem, View } from '../../shared/types'
 import { wsRiskRow } from './wsRow'
 import { batchMay } from '../../shared/batchCard'
 import { api, bridge, openExternal } from './api'
+import { followChat } from './aiChat'
 import { PART0, partClear, partNext, type Part, type PartEv } from '../../shared/aiPartial'
 import { ago } from './Info'
 import { linkWorkspaces, wsLink } from './links'
@@ -124,25 +125,28 @@ export function AiPage({
     const { s, ask } = partNext(part.current, e)
     part.current = s
     setPartial(s.text)
-    if (ask) load()
+    if (ask) load.current()
   }
-  const load = () => api.call<AiData>('aiState').then(x => (setD(x), x.partial && feed(x.partial)), e => setErr(e.message))
+  const load = useRef(() => {})
   // the earlier chats (the page's sidebar; an older daemon: none)
   const [past, setPast] = useState<AiPast[]>([])
   const loadPast = () => !compact && void api.call<AiPast[]>('aiChats').then(setPast, () => {})
   useEffect(() => {
-    load()
     loadPast()
-    return api.on(m => {
-      if (m.ev === 'open') return void ((part.current = PART0), setPartial(''), load(), loadPast()) // a daemon started again: its conversation, not the busy one we had; its seq from 0
-      if (m.ev !== 'ai' || m.of) return // another chat's (a spec's, an extension's)
-      if (m.partial !== undefined || m.add !== undefined) return void feed({ seq: m.seq, partial: m.partial, add: m.add })
+    const off = api.on(m => {
+      if (m.ev === 'open') return void ((part.current = PART0), setPartial(''), loadPast()) // a daemon started again: its seq from 0; followChat reads its conversation, not the busy one we had
+      if (m.ev === 'ai' && !m.of && (m.partial !== undefined || m.add !== undefined)) feed({ seq: m.seq, partial: m.partial, add: m.add }) // not another chat's (a spec's, an extension's)
+    })
+    const chat = followChat<AiData>('', (n, state) => {
+      if (state) return void (setD(state), state.partial && feed(state.partial))
       part.current = partClear(part.current)
       setPartial('')
-      setD(x => x && { ...x, chat: m.chat, busy: m.busy, queue: m.queue, seenFrom: m.seenFrom })
-      if (!m.chat.length) loadPast() // New chat (here, the AI window, laki ai new): the one it ended is in the list
-      if (!m.busy) load() // the call just logged
-    })
+      setD(x => x && { ...x, chat: n.chat, busy: n.busy, queue: n.queue, seenFrom: n.seenFrom })
+      if (!n.chat.length) loadPast() // New chat (here, the AI window, laki ai new): the one it ended is in the list
+      if (!n.busy) load.current() // the call just logged
+    }, e => setErr(e.message))
+    load.current = chat.load
+    return () => (off(), chat.off())
   }, [])
   // its thread to the end, not the page around it (scrollIntoView would move that too: the Extension page's)
   useEffect(() => {
@@ -208,7 +212,7 @@ export function AiPage({
     </>
   ) : null
 
-  const newChat = () => api.call('aiNew').then(() => (load(), loadPast()), e => setErr(e.message))
+  const newChat = () => api.call('aiNew').then(() => loadPast(), e => setErr(e.message))
   // F15: a laki-ui block's send button: its words as your next message, or in the box for you to read first
   const chatUi = useMemo<ChatUi>(() => ({
     send: text => void api.call('aiAsk', { text, queue: true }).catch(e => setErr(e.message)),
@@ -217,7 +221,7 @@ export function AiPage({
   }), [])
   const threadEl = useRef<HTMLDivElement>(null)
   // an earlier chat taken up again: the one here goes in the list
-  const openPast = (id: string) => (setErr(''), setTab('chat'), api.call('aiOpen', { id }).then(() => (load(), loadPast()), e => setErr(e.message)))
+  const openPast = (id: string) => (setErr(''), setTab('chat'), api.call('aiOpen', { id }).then(() => loadPast(), e => setErr(e.message)))
   const rmPast = (c: AiPast) => void confirm('Delete this chat?', { text: c.title, ok: 'Delete', danger: true }).then(y => y && api.call('aiChatRm', { id: c.id }).then(loadPast, e => setErr(e.message)))
   const firstAsk = d?.chat.find(m => m.role === 'user')
   const groups = d ? turns(d.chat) : []

@@ -13,7 +13,8 @@ import { type AiMsg, PLAN_KINDS, type Plan, type PlanFile, type PlanKind, type P
 import { ago } from '../../shared/widget'
 import { Message, openAsks, type Picks, Tools, turns, yourMsgs } from './Ai'
 import { chatActs } from './UserMsg'
-import { api as daemon, bridge, daemonBase } from './api'
+import { bridge, daemonBase } from './api'
+import { followChat } from './aiChat'
 import { DiagramEditor, DiagramLinksCtx, DiagramView } from './diagram'
 import { type DiagramLinks, type Step, stepsOf } from './nodeState'
 import type { SpecMention } from './nodeState'
@@ -593,14 +594,7 @@ function PlanChat({ hidden, chat, plan, api, err, ask, onBusy, onClose }: { hidd
   const [saving, setSaving] = useState(false)
   const [oops, setOops] = useState('')
   const thread = useRef<HTMLDivElement>(null)
-  const load = () => api.call<ChatData>('aiState', { chat }).then(setD, e => setOops(e.message))
-  useEffect(() => {
-    void load()
-    return daemon.on(m => {
-      if (m.ev === 'open') return void load()
-      if (m.ev === 'ai' && m.of === chat && m.chat) setD({ chat: m.chat, busy: m.busy, ended: m.ended, queue: m.queue }) // another chat's ask doesn't hold this one up
-    })
-  }, [])
+  useEffect(() => followChat(chat, setD, e => setOops(e.message)).off, []) // another chat's ask doesn't hold this one up
   useEffect(() => onBusy(!!d?.busy), [d?.busy])
   // its own thread to the end, not the page under it (scrollIntoView would move that too)
   useEffect(() => {
@@ -628,7 +622,7 @@ function PlanChat({ hidden, chat, plan, api, err, ask, onBusy, onClose }: { hidd
       <div className="plan-chat-head">
         <Icon name="ai" />
         <b className="grow">Laki AI</b>
-        <button className="ai-new" disabled={!d?.chat.length || d.busy} data-tip={`Start over: a new chat about this ${plan.kind}`} onClick={() => api.call('aiNew', { chat }).then(load, e => setOops(e.message))}>
+        <button className="ai-new" disabled={!d?.chat.length || d.busy} data-tip={`Start over: a new chat about this ${plan.kind}`} onClick={() => api.call('aiNew', { chat }).catch(e => setOops(e.message))}>
           <Icon name="plus" size={12} /> New chat
         </button>
         <IconButton icon="x" title="Hide the chat" onClick={onClose} />
@@ -659,7 +653,7 @@ function PlanChat({ hidden, chat, plan, api, err, ask, onBusy, onClose }: { hidd
         {d?.ended && (
           <div className="plan-bar small">
             <span className="grow">This chat ended {ago(d.ended)}, after {PLAN_CHAT_IDLE / 3600_000} hours unused: what you type starts a new one.</span>
-            <button onClick={() => api.call('aiContinue', { chat }).then(load, e => setOops(e.message))}>Continue it</button>
+            <button onClick={() => api.call('aiContinue', { chat }).catch(e => setOops(e.message))}>Continue it</button>
           </div>
         )}
         {d?.busy && (

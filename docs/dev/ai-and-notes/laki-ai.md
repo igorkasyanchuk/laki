@@ -200,7 +200,11 @@ Settings › Extensions' *Where you left off* (`StudioSessions`) and a new exten
 of the id yet, or at work; a new one's first ask renames its dialog (`nameExt`, `extKey`: drawn once) and its history
 place. A plan's chat unused `PLAN_CHAT_IDLE` (12 hours) is `ended` (`aiTick`, or as it's read again): its ask stopped,
 what was said kept; the next ask starts it again empty (`fresh`), `aiContinue` keeps its session. `planRm` drops it
-(`aiForget`). The `ai` event carries `of`, the chat's id: an `id` would make it a reply (and `partial`, A7, a streaming answer's text instead of the chat). The AI page's earlier chats:
+(`aiForget`). The `ai` event carries `of`, the chat's id: an `id` would make it a reply (and `partial`, A7, a streaming answer's text instead of the chat).
+R154: a chat's change is `chatSeq` with `delta: { was, drop, from, cut, add }` (of the `was` messages there, `drop` off the
+head, then `add` for `cut` from `from` on) and the chat whole (`chat`) for its first since the daemon started, every 50th and
+one that shares nothing with the last; shared/aiPartial.ts `chatOut` makes it from the messages as last sent, `chatNext` puts it on the
+window's, and undefined (one missed, a list of another length) is an `aiState` (its `chatSeq`) again: aiChat.ts `followChat`, all four pages'. The AI page's earlier chats:
 `aiNew` on its chat keeps it first (`shelve`, once something was asked) as `<data>/ai-chats/<at>-<hex>.json` (its
 messages, `resume`, `at`; `PAST_MAX`, 100: the oldest go); `aiChats` lists them newest first (`AiPast`: its first ask as
 the title), `aiOpen` makes one the page's chat again (the one there shelved first; its `resume` too, so its claude or

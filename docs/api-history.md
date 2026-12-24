@@ -436,3 +436,4 @@ needs no bump: `settingsSet` keeps any field.
 427: `shared`'s `scope: 'task'`: a board of facts for every workspace of one bot task; the bot's Workspaces tab reads it with `task: { bot, thread? }` (W55)
 428: the view's bots' `refs`: the links, PRs, issues and artifacts a bot's last answer names, four at most (U163)
 429: `diff`'s `have`: the `sig` of the diff the caller has (`''`: none yet), answered `{ same: true }` with no git diff run while nothing it's made of moved (R153)
+430: the `ai` event's `chatSeq` and `delta`: what changed in a chat since its last event, `chat` whole only now and then; `aiState`'s `chatSeq` (R154)

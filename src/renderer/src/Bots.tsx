@@ -19,6 +19,7 @@ import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotFo
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { batchMay } from '../../shared/batchCard'
 import { api, bridge, openExternal } from './api'
+import { followChat } from './aiChat'
 import { useAskPop } from './AskPop'
 import { AiView, BACKENDS, ChatAct, focusComposer, Message, openAsks, type Picks, Tools, turns, yourMsgs } from './Ai'
 import type { ChatUi } from './UiBlock'
@@ -1205,14 +1206,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
   const threadEl = useRef<HTMLDivElement>(null)
   const [saving, setSaving] = useState(false)
   const end = useRef<HTMLDivElement>(null)
-  const load = () => api.call<ChatData>('aiState', { chat }).then(r => setD({ chat: r.chat, busy: r.busy, queue: r.queue }), fail(setErr))
-  useEffect(() => {
-    void load()
-    return api.on(m => {
-      if (m.ev === 'open') return void load()
-      if (m.ev === 'ai' && m.of === chat && m.chat) setD({ chat: m.chat, busy: m.busy, queue: m.queue })
-    })
-  }, [chat])
+  useEffect(() => followChat(chat, r => setD({ chat: r.chat, busy: r.busy, queue: r.queue }), fail(setErr)).off, [chat])
   // the thread to its very end (scrollIntoView stopped short of its bottom padding), and kept there while what's drawn
   // late grows it (a page's card, a picture, a long answer's markdown), unless you've scrolled up
   const stuck = useRef(true)

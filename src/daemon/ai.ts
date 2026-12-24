@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile, codexFlag, probesReady } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
+import { chatOut, type ChatSent } from '../shared/aiPartial.ts'
 import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, wsLose, wsLoseParts } from '../shared/tools.ts'
 import { agentOffSaid, agentOn, AI_AT_ONCE, codexCost, isAgent } from '../shared/types.ts'
 import { profileBadges } from '../shared/profileSays.ts'
@@ -348,15 +349,15 @@ function changed(t: Thread) {
     if (!botIdOf(t.id) || botOf(t.id)) writeAtomic(t.file, JSON.stringify({ chat: t.chat, resume: t.resume, at: t.at, ended: t.ended, ...(t.sum && { sum: t.sum }), ...(queued.length && { queued }) }), 0o600) // R7: whole or not at all; a deleted bot's: its folder is in the Trash
   } catch {}
   if (botThreadOf(t.id)) botThreadSaid(t.id, t.chat.filter(m => m.role !== 'tool').length) // F9: its chip's count, its tool lines aside
-  const p = parts.get(t.id)
-  if (p) p.sent = undefined // the windows clear their partial (aiPartial.ts partClear): the next one whole
-  broadcast({ ev: 'ai', of: t.id, chat: t.chat, busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t) })
+  if (parts.has(t.id)) parts.get(t.id)!.sent = undefined // the windows clear their partial (aiPartial.ts partClear): the next one whole
+  broadcast({ ev: 'ai', of: t.id, ...chatEv(t), busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t) })
   botFact(t.id, busy.has(t.id), t.chat) // a bot's: its state and last line in the view (bots.ts)
 }
-// A7: a streaming answer's text to the windows: its first event, every 50th and the first after its chat changed the
-// whole ({ seq, partial }), the rest what was added ({ seq, add }); seq goes up per chat for the daemon's life, so a
-// window that missed one asks aiState (its partial) and goes on (src/shared/aiPartial.ts)
+// A7: a streaming answer's text to the windows: whole ({ seq, partial }: its first, every 50th, the first after its chat
+// changed) or what was added ({ seq, add }); one missed: aiState's partial (src/shared/aiPartial.ts, its own words there)
 const parts = new Map<string, { seq: number; n: number; sent?: string }>()
+const chatsSent = new Map<string, ChatSent>() // R154: each chat as its last event left it in the windows
+const chatEv = (t: Thread) => (o => (chatsSent.set(t.id, o.sent), o.ev))(chatOut(chatsSent.get(t.id), t.chat))
 function partOut(id: string, text: string) {
   const p = parts.get(id) ?? { seq: 0, n: 0 }
   parts.set(id, p)
@@ -537,7 +538,7 @@ export function aiForget(id: string) {
 export function aiState(p: { chat?: string } = {}) {
   const t = thread(p.chat)
   const calls = readCalls()
-  return { chat: t.chat, busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t), partial: partOf(t), key: hasKey(), endpointKey: !!readEndpointKey(), calls: calls.filter(c => c.ask !== VOICE_PIECE).slice(-100).reverse(), totals: aiTotals(calls) }
+  return { chat: t.chat, chatSeq: chatsSent.get(t.id)?.seq ?? 0, busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t), partial: partOf(t), key: hasKey(), endpointKey: !!readEndpointKey(), calls: calls.filter(c => c.ask !== VOICE_PIECE).slice(-100).reverse(), totals: aiTotals(calls) }
 }
 
 // ---------- asking

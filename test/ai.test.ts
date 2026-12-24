@@ -12,7 +12,7 @@ const reach = (body: any) => (l => [...l.map((x: any) => x.function.name), ...(l
 import { aiTotals, askHolds } from '../src/shared/types.ts'
 import { APPLE_WHY, appleBin, appleMax, appleOnce, appleState } from '../src/daemon/appleModel.ts'
 import { audioMs } from '../src/shared/voiceModels.ts'
-import { PART0, partClear, partNext, type Part } from '../src/shared/aiPartial.ts'
+import { chatNext, chatOut, type ChatHere, type ChatSent, PART0, partClear, partNext, type Part } from '../src/shared/aiPartial.ts'
 import { connect, fakeModel, fixtureWidgets, fresh, openrouter, reply, seen, sleep, tokenOf, until } from './helpers.ts'
 
 
@@ -101,7 +101,11 @@ test('ai: OpenRouter runs the laki tools until it answers; the key stays in its 
   assert.deepEqual(a.totals.today, { calls: 1, in: 200, out: 20, cost: 0.004 })
   // the Usage page's Where it went: Laki AI's calls by day, what made each and model
   assert.deepEqual((await rig.rpc('usageDays')).ai.map((r: any) => [r.from, r.model, r.tokens, r.cost]), [['chat', 'anthropic/claude-sonnet-5.5', 220, 0.004]])
-  await until(() => ws.events.some(e => e.ev === 'ai' && !e.busy && e.chat.length === 3), 'an ai event')
+  // R154: its events, whole then what each added: the same chat as aiState's, each message sent once
+  const evs = () => ws.events.filter(e => e.ev === 'ai' && (e.chat || e.delta))
+  await until(() => evs().length && !evs().at(-1)!.busy, 'an ai event')
+  assert.deepEqual(evs().reduce((s: ChatHere | undefined, e) => chatNext(s, e), undefined), { chat: (await rig.rpc('aiState')).chat, seq: a.chatSeq })
+  assert.deepEqual([evs().filter(e => e.chat).length, JSON.stringify(evs()).split('what are my agents doing?').length - 1], [1, 1])
   assert.equal((await rig.rpc('state')).settings?.ai, undefined, 'answered with settings.ai unset')
 
   // turned off: refused, nothing asked
@@ -1511,6 +1515,54 @@ test('A7: OpenRouter streams: its text as it comes (partial), tool calls in piec
   // the limit is a quiet one: a second of chunks 250 ms apart goes through; nothing for 600 ms ends it
   assert.deepEqual(await rig.rpc('aiAsk', { text: 'slowly' }), { text: 'abcd' })
   await assert.rejects(rig.rpc('aiAsk', { text: 'and?' }), /OpenRouter sent nothing for 1 s/)
+})
+
+// R154: a chat's change as what changed, rebuilt by the window
+test('R154: a message added, one answered in place, the head trimmed, a chat started over: rebuilt from what changed; one missed or a misfit: asked again', () => {
+  const m = (n: number, more: object = {}) => ({ role: 'ai' as const, text: `m${n} ${'x'.repeat(200)}`, at: n, ...more })
+  let sent: ChatSent | undefined
+  let here: ChatHere | undefined
+  let chat = Array.from({ length: 600 }, (_, i) => m(i))
+  const send = () => {
+    const o = chatOut(sent, chat)
+    sent = o.sent
+    return JSON.parse(JSON.stringify(o.ev)) as typeof o.ev // as the socket gives it
+  }
+  const step = (what: string, most?: number) => {
+    const e = send()
+    here = chatNext(here, e)
+    assert.deepEqual(here, { chat, seq: sent!.seq }, what)
+    if (most !== undefined) assert.ok(e.delta && e.delta.add.length <= most, `${what}: ${e.delta?.add.length} sent`)
+    return e
+  }
+  assert.ok(step('the first').chat, 'whole')
+  chat = [...chat, m(600)].slice(-600)
+  step('added, the head trimmed', 1)
+  chat = chat.map((x, i) => (i === 300 ? { ...x, ask: { id: 'a', options: ['Yes'], picked: 'Yes' } } : x))
+  step('an ask answered in place', 1)
+  chat = [...chat.slice(0, 300), ...chat.slice(301), m(601), m(602)]
+  step('one taken out, two added') // between them the unchanged ones go again: rare
+  step('nothing changed', 0)
+  chat = chat.slice(0, 40)
+  step('cut (Edit from here)', 0)
+  const before = here
+  assert.equal(chatNext(before, { chatSeq: 2, chat: [] }), before, "an older one: what's here stays")
+  chat = [...chat, m(700)]
+  send() // missed
+  chat = [...chat, m(701)]
+  const late = send()
+  assert.equal(chatNext(before, late), undefined, 'a gap')
+  assert.equal(chatNext(undefined, late), undefined, 'nothing here yet')
+  assert.equal(chatNext({ chat: chat.slice(2), seq: late.chatSeq! - 1 }, late), undefined, 'not the list it was made for')
+  here = { chat, seq: sent!.seq } // aiState's answer
+  chat = [...chat, m(702)]
+  step('on from it', 1)
+  chat = []
+  assert.ok(step('New chat').chat, 'whole')
+  chat = [m(1)]
+  step('its first')
+  for (let i = 0; i < 60; i++) (chat = [...chat, m(800 + i)]), step(`${i}`)
+  assert.deepEqual(chatNext(here, { chat: [m(5)] }), { chat: [m(5)], seq: undefined }, "an older daemon's: whole, no seq")
 })
 
 // A7: a long answer's partial as deltas ({ seq, add }), the whole ({ seq, partial }) first and every 50th; a window
