@@ -538,6 +538,28 @@ async function pin(ws: Workspace, ref: string, tree: string, head: string, msg: 
   const c = (await g(ws, ['commit-tree', '--no-gpg-sign', tree, ...(head ? ['-p', head] : []), '-m', msg], { ...process.env, ...ME })).trim()
   await g(ws, ['update-ref', ref, c])
 }
+// W57: a worktree as it is now (uncommitted and new files too), as a commit on top of its HEAD, its branch not moved: what a
+// batch's next step on the same files starts from. ponytail: no ref keeps it: git's own two weeks before a prune
+export async function treeCommit(ws: Workspace, msg: string): Promise<string> {
+  const head = (await g(ws, ['rev-parse', '-q', '--verify', 'HEAD^{commit}'])).trim()
+  return (await g(ws, ['commit-tree', '--no-gpg-sign', await treeOf(ws), '-p', head, '-m', msg], { ...process.env, ...ME })).trim()
+}
+// two of those that don't build on one another, merged into one more; a conflict throws with its files' names
+export async function treeMerge(ws: Workspace, a: string, b: string): Promise<string> {
+  const from = (await g(ws, ['merge-base', a, b])).trim()
+  const tree = await g(ws, ['merge-tree', '--write-tree', '--name-only', '--no-messages', a, b]).catch((e: Error & { stdout?: string | Buffer }) => {
+    const files = String(e.stdout ?? '').trim().split('\n').slice(1).filter(Boolean)
+    throw files.length ? new Error(`the steps before it conflict in ${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''}`) : e
+  })
+  return (await g(ws, ['commit-tree', '--no-gpg-sign', tree.trim(), '-p', from, '-m', msg2(a, b)], { ...process.env, ...ME })).trim()
+}
+const msg2 = (a: string, b: string) => `Laki: ${a.slice(0, 8)} and ${b.slice(0, 8)}`
+// a workspace made from one of those (wsNew's base): its files there, uncommitted, on the commit below it and its own base,
+// so its diff and Ship are what they'd be had it made them itself (as turnFork)
+export async function treeUnder(ws: Workspace, at: string, base?: string) {
+  await g(ws, ['reset', '-q', `${at}^`])
+  if (base) (ws.base = base), save()
+}
 const unpin = (ws: Workspace, n: number) => Promise.all((['before', 'after'] as const).map(s => g(ws, ['update-ref', '-d', refOf(ws.id, n, s)]).catch(() => {})))
 // must: a rewind's (what was there is kept whatever the setting, or it couldn't be undone)
 async function turnKeep(ws: Workspace, o: Omit<TurnKept, 'n' | 'ended' | 'add' | 'del' | 'count'>, must = false) {
