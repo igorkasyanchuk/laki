@@ -144,6 +144,8 @@ import { aliasOf, aliasPermOf, ownArgs, pathFrom } from './loginShell.ts'
 import { cardOf } from './showCards.ts'
 import { pathsCheck, sparseAdd, wsDir } from './sparse.ts'
 import { branchesOut, branchFree } from './branchTidy.ts'
+import { lsofName } from './shells.ts'
+import { noKeys } from '../shared/queueText.ts'
 export { adoptLoginPath, aliasOf, aliasPermOf, ownArgs, pathFrom } from './loginShell.ts'
 export { show, showDone } from './showCards.ts'
 export { fileSave, filesSent, imageSave, imagesTidy, keepIn } from './pasted.ts' // pasted pictures and files (pasted.ts), as other modules import them from here
@@ -455,10 +457,14 @@ function keyIn(t: Tab, k: string) {
 }
 // Restart tab (the tab bar's, on staleSecrets): started again now with them, an agent's chat resumed; a turn at work or
 // a question open: not now (it says so)
-export function secretsRestart(p: { tab: string }) {
+export async function secretsRestart(p: { tab: string }) {
   const t = findTab(p.tab)
-  if (rtOf(t.id).status !== 'idle' || asking(t.id)) throw new Error(`${t.name} is at work: restart it once it's done`)
-  spawnTab(t, { resume: t.kind === 'agent' })
+  const busy = () => { if (rtOf(t.id).status !== 'idle' || asking(t.id)) throw new Error(`${t.name} is at work: restart it once it's done`) }
+  busy()
+  const cwd = await shellCwd(t.workspace, t.id) // R161: a shell back in its folder
+  busy()
+  if (!state.tabs.includes(t)) throw new Error(`no tab ${p.tab}`) // closed meanwhile
+  spawnTab(t, { resume: t.kind === 'agent', ...(cwd && { cwd }) })
   changed()
   return { ok: true }
 }
@@ -1991,7 +1997,9 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   const viaHost = !!state.settings?.ptyHost && ptyTakes() && tab.preset !== 'acp' // R6: its terminal in the pty host, where it outlives this daemon
   const ptyId = `${tab.id}.${randomBytes(6).toString('hex')}`
   const at = tab.kind === 'ship' ? ws.path : wsDir(ws) // F6: a monorepo project's first folder; Ship's git runs from the top
-  const s = new Session(tab.id, file, args, { cwd: ws.host ? dir : o.cwd && statSync(o.cwd, { throwIfNoEntry: false })?.isDirectory() ? o.cwd : at, env: childEnv(ws, tab, { ...o.env, ...argEnv, ...(file !== shell && !ws.host && { SHELL: file }) /* a picked shell's own: what it starts ($SHELL) is it too */, ...(!ws.host && tabKeysPut(tab.id, hookKey, tabToken)) }), ...lastSize, ...(o.adopt ? { cols: o.adopt.cols, rows: o.adopt.rows, pty: () => o.adopt!.pty } : tab.preset === 'acp' ? { pty: p => new AcpPty(tab.id, p, o.resume ? undefined : o.prompt, !!o.resume) } : viaHost && { pty: p => new HostPty(ptyId, p) }) })
+  const from = o.cwd ?? (tab.kind === 'shell' && !o.adopt ? tab.again?.cwd : undefined) // R161: the folder it was last in, when its start failed before
+  const there = !!from && !!statSync(from, { throwIfNoEntry: false })?.isDirectory()
+  const s = new Session(tab.id, file, args, { cwd: ws.host ? dir : there ? from! : at, env: childEnv(ws, tab, { ...o.env, ...argEnv, ...(file !== shell && !ws.host && { SHELL: file }) /* a picked shell's own: what it starts ($SHELL) is it too */, ...(!ws.host && tabKeysPut(tab.id, hookKey, tabToken)) }), ...lastSize, ...(o.adopt ? { cols: o.adopt.cols, rows: o.adopt.rows, pty: () => o.adopt!.pty } : tab.preset === 'acp' ? { pty: p => new AcpPty(tab.id, p, o.resume ? undefined : o.prompt, !!o.resume) } : viaHost && { pty: p => new HostPty(ptyId, p) }) })
   // R6: in the pty host, its start's keys are kept (pty.json, 0600) for the daemon that finds it there after this one
   if (s.pty instanceof HostPty) {
     const id = s.pty.id
@@ -2003,6 +2011,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   Object.assign(s, { hookKey, tabToken, agent: tab.kind === 'agent' })
   s.onProgram = () => programSeen(tab, s)
   sessions.set(tab.id, s)
+  if (from && !there && !ws.host) setImmediate(() => s.output(`\x1b[90m[${noKeys(from).slice(0, 300)} isn't there any more: started in the workspace's folder]\x1b[0m\r\n`)) // R161: under its last screen (restoreNow's prelude)
   if ((rtOf(tab.id).aliasPerm = tab.kind === 'agent' && !ws.host && o.cmd === undefined ? aliasPermOf(tab.preset) : undefined) && !o.adopt) s.output(`\x1b[33m[your shell's alias for ${agentBin(tab.preset as Agent)} sets its mode, not Laki: ${rtOf(tab.id).aliasPerm}]`.slice(0, 125) + '\x1b[0m\r\n')
   const born = Date.now()
   const r = rtOf(tab.id)
@@ -3430,12 +3439,12 @@ export function restoreNow(id: string) {
   const ws = t && state.workspaces.find(w => w.id === t.workspace)
   if (!t || !ws) return false
   const a = t.again
-  t.again = undefined // archived meanwhile too: what it ran then isn't for a later start
-  if (a) save()
-  if (ws.archived || sessions.has(id)) return changed(), false
+  const taken = () => a && ((t.again = undefined), save())
+  if (ws.archived || sessions.has(id)) return taken(), changed(), false // archived meanwhile: what it ran then isn't for a later start
   let ok = true
   try {
     const s = spawnTab(t, { resume: true, cwd: a?.cwd })
+    taken() // R161: only now: one that didn't start keeps its folder for the next try
     if (t.kind === 'shell') (b => b && s.prelude(b))(screensMod.screenBack(t.id)) // #S1: its last screen first, dimmed (no terminal kept it)
     restoredAt.set(t.id, Date.now())
     if (a?.cmd) bringBack(s, a.cmd, !!a.run)
@@ -3490,7 +3499,7 @@ export async function shellCwd(wsRef: string, tabId: unknown): Promise<string | 
   const s = typeof tabId === 'string' && !ws.host && state.tabs.some(t => t.id === tabId && t.workspace === ws.id && t.kind === 'shell') ? sessions.get(tabId) : undefined
   if (!s || s.exited) return
   if (process.platform === 'linux') return (() => { try { return readlinkSync(`/proc/${s.pty.pid}/cwd`) } catch { return undefined } })()
-  return run('lsof', ['-a', '-d', 'cwd', '-Fn', '-p', String(s.pty.pid)], { timeout: 2000 }).then(r => String(r.stdout).split('\n').find(l => l[0] === 'n')?.slice(1), () => undefined)
+  return run('lsof', ['-a', '-d', 'cwd', '-Fn', '-p', String(s.pty.pid)], { timeout: 2000 }).then(r => (n => n && lsofName(n.slice(1)))(String(r.stdout).split('\n').find(l => l[0] === 'n')), () => undefined)
 }
 
 // ps's lines (pid, then the rest) by pid

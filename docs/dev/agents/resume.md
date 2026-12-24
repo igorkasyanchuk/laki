@@ -48,6 +48,11 @@ files of tabs gone. `restoreNow` of a shell with no terminal behind it (not ptyA
 mirror first (`Session.prelude`, muted: its old queries unanswered): the text dimmed (each SGR followed by `\x1b[2m`),
 then `──── before the restart, <time> ────`, then the new shell's output.
 
+**A shell's folder** (R161): `tab.again.cwd` is the shell's own folder, a command brought back its own (`claude --continue` takes its
+folder's last chat). lsof failing at a stop leaves the folder the minute's scan kept (shells.ts `keptOf`); its `\xd1\x82` (no UTF-8
+locale: the app opened from the Dock) are read as letters (`lsofName`). `restoreNow` drops `again` only once the tab has started. A
+folder that went: the workspace's folder and a dim line that names it. *Restart tab* on a shell keeps its folder.
+
 A claude chat whose background commands (Bash `run_in_background`: a dev server, a watcher) or background subagents
 were running as Laki ended its process (a restart: an update, Update when idle, a crash; or sleep) is told so once
 it's back: `bgTell`, from `restoreNow` and resources.ts `wake`, reads its transcript as it resumes (meters.ts `bgLeft`:
