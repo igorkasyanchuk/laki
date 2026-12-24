@@ -1182,13 +1182,14 @@ async function main() {
       // laki sync [status] | now|pull|push [--send] | connect <owner/name|git URL> [--first merge|theirs] | create <name>
       // | finish | undo | stop: settings, workflows and extensions through a private git repo (Settings › General › Sync)
       const [sub = 'status', arg] = rest
-      type S = { repo?: string; branch?: string; at?: number; dir?: string; theirs?: boolean; mine?: boolean; ask?: boolean; conflicts?: string[]; secrets?: { file: string; kind: string }[] }
+      type S = { repo?: string; branch?: string; at?: number; dir?: string; theirs?: boolean; mine?: boolean; ask?: boolean; lacks?: { workflows: string[]; widgets: string[] }; aside?: string; conflicts?: string[]; secrets?: { file: string; kind: string }[] }
+      const lost = (r: S) => (l => (l.length ? `. theirs has none of this Mac's ${l.join(' and ')}: they'd go, a copy kept` : ''))([['workflow', r.lacks?.workflows], ['extension', r.lacks?.widgets]].flatMap(([what, n]) => (n?.length ? [`${n.length} ${what}${n.length === 1 ? '' : 's'} (${(n as string[]).join(', ')})`] : [])))
       const said = (r: S) =>
         !r.repo ? 'not syncing: laki sync connect <owner/name> (a private repo) or laki sync create <name>'
         : r.conflicts?.length ? `a conflict in ${r.conflicts.join(', ')} (in ${r.dir}): fix them, then laki sync finish; or laki sync undo`
         : r.secrets?.length ? `stopped: ${r.secrets.map(x => `${x.kind} in ${x.file}`).join(', ')} looks like a secret. Change it, or laki sync now --send`
-        : r.ask ? 'both sides have settings: laki sync connect <repo> --first merge (both) or --first theirs (the repo\'s)'
-        : `${r.repo} (${r.branch})${r.at ? `, last synced ${new Date(r.at).toLocaleString()}` : ''}${r.theirs ? '; the repo has new changes' : ''}${r.mine ? '; changes here not sent' : ''}`
+        : r.ask ? 'both sides have settings: laki sync connect <repo> --first merge (both) or --first theirs (the repo\'s)' + lost(r)
+        : `${r.repo} (${r.branch})${r.at ? `, last synced ${new Date(r.at).toLocaleString()}` : ''}${r.theirs ? '; the repo has new changes' : ''}${r.mine ? '; changes here not sent' : ''}${r.aside ? `; what was here before is kept in ${r.aside}` : ''}`
       const go = async (p: Promise<unknown>) => (r => out(r, said(r)))((await p) as S)
       if (sub === 'status') return go(rpc('syncStatus', { fetch: true }))
       if (sub === 'now' || sub === 'pull' || sub === 'push') return go(rpc('syncRun', { mode: sub === 'now' ? 'both' : sub, ...(flags.send && { send: true }) }))

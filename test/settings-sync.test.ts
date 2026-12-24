@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fresh } from './helpers.ts'
 
@@ -309,4 +309,57 @@ test('S82: a look setting of another shape: refused, skipped by a sync, gone at 
   await rig.start()
   assert.deepEqual(await s(), { fontSize: 17, railHide: undefined, deskTiles: undefined })
   assert.match(rig.out, /settings left out, railHide: a list of names/)
+})
+
+// R147: the repository's side taken over this Mac's: what goes is said first, and kept
+test("R147: Use the repository's says what it would remove and keeps a copy; one that can't be made changes nothing; a pull that removes keeps one too", async t => {
+  const rig = await fresh(t)
+  const root = mkdtempSync(join(rig.home, 'sync-'))
+  const bare = join(root, 'settings.git')
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', bare])
+  const other = join(root, 'other')
+  sh(root, 'clone', '-q', bare, other)
+  writeFileSync(join(other, 'settings.json'), '{\n  "fontSize": 20\n}\n')
+  mkdirSync(join(other, 'workflows'))
+  writeFileSync(join(other, 'workflows', 'theirs.md'), '# Theirs\n')
+  const send = (msg: string) => (sh(other, 'add', '-A'), sh(other, 'commit', '-qm', msg), sh(other, 'push', '-q', 'origin', 'HEAD:main'))
+  send('theirs')
+  const at = (...p: string[]) => join(rig.data, ...p)
+  await rig.rpc('settingsSet', { fontSize: 15 })
+  mkdirSync(at('workflows'), { recursive: true })
+  writeFileSync(at('workflows', 'mine.md'), '# Mine: ünïcode\n')
+  mkdirSync(at('widgets', 'clock'), { recursive: true })
+  const bytes = Buffer.from([0, 255, 10, 13, 200])
+  writeFileSync(at('widgets', 'clock', 'icon.bin'), bytes)
+  writeFileSync(at('widgets', 'clock', '.env'), 'KEY=fake-secret\n')
+  const asides = () => readdirSync(rig.data).filter(n => n.startsWith('sync-before-'))
+  const ask = await rig.rpc('syncSetup', { repo: bare })
+  assert.deepEqual([ask.ask, ask.lacks], [true, { workflows: ['mine.md'], widgets: ['clock'] }])
+  // the copy can't be made: nothing changes, not connected, no half of it left
+  if (process.getuid?.() !== 0) {
+    chmodSync(at('workflows', 'mine.md'), 0)
+    await assert.rejects(rig.rpc('syncSetup', { repo: bare, first: 'theirs' }), /couldn't be kept first, so nothing changed/)
+    chmodSync(at('workflows', 'mine.md'), 0o644)
+    assert.deepEqual([asides(), (await rig.rpc('syncStatus', {})).repo], [[], undefined])
+  }
+  assert.ok(existsSync(at('workflows', 'mine.md')) && existsSync(at('widgets', 'clock', 'icon.bin')))
+  assert.equal((await rig.rpc('stateOwn')).settings.fontSize, 15)
+  const r = await rig.rpc('syncSetup', { repo: bare, first: 'theirs' })
+  assert.ok(!existsSync(at('workflows', 'mine.md')) && existsSync(at('workflows', 'theirs.md')))
+  assert.equal(readFileSync(at('widgets', 'clock', '.env'), 'utf8'), 'KEY=fake-secret\n', "a secret's file stays here")
+  assert.equal(statSync(r.aside).mode & 0o777, 0o700)
+  assert.equal(readFileSync(join(r.aside, 'workflows', 'mine.md'), 'utf8'), '# Mine: ünïcode\n')
+  assert.deepEqual(readFileSync(join(r.aside, 'widgets', 'clock', 'icon.bin')), bytes)
+  assert.ok(!existsSync(join(r.aside, 'widgets', 'clock', '.env')))
+  assert.equal(JSON.parse(readFileSync(join(r.aside, 'settings.json'), 'utf8')).fontSize, 15)
+  // a pull that only adds: none; one that removes: a copy
+  const n = asides().length
+  writeFileSync(join(other, 'workflows', 'more.md'), '# More\n')
+  send('more')
+  assert.equal((await rig.rpc('syncRun', { mode: 'pull' })).aside, undefined)
+  sh(other, 'rm', '-q', 'workflows/theirs.md')
+  send('gone')
+  const p = await rig.rpc('syncRun', { mode: 'pull' })
+  assert.equal(readFileSync(join(p.aside, 'workflows', 'theirs.md'), 'utf8'), '# Theirs\n')
+  assert.equal(asides().length, n + 1)
 })
