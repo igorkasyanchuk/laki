@@ -22,7 +22,7 @@ import { giveHeld, type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SENDS, BOT_WA
 import { keptEnv } from '../shared/env.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { ctxKnown, ctxWindow, sizeNamed } from '../shared/ctxWindow.ts'
-import { DONE_ASK } from '../shared/botDone.ts'
+import { checkSays, DONE_ASK } from '../shared/botDone.ts'
 import { printed } from '../shared/modelParse.ts'
 import { themedPage } from '../shared/pageTheme.ts'
 import { scrub } from './botVault.ts'
@@ -42,7 +42,7 @@ import { CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNe
 import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActFile, botActs } from './botActs.ts'
 import { capOver } from './cap.ts'
-import { changed, checks, findProject, findWs, log, prOf, rtOf, save, state } from './core.ts'
+import { changed, checks, proofs, findProject, findWs, log, prOf, rtOf, save, state } from './core.ts'
 import { todoListAdd } from './notes.ts'
 import { keepIn } from './pasted.ts'
 import { specRef } from './plans.ts'
@@ -404,7 +404,7 @@ export function botWorkspaces(o: { bot?: string }) {
       const tabs = state.tabs.filter(t => t.workspace === w.id && t.kind === 'agent' && (!part || part.includes(t.id)))
       const pr = prOf(w.id)
       const last = tabs.map(t => rtOf(t.id).last).findLast(Boolean)
-      return { id: w.id, name: wsShown(w), why: why === 'given' ? 'given to you' : why, tabs: tabs.map(t => ({ id: t.id, name: t.name, status: rtOf(t.id).status })), project: state.projects.find(p => p.id === w.project)?.name ?? w.project, ...(w.archived && { archived: true }), agents: tabs.map(t => rtOf(t.id).status), ...(capOver(w.id) && { cap: 'over' }) /* A103: its agents stopped, messages wait: the user's to raise */, ...(pr && { pr: { number: pr.number, state: pr.state, checks: pr.checks || 'none', ...(pr.conflict && { conflict: true }) } }), ...(checks.get(w.id) && { check: checks.get(w.id)!.status }), ...(last && { last: plainLine(last, 300) }),
+      return { id: w.id, name: wsShown(w), why: why === 'given' ? 'given to you' : why, tabs: tabs.map(t => ({ id: t.id, name: t.name, status: rtOf(t.id).status })), project: state.projects.find(p => p.id === w.project)?.name ?? w.project, ...(w.archived && { archived: true }), agents: tabs.map(t => rtOf(t.id).status), ...(capOver(w.id) && { cap: 'over' }) /* A103: its agents stopped, messages wait: the user's to raise */, ...(pr && { pr: { number: pr.number, state: pr.state, checks: pr.checks || 'none', ...(pr.conflict && { conflict: true }) } }), ...(c => c && { check: c.status, ...(c.status === 'passed' && (m => m && { checkNotes: m.head })(checkSays(c, proofs.get(w.id)?.facts))) })(checks.get(w.id)), ...(last && { last: plainLine(last, 300) }),
         following: followOf(w)?.id === b.id ? !followOf(w)!.stopped && !followOf(w)!.unfollowed : state.tabs.some(t => t.workspace === w.id && t.follows?.some(f => f.bot === b.id && f.state !== 'told')), artifacts: artifacts.get(w.id) ?? 0, ...(links.get(w.id)?.length && { links: links.get(w.id)!.slice(0, 5).map(l => ({ title: l.title, url: l.url })) }) } // A24: laki_artifacts reads them
     })
 }

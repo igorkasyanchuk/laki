@@ -28,7 +28,7 @@ import { lastKept } from './reply.ts'
 import { type Agent, type BotTool, AI_BACKENDS, AI_CONTEXT_MAX, askHolds, askOpen, type BotFollow, BOT_GOAL_MAX, BOT_PROMPTS, hmOk, restTill, BOT_FALLBACKS, BOT_HOPS, BOT_TASKS, BOT_TEAMS, BOT_WAIT_ON, BOT_AFTER, blockersOf, IDLE_MAX, type BotFallback, BOT_ALERTS, type BotAlerts, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type MemoryFrom, MEMORY_TRASH_DAYS, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_CHATS, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
 import { toolsNow, toolsOf } from './botTools.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
-import { DONE_ASK, DONE_FACT, doneFacts, doneOk } from '../shared/botDone.ts'
+import { checkSays, DONE_ASK, DONE_FACT, doneFacts, doneOk } from '../shared/botDone.ts'
 import { focusOf, focusSays } from '../shared/botFocus.ts'
 import { stats } from './files.ts'
 import { plainLine } from '../shared/island.ts'
@@ -38,7 +38,7 @@ import { batchHooks, botPhone, hearHooks, hidden as phoneHidden, unheld } from '
 import { tgWsGone } from './telegram.ts'
 import { type FollowEnd, type Follower, followHooks, followOn, followsOff, followsRead, followWhy } from './botFollow.ts'
 import { hhmm } from './schedule.ts'
-import { agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, onGitHub, prChanges, prOf, presets, railTaken, resolveTarget, rtOf, save, sessions, state, tracked, turnEnds, turnStarts, turnWaits, wsRm } from './core.ts'
+import { agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, onGitHub, prChanges, prOf, presets, proofs, railTaken, resolveTarget, rtOf, save, sessions, state, tracked, turnEnds, turnStarts, turnWaits, wsRm } from './core.ts'
 import { chatRead } from './meters.ts'
 import { botCapToday, botSpendToday, botSpent } from './cap.ts'
 import { dayOf, redact } from './share.ts'
@@ -1488,7 +1488,8 @@ export function botsWire(w: BotWake) {
       const out = status === 'failed' || status === 'over' ? text.trim() : ''
       const said = status === 'skipped' ? `${a} ended its turn` : status === 'passed' ? `${a} ended its turn and its Done check passed` : status === 'failed' ? `${a}'s Done check failed (the agent works on it)` : `${a}'s Done check failed again and is over to the user`
       const q = [out && `Check: ${out}`, last && `Answer: ${last}`].filter(Boolean).join('\n\n')
-      event(ws.id, `${said}${artGrew(ws.id)}${q ? `. Its ${out ? 'check output' : ''}${out && last ? ' and ' : ''}${last ? 'last answer' : ''}:` : ''}`, q, undefined, status === 'failed' ? 'working' : 'done', tab.id, undefined, undefined, status === 'passed' || status === 'skipped')
+      const more = status === 'passed' ? checkSays(checks.get(ws.id), proofs.get(ws.id)?.facts) : undefined // A108
+      event(ws.id, `${said}${more ? `, with ${more.head}` : ''}${artGrew(ws.id)}${more?.body ? `:\n${fenced(redact(more.body))}\n` : q ? '. ' : ''}${q ? `Its ${out ? 'check output' : ''}${out && last ? ' and ' : ''}${last ? 'last answer' : ''}:` : ''}`, q, undefined, status === 'failed' ? 'working' : 'done', tab.id, undefined, undefined, status === 'passed' || status === 'skipped')
     })),
   )
   prChanges.add((ws, ev, pr, extra) => {

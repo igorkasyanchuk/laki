@@ -23,6 +23,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's batches keep to its limits: under Pause all, with the bot off or past its spend a day, no new step starts (its row says what it waits for, and it goes on after), and Workspaces at once counts all of a bot's batches together. A step stopped by a spend cap waits for you to raise it instead of failing on time.
 - A bot that waits on several agents at once no longer wakes early when one of them finishes your message first, with the bot's own still in its queue.
 - A workflow's Bot block waits when its bot asks you something: it went on with no answer. A bot that messaged another hears that it asks you first, then its answer.
+- A bot hears what a passed Done check left: the reviewer's notes, what you asked for that isn't in the diff, and weakened tests; it decides what to do with them.
 
 ## 0.109.0 · Dec 23, 2026
 

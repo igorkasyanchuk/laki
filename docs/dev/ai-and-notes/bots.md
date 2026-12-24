@@ -96,7 +96,8 @@ short outage never stops it; one refused before it asked, no key or endpoint: no
 starts with `Done:` (botSystem asks for one when the task is done) stops following its workspaces too (R101: only the
 ones it owns, `fromBot.id`: one it only messaged keeps its owner's follow; a failed wake gives back only the wakes it
 counted, `was`), and the window
-says it in a notification (`botAsks.ts`); A68: before that, its workspaces' facts (shared/botDone.ts `doneFacts`, pure:
+says it in a notification (`botAsks.ts`); A108: a passed check's event carries what its review left (`checkSays`: notes, asked for but not done,
+weakened tests; counted, listed as data; `laki_bot_workspaces`' `checkNotes` the counts), never against its Done:; A68: before that, its workspaces' facts (shared/botDone.ts `doneFacts`, pure:
 its PR's checks failing, then a failed Done check (R152: `over` too), then an agent tab still running; R82: then one waiting for you, its
 PR's checks still running, a Done check still running; of the event's workspaces and every one it still follows in that
 chat or thread, so a catch-up's report checks them too) may say otherwise: the first one goes to it as one line

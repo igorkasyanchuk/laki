@@ -1337,6 +1337,43 @@ test('R152: a Done: while its Done check is over to the user: said back, and it 
   assert.ok(!or.hits.slice(n).some((h: any) => last(h).includes('Not done yet')))
 })
 
+test('A108: checkSays: a passed check with notes, things not done or weakened tests, counted and cut; nothing to say: undefined', async () => {
+  const { checkSays } = await import('../src/shared/botDone.ts')
+  assert.equal(checkSays(), undefined)
+  assert.equal(checkSays({ review: { agent: 'claude', state: 'pass' }, asked: { agent: 'claude', state: 'done', items: [{ done: true, text: 'a' }] } }, { weakened: 0 }), undefined)
+  const note = Array.from({ length: 7 }, (_, i) => `note ${i} ${'x'.repeat(300)}`).join('\n\n')
+  const s = checkSays({ review: { agent: 'claude', state: 'note', note }, asked: { agent: 'claude', state: 'done', items: [{ done: false, text: 'the docs' }] } }, { weakened: 2 })!
+  assert.equal(s.head, '7 review notes, 1 not done, 2 weakened tests')
+  assert.equal(s.body.split('\n').length, 9)
+  assert.ok(s.body.split('\n').every(l => l.length <= 202))
+  assert.match(s.body, /- and 2 more\nAsked for, not done:\n- the docs$/)
+  assert.deepEqual(checkSays(undefined, { weakened: 1 }), { head: '1 weakened test', body: '', notes: 0, left: 0, weakened: 1 })
+})
+
+test("A108: a passed Done check's review notes and what isn't done reach the bot, a secret in them masked; an LGTM adds nothing", async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Noted.' }))
+  for (const [review, asked] of [['- cart.ts: no test for an empty cart\n- logs ghp_abcdefghijklmnopqrstuvwxyz0123456789 as it starts', 'done: the total\nnot done: the docs'], ['LGTM', 'done: the total']]) {
+    const rig = await fresh(t, { env: { LAKI_AI_API: or.url, FAKE_TURN_MS: '150', FAKE_PROMPT_EVENT: '1', FAKE_REVIEW: review, FAKE_ASKED: asked } })
+    await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+    const p = await rig.rpc('projectAdd', { path: rig.repo })
+    await rig.rpc('projectSet', { id: p.id, config: { lint: 'true', check: { steps: ['lint'], review: 'claude' } } })
+    await rig.rpc('settingsSet', { bots: true })
+    const bot = await rig.rpc('botAdd', { name: 'Helper' })
+    await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'cart', prompt: 'run echo hi > a.txt', bot: bot.id, botKey: BOT_KEY })
+    const said = await until(async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.find((m: any) => m.laki && /Done check passed/.test(m.text))?.text, 'told of its check', 30000)
+    const row = (await rig.rpc('botWorkspaces', { bot: bot.id, botKey: BOT_KEY }))[0]
+    if (review === 'LGTM') {
+      assert.match(said, /its Done check passed(?!, with)/)
+      assert.deepEqual([row.check, row.checkNotes], ['passed', undefined])
+      continue
+    }
+    assert.match(said, /its Done check passed, with 2 review notes, 1 not done:\n/)
+    for (const w of [/no test for an empty cart/, /as it starts/, /- the docs/, /\nIts last answer:/]) assert.match(said, w)
+    assert.doesNotMatch(said, /ghp_abc/)
+    assert.deepEqual([row.check, row.checkNotes], ['passed', '2 review notes, 1 not done'])
+  }
+})
+
 // W53: its PR's conflict wakes it once a head, never on GitHub's UNKNOWN after a push, never while Fix conflicts has it
 test('W53: a PR that conflicts: told once a head, none on UNKNOWN, held against its Done:, shown in its workspaces; laki_update_branch only for one it started', async t => {
   const DONE = 'Done: the login form checks its fields in src/login.ts, PR #17 has the tests.'
