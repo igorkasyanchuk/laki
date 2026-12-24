@@ -10,7 +10,7 @@ import type { Doc } from '../../daemon/doc'
 import type { Deck } from '../../daemon/slides'
 import type { PdfDoc } from '../../daemon/pdf'
 import { fileOf, openKeptLink } from './api'
-import { agentsOwn, type ArtChip, artPick, CHIPS, csvHead, lakiRows } from './artChips'
+import { agentsOwn, type ArtChip, artPick, artStale, CHIPS, csvHead, lakiRows } from './artChips'
 import { recentGroups } from './fold'
 import { Markdown, outlineItems } from './MarkdownView'
 import { Modal, VIEWED } from './panels'
@@ -279,9 +279,10 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
   const [big, setBig] = useState<string | null>(start ?? null) // the file shown big, by path: a reload (a new one first) keeps it
   const [gallery, setGallery] = useState(false) // Larger: every one here big, with its details; the big view over it, back to it as that closes
   const [dir, setDir] = useState('') // the folder shown, '' the storage folder itself
-  const [seen, setSeen] = useState<Record<string, Seen>>({}) // each file's content, by path and time: read once
+  const [seen, setSeen] = useState<Record<string, Seen>>({}) // each file's content, by path and time: read once, let go of past 60 (R159)
   const [auto] = useState(autoPages) // U128: a page runs by itself (not on a phone)
-  const asked = useRef(new Set<string>())
+  const asked = useRef(new Set<string>()) // the last used last
+  const sight = useRef(new Set<string>()) // the cards in view
   const api = useRef(a)
   api.current = a
   useEffect(() => void api.current.list().then(f => (setFiles(f), setErr('')), e => setErr(String(e?.message ?? e))), [ws, n])
@@ -325,13 +326,16 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
   const into = (name: string) => (setDir(dir ? `${dir}/${name}` : name), setBig(null))
   const key = (f: Artifact) => `${f.path}@${f.at}`
   const need = (f: Artifact) => {
-    if (asked.current.has(key(f))) return
-    asked.current.add(key(f))
-    api.current.read(f.path).then(c => setSeen(s => ({ ...s, [key(f)]: c })), e => setSeen(s => ({ ...s, [key(f)]: { error: String(e?.message ?? e) } })))
+    const k = key(f)
+    const had = asked.current.delete(k)
+    asked.current.add(k)
+    const put = (c: Seen) => asked.current.has(k) && setSeen(s => ({ ...s, [k]: c })) // let go of meanwhile: not kept
+    if (!had) api.current.read(f.path).then(put, e => put({ error: String(e?.message ?? e) }))
   }
   // a preview of one of 2 MB or less (a picture comes whole), read as its card comes in sight (AutoThumb); the rest as they're opened
   // a PDF's read draws its pages (the daemon's pdf.ts): only as it's shown big, its first page the card's picture then
   const peek = (f: Artifact) => void (f.size <= 2 << 20 && !linkOf(f.path) && !PDF.test(f.path) && need(f))
+  const peekOf = (f: Artifact) => (on: boolean) => (on ? (sight.current.add(key(f)), peek(f)) : void sight.current.delete(key(f)))
   const i = here && big !== null ? here.findIndex(f => f.path === big) : -1
   const at = here && i >= 0 ? here[i] : null
   const step = (d: number) => here?.length && i >= 0 && setBig(here[(i + d + here.length) % here.length].path)
@@ -342,6 +346,13 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
   const [mc, setMc] = useState<{ src: string; video: boolean } | null>(null) // its source as Comment was pressed: a rewrite meanwhile keeps the notes
   useEffect(() => setMc(null), [at?.path])
   useEffect(() => void (at && !linkOf(at.path) && need(at)), [at])
+  useEffect(() => {
+    if (!files) return
+    const gone = artStale(asked.current, new Set(files.map(key)), new Set([...sight.current, ...(at ? [key(at)] : [])]))
+    if (!gone.length) return
+    for (const k of gone) asked.current.delete(k)
+    setSeen(s => Object.fromEntries(Object.entries(s).filter(([k]) => !gone.includes(k))))
+  }, [files, seen])
   // audio or video shown big: its data URL, asked for then (the strip's previews never carry it); one at a time
   const [play, setPlay] = useState<{ key: string; src?: string; done?: boolean; err?: string } | null>(null)
   const atSeen = at ? seen[key(at)] : undefined
@@ -613,7 +624,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
               onKeyDown={e => (e.key === ' ' && a.quick && !linkOf(f.path) ? (e.preventDefault(), a.quick(f.path)) : (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(e.currentTarget)))}
               {...(a.drag && !linkOf(f.path) && { draggable: true, onDragStart: (e: React.DragEvent) => (e.preventDefault(), a.drag!(f.path)) })}
             >
-              <AutoThumb key={`${f.at}`} page={pageOf(f)} onSeen={() => peek(f)}>{on => live(f, on) || look(f)}</AutoThumb>
+              <AutoThumb key={`${f.at}`} page={pageOf(f)} onSeen={peekOf(f)}>{on => live(f, on) || look(f)}</AutoThumb>
               <span className="art-name">{linkOf(f.path)?.title ?? f.path.split('/').pop()}</span>
               {flat && folderOf(f.path) && <span className="art-dir">{folderOf(f.path)}</span>}
             </div>
@@ -647,7 +658,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
                 {g.ws.map(f => (
               // a div: a page's preview is an iframe, which a button can't hold
               <div key={f.path} role="button" tabIndex={0} className="art-gcard" data-tip={linkOf(f.path) ? linkOf(f.path)!.url : `${f.path} · ${new Date(f.at).toLocaleString()}`} onClick={() => openOne(f)} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openOne(f))} onContextMenu={e => rightClick(e, f)}>
-                <AutoThumb key={`${f.at}`} page={pageOf(f)} onSeen={() => peek(f)}>{on => wideLook(f, on)}</AutoThumb>
+                <AutoThumb key={`${f.at}`} page={pageOf(f)} onSeen={peekOf(f)}>{on => wideLook(f, on)}</AutoThumb>
                 <span className="art-gname">{linkOf(f.path)?.title ?? f.path.split('/').pop()}</span>
                 <span className="art-gmeta">{details(f)}</span>
               </div>

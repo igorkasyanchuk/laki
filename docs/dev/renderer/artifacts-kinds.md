@@ -16,3 +16,8 @@ test:ui's `art-chips` steps.
 V68: the Artifacts gallery in Frosted: its previews and kinds' chips as glass (`--f-fill`, `--f-hi`, `--f-edge`; a picked chip `--f-fill-up`), squircle corners where corner-shape is drawn. A preview's frame (`.art-gframe`) is the theme's `--bg` till its page loads (`.painted`, white then): no white box flashing in dark.
 
 The viewer's and the strip's frames load from the daemon's address (App.tsx `base`, NewWindow.tsx `base`): read again on each connect, so a daemon started again on another port doesn't leave every HTML artifact blank.
+
+**What it keeps in memory** (R159): `Artifacts.tsx`'s `seen` has each read file's content by path and time. `artStale` names
+what goes as the list or `seen` changes: a rewritten or removed file's, then past 60 the ones used longest ago (`asked`, a
+Set in that order); never a card's in view (`sight`, from `AutoThumb`'s `onSeen`) or the one shown big. One let go of is
+read again as it comes in view.

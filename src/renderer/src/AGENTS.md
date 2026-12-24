@@ -32,7 +32,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/Workflows.tsx` | the Workflows page: list, canvas with its blocks and variables sidebar, inspector, file, runs |
 | `src/renderer/src/WorkflowsInspector.tsx` | the Workflows page's inspector, out of Workflows.tsx (E3): the picked block's form, a wait's, a Show you's and a decision's fields, a block's id, its Test, the variables lists |
 | `src/renderer/src/tell.ts` | the quick bar's hand-off (Q1, Q7's show and tell): `handOff`, the call its target gets, a picture's path in the words (pure: `test/tell.test.ts`) |
-| `src/renderer/src/artChips.ts` | U26: the Artifacts strip's chips and filter (`artPick`: a kind's or the words' cards, each chip's count; `lakiRows`: From Laki's rows; `csvHead`: a Data card's table), pure (test/art-chips.test.ts) |
+| `src/renderer/src/artChips.ts` | U26: the Artifacts strip's chips and filter (`artPick`: a kind's or the words' cards, each chip's count; `artStale` (R159): the read contents to let go of; `lakiRows`: From Laki's rows; `csvHead`: a Data card's table), pure (test/art-chips.test.ts) |
 | `src/renderer/src/ArtPick.tsx` | ＋ › Artifacts…: a searchable list of the artifacts on this Mac (this workspace's, other workspaces', deleted ones'), the ticked ones attached by their paths (PromptInput's ＋, the Reader's box) |
 | `src/renderer/src/Ai.tsx` | the AI page: its earlier chats' sidebar, Chat (a thread, the composer, images as thumbnails), Calls and Info tabs |
 | `src/renderer/src/noteClicks.ts` | U138: `keepClick`, `runClick`: what a notification with no tab opens (a bot, a run, a stuck PR), kept by the id main sends back as it's clicked |
