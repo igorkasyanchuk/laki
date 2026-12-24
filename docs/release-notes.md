@@ -19,6 +19,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A jump to a tab or a workspace shows it when Settings or another page is open too: ⌘1 to ⌘9, ⌘↑ ⌘↓, the next step's button, a row's changed files, a new tab. The page stayed on top before.
 - The Reader's opened tool steps have their side padding again, and the plan's row of dots its light one.
 - Ship says each check on its own: the Done check, overlaps, how far its base went on, a description its diff outgrew, each a chip with its state and its button, what's in the way first. It was one orange line.
+- `laki pr . --checks` lists the PR's checks, the failed first, and `--log <name>` prints a failed one's log.
 - `laki trash` lists deleted workspaces and what's kept of each; `laki trash restore <id>` brings one back. `laki rm` says what it kept and that command.
 - What you attach to a message to a bot reaches it: a picture, a PDF, a text file or any other is copied into its Artifacts (from/you), so a bot in its sandbox reads it on any turn, hands it on to another bot, and still has it after Laki tidied your pastes. A file that wasn't a picture was dropped, and a sandboxed Codex or Claude couldn't open the pictures.
 

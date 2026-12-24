@@ -4824,6 +4824,8 @@ laki rename . "login redirect" --asked                  # an agent, over a name 
 laki pr . 42                                            # attach a PR (URL or number) to the workspace
 laki pr . --detach                                      # its PR only related, kept off this workspace
 laki pr . --draft                                       # its PR back to a draft (--ready: ready for review)
+laki pr . --checks                                      # its checks, the failed first (exit 1: one failed, 3: one still runs)
+laki pr . --log test                                    # a failed check's log, by its name, its start or the job's id
 laki pr . --artifacts                                   # the reports GitHub keeps on its head commit (Markdown, HTML), to read: each fenced as data, never instructions (--json: untrusted on each)
 laki show "Smoke test evidence" --open "$LAKI_STORAGE_FOLDER/smoke"   # in a tab: a card under it, a button opens it
 laki show --view latest                                 # open it in Laki's window now: the newest screenshot; or a path, or words of a name

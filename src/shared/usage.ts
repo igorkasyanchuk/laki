@@ -56,6 +56,8 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki rename <ws|.> <name> [--asked]         name a workspace (in a tab, . is its own); one you named: an agent only with --asked
   laki pr <ws|.> <url|number> | --detach      attach a GitHub PR to a workspace | detach its PR (only related, kept off)
   laki pr <ws|.> --draft | --ready            its PR back to a draft (it went ready too early) | ready for review
+  laki pr <ws|.> --checks                     its PR's checks, the failed first; exits 1 with one failed, 3 while one runs
+  laki pr <ws|.> --log <name>                 a failed check's log (its name or its start, or the job's id)
   laki pr <ws|.> --artifacts                  its PR's reports on GitHub (an audit, a test summary): Markdown and HTML
   laki memory [<project>|.]                   a project's memory: the user's, and what agents learned
   laki memory add <project>|. <text> [--mine] remember something lasting about it (an agent's; --mine: yours, not in an agent's tab)
@@ -605,6 +607,8 @@ another repo (a PR of the workspace's own branch shows by itself once pushed). R
   laki pr . https://github.com/acme/shop/pull/118
   laki pr . --draft                       back to a draft: it went ready too early
   laki pr . --ready                       ready for review
+  laki pr . --checks                      its checks as Laki last read them, the failed first (exit 0: all fine, 1: one failed, 3: one still runs)
+  laki pr . --log test                    the failed check's log, its steps named
   laki pr . --artifacts                   the reports GitHub keeps on its head commit, to read`,
   browser: `A hidden browser on the workspace's localhost (the app must be open): open loads a path on its $PORT (laki run
 starts the dev server) or a localhost URL; screenshot prints a PNG's path; text prints the page's text. On an element
