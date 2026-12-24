@@ -433,13 +433,14 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     if (to) setRe('')
     setImgs([])
     if (sendsToEnd(look)) pin(true)
-    const msg = withReply(to, withImages(withMentions(t, api.mentions?.(tab) ?? []), was)) // a line for each @ it names
+    const words = withMentions(t, api.mentions?.(tab) ?? []) // a line for each @ it names
+    const msg = withReply(to, withImages(words, was))
     const turn = tm.model || tm.effort ? { ...(tm.model && { model: tm.model }), ...(tm.effort && { effort: tm.effort }), keep: !!tm.keep || !liveModel } : undefined
     if (turn) setTm({})
     const files = was.filter(i => !i.secret).map(i => i.path) // C12: its turn's (askedFiles); a secret's file never
     // U132: in the chat at once, till its transcript has it; one Laki queues shows in the queue's strip instead
     const key = `${Date.now()}.${Math.random()}`
-    setWay(w => [...w, { key, tab: tab.id, text: msg, shows: t, pics: was.filter(i => !i.secret), after: (said?.length ?? 0) + earlier, state: 'sending' }])
+    setWay(w => [...w, { key, tab: tab.id, text: msg, ...(was.length && { words: withReply(to, words) }), shows: t, pics: was.filter(i => !i.secret), after: (said?.length ?? 0) + earlier, state: 'sending' }])
     const drop = () => setWay(w => w.filter(x => x.key !== key))
     const went = (r?: { queued?: number; steered?: boolean }) => (r?.queued ? drop() : setWay(w => w.map(x => (x.key === key ? { ...x, state: r?.steered ? 'steered' : 'sent' } : x))))
     void (turn ? daemon.call('send', { target: tab.id, text: msg, ...(files.length && { attached: files }), ...turn }) : api.send(tab.id, msg, files)).then(r => went(r as Parameters<typeof went>[0])).catch((e: Error) => (drop(), setDraft(([r, v]) => [r || to, unsentInto(t, v)]), setImgs(x => [...was, ...x]), turn && setTm({ ...turn, open: true, err: e.message })))

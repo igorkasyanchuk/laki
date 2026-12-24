@@ -832,11 +832,15 @@ function holdDone(b: Bot, chat: string, fact: string, about?: string[], hops = 0
   doneAsked.add(b.id)
   changed()
   const free = () => (doneAsked.delete(b.id), changed())
-  wake!.ask(chat, DONE_FACT(fact), hops ? { hops } : undefined).then(
+  askAgain(chat, DONE_FACT(fact), hops, about).then(
     r => (free(), about && /^\s*Done:/i.test(r.text ?? '') && (botOut(b.id, r.text, about), doneRest(b, chat, r.text!, hops, about))),
     (e: Error) => (free(), log(`bot ${b.name}: ${e.message}`)),
   )
 }
+// a follow-up of Laki's (DONE_FACT, DONE_ASK), and while its turn runs the workspaces it's about, by chat: botTurnEnd
+// weighs its Done: against the ones the bot only messaged too
+const againAbout = new Map<string, string[]>()
+const askAgain = (chat: string, text: string, hops: number, about: string[] = []) => (againAbout.set(chat, about), wake!.ask(chat, text, hops ? { hops } : undefined).finally(() => againAbout.delete(chat)))
 // a turn of its ended (ai.ts aiAsk): a lane's line in the main chat; A107: a Done: at the end of the user's own turn
 // looked at as a wake-up's is; tg: the turn came from Telegram, so its held Done: goes there (one from the window: never)
 // by: the bot whose message it answered (its answer goes back to it by itself); woken: botsWake looks at it
@@ -844,7 +848,7 @@ export function botTurnEnd(chat: string, text: string, asked: boolean, o: { own:
   if (botThreadOf(chat)) botLaneEnd(chat, text, asked)
   const b = botOf(chat)
   if (!b || o.woken || asked || !wake || !/^\s*Done:/i.test(text)) return
-  const { fact, ws } = against(b, chat)
+  const { fact, ws } = against(b, chat, againAbout.get(chat))
   if (!fact) return doneUp(b, text, o.hops, ws, o.by)
   if (o.own) setImmediate(holdDone, b, chat, fact, o.tg ? ws : undefined) // once this turn has let go of the chat
 }
@@ -1264,7 +1268,7 @@ export function botPicked(q: NonNullable<BotSaid['asks']>, signal?: AbortSignal)
     const end = (f: () => void) => (clearInterval(t), signal?.removeEventListener('abort', stop), f())
     const stop = () => end(() => no(signal!.reason))
     const t = setInterval(() => {
-      const msgs = wake?.msgs(q.chat) ?? []
+      const msgs = (() => { try { return wake?.msgs(q.chat) ?? [] } catch { return [] } })() // its bot or thread deleted: ai.ts' thread throws, and nobody catches a timer's
       const i = msgs.findIndex(m => m.ask?.id === id)
       if (i < 0) return end(() => no(new Error('its question to the user is gone (a fresh chat, or the bot was deleted)')))
       const after = msgs.slice(i + 1)
@@ -1821,7 +1825,7 @@ export function botsWake() {
         if (doneOk((r.text ?? '').trim().split('\n')[0], tasks) || !wake) return up(), stop()
         doneAsked.add(id)
         changed()
-        wake.ask(chat, DONE_ASK, hops ? { hops } : undefined).then(
+        askAgain(chat, DONE_ASK, hops, its).then(
           a => (doneAsked.delete(id), /^\s*Done:/i.test(a.text ?? '') ? doneRest(b, chat, a.text!, hops, its) /* the rest told as that turn ended (botTurnEnd) */ : up(), stop(), changed()),
           () => (doneAsked.delete(id), up(), stop(), changed()),
         )

@@ -1225,7 +1225,9 @@ export type ReaderKid = { id: string; task: string; steps: string[]; more?: numb
 // C11: the pictures a tool line names (Read: shot.png, Bash: screencapture -x a/b.webp): png, jpeg and webp paths, each
 // once, 4 at most; the daemon's toolPic decides which it serves (this workspace's only)
 export const picsIn = (text: string) => [...new Set([...text.matchAll(/(?:^|[\s'"`(=:])((?:~|\.{1,2})?\/?(?:[\w.@+-]+\/)*[\w.@+-]+\.(?:png|jpe?g|webp))(?=$|[\s'"`),:;])/gim)].map(m => m[1]))].slice(0, 4)
-export type ReaderLine = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new' | 'think'; text: string; took?: number /* think: ms */; kid?: ReaderKid; found?: Found[] /* #10: its search steps' results */; shown?: SaidShow[] /* F39: what it showed you */; ids?: string[] /* C31: a tool run's, each line's call */; bad?: number[] /* the lines that failed */; fail?: number; stopped?: true; at?: number; end?: number; cost?: number }
+export type ReaderLine = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new' | 'think'; text: string; took?: number /* think: ms */; kid?: ReaderKid; found?: Found[] /* #10: its search steps' results */; shown?: SaidShow[] /* F39: what it showed you */; ids?: string[] /* C31: a tool run's, each line's call */; bad?: number[] /* the lines that failed */; fail?: number; stopped?: true; mid?: true /* U132: yours, typed into a running turn */; at?: number; end?: number; cost?: number }
+// where a turn starts: your message, not one typed into a running turn; a new session
+const startsTurn = (x: ReaderLine) => x.who === 'new' || (x.who === 'you' && !x.mid)
 // a turn's cost, about: $0.21, a small one $0.0040; none: nothing
 const usd = (n?: number) => (n ? (n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`) : '')
 // F6: a message's time: today's as 14:02, an older one's with its day (9 Nov 14:02; another year's with the year)
@@ -1265,13 +1267,16 @@ export const reusePrompt = (was: string, prompt: string) => (was.trim() ? `${was
 export function readerTimes(said: ReaderLine[], running: boolean, now = Date.now()) {
   const out: (string | undefined)[] = said.map(x => (x.who === 'you' && x.at ? saidTime(x.at, now) : undefined))
   let you: ReaderLine | undefined
+  let cost: number | undefined // the turn's: its message's, and each one's typed into it
   said.forEach((x, i) => {
-    if (x.who === 'you' || x.who === 'new') return void (you = x.who === 'you' ? x : undefined)
+    if (startsTurn(x)) (you = x.who === 'you' ? x : undefined), (cost = undefined)
+    if (x.cost !== undefined) cost = (cost ?? 0) + x.cost
+    if (x.who === 'you' || x.who === 'new') return
     const next = said[i + 1]
     const end = x.end ?? x.at
-    if ((next ? next.who !== 'you' && next.who !== 'new' : running) || !end) return
+    if ((next ? !startsTurn(next) : running) || !end) return
     const took = you?.at && end > you.at ? tookText(end - you.at) : ''
-    out[i] = [saidTime(end, now), took, usd(you?.cost)].filter(Boolean).join(' · ')
+    out[i] = [saidTime(end, now), took, usd(cost)].filter(Boolean).join(' · ')
   })
   return out
 }
@@ -1335,8 +1340,8 @@ export function readerShown(said: ReaderLine[], tools: ReaderTools | undefined, 
     let live = running
     let answered = false
     return said.toReversed().map(x => {
-      const mine = x.who === 'you' || x.who === 'new' // a turn starts here: what's before it is another's
-      const show = live || mine || x.who === 'screen' || !!x.stopped || !!x.kid || (x.who === 'agent' && !answered)
+      const mine = startsTurn(x) // what's before it is another turn's
+      const show = live || mine || x.who === 'you' || x.who === 'screen' || !!x.stopped || !!x.kid || (x.who === 'agent' && !answered)
       answered = !mine && (answered || x.who === 'agent')
       if (mine) live = false
       return show
@@ -1347,7 +1352,7 @@ export function readerShown(said: ReaderLine[], tools: ReaderTools | undefined, 
     if (x.who === 'think') return false // a thought goes with its steps; the last one, at work, shows (above)
     if (x.who === 'tool') return (tools === 'ok' && !!x.fail) || !!x.stopped || !!x.kid // stopped: its Stopped line with it; kid: a subagent's launch, always
     const next = said[i + 1]
-    return tools === 'ok' || !next || next.who === 'you' || next.who === 'new'
+    return tools === 'ok' || !next || startsTurn(next)
   })
 }
 

@@ -263,7 +263,8 @@ export async function opinionLast(o: { ws: string; sent?: number[] }): Promise<(
 }
 
 // a turn ended: check the workspace if anything changed since the last check (or since its base, the first time)
-export async function check(tab: Tab, o: { force?: boolean } = {}) {
+// after: a turn that ended while another's check ran (again)
+export async function check(tab: Tab, o: { force?: boolean; after?: boolean } = {}) {
   const ws = state.workspaces.find(w => w.id === tab.workspace)
   const c = ws && checkOf(ws)
   if (!ws || !c) return
@@ -277,8 +278,9 @@ export async function check(tab: Tab, o: { force?: boolean } = {}) {
     wsLog(ws, `check: can't read the worktree: ${(e as Error).message}`)
   }
   const prev = lastTree.get(ws.id) ?? (await baseTree(ws)) // what this turn is compared with: its facts' paths
-  // nothing changed since the last check (or since its base): skipped, unless that check failed (still failing: its tries go on)
-  if (!o.force && tree && was?.status !== 'failed' && tree === prev) return void say(ws, tab, 'skipped', '')
+  // nothing changed since the last check (or since its base): skipped, unless that check failed (still failing: its tries
+  // go on; not after's: the tab it was run for has its output, and works on it)
+  if (!o.force && tree && (o.after || was?.status !== 'failed') && tree === prev) return void say(ws, tab, 'skipped', '')
   if (tree) lastTree.set(ws.id, tree)
   const cfg = projectConfig(ws)
   const run: CheckRun = { tab: tab.id, status: 'checking', steps: (c.steps ?? []).map(name => ({ name, state: 'wait' })), tries: o.force ? 0 : (was?.tries ?? 0), at: Date.now(), ...(c.review && { review: { agent: c.review, state: 'wait' } }) }
@@ -349,7 +351,8 @@ export async function check(tab: Tab, o: { force?: boolean } = {}) {
     changed()
     const next = again.get(ws.id)
     again.delete(ws.id)
-    if (next) setTimeout(async () => { for (const t of next) if (state.tabs.includes(t)) await checkTold(t) }, 0) // one after another: each tab's end is told once, a tree unchanged since: skipped
+    if (run.status === 'failed') next?.delete(tab) // what failed is on its way to it: that turn's end is checked and told
+    if (next) setTimeout(async () => { for (const t of next) if (state.tabs.includes(t)) await checkTold(t, { after: true }) }, 0) // one after another: each tab's end is told once, a tree unchanged since: skipped
   }
 }
 
@@ -467,13 +470,13 @@ export function checkTidy() {
 checkHooks.will = tab => wants(tab) || tab.goalRun?.state === 'working' // A1b: the goal's check tells its end
 checkHooks.prompt = (tab, prompt) => goalPrompt(tab, prompt)
 turnStarts.add(tab => void (proofs.get(tab.workspace)?.tab === tab.id && proofs.delete(tab.workspace) && changed())) // its next turn: the card was the last one's
-const checkTold = (tab: Tab, force = false) =>
-  check(tab, { force }).catch(e => {
+const checkTold = (tab: Tab, o?: Parameters<typeof check>[1]) =>
+  check(tab, o).catch(e => {
     wsLog({ id: tab.workspace }, `check: ${(e as Error).message}`)
     const ws = state.workspaces.find(w => w.id === tab.workspace)
     if (ws) for (const f of checkEnds) f(ws, tab, 'skipped', '') // the turn's end still told (Bots wait for it)
   })
-checkHooks.again = tab => (ws => !!ws && !!checkOf(ws) && (void checkTold(tab, true), true))(state.workspaces.find(w => w.id === tab.workspace))
+checkHooks.again = tab => (ws => !!ws && !!checkOf(ws) && (void checkTold(tab, { force: true }), true))(state.workspaces.find(w => w.id === tab.workspace))
 turnEnds.add((tab, o) => {
   if (!o.limit && !o.failed && wants(tab)) void checkTold(tab)
   if (tab.goalRun?.state === 'working') void goalEnd(tab, o).catch(e => wsLog({ id: tab.workspace }, `goal: ${(e as Error).message}`))

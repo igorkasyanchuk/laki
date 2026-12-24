@@ -286,6 +286,24 @@ test('W61: a Bot block waits while its bot asks you, past its timeout; your pick
   assert.deepEqual([said2.status, said2.vars['steps.q.answer'], marks()], ['done', 'Fine as it is.', 2])
 })
 
+test("W61: a bot deleted while a Bot block waits on its question to you: the block fails, saying so, and nothing is thrown", async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  await rig.rpc('flowSave', { id: 'asks', text: ASKS('helper').replace('out: verdict\n', '') })
+  or.answers.push(call('laki_ask', { question: 'Which one?', options: ['Keep it', 'Drop it'] }))
+  const run = await rig.rpc('flowStart', { workflow: 'asks', project: p.id, task: 'the login page' })
+  await until(async () => (await rig.rpc('flowGet', { id: run.id })).log.some((l: string) => /Helper asks you/.test(l)), 'it waits for you')
+  await rig.rpc('botRm', { id: bot.id })
+  const done = await until(async () => (r => r.status !== 'running' && r)(await rig.rpc('flowGet', { id: run.id })), 'it ended')
+  assert.equal(done.status, 'failed')
+  assert.match(done.log.join('\n'), /its question to the user is gone/)
+  assert.equal((await rig.rpc('state')).trouble, undefined)
+})
+
 test("W61: a bot messaged by another that asks the user first: its sender told so, its answer once they picked", async t => {
   const or = await openrouter(t, [], (b: any) => {
     const q = said(b.messages.findLast((m: any) => m.role === 'user'))

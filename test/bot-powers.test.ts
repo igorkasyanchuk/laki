@@ -1880,6 +1880,48 @@ test("A109: a thin Done: asked about, then a good one: the bot that asked hears 
   assert.equal((await back()).length, 1, 'once')
 })
 
+test("A112: a helper that says Done: again while a workspace it only messaged still fails: its lead isn't told till it's so", async t => {
+  const DONE = 'Done: fixed the login form validation in src/login.ts and opened PR #17 with new tests.'
+  const last = (b: any) => (m => (typeof m.content === 'string' ? m.content : m.content.map((x: any) => x.text ?? '').join('')))(b.messages.findLast((m: any) => m.role === 'user'))
+  let target = ''
+  const or = await openrouter(t, [], (b: any) => {
+    const tool = b.messages.at(-1).role === 'tool'
+    if (/own\.\]\nget login/.test(last(b))) return tool ? reply({ content: 'Sent it.' }) : call('laki_send', { target, text: 'hush: fix it' })
+    return reply({ content: /What happened in|Not done yet/.test(last(b)) ? DONE : 'Noted.' })
+  })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  mkdirSync(rig.env.FAKE_GH)
+  const pr = (conclusion: string) => writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 17, title: 'Login', state: 'OPEN', url: 'https://github.com/o/r/pull/17', headRefOid: 'abc', mergeable: 'MERGEABLE', statusCheckRollup: [{ __typename: 'CheckRun', name: 'ci', status: 'COMPLETED', conclusion }] }))
+  pr('FAILURE')
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  target = (await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'yours' })).id // the user's own, no bot's
+  const tab = await until(async () => (x => x?.status === 'idle' && x)(await rig.tab(target)), 'its agent')
+  await until(async () => /> $/m.test(await rig.screen(tab.id)), 'its prompt')
+  const [lead, hand] = [await rig.rpc('botAdd', { name: 'Lead' }), await rig.rpc('botAdd', { name: 'Hand' })]
+  await rig.rpc('botSet', { id: hand.id, under: lead.id })
+  const checks = async (is: string) => (await rig.rpc('prRefresh', { ws: target }), await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === target).pr?.checks === is, `its checks ${is}`))
+  const idle = () => until(async () => !(await rig.rpc('aiState', { chat: `bot:${hand.id}` })).busy, 'its turn over')
+  const told = async () => (await rig.rpc('aiState', { chat: `bot:${lead.id}` })).chat.filter((m: any) => m.laki && /Hand, your helper, is done/.test(m.text)).length
+  const work = async () => {
+    await rig.rpc('botAsk', { id: hand.id, text: 'get login fixed' })
+    await until(async () => (await rig.tab(target)).status === 'running', 'at work')
+    await idle()
+    await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: 'Pushed.' } })
+  }
+  await checks('fail')
+  await work()
+  await until(() => or.hits.some((h: any) => /Not done yet: PR #17 checks failing/.test(last(h.body))), 'said back')
+  await idle()
+  await sleep(500)
+  assert.equal(await told(), 0)
+  pr('SUCCESS')
+  await checks('pass')
+  await work()
+  await until(async () => (await told()) === 1, 'its lead hears')
+})
+
 // F56: a line kept twice adds nothing, so a full memory loses no other line for it
 test('F56: laki_bot_remember of a line it has, learned or yours, adds nothing and drops nothing', async t => {
   const rig = await fresh(t)

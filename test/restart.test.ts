@@ -670,3 +670,28 @@ test('R131: a trash Restore cut half way goes on from its own worktree: files, q
   assert.equal(readFileSync(join(other.path, 'theirs.txt'), 'utf8'), 'theirs\n')
   assert.ok(!existsSync(join(other.path, 'wip.txt')))
 })
+
+test("#S1: what a program prints in the millisecond of a save is kept by the next one", async () => {
+  process.env.LAKI_HOME ??= mkdtempSync(join(tmpdir(), 'laki-screens-'))
+  const { screensSave } = await import('../src/daemon/screens.ts')
+  const { sessions, state } = await import('../src/daemon/core.ts')
+  const { dir } = await import('../src/daemon/dir.ts')
+  assert.ok(dir.startsWith(tmpdir()), dir) // never yours
+  let text = '$ echo MARK'
+  const now = Date.now
+  const at = now()
+  state.workspaces.push({ id: 'w-ms' } as never)
+  state.tabs.push({ id: 't-ms', kind: 'shell', workspace: 'w-ms' } as never)
+  sessions.set('t-ms', { lastOutput: at, saved: () => text } as never)
+  try {
+    Date.now = () => at
+    screensSave()
+    text += '\nMARK' // the same millisecond: lastOutput as it was
+    Date.now = () => at + 400
+    screensSave()
+    assert.match(readFileSync(join(dir, 'screens', 't-ms.txt'), 'utf8'), /\nMARK$/)
+  } finally {
+    Date.now = now
+    sessions.delete('t-ms'), state.tabs.pop(), state.workspaces.pop()
+  }
+})

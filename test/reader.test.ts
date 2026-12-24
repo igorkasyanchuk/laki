@@ -10,7 +10,7 @@ import { matchesIn, stepTo } from '../src/renderer/src/findText.ts'
 import { typedOf } from '../src/shared/promptHistory.ts'
 import { runsLabel } from '../src/shared/modelLabel.ts'
 import { landed, readingAt, wayWords, workOf, workWords } from '../src/renderer/src/readerTurns.ts'
-import { keepsEnd, latestSays, leftAt, picsIn, promptsOf, readerShown, replySource, replyTo, reusePrompt, sendsToEnd, unsentInto } from '../src/renderer/src/text.ts'
+import { keepsEnd, latestSays, leftAt, picsIn, promptsOf, readerShown, readerTimes, replySource, replyTo, reusePrompt, sendsToEnd, unsentInto } from '../src/renderer/src/text.ts'
 
 const line = (o: object) => JSON.stringify(o) + '\n'
 
@@ -695,6 +695,11 @@ test('U132: landed: a sent message goes once a later line of yours holds it, eac
   assert.deepEqual(landed([m('Fix  it\nnow ', 2)], [...chat, you('[Laki] b.ts changed since your last turn\n\nFix it\nnow\n\n@shop: its folder')]), [], 'text round it')
   assert.deepEqual(landed([m('late', 500)], [you('late')], 500), [], 'counted with the ones above the window')
   assert.equal(landed([m('late', 501)], [you('late')], 500).length, 1)
+  // claude takes a picture's path out of the words and has the picture itself: a line of its own here
+  const pic = { text: 'Fix this\n\n/x/shot.png', words: 'Fix this', after: 2 }
+  assert.deepEqual(landed([pic], [...chat, you('[Image #1] Fix this'), you('[an image]')]), [], 'with a picture')
+  assert.deepEqual(landed([{ text: '/x/shot.png', words: '', after: 2 }], [...chat, you('[an image]')]), [], 'a picture alone')
+  assert.equal(landed([{ text: '/x/shot.png', words: '', after: 2 }], chat).length, 1, 'not there yet')
   assert.deepEqual([wayWords('sending', 'Claude Code'), wayWords('sent', 'Codex'), wayWords('steered', 'Claude Code')], ['Sending…', 'Sent', 'Claude Code reads it at its next step'])
 })
 
@@ -714,6 +719,16 @@ test("U132: a turn's cost has what came after a message typed into it; the turn 
   assert.equal(cost(you('Before') + ans('z') + you('Fix it') + ans('a') + mid + ans('b')), one * 2)
   assert.equal(cost(you('Fix it') + ans('a') + mid), one, 'nothing came after it yet')
   assert.equal(cost(you('Fix it')), undefined)
+})
+
+test('U132: a message typed into a running turn starts none: the turn at work stays whole, a finished one keeps its last answer, its end and cost once', () => {
+  const said = [{ who: 'you' as const, text: 'Fix it', at: 1000, cost: 0.1 }, { who: 'agent' as const, text: 'Looking.', at: 2000 }, { who: 'tool' as const, text: 'Read: a', at: 3000 }, { who: 'you' as const, text: 'and the tests', mid: true as const, at: 4000, cost: 0.2 }, { who: 'tool' as const, text: 'Edit: a', at: 5000 }, { who: 'agent' as const, text: 'Fixed.', at: 61_000 }]
+  assert.deepEqual(readerShown(said, 'fold', true), said.map(() => true), 'at work: whole')
+  assert.deepEqual(readerShown(said, 'fold', false), [true, false, false, true, false, true])
+  assert.deepEqual(readerShown(said, 'final', false), [true, false, false, true, false, true])
+  const times = readerTimes(said, false)
+  assert.deepEqual([times[1], times[2], times[4]], [undefined, undefined, undefined], 'no end before its end')
+  assert.match(times[5]!, / · 1m 0s · \$0\.30$/)
 })
 
 test("U133: readingAt: at the end of a tall answer its start is offered; inside it, how far; one that fits, or whose start is in sight, nothing", () => {

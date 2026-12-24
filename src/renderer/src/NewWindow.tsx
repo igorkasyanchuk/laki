@@ -155,6 +155,7 @@ export function AiWindow() {
   return (
     <>
       <AiPage compact view={view} settings={view.settings.ai ?? {}} workspaces={view.workspaces.filter(w => !w.archived).map(w => ({ id: w.id, name: w.name || w.id }))} onClose={() => window.close()} shot={shot} inserts={windowInserts(view)} />
+      <SayRegion quiet={!!view.dnd || !!view.settings.recording} />
       <AskHost />
       <VoiceBar />
       <Tips />
