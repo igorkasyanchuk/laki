@@ -192,7 +192,7 @@ export type AppSettings = Paint & {
   keepStorage?: boolean // C5: a deleted workspace's artifacts kept (unset: kept; false: deleted with it)
   storageDays?: number // a storage folder's file not changed for this many days goes (unset: STORAGE_DAYS; 0: never)
   tabsAt?: 'top' | 'bottom' | 'left' | 'right' // where the tabs are (unset: top)
-  panelAt?: 'right' | 'bottom' | 'auto'; agentLive?: boolean; predictTyping?: 'off' | 'auto' | 'always' // #4: the side panel's place (unset: right); #1: the agent browser's Live view (unset: on); #9 (unset: off)
+  panelAt?: 'right' | 'bottom' | 'auto'; agentLive?: boolean; predictTyping?: 'off' | 'auto' | 'always'; screenReader?: 'auto' | 'on' | 'off' /* U147 */ // #4: the side panel's place (unset: right); #1: the agent browser's Live view (unset: on); #9 (unset: off)
   finishedRows?: boolean // Needs you's finished turns as rows
   projectBadges?: boolean // #5: badges (a repo's picture, two letters) for projects with no icon; on unless false
   density?: 'compact' | 'regular' | 'roomy' // space and control heights (themes.ts)
@@ -2623,7 +2623,7 @@ export function SettingsPage(p: {
                   <Switch className="switch-row" on={s.editKeys !== false} onChange={v => set({ editKeys: v })}>
                     <Says title="Mac editing keys" hint="⌘← ⌘→ to the line's start and end, ⌥← ⌥→ a word at a time, ⌘⌫ the line before the cursor" />
                   </Switch>
-                  {row('A file path clicked', "⌘-click on src/app.ts:42 in a terminal; ⌘⌥-click opens it the other way", 'fileClick', 'preview', ['preview', 'editor'], v => (v === 'editor' ? 'Your editor (Open in)' : "Laki's preview, at its line"))}
+                  {row('A file path clicked', "⌘-click on src/app.ts:42 in a terminal; ⌘⌥-click opens it the other way", 'fileClick', 'preview', ['preview', 'editor'], v => (v === 'editor' ? 'Your editor (Open in)' : "Laki's preview, at its line"))} {row('Screen reader', "VoiceOver reads a terminal's text and what's new in it. Auto: while a screen reader is on, on this Mac", 'screenReader', 'auto', ['auto', 'on', 'off'], v => ({ auto: 'Auto', on: 'On', off: 'Off' })[v])}
                 </div>
               </Group>
             </>

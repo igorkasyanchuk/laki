@@ -1660,6 +1660,10 @@ export function rollCols(from: string, to: string) {
   return [...b].map((c, i) => ({ from: a[i], to: c, rolls: a[i] !== c && (d(a[i]) || a[i] === ' ') && (d(c) || c === ' ') }))
 }
 
+// U147: xterm's own accessible tree and announcements (screenReaderMode), off by itself: its text is a canvas. os: a screen
+// reader is on, main's word; undefined: nobody says (remote access, a phone), so auto is off
+export const screenReaderOn = (v?: 'auto' | 'on' | 'off', os?: boolean) => v === 'on' || (v !== 'off' && os === true)
+
 // Settings › Terminal › Smooth scrolling (termSmooth, on unless false): xterm's smoothScrollDuration, its glide for your
 // scrolling (a wheel, ⇞ ⇟, a jump to the end). Output at the bottom follows at once either way: xterm 6 syncs the
 // viewport to new lines without the animation (Viewport._sync). None with Motion: None or the system's Reduce motion

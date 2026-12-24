@@ -1030,7 +1030,7 @@ export function BotTerm({ b, view }: { b: BotView; view: View }) {
     )
   return (
     <div className="bot-term">
-      <Term key={`${t.id}${transparent() ? ':clear' : ''}`} tab={t.id} cwd={w.path} fontSize={s.fontSize ?? FONT_SIZE} fontFamily={s.fontFamily} copyOnSelect={s.copyOnSelect !== false} editKeys={s.editKeys !== false} theme={paintKey(paintOf(s))} look={termLook(s)} glide={s.termCursorGlide === true} onFile={p => void bridge?.openPath?.(p)} />
+      <Term key={`${t.id}${transparent() ? ':clear' : ''}`} tab={t.id} cwd={w.path} fontSize={s.fontSize ?? FONT_SIZE} fontFamily={s.fontFamily} copyOnSelect={s.copyOnSelect !== false} editKeys={s.editKeys !== false} theme={paintKey(paintOf(s))} look={termLook(s)} reader={s.screenReader} glide={s.termCursorGlide === true} onFile={p => void bridge?.openPath?.(p)} />
     </div>
   )
 }

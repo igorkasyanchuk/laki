@@ -266,18 +266,20 @@ function ShownReply({ name, onSend }: { name: string; onSend: (text: string) => 
 // U59: the corner's pile: a click within EARLY_MS of a card appearing or moving is one meant for what was there (a key's
 // press, detail 0, is always yours); those that come while the pointer is over it wait (hold), so nothing moves under it;
 // one that goes lets the others glide to their place (V49)
-function Pile({ order, hold, children }: { order: string; hold?: (on: boolean) => void; children: ReactNode }) {
+function Pile({ order, empty, hold, children }: { empty: boolean; order: string; hold?: (on: boolean) => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   const since = useRef(0)
   useLayoutEffect(() => void (since.current = performance.now()), [order])
   useFlip(box, '.shown-pops')
   const off = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => (clearTimeout(off.current), hold?.(false)), []) // the last card closed under the pointer: no leave comes
+  useEffect(() => void (empty && (clearTimeout(off.current), hold?.(false))), [empty]) // the last card closed under the pointer: no leave comes
+  useEffect(() => () => clearTimeout(off.current), [])
   return (
     <div
       ref={box}
       className="shown-pops"
-      role="status"
+      role="status" // U148: there while it's empty, clicks through it (.shown-pops): what comes into it is read
+      aria-atomic={false}
       onClickCapture={e => e.detail > 0 && performance.now() - since.current < EARLY_MS && (e.preventDefault(), e.stopPropagation())}
       onPointerEnter={() => (clearTimeout(off.current), hold?.(true))}
       onPointerLeave={() => void (off.current = setTimeout(() => hold?.(false), 200))} // the gap between two cards
@@ -297,10 +299,9 @@ export function ShownPops({ shows, notices = [], onShow, onOpenRun, onClose }: {
   const { cards: pops, more, from } = showCards(shows, all ? Infinity : undefined, held?.cards)
   const notes = held ? notices.filter(n => held.notes.includes(String(n.key))) : notices
   const late = more + notices.length - notes.length
-  if (!pops.length && !notices.length && !more) return null
   const drawn = { cards: pops.map(p => p.key), notes: notes.map(n => String(n.key)) }
   return (
-    <Pile order={[...drawn.notes, ...drawn.cards].join()} hold={on => setHeld(on ? drawn : undefined)}>
+    <Pile empty={!pops.length && !notices.length && !more} order={[...drawn.notes, ...drawn.cards].join()} hold={on => setHeld(on ? drawn : undefined)}>
       {notes}
       {pops.map(p => (
         <PopCard key={p.key} p={p} onShow={() => onShow(p.key)} onOpenRun={() => onOpenRun(p)} onClose={() => (onClose(p.key), refocus())} />
@@ -388,9 +389,8 @@ export function useNotices() {
 // a floated window's (a tab's, Laki AI's, the simulator's): the same cards, without Open (the app's window has it)
 export function FloatNotices() {
   const { notices, answer } = useNotices()
-  if (!notices.length) return null
   return (
-    <Pile order={notices.map(n => n.id).join()}>
+    <Pile empty={!notices.length} order={notices.map(n => n.id).join()}>
       {notices.map(n => (
         <NoticeCard key={n.id} n={n} onAnswer={c => answer(n, c)} />
       ))}

@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('laki', {
   browse: (r: object): Promise<unknown> => ipcRenderer.invoke('browse', r), // the agent browser's op (main's hidden window)
   onFocusTab: (cb: (tab: string, panel?: string, file?: string) => void) => ipcRenderer.on('focus-tab', (_e, tab: string, panel?: string, file?: string) => cb(tab, panel, file)), // panel: changes (the island's Review)
   onEarn: (cb: (id: string) => void) => void ipcRenderer.on('earn', (_e, id: string) => cb(id)), // an achievement main saw: the global hotkey, a bubble's click
+  onScreenReader: (cb: (on: boolean) => void) => (ipcRenderer.on('screen-reader', (_e, on) => cb(on === true)), void ipcRenderer.invoke('screen-reader').then(on => cb(on === true))), // U147: VoiceOver or another is on: now, and as it changes
   onFront: (cb: (on: boolean) => void) => ipcRenderer.on('front', (_e, on: boolean) => cb(on)), // Laki in front of other apps, or not
   onBrowserTab: (cb: (url: string, front: boolean, from?: number) => void) => ipcRenderer.on('browser-tab', (_e, url: string, front: boolean, from?: number) => cb(url, front, from)), // a Browsers page's link to a new tab
   onPageAsk: (cb: (ask: object) => void, end: (id: number) => void) => (ipcRenderer.on('page-ask', (_e, a: object) => cb(a)), ipcRenderer.on('page-ask-end', (_e, id: number) => end(id))), // #3: a page's sign-in or prompt(), and its end

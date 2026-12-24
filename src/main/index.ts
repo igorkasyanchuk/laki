@@ -994,6 +994,9 @@ function trackGlass(w: BrowserWindow, o: GlassOpts) {
 const glassAgain = () => {
   for (const w of BrowserWindow.getAllWindows()) applyGlass(w)
 }
+// U147: a screen reader on (VoiceOver), for the terminals' Screen reader: Auto
+ipcMain.handle('screen-reader', () => app.accessibilitySupportEnabled === true)
+app.on('accessibility-support-changed', (_e, on) => BrowserWindow.getAllWindows().forEach(w => w.webContents.send('screen-reader', on)))
 let reducedWas = nativeTheme.prefersReducedTransparency
 let darkWas = nativeTheme.shouldUseDarkColors // V18: Tinted's tint is lighter in Light: set again as Dark Mode flips (sunset's too)
 nativeTheme.on('updated', () => (reducedWas !== nativeTheme.prefersReducedTransparency || darkWas !== nativeTheme.shouldUseDarkColors) && ((reducedWas = nativeTheme.prefersReducedTransparency), (darkWas = nativeTheme.shouldUseDarkColors), glassAgain()))

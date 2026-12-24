@@ -200,6 +200,7 @@ export function bodyOf(app: AppCtx) {
                     editKeys={settings.editKeys !== false}
                     theme={theme}
                     look={termLook(settings)}
+                    reader={settings.screenReader}
                     glide={settings.termCursorGlide === true}
                     shell={byId(id)?.kind === 'shell'}
                     onCmdMenu={(e, run) => openMenu(e, cmdMenu(id, run))}

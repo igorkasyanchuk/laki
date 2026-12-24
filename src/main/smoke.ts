@@ -34,6 +34,16 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   const js = <T>(code: string) => w.webContents.executeJavaScript(code, true) as Promise<T>
   const has = (sel: string) => js<boolean>(`!!document.querySelector(${JSON.stringify(sel)})`)
   const click = (sel: string) => () => js(`document.querySelector(${JSON.stringify(sel)})?.click()`)
+  // U148: a live region is there, empty, before what it says comes into it (born with its words, a screen reader skips them):
+  // watch notes how the next `item` comes; heardIn: into a region already there
+  const watch = (region: string, item: string) => js(`(() => {
+    const r = document.querySelector('${region}[role=status]')
+    if (!r || r.childElementCount || document.elementFromPoint(innerWidth - 40, innerHeight - 90)?.closest('${region}')) throw new Error('no empty ${region} region')
+    window.liveIn = undefined
+    const o = new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.matches('${item}') || n.querySelector('${item}'))) window.liveIn ??= n.matches('${item}') && m.target.matches('${region}[role=status]'), o.disconnect() })
+    o.observe(document.body, { childList: true, subtree: true })
+  })()`)
+  const heardIn = () => js<boolean>('window.liveIn === true')
   const link = (url: string) => async () => w.webContents.send('deep-link', url)
   const key = (k: string, meta = false) => () => js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, metaKey: ${meta}, bubbles: true, cancelable: true }))`)
   // E3's flows: what you'd do, by its words (a menu's item, a dialog's button), a right click where you'd make one
@@ -1079,9 +1089,11 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click(row(ws.cart.id))()
       await nap(500) // its Review, when it was left open there
       if (!(await has('.full-review'))) await click('.review-tab')()
+      await waitFor(async () => !(await has('.toast')), 'no toast left')
+      await watch('.toasts', '.toast')
       await pick('.full-review .sp-row[data-tip^="src/cart.js "]', 'Revert this file')
       await answer('Revert')
-    }, async () => (await has('.toast-undo')) && !cart().includes('Math.round')],
+    }, async () => (await has('.toast-undo')) && !cart().includes('Math.round') && (await heardIn())],
     ['flow-revert-undo', click('.toast-undo'), async () => cart().includes('Math.round')],
     // (d) F1: a kept turn (one made here when the demo's agent kept none), rewound, then the rewind undone
     ['flow-rewind', async () => {
@@ -2263,6 +2275,16 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['ask-skip', () => clickText('.ask-steps button', 'Skip'), async () => (await hasText('.ask-steps', '2 of 3 · 0 answered, 1 skipped')) && (await hasText('.ask-skipped', 'Skipped: Database'))],
     ['ask-change', () => clickText('.ask-skipped button', 'Change'), () => hasText('.ask-steps', '1 of 3 · 0 answered')],
     ['ask-steps-off', () => rpc('tabClose', { id: quizTab }), async () => !(await has('.ask-steps'))],
+    // U147: Settings' Screen reader: On, a live terminal has its text for one (xterm's accessible tree), Off again none
+    ['term-spoken', async () => {
+      await link(`laki://ws/${(await named('checkout-flow')).id}`)()
+      await waitFor(() => has('.pane .xterm'), 'its terminal')
+      for (const [v, n] of [['on', 'some'], ['off', 'none']] as const) {
+        await rpc('settingsSet', { screenReader: v })
+        await waitFor(() => js<boolean>(`(document.querySelector('.pane .xterm .xterm-accessibility')?.textContent.trim() ?? '') ${n === 'some' ? '!==' : '==='} ''`), `${n} of its text in the tree with ${v}`)
+      }
+      await rpc('settingsSet', { screenReader: 'auto' })
+    }, '.pane .xterm'],
     // U146: the tab bar by the keyboard: Tab goes from Review to a tab, its × beside its button; Enter opens it; one of them is the page you're on
     ['tab-keys', async () => {
       const tabs = await named('checkout-flow')
@@ -2380,7 +2402,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['show-choices-pick', async () => (await nap(450), await key('2')()), async () => !(await has('.shown-modal')) && (await shownAnswer as { choice?: string }).choice === 'Not yet'],
     ['show-choices-five', () => agentShows({ title: 'Which?', files: ['cart-after.png'], choices: ['One', 'Two', 'Three', 'Four', 'Five'] }), () => js<boolean>("!document.querySelector('.shown-modal .shown-seg') && document.querySelectorAll('.shown-modal .shown-foot > button').length === 5")],
     // U141: ⌘J with it up: a card, not over what's next; the walk comes round to it again
-    ['show-next', key('j', true), async () => !(await has('.shown-modal')) && (await has('.shown-pop'))],
+    ['show-next', async () => (await watch('.shown-pops', '.shown-pop'), await key('j', true)()), async () => !(await has('.shown-modal')) && (await has('.shown-pop')) && (await heardIn())],
     ['show-next-round', async () => {
       for (let i = 0; i < 20 && !(await has('.shown-modal')); i++) await key('j', true)(), await nap(250)
       await nap(450) // one just up takes no answer yet

@@ -325,6 +325,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
 
 ## Terminals, hosts and browsers
 
+- **Terminals a screen reader reads**: with VoiceOver on, a terminal's text and what's new in it are read out (Settings › Terminal › *Screen reader*).
 - **Typing that keeps up on slow SSH links**: Settings › Terminal › *Predict typing on SSH tabs* (Auto: past 30 ms of
   echo) shows what you type at once, underlined, until the host's echo draws it.
 - **A page's screenshot to an agent**: a saved one's toast has *Attach to <workspace>* (*Attach to…* for another): it goes in the

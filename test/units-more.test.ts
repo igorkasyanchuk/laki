@@ -2993,3 +2993,9 @@ test("U138: a click's callback is kept by its id, runs once; an unknown id does 
   runClick(ids[51]), runClick(ids[51]), runClick(ids[2]), runClick(ids[1]), runClick(ids[0])
   assert.deepEqual(ran, [51, 2])
 })
+
+test("U147: a terminal speaks to a screen reader when Settings says so, or by itself while one is on, on this Mac", async () => {
+  const { screenReaderOn } = await import('../src/renderer/src/text.ts')
+  const all = ([undefined, 'auto', 'on', 'off'] as const).map(v => [true, false, undefined].map(os => screenReaderOn(v, os))) // undefined: remote access, a phone
+  assert.deepEqual(all, [[true, false, false], [true, false, false], [true, true, true], [false, false, false]])
+})

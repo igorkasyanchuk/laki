@@ -22,6 +22,10 @@
   the last position to the submenu's near edge's corners (its side: left where it flipped) waits, run when the pointer
   leaves it or rests 300 ms, dropped as it enters the submenu. Touch and the keys never wait; macOS's own menus aren't
   Laki's. Tested in `test/units-more.test.ts`.
+- **Live regions are there before their words** (U148): Toasts' box and Shown.tsx `Pile` (the corner's cards) stay mounted empty (no room taken, clicks through), so a
+  screen reader reads the first one too; each is read once (`aria-atomic` off). A dialog has a Toasts box of its own (`useLayer`).
+- **A terminal for a screen reader** (U147): Term.tsx sets xterm's `screenReaderMode` from Settings' Screen reader (`screenReader`) and main's word that one
+  is on (`onScreenReader`: `app.accessibilitySupportEnabled`, sent again as it changes; none in a browser elsewhere), by text.ts `screenReaderOn`, live.
 - **A tab is two buttons side by side** (U146, TabBar.tsx): the `.tab` box has the mouse (click, drag, middle click, double click, its menu); `.tab-go`
   over it, out of the mouse's way, is the button the keyboard and a screen reader have (its names and state, `aria-current="page"` on the one open), and
   the marks and × are its siblings, not inside it. The Review tab is `act(openReview)` itself.
