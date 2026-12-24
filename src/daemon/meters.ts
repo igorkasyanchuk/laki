@@ -1111,9 +1111,9 @@ export function todayView(all = false): Today | undefined {
       ;(w.tokens += n), (tokens += n)
       if (usd === undefined || (model && isOld(r) && !usd && !priceOf(model))) {
         none.set(model, (none.get(model) ?? 0) + n)
-        const g = rowGuess(model, r)
-        if (g) (guess += g), (w.costGuess = (w.costGuess ?? 0) + g)
       } else (w.cost += usd), (cost += usd)
+      const g = rowGuess(model, r)
+      if (g) (guess += g), (w.costGuess = (w.costGuess ?? 0) + g)
     }
   }
   return { tokens, cost: Math.round(cost * 100) / 100, ws: [...ws.values()].sort((a, b) => b.cost - a.cost || b.tokens - a.tokens).slice(0, all ? undefined : 5).map(w => ({ ...w, cost: Math.round(w.cost * 100) / 100 })), ...(guess > 0 && { costGuess: Math.round(guess * 100) / 100 }), ...(out.tokens > 0 && { out: { tokens: out.tokens, cost: Math.round(out.cost * 100) / 100 } }), ...(none.size && { unpriced: [...none].map(([model, tokens]) => ({ model, tokens })).sort((a, b) => b.tokens - a.tokens) }) }

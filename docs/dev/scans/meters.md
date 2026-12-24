@@ -44,12 +44,12 @@ core.ts sets `priceYours.of`; a kept day re-prices at once, its rows keeping par
 (`npm run prices`, scripts/prices.ts: LiteLLM's table, the claude-*, gpt-5* and later, grok-*, gemini-*, glm-*, kimi-* and MiniMax-*
 chat rows, a first party's own (`xai/`, `zai/`, `moonshot/`, `minimax/` dropped) over a reseller's same id, dated), then
 `types.ts` `PRICE_OWN` over a row field by field (retired claude ids old chats name, Sonnet 4 and 4.5's rates past 200K,
-fast mode's 2x on Opus 5.5, Opus 5, Opus 4.8, Fable 5.2 and Mythos 5.2); by the exact model id, never a family guess: a
+fast mode's 2x on Opus 5.6, 5.5, Opus 5, Opus 4.8, Fable 5.2 and Mythos 5.2); by the exact model id, never a family guess: a
 model with no row is unpriced (its guess for the caps: below, A88). `costOf`: a 1-hour write 2x input and a 5-minute one 1.25x unless the row says; a
 request whose whole input (cache too) is past the row's `long.above` (Haiku 5.5's 100K, Sonnet 4/4.5's 200K, gpt-5.4,
 5.5 and 5.6's 272K) at those rates, every token of it (codex's: its own request's, `last_token_usage.input_tokens`, not
 what the totals grew by, which can be several requests: a rollout read from its middle, its first `token_count` read);
-fast (claude's `usage.speed` `fast`) times every rate. Claude's advisor calls (`usage.iterations`' `advisor_message`: the
+fast (claude's `usage.speed` `fast`) times every rate; R166: a model with no fast rate keeps its `F` too, at 1x in a report and 2x in a cap's guess (`guardPrice`), so a kept day is right once the rate is known. Claude's advisor calls (`usage.iterations`' `advisor_message`: the
 top-level usage is the executor's alone) each count on their own model at its prices, keyed as the answer's and
 `:advisor:<index>`, never in the context. Antigravity's steps keep their parts (field 9's 2 input, 3 output, 4 cache
 write, 5 cache read), priced as the API's where its model has a price.

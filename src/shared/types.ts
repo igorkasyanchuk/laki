@@ -225,7 +225,7 @@ export type Rates = { in: number; out: number; rd?: number; w5?: number; w1?: nu
 export type Price = Rates & { long?: Partial<Rates> & { above: number }; fast?: number }
 export const pricesDate = (): string => PRICE_TABLE.date // read when asked: a top-level read would keep the table in the window's first load
 // Laki's own: what LiteLLM lacks (retired ids old chats name, a long prompt's rates it leaves out) or doesn't say
-// (fast mode: 2x on the models that have it, per the API's pricing). ponytail: by hand, 2026-11
+// (fast mode: 2x on the models that have it, per the API's pricing). ponytail: by hand, 2026-12-25
 const SONNET4_LONG = { above: 200e3, in: 6, out: 22.5, w5: 7.5, w1: 12, rd: 0.6 }
 const OPUS4 = { in: 15, out: 75, w5: 18.75, w1: 30, rd: 1.5 }
 export const PRICE_OWN: Record<string, Partial<Price>> = {
@@ -236,6 +236,7 @@ export const PRICE_OWN: Record<string, Partial<Price>> = {
   'claude-sonnet-4-5-20250929': { long: SONNET4_LONG },
   'claude-3-7-sonnet-20250219': { in: 3, out: 15, w5: 3.75, w1: 6, rd: 0.3 },
   'claude-3-5-haiku-20241022': { in: 0.8, out: 4, w5: 1, w1: 1.6, rd: 0.08 },
+  'claude-opus-5-6': { fast: 2 }, // on Google Cloud (Claude Code 2.1.354); sonnet 5.6 and haiku 5.5 have none
   'claude-opus-5-5': { fast: 2 },
   'claude-opus-5': { fast: 2 },
   'claude-opus-4-8': { fast: 2 },
@@ -289,14 +290,14 @@ const FAMILY = /opus|sonnet|haiku|fable|gpt|grok|gemini/
 const dearest = new Map<string, Price>()
 export function guardPrice(model: string | undefined): Price {
   const known = priceOf(model)
-  if (known) return known
+  if (known) return known.fast ? known : { ...known, fast: 2 } // R166: a fast answer of a model not known to have it: 2x, what every one costs
   const family = FAMILY.exec((model ?? '').toLowerCase())?.[0] ?? ''
   const had = dearest.get(family)
   if (had) return had
   const rows = [...new Set([...Object.keys(PRICE_TABLE.models), ...Object.keys(PRICE_OWN)])].flatMap(id => (id.includes(family) && listPrice(id)) || [])
   const p = rows.reduce((a, b) => (b.in + b.out > a.in + a.out ? b : a))
-  dearest.set(family, p)
-  return p
+  dearest.set(family, { ...p, fast: p.fast ?? 2 })
+  return dearest.get(family)!
 }
 // a model's tokens by how they're priced (usage-days.json keeps these, costOf prices them now): in (input not from the
 // cache), out, w5 and w1 (cache writes: 5 minutes, 1 hour), rd (cache reads); L: past its long line, F: fast mode
@@ -309,10 +310,11 @@ const rate = (p: Price, k: string, long: boolean) => {
   return k === 'rd' ? (v('rd') ?? v('in')!) : k === 'w5' ? (v('w5') ?? 1.25 * v('in')!) : k === 'w1' ? (v('w1') ?? 2 * v('in')!) : v(k as keyof Rates)!
 }
 // one answer's tokens as parts: its prompt's whole size (input and cache; size: the request's own, said apart: codex's
-// last_token_usage) past the row's long line prices all of them long; fast mode only where the row has it
+// last_token_usage) past the row's long line prices all of them long; F: a fast answer (R166: also where the row has no fast
+// rate yet, so the day is priced right once it does; costOf counts it at 1x till then)
 export function partsOf(model: string | undefined, n: { in?: number; out?: number; w5?: number; w1?: number; rd?: number }, fast = false, size = (n.in ?? 0) + (n.w5 ?? 0) + (n.w1 ?? 0) + (n.rd ?? 0)): Parts {
   const p = priceOf(model)
-  const tag = `${p?.long && size > p.long.above ? 'L' : ''}${fast && p?.fast ? 'F' : ''}`
+  const tag = `${p?.long && size > p.long.above ? 'L' : ''}${fast ? 'F' : ''}`
   const out: Parts = {}
   for (const k of ['in', 'out', 'w5', 'w1', 'rd'] as const) if (n[k]) out[k + tag] = n[k]!
   return out
