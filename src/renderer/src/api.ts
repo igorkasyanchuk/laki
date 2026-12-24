@@ -17,6 +17,7 @@ import type { Preset, Settings } from '../../shared/types'
 import { baseKey, type Channel, channel, fromB64, keyGet, keyPut } from './e2e'
 import { confirmCode } from '../../shared/pins'
 import { nextTry, onResume, PROBE_MS } from './reconnect'
+import { keepClick } from './noteClicks'
 
 // a notification's button: a waiting agent's choice (n, and its words: refused if the menu changed), or a pick
 export type NotifyAction = { text: string; scope?: string /* a standing permission's choice in full (shared/ask.ts askScope): the on-screen card draws its rule */; reply?: boolean /* U15: a free-text question's Reply field (macOS), not a button */; stop?: boolean; n?: number; label?: string; pick?: 'first' | 'last'; tool?: { req: string; allow: 'once' | 'always' | 'deny' }; alert?: { id: string; choice: string } } // tool: an extension's tool call's answer (widgetToolAnswer)
@@ -54,6 +55,7 @@ type Bridge = {
   share?(url: string): void // U15: macOS's Share menu for a link, at the pointer (main's share-menu)
   bounce?(): void // U15: the Dock icon bounces once (informational), when Laki isn't in front
   quickLook?(path: string): void // U14: macOS's Quick Look of a file (main's quick-look; a regular file only, macOS only)
+  onScreenReader?(cb: (on: boolean) => void): void // U147: VoiceOver or another screen reader is on (Term.tsx)
   onFront?(cb: (on: boolean) => void): void // Laki became the front app, or another app did (main's setFront)
   copyText?(text: string): Promise<boolean> // OSC 52: a terminal program's copy to the clipboard (main's copy-text: the app window's, OSC52_MAX at most), the window focused or not
   copyFile?(path: string): Promise<'image' | 'file' | 'missing'> // an artifact to the clipboard: a picture as one, else the file (main's copy-file)
@@ -571,7 +573,7 @@ export const setQuiet = (on: boolean) => void (quiet = on)
 export { allowTap, setHaptics } from './haptic' // App's, through this import (its lines are counted)
 export function notify(title: string, body: string, tab: string, onClick: () => void, sound?: string, actions?: NotifyAction[], card?: Card, speak?: string) {
   if (quiet && !quietLets(card)) return
-  if (bridge) return bridge.notify(title, body, tab, sound, actions, card, quiet ? undefined : speak)
+  if (bridge) return bridge.notify(title, body, tab || keepClick(onClick), sound, actions, card, quiet ? undefined : speak)
   if (!('Notification' in window)) return
   if (Notification.permission === 'default') Notification.requestPermission()
   if (Notification.permission === 'granted') new Notification(title, { body, silent: sound === 'none' }).onclick = onClick

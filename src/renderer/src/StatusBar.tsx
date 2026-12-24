@@ -309,7 +309,7 @@ export function statusBarOf(app: AppCtx) {
               )}
               {ports.map(port => (
                 <span key={`${ws.id}:${port}`} className="port-item">
-                  <button className="listen" data-tip={ws.hostPorts?.includes(port) ? `listening on ${ws.host} · click: forward it here and open http://localhost:${port}` : ws.ports.includes(port) ? `listening · open http://localhost:${port}` : 'not listening now'} onClick={() => (ws.hostPorts?.includes(port) && !ws.ports.includes(port) ? void call<{ url: string }>('hostPortOpen', { ws: ws.id, port }).then(r => openPort(port, r.url), fail) : openPort(port))}>
+                  <button className="listen" data-tip={ws.ports.includes(port) ? `listening · open http://localhost:${port}` : 'not listening now'} onClick={() => openPort(port)}>
                     ↗{port}
                     {ws.portNames?.[port] && <span className="port-name">{ws.portNames[port]}</span>}
                   </button>

@@ -1,7 +1,7 @@
 // Changes' Revert: a hunk, picked lines of one, a whole file back to the base, and each one's Undo (hunkRedo)
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { blocksOf, inSpan, spanOf, splitRows } from '../src/renderer/src/text.ts'
@@ -306,6 +306,61 @@ test('Hide whitespace: an indented block shows only its real change; a whitespac
   assert.ok(!(await rig.rpc('diff', { ws: ws.id, uncommitted: true, noSpace: true })).diff.includes('b/b.txt'), 'Uncommitted too')
 })
 
+// R153: Changes and Review ask again every few seconds with the sig they have: nothing moved, nothing read
+test("R153: diff with the sig it has: same while nothing moved; an edit, a new file, a commit, another way of asking: whole", async t => {
+  const rig = await world(t)
+  const ws = await setup(rig, { 'a.js': 'one\ntwo\n', 'b.txt': 'b\n' })
+  const ask = (have: string, o: object = {}) => rig.rpc('diff', { ws: ws.id, have, ...o })
+  assert.equal((await rig.rpc('diff', { ws: ws.id })).sig, undefined, 'not asked: none made')
+  writeFileSync(join(ws.path, 'a.js'), 'one\nTWO\n')
+  let d = await ask('')
+  assert.match(d.diff, /^\+TWO$/m)
+  const whole = async (why: string, o: object = {}) => {
+    const n = await ask(d.sig, o)
+    assert.ok(!n.same && typeof n.diff === 'string' && n.sig !== d.sig, why)
+    return n
+  }
+  assert.deepEqual(await ask(d.sig), { same: true })
+  writeFileSync(join(ws.path, 'a.js'), 'one\nTOO\n') // the same size and status
+  d = await whole('edited again')
+  assert.match(d.diff, /^\+TOO$/m)
+  mkdirSync(join(ws.path, 'näw dir'))
+  writeFileSync(join(ws.path, 'näw dir', 'n.txt'), 'n1\n')
+  d = await whole('a new file')
+  assert.deepEqual(await ask(d.sig), { same: true })
+  writeFileSync(join(ws.path, 'näw dir', 'n.txt'), 'n2\n')
+  d = await whole('an untracked one edited, in a folder')
+  await whole('Uncommitted', { uncommitted: true }), await whole('Hide whitespace', { noSpace: true }), await whole('one file', { path: 'a.js' })
+  gitIn(rig, ws, 'add', '-A'), gitIn(rig, ws, 'commit', '-qm', 'x')
+  d = await whole('a commit')
+  assert.deepEqual(await ask(d.sig), { same: true })
+})
+test("R153: a submodule's next commit, which git's status says nothing new of, is read", async t => {
+  const rig = await world(t)
+  const ws = await setup(rig, { 'a.js': 'one\n' })
+  const lib = join(ws.path, 'lib')
+  const libGit = (...a: string[]) => execFileSync('git', ['-C', lib, ...a], { env: rig.env, encoding: 'utf8' }).trim()
+  const next = (text: string) => (writeFileSync(join(lib, 'src', 'a.txt'), text), libGit('commit', '-qam', text.trim()), libGit('rev-parse', 'HEAD'))
+  mkdirSync(join(lib, 'src'), { recursive: true })
+  execFileSync('git', ['init', '-q', '-b', 'main', lib], { env: rig.env })
+  writeFileSync(join(lib, 'src', 'a.txt'), 'a\n')
+  libGit('add', '-A'), libGit('commit', '-qm', 'a')
+  gitIn(rig, ws, 'add', 'lib'), gitIn(rig, ws, 'commit', '-qm', 'lib')
+  const ask = (have: string) => rig.rpc('diff', { ws: ws.id, uncommitted: true, have })
+  const b = next('b\n')
+  const d = await ask('')
+  assert.ok(d.diff.includes(`+Subproject commit ${b}`), d.diff)
+  const c = next('c\n')
+  assert.ok((await ask(d.sig ?? '')).diff?.includes(`+Subproject commit ${c}`), 'the new one')
+})
+
+test("R153: Review reads a file you loaded by itself again as the changes move, its counts as they were or not; gone or in the diff: let go", async () => {
+  const { loadedNow } = await import('../src/renderer/src/text.ts')
+  const row = (path: string) => ({ path, add: 0, del: 0, status: 'A' }) // a new file past the first 100: no counts, edited or not
+  assert.deepEqual(loadedNow(['a', 'b', 'c', 'd'], [row('a'), row('b'), row('d')], new Set(['a', 'b', 'c'])), ['a', 'b'])
+  assert.deepEqual(loadedNow([], [row('a')], new Set(['a'])), [])
+})
+
 // generated files (shared/overlap.ts generatedOf, files.ts genMark): Changes and Review fold them, nothing else changes
 test('generatedOf: lock files by name, and what check-attr says is set or true', async () => {
   const { generatedOf } = await import('../src/shared/overlap.ts')
@@ -318,7 +373,6 @@ test('generatedOf: lock files by name, and what check-attr says is set or true',
 test('generated files: a .gitattributes line and a lock file marked gen in diff; numstat and the text as they are', async t => {
   const rig = await world(t)
   const ws = await setup(rig, { '.gitattributes': 'src/client/** linguist-generated\n', 'a.ts': 'a\n' })
-  const { mkdirSync } = await import('node:fs')
   mkdirSync(join(ws.path, 'src/client'), { recursive: true })
   writeFileSync(join(ws.path, 'src/client/api.ts'), 'export const x = 1\n')
   writeFileSync(join(ws.path, 'package-lock.json'), '{}\n')

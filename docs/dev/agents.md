@@ -9,7 +9,7 @@ Split by topic, word for word: read the file for the part you change, and keep i
 - [Agent variables](agents/agent-variables.md): Isolation (F7, step 1):
 - [Turns](agents/turns.md): **Goals (A1).** A claude or codex chat's `/goal` comes from its transcript (`share.ts` `goalIn`, in `meterOf`):
 - [Messages between agents](agents/messages-between-agents.md): a send from an agent's tab, signed and fenced (S63)
-- [Asks](agents/asks.md): A waiting tab's view has `ask` (`shared/ask.ts` `askOf`, over the bottom 16 lines of its screen):
+- [Asks](agents/asks.md): A waiting tab's view has `ask` (`shared/ask.ts` `askOf`, over the bottom 16 lines of its screen); an agent's delete of a workspace (`wsRmAsk`, R145)
 - [Sessions](agents/sessions.md): **Closed tabs** (⇧⌘T):
 - [Sleep](agents/sleep.md): `resources.ts` `sleepTick`:
 - [Terminal queries](agents/terminal-queries.md): Queries (DA, DSR/CPR, DECRQM, DECRQSS, XTVERSION, OSC color) are answered exactly once.

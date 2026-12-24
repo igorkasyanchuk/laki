@@ -8,6 +8,7 @@ import { execFile } from 'node:child_process'
 import { floatOpts, floats, guardFloat, talkW } from './floater.ts'
 import { rpc } from '../shared/conn.ts'
 import { cardPick, type Heard as Written, heardOf } from '../shared/talk.ts'
+import { CLICK } from '../shared/island.ts'
 import type { Peek } from '../shared/tray.ts'
 import { answerCall, changedPath, inboxCards } from '../shared/tray.ts'
 import { bulkOk, bulkPick, OPEN_TAB } from '../shared/ask.ts'
@@ -39,8 +40,10 @@ ipcMain.on('notify-settings', e => from(e) && mac && void shell.openExternal('x-
 // ask, a waiting agent's (its change's diff with it); alert, laki alert's id (its choices answer it, its × too); tone,
 // its edge's color
 type CardOpts = { image?: unknown /* U57: an alert's picture's name */; progress?: unknown; note?: unknown /* words may come with its pick */; held?: unknown /* B11: a held turn's alert */; diff?: unknown; ask?: unknown; alert?: unknown; tone?: unknown; origin?: unknown; explain?: unknown; secret?: unknown }
-ipcMain.on('notify', (e, title: string, body: string, tab: string, sound?: string, actions?: NoteAction[], card?: CardOpts, speak?: unknown) => {
+ipcMain.on('notify', (e, title: string, body: string, to: string, sound?: string, actions?: NoteAction[], card?: CardOpts, speak?: unknown) => {
   if (!fromApp(e) || isMore(e.sender)) return // a New Window's: the first window's notifications are the ones
+  const click = typeof to === 'string' && to.startsWith(CLICK) ? to : undefined // U138: no tab of its own: what its click does, in the window
+  const tab = click ? '' : to
   // Settings › Voice › Speak asks, Speak when done: the renderer's spokenNote, read out by the app window, never over the talk key
   // B11: but a held turn's, urgent: though a pill is open (in a conversation the pill says it itself: talk-note)
   const held = card?.held === true && typeof card.alert === 'string'
@@ -60,7 +63,7 @@ ipcMain.on('notify', (e, title: string, body: string, tab: string, sound?: strin
     const origin = alert && typeof card.origin === 'string' ? card.origin.slice(0, 200) : undefined
     const pic = alert && typeof card.image === 'string' ? card.image.slice(0, 200) : undefined
     if (pic) void cardPic(alert)
-    return addCard({ ...(pic && { pic }), ...(alert && progressOf(card.progress)), ...(alert && card.note === true && { note: true as const }), key: alert ? `alert:${alert}` : t ? `tab:${t}` : `n:${++cardN}`, tab: t, ask, tone, at: Date.now(), title: String(title), body: String(body), ...(typeof card.diff === 'string' && { diff: card.diff }), ...(origin && { origin }), ...(ask && card.explain === true && { explain: true }), ...(ask && typeof card.secret === 'string' && card.secret && { secret: card.secret.slice(0, 600) }), actions })
+    return addCard({ ...(pic && { pic }), ...(alert && progressOf(card.progress)), ...(alert && card.note === true && { note: true as const }), key: alert ? `alert:${alert}` : t ? `tab:${t}` : `n:${++cardN}`, tab: t, ...(click && { open: click }), ask, tone, at: Date.now(), title: String(title), body: String(body), ...(typeof card.diff === 'string' && { diff: card.diff }), ...(origin && { origin }), ...(ask && card.explain === true && { explain: true }), ...(ask && typeof card.secret === 'string' && card.secret && { secret: card.secret.slice(0, 600) }), actions })
   }
   // U15: an agent's free-text question (no menu, not Allow/Deny): a Reply field (macOS), its text sent to the tab as one
   // typed in the window would be (the daemon's send: its rules, Recording mode, the policy), then its card on screen goes
@@ -68,7 +71,7 @@ ipcMain.on('notify', (e, title: string, body: string, tab: string, sound?: strin
   const shown = buttons.filter(a => !a.reply)
   const n = new Notification({ title, body, silent: sound === 'none', ...(named && { sound }), actions: shown.map(a => ({ type: 'button' as const, text: a.text.slice(0, 60) })), ...(reply && { hasReply: true, replyPlaceholder: 'Your answer' }) })
   const done = () => notes.delete(n)
-  n.on('click', () => (done(), show(tab)))
+  n.on('click', () => (done(), show(click ?? tab)))
   n.on('reply', (_ev, text) => {
     done()
     const t = typeof text === 'string' ? text.trim() : ''
@@ -98,7 +101,9 @@ ipcMain.on('notify', (e, title: string, body: string, tab: string, sound?: strin
 // no focus taken, a click lands at once), stacked, the newest on top. key: one per tab (its ask, its finish: the newer
 // replaces it), else its own. An ask stays until it's answered there or anywhere else (asking: the tabs still
 // waiting), any card until it's opened or closed (×, Close all)
-export type Card = { pic?: string /* U57: an alert's picture, its name */; thumb?: string /* and small, a data URL, once read */; progress?: { at: number; label?: string }; note?: true; to?: string /* B8: a run's page (a laki:// link): its Open */; click?: true /* a run's confirm: no key answers it */; peek?: Peek /* the Inbox's finished one (tray.ts peekOf) */; key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: NoteAction[]; error?: string; explain?: boolean; secret?: string /* X1: a secret in the ask, in words (ask.ts secretText) */; said?: Said; askAt?: number /* the Inbox's: which ask (an explanation is its own) */; reply?: boolean /* the Inbox's finished one: a quick reply */; safe?: boolean /* the Inbox's: one Allow N safe may answer (tray.ts inboxOf) */; heard?: Heard } // explain: a command ask's ?; said: what Laki AI made of it (ask-explain)
+export type Card = {
+  open?: string /* U138: with no tab: what its Open does, in the window (CLICK) */; pic?: string /* U57: an alert's picture, its name */; thumb?: string /* and small, a data URL, once read */; progress?: { at: number; label?: string }; note?: true; to?: string /* B8: a run's page (a laki:// link): its Open */; click?: true /* a run's confirm: no key answers it */; peek?: Peek /* the Inbox's finished one (tray.ts peekOf) */; key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: NoteAction[]; error?: string; explain?: boolean;
+  secret?: string /* X1: a secret in the ask, in words (ask.ts secretText) */; said?: Said; askAt?: number /* the Inbox's: which ask (an explanation is its own) */; reply?: boolean /* the Inbox's finished one: a quick reply */; safe?: boolean /* the Inbox's: one Allow N safe may answer (tray.ts inboxOf) */; heard?: Heard } // explain: a command ask's ?; said: what Laki AI made of it (ask-explain)
 type Said = 'loading' | { err: string } | { does: string; outside: boolean; undo: string; cut?: boolean }
 const CARD_W = 380
 // U57: an alert's progress, as the daemon made it (alertProgress), and its picture: read through the daemon (popupFile:
@@ -118,7 +123,7 @@ ipcMain.on('ask-pic', (e, key: unknown) => {
   const c = cardOf(e, key)
   if (!c?.pic || !win || win.isDestroyed()) return
   app.focus({ steal: true })
-  show(c.tab || undefined)
+  show(c.tab || undefined) // its picture opens there, not what its Open does
   win.webContents.send('alert-pic', c.key.slice(6))
 })
 export let cards: Card[] = []
@@ -334,10 +339,10 @@ ipcMain.on('ask-open', (e, key: unknown, risk?: unknown) => {
   if (!c) return
   const file = risk === true && c.tab ? changedPath(c.peek?.risk?.file) : undefined // U44: its risk line clicked: that file in Changes
   if (file) return inboxSender(e) && inboxHide(), app.focus({ steal: true }), show(c.tab, 'changes', file)
-  if (inboxSender(e)) return void (inboxHide(), app.focus({ steal: true }), c.to ? openLink(c.to) : show(c.tab || undefined))
+  if (inboxSender(e)) return void (inboxHide(), app.focus({ steal: true }), c.to ? openLink(c.to) : show(c.tab || c.open))
   if (c.tab || !c.actions.length) closed(c, true), dropCards(x => x !== c) // you're where it's about; one with choices and no tab stays: it's answered there only
   app.focus({ steal: true })
-  show(c.tab || undefined)
+  show(c.tab || c.open)
 })
 // a laki alert answered, timed out or gone (alertDone, the app window's): its card goes
 ipcMain.on('card-gone', (e, key: unknown) => {

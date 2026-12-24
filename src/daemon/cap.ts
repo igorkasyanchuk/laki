@@ -21,7 +21,7 @@ import { followWhy } from './botFollow.ts'
 import { broadcast, changed, findWs, input, log, presetOf, queueResume, rtOf, save, send, sessions, state, wsLog } from './core.ts'
 import { botToday, meterView, todayView } from './meters.ts'
 import { dayOf, meterCost } from './share.ts'
-import { flowPhone } from './phone.ts'
+import { batchHooks, flowPhone } from './phone.ts'
 
 const WARN = 0.8
 const TOOL_WAIT = 60e3 // a tool call under way that long: stopped anyway
@@ -471,6 +471,7 @@ function botLift(id: string, go?: boolean) {
     for (const t of agents(w)) if (t.queue?.length && !t.queueHeld) queueResume(t.id)
     if (go) for (const t of was) held.delete(t.id), send({ target: t.id, text: 'Continue' })
   }
+  batchHooks.free?.() // W58
   changed()
 }
 // Needs you's Raise +$n and Continue (the user's alone: gates.ts): today's cap when it's that one, else the workspace's

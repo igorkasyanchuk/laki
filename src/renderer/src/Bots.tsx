@@ -17,7 +17,11 @@ import { parseSlash, SLASH, slashNo } from '../../shared/botSlash'
 import { focusDone, focusOf } from '../../shared/botFocus'
 import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotFocus, BotNext, BotProcOut, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
+import { batchMay } from '../../shared/batchCard'
 import { api, bridge, openExternal } from './api'
+import { followChat } from './aiChat'
+import { chatHeard } from './announce'
+import { SayRegion } from './AppParts'
 import { useAskPop } from './AskPop'
 import { AiView, BACKENDS, ChatAct, focusComposer, Message, openAsks, type Picks, Tools, turns, yourMsgs } from './Ai'
 import type { ChatUi } from './UiBlock'
@@ -42,6 +46,7 @@ import { isPage, PageCard, PageRuns } from './BotPage'
 import { ask as confirm, askText, BotFace, colorVar, Elapsed, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, ON, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
 import { chatActs } from './UserMsg'
 import { listMatch, stepIn } from './listFilter'
+import { closeCard, type Closed, isClosed } from './botCards'
 import './bots.css'
 
 type ChatData = { chat: AiMsg[]; busy: boolean; queue?: string[] }
@@ -129,7 +134,8 @@ export function BotsPage({ at, board, thread: threadAt, view, onClose, onPick, o
     return () => removeEventListener('laki-bots-digest', asked)
   }, [])
   const dismiss = () => (setDigest(null), keep('laki.digestSince', undefined))
-  const openBot = (id: string, t: Tab = 'chat') => (setTab(t), onPick(id))
+  const [artAt, setArtAt] = useState<string>() // U163: the file its Artifacts tab opens at (a Board card's chip)
+  const openBot = (id: string, t: Tab = 'chat', art?: string) => (setTab(t), setArtAt(art), onPick(id))
   const work = b ? worksIn(view, b).length : 0
   const openTasks = b?.tasks?.filter(x => x.state !== 'done').length ?? 0
   const set = (id: string, o: object) => (setErr(''), api.call('botSet', { id, ...o }).catch(fail(setErr)))
@@ -298,7 +304,7 @@ export function BotsPage({ at, board, thread: threadAt, view, onClose, onPick, o
       )}
       {slot && createPortal(<><span className="sb-bots-stats" role="status">{stats(false)}</span>{ctls('sb-bots-view')}</>, slot) /* List and Board alike */}
       {board ? (
-        <BotsBoard bots={bots} onOpen={id => openBot(id)} />
+        <BotsBoard bots={bots} view={view} onOpen={openBot} />
       ) : (
       <div className="ai-page ai-split bots-page">
         <aside className="ai-chats bots-list" aria-label="Bots" style={{ width: listWidth }}>
@@ -411,7 +417,7 @@ export function BotsPage({ at, board, thread: threadAt, view, onClose, onPick, o
                 </div>
               ) : tab === 'arts' ? (
                 <BotPages key={b.id} b={b} view={view} at={pageAt} setAt={setPageAt} onSpec={onSpec}>
-                  <BotArtifacts b={b} pdf={hasCap(view, 'bot.pdf')} />
+                  <BotArtifacts b={b} pdf={hasCap(view, 'bot.pdf')} at={artAt} onAt={() => setArtAt(undefined)} />
                 </BotPages>
               ) : tab === 'term' ? (
                 <BotTerm key={b.id} b={b} view={view} />
@@ -461,10 +467,52 @@ export function BotsPage({ at, board, thread: threadAt, view, onClose, onPick, o
 // card is (aiAnswer). A click or Enter opens its chat; the arrows move between cards (←→ across the columns)
 const COLUMNS = [['needs', 'Needs you'], ['working', 'Working'], ['waiting', 'Waiting']] as const
 const nextText = (n: BotNext) => (n.kind === 'task' ? `waits: ${n.text}` : `${n.kind === 'checkin' ? 'check-in' : n.text} ${n.at ? dayClock(n.at) : ''}${n.kind === 'checkin' ? `: ${n.text}` : ''}`)
-function BotsBoard({ bots, onOpen }: { bots: BotView[]; onOpen: (id: string) => void }) {
+const focusCard = (el: HTMLElement) => el.querySelector<HTMLElement>('.bot-card-open')?.focus()
+// U163: the card after this one in its column (none: the one before it, else the board's first): the focus as it closes
+const besideCard = (el: Element) => (all => (i => all[i + 1] ?? all[i - 1] ?? [...document.querySelectorAll<HTMLElement>('.bots-cols .bot-card')].find(x => x !== all[i]))(all.indexOf(el.closest<HTMLElement>('.bot-card')!)))([...(el.closest('.bot-col, .bots-off-list')?.querySelectorAll<HTMLElement>('.bot-card') ?? [])])
+// U163: what a card is about, each its own button: the workspaces it works in, their PRs, then what its last answer names
+// (the view's refs; an older daemon sends none)
+const CHIP_WS = 3
+function BotChips({ b, view, onOpen }: { b: BotView; view: View; onOpen: (id: string, tab?: Tab, art?: string) => void }) {
+  const all = worksIn(view, b)
+  const shown = all.slice(0, CHIP_WS)
+  const refs = (b.refs ?? []).filter(r => !('href' in r && shown.some(x => x.ws.pr?.url === r.href || wsLink(x.ws.id) === r.href)))
+  if (!shown.length && !refs.length) return null
+  return (
+    <div className="bot-card-chips">
+      {shown.map(({ ws: w, tabs }) => (
+        <Fragment key={w.id}>
+          <button type="button" className="bot-chip" data-tip="Open this workspace" onClick={() => openExternal(wsLink(w.id, tabs?.length === 1 ? tabs[0] : undefined))}>
+            <Icon name="gitBranch" size={11} /> {wsName(w)}
+          </button>
+          {w.pr && (p => (
+            <button type="button" className={`ws-pill t-${p.tone}`} data-tip={w.pr!.title || 'Open the PR'} aria-label={`PR ${p.text}`} onClick={() => openExternal(w.pr!.url)}>
+              {p.text}
+            </button>
+          ))(prPill(w.pr))}
+        </Fragment>
+      ))}
+      {all.length > CHIP_WS && <button type="button" className="link small" data-tip="Its Workspaces" onClick={() => onOpen(b.id, 'work')}>+{all.length - CHIP_WS}</button>}
+      {refs.map(r => (
+        <button key={'href' in r ? r.href : r.art} type="button" className="bot-chip" data-tip={'href' in r ? r.href : 'Open it in Artifacts'} onClick={() => ('href' in r ? openExternal(r.href) : onOpen(b.id, 'arts', r.art))}>
+          <Icon name={'href' in r ? 'link' : 'file'} size={11} /> {r.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+// S85: a batch's card on a phone: what it may not pick isn't there
+const may = (batch: string | undefined, n: number) => batch === undefined || batchMay(batch, n, !!bridge, api.answerOnly)
+function BotsBoard({ bots, view, onOpen }: { bots: BotView[]; view: View; onOpen: (id: string, tab?: Tab, art?: string) => void }) {
   const [err, setErr] = useState('')
   const [showOff, setShowOff] = useState(false)
-  const off = bots.filter(b => boardColumn(b) === 'off')
+  // U163: a card closed here only (botCards.ts): out of its column till its bot says or asks something new
+  const [closed, setClosed] = useState<Closed>(() => kept('laki.botsBoardClosed', {}))
+  const [showClosed, setShowClosed] = useState(false)
+  const close = (id: string, on: boolean) => (c => (setClosed(c), keep('laki.botsBoardClosed', c)))(closeCard(closed, bots, id, on))
+  const hidden = bots.filter(b => isClosed(b, closed))
+  const open = bots.filter(b => !isClosed(b, closed))
+  const off = open.filter(b => boardColumn(b) === 'off')
   const answer = (b: BotView, n: number) => (setErr(''), api.call('aiAnswer', { id: b.ask!.id, n, chat: `bot:${b.id}` }).catch(fail(setErr)))
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     const at = (e.target as HTMLElement).closest<HTMLElement>('.bot-card')
@@ -474,19 +522,25 @@ function BotsBoard({ bots, onOpen }: { bots: BotView[]; onOpen: (id: string) => 
     if (c < 0) return // an off one's (Show off): no column
     const i = cols[c].indexOf(at)
     const to = e.key === 'ArrowUp' ? cols[c][i - 1] : e.key === 'ArrowDown' ? cols[c][i + 1] : (x => x?.[Math.min(i, x.length - 1)])(cols[c + (e.key === 'ArrowLeft' ? -1 : 1)])
-    if (to) e.preventDefault(), to.focus()
+    if (to) e.preventDefault(), focusCard(to)
   }
   const card = (b: BotView) => (
-    <div key={b.id} className={`bot-card${b.off ? ' off' : ''}`} role="button" tabIndex={0} onClick={() => onOpen(b.id)} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), onOpen(b.id))}>
+    <div key={b.id} className={`bot-card${b.off ? ' off' : ''}`}>
+      <button type="button" className="bot-card-open" aria-label={`Open ${b.name}'s chat`} onClick={() => onOpen(b.id)} />
       <div className="bot-card-head">
         <BotIcon b={b} size={12} />
         <b>{b.name}</b>
         <span className="grow" />
         {b.at && <span className="muted small">{ago(b.at)}</span>}
+        {isClosed(b, closed) ? (
+          <button type="button" className="link small" onClick={() => close(b.id, false)}>Put back</button>
+        ) : (
+          <IconButton icon="x" title="Close this card" onClick={e => (el => (close(b.id, true), el && focusCard(el)))(besideCard(e.currentTarget))} />
+        )}
       </div>
       <div className="muted small bot-card-last">{b.over ? 'over its spend a day' : b.failed ? `failed: ${plainLine(b.last)}` : plainLine(b.last ?? b.about.split('\n')[0]) || 'no task yet'}</div>
       {b.ask && (
-        <div className="bot-card-ask" onClick={e => e.stopPropagation()}>
+        <div className="bot-card-ask">
           <span>{b.ask.text}</span>
           <div className="bot-card-opts">
             {(b.ask.vault || b.ask.open) && (
@@ -494,7 +548,7 @@ function BotsBoard({ bots, onOpen }: { bots: BotView[]; onOpen: (id: string) => 
                 {b.ask.vault ? 'Type it in its chat' : 'Read it in its chat'}
               </button>
             )}
-            {b.ask.options.map((o, n) => (
+            {b.ask.options.map((o, n) => may(b.ask!.batch, n) && (
               <button key={`${n}-${o}`} className={n ? '' : 'primary'} onClick={() => answer(b, n)}>
                 {o}
               </button>
@@ -507,6 +561,7 @@ function BotsBoard({ bots, onOpen }: { bots: BotView[]; onOpen: (id: string) => 
           </div>
         </div>
       )}
+      <BotChips b={b} view={view} onOpen={onOpen} />
       <div className="bot-card-foot muted small">
         {b.next && <span>{nextText(b.next)}</span>}
         <span className="grow" />
@@ -524,7 +579,7 @@ function BotsBoard({ bots, onOpen }: { bots: BotView[]; onOpen: (id: string) => 
               </h3>
               {list.length ? list.map(card) : <p className="muted small">None</p>}
             </section>
-          ))(bots.filter(b => boardColumn(b) === k))
+          ))(open.filter(b => boardColumn(b) === k))
         ))}
       </div>
       {off.length > 0 && (
@@ -533,6 +588,14 @@ function BotsBoard({ bots, onOpen }: { bots: BotView[]; onOpen: (id: string) => 
             {showOff ? 'Hide off' : `Show off (${off.length})`}
           </button>
           {showOff && <div className="bots-off-list">{off.map(card)}</div>}
+        </div>
+      )}
+      {hidden.length > 0 && (
+        <div className="bots-off">
+          <button className="link" aria-expanded={showClosed} data-tip="Closed on this board only: each comes back with its bot's next answer or question" onClick={() => setShowClosed(!showClosed)}>
+            {showClosed ? 'Hide closed' : `Show closed (${hidden.length})`}
+          </button>
+          {showClosed && <div className="bots-off-list">{hidden.map(card)}</div>}
         </div>
       )}
       {err && <div className="ai-err">{err}</div>}
@@ -1036,13 +1099,21 @@ function BotRoomView({ group, view, onClose }: { group: string; view: View; onCl
   const [busy, setBusy] = useState(false)
   const route = text.trim() ? routeRoom(text, ms.map(b => ({ id: b.id, name: b.name, topics: room?.topics?.[b.id] })), room?.fallback) : undefined
   const names = (ids: string[]) => ids.map(id => ms.find(b => b.id === id)?.name ?? id).join(', ')
+  // U149: a bot's new message here, by its name, not read out whole
+  const last = room?.msgs?.at(-1)
+  const at = useRef(last?.id)
+  useEffect(() => {
+    if (last && last.id !== at.current && last.who !== 'you' && last.who !== 'laki') chatHeard({ kind: 'answer', who: last.name ?? last.who })
+    at.current = last?.id
+  }, [last?.id])
   const set = (p: Record<string, unknown>) => void api.call('botRoomSet', { group, ...p }).catch(fail(setErr))
   const send = () =>
     route && !('needMention' in route) && (setErr(''), setBusy(true), api.call('botRoomSay', { group, text }).then(() => setText(''), fail(setErr)).finally(() => setBusy(false)))
   return (
     <Modal title={`${group}: room`} wide onClose={onClose}>
       <div className="bot-room">
-        <div className="bot-room-msgs" role="log" aria-label={`${group}'s room`}>
+        <SayRegion />
+        <div className="bot-room-msgs" role="region" aria-label={`${group}'s room`}>
           {!room?.msgs?.length && <p className="muted small">Write once: @Name or @everyone picks who answers, else each bot's topics below.</p>}
           {(room?.msgs ?? []).map(m => (
             <div key={m.id} className={`bot-room-msg ${m.who === 'you' ? 'you' : m.who === 'laki' ? 'laki' : ''}`}>
@@ -1145,14 +1216,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
   const threadEl = useRef<HTMLDivElement>(null)
   const [saving, setSaving] = useState(false)
   const end = useRef<HTMLDivElement>(null)
-  const load = () => api.call<ChatData>('aiState', { chat }).then(r => setD({ chat: r.chat, busy: r.busy, queue: r.queue }), fail(setErr))
-  useEffect(() => {
-    void load()
-    return api.on(m => {
-      if (m.ev === 'open') return void load()
-      if (m.ev === 'ai' && m.of === chat && m.chat) setD({ chat: m.chat, busy: m.busy, queue: m.queue })
-    })
-  }, [chat])
+  useEffect(() => followChat(chat, r => setD({ chat: r.chat, busy: r.busy, queue: r.queue }), fail(setErr), { who: b.name, el: threadEl }).off, [chat])
   // the thread to its very end (scrollIntoView stopped short of its bottom padding), and kept there while what's drawn
   // late grows it (a page's card, a picture, a long answer's markdown), unless you've scrolled up
   const stuck = useRef(true)
@@ -1312,7 +1376,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
   const lone = useMemo(() => (r: { ref: string; as: string }, p: React.ReactNode) => (r.as !== 'img' && isPage(r.ref) ? <PageCard bot={b.id} path={r.ref.replace(/^file:\/\//, '')} fallback={p} /> : p), [b.id])
   return (
     <>
-      <div className="ai-thread" aria-live="polite" ref={threadEl}>
+      <div className="ai-thread" role="region" aria-label={`Chat with ${b.name}${thread ? `: ${thread.title}` : ''}`} ref={threadEl}>
         <ReaderReply scroll={threadEl} answer={CHAT_ANSWER} onReply={words => (setText(had => withQuote(had, words)), focusComposer(threadEl.current))} />
         <ScrollEdge glass />
         <PageRuns>
@@ -1377,7 +1441,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
             <span className="bot-dock-q">{docked.ask.questions ? `${docked.ask.questions.length} questions: ${docked.ask.questions[0].text}` : docked.text.split('\n').find(l => l.trim()) ?? 'A question'}</span>
             <div className="bot-dock-opts">
               {docked.ask.act?.kind !== 'vault' && !docked.ask.act?.items && !docked.ask.perm && /* a secret to type, boxes to tick, a command to read whole: on its card only */
-                docked.ask.options.map((o, n) => (
+                docked.ask.options.map((o, n) => may(docked.ask!.act?.kind === 'batch' ? docked.ask!.act.text : undefined, n) && (
                   <button key={`${n}-${o}`} className={n ? '' : 'primary'} onClick={() => void pick(docked.ask!.id, n)}>
                     {o}
                   </button>

@@ -22,13 +22,14 @@ import { FLAGS, helpFor, nearest, nearFlag, subsOf, USAGE } from '../shared/usag
 import { appOf } from '../shared/helper.ts'
 import { hhmm } from '../shared/tray.ts'
 import { VERSION } from '../shared/version.ts'
+import { nextRows, nextText } from './next.ts'
 import { mcp } from './mcp.ts'
 import { RECIPE_IDS, RECIPES, recipeOf, recipeText } from '../shared/clientRecipes.ts'
 import type { Spend, TimeSpent } from '../shared/spend.ts'
 import { completion } from './completion.ts'
 import { can } from './can.ts'
 import { splitText } from '../shared/split.ts'
-import { type UpdateDone, updatedLine, askAgent, browseSteps, type Facts, factsSaid, groupDefaults, guideOf, GUIDES, mailSaid, newWsKit, parseWait, sentLine, specRan, state, stepsSay, waitTabs } from '../shared/tools.ts'
+import { type UpdateDone, updatedLine, askAgent, browseSteps, type Facts, factsSaid, groupDefaults, guideOf, GUIDES, loseWords, mailSaid, newWsKit, parseWait, sentLine, specRan, state, stepsSay, trashLoses, waitTabs } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
 import { blockName, boolTests, check, filesFinder, FLOW_ENDED, fixtureVars, parse, pathDiff, simPath, type FixtureExpect, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
 import { logSays } from '../shared/pageLog.ts'
@@ -122,6 +123,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'secret' && a === '--field') fieldArgs.push(argv[++i] ?? '') // laki secret's only
   else if (!textOnly && args[0] === 'canvas' && a === '--title') flags.title = argv[++i] ?? '' // laki canvas put's
   else if (!textOnly && args[0] === 'canvas' && (a === '--path' || a === '--edge')) a === '--edge' ? edgeArgs.push(argv[++i] ?? '') : (flags.path = argv[++i] ?? '') // F50: a live route, arrows
+  else if (!textOnly && args[0] === 'next' && (a === '--count' || a === '--project')) flags[k] = a === '--count' ? true : (argv[++i] ?? '') // F84: laki next's
   else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
   else if (!textOnly && args[0] === 'bot' && a === '--fresh') flags.fresh = argv[++i] ?? '' // laki bot set's (R11): when, not laki tab's --fresh
   else if (!textOnly && args[0] === 'bot' && ['--quiet', '--notify', '--wake-model', '--cap', '--snooze', '--last', '--thread', '--pri', '--no-wait'].includes(a)) flags[k] = a === '--no-wait' ? true : (argv[++i] ?? '') // L2, L3: laki bot set's and laki bot chat's; F74: ask's, tasks add's
@@ -645,6 +647,14 @@ async function main() {
       }
       return
     }
+    case 'next': {
+      // F84: what needs you now, over every workspace, by the window's own next step
+      const v: View = await rpc('state')
+      if (typeof flags.project === 'string' && !v.projects.some(p => p.id === flags.project || p.name?.toLowerCase() === String(flags.project).toLowerCase())) throw new Error(`no project ${flags.project}: laki project lists them`)
+      const rows = nextRows(v, typeof flags.project === 'string' ? flags.project : undefined)
+      if (flags.count) return out(rows.length, String(rows.length))
+      return out(rows.map(r => ({ ...r, untrusted: true })), nextText(rows, process.stdout.isTTY ? process.stdout.columns : undefined)) // untrusted: a PR's title, a question's words are others'
+    }
     case 'client': {
       // T1: trusted clients (daemon/clients.ts): an app outside Laki with a token of its own; add and rotate ask in the window
       const [sub = 'ls'] = rest
@@ -976,21 +986,22 @@ async function main() {
       const m = ({ rm: 'wsRm', archive: 'wsArchive', restore: 'wsRestore', fork: 'wsFork' } as const)[cmd as 'rm' | 'archive' | 'restore' | 'fork']
       // archive: the extensions' gates run first (by you, or the agent whose tab this is); --force past them, yours only
       // R1: rm and archive take the worktree: with work only there (uncommitted paths; rm: commits on no remote too) they
-      // say so and stop; --force does it (yours only: an agent's archive is refused, its rm asks you)
+      // say so and stop; --force does it (yours only: an agent's archive is refused, its rm asks you). R145: rm's submodule
+      // changes and ignored files too, what Archive kept of an archived one, and a worktree it couldn't look in
       if (cmd === 'rm' && !flags.force) {
         // it couldn't look: said, nothing deleted; an agent's of another workspace (not its to read): wsRm's question to you names what goes
         const n = await rpc('wsPeek', { id: rest[0] }).catch(e => (/^an agent can read its own/.test(String(e?.message)) ? undefined : Promise.reject(e)))
-        const lost = [n?.dirty && `${n.dirty} uncommitted path${n.dirty === 1 ? '' : 's'}`, n?.unpushed && `${n.unpushed} commit${n.unpushed === 1 ? '' : 's'} on no remote`, n?.op && `the ${n.op} paused in it`].filter(Boolean)
-        if (lost.length) {
-          out(n, `Not deleted: ${lost.join(', ')} would go with it.\nlaki rm ${rest[0]} --force deletes it anyway`)
-          process.exit(1)
+        const lost = n ? loseWords(n, true) : []
+        if (n && lost.length) {
+          out(n, [`Not deleted: ${lost.join(', ')} would go with it.`, trashLoses(n), `laki rm ${rest[0]} --force deletes it anyway${n.unseen && !n.noTrash ? ", unless git can't keep its work in the trash: then delete it in Laki's window" : ''}`].filter(Boolean).join('\n'))
+          return void (process.exitCode = 1) // not exit(): a long list (--json, piped) would be cut at 64 KB
         }
       }
       if (flags['keep-artifacts'] && flags['delete-artifacts']) throw new Error('--keep-artifacts or --delete-artifacts, not both')
       const r = await rpc<{ held?: GateHeld[]; dirty?: number; ignored?: string[]; subs?: string[]; id?: string; path?: string; detached?: { branch: string; commits: number }; left?: string } | undefined>(m, { id: rest[0], ...(cmd === 'archive' && { ifClean: !flags.force, force: !!flags.force, from: caller() }), ...(cmd === 'rm' && { from: caller(), ...(flags['delete-artifacts'] && { dropArtifacts: true }) }) }, 120000) // C5: rm keeps its artifacts (--keep-artifacts, the default) unless --delete-artifacts
       if (r?.held) held('archive', { held: r.held })
       if (cmd === 'archive' && r?.dirty) {
-        out(r, `Not archived: ${r.dirty} uncommitted path${r.dirty === 1 ? '' : 's'}${r.ignored?.length ? ` (ignored files of its own: ${r.ignored.slice(0, 5).join(', ')})` : ''}${r.subs?.length ? ` (submodules: ${r.subs.join(', ')})` : ''}.\nCommit them first, or laki archive ${rest[0]} --force (you, not an agent): Restore brings uncommitted files back, not ignored ones`)
+        out(r, `Not archived: ${r.dirty} uncommitted path${r.dirty === 1 ? '' : 's'}${r.ignored?.length ? ` (ignored files of its own: ${r.ignored.slice(0, 5).join(', ')})` : ''}${r.subs?.length ? ` (submodules with work not committed or pushed: ${r.subs.join(', ')})` : ''}.\nCommit them first${r.subs?.length ? " (a submodule's: commit and push it there)" : ''}, or laki archive ${rest[0]} --force (you, not an agent): Restore brings uncommitted files back, not ignored ones or a submodule's work`)
         process.exit(1)
       }
       if (r?.left) console.error(`${r.left} couldn't be removed whole: what's left is there, remove it yourself`)
@@ -1182,13 +1193,14 @@ async function main() {
       // laki sync [status] | now|pull|push [--send] | connect <owner/name|git URL> [--first merge|theirs] | create <name>
       // | finish | undo | stop: settings, workflows and extensions through a private git repo (Settings › General › Sync)
       const [sub = 'status', arg] = rest
-      type S = { repo?: string; branch?: string; at?: number; dir?: string; theirs?: boolean; mine?: boolean; ask?: boolean; conflicts?: string[]; secrets?: { file: string; kind: string }[] }
+      type S = { repo?: string; branch?: string; at?: number; dir?: string; theirs?: boolean; mine?: boolean; ask?: boolean; lacks?: { workflows: string[]; widgets: string[] }; aside?: string; conflicts?: string[]; secrets?: { file: string; kind: string }[] }
+      const lost = (r: S) => (l => (l.length ? `. theirs has none of this Mac's ${l.join(' and ')}: they'd go, a copy kept` : ''))([['workflow', r.lacks?.workflows], ['extension', r.lacks?.widgets]].flatMap(([what, n]) => (n?.length ? [`${n.length} ${what}${n.length === 1 ? '' : 's'} (${(n as string[]).join(', ')})`] : [])))
       const said = (r: S) =>
         !r.repo ? 'not syncing: laki sync connect <owner/name> (a private repo) or laki sync create <name>'
         : r.conflicts?.length ? `a conflict in ${r.conflicts.join(', ')} (in ${r.dir}): fix them, then laki sync finish; or laki sync undo`
         : r.secrets?.length ? `stopped: ${r.secrets.map(x => `${x.kind} in ${x.file}`).join(', ')} looks like a secret. Change it, or laki sync now --send`
-        : r.ask ? 'both sides have settings: laki sync connect <repo> --first merge (both) or --first theirs (the repo\'s)'
-        : `${r.repo} (${r.branch})${r.at ? `, last synced ${new Date(r.at).toLocaleString()}` : ''}${r.theirs ? '; the repo has new changes' : ''}${r.mine ? '; changes here not sent' : ''}`
+        : r.ask ? 'both sides have settings: laki sync connect <repo> --first merge (both) or --first theirs (the repo\'s)' + lost(r)
+        : `${r.repo} (${r.branch})${r.at ? `, last synced ${new Date(r.at).toLocaleString()}` : ''}${r.theirs ? '; the repo has new changes' : ''}${r.mine ? '; changes here not sent' : ''}${r.aside ? `; what was here before is kept in ${r.aside}` : ''}`
       const go = async (p: Promise<unknown>) => (r => out(r, said(r)))((await p) as S)
       if (sub === 'status') return go(rpc('syncStatus', { fetch: true }))
       if (sub === 'now' || sub === 'pull' || sub === 'push') return go(rpc('syncRun', { mode: sub === 'now' ? 'both' : sub, ...(flags.send && { send: true }) }))
@@ -1529,6 +1541,7 @@ async function main() {
       if (!ws) throw new Error('usage: laki diff <ws|.> [--stat] [--untested] [-- <file>] (. only in a Laki tab)')
       const path = rest[1] // laki diff <ws> -- <file>
       const d = await rpc('diff', { ws, uncommitted: !!flags.uncommitted, ...(path && { path }) }) // --uncommitted: against HEAD
+      if ('same' in d) return // only with have, never sent here
       if (flags.untested) return (c => out(c, untestedText(d.diff, c)))(await rpc('coverage', { ws, paths: d.files.map((f: { path: string }) => f.path) })) // A38
       return out(flags.stat ? { base: d.base, files: d.files } : d, flags.stat ? statText(d.files) : d.diff || (path ? `no changes in ${path}` : ''))
     }

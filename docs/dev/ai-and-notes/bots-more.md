@@ -36,7 +36,7 @@ R15: Pause all (`botsPause` in botWork.ts, `settings.botsPaused`; `settingsSet` 
 page's old copy never changes it): `botsWake` holds everything (its workspaces' events, check-ins, reports, `botRun`'s
 asks), `botsView`'s `held` counts them (the banner); `botHooks.may` (main.ts) skips a scheduled task's ask with "bots are
 paused", `botMessage` refuses another bot's, Telegram's `aiNo` says so; `botsTick` weighs no Fresh chat. Your own
-messages (`aiAsk` in its chat) go. Resume (`botsResume`): the held workspace events drop (stale), `botsCatchUp` queues
+messages (`aiAsk` in its chat) go. Resume (`botsResume`): the held workspace events drop (stale; not what an agent told it itself, `Ev.said`), `botsCatchUp` queues
 where each followed workspace stands, then `botsWake` sends each bot one message with the rest (check-ins, reports).
 
 U9: the Board (Bots.tsx `BotsBoard`, its dialog's `board`, a place for back and forward as each bot is; `laki.botsBoard`, `laki.botLast` kept: appCtx.ts `botsAt` and text.ts
@@ -46,6 +46,10 @@ gives each card what it needs, so the renderer works out no schedules: `ask` (th
 message: `openAsk`, its id, text and first four options; a click is `aiAnswer` as the chat's card), `next` (`nextOf`: a
 task it marked waiting, else its soonest check-in or its routine's next run, whichever first), `spend` and `capAt`
 (cap.ts `botSpent`, `botCapToday`).
+U163: a card's chips (`BotChips`): the workspaces it works in, three at most, each with its PR, then the view's `refs`
+(botLive.ts `botRefs` on its last answer, read once a message: links, PRs, issues, its own artifacts by name; fenced code
+and secret-looking text left out). Its × closes the card in this window only (botCards.ts, `laki.botsBoardClosed`: the
+answer and question it had), so a new one brings it back; *Show closed* has the rest.
 
 U7: a page with a composer at the window's foot (a bot's chat, Laki AI) sets `--toast-bottom` on the root while it's
 drawn (ui.tsx `useToastLift`: its top's distance from the foot and `--sp-6`, as it grows or the window resizes), so a
@@ -126,7 +130,8 @@ floored to cents, `backend` and its `preset`, `level`), all or none (one refused
 (ai.ts, as its turn ends, not a question, nor an answer to its lead's own message: laki_bot_message brings that one
 back) goes to its lead through `botDoneUp`: `botRun` with the helper's name as
 origin and a hop (`hops` on a Laki line counts now: aiAsk); its lead off, bots paused or past BOT_HOPS, the helper's
-chat says so. botAsks.ts gives no Done notice for a helper. `botSystem` tells a helper whom it helps and a lead its helpers.
+chat says so. A112: only once accepted (`doneUp`: `against` finds nothing, the workspaces Laki's own follow-up is about weighed too, `againAbout`; its DONE_ASK answered): from `botTurnEnd`, or from
+`botsWake` for a wake-up's turn; one held back (`holdDone`) goes when it's said again and is so. botAsks.ts gives no Done notice for a helper. `botSystem` tells a helper whom it helps and a lead its helpers.
 
 A9, suggestions (`Bot.suggestions`, `dismissedSuggestions`; botWork.ts): `laki_bot_suggest` (`botSuggest`, its own chat's:
 main.ts BOT_OWN gives the bot; BOT_ANY and BOT_WHERE: a kept bot's project its own) adds `{ title ≤80, why ≤200, project? }`,
@@ -145,12 +150,17 @@ W8: batches (`daemon/botBatch.ts`, `laki_bot_plan`, its own: BOT_OWN, BOT_WHERE 
 its map steps `m1…` (read only unless `writeScope`; one whose scope `overlaps` an earlier one's gets that one in `after`),
 one reduce `r` (a default one when none). `botPlan` keeps it as `proposed` in `<botDir>/batches.json` (0600; a newer
 plan cancels an older proposed one) and puts a card (act `batch`, text its id) in the bot's chat: *Run plan*,
-*Run sequentially*, *Cancel* (ai.ts `aiAnswer` hands the pick to `batchPick`). `pump`: map steps while it has room
-(`Bot.wip`, 1 when sequential; `after` done), each a workspace of the bot's (`wsNew`, `botMade` then `unfollowed`: the
+*Run sequentially*, *Cancel* (ai.ts `aiAnswer` hands the pick to `batchPick`, which
+goes through the caller's rpc (S85): an answer-only phone can only cancel, *Allow the changes* is the Mac's, and a refused
+pick leaves the card open; `shared/batchCard.ts` hides what a window may not pick). `pump`: map steps while it has room
+(W58: bots.ts `botStarts`, one rule with `botWip`: `Bot.wip` less its workspaces at work and every batch's running steps, none under Pause all, off or past its spend a day; none at work then: `waits` says why, in its row; looked at again by the sweep and `batchHooks.free`: Resume, botSet, a cap lifted; 1 when sequential; `after` done), each a workspace of the bot's (`wsNew`, `botMade` then `unfollowed`: the
 batch tells it once) with its prompt and where its result goes (R30: `$LAKI_STORAGE_FOLDER/batch-<id>-<step>.md`, which a
 wrapped tab can write; `wrote` reads it, a plain file only, 1 MB at most, and keeps it in
 `<botDir>/batches/<id>/map-<n>.md`, the folder 0700);
-`turnEnds` ends a step by its tab (its last answer into its file when it wrote none; a failed turn fails it). None left:
+`turnEnds` ends a step by its tab (its last answer into its file when it wrote none; a failed turn fails it). W56: with a
+Done check to follow (`checkHooks.will`) the step keeps running, `checkingAt` and the answer (`last`) saved, till
+`checkEnds` (`onCheckEnd`): passed or skipped ends it (its scope and schema looked at then), failed leaves it to its agent,
+over fails it; a restart mid-check runs it again (`checkHooks.again`, once its tab is idle), or ends it when the project has none any more. None left:
 a failed one holds it (`aiCardNow`: a card with no turn, *Retry failed*, *Reduce with n*, *Cancel*: `<id>:held`), else
 `reducing` is saved, then its reduce starts with a manifest of the done steps' files (copies in its own storage folder,
 `batch-<id>/inputs/<step>.md`). Its end: `done` (or `failed`: F55's
@@ -163,7 +173,7 @@ R76: a step fails when its worker can't go on: stuck.ts `stuckHooks.step` (`step
 or nothing from it for `SILENT_MS`, its turn stopped; `stuckScan` watches a step's tab though no lead or bot follows it),
 or past the batch's `maxMinutes` (1 to 1440, unset 60: `overWhy` in the sweep, a wait on the user counts; R83: minutes
 of work, `stepActive`: never while it waits at its plan limit, and less that wait, `limitMark`'s `paused`, and the Mac's
-sleep, flowSleep.ts' `sleptIn`; the batch's line says *n paused (limit)*). `turnStarts`
+sleep, flowSleep.ts' `sleptIn`; W58: a workspace over a spend cap (`capOver`) is paused as well; the batch's line says *n paused (limit)*). `turnStarts`
 marks a step `began`; after a restart one running that never began gets its prompt typed again once it's idle (`retype`,
 `promptOf`; once: `began` set then).
 R31: `botBatchCancel` stops each running step's turn as its Stop does (Esc in its tab: `stopTab`, core's `input`;
@@ -366,7 +376,8 @@ workspace; chips over the list (text.ts `ACT_CHIPS`, `actIn`: All, Answers, PRs,
 `BotJoin` on `Bot.joins` (5 at most; state.json), and follows each tab it follows no other way. bots.ts `event` gives each event its
 `calm` (a turn that ended as it should, a Done check passed, a PR opened, passed, reviewed or merged): one of a join's tab (a PR's: its
 workspace) is kept with `hold`, in events.json as any, its `to` the chat the join was asked in. `joinEnd` counts the tab (`done`,
-or `lost`: an error, a close, a stop: those, an ask and a limit go at once). The last tab, `by` (`joinTick`, botsTick's) or *Wake now*
+or `lost`: an error, a close, a stop: those, an ask and a limit go at once). W60: not while the bot's own message still
+waits in that tab's queue (`toCome`): the turn before it (yours) is told as ever, the join goes on to that message's turn. The last tab, `by` (`joinTick`, botsTick's) or *Wake now*
 (`botShowNow { id, join }`): `joinOver` lets them go under one line of Laki's, so the bot takes one turn for them all.
 `joinHear` hears an end nothing told (first in `botsCatchUp`, a restart's; in `joinTick`, a tab a minute idle: the bot was Off, or
 a quiet screen ended its turn with no hook); its own close of a tab (`joinLeave`) and `cancel` drop it quietly.

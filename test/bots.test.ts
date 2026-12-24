@@ -1280,6 +1280,7 @@ test('A68: doneFacts: failing PR checks first, then a failed Done check, then an
   assert.equal(doneFacts([{ name: 'a', running: ['claude'] }, { name: 'b', check: 'failed' }, { name: 'c', pr: { number: 17, checks: 'fail' } }]), 'PR #17 checks failing (c)')
   assert.equal(doneFacts([{ name: 'a', running: ['claude'] }, { name: 'b', check: 'failed', pr: { number: 2, checks: 'pending' } }]), 'Done check failed (b)')
   assert.equal(doneFacts([{ name: 'a', running: ['claude 2'] }]), 'claude 2 still running (a)')
+  assert.equal(doneFacts([{ name: 'a', check: 'over' }]), 'Done check failed (a)') // R152
   // R82: after those three: an agent waiting for the user, PR checks still running, a Done check still running
   assert.equal(doneFacts([{ name: 'a', waiting: ['claude 3'], pr: { number: 4, checks: 'pending' } }]), 'claude 3 waiting for an answer (a)')
   assert.equal(doneFacts([{ name: 'a', pr: { number: 4, checks: 'pending' }, check: 'checking' }]), 'PR #4 checks still running (a)')
@@ -1307,6 +1308,114 @@ test('A68: a Done: with a good line while its PR checks fail: the contradiction 
   await sleep(400)
   assert.equal(or.hits.filter((h: any) => JSON.stringify(h.body.messages.at(-1)).includes('Not done yet')).length, 1, 'once a wake-up')
   assert.notEqual((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).fromBot.stopped, true, 'still followed')
+})
+
+// R152: past its tries a Done check is over to the user, and still failed: no Done: goes past it
+test('R152: a Done: while its Done check is over to the user: said back, and it keeps following; a pass clears it', async t => {
+  const DONE = 'Done: fixed the login form validation in src/login.ts and opened PR #17 with new tests.'
+  const or = await openrouter(t, [], (b: any) => reply({ content: JSON.stringify(b.messages.at(-1)).includes('Not done yet') ? 'Noted, over to the user.' : DONE }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, FAKE_TURN_MS: '150' } })
+  mkdirSync(rig.env.FAKE_GH)
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 17, title: 'Login', state: 'OPEN', url: 'https://github.com/o/r/pull/17', headRefOid: 'abc', mergeable: 'MERGEABLE', statusCheckRollup: [{ __typename: 'CheckRun', name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }] }))
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, config: { test: 'test -f ok.txt', check: { steps: ['test'] } } })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'login', prompt: 'run echo hi > a.txt', bot: bot.id, botKey: BOT_KEY })
+  const now = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id)
+  await until(async () => (await now()).check?.status === 'over', 'over to the user', 30000)
+  const last = (h: any) => JSON.stringify(h.body.messages.at(-1))
+  await until(() => or.hits.some((h: any) => last(h).includes('[Laki] Not done yet: Done check failed (login)')), 'said back')
+  // its turns over: the check's last failure may wake it once more
+  for (let k = -1; k !== or.hits.length; await sleep(800)) {
+    k = or.hits.length
+    await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn over')
+  }
+  assert.notEqual((await now()).fromBot.stopped, true, 'still followed')
+  // a later pass: its Done: is taken
+  const n = or.hits.length
+  writeFileSync(join(ws.path, 'ok.txt'), 'fixed\n')
+  await rig.rpc('checkAgain', { ws: ws.id })
+  await until(async () => (await now()).fromBot.stopped === true, 'done is done')
+  assert.ok(!or.hits.slice(n).some((h: any) => last(h).includes('Not done yet')))
+})
+
+test('A108: checkSays: a passed check with notes, things not done or weakened tests, counted and cut; nothing to say: undefined', async () => {
+  const { checkSays } = await import('../src/shared/botDone.ts')
+  assert.equal(checkSays(), undefined)
+  assert.equal(checkSays({ review: { agent: 'claude', state: 'pass' }, asked: { agent: 'claude', state: 'done', items: [{ done: true, text: 'a' }] } }, { weakened: 0 }), undefined)
+  const note = Array.from({ length: 7 }, (_, i) => `note ${i} ${'x'.repeat(300)}`).join('\n\n')
+  const s = checkSays({ review: { agent: 'claude', state: 'note', note }, asked: { agent: 'claude', state: 'done', items: [{ done: false, text: 'the docs' }] } }, { weakened: 2 })!
+  assert.equal(s.head, '7 review notes, 1 not done, 2 weakened tests')
+  assert.equal(s.body.split('\n').length, 9)
+  assert.ok(s.body.split('\n').every(l => l.length <= 202))
+  assert.match(s.body, /- and 2 more\nAsked for, not done:\n- the docs$/)
+  assert.deepEqual(checkSays(undefined, { weakened: 1 }), { head: '1 weakened test', body: '', notes: 0, left: 0, weakened: 1 })
+})
+
+test("A108: a passed Done check's review notes and what isn't done reach the bot, a secret in them masked; an LGTM adds nothing", async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Noted.' }))
+  for (const [review, asked] of [['- cart.ts: no test for an empty cart\n- logs ghp_abcdefghijklmnopqrstuvwxyz0123456789 as it starts', 'done: the total\nnot done: the docs'], ['LGTM', 'done: the total']]) {
+    const rig = await fresh(t, { env: { LAKI_AI_API: or.url, FAKE_TURN_MS: '150', FAKE_PROMPT_EVENT: '1', FAKE_REVIEW: review, FAKE_ASKED: asked } })
+    await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+    const p = await rig.rpc('projectAdd', { path: rig.repo })
+    await rig.rpc('projectSet', { id: p.id, config: { lint: 'true', check: { steps: ['lint'], review: 'claude' } } })
+    await rig.rpc('settingsSet', { bots: true })
+    const bot = await rig.rpc('botAdd', { name: 'Helper' })
+    await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'cart', prompt: 'run echo hi > a.txt', bot: bot.id, botKey: BOT_KEY })
+    const said = await until(async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.find((m: any) => m.laki && /Done check passed/.test(m.text))?.text, 'told of its check', 30000)
+    const row = (await rig.rpc('botWorkspaces', { bot: bot.id, botKey: BOT_KEY }))[0]
+    if (review === 'LGTM') {
+      assert.match(said, /its Done check passed(?!, with)/)
+      assert.deepEqual([row.check, row.checkNotes], ['passed', undefined])
+      continue
+    }
+    assert.match(said, /its Done check passed, with 2 review notes, 1 not done:\n/)
+    for (const w of [/no test for an empty cart/, /as it starts/, /- the docs/, /\nIts last answer:/]) assert.match(said, w)
+    assert.doesNotMatch(said, /ghp_abc/)
+    assert.deepEqual([row.check, row.checkNotes], ['passed', '2 review notes, 1 not done'])
+  }
+})
+
+// A112: a helper's Done: goes up only once nothing says otherwise
+test("A112: a helper's Done: over a PR that conflicts isn't told to its lead, a restart included; once it's so, once", async t => {
+  const DONE = 'Done: fixed the login form validation in src/login.ts and opened PR #17 with new tests.'
+  const last = (b: any) => JSON.stringify(b.messages.findLast((m: any) => m.role === 'user'))
+  const or = await openrouter(t, [], (b: any) => reply({ content: /Not done yet/.test(last(b)) ? 'Blocked: the PR conflicts.' : /how is it/.test(last(b)) ? DONE : 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  mkdirSync(rig.env.FAKE_GH)
+  const pr = (mergeable: string) => writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 17, title: 'Login', state: 'OPEN', url: 'https://github.com/o/r/pull/17', headRefOid: 'abc', baseRefName: 'main', mergeable, statusCheckRollup: [{ __typename: 'CheckRun', name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }] }))
+  pr('CONFLICTING')
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const [lead, helper] = [await rig.rpc('botAdd', { name: 'Lead' }), await rig.rpc('botAdd', { name: 'Hand' })]
+  await rig.rpc('botSet', { id: helper.id, under: lead.id })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'login', bot: helper.id, botKey: BOT_KEY })
+  await until(() => rig.tab(ws.id), 'its agent')
+  const refresh = async (conflict: boolean) => (await rig.rpc('prRefresh', { ws: ws.id }), await until(async () => (w => w.pr && !!w.pr.conflict === conflict)((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id)), `conflict: ${conflict}`))
+  await refresh(true)
+  const idle = () => until(async () => !(await rig.rpc('aiState', { chat: `bot:${helper.id}` })).busy, 'its turn over')
+  const up = () => or.hits.filter((h: any) => /Hand, your helper, is done/.test(last(h.body))).length
+  const kept = () => (f => (existsSync(f) ? readFileSync(f, 'utf8') : ''))(join(rig.data, 'bots', lead.id, 'asks.json'))
+  await idle()
+  await rig.rpc('botAsk', { id: helper.id, text: 'how is it?' })
+  await until(() => or.hits.some((h: any) => last(h.body).includes('Not done yet: PR #17 conflicts with its base (login)')), 'said back')
+  await idle()
+  await sleep(400)
+  assert.deepEqual([up(), /is done/.test(kept())], [0, false])
+  await rig.stop()
+  await rig.start()
+  await sleep(800)
+  assert.equal(up(), 0, 'nothing after a restart')
+  pr('MERGEABLE')
+  await refresh(false)
+  await idle()
+  await rig.rpc('botAsk', { id: helper.id, text: 'how is it now?' })
+  await until(() => up() === 1, 'its lead hears')
+  await sleep(600)
+  assert.equal(up(), 1, 'once')
 })
 
 // W53: its PR's conflict wakes it once a head, never on GitHub's UNKNOWN after a push, never while Fix conflicts has it

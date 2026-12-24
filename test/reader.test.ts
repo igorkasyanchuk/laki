@@ -5,10 +5,12 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, 
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, sleep, until } from './helpers.ts'
+import { chatOf, turnCostOf } from '../src/daemon/share.ts'
 import { matchesIn, stepTo } from '../src/renderer/src/findText.ts'
 import { typedOf } from '../src/shared/promptHistory.ts'
 import { runsLabel } from '../src/shared/modelLabel.ts'
-import { keepsEnd, latestSays, leftAt, picsIn, promptsOf, replySource, replyTo, reusePrompt, sendsToEnd, unsentInto } from '../src/renderer/src/text.ts'
+import { landed, readingAt, wayWords, workOf, workWords } from '../src/renderer/src/readerTurns.ts'
+import { keepsEnd, latestSays, leftAt, picsIn, promptsOf, readerShown, readerTimes, replySource, replyTo, reusePrompt, sendsToEnd, unsentInto } from '../src/renderer/src/text.ts'
 
 const line = (o: object) => JSON.stringify(o) + '\n'
 
@@ -678,4 +680,82 @@ test('the Reader stays at its chat\'s end as the box under it grows, and leaves 
   assert.equal(keepsEnd({ ...at, up: true }), false)
   assert.equal(keepsEnd({ ...at, pinned: false }), false)
   assert.equal(keepsEnd({ ...at, pinned: false, up: true, left: 39 }), true)
+})
+
+// U132: a message sent shows at once, till the chat has it
+test('U132: landed: a sent message goes once a later line of yours holds it, each line one of them, notes round it or not', () => {
+  const you = (text: string) => ({ who: 'you' as const, text })
+  const m = (text: string, after: number) => ({ text, after })
+  const chat = [you('yes'), { who: 'agent' as const, text: 'Done.' }]
+  assert.equal(landed([m('yes', 2)], chat).length, 1, 'an old one like it is not it')
+  assert.deepEqual(landed([m('yes', 2)], [...chat, you('yes')]), [])
+  const two = [m('go on', 2), m('go on', 2)]
+  assert.equal(landed(two, [...chat, you('go on')]).length, 1, 'two alike: one line, one of them')
+  assert.deepEqual(landed(two, [...chat, you('go on'), { who: 'tool', text: 'Read: a' }, you('go on')]), [])
+  assert.deepEqual(landed([m('Fix  it\nnow ', 2)], [...chat, you('[Laki] b.ts changed since your last turn\n\nFix it\nnow\n\n@shop: its folder')]), [], 'text round it')
+  assert.deepEqual(landed([m('late', 500)], [you('late')], 500), [], 'counted with the ones above the window')
+  assert.equal(landed([m('late', 501)], [you('late')], 500).length, 1)
+  // claude takes a picture's path out of the words and has the picture itself: a line of its own here
+  const pic = { text: 'Fix this\n\n/x/shot.png', words: 'Fix this', after: 2 }
+  assert.deepEqual(landed([pic], [...chat, you('[Image #1] Fix this'), you('[an image]')]), [], 'with a picture')
+  assert.deepEqual(landed([{ text: '/x/shot.png', words: '', after: 2 }], [...chat, you('[an image]')]), [], 'a picture alone')
+  assert.equal(landed([{ text: '/x/shot.png', words: '', after: 2 }], chat).length, 1, 'not there yet')
+  assert.deepEqual([wayWords('sending', 'Claude Code'), wayWords('sent', 'Codex'), wayWords('steered', 'Claude Code')], ['Sending…', 'Sent', 'Claude Code reads it at its next step'])
+})
+
+test('U132: a message typed into a running claude turn is a line of yours, a background task\'s end is not', () => {
+  const q = (o: object) => line({ type: 'attachment', attachment: { type: 'queued_command', ...o } })
+  const said = chatOf('claude', line({ type: 'user', message: { content: 'Fix it' } }) + line({ type: 'assistant', message: { content: [{ type: 'text', text: 'On it.' }] } }) + q({ prompt: 'and the tests', commandMode: 'prompt' }) + q({ prompt: '<task-notification>done</task-notification>', commandMode: 'task-notification' }) + q({ prompt: [{ type: 'text', text: 'like this' }, { type: 'image' }], commandMode: 'prompt' }))
+  assert.deepEqual(said.map(x => [x.who, x.text]), [['you', 'Fix it'], ['agent', 'On it.'], ['you', 'and the tests'], ['you', 'like this'], ['you', '[an image]']])
+})
+
+test("U132: a turn's cost has what came after a message typed into it; the turn before stays out", () => {
+  const ans = (id: string) => line({ type: 'assistant', message: { id, model: 'claude-opus-4-5', usage: { input_tokens: 100_000, output_tokens: 1000 }, content: [{ type: 'text', text: id }] } })
+  const you = (text: string) => line({ type: 'user', message: { content: text } })
+  const mid = line({ type: 'attachment', attachment: { type: 'queued_command', prompt: 'and the tests', commandMode: 'prompt' } })
+  const cost = (jsonl: string) => turnCostOf(chatOf('claude', jsonl, [], undefined, new Map()))
+  const one = cost(you('Fix it') + ans('a'))!
+  assert.ok(one > 0)
+  assert.equal(cost(you('Before') + ans('z') + you('Fix it') + ans('a') + mid + ans('b')), one * 2)
+  assert.equal(cost(you('Fix it') + ans('a') + mid), one, 'nothing came after it yet')
+  assert.equal(cost(you('Fix it')), undefined)
+})
+
+test('U132: a message typed into a running turn starts none: the turn at work stays whole, a finished one keeps its last answer, its end and cost once', () => {
+  const said = [{ who: 'you' as const, text: 'Fix it', at: 1000, cost: 0.1 }, { who: 'agent' as const, text: 'Looking.', at: 2000 }, { who: 'tool' as const, text: 'Read: a', at: 3000 }, { who: 'you' as const, text: 'and the tests', mid: true as const, at: 4000, cost: 0.2 }, { who: 'tool' as const, text: 'Edit: a', at: 5000 }, { who: 'agent' as const, text: 'Fixed.', at: 61_000 }]
+  assert.deepEqual(readerShown(said, 'fold', true), said.map(() => true), 'at work: whole')
+  assert.deepEqual(readerShown(said, 'fold', false), [true, false, false, true, false, true])
+  assert.deepEqual(readerShown(said, 'final', false), [true, false, false, true, false, true])
+  const times = readerTimes(said, false)
+  assert.deepEqual([times[1], times[2], times[4]], [undefined, undefined, undefined], 'no end before its end')
+  assert.match(times[5]!, / · 1m 0s · \$0\.30$/)
+})
+
+test("U133: readingAt: at the end of a tall answer its start is offered; inside it, how far; one that fits, or whose start is in sight, nothing", () => {
+  const at = (top: number, bottom: number, end = false, viewHeight = 600) => readingAt({ top, bottom, viewTop: 100, viewHeight, end })
+  assert.equal(at(-100, 600, true), undefined, 'fits: under 1.3 heights')
+  assert.deepEqual(at(-1100, 700, true), { is: 'start', screens: 3 })
+  assert.equal(at(100, 1900), undefined, 'its first line in sight')
+  assert.deepEqual(at(-200, 1600), { is: 'middle', at: 0.25 })
+  assert.deepEqual(at(-1099, 701), { is: 'middle', at: 1 })
+  assert.equal(at(-1200, 600), undefined, 'its end in sight, the chat goes on under it')
+  assert.equal(at(-1900, 90, true), undefined, 'behind you')
+  assert.equal(at(-200, 1600, false, 1500), undefined, 'the pane grew: it fits')
+  assert.equal(at(-200, 1600, false, 0), undefined, 'hidden')
+})
+
+test("V90: fold: a finished turn is your message, its last answer, what you stopped and its subagents; the turn at work whole", () => {
+  const you = (text: string, at?: number) => ({ who: 'you' as const, text, at })
+  const agent = (text: string, at?: number, end?: number) => ({ who: 'agent' as const, text, at, end })
+  const tool = (text: string, more: object = {}) => ({ who: 'tool' as const, text, ...more })
+  const said = [you('Fix it', 1000), { who: 'think' as const, text: 'hm' }, agent('Looking.', 3000), tool('Read: a\nRead: b'), tool('Bash: npm test', { fail: 1 }), agent('Fixed.', 241_000, 250_000), you('More', 300_000), agent('On it.'), tool('Edit: a')]
+  assert.deepEqual(readerShown(said, 'fold', true), [true, false, false, false, false, true, true, true, true], 'at work: whole')
+  assert.deepEqual(readerShown(said, 'fold', false), [true, false, false, false, false, true, true, true, false], 'steps after the last answer fold too')
+  assert.deepEqual(readerShown([you('Go'), tool('Bash: a', { stopped: true }), { who: 'new' as const, text: '' }, agent('Hi'), tool('Subagent: x', { kid: { id: '', task: 'x', steps: [] } }), tool('Bash: b')], 'fold', false), [true, true, true, true, true, false])
+  assert.deepEqual(workOf(said, 1, 4), { ms: 240_000, steps: 3, failed: 1, fail: 4 })
+  assert.equal(workWords(workOf(said, 1, 4)), 'Worked 4 min · 3 steps')
+  assert.deepEqual(workOf([you('a'), tool('Read: a')], 1, 1), { steps: 1, failed: 0 }, 'no times: none said')
+  assert.equal(workWords({ steps: 1, failed: 0 }), '1 step')
+  assert.equal(workOf([you('a', 1000), tool('Read: a', { at: 4000 }), you('b', 90_000)], 1, 1).ms, 3000, 'no answer: to its last step, not your next message')
+  assert.deepEqual([12_000, 3_900_000].map(ms => workWords({ ms, steps: 0, failed: 0 })), ['Worked 12 s', 'Worked 1 h 5 min'])
 })

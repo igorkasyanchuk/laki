@@ -16,7 +16,7 @@ import { atOrThrow, stamp } from './when.ts'
 import { boolTests, parse as parseFlow, WORKFLOW_FORMAT } from './workflow.ts'
 import { widgetFormat } from './widgetGuide.ts'
 import { UI_GUIDE } from './uiBlock.ts'
-import { agentSaid, fenced, untrusted } from './fence.ts'
+import { agentSaid, fenced, oneLine, untrusted } from './fence.ts'
 import type { DiskUsage, Resources, TurnKept } from './types.ts'
 
 // max: what Laki AI's model may read of its result (TOOL_TEXT). title, does and world: MCP's annotations in tools/list
@@ -1552,20 +1552,33 @@ function several(a: { id?: unknown; ids?: unknown }): { id: string; ids?: string
 const askedOf = async (asked: Promise<{ note?: string }>, left: number) => (r => (left ? { ...r, note: `Only the first ${AI_ITEMS} are in this question: ask about the other ${left} once the user has answered. ${r.note ?? ''}` } : r))(await asked)
 // what deleting a workspace would lose, in Laki's words: the question's, and looked at again at the user's Yes (ai.ts)
 // U30: what wsPeek counts, as numbers (none: nothing of that); the Laki AI and bot cards' rows (AiItem.lose)
-export type LoseParts = { dirty?: number; unpushed?: number; subs?: number; ignored?: number }
-export const wsLoseParts = (p: { dirty?: number; unpushed?: number; subs?: string[]; ignored?: string[] }): LoseParts => ({
+export type LoseParts = { dirty?: number; unpushed?: number; subs?: number; ignored?: number; unseen?: true; kept?: true }
+export const wsLoseParts = (p: LosePeek): LoseParts => ({
   ...(p.dirty && { dirty: p.dirty }),
   ...(p.unpushed && { unpushed: p.unpushed }),
   ...(p.subs?.length && { subs: p.subs.length }),
   ...(p.ignored?.length && { ignored: p.ignored.length }),
+  ...(p.unseen && { unseen: true }), // R145: with kept, else its row would say Safe
+  ...(p.kept && { kept: true }),
 })
-export async function wsLose(rpc: Rpc, id: string, v?: View) { // v: the state, when the caller has it (several: read once)
-  type Peek = { dirty?: number; unpushed?: number; subs?: string[]; ignored?: string[]; op?: string }
-  const p = await rpc<Peek>('wsPeek', { id }).catch(() => ({}) as Peek)
-  const archived = (v ?? (await rpc<View>('state'))).workspaces.find(w => w.id === id)?.archived // wsPeek has nothing on one: what Archive kept for Restore goes
+// R145: the same in words, one for each kind (none: nothing to lose): every delete's question reads this one list (wsLose,
+// laki rm, an agent's wsRmAsk). named: with up to 5 paths of its submodules and ignored files (an agent may have made
+// them: control characters out, one with more than a plain path's characters in quotes, so it can't pass for Laki's
+// words). unseen: wsPeek couldn't look, which is never nothing. kept: an archived one's files
+export type LosePeek = { dirty?: number; unpushed?: number; subs?: string[]; ignored?: string[]; op?: string; unseen?: boolean; kept?: boolean; noTrash?: 'codespace' | 'host' | 'off' | 'gone' }
+export function loseWords(p: LosePeek, named = false): string[] {
   const n = (k: number, one: string) => `${k} ${one}${k > 1 ? 's' : ''}`
-  return [p.dirty && n(p.dirty, 'uncommitted file'), p.unpushed && `${n(p.unpushed, 'commit')} not pushed`, p.subs?.length && 'submodule changes', p.ignored?.length && n(p.ignored.length, 'ignored file'), p.op && `the ${p.op} paused in it`, archived && 'what Archive kept for Restore'].filter(Boolean).join(', ')
+  const few = (a: string[]) => (named ? ` (${a.slice(0, 5).map(x => (s => (/^[\w./@+-]+$/.test(s) ? s : JSON.stringify(s)))(oneLine(x))).join(', ')}${a.length > 5 ? ` and ${a.length - 5} more` : ''})` : '')
+  return [p.dirty && n(p.dirty, 'uncommitted file'), p.unpushed && `${n(p.unpushed, 'commit')} not pushed`, p.subs?.length && `submodule changes${named ? ' not committed or pushed' : ''}${few(p.subs)}`, p.ignored?.length && `${n(p.ignored.length, 'ignored file')}${few(p.ignored)}`, p.op && `the ${p.op} paused in it`, p.unseen && 'work Laki could not check', p.kept && 'what Archive kept for Restore'].filter(x => typeof x === 'string')
 }
+// which of them the trash (wsTrash.ts) doesn't keep, as a sentence; '': none of those. noTrash: it keeps nothing
+const NO_TRASH = { codespace: 'The trash keeps nothing of a codespace.', host: 'The trash keeps nothing on an SSH host.', off: 'The trash is off: it keeps nothing.', gone: "Its folder isn't there now: the trash keeps nothing of it." }
+export function trashLoses(p: LosePeek) {
+  if (p.noTrash) return loseWords(p).length ? NO_TRASH[p.noTrash] : ''
+  const l = [p.subs?.length && 'submodule changes', p.ignored?.length && 'ignored files', p.op && `a paused ${p.op}`].filter(Boolean)
+  return l.length ? `The trash doesn't keep ${l.join(' or ')}.` : ''
+}
+export const wsLose = async (rpc: Rpc, id: string) => loseWords(await rpc<LosePeek>('wsPeek', { id }).catch((): LosePeek => ({ unseen: true }))).join(', ')
 // the skill's tools: Laki AI's only (laki mcp gives them when LAKI_AI_SKILL is set: its claude -p or codex exec)
 export const skillTools = (rpc: Rpc): Tool[] => [
   {
@@ -1637,9 +1650,8 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     run: async a => {
       const { id, ids, left } = several(a)
       if (!ids) return rpc('aiQuestion', { act: { kind: 'delete', id, text: await wsLose(rpc, id) } })
-      const v = await rpc<View>('state')
       const items: { id: string; text: string }[] = []
-      for (const x of ids) items.push({ id: x, text: await wsLose(rpc, x, v) }) // one after another: each is a git status and log
+      for (const x of ids) items.push({ id: x, text: await wsLose(rpc, x) }) // one after another: each is a git status and log
       return askedOf(rpc('aiQuestion', { act: { kind: 'delete', id, items } }), left)
     },
   },

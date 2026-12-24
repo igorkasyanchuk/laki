@@ -9,6 +9,7 @@ import { test } from 'node:test'
 import { connect, fresh, sleep, until } from './helpers.ts'
 import { ART_SHIM } from '../src/shared/artHosts.ts'
 import { intoHead } from '../src/shared/pageTheme.ts'
+import { inSight } from '../src/renderer/src/places.ts'
 
 const noFp = ({ fp: _, ...s }: Record<string, unknown>) => s // a stat's numbers, without its content's mark (A4)
 
@@ -223,6 +224,13 @@ test('diff size, archive only when clean, the first-run checks', async t => {
   const app = await connect(rig)
   await app.call('view', { tab: null, ws: ws.id, focused: true })
   await until(async () => (await stat())?.files === 0, 'a clean stat for the workspace on screen')
+  // U139: the Board over it (no tab in sight, no workspace of the page's own): its numbers stay, so its Review tab is there as the page goes
+  const sh = await rig.rpc('tabNew', { ws: ws.id, preset: 'shell' })
+  await app.call('view', { ...inSight({ drawer: false, page: true, tab: sh.id, tabs: [sh.id] }), ws: null, focused: true })
+  await sleep(400) // 2 scans
+  assert.equal((await stat())?.files, 0)
+  await rig.rpc('tabClose', { id: sh.id })
+  await app.call('view', { tab: null, ws: ws.id, focused: true })
   await rig.rpc('settingsSet', { fullReview: false })
   await until(async () => (await stat()) === undefined, 'none with the Review tab off')
   app.close()
@@ -859,4 +867,42 @@ test("linked tickets: a project's Ticket script, run per workspace, its JSON or 
   const ws = await until(async () => (await rig.rpc('state')).workspaces.find((x: { id: string; ticket?: unknown }) => x.id === w.id && x.ticket), 'its ticket', 8000)
   assert.deepEqual(ws.ticket, { key: 'ENG-42', title: `On ${w.branch}`, status: 'Todo' })
   assert.deepEqual(ticketFrom('A-1\u001b[31m red'), { key: 'A-1 [31m', title: 'red' }) // a line's control characters out
+})
+
+// F82: a setup script that fails is said in its workspace, its agent started all the same
+test('F82: a failed setup is kept with its code and last lines, past a restart, till it runs well or you dismiss it; one you close says nothing; an agent never dismisses it', async t => {
+  const rig = await fresh(t, { config: { setup: 'echo "API_TOKEN=ghp_000000000000000000000000000000000000"; echo no such module; [ -f ok ] || exit 3' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.trust(p.id)
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'go' })
+  const at = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id)
+  const setups = async () => (await rig.rpc('state')).tabs.filter((x: any) => x.workspace === ws.id && x.kind === 'setup').map((x: any) => x.id)
+  const f = await until(async () => (await at()).setupFail, 'said')
+  const [first] = await setups()
+  assert.deepEqual([f.code, f.tab, f.lines.at(-1)], [3, first, 'no such module'])
+  assert.ok(!JSON.stringify(f).includes('ghp_0000'), 'a secret masked')
+  await until(async () => (await rig.tab(ws.id)).last === 'answer: go', 'its agent started')
+  await rig.stop()
+  await rig.start()
+  assert.equal((await at()).setupFail.code, 3, 'past a restart')
+  // again, it still fails: one setup tab, its own code; then well: gone
+  await rig.rpc('run', { ws: ws.id, script: 'setup' })
+  const g = await until(async () => (x => x && x.at !== f.at && x)((await at()).setupFail), 'again')
+  assert.deepEqual([await setups(), g.tab !== first], [[g.tab], true])
+  const agent = await rig.tab(ws.id)
+  await assert.rejects(rig.rpc('wsSet', { id: ws.id, setupFail: null, from: { tab: agent.id } }))
+  await rig.rpc('wsSet', { id: ws.id, setupFail: null })
+  assert.equal((await at()).setupFail, undefined, 'dismissed')
+  writeFileSync(join(ws.path, 'ok'), '')
+  await rig.rpc('run', { ws: ws.id, script: 'setup' })
+  await until(async () => !(await at()).setup, 'done')
+  await sleep(300)
+  assert.equal((await at()).setupFail, undefined)
+  // one you close while it runs
+  await rig.rpc('projectSet', { id: p.id, config: { setup: 'sleep 30' } })
+  const slow = await rig.rpc('run', { ws: ws.id, script: 'setup' })
+  await until(async () => (await at()).setup, 'at work')
+  await rig.rpc('tabClose', { id: slow.id })
+  await sleep(500)
+  assert.equal((await at()).setupFail, undefined)
 })

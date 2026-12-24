@@ -167,6 +167,21 @@ test('E24: no button calls what remote access refuses, unless test/remote-calls-
   assert.deepEqual(remoteCalls([{ name: 'New.tsx', text: "const act = (method: 'botVaultRm' | 'state', o: object) => 1; type T = 'info' | 'device'" }]), ['New.tsx botVaultRm'], "a wrapper's names too, not any union")
 })
 
+// S85: a full-access method the phone's own page (Phone.tsx) calls only fails at Answer only: each has what keeps it away
+// there (words of the source that must stay)
+const PHONE_FULL: Record<string, [string, RegExp]> = {
+  stopAll: ['src/renderer/src/Phone.tsx', /!api\.answerOnly && <StopAll /],
+  noteNew: ['src/shared/talk.ts', /t\.kind === 'note' [^\n]*\n\s+if \(o\.answerOnly\) return \{ none/],
+  settingsSet: ['src/shared/talk.ts', /t\.kind === 'note' [^\n]*\n\s+if \(o\.answerOnly\) return \{ none/], // the note named Voice, kept as it's made
+  noteSave: ['src/shared/talk.ts', /t\.kind === 'note' [^\n]*\n\s+if \(o\.answerOnly\) return \{ none/],
+}
+const fullCalls = (text: string) => [...new Set([...text.matchAll(/\b(?:call|rpc|callAny|rpcAny)(?:<[^(]*?>)?\(([^,)]*)/g)].flatMap(m => [...m[1].matchAll(/'(\w+)'/g)].map(x => x[1])).filter(m => Object.hasOwn(GATES, m) && GATES[m as keyof typeof GATES].remote === 'full'))].sort()
+test('S85: a full-access call in Phone.tsx is behind api.answerOnly', () => {
+  assert.deepEqual(fullCalls(read('src/renderer/src/Phone.tsx')), Object.keys(PHONE_FULL).sort(), 'gate it on api.answerOnly and add it to PHONE_FULL (or take out the one gone)')
+  for (const [m, [f, re]] of Object.entries(PHONE_FULL)) assert.match(read(f), re, `${m}: what keeps it from an answer-only phone is gone`)
+  assert.deepEqual(fullCalls("api.call('wsRm', { id }); call('state')"), ['wsRm'], 'a new one is found')
+})
+
 // E2: empty catches in the renderer ('.catch(() => {})', any spacing), held to test/quiet-catch-baseline.txt both ways:
 // a click's refusal shown nowhere is a bug; a background call's says why in a comment
 test('no more empty catches in the renderer than test/quiet-catch-baseline.txt', () => {

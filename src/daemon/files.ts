@@ -155,12 +155,35 @@ export function statFiles(z: string) {
   }
   return files
 }
-export async function diff(ref: string, uncommitted?: boolean, since?: string, noSpace?: boolean, path?: string) {
+type Diff = { base: string; from: string; sig?: string; files: { path: string; add: number; del: number; status: string; gen?: true }[]; diff: string; omitted?: { untracked: string[]; truncated: string[] } }
+// R153: what a diff is made of, as one hash: how it's asked, its base, HEAD, git's status and each file it names (size,
+// times), with no git diff run. Changes and Review send back the one they have (have): the same, nothing is read again.
+// ponytail: not an SSH host's (its files' times would take a call of their own): its diff is always whole
+async function diffSig(ws: Workspace, from: string, how: unknown[], only: string[]): Promise<string | undefined> {
+  if (ws.host) return
+  try {
+    const [[top, head], st] = await Promise.all([git(ws, 'rev-parse', '--show-toplevel', 'HEAD').then(o => o.split('\n')), exec(ws, 'git', ['--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=all', ...only]).then(r => r.stdout)])
+    const h = createHash('sha1').update(JSON.stringify([how, from, head, st]))
+    for (const e of st.split('\0').filter(Boolean)) {
+      const s = lstatSync(join(top, e.slice(3)), { bigint: true, throwIfNoEntry: false }) // a rename's old name: gone, whatever's cut off it
+      if (s?.isDirectory()) return // a submodule, a repo inside: a new commit there changes neither its folder nor this status
+      h.update(`${s?.size} ${s?.mtimeNs} ${s?.ctimeNs}\n`)
+    }
+    return h.digest('hex')
+  } catch {
+    return // no commit yet, a file in a folder that went: whole
+  }
+}
+export async function diff(ref: string, uncommitted?: boolean, since?: string, noSpace?: boolean, path?: string): Promise<Diff>
+export async function diff(ref: string, uncommitted?: boolean, since?: string, noSpace?: boolean, path?: string, have?: string): Promise<Diff | { same: true }>
+export async function diff(ref: string, uncommitted?: boolean, since?: string, noSpace?: boolean, path?: string, have?: string): Promise<Diff | { same: true }> {
   const ws = findWs(ref)
   if (path !== undefined && (typeof path !== 'string' || !path || path.startsWith('/') || path.split('/').includes('..'))) throw new Error(`${String(path)}: a file of the workspace, by its path in it`)
   const only = path === undefined ? [] : ['--', `:(literal)${path}`]
   if (since !== undefined && (!/^[0-9a-f]{7,64}$/.test(since) || !(await git(ws, 'merge-base', '--is-ancestor', since, 'HEAD').then(() => true, () => false)))) throw new Error(`${since.slice(0, 12)} isn't a commit of this branch`)
   const from = since ?? (await diffBase(ws, uncommitted))
+  const sig = typeof have === 'string' ? await diffSig(ws, from, [ws.base, !!uncommitted, !!noSpace, path], only) : undefined // before the diff: a file changed meanwhile is read again
+  if (sig && sig === have) return { same: true }
   const [text, numstat, untracked] = await Promise.all([
     exec(ws, 'git', [...UNQUOTED, 'diff', '--no-color', '--no-ext-diff', ...AB, ...(noSpace ? ['-w'] : []), '-M', from, ...only]).then(r => r.stdout.replace(/\n$/, '')),
     git(ws, 'diff', '--raw', '--numstat', '-z', '-M', from, ...only),
@@ -207,7 +230,7 @@ export async function diff(ref: string, uncommitted?: boolean, since?: string, n
   // the files whose diff the cap cuts into or off (by its header: diffFiles' way)
   const heads = out.length > MAX ? [...out.matchAll(/^diff --git .*$/gm)] : []
   const truncated = [...heads.flatMap((m, i) => ((heads[i + 1]?.index ?? out.length) > MAX ? [diffPath(m[0]) ?? ''] : [])), ...past.keys()]
-  return { base: ws.base, from, files: await genMark(ws, files), diff: out.length > MAX ? out.slice(0, MAX) + CUT : out, ...((over.length || truncated.length) && { omitted: { untracked: over, truncated } }) }
+  return { base: ws.base, from, ...(sig && { sig }), files: await genMark(ws, files), diff: out.length > MAX ? out.slice(0, MAX) + CUT : out, ...((over.length || truncated.length) && { omitted: { untracked: over, truncated } }) }
 }
 const CUT = '\n… (cut)'
 // the changed files' generated mark (gen: Changes and Review fold it; nothing else reads it): shared/overlap.ts

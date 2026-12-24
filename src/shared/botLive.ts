@@ -1,6 +1,8 @@
 // What works while you look elsewhere, from the view alone (no RPC): a bot's background work over its chat's box
 // (botLiveWork: BotLiveStrip, Bots.tsx) and a workspace's other tabs (workspacePulse: the status bar's pill, the
 // Reader's line). Pure: test/bot-live.test.ts, test/workspace-pulse.test.ts
+import { ghRefs } from './markdown.ts'
+import { secretsIn } from './secrets.ts'
 import type { Bot, BotView, BotWaitOn, TabView, Workspace, WorkspaceView } from './types.ts'
 
 // W54: what a workspace is followed by: the bot you gave it to, else the one that started it. Events, wakes and the mute
@@ -77,3 +79,42 @@ export const workspacePulse = <T extends LiveTab>(tabs: T[], ws: string, active?
     .map(x => x.t)
 // U113: the answers a bot's Board card has room for; more: how many it leaves for the chat (a question has up to 6)
 export const cardOpts = (options: string[], max = 4) => ({ options: options.slice(0, max), ...(options.length > max && { more: options.length - max }) })
+
+// U163: what a bot's answer names, for its Board card's chips (daemon bots.ts refsOf): web addresses, laki:// links, PRs
+// and issues (#12 on repo), its artifacts (art: the name as its Artifacts tab has it, none when it isn't one), in the
+// answer's order, each once. Fenced code and what looks like a secret stay out. Pure: test/bots-board.test.ts
+export type BotRef = { label: string; href: string } | { label: string; art: string }
+const MD_LINK = /!?\[([^\]\n]*)\]\(<?((?:[^()\s<>]|\([^()\s]*\))+)>?(?:\s+"[^"\n]*")?\)/g
+const BARE = /\b(?:https?|laki):\/\/[^\s<>"'`]*[^\s<>"'`.,:;!?)\]}*_~|]/g
+const FILE = /(?<![\w./@-])(?:[\w-][\w.-]*\/)*[\w-][\w.-]*\.[a-z][a-z0-9]{1,5}\b/gi
+const shortUrl = (u: string) => (gh => (gh ? `${gh[1]}#${gh[2]}` : u.replace(/^https?:\/\/(www\.)?/i, '').replace(/[?#].*$/, '').replace(/\/$/, '')))(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:pull|issues)\/(\d+)\/?$/.exec(u))
+export function botRefs(md: string, o: { repo?: string; art?: (name: string) => string | undefined } = {}, max = 4): BotRef[] {
+  const found: { at: number; ref: BotRef }[] = []
+  // each kind's matches, then blanked, so the next kind never reads inside one
+  let left = md.slice(0, 20_000).replace(/^\s{0,3}(```|~~~)[\s\S]*?(?:^\s{0,3}\1|$(?![\s\S]))/gm, x => ' '.repeat(x.length))
+  const take = (re: RegExp, ref: (m: RegExpExecArray) => BotRef | undefined) => {
+    left = left.replace(re, (...a) => {
+      const at = a.findIndex((x, i) => i > 0 && typeof x === 'number')
+      const m = Object.assign(a.slice(0, at), { index: a[at] }) as unknown as RegExpExecArray
+      const r = ref(m)
+      if (r) found.push({ at: m.index, ref: r })
+      return ' '.repeat(m[0].length)
+    })
+  }
+  const art = (name: string, label = '') => (n => (n ? { label: label || n.split('/').pop()!, art: n } : undefined))(o.art?.(name))
+  take(MD_LINK, m => (/^(https?|laki):\/\//i.test(m[2]) ? { label: m[1].replace(/[*_`]/g, '').trim() || shortUrl(m[2]), href: m[2] } : /^[a-z][\w+.-]*:|^#/i.test(m[2]) ? undefined : art(m[2], m[1].replace(/[*_`]/g, '').trim())))
+  take(BARE, m => ({ label: shortUrl(m[0]), href: m[0] }))
+  for (let at = 0, parts = ghRefs(left, o.repo), i = 0; i < parts.length; i++) {
+    const p = parts[i]
+    if (typeof p === 'string') at += p.length
+    else found.push({ at, ref: { label: /\/\d+$/.test(p.href) && !p.text.includes('#') ? `#${p.text}` : p.text, href: p.href } }), (at += p.text.length)
+  }
+  if (o.art) take(FILE, m => art(m[0]))
+  const seen = new Set<string>()
+  return found
+    .sort((a, b) => a.at - b.at)
+    .map(x => x.ref)
+    .filter(r => (k => k.length <= 500 && !seen.has(k) && (seen.add(k), !secretsIn(`${r.label} ${k}`).length && !/^https?:\/\/[^/?#]*@/i.test(k)))('href' in r ? r.href : r.art))
+    .slice(0, max)
+    .map(r => ({ ...r, label: r.label.length > 40 ? `${r.label.slice(0, 39)}…` : r.label }))
+}

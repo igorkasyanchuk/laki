@@ -147,7 +147,7 @@ export function PhoneBar({ items, quiet, talk, sent = [], onSent, running = 0 }:
                 <SentRow files={sent} open={openSent} />
               </div>
             )}
-            {running > 0 && <StopAll n={running} />}
+            {running > 0 && !api.answerOnly && <StopAll n={running} />}
             <div className="ps-quiet">
               <Icon name="moon" size={18} />
               {quiet.until ? (

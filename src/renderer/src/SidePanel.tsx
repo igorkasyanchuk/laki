@@ -30,7 +30,7 @@ import { slideAgain } from './slide'
 import { navTry } from './pageNav'
 import { pinchOf, pinchWebview } from './pinch'
 import './pinch.css'
-import { Ghosts, ask, askText, type FileAct, FileCard, Icon, IconButton, type IconName, keep, keyTip, load, type MenuItem, ON, useMenu, act, ScrollEdge } from './ui'
+import { Ghosts, ask, askText, type FileAct, FileCard, Icon, IconButton, type IconName, keep, keyTip, load, type MenuItem, ON, useMenu, act, ResultCount, ScrollEdge, useListbox } from './ui'
 
 export type { IssueView } from './Issue'
 // #1, #8: the Issue and Canvas tabs, loaded as one opens (their CSS with them: out of the first load)
@@ -49,7 +49,7 @@ const SlidesView = lazy(() => import('./SlidesView')) // #8: a PowerPoint deck's
 export const ghIssueOf = (w: { issue?: { url: string }; prUrl?: string; prSaid?: boolean }) => (u => (u && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(issues|pull)\/\d+/.test(u) ? u : undefined))(w.issue?.url ?? (!w.prSaid ? w.prUrl : undefined))
 export type PanelTab = 'info' | 'files' | 'changes' | 'commits' | 'issue' | 'canvas' | 'review' | 'preview' | 'device' | 'side' | `ext:${string}` // ext: an extension placed in panel
 export type FileList = { files: string[]; changed: Record<string, string>; cut?: boolean; ignored?: string[] } // changed: M, A, D, R; ignored: what git ignores, asked for (a folder: one entry ending in /)
-export type Changes = { base: string; from?: string; files: { path: string; status: string; old?: string /* a rename's name before */; add?: number; del?: number; gen?: true /* generated: Diff.tsx useGenerated folds it */ }[]; diff: string; omitted?: { untracked: string[]; truncated: string[] } /* U1: files whose diff isn't in it (past 100 new files, cut by the size cap) */; head?: string /* U2: a PR diff's head commit */ } // from: what it was diffed against (a worktree's merge base with its base, else HEAD)
+export type Changes = { base: string; from?: string; sig?: string; same?: true /* with have: nothing else said */; files: { path: string; status: string; old?: string /* a rename's name before */; add?: number; del?: number; gen?: true /* generated: Diff.tsx useGenerated folds it */ }[]; diff: string; omitted?: { untracked: string[]; truncated: string[] } /* U1: files whose diff isn't in it (past 100 new files, cut by the size cap) */; head?: string /* U2: a PR diff's head commit */ } // from: what it was diffed against (a worktree's merge base with its base, else HEAD)
 export type Commit = { sha: string; short: string; author: string; at: number; subject: string; pushed: boolean }
 export type Commits = { base?: string; commits: Commit[]; more?: boolean } // base: a worktree's (none: a folder's own, what no remote has); more: past 200
 // at: an older daemon gives none; startLine: a range's first; side: its lines' (LEFT: the old file's); hunk: the diff the review saw
@@ -72,7 +72,7 @@ export type PanelApi = {
   newFile: (path: string, dir: boolean) => Promise<string> // the path made
   openFile: (path: string) => void // in the editor
   preview: (path: string, line?: number) => void // in the app
-  changes: (uncommitted?: boolean, noSpace?: boolean, path?: string) => Promise<Changes> // uncommitted: only what isn't committed (against HEAD); noSpace: Hide whitespace (Diff.tsx spaceless); path: that file's alone (U1)
+  changes: (uncommitted?: boolean, noSpace?: boolean, path?: string, have?: string /* the sig of the one here: { same } while nothing moved (R153) */) => Promise<Changes> // uncommitted: only what isn't committed (against HEAD); noSpace: Hide whitespace (Diff.tsx spaceless); path: that file's alone (U1)
   prChanges: () => Promise<Changes> // the PR's whole diff, as GitHub has it
   turnChanges: (n?: number, noSpace?: boolean) => Promise<Changes> // an agent's last turn's (turns.ts turnDiff); n: a kept turn's (F1)
   sinceChanges?: (noSpace?: boolean) => Promise<Changes> // R11: from your last review's mark to now (diff since)
@@ -368,7 +368,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
   const hs = useHideSpace(project) // Hide whitespace: kept for the project, Review's too; not the PR's (gh's diff)
   const noSpace = hs.on && scope !== 'pr' && !!wsApi.noSpaceOk
   const api = scope === 'pr' ? { ...wsApi, page: undefined } : atHead(spaceless(wsApi, noSpace), scope === 'uncommitted') // its reads and reverts against HEAD; a PR's files may not be this worktree's: no View as page
-  const [d, err, reload] = useLoad(inTurn ? () => api.turnChanges(turnN) : after ? () => api.commitChanges!(after.sha) : scope === 'since' && api.sinceChanges ? api.sinceChanges : scope === 'pr' ? api.prChanges : api.changes, `${ws}#${scope}#${inTurn ? (turnN ?? '') : (after?.sha ?? '')}#${noSpace ? 'w' : ''}`, scope === 'pr' ? 60000 : 8000) // gh's: once a minute
+  const [d, err, reload] = useLoad<Changes>(inTurn ? () => api.turnChanges(turnN) : after ? () => api.commitChanges!(after.sha) : scope === 'since' && api.sinceChanges ? () => api.sinceChanges!() : scope === 'pr' ? api.prChanges : was => api.changes(undefined, undefined, undefined, was?.sig ?? ''), `${ws}#${scope}#${inTurn ? (turnN ?? '') : (after?.sha ?? '')}#${noSpace ? 'w' : ''}`, scope === 'pr' ? 60000 : 8000) // gh's: once a minute
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [at, setAt] = useState<{ path: string; line: DiffLine; text: string } | null>(null) // the line being commented on, as it was
   useEffect(() => (setOpen(new Set()), setAt(null)), [ws, scope])
@@ -2230,6 +2230,7 @@ export function FileFinder(p: { files: () => Promise<FileList>; search?: (o: Tex
   )
   const totals = found2 ? { n: found2.groups.reduce((a, g) => a + g.total, 0), shown: rows.length, cut: found2.cut || found2.groups.some(g => g.cut) } : undefined
   const count = text ? rows.length + extra.length : found.length
+  const lb = useListbox(count, i, text ? 'Search in files' : 'Find a file')
   useEffect(() => setI(0), [q, text, hits, found2, scope])
   useEffect(() => void list.current?.querySelector('.ff-item.sel')?.scrollIntoView({ block: 'nearest' }), [i])
   const pick = (path?: string, line?: number, ws?: string) => path && (p.onClose(), ws && p.onPickIn ? p.onPickIn(ws, path, line ?? 1) : p.onPick(path, line))
@@ -2276,7 +2277,7 @@ export function FileFinder(p: { files: () => Promise<FileList>; search?: (o: Tex
             ref={input}
             autoFocus
             value={q}
-            aria-label={text ? 'Search in files' : 'Find a file'}
+            {...lb.box}
             placeholder={text ? `Search in ${p.where ?? 'its files'}` : all ? `Find a file (${all.length.toLocaleString()} files)` : 'Find a file…'}
             spellCheck={false}
             onChange={e => setQ(e.target.value)}
@@ -2339,12 +2340,13 @@ export function FileFinder(p: { files: () => Promise<FileList>; search?: (o: Tex
             {text && busy && <span className="btn-spin" role="status" aria-label="Searching" />}
           </div>
         )}
-        <div className="ff-list" ref={list}>
+        {(!text || (!busy && q.trim())) && <ResultCount n={count} q={q} />}
+        <div className="ff-list" ref={list} {...lb.list}>
           {err && <div className="warn small pad">{err}</div>}
           {!text && !all && !err && <div className="muted small pad">Loading the files…</div>}
           {!text &&
             found.map((f, k) => (
-              <div key={f.path} className={`ff-item ${k === i ? 'sel' : ''}`} onMouseEnter={() => setI(k)} {...act(() => pick(f.path))}>
+              <div key={f.path} className={`ff-item ${k === i ? 'sel' : ''}`} onMouseEnter={() => setI(k)} {...lb.row(k, () => pick(f.path))}>
                 <Icon name="file" />
                 {mark(f.path, f.hits)}
               </div>
@@ -2357,21 +2359,21 @@ export function FileFinder(p: { files: () => Promise<FileList>; search?: (o: Tex
               return (
                 <Fragment key={`${r.ws}:${r.path}:${r.line}:${k}`}>
                   {group && (
-                    <div className="ff-ws">
+                    <div className="ff-ws" aria-hidden>
                       <Icon name="fork" />
                       <b>{group.name}</b>
                       <span className="sp-count">{group.total}</span>
                     </div>
                   )}
                   {head && (
-                    <div className="ff-file">
+                    <div className="ff-file" aria-hidden>
                       <Icon name="file" />
                       {mark(r.path, [])}
                       {r.changed && <span className="ff-changed" data-tip="It differs from this workspace's base">changed</span>}
                       <span className="sp-count">{(found2 ? found2.groups.find(g => g.ws === r.ws) : hits)?.files.find(f => f.path === r.path)?.hits.length}</span>
                     </div>
                   )}
-                  <div className={`ff-item ff-hit ${k === i ? 'sel' : ''}`} onMouseEnter={() => setI(k)} {...act(() => pick(r.path, r.line, r.ws))}>
+                  <div className={`ff-item ff-hit ${k === i ? 'sel' : ''}`} onMouseEnter={() => setI(k)} {...lb.row(k, () => pick(r.path, r.line, r.ws))} aria-label={`${r.path}, line ${r.line}: ${r.text.trim()}${r.wsName ? `, ${r.wsName}` : ''}`}>
                     <span className="ff-line">{r.line}</span>
                     <span className="ff-hit-text mono">{lit(r.text)}</span>
                   </div>
@@ -2386,8 +2388,8 @@ export function FileFinder(p: { files: () => Promise<FileList>; search?: (o: Tex
               const head = j === 0 || extra[j - 1].kind !== x.kind
               return (
                 <Fragment key={`x:${x.kind}:${j}`}>
-                  {head && <div className="ff-ws">{x.kind === 'chat' ? <><Icon name="robot" /><b>Chats</b></> : x.kind === 'note' ? <><Icon name="note" /><b>Notes</b></> : <><Icon name="memory" /><b>Memory</b></>}</div>}
-                  <div className={`ff-item ff-hit ${k === i ? 'sel' : ''}`} onMouseEnter={() => setI(k)} {...act(() => openExtra(x))}>
+                  {head && <div className="ff-ws" aria-hidden>{x.kind === 'chat' ? <><Icon name="robot" /><b>Chats</b></> : x.kind === 'note' ? <><Icon name="note" /><b>Notes</b></> : <><Icon name="memory" /><b>Memory</b></>}</div>}
+                  <div className={`ff-item ff-hit ${k === i ? 'sel' : ''}`} onMouseEnter={() => setI(k)} {...lb.row(k, () => openExtra(x))}>
                     {x.kind === 'chat' ? (
                       <>
                         <Icon name={x.h.who === 'you' ? 'user' : x.h.who === 'tool' ? 'terminal' : 'robot'} />

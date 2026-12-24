@@ -17,7 +17,7 @@ Laki is MIT (`LICENSE`). The app bundles open-source packages, each under its ow
   DejaVu's Bitstream Vera and Arev licenses; Symbols Nerd Font's MIT: `src/renderer/src/fonts/NOTICE.md`, `OFL.txt`,
   `HACK-LICENSE.md`, `UBUNTU-FONT-LICENCE.txt`, `DEJAVU-LICENSE.txt`, `NERD-FONTS-LICENSE.txt`.
 - **Icons**: Tabler Icons (MIT) and Lucide (ISC; its Feather-derived icons MIT), the ones Laki names, copied into
-  `src/shared/iconPacks.ts` by `scripts/icon-packs.ts`: `src/shared/icon-licenses.txt`.
+  `src/shared/iconPacks.ts` and `iconLucide.ts` by `scripts/icon-packs.ts`: `src/shared/icon-licenses.txt`.
 
 The app carries each bundled package's license (its own text, where the package has one), the fonts' and the icons':
 `THIRD_PARTY_NOTICES.txt`, which each build writes (About Laki › *Open-source licenses*). Chromium's notices aren't in

@@ -34,6 +34,16 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   const js = <T>(code: string) => w.webContents.executeJavaScript(code, true) as Promise<T>
   const has = (sel: string) => js<boolean>(`!!document.querySelector(${JSON.stringify(sel)})`)
   const click = (sel: string) => () => js(`document.querySelector(${JSON.stringify(sel)})?.click()`)
+  // U148: a live region is there, empty, before what it says comes into it (born with its words, a screen reader skips them):
+  // watch notes how the next `item` comes; heardIn: into a region already there
+  const watch = (region: string, item: string) => js(`(() => {
+    const r = document.querySelector('${region}[role=status]')
+    if (!r || !r.childElementCount && document.elementFromPoint(innerWidth - 40, innerHeight - 90)?.closest('${region}')) throw new Error('no ${region} region, or an empty one in the way')
+    window.liveIn = undefined
+    const o = new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.matches('${item}') || n.querySelector('${item}'))) window.liveIn ??= n.matches('${item}') && m.target.matches('${region}[role=status]'), o.disconnect() })
+    o.observe(document.body, { childList: true, subtree: true })
+  })()`)
+  const heardIn = () => js<boolean>('window.liveIn === true')
   const link = (url: string) => async () => w.webContents.send('deep-link', url)
   const key = (k: string, meta = false) => () => js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, metaKey: ${meta}, bubbles: true, cancelable: true }))`)
   // E3's flows: what you'd do, by its words (a menu's item, a dialog's button), a right click where you'd make one
@@ -76,6 +86,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   let briefTab = '' // Brief's flow: its claude tab
   let briefName = ''
   let quizTab = ''
+  let setupWas: string | undefined // setup-failed's: the demo project's own
   let botAi: Server | undefined // Bots' flow: a fake OpenAI-compatible server on this Mac (Your endpoint), its one answer
   let schedId = '' // a task that runs in checkout-flow: its tab's pill // several questions' (the fake claude's quizzes)
   const fakeLog = () => (f => (existsSync(f) ? readFileSync(f, 'utf8') : ''))(join(process.env.HOME ?? '', 'fake.log'))
@@ -802,6 +813,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // U89: no spend there (its ⋯ › Spend & details): the counts only
     ['bots-bar', async () => {}, async () => (await hasText('.status .sb-page', 'Pause all')) && (await js<boolean>("/ (on|at work)$/.test(document.querySelector('.status .sb-page .sb-bots-stats > span')?.textContent ?? '') && !/[$][0-9]/.test(document.querySelector('.status .sb-page')?.textContent ?? '')")) && !(await has('.bots-foot'))],
     ['bots-board', () => clickText('.status .sb-bots-view button', 'Board'), async () => (await hasText('.bot-col-waiting .bot-card', 'Helper')) && (await js<boolean>("document.querySelectorAll('.bots-cols .bot-col').length === 3"))],
+    // U163: a card closed on the board only: Show closed has it, Put back
+    ['bots-card-closed', () => js("document.querySelector('.bot-col-waiting .bot-card [aria-label=\"Close this card\"]').click()"), async () => !(await hasText('.bots-cols .bot-card', 'Helper')) && (await hasText('.bots-off button', 'Show closed'))],
+    ['bots-card-back', async () => (await clickText('.bots-off button', 'Show closed'), await waitFor(() => has('.bots-off .bot-card'), 'the closed card'), await clickText('.bots-off .bot-card button', 'Put back')), () => hasText('.bots-cols .bot-card', 'Helper')],
     ['bots-list', () => clickText('.status .sb-bots-view button', 'List'), '.bots-list'],
     // ⌘[ and ⌘]: a workspace, the rail's Bots (the bot you had last), the Board and another bot are each a place, and the
     // keys go on from a chat's box; back to the workspace, then forward again
@@ -819,7 +833,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await to(first, 'from the rail')
       await clickText('.status .sb-bots-view button', 'Board')
       await to('board', 'picked')
-      await clickText('.bot-card', other)
+      await js(`[...document.querySelectorAll('.bot-card')].find(e => e.textContent.includes(${q(other)}))?.querySelector('.bot-card-open')?.click()`)
       await to(other, 'from its card')
       for (const w of ['board', first, 'workspace']) await go('['), await to(w, 'with ⌘[')
       for (const w of [first, 'board', other]) await go(']'), await to(w, 'with ⌘]')
@@ -883,6 +897,35 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // place more: an extension's item in the foot's ⋯ menu, with Video, Meme and Timer (ui-smoke.ts' Docs)
     ['more-menu', click('.foot-more'), () => hasText('.menu-item', 'Docs')],
     ['palette', async () => (await key('Escape')(), await key('k', true)()), '.palette-input'],
+    // U145: ⌘K, Find a file and Search chats name the lit row from the box, for a screen reader, as ↓ moves it; the count said once
+    ['search-spoken', async () => {
+      const spoken = async (at: string, row: string) => {
+        await waitFor(() => js<boolean>(`document.querySelectorAll('${at} ${row}').length > 1`), `two rows or more in ${at}`)
+        await js(`document.querySelector('${at} [role="combobox"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))`)
+        await waitFor(() => js<boolean>(`(([b, rows]) => rows[1].matches('.sel[aria-selected="true"]') && b.getAttribute('aria-activedescendant') === rows[1].id && document.getElementById(b.getAttribute('aria-controls')).contains(rows[1]) && !rows.some(r => r.tabIndex >= 0))([document.querySelector('${at} [role="combobox"]'), [...document.querySelectorAll('${at} ${row}')]])`), `the second row named in ${at}`)
+      }
+      await key('Escape')(), await waitFor(async () => !(await has('.palette-input')), 'the one before gone')
+      const was = await js<string | undefined>("document.querySelector('.ws.sel')?.closest('[data-row]')?.dataset.row.slice(3)")
+      const at = await named('checkout-flow')
+      const files = ['quokka-1.txt', 'quokka-2.txt'].map(f => join(at.path, f)) // changes for Search chats to find
+      for (const f of files) writeFileSync(f, 'a quokka\n')
+      await link(`laki://ws/${at.id}`)(), await nap(500) // it closes what's open: before ⌘K
+      await key('k', true)(), await spoken('.palette', '.palette-item')
+      await typeIn('.palette-input', 'Search chats')
+      await waitFor(() => hasText('.palette .num-sr', 'result'), 'the count said')
+      await clickText('.palette-item', 'Search chats')
+      await waitFor(() => has('.chat-search input'), 'Search chats')
+      await typeIn('.chat-search input', 'quokka')
+      await spoken('.chat-search', '.ff-item')
+      await js("document.querySelector('.chat-search input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
+      await waitFor(async () => !(await has('.chat-search')), 'it closed')
+      await key('p', true)(), await spoken('.finder', '.ff-item')
+      await js("document.querySelector('.finder input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
+      await waitFor(async () => !(await has('.finder')), 'closed too')
+      for (const f of files) rmSync(f)
+      if (was) await link(`laki://ws/${was}`)(), await nap(500) // where the walk was
+      await key('k', true)()
+    }, '.palette-input'],
     // F61: a plain switch found and turned in ⌘K, then back as it was; the palette open again
     ['palette-setting', async () => {
       await key('Escape')(), await waitFor(async () => !(await has('.palette-input')), 'the one before gone')
@@ -1020,6 +1063,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => t<boolean>("document.querySelector('.t-to').textContent.startsWith('Conversation · 1 ') && document.querySelector('.t-heard').textContent === '“smoke test”'"), 'its first turn heard')
       if (talkW && !talkW.isDestroyed()) writeFileSync(join(dir, 'talk-convo-window.png'), (await talkW.webContents.capturePage()).toPNG())
       await waitFor(() => t<boolean>("!!document.querySelector('#talk.rec') && document.querySelector('.t-note').textContent.startsWith('Listening')"), 'listening again')
+      // B36: Broadcast mode turned on and off while it's open: the pill at once
+      for (const on of [true, false]) await rpc('settingsSet', { broadcast: on }), await waitFor(() => t<boolean>(`document.documentElement.classList.contains('broadcast') === ${on}`), `Broadcast mode ${on ? 'on' : 'off'} in the pill`)
       await t("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
       await rpc('settingsSet', { talkOn: was.talkOn ?? false, talkKey: was.talkKey ?? '', talkConvo: false, voice: was.voice ?? {} })
     }, async () => !talkW || talkW.isDestroyed()],
@@ -1046,9 +1091,11 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click(row(ws.cart.id))()
       await nap(500) // its Review, when it was left open there
       if (!(await has('.full-review'))) await click('.review-tab')()
+      await waitFor(async () => !(await has('.toast')), 'no toast left')
+      await watch('.toasts', '.toast')
       await pick('.full-review .sp-row[data-tip^="src/cart.js "]', 'Revert this file')
       await answer('Revert')
-    }, async () => (await has('.toast-undo')) && !cart().includes('Math.round')],
+    }, async () => (await has('.toast-undo')) && !cart().includes('Math.round') && (await heardIn())],
     ['flow-revert-undo', click('.toast-undo'), async () => cart().includes('Math.round')],
     // (d) F1: a kept turn (one made here when the demo's agent kept none), rewound, then the rewind undone
     ['flow-rewind', async () => {
@@ -1632,7 +1679,11 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const l = (payload: object) => `${JSON.stringify({ type: 'response_item', payload })}\n`
       const ran = (id: string, cmd: string, output: string) => l({ type: 'function_call', name: 'shell', arguments: JSON.stringify({ command: cmd }), call_id: id }) + l({ type: 'function_call_output', call_id: id, output: JSON.stringify({ output, metadata: { exit_code: 0 } }) })
       appendFileSync(f, ran('st1', 'npm run lint', 'no problems') + ran('st2', 'npm run typecheck', 'src/theme.ts\nFound 0 errors in 48 files.'))
+      // V90: its turn is over: in one capsule, a click opens it
+      await waitFor(() => hasText('.rd-work', '2 steps'), 'its capsule')
+      await js("[...document.querySelectorAll('.rd-work')].at(-1).click()")
       await waitFor(() => hasText('.rd-tool .rd-step', 'npm run typecheck'), 'its steps')
+      await nap(400)
       await js("[...document.querySelectorAll('.rd-tool')].at(-1).querySelector('summary').click()")
       await nap(300)
       await js("[...document.querySelectorAll('.rd-tool')].at(-1).querySelectorAll('.rd-step-line button')[1].click()")
@@ -1673,29 +1724,29 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       readerSays('agent_message', 'One more: the focus ring.')
       await waitFor(() => hasText('.rd-end button', 'New reply'), 'New reply')
       if (await js<boolean>("document.querySelector('.reader-scroll').scrollTop > 0")) throw new Error('it left the place you were reading')
-      await click('.rd-end button')()
-      await waitFor(async () => !(await has('.rd-end')), 'the button gone')
+      await click('.rd-end:not(.rd-start) button')()
+      await waitFor(async () => !(await has('.rd-end:not(.rd-start)')), 'the button gone')
       readerSays('agent_message', 'And the caret.')
       await waitFor(() => hasText('.reader .rd-agent', 'And the caret.'), 'the last one')
       await nap(500)
-    }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll')) && !document.querySelector('.rd-end')")],
+    }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll')) && !document.querySelector('.rd-end:not(.rd-start)')")],
     // something long opened at the end: your scroll down through it leaves the end, so the next line doesn't take you there
     ['reader-opened', async () => {
       await click('.reader .rd-agent:last-of-type')()
       await js("document.querySelector('.reader-col').append(Object.assign(document.createElement('div'), { id: 'tall', style: 'height:2000px' }))")
       await nap(200)
       await js("document.querySelector('.reader-scroll').scrollBy(0, 300)")
-      await waitFor(() => has('.rd-end'), 'the end left')
+      await waitFor(() => has('.rd-end:not(.rd-start)'), 'the end left')
       await js("document.querySelector('#tall').remove()")
       await nap(200)
-    }, async () => !(await has('.rd-end'))],
+    }, async () => !(await has('.rd-end:not(.rd-start)'))],
     // ▼ with no prompt after it: the end too
     ['reader-next-end', async () => {
       await js("document.querySelector('.reader-scroll').scrollTo(0, document.querySelector('.reader-scroll').scrollHeight - 1200)")
-      await waitFor(() => has('.rd-end'), 'scrolled up')
+      await waitFor(() => has('.rd-end:not(.rd-start)'), 'scrolled up')
       await click('.rd-jump button[aria-label="Your next prompt"]')()
       await nap(600)
-    }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll')) && !document.querySelector('.rd-end')")],
+    }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll')) && !document.querySelector('.rd-end:not(.rd-start)')")],
     // U124: ten letters typed in the box draw none of the chat's lines again (React's props of each are the very ones
     // they were: a drawn line has new ones), a new message does
     ['reader-type', async () => {
@@ -1715,7 +1766,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const top = () => js<string>("(t => (e => (e ? `${e.dataset.i}:${Math.round(e.getBoundingClientRect().top - t)}` : ''))([...document.querySelectorAll('.reader-scroll [data-i]')].find(e => e.getBoundingClientRect().top >= t)))(document.querySelector('.reader-scroll')?.getBoundingClientRect().top)")
       // your last prompt a little under the top, whatever the pane's size: a message that starts in view
       await js("(s => s.scrollBy(0, [...s.querySelectorAll('.rd-you')].at(-1).getBoundingClientRect().top - s.getBoundingClientRect().top - 60))(document.querySelector('.reader-scroll'))")
-      await waitFor(() => has('.rd-end'), 'scrolled up')
+      await waitFor(() => has('.rd-end:not(.rd-start)'), 'scrolled up')
       await nap(300)
       const was = await top()
       if (!was) throw new Error('no message starts in view')
@@ -1725,10 +1776,10 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click(row((await named('dark-mode')).id))()
       const [i, y] = was.split(':').map(Number)
       await waitFor(() => js<boolean>(`Math.abs((document.querySelector('.reader-scroll [data-i="${i}"]')?.getBoundingClientRect().top ?? -999) - (document.querySelector('.reader-scroll')?.getBoundingClientRect().top ?? 0) - ${y}) < 3`), `the message of before (${was})`).catch(async e => { throw new Error(`${e instanceof Error ? e.message : e}: at ${await top()}`) })
-      if (!(await has('.rd-end'))) throw new Error('no way back to the end')
-      await click('.rd-end button')()
+      if (!(await has('.rd-end:not(.rd-start)'))) throw new Error('no way back to the end')
+      await click('.rd-end:not(.rd-start) button')()
       await nap(600)
-    }, async () => !(await has('.rd-end'))],
+    }, async () => !(await has('.rd-end:not(.rd-start)'))],
     // U107: Reply on the last answer puts a strip over the box: the chat stays at its end
     ['reader-reply-end', async () => {
       const at = () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll'))")
@@ -1765,7 +1816,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const reply = (n: number) => js(`document.querySelectorAll('.reader .rd-agent .msg-acts button[aria-label^="Reply"]')[${n}].click()`)
       const strip = () => js<string>("document.querySelector('.rd-box .rd-re')?.textContent ?? ''")
       await reply(0)
-      await waitFor(async () => (await strip()).startsWith('Replying to: Two helpers'), 'the strip')
+      await waitFor(async () => (await strip()).startsWith('Replying to: Waiting on both'), 'the strip')
       await js("document.querySelector('.reader .rd-box textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))")
       await waitFor(async () => !(await strip()), 'Esc drops it')
       await reply(0)
@@ -1778,7 +1829,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const at = await js<{ x: number; y: number }>("(r => ({ x: r.x + r.width / 2, y: r.bottom - 12 }))([...document.querySelectorAll('.reader-scroll .rd-agent:has(> .msg-acts)')].at(-1).getBoundingClientRect())")
       mouse('mouseMove', at.x, at.y) // Copy and Reply under the answer it's over
       await waitFor(() => js<boolean>("getComputedStyle([...document.querySelectorAll('.reader-scroll .rd-agent > .msg-acts')].at(-1)).opacity === '1'"), 'its bar')
-    }, async () => (await js<string>("document.querySelector('.rd-box .rd-re')?.textContent ?? ''")).startsWith('Replying to: Two helpers') && (await js<string>("document.querySelector('.reader .rd-box textarea').value")) === 'do this one differently'],
+    }, async () => (await js<string>("document.querySelector('.rd-box .rd-re')?.textContent ?? ''")).startsWith('Replying to: Waiting on both') && (await js<string>("document.querySelector('.reader .rd-box textarea').value")) === 'do this one differently'],
     ['reply-to-source', click('.rd-box .rd-re .grow'), '.reader-scroll .rd-agent.rd-hit'], // U109: its quote goes to the message
     ['reply-to-off', () => js("document.querySelector('.rd-box .rd-re [aria-label^=\"Not a reply\"]').click()"), async () => !(await has('.rd-box .rd-re')) && (await js<string>("document.querySelector('.reader .rd-box textarea').value")) === 'do this one differently'],
     // V84: a split pane's Reader is too narrow for Copy and Reply beside the column: under the last line, never over it
@@ -1811,6 +1862,91 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await go(']', 'body')
       await waitFor(async () => !(await has(board)), 'the workspace with ⌘]')
     }, '.reader .rd-box textarea'],
+    // U164: past 400 messages the oldest go off the top as new ones come: what you read stays where it is. A tall table
+    // scrolls in its own box, its header in sight; Wrap wraps every code block of the chat
+    ['reader-slide', async () => {
+      for (let i = 0; i < 430; i++) readerSays(i % 2 ? 'agent_message' : 'user_message', `Slide ${i}: ${'a line of the long chat '.repeat(1 + (i % 7))}`)
+      await waitFor(() => hasText('.reader .rd-agent', 'Slide 429'), 'a chat past 400')
+      await nap(500)
+      await js("(s => s.scrollTo(0, s.scrollHeight / 2))(document.querySelector('.reader-scroll'))")
+      await waitFor(() => has('.rd-end:not(.rd-start)'), 'scrolled up')
+      await nap(400)
+      const first = () => js<string>("(t => (e => `${/Slide \\d+/.exec(e.textContent)}:${Math.round(e.getBoundingClientRect().top - t)}`)([...document.querySelectorAll('.reader-scroll .rd-agent')].find(e => e.getBoundingClientRect().top >= t)))(document.querySelector('.reader-scroll').getBoundingClientRect().top)")
+      const was = await first()
+      for (let i = 430; i < 470; i++) readerSays(i % 2 ? 'agent_message' : 'user_message', `Slide ${i}: one more.`), i % 10 === 9 && (await nap(300))
+      await nap(1500)
+      if ((await first()) !== was) throw new Error(`${was} went to ${await first()}`)
+      readerSays('agent_message', `\`\`\`js\nconst long = '${'x'.repeat(400)}'\n\`\`\`\n\n| Token | Color |\n|---|---|\n${Array.from({ length: 70 }, (_, i) => `| token-${i} | #${i} |`).join('\n')}`)
+      await click('.rd-end:not(.rd-start) button')()
+      await waitFor(() => hasText('.reader .md-table', 'token-69'), 'its table')
+      await nap(500)
+      const table = await js<string>("(t => (t.scrollTo(0, 300), t.clientHeight > document.querySelector('.reader-scroll').clientHeight * 0.72 ? 'too tall' : Math.abs(t.querySelector('th').getBoundingClientRect().top - t.getBoundingClientRect().top) > 2 ? 'its header went' : ''))([...document.querySelectorAll('.reader .md-table')].at(-1))")
+      if (table) throw new Error(`the table: ${table}`)
+      await clickText('.reader .md-code-head button', 'Wrap')
+      await nap(200)
+    }, () => js<boolean>("(c => c.scrollWidth <= c.clientWidth)([...document.querySelectorAll('.reader .md-code.wrapped pre')].at(-1))")],
+    ['reader-slide-off', () => clickText('.reader .md-code-head button', 'Wrap'), async () => !(await has('.md-code.wrapped'))],
+    // U133: a long answer at the chat's end: Read from the start takes you to its first line; inside it a bar with your
+    // question, the section and a line that fills
+    ['reader-long', async () => {
+      readerSays('user_message', 'Explain the whole token system')
+      readerSays('agent_message', ['Alpha', 'Beta', 'Gamma'].map(h => `## ${h} tokens\n\n${Array.from({ length: 25 }, (_, i) => `${h} ${i}: what it colors and why.`).join('\n\n')}`).join('\n\n'))
+      await waitFor(() => hasText('.reader .rd-agent', 'Gamma 24'), 'the long answer')
+      await waitFor(() => hasText('.rd-end button', 'Read from the start'), 'the way to its start')
+      await clickText('.rd-end button', 'Read from the start')
+      await nap(400)
+      await waitFor(() => js<boolean>("!document.querySelector('.reader-scroll').dataset.jumped"), 'it settled')
+      const top = await js<number>("(s => [...s.querySelectorAll('.rd-agent')].at(-1).getBoundingClientRect().top - s.getBoundingClientRect().top)(document.querySelector('.reader-scroll'))")
+      if (top < 0 || top > 90) throw new Error(`its first line is ${top} px from the top`)
+      if (await has('.rd-read')) throw new Error('the bar over an answer whose start is in sight')
+      await js("(s => s.scrollBy(0, [...s.querySelectorAll('.rd-agent h2')].at(-2).getBoundingClientRect().top - s.getBoundingClientRect().top + 60))(document.querySelector('.reader-scroll'))")
+      await waitFor(() => hasText('.rd-read-asked', 'Explain the whole token system'), 'its question')
+      await waitFor(() => hasText('.rd-read-head', 'Beta tokens'), 'its section')
+      const line = await js<number>("document.querySelector('.rd-read-line').value")
+      if (!(line > 0.2 && line < 0.7)) throw new Error(`${line} of the way`)
+    }, '.rd-read-bar'],
+    ['reader-long-end', async () => (await clickText('.rd-end button', 'Latest'), await nap(700)), async () => !(await has('.rd-read'))],
+    // U132: what you send is in the chat at once, on its way, then the transcript's own in its place
+    ['reader-sent', async () => {
+      await js("(t => (t.focus(), Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, 'a word on its way'), t.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.reader .rd-box textarea'))")
+      await nap(100)
+      await clickText('.reader .rd-box button', 'Send')
+      await waitFor(() => hasText('.reader .rd-way', 'a word on its way'), 'its bubble')
+    }, () => hasText('.reader .rd-way [role="status"]', 'Sent')],
+    ['reader-landed', async () => readerSays('user_message', 'a word on its way'), async () => !(await has('.rd-way')) && (await hasText('.reader .rd-you:not(.rd-way)', 'a word on its way'))],
+    // U165: a file's name in an answer: its card on a hover, inside the window, more of it as it scrolls; the wheel over it
+    // leaves the chat; from the keyboard Tab goes in and Esc closes it
+    ['reader-peek', async () => {
+      const readme = join((await named('dark-mode')).path, 'README.md')
+      const was = readFileSync(readme)
+      writeFileSync(readme, Array.from({ length: 4000 }, (_, i) => `Line ${i} of the long readme.\n`).join('\n'))
+      try {
+        readerSays('agent_message', 'It is all in `README.md`: read it there.')
+        await waitFor(() => hasText('.reader .md-file', 'README.md'), 'its link')
+        await nap(400)
+        const link = "[...document.querySelectorAll('.reader .md-file')].at(-1)"
+        await js(`(e => (r => e.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: r.left + 5, clientY: r.top + 5 })))(e.getBoundingClientRect()))(${link})`)
+        await waitFor(() => hasText('.link-peek .lp-md', 'Line 3'), 'its card')
+        const out = await js<string>("(r => r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth ? JSON.stringify(r) : '')(document.querySelector('.link-peek').getBoundingClientRect())")
+        if (out) throw new Error(`the card is past the window: ${out}`)
+        const at = () => js<number>("document.querySelector('.reader-scroll').scrollTop")
+        const chat = await at()
+        const [x, y] = await js<number[]>("(r => [r.left + r.width / 2, r.top + r.height / 2].map(Math.round))(document.querySelector('.link-peek .lp-md').getBoundingClientRect())")
+        w.webContents.sendInputEvent({ type: 'mouseMove', x, y })
+        for (let i = 0; i < 6; i++) w.webContents.sendInputEvent({ type: 'mouseWheel', x, y, deltaX: 0, deltaY: -400, canScroll: true }), await nap(60)
+        await waitFor(() => js<boolean>("document.querySelector('.link-peek .lp-md').scrollTop > 200"), 'the card scrolled')
+        if ((await at()) !== chat) throw new Error('the chat scrolled under it')
+        await js("(e => e.scrollTo(0, e.scrollHeight))(document.querySelector('.link-peek .lp-md'))")
+        await waitFor(() => hasText('.link-peek .lp-md', 'Line 1600'), 'more of it')
+        await js("document.querySelector('.link-peek .lp-md').focus()")
+        await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))")
+        await waitFor(async () => !(await has('.link-peek')), 'Esc closes it')
+        if (!(await js<boolean>(`document.activeElement === ${link}`))) throw new Error('the focus is not back on its link')
+        await js('document.activeElement.blur()')
+      } finally {
+        writeFileSync(readme, was)
+      }
+    }, async () => !(await has('.link-peek'))],
     // Frosted's fill under the open tab follows it as a title changes its size, or an earlier tab's: never over the +
     ['tab-fill', async () => {
       designWas = (await rpc<View>('state')).settings.design ?? 'classic'
@@ -2047,7 +2183,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await js(`(e => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, 'Look at the open PRs'); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector('.ai-composer textarea'))`)
       await waitFor(() => js<boolean>("document.querySelector('.ai-send')?.disabled === false"), 'its Send on')
       await click('.ai-send')()
-    }, async () => (await hasText('.ai-thread', 'Look at the open PRs')) && hasText('.ai-thread', 'On it: one workspace in shop.')],
+    }, async () => (await hasText('.ai-thread', 'Look at the open PRs')) && (await hasText('.ai-thread', 'On it: one workspace in shop.')) &&
+      (await hasText('#say', `${(await rpc<View>('state')).bots![0].name} answered`)) && !(await has('.ai-thread[aria-live]'))], // U149: a screen reader hears one line of it, not the thread
     // U19: your message's bar: Edit puts its words in the box; Delete, its answer after it, asks first, then both go
     ['msg-edit', click('.ai-user .msg-acts [aria-label^="Edit:"]'), () => js<boolean>("document.querySelector('.ai-composer textarea')?.value === 'Look at the open PRs'")],
     ['msg-delete', async () => (await click('.ai-user .msg-acts [aria-label="Delete"]')(), await answer('Delete')), async () => (await waitFor(async () => !(await has('.ai-user')), 'the message gone'), !(await hasText('.ai-thread', 'On it: one workspace in shop.')))],
@@ -2069,6 +2206,36 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       for (const k of ['ArrowDown', 'ArrowDown', 'Escape']) await press(k), await nap(150)
       await type('')
     }, async () => (await has('.bots-page .ai-composer textarea')) && !(await has('.pi-complete'))],
+    // R164: its box from a line to its cap and scrolled, typed as you would: it never shrinks, and stays at the end as you
+    // type there, where it was as you type in the middle; the caret readable, in front or not; Broadcast mode's copy as wide as its text
+    ['bot-caret', async () => {
+      const el = "document.querySelector('.bots-page .ai-composer textarea')"
+      const add = async (t: string) => (await w.webContents.insertText(t), await nap(60)) // as typed; the scroll to the caret: the next frame's
+      const at = () => js<{ h: number; top: number; left: number }>(`(e => ({ h: e.offsetHeight, top: Math.round(e.scrollTop), left: Math.round(e.scrollHeight - e.clientHeight - e.scrollTop) }))(${el})`)
+      w.webContents.focus()
+      await js(`${el}.focus()`)
+      let was = await at()
+      for (let i = 0; i < 30; i++) {
+        await add(i % 5 === 2 ? 'one long line that wraps over the box, and then some more of it so it wraps at any width '.repeat(3) : `line ${i + 1}`)
+        await add('\n')
+        const now = await at()
+        if (now.h < was.h || now.top < was.top || now.left > 24) throw new Error(`line ${i + 1}: ${JSON.stringify(was)} to ${JSON.stringify(now)}`)
+        was = now
+      }
+      if (!was.top) throw new Error('never scrolled')
+      for (const c of 'last') await add(c)
+      if ((await at()).h !== was.h || (await at()).left > 24) throw new Error(`typed at the end: ${JSON.stringify(await at())}`)
+      await js(`${el}.setSelectionRange(${el}.value.length >> 1, ${el}.value.length >> 1), ${el}.blur(), ${el}.focus()`)
+      await add('m')
+      const mid = await at()
+      for (const c of 'iddle') await add(c)
+      if ((await at()).top !== mid.top || (await at()).h !== mid.h) throw new Error(`typed in the middle: ${JSON.stringify(mid)} to ${JSON.stringify(await at())}`)
+      const ink = () => js<boolean>(`(() => { const p = document.createElement('i'); p.style.color = 'var(--accent-ink)'; document.documentElement.append(p); const x = getComputedStyle(p).color; p.remove(); return getComputedStyle(${el}).caretColor === x })()`)
+      for (const front of [false, true]) if (w.webContents.send('front', front), await nap(200), !(await ink())) throw new Error(`the caret's color, ${front ? 'in front' : 'behind another app'}`)
+      await rpc('settingsSet', { broadcast: true })
+      await add(' see /Users/someone/projects/shop ')
+      await waitFor(() => js<boolean>(`document.querySelector('.bc-mirror')?.clientWidth === ${el}.clientWidth && document.querySelector('.bc-mirror').scrollHeight === ${el}.scrollHeight`), "Broadcast mode's copy, as wide as the text")
+    }, async () => (await rpc('settingsSet', { broadcast: false }), await js(`(e => (e.select(), document.execCommand('delete')))(document.querySelector('.bots-page .ai-composer textarea'))`), await js<boolean>("document.querySelector('.bots-page .ai-composer textarea').value === '' && !document.querySelector('.bc-mirror')"))],
     ['bot-pins', async () => (botAi?.close(), await rpc('botSet', { id: (await rpc<View>('state')).bots![0].id, pinned: true, railPin: true }), await waitFor(() => has('.rail-pin[aria-label^="Reviewer"]'), 'its rail pin')), () => js<boolean>("!!document.querySelector('.bots-pinned .bot-row .glyph') && !document.querySelector('.settings-page[aria-label=\"Bots\"] > .settings-head [aria-label^=\"Close\"]') && document.querySelector('.main')?.dataset.flush === ''")],
     ['bot-memory', () => clickText('.bot-bar [role=tab]', 'Memory'), () => has('.bot-mem-tab .mem-new textarea')],
     ['bot-settings', async () => {
@@ -2111,6 +2278,67 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['ask-skip', () => clickText('.ask-steps button', 'Skip'), async () => (await hasText('.ask-steps', '2 of 3 · 0 answered, 1 skipped')) && (await hasText('.ask-skipped', 'Skipped: Database'))],
     ['ask-change', () => clickText('.ask-skipped button', 'Change'), () => hasText('.ask-steps', '1 of 3 · 0 answered')],
     ['ask-steps-off', () => rpc('tabClose', { id: quizTab }), async () => !(await has('.ask-steps'))],
+    // U147: Settings' Screen reader: On, a live terminal has its text for one (xterm's accessible tree), Off again none
+    ['term-spoken', async () => {
+      await link(`laki://ws/${(await named('checkout-flow')).id}`)()
+      await waitFor(() => has('.pane .xterm'), 'its terminal')
+      for (const [v, n] of [['on', 'some'], ['off', 'none']] as const) {
+        await rpc('settingsSet', { screenReader: v })
+        await waitFor(() => js<boolean>(`(document.querySelector('.pane .xterm .xterm-accessibility')?.textContent.trim() ?? '') ${n === 'some' ? '!==' : '==='} ''`), `${n} of its text in the tree with ${v}`)
+      }
+      await rpc('settingsSet', { screenReader: 'auto' })
+    }, '.pane .xterm'],
+    // U146: the tab bar by the keyboard: Tab goes from Review to a tab, its × beside its button; Enter opens it; one of them is the page you're on
+    ['tab-keys', async () => {
+      const tabs = await named('checkout-flow')
+      await link(`laki://ws/${tabs.id}`)()
+      await waitFor(() => has('.review-tab'), 'its Review tab')
+      const cur = (sel: string) => waitFor(() => js<boolean>(`(c => c.length === 1 && c[0].matches('${sel}'))(document.querySelectorAll('.tab-list [aria-current="page"]'))`), `only ${sel} is the page`)
+      const enter = (sel: string) => js(`document.querySelector('${sel}').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`)
+      if (await has('.full-review')) await enter('.tab-list > .tab[data-gi] > .tab-go')
+      await cur('.tab.sel > .tab-go')
+      w.webContents.focus()
+      await js("document.querySelector('.review-tab').focus()")
+      for (const type of ['keyDown', 'keyUp'] as const) w.webContents.sendInputEvent({ type, keyCode: 'Tab' })
+      await waitFor(() => js<boolean>("document.activeElement === document.querySelector('.tab-list > .tab[data-gi] > .tab-go')"), 'Tab from Review to the first tab')
+      await enter('.review-tab')
+      await cur('.review-tab')
+      await waitFor(() => has('.full-review'), 'the review, opened by Enter')
+      await enter('.tab-list > .tab[data-gi] > .tab-go')
+      await cur('.tab.sel > .tab-go')
+    }, () => js<boolean>("!document.querySelector('.full-review') && !document.querySelector('.tab-list [role=button] :is(button, [role=button])')")],
+    // U144: a menu by the keys: its item has the focus, for a screen reader; Space picks (a submenu here); Esc gives it back to the button
+    ['menu-keys', async () => {
+      await link(`laki://ws/${(await named('checkout-flow')).id}`)()
+      await waitFor(() => js<boolean>("(b => (b?.focus(), !!b && document.activeElement === b))(document.querySelector('.ws-more'))"), 'its ⋯')
+      await js("document.querySelector('.ws-more').click()")
+      const at = (n: number) => js<boolean>(`(i => i.length > 2 && document.activeElement === i[${n}])(document.querySelectorAll('.menu .menu-item'))`)
+      await waitFor(() => at(0), 'its first item focused')
+      await key('ArrowDown')()
+      await waitFor(() => at(1), 'the second')
+      const subs = await js<number>("[...document.querySelectorAll('.menu .menu-item')].findIndex(e => e.getAttribute('aria-haspopup'))")
+      for (let i = 1; i < subs; i++) await key('ArrowDown')()
+      if (subs > 0) await waitFor(() => at(subs), 'the one with a menu of its own'), await key(' ')(), await waitFor(() => js<boolean>("document.querySelectorAll('.menu').length === 2 && document.activeElement === document.querySelectorAll('.menu')[1].querySelector('.menu-item')"), "its submenu's first"), await key('Escape')(), await waitFor(() => at(subs), 'back on it')
+      await key('Escape')()
+    }, () => js<boolean>("!document.querySelector('.menu') && document.activeElement === document.querySelector('.ws-more')")],
+    // F82: its setup script failed: the strip over its agent's box, Dismiss
+    ['setup-failed', async () => {
+      const cf = await named('checkout-flow')
+      const p = (await rpc<View>('state')).projects.find(x => x.id === cf.project)!
+      setupWas = p.config?.setup
+      await rpc('projectSet', { id: p.id, config: { ...p.config, setup: "echo 'npm ERR! code E401'; echo 'npm ERR! a token is needed for this registry'; exit 3" } })
+      const t = (await rpc<View>('state')).tabs.find(x => x.workspace === cf.id && x.kind === 'agent')!
+      await rpc('run', { ws: cf.id, script: 'setup' })
+      await waitFor(async () => !!(await named('checkout-flow')).setupFail, 'it failed')
+      await link(`laki://ws/${cf.id}?tab=${t.id}`)()
+    }, async () => (await hasText('.setup-strip .queue-what', 'Setup ended with code 3')) && (await hasText('.setup-strip .setup-tail', 'a token is needed')) && (await hasText('.setup-strip button', 'Open setup tab'))],
+    ['setup-dismissed', async () => {
+      await clickText('.setup-strip button', 'Dismiss')
+      const cf = await named('checkout-flow')
+      const s = await rpc<View>('state')
+      await rpc('tabClose', { id: s.tabs.findLast(x => x.workspace === cf.id && x.kind === 'setup')!.id })
+      await rpc('projectSet', { id: cf.project, config: { ...s.projects.find(x => x.id === cf.project)!.config, setup: setupWas } })
+    }, async () => !(await has('.setup-strip'))],
     // a workspace's scheduled tasks on its agent tab: the pill, its menu (each task: Run now, Pause, Edit), Pause
     // ('Paused'), Edit (the Schedule page on its form); the task removed after
     ['sched-pill', async () => {
@@ -2176,6 +2404,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['show-choices', () => agentShows({ title: 'Ship it?', files: ['cart-after.png'], choices: ['Ship it', 'Not yet'] }), () => js<boolean>("document.querySelectorAll('.shown-modal .shown-seg > button').length === 2 && !!document.querySelector('.shown-modal .art-big img')")],
     ['show-choices-pick', async () => (await nap(450), await key('2')()), async () => !(await has('.shown-modal')) && (await shownAnswer as { choice?: string }).choice === 'Not yet'],
     ['show-choices-five', () => agentShows({ title: 'Which?', files: ['cart-after.png'], choices: ['One', 'Two', 'Three', 'Four', 'Five'] }), () => js<boolean>("!document.querySelector('.shown-modal .shown-seg') && document.querySelectorAll('.shown-modal .shown-foot > button').length === 5")],
+    // U141: ⌘J with it up: a card, not over what's next; the walk comes round to it again
+    ['show-next', async () => (await watch('.shown-pops', '.shown-pop'), await key('j', true)()), async () => !(await has('.shown-modal')) && (await has('.shown-pop')) && (await heardIn())],
+    ['show-next-round', async () => {
+      for (let i = 0; i < 20 && !(await has('.shown-modal')); i++) await key('j', true)(), await nap(250)
+      await nap(450) // one just up takes no answer yet
+    }, '.shown-modal .shown-foot > button'],
     ['show-choices-five-off', key('1'), async () => !(await has('.shown-modal'))],
     // V66: an empty workspace: its closed tabs under Recently closed, apart from the start cards; two of one name both there
     ['ready-reopens', async () => {

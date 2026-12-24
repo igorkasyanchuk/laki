@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { test } from 'node:test'
-import { fresh, sleep, until } from './helpers.ts'
+import { fresh, onFreePort, sleep, until } from './helpers.ts'
 
 const make = (rig: any, id: string, m: object) => {
   mkdirSync(join(rig.data, 'widgets', id), { recursive: true })
@@ -242,14 +242,14 @@ const keeper = (rig: any, id: string, events: string[], extra: object = {}) =>
 const kept = (rig: any, id: string) => (f => (existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []))(join(rig.env.HOME, `${id}.log`))
 
 test('events: a new tab, a port newly listening (once), a ship, a usage limit; laki widget events lists them', async t => {
-  const rig = await fresh(t, { config: { run: `exec node -e 'const s = require("http").createServer().listen(0, "127.0.0.1", () => console.log("listening " + s.address().port))'` }, env: { LAKI_PORT_SCAN_MS: '150' } }) // ports scanned every 0.15 s
+  const rig = await fresh(t, { config: { run: `exec node -e 'const s = require("http").createServer().listen(process.env.PORT, "127.0.0.1", () => console.log("listening " + s.address().port))'` }, env: { LAKI_PORT_SCAN_MS: '150' } }) // ports scanned every 0.15 s
   const remote = join(rig.home, 'remote.git')
   execFileSync('git', ['init', '-q', '--bare', remote], { env: rig.env })
   execFileSync('git', ['remote', 'add', 'origin', remote], { cwd: rig.repo, env: rig.env })
   keeper(rig, 'all', ['tab.new', 'port.open', 'ship.done', 'limit.hit'])
   await on(rig, 'all')
   const p = await rig.rpc('projectAdd', { path: rig.repo })
-  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const ws = await onFreePort(rig, p.id)
 
   // tab.new: a shell, the dev server's tab
   const sh = await rig.rpc('tabNew', { ws: ws.id, preset: 'shell' })

@@ -3,10 +3,11 @@
 import { Choice, choiceProps, useSayWhy } from './Diff'
 import { DARK, LESS_CLEAR, MORE_CONTRAST } from './themes'
 import { choose, Icon, keep as store, load, type Toast, unchoose } from './ui'
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { API, type Settings, type TabView, type View } from '../../shared/types'
 import { api, bridge, type Msg, notify, type PageAsk, passkeyReady, passkeyUnlock } from './api'
 import { navTried } from './pageNav'
+import { hush, sayStore } from './announce'
 import { askScope, optLabel } from '../../shared/ask'
 import type { CertAsk } from '../../shared/cert'
 import icon from './icon.svg'
@@ -680,3 +681,19 @@ export const schedulesOf = (d: Dialog) => (d === 'schedules' ? '' : d && typeof 
 export const PAGES = new Set(['settings', 'help', 'board', 'achievements', 'bird', 'ai', 'calendar', 'desk', 'todos', 'schedules', 'usage'])
 export const PAGE_KEYS = ['schedules', 'compare', 'extension', 'uikit', 'settings', 'section', 'project', 'specs', 'workflows', 'note', 'bots']
 export const isPlace = (d: Dialog) => d === null || (typeof d === 'string' ? PAGES.has(d) : PAGE_KEYS.some(k => k in d))
+// U139: a page over the tabs, none of them in sight: a place's, and the ones back and forward skip (New workspace, Watch, a brief)
+export const overTabs = (d: Dialog) => d !== null && (isPlace(d) || d === 'new' || d === 'watch' || (typeof d === 'object' && 'brief' in d))
+
+// screen readers' one live region (announce.ts: asks, finishes and answers, a line at most every 5 s): a component of its own,
+// so only it draws again; each line a new node, so the same words are read again. quiet: Quiet or Recording mode, a
+// window's own word (none: a modal dialog's, where the window's region isn't read, U149). One said before it came isn't its
+export function SayRegion({ quiet }: { quiet?: boolean }) {
+  const s = useSyncExternalStore(sayStore.on, sayStore.now)
+  const old = useRef(s.n)
+  useEffect(() => void (quiet !== undefined && hush(quiet)), [quiet])
+  return (
+    <div className="num-sr" id={quiet === undefined ? undefined : 'say'} aria-live="polite" aria-atomic="true">
+      {s.line && s.n !== old.current && <span key={s.n}>{s.line}</span>}
+    </div>
+  )
+}

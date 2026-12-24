@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { readersOld, tailSince } from '../src/daemon/meters.ts'
-import { joinTail } from '../src/renderer/src/places.ts'
+import { joinTail, rowKey } from '../src/renderer/src/places.ts'
 import { stepOut, trimmed } from '../src/daemon/stepOut.ts'
 import { chatOf, type Said, sansThoughts, showOf } from '../src/daemon/share.ts'
 
@@ -105,6 +105,15 @@ test('R138: past 8 parsed chats the one read longest ago goes; one at rest after
   assert.deepEqual(readersOld(some, at, id => id !== 'works'), ['rest'])
 })
 
+test('U164: a row keeps its key as the window of 400 slides, or Load earlier puts more above it', () => {
+  const keys = (all: string[], cut: number) => new Map(all.slice(cut).map((x, i) => [x, rowKey(cut, i)]))
+  const chat = Array.from({ length: 420 }, (_, i) => `line ${i}`)
+  const was = keys(chat, 20)
+  for (const [cut, now] of [[21, keys([...chat, 'a new one'], 21)], [0, keys(chat, 0)]] as const) for (const [x, k] of now) if (was.has(x)) assert.equal(k, was.get(x), `${x} at ${cut}`)
+  assert.equal(rowKey(20, 1, 't'), 't21')
+  assert.equal(new Set([...was.values()]).size, 400)
+})
+
 // U123: a chat read on by what changed: rebuilt from tails, it is the whole read each time
 test('U123: tails rebuild the whole chat: 100 appends, a last line that grows, an old one changed, a window that moves; anything else is whole', () => {
   type Sent = Parameters<typeof tailSince>[0]
@@ -162,6 +171,6 @@ test('U124: the Reader hands its lines nothing that a typed letter changes', () 
   const src = readFileSync(join(import.meta.dirname, '../src/renderer/src/Reader.tsx'), 'utf8')
   assert.match(src, /const ReaderRows = memo\(/)
   const use = src.match(/<ReaderRows ([^\n]*) \/>/)![1]
-  assert.deepEqual([...use.matchAll(/(\w+)=\{/g)].map(m => m[1]).sort(), ['acts', 'allowed', 'api', 'apps', 'chipsAt', 'exited', 'known', 'opened', 'running', 'said', 'shown', 'tabOf', 'thoughts', 'times', 'width', 'ws'])
+  assert.deepEqual([...use.matchAll(/(\w+)=\{/g)].map(m => m[1]).sort(), ['acts', 'allowed', 'api', 'apps', 'chipsAt', 'earlier', 'exited', 'fold', 'known', 'opened', 'running', 'said', 'shown', 'tabOf', 'thoughts', 'times', 'width', 'ws'])
   assert.doesNotMatch(use, /=>|=\{\{|\btext\b|\bre\b/, 'no draft, no quote, nothing made on the spot')
 })

@@ -7,10 +7,11 @@ import { chmod, copyFile, lstat, readFile, readdir, readlink, rm, symlink } from
 import { constants as fsConstants, existsSync, lstatSync, mkdirSync, readlinkSync, realpathSync, rmSync, statSync } from 'node:fs'
 import type { DetachedKept, GitOp, Project, Workspace } from '../shared/types.ts'
 import { allocPort, branches, changed, exec, findProject, findWs, firstLine, git, hasRef, log, placeWs, projectConfig, SAFE_GIT, slug, state, uniqueWsId, worktreeDo, worktreesOf, wsLog } from './core.ts'
-import { gitWhy, hiddenEdits } from './files.ts'
+import { archivedRef, gitWhy, hiddenEdits } from './files.ts'
 import { away } from './hosts.ts'
 import { copiedKeep } from './copied.ts'
 import { run } from './toolStop.ts'
+import { noTrash } from './wsTrash.ts'
 import { save } from './stateSave.ts'
 import { opOf, scanPRs } from './pr.ts'
 import { awayFrom, sparseAdd, sparseAs } from './sparse.ts'
@@ -218,10 +219,21 @@ export async function copyIncludes(proj: Project, ws: Workspace) {
 
 // what deleting a worktree workspace takes with it, for the app's question: its uncommitted paths (the folder goes), its
 // commits not in the base and, of those, the ones on no remote (the branch keeps them); a git that fails, or a local one,
-// says nothing of it. subs, ignored: unsaved's, only when there are some
-export async function wsPeek(ref: string): Promise<{ dirty?: number; ahead?: number; unpushed?: number; subs?: string[]; ignored?: string[]; files?: string[]; hidden?: number /* of dirty, the ones git status and Ship say nothing of (R113) */; op?: GitOp['kind'] /* R128: paused in it: its steps left go, whatever is kept */ }> {
+// says nothing of it. subs, ignored: unsaved's, only when there are some. unseen (R145): a worktree it couldn't look in (its
+// folder gone, a codespace asleep, a count git couldn't make), so what it leaves out isn't known to be nothing. kept (R145):
+// an archived one with files Archive kept for Restore (its ref, or a codespace stopped with them in it). noTrash: why
+// none of it would go to the trash (wsTrash.ts)
+export async function wsPeek(ref: string): Promise<{ dirty?: number; ahead?: number; unpushed?: number; subs?: string[]; ignored?: string[]; files?: string[]; hidden?: number /* of dirty, the ones git status and Ship say nothing of (R113) */; op?: GitOp['kind'] /* R128: paused in it: its steps left go, whatever is kept */; unseen?: true; kept?: true; noTrash?: ReturnType<typeof noTrash> }> {
   const ws = findWs(ref)
-  if (ws.kind !== 'worktree' || ws.archived || away(ws) || state.projects.find(p => p.id === ws.project)?.git === false || !(ws.host || existsSync(ws.path))) return {}
+  if (ws.kind !== 'worktree' || ws.codespace === '' /* none made: nothing in it */ || state.projects.find(p => p.id === ws.project)?.git === false) return {}
+  const no = noTrash(ws)
+  const kept = { kept: true as const, ...(no && { noTrash: no }) }
+  const unseen = { unseen: true as const, ...(no && { noTrash: no }) }
+  if (ws.archived) {
+    if (ws.host) return ws.codespace ? kept : {} // Archive keeps nothing of an SSH host's
+    return git(findProject(ws.project), 'for-each-ref', archivedRef(ws.id)).then(s => (s ? kept : {}), () => unseen) // no such ref: '', no error
+  }
+  if (away(ws) || !(ws.host || existsSync(ws.path))) return unseen
   const count = (args: string[]) => git(ws, ...args).then(s => Number(s) || 0, () => undefined)
   const [left, ahead, unpushed] = await Promise.all([
     unsaved(ws).catch(() => undefined),
@@ -230,7 +242,7 @@ export async function wsPeek(ref: string): Promise<{ dirty?: number; ahead?: num
   ])
   const files = left?.files.filter(f => !left.subs.includes(f)).slice(0, 10) // E3: the dialog names them (a submodule's line is subs')
   const op = ws.host ? undefined : opOf(ws.path)?.kind
-  return { dirty: left?.dirty, ahead, unpushed, ...(op && { op }), ...(left?.subs.length && { subs: left.subs }), ...(left?.ignored.length && { ignored: left.ignored }), ...(files?.length && { files }), ...(left?.hidden && { hidden: left.hidden }) }
+  return { dirty: left?.dirty, ahead, unpushed, ...(op && { op }), ...(left?.subs.length && { subs: left.subs }), ...(left?.ignored.length && { ignored: left.ignored }), ...(files?.length && { files }), ...(left?.hidden && { hidden: left.hidden }), ...((!left || unpushed === undefined) && { unseen: true }), ...(no && { noTrash: no }) }
 }
 
 // what goes with a removed worktree: `dirty`, git status' lines (untracked ones whatever your status.showUntrackedFiles
@@ -239,7 +251,12 @@ export async function wsPeek(ref: string): Promise<{ dirty?: number; ahead?: num
 //   config or hooks, which an agent can write (core.fsmonitor: a program): git under a git dir of Laki's, made here and
 //   empty but for HEAD (the commit the worktree records), over the submodule's files, its objects and a copy of its
 //   index (the stat data: only what changed is hashed; one git can't read: the commit's tree, all of it hashed). -c
-//   flags over its config instead would leave its filter.<name>.clean, which status runs too. One that fails counts
+//   flags over its config instead would leave its filter.<name>.clean, which status runs too. One that fails counts.
+//   R145: and the ones with commits on no remote of theirs (its git folder goes with the worktree's): its HEAD, branches
+//   and stash, by a copy of its refs there, less what the base records and what git fetched (a pin on no branch isn't
+//   yours). HEAD only when its log says a commit was made there (none: it's at what came with the clone, a release's tag on
+//   no branch); no log: counted. A tag alone doesn't count as pushed. Those inside a submodule too (subsInit checks them out), less what the
+//   base's one records. ponytail: git keeps its last fetch only: after another, such a pin counts (you're asked)
 // - ignored: ignored files and folders, but the ones a setup script makes again (REBUILT, at any depth) and the ones your
 //   checkout has the same (copyIncludes' .env: nothing of the worktree's own). ponytail: on a host every one counts
 //   (nothing is copied there; a setup script's .env keeps Archive on merge off: archive it yourself). A submodule's
@@ -247,6 +264,7 @@ export async function wsPeek(ref: string): Promise<{ dirty?: number; ahead?: num
 const REBUILT = new Set(['node_modules', 'dist', 'build', '.next', 'target', '.venv', 'coverage', '__pycache__', '.cache', 'tmp', 'log', '.DS_Store'])
 const SUB_STATUS = [
   'set -e',
+  'p=$2; while :; do [ ! -L "$p" ] || exit 0; case $p in */*) p=${p%/*} ;; *) break ;; esac; done', // a link in its place or above it: git status' to say, and what's behind it stays (one to its own parent has no end)
   '[ -d "$2" ] || exit 0', // not checked out (F6: outside its folders); one deleted is git status' to say
   'cd -- "$2"',
   '[ -e .git ] || exit 0', // never checked out: nothing of yours in it
@@ -256,6 +274,14 @@ const SUB_STATUS = [
   'export GIT_DIR="$t" GIT_WORK_TREE="$PWD" GIT_OBJECT_DIRECTORY="$(cd "$gd" && pwd)/objects" GIT_INDEX_FILE="$t/index"',
   'st() { git -c core.fsmonitor=false -c core.quotePath=false --no-optional-locks status --porcelain --untracked-files=normal --ignored=matching --ignore-submodules=dirty; }', // fsmonitor: yours (global) would start its daemon on the temp git dir
   '{ cp "$gd/index" "$t/index" && st; } 2>/dev/null || { rm -f "$t/index"; git read-tree HEAD; st; }',
+  'git -c core.fsmonitor=false -c core.quotePath=false ls-files -s | sed -n "/^160000 /p"',
+  'cp "$gd/HEAD" "$t/HEAD"; cp -R "$gd/refs" "$t/"; for f in packed-refs shallow; do [ ! -e "$gd/$f" ] || cp "$gd/$f" "$t/$f"; done',
+  '[ ! -d "$gd/reftable" ] || { cp -R "$gd/reftable" "$t/"; printf "[core]\\nrepositoryformatversion=1\\n[extensions]\\nrefstorage=reftable\\n" > "$t/config"; }', // refs git keeps the newer way: a config of Laki's own says so
+  'git cat-file -e "$3^{commit}" 2>/dev/null || set -- "$1" "$2"', // the base's, when this submodule has it
+  '[ -z "$3" ] || git -c core.quotePath=false ls-tree -r "$3" | sed -n "/^160000 /p"', // and the submodules that one records: "160000 commit <sha>", the index's "160000 <sha> <stage>"
+  `got=$(cat "$gd/FETCH_HEAD" "$gd/shallow" 2>/dev/null | sed -n '/[[:space:]]\\.$/d; s/^\\([0-9a-f]\\{40,\\}\\).*/\\1/p' | git cat-file --batch-check | sed -n '/missing$/!s/ .*//p')`, // what a fetch brought, by sha alone (an agent can write both files), less what gc took since (rev-list fails on it); from "." is its own
+  'tab=$(printf "\\t"); head=HEAD; [ ! -s "$gd/logs/HEAD" ] || grep -Eqv "^[^$tab]*$tab((clone|checkout|reset): |(merge|pull)[^:]*: Fast-forward\\$)" "$gd/logs/HEAD" || [ $? != 1 ] || head=', // HEAD never committed here, by its log: it's only at what the clone brought (a release's tag on no branch)
+  'n=$(git rev-list --count $head --branches --glob="refs/stas[h]" --not --remotes $3 $got); [ "$n" = 0 ] || echo "unpushed $n"', // [h]: --glob takes a name with no pattern for a folder
 ].join('\n')
 // a worktree's file or folder that the checkout has too, the same (a folder: all that's in it; a file of another time: by
 // its bytes, up to 16 MB)
@@ -274,7 +300,8 @@ async function same(a: string, b: string, room = { left: 64 << 20 }): Promise<bo
   }
 }
 const isIgnored = (l: string) => l.startsWith('!! ')
-const ignoredPath = (l: string) => (p => { try { return p.startsWith('"') ? (JSON.parse(p) as string) : p } catch { return p } })(l.slice(3)).replace(/\/$/, '') // quoted: one with a space
+const unquote = (p: string) => { try { return p.startsWith('"') ? (JSON.parse(p) as string) : p } catch { return p } } // quoted: one with a space
+const ignoredPath = (l: string) => unquote(l.slice(3)).replace(/\/$/, '')
 export async function unsaved(ws: Workspace) {
   const lines = (await git(ws, '-c', 'core.quotePath=false', '--no-optional-locks', 'status', '--porcelain', '--untracked-files=normal', '--ignored=matching')).split('\n').filter(Boolean) // matching: pkg/node_modules/, not a pkg/ that has nothing else
   const mine = lines.filter(isIgnored).map(ignoredPath)
@@ -287,14 +314,23 @@ export async function unsaved(ws: Workspace) {
   await look(mine)
   const subs: string[] = []
   const seen = new Set<string>() // a submodule in a merge's conflict: a line per side
-  for (const l of (await git(ws, 'ls-files', '-s', '-z')).split('\0').filter(l => l.startsWith('160000 '))) {
-    const path = l.slice(l.indexOf('\t') + 1)
-    if (subs.includes(path)) continue
-    const out = await exec(ws, 'sh', ['-c', SUB_STATUS, 'sh', l.split(' ')[1], path], { timeout: 30000 }).then(r => r.stdout.split('\n').filter(x => x.trim()), () => ['?'])
+  const isLink = (l: string) => l.startsWith('160000 ')
+  const pathOf = (l: string) => l.slice(l.indexOf('\t') + 1)
+  const pins = (ls: string[]) => new Map(ls.map(l => [pathOf(l), l.split(/[ \t]/)[2]])) // git ls-tree's lines: the commit each path is at
+  const visit = async (sha: string, path: string, base = '') => {
+    if (subs.includes(path)) return
+    const all = await exec(ws, 'sh', ['-c', SUB_STATUS, 'sh', sha, path, base], { timeout: 30000 }).then(r => r.stdout.split('\n').filter(x => x.trim()), () => ['?'])
+    const out = all.filter(x => !isLink(x))
     if (out.some(x => !isIgnored(x))) subs.push(path)
-    if (!seen.has(path)) await look(out.filter(isIgnored).map(ignoredPath), path)
+    if (seen.has(path)) return
     seen.add(path)
+    await look(out.filter(isIgnored).map(ignoredPath), path)
+    const was = pins(all.filter(l => l.startsWith('160000 commit ')))
+    for (const l of all.filter(l => isLink(l) && !l.startsWith('160000 commit '))) await visit(l.split(' ')[1], `${path}/${unquote(pathOf(l))}`, was.get(pathOf(l)))
   }
+  const links = (await git(ws, 'ls-files', '-s', '-z')).split('\0').filter(isLink)
+  const based = links.length ? await git(ws, 'merge-base', ws.base, 'HEAD').then(at => git(ws, 'ls-tree', '-z', at, '--', ...links.map(pathOf))).then(s => pins(s.split('\0')), () => undefined) : undefined
+  for (const l of links) await visit(l.split(' ')[1], pathOf(l), based?.get(pathOf(l)))
   const files = lines.filter(l => !isIgnored(l)).map(l => l.replace(/^\S{1,2}\s+/, '').replace(/^.* -> /, '').replace(/\/$/, '')) // XY, then the path (git()'s trim took the first line's space); a rename's new name
   const hidden = await hiddenEdits(ws) // R113: git status says nothing of these
   return { dirty: lines.length - mine.length + hidden.length, subs, ignored, files: [...files, ...hidden], hidden: hidden.length }
@@ -318,5 +354,5 @@ export async function keepDetached(ws: Workspace): Promise<DetachedKept | undefi
 }
 // wsArchive's { dirty } in words, for a log: why it stays
 export const unsavedWhy = (r: { dirty?: number; subs?: string[]; ignored?: string[] }) =>
-  [(r.dirty ?? 0) > (r.subs?.length ?? 0) + (r.ignored?.length ?? 0) && 'uncommitted changes', r.subs && `uncommitted work in a submodule (${r.subs.join(', ')})`, r.ignored && `ignored files your checkout doesn't have (${r.ignored.slice(0, 3).join(', ')}${r.ignored.length > 3 ? '…' : ''})`].filter(Boolean).join(', ')
+  [(r.dirty ?? 0) > (r.subs?.length ?? 0) + (r.ignored?.length ?? 0) && 'uncommitted changes', r.subs && `uncommitted or unpushed work in a submodule (${r.subs.join(', ')})`, r.ignored && `ignored files your checkout doesn't have (${r.ignored.slice(0, 3).join(', ')}${r.ignored.length > 3 ? '…' : ''})`].filter(Boolean).join(', ')
 // the archives due within a day (the view's archivedSoon)

@@ -12,7 +12,8 @@ import { costOf, type CtxLast, type Found, type Goal, guardPrice, type Parts, pa
 import { codexRateWindows } from './usage.ts'
 import { maskSecrets, SECRETS } from '../shared/secrets.ts'
 
-export type Said = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new' | 'think'; text: string; took?: number /* think: how long it thought, ms */; kid?: Kid /* #2: a codex subagent's launch (its own tool line) */; found?: Found[]; shown?: SaidShow[] /* F39: its laki_show calls */; ids?: string[] /* C31, a tool run's in the Reader: each line's call id ('': none) */; bad?: number[] /* its lines whose call failed */; fail?: number; stopped?: true; at?: number; end?: number; cost?: number } // F6: at, end: its first and last line's time (the transcript's); cost: on a `you`, what the turn it started cost so far (claude's usage at API prices; none: a model with no price, codex) // fail: a run of tool calls', how many failed (claude's is_error: the Reader's Hide successful keeps that run); stopped: you stopped the turn there (Esc): a prompt of yours with it had no answer (the Reader's Edit and resend); new: the Reader's line where the tab's next chat (a /clear) begins (meters.ts chatRead)
+export type Said = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new' | 'think'; text: string;
+  mid?: true /* U132: typed into a running turn: it starts none */; took?: number /* think: how long it thought, ms */; kid?: Kid /* #2: a codex subagent's launch (its own tool line) */; found?: Found[]; shown?: SaidShow[] /* F39: its laki_show calls */; ids?: string[] /* C31, a tool run's in the Reader: each line's call id ('': none) */; bad?: number[] /* its lines whose call failed */; fail?: number; stopped?: true; at?: number; end?: number; cost?: number } // F6: at, end: its first and last line's time (the transcript's); cost: on a `you`, what the turn it started cost so far (claude's usage at API prices; none: a model with no price, codex) // fail: a run of tool calls', how many failed (claude's is_error: the Reader's Hide successful keeps that run); stopped: you stopped the turn there (Esc): a prompt of yours with it had no answer (the Reader's Edit and resend); new: the Reader's line where the tab's next chat (a /clear) begins (meters.ts chatRead)
 
 // #2: a codex subagent (spawn_agent) on its launch's line in the parent's Reader: its thread (from the call's output,
 // else meters.ts' kidsInto matches them in order), its task, its steps (each tool call: the newest KID_STEPS; more: how many
@@ -95,7 +96,7 @@ export type McpCall = { id: string; server: string; tool: string; input: unknown
 // a transcript's line as JSON.parse gives it (claude's, codex's, pi's): what chatOf and bgOf read, each field checked
 // where it's used
 type Part = { type?: string; text?: string; thinking?: unknown; id?: string; name?: string; input?: Record<string, unknown>; tool_use_id?: string; is_error?: boolean; content?: unknown; arguments?: unknown }
-type Line = { type?: string; timestamp?: string; isSidechain?: boolean; isMeta?: boolean; content?: unknown; toolUseResult?: unknown; message?: { id?: string; model?: string; role?: string; usage?: Record<string, number>; content?: unknown; toolCallId?: unknown; isError?: boolean }; payload?: { type?: string; message?: unknown; name?: string; arguments?: unknown; input?: unknown; action?: unknown; call_id?: unknown; output?: unknown } }
+type Line = { type?: string; attachment?: { type?: string; prompt?: unknown; commandMode?: string }; timestamp?: string; isSidechain?: boolean; isMeta?: boolean; content?: unknown; toolUseResult?: unknown; message?: { id?: string; model?: string; role?: string; usage?: Record<string, number>; content?: unknown; toolCallId?: unknown; isError?: boolean }; payload?: { type?: string; message?: unknown; name?: string; arguments?: unknown; input?: unknown; action?: unknown; call_id?: unknown; output?: unknown } }
 const partsIn = (c: unknown): Part[] => (typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : [])
 // F39: a laki_show call (claude's mcp__laki__laki_show, codex's) as the Reader's card has it, and its result onto it once it
 // comes: what you picked or sent, a secret's shape masked. ponytail: MCP's alone; `laki show --view` in a shell is a step
@@ -180,6 +181,9 @@ export function sansThoughts(said: Said[]): Said[] {
   }
   return out
 }
+// the last turn's cost: what its message started and what came after each one typed into it (U132: mid)
+export const turnCostOf = (said: Said[]) =>
+  said.slice(Math.max(0, said.findLastIndex(x => x.who === 'you' && !x.mid))).reduce<number | undefined>((n, x) => (x.cost === undefined ? n : (n ?? 0) + x.cost), undefined)
 export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: Map<string, McpCall>, ids?: Map<string, number>, think = false): Said[] {
   let at: number | undefined // the line's time
   // a thought: from the line before it to its own (claude writes one as it ends); two in a row are one
@@ -234,6 +238,12 @@ export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: M
     at = (t => (Number.isFinite(t) ? t : undefined))(Date.parse(String(j.timestamp)))
     if (agent === 'claude') {
       if (j.isSidechain || j.isMeta) continue // a subagent's, or what Laki or a command added
+      // U132: a message typed into a running turn: written as an attachment where the turn took it in, never as a user's line
+      if (j.type === 'attachment' && j.attachment?.type === 'queued_command' && (j.attachment.commandMode ?? 'prompt') === 'prompt') {
+        const n = out.length
+        for (const x of partsIn(j.attachment.prompt)) add('you', x.type === 'image' ? '[an image]' : x.text)
+        for (const x of out.slice(n)) x.mid = true
+      }
       if (j.type !== 'user' && j.type !== 'assistant') continue
       if (j.type === 'assistant') spent(j)
       for (const x of partsIn(j.message?.content)) {

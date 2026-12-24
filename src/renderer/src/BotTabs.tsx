@@ -171,7 +171,7 @@ function ArtBody({ o, raw }: { o: Opened; raw: boolean }) {
 }
 // Artifacts: its own files and its workspaces', grouped by the day they came; a text one read in place
 // pdf: the daemon draws a PDF's pages (F58); an older one's: in Finder
-export function BotArtifacts({ b, pdf }: { b: BotView; pdf?: boolean }) {
+export function BotArtifacts({ b, pdf, at: atFile, onAt }: { b: BotView; pdf?: boolean; at?: string /* U163: the file to open as it comes (a Board card's chip), once */; onAt?: () => void /* it's opened (or gone): not again as you come back */ }) {
   const opens = (name: string) => TEXT.test(name) || MEDIA.test(name) || (!!pdf && /\.pdf$/i.test(name))
   const [list, setList] = useState<Art[]>()
   const [err, setErr] = useState('')
@@ -213,7 +213,11 @@ export function BotArtifacts({ b, pdf }: { b: BotView; pdf?: boolean }) {
     if (open && !view.current?.contains(document.activeElement)) (from.current = document.activeElement), view.current?.focus({ preventScroll: true })
   }, [open?.path])
   const load = () => void api.call<Art[]>('botArtifacts', { id: b.id }).then(setList, fail(setErr))
+  const read = (a: Pick<Art, 'path'>) => void api.call<Read>('botArtifactRead', { id: b.id, path: a.path }).then(r => (setErr(''), setOpen({ path: a.path, ...r })), fail(setErr))
+  const page = (a: Art) => a.ws || !bridge /* a phone has no bot's page (botPage is the window's) */ ? void bridge?.openFile?.(a.path, a.path.replace(/\/[^/]*$/, '')) /* a workspace's page: its own viewer's way */ : void pageInfo(b.id, a.path).then(setBig, fail(setErr))
+  const show = (a: Art) => (/\.html?$/i.test(a.name) ? page(a) : opens(a.name) ? read(a) : bridge?.openPath?.(a.path.replace(/\/[^/]*$/, '')))
   useEffect(load, [b.id])
+  useEffect(() => void (atFile && list && ((f => f && show(f))(list.find(a => !a.ws && a.name === atFile)), onAt?.())), [atFile, !list]) // U163
   if (!list) return <p className="muted">{err || 'Looking…'}</p>
   if (!list.length)
     return (
@@ -226,7 +230,6 @@ export function BotArtifacts({ b, pdf }: { b: BotView; pdf?: boolean }) {
     )
   const inboxes = [...list.filter(a => a.inbox).reduce((m, a) => m.set(a.inbox!, [...(m.get(a.inbox!) ?? []), a]), new Map<string, Art[]>())] // A25: by workspace
   const mb = (n: number) => (n < 1 << 20 ? `${Math.ceil(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
-  const read = (a: Pick<Art, 'path'>) => void api.call<Read>('botArtifactRead', { id: b.id, path: a.path }).then(r => (setErr(''), setOpen({ path: a.path, ...r })), fail(setErr))
   // F51: ‹ › among the ones it opens in place, in the list's order
   const inPlace = list.filter(a => !/\.html?$/i.test(a.name) && opens(a.name))
   const at = open ? inPlace.findIndex(a => a.path === open.path) : -1
@@ -244,7 +247,6 @@ export function BotArtifacts({ b, pdf }: { b: BotView; pdf?: boolean }) {
   }
   const copy = ({ path, text }: Opened) => void navigator.clipboard.writeText(text!).then(() => (setErr(''), setCopied(path), setTimeout(() => setCopied(c => (c === path ? '' : c)), 1500)), fail(setErr))
   const kindOf = (path: string) => (/\.md$/i.test(path) ? 'md' : /\.jsonl?$/i.test(path) ? 'json' : '')
-  const page = (a: Art) => a.ws || !bridge /* a phone has no bot's page (botPage is the window's) */ ? void bridge?.openFile?.(a.path, a.path.replace(/\/[^/]*$/, '')) /* a workspace's page: its own viewer's way */ : void pageInfo(b.id, a.path).then(setBig, fail(setErr))
   return (
     <section className="bot-part" aria-label="Files" {...drop}>
       <h4 className="muted small">Files</h4>
@@ -283,7 +285,7 @@ export function BotArtifacts({ b, pdf }: { b: BotView; pdf?: boolean }) {
               </div>
               {files.map(a => (
                 <div key={a.path} className="bot-art">
-                  <button type="button" className="bot-art-open" onClick={() => (/\.html?$/i.test(a.name) ? page(a) : opens(a.name) ? read(a) : bridge?.openPath?.(a.path.replace(/\/[^/]*$/, '')))}>
+                  <button type="button" className="bot-art-open" onClick={() => show(a)}>
                     <Icon name="file" size={13} />
                     <b>{a.name.split('/').pop()}</b>
                     <span className="muted small" data-tip="Added">{dayClock(a.at)}</span>
@@ -303,7 +305,7 @@ export function BotArtifacts({ b, pdf }: { b: BotView; pdf?: boolean }) {
           <h4 className="muted small">{g.label}</h4>
           {g.ws.map(a => (
             <div key={a.path} className="bot-art">
-              <button type="button" className="bot-art-open" onClick={() => (/\.html?$/i.test(a.name) ? page(a) : opens(a.name) ? read(a) : bridge?.openPath?.(a.path.replace(/\/[^/]*$/, '')))}>
+              <button type="button" className="bot-art-open" onClick={() => show(a)}>
                 <Icon name={/\.html?$/i.test(a.name) ? 'globe' : MEDIA.test(a.name) ? 'image' : 'file'} size={13} />
                 <b>{a.name}</b>
                 <span className="muted small" data-tip="Added">{a.from} · {dayClock(a.at)}</span>
@@ -867,7 +869,7 @@ function BatchSteps({ bot, x, onRetry }: { bot: string; x: BotBatchView; onRetry
           <span className="bot-plan-step">
             <span className="bot-batch-pills" aria-hidden="true"><i className={st.status === 'done' ? 'done' : st.status === 'running' ? 'run' : st.status === 'failed' ? 'fail' : ''} /></span>
             <span className="bot-plan-title">{st.phase === 'reduce' ? 'Reduce: ' : ''}{st.title}</span>
-            <span className="muted small">{STEP_SAID[st.status ?? ''] ?? st.status}</span>
+            <span className="muted small">{st.checking ? 'Its Done check runs' : (STEP_SAID[st.status ?? ''] ?? st.status)}</span>
             {st.workspaceId && <button type="button" className="link small" onClick={() => openExternal(wsLink(st.workspaceId!))}>Workspace</button>}
             {st.result && <button type="button" className="link small" aria-expanded={open?.id === st.id} onClick={() => read(st)}>Result</button>}
             {st.status === 'failed' && onRetry && <button type="button" className="btn" onClick={() => onRetry(st.id)}>Retry</button>}
@@ -934,7 +936,7 @@ export function BotBatches({ b, presets = [] }: { b: BotView; presets?: Preset[]
           <span className="bot-batch-pills" aria-label={`Map ${x.map.done} of ${x.map.n} done`}>
             {Array.from({ length: x.map.n }, (_, i) => <i key={i} className={i < x.map.done ? 'done' : i < x.map.done + x.map.running ? 'run' : i < x.map.done + x.map.running + x.map.failed ? 'fail' : ''} />)}
           </span>
-          <span className="muted small">{said[x.status] ?? x.status} · map {x.map.done}/{x.map.n}{x.map.paused ? ` · ${x.map.paused} paused (limit)` : ''}{x.map.goesOn ? ` · ${x.map.goesOn} continue${x.map.goesOn === 1 ? 's' : ''} after an API error` : ''} · reduce {x.reduce}</span>
+          <span className="muted small">{x.waits ? `Waits: ${x.waits}` : (said[x.status] ?? x.status)} · map {x.map.done}/{x.map.n}{x.map.paused ? ` · ${x.map.paused} paused (limit)` : ''}{x.map.goesOn ? ` · ${x.map.goesOn} continue${x.map.goesOn === 1 ? 's' : ''} after an API error` : ''} · reduce {x.reduce}</span>
           {x.scopes.map(s => <span key={s} className="bot-batch-lock small" data-tip="Steps that write here go one at a time"><Icon name="lock" size={10} /> {s}</span>)}
           {full && x.status === 'held' && (
             <>
@@ -1028,7 +1030,7 @@ export function BotTerm({ b, view }: { b: BotView; view: View }) {
     )
   return (
     <div className="bot-term">
-      <Term key={`${t.id}${transparent() ? ':clear' : ''}`} tab={t.id} cwd={w.path} fontSize={s.fontSize ?? FONT_SIZE} fontFamily={s.fontFamily} copyOnSelect={s.copyOnSelect !== false} editKeys={s.editKeys !== false} theme={paintKey(paintOf(s))} look={termLook(s)} glide={s.termCursorGlide === true} onFile={p => void bridge?.openPath?.(p)} />
+      <Term key={`${t.id}${transparent() ? ':clear' : ''}`} tab={t.id} cwd={w.path} fontSize={s.fontSize ?? FONT_SIZE} fontFamily={s.fontFamily} copyOnSelect={s.copyOnSelect !== false} editKeys={s.editKeys !== false} theme={paintKey(paintOf(s))} look={termLook(s)} reader={s.screenReader} glide={s.termCursorGlide === true} onFile={p => void bridge?.openPath?.(p)} />
     </div>
   )
 }

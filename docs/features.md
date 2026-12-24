@@ -325,6 +325,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
 
 ## Terminals, hosts and browsers
 
+- **Terminals a screen reader reads**: with VoiceOver on, a terminal's text and what's new in it are read out (Settings › Terminal › *Screen reader*).
 - **Typing that keeps up on slow SSH links**: Settings › Terminal › *Predict typing on SSH tabs* (Auto: past 30 ms of
   echo) shows what you type at once, underlined, until the host's echo draws it.
 - **A page's screenshot to an agent**: a saved one's toast has *Attach to <workspace>* (*Attach to…* for another): it goes in the
@@ -342,8 +343,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   `measure` lists what overflows and tap targets under 24 px; `screenshot --full` or one element's; `emulate --theme dark`.
 - **SSH tabs that survive a dropped link**: a host project's *Keep tabs running* runs each tab in tmux there and
   attaches again after a Wi-Fi blip or a closed lid.
-- **Terminals**: tabs and tmux-style splits, kept alive by a daemon; ⇧⌘T reopens a tab you closed, its chat resumed (the + menu lists the last 10); their dev servers' ports in the status bar (not
-  what an agent listens on itself, like its browser bridge or a browser it tests in); a spinner while a shell runs a command (an agent
+- **Terminals**: tabs and tmux-style splits, kept alive by a daemon; ⇧⌘T reopens a tab you closed, its chat resumed (the + menu lists the last 10); their dev server's `$PORT` in the status bar; a spinner while a shell runs a command (an agent
   started there shows its own status); an agent you quit keeps its tab, ⏎ resumes it. After a daemon restart or an
   update, shells come back in their folder with what ran there: an agent resumes its chat, a dev server is typed back for ⏎. Shell tabs start your
   login shell or one you pick (Settings › Terminal › *Shell*: fish, bash, nushell…); agents and project scripts keep the login one. Terminals in

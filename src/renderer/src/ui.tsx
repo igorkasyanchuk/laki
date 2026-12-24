@@ -1,7 +1,7 @@
 // Small shared UI: line icons (16px, currentColor), icon buttons, tooltips, popup and context menus,
 // rows dragged into a new order.
 import { haptic } from './haptic'
-import { Component, Fragment, memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent as KE, type MouseEvent, type PointerEvent as PE, type ReactNode } from 'react'
+import { Component, Fragment, memo, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent as KE, type MouseEvent, type PointerEvent as PE, type ReactNode } from 'react'
 import { flipMoves } from './flip'
 import { rovingNext } from './roving'
 import { refDrop, refOver } from './refDrop'
@@ -335,6 +335,23 @@ export function ScrollEdge({ end = false, glass = false }: { end?: boolean; glas
 export const act = <E extends Element>(f: ((e: MouseEvent<E>) => unknown) | false | null | undefined, space?: (() => unknown) | false) =>
   f ? { role: 'button', tabIndex: 0, onClick: f, onKeyDown: (e: KE<E>) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), e.key === ' ' && space ? space() : f(e as unknown as MouseEvent<E>)) } : {}
 
+// U145: a search box over its results: the box keeps the focus and names the lit row for a screen reader, the rows are out of
+// the Tab order, a press on one leaves the box its focus. box: the input's, list: the list's, row(i, f): a row's
+export function useListbox(n: number, at: number, label: string) {
+  const id = useId()
+  return {
+    box: { role: 'combobox', 'aria-label': label, 'aria-autocomplete': 'list', 'aria-expanded': n > 0, 'aria-controls': id, 'aria-activedescendant': at >= 0 && at < n ? `${id}${at}` : undefined } as const,
+    list: { id, role: 'listbox', 'aria-label': `${label}: results`, onMouseDown: (e: MouseEvent) => !(e.target as Element).closest('button') && e.preventDefault() } as const,
+    row: (i: number, f: () => unknown) => ({ id: `${id}${i}`, role: 'option', 'aria-selected': i === at, onClick: f }) as const,
+  }
+}
+// how many it found, said once you stop typing (inside its dialog: what's outside a modal one isn't read)
+export function ResultCount({ n, q }: { n: number; q: string }) {
+  const [said, setSaid] = useState('')
+  useEffect(() => (t => () => clearTimeout(t))(setTimeout(() => setSaid(q.trim() ? (n ? `${n} ${n === 1 ? 'result' : 'results'}` : 'No results') : ''), 600)), [n, q])
+  return <div className="num-sr" role="status">{said}</div>
+}
+
 // U70: a radiogroup's, a tablist's keys (roving.ts): spread on the group, each item's tabIndex from it; go(i) picks
 // item i (a radio's select, a tab's open), and the keyboard moves there
 export function useRoving(n: number, at: number, go: (i: number) => void) {
@@ -377,7 +394,7 @@ let midRo: ResizeObserver | undefined
 // floor: at least that many characters (or all of a shorter name): its row (the closest [data-floor]) gets data-tight
 // when the name has fewer, for the row to give room (a workspace row's One next step chip: its icon alone); it's let go
 // once there's room for `extra` characters more (the chip's word back), so it doesn't flip back and forth
-export function MidText({ text, className = '', floor }: { text: string; className?: string; floor?: { chars: number; extra: number } }) {
+export function MidText({ text, className = '', floor, quiet }: { quiet?: boolean /* said by what it's in: hidden from a screen reader */; text: string; className?: string; floor?: { chars: number; extra: number } }) {
   const box = useRef<HTMLSpanElement>(null)
   const whole = useRef<HTMLSpanElement>(null)
   const cut = useRef<HTMLSpanElement>(null)
@@ -409,7 +426,7 @@ export function MidText({ text, className = '', floor }: { text: string; classNa
     return () => (midRo!.unobserve(el), void fits.delete(el))
   }, [text])
   return (
-    <span ref={box} className={`mid ${className}`} title={max !== Infinity && !tipped ? text : undefined /* the whole name, only when it's cut */}>
+    <span ref={box} className={`mid ${className}`} aria-hidden={quiet} title={max !== Infinity && !tipped ? text : undefined /* the whole name, only when it's cut */}>
       <span ref={cut} className="mid-cut" aria-hidden>{midCut(text, max)}</span>
       <span ref={whole} className="mid-whole">{text}</span>
     </span>
@@ -1321,7 +1338,7 @@ function growFrom(el: HTMLElement, from: HTMLElement, at: { left: number; top: n
 }
 // a button's menu held to the button by CSS anchor positioning (components.css .menu.anchored), where the engine has it
 const ANCHORS = typeof CSS !== 'undefined' && CSS.supports('position-try-fallbacks', 'flip-block')
-function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClose, onBox, from, opener }: { from?: HTMLElement; opener?: HTMLElement; onBox?: (el: HTMLDivElement | null) => void; anchor: DOMRect; items: MenuItem[]; align: 'left' | 'right'; first?: boolean; beside?: DOMRect; onBack?: () => void; onEnter?: () => void; onClose: () => void }) {
+function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClose: gone, onBox, from, opener }: { from?: HTMLElement; opener?: HTMLElement; onBox?: (el: HTMLDivElement | null) => void; anchor: DOMRect; items: MenuItem[]; align: 'left' | 'right'; first?: boolean; beside?: DOMRect; onBack?: () => void; onEnter?: () => void; onClose: () => void }) {
   const root = useLayer() // the top dialog's (layer): over one, inside it; drawn again as dialogs come and go (one going in the same render left it out of the document)
   const grown = useRef<HTMLElement>(undefined) // the opener it grew out of: once per opener (another opener reuses this menu)
   const box = useRef<HTMLDivElement>(null)
@@ -1344,9 +1361,13 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
   const [stars, setStars] = useState<Record<string, boolean>>({}) // stars set while it's open (its items are as it opened: a row doesn't jump to Favorites under the mouse)
   const best = words.length ? (i => (i >= 0 ? i : main.length ? 0 : -1))(main.findIndex(a => words.every(w => a.label.toLowerCase().includes(w)))) : Math.max(0, acts.findIndex(a => a.hint === ON))
   const sel = at === -2 ? best : at
-  // what had the keyboard (the new-workspace form, for its ⌘⏎) gets it back as a filter's box goes, unless a pick moved it
+  // what had the keyboard (the new-workspace form, for its ⌘⏎; a terminal, the button that opened it) gets it back as the menu goes, unless a pick moved it
   const back = useRef(document.activeElement as HTMLElement | null)
-  useEffect(() => () => void (filter && back.current?.isConnected && (!document.activeElement || document.activeElement === document.body) && back.current.focus()), [])
+  useEffect(() => () => void (back.current?.isConnected && (!document.activeElement || document.activeElement === document.body) && back.current.focus({ preventScroll: true })), [])
+  // U144: and before a pick runs, so what it opens (a dialog) gives the keyboard back there too, not to an item that's gone
+  const leave = () => void (box.current?.contains(document.activeElement) && back.current?.isConnected && back.current.focus({ preventScroll: true }))
+  const onClose = () => (leave(), gone())
+  const id = useId() // its list's and its items'
   // a submenu opens on a hover after a moment (a short one to switch, so a slant toward it doesn't close it)
   const [subOf, setSubOf] = useState<{ it: Act; at: DOMRect; anchor: DOMRect; first?: boolean } | null>(null)
   const wait = useRef(0)
@@ -1415,10 +1436,10 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
     e.preventDefault()
     e.stopPropagation()
     const k = e.key.toLowerCase()
-    if (e.key === 'Escape' || (e.key === 'ArrowLeft' && onBack)) (onBack ?? onClose)()
+    if (e.key === 'Escape' || (e.key === 'ArrowLeft' && onBack)) onBack ? (leave(), onBack()) : onClose()
     else if (e.key === 'ArrowDown') keyNav(), setSel((sel + 1) % acts.length)
     else if (e.key === 'ArrowUp') keyNav(), setSel((sel <= 0 ? acts.length : sel) - 1)
-    else if ((e.key === 'Enter' || (e.key === 'ArrowRight' && acts[sel]?.items)) && acts[sel]) pick(acts[sel], elOf(acts[sel]), true, e.metaKey)
+    else if ((e.key === 'Enter' || (e.key === ' ' && !filter) || (e.key === 'ArrowRight' && acts[sel]?.items)) && acts[sel]) pick(acts[sel], elOf(acts[sel]), true, e.metaKey)
     else if (e.key === 'Enter' && grid && gridShown.length) (onClose(), grid.pick(gridShown[0][0])) // the first emoji the filter left
     else if (colors && /^[0-9]$/.test(k) && +k <= colors.colors.length) {
       onClose()
@@ -1430,6 +1451,14 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
     window.addEventListener('keydown', f, true)
     return () => window.removeEventListener('keydown', f, true)
   }, [])
+  // U144: the keys' item has the focus, so a screen reader says it; with a filter the box keeps it and names the item
+  // (aria-activedescendant). The one under the mouse has neither
+  useEffect(() => {
+    if (sel < 0 || !acts[sel] || box.current?.dataset.nav !== 'key') return
+    const el = elOf(acts[sel]) as HTMLElement | null
+    if (!filter) el?.focus({ preventScroll: true })
+    el?.scrollIntoView({ block: 'nearest' })
+  }, [sel])
   // V19: its items' stagger (styles.css) only as it opens: set before the first paint, gone after 250 ms
   useLayoutEffect(() => {
     const el = box.current
@@ -1525,7 +1554,7 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
   const pos = align === 'left' ? { left: anchor.left } : { right: window.innerWidth - anchor.right }
   const menu = (
       <div className={`menu ${filter || all.some(it => isAct(it) && it.sub) ? 'rich' : ''}`} role="menu" data-align={align} ref={el => ((box.current = el), onBox?.(el))} style={opener && !beside && ANCHORS ? undefined : { top: anchor.bottom + 4, ...pos }} onPointerEnter={onEnter} onPointerMoveCapture={e => (pointerNav(e), track(e))} onWheel={keyNav} data-nav="key">
-        {filter && <input className="menu-filter" value={q} placeholder={filter.filter} aria-label="Filter" spellCheck={false} autoFocus={!matchMedia('(pointer: coarse)').matches /* no keyboard popping up on a phone */} onChange={e => (setQ(e.target.value), setSel(-2))} />}
+        {filter && <input className="menu-filter" value={q} placeholder={filter.filter} aria-label="Filter" role="combobox" aria-expanded aria-autocomplete="list" aria-controls={`${id}list`} aria-activedescendant={acts[sel] && `${id}${sel}`} spellCheck={false} autoFocus={!matchMedia('(pointer: coarse)').matches /* no keyboard popping up on a phone */} onChange={e => (setQ(e.target.value), setSel(-2))} />}
         {segs && (
           <div className="menu-seg" role="tablist" aria-label="Which">
             {segs.seg.map(x => (
@@ -1536,7 +1565,7 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
           </div>
         )}
         {segs?.note && <div className="menu-seg-note">{segs.note}</div>}
-        <div className="menu-list">
+        <div className="menu-list" id={`${id}list`}>
           {items.map((it, i) =>
             !it ? (
               <div key={i} className="menu-sep" />
@@ -1599,6 +1628,7 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
     return (
       <button
         key={i}
+        id={`${id}${acts.indexOf(it)}`}
         role={it.toggle === undefined ? 'menuitem' : 'menuitemcheckbox'}
         aria-checked={it.toggle}
         aria-haspopup={it.items ? 'menu' : undefined}
@@ -1977,9 +2007,9 @@ export function Toasts({ toasts, drop, Busy }: { toasts: Toast[]; drop: (id?: nu
   const list = stackOrder(toasts)
   const stacked = list.length > 2 && !open && document.documentElement.dataset.motion !== 'none'
   const root = useLayer() // a dialog open: inside it, over it (layer)
-  if (!list.length) return null
+  // U148: there while it's empty (it takes no room): a screen reader reads what comes into a region it knows, not one that comes with its words
   const el = (
-    <div className={`toasts${stacked ? ' stacked' : ''}`} role="status" aria-live="polite" onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={e => !e.currentTarget.contains(e.relatedTarget as Node) && hide()}>
+    <div className={`toasts${stacked ? ' stacked' : ''}`} role="status" aria-live="polite" aria-atomic={false} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={e => !e.currentTarget.contains(e.relatedTarget as Node) && hide()}>
       {list.map((t, i) => (
         <div key={t.id} className={`toast ${t.undo ? 'has-undo' : ''} ${t.more?.length ? 'has-more' : ''} ${t.ok || t.busy ? 'ok' : ''} ${t.err ? 'err' : ''}${stacked && i === 0 ? ' front' : ''}`} style={{ '--i': Math.min(i, 3) } as CSSProperties} inert={stacked && i > 0 ? true : undefined} role={t.err ? 'alert' : undefined /* an error interrupts, as before the stack */}>
           {t.ok && <Icon name="check" size={14} />}

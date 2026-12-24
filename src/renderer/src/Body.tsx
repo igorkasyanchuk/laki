@@ -200,6 +200,7 @@ export function bodyOf(app: AppCtx) {
                     editKeys={settings.editKeys !== false}
                     theme={theme}
                     look={termLook(settings)}
+                    reader={settings.screenReader}
                     glide={settings.termCursorGlide === true}
                     shell={byId(id)?.kind === 'shell'}
                     onCmdMenu={(e, run) => openMenu(e, cmdMenu(id, run))}
@@ -212,7 +213,7 @@ export function bodyOf(app: AppCtx) {
                     onCode={(path, line, other) => paneNow.current.openCode(id)(path, line, other)}
                     codeTo={settings.fileClick === 'editor' ? 'editor' : 'preview'}
                     image={path => paneNow.current.peekImage(id)(path)}
-                    text={path => paneNow.current.peekText(id)(path)}
+                    text={path => paneNow.current.peekDoc(id)(path)}
                     cwd={view?.workspaces.find(x => x.id === byId(id)?.workspace)?.path}
                     where={bridge && (path => api.call<{ path?: string }>('tabPath', { tab: id, path }).then(r => r.path))}
                     onClip={text => void clipCopy(byId(id), text, settings.termClip)}
@@ -220,7 +221,7 @@ export function bodyOf(app: AppCtx) {
                     pictures={settings.termPictures !== false}
                     savePicture={f => keepFile(f, (data, ext) => api.call<string>('imageSave', { data, ext, ws: byId(id)?.workspace })).then(r => r.path)}
                   />
-                  {inReader(id) && <Reader tab={byId(id)!} project={ws?.project} api={readerLive} active={id === tab?.id && !dialog && !reviewOn} look={{ profile: view?.presets.find(p => p.name === byId(id)?.profile), thoughts: settings.thinking !== false, tools: settings.readerTools, scroll: settings.readerScroll, times: settings.readerTimes, cold: settings.coldHint, quick: settings.selReplies }} pulse={<ReaderPulse others={workspacePulse(view?.tabs ?? [], byId(id)!.workspace, id)} call={call} onFail={fail} onOpen={t => selectTab(t)} />} onReply={replyTo(id).length ? (text, at) => setReply({ tab: id, text, quote: true, ...at }) : undefined} onSelection={(text, how) => paneNow.current.selectionTo(id)(text, how)} />}
+                  {inReader(id) && <Reader tab={byId(id)!} project={ws?.project} api={readerLive} active={id === tab?.id && !dialog && !reviewOn} look={{ profile: view?.presets.find(p => p.name === byId(id)?.profile), thoughts: settings.thinking !== false, tools: settings.readerTools === 'all' ? undefined : (settings.readerTools ?? 'fold'), scroll: settings.readerScroll, times: settings.readerTimes, cold: settings.coldHint, quick: settings.selReplies }} pulse={<ReaderPulse others={workspacePulse(view?.tabs ?? [], byId(id)!.workspace, id)} call={call} onFail={fail} onOpen={t => selectTab(t)} />} onReply={replyTo(id).length ? (text, at) => setReply({ tab: id, text, quote: true, ...at }) : undefined} onSelection={(text, how) => paneNow.current.selectionTo(id)(text, how)} />}
                   </>
                 )}
                 foot={id =>
@@ -256,7 +257,14 @@ export function bodyOf(app: AppCtx) {
                             onAgain={() => void call('input', { tab: t.id, data: '\r' }).catch(fail)}
                           />
                         ))(tabAgent(t, view?.presets) ?? (t.preset === 'acp' ? (pr => (isCursor(pr) ? ('cursor' as const) : isCopilot(pr) ? ('copilot' as const) : undefined))(view?.presets.find(x => x.name === t.profile)) : undefined))}
-                        {t.kind === 'agent' && <SetupStrip ws={view?.workspaces.find(x => x.id === t.workspace)} onOpen={id => selectTab({ id, workspace: t.workspace })} />}
+                        {t.kind === 'agent' && <SetupStrip
+                          ws={view?.workspaces.find(x => x.id === t.workspace)}
+                          tabs={view?.tabs ?? []}
+                          onOpen={id => selectTab({ id, workspace: t.workspace })}
+                          onAgain={() => void call('run', { ws: t.workspace, script: 'setup' }).catch(fail)}
+                          onTell={text => void call('send', { target: t.id, text, whenIdle: true }).catch(fail)}
+                          onDismiss={() => void call('wsSet', { id: t.workspace, setupFail: null }).catch(fail)}
+                        />}
                         <SignInStrip tab={t} onAct={act => void call('signIn', { tab: t.id, act }).catch(fail)} />
                         <McpStrip tab={t} onAct={(name, act) => void call<{ ws?: string; tab?: string }>('mcpSignIn', { tab: t.id, name, act }).then(r => r.ws && r.tab && (setReveal(x => [...x, r.ws!]), selectTab({ id: r.tab, workspace: r.ws })), fail)} />
                         <WakeStrip tab={t} at={wakeAt(t)} onOff={() => void call('wakeOn', { tab: t.id, off: true }).catch(fail)} onStart={() => void call('wakeOn', { tab: t.id, start: true }).catch(fail)} />

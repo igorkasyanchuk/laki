@@ -514,7 +514,7 @@ const api = {
     // A18: --reuse: an idle or asleep agent tab that fits, sent the prompt (woken) instead of a new one
     const parent = core.agentTab(caller) ?? core.agentTab(from)
     const byBot = typeof ofBot === 'string' ? ofBot : undefined // A41: main.ts' own word, never the caller's
-    const fit = p.reuse && spec.kind === 'agent' && spec.preset ? resourcesMod.helperFit(at.id, { preset: spec.preset, name: p.name, model: p.model, effort: p.effort, parent: parent?.id, bot: byBot }) : undefined
+    const fit = p.reuse && spec.kind === 'agent' && spec.preset ? resourcesMod.helperFit(at.id, { preset: spec.preset, name: p.name, model: p.model, effort: p.effort, perm: spec.perm, sandbox: spec.sandbox, parent: parent?.id, bot: byBot }) : undefined
     if (fit) {
       if (byBot && close === true) fit.closeRead = true
       if (p.prompt) core.send({ target: fit.id, text: p.prompt, whenIdle: true, follow })
@@ -669,7 +669,6 @@ const api = {
   telegramLog: (p: In<typeof tgMod.telegramLog>) => tgMod.telegramLog(p), // what was done from Telegram, newest first (its own log, as remoteLog's)
   uiReset: () => core.uiReset(),
   portKill: (p: In<typeof resourcesMod.portKill>) => resourcesMod.portKill(p),
-  hostPortOpen: (p: In<typeof hostsMod.hostPortOpen>) => hostsMod.hostPortOpen(p), // F42: a host's agent's port, clicked: forwarded here
   meme: () => meme(),
   promptQuestions: (p: In<typeof promptQuestions>) => promptQuestions(p), // Ask me first (the New workspace page): the user's and their phone's
   speakSum: (p: In<typeof speakSum>) => speakSum(p), // Q15: the talk pill's conversation: a long answer in a sentence, by Laki AI
@@ -743,7 +742,7 @@ const api = {
   hook: ({ key: _, ...p }: In<typeof core.hook> & { key?: unknown }) => core.hook(p), // hookWho's first
   worktreeList: (p: { project: string }) => core.worktreeList(p.project),
   worktreeImport: (p: In<typeof core.worktreeImport>) => core.worktreeImport(p),
-  diff: (p: { ws: string; uncommitted?: boolean; since?: string | boolean; tab?: string; noSpace?: boolean; path?: string }) => (turnsSeen(p), p.since === true ? reviewDiff(p) : filesMod.diff(p.ws, p.uncommitted === true, typeof p.since === 'string' ? p.since : undefined, p.noSpace === true, p.path)), // path: that file's alone (U1: Review's Load diff); noSpace: Hide whitespace (-w), the text only // uncommitted: against HEAD (Changes' and Review's Uncommitted); since true: from your last review's mark (R11), a sha: only what changed after that commit of the branch (Changes' Since)
+  diff: (p: { ws: string; uncommitted?: boolean; since?: string | boolean; tab?: string; noSpace?: boolean; path?: string; have?: string }) => (turnsSeen(p), p.since === true ? reviewDiff(p) : filesMod.diff(p.ws, p.uncommitted === true, typeof p.since === 'string' ? p.since : undefined, p.noSpace === true, p.path, p.have)), // have: the sig of the one it has: { same } while nothing moved (R153); path: that file's alone (U1: Review's Load diff); noSpace: Hide whitespace (-w), the text only // uncommitted: against HEAD (Changes' and Review's Uncommitted); since true: from your last review's mark (R11), a sha: only what changed after that commit of the branch (Changes' Since)
   reviewMark: (p: In<typeof reviewMark>) => reviewMark(p), // R11: Since I reviewed's mark, the user's
   baseBranches: (p: { ws: string }) => filesMod.baseBranches(p.ws), // Changes' base menu
   wsBase: (p: In<typeof filesMod.wsBase>) => filesMod.wsBase(p),
@@ -851,7 +850,7 @@ const api = {
   mcpSignIn: (p: In<typeof mcpSignIn>) => mcpSignIn({ tab: p.tab, name: p.name, act: p.act }), // an MCP server's band: Sign in (the agent's own login), Dismiss
   mcpRelay: (p: In<typeof mcpRelay>) => mcpRelay(p), // #8: a host tab's sign-in link clicked: its callback caught here for the host
   keptOpen: (p: In<typeof artifactsMod.keptOpen>) => artifactsMod.keptOpen(p),
-  dataBackup: (p: In<typeof backupMod.dataBackup>) => backupMod.dataBackup(p).then(r => (r.file && backupMod.weeklyOffer(r.file), r)), // laki backup: the user's data in a .tgz (dataBackup.ts); the weekly one offered once after
+  dataBackup: (p: In<typeof backupMod.dataBackup>) => backupMod.dataBackup(p).then(r => (r.file && backupMod.weeklyOffer(r), r)), // laki backup: the user's data in a .tgz (dataBackup.ts); the weekly one offered once after
   stateRescue: (p: In<typeof backupMod.stateRescue>) => backupMod.stateRescue(p, () => shutdown()), // R6: what the last stop couldn't save: put back (the daemon restarts) or discarded
   dataRestore: (p: In<typeof backupMod.dataRestore>) => backupMod.dataRestore(p, () => shutdown()), // laki restore: dryRun says what changes; else staged, moved in as the daemon restarts
   // Settings › General › Sync, laki sync: settings, workflows and extensions through a private git repo (settingsSync.ts)
@@ -2468,7 +2467,6 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('snoozeTick', Number(process.env.LAKI_SNOOZE_MS) || 60000, () => (core.snoozeTick(), lendTick()), { idle: 'keep' }) // Needs you's snoozes, back on time; S61: a lent Browsers tab past its 30 minutes
   ticks.register('laterTick', Number(process.env.LAKI_LATER_MS) || 30_000, () => laterMod.laterTick(), { idle: 'keep' }) // Send later's due messages (later.ts)
   ticks.register('scanPorts', Number(process.env.LAKI_PORT_SCAN_MS || 5000), resourcesMod.scanPorts, { idle: 'slow' })
-  ticks.register('hostPorts', Number(process.env.LAKI_HOST_PORTS_MS) || 15_000, hostsMod.hostPortsScan, { idle: 'slow' }) // F42: an SSH host's agents' ports
   const prMs = Number(process.env.LAKI_PR_SCAN_MS) // tests' pace; else each minute, scanning every settings.prScan minutes
   ticks.register('prTick', prMs || 60000, () => (prMs ? prMod.scanPRs(process.env.LAKI_PR_BG === '1', undefined, 'timer') : prMod.prTick()), { idle: 'slow' }) // LAKI_PR_BG: tests of the timer's own (bg) scans
   ticks.register('diskTick', 30_000, () => void ((core.diskFullNow() || core.saveErrNow()) && core.save()), { idle: 'keep' }) // R4: a full disk (or any failed write): the state written once it works

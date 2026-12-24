@@ -94,6 +94,8 @@
   `laki.checkOffered`); SettingsProject.tsx' *Done check* group. `checkTidy`: hourly, gone workspaces' last trees and
   `<data>/check` (each check's own index before 0.42).
   Off in Settings (`doneCheck: false`), a project's own card says so, its switches greyed and kept (text.ts `checkState`, U118).
+  R151: a turn that ends while the workspace's check runs is kept by its tab (`again`) and checked after, each tab's by
+  itself: the same tree is *skipped*, so every tab's end is told once (`checkEnds`).
 - Flaky tests (F29, `daemon/flaky.ts`; `check.retryFlaky`): a failed `test` step whose output `testFails` read (not one past its
   time, nor stopped) runs once more when `treeOf` is the check's own tree, before and after: passing, the step passes with
   `flaky` (the names), the first run is in the proof with `flaky` (no failure: `failedNeed`, proofMd), no try is spent and
@@ -150,8 +152,10 @@
   `diff` (App's ask bar: `AskWrap`'s chip; Needs.tsx' card; floater.ts' `diffEl` on the notch's); `@` in its box: PromptInput's `useComplete` with
   `mentions` (text.ts `mentionsOf`, App's `readerApi`), a line each at send (`withMentions`); your long messages
   fold under `.rd-fold` when they overflow its 10 lines (`You`: measured in a layout effect, scrollHeight past clientHeight, again when the pane's width changes: fabOver's ResizeObserver, `paneW`; under 200 characters and 10 lines never measured), the fade only then (`data-over`). Tested in `test/reader.test.ts`.
-  - What it shows (`settings.readerTools`: text.ts `readerShown`; hidden runs as *n steps hidden · Show*, `opened` by
-    their first line): a run's `fail` counts its calls whose `tool_result` has `is_error` (`chatOf`'s `ids`, claude's);
+  - What it shows (a turn starts at `startsTurn`: your line but one typed into a running turn, `mid`) (`settings.readerTools`: text.ts `readerShown`; unset: `fold`, V90: a finished turn's hidden run is a
+    `.rd-work` capsule (readerTurns.ts `workOf`, `workWords`), its lines in ui.tsx' `Fold` by a click, or as they were when
+    the turn ended with you scrolled up, for a jump, a failed step or ⌘F; the others' runs as *n steps hidden · Show*; `opened` by
+    their lines' places in the whole chat): a run's `fail` counts its calls whose `tool_result` has `is_error` (`chatOf`'s `ids`, claude's);
     `stopped` marks the line before claude's *[Request interrupted by user…]* (codex's `<turn_aborted>`), a prompt of
     yours with it, the last line, offering *Edit and resend* (its text back in the box). A tab's session changing (a
     `/clear`: SessionStart's new `session_id`) keeps the chat read so far as `past`, ended by a `{ who: 'new' }` line,

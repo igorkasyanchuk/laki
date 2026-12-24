@@ -23,7 +23,7 @@ import { preview, THEMES } from './themes'
 import { Backdrop } from './Backdrop'
 import type { Snap, SnapRow } from './snapshot'
 import { type Complete, Composer, completeOf, type Img, type Inserted, type Inserts, PromptInput, useComplete, withImages } from './PromptInput'
-import { hc, dayClock, clock, leftClock, said as sayFail, draftNewest, draftPut, draftsOf, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, quoteOf, templated, templatesFor, withPaths, branchesLike, branchLine as branchSays } from './text'
+import { hc, dayClock, clock, leftClock, said as sayFail, setupSaid, draftNewest, draftPut, draftsOf, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, quoteOf, templated, templatesFor, withPaths, branchesLike, branchLine as branchSays } from './text'
 import { runsLabel } from '../../shared/modelLabel'
 import { ModelPicker, useAgentModels, useModelMenu } from './ModelPicker'
 import { AcctBadge, AGENT_COLORS, ask, colorVar, copyImage, escapes, layerMoved, Icon, IconButton, type IconName, keep, load, markOf, type MenuItem, ON, Page, ProjectMark, Switch, useMenu, act } from './ui'
@@ -2823,7 +2823,33 @@ function OwnGoal({ g, onClear, onResume }: { g: NonNullable<TabView['goal']>; on
 }
 
 // its workspace's setup script runs (the agent waits for it): its last lines, live (the view's setupTail, 2 a second)
-export function SetupStrip({ ws, onOpen }: { ws?: WorkspaceView; onOpen: (tab: string) => void }) {
+// F82: ended with a failure: said till it's run again or dismissed (Workspace.setupFail); its agent started all the same
+export function SetupStrip({ ws, tabs, onOpen, onAgain, onTell, onDismiss }: { ws?: WorkspaceView; tabs: TabView[]; onOpen: (tab: string) => void; onAgain: () => void; onTell: (text: string) => void; onDismiss: () => void }) {
+  const bad = ws && !ws.setup ? ws.setupFail : undefined
+  if (bad)
+    return (
+      <div className="queue-strip show-strip setup-strip" data-dock="bottom" role="status" aria-label="The setup script failed">
+        <div className="queue-head">
+          <Icon name="alertCircle" size={13} />
+          <span className="queue-what">Setup ended with code {bad.code}: this worktree may not be ready</span>
+          <button type="button" className="primary" onClick={onAgain}>
+            Run setup again
+          </button>
+          {tabs.some(t => t.id === bad.tab) && (
+            <button type="button" onClick={() => onOpen(bad.tab)} data-tip="Its whole output, in the setup tab">
+              Open setup tab
+            </button>
+          )}
+          <button type="button" onClick={() => onTell(setupSaid(bad))} data-tip="Sends the agent its code and last lines">
+            Tell the agent
+          </button>
+          <button type="button" onClick={onDismiss}>
+            Dismiss
+          </button>
+        </div>
+        {bad.lines.length > 0 && <pre className="setup-tail">{bad.lines.join('\n')}</pre>}
+      </div>
+    )
   const t = ws?.setup ? ws.setupTail : undefined
   if (!t) return null
   return (

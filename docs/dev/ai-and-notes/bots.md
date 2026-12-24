@@ -96,8 +96,9 @@ short outage never stops it; one refused before it asked, no key or endpoint: no
 starts with `Done:` (botSystem asks for one when the task is done) stops following its workspaces too (R101: only the
 ones it owns, `fromBot.id`: one it only messaged keeps its owner's follow; a failed wake gives back only the wakes it
 counted, `was`), and the window
-says it in a notification (`botAsks.ts`); A68: before that, its workspaces' facts (shared/botDone.ts `doneFacts`, pure:
-its PR's checks failing, then a failed Done check, then an agent tab still running; R82: then one waiting for you, its
+says it in a notification (`botAsks.ts`); A108: a passed check's event carries what its review left (`checkSays`: notes, asked for but not done,
+weakened tests; counted, listed as data; `laki_bot_workspaces`' `checkNotes` the counts), never against its Done:; A68: before that, its workspaces' facts (shared/botDone.ts `doneFacts`, pure:
+its PR's checks failing, then a failed Done check (R152: `over` too), then an agent tab still running; R82: then one waiting for you, its
 PR's checks still running, a Done check still running; of the event's workspaces and every one it still follows in that
 chat or thread, so a catch-up's report checks them too) may say otherwise: the first one goes to it as one line
 (`DONE_FACT`, once a wake-up), the same line to the phone as an agent's plain wait goes (phone.ts `botPhone`, no
@@ -111,7 +112,8 @@ wake-up may message that workspace's agent and read state, and start no new work
 After a restart: `botsCatchUp`, a tick after `aiResume` and from `botHeard` when the bot had a
 question open, reads where each workspace it follows stands from the state (a pty-host-kept tab mid-turn reads running:
 none for it; a tab waiting on its user, an error, an ended turn with its last words, the Done check, the PR) and queues
-one `stand` line each, skipping one with events already queued; a message of only those heads `Where your workspaces
+one `stand` line each, skipping one with events already queued (R149: a tab it waits on by that tab's own events, never another tab's of
+the workspace; R150: an agent's words to it (`Ev.said`) are no such line); a message of only those heads `Where your workspaces
 stand`. The Work tab (Bots.tsx `BotWork`) lists the view's workspaces with its `fromBot`, by project: the sidebar
 row's mark and word (Glyph.tsx `rollup`, `SAID`), its PR's pill (`prPill`), `<wakes> wakes, <idle> idle of <idleMax>` (U84, text.ts `followWords`: amber with *stops after 1 more idle wake-up*
 one before it stops) or why it stopped (*paused by you*, *stopped: idle limit*, *stopped: wake limit*, *stopped*),
@@ -183,6 +185,9 @@ closed unmerged: `blockerFailed`) tells each bot with a task on it that another 
 user's word; `hops` travel with it (`BOT_HOPS`: past it "too many hand-offs: ask the user"), `BOT_SENDS` a day
 (`Bot.sent`), `Bot.talk` (`closed`: none may message it; `to`: the ones it may message), an off one refuses; without
 `wait` the answer comes back as Laki's line "From <name>:", with it the call returns it (10 minutes at most).
+A109: a workspace that turn starts or messages (`botCalled`, the turn's sender: `aiTurn`'s `by`) is kept as owed to the asker and
+its thread (`Bot.owes`, state.json): its accepted Done: is told there once (`doneUp`, not twice to a lead), or that nothing more comes
+(`owesTick`: archived, off, followed no more; `botRm`); the first answer says the work goes on.
 R103: each such message and each routine's ask is kept in the recipient's folder (`asks.json`, 0600, `botRun`'s
 `keep`) from queued to answered or failed; after a restart `asksBack` asks a queued one again (its sender still may
 message it, else told why), and one cut mid-turn is said to its sender once and its run ended (`askHooks`: schedule.ts

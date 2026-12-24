@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('laki', {
   browse: (r: object): Promise<unknown> => ipcRenderer.invoke('browse', r), // the agent browser's op (main's hidden window)
   onFocusTab: (cb: (tab: string, panel?: string, file?: string) => void) => ipcRenderer.on('focus-tab', (_e, tab: string, panel?: string, file?: string) => cb(tab, panel, file)), // panel: changes (the island's Review)
   onEarn: (cb: (id: string) => void) => void ipcRenderer.on('earn', (_e, id: string) => cb(id)), // an achievement main saw: the global hotkey, a bubble's click
+  onScreenReader: (cb: (on: boolean) => void) => (ipcRenderer.on('screen-reader', (_e, on) => cb(on === true)), void ipcRenderer.invoke('screen-reader').then(on => cb(on === true))), // U147: VoiceOver or another is on: now, and as it changes
   onFront: (cb: (on: boolean) => void) => ipcRenderer.on('front', (_e, on: boolean) => cb(on)), // Laki in front of other apps, or not
   onBrowserTab: (cb: (url: string, front: boolean, from?: number) => void) => ipcRenderer.on('browser-tab', (_e, url: string, front: boolean, from?: number) => cb(url, front, from)), // a Browsers page's link to a new tab
   onPageAsk: (cb: (ask: object) => void, end: (id: number) => void) => (ipcRenderer.on('page-ask', (_e, a: object) => cb(a)), ipcRenderer.on('page-ask-end', (_e, id: number) => end(id))), // #3: a page's sign-in or prompt(), and its end
@@ -220,6 +221,7 @@ contextBridge.exposeInMainWorld('laki', {
     talkFix: (text: string, tab?: string): Promise<{ text?: string; error?: string }> => ipcRenderer.invoke('talk-fix', text, tab),
     talkAnswer: (tab: string, n: number, label: string, say?: string): Promise<{ error?: string }> => ipcRenderer.invoke('talk-answer', tab, n, label, say), // a spoken yes or no (B12: and why) to a waiting ask; tab 'alert:<id>', label keep or undo: a held turn's (B11)
     talkList: (): Promise<object[]> => ipcRenderer.invoke('talk-list'), // B14: the agents now, before a kept ask is read
+    onTalkBc: (cb: (on: boolean) => void) => ipcRenderer.on('talk-bc', (_e, on) => cb(on === true)), // B36: Broadcast mode turned on or off while the pill is open
     onTalkHeld: (cb: (id: string) => void) => ipcRenderer.on('talk-held', (_e, id) => cb(id)), // B11: the held turn asked about now; '' none
     talkCard: (text: string): Promise<{ card?: string; pick?: string; refuse?: string; none?: boolean }> => ipcRenderer.invoke('talk-card', text), // Answer cards: its words to the newest ask card (cards.ts)
     talkCardStop: () => ipcRenderer.send('talk-card-stop'), // any key in the pill: that card's answer doesn't go

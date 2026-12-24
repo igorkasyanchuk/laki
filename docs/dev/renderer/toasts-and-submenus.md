@@ -22,6 +22,19 @@
   the last position to the submenu's near edge's corners (its side: left where it flipped) waits, run when the pointer
   leaves it or rests 300 ms, dropped as it enters the submenu. Touch and the keys never wait; macOS's own menus aren't
   Laki's. Tested in `test/units-more.test.ts`.
+- **Live regions are there before their words** (U148): Toasts' box and Shown.tsx `Pile` (the corner's cards) stay mounted empty (no room taken, clicks through), so a
+  screen reader reads the first one too; each is read once (`aria-atomic` off). A dialog has a Toasts box of its own (`useLayer`).
+- **A terminal for a screen reader** (U147): Term.tsx sets xterm's `screenReaderMode` from Settings' Screen reader (`screenReader`) and main's word that one
+  is on (`onScreenReader`: `app.accessibilitySupportEnabled`, sent again as it changes; none in a browser elsewhere), by text.ts `screenReaderOn`, live.
+- **A tab is two buttons side by side** (U146, TabBar.tsx): the `.tab` box has the mouse (click, drag, middle click, double click, its menu); `.tab-go`
+  over it, out of the mouse's way, is the button the keyboard and a screen reader have (its names and state, `aria-current="page"` on the one open), and
+  the marks and × are its siblings, not inside it. The Review tab is `act(openReview)` itself.
+- **A search's lit row is named from its box** (U145, ui.tsx `useListbox`: ⌘K, Find a file and its text search, Search chats): the box is a combobox
+  (`aria-activedescendant`), the list a listbox, a row an option out of the Tab order; a heading in it is its group's name or hidden. A button for
+  a row (Search chats' Restore) goes beside the option, not in it. `ResultCount` says how many, 600 ms after you stop typing.
+- **The keys' item has the focus** (U144, ui.tsx `Menu`): a screen reader says it as ↑↓ move it, scrolled into sight; Space picks it as ⏎ does. With a
+  filter the box keeps the focus and names it (`aria-activedescendant`). The mouse's has none. What had the keyboard (`back`: a terminal, the button) gets
+  it back as the menu goes, before a pick runs (`leave`), so a dialog it opens gives it back there too.
 - **One highlight** (U18, ui.tsx `Menu`): `.sel` is the only lit row. The menu opens as the keys' (`data-nav="key"`),
   and ↑↓ or the wheel make it so again: a row under a still mouse isn't lit (styles.css: `.menu[data-nav='key']
   .menu-item:hover:not(.sel)`, over every look's hover) and an item's pointermove doesn't move `.sel`; the mouse moved

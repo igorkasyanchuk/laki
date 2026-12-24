@@ -42,7 +42,7 @@ export const DEFAULTS: Record<string, [title: string, key: string, def: Value][]
     ['Status bar', 'statusBar', true], ['Memory warning', 'loadPill', false], ['GitHub pictures', 'avatars', true], ['One next step', 'nextStep', true],
     ['Reader view', 'reader', true], ['MCP Apps in the Reader', 'mcpApps', true], ['Times in the Reader', 'readerTimes', true],
     ['Scroll to latest when sending', 'readerScroll', true], ["The agent's plan, live", 'livePlan', true], ['Turn timers', 'timers', false],
-    ['Tool calls in the Reader', 'readerTools', 'all'], ['Menus', 'menus', 'laki'],
+    ['Tool calls in the Reader', 'readerTools', 'fold'], ['Menus', 'menus', 'laki'],
   ],
   extras: [
     ['Show them', 'floater', true], ['Follow active display', 'floaterFollow', false], ['Finished ones stand out', 'floaterDone', true],
@@ -60,7 +60,7 @@ export const DEFAULTS: Record<string, [title: string, key: string, def: Value][]
     ['Show progress', 'progressAt', 'tab'], ['Progress in the sidebar', 'progressLook', 'pct'], ['Font size', 'fontSize', FONT_SIZE], ['History', 'scrollback', SCROLLBACK],
     ['Weight', 'fontWeight', '400'], ['Line height', 'lineHeight', 1.15], ['Letter spacing', 'letterSpacing', 0], ['Minimum contrast', 'minContrast', 1],
     ['Style', 'cursorStyle', 'block'], ['Padding', 'termPad', 'normal'], ['Scroll speed', 'scrollSpeed', SCROLL], ['Predict typing on SSH tabs', 'predictTyping', 'off'],
-    ['Programs may copy to the clipboard', 'termClip', 'ask'], ['A file path clicked', 'fileClick', 'preview'],
+    ['Programs may copy to the clipboard', 'termClip', 'ask'], ['A file path clicked', 'fileClick', 'preview'], ['Screen reader', 'screenReader', 'auto'],
   ],
   usage: [
     ['Count every agent chat on this Mac', 'usageAll', true], ['Tokens and cost', 'costs', true], ["Read Claude's status line", 'statusBridge', true],

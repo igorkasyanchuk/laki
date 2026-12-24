@@ -26,6 +26,7 @@ checked against it by `test/trust.test.ts`), how to check the build you run, and
 | Who may reach Laki: trusted clients, paired phones' keys, a site you allowed an agent's browser | The data folder, 0600: `clients.json` and `clients/` (each client's token), `vapid.json`, `e2e-salts.json`, `browser-gate.json`, `tap-key` |
 | Added accounts of Claude Code and Codex | The data folder: `accounts/`, a config folder each, as that agent keeps its own |
 | Settings sync's copy of your repo | The data folder: `sync/` |
+| What a sync was about to remove here (the newest 5) | The data folder: `sync-before-…/` |
 | What a running agent is started with: its MCP servers, its hooks, its key to the daemon, a note | The data folder, 0600: `mcp/`, `hooks/`, `tabkeys/`, `net/`, `run/`, `ai-run/`, `background/`; gone as its tab closes |
 | The window's place and the Dock icon | Electron's own folder (`~/Library/Application Support/Laki`) |
 

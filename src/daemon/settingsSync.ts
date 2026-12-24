@@ -100,16 +100,40 @@ function readIn() {
 // node_modules), nor what's left here: a folder of nothing else was never sent, so it isn't gone there
 const onlyLeft = (f: string): boolean => left(f) || (isDir(f) && readdirSync(f).every(n => onlyLeft(join(f, n))))
 const holds = (f: string): boolean => left(f) || (isDir(f) && readdirSync(f).some(n => !SKIP.has(n) && holds(join(f, n))))
-function prune(from: string, into: string) {
+// what it takes away, by path; dry: only said
+function prune(from: string, into: string, dry = false): string[] {
+  const gone: string[] = []
   for (const n of readdirSync(into)) {
     if (SKIP.has(n) || onlyLeft(join(into, n))) continue
     const was = lstatSync(join(from, n), { throwIfNoEntry: false })
     const is = isDir(join(into, n))
     if (is && (!was || was.isDirectory())) {
-      prune(join(from, n), join(into, n))
-      if (!was && !holds(join(into, n))) rmSync(join(into, n), { recursive: true, force: true }) // an extension removed there: its .env here stays, the only copy
-    } else if (!was || was.isDirectory() !== is) rmSync(join(into, n), { recursive: true, force: true })
+      gone.push(...prune(join(from, n), join(into, n), dry))
+      if (!dry && !was && !holds(join(into, n))) rmSync(join(into, n), { recursive: true, force: true }) // an extension removed there: its .env here stays, the only copy
+    } else if (!was || was.isDirectory() !== is) gone.push(join(into, n)), dry || rmSync(join(into, n), { recursive: true, force: true })
   }
+  return gone
+}
+// R147: this Mac's workflows and extensions the clone lacks, by name, and whether taking its side in removes anything here
+const taken = (name: string) => (f => !lstatSync(f, { throwIfNoEntry: false }) || isDir(f))(join(syncDir(), name)) // readIn's: a file or a link by that name: left
+const lacks = () => Object.fromEntries(folders().map(([name, into]) => [name, existsSync(into) && taken(name) ? readdirSync(into).filter(n => !SKIP.has(n) && !onlyLeft(join(into, n)) && !lstatSync(join(syncDir(), name, n), { throwIfNoEntry: false })).sort() : []])) as { workflows: string[]; widgets: string[] }
+const removes = () => folders().some(([name, into]) => existsSync(into) && taken(name) && prune(join(syncDir(), name), into, true).length > 0)
+// what's here now, kept beside before the repo's goes over it: the synced settings, workflows and extensions, links and
+// secrets' files left out as the clone leaves them (readIn leaves those here). Its path; it throws: nothing is read in
+const ASIDES = 5 // ponytail: the newest five kept, by their names
+function aside() {
+  const to = join(dir, `sync-before-${new Date().toISOString().replace(/[:.]/g, '-')}`)
+  mkdirSync(to, { mode: 0o700 })
+  try {
+    writeFileSync(join(to, 'settings.json'), settingsText(), { mode: 0o600 })
+    for (const [name, from] of folders()) if (existsSync(from)) copy(from, join(to, name))
+  } catch (e) {
+    rmSync(to, { recursive: true, force: true })
+    throw e
+  }
+  for (const old of readdirSync(dir).filter(n => n.startsWith('sync-before-')).sort().slice(0, -ASIDES)) rmSync(join(dir, old), { recursive: true, force: true })
+  log(`sync: what was here is kept in ${to}`)
+  return to
 }
 
 // what this commit would add that looks like a secret: a token's shape, a private key, or a secret-named field or
@@ -206,8 +230,17 @@ async function setup(p: { repo?: string; create?: string; first?: 'merge' | 'the
   save()
   const theirs = existsSync(join(syncDir(), 'settings.json'))
   if (!theirs) return run({ mode: 'push' }).catch(e => (stop(), Promise.reject(e))) // empty: this Mac's go up
-  if (!p.first) return stop(), { repo, ask: true } // Merge both or Use the repository's: Settings asks, then connects again with it
-  if (p.first === 'theirs') return readIn(), done()
+  if (!p.first) return (gone => (stop(), { repo, ask: true, lacks: gone }))(lacks()) // Merge both or Use the repository's: Settings asks, then connects again with it
+  if (p.first === 'theirs') {
+    let kept: string
+    try {
+      kept = aside()
+    } catch (e) {
+      stop()
+      throw new Error(`What's here couldn't be kept first, so nothing changed: ${(e as Error).message}`)
+    }
+    return readIn(), done({ aside: kept })
+  }
   // merge both: this Mac's as a commit of its own, merged with the repo's as two Macs' would be
   await git(at(), 'checkout', '-q', '--orphan', 'laki-here')
   await git(at(), 'rm', '-rq', '--cached', '--ignore-unmatch', '.')
@@ -257,13 +290,14 @@ async function finish(mode: 'both' | 'pull', send?: boolean) {
     if (hereKey() === key) break
     if (n === 9) throw new Error('Your settings, workflows or extensions kept changing meanwhile: Sync now again')
   }
+  const kept = removes() ? aside() : undefined
   readIn()
   // read in: nothing to go on with, so a push that's refused leaves a next sync that fetches
   state.sync = { ...state.sync!, mode: undefined, mine: undefined, was: undefined }
   save()
   await git(at(), 'branch', '-q', '-D', 'laki-here').catch(() => {})
   if (mode === 'both') await push()
-  return done()
+  return done(kept ? { aside: kept } : {})
 }
 async function since(mode: 'both' | 'pull', send?: boolean) {
   const mine = state.sync?.mine

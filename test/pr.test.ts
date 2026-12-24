@@ -368,6 +368,51 @@ test('autoFix and autoReview: they wait for an agent; CI goes over to you after 
   c.close()
 })
 
+test('F81: CI that fails on the base too is not sent and costs no try; sent once the base passes; one of two: sent, that one named; gh failing: sent', async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '3600000', LAKI_BASE_CI_MS: '1' } })
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  const fails = (...names: string[]) => {
+    writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 9, state: 'OPEN', url: 'https://github.com/o/r/pull/9', baseRefName: 'main', headRefOid: `h${names.length}`, statusCheckRollup: names.map(name => ({ __typename: 'CheckRun', name, status: 'COMPLETED', conclusion: 'FAILURE' })) }))
+    writeFileSync(join(gh, 'checks.json'), JSON.stringify(names.map(name => ({ name, bucket: 'fail', link: '' }))))
+  }
+  const run = (name: string, conclusion: string, at = '2026-01-01T00:00:00Z') => ({ name, conclusion, at })
+  const base = (...runs: object[]) => writeFileSync(join(gh, 'base-checks.json'), JSON.stringify({ sha: 'b1b1b1b1b1', runs }))
+  fails('test')
+  base(run('test', 'success', '2026-01-01T00:00:00Z'), run('test', 'failure', '2026-01-02T00:00:00Z'), run('lint', 'success')) // its newest run counts
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  await until(async () => (await rig.screen(tab.id)).includes('>'), 'claude up')
+  await rig.rpc('prRefresh')
+  const at = async () => (await rig.rpc('state')).workspaces[0]
+  assert.equal((await at()).pr.baseRed, undefined, 'not asked with the switch off')
+  await rig.rpc('wsSet', { id: ws.id, autoFix: true })
+  await rig.rpc('prRefresh'), await rig.rpc('prRefresh')
+  assert.deepEqual([(await at()).pr.baseRed, (await at()).fix], [{ sha: 'b1b1b1b1b1', names: ['test'] }, { pr: 9 }])
+  assert.doesNotMatch(await rig.screen(tab.id), /failing|test/i)
+  // the base passes: sent, once
+  base(run('test', 'success'))
+  await rig.rpc('prRefresh')
+  assert.deepEqual([(await at()).fix.tries, (await at()).fix.ci, (await at()).pr.baseRed], [1, 'h1', undefined])
+  await rig.rpc('prRefresh')
+  assert.equal((await at()).fix.tries, 1)
+  // one of two there: sent, that one named
+  const idle = () => until(async () => (x => x.status === 'idle' && !x.queue)(await rig.tab(ws.id)), 'turns done', 15000)
+  await idle()
+  fails('test', 'lint')
+  base(run('lint', 'timed_out'), run('test', 'success'))
+  await rig.rpc('prRefresh')
+  assert.equal((await at()).fix.tries, 2)
+  await until(async () => /Already failing on main, so maybe not from this branch: lint\./.test((await rig.screen(tab.id)).replace(/\s+/g, ' ')), 'named')
+  // gh can't say: as before
+  await idle()
+  rmSync(join(gh, 'base-checks.json'))
+  fails('test', 'lint', 'types')
+  await rig.rpc('prRefresh')
+  assert.deepEqual([(await at()).fix.tries, (await at()).pr.baseRed], [3, undefined])
+})
+
 test("a comment under your name made while the agent worked is still its own after a daemon restart (ws.busy kept)", async t => {
   const rig = await fresh(t, { env: { LAKI_PR_SKEW_MS: '1' } }) // the resumed agent's own stretch after the restart covers nothing before it
   const gh = rig.env.FAKE_GH

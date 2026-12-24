@@ -216,7 +216,7 @@ export function TabList({ app }: { app: AppCtx }) {
   const body = (
     <>
       {reviewTab && (
-        <div className={`tab nodrag review-tab ${reviewOn ? 'sel' : ''}`} role="tab" aria-label="Review" onClick={openReview} data-keys="⌘1" data-tip={`Review: ${ws!.stat?.files ? `${ws!.stat.files} file${ws!.stat.files === 1 ? '' : 's'}, +${ws!.stat.add} −${ws!.stat.del}` : `PR #${ws!.pr!.number}`}${reviewDot ? ' · changed since you looked' : ''} · ⌘1`}>
+        <div className={`tab nodrag review-tab ${reviewOn ? 'sel' : ''}`} {...act(openReview)} aria-label="Review" aria-current={reviewOn ? 'page' : undefined} data-keys="⌘1" data-tip={`Review: ${ws!.stat?.files ? `${ws!.stat.files} file${ws!.stat.files === 1 ? '' : 's'}, +${ws!.stat.add} −${ws!.stat.del}` : `PR #${ws!.pr!.number}`}${reviewDot ? ' · changed since you looked' : ''} · ⌘1`}>
           <Icon name="review" size={13} />
           {reviewDot && <i className="review-dot" />}
         </div>
@@ -234,24 +234,27 @@ export function TabList({ app }: { app: AppCtx }) {
         // handlers call the latest app's (ui.tsx Kept)
         const deps = [g === group && !reviewOn, gi, keyOff, settings, ctxOn, costsOn, ctxLook, narrow, isNew, accounts.join('\0'), marks.map(m => m && m.letters + m.color).join(), kt('Close', 'closeTab'), ts.some(t => t.runAt || t.share) && Math.floor(Date.now() / 10_000) /* its tip's time: running, shared */, ts.length, ...ts]
         const L = () => app.cur.current
-        const kept = <Kept key={ts[0]?.id} deps={deps} render={() => (
+        const go = () => (L().selectGroup(g), L().termFocus())
+        const kept = <Kept key={ts[0]?.id} deps={deps} render={() => (tip => (
           <div
             data-gi={gi}
             data-flip={ts[0]?.id}
             className={`tab nodrag ${g === group && !reviewOn ? 'sel' : ''}${ts.some(t => t.asleep) ? ' asleep' : ''}${ts.length && ts.every(t => t.kind === 'agent' && t.status === 'exited') ? ' ended' : ''}${isNew ? ' v-new' : ''}`}
             style={colorVar(colorOf(ts[0]))}
-            {...act(() => (L().selectGroup(g), L().termFocus()))}
+            role="none"
+            onClick={go}
             onDoubleClick={() => ts[0] && L().setDialog({ rename: ts[0].id })}
             onContextMenu={e => L().wsTabMenu(e, L().tabMenu(tabsOf(g)))}
             onPointerDown={e => !narrow && ts[0] && L().start(e, ts[0].id, true) /* a phone: no splits, tabs in their order */}
             onAuxClick={e => e.button === 1 && L().closeTabs(ts)}
             data-keys={gi + keyOff < 9 ? `⌘${gi + 1 + keyOff}` : undefined}
-            data-tip-card
-            data-tip={tabTip(ts, { ctxOn, costsOn, key: gi + keyOff < 9 ? `⌘${gi + 1 + keyOff}` : undefined, account: t => accounts[ts.indexOf(t)] })}
+            {...tip}
           >
-            <Glyph s={ts.length > 1 ? rollup(ts) : ts[0] ? tabGlyph(ts[0]) : 'idle'} />
+            {/* U146: the tab for the keyboard and a screen reader, under the mouse: the marks and × beside it are buttons of their own */}
+            <span className="tab-go" {...act(go)} onClick={undefined /* its box hears it */} aria-label={`${ts.map(t => t.name).join(', ')}, ${[...new Set(ts.map(tabSays))].join(', ')}`} aria-current={g === group && !reviewOn ? 'page' : undefined} {...tip} />
+            <Glyph quiet s={ts.length > 1 ? rollup(ts) : ts[0] ? tabGlyph(ts[0]) : 'idle'} />
             {marks.map((m, i) => <AcctBadge key={ts[i].id} mark={m} name={accounts[i]} />)}
-            <MidText text={ts.map(t => t.name).join(' · ')} />
+            <MidText quiet text={ts.map(t => t.name).join(' · ')} />
             {ts.some(t => t.compacting) && <span className="tab-compact">Compacting…</span>}
             {ts.some(retrying) && <span className="tab-compact">Retrying…</span>}
             {ts.some(t => t.drafted) && <span className="tab-compact" data-tip="Typed in its box and not sent">Draft</span>}
@@ -288,11 +291,11 @@ export function TabList({ app }: { app: AppCtx }) {
             {queued > 0 && <span className="badge">+{queued}</span>}
             {ctx && ctxLook === 'line' && <i className={`tab-ctx ${level(ctxPct(ctx))}`} role="img" aria-label={`Context ${ctxPct(ctx)}%, ${levelWord(ctxPct(ctx))}`} style={{ '--p': `${ctxPct(ctx)}%` } as CSSProperties} />}
             {ctx && ctxLook === 'ring' && <Ring p={ctxPct(ctx)} />}
-            <button className="x" data-tip={kt('Close', 'closeTab')} aria-label="Close tab" onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()} onClick={e => (e.stopPropagation(), L().closeTabs(ts))}>
+            <button className="x" data-tip={kt('Close', 'closeTab')} aria-label={`Close ${ts.map(t => t.name).join(', ')}`} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()} onClick={e => (e.stopPropagation(), L().closeTabs(ts))}>
               <Icon name="x" size={10} />
             </button>
           </div>
-        )} />
+        ))({ 'data-tip-card': true, 'data-tip': tabTip(ts, { ctxOn, costsOn, key: gi + keyOff < 9 ? `⌘${gi + 1 + keyOff}` : undefined, account: t => accounts[ts.indexOf(t)] }) })} />
         return under.has(gi) ? <Fragment key={ts[0]?.id}>{kept}{helperChip(gi)}</Fragment> : kept
       })}
       {more}

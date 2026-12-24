@@ -260,7 +260,7 @@ export const GATES: Record<string, Gate> = {
   diskTidy: { who: 'from', agent: { no: 'delete kept turns, storage folders or archives (the user does, in Settings › Resources)' }, remote: 'no' },
   ownWork: { who: 'from', agent: { no: 'read what Laki itself runs (Settings › Resources)' }, remote: 'answer', read: true }, // no client: a client never gets what an agent can't (client-gates.test.ts)
   diskUsage: { who: 'from', agent: { no: "read what takes room on the user's disk (Settings › Resources)" }, remote: 'answer', read: true },
-  dndSet: { who: 'from', agent: { no: "silence the user's notifications (Do not disturb is theirs)" }, remote: 'full', telegram: 'answer' },
+  dndSet: { who: 'from', agent: { no: "silence the user's notifications (Do not disturb is theirs)" }, remote: 'answer', telegram: 'answer' },
   guardAdd: { who: 'from', agent: { no: "set the user's own rules for the night" }, remote: 'full' }, // X32
   guardRm: { who: 'from', agent: { no: "clear the user's own rules" }, remote: 'full' },
   draftList: { who: 'from', agent: { no: 'read what the user is typing (their drafts)' }, remote: 'answer', read: true },
@@ -401,7 +401,6 @@ export const GATES: Record<string, Gate> = {
   planUpload: { who: 'from', agent: 'own', remote: 'full' },
   planWrite: { who: 'from', agent: 'own', remote: 'full' },
   portKill: { who: 'from', agent: 'own', remote: 'full' },
-  hostPortOpen: { who: 'from', agent: { no: "forward a host's port here (the user clicks it in the status bar)" }, remote: 'full' },
   prAct: { who: 'from', agent: 'own', remote: 'full', telegram: 'control', client: { scope: 'ship', ws: 'ws' } },
   prAttach: { who: 'from', agent: 'own', remote: 'full' },
   prComment: { who: 'from', agent: { no: 'comment on a PR as you' }, remote: 'full' },
@@ -733,7 +732,8 @@ export function clientMethod(method: string, scopes: readonly string[]): undefin
 // an agent's settingsSet (main.ts agentNo): the settings it may change, how Laki looks and is laid out. Any other is the
 // user's, refused as a change (sent back unchanged is fine: Settings saves them all), and so is a key nobody listed:
 // AGENT_SETTINGS_NO names the rest of the Settings type on purpose (test/settings-gates.test.ts fails on one in neither)
-export const AGENT_SETTINGS_OK = new Set('theme themeAuto clock updateDot projectBadges rowSwipe haptics termPictures termCursorGlide themeLight themeDark fontSize scrollback fontFamily uiFont uiSize accent radius density pageZoom pointerHand highContrast motion backdrop vertText diffLook diffPalette iconPack iconWidth iconSize glass glassWindow glassSide glassTerm glassGlow glassGrain hoverLight glassLevel hdrGlow refraction sideClear translucent design sideStyle sideLook projectLook dimPanes wsTint projTint termPad paneInset menus layouts tabsAt panelAt predictTyping splitNew statusBar loadPill toolbar toolbarSeen keyOverlay prIcon prMarks groupCount hideEmpty hideWorkers sideView simpleRow rowMarks finishedRows timers contextMeter costs progressAt progressLook reader readerScroll readerTimes railLabels sideRight railAutoHide railShells railBrowsers railOrder railHide railColors railPlans deskTiles deskTabs aiGlow floaterStyle dockIcon fun videoButton timerButton'.split(' '))
+export const AGENT_SETTINGS_OK = new Set('theme themeAuto clock updateDot projectBadges rowSwipe haptics termPictures termCursorGlide \
+screenReader themeLight themeDark fontSize scrollback fontFamily uiFont uiSize accent radius density pageZoom pointerHand highContrast motion backdrop vertText diffLook diffPalette iconPack iconWidth iconSize glass glassWindow glassSide glassTerm glassGlow glassGrain hoverLight glassLevel hdrGlow refraction sideClear translucent design sideStyle sideLook projectLook dimPanes wsTint projTint termPad paneInset menus layouts tabsAt panelAt predictTyping splitNew statusBar loadPill toolbar toolbarSeen keyOverlay prIcon prMarks groupCount hideEmpty hideWorkers sideView simpleRow rowMarks finishedRows timers contextMeter costs progressAt progressLook reader readerScroll readerTimes railLabels sideRight railAutoHide railShells railBrowsers railOrder railHide railColors railPlans deskTiles deskTabs aiGlow floaterStyle dockIcon fun videoButton timerButton'.split(' '))
 // the user's (each a reason: what runs, as whom and where; what's kept or deleted; what reaches a model, the network or
 // the user's attention; keys and answers; secrets): Global memory, workflows' variables, the storage and worktree
 // folders, notifications among them
@@ -751,7 +751,7 @@ keys cmdKeys pickerKey hotkeyOn hotkey shotAsk shotKey quickOn quickKey allowOn 
 export const AGENT_PROJECT_OK = new Set(['name', 'rows', 'notes', 'sort', 'color', 'icon', 'letters', 'picture'])
 export const AGENT_PROJECT_NO = new Set(['config', 'memory', 'inRepo', 'private', 'muted', 'cap', 'costWarn', 'allow', 'alwaysAsk', 'mcpRules', 'teamMessages', 'seps', 'paths', 'keepRunning'])
 export const AGENT_WS_OK = new Set(['name', 'asked', 'auto', 'color', 'icon', 'pinned', 'railPin', 'waitingOn', 'unrelate', 'cap'])
-export const AGENT_WS_NO = new Set(['autoFix', 'autoReview', 'autoMerge', 'autoLand', 'muted', 'important', 'private', 'pending', 'start', 'browser'])
+export const AGENT_WS_NO = new Set(['autoFix', 'autoReview', 'autoMerge', 'autoLand', 'muted', 'important', 'private', 'pending', 'start', 'browser', 'setupFail'])
 
 // remote access's page (a phone): what it needs from there, not what outlives its session or opens Laki wider (M4):
 // outProxy: where Laki's own requests go (a proxy there reads them); allowHeadless: secrets kept plain in the Keychain

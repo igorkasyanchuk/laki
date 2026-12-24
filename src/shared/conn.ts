@@ -385,20 +385,32 @@ export function priorOf(pl: any, ws?: { path: string; host?: string }): string |
 // turns': what writeAtomic writes, the daemon alone) is set aside as <name>.broken-<time>, logged once, instead of read
 // as nothing and then written over. Any other file (an agent's own config, a repo's .laki.json, an account's folder) is
 // only read, as it is
-const OWN = /^(?:[^/]+|(?:notes|ai-chats|widget-data|turns)\/.+)\.json$/
+const OWN = /^(?:[^/]+|(?:notes|ai-chats|widget-data|turns|review-notes|consults)\/.+|bots\/[^/]+\/(?:threads\/)?[^/]+)\.json$/ // a bot's: its chats, events, asks and batches, never its work folder's
 const setAside = new Set<string>()
+const ownFile = (p: string) => (rel => OWN.test(rel) && !rel.startsWith('..') && !isAbsolute(rel))(relative(dataDir(), p))
+const realOf = (p: string) => {
+  try {
+    return realpathSync(p)
+  } catch {
+    return p // not there yet
+  }
+}
+// R148: own stores that are there but couldn't be read (no permission, too many open files, a disk error): read as none,
+// so the next write of one keeps what's there as <name>.unread-<time> first
+const unread = new Set<string>()
 export function readJson<T = any>(p: string): T | undefined {
   let text: string
   try {
     text = readFileSync(p, 'utf8')
-  } catch {
+  } catch (e) {
+    if (!['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '') && ownFile(p)) unread.add(realOf(p))
     return undefined
   }
+  if (unread.size) unread.delete(realOf(p))
   try {
     return JSON.parse(text)
   } catch (e) {
-    const rel = relative(dataDir(), p)
-    if (!text.trim() || !OWN.test(rel) || rel.startsWith('..') || isAbsolute(rel)) return undefined
+    if (!text.trim() || !ownFile(p)) return undefined
     const broken = `${p}.broken-${Date.now()}`
     try {
       renameSync(p, broken)
@@ -419,13 +431,7 @@ export function readJson<T = any>(p: string): T | undefined {
 // the root given, else nothing is written
 export const SHARED = { fresh: 0o644 } as const
 export function writeAtomic(path: string, data: string | Buffer, mode: number | typeof SHARED = 0o600, o: { noFollow?: string } = {}) {
-  const p = o.noFollow !== undefined ? path : (() => {
-    try {
-      return realpathSync(path)
-    } catch {
-      return path // not there yet
-    }
-  })()
+  const p = o.noFollow !== undefined ? path : realOf(path)
   const d = dirname(p)
   mkdirSync(d, { recursive: true })
   if (o.noFollow !== undefined) (([top, at]) => { if (at !== top && !at.startsWith(top + sep)) throw new Error(`${path}: outside its folder: not written`) })([realpathSync(o.noFollow), realpathSync(d)])
@@ -439,6 +445,11 @@ export function writeAtomic(path: string, data: string | Buffer, mode: number | 
       fsyncSync(fd)
     } finally {
       closeSync(fd)
+    }
+    if (unread.has(p)) {
+      const kept = `${p}.unread-${Date.now()}`
+      if (existsSync(p)) renameSync(p, kept), console.log(new Date().toISOString(), `${p} couldn't be read: kept as ${kept}`) // it throws: nothing written over
+      unread.delete(p)
     }
     renameSync(tmp, p)
   } catch (e) {

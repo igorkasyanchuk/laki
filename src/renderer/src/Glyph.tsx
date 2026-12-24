@@ -45,12 +45,12 @@ function useFx(s: string) {
   }, [s])
   return fx
 }
-export function Glyph({ s }: { s: string }) {
+export function Glyph({ s, quiet }: { s: string; quiet?: boolean /* said by what it's in: hidden from a screen reader */ }) {
   const fx = useFx(s)
-  if (s === 'running' || s === 'setup') return <span className={`glyph spin g-${s}`} role="img" aria-label={SAID[s]} />
+  if (s === 'running' || s === 'setup') return <span className={`glyph spin g-${s}`} aria-hidden={quiet} role="img" aria-label={SAID[s]} />
   const [icon, size] = MARKS[s] ?? ['minus', 8]
   return (
-    <span className={`glyph g-${s || 'none'}`} data-fx={fx} role="img" aria-label={SAID[s] ?? 'a terminal'}>
+    <span className={`glyph g-${s || 'none'}`} data-fx={fx} aria-hidden={quiet} role="img" aria-label={SAID[s] ?? 'a terminal'}>
       <Icon name={icon} size={size} />
     </span>
   )

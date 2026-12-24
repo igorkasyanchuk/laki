@@ -252,6 +252,49 @@ setTimeout(() => {}, 300000)
   assert.equal(dev.again, undefined)
 })
 
+// R161: a shell comes back in its own folder: past an lsof that can't say at the stop (what the minute's scan kept), with
+// letters past ASCII (lsof writes them \\xd1\\x82 with no UTF-8 locale), and one whose folder went says so
+test("R161: each shell tab comes back in the folder it was last in; a folder that went: the workspace's, and it says so", async t => {
+  const rig = await fresh(t, { env: { LAKI_SHELL_CWDS_MS: '300', LANG: '', LC_ALL: '' } })
+  mkdirSync(join(rig.home, 'bin'), { recursive: true })
+  const broken = join(rig.home, 'lsof-broken')
+  writeFileSync(join(rig.home, 'bin/lsof'), `#!/bin/sh\n[ -f "${broken}" ] && { sleep 3; exit 1; }\nexec ${existsSync('/usr/sbin/lsof') ? '/usr/sbin/lsof' : '/usr/bin/lsof'} "$@"\n`, { mode: 0o755 })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'shell' })
+  const dirs = ['one', 'тека', 'gone'].map(d => join(realpathSync(ws.path), d))
+  for (const d of dirs) mkdirSync(d)
+  const tabs = [await until(() => rig.tab(ws.id, 'shell'), 'a shell'), await rig.rpc('tabNew', { ws: ws.id }), await rig.rpc('tabNew', { ws: ws.id })]
+  for (const [i, s] of tabs.entries()) {
+    await until(async () => (await rig.screen(s.id)).includes('$'), 'a prompt')
+    await rig.rpc('input', { tab: s.id, data: i === 1 ? 'cd [!a-zA-Z]*/\r' /* typed so: this bash has no UTF-8 locale either */ : `cd ${dirs[i]}\r` })
+  }
+  const kept = () => (JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).tabs as { id: string; again?: { cwd?: string } }[]).filter(x => tabs.some(s => s.id === x.id)).map(x => x.again?.cwd)
+  await until(() => JSON.stringify(kept()) === JSON.stringify(dirs), 'their folders kept')
+  const back = async (at: string[]) => {
+    for (const [i, s] of tabs.entries()) {
+      await until(async () => (await rig.screen(s.id)).includes('$'), 'a prompt again')
+      await rig.rpc('input', { tab: s.id, data: 'echo "at=[$(pwd -P)]"\r' })
+      await until(async () => (await rig.screen(s.id)).replace(/\n/g, '').includes(`at=[${at[i]}]`), `${tabs[i].id} in ${at[i]}`).catch(async e => { throw new Error(`${(e as Error).message}\n${await rig.screen(s.id)}`) })
+    }
+  }
+  await rig.stop()
+  await rig.start()
+  await back(dirs)
+  await until(() => JSON.stringify(kept()) === JSON.stringify(dirs), 'kept again')
+  // lsof too slow at the stop, and one folder gone meanwhile
+  writeFileSync(broken, '')
+  await rig.stop()
+  rmSync(broken)
+  rmSync(dirs[2], { recursive: true })
+  await rig.start()
+  await back([dirs[0], dirs[1], realpathSync(ws.path)])
+  assert.match((await rig.screen(tabs[2].id)).replace(/\n/g, ''), /\[.*\/gone isn't there any more: started in the workspace's folder\]/)
+  // Restart tab (a new secret for its env): in its folder too
+  await rig.rpc('secretsRestart', { tab: tabs[0].id })
+  await until(async () => !/at=\[/.test(await rig.screen(tabs[0].id)), 'started again')
+  await back([dirs[0], dirs[1], realpathSync(ws.path)])
+})
+
 test('archive keeps the branch and resume ids; restore brings them back', async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -626,4 +669,29 @@ test('R131: a trash Restore cut half way goes on from its own worktree: files, q
   await assert.rejects(rig.rpc('wsTrashRestore', { id: other.id }), /is there already, and it isn't this workspace's worktree/)
   assert.equal(readFileSync(join(other.path, 'theirs.txt'), 'utf8'), 'theirs\n')
   assert.ok(!existsSync(join(other.path, 'wip.txt')))
+})
+
+test("#S1: what a program prints in the millisecond of a save is kept by the next one", async () => {
+  process.env.LAKI_HOME ??= mkdtempSync(join(tmpdir(), 'laki-screens-'))
+  const { screensSave } = await import('../src/daemon/screens.ts')
+  const { sessions, state } = await import('../src/daemon/core.ts')
+  const { dir } = await import('../src/daemon/dir.ts')
+  assert.ok(dir.startsWith(tmpdir()), dir) // never yours
+  let text = '$ echo MARK'
+  const now = Date.now
+  const at = now()
+  state.workspaces.push({ id: 'w-ms' } as never)
+  state.tabs.push({ id: 't-ms', kind: 'shell', workspace: 'w-ms' } as never)
+  sessions.set('t-ms', { lastOutput: at, saved: () => text } as never)
+  try {
+    Date.now = () => at
+    screensSave()
+    text += '\nMARK' // the same millisecond: lastOutput as it was
+    Date.now = () => at + 400
+    screensSave()
+    assert.match(readFileSync(join(dir, 'screens', 't-ms.txt'), 'utf8'), /\nMARK$/)
+  } finally {
+    Date.now = now
+    sessions.delete('t-ms'), state.tabs.pop(), state.workspaces.pop()
+  }
 })

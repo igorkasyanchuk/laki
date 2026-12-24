@@ -20,7 +20,7 @@ import type { ParamsOf } from '../../shared/api'
 import { hasCap } from '../../shared/caps'
 import { InfoTab } from './Info'
 import { SideChat } from './SideChat'
-import { useToasts } from './AppParts'
+import { SayRegion, useToasts } from './AppParts'
 import { usePanelGuest } from './panelWin'
 import { applySuggestions } from './text'
 import { FONT_SIZE, termLook } from './settingsBase'
@@ -100,7 +100,7 @@ export function TabWindow() {
         <IconButton icon="popIn" title="Back in Laki" onClick={() => window.close()} />
       </div>
       <div className="tab-win-body">
-        <Term key={transparent() ? 'clear' : 'solid'} tab={t.id} fontSize={Math.min(32, Math.max(8, (s.fontSize ?? FONT_SIZE) + zoom))} onFile={p => void bridge?.openPath?.(p)} fontFamily={s.fontFamily} copyOnSelect={s.copyOnSelect !== false} editKeys={s.editKeys !== false} theme={paintKey(paintOf(s))} look={termLook(s)} />
+        <Term key={transparent() ? 'clear' : 'solid'} tab={t.id} fontSize={Math.min(32, Math.max(8, (s.fontSize ?? FONT_SIZE) + zoom))} onFile={p => void bridge?.openPath?.(p)} fontFamily={s.fontFamily} copyOnSelect={s.copyOnSelect !== false} editKeys={s.editKeys !== false} theme={paintKey(paintOf(s))} look={termLook(s)} reader={s.screenReader} />
       </div>
     </div>
   )
@@ -155,6 +155,7 @@ export function AiWindow() {
   return (
     <>
       <AiPage compact view={view} settings={view.settings.ai ?? {}} workspaces={view.workspaces.filter(w => !w.archived).map(w => ({ id: w.id, name: w.name || w.id }))} onClose={() => window.close()} shot={shot} inserts={windowInserts(view)} />
+      <SayRegion quiet={!!view.dnd || !!view.settings.recording} />
       <AskHost />
       <VoiceBar />
       <Tips />
@@ -435,7 +436,7 @@ export function PanelWindow() {
     preview: (path, line) => preview(path, line),
     ...(hasCap(view, 'diff.space') && { noSpaceOk: true }),
     paths: view.projects.find(p => p.id === w.project)?.paths,
-    changes: (uncommitted, noSpace, path) => api.call<Changes>('diff', { ws, uncommitted, ...(noSpace && { noSpace }), ...(path && { path }) }),
+    changes: (uncommitted, noSpace, path, have) => api.call<Changes>('diff', { ws, uncommitted, ...(noSpace && { noSpace }), ...(path && { path }), ...(have !== undefined && { have }) }),
     prChanges: () => api.call<Changes>('prDiff', { ws }),
     sinceChanges: noSpace => api.call<Changes>('diff', { ws, since: true, ...(noSpace && { noSpace }) }),
     commitChanges: (sha, noSpace) => api.call<Changes>('diff', { ws, since: sha, ...(noSpace && { noSpace }) }),
@@ -594,6 +595,7 @@ export function PanelWindow() {
       )}
       {menu}
       <AskHost />
+      <SayRegion quiet={!!view?.dnd || !!view?.settings.recording} />
       <Toasts toasts={notes} drop={id => setNotes(l => (id === undefined ? [] : l.filter(x => x.id !== id)))} Busy={<Glyph s="running" />} />
       <Tips />
     </div>

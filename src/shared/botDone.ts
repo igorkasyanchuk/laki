@@ -2,7 +2,7 @@
 // model asked: past "Done:", 6 words at least that aren't filler ("task complete", "see above"), not only refs (a SHA,
 // #12), and not the task's own words again (its workspaces' names). One that fails gets one follow-up from Laki
 // (DONE_ASK), its answer taken as it is: never a loop. Pure: test/bots.test.ts
-import type { BotFocus } from './types.ts'
+import type { BotFocus, CheckRun, ProofFacts } from './types.ts'
 import { focusFact } from './botFocus.ts'
 
 export const DONE_ASK = '[Laki] Your Done: line says too little. Say what changed and where (a PR, a workspace, or a file), in one line that starts with "Done:".'
@@ -15,14 +15,14 @@ export function doneOk(line: string, task?: string): boolean {
   const t = new Set(task ? words(task) : [])
   return !t.size || left.filter(w => !t.has(w)).length >= 3 // the task's words again, a word or two more: says nothing new
 }
-// A68: what its workspaces say against a Done: (its PR's checks failing, a Done check failed, an agent still at work;
+// A68: what its workspaces say against a Done: (its PR's checks failing, a Done check failed (R152: past its tries too), an agent still at work;
 // R82: an agent waiting for the user, its PR's checks still running, a Done check still running): the first one, else
 // none. Pure: test/bots.test.ts. DONE_FACT is the one line Laki sends then, once a wake-up
 export type DoneWs = { name: string; pr?: { number: number; checks?: string; conflict?: boolean /* an open one's */ }; check?: string; running?: string[]; waiting?: string[] }
 export function doneFacts(list: DoneWs[], focus?: BotFocus): string | undefined {
   for (const w of list) if (w.pr?.checks === 'fail') return `PR #${w.pr.number} checks failing (${w.name})`
   for (const w of list) if (w.pr?.conflict) return `PR #${w.pr.number} conflicts with its base (${w.name})`
-  for (const w of list) if (w.check === 'failed') return `Done check failed (${w.name})`
+  for (const w of list) if (w.check === 'failed' || w.check === 'over') return `Done check failed (${w.name})`
   for (const w of list) if (w.running?.length) return `${w.running[0]} still running (${w.name})`
   for (const w of list) if (w.waiting?.length) return `${w.waiting[0]} waiting for an answer (${w.name})`
   for (const w of list) if (w.pr?.checks === 'pending') return `PR #${w.pr.number} checks still running (${w.name})`
@@ -30,3 +30,16 @@ export function doneFacts(list: DoneWs[], focus?: BotFocus): string | undefined 
   return focusFact(focus) // A107: what its chat works on, not all checked
 }
 export const DONE_FACT = (fact: string) => `[Laki] Not done yet: ${fact}. Laki keeps following it; say Done: again once it's so.`
+// A108: what a passed Done check left for the bot to weigh: its reviewer's notes, what of the ask isn't in the diff, the
+// tests it passed on weakened. None: undefined. Never against a Done: by itself (doneFacts): the bot decides
+const clip = (s: string) => (s.length > 200 ? `${s.slice(0, 199)}…` : s)
+export function checkSays(run?: Pick<CheckRun, 'review' | 'asked'>, facts?: Pick<ProofFacts, 'weakened'>) {
+  const notes = run?.review?.state === 'note' ? (run.review.note ?? '').split('\n').map(l => l.trim()).filter(Boolean) : []
+  const left = (run?.asked?.items ?? []).filter(x => !x.done).map(x => x.text)
+  const weakened = facts?.weakened ?? 0
+  const many = (n: number, one: string) => n > 0 && `${n} ${one}${n === 1 ? '' : 's'}`
+  const head = [many(notes.length, 'review note'), left.length > 0 && `${left.length} not done`, many(weakened, 'weakened test')].filter(Boolean).join(', ')
+  if (!head) return
+  const list = (what: string, l: string[], most: number) => l.length > 0 && `${what}:\n${l.slice(0, most).map(x => `- ${clip(x)}`).join('\n')}${l.length > most ? `\n- and ${l.length - most} more` : ''}`
+  return { head, body: [list('Review notes', notes, 5), list('Asked for, not done', left, 8)].filter(Boolean).join('\n'), notes: notes.length, left: left.length, weakened }
+}

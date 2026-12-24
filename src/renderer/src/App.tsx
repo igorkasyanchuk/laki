@@ -16,6 +16,7 @@ import { DOCK_ICONS, dockPng } from './dock'
 import { ago, showAvatars } from './Info'
 import { Loading, type NewWsParams, type Shot, SnapSkeleton, videoCommand, wsTasks } from './panels'
 import type { AppInfo, SkillInfo } from './Settings'
+import { type PeekText, peekText } from './peek'
 import { designTraits, FONT_SIZE, PAGE_ZOOMS } from './settingsBase' // E8: not the Settings page, which loads as it opens
 import { PICKER_KEY } from './Picker'
 import { ANSWER_KEYS, isKeyId, type KeyId, keyMap, keyShow, setSendKey } from '../../shared/keys'
@@ -30,7 +31,6 @@ import type { WorkflowItem } from '../../shared/workflow'
 import { Glyph, wsState } from './Glyph'
 import { continueLink, shortcutOf } from '../../shared/pwa'
 import { takeShare } from './pwa'
-import { sayStore } from './announce'
 import { badgeOf, counted, flowWaits, heard, hiddenNow, needsTab, popupWaits, waitsElsewhere } from '../../shared/nextStep'
 import { POPUP } from '../../shared/island'
 import { bounceOf, dockProgress, inboxOf, NEEDS, plainCards, quietSummary, stateOf } from '../../shared/tray'
@@ -44,17 +44,18 @@ import type { TurnApi } from './TurnStrip'
 import type { Collision } from '../../shared/overlap'
 import { workspacePulse } from '../../shared/botLive'
 import { termScrollback, xterms } from './Term'
+import { inSight } from './places'
 import { changesFileGo } from './reviewFile'
 import type { SelectionUse } from './SelPill'
 import { PhoneBar, sentToPhone, useDrawerSwipe } from './Phone'
 import { groupsOf, type Layout, move, tabsOf, fillRoles, type Role, rolesIn, type RoleLayout, type RoleTab, type SavedLayout } from '../../shared/layout'
 import { SideHandle, useTabDrag } from './Panes'
 import { edited, type FileList, type PanelTab, PANEL_WIDTH } from './SidePanel'
-import { clock, hdrOn, limitsCrossed, limitText, mentionsOf, needsSorted, PAL_RECENT, said, pendingWords, shortPath, spinsUntil, USAGE_AT, withPaths, youtubeEmbed } from './text'
+import { clock, hdrOn, limitsCrossed, limitText, mentionsOf, needsSorted, nextIn, PAL_RECENT, said, pendingWords, shortPath, spinsUntil, USAGE_AT, waitLine, withPaths, youtubeEmbed } from './text'
 import { applyTheme, blurred, glassLevelOf, glassWin, paintTheme, type Paint, paintKey, paintOf, setBgImage, THEMES, transparent, userCss } from './themes'
 import type { Cloudflared, TunnelApi } from './Tunnel'
 import { useNotices } from './Shown'
-import { NO_SHOWS, type ShowItem, showNow, type Shows } from '../../shared/showQueue'
+import { NO_SHOWS, showAside, showHas, type ShowItem, showNow, showPick, type Shows } from '../../shared/showQueue'
 import { type AgentUsage, USAGE_AGENTS } from './Usage'
 import { menuModel } from './menuModel'
 import { SNAP_KEY, snapOf, snapshotOf } from './snapshot'
@@ -67,7 +68,7 @@ import { onKey } from './keydown'
 import { layoutOf } from './TabBar'
 import { sideOf, Sidebar } from './Sidebar'
 import { Dialogs } from './Dialogs'
-import { AiFloat, AWAY, FabCorner, fileKey, isPlace, LESS, MID, MORE, NARROW, notifyBlocked, PageAsks, PinForm, schedulesOf, SMALL, staleDaemon, SYS_DARK, toolOn, toolShow, TOUCH, UnlockForm, useToasts } from './AppParts'
+import { AiFloat, AWAY, FabCorner, fileKey, isPlace, LESS, MID, MORE, NARROW, notifyBlocked, overTabs, PageAsks, PinForm, SayRegion, schedulesOf, SMALL, staleDaemon, SYS_DARK, toolOn, toolShow, TOUCH, UnlockForm, useToasts } from './AppParts'
 import { useDaemon } from './useDaemon'
 import { statusBarOf } from './StatusBar'
 import { bleedOf, mainOf } from './MainArea'
@@ -649,7 +650,7 @@ export function App() {
     if (t.then === 'send') {
       setTimer(id, () => null)
       const tab = viewRef.current?.tabs.find(x => x.id === t.tab)
-      const say = (text: string, ok?: boolean) => (notify('Message for later', text, ok ? t.tab! : '', () => tab && selectTab(tab.id), viewRef.current?.settings.notifySound), toast(text, undefined, undefined, ok))
+      const say = (text: string, ok?: boolean) => (notify('Message for later', text, ok ? t.tab! : '', () => tab && (setDialog(null), selectTab(tab.id)), viewRef.current?.settings.notifySound), toast(text, undefined, undefined, ok))
       if (!tab) return say(`Not sent: its agent tab is gone (${clip(t.text!)})`)
       return void api.call<{ queued?: number }>('send', { target: tab.id, text: stamp(t.text!, Date.now()), whenIdle: true, steer: true }).then(
         r => say(`${r?.queued ? `Queued for ${tab.name}, busy now` : `Sent to ${tab.name}`}: ${clip(t.text!)}`, true),
@@ -660,7 +661,7 @@ export function App() {
     if (t.then === 'remind') {
       const w = viewRef.current?.workspaces.find(x => x.id === t.ws && !x.archived)
       const say = w ? wsName(w) : 'a workspace that is gone now'
-      notify('Reminder', say, (w && viewRef.current?.tabs.find(x => x.workspace === w.id)?.id) ?? '', () => w && setWsId(w.id), viewRef.current?.settings.notifySound) // its click: there
+      notify('Reminder', say, (w && viewRef.current?.tabs.find(x => x.workspace === w.id)?.id) ?? '', () => w && (setDialog(null), setWsId(w.id)), viewRef.current?.settings.notifySound) // its click: there
       return toast(`Reminder: ${say}`, w && (() => setWsId(w.id)), 'Open')
     }
     // no video now, or the command's workspace gone: only the notice (which says so for the command)
@@ -1106,14 +1107,16 @@ export function App() {
   // tell the daemon what's on screen: it clears ● there and doesn't set it
   const current = useRef<string | null>(null)
   const drawerOver = narrow && small && sideOpen // a phone's drawer over the whole width: no tab in sight
-  current.current = drawerOver ? null : (tab?.id ?? null)
-  shownTabs.current = drawerOver ? [] : visible
+  const pageOver = overTabs(dialog) // a page over the tabs; a dialog (⌘K, a rename) leaves them in sight
+  const sight = inSight({ drawer: drawerOver, page: pageOver, tab: tab?.id ?? null, tabs: visible })
+  current.current = sight.tab
+  shownTabs.current = sight.tabs
   // the workspace whose per-workspace extensions show (scope workspace: Widgets.tsx inWs), and fetch: none under a page
   // over every workspace (Board, Schedule, the AI page…), nor a terminal's, a browser's or one on an SSH host; the Desk's
   // tiles: the one selected last (laki.ws), named on each
   const covered = schedulesOf(dialog) !== undefined || dialog === 'board' || dialog === 'achievements' || dialog === 'calendar' || dialog === 'ai' || !!specsOf(dialog) || !!flowsOf(dialog)
   const wsHere = !covered && ws && !ws.archived && !ws.host && !project?.kind ? ws.id : null
-  useEffect(() => reportView(() => ({ tab: current.current, tabs: shownTabs.current, browse: !!bridge?.browse, ws: wsHere })), [tab?.id, visible.join(), wsHere, drawerOver])
+  useEffect(() => reportView(() => ({ tab: current.current, tabs: shownTabs.current, browse: !!bridge?.browse, ws: wsHere })), [tab?.id, visible.join(), wsHere, drawerOver, pageOver])
 
   useFolderDrop({ call, fail, setDropping, setNewFor, setDialog, setLink, viewRef })
 
@@ -1326,11 +1329,9 @@ export function App() {
   }
   // a hovered file of the tab's workspace or its storage folder (one not there: the workspace's file of that name),
   // fileRead's answer's `what` (a picture's data URL, a text's); null: no card; undefined: not one of the workspace's
-  const PEEK_TEXT = 50 * 1024 // a Markdown or text file's hover card: 50 KB at most
-  const peekFile = (id: string, path: string, what: 'image' | 'text') => {
+  const peekFile = (id: string, path: string, what: 'image' | 'text'): Promise<PeekText | undefined | null> | undefined => {
     const w = view?.workspaces.find(x => x.id === byId(id)?.workspace)
-    // a text file over PEEK_TEXT: no card (null: its path's tooltip), however much the daemon read of it
-    const read = (storage: boolean, p = path) => api.call<{ image?: string; text?: string; size?: number }>('fileRead', { ws: w!.id, path: p, storage }).then(r => (what === 'text' && (r.size ?? 0) > PEEK_TEXT ? null : r[what]))
+    const read = (storage: boolean, p = path) => api.call<{ image?: string; text?: string; size?: number }>('fileRead', { ws: w!.id, path: p, storage }).then(r => (what === 'text' ? peekText(r.text, r.size) : r.image)) // U165: a big text's start
     if (w && path.startsWith(`${w.path}/`))
       return read(false).catch(async e => {
         if (!/ENOENT|no such file/i.test(String(e?.message ?? e))) throw e // a real failure is said, not hidden
@@ -1340,9 +1341,9 @@ export function App() {
     if (w?.storage && path.startsWith(`${w.storage}/`)) return read(true)
   }
   // a Markdown file's card: the workspace's and its storage folder's only (anywhere else on this Mac: no card)
-  const peekText = (id: string) => (path: string) => peekFile(id, path, 'text') ?? Promise.resolve(null)
+  const peekDoc = (id: string) => (path: string) => peekFile(id, path, 'text') ?? Promise.resolve(null)
   const peekImage = (id: string) => (path: string) => {
-    const mine = peekFile(id, path, 'image')
+    const mine = peekFile(id, path, 'image') as Promise<string | undefined | null> | undefined
     if (mine) return mine
     const w = view?.workspaces.find(x => x.id === byId(id)?.workspace)
     if (w?.host) return Promise.reject(new Error('Not a file of this workspace')) // a full path on its host: not this Mac's
@@ -1498,7 +1499,7 @@ export function App() {
     const chats = () => void api.call<StudioChat[]>('studioChats').then(setStudioChats, () => {})
     chats()
     const off = api.on(m => {
-      if (m.ev === 'ai' && m.chat) t ??= setTimeout(() => ((t = undefined), chats()), 1500) // not a streamed partial (A7)
+      if (m.ev === 'ai' && (m.chat || m.delta)) t ??= setTimeout(() => ((t = undefined), chats()), 1500) // not a streamed partial (A7)
     })
     return () => (off(), clearTimeout(t))
   }, [studioOn, connected])
@@ -1840,6 +1841,7 @@ export function App() {
     proofImage: (t, path) => call<{ image?: string }>('fileRead', { ws: t.workspace, path, storage: true }).then(r => r.image),
     files: t => (w => (w ? api.call<FileList>('files', { ws: w.id }).then(r => ({ files: r.files, root: w.path, at: w.paths?.[0] })) : Promise.resolve({ files: [] })))(view?.workspaces.find(x => x.id === t.workspace)), // #8: its answers' paths
     openAt: (t, path, line, editor) => (w => w && (p => (editor ? panelApi(w).openFile(p) : panelApi(w).preview(p, line)))(path.startsWith(`${w.path}/`) ? path.slice(w.path.length + 1) : path))(view?.workspaces.find(x => x.id === t.workspace)), // an absolute one inside it (Glob's): as the panel reads it
+    peek: (t, path, kind) => (w => (w ? (kind === 'img' ? peekImage : peekDoc)(t.id)(path.startsWith('/') ? path : `${w.path}/${path}`) : Promise.resolve(null)))(view?.workspaces.find(x => x.id === t.workspace)), // U165: a file's hover card
     drag: bridge?.dragOut && ((t, path) => (w => w?.path && !w.host && bridge!.dragOut!(`${w.path}/${path}`, w.path))(view?.workspaces.find(x => x.id === t.workspace))),
     spend: hasCap(view, 'ws.spend') ? t => call<SpendView>('wsSpend', { ws: t.workspace }) : undefined,
     ...(hasCap(view, 'spend.time') && { turnTime: (t: TabView) => call<SpendView>('wsSpend', { ws: t.workspace, tab: t.id, last: true }).then(r => r.time) }), ...(hasCap(view, 'context.excise') && { coldTrim: (t: TabView) => (t.preset === 'claude' && t.resumeId && !view?.workspaces.find(w => w.id === t.workspace)?.host ? { tabs: [{ id: t.id, name: t.name }], list: tab => call<{ heavy: Heavy[] }>('contextExcise', { tab }), fork: (tab, ids) => call<{ tab: string }>('contextExcise', { tab, ids }).then(r => (carryDraft(tab, r.tab, readerApi.draft), selectTab({ id: r.tab, workspace: t.workspace }))) } : undefined) }), ...(hasCap(view, 'handover.fresh') && { freshSession: (t: TabView) => call<{ tab: string }>('tabHandover', { tab: t.id, fresh: true }).then(r => (carryDraft(t.id, r.tab, readerApi.draft), selectTab({ id: r.tab, workspace: t.workspace }))) }), // a turn card's Time line; C4's Trim and fork, New session
@@ -1865,8 +1867,8 @@ export function App() {
     fork: t => void call<WorkspaceView>('turnFork', { ws, n: t.n }).then(w => showNew(w.id), () => {}),
   })
   // a kept pane's (ui.tsx Kept) terminal, Reader and turns call the latest render's, never the one it was kept from
-  const paneNow = useRef({ openPath, openCode, selectionTo, peekImage, peekText, readerApi, turnApi })
-  paneNow.current = { openPath, openCode, selectionTo, peekImage, peekText, readerApi, turnApi }
+  const paneNow = useRef({ openPath, openCode, selectionTo, peekImage, peekDoc, readerApi, turnApi })
+  paneNow.current = { openPath, openCode, selectionTo, peekImage, peekDoc, readerApi, turnApi }
   const readerLive = useMemo(() => new Proxy({} as ReaderApi, { get: (_, k) => (paneNow.current.readerApi as Record<string | symbol, unknown>)[k] }), [])
   const turnLive = (ws: string) => new Proxy({} as TurnApi, { get: (_, k) => (paneNow.current.turnApi(ws) as Record<string | symbol, unknown>)[k] })
   // what a pane's body and foot draw from (Panes' deps): its tab, its workspace, the settings and state they read
@@ -2091,14 +2093,21 @@ export function App() {
   const newTabActions = newTabIn(ws)
   // ⌘J and the Needs you list walk the same list (needsSorted): waiting first, the oldest first; then done, the newest
   // first, the stale ones last; the one after the tab in front (needNext: the card and row it's marked on)
-  const needAfter = (from = tab?.id) => (need => need[(need.findIndex(t => t.id === from) + 1) % need.length])(needsSorted(needing.filter(t => order.some(w => w.id === t.workspace)), staleMin))
+  // U141: and the windows, bots and workflow runs that ask, after the tabs that wait (text.ts waitLine); a window only if this one has it to bring up, else ⌘J would stop there
+  const waitsNow = () => (sorted => ({ sorted, line: waitLine(sorted, view ? popupWaits(view).filter(p => showHas(showQ, p.id)) : [], view && botsOn(settings) ? (view.bots ?? []).filter(b => b.state === 'asks') : [], flowsOn ? askingRuns : []) }))(needsSorted(needing.filter(t => order.some(w => w.id === t.workspace)), staleMin))
+  // where you are in it: the window, the bot or the run that's open, else the tab (none in sight under a page: from the first)
+  const waitNext = (from?: string) => (w => ({ ...w, next: nextIn(w.line, from ?? [showQ.up?.id, botsAt(dialog, view)?.bots, flowsOf(dialog)?.run, pageOver ? undefined : tab?.id].find(id => w.line.some(x => x.id === id))) }))(waitsNow())
+  const needAfter = (from?: string) => (({ sorted, next }) => (next?.kind === 'tab' ? sorted.find(t => t.id === next.id) : undefined))(waitNext(from)) // the next one's tab: the sidebar's ring; none when it's no tab
   // sent: Send and next's, the tab just answered (the view hasn't seen it working yet): never back to it
   const nextNeed = (sent?: string) => {
     earn('jump')
-    const t = needAfter(sent ?? tab?.id)
-    if (!t || t.id === sent) return toast(sent ? 'That was the last one' : 'Nothing needs you')
+    const n = waitNext(sent).next
+    if (!n || n.id === sent) return toast(sent ? 'That was the last one' : 'Nothing needs you')
+    if (n.kind === 'popup') return setShows(q => showPick(q, n.id))
+    if (showQ.up) setShows(q => showAside(q, true)) // the window that's up waits on as a card, not over where you go (the next ⌘J would start from it again)
+    if (n.kind !== 'tab') return setDialog(n.kind === 'bot' ? { bots: n.id } : { workflows: '', run: n.id })
     setDialog(null)
-    selectTab(t)
+    selectTab(n.id)
   }
   // ⌘⇧A, the status bar's Artifacts › Show here: the strip of what its agents keep, over the status bar, or not
   const toggleArtifacts = () => (ws?.storage ? setGallery(g => (g === ws.id ? null : ws.id)) : toast('No artifacts here: its folder is made with its first agent'))
@@ -2286,7 +2295,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
       {narrow && (
         <PhoneBar
           items={phoneItems}
-          quiet={{ until: view.dnd?.until, set: o => void call('dndSet', o).catch(() => {}) }}
+          quiet={{ until: view.dnd?.until, set: o => void api.call('dndSet', o).catch(fail) }}
           running={view.tabs.filter(t => t.kind === 'agent' && t.status === 'running').length}
           sent={bridge ? undefined : sentToPhone(live, (w, path) => artPage(w, path)) /* the phone's page: this Mac's window has its Artifacts */}
           onSent={x => (setWsId(x.ws), setArtAt({ ws: x.ws, path: x.path }))}
@@ -2302,7 +2311,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
       <AskHost />
       <PageAsks />
       <VoiceBar />
-      <SayRegion />
+      <SayRegion quiet={!!view?.dnd || settings.recording === true} />
       {dropping && <div className="drop-overlay">Drop a folder to add it as a project</div>}
       {unlocked.length > 0 && (
         <button className={`ach-toast ${note ? 'up' : ''}` /* over a toast at the same time (an archive's Undo) */} aria-live="polite" onClick={() => (setUnlocked([]), setDialog('achievements'))}>
@@ -2317,17 +2326,6 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
       <Outbox name={id => view.tabs.find(t => t.id === id)?.name ?? 'a tab'} inline={id => visible.includes(id) && inReader(id)} />
       <Toasts toasts={notes} drop={id => setNotes(l => (id === undefined ? [] : l.filter(x => x.id !== id)))} Busy={<Glyph s="running" />} />
       <Dialogs app={app} />
-    </div>
-  )
-}
-
-// screen readers' one live region (announce.ts: asks and finishes, a line at most every 5 s): a component of its own, so
-// only it draws again; each line a new node, so the same words are read again
-function SayRegion() {
-  const s = useSyncExternalStore(sayStore.on, sayStore.now)
-  return (
-    <div className="num-sr" id="say" aria-live="polite" aria-atomic="true">
-      {s.line && <span key={s.n}>{s.line}</span>}
     </div>
   )
 }

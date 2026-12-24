@@ -1,7 +1,7 @@
 // a waiting agent's menu, read off its screen (shared/ask.ts): the Allow / Deny buttons and notification actions
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { needsSorted } from '../src/renderer/src/text.ts'
+import { needsSorted, nextIn, waitLine } from '../src/renderer/src/text.ts'
 import { type AllowRule, allowRuleOf, botCant, alwaysAskOf, askOf, askScope, bulkGroups, bulkOk, bulkPick, denyOf, groupAsks, hotkeyAnswer, optLabel, risky, ruleFrom, rulePattern, sayable, standing, stepAt, stepsOf, streakOf } from '../src/shared/ask.ts'
 
 test('ask: menus of claude, codex and gemini; not an answer’s numbered list', () => {
@@ -342,6 +342,19 @@ test('U67: three waiting, the middle one starred: it first, then the older of th
   const order = needsSorted([t('a', 100), t('b', 200, { starred: true }), t('c', 300), t('d', 50, { status: 'idle', starred: true })], 30, 400).map((x: { id: string }) => x.id)
   assert.deepEqual(order, ['b', 'a', 'c', 'd'])
   assert.deepEqual(needsSorted([t('a', 100, { starred: true }), t('b', 50, { starred: true })], 30, 400).map((x: { id: string }) => x.id), ['b', 'a'], 'starred among themselves: the oldest first')
+})
+
+test('U141: ⌘J walks the tabs that wait, then the windows, bots and runs that ask, then finished tabs; round to the first; nothing: none', () => {
+  const t = (id: string, status: string, o: object = {}) => ({ id, status, needAt: 1, ...o }) as never
+  const ids = (l: { kind: string; id: string }[]) => l.map(x => `${x.kind} ${x.id}`)
+  const line = waitLine([t('a', 'waiting'), t('h', 'idle', { riskHeld: { file: 'x' } }), t('d', 'idle')], [{ id: 'p' }], [{ id: 'b' }], [{ id: 'r' }])
+  assert.deepEqual(ids(line), ['tab a', 'tab h', 'popup p', 'bot b', 'run r', 'tab d'])
+  assert.deepEqual(nextIn(line, 'h'), { kind: 'popup', id: 'p' })
+  assert.deepEqual(nextIn(line, 'b'), { kind: 'run', id: 'r' })
+  assert.deepEqual([nextIn(line, 'd'), nextIn(line, 'elsewhere'), nextIn(line)], [line[0], line[0], line[0]], 'round, and from a place not in it: the first')
+  const run = waitLine([], [], [], [{ id: 'r' }])
+  assert.deepEqual([nextIn(run), nextIn(run, 'r')], [run[0], run[0]], 'only a run')
+  assert.equal(nextIn(waitLine([], [], [], [])), undefined)
 })
 
 // a bot's workspace (daemon/phone.ts botQuiet): only a choice with its menu read, with Answer its agents' questions on, is the bot's

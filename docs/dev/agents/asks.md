@@ -122,3 +122,11 @@ mode, never from remote access (`gates.ts`) or a sandboxed agent (`boxNo`). The 
 (CoreGraphics' `CGEventPostToPid`, by JXA), what's sent on osascript's stdin (an argument shows in `ps`), a text as
 `handStrokes`: one event per character, an emoji's two units together (R133). The daemon's log
 and the workspace's say *clicked in Notes*, *typed in Notes*, never the text.
+
+An agent's delete of a workspace (`laki rm`; agentAsks.ts `wsRmAsk`): a card names what goes with it, once only. Its own
+worker (`ws.from`) goes unasked, only when nothing would. What goes is one list for every delete's question (R145,
+shared/tools.ts `loseWords`, from `wsPeek`): the card, the CLI's `rm` (which stops with exit 1, `--force` past it) and
+Laki AI's (`wsLose`). It names up to 5 submodules and ignored files, one with more than a plain path's characters in
+quotes (an agent picks the name). A look that failed is `unseen`, *work Laki could not check*: asked about, never taken for
+nothing. `trashLoses` says what the trash doesn't keep: submodule changes, ignored files, a paused merge or rebase; all of
+it where `wsPeek` has `noTrash` (an SSH host, a codespace, the trash off, its folder not there). Tested in `test/worktrees.test.ts`.

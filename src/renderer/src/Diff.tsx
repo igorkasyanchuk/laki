@@ -23,17 +23,27 @@ import type { Annotation, Annotations, Ask, AskExplained } from '../../shared/ty
 import { diffPath } from '../../shared/diffPath'
 import { codesOf, HIDDEN, hiddenIn } from '../../shared/types'
 
-// what load gives, again every few seconds while the window is in front, and on reload()
-export function useLoad<T>(load: () => Promise<T>, key: string, every: number) {
+// what load gives, again every few seconds while the window is in front, and on reload(). R153: the same as what's here (by
+// its JSON, or load, given that, says { same }): nothing drawn again
+export function useLoad<T>(load: (was?: T) => Promise<T>, key: string, every: number) {
   const [d, setD] = useState<T | null>(null)
   const [err, setErr] = useState('')
   const [n, setN] = useState(0)
   const f = useRef(load)
   f.current = load
-  useEffect(() => setD(null), [key])
+  const has = useRef<{ d: T; json: string } | undefined>(undefined)
+  useEffect(() => ((has.current = undefined), setD(null)), [key])
   useEffect(() => {
     let alive = true
-    const go = () => f.current().then(x => alive && (setD(x), setErr('')), e => alive && setErr(String(e?.message ?? e)))
+    const put = (x: T) => {
+      setErr('')
+      if (x && typeof x === 'object' && 'same' in x && has.current) return
+      const json = JSON.stringify(x) ?? ''
+      if (has.current?.json === json) return
+      has.current = { d: x, json }
+      setD(x)
+    }
+    const go = () => f.current(has.current?.d).then(x => alive && put(x), e => alive && setErr(String(e?.message ?? e)))
     go()
     const t = setInterval(() => !document.hidden && go(), every)
     return () => {
@@ -62,7 +72,7 @@ export function useScope(store: string, pr: boolean, linked: boolean, worktree: 
 }
 // the api as Uncommitted reads and reverts: against HEAD
 export const atHead = <T extends PanelApi>(api: T, on: boolean): T =>
-  on ? { ...api, changes: (_u, n, p) => api.changes(true, n, p), read: (p, base) => api.read(p, base, true), ...(api.lock && { lock: (p: string, m: boolean) => api.lock!(p, m, true) }), undoHunk: (p, h, l, then) => api.undoHunk(p, h, l, then, true), undoFile: (p, then) => api.undoFile(p, then, true) } : api
+  on ? { ...api, changes: (_u, n, p, have) => api.changes(true, n, p, have), read: (p, base) => api.read(p, base, true), ...(api.lock && { lock: (p: string, m: boolean) => api.lock!(p, m, true) }), undoHunk: (p, h, l, then) => api.undoHunk(p, h, l, then, true), undoFile: (p, then) => api.undoFile(p, then, true) } : api
 // the switch: Branch (its words: branch), Uncommitted (a worktree's), PR #n
 // since: how many files changed since your last review (R11; 0 or none: no button)
 export function ScopeSeg({ scope, onScope, pr, worktree, branch = 'Branch', turn, since }: { scope: Scope; onScope: (s: Scope) => void; pr?: { number: number; forge?: 'gitlab' }; worktree: boolean; branch?: string; turn?: boolean; since?: number }) {
@@ -184,7 +194,7 @@ export function useHideSpace(project?: string) {
 }
 export const HideSpace = ({ h }: { h: ReturnType<typeof useHideSpace> }) => <IconButton icon="alignLeft" title={h.on ? 'Whitespace hidden (git diff -w): show it' : 'Hide whitespace: changes of indents and spaces only (git diff -w); kept for this project'} on={h.on} onClick={() => h.pick(!h.on)} />
 export const spaceless = <T extends PanelApi>(api: T, on: boolean): T =>
-  on ? { ...api, changes: (u, _n, p) => api.changes(u, true, p), turnChanges: n => api.turnChanges(n, true), ...(api.sinceChanges && { sinceChanges: () => api.sinceChanges!(true) }), ...(api.commitChanges && { commitChanges: (sha: string) => api.commitChanges!(sha, true) }) } : api
+  on ? { ...api, changes: (u, _n, p, have) => api.changes(u, true, p, have), turnChanges: n => api.turnChanges(n, true), ...(api.sinceChanges && { sinceChanges: () => api.sinceChanges!(true) }), ...(api.commitChanges && { commitChanges: (sha: string) => api.commitChanges!(sha, true) }) } : api
 export const spaceOnly = (on: boolean, byFile: Map<string, FileDiff>, f: { path: string; status: string; add?: number; del?: number }) => on && f.status[0] === 'M' && (f.add ?? 0) + (f.del ?? 0) > 0 && !byFile.has(f.path)
 export const SpaceOnly = ({ open }: { open: () => void }) => (
   <button type="button" className="link small muted pad" data-tip="Its changes are all whitespace (hidden): open the file" onClick={open}>
@@ -1283,7 +1293,12 @@ export function useGhViewed(api: PanelApi, ws: string, pr?: number) {
   const marks = useRef(viewedMarks()).current // R100: a failed call never undoes a newer click
   const [mine, setMine] = useState<Record<string, string>>({})
   useEffect(() => setMine({}), [ws])
-  useEffect(() => setMine(m => Object.fromEntries(Object.entries(m).filter(([p, v]) => gh?.files[p] !== v))), [gh]) // kept until GitHub's answer has them (one asked for before the tick doesn't)
+  // kept until GitHub's answer has them (one asked for before the tick doesn't); looked at again once they're sent: the same
+  // answer again draws nothing (useLoad), so a tick taken back would stay over what GitHub says later
+  const now = useRef(gh)
+  now.current = gh
+  const settle = () => setMine(m => Object.fromEntries(Object.entries(m).filter(([p, v]) => now.current?.files[p] !== v)))
+  useEffect(settle, [gh])
   const [err, setErr] = useState('')
   const viewedOf = (p: string): string | undefined => mine[p] ?? gh?.files[p]
   const line = useRef(Promise.resolve()) // every mark's calls in one line: a later click's never lands before an earlier one's
@@ -1300,6 +1315,7 @@ export function useGhViewed(api: PanelApi, ws: string, pr?: number) {
     line.current = ps
       .reduce((chain, p) => chain.then(() => api.setViewed(p, on, gh.id)).then(() => void sent++), line.current)
       .catch(e => (setMine(m => ({ ...m, ...marks.back(ps.slice(sent), seen, was) })), setErr(String(e?.message ?? e)), reload())) // then GitHub's own, read again
+      .then(settle)
   }
   return { viewedOf, mark, err }
 }

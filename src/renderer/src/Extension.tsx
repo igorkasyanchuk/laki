@@ -17,6 +17,7 @@ import type { UiProblem } from '../../shared/widgetUi'
 import { BACKENDS, Message, openAsks, type Picks, Tools, turns, yourMsgs } from './Ai'
 import { chatActs } from './UserMsg'
 import { api as daemon, bridge } from './api'
+import { followChat } from './aiChat'
 import type { DeskAsk } from './Desk'
 import { highlight } from './highlight'
 import { Markdown } from './MarkdownView'
@@ -262,16 +263,9 @@ function Chat({ chat, w, mine, ai, onAsk, undo, err, start, cfg }: { chat: strin
   const [text, setText, images, setImages] = useDraft(chat || 'widget:') // widget: a new one's, before its first ask names it
   const [saving, setSaving] = useState(false)
   const [asking, setAsking] = useState(false)
+  const [oops, setOops] = useState('')
   const thread = useRef<HTMLDivElement>(null)
-  const load = () => (chat ? daemon.call<ChatData>('aiState', { chat }).then(setD, () => {}) : (setD(undefined), Promise.resolve()))
-  useEffect(() => {
-    void load()
-    if (!chat) return
-    return daemon.on(m => {
-      if (m.ev === 'open') void load()
-      else if (m.ev === 'ai' && m.of === chat && m.chat) setD({ chat: m.chat, busy: m.busy, ended: m.ended })
-    })
-  }, [chat])
+  useEffect(() => (chat ? followChat(chat, setD, e => setOops(e.message), { who: 'Laki AI', el: thread }).off : setD(undefined)), [chat])
   useEffect(() => {
     const el = thread.current
     if (el) el.scrollTop = el.scrollHeight
@@ -319,12 +313,12 @@ function Chat({ chat, w, mine, ai, onAsk, undo, err, start, cfg }: { chat: strin
         </span>
         <span className="grow" />
         {chat && (
-          <button className="ai-new" disabled={!d?.chat.length || d.busy} data-tip="Start this chat over: what was said goes, the extension stays" onClick={() => void daemon.call('aiNew', { chat }).then(load, () => {})}>
+          <button className="ai-new" disabled={!d?.chat.length || d.busy} data-tip="Start this chat over: what was said goes, the extension stays" onClick={() => void daemon.call('aiNew', { chat }).then(() => setOops(''), e => setOops(e.message))}>
             <Icon name="plus" size={12} /> New chat
           </button>
         )}
       </div>
-      <div className="ext-ai-thread" ref={thread} aria-live="polite">
+      <div className="ext-ai-thread" ref={thread} role="region" aria-label="Chat with Laki AI">
         {!d?.chat.length ? (
           <div className="ext-ai-hello">
             <Icon name="ai" size={22} />
@@ -416,7 +410,7 @@ function Chat({ chat, w, mine, ai, onAsk, undo, err, start, cfg }: { chat: strin
             }
           />
         </Composer>
-        {err && <div className="ai-err">{err}</div>}
+        {(err || oops) && <div className="ai-err">{err || oops}</div>}
       </div>
     </div>
   )

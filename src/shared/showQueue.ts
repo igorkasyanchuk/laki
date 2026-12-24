@@ -18,6 +18,7 @@ const TOLD_KEPT = 50 // ponytail: cards that only tell, past this the oldest go 
 
 const asks = (x: ShowItem) => !!x.choices?.length || !!x.waits
 const has = (q: Shows, id?: string) => !!id && [q.up, ...q.next, ...q.cards].some(x => x?.id === id)
+export { has as showHas } // showPick brings up only one it has: this window may not (it connected while Recording mode hid it)
 const capped = <T extends ShowItem>(l: T[]) => {
   let over = l.filter(x => !asks(x)).length - TOLD_KEPT
   return over > 0 ? l.filter(x => asks(x) || over-- <= 0) : l

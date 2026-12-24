@@ -20,7 +20,8 @@ temp file of its own (pid and random), fsyncs it, renames it over (a link follow
 user's own files: specs and brainstorms, a storage folder's canvas and links, workflow and extension files, the editor's
 saves; main.ts narrows Laki's own files an older daemon left 0644, once at start) and fsyncs the folder: AI chats, prompt history, workflow files, extension files and the editor's saves go through it. `readJson` sets
 aside one of Laki's own stores that won't parse (`OWN`: the data folder's JSON files, `notes/`, `ai-chats/`,
-`widget-data/`, `turns/`) as `<name>.broken-<ms>`, logged once; any other file (an account's `.claude.json`, a repo's
+`widget-data/`, `turns/`, `review-notes/`, `consults/`, a bot's own JSON files) as `<name>.broken-<ms>`, logged once; R148: one there that can't be read now (no permission, too many open
+files) is none for that read, and the next `writeAtomic` keeps it as `<name>.unread-<ms>` first; a shared board (mailbox.ts) refuses instead; any other file (an account's `.claude.json`, a repo's
 `.laki.json`) is only read. `ai-calls.jsonl` and `memory-compact.jsonl` rotate as `daemon.log` does (`rotateLog`). `daemon.log` goes to `daemon.log.1` past 10 MB when a daemon starts and every 30 minutes while it runs (conn.ts `rotateLog`, main.ts' `logTick`: copied and cut there, since the daemon's stdout holds it open). A full disk (R4): core.ts `save` catches `ENOSPC`/`EDQUOT`, keeps the state in memory, sets the view's `diskFull` (`{ free }`: App's bar over the main area, to Settings › Resources) and tries again at each save and every 30 s (`diskTick`). Any other failed write (a read-only folder, `EACCES`, `EIO`) the same, as the view's `saveErr` (`{ code, message }`: a bar with *Retry save*, `saveRetry`); `saveNow` says `true` or `false` and never throws. A last write that fails as the daemon stops (`saveStop`) is said on stderr and in the log, and the state dumped as `state.json.unsaved-<ms>.json` beside it, else in the temp folder; `worktreeAdd` refuses under 500 MB free (`roomFor`, `statfs`). The app's main process has its own `app.log` beside it (`logLine`: uncaught errors, a renderer or helper process gone, a window that stopped responding; after 10 s of that a dialog offers Wait or Reload). Starting the daemon brings every tab back:
 `claude --resume <id>`, `codex resume <id>`, a few at a time (`restoreAll`: each in `queued`, as `asleep` meanwhile, the
 oldest first; a tracked agent whose `usedAt` (a tab's: made, or `turn()`'s every state but start and a wake, through `used`: on disk at most
@@ -47,6 +48,11 @@ isn't written (one made Private since: removed), `closeTab` removes a tab's (`sc
 files of tabs gone. `restoreNow` of a shell with no terminal behind it (not ptyAdopt's) writes `screenBack` into its
 mirror first (`Session.prelude`, muted: its old queries unanswered): the text dimmed (each SGR followed by `\x1b[2m`),
 then `──── before the restart, <time> ────`, then the new shell's output.
+
+**A shell's folder** (R161): `tab.again.cwd` is the shell's own folder, a command brought back its own (`claude --continue` takes its
+folder's last chat). lsof failing at a stop leaves the folder the minute's scan kept (shells.ts `keptOf`); its `\xd1\x82` (no UTF-8
+locale: the app opened from the Dock) are read as letters (`lsofName`). `restoreNow` drops `again` only once the tab has started. A
+folder that went: the workspace's folder and a dim line that names it. *Restart tab* on a shell keeps its folder.
 
 A claude chat whose background commands (Bash `run_in_background`: a dev server, a watcher) or background subagents
 were running as Laki ended its process (a restart: an update, Update when idle, a crash; or sleep) is told so once

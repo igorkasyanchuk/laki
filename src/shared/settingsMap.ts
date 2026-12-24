@@ -2,39 +2,9 @@
 // Settings page and Laki AI's laki_settings_find (where a setting is, a link that opens it lit) read it
 import type { IconName } from './icons.ts'
 import { KEYS } from './keys.ts'
+import { SECTIONS } from './settingsSections.ts'
 
-// the nav's sections, under a head each (group): the app, its agents, what it connects to
-export const SECTIONS: { id: string; label: string; icon: IconName; group: string }[] = [
-  { id: 'general', label: 'General', icon: 'settings', group: 'Laki' },
-  { id: 'notifications', label: 'Notifications', icon: 'bell', group: 'Laki' },
-  { id: 'git', label: 'Git & worktrees', icon: 'fork', group: 'Laki' },
-  { id: 'pr', label: 'Pull requests', icon: 'pr', group: 'Laki' },
-  { id: 'appearance', label: 'Theme & type', icon: 'palette', group: 'Laki' },
-  { id: 'layout', label: 'Layout', icon: 'layout', group: 'Laki' },
-  { id: 'extras', label: 'Extras', icon: 'brush', group: 'Laki' },
-  { id: 'needs', label: 'Needs you', icon: 'inbox', group: 'Laki' },
-  { id: 'terminal', label: 'Terminal', icon: 'terminal', group: 'Laki' },
-  { id: 'keys', label: 'Keys', icon: 'keyboard', group: 'Laki' },
-  { id: 'resources', label: 'Resources', icon: 'memory', group: 'Laki' },
-  { id: 'usage', label: 'Usage', icon: 'barChart', group: 'Laki' },
-  { id: 'achievements', label: 'Achievements', icon: 'trophy', group: 'Laki' },
-  { id: 'notes', label: 'Release notes', icon: 'file', group: 'Laki' },
-  { id: 'presets', label: 'Agents & profiles', icon: 'agent', group: 'Agents' },
-  { id: 'memory', label: 'Global memory', icon: 'bulb', group: 'Agents' },
-  { id: 'templates', label: 'Prompt templates', icon: 'pencil', group: 'Agents' },
-  { id: 'actions', label: 'Actions', icon: 'run', group: 'Agents' },
-  { id: 'skill', label: 'Agent skill', icon: 'import', group: 'Agents' },
-  { id: 'ai', label: 'AI', icon: 'ai', group: 'Agents' },
-  { id: 'voice', label: 'Voice', icon: 'mic', group: 'Agents' },
-  { id: 'open', label: 'Open in', icon: 'code', group: 'Connect' },
-  { id: 'webhook', label: 'Phone pushes', icon: 'bell', group: 'Connect' },
-  { id: 'telegram', label: 'Telegram', icon: 'send', group: 'Connect' },
-  { id: 'widgets', label: 'Extensions', icon: 'panel', group: 'Connect' },
-  { id: 'tunnels', label: 'Tunnels', icon: 'share', group: 'Connect' },
-  { id: 'remote', label: 'Remote access', icon: 'globe', group: 'Connect' },
-  { id: 'security', label: 'Security', icon: 'lock', group: 'Connect' },
-  { id: 'simulator', label: 'Simulators', icon: 'phone', group: 'Connect' },
-]
+export { SECTIONS }
 
 // Find a setting (the nav's search box): each setting's title as the page writes it, its section, words it goes by.
 // A result opens the section and shows the first label, row or heading starting with the title. Add new settings here.
@@ -113,7 +83,7 @@ export const FIND: [string, string, string?][] = [
   ['usage', "Ask agy for Antigravity's plan limits", 'usage ring 5-hour weekly agy gemini quota'],
   ['layout', 'Reader view', 'reader chat conversation transcript terminal read phone messages'],
   ['layout', 'Times in the Reader', 'time timestamp when sent duration how long took cost turn message reader chat'],
-  ['layout', 'Tool calls in the Reader', 'hide tool calls steps bash read search successful failed final answer only chat reader quiet'],
+  ['layout', 'Tool calls in the Reader', 'fold finished turns worked hide tool calls steps bash read search successful failed final answer only chat reader quiet'],
   ['layout', 'Scroll to latest when sending', 'reader scroll bottom jump yank keep position reading send'],
   ['keys', 'Send with', 'enter cmd command return send message newline chat composer reader ai'],
   ['layout', 'MCP Apps in the Reader', 'mcp app apps ui resource server tool reader interactive'],
@@ -176,6 +146,7 @@ export const FIND: [string, string, string?][] = [
   ['extras', 'Hide bubbles and cards from screen recording', 'content protection screen share recording screenshot private hide floating bubbles cards'],
   ['presets', 'Tell it about Laki', 'note system prompt skill rename pr storage'],
   ['presets', 'Send into the running turn', 'steer mid turn queue message while it works interrupt follow up'],
+  ['terminal', 'Screen reader', 'voiceover accessibility a11y blind read aloud terminal text nvda orca'],
   ['terminal', 'Shell', 'fish bash zsh nushell nu login default program path'],
   ['terminal', 'Font', 'monospace family'],
   ['terminal', 'Font size', 'zoom bigger smaller text tab tabs terminal'],
@@ -498,7 +469,7 @@ export const HELP: Record<string, SettingHelp> = {
     cost: "Your look and layout, gone: you type reset to go on, and nothing undoes it.",
   },
   "Tool calls in the Reader": {
-    what: "Hide successful: a run of steps that all worked folds to one line (a failed one still shows). Final answer only: your messages and its last answer of each turn. A click on n steps hidden shows them.",
+    what: "Fold finished turns: once a turn ends, its steps and words on the way go into one line (Worked 4 min · 38 steps), its answer stays. Show all: every step in its place. Hide successful: a run of steps that all worked folds to one line (a failed one still shows). Final answer only: your messages and its last answer of each turn. A click on the line shows what it holds.",
     when: "Long turns full of reads and searches, when you only want what it did and said.",
     cost: "Nothing: the steps at work now always show.",
   },

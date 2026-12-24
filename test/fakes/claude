@@ -95,6 +95,9 @@ if (args[0] === '-p' && (fmt === 'json' || (fmt === 'stream-json' && !args.inclu
   if (prompt.startsWith('json')) return done(prompt.includes('Your answer was:') && !prompt.startsWith('jsonbad') ? 'Here:\n```json\n{"n": 9, "tags": ["a"]}\n```' : '{"n": "nine"}')
   // Second opinion's reviewer (daemon/verify.ts OPINION_SYSTEM): its findings, a line each, as a model drifts
   const sys = args.includes('--append-system-prompt') ? args[args.indexOf('--append-system-prompt') + 1] : args.includes('--append-system-prompt-file') ? fs.readFileSync(args[args.indexOf('--append-system-prompt-file') + 1], 'utf8') : ''
+  // the Done check's reviewer, and what was asked against the diff (verify.ts REVIEW_SYSTEM, ASKED_SYSTEM): FAKE_REVIEW, FAKE_ASKED
+  if (process.env.FAKE_ASKED && sys.includes('not done: <what>')) return done(process.env.FAKE_ASKED)
+  if (process.env.FAKE_REVIEW && sys.includes('LGTM') && !sys.includes('<high|medium|low>')) return done(process.env.FAKE_REVIEW)
   if (sys.includes('<high|medium|low>')) return done('- high src/cart.js:3 it drops the discount\n**medium** `test/cart.test.js:10-12`: misses an empty cart\nlow no test for a negative total')
   return done(`Found it.\n\n\`\`\`json\n{"text": "draft"}\n\`\`\`\n\nThe data:\n\n\`\`\`json\n${JSON.stringify({ text: prompt, tools, account: process.env.TEST_ACCOUNT ?? '' })}\n\`\`\`\n`)
 }

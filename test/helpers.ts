@@ -540,3 +540,16 @@ export function gitAtOnce(rig: Rig, words: string) {
   writeFileSync(join(rig.home, 'bin', 'git'), `#!/bin/sh\ncase "$*" in *"${words}"*) ;; *) exec /usr/bin/git "$@" ;; esac\ntouch '${seen}/on/'$$\nls '${seen}/on' | wc -l >> '${seen}/n'\nsleep 0.1\n/usr/bin/git "$@"; c=$?\nrm -f '${seen}/on/'$$\nexit $c\n`, { mode: 0o755 })
   return () => Math.max(0, ...(existsSync(join(seen, 'n')) ? readFileSync(join(seen, 'n'), 'utf8') : '').trim().split('\n').map(Number))
 }
+
+// F95: a workspace (wsNew's o) whose $PORT nothing on this machine listens on: a rig's start at 3100 as this Mac's own do
+export async function onFreePort(rig: Pick<Rig, 'rpc'>, project: string, o: object = { preset: 'none' }) {
+  for (let i = 0; i < 20; i++) {
+    const ws = await rig.rpc('wsNew', { project, ...o })
+    const free = await new Promise<boolean>(r => {
+      const s = createServer().once('error', () => r(false))
+      s.listen(ws.port, '127.0.0.1', () => s.close(() => r(true)))
+    })
+    if (free) return ws
+  }
+  throw new Error('no free port for a workspace')
+}

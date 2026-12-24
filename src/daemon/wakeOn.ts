@@ -66,7 +66,12 @@ function allCame(ids: string[]): Came | undefined {
 const factRev = (v?: string) => (v === undefined ? '' : createHash('sha256').update(v).digest('hex').slice(0, 16))
 function factCame(w: WakeOn, ws: Workspace): Came | undefined {
   const key = w.until.slice(7)
-  const f = factOf(ws, key)
+  let f: ReturnType<typeof factOf>
+  try {
+    f = factOf(ws, key)
+  } catch (e) {
+    return void log(`wait on ${w.until}: ${(e as Error).message}`) // R148: the next tick looks again
+  }
   if (factRev(f?.value) === w.rev) return
   if (!f) return { said: `the shared fact ${key} was removed` }
   return { said: `the shared fact ${key} was set${f.by === 'you' ? ' by the user' : ''}`, more: f.value.length > VALUE_MAX ? `${f.value.slice(0, VALUE_MAX)}\n[cut: laki shared get ${key} has it all]` : f.value, of: 'Its value' }

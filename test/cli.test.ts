@@ -10,7 +10,8 @@ import { dataDir } from '../src/shared/conn.ts'
 import { fresh, pty, running, until } from './helpers.ts'
 
 // a dev server on two ports
-const LISTEN = `exec node -e 'const h = require("http"); h.createServer().listen(0, "127.0.0.1"); h.createServer().listen(0, "127.0.0.1")'`
+// F95: its $PORT; this Mac's own Laki may have that one on 127.0.0.1: then on ::1 (lsof sees a port either way)
+const LISTEN = `exec node -e 'const h = require("http"), s = h.createServer(); s.once("error", () => h.createServer().listen(process.env.PORT, "::1")).listen(process.env.PORT, "127.0.0.1")'`
 test('data folder: ~/.laki, or the ~/.laki-electron a Mac already has; LAKI_HOME over both', t => {
   const was = process.env.LAKI_HOME
   t.after(() => (was === undefined ? delete process.env.LAKI_HOME : (process.env.LAKI_HOME = was)))
@@ -217,14 +218,14 @@ test('cli: every command, as text', async t => {
   await until(async () => (await rig.tab('one')).last === 'answer: first task', 'the prompt answered')
   r = await rig.cli('run', 'one')
   assert.match(r.out, /^started dev \(\w+\)\n$/)
-  await until(async () => (await rig.rpc('state')).workspaces[0].ports.length === 2 && (await rig.rpc('state')).workspaces[0].pr, 'ports and PR scanned')
+  await until(async () => (await rig.rpc('state')).workspaces[0].ports.length === 1 && (await rig.rpc('state')).workspaces[0].pr, 'ports and PR scanned')
   // the agent asks for a permission; a follow-up waits for its turn to end
   assert.equal((await rig.cli('send', 'one', 'ask', 'me')).out, 'sent\n')
   await until(async () => (await rig.tab('one')).status === 'waiting', 'waiting')
   await rig.cli('send', 'one', '--when-idle', 'later')
   r = await rig.cli('ls')
   assert.match(r.out, /^repo {2}\S+\/repo$/m)
-  assert.match(r.out, /^ {2}one {2}laki\/one {2}:3100 {2}PR #42 OPEN {2}listening \d+,\d+$/m)
+  assert.match(r.out, /^ {2}one {2}laki\/one {2}:3100 {2}PR #42 OPEN {2}listening 3100$/m)
   assert.match(r.out, /^ {4}✓ {2}setup \(\w+\)$/m) // ended cleanly
   assert.match(r.out, /^ {4}◆● claude \(\w+\) \+1 queued$/m) // waiting, a turn ended unseen, one queued
   assert.match(r.out, /^ {4}○ {2}dev \(\w+\)$/m)
@@ -256,7 +257,7 @@ test('cli: every command, as text', async t => {
   assert.match(r.err, /repo has workspaces: delete them first \(one\)/)
   r = await rig.cli('rm', 'one') // R1: its commits are on no remote
   assert.equal(r.code, 1)
-  assert.match(r.out, /^Not deleted: .*on no remote would go with it\.\nlaki rm one --force deletes it anyway/)
+  assert.match(r.out, /^Not deleted: .*not pushed would go with it\.\nlaki rm one --force deletes it anyway/)
   await rig.cli('rm', 'one', '--force')
   assert.equal((await rig.cli('project', 'rm', 'repo')).out, 'removed repo\n')
 })

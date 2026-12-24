@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { BOT_KEY, connect, fresh, sleep, until } from './helpers.ts'
+import { BOT_KEY, connect, fresh, onFreePort, sleep, until } from './helpers.ts'
 import { prefixOk } from '../src/shared/types.ts'
 
 test('rejects a wrong token and a foreign Origin', async t => {
@@ -223,32 +223,35 @@ test('A1, A2: each SKILL.md under 8 KB, its reference files beside it and named 
   assert.deepEqual(readdirSync(old), ['notes.md'])
 })
 
-test('ports of the workspace process tree, their names, stopping one; PR from gh, dev server', async t => {
-  // listens on a free port (3100+ may be taken on this machine) and says which, and what $PORT was; shrugs off SIGTERM
+test('F95: $PORT while the workspace listens on it, by name, stopping it; another port of its is not looked for; PR from gh, dev server', async t => {
+  // listens on $PORT, else (taken on this machine) says so, and on a free port beside it; shrugs off SIGTERM
   const rig = await fresh(t, {
     config: {
-      run: `exec node -e 'process.on("SIGTERM", () => {}); const s = require("http").createServer().listen(0, "127.0.0.1", () => console.log("listening " + s.address().port + " PORT=" + process.env.PORT))'`,
+      run: `exec node -e 'process.on("SIGTERM", () => {}); const l = (p, w) => require("http").createServer().listen(p, "127.0.0.1", function () { console.log(w + " " + this.address().port) }).on("error", e => console.log(w + " taken " + e.code)); l(process.env.PORT, "own"); l(0, "other")'`,
       ports: { '3100': 'web', '3200': { name: 'api' } }, // not a string: left out
     },
   })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
-  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const ws = await onFreePort(rig, p.id)
   const dev = await rig.rpc('run', { ws: ws.id })
   assert.equal(dev.name, 'dev')
-  const m = (await until(async () => (await rig.screen(dev.id)).match(/listening (\d+) PORT=(\d+)/), "dev server up"))!
-  assert.equal(Number(m[2]), ws.port)
-  await until(async () => (await rig.rpc('state')).workspaces[0].ports.includes(Number(m[1])), 'port scanned')
-  const pr = await until(async () => (await rig.rpc('state')).workspaces[0].pr, 'PR scanned')
+  const other = Number((await until(async () => (await rig.screen(dev.id)).match(/other (\d+)/), 'dev server up'))![1])
+  await until(async () => (await rig.screen(dev.id)).includes(`own ${ws.port}`), 'on its $PORT')
+  const at = async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id)
+  await until(async () => (await at()).ports.includes(ws.port), 'port scanned')
+  const pr = await until(async () => (await at()).pr, 'PR scanned')
   assert.deepEqual({ ...pr, list: undefined }, { number: 42, state: 'OPEN', url: 'https://example.invalid/pr/42', checks: 'pending', list: undefined })
   // what listens, by name; the ✕: SIGTERM, then SIGKILL as it's ignored
-  const w = (await rig.rpc('state')).workspaces[0]
+  const w = await at()
+  assert.deepEqual(w.ports, [ws.port], 'not the other one')
   assert.deepEqual(w.portNames, { '3100': 'web' })
-  assert.equal(w.procs[m[1]].cmd, 'node')
-  await assert.rejects(rig.rpc('portKill', { ws: ws.id, port: 1 }), /nothing of \S+ listens on :1/)
-  assert.equal((await rig.rpc('portKill', { ws: ws.id, port: Number(m[1]) })).pid, w.procs[m[1]].pid)
+  assert.deepEqual(Object.keys(w.procs), [String(ws.port)])
+  assert.equal(w.procs[ws.port].cmd, 'node')
+  await assert.rejects(rig.rpc('portKill', { ws: ws.id, port: other }), /nothing of \S+ listens on :/)
+  assert.equal((await rig.rpc('portKill', { ws: ws.id, port: ws.port })).pid, w.procs[ws.port].pid)
   await sleep(700) // 2 port scans (every 0.3 s), well short of the SIGKILL 3 s after the SIGTERM
-  assert.ok((await rig.rpc('state')).workspaces[0].ports.includes(Number(m[1])), 'SIGTERM shrugged off')
-  await until(async () => !(await rig.rpc('state')).workspaces[0].ports.includes(Number(m[1])), 'killed, gone from the list', 6000)
+  assert.ok((await at()).ports.includes(ws.port), 'SIGTERM shrugged off')
+  await until(async () => !(await at()).ports.includes(ws.port), 'killed, gone from the list', 6000)
 })
 
 test('usage limit from codex screen: ◷ until reset, then "continue"', async t => {

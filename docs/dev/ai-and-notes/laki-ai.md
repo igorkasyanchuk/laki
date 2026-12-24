@@ -66,7 +66,7 @@ fetch or kills the CLI. `SYSTEM` tells it what Laki is and to act at once. Backe
 Q14: several in one question, and more of the Mac.
 - `aiQuestion`'s `act.items` (`AiItem`: `id`, `label`, `note` a workspace's PR and state from `prs`, `text` a delete's
   loss, `said`; `MANY`'s kinds, `AI_ITEMS` 50): `laki_archive`, `laki_delete` and `laki_remove` take `ids` (tools.ts
-  `several`; a delete's `wsLose` per id, one after another, the state read once; more than `AI_ITEMS`: the first, and
+  `several`; a delete's `wsLose` per id, one after another; more than `AI_ITEMS`: the first, and
   the note says how many are left; one that can't be asked about, gone, archived, a project's own folder, is left out
   and named in the note). A second ask of the same kind in the same turn (a model that calls once per
   workspace) is added to the open question, which moves last. `askText` keeps the list in the message too (the model's
@@ -200,7 +200,11 @@ Settings › Extensions' *Where you left off* (`StudioSessions`) and a new exten
 of the id yet, or at work; a new one's first ask renames its dialog (`nameExt`, `extKey`: drawn once) and its history
 place. A plan's chat unused `PLAN_CHAT_IDLE` (12 hours) is `ended` (`aiTick`, or as it's read again): its ask stopped,
 what was said kept; the next ask starts it again empty (`fresh`), `aiContinue` keeps its session. `planRm` drops it
-(`aiForget`). The `ai` event carries `of`, the chat's id: an `id` would make it a reply (and `partial`, A7, a streaming answer's text instead of the chat). The AI page's earlier chats:
+(`aiForget`). The `ai` event carries `of`, the chat's id: an `id` would make it a reply (and `partial`, A7, a streaming answer's text instead of the chat).
+R154: a chat's change is `chatSeq` with `delta: { was, drop, from, cut, add }` (of the `was` messages there, `drop` off the
+head, then `add` for `cut` from `from` on) and the chat whole (`chat`) for its first since the daemon started, every 50th and
+one that shares nothing with the last; shared/aiPartial.ts `chatOut` makes it from the messages as last sent, `chatNext` puts it on the
+window's, and undefined (one missed, a list of another length) is an `aiState` (its `chatSeq`) again: aiChat.ts `followChat`, all four pages'. The AI page's earlier chats:
 `aiNew` on its chat keeps it first (`shelve`, once something was asked) as `<data>/ai-chats/<at>-<hex>.json` (its
 messages, `resume`, `at`; `PAST_MAX`, 100: the oldest go); `aiChats` lists them newest first (`AiPast`: its first ask as
 the title), `aiOpen` makes one the page's chat again (the one there shelved first; its `resume` too, so its claude or
@@ -290,7 +294,7 @@ none on remote access (no bridge). `test/ui-block.test.ts`.
   (`send`, `sideAsk`). `test/ai.test.ts` (U19).
 
 U30, a removal card's rows: for `archive` and `delete`, `withLose` (ai.ts) gives each item its workspace (`ws`) and
-`lose`, tools.ts `wsLoseParts` of the daemon's own `wsPeek` (dirty, unpushed, submodules, ignored files: counts), never
+`lose`, tools.ts `wsLoseParts` of the daemon's own `wsPeek` (dirty, unpushed, submodules, ignored files: counts; `unseen`, `kept`: R145), never
 from the model's arguments; `askText`'s list stays as it was. Ai.tsx `Message`, given the view (`AiView`: the AI page's
 `view`, a bot's chat), draws each as the sidebar's bulk ask does (ui.tsx `AskRowView` of wsRow.ts `wsRiskRow`) with
 text.ts `bulkRisk` over them and *Untick risky ones*; answered, each row keeps its `said`. One no longer in the view, or a

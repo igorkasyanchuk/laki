@@ -384,7 +384,7 @@ export function BackupField({ api }: { api: BackupApi }) {
 // Settings › General › Sync (daemon settingsSync.ts, laki sync): settings, workflows and extensions through a private
 // git repo of yours; a sync only when asked. A conflict waits for Finish (its files fixed, by you or an agent) or Undo;
 // a secret-looking value stops it, with Don't send and Send anyway
-type SyncState = { repo?: string; branch?: string; at?: number; dir?: string; theirs?: boolean; mine?: boolean; ask?: boolean; conflicts?: string[]; secrets?: { file: string; kind: string }[] }
+type SyncState = { repo?: string; branch?: string; at?: number; dir?: string; theirs?: boolean; mine?: boolean; ask?: boolean; lacks?: { workflows: string[]; widgets: string[] } /* R147: here, not in the repo */; aside?: string /* where what was here is kept */; conflicts?: string[]; secrets?: { file: string; kind: string }[] }
 type Mode = 'both' | 'pull' | 'push'
 export function SyncField({ call }: { call: Call }) {
   const [s, setS] = useState<SyncState | null>(null)
@@ -421,6 +421,9 @@ export function SyncField({ call }: { call: Call }) {
         <div className="setting-box">
           <b>Both sides have settings</b>
           <p className="muted small">The repo and this Mac each have their own. Merge both keeps the two (a setting changed on both waits for you), or take the repo's over this Mac's.</p>
+          {([['workflow', s.lacks?.workflows], ['extension', s.lacks?.widgets]] as const).map(([what, names]) => !!names?.length && (
+            <p key={what} className="warn small">The repo has none of {names.length === 1 ? `this ${what}` : `these ${names.length} ${what}s`}: {names.join(', ')}. Use the repository's removes {names.length === 1 ? 'it' : 'them'} here, a copy kept.</p>
+          ))}
           <div className="row-buttons">
             <button type="button" className="primary" disabled={!!busy} onClick={() => connect({ repo: s.repo, first: 'merge' })}>
               Merge both
@@ -434,6 +437,7 @@ export function SyncField({ call }: { call: Call }) {
           </div>
         </div>
       )}
+      {s.aside && <p className="muted small">What this Mac had before is kept in <span className="mono">{s.aside}</span></p>}
       {s.repo && !s.ask && (
         <>
           <div className="row cli-row">

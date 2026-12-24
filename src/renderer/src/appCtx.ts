@@ -14,6 +14,7 @@ import type { Edit, PanelApi, PanelTab } from './SidePanel'
 import { AGENT_COLORS, load, type IconName, type MenuItem, type useRowDrag } from './ui'
 import type { Achievement } from '../../shared/achievements'
 import type { AppInfo, RowMark, SkillInfo, WidgetsApi } from './Settings'
+import type { PeekText } from './peek'
 import type { Step, StepId } from '../../shared/nextStep'
 import type { Inserted, Inserts } from './PromptInput'
 import type { SayModal } from '../../shared/widget'
@@ -254,7 +255,7 @@ export type AppBase = {
   markUnread: (id: string) => Promise<unknown>
   moveWs: (d: number) => void | undefined
   narrow: boolean
-  needAfter: (from?: string) => TabView
+  needAfter: (from?: string) => TabView | undefined
   needing: TabView[]
   needsYou: (t: TabView) => boolean
   newFor: string | undefined
@@ -484,7 +485,7 @@ export type AppBase = {
   labelApi: (w: WorkspaceView) => LabelApi
   pageSeen: (id: string, url: string, title: string) => void
   paneDeps: (id: string) => unknown[]
-  paneNow: RefObject<{ openPath: (tab: string, path: string) => Promise<void>; openCode: (tab: string) => (path: string, line: number | undefined, other: boolean) => undefined; selectionTo: (id: string) => (text: string, how: SelectionUse) => void; peekImage: (id: string) => (path: string) => Promise<string | null | undefined>; peekText: (id: string) => (path: string) => Promise<string | null | undefined>; readerApi: ReaderApi; turnApi: (ws: string) => TurnApi; }>
+  paneNow: RefObject<{ openPath: (tab: string, path: string) => Promise<void>; openCode: (tab: string) => (path: string, line: number | undefined, other: boolean) => undefined; selectionTo: (id: string) => (text: string, how: SelectionUse) => void; peekImage: (id: string) => (path: string) => Promise<string | null | undefined>; peekDoc: (id: string) => (path: string) => Promise<PeekText | undefined | null>; readerApi: ReaderApi; turnApi: (ws: string) => TurnApi; }>
   previewW: number | null
   queueRemove: (t: TabView, i?: number) => void
   queueSave: (t: TabView, queue: string[], was: string[], from?: number[]) => Promise<boolean>
@@ -527,4 +528,4 @@ export type AppBase = {
 // and what the parts App builds first give the ones after: the menus (menusOf), the Layout menu (layoutOf)
 export type AppCtx = AppBase & ReturnType<typeof menusOf> & ReturnType<typeof layoutOf> & ReturnType<typeof sideOf>
 
-export const STEP_ICON: Record<StepId, IconName> = { continue: 'run', signin: 'lock', answer: 'bell', plan: 'clipboardCheck', check: 'alertCircle', restack: 'gitBranch', opResolve: 'conflict', opContinue: 'gitBranch', conflict: 'conflict', ci: 'ciFail', review: 'pr', merge: 'gitMerge', archive: 'archive', look: 'changes', ship: 'ship', working: 'pr', wait: 'pr' } // One next step's button
+export const STEP_ICON: Record<StepId, IconName> = { continue: 'run', signin: 'lock', setup: 'terminal', answer: 'bell', plan: 'clipboardCheck', check: 'alertCircle', restack: 'gitBranch', opResolve: 'conflict', opContinue: 'gitBranch', conflict: 'conflict', ci: 'ciFail', review: 'pr', merge: 'gitMerge', archive: 'archive', look: 'changes', ship: 'ship', working: 'pr', wait: 'pr' } // One next step's button

@@ -239,7 +239,7 @@ tests' fake Bot API (localhost only). Tested in `test/telegram.test.ts`.
 
 Archive on merge (`archiveMerged`, after `autoPR` in `scanPR`; `settings.archiveMerged`, off by default): a worktree
 whose PR is MERGED, with no tracked tab other than idle, `rev-list <head>..HEAD` 0 and `wsArchive` `ifClean` (status,
-uncommitted work in a submodule, ignored files of its own: `unsaved`, `docs/dev/api.md`; the log names which); once per
+uncommitted or unpushed work in a submodule, ignored files of its own: `unsaved`, `docs/dev/api.md`; the log names which); once per
 PR (`autoArchived`: an Undo stays). It broadcasts `archived`, which App toasts with Undo (`wsRestore`); a merged PR's
 row says *merged* while the setting is on.
 
@@ -302,5 +302,9 @@ once (Laki's own: no rate), any other wait after `settings.waitCardAfter` minute
 the workspace and the ask; Open tab (the `focus` event; main brings Laki forward, shared/ask.ts `OPEN_TAB`), Allow and Deny for a permission ask read whole (`answer` first
 or last); none under Do not disturb, a muted or a hidden workspace; once per wait; `alertClose` closes it as the tab
 stops waiting (checked each second).
+
+R152: a Done check over to you and a goal that stopped push by `phoneOver` (phone.ts): the tab is idle with no menu, so
+`phone`'s waiting push, which looks at both, would drop it. The plain wait's row, no buttons, once; yours alone mutes it
+(`ownMute`: a bot's mute doesn't); at the Mac it goes after `pushAfter` if it still stands.
 
 R94: a bot's "not done yet" push (bots.ts, phone.ts `botPhone`) goes once a fact: the last one pushed is kept per bot (`phoneSaid`) and an equal one at a later wake-up isn't pushed again; a changed fact is, and a Done with nothing against it clears it.

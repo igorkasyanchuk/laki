@@ -111,7 +111,7 @@ let faceCss: Promise<unknown> | undefined
 export function chromeOf(r: ChromeIn) {
   const { achKept, allows, archive, byId, call, dialog, dropOn, dropProps, fail, find, flowsOn, hist, historyOn, kh, kindOf, kt, live, narrow, needing, needsYou, openMenu, order, picking, pickKey, placeName, prAct, prFix, gitOpAct, gitOpItems, project, projOf, projWords, quickNew, radarHid, rail, railKind, railOf, railTo, railW, railWords, rawKind, runsSeen, selectTab, setDialog, setPicking, setSideOpen, setStrip, settings, setWsId, showPanel, sideOpen, sideOpens, specsOn, startMenu, strips, tab, tabs, timers, tint, toast, travel, video, view, watches, widgetApi, widgetsNow, ws, wsActions, wsHere, wsMenu, wsTabMenu } = r
   const schedulesFor = schedulesOf(dialog)
-  const ports = ws ? portsOf([...ws.ports, ...(ws.hostPorts ?? [])], ws.tunnels).filter(p => p !== ws.port || !!project?.kind) : [] // $PORT has its own, always (a terminal: none, its ports as any)
+  const ports = ws ? portsOf(ws.ports, ws.tunnels).filter(p => p !== ws.port || !!project?.kind) : [] // $PORT has its own, always; the rest: the ones exposed, till stopped (F95)
   // ✕ beside a port something of the workspace listens on: stops it, once you say so
   const portStop = (ws: WorkspaceView, port: number) => {
     const p = ws.procs?.[port]
@@ -158,6 +158,7 @@ export function chromeOf(r: ChromeIn) {
     if (s.id === 'signin') return void api.call('signIn', { tab: s.tab ?? '', act: 'open' }).catch(e => toast((e as Error).message)) // its own login, in a terminal tab (the band's Sign in)
     if (s.id === 'continue') return void call('send', { target: s.tab ?? '', text: 'continue' }).catch(() => {})
     if (s.id === 'opResolve' || s.id === 'opContinue') return void gitOpAct(w, s.id === 'opResolve' ? 'resolve' : 'continue')
+    if (s.id === 'setup') return void call<TabView>('run', { ws: w.id, script: 'setup' }).then(selectTab, () => {})
     if (s.id === 'conflict' || s.id === 'ci' || s.id === 'review') return void prFix(w, s.id)
     if (s.id === 'merge') return void prAct(w, 'merge')
     if (s.id === 'restack' && s.stack) return void moveStack(w)

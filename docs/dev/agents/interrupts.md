@@ -7,6 +7,9 @@ over 12s; a `running` hook in between cancels it. The ask's `perm` goes with it.
 with no hook and no key (a resumed chat's recap): `sweepRunning` (every 2s) sets a running tab idle after 4s
 without output when its last 15 lines lack "esc to interrupt" (claude and codex show it, and redraw, while
 they work).
+An Esc typed before its turn began (a prompt still on its way): that turn's first hook ends those checks, and `sweepRunning` settles it: a quiet screen with
+*Interrupted* under an old `esc to interrupt` line is idle (`escEnded`), unless the title says it works. Only after an Esc or ⌃C (`stopKey`), this turn's or up to
+30 s before it: a draft or codex's title may say the word under a line that still works. A bot that waits on it is told (`followStopped`), once an Esc (`stopTold`).
 
 `send`'s `mode` (#4, core's `sendMode`; `laki send --queue|--steer|--interrupt`, MCP's `laki_send` `mode`): to an agent
 at work (running, no limit, awake, under its cap) `queue` is `whenIdle`, `steer` is `send`'s own `steer` where the

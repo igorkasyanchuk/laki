@@ -9,7 +9,7 @@ import { ago, prState } from './Info'
 import { prNo, rmVerdict, type RmState } from './text'
 import type { AskChip, AskRow } from './ui'
 
-export type Lose = { dirty?: number; ahead?: number; unpushed?: number; subs?: number; ignored?: number; op?: string }
+export type Lose = { dirty?: number; ahead?: number; unpushed?: number; subs?: number; ignored?: number; op?: string; unseen?: boolean; kept?: boolean }
 const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`
 
 export function wsRiskRow(w: WorkspaceView, view: Pick<View, 'tabs' | 'workspaces' | 'projects' | 'settings' | 'caps' | 'api'>, archive: boolean, lose: Lose = {}): { row: AskRow; state: RmState } {
@@ -22,7 +22,7 @@ export function wsRiskRow(w: WorkspaceView, view: Pick<View, 'tabs' | 'workspace
   const kids = view.workspaces.filter(x => x.parent === w.id && !x.archived).length
   const keptArts = archive || view.settings?.keepStorage !== false
   const pr = w.pr
-  const state: RmState = { archive, kept: (archive || kept) && !w.host && !cs, trash: kept ? trash : undefined, kids, cs: stops, worktree: w.kind === 'worktree', dirty: lose.dirty, subs: lose.subs, ignored: lose.ignored, op: lose.op, ahead: lose.ahead, unpushed: lose.unpushed, lost: !stops, pr, busy, artifacts: w.artifacts ?? 0, keptArts }
+  const state: RmState = { archive, kept: (archive || kept) && !w.host && !cs, trash: kept ? trash : undefined, kids, cs: stops, worktree: w.kind === 'worktree', dirty: lose.dirty, subs: lose.subs, ignored: lose.ignored, op: lose.op, unseen: lose.unseen, saved: lose.kept, ahead: lose.ahead, unpushed: lose.unpushed, lost: !stops, pr, busy, artifacts: w.artifacts ?? 0, keptArts }
   const chips: AskChip[] = []
   if (pr) chips.push({ text: `${prNo(pr)} ${prState(pr)}${pr.author ? ` · ${pr.mine ? 'you' : pr.author}` : ''}`, pr: prState(pr) })
   if (w.fromBot) chips.push({ text: `by ${w.fromBot.name}` })
@@ -31,6 +31,8 @@ export function wsRiskRow(w: WorkspaceView, view: Pick<View, 'tabs' | 'workspace
   if (lose.subs) chips.push({ text: `${n(lose.subs, 'submodule')} changed`, tone: 'bad' })
   if (lose.ignored) chips.push({ text: n(lose.ignored, 'ignored file'), tone: 'bad' })
   if (lose.op) chips.push({ text: `${lose.op} paused`, tone: 'bad' })
+  if (lose.unseen && !stops) chips.push({ text: "couldn't be checked", tone: 'warn' })
+  if (lose.kept) chips.push({ text: 'files Archive kept', tone: 'warn' })
   if (busy) chips.push({ text: `${n(busy, 'agent')} at work`, tone: 'warn' })
   else if (tabs.length) chips.push({ text: n(tabs.length, 'tab') })
   if (w.artifacts) chips.push({ text: n(w.artifacts, 'artifact'), tone: keptArts ? undefined : 'warn' })

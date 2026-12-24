@@ -18,7 +18,7 @@ import { reviewSteps } from './ai.ts'
 import * as cs from './codespace.ts'
 import { hookChanges, RUNNER_SPECS, SHIP_HOOKS } from './gitFence.ts'
 import { writeAtomic } from '../shared/conn.ts'
-import { type At, agentCaller, callerAgent, causeEv, causeRun, changed, checks, exec, findProject, findWs, type GateOpts, gated, ghSays, git, gitGuard, hasRef, noNested, presets, projectConfig, proofs, prs, replaceTab, save, sessions, state, wsLog, wsPeek, wsVars } from './core.ts'
+import { type At, agentCaller, callerAgent, causeEv, causeRun, changed, checks, exec, findProject, findWs, type GateOpts, gated, ghSays, git, gitGuard, hasRef, noNested, presets, projectConfig, proofs, prs, q, replaceTab, save, sessions, state, wsLog, wsPeek, wsVars } from './core.ts'
 import { gAt, inside, treeOf, turnIndex } from './files.ts'
 import * as gitlab from './gitlab.ts'
 import { chatRead } from './meters.ts'
@@ -575,7 +575,7 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
     '  w="$c"',
     '  hook post-commit || true',
     'fi',
-    ...(mode === 'commit' ? [] : ['chk', 'git push origin "$w:refs/heads/$LAKI_BRANCH"', 'git branch -q -u "origin/$LAKI_BRANCH" "$LAKI_BRANCH" 2>/dev/null || true']),
+    ...(mode === 'commit' ? [] : ['chk', 'git push origin "${w}:refs/heads/${LAKI_BRANCH}"', 'git branch -q -u "origin/$LAKI_BRANCH" "$LAKI_BRANCH" 2>/dev/null || true']),
     ...(mode !== 'pr'
       ? []
       : [
@@ -590,7 +590,8 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   const words: Record<string, string> = prTitle ? { LAKI_TITLE: prTitle, LAKI_BODY: body ?? '' } : {}
   const made = `${index}.made`
   await exec(ws, 'rm', ['-f', made]).catch(() => {}) // a ship's before that never got to its scan
-  const tab = replaceTab(ws.id, 'ship', script, { LAKI_MSG: withTrailers(message, trailersOf(ws)), LAKI_BRANCH: ws.branch, LAKI_TREE: tree, LAKI_PARENT: parent, LAKI_INDEX: index, LAKI_MADE: made, ...(snap && { LAKI_HOOKS: snap }), ...(sums && { LAKI_SUMS: sums }), ...words, ...(reviewers.length && { LAKI_REVIEWERS: reviewers.join(',') }), ...(lab ? { LAKI_BASE: base } : { LAKI_HEAD: head, ...(B && { LAKI_BASE: base }) }), ...(repo && { LAKI_REPO: repo }) }, undefined, agent, o)
+  // R162: POSIX sh, run by sh: your login shell (zsh and fish don't read it the same) only gives it its PATH
+  const tab = replaceTab(ws.id, 'ship', `exec /bin/sh -c ${q(script)}`, { LAKI_MSG: withTrailers(message, trailersOf(ws)), LAKI_BRANCH: ws.branch, LAKI_TREE: tree, LAKI_PARENT: parent, LAKI_INDEX: index, LAKI_MADE: made, ...(snap && { LAKI_HOOKS: snap }), ...(sums && { LAKI_SUMS: sums }), ...words, ...(reviewers.length && { LAKI_REVIEWERS: reviewers.join(',') }), ...(lab ? { LAKI_BASE: base } : { LAKI_HEAD: head, ...(B && { LAKI_BASE: base }) }), ...(repo && { LAKI_REPO: repo }) }, undefined, agent, o)
   sessions.get(tab.id)!.onExit = code => {
     changed()
     pushedMaybe(ws.id) // pushed: the timer's scans ask gh for its PR again

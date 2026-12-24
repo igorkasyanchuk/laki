@@ -71,7 +71,7 @@ export async function sendWith<R extends object>(p: { target: string; model?: un
   try {
     if (flags) {
       ready(tab, model ? 'model' : 'effort')
-      const busy = (await behind())(tab)
+      const busy = (await behind([tab]))(tab)
       if (busy) throw new Error(`${tab.name}'s ${model ? 'model' : 'effort'} for one turn needs a restart, and ${busy}: once that ends, or keep it`)
       ready(tab, model ? 'model' : 'effort')
       sleepNow(tab.id) // what's sent next wakes it, with these (agentCmd.ts), and waits until it's up
@@ -149,7 +149,7 @@ async function putBack(tab: Tab) {
   if (!b || !free() || halfTyped(tab.id)) return // a line you're typing there: it would be lost, or go with the command
   if (b.flags) {
     // later (turnBackTick): what's queued goes to it, a usage limit's turn goes on after it, what runs would end with it
-    if (tab.queue?.length || rtOf(tab.id).limit || (await behind())(tab) || !free() || halfTyped(tab.id)) return
+    if (tab.queue?.length || rtOf(tab.id).limit || (await behind([tab]))(tab) || !free() || halfTyped(tab.id)) return
     delete b.flags
     tidy(tab), save()
     sleepNow(tab.id), wake(tab.id) // its own flags again; what's sent meanwhile waits

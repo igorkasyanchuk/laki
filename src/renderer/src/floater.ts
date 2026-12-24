@@ -124,6 +124,7 @@ type Bridge = {
     talkAnswer: (tab: string, n: number, label: string, say?: string) => Promise<{ error?: string }>
     talkList?: () => Promise<TalkTab[]>
     onTalkHeld?: (cb: (id: string) => void) => void
+    onTalkBc?: (cb: (on: boolean) => void) => void // B36
     talkCard?: (text: string) => Promise<{ card?: string; pick?: string; refuse?: string; none?: boolean }>
     talkCardStop?: () => void
     talkFlows?: () => Promise<TalkFlow[]>
@@ -1271,6 +1272,7 @@ function talkPage() {
     speakOut(n.text, next)
   }
   bridge?.onTalkHeld?.(id => (held = id))
+  bridge?.onTalkBc?.(setBroadcast)
   bridge?.onTalkNote?.(n => {
     if (!convo) return
     if (n.kind === 'end') return endConvo('Quiet or Recording mode is on: the conversation ended')

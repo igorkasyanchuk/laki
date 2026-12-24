@@ -2,7 +2,8 @@
 // bridge's (a notification's tab, laki:// links, the menu bar's screenshot); connected once, with the first render's
 // handlers (a: App's setters, refs and the handlers it reads, as before this moved out of App)
 // the events that notify or toast about a workspace: none for one Recording mode hides
-import { plainLine, POPUP } from '../../shared/island'
+import { CLICK, plainLine, POPUP } from '../../shared/island'
+import { runClick } from './noteClicks'
 import type { AppInfo } from './Settings'
 import type { Call } from '../../shared/api'
 import { type Dialog, wsName } from './appCtx'
@@ -218,7 +219,7 @@ export function useDaemon(a: DaemonCtx) {
         const name = t?.name ?? 'its agent'
         const what = noteCut(String(m.text ?? ''))
         const text = m.failed ? `Not sent to ${name}: ${m.failed} (${what})` : `${m.queued ? `Queued for ${name}, busy now` : `Sent to ${name}`}: ${what}`
-        notify('Message for later', text, m.failed ? '' : String(m.tab), () => t && selectTab(t.id), viewRef.current?.settings.notifySound)
+        notify('Message for later', text, m.failed ? '' : String(m.tab), () => t && (setDialog(null), selectTab(t.id)), viewRef.current?.settings.notifySound)
         toast(text.slice(0, 160), undefined, undefined, !m.failed)
       } else if (m.ev === 'scheduled') {
         // T1: a scheduled run waits for you, failed, or (Tell me: always) is done: a notification and a toast to it
@@ -382,7 +383,7 @@ export function useDaemon(a: DaemonCtx) {
     })
     api.connect()
     // a notification's, a bubble's or the menu bar's: over any page, as ⌘J; its row unfolded into sight (below)
-    bridge?.onFocusTab((id, panel, file) => id === NEEDS ? openNeeds() : id.startsWith(POPUP) ? setShows(q => showPick(q, id.slice(POPUP.length))) : (setDialog(null), selectTab(id), (w => (panel === 'changes' && showPanel('changes', w && file ? { ws: w, path: file } : undefined), w && setReveal(r => [...r, w])))(viewRef.current?.tabs.find(t => t.id === id)?.workspace), (scrolledTo.current = null), setScrollAsk(n => n + 1)))
+    bridge?.onFocusTab((id, panel, file) => id === NEEDS ? openNeeds() : id.startsWith(CLICK) ? runClick(id) : id.startsWith(POPUP) ? setShows(q => showPick(q, id.slice(POPUP.length))) : (setDialog(null), selectTab(id), (w => (panel === 'changes' && showPanel('changes', w && file ? { ws: w, path: file } : undefined), w && setReveal(r => [...r, w])))(viewRef.current?.tabs.find(t => t.id === id)?.workspace), (scrolledTo.current = null), setScrollAsk(n => n + 1)))
     bridge?.onDeepLink?.(setLink)
     onLakiLink(setLink) // a laki:// link in the app (the AI's to a workspace): routed here, as the Dock's
     bridge?.onAlertPic?.(id => (p => p && setShows(q => showNow(q, { ...p, key: Date.now() + Math.random() })))(alertPics.get(id))) // U57: you clicked its card's thumbnail

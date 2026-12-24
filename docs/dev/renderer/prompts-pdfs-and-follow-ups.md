@@ -92,3 +92,26 @@ page* (the menu, Changes) is another thing: the page live, with its scripts and 
 `joinTail` puts it onto the Reader's lines, the ones before the same objects. No capability: an older daemon sends it whole. Its lines
 are `ReaderRows` (memo, U124): the box's draft, a quote and the tab's progress draw none again; what a line does goes through
 `acts` and `tabOf` (the latest render's), an extension's chips through the `Chips` context.
+
+**A chat past 400 messages** (U164): `ReaderRows` gets how many messages are above the window (`earlier`) and keys each row by its
+message's place in the whole chat (places.ts `rowKey`), so as the window slides the rows left are the same nodes and the
+browser's scroll anchoring holds what you read; the opened hidden runs are kept by those places too. A chat's code blocks
+have *Wrap* (MarkdownView.tsx, one choice for all, `laki.codeWrap`), and its table is 70% of the pane at most
+(`.md-table.in-chat`, `cqb`: `.reader-scroll` is a size container) and scrolls under its header.
+
+**A message on its way** (U132): the box's `send` draws it at the chat's end at once (`.rd-way`: *Sending…*, *Sent*, *<agent> reads it at its
+next step*), till a later line of yours in the transcript holds its words (readerTurns.ts `landed`, by places in the whole chat; without its pictures' paths, `words`: the agent takes those out);
+the render that has the real one leaves `.rd-live` off, so it takes the bubble's place with no entrance. Queued by Laki: the
+queue's strip has it. What's left 5 s after the turn is over goes. claude writes a message typed into a running turn as a
+`queued_command` attachment: share.ts `chatOf` reads it as a line of yours.
+
+**A long answer from its start** (U133, `ReaderBar.tsx`, readerTurns.ts `readingAt`): an answer of 1.3 panes or more. At the chat's end
+(its turn over) `.rd-end.rd-start` offers *Read from the start* (`holdAt` its first line, unpinned); *New reply* and *Latest* go
+before it. Inside it `.rd-read` lies over the chat, no height of its own: your question (`toMsg`), the section
+(`outlineItems`), a line that fills. `readStore` measures only the row under the top edge, once a frame, from the Reader's own
+`onScroll` and as a turn ends, and is a store of its own: a scroll draws the bar, never the chat. A phone has no sections.
+
+**A file's hover card in the Reader** (U165): an answer's file link has the terminal's card (LinkPeek.tsx `usePeek`, a PR link's too), read
+by `ReaderApi.peek` (App's `peekImage`, `peekDoc`), for a picture, a Markdown file or a plain text (peek.ts `peekOf`: never
+`.env`); a click on the card opens the file. From the keyboard the focused link shows it, Tab goes in, Esc closes it. A touch
+screen has no hover: a tap opens the file.

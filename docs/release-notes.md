@@ -5,8 +5,48 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- What you send from the Reader is in the chat at once: it rises from the box, says Sending…, Sent, or that the agent reads it at its next step, and becomes the chat's own line. A message you send Claude mid-turn stays in its chat now; it was left out.
+- A long answer in the Reader reads from its start: *Read from the start* at the chat's end takes you to its first line, and as you read a bar has your question, the section you're in (a menu of them) and how far you are. The ▲▼ buttons no longer hide under the glass at the top.
+- A finished turn in the Reader folds into one line, *Worked 4 min · 38 steps*, and its answer stays; a click opens it, at the failed step if one failed, and ⌘F finds what's folded. The turn at work shows as before. Settings › Layout › Tool calls in the Reader › *Show all* brings every step back.
+- The Reader keeps the place you read as new messages come, in a chat past 400 messages too.
+- The Reader shows a file as you hover its name (Markdown, text, a picture), as the terminal does. The card stays inside the window and scrolls through files up to 500 KB (50 KB before); a bigger one shows its start.
+- In a chat, *Wrap* on a code block breaks its long lines (in every block), and a tall table scrolls in its own box under its header.
+- A setup script that fails is said over its agent's box and on the workspace's row, with its last lines, *Run setup again*, *Tell the agent* and *Dismiss*; it used to go unseen while the agent started in a half-made worktree.
+- Fix failing CI waits when the same checks fail on the PR's base branch too, and says *Red on main too*, instead of sending the agent after a failure that isn't its own.
+- ⌘J goes to everything that waits for your answer: a window an agent put up, a bot or a workflow run that asks too, not only agents' tabs. It said *Nothing needs you* with those in the list.
+- `laki next`: what needs you now, over every workspace, in the terminal: questions first, then what broke, then what can move on, with the command that does it (`--count` for a shell prompt, `--json` for a script).
+- Bots › Board: a card has buttons for the workspaces its bot works in, their PRs, and the links and files its last answer names. × closes a card on the board only; a new answer or question brings it back.
+- A click on a notification about a bot, a workflow run, a stuck PR, a scheduled run or a reminder opens that place, not only Laki.
+- An agent that finishes while you're on the Board, in Settings or on another page isn't marked as seen: it gets its dot, its Needs you row and its notification, till you're back on its tab.
+- The text cursor is easy to see in every box and every theme: it takes your accent as text does, not as a fill, which was nearly invisible in some themes and greyed when Laki thought it was behind another app; in Broadcast mode it's back beside its letters in a long message.
+- Laki works with a screen reader (VoiceOver): a terminal's text and what's new in it are read out (Settings › Terminal › *Screen reader*: Auto, On, Off), and so are a menu's items, the results of ⌘K, Find a file and Search chats with how many there are, the open tab, and every toast and card in the corner. A chat says one line as it answers or asks; it read out its whole history and every piece of an answer.
+- By the keyboard: Space picks a menu's item, a long menu scrolls to it, the focus goes back to the terminal or the button as the menu closes, and Tab reaches the Review tab.
+- Fixed: Ship pushes when your login shell is zsh, the macOS default: the push failed with `src refspec … does not match any`. Its script runs in sh now, with your login shell's PATH.
 - With *Terminals outlive the daemon* on, opening another copy of Laki (a build beside the installed app) and restarting the daemon from it keeps your agents and shells running, mid-turn too. It ended them all. From this version on: an older daemon still ends them.
 - Laki opened from one of its own tabs starts its daemon. It stopped the old one, then said that `laki` in a Laki tab never starts one.
+- `laki rm`, and an agent deleting a workspace, name everything that would be lost first: submodule changes and commits not pushed, ignored files like your `.env`, and a workspace Laki couldn't check. They were deleted without a word.
+- Fixed: a phone at Answer only could start or retry a bot's batch from its card, and a phone at Full could allow changes past its plan. Both follow the phone's access now: *Cancel* works from any, *Allow the changes* only on the Mac, and a refused pick leaves the card open.
+- Laki watches one port a workspace: its own `$PORT`. No other port is looked for, shown or stopped (an SSH host's neither), and the ⚠ for a server on another workspace's port is gone. Terminals and Browsers have no `PORT`, and nothing is scanned for them. An idle agent with a server on any other port still isn't put to sleep, nor its workspace archived by itself.
+- After a restart each shell tab opens in the folder it was last in: also when that folder has letters beyond English ones, when macOS was slow to say, or when a program ran in front. A folder that's gone is named, and the shell starts in the workspace's.
+- A Done check that fails past its tries, or a goal that can't go on, reaches your phone: its agent is idle by then, and the push was dropped. A bot's *Done:* isn't taken while that check still fails.
+- A bot batch's step ends once its project's Done check passed, so the reduce never reads work the check sent back; one that keeps failing fails the step, and the batch asks you.
+- A bot's batches keep to its limits: under Pause all, with the bot off or past its spend a day, no new step starts (its row says what it waits for, and it goes on after), and Workspaces at once counts all of a bot's batches together. A step stopped by a spend cap waits for you to raise it instead of failing on time.
+- A bot that waits on several agents at once no longer wakes early when one of them finishes your message first, with the bot's own still in its queue.
+- A workflow's Bot block waits when its bot asks you something: it went on with no answer. A bot that messaged another hears that it asks you first, then its answer.
+- A bot hears what a passed Done check left: the reviewer's notes, what you asked for that isn't in the diff, and weakened tests; it decides what to do with them.
+- A bot that gives another bot work hears what came of it, in the thread it asked from, not only that it was taken on; and that nothing will, when the workspace is archived or the other bot is turned off.
+- A helper's *Done:* reaches its lead only once nothing speaks against it: a PR that conflicts or fails its checks holds it back.
+- The weekly backup no longer waits because of some other .tgz in its folder, and Settings' *Needs attention* says when there is no backup after two weeks of work, or the weekly one stopped.
+- A file of Laki's that can't be read for a moment (no permission, too many open files) is kept aside as `.unread-<time>` instead of being written over with an empty one, and a workspace's shared facts refuse a change until they can be read.
+- Sync keeps a copy of your workflows, extensions and synced settings before the repo's take their place, and *Use the repository's* first names the ones the repo hasn't: they were removed with no copy.
+- After a restart a bot hears every agent it waits on in one workspace, not only the first; what an agent told its bot while bots were paused is there after Resume; and two agents that finish while one Done check runs are each told once.
+- Changes and Review read and draw a diff again only when something in it changed, and Review keeps the files you opened with *Load diff*.
+- A long chat with a bot or Laki AI sends its windows and your phone only what changed in it, not all of its messages each time.
+- `laki tab --reuse` with a mode or a sandbox asked for (`--perm plan`) takes only a helper that's in it, else opens a new tab: a read-only review went to one that edits files.
+- Quiet works from a phone at *Answer only*, as it does from Telegram: a tap on it did nothing but show an error.
+- The talk pill covers private details at once when Broadcast mode comes on while it's open (as a screen share starts), not from the next time it opens.
+- An agent stopped with Esc just as it starts no longer shows as working for good when its screen still has its working line.
+- `laki mcp` tells its client of tools turned on or off, and of a followed plan or diff, also when Laki was too busy to answer at that moment: that change was never told.
 
 ## 0.109.0 · Dec 23, 2026
 

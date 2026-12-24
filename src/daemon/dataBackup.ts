@@ -28,7 +28,7 @@ import { rescueRead } from './stateSave.ts'
 import { storageRoot } from './storage.ts'
 
 const MACHINE = ['remote', 'remoteDevices', 'tunnels', 'backupLast', 'sync'] as const // this Mac's remote access and tunnels: their keys stay here
-const SKIP = ['*.tmp', '*.broken-*', '._*', 'bots/*/.vault', '*/.vault', 'bots/*/work', 'widget-data/laki', 'widget-data/*.log', 'widget-data/*.log.1', 'widget-data/*.history'] // writeAtomic's temp files, a store set aside, macOS's AppleDouble copies, a bot's vault (its secrets' files: never in an archive), its work folder (what its tools made: clones, packages, a .env); extensions' logs, kept copies and this daemon's launcher
+const SKIP = ['*.tmp', '*.broken-*', '*.unread-*', '._*', 'bots/*/.vault', '*/.vault', 'bots/*/work', 'widget-data/laki', 'widget-data/*.log', 'widget-data/*.log.1', 'widget-data/*.history'] // writeAtomic's temp files, a store set aside, macOS's AppleDouble copies, a bot's vault (its secrets' files: never in an archive), its work folder (what its tools made: clones, packages, a .env); extensions' logs, kept copies and this daemon's launcher
 const THEIRS = new Set(['bots', 'widget-data', 'workflow-history', 'shared']) // in KEEP since: a backup without one leaves this Mac's as it is
 const STAYS = { bots: 'bots', storage: 'recordings' } as const // R47: such a folder's count in a dry run (the workspaces' storage too; widget-data and workflow-history have none)
 export type Counts = Record<'projects' | 'workspaces' | 'notes' | 'specs' | 'workflows' | 'extensions' | 'aiChats' | 'prompts' | 'reviewComments' | 'bots' | 'recordings', number> & { artifacts?: number /* files, when they went in */ }
@@ -177,12 +177,32 @@ export async function dataBackup(p: { file?: unknown; artifacts?: unknown; dryRu
 // folder, a full disk): one notice and a line in daemon.log, at most once a day. Off unless you turn it on; after your
 // first backup Laki offers it once, into that backup's folder
 export const WEEKLY = /^laki-weekly-\d{4}-\d{2}-\d{2}-\d{6}\.tgz$/
+const OWN = /^laki-(weekly|backup)-\d{4}-\d{2}-\d{2}-\d{6}\.tgz$/ // Back up…'s too (SettingsSystem.tsx stampOf)
 const COPIES = 4
 const DAY = 86400e3
 const every = () => Number(process.env.LAKI_BACKUP_MS) || 7 * DAY
 const folderOf = (d: string) => resolve(homedir(), d.replace(/^~(?=\/|$)/, '.'))
 const named = (t: number) => (d => `laki-weekly-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}-${[d.getHours(), d.getMinutes(), d.getSeconds()].map(x => String(x).padStart(2, '0')).join('')}.tgz`)(new Date(t))
+// R146: Laki's own backups in a folder, and the last one made when it's there under a name of yours: the newest
+function newestIn(folder: string) {
+  const last = state.backupLast?.file
+  const names = readdirSync(folder).filter(n => OWN.test(n) || join(folder, n) === last)
+  return names.map(n => (s => ({ file: join(folder, n), at: s?.isFile() ? s.mtimeMs : -Infinity }))(statSync(join(folder, n), { throwIfNoEntry: false }))).reduce((a, b) => (b.at > a.at ? b : a), { file: '', at: -Infinity })
+}
+// for Settings' Needs attention (health.ts): none ever, with workspaces or bots in a data folder two weeks old (or its oldest
+// workspace); or the weekly one is on and hasn't run for two weeks
+export function backupMissing(now = Date.now()): { id: string; what: string } | undefined {
+  const folder = folderOf(state.settings?.backupDir || BACKUP_DIR)
+  const here = (() => { try { return newestIn(folder).at } catch { return -Infinity } })() // no such folder
+  const last = Math.max(here, state.backupLast?.at ?? -Infinity)
+  const work = state.workspaces.length || state.bots?.length
+  const since = Math.min(statSync(dir).birthtimeMs || Infinity, ...state.workspaces.map(w => w.created))
+  if (last === -Infinity) return work && now - since > 14 * DAY ? { id: 'backup:none', what: 'No backup of your Laki yet: back it up now, or every week' } : undefined
+  if (state.settings?.backupEvery !== 'weekly' || now - last <= 14 * DAY) return
+  return { id: `backup:${new Date(last).toISOString().slice(0, 10)}`, what: `The weekly backup hasn't run since ${new Date(last).toLocaleDateString()}: check its folder` }
+}
 let failedAt = -Infinity
+let skippedAt = -Infinity
 let backing = false
 export async function backupTick(now = Date.now()) {
   const st = state.settings
@@ -193,14 +213,15 @@ export async function backupTick(now = Date.now()) {
   try {
     if (!existsSync(folder) && at === BACKUP_DIR && existsSync(dirname(folder))) mkdirSync(folder) // the default one, made the first time
     if (!existsSync(folder) || !statSync(folder).isDirectory()) throw new Error(`${folder} isn't there`)
-    const newest = Math.max(-Infinity, ...readdirSync(folder).filter(n => n.endsWith('.tgz')).map(n => (s => (s?.isFile() ? s.mtimeMs : -Infinity))(statSync(join(folder, n), { throwIfNoEntry: false }))))
-    if (now - newest < every()) return
+    const newest = newestIn(folder)
+    if (now - newest.at < every()) {
+      if (now - skippedAt >= DAY) (skippedAt = now), log(`weekly backup: not due, ${newest.file} is fresh`)
+      return
+    }
     const file = join(folder, named(now))
     if (existsSync(file)) return // one this second already
     const r = await dataBackup({ file })
-    state.backupLast = { at: now, file, bytes: r.bytes }
-    save()
-    changed()
+    backupKept(r)
     for (const n of readdirSync(folder).filter(n => WEEKLY.test(n)).sort().slice(0, -COPIES)) rmSync(join(folder, n), { force: true }) // dated names: oldest first
   } catch (e) {
     if (now - failedAt < DAY) return
@@ -212,8 +233,11 @@ export async function backupTick(now = Date.now()) {
     backing = false
   }
 }
-// after a backup of yours (laki backup, Back up…): once, if the weekly one was never set, offered into that folder
-export function weeklyOffer(file: string) {
+const backupKept = (r: { file: string; bytes: number }) => ((state.backupLast = { at: Date.now(), file: r.file, bytes: r.bytes }), save(), changed())
+// after a backup of yours (laki backup, Back up…): kept as the last one; then, once, if the weekly one was never set, offered into that folder
+export function weeklyOffer(r: { file: string; bytes: number }) {
+  backupKept(r)
+  const file = r.file
   const st = state.settings
   if (st?.backupOffered || st?.backupEvery !== undefined) return
   settingsSet({ backupOffered: true })

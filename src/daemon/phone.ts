@@ -142,7 +142,9 @@ function groupOf(tab: Tab, a: Ask) {
 export const ownMute = (ws?: Workspace) => !!ws && (!!ws.muted || !!state.projects.find(p => p.id === ws.project)?.muted)
 export const mutedWs = (ws?: Workspace) => ownMute(ws) || (!!ws && botQuiet(ws))
 export const hearHooks: { hears?: (b: Bot) => boolean } = {} // A90: bots.ts botHears: a bot off, paused, resting or past its spend a day hears nothing
-export const batchHooks: { runs?: (ws: string) => boolean } = {} // botBatch.ts: a batch not ended has a step there
+// botBatch.ts: a batch not ended has a step there; W58: a bot's steps at work (a workspace's id, or a name of its own while
+// it's being made), and what a bot may start changed: its batches go on
+export const batchHooks: { runs?: (ws: string) => boolean; busy?: (bot: string) => string[]; free?: () => void } = {}
 // a workspace a bot started, or you gave it (W54), and it still follows is muted for you (its Settings' Muted for you, on unless turned off): the
 // bot hears its agents' asks and finishes. Not while one of them waits on what that bot can't answer (shared/ask.ts
 // botCant), nor once you unmuted it (muted: false) or the bot let it go (stopped, unfollowed, off, deleted, Bots off), nor
@@ -259,6 +261,21 @@ export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = f
   if (kind === 'waiting') setTimeout(() => go(), hold ? Number(process.env.LAKI_PUSH_HOLD_MS) || (state.settings?.pushAfter ?? 90) * 1000 : Number(process.env.LAKI_PUSH_WAIT_MS) || 800) // tests' shorter
   // its turn's end is heard by turns.ts right after this one (core's turnEnds): asked for a tick later
   else setImmediate(() => (p => (p ? void Promise.race([p, new Promise<undefined>(ok => setTimeout(() => ok(undefined), RISK_MS).unref())]).then(r => go(riskSays(r)), () => go()) : go()))(turnRisk.of?.(tab.id)))
+}
+
+// R152: what's over to you once its agent stopped (a Done check failed past its tries, a goal that can't go on): its tab is
+// idle, no menu is up, so phone's waiting push would drop it. Told once, nothing to tap, by the plain wait's row. A bot's
+// mute doesn't keep it from you: it's yours to decide (yours does). At the Mac it goes only if it still stands after pushAfter
+export function phoneOver(tab: Tab, text: string, bell: boolean, still: () => boolean) {
+  const go = () => {
+    const ws = state.workspaces.find(x => x.id === tab.workspace)
+    const t = bell ? to('waiting', true, tab.workspace) : rowOf(to('waiting', false, tab.workspace), 'wait')
+    if ((!t.hook && !t.tg && !t.sl) || !still() || (!bell && (tab.muted || ownMute(ws))) || hidden(ws) || quiet(ws, true)) return
+    send(t, { event: 'waiting', workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, question: redact(text).slice(0, 500) }, undefined, { slTaps: false })
+  }
+  if (bell || !holding()) return go()
+  log(`push held: ${tab.name}'s is over to you, you're at the Mac: to the phone in ${state.settings?.pushAfter ?? 90} s if it still is`)
+  setTimeout(go, Number(process.env.LAKI_PUSH_HOLD_MS) || (state.settings?.pushAfter ?? 90) * 1000).unref()
 }
 
 // a turn running too long (turns.ts longTurnTick), or an agent failing the same command (loop: core's loopCount, held

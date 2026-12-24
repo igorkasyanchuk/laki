@@ -96,6 +96,8 @@ test('contrast: every theme is readable', () => {
     for (const [k, what] of [[0.07, 'fg'], [0.11, 'fg'], [(pick - 6) / 100, 'accent'], [pick / 100, 'accent']] as const) need(`a Needs you choice (${what} ${Math.round(k * 100)}%)`, c.fg, mix(c[what].slice(0, 7), c.raised.slice(0, 7), k), 4.5)
     // the accent as text: applyTheme's --accent-ink
     for (const b of [...bg, c.panel, ...side]) need('accent text', readable(c.accent, [...bg, c.panel, ...side]), b, 4.5)
+    // R164: and every field's caret (styles.css: --accent-ink), with an accent of your own that suits no theme too
+    for (const own of ['#ffd400', '#808080', '#101010', '#fafafa']) for (const b of [...bg, c.panel, ...side]) need(`the caret, your accent ${own}`, readable(own, [...bg, c.panel, ...side]), b, 4.5)
     // V5's translucent sidebar: its tint of the sidebar's color over the brightest and the darkest wallpaper, the worst
     // the material can be; the sidebar's text and hints there (materialInk) still pass AA
     const ink = materialInk(c.side, c.fg, c.muted)!

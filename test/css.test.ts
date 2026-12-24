@@ -516,7 +516,7 @@ test('V84: a narrow Reader gives Copy and Reply a row under the last line, a tou
   const css = sheet('reader.css')
   const measure = /\.reader \{ --rd-measure: (\w+); \}/.exec(css)?.[1]
   assert.ok(css.includes(`@media not (pointer: coarse) { @container (max-width: calc(${measure} + 144px)) { .rd-agent:has(> .msg-acts) { padding-bottom: calc(var(--h-s) + 2 * var(--sp-1) + 2px); } } }`))
-  assert.match(css, /\.reader-scroll \{[^}]*container-type: inline-size;/)
+  assert.match(css, /\.reader-scroll \{[^}]*container-type: size;/)
   assert.match(css, /@media \(pointer: coarse\) \{ \.rd-agent > \.msg-acts \{ position: static;/)
 })
 
@@ -565,4 +565,13 @@ test('V89: back and forward slide the page alone, each its own way, on the page 
   const morph = ui.slice(ui.indexOf('export function pageMorph'))
   assert.ok(morph.indexOf('if (!morphOk()) return fn()') < morph.indexOf('way(go)'), 'Motion: None, Reduce motion, a window away, ui-smoke: no slide')
   assert.match(sheet('App.tsx'), /pageMorph\(\(\) => \{\n\s*h\.going = JSON\.stringify\(to\)\n[^}]*setDialogNow\(to\.d\)/, 'one transition, none inside it')
+})
+
+// R164: the accent as it is may not read as a thin line (1.4:1 in Brutalist), and html.away greys it with the fills
+test("R164: every field's caret is the accent as text (--accent-ink), one rule for all; html.away leaves it", () => {
+  const files = readdirSync(new URL('../src/renderer/src/', import.meta.url), { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.css'))
+  const rules = files.flatMap(f => [...readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8').matchAll(/caret-color:\s*([^;}]+)/g)].map(m => `${f}: ${m[1].trim()}`))
+  assert.deepEqual(rules.sort(), ['broadcast.css: var(--fg)', 'styles.css: transparent', 'styles.css: var(--accent-ink)'], "a caret's color of its own: the shared rule's, unless there's a reason")
+  assert.match(readFileSync(new URL('../src/renderer/src/styles.css', import.meta.url), 'utf8'), /:where\(input, textarea, \[contenteditable\]\) \{ caret-color: var\(--accent-ink\); \}/)
+  for (const f of files) assert.doesNotMatch(readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8'), /\.away[^{}]*\{[^}]*--accent-ink:/, f)
 })

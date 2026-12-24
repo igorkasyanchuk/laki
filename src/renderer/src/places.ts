@@ -2,6 +2,11 @@
 // memory only
 import type { LeftAt, ReaderLine } from './text.ts'
 
+// U139: what this window shows of its tabs, for the daemon and its own notices: none under a page (Board, Settings, Bots…)
+// or a phone's drawer, so a turn that ends there gets its dot, its Needs you row and its notification. Under a page, tab is
+// still the one selected: the daemon finds its workspace by it (files.ts viewWs: the Review tab's numbers; the words voice knows)
+export const inSight = (o: { drawer: boolean; page: boolean; tab: string | null; tabs: string[] }) => (o.drawer ? { tab: null, tabs: [] as string[] } : { tab: o.tab, tabs: o.page ? [] : o.tabs })
+
 // n: the message at the top, counted from the chat's first (the ones not loaded too); text: how it starts; off: its top
 // from the frame's, px; left, limit: the Reader's own (Latest / New reply, Load earlier)
 export type ReadPlace = { n: number; text: string; off: number; left: LeftAt | null; limit?: number }
@@ -38,3 +43,6 @@ export function joinTail<L>(was: { said: L[]; earlier: number } | undefined, r: 
   if (!was || off < 0 || was.said.length < off + r.tail) return
   return [...was.said.slice(off, off + r.tail), ...(r.said ?? [])]
 }
+// U164: a row's key: its message's place in the whole chat (the ones above the window counted), so a row stays its own as
+// the window of 400 slides and the browser's scroll anchoring holds what you read. part: which of the message's rows
+export const rowKey = (earlier: number, i: number, part = '') => `${part}${earlier + i}`

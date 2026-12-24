@@ -7,17 +7,18 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { type MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react'
+import { type MouseEvent as ReactMouseEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { predictTyping } from './termPredict'
 import type { PredictMode } from './termPredict'
 import { api, bridge, openExternal } from './api'
 import { FindBar } from './Find'
+import type { PeekText } from './peek'
 import { type Big, IMAGE, LinkPeek, MD, type Peek, peekOf, TEXT } from './LinkPeek'
 import { ago } from './Info'
 import { Markdown } from './MarkdownView'
 import { Modal } from './panels'
 import { FONT_SIZE, fontStack, termLook } from './settingsBase'
-import { clock, said, wordTrim } from './text'
+import { clock, said, screenReaderOn, wordTrim } from './text'
 import { termTheme, transparent } from './themes'
 import { ask, BigPic, closeTo, Icon, openFrom } from './ui'
 import { MODS, type Pill, type QuickUse, type SelectionUse, SelPill } from './SelPill'
@@ -60,6 +61,12 @@ const PIC = /(?<=^|[\s'"`(\[<])\.{0,2}\/?(?:[\w@%+.-]+\/)*[\w@%+-][\w@%+.-]*\.(?
 const CODE = /(?<=^|[\s'"`(\[<])(?:\.{0,2}\/?(?:[\w@%+.-]+\/)+[\w@%+-][\w@%+.-]*\.[A-Za-z]\w{0,9}|[\w@%+-][\w@%+.-]*\.[A-Za-z]\w{0,9}(?=:\d))(?::(\d+)(?::\d+|-\d+)?)?(?![\w/])/g
 const PICTURE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)(:|$)/i
 
+// U147: a screen reader is on, by main's word; no bridge (remote access, a phone): undefined, nobody says
+let readerIs: boolean | undefined
+const readerSubs = new Set<() => void>()
+const readerSub = (f: () => void) => (readerSubs.add(f), () => void readerSubs.delete(f))
+bridge?.onScreenReader?.(on => ((readerIs = on), readerSubs.forEach(f => f())))
+
 export function Term({
   tab,
   active = true,
@@ -70,6 +77,7 @@ export function Term({
   editKeys = true,
   theme = '',
   look = termLook({}),
+  reader,
   glide,
   onFile,
   onReply,
@@ -100,6 +108,7 @@ export function Term({
   editKeys?: boolean // ⌘← ⌘→ ⌘⌫ ⌥← ⌥→: EDIT_KEYS
   theme?: string // the app's (themes.ts): the colors come from its CSS
   look?: ReturnType<typeof termLook> // line height, weight, cursor… (Settings)
+  reader?: 'auto' | 'on' | 'off' // U147: Settings' Screen reader
   onFile?: (path: string) => void // a ⌘-clicked file:// link's path
   onReply?: (text: string, at: { x: number; y: number }) => void // Reply on selected text (none: no Reply)
   quick?: SelReply[] // your quick replies, beside Reply (settings.selReplies)
@@ -108,7 +117,7 @@ export function Term({
   onCode?: (path: string, line: number | undefined, other: boolean) => void // a file path in its text clicked (other: ⌥ held)
   codeTo?: 'preview' | 'editor' // where a click opens one (Settings' fileClick), for its hover's words
   image?: (path: string) => Promise<string | undefined | null> // a hovered picture's data URL (an absolute path); null: no card
-  text?: (path: string) => Promise<string | undefined | null> // a hovered Markdown file's text (an absolute path); null: no card
+  text?: (path: string) => Promise<PeekText | undefined | null> // a hovered Markdown file's text (an absolute path); null: no card
   cwd?: string // the workspace's folder: a relative picture path's
   where?: (path: string) => Promise<string | undefined> // a relative path, ⌘-clicked: where it is (the shell's folder now, up: tabPath); none: under cwd
   readOnly?: boolean // K1: an extension's terminal in a cell: shown, no keys
@@ -165,7 +174,7 @@ export function Term({
     peekAt.current = at
     const { clientX: x, clientY: y } = e
     // a Markdown file with no card (not the workspace's): its path and ⌘-click as any file link's
-    const said = (s: string | null | undefined) => (s === null && kind !== 'img' && peekAt.current === at && box.current && (box.current.title = `${abs}\n⌘-click to open`), s)
+    const said = (s: PeekText | null | undefined) => (s === null && kind !== 'img' && peekAt.current === at && box.current && (box.current.title = `${abs}\n⌘-click to open`), s)
     showT.current = window.setTimeout(() => setPeek({ uri: at, x, y, read: abs ? () => whereIs(path).then(f => read!(f || abs)).then(said) : undefined }), 400) // the file ⌘-click opens (whereIs)
     return true
   }
@@ -438,6 +447,10 @@ export function Term({
     Object.assign(xt.term.options, look)
     xt.fit.fit()
   }, [lookKey, xt])
+  const osReader = useSyncExternalStore(readerSub, () => readerIs)
+  useEffect(() => {
+    if (xt) xt.term.options.screenReaderMode = screenReaderOn(reader, osReader)
+  }, [reader, osReader, xt])
   const gliding = !!glide && !still()
   const themeFor = useRef<Terminal | null>(null)
   useEffect(() => {
@@ -511,7 +524,7 @@ export function Term({
       )}
       {find && xt && <FindBar term={xt.term} search={xt.search} seq={findSeq} onClose={() => setClosedAt(findSeq)} />}
       {pill && <SelPill pill={pill} quick={quick} onQuick={onQuick} onReply={onReply} onSelection={onSelection} onDone={() => setPill(null)} />}
-      {peek && <LinkPeek key={peek.uri /* another link: a card of its own */} peek={peek} onEnter={() => clearTimeout(hideT.current)} onLeave={() => peekOff(600)} onOpen={b => openFrom(document.querySelector('.link-peek .lp-img'), () => (peekGone(), setBig(b)))} />}
+      {peek && <LinkPeek key={peek.uri /* another link: a card of its own */} peek={peek} onEnter={() => clearTimeout(hideT.current)} onLeave={() => peekOff(600)} onFile={() => (peekGone(), file.current?.(peek.uri))} onOpen={b => openFrom(document.querySelector('.link-peek .lp-img'), () => (peekGone(), setBig(b)))} />}
       {big && (
         <Modal title={big.size ? `${big.name} · ${big.size}` : big.name} onClose={() => closeTo(() => setBig(null))} loose>
           <div className="art-big lp-big" data-zoom>

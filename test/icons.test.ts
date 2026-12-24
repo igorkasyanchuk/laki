@@ -2,8 +2,22 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { PACKS } from '../src/shared/iconPacks.ts'
-import { ICONS, iconLook, iconOf, iconPx, iconSvg, iconTurns, lookOf, setIconLook } from '../src/shared/icons.ts'
+import { LUCIDE } from '../src/shared/iconLucide.ts'
+import { TABLER } from '../src/shared/iconPacks.ts'
+import { ICONS, iconLook, iconOf, iconPx, iconSvg, iconTurns, lookOf, lucideLoad, setIconLook } from '../src/shared/icons.ts'
+
+const PACKS = { tabler: TABLER, lucide: LUCIDE }
+
+test("icon packs: Lucide's shapes load once asked for (out of the window's first load): Tabler's till then", async () => {
+  const l = lookOf({ iconPack: 'lucide' })
+  assert.equal(iconOf('x', l).inner, TABLER.x)
+  const n = iconTurns()
+  await lucideLoad()
+  assert.equal(iconOf('x', l).inner, LUCIDE.x)
+  assert.equal(iconTurns(), n + 1, 'drawn again')
+  await lucideLoad()
+  assert.equal(iconTurns(), n + 1)
+})
 
 test('icon packs: a look from settings, Tabler by default, a bad value its default', () => {
   assert.deepEqual(lookOf(), { pack: 'tabler', width: 2, size: 14 })

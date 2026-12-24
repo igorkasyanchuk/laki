@@ -50,6 +50,10 @@
   name changed is measured, nothing else). Needs you's head never cuts its title: under 280px (a container query,
   `needs-head`) Allow all and Deny all become an icon with the count; a card's agent name is whole, and under 170px
   (`need`) goes to a line of its own; the workspace's name is cut first.
+- **A chat says one line** (U149): no thread is a live region (Laki AI's, a bot's, a brainstorm's, an extension's, a room's: `role="region"`); aiChat.ts
+  `followChat` (`say`: whose, and its thread, only while on screen) gives `chatSaid` its state before and after: *Reviewer answered*, *needs you: …*, *stopped: an
+  error*, through `chatHeard` (not in Quiet or Recording mode: `hush`, set by the window's `SayRegion`). AppParts.tsx has `SayRegion`: App's, each floated window's, and
+  a room's own (its dialog is modal: the window's isn't read).
 - **Screen readers** (`announce.ts`, App's `SayRegion`: one `#say` element, `.num-sr`, `aria-live="polite"`,
   `aria-atomic`): useDaemon's `turn` event, where Needs you hears of it, says a new ask still open 800 ms on
   (`<workspace> needs you: <its first 4 choices>`) and each finish; `announcer` says the first at once, then a line at most
@@ -142,10 +146,10 @@
   PRs 812 and 815, issue 12; not *PR 12, 2024*, never in code or a link's words: the `GhRepo` context, the project's
   `ghRepo` through `ReaderApi.repo`) into MarkdownView `GhLink`s; an image, by extension; a Markdown file, `MD`, or
   a plain text one, `TEXT` (JSON, pretty-printed by `textShown` when it parses; logs, CSV, YAML, TOML, XML, a diff; no
-  `.env`), a local path only, drawn by MarkdownView's `Markdown` or as text in a `<pre>` (never HTML; its first 30,000
-  characters; the card 540 wide, a picture up to 504 × 360; App's `peekText`, `peekFile` as
-  `peekImage`'s, but no file outside the workspace and its storage folder, nor one over `PEEK_TEXT`, 50 KB by
-  `fileRead`'s `size`: no card), also from the `CODE` provider's
+  `.env`), a local path only, drawn by MarkdownView's `Markdown` or as text in a `<pre>` (never HTML; 30,000
+  characters at a time, more as its end comes near: peek.ts `partTo`; the card 540 wide, a picture up to 504 × 360; App's `peekDoc`, `peekFile` as
+  `peekImage`'s, but no file outside the workspace and its storage folder; one over `PEEK_TEXT`,
+  500 KB by `fileRead`'s `size`: its start and Open), on the pointer's side with more room and never higher than it (`peekPlace`), also from the `CODE` provider's
   hover): from the OSC 8 handler, the
   WebLinksAddon and a link provider of its own for a picture's path in plain text (`PIC`, relative to `cwd`, the
   workspace's folder); App's `peekImage`: `fileRead` (the workspace, else its storage folder), else `aiImage` (pasted

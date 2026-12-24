@@ -4,7 +4,8 @@ A project is a git repository (its top level) or any other folder (`git: false`:
 no branches, diff, PRs or ship). New worktrees go to `worktreesOf` (the folders it makes 0700, a folder you had as it is): the project's `config.worktrees` (the app's only; relative: to the repo),
 else `settings.worktrees` (`~` is home) with a folder per project, else `<data>/worktrees/<project>`; a host's stay in
 `~/.laki-host`. Made ones keep their path. `config` (setup, run, teardown, expose), set in the app, wins field by field over
-the repo's `.laki.json` (`projectConfig`: the project's own folder only, never a worktree's, so a branch, a PR's checkout
+the repo's `.laki.json` (F82: a setup that ends with a code but 0, not closed by you, is `ws.setupFail` (`setupFailed`: its code, tab, last 4 lines `redact`ed), till
+`runSetup` runs it again or `wsSet`'s `setupFail: null`, Dismiss, the user's alone: SetupStrip, the row's mark, nextStep's *Run setup again*) (`projectConfig`: the project's own folder only, never a worktree's, so a branch, a PR's checkout
 or a fork can't swap in its own setup, teardown, run, env, copy or ports). Its branch prefix (#5, core.ts `branchPrefix`):
 the project's own `config.branchPrefix`, else a trusted file's, else `settings.branchPrefix`, else `laki/`, each
 through shared/types.ts `prefixOk` (one git won't take is skipped, not an error); the view's project `branchPrefix`
@@ -123,3 +124,7 @@ throws, so the folder stays. `wsArchive` and `wsRm` return it (`detached { branc
 R111: an id in the trash (`state.wsTrash`) is taken (`uniqueWsId`), as `refs/laki/trash/<id>` is by id. A pair of equal ids
 from before that: as the second one is deleted, `trashKeep` moves the first aside (`aside`: a new id, its ref copied and
 read back, then the old one removed; a move git refuses stops the delete).
+
+R145: the trash never has ignored files (often secrets or big: a ref would put a `.env` in the repo's objects for days) nor a
+submodule's changes or commits, so a workspace with only those gets no record, and the question says so. An archived
+one's kept files are looked for by `refAt`: git failing stops the delete, it isn't none kept.

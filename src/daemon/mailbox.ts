@@ -74,7 +74,8 @@ const KEYS = 64
 const SHARED_MAX = 64 << 10
 type Board = { version: number; keys: Record<string, { value: string; by: string; at: number; ws?: string /* W55: a task board's: its author's workspace */ }> }
 const boardFile = (ws: string) => join(dir, 'shared', `${ws}.json`)
-// a board's text: SHARED_MAX bytes at most (a bigger one is none), never through a link
+// a board's text: SHARED_MAX bytes at most (a bigger one is none), never through a link (none). R148: there but not read now:
+// refused, so a set or rm never writes one fact over all it holds
 function capped(file: string): string | undefined {
   let fd: number | undefined
   try {
@@ -82,8 +83,9 @@ function capped(file: string): string | undefined {
     const buf = Buffer.alloc(SHARED_MAX + 1)
     const n = readSync(fd, buf, 0, buf.length, 0)
     return n > SHARED_MAX ? undefined : buf.toString('utf8', 0, n)
-  } catch {
-    return undefined
+  } catch (e) {
+    if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes((e as NodeJS.ErrnoException).code ?? '')) return undefined
+    throw new Error("the board can't be read now: try again")
   } finally {
     if (fd !== undefined) closeSync(fd)
   }

@@ -159,6 +159,9 @@ Stopped, or past its `timeout:`, the signal takes its ask back (W10, `botRun`): 
 goes, one it's answering is stopped with a line in its chat (*Stopped by the workflow "<name>"*), and what the user asked it goes on. An event an agent sent
 never starts one (`flowEvent`'s refusal names a bot). The palette shows it with Bots on (`view.bots`).
 `test/workflow-bots.test.ts`.
+W61: a turn that ends by asking you (`laki_ask`, a card) is no answer yet: ai.ts gives it as `asks`, bots.ts `botPicked` waits for the
+turn after your pick (or typed words, or what the card did), the block's timeout not counted, a stop ending it; `botAnswers` tells a
+bot that messaged another so, then the answer; a room says the question.
 
 **A wait's time zone** (W17): `Workflow.tz` (`time zone: Europe/Kyiv` in the head line, any name `zoneOf` knows; check() refuses another) and
 `FlowRun.tz`, set as a run starts: its schedule's `tz` (`flowStart`'s), else the file's; Run again keeps a schedule's. `waitEnd` takes it: `until` through

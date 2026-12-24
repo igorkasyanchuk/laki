@@ -26,7 +26,7 @@ export const KEYS = [
   { id: 'chatSearch', label: 'Search chats', key: '⌥⌘F' }, // ⇧⌘F is the filter's
   { id: 'prevPrompt', label: 'Reader: your previous prompt', key: '⌥⌘ArrowUp' }, // Reader.tsx promptJump
   { id: 'nextPrompt', label: 'Reader: your next prompt', key: '⌥⌘ArrowDown' },
-  { id: 'next', label: 'Next tab that needs you', key: '⌘J' },
+  { id: 'next', label: 'Next that needs you', key: '⌘J' },
   { id: 'flipWs', label: 'The workspace you were in before (Tab again with ⌃ down: further back)', key: '⌃Tab' },
   { id: 'sendNext', label: "Send, then the next tab that needs you (the Reader's box, an agent's terminal)", key: '⌥⌘Enter' }, // ⌃⏎ is the terminal's (keyClash)
   { id: 'step', label: "Do the workspace's next step", key: '⌘G' },

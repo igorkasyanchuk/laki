@@ -191,7 +191,7 @@ select:not([multiple], [size], :disabled):hover { --muted: var(--fg); }
 .model-pick:hover > .icon-svg { color: var(--fg); }
 ::selection { background: color-mix(in srgb, var(--accent) var(--sel-a), transparent); color: inherit; } /* --sel-a: themes.ts selAlpha, less where its text wouldn't read */
 html.away ::selection { background: color-mix(in srgb, var(--fg) 16%, transparent); } /* the window not in use: grey */
-:where(input, textarea, [contenteditable]) { caret-color: var(--accent); } /* the caret follows the accent everywhere (a rule's own wins: a PIN's boxes) */
+:where(input, textarea, [contenteditable]) { caret-color: var(--accent-ink); } /* the caret follows the accent everywhere, as text does (R164): readable in every theme, and not greyed with the accent's fills (html.away); a rule's own wins: a PIN's boxes */
 .spacer, .grow { flex: 1; }
 .muted { color: var(--muted); }
 .small { font-size: var(--fs-2); }
@@ -274,7 +274,7 @@ html.away ::selection { background: color-mix(in srgb, var(--fg) 16%, transparen
 .pin-boxes:not(:focus-within):hover .pin-box { border-color: color-mix(in srgb, var(--fg) 28%, var(--line)); }
 .pin-box.full { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: color-mix(in srgb, var(--accent) 6%, var(--bg)); animation: pin-pop 0.18s ease-out; }
 .pin-boxes:focus-within .pin-box.at { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 26%, transparent); }
-.pin-boxes:focus-within .pin-box.at::after { content: ''; width: 2px; height: 42%; border-radius: var(--r-xs); background: var(--accent); animation: pin-caret 1s steps(1) infinite; }
+.pin-boxes:focus-within .pin-box.at::after { content: ''; width: 2px; height: 42%; border-radius: var(--r-xs); background: var(--accent-ink); animation: pin-caret 1s steps(1) infinite; }
 .pin-boxes.bad .pin-box { border-color: color-mix(in srgb, var(--error) 70%, var(--line)); }
 .pin-card > .pin-boxes.shake { animation: pin-shake 0.4s; } /* not its rise's delay */
 .pin-card.ok .pin-box { border-color: color-mix(in srgb, #22c55e 60%, var(--line)); }
@@ -811,7 +811,7 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 .tab:hover { color: var(--fg); background: var(--hover); }
 /* the selected tab: joined to the terminal (--tab-sel: its background, or a lift over a gradient), a bar on
    top in its color or the accent; the others only a faint line in theirs (--tab-c, set inline) */
-.tab { box-shadow: inset 0 2px 0 color-mix(in srgb, var(--tab-c, transparent) 45%, transparent); }
+.tab { position: relative; box-shadow: inset 0 2px 0 color-mix(in srgb, var(--tab-c, transparent) 45%, transparent); }
 .tab.sel { color: var(--fg); background: color-mix(in srgb, var(--ws) var(--ws-mix), var(--tab-sel, var(--term-bg))); border-color: var(--line); box-shadow: inset 0 -2px 0 var(--tab-c, var(--accent)); } /* V1: underlined, as every tab and segment */
 .tab:not(.sel):hover { background: color-mix(in srgb, var(--tab-c, var(--hover)) 14%, var(--hover)); }
 /* a real tab (the top bar's): the bar's line runs up to the selected tab, up its sides and over its top, and never
@@ -855,7 +855,8 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 .app.side-right .rail-edge { left: auto; right: 100%; }
 .app.side-right .rail-auto-pin { left: auto; right: calc(100% + var(--sp-1)); }
 .tab .x { display: inline-grid; place-items: center; background: none; border: none; padding: 0 var(--sp-2); min-width: 20px; min-height: 20px; color: var(--muted); visibility: hidden; }
-.tab:hover .x, .tab.sel .x { visibility: visible; }
+.tab:hover .x, .tab.sel .x, .tab:focus-within .x { visibility: visible; }
+.tab > .tab-go { position: absolute; inset: 0; border-radius: inherit; outline-offset: -2px; pointer-events: none; } /* U146: the keyboard's and a screen reader's button, over the whole tab; the mouse has the tab itself */
 .tab:is(:hover, .sel) .x { color: color-mix(in srgb, currentColor 75%, transparent); } /* the tab's own text color: a look's bright or dark tab keeps it readable */
 .tabbar > .ib, .tab-list > .ib { align-self: center; margin-left: 2px; }
 /* the tabs over the terminals (TabList): the room they have, as many as fit at --tab-min, the rest behind +n */
@@ -979,6 +980,7 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 .menu-list { min-height: 0; overflow-y: auto; }
 .menu-item { display: flex; align-items: center; gap: var(--sp-4); width: 100%; padding: var(--sp-3) var(--sp-4); background: none; border: none; border-radius: var(--r-in); text-align: left; font-size: var(--fs-3); }
 .menu-item:hover { background: var(--hover); }
+.menu-item:focus-visible { outline: none; } /* the keys' one (U144): .sel lights it */
 .menu-item.danger { color: var(--error); }
 .menu-item.indent { padding-left: 26px; }
 .menu-icon { width: 14px; display: inline-flex; color: var(--muted); }
@@ -1474,7 +1476,7 @@ button.nw-chip:hover, .nw-chip.on { background: var(--hover); }
 .check-out { flex-basis: 100%; margin-left: 20px; } .check-out summary { cursor: var(--cur-act); color: var(--muted); }
 .check-out pre, .check-note { margin: 4px 0; max-height: 160px; overflow: auto; padding: var(--sp-3) var(--sp-4); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-m); font: var(--fs-1)/1.45 var(--mono); white-space: pre-wrap; }
 .check-note { margin: 0 12px 8px; font-family: inherit; font-size: var(--fs-3); }
-.hook-strip .queue-head > .icon-svg { color: var(--waiting); } /* hooks not heard (panels.tsx HookStrip) */
+.hook-strip .queue-head > .icon-svg { color: var(--waiting); } .setup-strip .queue-head > .icon-svg { color: var(--error); } /* hooks not heard (panels.tsx HookStrip) */
 .setup-strip .setup-tail { margin: 0; padding: 0 var(--sp-5) var(--sp-3); font: var(--fs-2) / 1.45 var(--mono); color: var(--muted); white-space: pre; overflow: hidden; text-overflow: ellipsis; } /* the setup script's last lines (panels.tsx SetupStrip) */
 .signin-strip .queue-head > .icon-svg { color: var(--error); } /* A2, C6: its agent signed out (panels.tsx SignInStrip) */
 .signin-strip.opened .queue-head > .icon-svg { color: var(--waiting); }
@@ -2185,6 +2187,7 @@ html[data-diff='quiet'] .dl-del .dl-mk { color: var(--del); }
 .md a:hover { text-decoration: underline; }
 .md a:not([href]) { cursor: default; }
 .md-table { overflow-x: auto; position: relative; }
+.md-table.in-chat { max-height: 70cqb; overflow-y: auto; } .md-table.in-chat th { position: sticky; top: 0; background: var(--bg); } /* U164 */
 /* Message N workspaces (panels.tsx MessageManyDialog): the To row's names, each with its agent's status and an ✕ */
 .many-to { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .many-chip { display: inline-flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); font-size: var(--fs-2); }
@@ -2267,7 +2270,8 @@ html[data-diff='quiet'] .dl-del .dl-mk { color: var(--del); }
 .cs-hit > svg { margin-top: var(--sp-1); }
 .cs-text { flex: 1 1 0; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
 .cs-where { flex: 0 0 100%; padding-left: calc(1em + var(--sp-4)); }
-.cs-restore { flex: none; }
+.cs-old { display: flex; align-items: flex-start; gap: var(--sp-3); } .cs-old > .cs-hit { flex: 1; min-width: 0; }
+.cs-restore { flex: none; margin: var(--sp-2) var(--sp-2) 0 0; }
 /* the message a chat search opened the Reader at, lit a moment */
 .rd-hit { outline: 2px solid var(--accent); outline-offset: var(--sp-1); border-radius: var(--r-m); transition: outline-color var(--t-slow) var(--ease-out); }
 .settings-nav-head { margin: 14px 10px 4px; font-size: var(--fs-1); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
@@ -3366,7 +3370,7 @@ form.shown-reply input { flex: 1; min-width: 0; }
 .digest-row { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: var(--sp-2) var(--sp-3); border: 0; border-radius: var(--radius); background: none; color: inherit; text-align: left; font: inherit; cursor: var(--cur-act); }
 .digest-row:hover { background: var(--hover); }
 .digest-row span { color: var(--muted); font-size: var(--fs-2); overflow-wrap: anywhere; }
-.shown-pop-foot { display: flex; align-items: center; gap: var(--sp-5); }
+.shown-pop-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); }
 .shown-more { flex: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notice-foot { flex-wrap: wrap; gap: var(--sp-4); }
 .notice-foot > button:not(.link) { height: 26px; padding: 0 var(--sp-4); }
@@ -3391,6 +3395,7 @@ form.shown-reply input { flex: 1; min-width: 0; }
 .md-code { position: relative; }
 .md-code-head { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line); border-bottom: none; border-radius: var(--r-m) var(--r-m) 0 0; background: color-mix(in srgb, var(--fg) 4%, var(--panel)); font-size: var(--fs-1); }
 .md-code-head { white-space: nowrap; min-width: 0; } .md-code-head > .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .md-code-head > :not(.muted, .grow) { flex: none; } /* a narrow pane: one line, its line count cut first */
+.md-code.wrapped pre code { white-space: pre-wrap; overflow-wrap: anywhere; } .md-code-head > [aria-pressed='true'] { padding: 0 var(--sp-2); border-radius: var(--r-s); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .md-code-head + pre { margin-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
 .md-code-lang { padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--sel); color: var(--fg); font-family: var(--mono); }
 .md-code-head .md-copy { display: inline-flex; align-items: center; gap: var(--sp-1); }
@@ -3423,13 +3428,13 @@ form.shown-reply input { flex: 1; min-width: 0; }
 .reply-pop select { max-width: 170px; }
 /* a link's hover card in a terminal (LinkPeek): a GitHub PR or issue, a picture, Markdown or plain text; the last
    three half again as big as a PR's (540 wide), a click on them opens them larger */
-.link-peek:not(.gh) { max-width: 540px; cursor: zoom-in; }
-.link-peek { position: fixed; z-index: 9; max-width: 360px; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); font: var(--fs-2)/1.4 var(--ui-font); color: var(--fg); }
+.link-peek:not(.gh) { max-width: min(540px, calc(100vw - 16px)); cursor: zoom-in; }
+.link-peek { position: fixed; z-index: 9; box-sizing: border-box; max-width: 360px; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); font: var(--fs-2)/1.4 var(--ui-font); color: var(--fg); }
 .link-peek .lp-img { display: block; padding: 0; border: none; background: none; cursor: zoom-in; } /* a click on the picture, or its ⤢: Term's modal */
 .link-peek .lp-open { position: absolute; top: 4px; right: 4px; background: color-mix(in srgb, var(--panel) 85%, transparent); border-radius: var(--r-m); }
 .modal:has(> .lp-big) { width: min(1100px, calc(100vw - 32px)); height: auto; max-height: 92vh; } /* a hovered picture, larger */
 .lp-big img { max-height: calc(92vh - 70px); }
-.link-peek.img img { display: block; max-width: 504px; max-height: 360px; object-fit: contain; border-radius: var(--r-s); background: repeating-conic-gradient(color-mix(in srgb, var(--fg) 8%, transparent) 0 25%, transparent 0 50%) 0 0 / 12px 12px; }
+.link-peek.img img { display: block; max-width: 100%; max-height: min(360px, calc(var(--room, 100vh) - 60px)); object-fit: contain; border-radius: var(--r-s); background: repeating-conic-gradient(color-mix(in srgb, var(--fg) 8%, transparent) 0 25%, transparent 0 50%) 0 0 / 12px 12px; }
 .lp-gh { all: unset; display: flex; flex-direction: column; gap: var(--sp-3); min-width: 260px; cursor: var(--cur-act); }
 .lp-head { display: flex; align-items: center; gap: var(--sp-3); color: var(--muted); }
 .lp-repo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3973,7 +3978,8 @@ html.away .app { --accent: color-mix(in srgb, var(--fg) 24%, var(--panel)); --ac
 .status :is(.listen, .pr, .sb-say) { font-size: inherit; }
 /* a Markdown file's card: as wide as a page's column (LinkPeek's left keeps its 680 on screen), the text as Reader's */
 .link-peek.md { width: min(680px, calc(100vw - 24px)); max-width: none; }
-.link-peek .lp-md { max-height: min(560px, 70vh); overflow: auto; overscroll-behavior: contain; }
+.link-peek > :not(.lp-md, .lp-text, .lp-gh) { flex: none; } .link-peek :is(.lp-md, .lp-text) { flex: 0 1 auto; min-height: 0; } /* U165: the card is as high as its room at most, its text scrolls */
+.link-peek .lp-md { max-height: 560px; overflow: auto; overscroll-behavior: contain; }
 .link-peek .lp-text { margin: 0; max-width: 504px; max-height: 480px; overflow: auto; overscroll-behavior: contain; font: var(--fs-1)/1.45 var(--mono); white-space: pre; tab-size: 2; }
 .lp-big-md { max-height: calc(92vh - 70px); overflow: auto; }
 .lp-big-text { margin: 0; max-height: calc(92vh - 70px); overflow: auto; font: var(--fs-2)/1.45 var(--mono); white-space: pre; tab-size: 2; user-select: text; } /* the card scrolls: the pointer on it keeps it */
@@ -4195,8 +4201,6 @@ html:not(.opaque, .glass-full) .settings-main > .edge-glass { margin-bottom: cal
 ::view-transition-group(*.need) { animation-duration: calc(var(--t-slow) * 0.9); animation-timing-function: var(--spring-soft); }
 ::view-transition-old(*.need), ::view-transition-new(*.need) { block-size: 100%; object-fit: none; object-position: left top; overflow: clip; animation-duration: calc(var(--t-slow) * 0.9); }
 
-/* F7: a workspace's server on another's port block (shared/isolation.ts portClashes): a chip on both rows */
-.ws-clash { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; color: var(--waiting); font-size: var(--fs-1); font-variant-numeric: tabular-nums; }
 /* Q6: the voice bar's level meter, its buttons, nothing heard; the last transcripts over it */
 .voice-level { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); width: 23px; height: 14px; } /* 5 bars (PromptInput.tsx LevelBars) */
 .voice-level > i { flex: none; width: 3px; height: 100%; border-radius: var(--r-pill); background: var(--error); transform-origin: center; transition: transform 80ms linear; }

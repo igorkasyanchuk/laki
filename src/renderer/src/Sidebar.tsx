@@ -23,7 +23,7 @@ import { hiddenNow } from '../../shared/nextStep'
 import { short, prStale, prState, Avatar, PrCard, stuckTip } from './Info'
 import { RowMarks, rowMarks, TurnChips, WidgetGrid, type WidgetApi } from './Widgets'
 import { planCount } from '../../shared/todos'
-import { phVars, sideVars, sideAttrs } from './SettingsLook'
+import { phVars, sideVars, sideAttrs } from './sideLook'
 import { Video, TimerBar, StopwatchBar, stepsOf, OnboardBar } from './panels'
 import { showPick } from '../../shared/showQueue'
 import { flowWaits, opLeft, popupWaits, opWords, type StepId } from '../../shared/nextStep'
@@ -35,7 +35,6 @@ import { keptName } from './closedPages'
 import { fresh, sweepNow } from './motion'
 import { foldRows, recentGroups } from './fold'
 import { dockRows, dockSum, workerOf } from './workers'
-import { BLOCK, type Clash, portClashes } from '../../shared/isolation'
 
 const STEP_CHIP: Partial<Record<StepId, string>> = { opResolve: 'Resolve', opContinue: 'Continue', answer: 'Answer', plan: 'Plan', check: 'Check', review: 'Changes', look: 'Review', merge: 'Merge' } // a row's: short
 
@@ -316,10 +315,6 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   const needsShown = !find && (!rail || railKind === 'projects') && settings.needsList !== false && !folded.includes('needs')
   const needWs = needsShown ? undefined : needNext?.workspace
   const radarWhose = (c: Collision) => (c.ws ? wsName(wsById.get(c.ws) ?? { id: c.ws }) : c.base!)
-  // F7: a dev server on a port of another workspace's block: a chip on both, saying who has the port
-  const clashes = portClashes(view.workspaces)
-  const clashTip = (cs: Clash[]) =>
-    cs.map(c => (o => (c.theirs ? `Port ${c.port} is ${o ? wsName(o) : c.other}'s (its ports: ${o?.port} to ${(o?.port ?? 0) + BLOCK - 1}): a server here listens on it` : `${o ? wsName(o) : c.other} listens on port ${c.port}, one of this workspace's`))(wsById.get(c.other))).join('\n') + '\nEach workspace has its own ten: $PORT and $PORT_1…$PORT_9'
   // a kept row's handlers: the latest app's (ui.tsx Kept), never the render's it was kept from
   const L = () => app.cur.current
   // a drag held over a row it takes (files, text) SPRING_MS shows that workspace (Finder's spring-loaded folders), so
@@ -352,12 +347,11 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     const isNew = fresh(w.id)
     const sweep = sweepNow(w.id, w.pr?.state)
     const needs = wt.some(needsYou)
-    const cs = clashes.get(w.id)
     const wsFlow = w.flow && flowsOn ? view.flows?.find(f => f.id === w.flow) : undefined
     const wsWidgets = (view.widgets ?? []).filter(x => (!x.project || x.project === w.project) && !!x.inst?.[w.id])
     // drawn again only when one of these changed (its tabs by each object: viewShare keeps the unchanged ones)
     const heard = w.browser !== undefined ? app.sound[w.id] : undefined // a Browsers page's sound: its speaker
-    const deps = [heard, w, pin, hid, crew.length, crewSum, settings, proj, wsFlow, wsWidgets.length, ...wsWidgets, narrow, app.sideW >= 220, w.id === ws?.id, picked.includes(w.id), going[w.id], needs, dropOn === w.id && (dropAgent(w)?.name ?? null), isNew, rows.at('ws', w.id), moves, st && JSON.stringify(st), cs && clashTip(cs), mark('radar') && radarOf(w).length ? radarTip(w) : '', timers.some(t => t.then === 'remind' && t.ws === w.id), wt.length, ...wt]
+    const deps = [heard, w, pin, hid, crew.length, crewSum, settings, proj, wsFlow, wsWidgets.length, ...wsWidgets, narrow, app.sideW >= 220, w.id === ws?.id, picked.includes(w.id), going[w.id], needs, dropOn === w.id && (dropAgent(w)?.name ?? null), isNew, rows.at('ws', w.id), moves, st && JSON.stringify(st), mark('radar') && radarOf(w).length ? radarTip(w) : '', timers.some(t => t.then === 'remind' && t.ws === w.id), wt.length, ...wt]
     return <Kept key={w.id} deps={deps} render={() => (
       <div data-floor
         className={`ws ${w.parent && live.some(x => x.id === w.parent) ? 'ws-child' : ''} ${w.id === ws?.id ? 'sel' : ''} ${picked.includes(w.id) ? 'ws-picked' : ''} ${going[w.id] ? 'going' : ''} ${needs ? 'needs' : ''} ${dropOn === w.id ? 'drop-on' : ''} ${simple ? 'ws-simple' : ''} ${isNew ? 'v-new' : ''} ${rows.at('ws', w.id)}`}
@@ -405,7 +399,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         {heard && <button className={`ws-sound ${heard}`} aria-label={heard === 'muted' ? 'Unmute this page' : 'Mute this page'} data-tip={heard === 'muted' ? 'Muted: click to hear it' : 'Playing sound: click to mute it'} onPointerDown={e => e.stopPropagation()} onClick={e => (e.stopPropagation(), L().muteWs(w.id))}><Icon name={heard === 'muted' ? 'volumeX' : 'volume'} size={12} /></button>}
         {dropOn === w.id && <span className="ws-drop">{(a => (a ? `to ${a.name}` : w.pending ? 'its agent starts later' : 'to a new agent'))(dropAgent(w))}</span>}
         <span className="spacer" />
-        {st && !st.busy && (simple || !['conflict', 'ci'].includes(st.id)) /* its ⚠ and red mark say those (B4: a simple row has no marks) */ && <span className={`ws-step t-${st.tone ?? 'none'}`} aria-label={STEP_CHIP[st.id] ?? st.label} data-tip={`${st.label}: ${st.tip}`} onPointerDown={e => e.stopPropagation()} {...act(e => (e.stopPropagation(), L().doStep(w, st)))}><Icon name={STEP_ICON[st.id]} size={11} /><span className="ws-step-w">{STEP_CHIP[st.id] ?? st.label}</span></span>}
+        {st && !st.busy && (simple || !['conflict', 'ci', 'setup'].includes(st.id)) /* its ⚠ and red mark say those (B4: a simple row has no marks) */ && <span className={`ws-step t-${st.tone ?? 'none'}`} aria-label={STEP_CHIP[st.id] ?? st.label} data-tip={`${st.label}: ${st.tip}`} onPointerDown={e => e.stopPropagation()} {...act(e => (e.stopPropagation(), L().doStep(w, st)))}><Icon name={STEP_ICON[st.id]} size={11} /><span className="ws-step-w">{STEP_CHIP[st.id] ?? st.label}</span></span>}
         {pctSide && !more && !words && settings.progressLook !== 'bar' && (top => top >= 0 && <span className="tab-pct" style={{ '--p': `${top}%` } as CSSProperties} data-tip={wt.filter(t => t.progress).map(t => `${t.name}: ${t.progress!.pct}%${t.progress!.note ? `, ${t.progress!.note}` : ''}`).join(' · ')}>{top}%</span>)(Math.max(-1, ...wt.map(t => t.progress?.pct ?? -1)))}
         {(settings.timers || simple) && (simple ? <span className="ws-keep"><TurnTime tabs={wt} /></span> : <TurnTime tabs={wt} />)}
         {/* while an agent works: how many files it changed (ws.stat: the diff scan's, none of its own), a click opens Changes; not on a narrow sidebar */}
@@ -427,11 +421,6 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         )}
         <RowMarks widgets={(view.widgets ?? []).filter(x => !x.project || x.project === w.project)} ws={w.id} api={widgetLive} />
         {mark('plan') && (t => t?.plan && !t.plan.stale && <span className="ws-plan" data-tip={`${t.name}'s plan: ${t.plan.items.map(i => `${i.state === 'done' ? '✓' : i.state === 'now' ? '›' : '○'} ${i.text}`).join('\n')}`}><Num value={planCount(t.plan)} /></span>)(wt.find(t => t.plan))}
-        {(cs => cs && (
-          <span className="ws-clash" data-tip={clashTip(cs)}>
-            <Icon name="triangle" size={11} />:{cs[0].port}
-          </span>
-        ))(clashes.get(w.id))}
         {mark('radar') && (n => n > 0 && (
           <span className="ws-radar" data-tip={radarTip(w)} onPointerDown={e => e.stopPropagation()} {...act(e => (e.stopPropagation(), L().setOverlapsAt({ w: w.id, list: L().radarOf(w) })))}>
             <Icon name="gitCompare" size={11} />
@@ -531,6 +520,11 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         {pill && (
           <span className={`ws-pill t-${pill.tone}`} data-tip={`PR #${w.pr!.number}${w.pr!.title ? `: ${w.pr!.title}` : ''}`}>
             {pill.text}
+          </span>
+        )}
+        {!words && w.setupFail && !w.setup && (
+          <span className="ws-pr ci" data-tip={`Its setup script ended with code ${w.setupFail.code}`}>
+            <Icon name="terminal" size={11} />
           </span>
         )}
         {!words && w.pr?.conflict && w.pr.state === 'OPEN' && mark('conflict') && (

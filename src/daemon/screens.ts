@@ -16,7 +16,7 @@ export const SCREEN_MAX = 200 * 1024
 export const SCREEN_EVERY = () => Number(process.env.LAKI_SCREEN_SAVE_MS) || 5 * 60_000
 const folder = () => join(dir, 'screens')
 const fileOf = (id: string) => join(folder(), `${id.replace(/[^\w-]/g, '_')}.txt`)
-const savedAt = new Map<string, number>() // tab → its output's time when last saved
+const savedAt = new Map<string, number>() // tab → when it was last saved
 const privateTab = (wsId: string) => (w => !w || !!w.private || !!state.projects.find(p => p.id === w.project)?.private)(state.workspaces.find(x => x.id === wsId))
 export function screensSave(all = false) {
   const ids = new Set(state.tabs.map(t => t.id))
@@ -27,12 +27,13 @@ export function screensSave(all = false) {
       if (privateTab(t.workspace)) rmSync(fileOf(t.id), { force: true }) // made Private since: its file goes too
       continue
     }
-    if (!all && savedAt.get(t.id) === s.lastOutput) continue
+    if (!all && savedAt.get(t.id)! > s.lastOutput) continue // the same millisecond: more may have come since, saved again
+    const at = Date.now()
     const text = s.saved()
     if (text === undefined) continue
     mkdirSync(folder(), { recursive: true, mode: 0o700 })
     writeAtomic(fileOf(t.id), screenTail(text), 0o600)
-    savedAt.set(t.id, s.lastOutput)
+    savedAt.set(t.id, at)
   }
   // a tab closed for good (or its workspace gone): its file too
   try {

@@ -86,14 +86,16 @@ export function Composer({ size, running, className, ref, children }: { size?: '
     </div>
   )
 }
-// a pasted or dropped picture's thumbnail: × takes it off, the pencil draws on it (the app's screenshot editor)
-export const Thumb = ({ i, onRemove, onDraw }: { i: Img; onRemove: () => void; onDraw: () => void }) => (
+// a pasted or dropped picture's thumbnail: × takes it off, the pencil draws on it (the app's screenshot editor); neither: sent
+export const Thumb = ({ i, onRemove, onDraw }: { i: Img; onRemove?: () => void; onDraw?: () => void }) => (
   <div className="prompt-image" data-tip={i.path}>
     <img src={i.url} alt="" />
-    <button type="button" aria-label="Remove" onClick={onRemove}>
-      ×
-    </button>
-    {bridge?.drawOn && (
+    {onRemove && (
+      <button type="button" aria-label="Remove" onClick={onRemove}>
+        ×
+      </button>
+    )}
+    {bridge?.drawOn && onDraw && (
       <button type="button" className="prompt-draw" aria-label="Draw on it" data-tip="Draw on it: crop, arrows, text, boxes" onClick={onDraw}>
         <Icon name="pencil" size={11} />
       </button>

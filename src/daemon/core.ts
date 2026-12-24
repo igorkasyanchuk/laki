@@ -40,7 +40,7 @@ import { promptAdd, promptNoise, typedOf } from '../shared/promptHistory.ts'
 import { CAPS } from '../shared/caps.ts'
 import { opencodeLines } from '../shared/modelParse.ts'
 import { VERSION } from '../shared/version.ts'
-import { emojiOf, isIconName, lookOf, setIconLook } from '../shared/icons.ts'
+import { emojiOf, isIconName, lookOf, onIconLook, setIconLook } from '../shared/icons.ts'
 import { planDone, planFrom, stepsPct, stepsPlan, type TabPlan } from '../shared/todos.ts'
 import { loopCmd, loopFeed, loopNew, type LoopSeen } from '../shared/loop.ts'
 import { usual, USUAL_KEEP, USUAL_MIN } from '../shared/nextStep.ts'
@@ -97,7 +97,7 @@ import { resetsSeen } from './usage.ts'
 import { burnView, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, promptWaits, wsCost } from './cap.ts'
 import { reviewDrop, undoDrop, archiveDrop, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, limitUp, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
-import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hostPorts, hosts, hostTab, hostTabGone, hostUp, readHostCfg, readHostCfgs, slot, sshOpts } from './hosts.ts'
+import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostTab, hostTabGone, hostUp, readHostCfg, readHostCfgs, slot, sshOpts } from './hosts.ts'
 import { ghRepos, gitOps, headOf, idleLeft, prFromSaid, prSeen, prSoon, relate, retry, scanPRs, unrelate } from './pr.ts'
 import { ticketOf } from './tickets.ts'
 import { managedView, policy, policyAgent, policySettings, policyTick } from './policy.ts'
@@ -110,7 +110,7 @@ import { mcpOk } from '../shared/mcp.ts'
 import { toolsNew } from './wsTools.ts'
 import { SHELL_DIRS, SHELL_KINDS, shellKind } from '../shared/shells.ts'
 import { proxyDrop } from './netProxy.ts'
-import { BLOCK, isolationEnv, PORT_BASE } from '../shared/isolation.ts'
+import { BLOCK, isolationEnv, wsPort, PORT_BASE } from '../shared/isolation.ts'
 import { safeOn, safeView } from './safe.ts'
 import { ASKS, BUSY, busyPhase, CHAT_GONE, CURSOR_ASKS, escEnded } from '../shared/screens.ts'
 import { guardsLive } from '../shared/talk.ts'
@@ -144,6 +144,8 @@ import { aliasOf, aliasPermOf, ownArgs, pathFrom } from './loginShell.ts'
 import { cardOf } from './showCards.ts'
 import { pathsCheck, sparseAdd, wsDir } from './sparse.ts'
 import { branchesOut, branchFree } from './branchTidy.ts'
+import { lsofName } from './shells.ts'
+import { noKeys } from '../shared/queueText.ts'
 export { adoptLoginPath, aliasOf, aliasPermOf, ownArgs, pathFrom } from './loginShell.ts'
 export { show, showDone } from './showCards.ts'
 export { fileSave, filesSent, imageSave, imagesTidy, keepIn } from './pasted.ts' // pasted pictures and files (pasted.ts), as other modules import them from here
@@ -244,7 +246,7 @@ export type Runtime = { staleSecrets?: true /* started before the Keychain gave 
   waited?: number /* the turn's working time, by its hooks' at (turnTook) */; allowed?: { at: number; tool: string; what: string; rule: string }[] /* F14: asks a
   project rule answered */; failed?: string; unresumed?: string /* why it didn't come back after a restart (unresumedTell) */; autoContinued?: boolean; contSent?: boolean; mode?: string; modeUnknown?: boolean; hookAt?: number; perm?: Perm;
   permCmd?: string; permCut?: boolean; progress?: { pct: number; note?: string }; plan?: TabPlan; planAsk?: string; status: Status; done: boolean; limit?: number;
-  last?: string; seen?: number; escAt?: number; since?: number; hooked?: boolean; noteDue?: string /* agy's: Laki's note, in front of the first message typed into a new chat (memoryFirst) */; runAt?: number; idleAt?: number; waitAt?: number; askKey?: string;
+  last?: string; seen?: number; escAt?: number; stopKey?: number /* its last Esc or ⌃C: escAt's, kept past a hook (sweepRunning) */; stopTold?: number /* the one followStopped told of */; since?: number; hooked?: boolean; noteDue?: string /* agy's: Laki's note, in front of the first message typed into a new chat (memoryFirst) */; runAt?: number; idleAt?: number; waitAt?: number; askKey?: string;
   published?: Published[]; later?: NodeJS.Timeout; bg?: number; team?: { n: number; m: number }; teamIdle?: string[]; teamStop?: { tab: string; state: string; payload?: Record<string, unknown> } /* team.ts */; compacting?: number; phase?: 'thinking'; limitTold?: number /* X49: the stretch its plan limit was told for */; wentOn?: string /* X49: the tab its work went on in (limitGoOn) */; asked?: string; firstAsk?: string /* A55: its turn's first prompt (asked: the last) */; suggest?: string; secret?: { id: string; label: string; fields?: { name: string; plain?: boolean }[]; saved?: 'project' | 'all' }; elicit?: { view: ElicitView; done: (out?: object) => void } /* #1: an MCP server's form or link its hook holds (elicitWait) */;
   changes?: TurnChanges } // perm: the permission it asks for (claude's PermissionRequest: the ask's tool, what, rule), until its next hook that isn't a wait;
   // permCmd: a Bash ask's whole command (2,000 characters at most; perm's what is a line of 300), with it, for askExplain; permCut: it was longer than that;
@@ -266,7 +268,7 @@ export const annotAt = new Map<string, number>() // and when its extensions' not
 // a path in a storage folder's proof/: Laki's own (the Proof card's), never another method's to write
 export const proofIn = (root: string, path: string) => relative(root, path).split(sep)[0] === 'proof'
 export const gitTidyMod: { loose?: (p: Project) => Promise<number> } = {} // B8: gitTidy.ts' (core doesn't import it)
-export const checkHooks: { will?: (tab: Tab) => boolean; prompt?: (tab: Tab, prompt: unknown) => void } = {} // verify.ts': a check follows this turn's end (the app waits for it to notify); A1b: a prompt the agent took (yours pauses Laki's goal)
+export const checkHooks: { will?: (tab: Tab) => boolean; again?: (tab: Tab) => boolean /* W56: its check now, forced; false: there's none */; prompt?: (tab: Tab, prompt: unknown) => void } = {} // verify.ts': a check follows this turn's end (the app waits for it to notify); A1b: a prompt the agent took (yours pauses Laki's goal)
 // each turn's start (claude's UserPromptSubmit: its first hook, before any edit) and end
 export const turnStarts = new Set<(tab: Tab) => void>()
 export const turnEnds = new Set<(tab: Tab, o: { last?: string; limit?: number; failed: boolean; again?: number /* an API error: Laki sends continue in so many ms */ }) => void>()
@@ -354,7 +356,7 @@ export function load() {
   state.todos ??= []
   state.reminders ??= []
   state.flows ??= []
-  setIconLook(lookOf(state.settings)) // the UI kit's icons in an extension: the pack the app has
+  onIconLook(changed), setIconLook(lookOf(state.settings)) // the UI kit's icons in an extension: the pack the app has (changed: Lucide's come a moment later)
   for (const [ws, g] of Object.entries(state.widgetGrants ?? {})) {
     const keep = g.filter(k => k.includes('#')) // an Always from before its hash (widgetTools.ts grantKey): asked again, once
     if (keep.length) state.widgetGrants![ws] = keep
@@ -455,10 +457,14 @@ function keyIn(t: Tab, k: string) {
 }
 // Restart tab (the tab bar's, on staleSecrets): started again now with them, an agent's chat resumed; a turn at work or
 // a question open: not now (it says so)
-export function secretsRestart(p: { tab: string }) {
+export async function secretsRestart(p: { tab: string }) {
   const t = findTab(p.tab)
-  if (rtOf(t.id).status !== 'idle' || asking(t.id)) throw new Error(`${t.name} is at work: restart it once it's done`)
-  spawnTab(t, { resume: t.kind === 'agent' })
+  const busy = () => { if (rtOf(t.id).status !== 'idle' || asking(t.id)) throw new Error(`${t.name} is at work: restart it once it's done`) }
+  busy()
+  const cwd = await shellCwd(t.workspace, t.id) // R161: a shell back in its folder
+  busy()
+  if (!state.tabs.includes(t)) throw new Error(`no tab ${p.tab}`) // closed meanwhile
+  spawnTab(t, { resume: t.kind === 'agent', ...(cwd && { cwd }) })
   changed()
   return { ok: true }
 }
@@ -803,7 +809,7 @@ export function tabView(t: Tab, status: Status): TabView {
 }
 
 // its setup tab's last lines while setup runs (the agent tab's SetupStrip), sent at most 2 a second (spawnTab's onOutput)
-const setupTail = (w: Workspace) => (t => t && { tab: t.id, lines: (sessions.get(t.id)?.screenText(4) ?? '').split('\n').map(l => l.trimEnd()).filter(Boolean).slice(-4) })(state.tabs.find(t => t.workspace === w.id && t.kind === 'setup'))
+const setupTail = (w: Workspace) => (t => t && { tab: t.id, lines: (sessions.get(t.id)?.screenText(4) ?? '').split('\n').map(l => l.trimEnd()).filter(Boolean).slice(-4) })(state.tabs.findLast(t => t.workspace === w.id && t.kind === 'setup'))
 let setupSent = 0
 // a workspace as the view has it: its record and what the scans found.
 function wsView(w: Workspace, c = projectConfig(w), proj = state.projects.find(p => p.id === w.project), wsTabs?: readonly TabView[]) {
@@ -816,7 +822,7 @@ function wsView(w: Workspace, c = projectConfig(w), proj = state.projects.find(p
     cost: wsCost(w, wsTabs, proj),
     ...(s => ({ setup: s, setupTail: s ? setupTail(w) : undefined }))(existsSync(setupMarker(w))),
     // what runs there
-    ports: ports.get(w.id) ?? [], ...((h => h?.length && { hostPorts: h })(hostPorts.get(w.id))), // F42: its host's agents' ports there
+    ports: ports.get(w.id) ?? [], // $PORT, while something of its own listens there (F95)
     procs: procs.get(w.id),
     portNames,
     url: wsProxyUrl(w), // F5: <ws>.<project>.localhost (wsProxy.ts)
@@ -1836,6 +1842,7 @@ export const heldWhyFrom = (agent: string, profile?: string) => (state.settings?
 // where its agents' hook files are
 export function lakiEnv(ws: Workspace, tab: Tab, extra: Record<string, string> = {}, hooks = dir): Record<string, string> {
   const storage = tab.id ? storageOf(ws) : ws.storage // teardown's stand-in makes none
+  const port = wsPort(ws, state.projects.find(p => p.id === ws.project))
   return {
     // an agent's links as links (OSC 8: claude's [#12](url) shows #12, xterm opens it); an env below may say 0. Not
     // in shells: tools that honor it put the escapes in piped output too
@@ -1851,9 +1858,8 @@ export function lakiEnv(ws: Workspace, tab: Tab, extra: Record<string, string> =
     LAKI_APP: 'true', // an agent (or its skill) can tell it runs in Laki
     LAKI_WORKSPACE: ws.id,
     LAKI_TAB: tab.id,
-    PORT: String(ws.port),
-    ...((u => u && { LAKI_URL: u })(wsProxyUrl(ws))), // F5: its own address, by the workspace proxy, to $PORT
-    ...isolationEnv(ws.port, ws.project), // F7: LAKI_SLOT, PORT_1…9, LAKI_DB_SUFFIX, COMPOSE_PROJECT_NAME
+    ...(port && { PORT: String(port), ...((u => u && { LAKI_URL: u })(wsProxyUrl(ws))) }), // F95: none in Terminals and Browsers; F5: its own address, by the workspace proxy, to $PORT
+    ...isolationEnv(port ?? 0, ws.project), // F7: LAKI_SLOT, PORT_1…9, LAKI_DB_SUFFIX, COMPOSE_PROJECT_NAME
     ...(!ws.host && { LAKI_HOME: dir }), // the laki CLI's: there's none on a host
     LAKI_PROJECT_PATH: (p => (p?.host || !ws.host ? p?.path : undefined))(state.projects.find(p => p.id === ws.project)) ?? ws.path, // the repo itself: setup copies .env etc. from it (a codespace's: its own)
     ...(storage && { LAKI_STORAGE_FOLDER: storage }), // its files for the user to keep: every tab's the same
@@ -1991,7 +1997,9 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   const viaHost = !!state.settings?.ptyHost && ptyTakes() && tab.preset !== 'acp' // R6: its terminal in the pty host, where it outlives this daemon
   const ptyId = `${tab.id}.${randomBytes(6).toString('hex')}`
   const at = tab.kind === 'ship' ? ws.path : wsDir(ws) // F6: a monorepo project's first folder; Ship's git runs from the top
-  const s = new Session(tab.id, file, args, { cwd: ws.host ? dir : o.cwd && statSync(o.cwd, { throwIfNoEntry: false })?.isDirectory() ? o.cwd : at, env: childEnv(ws, tab, { ...o.env, ...argEnv, ...(file !== shell && !ws.host && { SHELL: file }) /* a picked shell's own: what it starts ($SHELL) is it too */, ...(!ws.host && tabKeysPut(tab.id, hookKey, tabToken)) }), ...lastSize, ...(o.adopt ? { cols: o.adopt.cols, rows: o.adopt.rows, pty: () => o.adopt!.pty } : tab.preset === 'acp' ? { pty: p => new AcpPty(tab.id, p, o.resume ? undefined : o.prompt, !!o.resume) } : viaHost && { pty: p => new HostPty(ptyId, p) }) })
+  const from = o.cwd ?? (tab.kind === 'shell' && !o.adopt ? tab.again?.cwd : undefined) // R161: the folder it was last in, when its start failed before
+  const there = !!from && !!statSync(from, { throwIfNoEntry: false })?.isDirectory()
+  const s = new Session(tab.id, file, args, { cwd: ws.host ? dir : there ? from! : at, env: childEnv(ws, tab, { ...o.env, ...argEnv, ...(file !== shell && !ws.host && { SHELL: file }) /* a picked shell's own: what it starts ($SHELL) is it too */, ...(!ws.host && tabKeysPut(tab.id, hookKey, tabToken)) }), ...lastSize, ...(o.adopt ? { cols: o.adopt.cols, rows: o.adopt.rows, pty: () => o.adopt!.pty } : tab.preset === 'acp' ? { pty: p => new AcpPty(tab.id, p, o.resume ? undefined : o.prompt, !!o.resume) } : viaHost && { pty: p => new HostPty(ptyId, p) }) })
   // R6: in the pty host, its start's keys are kept (pty.json, 0600) for the daemon that finds it there after this one
   if (s.pty instanceof HostPty) {
     const id = s.pty.id
@@ -2003,6 +2011,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   Object.assign(s, { hookKey, tabToken, agent: tab.kind === 'agent' })
   s.onProgram = () => programSeen(tab, s)
   sessions.set(tab.id, s)
+  if (from && !there && !ws.host) setImmediate(() => s.output(`\x1b[90m[${noKeys(from).slice(0, 300)} isn't there any more: started in the workspace's folder]\x1b[0m\r\n`)) // R161: under its last screen (restoreNow's prelude)
   if ((rtOf(tab.id).aliasPerm = tab.kind === 'agent' && !ws.host && o.cmd === undefined ? aliasPermOf(tab.preset) : undefined) && !o.adopt) s.output(`\x1b[33m[your shell's alias for ${agentBin(tab.preset as Agent)} sets its mode, not Laki: ${rtOf(tab.id).aliasPerm}]`.slice(0, 125) + '\x1b[0m\r\n')
   const born = Date.now()
   const r = rtOf(tab.id)
@@ -2039,6 +2048,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   s.onExit = code => {
     if (sessions.get(tab.id) === s) sessionEnded(tab, s) // R118: what was being typed into it, in its queue again
     if (sessions.get(tab.id) === s && tab.kind === 'agent' && rtOf(tab.id).status === 'running' && !asleep.has(tab.id)) stuck(tab, 'exited', { code }) // #3: died mid-turn (one we ended isn't in sessions)
+    if (tab.kind === 'setup' && sessions.get(tab.id) === s && code !== 0) s.term.write('', () => setupFailed(ws, tab, code, s.screenText(6)))
     if (tab.kind === 'setup') rmSync(setupMarker(ws), { force: true }), s.term.write('', () => scriptLog(ws, 'setup', tab.cmd ?? '', born, code, s.allText().replace(/\s*\[process exited[^\]]*\]\s*$/, ''))) // less the session's own exit line
     // one we ended (close, restart, wake, archive, shutdown) is no longer in sessions: not this tab's end any more
     if (sessions.get(tab.id) !== s) return
@@ -2474,7 +2484,7 @@ export function tabBell(o: { id?: string; ws?: string; on?: unknown }) {
 // the rail's pins: workspaces, specs and brainstorms (settings.railPlans, while Specs is on) and bots (while Bots are
 // on), RAIL_PINS in all
 export const railTaken = () => state.workspaces.filter(x => x.railPin && !x.archived).length + (specsOn(state.settings) ? (state.settings?.railPlans?.length ?? 0) : 0) + (botsOn(state.settings) ? (state.bots ?? []).filter(b => b.railPin).length : 0)
-export function wsSet(o: { waitingOn?: string | null; id: string; color?: string; name?: string; autoFix?: boolean; autoReview?: boolean; autoMerge?: boolean; autoLand?: boolean; muted?: boolean; important?: boolean; private?: boolean; pinned?: boolean; railPin?: boolean; icon?: string; browser?: string; unrelate?: string; pending?: { at?: number | 'limit'; prompt?: string } | null; start?: boolean; from?: { ws?: string; tab?: string }; asked?: boolean; auto?: boolean; cap?: unknown }) {
+export function wsSet(o: { setupFail?: null; waitingOn?: string | null; id: string; color?: string; name?: string; autoFix?: boolean; autoReview?: boolean; autoMerge?: boolean; autoLand?: boolean; muted?: boolean; important?: boolean; private?: boolean; pinned?: boolean; railPin?: boolean; icon?: string; browser?: string; unrelate?: string; pending?: { at?: number | 'limit'; prompt?: string } | null; start?: boolean; from?: { ws?: string; tab?: string }; asked?: boolean; auto?: boolean; cap?: unknown }) {
   const w = findWs(o.id)
   const cap = o.cap !== undefined ? capParse(o.cap) : undefined // its error before anything changes
   // a name you gave it stays: an agent's rename is refused unless you asked for it (asked: laki rename --asked), a
@@ -2525,6 +2535,7 @@ export function wsSet(o: { waitingOn?: string | null; id: string; color?: string
   if (o.muted !== undefined) w.muted = o.muted ? true : w.fromBot || w.keptBy ? false : undefined // false: you unmuted one a bot started (phone.ts botQuiet)
   if (o.important !== undefined) w.important = o.important || undefined
   if (o.private !== undefined) w.private = o.private || undefined // Recording mode hides it
+  if (o.setupFail === null) delete w.setupFail // F82: Dismiss
   if (o.pinned !== undefined) w.pinned = o.pinned || undefined
   if (o.railPin !== undefined) w.railPin = o.railPin ? (w.railPin ?? Date.now()) : undefined
   if (o.pending === null) delete w.pending
@@ -2753,11 +2764,9 @@ export const tabNeverAsks = (t: Tab) => (pr => neverAsks(t.preset, t.perm ?? pr?
 export function modeNow(t: Tab): string | undefined {
   const r = rt.get(t.id)
   if (r?.modeUnknown) return
-  if (r?.mode) return r.mode
-  const pr = presetOf(t)
-  const args = ownArgs(t.preset, pr?.args)
-  return permInArgs(t.preset, args) ? permOfArgs(t.preset, args) : t.perm || pr?.perm
+  return r?.mode ?? modeStart(t)
 }
+export const modeStart = (t: Tab) => ((pr, args) => (permInArgs(t.preset, args) ? permOfArgs(t.preset, args) : t.perm ?? pr?.perm) || undefined)(presetOf(t), ownArgs(t.preset, presetOf(t)?.args)) // the mode a (re)start is in ('': the agent's own, over its profile's)
 export function bypassNo(t: Tab) {
   if (policy()?.bypass === false) return 'Your managed policy requires approvals'
   if (sandboxed(t)) return 'Its sandbox rules this out'
@@ -3281,7 +3290,19 @@ export function startCheck(at: unknown, preset: string, agent: string, codespace
   if (at < Date.now() - 60_000) throw new Error(`${new Date(at).toLocaleString()} has passed`)
 }
 
+// F82: it failed (not closed by you, nor by an archive): said in the workspace till it's run again or you dismiss it; its
+// agents start all the same
+function setupFailed(ws: Workspace, tab: Tab, code: number, screen: string) {
+  const lines = screen.split('\n').map(l => l.trimEnd()).filter(l => l && !/^\[process exited/.test(l)).slice(-4)
+  ws.setupFail = { code, tab: tab.id, at: Date.now(), lines: lines.map(l => redact(l).slice(0, 300)) }
+  wsLog(ws, `setup: it ended with code ${code}`)
+  save()
+  changed()
+}
 function runSetup(ws: Workspace, setup: string, agent?: string, cause: Cause = {}) {
+  const was = ws.setupFail
+  delete ws.setupFail
+  if (was && state.tabs.some(t => t.id === was.tab)) closeTab(was.tab) // again: the one before goes
   writeFileSync(setupMarker(ws), String(Date.now()))
   return addTab(ws.id, { kind: 'setup', name: 'setup', cmd: setup, agent, ...cause })
 }
@@ -3430,12 +3451,12 @@ export function restoreNow(id: string) {
   const ws = t && state.workspaces.find(w => w.id === t.workspace)
   if (!t || !ws) return false
   const a = t.again
-  t.again = undefined // archived meanwhile too: what it ran then isn't for a later start
-  if (a) save()
-  if (ws.archived || sessions.has(id)) return changed(), false
+  const taken = () => a && ((t.again = undefined), save())
+  if (ws.archived || sessions.has(id)) return taken(), changed(), false // archived meanwhile: what it ran then isn't for a later start
   let ok = true
   try {
     const s = spawnTab(t, { resume: true, cwd: a?.cwd })
+    taken() // R161: only now: one that didn't start keeps its folder for the next try
     if (t.kind === 'shell') (b => b && s.prelude(b))(screensMod.screenBack(t.id)) // #S1: its last screen first, dimmed (no terminal kept it)
     restoredAt.set(t.id, Date.now())
     if (a?.cmd) bringBack(s, a.cmd, !!a.run)
@@ -3490,7 +3511,7 @@ export async function shellCwd(wsRef: string, tabId: unknown): Promise<string | 
   const s = typeof tabId === 'string' && !ws.host && state.tabs.some(t => t.id === tabId && t.workspace === ws.id && t.kind === 'shell') ? sessions.get(tabId) : undefined
   if (!s || s.exited) return
   if (process.platform === 'linux') return (() => { try { return readlinkSync(`/proc/${s.pty.pid}/cwd`) } catch { return undefined } })()
-  return run('lsof', ['-a', '-d', 'cwd', '-Fn', '-p', String(s.pty.pid)], { timeout: 2000 }).then(r => String(r.stdout).split('\n').find(l => l[0] === 'n')?.slice(1), () => undefined)
+  return run('lsof', ['-a', '-d', 'cwd', '-Fn', '-p', String(s.pty.pid)], { timeout: 2000 }).then(r => (n => n && lsofName(n.slice(1)))(String(r.stdout).split('\n').find(l => l[0] === 'n')), () => undefined)
 }
 
 // ps's lines (pid, then the rest) by pid
@@ -3923,15 +3944,17 @@ export function input(id: string, data: string, c?: Client) {
 // line and mode line come under it; and a waiting tab's menu must be gone
 function interrupted(id: string, s: Session) {
   const r = rtOf(id)
+  const at = (r.stopKey = Date.now())
   if (r.status !== 'running' && r.status !== 'waiting') return
   const agent = state.tabs.find(t => t.id === id)?.preset
-  const at = (r.escAt = Date.now())
+  r.escAt = at
   for (const ms of [300, 1000, 2500, 6000, 12000]) // a loaded Mac draws it late
     setTimeout(() => {
       if (r.escAt !== at || (r.status !== 'running' && r.status !== 'waiting')) return // a new turn since
       if (!escEnded(s.screenText(15), agent) || (r.status === 'waiting' && s.ask())) return
       r.status = 'idle'
       r.escAt = r.perm = r.held = r.permCmd = r.permCut = undefined // the ask is over, as every hook but a wait says (turn)
+      r.stopTold = at
       followStopped(state.tabs.find(t => t.id === id)), changed()
     }, ms).unref()
 }
@@ -3989,13 +4012,18 @@ export function sweepRunning(now = Date.now()) {
     if (r.team && teamSweep(t, now)) continue // its team at work, BG_MS at most (team.ts)
     if (r.bg && now - r.bg < BG_MAX && (t.preset !== 'codex' || kidsAtWork(t))) continue // its subagents work (turn): its next turn says when it's done (#2: codex's, while they're at work)
     if (r.compacting && now - r.compacting < COMPACT_MAX) continue // summing up a long chat may print nothing for a while
-    if (!native && BUSY[t.preset!]?.test(`${s.title}\n${s.screenText(15)}`)) continue // its report outranks what's left on screen
+    // its report outranks what's left on screen; so does its Interrupted under an old working line (an Esc typed before its
+    // turn began: that turn's first hook, after it, ended interrupted's looks). Only after an Esc, this turn's or up to 30 s
+    // before it: the word is also in a draft, or codex's title, under a line that still works
+    const stopped = !!r.stopKey && r.stopKey > Math.max(r.turnFrom ?? 0, r.since ?? 0) - 30_000 && escEnded(s.screenText(15), t.preset)
+    if (!native && BUSY[t.preset!]?.test(`${s.title}\n${s.screenText(15)}`) && (!stopped || BUSY[t.preset!].test(s.title))) continue
     if (r.bg && t.preset === 'codex') { turn({ tab: t.id, state: 'done' }); continue } // #2: its subagents ended, no turn after them, its screen not busy: done now
     if (screen && now - (r.since ?? 0) > 2 * QUIET) {
       turn({ tab: t.id, state: 'idle', said: screenSaid(t.id, s) })
       continue
     }
-    if (((r.status = 'idle'), r.escAt)) (r.escAt = undefined), followStopped(t) // an Esc its screen said nothing of
+    // an Esc its screen said nothing of, or one a late hook took escAt of (above): told once
+    if (((r.status = 'idle'), r.escAt || (stopped && r.stopTold !== r.stopKey))) (r.escAt = undefined), (r.stopTold = r.stopKey), followStopped(t)
     changed()
     if (t.queue?.length) setTimeout(() => deliver(t.id), 800) // what waited for this turn's end (autoPR's too)
   }
@@ -4280,8 +4308,9 @@ export async function accountMove(p: { agent: string; was: string }) {
   const to = accountUsed(agent)
   const o: { now: number; later: number; left: string[]; busy?: { name: string; what: string }[] } = { now: 0, later: 0, left: [] }
   if (to === was) return o
-  const work = await behind()
-  for (const t of accountStays({ tabs: state.tabs, workspaces: state.workspaces, presets: presets() }, agent, String(was))) {
+  const stays = accountStays({ tabs: state.tabs, workspaces: state.workspaces, presets: presets() }, agent, String(was))
+  const work = await behind(stays)
+  for (const t of stays) {
     const status = rtOf(t.id).status
     if (status === 'waiting') o.left.push(t.name)
     else if (status === 'running') moving.set(t.id, { agent, was }), o.later++
@@ -4301,7 +4330,7 @@ turnEnds.add(tab => {
   const m = moving.get(tab.id)
   if (m)
     setTimeout(async () => {
-      const what = (await behind())(tab)
+      const what = (await behind([tab]))(tab)
       const [t] = accountStays({ tabs: state.tabs.filter(t => t.id === tab.id), workspaces: state.workspaces, presets: presets() }, m.agent, m.was)
       const to = accountUsed(m.agent)
       if (t && to !== m.was && rtOf(t.id).status === 'running') return

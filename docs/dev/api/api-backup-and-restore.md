@@ -31,12 +31,13 @@
   `backup` cap); `test/cli-more.test.ts`; `usage-days.json` (the Usage page's days) in `BACKUP_KEEP` too.
   **Weekly** (#B2): `settings.backupEvery` (`weekly`; unset or `off`: none) and `backupDir` (~ is home), the user's alone
   (AGENT_SETTINGS_NO, REMOTE_KEYS' `backup.*`; a client has no settingsSet). `backupTick` (main.ts' ticks, hourly;
-  `LAKI_BACKUP_MS` is both the tick and the week, tests'): once the newest `.tgz` in the folder is that old,
+  `LAKI_BACKUP_MS` is both the tick and the week, tests'): once the newest of Laki's own there (R146: `OWN`: weekly and Back up…'s names, and `backupLast.file`; never another `.tgz`; a skip is logged once a day) is that old,
   `dataBackup` into `laki-weekly-<YYYY-MM-DD-HHMMSS>.tgz`, `state.backupLast { at, file, bytes }` (this Mac's: MACHINE,
   out of archives; the view's `backupLast`), then all but the newest 4 matching `WEEKLY` removed, nothing else. A
   failure: a daemon.log line and a notice, a day apart at most. `dataBackup`'s RPC then `weeklyOffer`: once
   (`backupOffered`), when `backupEvery` was never set, a notice with Every week (the Mac's) or No; Every week sets it
-  on, into that backup's folder. `test/backup-auto.test.ts`.
+  on, into that backup's folder. A backup of yours is `backupLast` too. `backupMissing`: health.ts' row (none in two weeks of a Laki with
+  workspaces or bots; a weekly one two weeks late). `test/backup-auto.test.ts`.
 - memory's compaction (`daemon/memory.ts`): `memoryCompact` (`project`: its learned memories, never the user's, to Laki
   AI's model through `ai.ts` `aiOnce` (OpenRouter's `aiComplete`, or `claude -p`/`codex exec` with no tools), back as
   `{memories: [{text, from}]}`; an answer that isn't one, empty or longer changes nothing; what changed meanwhile
@@ -46,14 +47,15 @@
   ones reach `MEMORY_MAX`, unless the last run left them full: then by days); Project.tsx' Memory tab: *Compact now*, the last run, Log;
 - `wsPeek` (a worktree's `dirty`: `git status` lines, `ahead`: commits not in its base, `unpushed`: of those on no remote;
   a git that fails, a local, archived or gone one: none of it; `subs`, `ignored`: `unsaved`'s, below, only when there are
-  some): what App's `rmFacts` puts in the delete question (ui.tsx `ask` `facts`, `.ask-facts`; each line's `tone` and
+  some; R145: `unseen`, a worktree it couldn't look in or count (its folder gone, its base branch gone, a codespace asleep), `kept`, an
+  archived one with files Archive kept, `noTrash`, why the trash would keep nothing: `host`, `codespace`, `off`, `gone` its folder): what App's `rmFacts` puts in the delete question (ui.tsx `ask` `facts`, `.ask-facts`; each line's `tone` and
   `chip`, and text.ts `rmVerdict` over them; `peekFacts`: the *Submodules* and *Ignored files* lines), waited for 1.5 s at most;
 - `wsArchive` keeps a local worktree's uncommitted work first (files.ts `archiveKeep`: its tree as a commit at
   `refs/laki/archived/<ws>`, none when it equals HEAD's, an older one dropped then; `wsRestore`'s `archiveBack` restores it
   into the new worktree (the branch moved meanwhile: `cherry-pick -n`, its changes on top of the newer commits, a
   conflict's markers left and the ref kept) and drops the ref, `dropWs`' `archiveDrop` drops it with an archived one). `ifClean` is forced for an agent's call
   (main.ts), the CLI's without `--force` and a workflow's Archive (which fails the block). The CLI's `rm` without
-  `--force` asks `wsPeek` first, from a Laki tab too, and stops on uncommitted paths or commits on no remote.
+  `--force` asks `wsPeek` first, from a Laki tab too, and stops on anything `loseWords` names (`docs/dev/agents/asks.md`).
 - `wsRm`'s trash (wsTrash.ts, before its teardown: main.ts' handler): a local worktree with uncommitted files or commits
   on no remote (`wsPeek`; a count git couldn't make: kept anyway) keeps them with `archiveKeep(ws, refs/laki/trash/<id>,
   always)` (its parent HEAD holds the commits), an archived one's `refs/laki/archived/<id>` copied there; a record in
@@ -69,11 +71,17 @@
 - `wsArchive` `ifClean`: archives only with nothing uncommitted (the worktree goes, and that with it), else returns
   `{ dirty }`, the count of all it'd lose, with `subs` and `ignored` when there are some. worktreeOps.ts `unsaved`: status'
   lines (`--untracked-files=normal`, whatever your config says), and what `noNested`'s status doesn't count:
-  - `subs`: the submodules (the worktree's index's gitlinks, checked out) with uncommitted work. `SUB_STATUS` asks
+  - `subs`: the submodules (the worktree's index's gitlinks, checked out, those inside one too) with uncommitted work, or commits
+    on no remote of theirs (R145). `SUB_STATUS` asks
     without the submodule's own config or hooks, which an agent can write: git under a temp git dir of Laki's (only a
     `HEAD`, the recorded commit), with `GIT_WORK_TREE` the submodule, `GIT_OBJECT_DIRECTORY` its objects and a copy of
     its index (one git can't read: `read-tree HEAD`); `-c` flags over its config would leave its `filter.*.clean`.
-    One that fails counts. Through `exec`: on a host too;
+    The commits: `rev-list` of its HEAD, branches and stash over a copy of its refs there (files or reftable), `--not
+    --remotes` nor the commit the base records (at the merge base; for one inside, what that commit records), so a pin on
+    a tag alone isn't the workspace's; nor what its last fetch brought (`FETCH_HEAD`, `shallow`: their shas only), so a branch
+    that moves the pin to a commit on no branch there, as a shallow submodule's is, isn't either. HEAD counts only when its log (`logs/HEAD`) has a commit made there, or there is no log: a release's tag on no branch,
+    checked out from what the clone brought, isn't work. No submodule: no git run
+    for it. A link in a submodule's place, or above it, isn't gone into (git status names it; one to its own parent has no end). One that fails counts. Through `exec`: on a host too;
   - `ignored`: `status --ignored=matching`'s files and folders, but those under a `REBUILT` name at any depth
     (node_modules, dist, build, .next, target, .venv, coverage, `__pycache__`, .cache, tmp, log, .DS_Store) and those
     your checkout has the same (`same`: a folder all through; a file by size and time, else its bytes up to 16 MB), as
@@ -89,7 +97,7 @@
   unlinked, a line each);
 - A18, reuse or reap: an agent tab an agent opens in its own workspace is its helper (`parentTab`, addTab). `tabNew`'s
   `reuse` (`laki tab --reuse`, laki_new_tab's): resources.ts `helperFit` (an idle or asleep agent tab of that preset, its
-  name or one starting with it, its model when given; an agent's: one of its own helpers you never touched) gets the
+  name or one starting with it, its model, mode (S84: `modeNow`, asleep `modeStart`) and sandbox when given; an agent's: one of its own helpers you never touched) gets the
   prompt (`send`, which wakes it), `{ ...tab, reused: true }`; none: a new tab. After a new helper, `helperTidy`: past
   `HELPERS` (3) idle ones of that parent, the oldest unused sleeps (none `userTouched`: core's `touched` marks a helper
   you typed in, messaged or answered; none that can't resume). `tabSleep` (`laki sleep`) from an agent: only a helper it
@@ -207,7 +215,9 @@
   Macs' changes to different settings merge line by line), `workflows/` and `widgets/` (no `node_modules`, `.git`)
   there (S33: no link nor secret's file, `SECRET_FILE`: `.env*`, `*.pem`, `*.key`, either way, and `prune` leaves this Mac's, in an extension removed there too; every git there with `GIT`: no hook,
   fsmonitor nor symlink; `repo` refused with a leading `-` or a control character); `readIn` takes them back (`settingsSet` with a synced key the repo lacks as undefined, the folders replaced:
-  `prune` removes what the clone lacks inside them too, as cpSync only adds; `scanWidgets`). `syncSetup` (`repo`: owner/name or a git URL; `create`: `gh repo create --private`; GitHub's visibility
+  `prune` removes what the clone lacks inside them too, as cpSync only adds; `scanWidgets`). R147: before Use the repository's, and before a pull that
+  `removes` something here, `aside` copies the synced settings and folders into `<data>/sync-before-<time>` (0700, by `copy`, the newest 5; it fails:
+  nothing is read in), answered as `aside`; the first connect's `ask` has `lacks`: this Mac's workflows and extensions the repo hasn't. `syncSetup` (`repo`: owner/name or a git URL; `create`: `gh repo create --private`; GitHub's visibility
   through `gh repo view`, PUBLIC refused; off GitHub a URL is taken as yours) clones it (`gh repo clone`, the user's
   protocol); an empty repo gets this Mac's (`syncRun` push); one with `settings.json` and no `first` answers `ask`
   (Merge both or Use the repository's) and leaves nothing behind; `theirs` reads it in; `merge` commits this Mac's on an

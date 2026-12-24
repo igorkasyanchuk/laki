@@ -197,7 +197,7 @@ Laki keeps them current. When one of them changes, it fetches again (one with no
 | `diff` | the diff against its base as git writes it, 32 KB at most |
 | `commits` | its branch's commits not in its base, newest first: `hash`, `subject`, `author`, `at` (50 at most) |
 | `agents` | its agent tabs: `tab`, `name`, `agent`, `status`, `last` (the agent's last answer) |
-| `ports` | what listens in it: `port`, `command` |
+| `ports` | what listens on its `$PORT`, the one port Laki watches: `port`, `command` |
 
 Templates and `ui` read them as `{{facts.pr.title}}` (`"each": "facts.changed_files"`), the fetch and actions as
 `$LAKI_FACTS` (JSON: `jq -r .pr.title <<<"$LAKI_FACTS"`), a script as `facts`, a JS page as `laki.facts`, an AI
@@ -245,7 +245,7 @@ when it has them) and its own fields, 64 KB at most:
 | `flow.ended` | a workflow's run ends | `run`, `workflow: { id, name }`, `status`, `why` |
 | `limit.hit` | an agent hits a usage limit (once per limit) | `agent`, `until` (ms) |
 | `tab.new` | a tab is opened (not the ones brought back as Laki starts) | `kind` (agent, shell, dev, script, ship) |
-| `port.open` | a port starts listening in a workspace (once each time) | `port`, `pid`, `command`, `name` (`.laki.json`'s `ports`) |
+| `port.open` | something of a workspace starts listening on its `$PORT` (once each time) | `port`, `pid`, `command`, `name` (`.laki.json`'s `ports`) |
 | `artifact.new` | a new file among a workspace's artifacts (not one written again, nor in `scratch/` or Laki's own folders); 20 at a time | `path` (in `$LAKI_STORAGE_FOLDER`), `kind` (its extension: `pdf`) |
 | `suggest.new` | an agent (or a script) suggests a task (`laki suggest`), once per suggestion; you still Start it | `id`, `title`, `why`, `prompt` (2,000 characters) |
 | `gate.held` | a [gate](#gates-an-actions-gate) held a ship, a merge or an archive | `gate`, `widget`, `why` |

@@ -7,7 +7,9 @@ import { createContext, Fragment, type ReactNode, useContext, useEffect, useMemo
 import { AI_BACKENDS, AI_FROM, AI_MODEL, aiFromOf, type AiAsk, type AiBackend, type AiCall, type AiMsg, type AiPast, type AiSettings, type AiTotals, VOICE_ASK } from '../../shared/types'
 import type { AiItem, View } from '../../shared/types'
 import { wsRiskRow } from './wsRow'
+import { batchMay } from '../../shared/batchCard'
 import { api, bridge, openExternal } from './api'
+import { followChat } from './aiChat'
 import { PART0, partClear, partNext, type Part, type PartEv } from '../../shared/aiPartial'
 import { ago } from './Info'
 import { linkWorkspaces, wsLink } from './links'
@@ -123,25 +125,28 @@ export function AiPage({
     const { s, ask } = partNext(part.current, e)
     part.current = s
     setPartial(s.text)
-    if (ask) load()
+    if (ask) load.current()
   }
-  const load = () => api.call<AiData>('aiState').then(x => (setD(x), x.partial && feed(x.partial)), e => setErr(e.message))
+  const load = useRef(() => {})
   // the earlier chats (the page's sidebar; an older daemon: none)
   const [past, setPast] = useState<AiPast[]>([])
   const loadPast = () => !compact && void api.call<AiPast[]>('aiChats').then(setPast, () => {})
   useEffect(() => {
-    load()
     loadPast()
-    return api.on(m => {
-      if (m.ev === 'open') return void ((part.current = PART0), setPartial(''), load(), loadPast()) // a daemon started again: its conversation, not the busy one we had; its seq from 0
-      if (m.ev !== 'ai' || m.of) return // another chat's (a spec's, an extension's)
-      if (m.partial !== undefined || m.add !== undefined) return void feed({ seq: m.seq, partial: m.partial, add: m.add })
+    const off = api.on(m => {
+      if (m.ev === 'open') return void ((part.current = PART0), setPartial(''), loadPast()) // a daemon started again: its seq from 0; followChat reads its conversation, not the busy one we had
+      if (m.ev === 'ai' && !m.of && (m.partial !== undefined || m.add !== undefined)) feed({ seq: m.seq, partial: m.partial, add: m.add }) // not another chat's (a spec's, an extension's)
+    })
+    const chat = followChat<AiData>('', (n, state) => {
+      if (state) return void (setD(state), state.partial && feed(state.partial))
       part.current = partClear(part.current)
       setPartial('')
-      setD(x => x && { ...x, chat: m.chat, busy: m.busy, queue: m.queue, seenFrom: m.seenFrom })
-      if (!m.chat.length) loadPast() // New chat (here, the AI window, laki ai new): the one it ended is in the list
-      if (!m.busy) load() // the call just logged
-    })
+      setD(x => x && { ...x, chat: n.chat, busy: n.busy, queue: n.queue, seenFrom: n.seenFrom })
+      if (!n.chat.length) loadPast() // New chat (here, the AI window, laki ai new): the one it ended is in the list
+      if (!n.busy) load.current() // the call just logged
+    }, e => setErr(e.message), { who: 'Laki AI', el: threadEl })
+    load.current = chat.load
+    return () => (off(), chat.off())
   }, [])
   // its thread to the end, not the page around it (scrollIntoView would move that too: the Extension page's)
   useEffect(() => {
@@ -207,7 +212,7 @@ export function AiPage({
     </>
   ) : null
 
-  const newChat = () => api.call('aiNew').then(() => (load(), loadPast()), e => setErr(e.message))
+  const newChat = () => api.call('aiNew').then(() => loadPast(), e => setErr(e.message))
   // F15: a laki-ui block's send button: its words as your next message, or in the box for you to read first
   const chatUi = useMemo<ChatUi>(() => ({
     send: text => void api.call('aiAsk', { text, queue: true }).catch(e => setErr(e.message)),
@@ -216,14 +221,14 @@ export function AiPage({
   }), [])
   const threadEl = useRef<HTMLDivElement>(null)
   // an earlier chat taken up again: the one here goes in the list
-  const openPast = (id: string) => (setErr(''), setTab('chat'), api.call('aiOpen', { id }).then(() => (load(), loadPast()), e => setErr(e.message)))
+  const openPast = (id: string) => (setErr(''), setTab('chat'), api.call('aiOpen', { id }).then(() => loadPast(), e => setErr(e.message)))
   const rmPast = (c: AiPast) => void confirm('Delete this chat?', { text: c.title, ok: 'Delete', danger: true }).then(y => y && api.call('aiChatRm', { id: c.id }).then(loadPast, e => setErr(e.message)))
   const firstAsk = d?.chat.find(m => m.role === 'user')
   const groups = d ? turns(d.chat) : []
   const thread = (
           <AiView.Provider value={view}>
           <ChatAct.Provider value={chatUi}>
-            <div className="ai-thread" aria-live="polite" ref={threadEl}>
+            <div className="ai-thread" role="region" aria-label="Chat with Laki AI" ref={threadEl}>
               <ReaderReply scroll={threadEl} answer={CHAT_ANSWER} onReply={words => (setText(had => withQuote(had, words)), focusComposer(threadEl.current))} />
               <ScrollEdge glass />
               <div className="ai-col">
@@ -735,6 +740,7 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
   const risk = useMemo(() => (r => (r.length > 1 ? { ...bulkRisk(r.map(x => x.state), kind === 'archive'), ids: r.map(x => x.row.id) } : undefined))(rows?.filter(x => !!x) ?? []), [rows, kind])
   // a bot's laki_bot_vault_ask: its value typed here, masked, straight to botVaultSet (the window's); then Save answers
   const vault = m.ask?.act?.kind === 'vault' ? m.ask.act : undefined
+  const may = (n: number) => kind !== 'batch' || batchMay(m.ask!.act!.text, n, !!bridge, api.answerOnly) // S85
   const [secret, setSecret] = useState('')
   const [inBody, setInBody] = useState(false) // May go in the body: the user's tick here, never the bot's word
   const [vaultErr, setVaultErr] = useState('')
@@ -843,7 +849,7 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
         {m.ask && !m.ask.questions && (
           // its options: one pick, then they stay as they were picked
           <div className={`ai-options ${m.ask.looks ? 'looks' : ''}`} role="group" aria-label="Answer">
-            {m.ask.options.map((o, n) => (
+            {m.ask.options.map((o, n) => (n === m.ask!.options.indexOf(m.ask!.picked ?? '') || may(n)) && (
               <button
                 key={o}
                 className={m.ask!.picked === o ? 'picked' : m.ask!.act && !['widget', 'run', 'profile', 'restore', 'relay', 'vault'].includes(m.ask!.act.kind) && n === 0 ? 'danger' : m.ask!.perm && n === 0 && m.ask!.picked === undefined ? 'primary' : ''}
@@ -863,6 +869,7 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
                 </span>
               </button>
             ))}
+            {!answered && !m.ask.options.every((_, n) => may(n)) && <span className="muted small">The rest is answered in Laki on your Mac.</span>}
           </div>
         )}
         {foot}

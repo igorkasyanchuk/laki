@@ -26,7 +26,7 @@ export function extNames<T extends { id: string; action: string }>(ts: T[]): Map
   for (const t of ts) n.set(base(t), (n.get(base(t)) ?? 0) + 1)
   return new Map(ts.map(t => [base(t).length > 64 || n.get(base(t))! > 1 ? `${base(t).slice(0, 57)}_${createHash('sha256').update(`${t.id}.${t.action}`).digest('hex').slice(0, 6)}` : base(t), t]))
 }
-const extTools = async (): Promise<ExtTool[]> => (!process.env.LAKI_PERM_EXT && (await alive()) ? conn<ExtTool[]>('widgetTools', { ws: process.env.LAKI_WORKSPACE }).catch(() => []) : []) // an extension's permission server: none
+const extTools = async (up = alive()): Promise<ExtTool[]> => (!process.env.LAKI_PERM_EXT && (await up) ? conn<ExtTool[]>('widgetTools', { ws: process.env.LAKI_WORKSPACE }).catch(() => []) : []) // an extension's permission server: none
 
 // S13: Laki AI's codex gives a tab's token as a 0600 file's path (its -c flags show in ps); unreadable, none of yours either
 if (process.env.LAKI_TAB_TOKEN_FILE && !process.env.LAKI_TAB_TOKEN) {
@@ -328,13 +328,15 @@ async function readResource(uri: unknown) {
 const WATCH_MS = Number(process.env.LAKI_MCP_WATCH_MS) || 5000
 const subs = new Map<string, string | undefined>() // a subscribed uri → what it was at the last look
 let extWas: string | undefined
-const extKey = async () => [...extNames(client ? [] : await extTools()).keys()].sort().join(' ')
+const extKey = async () => [...extNames(client ? [] : await extTools(Promise.resolve(true))).keys()].sort().join(' ') // look's: it has just answered (a second ping too slow would say no tools)
 // A72: the shared board by its version (a set moves the view's tick), never the diff's numbers
 const markOf = async (v: View, id: string, what: string) => what === 'shared' ? String(((await toolRun('laki_shared', { ws: id, op: 'list' })) as { version: number }).version) : (what === 'plan' ? planMd(v.tabs.filter(t => t.workspace === id)) : JSON.stringify((({ conflicts: _, ...s }) => s)(v.workspaces.find(w => w.id === id)?.stat ?? ({} as never))))
 let looking = false
 let ticks: boolean | undefined // the daemon answers viewTick: true while follow() runs on it, false on one without it
-async function look(send: (o: object) => void, ext = true) {
-  if (looking || !(await live())) return
+// true: it looked. One that couldn't (the daemon too busy to answer the ping in its 1.5 s, gone) is taken again by who
+// asked: the tick that said something changed comes once
+async function look(send: (o: object) => void, ext = true): Promise<boolean> {
+  if (looking || !(await live())) return false
   looking = true
   try {
     if (client) await scopes.get() // its scopes, once ttl's gone: tools/list_changed when they moved
@@ -343,7 +345,7 @@ async function look(send: (o: object) => void, ext = true) {
       if (extWas !== undefined && k !== extWas) changed()
       extWas = k
     }
-    if (!subs.size || (ext && ticks)) return
+    if (!subs.size || (ext && ticks)) return true
     const v = await viewOf()
     for (const [uri, was] of subs) {
       const [, , id, what] = RES.exec(uri)!
@@ -351,8 +353,10 @@ async function look(send: (o: object) => void, ext = true) {
       if (was !== undefined && now !== was) send({ method: 'notifications/resources/updated', params: { uri } })
       subs.set(uri, now)
     }
-  } catch {} // the daemon gone meanwhile: the next look
-  finally {
+    return true
+  } catch {
+    return false // the daemon gone meanwhile
+  } finally {
     looking = false
   }
 }
@@ -361,7 +365,7 @@ let following = false
 async function follow() {
   if (following || ticks === false) return
   following = true
-  let seq = -1 // none yet: the first answer is now's
+  let seq = -1 // none yet, or lost: the first answer is looked at too (what changed while the daemon didn't answer)
   try {
     while (subs.size) {
       let r: { seq: number }
@@ -377,12 +381,10 @@ async function follow() {
         continue
       }
       if (r.seq === seq) continue
-      const first = seq === -1
-      seq = r.seq
-      if (first) continue
       while (looking) await nap(50)
-      await look(out, false)
-      await nap(250) // 4 looks a second at most while agents work
+      const ok = await look(out, false)
+      if (ok) seq = r.seq // else asked from the old one: it answers at once, and is looked at again
+      await nap(ok ? 250 : WATCH_MS) // 4 looks a second at most while agents work
     }
   } finally {
     following = false
@@ -403,9 +405,10 @@ async function watch(send: (o: object) => void) {
       await look(send)
       await nap(WATCH_MS)
     } else if (r.seq !== seq) {
-      seq = r.seq
-      await look(send) // the first: what it has now (tools/list's may be older)
-      await nap(250)
+      while (looking) await nap(50)
+      const ok = await look(send) // the first: what it has now (tools/list's may be older)
+      if (ok) seq = r.seq // else again, as in follow
+      await nap(ok ? 250 : WATCH_MS)
     } else if (client) await scopes.get().catch(() => {}) // the wait ended: its scopes, once their ttl's gone
   }
 }

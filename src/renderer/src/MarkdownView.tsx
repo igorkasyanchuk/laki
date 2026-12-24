@@ -2,16 +2,16 @@
 // review comments; links open in the browser. A ```mermaid block is a diagram: mermaid's SVG (securityLevel strict:
 // its labels are text, no scripts or links), the library loaded the first time one shows. Math ($x$, $$…$$: markdown.ts)
 // is KaTeX's, loaded the first time a formula shows
-import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { openExternal } from './api'
 import { highlight } from './highlight'
 import { BARE_PATH, canRun, pathAt, proposalOf, runText, sealed, wholePage } from './text'
-import { Icon, type IconName, type MenuItem, useMenu, useNear, ZoomPic } from './ui'
+import { Icon, type IconName, keep, load, type MenuItem, useMenu, useNear, ZoomPic } from './ui'
 import { type Block, ghRefs, type Inline, loneRef, mediaRefs, markdown, REF_HINT, type Table, tableAs, texOf } from '../../shared/markdown'
 import type { GhRef } from '../../shared/markdown'
-import { LinkPeek } from './LinkPeek'
+import { usePeek } from './LinkPeek'
 import { hexOf } from './color'
-import type { Peek } from './LinkPeek'
+import { type PeekKind, peekOf, type PeekText } from './peek'
 import { picHost, picLoad, useWebPic } from './webPics'
 
 // a Markdown file as the page it's written to be (markdown.ts' tree, as React nodes: nothing in it is HTML); links
@@ -57,7 +57,7 @@ export const RunCode = createContext<((text: string, same?: boolean) => void) | 
 // #8: a path in a chat's answer (in backticks, a relative link, or bare in prose) that is a file of the workspace: a link
 // with the file's icon; a click opens it in the app at its line, ⌘-click in the editor. Whoever provides it (the Reader)
 // knows the files: has gives the path in the workspace, or nothing
-export const FileRefs = createContext<{ has: (p: string) => string | undefined; open: (path: string, line?: number, editor?: boolean) => void; tip?: string /* what a click and ⌘-click do there */ } | undefined>(undefined)
+export const FileRefs = createContext<{ has: (p: string) => string | undefined; open: (path: string, line?: number, editor?: boolean) => void; tip?: string /* what a click and ⌘-click do there */; peek?: (path: string, kind: PeekKind) => Promise<PeekText | undefined | null> /* U165: its hover card's */ } | undefined>(undefined)
 // a file's icon by what it is, before its name in an answer
 const KINDS: [RegExp, IconName][] = [[/\.(png|jpe?g|gif|webp|svg|avif|heic|ico)$/i, 'fileImage'], [/\.(mp4|webm|mov|m4v)$/i, 'film'], [/\.(md|markdown|mdx|txt|pdf|docx?|rtf)$/i, 'fileText'], [/\.(csv|tsv|xlsx?)$/i, 'table'], [/\.(zip|t?gz|tar|dmg|7z)$/i, 'fileZip'], [/\.(tsx?|jsx?|mjs|cjs|py|rb|go|rs|java|kt|swift|c|h|cc|cpp|cs|php|sh|zsh|sql|css|scss|html?|vue|svelte|json|ya?ml|toml)$/i, 'fileCode']]
 const fileKind = (path: string): IconName => KINDS.find(([re]) => re.test(path))?.[1] ?? 'file'
@@ -66,12 +66,21 @@ function FileRef({ text, kids, code }: { text: string; kids?: React.ReactNode; c
   const at = pathAt(text)
   const path = at && refs?.has(at.path)
   const shown = kids ?? (code ? <code>{text}</code> : text)
+  // U165: a Markdown file, a text or a picture: its card on a hover (no card for the rest, .env's among them: its path's tip)
+  const kind = path && refs?.peek ? peekOf(path) : undefined
+  const [bare, setBare] = useState(false) // nothing to show after all
+  const tip = refs?.tip ?? 'click: open it here · ⌘-click: in your editor'
+  const open = () => path && refs!.open(path, at!.line)
+  const { on, card } = usePeek(kind && path ? (x, y) => ({ uri: path, x, y, read: () => refs!.peek!(path, kind) }) : undefined, { onOpen: open, onFile: open, says: 'click to open', onNone: () => setBare(true) })
   if (!path) return kids ? <a data-tip={text} onClick={e => e.preventDefault()}>{kids}</a> : <>{shown}</> // a relative link: shown, not followed
   return (
-    <a className="md-file" href="#" data-tip={`${path}${at.line ? `:${at.line}` : ''} · ${refs!.tip ?? 'click: open it here · ⌘-click: in your editor'}`} onClick={e => (e.preventDefault(), refs!.open(path, at.line, e.metaKey))}>
-      <Icon name={fileKind(path)} size={11} />
-      {shown}
-    </a>
+    <>
+      <a className="md-file" href="#" data-tip={kind && !bare ? undefined : `${path}${at.line ? `:${at.line}` : ''} · ${tip}`} {...on} onClick={e => (e.preventDefault(), refs!.open(path, at.line, e.metaKey))}>
+        <Icon name={fileKind(path)} size={11} />
+        {shown}
+      </a>
+      {card}
+    </>
   )
 }
 // prose with its bare paths (one with a /) as links
@@ -96,18 +105,13 @@ function Refs({ text }: { text: string }) {
   return <>{parts.map((p, i) => (typeof p !== 'string' ? <GhLink key={i} r={p} /> : p.includes('/') ? <Prose key={i} text={p} /> : p))}</>
 }
 function GhLink({ r }: { r: GhRef }) {
-  const [peek, setPeek] = useState<Peek | null>(null)
-  const show = useRef(0)
-  const hide = useRef(0)
-  useEffect(() => () => (clearTimeout(show.current), clearTimeout(hide.current)), [])
-  const off = () => (clearTimeout(show.current), clearTimeout(hide.current), (hide.current = window.setTimeout(() => setPeek(null), 500))) // time to reach the card
+  const { on, card } = usePeek((x, y) => ({ uri: r.href, x, y }))
   return (
     <>
-      <a className="md-ref" href={r.href} onClick={e => (e.preventDefault(), openExternal(r.href))} onMouseLeave={off}
-        onMouseEnter={e => (clearTimeout(hide.current), clearTimeout(show.current), (({ clientX: x, clientY: y }) => (show.current = window.setTimeout(() => setPeek({ uri: r.href, x, y }), 400)))(e))}>
+      <a className="md-ref" href={r.href} {...on} onClick={e => (e.preventDefault(), openExternal(r.href))}>
         {r.text}
       </a>
-      {peek && <LinkPeek peek={peek} onEnter={() => clearTimeout(hide.current)} onLeave={off} onOpen={() => {}} />}
+      {card}
     </>
   )
 }
@@ -151,7 +155,12 @@ function MathBlock({ tex }: { tex: string }) {
     </div>
   )
 }
+// U164: a chat's code with its long lines wrapped: one choice for every block of this window, kept
+const wrap = { on: load('laki.codeWrap', false), heard: new Set<() => void>() }
+const wrapSet = (on: boolean) => ((wrap.on = on), keep('laki.codeWrap', on), wrap.heard.forEach(f => f()))
+const wrapHear = (f: () => void) => (wrap.heard.add(f), () => void wrap.heard.delete(f))
 function Code({ text, lang }: { text: string; lang?: string }) {
+  const wrapped = useSyncExternalStore(wrapHear, () => wrap.on)
   const chat = useContext(InChat)
   const run = useContext(RunCode)
   const [copied, setCopied] = useState(false)
@@ -175,7 +184,7 @@ function Code({ text, lang }: { text: string; lang?: string }) {
   // a chat's block: a head with its language and lines, Copy (a check a moment after) and Run; a whole HTML page or a
   // Markdown text (release notes, a README's draft), Code | Preview, the code first; Copy is the code's either way
   return (
-    <div className="md-code">
+    <div className={wrapped ? 'md-code wrapped' : 'md-code'}>
       <div className="md-code-head">
         <span className="md-code-lang">{lang || 'text'}</span>
         <span className="muted">
@@ -195,6 +204,11 @@ function Code({ text, lang }: { text: string; lang?: string }) {
         {run && canRun(lang, text) && (
           <button type="button" className="link small" data-tip="A new shell tab with it typed: press ⏎ there to run it. ⌥-click: into the last shell tab" onClick={e => run(runText(text), e.altKey)}>
             ▷ Run
+          </button>
+        )}
+        {!((page || doc) && shown) && (
+          <button type="button" className="link small" aria-pressed={wrapped} data-tip="Long lines on several rows, in every code block of the chats" onClick={() => wrapSet(!wrapped)}>
+            Wrap
           </button>
         )}
         <button type="button" className="link small md-copy" aria-label={copied ? 'Copied' : 'Copy the code'} onClick={() => void navigator.clipboard.writeText(text).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)), () => {})}>
@@ -506,6 +520,7 @@ function mdBlock(b: Block, k: number): React.ReactNode {
 // a table, with a copy menu on hover (shared/markdown.ts tableAs): Markdown, CSV (Numbers, a sheet), HTML (a real table
 // in Mail, Docs, Notion or Word; its words as plain text beside it)
 function MdTable({ b }: { b: Table }) {
+  const chat = useContext(InChat) // U164: a tall one scrolls in its own box there, its header in sight
   const [menu, openMenu] = useMenu()
   const [copied, setCopied] = useState('')
   const copy = (as: 'md' | 'csv' | 'html') => {
@@ -515,7 +530,7 @@ function MdTable({ b }: { b: Table }) {
     void put.then(done, () => (setCopied('no'), setTimeout(() => setCopied(''), 2000))) // the clipboard refused (a page without its permission)
   }
   return (
-    <div className="md-table">
+    <div className={chat ? 'md-table in-chat' : 'md-table'}>
       <button type="button" className="md-table-copy" aria-label={copied === 'no' ? 'Not copied: the clipboard refused' : copied ? 'Copied' : 'Copy the table'} data-tip={copied === 'no' ? 'Not copied: the clipboard refused' : 'Copy the table: Markdown, CSV or HTML'} onClick={e => openMenu(e, [{ label: 'Copy as Markdown', icon: 'copy', run: () => copy('md') }, { label: 'Copy as CSV', icon: 'copy', tip: 'For Numbers or a spreadsheet', run: () => copy('csv') }, { label: 'Copy as HTML', icon: 'copy', tip: 'Pastes as a table in Mail, Docs, Notion or Word', run: () => copy('html') }], 'right')}>
         <Icon name={copied === 'no' ? 'x' : copied ? 'check' : 'copy'} size={12} />
       </button>

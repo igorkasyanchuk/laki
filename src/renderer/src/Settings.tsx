@@ -22,7 +22,7 @@ import { applyTheme, BG, GLASS_LEVELS, glassDef, glassWin, glassLevelOf, macApp,
 import './floater.css'
 import './settings.css'
 import './pagetitle.css'
-import { ICON_PACKS, ICON_SIZES, ICON_WIDTHS, lookOf } from '../../shared/icons'
+import { ICON_PACKS, ICON_SIZES, ICON_WIDTHS, lookOf, lucideLoad } from '../../shared/icons'
 import { Backdrop, BACKDROP, BACKDROPS, type BackdropKind } from './Backdrop'
 import { ask, askText, cardOpen, ScrollEdge, HOTKEY, QUICK_KEY, SHOT_KEY, TALK_KEY, TELL_KEY, Icon, IconButton, type IconName, keep, load, ProjectMark, Switch, useMenu, usePageMark, usePageTitle, useToTop } from './ui'
 import { findClamp, findCut, findMove } from './listFilter'
@@ -109,6 +109,7 @@ export const SIDE_STYLES: [SideStyle, string, string][] = [
 ]
 // Appearance's Icons: each pack drawn by these
 const PACK_SAMPLE: IconName[] = ['folder', 'terminal', 'pr', 'search', 'bell', 'settings', 'trash']
+void lucideLoad() // its row there shows Lucide's as they are
 // Appearance's corners (--radius) and where the tabs go
 const MOTION: [NonNullable<AppSettings['motion']>, string][] = [['high', 'High (default)'], ['low', 'Low: fewer of them'], ['none', 'Off']]
 const VERT: [AppSettings['vertText'] | '', string][] = [['', 'As each place reads (default)'], ['down', 'Top to bottom'], ['up', 'Bottom to top']]
@@ -191,7 +192,7 @@ export type AppSettings = Paint & {
   keepStorage?: boolean // C5: a deleted workspace's artifacts kept (unset: kept; false: deleted with it)
   storageDays?: number // a storage folder's file not changed for this many days goes (unset: STORAGE_DAYS; 0: never)
   tabsAt?: 'top' | 'bottom' | 'left' | 'right' // where the tabs are (unset: top)
-  panelAt?: 'right' | 'bottom' | 'auto'; agentLive?: boolean; predictTyping?: 'off' | 'auto' | 'always' // #4: the side panel's place (unset: right); #1: the agent browser's Live view (unset: on); #9 (unset: off)
+  panelAt?: 'right' | 'bottom' | 'auto'; agentLive?: boolean; predictTyping?: 'off' | 'auto' | 'always'; screenReader?: 'auto' | 'on' | 'off' /* U147 */ // #4: the side panel's place (unset: right); #1: the agent browser's Live view (unset: on); #9 (unset: off)
   finishedRows?: boolean // Needs you's finished turns as rows
   projectBadges?: boolean // #5: badges (a repo's picture, two letters) for projects with no icon; on unless false
   density?: 'compact' | 'regular' | 'roomy' // space and control heights (themes.ts)
@@ -282,7 +283,7 @@ export type AppSettings = Paint & {
   radar?: boolean // Collision radar: overlapping changes between worktrees, checked on its own (unset: off; a workspace's Check overlaps asks)
   reader?: boolean // Reader view: an agent tab as its chat, a Terminal | Reader switch on it (unset: on)
   mcpApps?: boolean // MCP Apps under their calls in the Reader (unset: on)
-  readerTools?: 'ok' | 'final' // the Reader's tool calls: all (unset), hide successful, final answer only
+  readerTools?: 'all' | 'ok' | 'final' // the Reader's tool calls: a finished turn's folded (unset), all, hide successful, final answer only
   readerTimes?: boolean // F6: times under the Reader's messages (on unless false)
   readerScroll?: boolean // the Reader scrolls to the latest as you send (unset: on)
   sendKey?: 'mod' // a chat's box sends with ⌘⏎ (unset: ⏎)
@@ -2259,12 +2260,13 @@ export function SettingsPage(p: {
                 )}
                 {s.reader !== false && (
                   <label className="switch-row">
-                    <select value={s.readerTools ?? 'all'} onChange={e => set({ readerTools: e.target.value === 'ok' || e.target.value === 'final' ? e.target.value : undefined })}>
+                    <select value={s.readerTools ?? 'fold'} onChange={e => set({ readerTools: (['all', 'ok', 'final'] as const).find(x => x === e.target.value) })}>
+                      <option value="fold">Fold finished turns</option>
                       <option value="all">Show all</option>
                       <option value="ok">Hide successful</option>
                       <option value="final">Final answer only</option>
                     </select>
-                    <Says title="Tool calls in the Reader" hint="Fold the steps that worked, or show only the final answers" />
+                    <Says title="Tool calls in the Reader" hint="A finished turn's steps in one line, or all of them, or fewer" />
                   </label>
                 )}
                 {s.reader !== false && (
@@ -2621,7 +2623,7 @@ export function SettingsPage(p: {
                   <Switch className="switch-row" on={s.editKeys !== false} onChange={v => set({ editKeys: v })}>
                     <Says title="Mac editing keys" hint="⌘← ⌘→ to the line's start and end, ⌥← ⌥→ a word at a time, ⌘⌫ the line before the cursor" />
                   </Switch>
-                  {row('A file path clicked', "⌘-click on src/app.ts:42 in a terminal; ⌘⌥-click opens it the other way", 'fileClick', 'preview', ['preview', 'editor'], v => (v === 'editor' ? 'Your editor (Open in)' : "Laki's preview, at its line"))}
+                  {row('A file path clicked', "⌘-click on src/app.ts:42 in a terminal; ⌘⌥-click opens it the other way", 'fileClick', 'preview', ['preview', 'editor'], v => (v === 'editor' ? 'Your editor (Open in)' : "Laki's preview, at its line"))} {row('Screen reader', "VoiceOver reads a terminal's text and what's new in it. Auto: while a screen reader is on, on this Mac", 'screenReader', 'auto', ['auto', 'on', 'off'], v => ({ auto: 'Auto', on: 'On', off: 'Off' })[v])}
                 </div>
               </Group>
             </>
@@ -2737,7 +2739,7 @@ export function SettingsPage(p: {
             <Group title="The list">
               <div className="setting-box">
                 <Switch className="switch-row" on={s.needsList !== false} onChange={v => set({ needsList: v })}>
-                  <Says title="Needs you list" hint={`At the top of the sidebar: every agent waiting for you, its question and options to answer it there, then the ones done while you looked away (Review, Seen). ${nextKey ? `${nextKey} goes` : 'Next tab that needs you goes'} through the same list`} />
+                  <Says title="Needs you list" hint={`At the top of the sidebar: every agent waiting for you, its question and options to answer it there, then the ones done while you looked away (Review, Seen). ${nextKey ? `${nextKey} goes` : 'Next that needs you goes'} through the same list`} />
                 </Switch>
                 <label className="switch-row sub">
                   <select value={s.staleAfter ?? STALE_AFTER} onChange={e => set({ staleAfter: Number(e.target.value) })}>
@@ -2747,7 +2749,7 @@ export function SettingsPage(p: {
                       </option>
                     ))}
                   </select>
-                  <Says title="Older finishes go under Earlier" hint={`One done this long ago moves under a folded Earlier row, dimmed, newest first, with Seen all; waiting ones never do. ${nextKey || 'Next tab that needs you'} and the floating bubbles take them last too`} />
+                  <Says title="Older finishes go under Earlier" hint={`One done this long ago moves under a folded Earlier row, dimmed, newest first, with Seen all; waiting ones never do. ${nextKey || 'Next that needs you'} and the floating bubbles take them last too`} />
                 </label>
               </div>
               <p className="muted small set-links">
@@ -2764,7 +2766,7 @@ export function SettingsPage(p: {
                   floating bubbles
                 </button>{' '}
                 and{' '}
-                <button type="button" className="link" onClick={() => go({ sec: 'keys', title: 'Next tab that needs you' })}>
+                <button type="button" className="link" onClick={() => go({ sec: 'keys', title: 'Next that needs you' })}>
                   {nextKey ? `${nextKey}'s key` : 'a key'}
                 </button>
                 . A workspace's or tab's menu mutes just it.

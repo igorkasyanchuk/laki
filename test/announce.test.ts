@@ -2,7 +2,7 @@
 // merged into the next one
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { announcer, SAY_EVERY, sayLine } from '../src/renderer/src/announce.ts'
+import { announcer, chatSaid, SAY_EVERY, sayLine } from '../src/renderer/src/announce.ts'
 
 test('sayLine: each ask with its workspace and choices, finishes counted', () => {
   assert.equal(sayLine([{ kind: 'ask', ws: 'fix-login', choices: ['Yes', 'No'] }]), 'fix-login needs you: Yes, No')
@@ -44,4 +44,21 @@ test('announcer: the first at once, then one line per 5 s with what came meanwhi
   push({ kind: 'ask', ws: 'web' })
   tick(SAY_EVERY * 3)
   assert.equal(said.at(-1), 'web needs you')
+})
+
+test("U149: a chat says one line: its answer, its question, its error; never its history, your own message or a streamed piece", () => {
+  type Now = Parameters<typeof chatSaid>[1]
+  const you = { role: 'user', text: 'go', at: 1 } as const
+  const ai = { role: 'ai', text: 'Done.', at: 2 } as const
+  const ask = (picked?: string) => ({ role: 'ai', text: 'Which?', at: 3, ask: { id: 'a1', options: ['Yes', 'No'], ...(picked && { picked }) } }) as Now['chat'][number]
+  const said = (was: Now | undefined, now: Now) => (h => h && sayLine([h]))(chatSaid(was, now, 'Reviewer'))
+  assert.equal(said(undefined, { chat: [you, ai, ask()], busy: false }), undefined, 'just loaded: its history')
+  assert.equal(said({ chat: [], busy: false }, { chat: [you], busy: true }), undefined, 'yours')
+  assert.equal(said({ chat: [you], busy: true }, { chat: [you, ai], busy: true }), undefined, 'still at it')
+  assert.equal(said({ chat: [you, ai], busy: true }, { chat: [you, ai], busy: false }), 'Reviewer answered')
+  assert.equal(said({ chat: [you], busy: true }, { chat: [you, ask()], busy: false }), 'Reviewer needs you: Yes, No')
+  assert.equal(said({ chat: [you, ask()], busy: true }, { chat: [you, ask()], busy: true }), undefined, 'the same question: said once')
+  assert.equal(said({ chat: [you], busy: true }, { chat: [you, { role: 'error', text: 'no key', at: 2 }], busy: false }), 'Reviewer stopped: an error')
+  assert.equal(said({ chat: [you], busy: true }, { chat: [you], busy: false }), undefined, 'stopped by you, nothing said')
+  assert.equal(sayLine([{ kind: 'answer', who: 'Laki AI' }, { kind: 'answer', who: 'Laki AI' }, { kind: 'done' }]), 'Laki AI answered. 1 agent finished')
 })

@@ -156,8 +156,8 @@ test("resources lists what the daemon runs besides tabs, named, and Stop ends a 
 // running is full speed again. scanPorts (slow, every 100 ms here) counted by its ps, through a ps of the test's own
 test('a locked Mac with the window open and no agent at work: the slow loops slow down; a running turn: full speed', async t => {
   const rig = await fresh(t, { env: { LAKI_IDLE: '1', LAKI_PORT_SCAN_MS: '100' } })
-  writeFileSync(join(rig.home, 'bin/ps'), '#!/bin/sh\n[ "$*" = "-axo pid=,ppid=,comm=" ] && echo x >> "$HOME/ps-scans"\nexec /bin/ps "$@"\n')
-  chmodSync(join(rig.home, 'bin/ps'), 0o755)
+  writeFileSync(join(rig.home, 'bin/lsof'), '#!/bin/sh\necho x >> "$HOME/port-scans"\nexit 1\n')
+  chmodSync(join(rig.home, 'bin/lsof'), 0o755)
   const app = await connect(rig) // a window, shown
   t.after(() => app.close())
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -166,7 +166,7 @@ test('a locked Mac with the window open and no agent at work: the slow loops slo
     const x = await rig.tab(ws.id)
     return x?.resumeId && x.status === 'idle' && x
   }, 'first turn')
-  const scans = () => (existsSync(join(rig.home, 'ps-scans')) ? readFileSync(join(rig.home, 'ps-scans'), 'utf8').length / 2 : 0)
+  const scans = () => (existsSync(join(rig.home, 'port-scans')) ? readFileSync(join(rig.home, 'port-scans'), 'utf8').length / 2 : 0)
   const over = async (ms: number) => {
     const was = scans()
     await sleep(ms)
@@ -268,8 +268,8 @@ test('whenDone: once what was going is done, a countdown, then the Mac sleeps an
   assert.equal(ran(), 'sleepnow')
 })
 
-test('F7 portClashes: a server on a port of another workspace\'s block shows on both; its own block, an archived one and a stray port don\'t', async () => {
-  const { isolationEnv, portClashes, slotOf } = await import('../src/shared/isolation.ts')
+test('F7: a slot from a port, its variables; F95 wsPort: none in Terminals and Browsers, nor an archived one', async () => {
+  const { isolationEnv, slotOf, wsPort } = await import('../src/shared/isolation.ts')
   assert.equal(slotOf(3100), 0)
   assert.equal(slotOf(3130), 3)
   assert.equal(slotOf(0), undefined, 'archived')
@@ -277,17 +277,10 @@ test('F7 portClashes: a server on a port of another workspace\'s block shows on 
   assert.deepEqual(isolationEnv(0, 'shop'), {})
   const e = isolationEnv(3120, 'My Shop!')
   assert.deepEqual([e.LAKI_SLOT, e.PORT_1, e.PORT_9, e.LAKI_DB_SUFFIX, e.COMPOSE_PROJECT_NAME, e.PORT_10], ['2', '3121', '3129', '_ws2', 'my-shop-ws2', undefined])
-  const ws = [
-    { id: 'a', port: 3100, ports: [3100, 3101, 3115, 3115] }, // its own two, and one of b's (twice: once)
-    { id: 'b', port: 3110, ports: [3110] },
-    { id: 'c', port: 3120, ports: [8080] }, // nobody's block
-    { id: 'old', port: 0, archived: true, ports: [3105] }, // archived: no block, and its processes are gone
-  ]
-  const m = portClashes(ws)
-  assert.deepEqual(m.get('a'), [{ port: 3115, other: 'b', theirs: true }])
-  assert.deepEqual(m.get('b'), [{ port: 3115, other: 'a', theirs: false }])
-  assert.equal(m.has('c'), false)
-  assert.equal(m.has('old'), false)
+  assert.equal(wsPort({ port: 3110 }), 3110)
+  assert.equal(wsPort({ port: 3110 }, { kind: 'shells' }), undefined)
+  assert.equal(wsPort({ port: 3110 }, { kind: 'browsers' }), undefined)
+  assert.equal(wsPort({ port: 0 }, {}), undefined)
 })
 
 test("Disk: a workspace's worktree and its node_modules measured; a folder gone mid-scan left out; old kept turns tidied for idle workspaces only; an agent's calls refused", async t => {

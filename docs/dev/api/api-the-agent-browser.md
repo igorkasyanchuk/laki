@@ -81,7 +81,8 @@ WebSocket events:
 - `open` / `close`: the connection's own status.
 
 `view` carries `tab` (the pane with the keyboard), `tabs` (every pane on screen), `focused` and `browse` (the app's
-window: it can run the agent browser). Tabs on screen in a focused window get no ● (`viewed`/`setView` in `core.ts`).
+window: it can run the agent browser). Tabs on screen in a focused window get no ● (`viewed`/`setView` in `core.ts`); under a page (AppParts.tsx `overTabs`) or a phone's drawer none is (U139: places.ts
+  `inSight`: `tabs: []`, its `ws` as before; under a page `tab` too, the one selected: `viewWs`, voice's words and `splitNew` read its workspace by it), so a turn that ends there is unseen till the page goes.
 
 - `limits` (`{ agent?, from? }`, `laki limits`, MCP's `laki_limits`): `usage`'s own cache and back-off for each account, only the agents the managed policy allows; no `name` or `account` in Recording mode unless the caller's workspace isn't private.
 - `events` (`{ after?, ws?, type?, wait? }`, `laki events`): Laki's events as extensions get them (`widgetEvent`'s

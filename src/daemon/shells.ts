@@ -11,20 +11,29 @@ import { agentRuns, psRows, run, save, sessions, state } from './core.ts'
 
 // each live local shell's again: its front program's folder and, when that isn't the shell, how it comes back (rerun),
 // from one ps for the terminals' foreground groups, one for those programs' args and one lsof for their folders
-// (Linux: /proc's). A generator yielding each command: keepShells runs them at a stop (sync), shellCwds every minute
+// (Linux: /proc's). R161: the folder is the shell's own unless a command is brought back, which starts where it ran
+// (claude --continue takes its folder's last chat). A generator yielding each command: keepShells runs them at a stop (sync), shellCwds every minute
 function* frontsOf(shells: (readonly [Tab, number])[]): Generator<[string, string[]], Map<string, NonNullable<Tab['again']>>, string> {
   const fg = psRows(yield ['ps', ['-o', 'pid=,tpgid=', '-p', shells.map(([, p]) => p).join(',')]])
   const front = new Map(shells.map(([t, p]) => [t.id, Number(fg.get(p)) > 0 ? Number(fg.get(p)) : p])) // the program in front, or the shell
-  const pids = [...new Set(front.values())]
-  const args = psRows(yield ['ps', ['-o', 'pid=,args=', '-p', pids.join(',')]])
+  const args = psRows(yield ['ps', ['-o', 'pid=,args=', '-p', [...new Set(front.values())].join(',')]])
+  const pids = [...new Set([...front.values(), ...shells.map(([, p]) => p)])]
   const cwd = new Map<number, string>()
   if (process.platform === 'linux') for (const p of pids) (c => c && cwd.set(p, c))((() => { try { return readlinkSync(`/proc/${p}/cwd`) } catch { return '' } })())
   else {
     let at = 0
-    for (const l of (yield ['lsof', ['-a', '-d', 'cwd', '-Fn', '-p', pids.join(',')]]).split('\n')) l[0] === 'p' ? (at = +l.slice(1)) : l[0] === 'n' && cwd.set(at, l.slice(1))
+    for (const l of (yield ['lsof', ['-a', '-d', 'cwd', '-Fn', '-p', pids.join(',')]]).split('\n')) l[0] === 'p' ? (at = +l.slice(1)) : l[0] === 'n' && cwd.set(at, lsofName(l.slice(1)))
   }
-  return new Map(shells.map(([t, p]) => (f => [t.id, { cwd: cwd.get(f), ...(f !== p && args.get(f) && rerun(f, args.get(f)!)) }] as const)(front.get(t.id)!)))
+  return new Map(shells.map(([t, p]) => {
+    const f = front.get(t.id)!
+    const back = f !== p && args.get(f) ? rerun(f, args.get(f)!) : undefined
+    return [t.id, { cwd: (back && cwd.get(f)) ?? cwd.get(p), ...back }] as const
+  }))
 }
+// lsof writes a folder's letters past ASCII as \xd1\x82 where the locale isn't UTF-8 (the app opened from the Dock has none)
+export const lsofName = (n: string) => n.replace(/(?:\\x[0-9a-f]{2})+/gi, x => Buffer.from(x.replaceAll('\\x', ''), 'hex').toString('utf8'))
+// what's kept of one: a folder that couldn't be read now (lsof slow, or gone) leaves the one kept before (R161)
+const keptOf = (t: Tab, a: NonNullable<Tab['again']>): Tab['again'] => (cwd => ({ ...(cwd && { cwd }), ...(a.cmd && { cmd: a.cmd, ...(a.run && { run: true }) }) }))(a.cwd ?? t.again?.cwd)
 // the local shell and Run tabs whose terminal runs (a host's: its PTY runs ssh)
 const liveLocal = (kinds: Tab['kind'][]) => state.tabs.flatMap(t => (s => (kinds.includes(t.kind) && s && !s.exited && !state.workspaces.find(w => w.id === t.workspace)?.host ? [[t, s.pty.pid] as const] : []))(sessions.get(t.id)))
 
@@ -41,7 +50,7 @@ export async function shellCwds() {
     const g = frontsOf(shells)
     let r = g.next()
     while (!r.done) r = g.next(String((await run(r.value[0], r.value[1], { timeout: 5000 }).catch(e => e)).stdout ?? '')) // ps exits 1 when one's gone
-    for (const [t] of shells) (a => set(t, { ...((a.cwd ?? t.again?.cwd) && { cwd: a.cwd ?? t.again?.cwd }), ...(a.cmd && { cmd: a.cmd, ...(a.run && { run: true }) }) }))(r.value.get(t.id)!)
+    for (const [t] of shells) set(t, keptOf(t, r.value.get(t.id)!))
   }
   if (moved) save()
 }
@@ -64,7 +73,7 @@ export function keepShells() {
     const g = frontsOf(shells)
     let r = g.next()
     while (!r.done) r = g.next(out(...r.value))
-    for (const [t] of shells) t.again = r.value.get(t.id)
+    for (const [t] of shells) t.again = keptOf(t, r.value.get(t.id)!)
   }
   save() // each agent's usedAt too
 }

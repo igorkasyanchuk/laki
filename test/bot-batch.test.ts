@@ -763,3 +763,144 @@ test("A97: a batch planned in a thread: its failed step's card there while anoth
 test('A91: a Mac asleep between two sweeps moves a step that goes on after an API error on, never fails it', () => {
   assert.deepEqual([sweptGap(0, 9e6), sweptGap(1e6, 1e6 + 5000), sweptGap(1e6, 1e6 + 3_600_000)], [0, 0, 3_600_000])
 })
+
+// a bot's batch as saved, running from the daemon's start: map steps (their prompts, scopes), then the reduce
+async function seeded(t: TestContext, o: { env?: Record<string, string>; config?: object; wip?: number; batches: { id: string; steps: object[] }[] }) {
+  const or = await openrouter(t, [], () => reply({ content: 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_BATCH_SWEEP_MS: '200', ...o.env } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  if (o.config) await rig.rpc('projectSet', { id: p.id, config: o.config })
+  const bot = await rig.rpc('botAdd', { name: 'Planner' })
+  if (o.wip) await rig.rpc('botSet', { id: bot.id, wip: o.wip })
+  await rig.stop()
+  const file = join(rig.data, 'bots', bot.id, 'batches.json')
+  mkdirSync(join(rig.data, 'bots', bot.id), { recursive: true })
+  const step = (b: string, x: object, i: number, all: object[]) => (id => ({ id, phase: id === 'r' ? 'reduce' : 'map', title: `${b} ${id}`, prompt: `hush: ${id}`, outputPath: join(rig.data, 'bots', bot.id, 'batches', b, `${id}.md`), status: 'waiting', ...x }))(i === all.length - 1 ? 'r' : `m${i + 1}`)
+  for (const b of o.batches) mkdirSync(join(rig.data, 'bots', bot.id, 'batches', b.id), { recursive: true })
+  writeFileSync(file, JSON.stringify(o.batches.map(b => ({ id: b.id, bot: bot.id, project: p.id, title: b.id, status: 'running', at: Date.now(), steps: b.steps.map((x, i, all) => step(b.id, x, i, all)) }))), { mode: 0o600 })
+  await rig.start()
+  const saved = (id = o.batches[0].id) => JSON.parse(readFileSync(file, 'utf8')).find((x: any) => x.id === id)
+  const at = (id: string, b?: string) => saved(b).steps.find((x: any) => x.id === id)
+  const up = (id: string, b?: string) => until(async () => (at(id, b).tabId && (await rig.tab(at(id, b).workspaceId))?.resumeId ? at(id, b) : undefined), `${id} at work`)
+  const end = async (tab: string, last: string) => {
+    await rig.rpc('hook', { tab, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+    await rig.rpc('hook', { tab, state: 'done', payload: { last_assistant_message: last } })
+  }
+  return { rig, p, bot, saved, at, up, end }
+}
+const wsPath = async (rig: any, id: string) => (await rig.rpc('state')).workspaces.find((w: any) => w.id === id).path
+const CHECKED = [{ id: 'chk', steps: [{ writeScope: 'docs' }, {}] }]
+
+test('W56: a step ends once its Done check passed: a failed one goes back to its agent, the reduce reads the answer that passed; past its tries it holds the batch', async t => {
+  const { rig, p, saved, at, up, end } = await seeded(t, { env: { FAKE_TURN_MS: '1200' }, config: { test: 'test -f docs/ok.txt', check: { steps: ['test'] } }, batches: CHECKED })
+  const m = await up('m1')
+  const dir = join(await wsPath(rig, m.workspaceId), 'docs')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'a.md'), 'one\n')
+  await end(m.tabId, 'the first answer')
+  const check = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === m.workspaceId).check
+  await until(async () => (await check())?.status === 'failed', 'its check failed')
+  await sleep(300)
+  assert.deepEqual([saved().status, at('m1').status, at('r').status, at('m1').checkingAt], ['running', 'running', 'waiting', undefined], 'its agent works on it')
+  writeFileSync(join(dir, 'ok.txt'), 'fixed\n') // in the turn the failure went back in
+  const r = await up('r')
+  assert.equal((await check()).status, 'passed')
+  const got = readFileSync(at('m1').outputPath, 'utf8')
+  assert.match(got, /Laki checked your work/, 'the answer of the turn that passed (the fake says what it was told)')
+  assert.doesNotMatch(got, /the first answer/)
+  assert.equal(readFileSync(join((await rig.rpc('state')).workspaces.find((w: any) => w.id === r.workspaceId).storage, 'batch-chk/inputs/m1.md'), 'utf8'), got)
+  // its reduce changes something, and its check never passes: over to you, the batch failed
+  await rig.rpc('projectSet', { id: p.id, config: { test: 'false', check: { steps: ['test'] } } })
+  writeFileSync(join(await wsPath(rig, r.workspaceId), 'sum.md'), 'x\n')
+  await end(r.tabId, 'summed up')
+  await until(() => saved().status === 'failed', 'its reduce failed', 30000)
+  assert.equal(at('r').why, 'its Done check failed again')
+})
+
+test("W56: a restart during a step's Done check checks it again and ends it once, with the answer it had; no check any more: its end as it was", async t => {
+  const { rig, p, saved, at, up, end } = await seeded(t, { env: { FAKE_TURN_MS: '200' }, config: { test: 'sleep 2', check: { steps: ['test'] } }, batches: [{ id: 'chk', steps: [{ writeScope: 'docs' }, { writeScope: 'src' }, {}] }] })
+  const [one, two] = [await up('m1'), await up('m2')]
+  const change = async (x: any, f: string) => (d => (mkdirSync(d, { recursive: true }), writeFileSync(join(d, 'a.md'), 'x\n')))(join(await wsPath(rig, x.workspaceId), f))
+  await change(one, 'docs')
+  await end(one.tabId, 'the answer it had')
+  const view = async () => (await rig.rpc('state')).bots[0].batches[0]
+  await until(async () => (await view()).steps[0].checking, 'said in its row')
+  await rig.stop()
+  assert.deepEqual([at('m1').status, at('m1').last], ['running', 'the answer it had'])
+  await rig.start()
+  await until(() => at('m1').status === 'done', 'checked again, then done')
+  assert.equal(readFileSync(at('m1').outputPath, 'utf8').trim(), 'the answer it had')
+  // the second: its project has no check once it's back
+  await up('m2')
+  await change(two, 'src')
+  await end(two.tabId, 'mine too')
+  await until(async () => (await view()).steps[1].checking, 'its check runs')
+  await rig.rpc('projectSet', { id: p.id, config: { test: 'sleep 2', check: null } })
+  await rig.stop()
+  await rig.start()
+  await up('r')
+  assert.equal(readFileSync(at('m2').outputPath, 'utf8').trim(), 'mine too')
+  await sleep(500)
+  assert.equal((await rig.rpc('state')).workspaces.filter((w: any) => w.fromBot?.batch).length, 3, 'one reduce')
+  assert.equal(saved().status, 'reducing')
+})
+
+// W58: what holds a bot holds its batches: no new worker, those at work go on
+test('W58: a batch starts no step under Pause all, with its bot off or past its spend a day, says why, and goes on after; two of one bot share its Workspaces at once', async t => {
+  const four = [{}, {}, {}, {}, {}]
+  const { rig, bot, saved, up, at, end } = await seeded(t, { wip: 2, batches: [{ id: 'one', steps: four }, { id: 'two', steps: [{}, {}] }] })
+  const running = () => ['one', 'two'].flatMap(b => saved(b).steps.filter((x: any) => x.status === 'running'))
+  const made = async () => (await rig.rpc('state')).workspaces.length
+  const row = async (id: string) => (await rig.rpc('state')).bots[0].batches.find((x: any) => x.id === id)
+  await up('m1'), await up('m2')
+  await sleep(600) // a few sweeps
+  assert.deepEqual(running().map((x: any) => x.title), ['one m1', 'one m2'], 'two at once, of both')
+  assert.match((await row('two')).waits, /its other workspaces are at work/)
+  // Pause all: one ends, none starts; Resume: the next
+  await rig.rpc('botsPause', { on: true })
+  await end(at('m1').tabId, 'one read')
+  await until(() => at('m1').status === 'done', 'its end heard')
+  await sleep(600)
+  assert.equal(await made(), 2, 'none new while paused')
+  assert.equal((await row('one')).waits, undefined, 'one is still at work')
+  await end(at('m2').tabId, 'two read')
+  await until(async () => (await row('one')).waits === 'bots are paused', 'says why')
+  await rig.rpc('botsPause', { on: false })
+  await up('m3'), await up('m4')
+  assert.equal(running().length, 2)
+  // off, then on
+  await rig.rpc('botSet', { id: bot.id, off: true })
+  await end(at('m3').tabId, 'three read'), await end(at('m4').tabId, 'four read')
+  await until(async () => /Planner is off/.test((await row('one')).waits ?? ''), 'its reduce waits too')
+  await sleep(500)
+  assert.deepEqual([await made(), saved('one').status], [4, 'running'])
+  await rig.rpc('botSet', { id: bot.id, off: false })
+  const r = await up('r')
+  const m = await up('m1', 'two')
+  assert.ok(running().length <= 2)
+  await end(r.tabId, 'summed up')
+  await until(() => saved('one').status === 'done', 'done')
+  await end(m.tabId, 'read'), await up('r', 'two')
+})
+
+test('W58: a step over a spend cap is paused, not failed on time, and nothing new starts; it goes on once the cap is raised', async t => {
+  const { rig, bot, saved, up, at, end } = await seeded(t, { env: { LAKI_METER_MS: '200' }, wip: 1, batches: [{ id: 'one', steps: [{}, {}, {}] }] })
+  const m = await up('m1')
+  await rig.stop()
+  const file = join(rig.data, 'state.json')
+  const st = JSON.parse(readFileSync(file, 'utf8'))
+  const day = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(new Date())
+  Object.assign(st.bots[0], { cap: 1, spent: { day, usd: 5 } })
+  writeFileSync(file, JSON.stringify(st))
+  await rig.start()
+  const row = async () => (await rig.rpc('state')).bots[0].batches[0]
+  await until(async () => (await row()).map.paused === 1, 'paused at its cap', 15000)
+  assert.ok(at('m1').limitAt)
+  await rig.rpc('botSet', { id: bot.id, cap: 100 })
+  await until(async () => !(await row()).map.paused, 'under it again', 15000)
+  assert.deepEqual([at('m1').status, at('m1').paused > 0, saved().status], ['running', true, 'running'])
+  await end(m.tabId, 'read')
+  await up('m2')
+})

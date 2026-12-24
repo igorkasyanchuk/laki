@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile, codexFlag, probesReady } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
+import { chatOut, type ChatSent } from '../shared/aiPartial.ts'
 import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, wsLose, wsLoseParts } from '../shared/tools.ts'
 import { agentOffSaid, agentOn, AI_AT_ONCE, codexCost, isAgent } from '../shared/types.ts'
 import { profileBadges } from '../shared/profileSays.ts'
@@ -55,7 +56,7 @@ import { inBatches } from '../shared/batch.ts'
 import { retried } from './aiRetry.ts'
 import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
-import { botKeyDrop, botTurnEnd, botChat, findBot, turnMay, type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botDoneUp, botsWake } from './bots.ts'
+import { acting, botKeyDrop, botTurnEnd, botChat, findBot, turnMay, type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botsWake, type BotFrom } from './bots.ts'
 import type { BotWake } from './bots.ts'
 import { clientBotTurn } from './clientBots.ts'
 import { batchPick } from './botBatch.ts'
@@ -295,7 +296,7 @@ export function aiMayAlert(chat?: string) {
 // ended: a spec's or brainstorm's chat unused PLAN_CHAT_IDLE: the next ask starts it again, empty
 type Thread = { id: string; file: string; chat: AiMsg[];
   memo?: MemoryFrom /* F10: its turn's ask's source (bots.ts botRemember) */; resume: Record<string, string | undefined>; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; autoYes?: string[] /* Never ask: its cards, Yes once the turn ends */; signal?: AbortSignal /* its turn's: Stop (laki_bot_run's command ends with it) */; shots?: string[]; queue?: Queued[];
-  going?: Queued[] /* R43: out of the queue, its ask not in the chat yet */; rec?: ReturnType<typeof turnRec> /* F45: a bot's turn, recorded (botTurns.ts) */; trace?: AiTrace[] /* A62: this turn's tools, for its answer */; turnAt?: number /* its start: Activity's Open turn */; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number; origin?: string /* Bots' Activity: where a turn not the user's own came from */; lastIn?: number; lastModel?: string /* its last ask's input tokens: R11's context */ } // hops: the hand-offs this turn came through (another bot's, an agent's, Telegram's below Control) // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
+  going?: Queued[] /* R43: out of the queue, its ask not in the chat yet */; rec?: ReturnType<typeof turnRec> /* F45: a bot's turn, recorded (botTurns.ts) */; trace?: AiTrace[] /* A62: this turn's tools, for its answer */; turnAt?: number /* its start: Activity's Open turn */; own?: boolean; by?: BotFrom['sender'] /* A109: the bot whose message its turn answers */; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number; origin?: string /* Bots' Activity: where a turn not the user's own came from */; lastIn?: number; lastModel?: string /* its last ask's input tokens: R11's context */ } // hops: the hand-offs this turn came through (another bot's, an agent's, Telegram's below Control) // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
 const threads = new Map<string, Thread>()
 // what you send while it answers (aiAsk queue): the next ask as the answer ends (any end, Stop too); aiUnqueue drops one
 // first. rpc: its sender's own (your window's, a phone's with remote access's gates): it runs with it, never with the ask
@@ -348,15 +349,15 @@ function changed(t: Thread) {
     if (!botIdOf(t.id) || botOf(t.id)) writeAtomic(t.file, JSON.stringify({ chat: t.chat, resume: t.resume, at: t.at, ended: t.ended, ...(t.sum && { sum: t.sum }), ...(queued.length && { queued }) }), 0o600) // R7: whole or not at all; a deleted bot's: its folder is in the Trash
   } catch {}
   if (botThreadOf(t.id)) botThreadSaid(t.id, t.chat.filter(m => m.role !== 'tool').length) // F9: its chip's count, its tool lines aside
-  const p = parts.get(t.id)
-  if (p) p.sent = undefined // the windows clear their partial (aiPartial.ts partClear): the next one whole
-  broadcast({ ev: 'ai', of: t.id, chat: t.chat, busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t) })
+  if (parts.has(t.id)) parts.get(t.id)!.sent = undefined // the windows clear their partial (aiPartial.ts partClear): the next one whole
+  broadcast({ ev: 'ai', of: t.id, ...chatEv(t), busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t) })
   botFact(t.id, busy.has(t.id), t.chat) // a bot's: its state and last line in the view (bots.ts)
 }
-// A7: a streaming answer's text to the windows: its first event, every 50th and the first after its chat changed the
-// whole ({ seq, partial }), the rest what was added ({ seq, add }); seq goes up per chat for the daemon's life, so a
-// window that missed one asks aiState (its partial) and goes on (src/shared/aiPartial.ts)
+// A7: a streaming answer's text to the windows: whole ({ seq, partial }: its first, every 50th, the first after its chat
+// changed) or what was added ({ seq, add }); one missed: aiState's partial (src/shared/aiPartial.ts, its own words there)
 const parts = new Map<string, { seq: number; n: number; sent?: string }>()
+const chatsSent = new Map<string, ChatSent>() // R154: each chat as its last event left it in the windows
+const chatEv = (t: Thread) => (o => (chatsSent.set(t.id, o.sent), o.ev))(chatOut(chatsSent.get(t.id), t.chat))
 function partOut(id: string, text: string) {
   const p = parts.get(id) ?? { seq: 0, n: 0 }
   parts.set(id, p)
@@ -537,7 +538,7 @@ export function aiForget(id: string) {
 export function aiState(p: { chat?: string } = {}) {
   const t = thread(p.chat)
   const calls = readCalls()
-  return { chat: t.chat, busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t), partial: partOf(t), key: hasKey(), endpointKey: !!readEndpointKey(), calls: calls.filter(c => c.ask !== VOICE_PIECE).slice(-100).reverse(), totals: aiTotals(calls) }
+  return { chat: t.chat, chatSeq: chatsSent.get(t.id)?.seq ?? 0, busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t), partial: partOf(t), key: hasKey(), endpointKey: !!readEndpointKey(), calls: calls.filter(c => c.ask !== VOICE_PIECE).slice(-100).reverse(), totals: aiTotals(calls) }
 }
 
 // ---------- asking
@@ -675,7 +676,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   say(t, 'user', ask, images, p.laki)
   onAccepted?.()
   if (p.sender || p.files?.length) Object.assign(t.chat.at(-1)!, { ...(p.sender && { from: p.sender }), ...(p.files?.length && { files: p.files }) }), changed(t)
-  Object.assign(t, { memo: p.memo ?? (from ? { kind: 'chat', label: from } : { kind: 'chat', ...(botThreadOf(t.id) && { ref: botThreadOf(t.id) }) }), own: !from && !p.batch, origin: p.batch ? 'your answers' : from && originOf(p, ask, from), said: from ? undefined : ask, relayed: false, rpc, hops: p.sender || p.hops ? Math.max(1, Number(p.hops) || 1) : from && !p.laki ? 1 : 0 /* F12: a helper's Done: to its lead is a hop too */ }) // an agent's ask, Telegram below Control: a hand-off too (only Laki's wake-ups and routines are a bot's own turn)
+  Object.assign(t, { memo: p.memo ?? (from ? { kind: 'chat', label: from } : { kind: 'chat', ...(botThreadOf(t.id) && { ref: botThreadOf(t.id) }) }), own: !from && !p.batch, by: p.sender, origin: p.batch ? 'your answers' : from && originOf(p, ask, from), said: from ? undefined : ask, relayed: false, rpc, hops: p.sender || p.hops ? Math.max(1, Number(p.hops) || 1) : from && !p.laki ? 1 : 0 /* F12: a helper's Done: to its lead is a hop too */ }) // an agent's ask, Telegram below Control: a hand-off too (only Laki's wake-ups and routines are a bot's own turn)
   t.asked = false
   t.signal = ctl.signal
   t.shots = undefined
@@ -701,9 +702,8 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     void (said && say(t, 'ai', r.text || '(no answer)'), (said || t.asked) && keepTrace(t.chat, t.trace)) // A62: on its answer or its question, for the next turn's history
     if (said && r.cont) (t.chat.at(-1)!.ask = { id: randomBytes(6).toString('hex'), options: ['Continue'], cont: true }), changed(t) // R74: its summary at the ceiling: Continue goes on
     if (bot) clientBotTurn(t.id, r.text, t.asked ? t.chat.findLast(m => m.ask)?.ask : undefined, p.client) // X12: a client that asked it hears back (its webhook)
-    if (bot?.under && p.sender?.bot !== bot.under && !t.asked && /^\s*Done:/i.test(r.text)) botDoneUp(bot, r.text, t.hops ?? 0) // F12: a helper's Done: to its lead (one its lead asked for goes back by laki_bot_message)
-    if (bot) botTurnEnd(t.id, r.text, !!t.asked, !!t.own, tg) // F16: a lane's Done: or ask, a line in the main chat; A107: your turn's Done: looked at
-    return { text: r.text, ...(p.laki && r.cost && { cost: r.cost }) } // W9: the daemon's own ask (botRun: a Bot block's run counts it)
+    if (bot) botTurnEnd(t.id, r.text, !!t.asked, { own: !!t.own, tg, hops: t.hops ?? 0, by: p.sender?.bot, woken: !!p.laki && !!onAccepted }) // F16: a lane's Done: or ask, a line in the main chat; A107: your turn's Done: looked at; A112: a helper's to its lead once nothing says otherwise
+    return { text: r.text, ...(p.laki && r.cost && { cost: r.cost }), ...(bot && t.asked ? (m => m && { asks: { chat: t.id, id: m.ask!.id, text: m.text } })(t.chat.findLast(askOpen)) : {}) } // W9: the daemon's own ask (botRun: a Bot block's run counts it); W61: a question to the user, not an answer yet
   } catch (e) {
     const msg = ctl.signal.aborted ? 'stopped' : (e as Error).message
     call.error = msg
@@ -2073,7 +2073,7 @@ const MANY: AiAct['kind'][] = ['memory', 'schedule', 'tab', 'todo', 'archive', '
 // the model's words; the question's text (the model's history, the CLI) stays as it was
 async function withLose(a: AiAct, items: AiItem[]) {
   if (a.kind !== 'archive' && a.kind !== 'delete') return
-  await Promise.all(items.map(async i => Object.assign(i, { ws: i.id, lose: wsLoseParts(await wsPeek(i.id).catch(() => ({}))) })))
+  await Promise.all(items.map(async i => Object.assign(i, { ws: i.id, lose: wsLoseParts(await wsPeek(i.id).catch(() => ({ unseen: true }))) })))
 }
 // what a delete would lose, as the question says it: Laki's words only (digits, letters, commas)
 const loseText = (s: unknown) => String(s ?? '').replace(/[^\w ,]/g, '').slice(0, 120)
@@ -2100,10 +2100,10 @@ const askOptions = (a: AiAct) => (a.kind === 'run' ? ['Yes, run it', "No, don't"
 // what a delete would lose, by its kind: "2 uncommitted files, 1 commit not pushed" as uncommitted file 2, commit not pushed 1
 const loseParts = (s: string) => new Map(s.split(', ').filter(Boolean).map(x => [x.replace(/^\d+ /, '').replace(/s\b/, ''), Number(/^\d+/.exec(x)?.[0] ?? 1)] as const))
 // one of them done at the user's Yes. A delete: what it would lose looked at again, and one with more to lose now than
-// the question said stays (an agent wrote since); less (it pushed, it committed) goes. v: the state, read once for several
-async function doOne(a: AiAct, id: string, shown: string | undefined, rpc: Rpc, v?: View) {
+// the question said stays (an agent wrote since); less (it pushed, it committed) goes
+async function doOne(a: AiAct, id: string, shown: string | undefined, rpc: Rpc) {
   if (a.kind === 'delete') {
-    const now = loseText(await wsLose(rpc, id, v))
+    const now = loseText(await wsLose(rpc, id))
     const was = loseParts(shown ?? '')
     if ([...loseParts(now)].some(([k, n]) => n > (was.get(k) ?? 0))) throw new Error(`it has ${now} now, more than you were shown: ask again`)
     return rpc('wsRm', { id })
@@ -2129,7 +2129,6 @@ async function answerMany(t: Thread, m: AiMsg, n: number, only: unknown, rpc: Rp
   let stopped = false
   busy.set(t.id, () => (stopped = true))
   try {
-    const v = act.kind === 'delete' ? await rpc<View>('state').catch(() => undefined) : undefined
     for (const i of ticked) {
       if (stopped) {
         i.said = `not ${done}: stopped`
@@ -2137,7 +2136,7 @@ async function answerMany(t: Thread, m: AiMsg, n: number, only: unknown, rpc: Rp
       }
       i.said = '…'
       changed(t)
-      i.said = await doOne(act, i.id, i.text, rpc, v).then(() => done, e => `not ${done}: ${(e as Error).message}`)
+      i.said = await doOne(act, i.id, i.text, rpc).then(() => done, e => `not ${done}: ${(e as Error).message}`)
       if (auto && act.kind === 'archive' && i.said === done) botDid(t, { kind: 'archive', ws: i.id, label: bare(i.label), auto: true })
     }
     const ok = ticked.filter(i => i.said === done)
@@ -2187,10 +2186,9 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
   // never ask's Yes as the turn ends: only a workspace the bot started (card() refuses another's; this holds it at the act)
   const target = act.kind === 'relay' ? undefined : state.workspaces.find(w => w.id === act.id)
   if (p.auto && ['merge', 'automerge', 'ship', 'archive'].includes(act.kind) && notMine(t, target)) throw new Error(target ? refuseMine(act.label, 'not done') : `${act.label} is gone: not done. Say so in a line`)
-  m.ask.picked = pick
-  if (!p.auto) say(t, 'user', pick)
+  if (act.kind === 'batch') return batchPick(act.id, act.text ?? '', Number(p.n), rpc).then(said => (Object.assign(m.ask!, { picked: pick }), p.auto || say(t, 'user', pick), { said: (say(t, 'ai', said), true) }), (e: Error) => (p.auto && say(t, 'error', `${act.label}: ${e.message}`), Promise.reject(e))) // W8, S85: its picks past its caller's gates first: refused, the card stays open
+  void ((m.ask.picked = pick), p.auto || say(t, 'user', pick))
   if (act.kind === 'route') return { said: (say(t, 'ai', await routePick(findBot(act.id), t.id, act, Number(p.n), (o, was, ok) => aiAsk(o, rpc, was, ok))), true) } // A26: a not-sure message's place
-  if (act.kind === 'batch') return { said: (say(t, 'ai', batchPick(act.id, act.text ?? '', Number(p.n))), true) } // W8: its three picks
   const on = act.kind === 'widget'
   const NOT: Partial<Record<AiAct['kind'], string>> = { run: 'Not run.', profile: 'Not saved.', merge: 'Not merged.', automerge: 'Not merged.', ship: 'Not shipped.', relay: 'Not sent.', routine: 'Not saved.', vault: 'Not saved.', bot: 'Not made.' }
   if (Number(p.n) !== 0) return say(t, 'ai', on ? `Left ${act.label} off.` : (NOT[act.kind] ?? `Kept ${act.label}.`)), { kept: true }
@@ -2203,6 +2201,7 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
     if (!now.on) t.chat.push({ role: 'ai', text: turnOn(act, now.text), at: (t.at = Date.now()), ask: { id: randomBytes(6).toString('hex'), options: m.ask.options, act: { ...act, hash: now.hash } } }), changed(t)
     throw new Error(why)
   }
+  acting.add(m.ask.id)
   try {
     if (now) {
       await rpc('widgetSet', { id: act.id, on: true, seen: now.hash }) // the user's pick: no agent's
@@ -2267,7 +2266,7 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
   } catch (e) {
     say(t, 'error', `${act.label}: ${(e as Error).message}`)
     throw e
-  }
+  } finally { acting.delete(m.ask.id) }
 }
 const turnOn = (a: AiAct, what: string) => `Turn on ${a.label}? ${what}`
 // a command in a shell (laki_run, laki_shell's run): shown as it will run, in a fence longer than any it has
@@ -2437,7 +2436,7 @@ function botDid(t: Thread, a: Did) {
 export const aiBotDid = (chat: string, a: Did) => botDid(thread(chat), a) // botWork's botMessage, main.ts' send
 const refuseMine = (what: string, not: string) => `${what} is not my workspace's and never ask is on: ${not}. Say so in a line`
 // a bot's tool asks about its turn (botWork.ts): the user's own or not, the hand-offs it came through; a card of its own
-export const aiTurn = (chat: string) => (t => ({ own: !!t.own, hops: t.hops ?? 0, signal: t.signal }))(asking(chat))
+export const aiTurn = (chat: string) => (t => ({ own: !!t.own, by: t.by, hops: t.hops ?? 0, signal: t.signal }))(asking(chat))
 export const aiCard = (chat: string, text: string, options: string[], act: AiAct) => card(asking(chat), text, options, act)
 // W8: a card of Laki's own, no turn at work (a batch held by a failed step): its buttons wait for the user
 export function aiCardNow(chat: string, text: string, options: string[], act: AiAct) {

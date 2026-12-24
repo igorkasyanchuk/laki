@@ -4,7 +4,7 @@ import { plainLine, tookText } from '../../shared/island.ts'
 import { fenced, untrusted } from '../../shared/fence.ts'
 import { opLeft, opWords } from '../../shared/nextStep.ts'
 import { replySays, typedOf } from '../../shared/promptHistory.ts'
-import { type BotAct, type BotView, type CheckTally, COST_WARN, type CostWarn, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type Suggestion as SuggestedTask, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
+import { type BotAct, type BotView, type CheckTally, type SetupFail, COST_WARN, type CostWarn, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type Suggestion as SuggestedTask, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
 export type { Template }
 
 import { clock, hc } from './clock.ts'
@@ -748,6 +748,17 @@ export function needsSorted(tabs: TabView[], after = STALE_AFTER, now = Date.now
   return [...tabs.filter(asks).sort(oldest), ...done.filter(t => !isStale(t, after, now)), ...done.filter(t => isStale(t, after, now))]
 }
 
+// U141: what ⌘J walks: everything Needs you has that waits for an answer, the tabs first (sorted: needsSorted's), then the
+// windows agents put up, the bots and the workflow runs that ask; the finished tabs last
+export type Wait = { kind: 'tab' | 'popup' | 'bot' | 'run'; id: string }
+export const waitLine = (sorted: TabView[], popups: { id: string }[], bots: { id: string }[], runs: { id: string }[]): Wait[] => {
+  const as = (kind: Wait['kind'], l: { id: string }[]) => l.map((x): Wait => ({ kind, id: x.id }))
+  const asks = (t: TabView) => t.status === 'waiting' || !!t.riskHeld
+  return [...as('tab', sorted.filter(asks)), ...as('popup', popups), ...as('bot', bots), ...as('run', runs), ...as('tab', sorted.filter(t => !asks(t)))]
+}
+// the one after where you are (here: a tab's, a bot's or a run's id), round to the first; undefined: nothing waits
+export const nextIn = (line: Wait[], here?: string): Wait | undefined => line[(line.findIndex(x => x.id === here) + 1) % (line.length || 1)]
+
 // dialogs one at a time (extension tools' asks): the first is on screen; drop: answered or gone, true when it was the
 // one on screen; front: a notification's click brings one first, the one on screen back to second
 export class Line<T extends { req: string }> {
@@ -1135,20 +1146,24 @@ export function menuKeys(acts: { key?: string; label: string }[]) {
 
 // what Delete or Archive comes to, over its facts (App's rmFacts): bad when uncommitted files are lost, warn when
 // something needs minding (commits not pushed, a PR not merged, agents at work, artifacts deleted), ok when its PR is
-// merged or it has nothing of its own (a worktree with no changes or commits); unknown counts (wsPeek too slow) say nothing,
-// a merged PR's worktree included (its uncommitted files weren't counted)
+// merged or it has nothing of its own (a worktree with no changes or commits); unknown counts (an older daemon's) say nothing,
+// a merged PR's worktree included (its uncommitted files weren't counted); unseen (R145): wsPeek couldn't look, or was too
+// slow, so never Safe. saved: an archived one with files Archive kept (the trash keeps those on, when it's on)
 // cs: a codespace archived (stopped: its files stay until GitHub deletes it, after its retention period)
-export type RmState = { archive?: boolean; kids?: number /* stacked workspaces on top of it */; trash?: number /* delete: days its files are kept to undo (wsTrash.ts) */; cs?: boolean; worktree: boolean; dirty?: number; subs?: number; ignored?: number; op?: string /* R128: a merge or a rebase paused in it: an archive refuses, a delete loses it */; ahead?: number; unpushed?: number; lost?: boolean; kept?: boolean; pr?: { number: number; state: string }; busy: number; artifacts: number; keptArts: boolean } // kept: an archive that keeps uncommitted files for Restore (R2: a local worktree's)
+export type RmState = { archive?: boolean; kids?: number /* stacked workspaces on top of it */; trash?: number /* delete: days its files are kept to undo (wsTrash.ts) */; cs?: boolean; worktree: boolean; dirty?: number; subs?: number; ignored?: number; op?: string /* R128: a merge or a rebase paused in it: an archive refuses, a delete loses it */; unseen?: boolean; saved?: boolean; ahead?: number; unpushed?: number; lost?: boolean; kept?: boolean; pr?: { number: number; state: string }; busy: number; artifacts: number; keptArts: boolean } // kept: an archive that keeps uncommitted files for Restore (R2: a local worktree's)
+const blind = (s: RmState) => s.worktree && s.lost && s.unseen
 export function rmVerdict(s: RmState): { tone: 'ok' | 'warn' | 'bad'; text: string } | undefined {
   const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`
   const merged = s.pr?.state === 'MERGED'
   const open = !!s.pr && !merged && s.pr.state !== 'CLOSED'
-  // subs, ignored: what git status doesn't count (wsPeek's): submodules with uncommitted work, ignored files of its own
-  const lost = (s.lost ? [s.dirty && !s.kept && `${n(s.dirty, 'uncommitted file')} ${s.dirty === 1 ? 'is' : 'are'} lost`, s.subs && `uncommitted work in ${n(s.subs, 'submodule')} is lost`, s.ignored && `${n(s.ignored, 'ignored file')} ${s.ignored === 1 ? 'is' : 'are'} lost`, s.op && (s.archive ? `continue or abort the ${s.op} paused in it` : `the ${s.op} paused in it is lost`)] : []).filter(Boolean) as string[]
+  // subs, ignored: what git status doesn't count (wsPeek's): submodules with uncommitted or unpushed work, ignored files of its own
+  const lost = (s.lost ? [s.dirty && !s.kept && `${n(s.dirty, 'uncommitted file')} ${s.dirty === 1 ? 'is' : 'are'} lost`, s.subs && `work in ${n(s.subs, 'submodule')} is lost`, s.ignored && `${n(s.ignored, 'ignored file')} ${s.ignored === 1 ? 'is' : 'are'} lost`, s.op && (s.archive ? `continue or abort the ${s.op} paused in it` : `the ${s.op} paused in it is lost`)] : []).filter(Boolean) as string[]
   const cs = s.cs && [s.dirty && n(s.dirty, 'uncommitted file'), s.unpushed && n(s.unpushed, 'unpushed commit')].filter(Boolean).join(' and ')
   const mind = [
     cs && `${cs} stay only while the codespace does: GitHub deletes a stopped one after its retention period (30 days by default)`,
     s.lost && s.kept && s.dirty && (s.trash ? `${n(s.dirty, 'uncommitted file')} ${s.dirty === 1 ? 'is' : 'are'} kept ${s.trash} days (Undo brings ${s.dirty === 1 ? 'it' : 'them'} back)` : `${n(s.dirty, 'uncommitted file')} ${s.dirty === 1 ? 'comes' : 'come'} back with Restore (gone once the archive is deleted)`),
+    blind(s) && "what's in it couldn't be checked",
+    s.saved && `what Archive kept ${s.trash ? `stays ${s.trash} days (Undo brings it back)` : 'goes'}`,
     s.unpushed && !s.cs && `${n(s.unpushed, 'commit')} not pushed (kept on the branch here)`,
     open && `PR #${s.pr!.number} isn't merged yet`,
     s.kids && `${n(s.kids, 'workspace')} ${s.kids === 1 ? 'is' : 'are'} on top of it`,
@@ -1182,7 +1197,8 @@ export function bulkRisk(states: RmState[], archive: boolean): { tone: 'ok' | 'w
   const open = states.filter(s => s.pr && s.pr.state !== 'MERGED' && s.pr.state !== 'CLOSED').length
   const busy = sum(s => s.busy)
   const cs = states.filter(s => s.cs && (s.dirty || s.unpushed)).length
-  const mind = [open && `${n(open, 'PR')} still open`, busy && `${n(busy, 'agent')} at work ${busy === 1 ? 'stops' : 'stop'}`, kept && `${n(kept, 'uncommitted file')} kept ${archive ? 'for Restore' : 'in Deleted workspaces'}`, cs && `${n(cs, 'codespace')} keep${cs === 1 ? 's' : ''} its work only until GitHub deletes it`].filter(Boolean)
+  const [unseen, saved] = [states.filter(blind).length, states.filter(s => s.saved).length]
+  const mind = [unseen && `${n(unseen, 'workspace')} couldn't be checked`, saved && `what Archive kept of ${saved} goes${states.every(s => !s.saved || s.trash) ? ' to Deleted workspaces' : ''}`, open && `${n(open, 'PR')} still open`, busy && `${n(busy, 'agent')} at work ${busy === 1 ? 'stops' : 'stop'}`, kept && `${n(kept, 'uncommitted file')} kept ${archive ? 'for Restore' : 'in Deleted workspaces'}`, cs && `${n(cs, 'codespace')} keep${cs === 1 ? 's' : ''} its work only until GitHub deletes it`].filter(Boolean)
   const tone = v.some(x => x?.tone === 'bad') ? 'bad' : v.some(x => x?.tone === 'warn') || losers ? 'warn' : 'ok'
   const text = losers
     ? `${losers} of ${states.length} lose work: ${lost.filter(([k]) => k).map(([k, one, end]) => `${n(k, one)}${end}`).join(', ')}${mind.length ? `; ${mind.join('; ')}` : ''}`
@@ -1206,13 +1222,17 @@ export function retryText(r: NonNullable<TabView['retry']>, now = Date.now()) {
 // which lines of a Reader chat show with Settings › Appearance › Tool calls in the Reader (tools): all (none); ok: a
 // run of tool calls shows only when one of them failed; final: your messages and each turn's last answer (an answer
 // right before your next message, a new session, or the end). The last line while it runs, and a run you stopped, show
-// either way
+// either way. fold (V90, what an unset one is): the turn at work whole (running: it asks you something too); a finished one
+// its last answer, what you stopped and its subagents' launches
+export type ReaderTools = 'ok' | 'final' | 'fold'
 // #2: a codex subagent's launch (the daemon's share.ts Kid): its task, its steps, its report, how it ended (none: at work)
 export type ReaderKid = { id: string; task: string; steps: string[]; more?: number; report?: string; end?: 'done' | 'failed' | 'stopped' }
 // C11: the pictures a tool line names (Read: shot.png, Bash: screencapture -x a/b.webp): png, jpeg and webp paths, each
 // once, 4 at most; the daemon's toolPic decides which it serves (this workspace's only)
 export const picsIn = (text: string) => [...new Set([...text.matchAll(/(?:^|[\s'"`(=:])((?:~|\.{1,2})?\/?(?:[\w.@+-]+\/)*[\w.@+-]+\.(?:png|jpe?g|webp))(?=$|[\s'"`),:;])/gim)].map(m => m[1]))].slice(0, 4)
-export type ReaderLine = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new' | 'think'; text: string; took?: number /* think: ms */; kid?: ReaderKid; found?: Found[] /* #10: its search steps' results */; shown?: SaidShow[] /* F39: what it showed you */; ids?: string[] /* C31: a tool run's, each line's call */; bad?: number[] /* the lines that failed */; fail?: number; stopped?: true; at?: number; end?: number; cost?: number }
+export type ReaderLine = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new' | 'think'; text: string; took?: number /* think: ms */; kid?: ReaderKid; found?: Found[] /* #10: its search steps' results */; shown?: SaidShow[] /* F39: what it showed you */; ids?: string[] /* C31: a tool run's, each line's call */; bad?: number[] /* the lines that failed */; fail?: number; stopped?: true; mid?: true /* U132: yours, typed into a running turn */; at?: number; end?: number; cost?: number }
+// where a turn starts: your message, not one typed into a running turn; a new session
+const startsTurn = (x: ReaderLine) => x.who === 'new' || (x.who === 'you' && !x.mid)
 // a turn's cost, about: $0.21, a small one $0.0040; none: nothing
 const usd = (n?: number) => (n ? (n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`) : '')
 // F6: a message's time: today's as 14:02, an older one's with its day (9 Nov 14:02; another year's with the year)
@@ -1252,13 +1272,16 @@ export const reusePrompt = (was: string, prompt: string) => (was.trim() ? `${was
 export function readerTimes(said: ReaderLine[], running: boolean, now = Date.now()) {
   const out: (string | undefined)[] = said.map(x => (x.who === 'you' && x.at ? saidTime(x.at, now) : undefined))
   let you: ReaderLine | undefined
+  let cost: number | undefined // the turn's: its message's, and each one's typed into it
   said.forEach((x, i) => {
-    if (x.who === 'you' || x.who === 'new') return void (you = x.who === 'you' ? x : undefined)
+    if (startsTurn(x)) (you = x.who === 'you' ? x : undefined), (cost = undefined)
+    if (x.cost !== undefined) cost = (cost ?? 0) + x.cost
+    if (x.who === 'you' || x.who === 'new') return
     const next = said[i + 1]
     const end = x.end ?? x.at
-    if ((next ? next.who !== 'you' && next.who !== 'new' : running) || !end) return
+    if ((next ? !startsTurn(next) : running) || !end) return
     const took = you?.at && end > you.at ? tookText(end - you.at) : ''
-    out[i] = [saidTime(end, now), took, usd(you?.cost)].filter(Boolean).join(' · ')
+    out[i] = [saidTime(end, now), took, usd(cost)].filter(Boolean).join(' · ')
   })
   return out
 }
@@ -1307,17 +1330,34 @@ export function latestSays(left: LeftAt | null, said: ReaderLine[], total: numbe
   const last = said[next - 1]
   return said.slice(next).some(x => x.who === 'agent') || (last?.who === 'agent' && last.text.length > left.len) ? 'New reply' : 'Latest'
 }
+// F82: Tell the agent, in the failed setup's strip: what it says, its output quoted as data
+export const setupSaid = (f: SetupFail) => `This worktree's setup script ended with code ${f.code}, so what it installs or makes may be missing. Find out why, fix it, then go on with your task.${f.lines.length ? ` Its last lines, from ${untrusted('the script')}\n${fenced(f.lines.join('\n'))}` : ''}`
+// R153: Review's files whose diff you loaded by itself (paths), as the changes moved: the ones still there and left out
+// (out), each shown as it was till it's read again. Which of them moved can't be told from their rows: a new file past the
+// first 100 has no counts, and an edit may leave the counts as they were
+export const loadedNow = (paths: string[], now: { path: string }[], out: Set<string>) => paths.filter(p => out.has(p) && now.some(r => r.path === p))
 // U104: a message that wasn't sent, back in the box before what you typed meanwhile
 export const unsentInto = (unsent: string, now: string) => (!now.trim() ? unsent : !unsent.trim() ? now : `${unsent.trimEnd()}\n\n${now}`)
 // what you send takes the Reader to its end, unless Settings turned that off: you stay where you were reading
 export const sendsToEnd = (look: { scroll?: boolean }) => look.scroll !== false
-export function readerShown(said: ReaderLine[], tools: 'ok' | 'final' | undefined, running: boolean) {
+export function readerShown(said: ReaderLine[], tools: ReaderTools | undefined, running: boolean) {
+  if (tools === 'fold') {
+    let live = running
+    let answered = false
+    return said.toReversed().map(x => {
+      const mine = startsTurn(x) // what's before it is another turn's
+      const show = live || mine || x.who === 'you' || x.who === 'screen' || !!x.stopped || !!x.kid || (x.who === 'agent' && !answered)
+      answered = !mine && (answered || x.who === 'agent')
+      if (mine) live = false
+      return show
+    }).reverse()
+  }
   return said.map((x, i) => {
     if (!tools || x.who === 'you' || x.who === 'new' || x.who === 'screen' || (running && i === said.length - 1)) return true
     if (x.who === 'think') return false // a thought goes with its steps; the last one, at work, shows (above)
     if (x.who === 'tool') return (tools === 'ok' && !!x.fail) || !!x.stopped || !!x.kid // stopped: its Stopped line with it; kid: a subagent's launch, always
     const next = said[i + 1]
-    return tools === 'ok' || !next || next.who === 'you' || next.who === 'new'
+    return tools === 'ok' || !next || startsTurn(next)
   })
 }
 
@@ -1629,6 +1669,10 @@ export function rollCols(from: string, to: string) {
   const d = (c: string) => c >= '0' && c <= '9'
   return [...b].map((c, i) => ({ from: a[i], to: c, rolls: a[i] !== c && (d(a[i]) || a[i] === ' ') && (d(c) || c === ' ') }))
 }
+
+// U147: xterm's own accessible tree and announcements (screenReaderMode), off by itself: its text is a canvas. os: a screen
+// reader is on, main's word; undefined: nobody says (remote access, a phone), so auto is off
+export const screenReaderOn = (v?: 'auto' | 'on' | 'off', os?: boolean) => v === 'on' || (v !== 'off' && os === true)
 
 // Settings › Terminal › Smooth scrolling (termSmooth, on unless false): xterm's smoothScrollDuration, its glide for your
 // scrolling (a wheel, ⇞ ⇟, a jump to the end). Output at the bottom follows at once either way: xterm 6 syncs the

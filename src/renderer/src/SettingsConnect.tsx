@@ -12,7 +12,7 @@ import { headlessToggle } from '../../shared/confirm'
 import { QR } from './Tunnel'
 import { ago } from './Info'
 import { hc, clock } from './text'
-export { ServersSection } from './RemoteServers' // X10: Settings › Remote access › Servers
+export { ServersSection } from './SettingsServers' // X10: Settings › Remote access › Servers
 
 // the webhook's formats (Settings › Phone pushes): id, name, an example URL
 const FORMATS: [NonNullable<Webhook['format']>, string, string][] = [

@@ -1,0 +1,34 @@
+// F81: which checks fail on a PR's base branch now: Fix failing CI waits on one that's red there too (nothing the PR did),
+// the agent's prompt names it, and the workspace says Red on main too. GitHub's check runs of the base's newest commit,
+// asked only when a PR's check failed. pr.ts
+import { exec, type At } from './core.ts'
+import type { PR } from '../shared/types.ts'
+
+export type BaseRed = { sha: string; failed: string[] }
+const TTL = () => Number(process.env.LAKI_BASE_CI_MS) || 10 * 60_000 // tests' shorter
+const seen = new Map<string, { at: number; red?: BaseRed }>()
+type Run = { name?: unknown; conclusion?: unknown; at?: unknown }
+const FAILED = new Set(['failure', 'timed_out', 'startup_failure'])
+
+// undefined: not known (no base, gh failed, not GitHub): as if none did, and asked again after TTL
+// ponytail: the first 100 check runs, no commit statuses (an old CI's): one past those isn't found, so its fix goes as before
+export async function baseFails(at: At, pr: Pick<PR, 'url' | 'base'>): Promise<BaseRed | undefined> {
+  const u = new URL(pr.url)
+  const repo = u.pathname.split('/').slice(1, 3).join('/')
+  if (!pr.base || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return
+  const key = `${at.host ?? ''} ${u.host}/${repo} ${pr.base}`
+  const had = seen.get(key)
+  if (had && Date.now() - had.at < TTL()) return had.red
+  const red = await exec(at, 'gh', ['api', `repos/${repo}/commits/${encodeURIComponent(pr.base)}/check-runs?per_page=100`, '--hostname', u.host, '--jq', '{sha: (.check_runs[0].head_sha // ""), runs: [.check_runs[] | {name, conclusion, at: .started_at}]}'], { timeout: 15000, why: 'base' }).then(r => {
+    const j = JSON.parse(r.stdout) as { sha?: unknown; runs?: Run[] }
+    // a check run again on that commit: its newest counts
+    const last = new Map<string, Run>()
+    for (const x of j.runs ?? []) if (typeof x.name === 'string' && String(x.at ?? '') >= String(last.get(x.name)?.at ?? '')) last.set(x.name, x)
+    return { sha: String(j.sha ?? ''), failed: [...last].filter(([, x]) => FAILED.has(String(x.conclusion))).map(([n]) => n) }
+  }).catch(() => undefined)
+  seen.set(key, { at: Date.now(), red })
+  return red
+}
+// a PR's failing checks that fail on its base too. ponytail: by name alone: one renamed since, or a matrix's under
+// another name, isn't matched, and one that fails there for another reason is
+export const redThere = (names: string[], base?: BaseRed) => names.filter(n => base?.failed.includes(n))
