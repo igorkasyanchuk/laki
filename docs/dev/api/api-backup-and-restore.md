@@ -79,8 +79,9 @@
     The commits: `rev-list` of its HEAD, branches and stash over a copy of its refs there (files or reftable), `--not
     --remotes` nor the commit the base records (at the merge base; for one inside, what that commit records), so a pin on
     a tag alone isn't the workspace's; nor what its last fetch brought (`FETCH_HEAD`, `shallow`: their shas only), so a branch
-    that moves the pin to a commit on no branch there, as a shallow submodule's is, isn't either. No submodule: no git run
-    for it. One that fails counts. Through `exec`: on a host too;
+    that moves the pin to a commit on no branch there, as a shallow submodule's is, isn't either. HEAD counts only when its log (`logs/HEAD`) has a commit made there, or there is no log: a release's tag on no branch,
+    checked out from what the clone brought, isn't work. No submodule: no git run
+    for it. A link in a submodule's place, or above it, isn't gone into (git status names it; one to its own parent has no end). One that fails counts. Through `exec`: on a host too;
   - `ignored`: `status --ignored=matching`'s files and folders, but those under a `REBUILT` name at any depth
     (node_modules, dist, build, .next, target, .venv, coverage, `__pycache__`, .cache, tmp, log, .DS_Store) and those
     your checkout has the same (`same`: a folder all through; a file by size and time, else its bytes up to 16 MB), as

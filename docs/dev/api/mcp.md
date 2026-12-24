@@ -38,7 +38,7 @@ by a look every `LAKI_MCP_WATCH_MS` while one is (`pollFiles`), one update for a
 with `templated` as the new-workspace page does, one user message; read-only (`test/cli-more.test.ts`). Live (`watch`,
 `test/mcp.test.ts`): `capabilities.resources.subscribe`; `resources/subscribe` and `unsubscribe` take a workspace's diff,
 plan or shared facts (memory refused); while one is subscribed, `follow` long-polls `viewTick` (never starts a daemon) and, as its
-`seq` moves, `look` reads the view (one that couldn't, the daemon too busy for the ping's 1.5 s, is taken again after `WATCH_MS`, `watch`'s too: the `seq` moves once; 250 ms at least between looks; a daemon without `viewTick`: a look every
+`seq` moves, `look` reads the view (one that couldn't, the daemon too busy for the ping's 1.5 s, is taken again after `WATCH_MS`, `watch`'s too: the `seq` moves once, and `follow`'s first answer after a daemon that didn't is looked at as well; 250 ms at least between looks; a daemon without `viewTick`: a look every
 `LAKI_MCP_WATCH_MS`, 5 s, as before) and sends `notifications/resources/updated` when one's mark changed (the plan's `planMd`, the shared board's `version` (A72: mailbox.ts' set or rm calls `changed()`, so `viewTick` moves), the diff's `stat` but conflicts, with its `fp`: a mark of the diff's content, so an edit
 that keeps its numbers is told too) and `notifications/tools/list_changed` when `extNames(extTools())` did (since
 the client's last `tools/list`): A5, `watch` long-polls `viewTick` `on: 'tools'` (core.ts: a number that moves only as

@@ -401,7 +401,7 @@ test('laki mcp: a change told while the daemon is slow to answer is still told: 
   c.send({ id: 1, method: 'resources/subscribe', params: { uri } })
   await c.answer(1)
   await sleep(1500) // settled: the view's next move is the plan's
-  stall = 1
+  stall = 2 // the look's, then the next wait's own
   await rig.rpc('send', { target: (await agent()).id, text: 'todo! Read;Fix' })
   assert.deepEqual((await until(async () => c.said('notifications/resources/updated')[0], 'the plan told', 8000)).params, { uri })
 })

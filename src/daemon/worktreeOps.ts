@@ -254,7 +254,8 @@ export async function wsPeek(ref: string): Promise<{ dirty?: number; ahead?: num
 //   flags over its config instead would leave its filter.<name>.clean, which status runs too. One that fails counts.
 //   R145: and the ones with commits on no remote of theirs (its git folder goes with the worktree's): its HEAD, branches
 //   and stash, by a copy of its refs there, less what the base records and what git fetched (a pin on no branch isn't
-//   yours). A tag alone doesn't count as pushed. Those inside a submodule too (subsInit checks them out), less what the
+//   yours). HEAD only when its log says a commit was made there (none: it's at what came with the clone, a release's tag on
+//   no branch); no log: counted. A tag alone doesn't count as pushed. Those inside a submodule too (subsInit checks them out), less what the
 //   base's one records. ponytail: git keeps its last fetch only: after another, such a pin counts (you're asked)
 // - ignored: ignored files and folders, but the ones a setup script makes again (REBUILT, at any depth) and the ones your
 //   checkout has the same (copyIncludes' .env: nothing of the worktree's own). ponytail: on a host every one counts
@@ -263,6 +264,7 @@ export async function wsPeek(ref: string): Promise<{ dirty?: number; ahead?: num
 const REBUILT = new Set(['node_modules', 'dist', 'build', '.next', 'target', '.venv', 'coverage', '__pycache__', '.cache', 'tmp', 'log', '.DS_Store'])
 const SUB_STATUS = [
   'set -e',
+  'p=$2; while :; do [ ! -L "$p" ] || exit 0; case $p in */*) p=${p%/*} ;; *) break ;; esac; done', // a link in its place or above it: git status' to say, and what's behind it stays (one to its own parent has no end)
   '[ -d "$2" ] || exit 0', // not checked out (F6: outside its folders); one deleted is git status' to say
   'cd -- "$2"',
   '[ -e .git ] || exit 0', // never checked out: nothing of yours in it
@@ -277,8 +279,9 @@ const SUB_STATUS = [
   '[ ! -d "$gd/reftable" ] || { cp -R "$gd/reftable" "$t/"; printf "[core]\\nrepositoryformatversion=1\\n[extensions]\\nrefstorage=reftable\\n" > "$t/config"; }', // refs git keeps the newer way: a config of Laki's own says so
   'git cat-file -e "$3^{commit}" 2>/dev/null || set -- "$1" "$2"', // the base's, when this submodule has it
   '[ -z "$3" ] || git -c core.quotePath=false ls-tree -r "$3" | sed -n "/^160000 /p"', // and the submodules that one records: "160000 commit <sha>", the index's "160000 <sha> <stage>"
-  `got=$(cat "$gd/FETCH_HEAD" "$gd/shallow" 2>/dev/null | sed -n '/[[:space:]]\\.$/d; s/^\\([0-9a-f]\\{40,\\}\\).*/\\1/p')`, // what a fetch brought, by sha alone (an agent can write both files); from "." is its own
-  'n=$(git rev-list --count HEAD --branches --glob="refs/stas[h]" --not --remotes $3 $got); [ "$n" = 0 ] || echo "unpushed $n"', // [h]: --glob takes a name with no pattern for a folder
+  `got=$(cat "$gd/FETCH_HEAD" "$gd/shallow" 2>/dev/null | sed -n '/[[:space:]]\\.$/d; s/^\\([0-9a-f]\\{40,\\}\\).*/\\1/p' | git cat-file --batch-check | sed -n '/missing$/!s/ .*//p')`, // what a fetch brought, by sha alone (an agent can write both files), less what gc took since (rev-list fails on it); from "." is its own
+  'tab=$(printf "\\t"); head=HEAD; [ ! -s "$gd/logs/HEAD" ] || grep -Eqv "^[^$tab]*$tab((clone|checkout|reset): |(merge|pull)[^:]*: Fast-forward\\$)" "$gd/logs/HEAD" || [ $? != 1 ] || head=', // HEAD never committed here, by its log: it's only at what the clone brought (a release's tag on no branch)
+  'n=$(git rev-list --count $head --branches --glob="refs/stas[h]" --not --remotes $3 $got); [ "$n" = 0 ] || echo "unpushed $n"', // [h]: --glob takes a name with no pattern for a folder
 ].join('\n')
 // a worktree's file or folder that the checkout has too, the same (a folder: all that's in it; a file of another time: by
 // its bytes, up to 16 MB)

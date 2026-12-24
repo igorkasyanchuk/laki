@@ -700,6 +700,21 @@ test('M31: a held turn and a loop in a bot’s workspace are pushed and lift its
   assert.deepEqual(of(b.tab), [], 'your own mute')
 })
 
+test('an Esc before the turn it ends had begun (its first hook comes after it): the bot that waits on it is told all the same, once', async t => {
+  const { rig, agent, send, turn, heard, lakis, waits } = await world(t)
+  const { ws, tab } = await agent('claude', 'yours')
+  await send(tab, 'slow one')
+  await until(async () => (await rig.tab(ws)).status === 'running' && (await rig.screen(tab)).includes('esc to interrupt'), 'at work')
+  await rig.rpc('input', { tab, data: '\x1b' })
+  await turn(tab)
+  assert.match(await heard(1), /claude was stopped \(Esc\) before it finished/)
+  assert.deepEqual([(await rig.tab(ws)).status, await waits()], ['idle', []])
+  await turn(tab) // one more late hook of it
+  await until(async () => (await rig.tab(ws)).status === 'idle', 'idle again', 15000)
+  await sleep(1000)
+  assert.equal((await lakis()).length, 1)
+})
+
 // A103: a spend cap stops an agent a bot waits on: the bot is told which cap, not "stopped (Esc)", and still waits on it
 test('A103: a spend cap that stops an agent is named to its bot, the wait stands; your own Esc keeps its words', async t => {
   const { rig, as, agent, send, heard, waits, turn } = await world(t, { LAKI_METER_MS: '200' })

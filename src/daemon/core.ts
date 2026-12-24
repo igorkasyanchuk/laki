@@ -246,7 +246,7 @@ export type Runtime = { staleSecrets?: true /* started before the Keychain gave 
   waited?: number /* the turn's working time, by its hooks' at (turnTook) */; allowed?: { at: number; tool: string; what: string; rule: string }[] /* F14: asks a
   project rule answered */; failed?: string; unresumed?: string /* why it didn't come back after a restart (unresumedTell) */; autoContinued?: boolean; contSent?: boolean; mode?: string; modeUnknown?: boolean; hookAt?: number; perm?: Perm;
   permCmd?: string; permCut?: boolean; progress?: { pct: number; note?: string }; plan?: TabPlan; planAsk?: string; status: Status; done: boolean; limit?: number;
-  last?: string; seen?: number; escAt?: number; since?: number; hooked?: boolean; noteDue?: string /* agy's: Laki's note, in front of the first message typed into a new chat (memoryFirst) */; runAt?: number; idleAt?: number; waitAt?: number; askKey?: string;
+  last?: string; seen?: number; escAt?: number; stopKey?: number /* its last Esc or ⌃C: escAt's, kept past a hook (sweepRunning) */; stopTold?: number /* the one followStopped told of */; since?: number; hooked?: boolean; noteDue?: string /* agy's: Laki's note, in front of the first message typed into a new chat (memoryFirst) */; runAt?: number; idleAt?: number; waitAt?: number; askKey?: string;
   published?: Published[]; later?: NodeJS.Timeout; bg?: number; team?: { n: number; m: number }; teamIdle?: string[]; teamStop?: { tab: string; state: string; payload?: Record<string, unknown> } /* team.ts */; compacting?: number; phase?: 'thinking'; limitTold?: number /* X49: the stretch its plan limit was told for */; wentOn?: string /* X49: the tab its work went on in (limitGoOn) */; asked?: string; firstAsk?: string /* A55: its turn's first prompt (asked: the last) */; suggest?: string; secret?: { id: string; label: string; fields?: { name: string; plain?: boolean }[]; saved?: 'project' | 'all' }; elicit?: { view: ElicitView; done: (out?: object) => void } /* #1: an MCP server's form or link its hook holds (elicitWait) */;
   changes?: TurnChanges } // perm: the permission it asks for (claude's PermissionRequest: the ask's tool, what, rule), until its next hook that isn't a wait;
   // permCmd: a Bash ask's whole command (2,000 characters at most; perm's what is a line of 300), with it, for askExplain; permCut: it was longer than that;
@@ -3944,15 +3944,17 @@ export function input(id: string, data: string, c?: Client) {
 // line and mode line come under it; and a waiting tab's menu must be gone
 function interrupted(id: string, s: Session) {
   const r = rtOf(id)
+  const at = (r.stopKey = Date.now())
   if (r.status !== 'running' && r.status !== 'waiting') return
   const agent = state.tabs.find(t => t.id === id)?.preset
-  const at = (r.escAt = Date.now())
+  r.escAt = at
   for (const ms of [300, 1000, 2500, 6000, 12000]) // a loaded Mac draws it late
     setTimeout(() => {
       if (r.escAt !== at || (r.status !== 'running' && r.status !== 'waiting')) return // a new turn since
       if (!escEnded(s.screenText(15), agent) || (r.status === 'waiting' && s.ask())) return
       r.status = 'idle'
       r.escAt = r.perm = r.held = r.permCmd = r.permCut = undefined // the ask is over, as every hook but a wait says (turn)
+      r.stopTold = at
       followStopped(state.tabs.find(t => t.id === id)), changed()
     }, ms).unref()
 }
@@ -4011,14 +4013,17 @@ export function sweepRunning(now = Date.now()) {
     if (r.bg && now - r.bg < BG_MAX && (t.preset !== 'codex' || kidsAtWork(t))) continue // its subagents work (turn): its next turn says when it's done (#2: codex's, while they're at work)
     if (r.compacting && now - r.compacting < COMPACT_MAX) continue // summing up a long chat may print nothing for a while
     // its report outranks what's left on screen; so does its Interrupted under an old working line (an Esc typed before its
-    // turn began: that turn's first hook, after it, ended interrupted's looks)
-    if (!native && BUSY[t.preset!]?.test(`${s.title}\n${s.screenText(15)}`) && (BUSY[t.preset!].test(s.title) || !escEnded(s.screenText(15), t.preset))) continue
+    // turn began: that turn's first hook, after it, ended interrupted's looks). Only after an Esc, this turn's or up to 30 s
+    // before it: the word is also in a draft, or codex's title, under a line that still works
+    const stopped = !!r.stopKey && r.stopKey > Math.max(r.turnFrom ?? 0, r.since ?? 0) - 30_000 && escEnded(s.screenText(15), t.preset)
+    if (!native && BUSY[t.preset!]?.test(`${s.title}\n${s.screenText(15)}`) && (!stopped || BUSY[t.preset!].test(s.title))) continue
     if (r.bg && t.preset === 'codex') { turn({ tab: t.id, state: 'done' }); continue } // #2: its subagents ended, no turn after them, its screen not busy: done now
     if (screen && now - (r.since ?? 0) > 2 * QUIET) {
       turn({ tab: t.id, state: 'idle', said: screenSaid(t.id, s) })
       continue
     }
-    if (((r.status = 'idle'), r.escAt)) (r.escAt = undefined), followStopped(t) // an Esc its screen said nothing of
+    // an Esc its screen said nothing of, or one a late hook took escAt of (above): told once
+    if (((r.status = 'idle'), r.escAt || (stopped && r.stopTold !== r.stopKey))) (r.escAt = undefined), (r.stopTold = r.stopKey), followStopped(t)
     changed()
     if (t.queue?.length) setTimeout(() => deliver(t.id), 800) // what waited for this turn's end (autoPR's too)
   }

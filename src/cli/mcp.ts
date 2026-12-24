@@ -365,7 +365,7 @@ let following = false
 async function follow() {
   if (following || ticks === false) return
   following = true
-  let seq = -1 // none yet: the first answer is now's
+  let seq = -1 // none yet, or lost: the first answer is looked at too (what changed while the daemon didn't answer)
   try {
     while (subs.size) {
       let r: { seq: number }
@@ -381,10 +381,6 @@ async function follow() {
         continue
       }
       if (r.seq === seq) continue
-      if (seq === -1) {
-        seq = r.seq
-        continue
-      }
       while (looking) await nap(50)
       const ok = await look(out, false)
       if (ok) seq = r.seq // else asked from the old one: it answers at once, and is looked at again

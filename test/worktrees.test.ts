@@ -962,6 +962,8 @@ test('R145: a change or a commit only in a submodule (one inside it too), an ign
   g(rig.repo, 'commit', '-qm', 'the link')
   g(rig.repo, 'push', '-q', 'origin', 'bump')
   g(rig.repo, 'checkout', '-q', 'main')
+  g(lib, 'commit', '-q', '--allow-empty', '-m', 'released again')
+  g(lib, 'tag', 'v2')
   g(lib, 'checkout', '-q', 'v1')
   writeFileSync(join(rig.repo, '.env'), 'KEY=fake-one\n')
   const states: [string, (at: string) => void, RegExp][] = [
@@ -1024,15 +1026,19 @@ test('R145: a change or a commit only in a submodule (one inside it too), an ign
   }
   // clean, its submodules pushed, as the base has them or as git fetched them: no card, no --force
   const n = asks().length
-  const [clean, pushed, mine, bump] = await Promise.all(['clean', 'pushed', 'mine', 'bump'].map(name => rig.rpc('wsNew', { project: p.id, preset: 'none', name, caller: from, ...(name === 'bump' && { branch: name }) })))
+  const [clean, pushed, mine, bump, release] = await Promise.all(['clean', 'pushed', 'mine', 'bump', 'release'].map(name => rig.rpc('wsNew', { project: p.id, preset: 'none', name, caller: from, ...(name === 'bump' && { branch: name }) })))
   assert.deepEqual(await rig.rpc('wsPeek', { id: bump.id }), { dirty: 0, ahead: 1, unpushed: 0 }, 'as its branch has it, fetched: nothing only here')
   g(join(pushed.path, 'lib'), 'checkout', '-q', '-b', 'topic')
   g(join(pushed.path, 'lib'), 'commit', '-q', '--allow-empty', '-m', 'pushed')
   g(join(pushed.path, 'lib'), 'push', '-q', 'origin', 'topic')
   g(pushed.path, 'commit', '-qam', 'the link')
   g(pushed.path, 'push', '-q', 'origin', 'HEAD')
-  for (const ws of [clean, pushed, bump]) await rig.rpc('wsRm', { id: ws.id, from })
-  assert.deepEqual([clean, pushed, bump].map(ws => existsSync(ws.path)), [false, false, false])
+  // moved to a release's tag the clone brought, on no branch there: nothing made here
+  g(join(release.path, 'lib'), 'checkout', '-q', 'v2')
+  g(release.path, 'commit', '-qam', 'lib v2')
+  g(release.path, 'push', '-q', 'origin', 'HEAD')
+  for (const ws of [clean, pushed, bump, release]) await rig.rpc('wsRm', { id: ws.id, from })
+  assert.deepEqual([clean, pushed, bump, release].map(ws => existsSync(ws.path)), [false, false, false, false])
   assert.equal(asks().length, n, 'unasked')
   assert.equal((await rig.cli('rm', mine.id)).code, 0)
   app.close()
@@ -1058,10 +1064,20 @@ test('R145: the look in a submodule runs no fsmonitor of yours, and reads refs k
   g(at, 'status')
   assert.ok(inLib(), 'plain git runs it there: the trap is set')
   rmSync(ran)
+  writeFileSync(join(g(at, 'rev-parse', '--absolute-git-dir'), 'FETCH_HEAD'), `${'12'.repeat(20)}\tnot-for-merge\tbranch 'gone' of lib\n`) // fetched once, gc took it since
   assert.deepEqual(await rig.rpc('wsPeek', { id: ws.id }), { dirty: 0, ahead: 0, unpushed: 0 })
   assert.ok(!inLib(), 'not run in the submodule')
   g(at, 'commit', '-q', '--allow-empty', '-m', 'only here')
   assert.deepEqual((await rig.rpc('wsPeek', { id: ws.id })).subs, ['lib'])
+  // two submodules inside it, each a link to itself (an agent can make them): not gone into, or the look has no end
+  writeFileSync(join(at, '.git'), `gitdir: ${g(at, 'rev-parse', '--absolute-git-dir')}\n`)
+  for (const n of ['x', 'y']) g(at, 'update-index', '--add', '--cacheinfo', `160000,${g(at, 'rev-parse', 'HEAD')},${n}`), symlinkSync('.', join(at, n))
+  assert.deepEqual((await rig.rpc('wsPeek', { id: ws.id })).subs, ['lib'])
+  // the submodule itself a link: git status names it, and what it points to isn't deleted
+  renameSync(at, join(rig.home, 'moved'))
+  symlinkSync(join(rig.home, 'moved'), at)
+  const { dirty, subs } = await rig.rpc('wsPeek', { id: ws.id })
+  assert.deepEqual([dirty, subs], [1, undefined])
 })
 
 test('R145: laki rm says when the trash keeps nothing: on an SSH host, in a codespace, turned off, its folder not there', async t => {

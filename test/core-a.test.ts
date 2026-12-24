@@ -435,10 +435,12 @@ test('an Esc typed before the turn it ends had begun: its late first hook starts
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'slow one' })
   const tab = await until(() => rig.tab(ws.id), 'its tab')
   await until(async () => (await rig.screen(tab.id)).includes('esc to interrupt'), 'at work')
+  await rig.rpc('input', { tab: tab.id, data: 'why was it interrupted?' }) // a draft under it: only an Esc makes the word its end
+  await until(async () => /esc to interrupt[\s\S]*interrupted\?/.test(await rig.screen(tab.id)), 'the draft')
   await sleep(2500) // quiet, its working line up: still at work
   assert.equal((await rig.tab(ws.id)).status, 'running')
   await rig.rpc('input', { tab: tab.id, data: '\x1b' })
   await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'slow one' } })
-  await until(async () => /esc to interrupt[\s\S]*Interrupted/.test(await rig.screen(tab.id)), 'its screen')
+  await until(async () => /esc to interrupt[\s\S]*Interrupted ·/.test(await rig.screen(tab.id)), 'its screen')
   await until(async () => (await rig.tab(ws.id)).status === 'idle', 'idle by its screen', 15000)
 })
