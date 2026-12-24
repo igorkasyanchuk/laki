@@ -2,7 +2,7 @@
 // till a turn of its has read it (bots.ts' events)
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -955,4 +955,39 @@ test('S84: reuse with a mode asked for takes only a helper in it now, awake or a
   await until(() => rig.rpc('tabSleep', { tab: plan.id }).catch(() => false), 'asleep', 15000)
   const woke = await open({ perm: 'plan' })
   assert.deepEqual([woke.id, woke.reused], [plan.id, true])
+})
+
+// S87: two bots each wait on an agent of one workspace of yours: what one of the agents tells, words and files, is its bot's
+test("S87: a file told goes to the bot that waits on that tab, not to the workspace's first; two that wait on it, no owner: refused, nothing copied; an owner gets it as before", async t => {
+  const { rig, p, bot, agent, send, turn } = await world(t)
+  const other = await rig.rpc('botAdd', { name: 'Second', projects: [p.id] })
+  const as2 = { bot: other.id, botKey: BOT_KEY }
+  for (const b of [bot, other]) await rig.rpc('botSet', { id: b.id, inbox: true })
+  const { ws, tab } = await agent('claude', 'yours')
+  const t2 = (await rig.rpc('tabNew', { ws, preset: 'claude', name: 'two' })).id
+  await until(async () => /> $/m.test(await rig.screen(t2)), 'the second up')
+  await send(tab, 'hush: one'), await turn(tab)
+  await rig.rpc('send', { target: t2, text: 'hush: two', mode: 'queue', ...as2 }), await turn(t2)
+  const store = (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws).storage
+  const box = (id: string) => (d => (existsSync(d) ? readdirSync(d, { recursive: true }).filter(f => String(f).endsWith('.md')).length : 0))(join(rig.data, 'bots', id, 'artifacts', 'inbox'))
+  const lakisOf = async (id: string) => (await rig.rpc('aiState', { chat: `bot:${id}` })).chat.filter((m: any) => m.laki).map((m: any) => m.text).join('\n')
+  writeFileSync(join(store, 'plan.md'), 'the plan')
+  const told = await rig.rpc('botTell', { text: 'PLAN-1 is ready', files: ['plan.md'], from: { tab: t2 } })
+  assert.deepEqual([told.told, told.inbox, told.sent.length], ['Second', 'Second', 1])
+  await until(async () => /PLAN-1 is ready[\s\S]*sent 1 file to your inbox/.test(await lakisOf(other.id)), 'Second hears both')
+  assert.deepEqual([box(bot.id), box(other.id)], [0, 1])
+  assert.doesNotMatch(await lakisOf(bot.id), /PLAN-1|to your inbox/)
+  // the first one's inbox off: none of its business
+  await rig.rpc('botSet', { id: bot.id, inbox: false })
+  assert.equal((await rig.rpc('botTell', { text: 'PLAN-2', files: ['plan.md'], from: { tab: t2 } })).inbox, 'Second')
+  // both wait on one tab: words go to both, a file to neither
+  await rig.rpc('botSet', { id: bot.id, inbox: true })
+  await send(t2, 'hush: and this')
+  await assert.rejects(rig.rpc('botTell', { text: 'PLAN-3', files: ['plan.md'], from: { tab: t2 } }), /wait on you: files can go to one bot alone/)
+  assert.deepEqual([box(bot.id), box(other.id)], [0, 2])
+  assert.match((await rig.rpc('botTell', { text: 'PLAN-4', from: { tab: t2 } })).told, /Second/)
+  // given to a bot: that one's, whoever waits on the tab
+  await rig.rpc('botKeepWs', { id: bot.id, ws })
+  assert.equal((await rig.rpc('botTell', { text: 'PLAN-5', files: ['plan.md'], from: { tab: t2 } })).inbox, (await rig.rpc('state')).bots.find((b: any) => b.id === bot.id).name)
+  assert.equal(box(bot.id), 1)
 })

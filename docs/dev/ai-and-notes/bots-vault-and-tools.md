@@ -120,3 +120,7 @@ turnFork), so its diff and Ship are what they'd be had it made them itself; `bef
 already, never its own. Two before it that don't build on one another: `treeMerge` (`git merge-tree`); a conflict fails
 the step with the files' names. A failed one before it: not started, the batch held, Retry runs both; one left out (you
 took it away, Reduce with the rest): left out too. An SSH host's project: from the branch, as before, said on the step.
+
+**Whose inbox a file told goes to** (A25, S87): `botTell` picks who hears it once: the workspace's owner, else the bot that
+waits on that tab (none does: on the workspace's others); the words go to all of them, the files to the owner, else to
+the one; two that wait and no owner: refused before anything is copied. Its answer names both (`told`, `inbox`).

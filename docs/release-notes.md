@@ -23,6 +23,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - `laki pr . --checks` lists the PR's checks, the failed first, and `--log <name>` prints a failed one's log.
 - `laki trash` lists deleted workspaces and what's kept of each; `laki trash restore <id>` brings one back. `laki rm` says what it kept and that command.
 - A spoken reminder with no time: its *When?* stays on the talk pill while you think, and holding Right Option answers it.
+- A file an agent sends its bot goes to the bot that waits on that agent; with two bots at work in one workspace the other one could get it.
 - What you attach to a message to a bot reaches it: a picture, a PDF, a text file or any other is copied into its Artifacts (from/you), so a bot in its sandbox reads it on any turn, hands it on to another bot, and still has it after Laki tidied your pastes. A file that wasn't a picture was dropped, and a sandboxed Codex or Claude couldn't open the pictures.
 
 ## 0.110.0 · Dec 24, 2026
