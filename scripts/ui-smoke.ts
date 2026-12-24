@@ -43,6 +43,9 @@ async function gone(pid: number) {
   return alive() // still there: 5 s went by
 }
 type Step = { name: string; ok: boolean; ms: number; why?: string }
+// a window your other windows cover goes on drawing: macOS hides it else, and what waits for a frame (a scroll to the
+// end, a PDF's page) never comes. You work on beside a release from Laki
+const DRAWS = '--disable-backgrounding-occluded-windows'
 const electron = createRequire(import.meta.url)('electron') as string // Electron's binary itself: .bin/electron is a node script, and a version manager's node shim can't find node under the temp HOME
 // the first run, before the demo world: a short launch of its own on an empty data folder (no state.json, no project),
 // its daemon the app's own, the fakes first on PATH (main's uiSmoke firstRun: Welcome)
@@ -51,7 +54,7 @@ async function firstRun(): Promise<{ steps: Step[]; shots: string }> {
   const fenv = { ...env, HOME: at, LAKI_HOME: join(at, 'data'), LAKI_SMOKE_FIRST: '1', SHELL: join(root, 'test/fakes/tsh'), PATH: `${join(root, 'test/fakes')}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin` }
   delete (fenv as Record<string, string | undefined>).LAKI_APP_TOKEN
   try {
-    const app = spawn(electron, [join(root, 'out/main/index.js'), `--user-data-dir=${join(at, 'userdata')}`, `--laki-smoke=${join(at, 'shots')}`], { cwd: root, env: fenv, stdio: 'ignore' })
+    const app = spawn(electron, [join(root, 'out/main/index.js'), `--user-data-dir=${join(at, 'userdata')}`, `--laki-smoke=${join(at, 'shots')}`, DRAWS], { cwd: root, env: fenv, stdio: 'ignore' })
     const timer = setTimeout(() => app.kill(), 60_000)
     await new Promise(ok => app.on('exit', ok))
     clearTimeout(timer)
@@ -99,7 +102,7 @@ try {
   }
   if (process.env.LAKI_UI_THEME) await rpc('settingsSet', { theme: process.env.LAKI_UI_THEME, themeAuto: false }) // LAKI_UI_THEME=laki-light: the walk in that theme (a look's check in each)
   const app = spawn(electron, [
-    join(root, 'out/main/index.js'), `--user-data-dir=${join(home, 'userdata')}`, `--laki-smoke=${join(home, 'shots')}`], { cwd: root, env, stdio: 'ignore' })
+    join(root, 'out/main/index.js'), `--user-data-dir=${join(home, 'userdata')}`, `--laki-smoke=${join(home, 'shots')}`, DRAWS], { cwd: root, env, stdio: 'ignore' })
   const timer = setTimeout(() => app.kill(), process.env.LAKI_SHEET ? 1_800_000 : 600_000) // E3: the flows too (285 steps, ~5 min, more on a busy Mac); the sheet's every look
   code = await new Promise<number>(ok => app.on('exit', c => ok(c ?? 1)))
   clearTimeout(timer)

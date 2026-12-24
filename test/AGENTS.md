@@ -61,7 +61,7 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
   click, a menu's item, a dialog's button) and waited for: archive with an uncommitted file (the dialog names it), Undo
   from the toast; the Review tab's Revert this file, Undo; F1's rewind to a kept turn and its undo; Merge on a green PR
   from ⌘K (the fake gh's log has it). It spawns Electron's binary, not `.bin/electron` (a node script: a version
-  manager's node shim can't find node under the temp HOME). Its window shows on your screen for half a minute.
+  manager's node shim can't find node under the temp HOME). Its window shows on your screen for half a minute; other windows may cover it (`DRAWS`), a display that's off may not.
 - Sleeps in tests: `until`/`seen`/`viewed` (a view sent with a tab's status: changed()'s 30 ms passed) where there's a
   condition. A sleep stays where a test proves nothing more happens (once per head, not its own event, dropped past a
   limit), where it waits out a timer of the code (answer's hold, the SIGKILL check), or makes a race on purpose.
