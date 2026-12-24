@@ -279,7 +279,7 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
     const w = live.find(w => w.id === t.workspace)
     if (w) items.push({ kind: 'tab', tab: t.id, acts: { changes: () => (selectTab(t.id), showPanel('changes')), ship: () => (selectTab(t.id), setDialog('ship')) }, more: t.workspace === ws?.id ? () => tabMenu([t.id]) : undefined, label: `${wsName(w)} / ${t.name}`, hint: t.last ? t.last.slice(0, 80) : 'tab', glyph: tabGlyph(t), mark: <ProjectMark p={projOf(w)} />, run: () => selectTab(t.id) })
   }
-  a({ label: 'Next tab that needs you', icon: 'bell', hint: kh('next'), run: nextNeed })
+  a({ label: 'Next that needs you', icon: 'bell', hint: kh('next'), run: nextNeed })
   a({ label: 'Search chats', icon: 'search', hint: kh('chatSearch'), run: () => setDialog('chats') })
   a({ id: 'shown', label: 'Recently shown: what agents opened in Laki', icon: 'eye', run: () => setDialog('shown') })
   a({ label: 'Recent actions', icon: 'history', tip: 'Undo what you did in the last 30 minutes, and read an error again', run: () => setDialog('recent') })

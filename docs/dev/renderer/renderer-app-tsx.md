@@ -225,7 +225,8 @@
     `laki-send-next` event (Reader.tsx sends and lets it through, or `preventDefault`s when nothing went: hint's guard,
     an empty box); in an agent's terminal (`.term[data-tab]`) a `\r` to it; then `nextNeed(sent)`, which skips the tab
     just answered and says *That was the last one* when it was the only one. The Reader's Send ▾ (`api.next`) has it.
-  - ⌘J (`nextNeed`): the next tab of `needsYou` (the Dock count's rule) in text.ts `needsSorted`'s order, as Needs you
+  - ⌘J (U141: text.ts `waitLine`, `nextIn`: after the tabs that wait, the windows, bots and workflow runs that ask, then the finished tabs; `needAfter`, the
+    sidebar's ring, only when the next is a tab) (`nextNeed`): the next tab of `needsYou` (the Dock count's rule) in text.ts `needsSorted`'s order, as Needs you
     lists them: waiting ones, the oldest first; then done ones, the newest first, fresh before stale (`isStale`: done
     `settings.staleAfter` minutes ago by its `needAt`; unset `STALE_AFTER` 30, 0 never; waiting never). Needs.tsx folds
     the stale ones under *Earlier · n* (`laki.needsEarlier`: unfolded; *Seen all*: `seen` each, Undo `unread`), dimmed,

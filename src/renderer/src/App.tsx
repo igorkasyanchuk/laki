@@ -45,17 +45,18 @@ import type { TurnApi } from './TurnStrip'
 import type { Collision } from '../../shared/overlap'
 import { workspacePulse } from '../../shared/botLive'
 import { termScrollback, xterms } from './Term'
+import { inSight } from './places'
 import { changesFileGo } from './reviewFile'
 import type { SelectionUse } from './SelPill'
 import { PhoneBar, sentToPhone, useDrawerSwipe } from './Phone'
 import { groupsOf, type Layout, move, tabsOf, fillRoles, type Role, rolesIn, type RoleLayout, type RoleTab, type SavedLayout } from '../../shared/layout'
 import { SideHandle, useTabDrag } from './Panes'
 import { edited, type FileList, type PanelTab, PANEL_WIDTH } from './SidePanel'
-import { clock, hdrOn, limitsCrossed, limitText, mentionsOf, needsSorted, PAL_RECENT, said, pendingWords, shortPath, spinsUntil, USAGE_AT, withPaths, youtubeEmbed } from './text'
+import { clock, hdrOn, limitsCrossed, limitText, mentionsOf, needsSorted, nextIn, PAL_RECENT, said, pendingWords, shortPath, spinsUntil, USAGE_AT, waitLine, withPaths, youtubeEmbed } from './text'
 import { applyTheme, blurred, glassLevelOf, glassWin, paintTheme, type Paint, paintKey, paintOf, setBgImage, THEMES, transparent, userCss } from './themes'
 import type { Cloudflared, TunnelApi } from './Tunnel'
 import { useNotices } from './Shown'
-import { NO_SHOWS, type ShowItem, showNow, type Shows } from '../../shared/showQueue'
+import { NO_SHOWS, type ShowItem, showNow, showPick, type Shows } from '../../shared/showQueue'
 import { type AgentUsage, USAGE_AGENTS } from './Usage'
 import { menuModel } from './menuModel'
 import { SNAP_KEY, snapOf, snapshotOf } from './snapshot'
@@ -1107,14 +1108,16 @@ export function App() {
   // tell the daemon what's on screen: it clears ● there and doesn't set it
   const current = useRef<string | null>(null)
   const drawerOver = narrow && small && sideOpen // a phone's drawer over the whole width: no tab in sight
-  current.current = drawerOver ? null : (tab?.id ?? null)
-  shownTabs.current = drawerOver ? [] : visible
+  const pageOver = dialog !== null && isPlace(dialog) // a page over the tabs; a dialog (⌘K, a rename) leaves them in sight
+  const sight = inSight({ drawer: drawerOver, page: pageOver, tab: tab?.id ?? null, tabs: visible })
+  current.current = sight.tab
+  shownTabs.current = sight.tabs
   // the workspace whose per-workspace extensions show (scope workspace: Widgets.tsx inWs), and fetch: none under a page
   // over every workspace (Board, Schedule, the AI page…), nor a terminal's, a browser's or one on an SSH host; the Desk's
   // tiles: the one selected last (laki.ws), named on each
   const covered = schedulesOf(dialog) !== undefined || dialog === 'board' || dialog === 'achievements' || dialog === 'calendar' || dialog === 'ai' || !!specsOf(dialog) || !!flowsOf(dialog)
   const wsHere = !covered && ws && !ws.archived && !ws.host && !project?.kind ? ws.id : null
-  useEffect(() => reportView(() => ({ tab: current.current, tabs: shownTabs.current, browse: !!bridge?.browse, ws: wsHere })), [tab?.id, visible.join(), wsHere, drawerOver])
+  useEffect(() => reportView(() => ({ tab: current.current, tabs: shownTabs.current, browse: !!bridge?.browse, ws: wsHere })), [tab?.id, visible.join(), wsHere, drawerOver, pageOver])
 
   useFolderDrop({ call, fail, setDropping, setNewFor, setDialog, setLink, viewRef })
 
@@ -2091,14 +2094,20 @@ export function App() {
   const newTabActions = newTabIn(ws)
   // ⌘J and the Needs you list walk the same list (needsSorted): waiting first, the oldest first; then done, the newest
   // first, the stale ones last; the one after the tab in front (needNext: the card and row it's marked on)
-  const needAfter = (from = tab?.id) => (need => need[(need.findIndex(t => t.id === from) + 1) % need.length])(needsSorted(needing.filter(t => order.some(w => w.id === t.workspace)), staleMin))
+  // U141: and the windows, bots and workflow runs that ask, after the tabs that wait (text.ts waitLine)
+  const waitsNow = () => (sorted => ({ sorted, line: waitLine(sorted, view ? popupWaits(view) : [], view && botsOn(settings) ? (view.bots ?? []).filter(b => b.state === 'asks') : [], flowsOn ? askingRuns : []) }))(needsSorted(needing.filter(t => order.some(w => w.id === t.workspace)), staleMin))
+  // where you are in it: the window, the bot or the run that's open, else the tab
+  const waitNext = (from?: string) => (w => ({ ...w, next: nextIn(w.line, from ?? [showQ.up?.id, botsAt(dialog, view)?.bots, flowsOf(dialog)?.run, tab?.id].find(id => w.line.some(x => x.id === id))) }))(waitsNow())
+  const needAfter = (from?: string) => (({ sorted, next }) => (next?.kind === 'tab' ? sorted.find(t => t.id === next.id) : undefined))(waitNext(from)) // the next one's tab: the sidebar's ring; none when it's no tab
   // sent: Send and next's, the tab just answered (the view hasn't seen it working yet): never back to it
   const nextNeed = (sent?: string) => {
     earn('jump')
-    const t = needAfter(sent ?? tab?.id)
-    if (!t || t.id === sent) return toast(sent ? 'That was the last one' : 'Nothing needs you')
+    const n = waitNext(sent).next
+    if (!n || n.id === sent) return toast(sent ? 'That was the last one' : 'Nothing needs you')
+    if (n.kind === 'popup') return setShows(q => showPick(q, n.id))
+    if (n.kind !== 'tab') return setDialog(n.kind === 'bot' ? { bots: n.id } : { workflows: '', run: n.id })
     setDialog(null)
-    selectTab(t)
+    selectTab(n.id)
   }
   // ⌘⇧A, the status bar's Artifacts › Show here: the strip of what its agents keep, over the status bar, or not
   const toggleArtifacts = () => (ws?.storage ? setGallery(g => (g === ws.id ? null : ws.id)) : toast('No artifacts here: its folder is made with its first agent'))

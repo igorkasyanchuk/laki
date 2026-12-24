@@ -2,6 +2,10 @@
 // memory only
 import type { LeftAt, ReaderLine } from './text.ts'
 
+// U139: what this window shows of its tabs, for the daemon and its own notices: none under a page (Board, Settings, Bots…)
+// or a phone's drawer, so a turn that ends there gets its dot, its Needs you row and its notification
+export const inSight = (o: { drawer: boolean; page: boolean; tab: string | null; tabs: string[] }) => (o.drawer || o.page ? { tab: null, tabs: [] as string[] } : { tab: o.tab, tabs: o.tabs })
+
 // n: the message at the top, counted from the chat's first (the ones not loaded too); text: how it starts; off: its top
 // from the frame's, px; left, limit: the Reader's own (Latest / New reply, Load earlier)
 export type ReadPlace = { n: number; text: string; off: number; left: LeftAt | null; limit?: number }

@@ -748,6 +748,17 @@ export function needsSorted(tabs: TabView[], after = STALE_AFTER, now = Date.now
   return [...tabs.filter(asks).sort(oldest), ...done.filter(t => !isStale(t, after, now)), ...done.filter(t => isStale(t, after, now))]
 }
 
+// U141: what ⌘J walks: everything Needs you has that waits for an answer, the tabs first (sorted: needsSorted's), then the
+// windows agents put up, the bots and the workflow runs that ask; the finished tabs last
+export type Wait = { kind: 'tab' | 'popup' | 'bot' | 'run'; id: string }
+export const waitLine = (sorted: TabView[], popups: { id: string }[], bots: { id: string }[], runs: { id: string }[]): Wait[] => {
+  const as = (kind: Wait['kind'], l: { id: string }[]) => l.map((x): Wait => ({ kind, id: x.id }))
+  const asks = (t: TabView) => t.status === 'waiting' || !!t.riskHeld
+  return [...as('tab', sorted.filter(asks)), ...as('popup', popups), ...as('bot', bots), ...as('run', runs), ...as('tab', sorted.filter(t => !asks(t)))]
+}
+// the one after where you are (here: a tab's, a bot's or a run's id), round to the first; undefined: nothing waits
+export const nextIn = (line: Wait[], here?: string): Wait | undefined => line[(line.findIndex(x => x.id === here) + 1) % (line.length || 1)]
+
 // dialogs one at a time (extension tools' asks): the first is on screen; drop: answered or gone, true when it was the
 // one on screen; front: a notification's click brings one first, the one on screen back to second
 export class Line<T extends { req: string }> {

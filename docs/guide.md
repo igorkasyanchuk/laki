@@ -42,7 +42,7 @@ changing it: [AGENTS.md](../AGENTS.md).
   `localhost:$PORT` still works (Settings › Terminal › *Workspace addresses* turns them off). Files git ignores that a worktree needs (`.env`…) are copied in (`.worktreeinclude`); when the checkout's copy changes later, Info says the workspace's is behind, with *Update* (the project's page: *Update all n*), and one changed in both is overwritten only after you say so (an `.env`'s *Keys* lists the keys that differ, never their values), and a repo's submodules are checked out before setup (Project settings › Worktrees to turn it off).
 - **Agents**: Claude Code, Codex, Antigravity (Google's `agy`, Gemini CLI's successor), Grok, OpenCode, Pi, Cursor (`cursor-agent`) or any command, started from presets (args, env). Live status per tab and
   workspace; notifications and a count on the Dock icon and in the menu bar; pushes to your phone; a follow-up queue; resume after a restart; usage limits wait
-  and continue; a model and effort per workspace; turn timers (off by default); ⌘J jumps to the next tab that
+  and continue; a model and effort per workspace; turn timers (off by default); ⌘J jumps to the next that
   needs you. An agent's numbered choices (a permission prompt, a question) are buttons under the terminal and on its
   notification (and, if you opt in, on a Telegram or ntfy push). *Send a message later* (⌘L, the toolbar's ⋯) types a
   message into an agent, or asks Laki AI, at a time you pick. *Mark as unread* puts a tab's ● back.
@@ -3651,7 +3651,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | Esc | close a dialog or menu |
 | ⌘↑ / ⌘↓ | previous / next workspace; in a terminal whose shell marks its commands (*A shell's commands*), the one before or after, and ⇧⌘↑ / ⇧⌘↓ the workspace |
 | ⌃Tab | the workspace you were in before; Tab again with ⌃ held goes further back |
-| ⌘J | the next tab that needs you (waiting first, then done unseen), across workspaces |
+| ⌘J | the next that needs you, across workspaces: a tab, a window an agent put up, a bot or a workflow run that asks, then the tabs done unseen |
 | ⌥⌘⏎ | Send and next: in the Reader's box it sends, in an agent's terminal it presses ⏎ for you; then the next tab that needs you, never the one you just answered (none left: "That was the last one"). The Reader's Send ▾ has it too |
 | ↑ ↓ ← → Home End (the sidebar's list focused) | move between projects, groups and workspaces; → opens a folded one, ← folds it or goes up; Enter opens, Space picks, ⇧F10 or the Menu key its menu (one Tab stop: the selected row) |
 | ⇧A (a Needs you card focused) | Allow all (it lists each first) |

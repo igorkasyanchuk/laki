@@ -39,6 +39,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Quiet works from a phone at *Answer only*, as it does from Telegram: a tap on it did nothing but show an error.
 - The text cursor is easy to see in every box and every theme: it takes your accent as text does, not as a fill, which was nearly invisible in some themes and greyed when Laki thought it was behind another app; in Broadcast mode it's back beside its letters in a long message.
 - A click on a notification about a bot, a workflow run, a stuck PR, a scheduled run or a reminder opens that place, not only Laki.
+- An agent that finishes while you're on the Board, in Settings or on another page isn't marked as seen: it gets its dot, its Needs you row and its notification, till you're back on its tab.
+- ⌘J goes to everything that waits for your answer: a window an agent put up, a bot or a workflow run that asks too, not only agents' tabs. It said *Nothing needs you* with those in the list.
 
 ## 0.109.0 · Dec 23, 2026
 

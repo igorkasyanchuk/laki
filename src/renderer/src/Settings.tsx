@@ -2739,7 +2739,7 @@ export function SettingsPage(p: {
             <Group title="The list">
               <div className="setting-box">
                 <Switch className="switch-row" on={s.needsList !== false} onChange={v => set({ needsList: v })}>
-                  <Says title="Needs you list" hint={`At the top of the sidebar: every agent waiting for you, its question and options to answer it there, then the ones done while you looked away (Review, Seen). ${nextKey ? `${nextKey} goes` : 'Next tab that needs you goes'} through the same list`} />
+                  <Says title="Needs you list" hint={`At the top of the sidebar: every agent waiting for you, its question and options to answer it there, then the ones done while you looked away (Review, Seen). ${nextKey ? `${nextKey} goes` : 'Next that needs you goes'} through the same list`} />
                 </Switch>
                 <label className="switch-row sub">
                   <select value={s.staleAfter ?? STALE_AFTER} onChange={e => set({ staleAfter: Number(e.target.value) })}>
@@ -2749,7 +2749,7 @@ export function SettingsPage(p: {
                       </option>
                     ))}
                   </select>
-                  <Says title="Older finishes go under Earlier" hint={`One done this long ago moves under a folded Earlier row, dimmed, newest first, with Seen all; waiting ones never do. ${nextKey || 'Next tab that needs you'} and the floating bubbles take them last too`} />
+                  <Says title="Older finishes go under Earlier" hint={`One done this long ago moves under a folded Earlier row, dimmed, newest first, with Seen all; waiting ones never do. ${nextKey || 'Next that needs you'} and the floating bubbles take them last too`} />
                 </label>
               </div>
               <p className="muted small set-links">
@@ -2766,7 +2766,7 @@ export function SettingsPage(p: {
                   floating bubbles
                 </button>{' '}
                 and{' '}
-                <button type="button" className="link" onClick={() => go({ sec: 'keys', title: 'Next tab that needs you' })}>
+                <button type="button" className="link" onClick={() => go({ sec: 'keys', title: 'Next that needs you' })}>
                   {nextKey ? `${nextKey}'s key` : 'a key'}
                 </button>
                 . A workspace's or tab's menu mutes just it.

@@ -1,7 +1,7 @@
-// U108: the reading place kept over a change of tab or workspace (places.ts)
+// U108: the reading place kept over a change of tab or workspace (places.ts); U139: which tabs a page leaves in sight
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readAt, readKeep, readPlaces, reviewAt, reviewPlaces } from '../src/renderer/src/places.ts'
+import { inSight, readAt, readKeep, readPlaces, reviewAt, reviewPlaces } from '../src/renderer/src/places.ts'
 import { latestSays, leftAt, type ReaderLine } from '../src/renderer/src/text.ts'
 
 const said: ReaderLine[] = [
@@ -39,4 +39,11 @@ test("a Review's place: a file asked for goes first", () => {
   assert.deepEqual(reviewAt('w1', { ws: '', path: '' }), { path: 'b.ts', off: -40 })
   assert.deepEqual(reviewAt('w1', { ws: 'w2', path: 'a.ts' }), { path: 'b.ts', off: -40 })
   assert.equal(reviewAt('w1', { ws: 'w1', path: 'a.ts' }), undefined)
+})
+
+test('U139: a page or the phone\'s drawer over them: no tab in sight; neither: the ones on screen', () => {
+  const o = { drawer: false, page: false, tab: 'a', tabs: ['a', 'b'] }
+  assert.deepEqual(inSight(o), { tab: 'a', tabs: ['a', 'b'] })
+  assert.deepEqual(inSight({ ...o, page: true }), { tab: null, tabs: [] })
+  assert.deepEqual(inSight({ ...o, drawer: true }), { tab: null, tabs: [] })
 })

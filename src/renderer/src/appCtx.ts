@@ -255,7 +255,7 @@ export type AppBase = {
   markUnread: (id: string) => Promise<unknown>
   moveWs: (d: number) => void | undefined
   narrow: boolean
-  needAfter: (from?: string) => TabView
+  needAfter: (from?: string) => TabView | undefined
   needing: TabView[]
   needsYou: (t: TabView) => boolean
   newFor: string | undefined

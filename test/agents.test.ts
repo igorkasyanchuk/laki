@@ -23,6 +23,13 @@ test('hooks drive status; queue delivered on Stop; done until viewed', async t =
   // viewing it clears ●
   await watcher.call('view', { tab: tab.id, focused: true })
   await until(async () => !(await rig.tab(ws.id)).done, 'done cleared')
+  // U139: a page over the tabs (Board, Settings): its workspace still the one here, a turn that ends is unseen till the page goes
+  await watcher.call('view', { tab: null, tabs: [], ws: ws.id, focused: true })
+  await rig.rpc('send', { target: ws.id, text: 'under a page' })
+  await until(async () => (await rig.tab(ws.id)).last === 'answer: under a page', 'answered')
+  assert.equal((await rig.tab(ws.id)).done, true)
+  await watcher.call('view', { tab: tab.id, tabs: [tab.id], ws: ws.id, focused: true })
+  await until(async () => !(await rig.tab(ws.id)).done, 'seen as the page closes')
   await watcher.call('view', { tab: null, focused: true })
   // waiting (permission prompt)
   await rig.rpc('send', { target: ws.id, text: 'ask me' })
