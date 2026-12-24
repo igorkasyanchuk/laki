@@ -2286,7 +2286,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
       {narrow && (
         <PhoneBar
           items={phoneItems}
-          quiet={{ until: view.dnd?.until, set: o => void call('dndSet', o).catch(() => {}) }}
+          quiet={{ until: view.dnd?.until, set: o => void api.call('dndSet', o).catch(fail) }}
           running={view.tabs.filter(t => t.kind === 'agent' && t.status === 'running').length}
           sent={bridge ? undefined : sentToPhone(live, (w, path) => artPage(w, path)) /* the phone's page: this Mac's window has its Artifacts */}
           onSent={x => (setWsId(x.ws), setArtAt({ ws: x.ws, path: x.path }))}

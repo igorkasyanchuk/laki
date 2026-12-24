@@ -260,7 +260,7 @@ export const GATES: Record<string, Gate> = {
   diskTidy: { who: 'from', agent: { no: 'delete kept turns, storage folders or archives (the user does, in Settings › Resources)' }, remote: 'no' },
   ownWork: { who: 'from', agent: { no: 'read what Laki itself runs (Settings › Resources)' }, remote: 'answer', read: true }, // no client: a client never gets what an agent can't (client-gates.test.ts)
   diskUsage: { who: 'from', agent: { no: "read what takes room on the user's disk (Settings › Resources)" }, remote: 'answer', read: true },
-  dndSet: { who: 'from', agent: { no: "silence the user's notifications (Do not disturb is theirs)" }, remote: 'full', telegram: 'answer' },
+  dndSet: { who: 'from', agent: { no: "silence the user's notifications (Do not disturb is theirs)" }, remote: 'answer', telegram: 'answer' },
   guardAdd: { who: 'from', agent: { no: "set the user's own rules for the night" }, remote: 'full' }, // X32
   guardRm: { who: 'from', agent: { no: "clear the user's own rules" }, remote: 'full' },
   draftList: { who: 'from', agent: { no: 'read what the user is typing (their drafts)' }, remote: 'answer', read: true },

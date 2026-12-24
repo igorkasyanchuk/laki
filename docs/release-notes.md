@@ -36,6 +36,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Fix failing CI waits when the same checks fail on the PR's base branch too, and says *Red on main too*, instead of sending the agent after a failure that isn't its own.
 - A setup script that fails is said over its agent's box and on the workspace's row, with its last lines, *Run setup again*, *Tell the agent* and *Dismiss*; it used to go unseen while the agent started in a half-made worktree.
 - `laki next`: what needs you now, over every workspace, in the terminal: questions first, then what broke, then what can move on, with the command that does it (`--count` for a shell prompt, `--json` for a script).
+- Quiet works from a phone at *Answer only*, as it does from Telegram: a tap on it did nothing but show an error.
 
 ## 0.109.0 · Dec 23, 2026
 

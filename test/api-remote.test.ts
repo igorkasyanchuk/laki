@@ -500,6 +500,11 @@ test('D7: answer only: what a phone may do at each level, set on the Mac only, i
   assert.equal((await far('answer', { tab: agent, ...no, say: 'use vitest' })).result?.picked, no.label)
   await until(async () => /use vitest/.test(await rig.screen(agent)), 'its agent has the words')
   assert.match((await far('turnUndo', { tab: agent })).error ?? '', /answer only from here/)
+  // M39: Quiet from the phone, as from Telegram; Stop all stays out
+  assert.ok((await far('dndSet', { minutes: 30 })).result?.until > Date.now())
+  assert.ok((await rig.rpc('state')).dnd)
+  assert.equal((await far('dndSet', { off: true })).error, undefined)
+  assert.match((await far('stopAll')).error ?? '', /answer only from here/)
   assert.match((await far('riskKeep', { tab: agent })).error ?? '', /isn't held any more/)
   await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === agent).status === 'idle', 'idle again')
   // a terminal's stream (attach): read, never a wake (tabWake is Full's) nor its queries' answers; in Recording mode a
