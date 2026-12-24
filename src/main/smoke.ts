@@ -1109,6 +1109,18 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['flow-revert-undo', click('.toast-undo'), async () => cart().includes('Math.round')],
     // (d) F1: a kept turn (one made here when the demo's agent kept none), rewound, then the rewind undone
     // U136: its turn's card in the Reader: a file opened shows its lines under it
+    // U140: ⌘2 with Settings over the terminals: the page goes, that tab's shown
+    ['flow-digit-page', async () => {
+      ws.co = await named('checkout-flow')
+      await click(row(ws.co.id))()
+      await waitFor(() => js<boolean>("document.querySelectorAll('[data-tabbar] .tab').length > 1"), 'two tabs')
+      await key('1', true)()
+      await waitFor(() => js<boolean>("document.querySelector('[data-tabbar] .tab').classList.contains('sel')"), 'the first')
+      await link('laki://settings')()
+      await waitFor(() => has('.settings-page'), 'Settings')
+      await key('2', true)()
+    }, async () => !(await has('.settings-page')) && (await js<boolean>("document.querySelectorAll('[data-tabbar] .tab')[1].classList.contains('sel')"))],
+    ['flow-digit-back', () => js("[...document.querySelectorAll('[data-tabbar] .tab')].find(e => e.textContent.includes('claude'))?.click()"), () => js<boolean>("document.querySelector('[data-tabbar] .tab.sel')?.textContent.includes('claude') ?? false")],
     ['flow-turn-file', async () => {
       if (await has('.full-review')) await click('.review-tab')()
       ws.co = await named('checkout-flow')

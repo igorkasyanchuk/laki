@@ -14,6 +14,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's task given to another bot takes its work along: the new one follows the task's workspaces (their agents' turns, Done check and PR), and gets its spec, what it waits on and where each workspace stands, in one message. The one that gave it went on hearing of them, and the new one never did. A workspace that can't go along stays, and it says why.
 - A bot batch's steps that write the same files build on one another: the later one starts from the earlier one's files, uncommitted ones too, not from the project's branch, so their changes no longer conflict. One whose step before it failed waits for Retry.
 - A second copy of Laki opened beside a running one (a build, a download) says why it doesn't start: a sheet with both copies' paths, instead of only the old window coming forward.
+- A jump to a tab or a workspace shows it when Settings or another page is open too: ⌘1 to ⌘9, ⌘↑ ⌘↓, the next step's button, a row's changed files, a new tab. The page stayed on top before.
 - What you attach to a message to a bot reaches it: a picture, a PDF, a text file or any other is copied into its Artifacts (from/you), so a bot in its sandbox reads it on any turn, hands it on to another bot, and still has it after Laki tidied your pastes. A file that wasn't a picture was dropped, and a sandboxed Codex or Claude couldn't open the pictures.
 
 ## 0.110.0 · Dec 24, 2026

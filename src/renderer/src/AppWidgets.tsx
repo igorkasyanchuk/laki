@@ -32,7 +32,7 @@ export type WidgetsIn = {
   quickNew: (kind: 'shells' | 'browsers', url?: string, front?: boolean, at?: { project: string; place?: string; }) => Promise<void>
   railColor: (key: string, c: string) => void
   railColors: Record<string, string>
-  selectTab: (ref: string | { id: string; workspace: string; }) => void
+  goTab: (ref: string | { id: string; workspace: string; }) => void
   setAiFloat: Dispatch<SetStateAction<boolean>>
   setDialog: Dispatch<SetStateAction<Dialog>>
   setExtModal: Dispatch<SetStateAction<{ wid: string; ws?: string; m: SayModal; n: number; } | null>>
@@ -51,12 +51,12 @@ export type WidgetsIn = {
 }
 
 export function widgetsOf(r: WidgetsIn) {
-  const { call, copy, dialog, done, extCfg, extN, fail, openFile, openMenu, quickNew, railColor, railColors, selectTab, setAiFloat, setDialog, setExtModal, setLink, setNote, settings, setWsId, showNew, tab, termType, toast, toolAsk, view, widgetSay, ws } = r
+  const { call, copy, dialog, done, extCfg, extN, fail, openFile, openMenu, quickNew, railColor, railColors, goTab, setAiFloat, setDialog, setExtModal, setLink, setNote, settings, setWsId, showNew, tab, termType, toast, toolAsk, view, widgetSay, ws } = r
   const intoAgent = (wsId: string, text: string) => {
     const live = view?.tabs.filter(t => t.workspace === wsId && t.kind === 'agent' && t.status !== 'exited') ?? []
     const to = live.find(t => t.id === tab?.id) ?? live[0]
     if (!to) return Promise.reject(new Error('No agent runs here: start one (＋ in the tab bar)'))
-    return api.call('send', { target: to.id, text, enter: false }).then(() => (selectTab(to.id), xterms.get(to.id)?.focus(), toast(`In ${to.name}'s prompt: say what to do with it`)))
+    return api.call('send', { target: to.id, text, enter: false }).then(() => (goTab(to.id), xterms.get(to.id)?.focus(), toast(`In ${to.name}'s prompt: say what to do with it`)))
   }
   // extensions' actions offered where you work (widget.json's show and key: WidgetMenu), of the ones on: a place's, a
   // workspace's (not a terminal's, a browser's or a host's: no extensions there), a file's by match

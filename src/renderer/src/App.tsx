@@ -663,7 +663,7 @@ export function App() {
       const w = viewRef.current?.workspaces.find(x => x.id === t.ws && !x.archived)
       const say = w ? wsName(w) : 'a workspace that is gone now'
       notify('Reminder', say, (w && viewRef.current?.tabs.find(x => x.workspace === w.id)?.id) ?? '', () => w && (setDialog(null), setWsId(w.id)), viewRef.current?.settings.notifySound) // its click: there
-      return toast(`Reminder: ${say}`, w && (() => setWsId(w.id)), 'Open')
+      return toast(`Reminder: ${say}`, w && (() => goWs(w.id)), 'Open')
     }
     // no video now, or the command's workspace gone: only the notice (which says so for the command)
     const gone = t.then === 'command' && !viewRef.current?.workspaces.some(w => w.id === t.ws && !w.archived)
@@ -1021,6 +1021,10 @@ export function App() {
     setTabByWs(m => ({ ...m, [t.workspace]: t.id }))
     setReviewing(m => (m[t.workspace] ? { ...m, [t.workspace]: false } : m))
   }, [])
+  // U140: a jump you asked for (a click, a key): the page over the terminals closes too. selectTab and setWsId alone move
+  // what's under it, for the window's own moves
+  const goTab = (ref: string | { id: string; workspace: string }) => (setDialog(null), selectTab(ref))
+  const goWs = (id: string) => (setDialog(null), setWsId(id))
   // ⌘K's Recent and ⌃Tab: the workspaces you opened, from anywhere (the sidebar, ⌘J, a notification, a link), newest
   // first (laki.visits). ⌃Tab goes to the one before, Tab again with ⌃ still down one further back; the list holds still
   // till ⌃ comes up, so only where you land is a visit
@@ -1135,7 +1139,7 @@ export function App() {
   // a new shell from a shell: in the folder that one is in now (cwdOf), as a terminal's new tab does
   const cwdOf = (w: WorkspaceView | null, from = tab) => (from?.kind === 'shell' && from.workspace === w?.id ? { cwdOf: from.id } : undefined)
   // own: a tab of its own whatever Settings' splitNew says (⌘ held as the + menu's item was picked)
-  const newTab = async (preset: string, cmd?: string, w: WorkspaceView | null = ws, own = false) => w && selectTab(await call<TabView>('tabNew', { ws: w.id, preset, cmd, ...(preset === 'shell' && !cmd && cwdOf(w)), ...(own && { beside: null }) }))
+  const newTab = async (preset: string, cmd?: string, w: WorkspaceView | null = ws, own = false) => w && goTab(await call<TabView>('tabNew', { ws: w.id, preset, cmd, ...(preset === 'shell' && !cmd && cwdOf(w)), ...(own && { beside: null }) }))
   // a new shell next to the focused pane
   const split = async (edge: 'right' | 'bottom', next = tab?.id) => {
     if (!ws || !next) return
@@ -1159,7 +1163,7 @@ export function App() {
     const t = await call<TabView & { fresh?: boolean }>('tabReopen', { ws: w.id, ...(index !== undefined && { index }) }).catch(fail)
     if (!t) return
     if (t.fresh) toast(`${t.name}: its chat is gone, so it starts a new one`)
-    selectTab(t)
+    goTab(t)
   }
 
   // ⌘↑ ⌘↓: the rows in sight, not those a folded project or group hides
@@ -1169,7 +1173,7 @@ export function App() {
     const i = Math.max(0, seen.findIndex(w => w.id === ws?.id))
     return seen[(i + d + seen.length) % seen.length]
   }
-  const moveWs = (d: number) => (w => w && setWsId(w.id))(wsAt(d))
+  const moveWs = (d: number) => (w => w && (isPlace(dialog) ? goWs : setWsId)(w.id))(wsAt(d)) // over a page: it closes; under a dialog: as before
   const foldedAway = (w: WorkspaceView) => {
     const p = view?.projects.find(p => p.id === w.project)
     if (w.pinned || !p || find) return false // filtering: the hits show, folded or not
@@ -1233,7 +1237,7 @@ export function App() {
   const showNew = (id: string, ...more: string[]) => (setReveal(r => [...r, ...(wsId ? [wsId] : []), id, ...more]), setWsId(id))
   const forkWs = (w: WorkspaceView) => call<WorkspaceView>('wsFork', { id: w.id }).then(x => showNew(x.id), () => {})
 
-  const run = async () => ws && selectTab(await call<TabView>('run', { ws: ws.id }))
+  const run = async () => ws && goTab(await call<TabView>('run', { ws: ws.id }))
   // the side panel in a window of its own (panelWin.ts): what it shows there, its asks for what only App does (this
   // window comes forward for their dialogs), and the panel back here once it closes
   const panelHost = usePanelHost(
@@ -1252,7 +1256,7 @@ export function App() {
       else if (d.op === 'auto') void setAuto(w, d.k, d.v)
       else if (d.op === 'rename') setDialog({ renameWs: w.id })
       else if (d.op === 'attach') setDialog({ attachPr: w.id })
-      else if (d.op === 'go') (setReveal(r => [...r, w.id]), d.tab ? selectTab({ id: d.tab, workspace: w.id }) : setWsId(w.id))
+      else if (d.op === 'go') (setReveal(r => [...r, w.id]), d.tab ? goTab({ id: d.tab, workspace: w.id }) : goWs(w.id))
     },
     () => setPanelOpen(true),
   )
@@ -2165,12 +2169,12 @@ export function App() {
     repoSheet, widgetApi,
   } = widgetsOf({
     call, copy, dialog, done, extCfg, extN, fail, openFile, openMenu, quickNew, railColor: (...a: Parameters<typeof
-    railColor>) => railColor(...a), railColors: settings.railColors ?? {}, selectTab, setAiFloat, setDialog,
+    railColor>) => railColor(...a), railColors: settings.railColors ?? {}, goTab, setAiFloat, setDialog,
     setExtModal, setLink, setNote, settings, setWsId, showNew, tab, termType, toast, toolAsk, view, widgetSay, ws,
   })
 
   // Run ▾: the run script, the project's scripts and actions (RunMenu.tsx)
-  const { runMenu, runScript } = runMenuOf({ ask, call, openPort, selectTab, setDialog, settings, tab, toast, view, ws })
+  const { runMenu, runScript } = runMenuOf({ ask, call, openPort, goTab, setDialog, settings, tab, toast, view, ws })
   // what the side panel and the full review call, an artifact's ways out (PanelApis.tsx); fileMenu: app's, below, called later
   const { artMenu, artPage, asFile, inBrowser, inViewer, panelApi, revealArt, reviewApi, sendPhone } = panelApisOf({
     base, call, copy, done, earn, extItems, fail, fileMenu: (...a: Parameters<typeof fileMenu>) => fileMenu(...a), intoAgent, openFile, openMenu, selectTab,
@@ -2199,7 +2203,7 @@ export function App() {
     achKept, allows, archive, byId, call, dialog, dropOn, dropProps, fail, find, flowsOn, hist, historyOn, kh,
     kindOf, kt, live, narrow, needing, needsYou, openMenu, order, picking, pickKey, placeName, prAct, prFix, gitOpAct, gitOpItems,
     project, projOf, projWords, quickNew, radarHid, rail, railKind, railOf, railTo, railW, railWords, rawKind,
-    runsSeen, selectTab, setDialog, setPicking, setSideOpen, setStrip, settings, setWsId, showPanel, sideOpen,
+    runsSeen, goTab, setDialog, setPicking, setSideOpen, setStrip, settings, setWsId, showPanel, sideOpen,
     sideOpens, specsOn, startMenu, strips, tab, tabs, timers, tint, toast, travel, video, view, watches, widgetApi,
     widgetsNow, ws, wsActions, wsHere, wsMenu: (...a: Parameters<typeof wsMenu>) => wsMenu(...a), wsTabMenu,
   })
@@ -2221,7 +2225,7 @@ export function App() {
     pinPlan, placeName, notices, answerNotice, prAct, setAuto, previewed, prFix, gitOpAct, stuckItems, prMenu, project, projOf, quickNew, termType, radarKey, radarOf, rail, updateWs,
     railBar, railKind, railOf, rawKind, readerOn, readSwitch, onePane, refreshPR, reply, replyTo, restart, restore, revealArt, reviewOn,
     reviewSeen, reviewTab, ring, archiveLost, loseAsk, rmItem, rmRow, rmWs, roleTabs, rows, run, runFlow, runMenu, runScript, samePlan,
-    schedulesFor, selectGroup, selectTab, sendLater, sendPhone, setAiFloat, setArtsIn, setArtView, setDialog, setExtModal,
+    schedulesFor, selectGroup, selectTab, goTab, goWs, sendLater, sendPhone, setAiFloat, setArtsIn, setArtView, setDialog, setExtModal,
     setFind, setFinds, setFolded, setGallery, setGroups, setMaking, setNewFor, setNewImages, setNewInit, setOnboard,
     setOverlapsAt, setPanelOpen, setPanelTab, setPanelW, setPeek, setPicked, setPicking, setRadarHid,
     setRead, setReply, setReveal, setRunsSeen, setSeenSecs, setSharing, setShows, setSideOpen, setStrip, setTimer,

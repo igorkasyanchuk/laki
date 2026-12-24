@@ -271,3 +271,9 @@ its pin (`.rail-auto-pin`) sets the setting back. The rail's right click has *Hi
 The Reader's Send reads *Queue* (a clock, *Goes after this turn*) when `types.ts sendQueues` says a send would wait, as
 queue.ts `send` decides: an agent tab not idle, at a limit, with a queue or asleep, unless it's running, `steers`
 (the view's, API 275: claude and codex take a follow-up mid-turn) and nothing else holds it.
+
+**Jumps close the page over the terminals** (U140): `goTab(ref)` and `goWs(id)` are `selectTab` and `setWsId` with
+`setDialog(null)`, for what you click or press (a next step, a row's files chip, ⌘1…⌘9 and ⌘↑ ⌘↓ over a page, a new or
+reopened tab, Run, a toast's Open, the panel window's Go, the status bar's chips, an extension's text sent to an agent, the
+daemon's `focus`). `selectTab` and `setWsId` alone only move what's under it, for the window's own moves. Under a dialog
+that isn't a page (`isPlace`: ⌘K, a question) the digits and arrows do what they did.

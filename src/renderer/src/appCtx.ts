@@ -352,6 +352,8 @@ export type AppBase = {
   schedulesFor: string | undefined
   selectGroup: (g: Layout) => void
   selectTab: (ref: string | { id: string; workspace: string }) => void
+  goTab: (ref: string | { id: string; workspace: string }) => void // selectTab and a page over it closed (U140): a click's, a key's
+  goWs: (id: string) => void // setWsId, so too
   sendLater: (to?: string, text?: string) => void
   setAiFloat: Dispatch<SetStateAction<boolean>>
   setArtsIn: Dispatch<SetStateAction<string | null>>

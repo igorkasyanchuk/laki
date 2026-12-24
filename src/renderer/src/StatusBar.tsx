@@ -112,7 +112,7 @@ function LoadPill({ load, onSleep, openMenu }: { load?: MachineLoad; onSleep: (t
 }
 
 export function statusBarOf(app: AppCtx) {
-  const { reviewGo, achAll, achKept, achMore, achN, AI_TIP, aiDock, aiFab, aiFloat, attachable, behindMenu, branchFull, call, cfgSheet, connected, costsOn, ctxOn, dialog, dock, fail, flowsOn, fly, footButtons, gallery, git, infoOf, kt, labels, limits, noBar, openMenu, openPort, ownWidgets, pageBar, ports, portStop, portUp, prMenu, stuckItems, problem, project, rail, readerApi, setAiFloat, setAuto, setBranchFull, setDialog, setReveal, setWsId, selectTab, settings, shortBranch, tab, toast, toAi, toggleArtifacts, toSettings, tracked, tunnelApi, turnApi, upd, view, wideBar, widgetApi, ws, narrow } = app
+  const { reviewGo, achAll, achKept, achMore, achN, AI_TIP, aiDock, aiFab, aiFloat, attachable, behindMenu, branchFull, call, cfgSheet, connected, costsOn, ctxOn, dialog, dock, fail, flowsOn, fly, footButtons, gallery, git, infoOf, kt, labels, limits, noBar, openMenu, openPort, ownWidgets, pageBar, ports, portStop, portUp, prMenu, stuckItems, problem, project, rail, readerApi, setAiFloat, setAuto, setBranchFull, setDialog, setReveal, goWs, goTab, settings, shortBranch, tab, toast, toAi, toggleArtifacts, toSettings, tracked, tunnelApi, turnApi, upd, view, wideBar, widgetApi, ws, narrow } = app
   // #C1: the files merging its base in conflicts in, each opening in its Review tab; a lock file: regenerate it
   const conflictItems = (w: WorkspaceView): MenuItem[] => [
     { head: `Conflicts with ${w.base}` },
@@ -122,7 +122,7 @@ export function statusBarOf(app: AppCtx) {
   // who made the open tab, else its workspace (types.ts madeBy): the bar's Created by, a phone's ⋯
   const made = ws && ws.browser === undefined && !pageBar ? madeBy(ws, tab?.workspace === ws.id ? tab : undefined, view) : undefined
   const madeTip = made && (made.kind === 'client' ? `A trusted client started this workspace (laki client): ${made.name}` : made.kind === 'bot' ? `A bot started this ${made.of} (Bots): ${made.name} · a click opens its chat` : `An agent started this ${made.of}: ${made.name}${(w => (made.tab && w && w.id !== ws!.id ? ` in ${wsName(w)}` : ''))(view.workspaces.find(w => w.id === made.ws))} · a click goes there`)
-  const madeGo = made && (made.bot ? () => setDialog({ bots: made.bot! }) : made.ws ? () => (setReveal(r => [...r, made.ws!]), made.tab ? selectTab({ id: made.tab, workspace: made.ws! }) : setWsId(made.ws!)) : undefined)
+  const madeGo = made && (made.bot ? () => setDialog({ bots: made.bot! }) : made.ws ? () => (setReveal(r => [...r, made.ws!]), made.tab ? goTab({ id: made.tab, workspace: made.ws! }) : goWs(made.ws!)) : undefined)
   const madeIn = made && <><Icon name={made.kind === 'bot' ? 'robot' : 'agent'} size={11} /><span>Created by <b>{made.name}</b></span></>
   const show = view && !(noBar && connected) && (ws?.browser === undefined || !connected || wideBar) // a browser page: none, unless something's wrong (the wide bar: always)
   if (!show) return show
@@ -210,7 +210,7 @@ export function statusBarOf(app: AppCtx) {
               )}
               {tab?.kind === 'agent' && tab.workspace === ws.id && settings.turnChanges !== false && <TurnButton key={tab.id} tab={tab} api={turnApi(ws.id)} onMenu={openMenu} /> /* F1: the focused agent's kept turns */}
               <BgButton tabs={view.tabs.filter(t => t.workspace === ws.id && t.preset === 'claude')} api={{ bgOutput: readerApi.bgOutput!, send: readerApi.send }} />
-              <WorkspacePulse tabs={view.tabs} ws={ws.id} active={tab?.id} call={call} openMenu={openMenu} onFail={fail} onOpen={t => selectTab(t)} />
+              <WorkspacePulse tabs={view.tabs} ws={ws.id} active={tab?.id} call={call} openMenu={openMenu} onFail={fail} onOpen={goTab} />
               {git && (
                 // short (no branch prefix, cut), all of it on hover; a click shows it whole, its base too
                 <button

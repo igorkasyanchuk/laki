@@ -60,7 +60,7 @@ const secretWaits = (view: View) =>
     .map(x => ({ ...x, again: { ...x.again!, names: x.again!.names?.map(n => secretLabel(n, id => view.projects.find(p => p.id === id)?.name ?? id)) } }))
 
 export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
-  const { anchor, archiveLost, rmWs, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, keptPages, kh, kindOf, live, loseAsk, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, reopenPage, restart, restore, reviewGo, ring, rmRow, rows, selectTab, setShows, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsAt, wsMenu } = app
+  const { anchor, archiveLost, rmWs, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, keptPages, kh, kindOf, live, loseAsk, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, reopenPage, restart, restore, reviewGo, ring, rmRow, rows, selectTab, goTab, goWs, setShows, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsAt, wsMenu } = app
   const peekAt = (id?: string, el?: HTMLElement) => {
     clearTimeout(peekTimer.current)
     peekTimer.current = window.setTimeout(() => {
@@ -184,7 +184,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     { label: 'Cancel it', icon: 'stop', key: 'c', danger: true, run: () => setTimer(t.id, () => null) },
   ] : t.then === 'remind' ? [
     { head: `${reminder(t)} at ${clock(t.end)}` },
-    { label: 'Open the workspace', icon: 'arrowRight', key: 'o', run: () => t.ws && setWsId(t.ws) },
+    { label: 'Open the workspace', icon: 'arrowRight', key: 'o', run: () => t.ws && goWs(t.ws) },
     { label: 'Add 15 minutes', icon: 'plus', key: 'a', run: () => setTimer(t.id, x => ({ ...x, end: x.end + 900000, ms: x.ms + 900000 })) },
     null,
     { label: 'Cancel the reminder', icon: 'stop', key: 'c', danger: true, run: () => setTimer(t.id, () => null) },
@@ -258,7 +258,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     permission: t => /permission/i.test(waits.current.get(t.id) ?? ''),
     guardRm: id => void call('guardRm', { id }).catch((e: Error) => toast(e.message)),
     star: t => void call('tabSet', { id: t.id, starred: !t.starred }).catch((e: Error) => toast(e.message)),
-    goOn: t => (pair => (pair ? { pair, run: () => void call<{ tab: string }>('limitGoOn', { tab: t.id }).then(r => (selectTab({ id: r.tab, workspace: t.workspace }), toast(`${pair} goes on here: read its draft, then send`)), (e: Error) => toast(e.message)) } : undefined))((other => view.presets.find(p => p.agent === other && !p.off)?.name)(t.preset === 'claude' ? 'codex' : t.preset === 'codex' ? 'claude' : '')),
+    goOn: t => (pair => (pair ? { pair, run: () => void call<{ tab: string }>('limitGoOn', { tab: t.id }).then(r => (goTab({ id: r.tab, workspace: t.workspace }), toast(`${pair} goes on here: read its draft, then send`)), (e: Error) => toast(e.message)) } : undefined))((other => view.presets.find(p => p.agent === other && !p.off)?.name)(t.preset === 'claude' ? 'codex' : t.preset === 'codex' ? 'claude' : '')),
     review: t => (setDialog(null), setWsId(t.workspace), showPanel('changes'), narrow && setSideOpen(false)),
     heldLine: t => (w => w && (reviewGo(w), reviewFileGo(w.id, t.riskHeld!.file, t.riskHeld!.n), narrow && setSideOpen(false)))(live.find(w => w.id === t.workspace)),
     seen: t => void call('seen', { tab: t.id }).catch(() => {}),
@@ -405,7 +405,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         {(settings.timers || simple) && (simple ? <span className="ws-keep"><TurnTime tabs={wt} /></span> : <TurnTime tabs={wt} />)}
         {/* while an agent works: how many files it changed (ws.stat: the diff scan's, none of its own), a click opens Changes; not on a narrow sidebar */}
         {!narrow && app.sideW >= 220 && (w.stat?.files ?? 0) > 0 && wt.some(t => t.kind === 'agent' && t.status === 'running') && (
-          <button type="button" className="ws-files" data-tip={`${w.stat!.files} changed ${w.stat!.files === 1 ? 'file' : 'files'} so far: open Changes`} onPointerDown={e => e.stopPropagation()} onClick={e => (e.stopPropagation(), L().setWsId(w.id), L().showPanel('changes'))}>
+          <button type="button" className="ws-files" data-tip={`${w.stat!.files} changed ${w.stat!.files === 1 ? 'file' : 'files'} so far: open Changes`} onPointerDown={e => e.stopPropagation()} onClick={e => (e.stopPropagation(), L().goWs(w.id), L().showPanel('changes'))}>
             <Num value={w.stat!.files} /> {w.stat!.files === 1 ? 'file' : 'files'}
           </button>
         )}
