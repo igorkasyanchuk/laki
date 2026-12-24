@@ -128,3 +128,8 @@ read back, then the old one removed; a move git refuses stops the delete).
 R145: the trash never has ignored files (often secrets or big: a ref would put a `.env` in the repo's objects for days) nor a
 submodule's changes or commits, so a workspace with only those gets no record, and the question says so. An archived
 one's kept files are looked for by `refAt`: git failing stops the delete, it isn't none kept.
+
+**A failed setup is told** (A128, stuck.ts `setupTold`, called at core's `setupFailed`'s end, so never for one you closed nor
+an archive): a bot that follows the workspace gets an event (`followHooks.setup`), a lead a line in its chat (the output
+fenced), the window `ev: 'setupFailed'` (a notification unless that workspace is in front), the phone `phoneOver` while
+`setupFail` still stands, neither when a mute or its bot keeps it from you. `laki_state` has `setupFailed: { code }`.

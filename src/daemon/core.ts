@@ -85,7 +85,7 @@ import { tgMigrate, tgView, tgWsGone } from './telegram.ts'
 import { slackView } from './slack.ts'
 import { serversView } from './servers.ts'
 import { remoteAwake, remoteDevices, remoteView, shareLink, stopShares, stopTunnels, tunnelsOf } from './remote.ts'
-import { stuck, stuckScan } from './stuck.ts'
+import { setupTold, stuck, stuckScan } from './stuck.ts'
 import { wakeOffered, wakeScan } from './wakeOffer.ts'
 import { bgHold, bgHoldScan } from './bgHold.ts'
 import { nudgeHold, nudgeTaken } from './nudge.ts'
@@ -3298,6 +3298,7 @@ function setupFailed(ws: Workspace, tab: Tab, code: number, screen: string) {
   wsLog(ws, `setup: it ended with code ${code}`)
   save()
   changed()
+  setupTold(ws, tab, ws.setupFail)
 }
 function runSetup(ws: Workspace, setup: string, agent?: string, cause: Cause = {}) {
   const was = ws.setupFail

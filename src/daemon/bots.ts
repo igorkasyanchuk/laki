@@ -1540,6 +1540,7 @@ export function botsWire(w: BotWake) {
   followHooks.on = tab => !!followed(tab.workspace) && (!!ownerOf(state.workspaces.find(w => w.id === tab.workspace)) || !!tab.follows?.some(f => f.state !== 'told'))
   turnStarts.add(tab => followWhy(tab.id)) // A103
   followHooks.tell = (tab, what, quoted, end, only) => event(tab.workspace, `${agentOf(tab)}${only ? ': ' : ' '}${what}`, quoted, undefined, end, tab.id, undefined, only)
+  followHooks.setup = (ws, f) => followed(ws.id) && event(ws.id, `its setup script ended with code ${f.code}: its worktree may not be ready`, f.lines.join('\n')) // A128
   turnEnds.add((tab, o) => unheld(tab, !o.failed && !o.limit, () => {
     if (o.failed && !o.again && tab.workspace) blockerFailed(tab.workspace, `${agentOf(tab)} stopped on an error`) // W6
     if (!followed(tab.workspace)) return

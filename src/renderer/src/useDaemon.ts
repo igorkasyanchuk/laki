@@ -204,6 +204,12 @@ export function useDaemon(a: DaemonCtx) {
         const say = (speak?: string) => notify(`${w ? wsName(w) : t.workspace} · ${t.name}`, noteCut(String(body)), t.id, () => (setDialog(null), selectTab(t.id)), s?.notifySound, undefined, w?.important || m.bell ? { tone: m.status === 'over' ? 'bad' : 'ok' } : undefined, speak)
         if (speak()) void changesOf(t.id).then(c => say(speak(c.risk)))
         else say(speak())
+      } else if (m.ev === 'setupFailed') {
+        // A128: a setup script that failed: as an agent that stopped, not while you look at that workspace
+        const s = viewRef.current?.settings
+        const w = viewRef.current?.workspaces.find(w => w.id === m.ws)
+        const seen = document.hasFocus() && viewRef.current?.tabs.some(t => t.workspace === m.ws && shownTabs.current.includes(t.id))
+        if (w && !seen && !w.muted && s?.notify !== false && s?.notifyOn?.done !== false) notify(`${wsName(w)} · setup`, noteCut(String(m.text)), String(m.tab), () => (setDialog(null), selectTab(String(m.tab))), s?.notifySound)
       } else if (m.ev === 'prStuck') {
         // #3: a PR that just sits (the daemon's PR scan, once per kind): a notification to its workspace
         const s = viewRef.current?.settings

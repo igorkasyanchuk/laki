@@ -3,9 +3,11 @@
 // turn's end, as Laki's own sends are), on the worker's tab view (stuck: laki wait's line, the workers dock's row), and
 // in the workspace's log. Once per stretch: the key (its kind and the turn it hit) is kept on the tab (state.json), so a
 // restart doesn't say it again; a Stop you pressed, a clean end or a tab you closed never counts. R57: a bot that waits on it is told the same way
-import { AGENT_NAMES, isAgent, type Tab, type TabStuck } from '../shared/types.ts'
-import { log, rtOf, save, send, sessions, state, tracked, wsLog } from './core.ts'
+import { fenced, untrusted } from '../shared/fence.ts'
+import { AGENT_NAMES, isAgent, type SetupFail, type Tab, type TabStuck, type Workspace } from '../shared/types.ts'
+import { broadcast, log, rtOf, save, send, sessions, state, tracked, wsLog } from './core.ts'
 import { meterView } from './meters.ts'
+import { mutedWs, phoneOver } from './phone.ts'
 import { followHooks } from './botFollow.ts'
 
 // X49: limit: main.ts: phone.ts limitPhone. R76: step: botBatch.ts' (a batch's worker: is it one; kind: it failed so)
@@ -69,6 +71,26 @@ export function stuck(t: Tab, kind: TabStuck['kind'], o: Parameters<typeof stuck
     send({ target: lead.id, text: `Laki: your worker ${ws.name || ws.id} (${t.name}) stopped: ${why}.\nNext: ${next}`, whenIdle: true }) // why: Laki's words; an error's own quoted and cut (stuckWords)
   } catch (e) {
     log(`stuck ${t.id}: ${(e as Error).message}`)
+  }
+}
+
+// A128: a workspace's setup script failed (core's setupFailed: never one you closed, nor an archive's): told once each time
+// to whoever started it, as a worker's other ends are: its bot, its lead's chat; the window and the phone, unless its bot
+// or a mute keeps it from you (its own words, masked already, fenced for an agent)
+export function setupTold(ws: Workspace, tab: Tab, f: SetupFail) {
+  followHooks.setup?.(ws, f)
+  const said = `its setup script ended with code ${f.code}`
+  const last = f.lines.at(-1)
+  const text = `${said[0].toUpperCase()}${said.slice(1)}${last ? `: ${last}` : ''}`
+  broadcast({ ev: 'setupFailed', ws: ws.id, tab: tab.id, text })
+  if (!mutedWs(ws)) phoneOver(tab, text, false, () => state.workspaces.find(w => w.id === ws.id)?.setupFail?.at === f.at)
+  const lead = state.tabs.find(x => x.id === ws.fromTab)
+  const s = lead && sessions.get(lead.id)
+  if (!lead || !s || s.exited || !tracked(lead)) return
+  try {
+    send({ target: lead.id, text: `Laki: your worker ${ws.name || ws.id}'s setup script ended with code ${f.code}: its worktree may not be ready.${f.lines.length ? ` ${untrusted("The script's last lines")}\n${fenced(f.lines.join('\n'))}` : ''}\nNext: laki run ${ws.id} setup runs it again`, whenIdle: true })
+  } catch (e) {
+    log(`setup ${ws.id}: ${(e as Error).message}`)
   }
 }
 
