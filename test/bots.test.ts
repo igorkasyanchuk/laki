@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { botRoom } from '../src/shared/botLive.ts'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 import { pdf } from './onePdf.ts'
 
@@ -1800,4 +1801,46 @@ test("A102: a suggestion's Start, a new bot's first task and a helper's Done: ar
   await until(() => !existsSync(file), 'dropped')
   assert.equal(asked(/Look once more/), 0)
   await until(async () => (await chatOf(scout.id)).some((m: any) => /“Look once more”[^]*Scout is off/.test(m.text ?? '')), 'and said in its chat')
+})
+
+// A119: a bot knows its own limits before one refuses it
+test('A119: botRoom: no cap, a guess, exactly 80%, none free', () => {
+  assert.deepEqual(botRoom({ spent: 1.2, working: 0, wip: 3 }), { today: '$1.20', atWork: '0 of 3' })
+  assert.deepEqual(botRoom({ spent: 3.99, cap: 5, guess: true, working: 1, wip: 3 }), { today: '~$3.99 of $5', atWork: '1 of 3' })
+  assert.equal(botRoom({ spent: 4, cap: 5, working: 1, wip: 3 }).tight, 'spend')
+  assert.equal(botRoom({ spent: 0.08, cap: 0.1, working: 3, wip: 3 }).tight, 'spend and workspaces')
+  assert.equal(botRoom({ spent: 0, working: 3, wip: 3 }).tight, 'workspaces')
+})
+test("A119: a bot kept to a project reads its own numbers, not everyone's; a wake-up says a near limit once, and nothing when there's room", async t => {
+  const last = (b: any) => JSON.stringify(b.messages.at(-1))
+  const or = await openrouter(t, [], () => reply({ content: 'Seen.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_QUIET_MS: '200' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper', projects: [p.id] })
+  const as = { bot: bot.id, botKey: BOT_KEY }
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one', ...as })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  const said = (n: number, what: string) => until(async () => or.hits.length >= n && !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, what)
+  const round = async (words: string) => {
+    await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+    await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: words } })
+    await until(() => or.hits.some(h => last(h.body).includes(words)), words)
+    await said(1, 'over')
+    return last(or.hits.findLast(h => last(h.body).includes(words))!.body)
+  }
+  assert.doesNotMatch(await round('first is in'), /Your limits are near/, 'room')
+  const mine = await rig.rpc('botWorkspaces', { room: true, ...as })
+  assert.match(mine.today, /^\$0\.\d\d$/)
+  assert.deepEqual([mine.atWork, mine.workspaces.map((w: any) => w.id)], ['0 of 3', [ws.id]])
+  await assert.rejects(rig.rpc('usageDays', { ...as }), /kept to/)
+  // another of its workspaces at work, of 1 at once: none free
+  await rig.rpc('botSet', { id: bot.id, wip: 2 })
+  const two = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'two', ...as })
+  const other = await until(() => rig.tab(two.id), 'the other agent')
+  await rig.rpc('hook', { tab: other.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('botSet', { id: bot.id, wip: 1 })
+  assert.match(await round('second is in'), /Your limits are near: \$0\.\d\d spent today, 1 of 1 workspaces at work \(the user sets them/)
+  assert.doesNotMatch(await round('third is in'), /Your limits are near/, 'once')
 })

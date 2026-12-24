@@ -3443,7 +3443,8 @@ bot is skipped, Telegram and another bot's messages are turned away; your own me
 agents at work go on. Resume: each bot hears where its workspaces stand now, once.
 
 *Workspaces at once* (a bot's Settings › Limits, 3 unless you change it): a bot starts no more workspaces while that
-many of its own have an agent at work or asking. Its Work tab says how many.
+many of its own have an agent at work or asking. Its Work tab says how many. The bot knows this and its spend today too, and is
+told once as either gets near.
 
 **What it does now**: a bot's row, its Board card and its chat say its step in one line, *Checking PR #26 · 12s*; between
 steps, *Working · last: updated its tasks · 3s ago*; with its turn over, what it waits for (*Waiting for fix-cart / claude

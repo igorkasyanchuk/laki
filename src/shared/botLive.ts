@@ -12,6 +12,13 @@ export const followOf = (w?: Pick<Workspace, 'fromBot' | 'keptBy'>): NonNullable
 // S86: a workspace's project is one of the bot's (its list empty: every one): outside it it hears nothing, whatever it started
 export const botIn = (b: Pick<Bot, 'projects'>, project?: string) => !b.projects?.length || b.projects.includes(project ?? '')
 
+// A119: where a bot stands against its own limits, for itself: today's dollars (~: some a guess) of its Spend a day, its
+// workspaces with an agent at work of Workspaces at once; tight: which of them is near (80% of the dollars, none free)
+export function botRoom(o: { spent: number; cap?: number; guess?: boolean; working: number; wip: number }) {
+  const near = [o.cap !== undefined && o.spent >= Math.round(o.cap * 80) / 100 && 'spend', o.working >= o.wip && 'workspaces'].filter(Boolean).join(' and ')
+  return { today: `${o.guess ? '~' : ''}$${o.spent.toFixed(2)}${o.cap === undefined ? '' : ` of $${o.cap}`}`, atWork: `${o.working} of ${o.wip}`, ...(near && { tight: near }) }
+}
+
 // A44: the workspaces a bot works in, each once, and why: it started it; you gave it to it (given); one of its tasks names it; it opened a tab there
 // (byBot); it messaged an agent there and waits on that turn, or just heard its end (follows). tabs: its part of one it
 // didn't start (the tabs it opened or messaged; none named: the task's, all of it). Only in its projects. It says where a bot

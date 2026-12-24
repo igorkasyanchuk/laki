@@ -146,3 +146,8 @@ agent's `scope: task` board is that bot's (mailbox.ts `taskOf`, by `followOf`). 
 main.ts asks `taskFor` before it's made (unknown or done: refused, nothing made), `botCalled` then `taskMade`: each workspace
 goes in the task's `ws`, an open one becomes `waiting` on `agent` (with no agent in it: as it was). Not said, and one task
 the same turn added or set (`turnTasks`) has no workspace: the answer's `note` asks, never a guess.
+
+**Its own limits** (A119, shared/botLive.ts `botRoom`): `laki_bot_workspaces` (`botWorkspaces` with `room`; without it the array
+other callers read) has `today` (its dollars, `~` with a guess, of its Spend a day), `atWork` (of Workspaces at once) and
+`tight` (80% of the dollars, none free). A wake-up's text says it only as `tight`, once a day for the same ones (`roomLine`);
+its system prompt never has the numbers (they'd break the prompt cache each turn).
