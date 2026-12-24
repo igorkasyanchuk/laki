@@ -21,6 +21,16 @@ test('a hold: a tap does nothing, a hold opens the pill, letting go sends or clo
   assert.deepEqual(run({ down: true, pillOpen: true }, { down: true, timer: true, pillOpen: true }, { pillOpen: true, ready: true }), ['arm', 'none', 'none'], 'a pill already open is left alone')
 })
 
+// B34: the pill is open and records the answer to its own question (a reminder's When?): a hold sends it as it's let go
+test('a follow-up: a hold on the pill that asks When? sends the answer; a tap, a chord, or one answered meanwhile does nothing', () => {
+  const f = { pillOpen: true, ready: true, followUp: true }
+  assert.deepEqual(run({ down: true, ...f }, { down: true, timer: true, ...f }, f), ['arm', 'none', 'send'])
+  assert.deepEqual(run({ down: true, ...f }, { now: HOLD_MS - 50, ...f }), ['arm', 'none'], 'a tap')
+  assert.deepEqual(run({ down: true, ...f }, { down: true, timer: true, ...f }, { down: true, key: true, ...f }, f), ['arm', 'none', 'none', 'none'], "a chord: nothing sent, the pill isn't this hold's to close")
+  assert.deepEqual(run({ down: true, ...f }, { down: true, timer: true, ...f }, { ...f, followUp: false }), ['arm', 'none', 'none'], 'answered meanwhile (⏎)')
+  assert.deepEqual(run({ down: true, ...f, convo: true }, { down: true, timer: true, ...f, convo: true }, { ...f, convo: true }), ['arm', 'none', 'none'], "a conversation's own turns")
+})
+
 // a key with Right Option held (⌥←, an accent: floater.ts holdKey and the watch's 'k'): a shortcut's, never talk
 test('a chord: Right Option with another key (⌥←) never opens or sends; a pill it opened closes unsent', () => {
   assert.deepEqual(run({ down: true }, { down: true, key: true }, { down: true, timer: true }, {}), ['arm', 'none', 'none', 'none'], '⌥← before HOLD_MS: no pill')

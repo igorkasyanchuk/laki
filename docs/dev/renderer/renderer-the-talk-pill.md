@@ -281,3 +281,7 @@
   through `talk-text`, `talk-live-text`, `talk-fix`, `inbox-voice`) and are said as `heardNotes` has them, on the pill, Say
   it, the Inbox's mic and the phone. With its end missing, words answer nothing and start nothing on the pill: `cutShown`
   shows them and who gets them for `CUT_MS` (Tab, ⏎, Esc), then they go as a message.
+
+**A reminder's When?** (W38, B34): asked, the pill records the answer: `recHint` keeps the question up (a quiet mic's line
+goes back to it, not to the pill's own hint) and `talkFollow` tells main, whose hold (shared/hold.ts `followUp`) then sends
+the answer as a held Right Option is let go; that hold opened no pill, so a chord with it closes none.

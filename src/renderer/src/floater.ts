@@ -118,6 +118,7 @@ type Bridge = {
     talkSend: (tab: string, text: string, project?: string, selection?: boolean) => Promise<{ kept?: boolean; error?: string; queued?: boolean; why?: string; steered?: boolean; new?: boolean; ai?: boolean; speak?: boolean; shot?: boolean; noShot?: string }>
     talkUndo: () => Promise<{ error?: string }>
     talkClose: () => void
+    talkFollow?: (on: boolean) => void // B34
     talkListen: (tab?: string) => Promise<{ error?: string }>
     onTalkHeard: (cb: (x: SpeechLine | { kind: 'end' }) => void) => void
     talkListenStop: (keep: boolean) => void
@@ -1314,6 +1315,7 @@ function talkPage() {
   })
   const show = () => (toEl.textContent = `${convo ? `Conversation${convo.turns ? ` · ${convo.turns}` : ''} ` : ''}→ ${to ? talkName(list, to, cfg?.projects.find(p => p.id === toProject)?.name) : toProject ? `new task in ${cfg?.projects.find(p => p.id === toProject)?.name ?? toProject}` : 'new task'}`)
   const HINT = 'The key again or ⏎ sends · Tab: who gets it · Esc drops it'
+  const recHint = () => (remind ? `${remind.ask} · say a time · ⏎ sends · Esc drops it` : HINT) // B34: its question stays up as it records
   // Answer cards: the words went to the newest ask card; any key (Esc too) or the talk key stops its answer
   const cardStop = () => (cardT ? (clearTimeout(cardT), (cardT = undefined), bridge?.talkCardStop?.(), say('Not answered'), after(1000)) : convo ? endConvo() : close())
   document.addEventListener('keydown', e => {
@@ -1403,7 +1405,7 @@ function talkPage() {
     phase = over ? 'speak' : 'rec'
     box.classList.add('rec')
     if (ear && !over && !convo) earcon('start') // a conversation's every turn: no chime each time
-    if (!over) say(remind ? `${remind.ask} · say a time · Esc drops it` : convo ? CONVO_HINT : HINT)
+    if (!over) say(convo && !remind ? CONVO_HINT : recHint())
     let ep: Ep = {}
     let spoke: number | undefined // a conversation's: where this utterance's speech began (the silence before it isn't sent)
     // B13: Cloud live (not in a conversation: each of its turns is short): its pieces written down as you talk, the words
@@ -1433,7 +1435,7 @@ function talkPage() {
         return convoTick(ep)
       }
       const q = phase === 'rec' && Date.now() - loud >= QUIET_MS
-      if (q !== deaf) (deaf = q), say(q ? quietSay(device) : HINT, q)
+      if (q !== deaf) (deaf = q), say(q ? quietSay(device) : recHint(), q)
     }, 60)
     if (smoke && convo) setTimeout(() => stopRec?.(true), 700) // the smoke's: an utterance, no mic
     const r = stream && !lv ? new MediaRecorder(stream) : undefined
@@ -1475,7 +1477,7 @@ function talkPage() {
       timeEl.textContent = talkTime(Date.now() - at)
       if (convo) return convoTick(ep)
       const q = phase === 'rec' && Date.now() - loud >= QUIET_MS
-      if (q !== deaf) (deaf = q), say(q ? quietSay(undefined) : HINT, q)
+      if (q !== deaf) (deaf = q), say(q ? quietSay(undefined) : recHint(), q)
     }, 200)
     const limit = setTimeout(() => stopRec?.(true), VOICE_MAX_MS)
     const end = (text: string) => {
@@ -1504,7 +1506,7 @@ function talkPage() {
     const over = phase === 'speak'
     phase = over ? 'speak' : 'rec'
     box.classList.add('rec')
-    if (remind) say(`${remind.ask} · say a time · Esc drops it`)
+    if (remind) say(recHint())
     else if (convo && !over) say(CONVO_HINT)
     const r = await bridge?.talkListen(to)
     if (r?.error) return void ((phase = 'wait'), (mic = false), (convo = undefined), box.classList.remove('rec'), say(r.error, true))
@@ -1554,6 +1556,7 @@ function talkPage() {
       const w = was?.cut || (convo && convoEnd(text, lang)) ? undefined : remindWhen(remind, text)
       const { text: what } = remind
       remind = undefined
+      bridge?.talkFollow?.(false)
       return w ? remindIt(w, `${what} ${text}`) : void (say(`No time in “${text.slice(0, 40)}”: no reminder set`, true), after(3500))
     }
     if (was?.cut) return cutShown(text, was)
@@ -1589,6 +1592,7 @@ function talkPage() {
     if (rem && 'method' in rem) return remindIt(rem, text)
     if (rem) {
       remind = rem
+      bridge?.talkFollow?.(true) // B34: Right Option held answers it
       phase = 'wait'
       mic = true
       return void (engine === 'mac' && !smokeRun ? listen() : record(smokeRun))

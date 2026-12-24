@@ -22,6 +22,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Ship says each check on its own: the Done check, overlaps, how far its base went on, a description its diff outgrew, each a chip with its state and its button, what's in the way first. It was one orange line.
 - `laki pr . --checks` lists the PR's checks, the failed first, and `--log <name>` prints a failed one's log.
 - `laki trash` lists deleted workspaces and what's kept of each; `laki trash restore <id>` brings one back. `laki rm` says what it kept and that command.
+- A spoken reminder with no time: its *When?* stays on the talk pill while you think, and holding Right Option answers it.
 - What you attach to a message to a bot reaches it: a picture, a PDF, a text file or any other is copied into its Artifacts (from/you), so a bot in its sandbox reads it on any turn, hands it on to another bot, and still has it after Laki tidied your pastes. A file that wasn't a picture was dropped, and a sandboxed Codex or Claude couldn't open the pictures.
 
 ## 0.110.0 · Dec 24, 2026

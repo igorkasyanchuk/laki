@@ -226,6 +226,7 @@ contextBridge.exposeInMainWorld('laki', {
     talkCard: (text: string): Promise<{ card?: string; pick?: string; refuse?: string; none?: boolean }> => ipcRenderer.invoke('talk-card', text), // Answer cards: its words to the newest ask card (cards.ts)
     talkCardStop: () => ipcRenderer.send('talk-card-stop'), // any key in the pill: that card's answer doesn't go
     talkClose: () => ipcRenderer.send('talk-close'),
+    talkFollow: (on: boolean) => ipcRenderer.send('talk-follow', on), // B34: it records the answer to its own question (When?)
     talkWing: (level: number, to: string) => ipcRenderer.send('talk-wing', level, to), // its level and target, for the island's wings
     talkFlows: (): Promise<object[]> => ipcRenderer.invoke('talk-flows'), // Q5: the workflows "Run <name>." may start
     talkFlow: (key: string, how: 'start' | 'open', task?: string): Promise<{ id?: string; opened?: boolean; error?: string }> => ipcRenderer.invoke('talk-flow', key, how, task),

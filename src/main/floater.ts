@@ -817,6 +817,7 @@ async function aiTalk(said: string, text = said): Promise<{ ai?: boolean; speak?
   return path ? { ...aiAsked(text, [path], true), shot: true } : { ...aiAsked(text, undefined, true), noShot: "the picture wasn't saved" }
 }
 export let talkW: BrowserWindow | null = null
+let talkFollow = false // B34: it records the answer to its own question: a held Right Option answers it
 let talkReady = false // its page has 'talk' (it records, or is about to): the key's second press reaches it
 let talkTo = new Set<string>() // the agents the pill offered
 let talkLast = '' // the one you last sent to (talkDefault's second choice)
@@ -871,7 +872,7 @@ export function talk() {
   // no-preference), the window's corners rounded as the quick bar's; solid under Reduce transparency and off a Mac
   const glass = popGlass()
   const wide = floats.talkConvo ? 420 : TALK.width // Q14: a conversation's turns and the last thing it heard beside who gets it
-  talkReady = false
+  talkReady = talkFollow = false
   const w = (talkW = new BrowserWindow({ ...floatOpts(wide, TALK.height), ...glass, x: clamp(p.x + 14, d.x, d.x + d.width - wide), y: clamp(p.y + 18, d.y, d.y + d.height - TALK.height) }))
   const url = pageURL('floater.html', '#talk')
   pin(w, url)
@@ -1026,6 +1027,7 @@ ipcMain.handle('talk-undo', async e => {
     (err: Error) => ({ error: err.message }),
   )
 })
+ipcMain.on('talk-follow', (e, on: unknown) => fromTalk(e) && (talkFollow = on === true))
 ipcMain.on('talk-close', e => fromTalk(e) && talkW!.close())
 // the talk pill's level and who gets it, on the island's wings while it's open (floaterAt notch): the left wing a 5-bar
 // meter, the right the target's name; the pill itself stays as it is (and is all there is at the edge)
@@ -1243,7 +1245,7 @@ let holdT: NodeJS.Timeout | undefined
 let hold: Hold = {}
 function holdFlag(down: boolean, timer?: true, key?: true) {
   if (!key) clearTimeout(holdT)
-  const r = holdStep(hold, { down, now: Date.now(), pillOpen: !!talkW && !talkW.isDestroyed(), ready: talkReady, convo: !!floats.talkConvo, ...(timer && { timer }), ...(key && { key }) })
+  const r = holdStep(hold, { down, now: Date.now(), pillOpen: !!talkW && !talkW.isDestroyed(), ready: talkReady, convo: !!floats.talkConvo, followUp: talkFollow, ...(timer && { timer }), ...(key && { key }) })
   hold = r.s
   if (r.did === 'arm') holdT = setTimeout(() => holdFlag(true, true), HOLD_MS)
   else if (r.did === 'open') talk()
