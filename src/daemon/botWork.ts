@@ -263,6 +263,7 @@ export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: 
     const x: BotTask = { id, text, state: st ?? 'open', ...(pri && pri !== 'normal' && { pri }), ...(after && { after }), ...(spec && { spec }), at: now(), ...(ws?.length && { ws }), ...(st === 'waiting' && { waitAt: now(), ...(on && { waitOn: on }), ...(note && { waitNote: note }) }) }
     list.push(x)
     tasksTidy(list)
+    taskSeen(b.id, x.id, o.botChat)
     return done({ task: x })
   }
   const x = list.find(x => x.id === o.id)
@@ -295,7 +296,31 @@ export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: 
   // W6: what this unblocked, said in its answer (its own change: no wake)
   tasksTidy(list)
   const free = unblocked(was, list)
+  if (op === 'set') taskSeen(b.id, x.id, o.botChat)
   return done({ task: x, ...(free.length && { unblocked: free.map(t => ({ id: t.id, text: t.text })) }) })
+}
+// A117: laki_new_workspace's task: refused before anything is made; then what it made (a race: each) is the task's, an open
+// one waiting on its agent (none in it: as it was). Not said, and one task of this turn has no workspace: asked, never guessed
+export function taskFor(bot: string, id: unknown) {
+  if (id === undefined || id === null || id === '') return
+  const x = mine(bot).tasks?.find(t => t.id === id)
+  if (!x || x.state === 'done') throw new Error(x ? `the task “${x.text}” is done: open it again first (laki_bot_tasks set)` : `no task ${String(id).slice(0, 40)}: laki_bot_tasks list`)
+  return x.id
+}
+const turnTasks = new WeakMap<AbortSignal, Set<string>>() // the tasks a turn added or set, by its stop
+const turnOf = (bot: string, chat?: string) => { try { return aiTurn(turnChat(bot, chat)).signal } catch { return undefined } } // no turn at work: none
+const taskSeen = (bot: string, id: string, chat?: string) => (stop => stop && turnTasks.set(stop, (turnTasks.get(stop) ?? new Set()).add(id)))(turnOf(bot, chat))
+function taskMade(bot: string, task: string | undefined, r: unknown, chat: string | undefined, bare: boolean) {
+  const b = mine(bot)
+  const x = b.tasks?.find(t => t.id === task)
+  if (x) {
+    x.ws = [...new Set([...(x.ws ?? []), ...([r].flat() as { id?: string }[]).flatMap(w => (w?.id ? [w.id] : []))])]
+    if (x.state === 'open' && !bare) Object.assign(x, { state: 'waiting', waitOn: 'agent', waitAt: now(), checkedAt: undefined })
+    return done(r)
+  }
+  const stop = turnOf(bot, chat)
+  const none = b.tasks?.filter(t => t.state !== 'done' && !t.ws?.length && !!stop && turnTasks.get(stop)?.has(t.id)) ?? []
+  return none.length === 1 && r && !Array.isArray(r) ? { ...r, note: `for task ${none[0].id}? laki_bot_tasks set ws` } : r // ponytail: a race's list has no room for it
 }
 // F11: Give to…: a task of a bot's to another bot (its text, priority and workspaces, from: its name; one Laki line
 // tells it) or to the user's To-dos ('me': a line there with a link back to the bot); gone from its list. Another bot:
@@ -1259,17 +1284,21 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
 
 // main.ts' api: these methods as they are (GATES has each one's row)
 // main.ts' call, once a bot's tool call went: a workspace it started is its own (botMade); a send goes in its Activity
-export function botCalled(bot: string, method: string, params: { target?: unknown; mode?: unknown } | undefined, r: unknown, chat?: string) {
+export function botCalled(bot: string, method: string, params: { target?: unknown; mode?: unknown; preset?: unknown } | undefined, r: unknown, chat?: string, task?: string) {
   focusSaw(turnChat(bot, chat), method, r) // A107
   // A109: whose message this turn answers; no turn of it at work: nobody's
   const by = (() => { try { return aiTurn(turnChat(bot, chat)).by } catch { return undefined } })()
-  if (method === 'wsNew' || method === 'wsFan') for (const w of [r].flat() as { id?: string }[]) botMade(w, bot, chat), botOwes(bot, by, w?.id)
+  if (method === 'wsNew' || method === 'wsFan') {
+    for (const w of [r].flat() as { id?: string }[]) botMade(w, bot, chat), botOwes(bot, by, w?.id)
+    return taskMade(bot, task, r, chat, params?.preset === 'none' || params?.preset === 'shell')
+  }
   if (method === 'tabNew') botOwes(bot, by, (r as { workspace?: string } | undefined)?.workspace)
-  if (method !== 'send') return
+  if (method !== 'send') return r
   const tab = (r as { tab?: string } | undefined)?.tab // @name, ws/tab: the tab it went to
   const w = state.workspaces.find(x => x.id === (state.tabs.find(t => t.id === (tab ?? params?.target))?.workspace ?? params?.target))
   botOwes(bot, by, w?.id)
   aiBotDid(turnChat(bot, chat), { kind: 'send', ws: w?.id, label: w ? wsShown(w) : String(params?.target ?? '') })
+  return r
 }
 // R15: Pause all and Resume (the Bots page, ⌘K, laki bot pause|resume): settings.botsPaused (bots.ts botsPaused)
 export function botsPause(o: { on?: boolean }) {

@@ -1979,6 +1979,8 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (BOT_OWN.has(method)) params = { ...params, bot, ...(who && { botChat: who.chat }) } // its own: the bot whose chat calls (none: refused); F16: and its chat
     if (method === 'flowStart' && params && typeof params === 'object') params = { ...params, fromBot: bot, fromChat: bot && who?.chat } // W9: a bot's run wakes it, A97: in the thread that started it (none: nobody's, whatever it said)
     if (method === 'phoneSend' && params && typeof params === 'object') params = { ...params, chat: bot && (who?.chat || botsMod.botChat(bot)) } // A49: whose file it is, main's own word
+    let task: string | undefined // A117: a bot's task its new workspace is for: checked before it's made, never core's
+    if ((method === 'wsNew' || method === 'wsFan') && params && typeof params === 'object' && 'task' in params) (task = bot && botWork.taskFor(bot, params.task)), (params = { ...params, task: undefined })
     if (bot && method === 'wsNew' && typeof params?.prompt === 'string' && params.prompt.trim()) params = { ...params, prompt: params.prompt + botsMod.taskLine(bot, who?.chat) } // W55
     if ((method === 'tabNew' || method === 'send' || method === 'shared' || method === 'wsUpdate') && params && typeof params === 'object') params = { ...params, byBot: bot, ...((method === 'shared' || method === 'wsUpdate') && { byChat: bot && who?.chat }) } // shared: S67, its fact the bot's, never 'you' // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
     // R56: whose the message is, told of its turn's end (anyone else's: dropped); laki_ask_agent's (no mode) has its answer as the tool's result already
@@ -2003,7 +2005,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
       const cid = (method === 'send' || method === 'answer' || method === 'wsNew') && typeof params?.cid === 'string' && params.cid ? params.cid.slice(0, 64) : undefined
       ran = true
       r = cid ? await once(c, cid, async () => h(params ?? {}, c)) : await h(params ?? {}, c)
-      if (bot) botWork.botCalled(bot, method, params, r, who?.chat) // what it started is its own; a send goes in its Activity
+      if (bot) r = botWork.botCalled(bot, method, params, r, who?.chat, task) // what it started is its own; a send goes in its Activity
       if (bot) r = botsMod.botReads(bot, method, r) // A75: its reads cut to its projects, Recording mode's private ones out
     } finally {
       running.splice(running.lastIndexOf(method), 1)

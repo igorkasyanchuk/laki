@@ -418,32 +418,33 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     inputSchema: obj(
       {
         project: str('a project id (laki_state)'),
-        prompt: str('what it does, as told to a new colleague: the goal, where to look, when it is done'),
+        prompt: str('as told to a new colleague: the goal, where to look, when it is done'),
         preset: str("claude (default), codex, gemini, grok, opencode, pi, cursor, their preset, shell or none"),
         name: str('a short name (its branch too)'),
-        base: str('its start branch (default: the current one)'),
+        base: str('its start branch (default: current)'),
         branch: str('a local branch, as it is'),
         local: { type: 'boolean', description: 'its folder, no worktree' },
-        model: str("its model (opus, sonnet, a full name)"),
+        model: str("opus, sonnet or a full name"),
         effort: str('claude low…max, codex minimal…xhigh'),
         perm: { type: 'string', enum: ['auto', 'acceptEdits', 'plan'] },
         efforts: { type: 'object', description: 'a race: { "codex": "xhigh" }' },
         subagents: { type: 'integer', minimum: 1 },
-        issue: str('an issue (URL, number): its text, then the prompt'),
-        pr: str('a GitHub PR (URL or number) to work on, on its branch'),
+        issue: str('an issue (URL, number), then the prompt'),
+        pr: str('a GitHub PR (URL, number) to work on'),
         link: str("a PR it reviews, not checked out"),
+        task: str("bots: your task's id it's for"),
         presets: { type: 'array', items: { type: 'string' }, description: 'a race: 2-6 presets, a worktree each' },
         template: str('a prompt template (laki_templates)'),
-        action: str("an agent action (laki_actions), before your prompt"),
+        action: str("an agent action (laki_actions), first"),
         group: str("a project's group (laki_state) that plainly fits"),
         no_setup: { type: 'boolean', description: 'only when the user asks' },
-        start_at: str('only when asked: start later (tomorrow at 9am, in 2h), or "limit": as the plan limit resets'),
+        start_at: str('only when asked: start later (tomorrow at 9am), or "limit": as the plan limit resets'),
       },
       ['project'],
     ),
     run: async a => {
       const k = await newWsKit(rpc, a)
-      const o = groupDefaults({ project: a.project, prompt: k.prompt, preset: a.preset || k.preset, name: a.name, base: a.base, branch: a.branch || undefined, local: !!a.local, model: a.model, effort: a.effort, subagents: a.subagents, perm: a.perm ? permAsk(a.perm) : (undefined as string | undefined), issue: a.issue, pr: a.pr, link: a.link, noSetup: a.no_setup === true || undefined, startAt: a.start_at === undefined || a.start_at === '' ? undefined : a.start_at === 'limit' ? ('limit' as const) : atOrThrow(a.start_at), from, place: k.place, agent: who ?? 'agent', vars: k.vars }, k.group) // the group's model, effort and mode too
+      const o = groupDefaults({ project: a.project, prompt: k.prompt, preset: a.preset || k.preset, name: a.name, base: a.base, branch: a.branch || undefined, local: !!a.local, model: a.model, effort: a.effort, subagents: a.subagents, perm: a.perm ? permAsk(a.perm) : (undefined as string | undefined), issue: a.issue, pr: a.pr, link: a.link, task: a.task, noSetup: a.no_setup === true || undefined, startAt: a.start_at === undefined || a.start_at === '' ? undefined : a.start_at === 'limit' ? ('limit' as const) : atOrThrow(a.start_at), from, place: k.place, agent: who ?? 'agent', vars: k.vars }, k.group) // the group's model, effort and mode too
       if (!k.prompt && !a.issue && !a.pr) throw new Error('a prompt, an issue or a PR')
       return Array.isArray(a.presets) && a.presets.length ? rpc('wsFan', { ...o, presets: a.presets, ...(a.efforts && typeof a.efforts === 'object' && { efforts: a.efforts }) }, 120000 * a.presets.length) : rpc<{ id: string }>('wsNew', o, 120000).then(async w => ({ ...w, agent_tab: (await rpc<View>('state').catch(() => undefined))?.tabs.find(t => t.workspace === w.id && t.kind === 'agent')?.id })) // its agent's, for laki_send
     },

@@ -141,3 +141,8 @@ pr.ts' `wsUpdate`) goes at once at your own message, else as a card (`AiAct` `up
 and a conflict's line says which of the two it may do (`event`'s text as a function of its reader); its storage folder is
 in the bot's Artifacts, *(given)*, and its chat's pictures (`storesOf`, `mediaRoots`; Recording mode's private ones aren't); its
 agent's `scope: task` board is that bot's (mailbox.ts `taskOf`, by `followOf`). Its questions, merge, ship and archive are as they were.
+
+**A task's new workspace** (A117): `laki_new_workspace`'s `task` (a bot's; anyone else's is dropped, core never sees it):
+main.ts asks `taskFor` before it's made (unknown or done: refused, nothing made), `botCalled` then `taskMade`: each workspace
+goes in the task's `ws`, an open one becomes `waiting` on `agent` (with no agent in it: as it was). Not said, and one task
+the same turn added or set (`turnTasks`) has no workspace: the answer's `note` asks, never a guess.
