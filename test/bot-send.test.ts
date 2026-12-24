@@ -107,3 +107,18 @@ test('an agent typed in a shell that ended since the last look: what was meant f
   await sleep(300)
   assert.ok(!(await rig.screen(tab)).includes('typed-into-shell'))
 })
+
+test('A124: two names of one agent in one laki_send or laki_run: sent once, said for each; two agents: once each', async () => {
+  const sent: string[] = []
+  const v = { tabs: ['aa', 'bb'].map(id => ({ id, kind: 'agent', status: 'running', name: id, workspace: id === 'aa' ? 'w' : 'z' })), workspaces: [{ id: 'w', name: 'w' }, { id: 'z', name: 'z' }] }
+  const rpc = (async (m: string, p: { target: string }) => (m === 'state' ? v : m === 'send' ? (sent.push(p.target), { tab: p.target, queued: 1 }) : {})) as never
+  const run = (name: string, args: object) => [...tools(rpc, ''), ...skillTools(rpc)].find(x => x.name === name)!.run(args)
+  const took = () => sent.splice(0)
+  const r = (await run('laki_send', { targets: ['w', 'w/aa', 'nope/x'], text: 'hi' })) as { targets: { target: string; tab: string }[] }
+  assert.deepEqual([took(), r.targets.map(x => [x.target, x.tab])], [['aa', 'nope/x'], [['w', 'aa'], ['w/aa', 'aa'], ['nope/x', 'nope/x']]])
+  const many = (await run('laki_run', { tabs: ['aa', 'w/aa', 'gone'], text: 'hi' })) as { tab: string; error?: string }[]
+  assert.deepEqual([took(), many.map(x => [x.tab, x.error])], [['aa'], [['aa', undefined], ['aa', undefined], ['gone', 'no such tab']]])
+  await run('laki_send', { targets: ['w', 'z'], text: 'hi' })
+  await run('laki_run', { tabs: ['aa', 'z/bb'], text: 'hi' })
+  assert.deepEqual(took(), ['aa', 'bb', 'aa', 'bb'])
+})

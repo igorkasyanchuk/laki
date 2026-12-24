@@ -58,3 +58,6 @@ refused, or its shell would run it. `laki_new_workspace` answers with `agent_tab
 in, with the tab's last answer by then (queue.ts `wentIn`: the last 20 messages typed into it, in memory), or `null`: not.
 Out of its queue and never typed in (taken out, changed there): the ask ends with an error, never with the answer of the
 turn under way; typed in: the answer that isn't the one before it. Moved in the queue, it's the same one.
+
+**One agent named twice** (A124): laki_send's `targets` and laki_run's `tabs` are resolved first; two names of one tab (its
+workspace, `<ws>/<tab>`) are one `send`, its answer said for each (tools.ts `once`).

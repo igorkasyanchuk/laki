@@ -547,7 +547,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       if (refs.length > 12) throw new Error('12 targets at most')
       const v = await rpc<View>('state')
       const to = refs.map(ref => agentIn(v, ref)) // every one found before anything is typed
-      const one = (tab: string) => rpc<Parameters<typeof sentLine>[0]>('send', { target: tab, text: a.text, mode: ['steer', 'interrupt'].includes(String(a.mode)) ? a.mode : 'queue', agent: true, ...(Array.isArray(a.files) && a.files.length && { files: a.files }) }, 150000) // another workspace's: the user is asked first
+      // A124: two names of one agent (its workspace, its tab): sent once, said for each
+      const one = once((tab: string) => rpc<Parameters<typeof sentLine>[0]>('send', { target: tab, text: a.text, mode: ['steer', 'interrupt'].includes(String(a.mode)) ? a.mode : 'queue', agent: true, ...(Array.isArray(a.files) && a.files.length && { files: a.files }) }, 150000)) // another workspace's: the user is asked first
       if (refs.length === 1) return 'error' in to[0] ? Promise.reject(new Error(to[0].error)) : sentLine(await one(to[0].tab))
       const did = await Promise.all(to.map(async (t, i) => ('error' in t ? { target: refs[i], error: t.error } : one(t.tab).then(r => ({ target: refs[i], tab: t.tab, did: sentLine(r) }), (e: Error) => ({ target: refs[i], tab: t.tab, error: e.message })))))
       const no = did.filter(x => 'error' in x)
@@ -1462,11 +1463,13 @@ function agentIn(v: View, ref: string): { tab: string } | { error: string } {
 
 // Q13: laki_run's tabs: the shells at their prompt asked about at once (one Yes runs it in each), the rest said why not;
 // an agent's tab gets it as a message (old prompts'), a workspace with an agent is refused (A106: a message's, likely)
+const once = <T>(f: (id: string) => Promise<T>, did = new Map<string, Promise<T>>()) => (id: string) => did.get(id) ?? (p => (did.set(id, p), p))(f(id))
 async function runMany(rpc: Rpc, v: View, refs: string[], text: string) {
   const out: Record<string, unknown>[] = []
   const shells: string[] = []
   const atPrompt = (x: View['tabs'][number]) => x.kind === 'shell' && !x.runs && x.status !== 'running' && x.status !== 'exited'
   let made = false
+  const tell = once((tab: string) => rpc<object>('send', { target: tab, text, agent: true, whenIdle: v.tabs.find(x => x.id === tab)?.status === 'running' }).catch((e: Error) => ({ error: e.message }))) // A124
   for (const ref of [...new Set(refs)].slice(0, 12)) {
     const w = v.workspaces.find(x => x.id === ref && !x.archived)
     if (w?.host) {
@@ -1484,7 +1487,7 @@ async function runMany(rpc: Rpc, v: View, refs: string[], text: string) {
     const t = v.tabs.find(x => x.id === ref || `${x.workspace}/${x.id}` === ref || `${x.workspace}/${x.name}` === ref)
     if (!t) out.push({ tab: ref, error: 'no such tab' })
     else if (t.status === 'exited' || t.status === 'waiting') out.push({ tab: t.id, error: t.status === 'waiting' ? 'asking the user something' : 'ended' })
-    else if (t.kind === 'agent') out.push({ tab: t.id, ...(await rpc<object>('send', { target: t.id, text, agent: true, whenIdle: t.status === 'running' }).catch((e: Error) => ({ error: e.message }))) })
+    else if (t.kind === 'agent') out.push({ tab: t.id, ...(await tell(t.id)) })
     else if (t.kind === 'shell' && !t.runs && t.status !== 'running' && !v.workspaces.find(w => w.id === t.workspace)?.host) shells.push(t.id)
     else out.push({ tab: t.id, error: t.kind === 'shell' ? 'busy, an agent in it, or on an SSH host: laki_run it alone' : `Laki's own ${t.kind} script` })
   }
