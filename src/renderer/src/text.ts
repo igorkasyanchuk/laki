@@ -1939,3 +1939,19 @@ export function keepHow(f: { type: string; size: number; dir?: boolean }, o: { f
   if (f.size <= (ext ? 20 << 20 : FILE_MAX)) return { ext }
   return (at => (at ? { at } : { no: `over ${ext ? 20 : 25} MB` }))(o.at())
 }
+
+// what the Ship sheet says first (V94), a chip each: what's in the way, what still runs, what's fine; act: the button in it
+export type ShipCheck = { key: 'check' | 'overlaps' | 'base' | 'body' | 'split'; tone: 'bad' | 'warn' | 'run' | 'plain' | 'ok'; text: string; act?: string }
+const TONES = ['bad', 'warn', 'run', 'plain', 'ok']
+export function shipChecks(o: { check?: string; overlaps: number; behind: number; base: string; grown?: { was: { files: number; lines: number }; now: { files: number; lines: number } }; files?: number /* set: enough of them to split */ }): ShipCheck[] {
+  const { check: c, grown: g } = o
+  const s = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
+  const all: ShipCheck[] = [
+    ...(c ? [{ key: 'check', ...(c === 'passed' ? { tone: 'ok', text: 'Done check passed' } : c === 'checking' ? { tone: 'run', text: 'Done check running' } : { tone: 'bad', text: 'Done check failed' }) } as ShipCheck] : []),
+    o.overlaps ? { key: 'overlaps', tone: 'warn', text: `${s(o.overlaps, 'overlap')} with other work`, act: 'See them' } : { key: 'overlaps', tone: 'ok', text: 'No overlaps' },
+    o.behind ? { key: 'base', tone: 'warn', text: `${s(o.behind, 'commit')} behind ${o.base}`, act: `Update from ${o.base}` } : { key: 'base', tone: 'ok', text: `Up to date with ${o.base}` },
+    ...(g ? [{ key: 'body', tone: 'warn', text: `PR description written at ${s(g.was.files, 'file')}, ${s(g.was.lines, 'line')}; now ${g.now.files}, ${g.now.lines}`, act: 'Update description' } as ShipCheck] : []),
+    ...(o.files ? [{ key: 'split', tone: 'plain', text: `${o.files} files in one PR`, act: 'Split into stack…' } as ShipCheck] : []),
+  ]
+  return all.sort((a, b) => TONES.indexOf(a.tone) - TONES.indexOf(b.tone))
+}

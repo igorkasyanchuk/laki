@@ -114,7 +114,7 @@ test("V6: no raw border-radius outside the looks' files", () => {
 // raw radius token, so it follows the container's own and its padding (Square: square through --rs)
 test('concentric corners: the inner pieces of capsules, menus, ⌘K, dialogs and Needs you cards take --r-in', () => {
   const css = ['styles', 'ship'].map(f => readFileSync(new URL(`../src/renderer/src/${f}.css`, import.meta.url), 'utf8')).join('\n') // ship.css: the Ship sheet's, out of the first load
-  for (const sel of ['.menu-item', '.palette-item', '.actions.capsule .ib', '.reader-switch.capsule button', '.ship-banner', '.need-opts button, .need-acts button', '.status .sb-group > button']) {
+  for (const sel of ['.menu-item', '.palette-item', '.actions.capsule .ib', '.reader-switch.capsule button', '.ship-check', '.need-opts button, .need-acts button', '.status .sb-group > button']) {
     const rule = css.split('\n').find(l => l.startsWith(`${sel} {`))
     assert.ok(rule, `a rule for ${sel}`)
     assert.match(rule!, /border-radius: var\(--r-in\);/, sel)
@@ -386,7 +386,7 @@ test('V68: the gallery frame is the theme till its page paints', () => {
 
 // V71: the flat cards beside glass take Frosted's fill, highlight and edge
 test('V71: Frosted styles the batch, the shown cards, the extension chips and Ship blocks', () => {
-  for (const [f, sel] of [['bots.css', '.bot-batch'], ['reader.css', '.rd-shown'], ['reader.css', '.rd-ext-item'], ['shown.css', '.shown-answer'], ['ship.css', '.ship-banner, .ship-split']])
+  for (const [f, sel] of [['bots.css', '.bot-batch'], ['reader.css', '.rd-shown'], ['reader.css', '.rd-ext-item'], ['shown.css', '.shown-answer'], ['ship.css', '.ship-check, .ship-split']])
     assert.match(sheet(f), new RegExp(`\\[data-look='frosted'\\] (:is\\()?${sel.replace(/[.()]/g, '\\$&')}\\)? \\{[^}]*var\\(--f-fill\\)[^}]*var\\(--f-hi\\)`), `${f}: ${sel}`)
 })
 
