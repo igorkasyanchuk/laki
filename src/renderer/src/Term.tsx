@@ -12,6 +12,7 @@ import { predictTyping } from './termPredict'
 import type { PredictMode } from './termPredict'
 import { api, bridge, openExternal } from './api'
 import { FindBar } from './Find'
+import type { PeekText } from './peek'
 import { type Big, IMAGE, LinkPeek, MD, type Peek, peekOf, TEXT } from './LinkPeek'
 import { ago } from './Info'
 import { Markdown } from './MarkdownView'
@@ -108,7 +109,7 @@ export function Term({
   onCode?: (path: string, line: number | undefined, other: boolean) => void // a file path in its text clicked (other: ⌥ held)
   codeTo?: 'preview' | 'editor' // where a click opens one (Settings' fileClick), for its hover's words
   image?: (path: string) => Promise<string | undefined | null> // a hovered picture's data URL (an absolute path); null: no card
-  text?: (path: string) => Promise<string | undefined | null> // a hovered Markdown file's text (an absolute path); null: no card
+  text?: (path: string) => Promise<PeekText | undefined | null> // a hovered Markdown file's text (an absolute path); null: no card
   cwd?: string // the workspace's folder: a relative picture path's
   where?: (path: string) => Promise<string | undefined> // a relative path, ⌘-clicked: where it is (the shell's folder now, up: tabPath); none: under cwd
   readOnly?: boolean // K1: an extension's terminal in a cell: shown, no keys
@@ -165,7 +166,7 @@ export function Term({
     peekAt.current = at
     const { clientX: x, clientY: y } = e
     // a Markdown file with no card (not the workspace's): its path and ⌘-click as any file link's
-    const said = (s: string | null | undefined) => (s === null && kind !== 'img' && peekAt.current === at && box.current && (box.current.title = `${abs}\n⌘-click to open`), s)
+    const said = (s: PeekText | null | undefined) => (s === null && kind !== 'img' && peekAt.current === at && box.current && (box.current.title = `${abs}\n⌘-click to open`), s)
     showT.current = window.setTimeout(() => setPeek({ uri: at, x, y, read: abs ? () => whereIs(path).then(f => read!(f || abs)).then(said) : undefined }), 400) // the file ⌘-click opens (whereIs)
     return true
   }
@@ -511,7 +512,7 @@ export function Term({
       )}
       {find && xt && <FindBar term={xt.term} search={xt.search} seq={findSeq} onClose={() => setClosedAt(findSeq)} />}
       {pill && <SelPill pill={pill} quick={quick} onQuick={onQuick} onReply={onReply} onSelection={onSelection} onDone={() => setPill(null)} />}
-      {peek && <LinkPeek key={peek.uri /* another link: a card of its own */} peek={peek} onEnter={() => clearTimeout(hideT.current)} onLeave={() => peekOff(600)} onOpen={b => openFrom(document.querySelector('.link-peek .lp-img'), () => (peekGone(), setBig(b)))} />}
+      {peek && <LinkPeek key={peek.uri /* another link: a card of its own */} peek={peek} onEnter={() => clearTimeout(hideT.current)} onLeave={() => peekOff(600)} onFile={() => (peekGone(), file.current?.(peek.uri))} onOpen={b => openFrom(document.querySelector('.link-peek .lp-img'), () => (peekGone(), setBig(b)))} />}
       {big && (
         <Modal title={big.size ? `${big.name} · ${big.size}` : big.name} onClose={() => closeTo(() => setBig(null))} loose>
           <div className="art-big lp-big" data-zoom>

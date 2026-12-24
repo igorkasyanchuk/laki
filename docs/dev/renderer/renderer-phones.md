@@ -142,10 +142,10 @@
   PRs 812 and 815, issue 12; not *PR 12, 2024*, never in code or a link's words: the `GhRepo` context, the project's
   `ghRepo` through `ReaderApi.repo`) into MarkdownView `GhLink`s; an image, by extension; a Markdown file, `MD`, or
   a plain text one, `TEXT` (JSON, pretty-printed by `textShown` when it parses; logs, CSV, YAML, TOML, XML, a diff; no
-  `.env`), a local path only, drawn by MarkdownView's `Markdown` or as text in a `<pre>` (never HTML; its first 30,000
-  characters; the card 540 wide, a picture up to 504 × 360; App's `peekText`, `peekFile` as
-  `peekImage`'s, but no file outside the workspace and its storage folder, nor one over `PEEK_TEXT`, 50 KB by
-  `fileRead`'s `size`: no card), also from the `CODE` provider's
+  `.env`), a local path only, drawn by MarkdownView's `Markdown` or as text in a `<pre>` (never HTML; 30,000
+  characters at a time, more as its end comes near: peek.ts `partTo`; the card 540 wide, a picture up to 504 × 360; App's `peekDoc`, `peekFile` as
+  `peekImage`'s, but no file outside the workspace and its storage folder; one over `PEEK_TEXT`,
+  500 KB by `fileRead`'s `size`: its start and Open), on the pointer's side with more room and never higher than it (`peekPlace`), also from the `CODE` provider's
   hover): from the OSC 8 handler, the
   WebLinksAddon and a link provider of its own for a picture's path in plain text (`PIC`, relative to `cwd`, the
   workspace's folder); App's `peekImage`: `fileRead` (the workspace, else its storage folder), else `aiImage` (pasted

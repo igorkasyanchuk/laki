@@ -9,9 +9,9 @@ import { BARE_PATH, canRun, pathAt, proposalOf, runText, sealed, wholePage } fro
 import { Icon, type IconName, keep, load, type MenuItem, useMenu, useNear, ZoomPic } from './ui'
 import { type Block, ghRefs, type Inline, loneRef, mediaRefs, markdown, REF_HINT, type Table, tableAs, texOf } from '../../shared/markdown'
 import type { GhRef } from '../../shared/markdown'
-import { LinkPeek } from './LinkPeek'
+import { usePeek } from './LinkPeek'
 import { hexOf } from './color'
-import type { Peek } from './LinkPeek'
+import { type PeekKind, peekOf, type PeekText } from './peek'
 import { picHost, picLoad, useWebPic } from './webPics'
 
 // a Markdown file as the page it's written to be (markdown.ts' tree, as React nodes: nothing in it is HTML); links
@@ -57,7 +57,7 @@ export const RunCode = createContext<((text: string, same?: boolean) => void) | 
 // #8: a path in a chat's answer (in backticks, a relative link, or bare in prose) that is a file of the workspace: a link
 // with the file's icon; a click opens it in the app at its line, ⌘-click in the editor. Whoever provides it (the Reader)
 // knows the files: has gives the path in the workspace, or nothing
-export const FileRefs = createContext<{ has: (p: string) => string | undefined; open: (path: string, line?: number, editor?: boolean) => void; tip?: string /* what a click and ⌘-click do there */ } | undefined>(undefined)
+export const FileRefs = createContext<{ has: (p: string) => string | undefined; open: (path: string, line?: number, editor?: boolean) => void; tip?: string /* what a click and ⌘-click do there */; peek?: (path: string, kind: PeekKind) => Promise<PeekText | undefined | null> /* U165: its hover card's */ } | undefined>(undefined)
 // a file's icon by what it is, before its name in an answer
 const KINDS: [RegExp, IconName][] = [[/\.(png|jpe?g|gif|webp|svg|avif|heic|ico)$/i, 'fileImage'], [/\.(mp4|webm|mov|m4v)$/i, 'film'], [/\.(md|markdown|mdx|txt|pdf|docx?|rtf)$/i, 'fileText'], [/\.(csv|tsv|xlsx?)$/i, 'table'], [/\.(zip|t?gz|tar|dmg|7z)$/i, 'fileZip'], [/\.(tsx?|jsx?|mjs|cjs|py|rb|go|rs|java|kt|swift|c|h|cc|cpp|cs|php|sh|zsh|sql|css|scss|html?|vue|svelte|json|ya?ml|toml)$/i, 'fileCode']]
 const fileKind = (path: string): IconName => KINDS.find(([re]) => re.test(path))?.[1] ?? 'file'
@@ -66,12 +66,21 @@ function FileRef({ text, kids, code }: { text: string; kids?: React.ReactNode; c
   const at = pathAt(text)
   const path = at && refs?.has(at.path)
   const shown = kids ?? (code ? <code>{text}</code> : text)
+  // U165: a Markdown file, a text or a picture: its card on a hover (no card for the rest, .env's among them: its path's tip)
+  const kind = path && refs?.peek ? peekOf(path) : undefined
+  const [bare, setBare] = useState(false) // nothing to show after all
+  const tip = refs?.tip ?? 'click: open it here · ⌘-click: in your editor'
+  const open = () => path && refs!.open(path, at!.line)
+  const { on, card } = usePeek(kind && path ? (x, y) => ({ uri: path, x, y, read: () => refs!.peek!(path, kind) }) : undefined, { onOpen: open, onFile: open, says: 'click to open', onNone: () => setBare(true) })
   if (!path) return kids ? <a data-tip={text} onClick={e => e.preventDefault()}>{kids}</a> : <>{shown}</> // a relative link: shown, not followed
   return (
-    <a className="md-file" href="#" data-tip={`${path}${at.line ? `:${at.line}` : ''} · ${refs!.tip ?? 'click: open it here · ⌘-click: in your editor'}`} onClick={e => (e.preventDefault(), refs!.open(path, at.line, e.metaKey))}>
-      <Icon name={fileKind(path)} size={11} />
-      {shown}
-    </a>
+    <>
+      <a className="md-file" href="#" data-tip={kind && !bare ? undefined : `${path}${at.line ? `:${at.line}` : ''} · ${tip}`} {...on} onClick={e => (e.preventDefault(), refs!.open(path, at.line, e.metaKey))}>
+        <Icon name={fileKind(path)} size={11} />
+        {shown}
+      </a>
+      {card}
+    </>
   )
 }
 // prose with its bare paths (one with a /) as links
@@ -96,18 +105,13 @@ function Refs({ text }: { text: string }) {
   return <>{parts.map((p, i) => (typeof p !== 'string' ? <GhLink key={i} r={p} /> : p.includes('/') ? <Prose key={i} text={p} /> : p))}</>
 }
 function GhLink({ r }: { r: GhRef }) {
-  const [peek, setPeek] = useState<Peek | null>(null)
-  const show = useRef(0)
-  const hide = useRef(0)
-  useEffect(() => () => (clearTimeout(show.current), clearTimeout(hide.current)), [])
-  const off = () => (clearTimeout(show.current), clearTimeout(hide.current), (hide.current = window.setTimeout(() => setPeek(null), 500))) // time to reach the card
+  const { on, card } = usePeek((x, y) => ({ uri: r.href, x, y }))
   return (
     <>
-      <a className="md-ref" href={r.href} onClick={e => (e.preventDefault(), openExternal(r.href))} onMouseLeave={off}
-        onMouseEnter={e => (clearTimeout(hide.current), clearTimeout(show.current), (({ clientX: x, clientY: y }) => (show.current = window.setTimeout(() => setPeek({ uri: r.href, x, y }), 400)))(e))}>
+      <a className="md-ref" href={r.href} {...on} onClick={e => (e.preventDefault(), openExternal(r.href))}>
         {r.text}
       </a>
-      {peek && <LinkPeek peek={peek} onEnter={() => clearTimeout(hide.current)} onLeave={off} onOpen={() => {}} />}
+      {card}
     </>
   )
 }

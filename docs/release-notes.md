@@ -12,6 +12,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Bots › Board: a card has buttons for the workspaces its bot works in, their PRs, and the links and files its last answer names. × closes a card on the board only; a new answer or question brings it back.
 - The Reader keeps the place you read as new messages come, in a chat past 400 messages too.
 - In a chat, *Wrap* on a code block breaks its long lines (in every block), and a tall table scrolls in its own box under its header.
+- The Reader shows a file as you hover its name (Markdown, text, a picture), as the terminal does. The card stays inside the window and scrolls through files up to 500 KB (50 KB before); a bigger one shows its start.
 
 ## 0.109.0 · Dec 23, 2026
 

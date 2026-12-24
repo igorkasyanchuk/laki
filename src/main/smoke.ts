@@ -1838,6 +1838,39 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await nap(200)
     }, () => js<boolean>("(c => c.scrollWidth <= c.clientWidth)([...document.querySelectorAll('.reader .md-code.wrapped pre')].at(-1))")],
     ['reader-slide-off', () => clickText('.reader .md-code-head button', 'Wrap'), async () => !(await has('.md-code.wrapped'))],
+    // U165: a file's name in an answer: its card on a hover, inside the window, more of it as it scrolls; the wheel over it
+    // leaves the chat; from the keyboard Tab goes in and Esc closes it
+    ['reader-peek', async () => {
+      const readme = join((await named('dark-mode')).path, 'README.md')
+      const was = readFileSync(readme)
+      writeFileSync(readme, Array.from({ length: 4000 }, (_, i) => `Line ${i} of the long readme.\n`).join('\n'))
+      try {
+        readerSays('agent_message', 'It is all in `README.md`: read it there.')
+        await waitFor(() => hasText('.reader .md-file', 'README.md'), 'its link')
+        await nap(400)
+        const link = "[...document.querySelectorAll('.reader .md-file')].at(-1)"
+        await js(`(e => (r => e.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: r.left + 5, clientY: r.top + 5 })))(e.getBoundingClientRect()))(${link})`)
+        await waitFor(() => hasText('.link-peek .lp-md', 'Line 3'), 'its card')
+        const out = await js<string>("(r => r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth ? JSON.stringify(r) : '')(document.querySelector('.link-peek').getBoundingClientRect())")
+        if (out) throw new Error(`the card is past the window: ${out}`)
+        const at = () => js<number>("document.querySelector('.reader-scroll').scrollTop")
+        const chat = await at()
+        const [x, y] = await js<number[]>("(r => [r.left + r.width / 2, r.top + r.height / 2].map(Math.round))(document.querySelector('.link-peek .lp-md').getBoundingClientRect())")
+        w.webContents.sendInputEvent({ type: 'mouseMove', x, y })
+        for (let i = 0; i < 6; i++) w.webContents.sendInputEvent({ type: 'mouseWheel', x, y, deltaX: 0, deltaY: -400, canScroll: true }), await nap(60)
+        await waitFor(() => js<boolean>("document.querySelector('.link-peek .lp-md').scrollTop > 200"), 'the card scrolled')
+        if ((await at()) !== chat) throw new Error('the chat scrolled under it')
+        await js("(e => e.scrollTo(0, e.scrollHeight))(document.querySelector('.link-peek .lp-md'))")
+        await waitFor(() => hasText('.link-peek .lp-md', 'Line 1600'), 'more of it')
+        await js("document.querySelector('.link-peek .lp-md').focus()")
+        await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))")
+        await waitFor(async () => !(await has('.link-peek')), 'Esc closes it')
+        if (!(await js<boolean>(`document.activeElement === ${link}`))) throw new Error('the focus is not back on its link')
+        await js('document.activeElement.blur()')
+      } finally {
+        writeFileSync(readme, was)
+      }
+    }, async () => !(await has('.link-peek'))],
     // Frosted's fill under the open tab follows it as a title changes its size, or an earlier tab's: never over the +
     ['tab-fill', async () => {
       designWas = (await rpc<View>('state')).settings.design ?? 'classic'

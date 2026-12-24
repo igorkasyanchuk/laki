@@ -16,6 +16,7 @@ import { DOCK_ICONS, dockPng } from './dock'
 import { ago, showAvatars } from './Info'
 import { Loading, type NewWsParams, type Shot, SnapSkeleton, videoCommand, wsTasks } from './panels'
 import type { AppInfo, SkillInfo } from './Settings'
+import { type PeekText, peekText } from './peek'
 import { designTraits, FONT_SIZE, PAGE_ZOOMS } from './settingsBase' // E8: not the Settings page, which loads as it opens
 import { PICKER_KEY } from './Picker'
 import { ANSWER_KEYS, isKeyId, type KeyId, keyMap, keyShow, setSendKey } from '../../shared/keys'
@@ -1326,11 +1327,9 @@ export function App() {
   }
   // a hovered file of the tab's workspace or its storage folder (one not there: the workspace's file of that name),
   // fileRead's answer's `what` (a picture's data URL, a text's); null: no card; undefined: not one of the workspace's
-  const PEEK_TEXT = 50 * 1024 // a Markdown or text file's hover card: 50 KB at most
-  const peekFile = (id: string, path: string, what: 'image' | 'text') => {
+  const peekFile = (id: string, path: string, what: 'image' | 'text'): Promise<PeekText | undefined | null> | undefined => {
     const w = view?.workspaces.find(x => x.id === byId(id)?.workspace)
-    // a text file over PEEK_TEXT: no card (null: its path's tooltip), however much the daemon read of it
-    const read = (storage: boolean, p = path) => api.call<{ image?: string; text?: string; size?: number }>('fileRead', { ws: w!.id, path: p, storage }).then(r => (what === 'text' && (r.size ?? 0) > PEEK_TEXT ? null : r[what]))
+    const read = (storage: boolean, p = path) => api.call<{ image?: string; text?: string; size?: number }>('fileRead', { ws: w!.id, path: p, storage }).then(r => (what === 'text' ? peekText(r.text, r.size) : r.image)) // U165: a big text's start
     if (w && path.startsWith(`${w.path}/`))
       return read(false).catch(async e => {
         if (!/ENOENT|no such file/i.test(String(e?.message ?? e))) throw e // a real failure is said, not hidden
@@ -1340,9 +1339,9 @@ export function App() {
     if (w?.storage && path.startsWith(`${w.storage}/`)) return read(true)
   }
   // a Markdown file's card: the workspace's and its storage folder's only (anywhere else on this Mac: no card)
-  const peekText = (id: string) => (path: string) => peekFile(id, path, 'text') ?? Promise.resolve(null)
+  const peekDoc = (id: string) => (path: string) => peekFile(id, path, 'text') ?? Promise.resolve(null)
   const peekImage = (id: string) => (path: string) => {
-    const mine = peekFile(id, path, 'image')
+    const mine = peekFile(id, path, 'image') as Promise<string | undefined | null> | undefined
     if (mine) return mine
     const w = view?.workspaces.find(x => x.id === byId(id)?.workspace)
     if (w?.host) return Promise.reject(new Error('Not a file of this workspace')) // a full path on its host: not this Mac's
@@ -1840,6 +1839,7 @@ export function App() {
     proofImage: (t, path) => call<{ image?: string }>('fileRead', { ws: t.workspace, path, storage: true }).then(r => r.image),
     files: t => (w => (w ? api.call<FileList>('files', { ws: w.id }).then(r => ({ files: r.files, root: w.path, at: w.paths?.[0] })) : Promise.resolve({ files: [] })))(view?.workspaces.find(x => x.id === t.workspace)), // #8: its answers' paths
     openAt: (t, path, line, editor) => (w => w && (p => (editor ? panelApi(w).openFile(p) : panelApi(w).preview(p, line)))(path.startsWith(`${w.path}/`) ? path.slice(w.path.length + 1) : path))(view?.workspaces.find(x => x.id === t.workspace)), // an absolute one inside it (Glob's): as the panel reads it
+    peek: (t, path, kind) => (w => (w ? (kind === 'img' ? peekImage : peekDoc)(t.id)(path.startsWith('/') ? path : `${w.path}/${path}`) : Promise.resolve(null)))(view?.workspaces.find(x => x.id === t.workspace)), // U165: a file's hover card
     drag: bridge?.dragOut && ((t, path) => (w => w?.path && !w.host && bridge!.dragOut!(`${w.path}/${path}`, w.path))(view?.workspaces.find(x => x.id === t.workspace))),
     spend: hasCap(view, 'ws.spend') ? t => call<SpendView>('wsSpend', { ws: t.workspace }) : undefined,
     ...(hasCap(view, 'spend.time') && { turnTime: (t: TabView) => call<SpendView>('wsSpend', { ws: t.workspace, tab: t.id, last: true }).then(r => r.time) }), ...(hasCap(view, 'context.excise') && { coldTrim: (t: TabView) => (t.preset === 'claude' && t.resumeId && !view?.workspaces.find(w => w.id === t.workspace)?.host ? { tabs: [{ id: t.id, name: t.name }], list: tab => call<{ heavy: Heavy[] }>('contextExcise', { tab }), fork: (tab, ids) => call<{ tab: string }>('contextExcise', { tab, ids }).then(r => (carryDraft(tab, r.tab, readerApi.draft), selectTab({ id: r.tab, workspace: t.workspace }))) } : undefined) }), ...(hasCap(view, 'handover.fresh') && { freshSession: (t: TabView) => call<{ tab: string }>('tabHandover', { tab: t.id, fresh: true }).then(r => (carryDraft(t.id, r.tab, readerApi.draft), selectTab({ id: r.tab, workspace: t.workspace }))) }), // a turn card's Time line; C4's Trim and fork, New session
@@ -1865,8 +1865,8 @@ export function App() {
     fork: t => void call<WorkspaceView>('turnFork', { ws, n: t.n }).then(w => showNew(w.id), () => {}),
   })
   // a kept pane's (ui.tsx Kept) terminal, Reader and turns call the latest render's, never the one it was kept from
-  const paneNow = useRef({ openPath, openCode, selectionTo, peekImage, peekText, readerApi, turnApi })
-  paneNow.current = { openPath, openCode, selectionTo, peekImage, peekText, readerApi, turnApi }
+  const paneNow = useRef({ openPath, openCode, selectionTo, peekImage, peekDoc, readerApi, turnApi })
+  paneNow.current = { openPath, openCode, selectionTo, peekImage, peekDoc, readerApi, turnApi }
   const readerLive = useMemo(() => new Proxy({} as ReaderApi, { get: (_, k) => (paneNow.current.readerApi as Record<string | symbol, unknown>)[k] }), [])
   const turnLive = (ws: string) => new Proxy({} as TurnApi, { get: (_, k) => (paneNow.current.turnApi(ws) as Record<string | symbol, unknown>)[k] })
   // what a pane's body and foot draw from (Panes' deps): its tab, its workspace, the settings and state they read

@@ -98,3 +98,8 @@ message's place in the whole chat (places.ts `rowKey`), so as the window slides 
 browser's scroll anchoring holds what you read; the opened hidden runs are kept by those places too. A chat's code blocks
 have *Wrap* (MarkdownView.tsx, one choice for all, `laki.codeWrap`), and its table is 70% of the pane at most
 (`.md-table.in-chat`, `cqb`: `.reader-scroll` is a size container) and scrolls under its header.
+
+**A file's hover card in the Reader** (U165): an answer's file link has the terminal's card (LinkPeek.tsx `usePeek`, a PR link's too), read
+by `ReaderApi.peek` (App's `peekImage`, `peekDoc`), for a picture, a Markdown file or a plain text (peek.ts `peekOf`: never
+`.env`); a click on the card opens the file. From the keyboard the focused link shows it, Tab goes in, Esc closes it. A touch
+screen has no hover: a tap opens the file.

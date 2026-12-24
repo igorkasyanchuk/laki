@@ -17,6 +17,7 @@ import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
 import { ask, BigPic, closeTo, Icon, IconButton, type MenuItem, ON, openFrom, ScrollEdge, useMenu, useNear } from './ui'
 import { clock } from './clock'
+import type { PeekKind, PeekText } from './peek'
 import { holdAt, joinTail, readAt, readKeep, readPlaces, rowKey } from './places'
 import { replySays, splitReply, typedOf, withReply } from '../../shared/promptHistory'
 import { UserMsgActions } from './UserMsg'
@@ -71,7 +72,7 @@ export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the 
   mentions?: (tab: TabView) => Mention[]; run?: (tab: TabView, text: string, same?: boolean) => unknown; proof?: (tab: TabView) => Proof | undefined;
   openProof?: (tab: TabView, path: string) => void; proofImage?: (tab: TabView, path: string) => Promise<string | undefined>; spend?: (tab: TabView) => Promise<SpendView>; composer?: (tab: TabView) => ReactNode /* C13: the extensions placed over its prompt box (Widgets.tsx ComposerMarks) */; turnChips?: (tab: TabView,
   marks: TurnMark[]) => React.ReactNode; drag?: (tab: TabView, path: string) => void; files?: (tab: TabView) => Promise<{ files: string[]; root?: string; at?: string /* F6: the folder of it the agent starts in */ }>;
-  openAt?: (tab: TabView, path: string, line?: number, editor?: boolean) => void; next?: (sent: string) => void /* Send and next's jump (App's nextNeed) */; nextKey?: string;
+  openAt?: (tab: TabView, path: string, line?: number, editor?: boolean) => void; peek?: (tab: TabView, path: string, kind: PeekKind) => Promise<PeekText | undefined | null> /* U165 */; next?: (sent: string) => void /* Send and next's jump (App's nextNeed) */; nextKey?: string;
   artifacts?: (tab: TabView) => Promise<ArtPick[]> /* its box's Artifacts…: the picked ones' paths in the message (ArtPick.tsx) */ } // drag (C10): a turn's file dragged out to Finder or any app // turnChips
   // (P5): a turn's chips from turn place extensions; review, undo: its last turn's changes (the card); mentions: @'s workspaces and projects; run: F6, a shell
   // block's command typed into the workspace's terminal
@@ -550,7 +551,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     if (!known || !api.openAt) return undefined
     const there = (q: string) => [q, `${known.at}/${q}`].find(f => known.files.has(f)) // F6: from the repo's root, else from the agent's folder of it
     const has = (p: string) => there(known.root && p.startsWith(`${known.root}/`) ? p.slice(known.root.length + 1) : p.replace(/^\.\//, ''))
-    return { has, open: (path: string, line?: number, editor?: boolean) => api.openAt!(tab, path, line, editor) }
+    return { has, open: (path: string, line?: number, editor?: boolean) => api.openAt!(tab, path, line, editor), ...(api.peek && { peek: (path: string, kind: PeekKind) => api.peek!(tab, path, kind) }) }
   }, [known, tab.id])
   const allowed = useSame(tab.allowed)
   const marks = useSame(tab.marks)

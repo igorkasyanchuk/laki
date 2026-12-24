@@ -212,7 +212,7 @@ export function bodyOf(app: AppCtx) {
                     onCode={(path, line, other) => paneNow.current.openCode(id)(path, line, other)}
                     codeTo={settings.fileClick === 'editor' ? 'editor' : 'preview'}
                     image={path => paneNow.current.peekImage(id)(path)}
-                    text={path => paneNow.current.peekText(id)(path)}
+                    text={path => paneNow.current.peekDoc(id)(path)}
                     cwd={view?.workspaces.find(x => x.id === byId(id)?.workspace)?.path}
                     where={bridge && (path => api.call<{ path?: string }>('tabPath', { tab: id, path }).then(r => r.path))}
                     onClip={text => void clipCopy(byId(id), text, settings.termClip)}
