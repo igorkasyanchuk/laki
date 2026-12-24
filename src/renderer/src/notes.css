@@ -1,0 +1,27 @@
+/* E40: out of styles.css (first load), whole and in their order there: only this page draws them. First here: what follows wins a tie, as before */
+.notes-side { flex: none; width: 290px; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--side); }
+.notes-find { align-items: center; gap: var(--sp-3); margin: 10px 10px 6px; padding: 0 var(--sp-4); height: 30px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--muted); }
+.notes-find:focus-within { border-color: var(--accent); }
+.notes-colors { display: flex; flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-1) var(--sp-5) var(--sp-4); }
+.notes-dot { width: 14px; height: 14px; padding: 0; border: 2px solid transparent; border-radius: 50%; background: var(--tab-c); background-clip: padding-box; box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 14%, transparent); }
+.notes-dot:hover { transform: scale(1.15); background: var(--tab-c) padding-box; }
+.notes-dot.on { box-shadow: 0 0 0 2px var(--side), 0 0 0 3.5px var(--tab-c); }
+.notes-list { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-1) var(--sp-3) var(--sp-5); }
+.notes-none { padding: var(--sp-4) var(--sp-4); }
+.note-row::before { content: ''; position: absolute; left: 4px; top: 10px; bottom: 10px; width: 3px; border-radius: var(--r-xs); background: var(--tab-c, transparent); }
+.note-row:hover { background: var(--hover); }
+.note-row.on { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.note-row-head { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.note-row-head b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-3); font-weight: 600; }
+.note-prev { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--fs-2); line-height: 1.4; color: var(--muted); }
+.note-when { font-size: var(--fs-1); color: color-mix(in srgb, var(--muted) 80%, transparent); }
+.note-edit { flex: 1; min-width: 0; overflow-y: auto; padding: 28px 40px 80px; }
+.note-page { max-width: 860px; margin: 0 auto; }
+.note-head { display: flex; align-items: center; gap: var(--sp-2); }
+.note-title::placeholder { color: color-mix(in srgb, var(--muted) 60%, transparent); }
+.note-color { flex: none; width: 18px; height: 18px; margin: 0 6px; padding: 0; border-radius: 50%; border: 1px dashed color-mix(in srgb, var(--fg) 30%, transparent); background: var(--tab-c, transparent); }
+.note-color.set { border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent); }
+.note-meta { margin: 6px 0 18px; }
+.narrow .notes-side { width: auto !important; max-height: 38%; border-right: none; border-bottom: 1px solid var(--line); }
+.narrow .note-edit { padding: var(--sp-6) var(--sp-6) 60px; }
+.narrow .note-edit .editor-wrap { margin: 0 -8px; }

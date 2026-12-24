@@ -1,0 +1,20 @@
+/* E40: out of styles.css (first load), whole and in their order there: only this page draws them. First here: what follows wins a tie, as before */
+.switch-text .set-new { margin-left: 6px; vertical-align: 1px; }
+.set-scope { display: flex; align-items: baseline; gap: var(--sp-4); padding: var(--sp-4) var(--sp-5); border: 1px solid var(--line); border-radius: calc(var(--radius) + var(--r-s)); background: color-mix(in srgb, var(--fg) 4%, transparent); font-size: var(--fs-3); line-height: 1.5; }
+.set-scope > .set-scope-tag { flex: none; color: var(--fg); border-color: var(--line); font-weight: 600; }
+.action-slug-row .action-slug.bad { border-color: var(--error); }
+.tpl-head { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.tpl-name:hover { color: var(--accent); }
+.scripts-tabs { display: flex; flex-wrap: wrap; gap: var(--sp-1); border-bottom: 1px solid var(--line); }
+.form .scripts-import { position: absolute; right: 8px; bottom: 8px; flex-direction: row; align-items: center; gap: var(--sp-3); color: var(--muted); cursor: var(--cur-act); font-size: var(--fs-2); background: var(--bg); padding: 1px var(--sp-2); border-radius: var(--r-s); }
+.form .scripts-import:hover { color: var(--fg); }
+.setting-box .switch-row .seg button { display: inline-flex; align-items: center; padding: var(--sp-2) var(--sp-4); font-size: var(--fs-2); }
+.skill-old { padding: var(--sp-4) var(--sp-5); margin-bottom: 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: calc(var(--r-l) + var(--r-xs)); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.page-body > .project-page { margin: 0 auto; display: flex; flex-direction: column; gap: var(--sp-5); }
+.settings-main.form.pp-settings { padding: 0; overflow: visible; max-width: none; }
+.pp-settings > .set-title { display: none; }
+.mem-text { overflow-wrap: anywhere; }
+.mem-text > .md > :last-child { margin-bottom: 0; }
+.mem-foot { display: flex; align-items: center; gap: var(--sp-1); }
+.mem:is(:hover, :focus-within) .mem-foot .ib { opacity: 1; }
+.mem-compact { display: inline-flex; gap: var(--sp-2); margin-left: auto; }

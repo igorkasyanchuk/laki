@@ -2,6 +2,7 @@
 // Settings.tsx re-exports it.
 import { createContext, type KeyboardEvent, type MouseEvent, type ReactNode, useContext, useEffect, useId, useRef } from 'react'
 import { HELP } from '../../shared/settingsMap'
+import './settingsKit.css'
 
 // a switch row's text: what it is, and under it a line on what it does
 // a hint's {{variables}} set apart (code.var), easier to pick out of a sentence

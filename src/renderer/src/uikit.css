@@ -1,3 +1,25 @@
+/* E40: out of styles.css (first load), whole and in their order there: only this page draws them. First here: what follows wins a tie, as before */
+.ext-card-head { display: flex; align-items: center; gap: var(--sp-4); min-height: 26px; }
+.ext-card-head > button { flex: none; white-space: nowrap; }
+.ext-card-head.sub { margin-top: 4px; }
+.ext-tile { max-width: 100%; margin: 0; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--side); box-shadow: var(--lift-2); }
+.ext-tile.in-bar { height: 30px; padding: 0 var(--sp-4); display: flex; align-items: center; }
+.narrow .ext-tile { max-width: 100%; }
+.narrow .ext-card-head { flex-wrap: wrap; }
+.narrow .ext-card-head .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.ext-card-head select { width: auto; flex: none; }
+.starter-look .ext-tile { max-width: 100%; }
+.kit-card .ext-card-head { flex-wrap: wrap; }
+.kit-card-head .seg { margin-left: auto; }
+.kit-blurb { flex-basis: 100%; min-width: 0; }
+.kit-groups { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.kit-groups > button { height: 26px; padding: 0 var(--sp-4); border-radius: var(--r-pill); font-size: var(--fs-2); }
+.kit-groups > button.none { opacity: 0.45; }
+.kit-can .kit-card-head { gap: var(--sp-3); }
+.kit-can .ext-card-head > .kit-blurb { white-space: normal; line-height: 1.45; }
+.kit-can .kit-json pre { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 40px; }
+.kit-can .ext-stage.kit-can-look { min-height: 0; padding: var(--sp-5); }
+.kit-json pre { margin: 0; max-height: 180px; overflow: auto; padding: var(--sp-4) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--bg); font-size: var(--fs-1); line-height: 1.45; }
 /* Settings › Extensions › UI kit (UiKit.tsx): out of the window's first load, it loads with the page (npm run size) */
 /* from styles.css, in its order, before this file's own */
 .kit-icons { display: flex; flex-direction: column; gap: var(--sp-5); } .kit-icons-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); } .kit-icons-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; gap: var(--sp-5); }
