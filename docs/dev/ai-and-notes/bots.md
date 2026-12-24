@@ -184,6 +184,9 @@ closed unmerged: `blockerFailed`) tells each bot with a task on it that another 
 user's word; `hops` travel with it (`BOT_HOPS`: past it "too many hand-offs: ask the user"), `BOT_SENDS` a day
 (`Bot.sent`), `Bot.talk` (`closed`: none may message it; `to`: the ones it may message), an off one refuses; without
 `wait` the answer comes back as Laki's line "From <name>:", with it the call returns it (10 minutes at most).
+A109: a workspace that turn starts or messages (`botCalled`, the turn's sender: `aiTurn`'s `by`) is kept as owed to the asker and
+its thread (`Bot.owes`, state.json): its accepted Done: is told there once (`doneUp`, not twice to a lead), or that nothing more comes
+(`owesTick`: archived, off, followed no more; `botRm`); the first answer says the work goes on.
 R103: each such message and each routine's ask is kept in the recipient's folder (`asks.json`, 0600, `botRun`'s
 `keep`) from queued to answered or failed; after a restart `asksBack` asks a queued one again (its sender still may
 message it, else told why), and one cut mid-turn is said to its sender once and its run ended (`askHooks`: schedule.ts

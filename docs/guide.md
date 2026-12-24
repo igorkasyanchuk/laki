@@ -3282,7 +3282,8 @@ while it's in sight, three at a time; one you clicked in stays, and *Stop* ends 
 **Folders** gives it folders to read, or *Read & write* (never `/`, your home or Laki's data folder); a file it writes
 over goes to the Trash first, with *Undo* in its Activity; a delete or move
 there is a card. It can message another bot (Settings › General › *Other bots*: none may message it, or it may message
-only the ones ticked), 50 a day, at most 3 hand-offs in a chain; such a message is never your word.
+only the ones ticked), 50 a day, at most 3 hand-offs in a chain; such a message is never your word. The bot that asked
+hears twice: that the other took it on, and what came of it once it's done (or that nothing will).
   *Rooms*: a group's ⋯ › *Open room* is one chat for its bots: name one with @ (or @everyone), or give each bot a
   few topic words and a message with one bot's word goes to it (a fallback bot takes the rest). The line over the
   box says who gets it before you send; bots naming each other hand off at most 3 times, @everyone is one round. Under

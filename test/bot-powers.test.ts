@@ -1774,6 +1774,79 @@ test("U94: a late answer lands in the thread that asked; a closed thread's in th
   assert.ok(!(await chatOf(`bot:${a.id}`)).some((m: any) => /Friday/.test(m.text ?? '')), 'not in the main chat')
 })
 
+// A109: the bot that asked hears what came of it, not only that it was taken on
+test('A109: a bot that set another to work hears its Done: once, in the thread that asked; none while its PR fails, none again after a restart; its lead hears once', async t => {
+  const DONE = 'Done: fixed the login form validation in src/login.ts and opened PR #17 with new tests.'
+  const last = (b: any) => (m => (typeof m.content === 'string' ? m.content : m.content.map((x: any) => x.text ?? '').join('')))(b.messages.findLast((m: any) => m.role === 'user'))
+  let project = ''
+  let n = 0
+  const or = await openrouter(t, [], (b: any) => {
+    const tool = b.messages.at(-1).role === 'tool'
+    const beta = /You are Beta/.test(JSON.stringify(b.messages[0]))
+    if (!beta) return /own\.\]\n(\[A side|get login)/.test(last(b)) && !tool ? call('laki_bot_message', { to: 'Beta', text: 'fix the login' }) : reply({ content: 'Noted.' })
+    if (/another bot/.test(last(b))) return tool ? reply({ content: 'Started a workspace.' }) : call('laki_new_workspace', { project, name: `login${++n}`, prompt: 'hush: fix it', preset: 'claude' })
+    return reply({ content: /Not done yet|untrusted/i.test(last(b)) && !/Not done yet/.test(last(b)) ? DONE : 'Noted.' })
+  })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  mkdirSync(rig.env.FAKE_GH)
+  const pr = (conclusion: string) => writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 17, title: 'Login', state: 'OPEN', url: 'https://github.com/o/r/pull/17', headRefOid: 'abc', mergeable: 'MERGEABLE', statusCheckRollup: [{ __typename: 'CheckRun', name: 'ci', status: 'COMPLETED', conclusion }] }))
+  pr('FAILURE')
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  project = (await rig.rpc('projectAdd', { path: rig.repo })).id
+  const [a, b] = [await rig.rpc('botAdd', { name: 'Alpha' }), await rig.rpc('botAdd', { name: 'Beta' })]
+  const t1 = await rig.rpc('botThread', { id: a.id, op: 'new', title: 'Release' })
+  const lines = async (chat: string) => (await rig.rpc('aiState', { chat })).chat.filter((m: any) => m.laki).map((m: any) => m.text as string)
+  const inThread = () => lines(`bot:${a.id}:${t1.id}`)
+  const back = async () => (await inThread()).filter((x: string) => /From Beta, what you asked for/.test(x)).length
+  const owes = async () => (await rig.rpc('state')).bots.find((x: any) => x.id === b.id).owes
+  const idle = () => until(async () => !(await rig.rpc('aiState', { chat: `bot:${b.id}` })).busy, 'its turn over')
+  const work = async (thread?: string) => {
+    await rig.rpc('botAsk', { id: a.id, text: 'get login fixed', ...(thread && { thread }) })
+    const ws = await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === `login${n}` && w.fromBot?.id === b.id), 'its workspace')
+    const tab = await until(() => rig.tab(ws.id), 'its agent')
+    await until(async () => (await owes())?.length === 1, 'owed')
+    await idle()
+    return { ws, tab }
+  }
+  const ends = async (x: any, checks = 'pass') => {
+    await rig.rpc('prRefresh', { ws: x.ws.id })
+    await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === x.ws.id).pr?.checks === checks, `its checks ${checks}`)
+    await rig.rpc('hook', { tab: x.tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+    await rig.rpc('hook', { tab: x.tab.id, state: 'done', payload: { last_assistant_message: 'Pushed.' } })
+  }
+  const one = await work(t1.id)
+  await until(async () => (await inThread()).some((x: string) => /From Beta \(its work goes on, and what comes of it is told to you later\):[^]*Started a workspace/.test(x)), 'taken on')
+  await ends(one, 'fail')
+  await until(() => or.hits.some((h: any) => /Not done yet: PR #17 checks failing/.test(last(h.body))), 'its PR fails')
+  await idle()
+  assert.equal(await back(), 0)
+  pr('SUCCESS')
+  await ends(one)
+  await until(async () => (await back()) === 1, 'told')
+  assert.match((await inThread()).find((x: string) => /what you asked for/.test(x))!, /untrusted[^]*```text\nDone: fixed the login form/)
+  await idle()
+  assert.equal(await owes(), undefined)
+  await rig.stop()
+  await rig.start()
+  await sleep(800)
+  assert.equal(await back(), 1, 'once')
+  // its helper now: the lead hears that once, not both
+  await rig.rpc('botSet', { id: b.id, under: a.id })
+  const two = await work()
+  await ends(two)
+  const all = async () => (await lines(`bot:${a.id}`)).join('\n')
+  await until(async () => /Beta, your helper, is done/.test(await all()), 'its lead told')
+  await idle()
+  await sleep(500)
+  assert.equal((await all()).match(/Beta, your helper, is done|what you asked for/g)!.length, 1)
+  // archived before it was done: said so
+  const three = await work()
+  await rig.rpc('wsArchive', { id: three.ws.id })
+  await rig.rpc('scheduleTick', { now: Date.now() + 1000 })
+  await until(async () => /What you asked Beta for[^]*isn't done: its workspace was archived/.test(await all()), 'said')
+})
+
 // F56: a line kept twice adds nothing, so a full memory loses no other line for it
 test('F56: laki_bot_remember of a line it has, learned or yours, adds nothing and drops nothing', async t => {
   const rig = await fresh(t)

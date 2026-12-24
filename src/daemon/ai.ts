@@ -55,7 +55,7 @@ import { inBatches } from '../shared/batch.ts'
 import { retried } from './aiRetry.ts'
 import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
-import { botKeyDrop, botTurnEnd, botChat, findBot, turnMay, type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botDoneUp, botsWake } from './bots.ts'
+import { botKeyDrop, botTurnEnd, botChat, findBot, turnMay, type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botsWake, type BotFrom } from './bots.ts'
 import type { BotWake } from './bots.ts'
 import { clientBotTurn } from './clientBots.ts'
 import { batchPick } from './botBatch.ts'
@@ -295,7 +295,7 @@ export function aiMayAlert(chat?: string) {
 // ended: a spec's or brainstorm's chat unused PLAN_CHAT_IDLE: the next ask starts it again, empty
 type Thread = { id: string; file: string; chat: AiMsg[];
   memo?: MemoryFrom /* F10: its turn's ask's source (bots.ts botRemember) */; resume: Record<string, string | undefined>; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; autoYes?: string[] /* Never ask: its cards, Yes once the turn ends */; signal?: AbortSignal /* its turn's: Stop (laki_bot_run's command ends with it) */; shots?: string[]; queue?: Queued[];
-  going?: Queued[] /* R43: out of the queue, its ask not in the chat yet */; rec?: ReturnType<typeof turnRec> /* F45: a bot's turn, recorded (botTurns.ts) */; trace?: AiTrace[] /* A62: this turn's tools, for its answer */; turnAt?: number /* its start: Activity's Open turn */; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number; origin?: string /* Bots' Activity: where a turn not the user's own came from */; lastIn?: number; lastModel?: string /* its last ask's input tokens: R11's context */ } // hops: the hand-offs this turn came through (another bot's, an agent's, Telegram's below Control) // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
+  going?: Queued[] /* R43: out of the queue, its ask not in the chat yet */; rec?: ReturnType<typeof turnRec> /* F45: a bot's turn, recorded (botTurns.ts) */; trace?: AiTrace[] /* A62: this turn's tools, for its answer */; turnAt?: number /* its start: Activity's Open turn */; own?: boolean; by?: BotFrom['sender'] /* A109: the bot whose message its turn answers */; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number; origin?: string /* Bots' Activity: where a turn not the user's own came from */; lastIn?: number; lastModel?: string /* its last ask's input tokens: R11's context */ } // hops: the hand-offs this turn came through (another bot's, an agent's, Telegram's below Control) // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
 const threads = new Map<string, Thread>()
 // what you send while it answers (aiAsk queue): the next ask as the answer ends (any end, Stop too); aiUnqueue drops one
 // first. rpc: its sender's own (your window's, a phone's with remote access's gates): it runs with it, never with the ask
@@ -675,7 +675,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   say(t, 'user', ask, images, p.laki)
   onAccepted?.()
   if (p.sender || p.files?.length) Object.assign(t.chat.at(-1)!, { ...(p.sender && { from: p.sender }), ...(p.files?.length && { files: p.files }) }), changed(t)
-  Object.assign(t, { memo: p.memo ?? (from ? { kind: 'chat', label: from } : { kind: 'chat', ...(botThreadOf(t.id) && { ref: botThreadOf(t.id) }) }), own: !from && !p.batch, origin: p.batch ? 'your answers' : from && originOf(p, ask, from), said: from ? undefined : ask, relayed: false, rpc, hops: p.sender || p.hops ? Math.max(1, Number(p.hops) || 1) : from && !p.laki ? 1 : 0 /* F12: a helper's Done: to its lead is a hop too */ }) // an agent's ask, Telegram below Control: a hand-off too (only Laki's wake-ups and routines are a bot's own turn)
+  Object.assign(t, { memo: p.memo ?? (from ? { kind: 'chat', label: from } : { kind: 'chat', ...(botThreadOf(t.id) && { ref: botThreadOf(t.id) }) }), own: !from && !p.batch, by: p.sender, origin: p.batch ? 'your answers' : from && originOf(p, ask, from), said: from ? undefined : ask, relayed: false, rpc, hops: p.sender || p.hops ? Math.max(1, Number(p.hops) || 1) : from && !p.laki ? 1 : 0 /* F12: a helper's Done: to its lead is a hop too */ }) // an agent's ask, Telegram below Control: a hand-off too (only Laki's wake-ups and routines are a bot's own turn)
   t.asked = false
   t.signal = ctl.signal
   t.shots = undefined
@@ -701,8 +701,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     void (said && say(t, 'ai', r.text || '(no answer)'), (said || t.asked) && keepTrace(t.chat, t.trace)) // A62: on its answer or its question, for the next turn's history
     if (said && r.cont) (t.chat.at(-1)!.ask = { id: randomBytes(6).toString('hex'), options: ['Continue'], cont: true }), changed(t) // R74: its summary at the ceiling: Continue goes on
     if (bot) clientBotTurn(t.id, r.text, t.asked ? t.chat.findLast(m => m.ask)?.ask : undefined, p.client) // X12: a client that asked it hears back (its webhook)
-    if (bot?.under && p.sender?.bot !== bot.under && !t.asked && /^\s*Done:/i.test(r.text)) botDoneUp(bot, r.text, t.hops ?? 0) // F12: a helper's Done: to its lead (one its lead asked for goes back by laki_bot_message)
-    if (bot) botTurnEnd(t.id, r.text, !!t.asked, !!t.own, tg) // F16: a lane's Done: or ask, a line in the main chat; A107: your turn's Done: looked at
+    if (bot) botTurnEnd(t.id, r.text, !!t.asked, { own: !!t.own, tg, hops: t.hops ?? 0, by: p.sender?.bot, woken: !!p.laki && !!onAccepted }) // F16: a lane's Done: or ask, a line in the main chat; A107: your turn's Done: looked at; A112: a helper's to its lead once nothing says otherwise
     return { text: r.text, ...(p.laki && r.cost && { cost: r.cost }), ...(bot && t.asked ? (m => m && { asks: { chat: t.id, id: m.ask!.id, text: m.text } })(t.chat.findLast(askOpen)) : {}) } // W9: the daemon's own ask (botRun: a Bot block's run counts it); W61: a question to the user, not an answer yet
   } catch (e) {
     const msg = ctl.signal.aborted ? 'stopped' : (e as Error).message
@@ -2437,7 +2436,7 @@ function botDid(t: Thread, a: Did) {
 export const aiBotDid = (chat: string, a: Did) => botDid(thread(chat), a) // botWork's botMessage, main.ts' send
 const refuseMine = (what: string, not: string) => `${what} is not my workspace's and never ask is on: ${not}. Say so in a line`
 // a bot's tool asks about its turn (botWork.ts): the user's own or not, the hand-offs it came through; a card of its own
-export const aiTurn = (chat: string) => (t => ({ own: !!t.own, hops: t.hops ?? 0, signal: t.signal }))(asking(chat))
+export const aiTurn = (chat: string) => (t => ({ own: !!t.own, by: t.by, hops: t.hops ?? 0, signal: t.signal }))(asking(chat))
 export const aiCard = (chat: string, text: string, options: string[], act: AiAct) => card(asking(chat), text, options, act)
 // W8: a card of Laki's own, no turn at work (a batch held by a failed step): its buttons wait for the user
 export function aiCardNow(chat: string, text: string, options: string[], act: AiAct) {

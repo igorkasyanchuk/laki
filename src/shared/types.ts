@@ -1667,6 +1667,7 @@ export type Bot = { focus?: BotFocus /* A107: its main chat's (a thread's: BotTh
   tidy?: { at: number; plan: TidyPlan } // W5: Tidy memory's plan waiting for your Yes (its chat's card: botTidyAnswer)
   never?: true // Never ask: no cards and no questions, it decides by its instructions and memory (ai.ts neverAsks); unset, it ships, merges a green PR and archives on its own and asks for the rest
   wakes?: BotWakeAt[] // its check-ins (laki_bot_wake), BOT_WAKES at most
+  owes?: { ws: string; bot: string; thread?: string }[] // A109: workspaces another bot's message set it to work in: told once done
   joins?: BotJoin[] // A42: tabs it waits on together (laki_bot_wake's tabs), BOT_JOINS at most
   tasks?: BotTask[] // its own task list (laki_bot_tasks), BOT_TASKS open and BOT_TASKS done at most
   folders?: BotFolder[] // folders it may read (write: Read & write), BOT_FOLDERS at most

@@ -1374,6 +1374,46 @@ test("A108: a passed Done check's review notes and what isn't done reach the bot
   }
 })
 
+// A112: a helper's Done: goes up only once nothing says otherwise
+test("A112: a helper's Done: over a PR that conflicts isn't told to its lead, a restart included; once it's so, once", async t => {
+  const DONE = 'Done: fixed the login form validation in src/login.ts and opened PR #17 with new tests.'
+  const last = (b: any) => JSON.stringify(b.messages.findLast((m: any) => m.role === 'user'))
+  const or = await openrouter(t, [], (b: any) => reply({ content: /Not done yet/.test(last(b)) ? 'Blocked: the PR conflicts.' : /how is it/.test(last(b)) ? DONE : 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  mkdirSync(rig.env.FAKE_GH)
+  const pr = (mergeable: string) => writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 17, title: 'Login', state: 'OPEN', url: 'https://github.com/o/r/pull/17', headRefOid: 'abc', baseRefName: 'main', mergeable, statusCheckRollup: [{ __typename: 'CheckRun', name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }] }))
+  pr('CONFLICTING')
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const [lead, helper] = [await rig.rpc('botAdd', { name: 'Lead' }), await rig.rpc('botAdd', { name: 'Hand' })]
+  await rig.rpc('botSet', { id: helper.id, under: lead.id })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'login', bot: helper.id, botKey: BOT_KEY })
+  await until(() => rig.tab(ws.id), 'its agent')
+  const refresh = async (conflict: boolean) => (await rig.rpc('prRefresh', { ws: ws.id }), await until(async () => (w => w.pr && !!w.pr.conflict === conflict)((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id)), `conflict: ${conflict}`))
+  await refresh(true)
+  const idle = () => until(async () => !(await rig.rpc('aiState', { chat: `bot:${helper.id}` })).busy, 'its turn over')
+  const up = () => or.hits.filter((h: any) => /Hand, your helper, is done/.test(last(h.body))).length
+  const kept = () => (f => (existsSync(f) ? readFileSync(f, 'utf8') : ''))(join(rig.data, 'bots', lead.id, 'asks.json'))
+  await idle()
+  await rig.rpc('botAsk', { id: helper.id, text: 'how is it?' })
+  await until(() => or.hits.some((h: any) => last(h.body).includes('Not done yet: PR #17 conflicts with its base (login)')), 'said back')
+  await idle()
+  await sleep(400)
+  assert.deepEqual([up(), /is done/.test(kept())], [0, false])
+  await rig.stop()
+  await rig.start()
+  await sleep(800)
+  assert.equal(up(), 0, 'nothing after a restart')
+  pr('MERGEABLE')
+  await refresh(false)
+  await idle()
+  await rig.rpc('botAsk', { id: helper.id, text: 'how is it now?' })
+  await until(() => up() === 1, 'its lead hears')
+  await sleep(600)
+  assert.equal(up(), 1, 'once')
+})
+
 // W53: its PR's conflict wakes it once a head, never on GitHub's UNKNOWN after a push, never while Fix conflicts has it
 test('W53: a PR that conflicts: told once a head, none on UNKNOWN, held against its Done:, shown in its workspaces; laki_update_branch only for one it started', async t => {
   const DONE = 'Done: the login form checks its fields in src/login.ts, PR #17 has the tests.'

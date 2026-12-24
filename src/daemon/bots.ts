@@ -587,9 +587,9 @@ export function botSet(o: { id: string; name?: string; about?: string; instructi
   batchHooks.free?.() // W58
   return done(b)
 }
-// F12: a helper's Done: (ai.ts, as its turn ends) to its lead's chat as Laki's line, never a notice of yours (botAsks.ts):
+// F12: a helper's Done: (doneUp: once nothing says otherwise) to its lead's chat as Laki's line, never a notice of yours (botAsks.ts):
 // a hop (BOT_HOPS, its turn's own plus one); past them, or its lead off or paused, its chat says so and you read it there
-export function botDoneUp(b: Bot, text: string, hops: number) {
+function botDoneUp(b: Bot, text: string, hops: number) {
   const lead = state.bots?.find(x => x.id === b.under)
   if (!lead) return
   const no = lead.off ? `${lead.name} is off` : botsPaused() ? 'bots are paused' : hops + 1 > BOT_HOPS ? 'too many hand-offs' : ''
@@ -627,6 +627,7 @@ export function botTeam(o: { team?: unknown; helpers?: unknown; names?: unknown;
 // stay (their Created by names it still). Its ask stopped and its chat forgotten first (main.ts: ai.ts')
 export function botRm(o: { id: string }) {
   const b = findBot(o.id)
+  owedSay(b, () => true, `What you asked ${b.name} for isn't done: it was deleted. Nothing more comes of it by itself`) // A109
   state.bots = state.bots!.filter(x => x.id !== b.id)
   tgWsGone(botChat(b.id)) // A49: its Telegram topic
   pending.delete(b.id), followsOff(b.id) // no event of its written again, no tab waited on
@@ -838,12 +839,61 @@ function holdDone(b: Bot, chat: string, fact: string, about?: string[], hops = 0
 }
 // a turn of its ended (ai.ts aiAsk): a lane's line in the main chat; A107: a Done: at the end of the user's own turn
 // looked at as a wake-up's is; tg: the turn came from Telegram, so its held Done: goes there (one from the window: never)
-export function botTurnEnd(chat: string, text: string, asked: boolean, own: boolean, tg: boolean) {
+// by: the bot whose message it answered (its answer goes back to it by itself); woken: botsWake looks at it
+export function botTurnEnd(chat: string, text: string, asked: boolean, o: { own: boolean; tg: boolean; hops: number; by?: string; woken: boolean }) {
   if (botThreadOf(chat)) botLaneEnd(chat, text, asked)
   const b = botOf(chat)
-  if (!b || !own || asked || !wake || !/^\s*Done:/i.test(text)) return
+  if (!b || o.woken || asked || !wake || !/^\s*Done:/i.test(text)) return
   const { fact, ws } = against(b, chat)
-  if (fact) setImmediate(holdDone, b, chat, fact, tg ? ws : undefined) // once this turn has let go of the chat
+  if (!fact) return doneUp(b, text, o.hops, ws, o.by)
+  if (o.own) setImmediate(holdDone, b, chat, fact, o.tg ? ws : undefined) // once this turn has let go of the chat
+}
+// A112: a Done: nothing speaks against (against), to who waits on it: its lead (F12; one its lead asked for goes back by
+// laki_bot_message), then the bots that asked for these workspaces (A109), each once
+function doneUp(b: Bot, text: string, hops: number, ws: string[], by?: string) {
+  if (b.under && by !== b.under) botDoneUp(b, text, hops)
+  owedSay(b, x => ws.includes(x.ws) && x.bot !== by && x.bot !== b.under, `From ${b.name}, what you asked for. ${untrusted('Its answer')}\n${fenced(redact(text.trim()).slice(0, 2000))}`, hops)
+  owedDrop(b, x => ws.includes(x.ws))
+}
+// A109: another bot's message set it to work: a workspace it started or messaged in that turn (Bot.owes), told to that bot
+// (in the thread it asked from) once it's Done:, or that nothing more comes. ponytail: the 50 newest a bot; one it starts
+// in a later turn of its own isn't linked
+const OWES_MAX = 50
+export function botOwes(bot: string, by: BotFrom['sender'], ws?: string) {
+  const b = state.bots?.find(x => x.id === bot)
+  if (!b || !by || !ws || by.bot === bot || b.owes?.some(x => x.ws === ws && x.bot === by.bot && x.thread === by.thread)) return
+  b.owes = [...(b.owes ?? []), { ws, bot: by.bot, ...(by.thread && { thread: by.thread }) }].slice(-OWES_MAX)
+  save()
+}
+export const owesTo = (bot: string, asker: string, thread?: string) => !!state.bots?.find(x => x.id === bot)?.owes?.some(x => x.bot === asker && x.thread === thread)
+type Owed = NonNullable<Bot['owes']>[number]
+function owedDrop(b: Bot, is: (x: Owed) => boolean) {
+  const left = b.owes?.filter(x => !is(x)) ?? []
+  if (left.length === (b.owes?.length ?? 0)) return
+  if (left.length) b.owes = left
+  else delete b.owes
+  save()
+}
+function owedSay(b: Bot, is: (x: Owed) => boolean, what: string, hops = 0) {
+  const all = (b.owes ?? []).filter(is)
+  for (const x of all.filter((x, i) => all.findIndex(y => y.bot === x.bot && y.thread === x.thread) === i)) {
+    const to = state.bots?.find(y => y.id === x.bot)
+    if (!to) continue
+    // as botDoneUp's; and its message to this one still allowed, as one kept over a restart
+    const no = to.off ? `${to.name} is off` : botsPaused() ? 'bots are paused' : hops + 1 > BOT_HOPS ? 'too many hand-offs' : (to.talk?.to && !to.talk.to.includes(b.id)) || b.talk?.closed ? 'their talk settings' : ''
+    if (no) wake?.say(botChat(b.id), `${to.name}, which asked for it, wasn't told (${no}).`)
+    else botReport(to.id, what, undefined, x.thread, hops + 1)
+  }
+  owedDrop(b, is)
+}
+// what never comes: it's off, follows that workspace no more, or it was archived or deleted first (botsTick's joinTick; botRm)
+function owesTick(b: Bot) {
+  for (const id of new Set(b.owes?.map(x => x.ws))) {
+    const ws = state.workspaces.find(w => w.id === id)
+    const f = followOf(ws)
+    const why = b.off ? 'it was turned off' : !ws || ws.archived ? 'its workspace was archived' : f?.id === b.id && (f.stopped || f.unfollowed) ? 'it follows that workspace no more' : ''
+    if (why) owedSay(b, x => x.ws === id, `What you asked ${b.name} for${ws ? ` (${JSON.stringify(wsShown(ws))})` : ''} isn't done: ${why}. Nothing more comes of it by itself`)
+  }
 }
 // a workspace its wsNew made: Created by, by the bot's name now
 // at (A97): the thread what it's part of was ordered in (a batch's step, a workflow's run: made later, no turn of that chat)
@@ -1169,7 +1219,7 @@ function asksBack() {
       }
       log(`bot ${b.name}: ${from ? `${from.name}'s message` : k.run ? 'a routine' : 'an ask'} kept over a restart, asked again`)
       botRun(b.id, k.text, () => void (k.run && askHooks.began?.(k.run)), k.o, k.run ? { run: k.run } : true).then(
-        r => (from ? botAnswers(from.id, b.name, r, k.o.sender?.thread) : k.run && askHooks.ended?.(k.run, r.text)),
+        r => (from ? botAnswers(from.id, b.name, r, k.o.sender?.thread, b.id) : k.run && askHooks.ended?.(k.run, r.text)),
         e => (from ? botReport(from.id, `${b.name} didn't answer: ${(e as Error).message}`, undefined, k.o.sender?.thread) : fail((e as Error).message)),
       )
     }
@@ -1223,8 +1273,8 @@ export function botPicked(q: NonNullable<BotSaid['asks']>, signal?: AbortSignal)
   })
 }
 // another bot's answer to its asker, as Laki's line; one that asks the user first: said so, its answer once they picked
-export function botAnswers(asker: string, name: string, r: BotSaid, thread?: string) {
-  const said = (text?: string) => botReport(asker, `From ${name}:`, text?.trim() || '(no answer)', thread)
+export function botAnswers(asker: string, name: string, r: BotSaid, thread?: string, bot?: string) {
+  const said = (text?: string) => botReport(asker, `From ${name}${bot && owesTo(bot, asker, thread) ? ' (its work goes on, and what comes of it is told to you later)' : ''}:`, text?.trim() || '(no answer)', thread)
   if (!r.asks) return said(r.text)
   botReport(asker, `${name} asks the user first: no answer yet, it comes once they pick. Its question:`, r.asks.text, thread)
   void botPicked(r.asks).then(said, (e: Error) => botReport(asker, `${name} didn't answer: ${e.message}`, undefined, thread))
@@ -1429,7 +1479,7 @@ function joinHear(b: Bot, restart = false, t = Date.now()) {
 // botsTick: past its time; a tab gone with no end told (its workspace archived)
 export function joinTick(t: number) {
   for (const b of state.bots ?? []) {
-    if (!botsPaused()) joinHear(b, false, t)
+    if (!botsPaused()) joinHear(b, false, t), owesTick(b)
     for (const j of [...(b.joins ?? [])]) {
       for (const x of joinLeft(j)) if (!state.tabs.some(y => y.id === x.id) || state.workspaces.find(w => w.id === x.ws)?.archived) (j.lost ??= []).push(x.id), save()
       if (!joinLeft(j).length) joinOver(b, j)
@@ -1735,7 +1785,7 @@ export function botsWake() {
         lostNow() // R75: it works again: each bot's line that didn't reach it goes now
         for (const x of [...state.tabs]) if (x.closeRead && x.byBot === id && !x.follows?.length) helperClose(id, x, 'its result read') // A41: laki_new_tab's close
         refusedSaid.delete(id)
-        if (!/^\s*Done:/i.test(r.text ?? '')) return
+        if (r.asks || !/^\s*Done:/i.test(r.text ?? '')) return
         const stop = () => {
           for (const ws of new Set(go.map(e => e.ws))) (fb => fb && fb.id === id && (fb.stopped = true))(followOf(state.workspaces.find(w => w.id === ws))) // R101: its own follows only, never another bot's it messaged
           save()
@@ -1751,12 +1801,14 @@ export function botsWake() {
         else if (told && phoneSaid.get(id) !== told) phoneSaid.set(id, told), botPhone(b.name, told) // R94: the same fact once, not each wake-up
         if (fact && wake) return holdDone(b, chat, fact, about, hops)
         botOut(id, r.text, go.flatMap(e => (e.ws ? [e.ws] : []))) // M28: its Done: to the messenger chat that asked it
-        if (doneOk((r.text ?? '').trim().split('\n')[0], tasks) || !wake) return stop()
+        const mine = [...new Set(go.flatMap(e => (e.ws ? [e.ws] : [])))]
+        const up = () => doneUp(b, r.text!, hops, mine.length ? mine : about)
+        if (doneOk((r.text ?? '').trim().split('\n')[0], tasks) || !wake) return up(), stop()
         doneAsked.add(id)
         changed()
         wake.ask(chat, DONE_ASK, hops ? { hops } : undefined).then(
-          () => (doneAsked.delete(id), stop(), changed()),
-          () => (doneAsked.delete(id), stop(), changed()),
+          a => (doneAsked.delete(id), /^\s*Done:/i.test(a.text ?? '') || up() /* else told as that turn ended (botTurnEnd) */, stop(), changed()),
+          () => (doneAsked.delete(id), up(), stop(), changed()),
         )
       },
       e => {
