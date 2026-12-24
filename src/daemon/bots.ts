@@ -1811,6 +1811,9 @@ export function botsWake() {
     const ws = state.workspaces.find(w => w.id === go.find(e => e.ws)?.ws) // F10: a line it learns now: from there
     const tries = Math.max(...go.map(e => e.tries ?? 0))
     const last = go.every(e => (e.tries ?? 0) >= RETRY.length) // R58: not again after this one: its failure is said in its chat, as every turn's is (R102: none of its events tried again)
+    // R156: what it followed as this wake went out, by the object: taken back and given again (to it too) is another one,
+    // which a late answer to this neither stops nor gives its wake back to
+    const sameOf = (from => (id: string) => (fb => (fb && fb === from.get(id) ? fb : undefined))(followOf(state.workspaces.find(w => w.id === id))))(new Map([...go.map(e => e.ws), ...was.keys()].map(id => [id, followOf(state.workspaces.find(w => w.id === id))] as const)))
     let took = false // it asked: a failure from then on is its model's or the network's
     wake.ask(chat, text, { ...(ws && { memo: { kind: 'workspace' as const, ref: ws.id, label: wsShown(ws) } }), ...(hops && { hops }), took: () => (took = true), ...(!last && { again: true as const }) }).then(
       r => {
@@ -1820,7 +1823,7 @@ export function botsWake() {
         refusedSaid.delete(id)
         if (r.asks || !/^\s*Done:/i.test(r.text ?? '')) return
         const stop = () => {
-          for (const ws of new Set(go.map(e => e.ws))) (fb => fb && fb.id === id && (fb.stopped = true))(followOf(state.workspaces.find(w => w.id === ws))) // R101: its own follows only, never another bot's it messaged
+          for (const ws of new Set(go.map(e => e.ws))) (fb => fb && fb.id === id && (fb.stopped = true))(sameOf(ws)) // R101: its own follows only, never another bot's it messaged
           save()
         }
         // R10: a Done: that says too little ("Done: task complete"): asked once what changed and where, before you're
@@ -1850,7 +1853,7 @@ export function botsWake() {
         const msg = (e as Error).message
         log(`bot ${b.name}: wake-up${tries ? ` (again, ${tries})` : ''}: ${msg}`)
         if (took && msg === 'stopped') return evDone(id, go) // your Stop isn't tried again
-        if (!(took && last)) for (const ws of was.keys()) (fb => fb?.id === id && (fb.wakes && fb.wakes--, Object.assign(fb, was.get(ws))))(followOf(state.workspaces.find(w => w.id === ws))) // no wake spent; R84: nor an idle one; R101: only the ones this wake counted (its own), never another bot's
+        if (!(took && last)) for (const ws of was.keys()) (fb => fb?.id === id && (fb.wakes && fb.wakes--, Object.assign(fb, was.get(ws))))(sameOf(ws)) // no wake spent; R84: nor an idle one; R101: only the ones this wake counted (its own), never another bot's
         save()
         // R102: each event by its own tries: one at its last lost (its chat says it failed (took), or the line below),
         // the rest again, each at its own next
@@ -1909,7 +1912,7 @@ export function botFollow(o: { id: string; ws: string; on: boolean }) {
   const fb = w.fromBot
   if (fb?.id !== b.id) throw new Error(`${b.name} didn't start that workspace`)
   if (o.on && ownerOf(w) && w.keptBy) throw new Error(`${w.keptBy.name} looks after it: take it back first`) // W54: one bot at most
-  if (o.on) followAnew(fb), delete fb.unfollowed
+  if (o.on) followAnew((w.fromBot = { ...fb })), delete w.fromBot.unfollowed // R156: a new object: a wake under way was for the one before
   else {
     fb.unfollowed = true
     delete fb.batch // your Stop following: you hear it (phone.ts botQuiet)
@@ -1934,7 +1937,7 @@ export function botKeepWs(o: { id: string; ws: string; note?: string }) {
   const other = ownerOf(ws)
   if (other && other.id !== b.id) throw new Error(`${other.name} follows it already: ${ws.keptBy ? 'take it back first' : 'its Workspaces tab stops that'}`)
   if (ws.keptBy && ws.keptBy.id !== b.id) botKeepOff({ ws: ws.id }) // the one before is off or stopped
-  if (ws.fromBot?.id === b.id) delete ws.keptBy, followAnew(ws.fromBot), delete ws.fromBot.unfollowed // its own, followed again
+  if (ws.fromBot?.id === b.id) delete ws.keptBy, (ws.fromBot = { ...ws.fromBot }) /* R156: anew */, followAnew(ws.fromBot), delete ws.fromBot.unfollowed // its own, followed again
   else ws.keptBy = { id: b.id, name: b.name }
   const its = state.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent')
   const says = standing(ws, its, true)

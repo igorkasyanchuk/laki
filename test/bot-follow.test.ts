@@ -1025,3 +1025,28 @@ test('S86: its projects narrowed: a workspace given, one it started and one it m
   const chat = (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.map((m: any) => m.text).filter((x: string) => /Its projects changed/.test(x ?? ''))
   assert.deepEqual([chat.length, /given/.test(chat[0]), /made/.test(chat[0]), /inside|told/.test(chat[0])], [1, true, true, false])
 })
+
+// R156: a late Done: to an event of the assignment before is that one's end, not the one you gave it since
+test('R156: taken back and given again while the bot still answers its last event: its late Done: leaves the new one followed; given once, a Done: stops it', async t => {
+  const { or, rig, bot, agent, turn, end, lakis } = await world(t, { LAKI_QUIET_MS: '200' })
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found') // no checks pending against its Done:
+  const { ws, tab } = await agent('claude', 'billing')
+  const kept = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws).keptBy
+  const DONE = 'Done: Added validation for imported rows in the billing parser.'
+  await rig.rpc('botKeepWs', { id: bot.id, ws, note: 'first' })
+  await until(async () => (await lakis()).length === 1 && !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'it read the first')
+  or.answers.push({ ...reply({ content: DONE }), delay: 2500 })
+  const n = or.hits.length
+  await turn(tab), await end(tab, 'ONE is in')
+  await until(() => or.hits.length === n + 1, 'its wake asks')
+  await rig.rpc('botKeepOff', { ws })
+  await rig.rpc('botKeepWs', { id: bot.id, ws, note: 'second' })
+  await until(async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.some((m: any) => m.text === DONE), 'the late Done:')
+  await until(async () => (await lakis()).some(x => /second/.test(x)) && !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'it read the second')
+  assert.deepEqual([(await kept())?.id, (await kept())?.stopped], [bot.id, undefined], 'the new one is followed')
+  or.answers.push(reply({ content: DONE }))
+  await turn(tab), await end(tab, 'TWO is in')
+  await until(async () => (await lakis()).some(x => /TWO is in/.test(x)), 'heard')
+  await until(async () => (await kept())?.stopped === true, "the same one's Done: stops it")
+})

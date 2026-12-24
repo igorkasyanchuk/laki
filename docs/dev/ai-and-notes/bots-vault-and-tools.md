@@ -129,3 +129,6 @@ the one; two that wait and no owner: refused before anything is copied. Its answ
 `followsIn`, so events, standing lines, catch-ups; phone.ts `botQuiet`; the Workspaces tab; a task's board). `botSet` with
 other projects drops what's outside them now: `keptBy`, its waiting events, waits and joins there; `fromBot` stays, as
 history, and its rights with it (ai.ts `mine`). It's told once, by name.
+
+**A late Done:** (R156): a wake holds the follow it went out for (`sameOf`, by the object: Give to bot and Follow again make
+a new one), so an answer to an event of the assignment before neither stops the one you gave since nor gives it a wake back.
