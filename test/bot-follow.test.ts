@@ -1050,3 +1050,63 @@ test('R156: taken back and given again while the bot still answers its last even
   await until(async () => (await lakis()).some(x => /TWO is in/.test(x)), 'heard')
   await until(async () => (await kept())?.stopped === true, "the same one's Done: stops it")
 })
+
+// A114: a workspace you gave a bot: its branch updated by a card, its artifacts read, its agent on the task's board, all
+// of it only while given
+test('A114: a given workspace whose PR conflicts: the line says it asks you, laki_update_branch is a card, Yes updates it; its files and the task board while given, none after Take back', async t => {
+  const { or, rig, bot, as, agent } = await world(t, { LAKI_QUIET_MS: '200' })
+  const { ws, tab } = await agent('claude', 'billing')
+  const now = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws)
+  const from = { ws, tab }
+  const board = (more: object = {}) => rig.rpc('shared', { scope: 'task', op: 'list', ...more, from })
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
+  const free = () => until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn over')
+  await assert.rejects(board(), /isn't part of a bot's task/)
+  await assert.rejects(rig.rpc('wsUpdate', { ws, fetch: true, ...as }), /only a workspace you started or were given/)
+  await rig.rpc('botKeepWs', { id: bot.id, ws })
+  await until(async () => (await chat()).some((m: any) => m.text === 'Seen.'), 'told')
+  await free()
+  // its agent on the board of the bot's task
+  await board({ op: 'set', key: 'port', value: '5173' })
+  assert.deepEqual((await rig.rpc('shared', { scope: 'task', op: 'list', task: { bot: bot.id } })).keys.map((k: any) => [k.key, k.value]), [['port', '5173']])
+  // its files, marked given
+  const dir: string = await until(async () => (await now()).storage, 'its storage folder')
+  mkdirSync(join(dir, 'reports'), { recursive: true })
+  writeFileSync(join(dir, 'reports', 'a.md'), '# A')
+  const file = await until(async () => (await rig.rpc('botArtifacts', { id: bot.id })).find((f: any) => f.name === 'reports/a.md'), 'its file')
+  assert.equal(file.from, 'billing (given)')
+  assert.deepEqual(await rig.rpc('botArtifactRead', { id: bot.id, path: file.path }), { text: '# A' })
+  await rig.rpc('wsSet', { id: ws, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  assert.deepEqual((await rig.rpc('botArtifacts', { id: bot.id })).filter((f: any) => f.ws === ws), [], 'Recording mode hides it')
+  await rig.rpc('settingsSet', { recording: false })
+  await rig.rpc('wsSet', { id: ws, private: false })
+  // main moves on; its PR conflicts: the line, then the card at the bot's own call
+  writeFileSync(join(rig.repo, 'later.txt'), 'x')
+  execFileSync('git', ['add', '-A'], { cwd: rig.repo })
+  execFileSync('git', ['commit', '-qm', 'later'], { cwd: rig.repo, env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } })
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  const pr = (mergeable: string) => writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 17, title: 'Billing', state: 'OPEN', url: 'https://github.com/o/r/pull/17', headRefOid: 'h1', baseRefName: 'main', mergeable, statusCheckRollup: [] }))
+  pr('MERGEABLE')
+  await rig.rpc('prRefresh', { ws })
+  await until(async () => (await chat()).some((m: any) => /PR #17 opened/.test(m.text)), 'its PR')
+  await free()
+  or.answers.push(call('laki_update_branch', { ws }), reply({ content: 'Asked.' }))
+  pr('CONFLICTING')
+  await rig.rpc('prRefresh', { ws })
+  const card = await until(async () => (await chat()).findLast((m: any) => m.ask?.act?.kind === 'update'), 'the card')
+  assert.match((await chat()).map((m: any) => m.text).join('\n'), /PR #17 conflicts with main: not done \(laki_update_branch asks the user; or tell its agent\)/)
+  assert.match(card.text, /^Update billing: merge in the newest .*\? It isn't a workspace I started\.$/)
+  await free()
+  const at = (await now()).path
+  assert.equal(existsSync(join(at, 'later.txt')), false, 'nothing before Yes')
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
+  assert.equal(existsSync(join(at, 'later.txt')), true)
+  assert.match((await chat()).at(-1).text, /^billing: its base merged in/)
+  // taken back: none of it
+  await rig.rpc('botKeepOff', { ws })
+  await assert.rejects(board(), /isn't part of a bot's task/)
+  await assert.rejects(rig.rpc('wsUpdate', { ws, fetch: true, ...as }), /only a workspace you started or were given/)
+  await assert.rejects(rig.rpc('botArtifactRead', { id: bot.id, path: file.path }), /only its artifacts/)
+  assert.deepEqual((await rig.rpc('botArtifacts', { id: bot.id })).filter((f: any) => f.ws === ws), [])
+})

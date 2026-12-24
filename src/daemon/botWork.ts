@@ -29,7 +29,7 @@ import { themedPage } from '../shared/pageTheme.ts'
 import { scrub } from './botVault.ts'
 import { redact } from './share.ts'
 import { applyTidyPlan, validateTidyPlan } from '../shared/memoryTidy.ts'
-import { aiBotDid, botsSpentSince, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiStop, aiTurn, aiWake } from './ai.ts'
+import { NOT_MINE, refuseMine, aiBotDid, botsSpentSince, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiStop, aiTurn, aiWake } from './ai.ts'
 import { parseSlash, slashNo, snoozeOf } from '../shared/botSlash.ts'
 import { execGroup, killGroup, own } from './resources.ts'
 import { MAX_TEXT, MEDIA_MAX } from './files.ts'
@@ -743,7 +743,20 @@ export function botArtifact(o: { bot?: string; name?: string; text?: string; pat
   }
   return done({ saved: to })
 }
-// the Artifacts tab: its own files (newest first), then each workspace's it started (artifactList), marked where from
+// whose storage folders it reads: the workspaces it started, and the ones you gave it (A114: while given, none Recording mode hides)
+const storesOf = (b: Bot) => state.workspaces.filter(w => w.storage && (w.fromBot?.id === b.id || (w.keptBy?.id === b.id && !hidden(w))))
+// A114: a bot's laki_update_branch in a workspace you gave it: at your own message at once, else a card, as its merge and
+// ship; undefined: not that, wsUpdate goes on (byBot, byChat: main.ts' own word)
+export function updateGiven(p: { ws: string; how?: unknown; byBot?: unknown; byChat?: unknown }) {
+  const ws = typeof p.byBot === 'string' && p.byBot ? findWs(p.ws) : undefined
+  if (!ws || ws.fromBot?.id === p.byBot) return
+  if (p.how !== undefined && p.how !== 'rebase') throw new Error(`how: rebase, or nothing (a merge): a paused one of ${wsShown(ws)}'s is the user's`)
+  const chat = String(p.byChat ?? '')
+  if (aiTurn(chat).own) return
+  const label = wsShown(ws)
+  return aiCard(chat, `Update ${label}: ${p.how === 'rebase' ? 'rebase it onto' : 'merge in'} the newest ${ws.base ?? 'base'}?${NOT_MINE}`, ['Yes, update it', "No, don't"], { kind: 'update', id: ws.id, label, ...(p.how === 'rebase' && { text: 'rebase' }) }, refuseMine(label, 'not updated'))
+}
+// the Artifacts tab: its own files (newest first), then each workspace's of its (artifactList), marked where from
 export async function botArtifacts(o: { id?: string }) {
   const b = findBot(o.id)
   const own: { path: string; name: string; size: number; at: number; from: string; inbox?: string; inboxName?: string }[] = []
@@ -757,9 +770,7 @@ export async function botArtifacts(o: { id?: string }) {
   }
   walk(artDir(b.id))
   const theirs = await Promise.all(
-    state.workspaces
-      .filter(w => w.fromBot?.id === b.id && w.storage)
-      .map(async w => (await artifactList(w.id).catch(() => [])).map(f => ({ path: join(w.storage!, f.path), name: f.path, size: f.size, at: f.at, from: wsShown(w), ws: w.id }))),
+    storesOf(b).map(async w => (await artifactList(w.id).catch(() => [])).map(f => ({ path: join(w.storage!, f.path), name: f.path, size: f.size, at: f.at, from: `${wsShown(w)}${w.fromBot?.id === b.id ? '' : ' (given)'}`, ws: w.id }))),
   )
   return [...own.sort((x, y) => y.at - x.at), ...theirs.flat().sort((x, y) => y.at - x.at)].slice(0, 500)
 }
@@ -843,7 +854,7 @@ export function botKeep(o: { bot?: string; ws?: string; path?: string }) {
 export async function botArtifactRead(o: { id?: string; path?: string }): Promise<{ text: string } | { kind: 'image' | 'video'; size: number; src: string } | { kind: 'pdf'; pdf: PdfDoc }> {
   const b = findBot(o.id)
   const p = realpathSync(String(o.path ?? ''))
-  const roots = [artDir(b.id), ...state.workspaces.filter(w => w.fromBot?.id === b.id && w.storage).map(w => w.storage!)].map(r => (existsSync(r) ? realpathSync(r) : r))
+  const roots = [artDir(b.id), ...storesOf(b).map(w => w.storage!)].map(r => (existsSync(r) ? realpathSync(r) : r))
   const r = roots.find(r => within(r, p) && p !== r)
   if (!r || artNo(relative(r, p)) || !statSync(p).isFile()) throw new Error('only its artifacts')
   const st = statSync(p)
@@ -875,7 +886,7 @@ export function mediaRoots(chat: string): string[] {
   const id = botIdOf(chat)
   const b = id ? findBot(id) : undefined
   const veiled = (w: Workspace) => !!state.settings?.recording && (!!w.private || !!state.projects.find(x => x.id === w.project)?.private)
-  const storages = state.workspaces.filter(w => w.storage && !w.host && !w.archived && !veiled(w) && (id ? w.fromBot?.id === id : chat === ''))
+  const storages = state.workspaces.filter(w => w.storage && !w.host && !w.archived && !veiled(w) && (id ? w.fromBot?.id === id || w.keptBy?.id === id : chat === ''))
   // a picture its words name in a project (a repo's screenshot): Laki AI's every local project, a bot's its own (none
   // ticked: every one) and their live workspaces' folders, a bot's folders too; Recording mode's private ones none
   const projects = id || chat === '' ? state.projects.filter(p => !p.host && !p.kind && !(state.settings?.recording && p.private) && (!b?.projects?.length || b.projects.includes(p.id))) : []

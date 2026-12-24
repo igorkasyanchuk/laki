@@ -1828,7 +1828,7 @@ export const AI_ITEMS = 50
 // the ones Laki puts up itself, never a model's laki_ask: a merge (text: its method), a merge when green, a ship (text: its
 // message), the user's words to an agent (relay; id: its tab, text: the words), a restore after an archive done at once, a
 // bot's routine (text: the schedule as JSON), a file deleted or moved in a bot's folder (text: JSON { op, to })
-export const AI_LAKI_ACTS = ['merge', 'automerge', 'ship', 'relay', 'restore', 'routine', 'file', 'vault', 'batch', 'route', 'bot'] as const // bot: laki_bot_new's (botWork.ts botNew), made at a Yes in Laki's window
+export const AI_LAKI_ACTS = ['merge', 'automerge', 'ship', 'update' /* A114: a given workspace's branch; text: rebase */, 'relay', 'restore', 'routine', 'file', 'vault', 'batch', 'route', 'bot'] as const // bot: laki_bot_new's (botWork.ts botNew), made at a Yes in Laki's window
 export type AiAct = { kind: (typeof AI_ACTS)[number] | (typeof AI_LAKI_ACTS)[number]; id: string; ids?: string[]; items?: AiItem[]; project?: string; label: string; hash?: string; text?: string } // hash: an extension's files as asked about (widgetTrust.ts filesHash): a Yes needs them still; text: run's command, profile's profiles
 // one ask's cost, in <data>/ai-calls.jsonl: tokens in and out, USD (OpenRouter's; claude -p's is Claude Code's own
 // estimate; codex: none), the tool calls it made (settings' steps: rounds of them)

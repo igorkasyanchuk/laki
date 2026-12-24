@@ -34,6 +34,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A deleted bot's, extension's or spec's chat leaves Laki's memory at once, and a turn it cut no longer brings a deleted spec's folder back.
 - Settings' *Needs attention* says when a file of Laki's couldn't be read and its store started empty, with *Show in Finder* for the one kept.
 - Claude Opus 5.6 in fast mode counts at its price, twice the usual, in Usage and every spend cap; a fast turn of a model Laki has no fast price for counts twice in caps.
+- A bot you gave a workspace to can ask you to update its branch with one card, reads that workspace's files, and its agent shares the bot's task board, until you take it back.
 - What you attach to a message to a bot reaches it: a picture, a PDF, a text file or any other is copied into its Artifacts (from/you), so a bot in its sandbox reads it on any turn, hands it on to another bot, and still has it after Laki tidied your pastes. A file that wasn't a picture was dropped, and a sandboxed Codex or Claude couldn't open the pictures.
 
 ## 0.110.0 · Dec 24, 2026

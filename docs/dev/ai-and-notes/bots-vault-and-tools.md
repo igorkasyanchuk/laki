@@ -135,3 +135,9 @@ a new one), so an answer to an event of the assignment before neither stops the 
 
 **A step's prompt after a restart** (R157): `retype` types a prompt no turn was heard of again (R76), but not one still in its
 tab's queue (`promptTyped`: it waits there for the agent): that one goes, once, in its place, and `began` is set as its turn starts.
+
+**A workspace you gave it** (A114, `keptBy`), while given: `laki_update_branch` there (botWork.ts `updateGiven`, before
+pr.ts' `wsUpdate`) goes at once at your own message, else as a card (`AiAct` `update`; never ask refuses it, as a merge),
+and a conflict's line says which of the two it may do (`event`'s text as a function of its reader); its storage folder is
+in the bot's Artifacts, *(given)*, and its chat's pictures (`storesOf`, `mediaRoots`; Recording mode's private ones aren't); its
+agent's `scope: task` board is that bot's (mailbox.ts `taskOf`, by `followOf`). Its questions, merge, ship and archive are as they were.

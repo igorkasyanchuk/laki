@@ -610,7 +610,7 @@ const api = {
   conflictApply: (p: In<typeof conflictApply>) => conflictApply(p),
   conflictReopen: (p: In<typeof conflictReopen>) => conflictReopen(p),
   conflictAsk: (p: In<typeof conflictAsk>) => conflictAsk(p),
-  wsUpdate: (p: In<typeof prMod.wsUpdate>) => prMod.wsUpdate(p), // F8 { ws, how?: 'rebase' | 'resolve' | 'continue' | 'abort' }: its base merged in (or its agent told to), or rebased onto; a paused rebase, merge, cherry-pick or revert to its agent, continued or aborted; an agent: its own workspace's only
+  wsUpdate: async (p: In<typeof prMod.wsUpdate> & { byBot?: unknown; byChat?: unknown }) => botWork.updateGiven(p) ?? prMod.wsUpdate(p), // F8 { ws, how?: 'rebase' | 'resolve' | 'continue' | 'abort' }: its base merged in (or its agent told to), or rebased onto; a paused rebase, merge, cherry-pick or revert to its agent, continued or aborted; an agent: its own workspace's only
   prLog: (p: In<typeof prMod.prLog>) => prMod.prLog(p), // { ws, job }: a failing check's log, its steps named (Info's Log)
   prArtifacts: (p: In<typeof prArtifacts>) => prArtifacts(p), // { ws }: its PR's head commit's reports on GitHub (side panel's Artifacts, laki pr --artifacts)
   logs: (p: In<typeof core.logs>) => core.logs(p), // development mode's: ws:<id> or widget:<id> (an agent's: its own workspace's, agentNo)
@@ -1980,7 +1980,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (method === 'flowStart' && params && typeof params === 'object') params = { ...params, fromBot: bot, fromChat: bot && who?.chat } // W9: a bot's run wakes it, A97: in the thread that started it (none: nobody's, whatever it said)
     if (method === 'phoneSend' && params && typeof params === 'object') params = { ...params, chat: bot && (who?.chat || botsMod.botChat(bot)) } // A49: whose file it is, main's own word
     if (bot && method === 'wsNew' && typeof params?.prompt === 'string' && params.prompt.trim()) params = { ...params, prompt: params.prompt + botsMod.taskLine(bot, who?.chat) } // W55
-    if ((method === 'tabNew' || method === 'send' || method === 'shared') && params && typeof params === 'object') params = { ...params, byBot: bot, ...(method === 'shared' && { byChat: bot && who?.chat }) } // shared: S67, its fact the bot's, never 'you' // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
+    if ((method === 'tabNew' || method === 'send' || method === 'shared' || method === 'wsUpdate') && params && typeof params === 'object') params = { ...params, byBot: bot, ...((method === 'shared' || method === 'wsUpdate') && { byChat: bot && who?.chat }) } // shared: S67, its fact the bot's, never 'you' // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
     // R56: whose the message is, told of its turn's end (anyone else's: dropped); laki_ask_agent's (no mode) has its answer as the tool's result already
     if ((method === 'send' || method === 'tabNew') && params && typeof params === 'object') params = { ...params, follow: bot && (method === 'tabNew' || params.mode) ? botsMod.followerOf(bot, who?.chat) : undefined }
     if (bot && method === 'tabClose') followsOff(bot, String(params?.id ?? '')), botsMod.joinLeave(bot, t => t.id === params?.id) // its own close: nothing to tell it

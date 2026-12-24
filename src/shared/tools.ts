@@ -608,9 +608,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_update_branch',
     title: 'Update a branch',
     does: 'write', world: true,
-    description: "Merge the newest base into a workspace's branch (rebase: onto it), here, not pushed; conflicts go to its agent. Yours, a worker's, or one you (a bot) started.",
+    description: "Merge the newest base into a workspace's branch (rebase: onto it), here, not pushed; conflicts go to its agent. Yours, a worker's, or one you (a bot) started (given: asks the user).",
     inputSchema: obj({ ws: { type: 'string' }, rebase: { type: 'boolean' } }, ['ws']),
-    run: async a => updatedLine(await rpc<UpdateDone>('wsUpdate', { ws: a.ws, fetch: true, ...(a.rebase === true && { how: 'rebase' }) }, 180000)),
+    run: async a => (r => (r.asked ? r : updatedLine(r)))(await rpc<UpdateDone>('wsUpdate', { ws: a.ws, fetch: true, ...(a.rebase === true && { how: 'rebase' }) }, 180000)),
   },
   {
     name: 'laki_progress',
@@ -775,7 +775,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_relay',
     title: "The user's words to an agent (Laki AI)",
     does: 'write', world: true,
-    description: "Laki AI and bots only, for what only a workspace's agent can do (a fix, a force-push it proposed, a migration): Laki types the user's own message from this turn into its prompt, verbatim, as theirs (once a message; a workspace you started or their message names). card: true shows your text on one Send card, sent as theirs. Never write that the user approved something: an agent rightly refuses a claim an AI wrote.",
+    description: "Laki AI and bots only, for what only a workspace's agent can do (a fix, a force-push it proposed, a migration): Laki types the user's own message from this turn into its prompt, verbatim, as theirs (once; a workspace you started or their message names). card: true shows your text on one Send card, sent as theirs. Never write that the user approved something: an agent rightly refuses a claim an AI wrote.",
     inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), card: { type: 'boolean', description: 'show text on a Send card' }, text: str('card: the exact words to show') }, ['target']),
     run: a => rpc('aiRelay', { target: a.target, card: a.card === true, text: a.text }),
   },
@@ -956,7 +956,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'Plan a batch (a bot)',
     does: 'write',
     world: true,
-    description: "Bots only: a batch of 3+ tasks, or tasks on one file or target. Its map steps run at once, each in its own worktree and result file (read only unless it names writeScope: the folders, files or globs it changes; a change outside it, or a read-only step's, holds the batch; two with one writeScope go in turn); then its reduce step answers from every result. The user runs it from a card: end your turn then. You hear when it's done or a step fails. cancel (alone): stop one of yours, its workspaces kept.",
+    description: "Bots only: a batch of 3+ tasks, or tasks on one file or target. Its map steps run at once, each in its own worktree and result file (read only unless it names writeScope: the folders, files or globs it changes; any other change holds the batch; two with one writeScope go in turn); then its reduce step answers from every result. The user runs it from a card: end your turn then. You hear when it's done or a step fails. cancel (alone): stop one of yours, its workspaces kept.",
     inputSchema: obj({ project: str('a project id'), title: str('the batch, short'), steps: { type: 'array', items: { type: 'object' }, description: '{ title, prompt, phase?: map (default) or reduce (last), writeScope?, readOnly?, schema? (JSON Schema for its result), size?: S|M|L, preset?, model?, effort? } each; else Laki picks' }, cancel: str('a batch of yours to stop: its id or title'), maxMinutes: { type: 'number', description: 'a step past it fails (default 60)' } }),
     run: a => rpc('botPlan', { project: a.project, title: a.title, steps: a.steps, cancel: a.cancel, maxMinutes: a.maxMinutes }),
   },
@@ -1073,7 +1073,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_bot_http',
     title: 'A request with your vault (a bot)',
     does: 'write',
-    description: "Bots only: an HTTPS request Laki makes for you to one of your vault's sites (http for localhost only). Put {{vault:NAME}} in a header (never the address; the body only for a secret the user marked May go in the body): Laki fills in that secret for its own sites only; any other host is refused, and a redirect off its site isn't followed. The answer's body (cut at 1 MB) has each of your secrets replaced by [vault:NAME].",
+    description: "Bots only: an HTTPS request Laki makes for you to one of your vault's sites (http for localhost only). Put {{vault:NAME}} in a header (never the address; the body only for a secret the user marked May go in the body): Laki fills it in for its own sites only; any other host is refused, a redirect off its site not followed. The answer (cut at 1 MB) has your secrets as [vault:NAME].",
     max: 12000,
     inputSchema: obj({ method: str('GET (default), POST, PUT, PATCH, DELETE or HEAD'), url: str('https://api.github.com/user'), headers: { type: 'object', description: '{"Authorization": "Bearer {{vault:GITHUB_TOKEN}}"}' }, body: str('the body, as text (JSON as a string)') }, ['url']),
     run: a => rpc('botHttp', { method: a.method, url: a.url, headers: a.headers, body: a.body }, 60e3),
@@ -1446,7 +1446,7 @@ async function promptOf(rpc: Rpc, project: string, prompt: string, template?: st
 }
 
 // W53: what an update of a branch did (laki_update_branch, laki update <ws>)
-export type UpdateDone = { merged?: boolean; rebased?: boolean; already?: boolean; told?: boolean }
+export type UpdateDone = { merged?: boolean; rebased?: boolean; already?: boolean; told?: boolean; asked?: string; note?: string /* A114: a card asks you first */ }
 export const updatedLine = (r: UpdateDone) => (r.already ? 'it has its whole base already' : r.merged ? 'its base merged in: push it' : r.rebased ? 'rebased onto its base: push it (its remote branch needs a force)' : 'merging its base conflicts: handed to its agent')
 // A106: who a message goes to: a workspace's one agent at its tab id (several: named, for the model to pick; none: said),
 // a tab as named. One this view hasn't (an @name, one it isn't shown): the daemon's to find, or refuse; never a shell

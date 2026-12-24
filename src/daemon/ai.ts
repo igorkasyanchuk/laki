@@ -20,7 +20,7 @@ import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile, codexFlag, probesReady } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { chatOut, type ChatSent } from '../shared/aiPartial.ts'
-import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, wsLose, wsLoseParts } from '../shared/tools.ts'
+import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, type UpdateDone, updatedLine, wsLose, wsLoseParts } from '../shared/tools.ts'
 import { agentOffSaid, agentOn, AI_AT_ONCE, codexCost, isAgent } from '../shared/types.ts'
 import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
@@ -2186,12 +2186,12 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
   if (act.kind === 'bot' && Number(p.n) === 0 && p.window !== true) throw new Error("a new bot is made only from Laki's window: answer its card there") // its folders and projects: the user's own Yes
   // never ask's Yes as the turn ends: only a workspace the bot started (card() refuses another's; this holds it at the act)
   const target = act.kind === 'relay' ? undefined : state.workspaces.find(w => w.id === act.id)
-  if (p.auto && ['merge', 'automerge', 'ship', 'archive'].includes(act.kind) && notMine(t, target)) throw new Error(target ? refuseMine(act.label, 'not done') : `${act.label} is gone: not done. Say so in a line`)
+  if (p.auto && ['merge', 'automerge', 'ship', 'update', 'archive'].includes(act.kind) && notMine(t, target)) throw new Error(target ? refuseMine(act.label, 'not done') : `${act.label} is gone: not done. Say so in a line`)
   if (act.kind === 'batch') return batchPick(act.id, act.text ?? '', Number(p.n), rpc).then(said => (Object.assign(m.ask!, { picked: pick }), p.auto || say(t, 'user', pick), { said: (say(t, 'ai', said), true) }), (e: Error) => (p.auto && say(t, 'error', `${act.label}: ${e.message}`), Promise.reject(e))) // W8, S85: its picks past its caller's gates first: refused, the card stays open
   void ((m.ask.picked = pick), p.auto || say(t, 'user', pick))
   if (act.kind === 'route') return { said: (say(t, 'ai', await routePick(findBot(act.id), t.id, act, Number(p.n), (o, was, ok) => aiAsk(o, rpc, was, ok))), true) } // A26: a not-sure message's place
   const on = act.kind === 'widget'
-  const NOT: Partial<Record<AiAct['kind'], string>> = { run: 'Not run.', profile: 'Not saved.', merge: 'Not merged.', automerge: 'Not merged.', ship: 'Not shipped.', relay: 'Not sent.', routine: 'Not saved.', vault: 'Not saved.', bot: 'Not made.' }
+  const NOT: Partial<Record<AiAct['kind'], string>> = { run: 'Not run.', profile: 'Not saved.', merge: 'Not merged.', automerge: 'Not merged.', ship: 'Not shipped.', update: 'Not updated.', relay: 'Not sent.', routine: 'Not saved.', vault: 'Not saved.', bot: 'Not made.' }
   if (Number(p.n) !== 0) return say(t, 'ai', on ? `Left ${act.label} off.` : (NOT[act.kind] ?? `Kept ${act.label}.`)), { kept: true }
   // only what they were shown: its files may have changed since (an agent's write, a save, a source set). Then the
   // question again, as it reads now
@@ -2236,7 +2236,7 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
       say(t, 'ai', `Done: ${act.label}.`)
       return { done: true }
     }
-    if (act.kind === 'merge' || act.kind === 'automerge' || act.kind === 'ship' || act.kind === 'relay') {
+    if (act.kind === 'merge' || act.kind === 'automerge' || act.kind === 'ship' || act.kind === 'relay' || act.kind === 'update') {
       say(t, 'ai', await lakiDoes(act, rpc, p.auto ? { t, auto: true } : undefined))
       return { done: true }
     }
@@ -2422,7 +2422,7 @@ const prWords = (pr: { number: number; title?: string }) => `PR #${pr.number}${p
 const mine = (t: Thread, ws?: { fromBot?: { id: string } }) => (b => !!b && ws?.fromBot?.id === b.id)(botOf(t.id))
 const mayNow = (t: Thread, ws?: { fromBot?: { id: string } }) => !!t.own || (!t.hops && mine(t, ws))
 const notMine = (t: Thread, ws?: { fromBot?: { id: string } }) => !t.own && !!botOf(t.id) && !mine(t, ws)
-const NOT_MINE = " It isn't a workspace I started."
+export const NOT_MINE = " It isn't a workspace I started."
 // Bots' Activity (botActs.ts): what a bot did on a turn not the user's own message, where that turn came from
 const originOf = (p: { sender?: { name: string }; origin?: string; laki?: boolean }, ask: string, from: string) =>
   p.sender ? `another bot: ${p.sender.name}` : / \(another bot\)$/.test(p.origin ?? '') ? `another bot: ${p.origin!.replace(/ \(another bot\)$/, '')}` : p.origin === 'a routine' || p.origin === 'an event' ? `${p.origin === 'an event' ? 'event' : 'routine'}: ${/^\[Routine: ([^\]\n]*)\]/.exec(ask)?.[1] ?? '?'}` : p.laki ? (/^- Your check-in:/m.test(ask) ? 'check-in' : 'wake-up') : from.startsWith('Telegram') ? 'Telegram' : from
@@ -2435,10 +2435,10 @@ function botDid(t: Thread, a: Did) {
   botAct(b.id, { kind: a.kind, ...(ws && { ws: ws.id, project: ws.project }), label: a.label, origin: t.origin ?? 'Laki', ...(a.auto && { auto: true as const }), ...(t.turnAt && { turn: t.turnAt }) })
 }
 export const aiBotDid = (chat: string, a: Did) => botDid(thread(chat), a) // botWork's botMessage, main.ts' send
-const refuseMine = (what: string, not: string) => `${what} is not my workspace's and never ask is on: ${not}. Say so in a line`
+export const refuseMine = (what: string, not: string) => `${what} is not my workspace's and never ask is on: ${not}. Say so in a line`
 // a bot's tool asks about its turn (botWork.ts): the user's own or not, the hand-offs it came through; a card of its own
 export const aiTurn = (chat: string) => (t => ({ own: !!t.own, by: t.by, hops: t.hops ?? 0, signal: t.signal }))(asking(chat))
-export const aiCard = (chat: string, text: string, options: string[], act: AiAct) => card(asking(chat), text, options, act)
+export const aiCard = (chat: string, text: string, options: string[], act: AiAct, refuse?: string) => card(asking(chat), text, options, act, refuse)
 // W8: a card of Laki's own, no turn at work (a batch held by a failed step): its buttons wait for the user
 export function aiCardNow(chat: string, text: string, options: string[], act: AiAct) {
   const t = thread(chat)
@@ -2523,7 +2523,7 @@ async function lakiDo(a: AiAct, rpc: Rpc): Promise<string> {
     if (no) throw no
     return `Merged ${a.label}.`
   }
-  if (a.kind === 'automerge') return await rpc('wsSet', { id: a.id, autoLand: true }), `${a.label} merges when its checks pass (Merge when green).`
+  if (a.kind === 'update') return `${a.label}: ${updatedLine(await rpc<UpdateDone>('wsUpdate', { ws: a.id, fetch: true, ...(a.text === 'rebase' && { how: a.text }) }))}.`; if (a.kind === 'automerge') return await rpc('wsSet', { id: a.id, autoLand: true }), `${a.label} merges when its checks pass (Merge when green).`
   if (a.kind === 'ship') {
     const r = await rpc<{ held?: GateHeld[]; secrets?: { file?: string }[]; hooks?: string[] }>('ship', { ws: a.id, message: a.text })
     const no = held(r)

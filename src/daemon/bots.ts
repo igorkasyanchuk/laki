@@ -722,7 +722,7 @@ export function botScope(method: string, p: Record<string, unknown>) {
   if (method === 'botOwnerSet' || method === 'botOwnerKeep') throw new Error("About you is the user's to write (Bots › About you): tell them the line, they keep it for every bot") // A11: never a bot's, kept to its projects or not
   if (method === 'wsNew' || method === 'wsFan') botWip(b, method === 'wsFan' && Array.isArray(p.presets) ? new Set(p.presets.map(x => String(x).trim()).filter(Boolean)).size : 1) // wsFan's own count (core.ts)
   if (b.projects?.length && BOT_WIDE.has(method)) throw new Error(`${b.name} is kept to ${b.projects.map(x => state.projects.find(q => q.id === x)?.name ?? x).join(', ')}: ${method} is every project's (the user's notes, To-dos, spend, search, this Mac's processes and disk)`) // L1: whatever else it names
-  if (method === 'wsUpdate' && findWs(String(p.ws)).fromBot?.id !== b.id) throw new Error('only a workspace you started: message this one\'s agent (laki_send)') // W53
+  if (method === 'wsUpdate' && (w => w.fromBot?.id !== b.id && w.keptBy?.id !== b.id)(findWs(String(p.ws)))) throw new Error('only a workspace you started or were given: message this one\'s agent (laki_send)') // W53; A114: a given one's by a card (botWork.ts updateGiven)
   if (!b.projects?.length || p.project === botChat(b.id)) return // its own pages (plans.ts)
   const got = new Set<string>()
   const ws = (ref: unknown) => {
@@ -1386,7 +1386,7 @@ const where = (ws: Workspace) => `${JSON.stringify(line(wsShown(ws), 80))} (${st
 // to: only that bot (a catch-up's); only: those waits alone
 type End = FollowEnd | 'ask'
 // calm: nothing to act on before the rest (a turn ended as it should, a PR opened, passed): a join holds it (A42)
-function event(wsId: string | undefined, what: string, quoted?: string, stand?: true, end?: End, tab?: string, to?: string, only?: string[], calm = false, words = false) {
+function event(wsId: string | undefined, what: string | ((bot: string) => string) /* as each one it goes to reads it */, quoted?: string, stand?: true, end?: End, tab?: string, to?: string, only?: string[], calm = false, words = false) {
   const ws = state.workspaces.find(w => w.id === wsId && !w.archived)
   if (!ws || state.settings?.bots !== true) return
   const all = followsIn(ws, tab).map(x => x.f).filter(f => (!to || f.bot === to) && (!only || only.includes(f.id)))
@@ -1407,7 +1407,7 @@ function event(wsId: string | undefined, what: string, quoted?: string, stand?: 
     const over = end === 'done' && tab ? x.follow : []
     for (const f of over) f.state = 'told'
     const j = joinOf(x.bot, tab, ws.id)
-    evAdd(x.bot, { ...(j && calm && joinHolds(j)), ws: ws.id, text: `- ${where(ws)}: ${what}${q}`, ...(stand && { stand }), ...(words && { said: true as const }), ...(x.with && { with: true as const }), ...(x.thread && { thread: x.thread }), ...(over.length && { follow: over.map(f => f.id) }) })
+    evAdd(x.bot, { ...(j && calm && joinHolds(j)), ws: ws.id, text: `- ${where(ws)}: ${typeof what === 'string' ? what : what(x.bot)}${q}`, ...(stand && { stand }), ...(words && { said: true as const }), ...(x.with && { with: true as const }), ...(x.thread && { thread: x.thread }), ...(over.length && { follow: over.map(f => f.id) }) })
     if (over.length) save()
     if (j && tab && end === 'done' && !toCome(x.bot, tab)) joinEnd(x.bot, j, tab, calm)
   }
@@ -1578,7 +1578,9 @@ export function botsWire(w: BotWake) {
     if (ev === 'pr.closed') blockerFailed(ws.id, `${n} was closed unmerged`) // W6
     const names = (k: string) => (Array.isArray(extra[k]) ? (extra[k] as { name?: string }[]).map(x => x.name ?? x).join(', ') : '')
     if (ev === 'pr.checks.failed') return event(ws.id, `${n}'s checks failed:`, names('failing')) // its CI's names: the repo's, quoted
-    const what = { 'pr.opened': `${n} opened`, 'pr.conflict': `${n} conflicts with ${pr.base ?? 'its base'}: not done (laki_update_branch, or tell its agent)`, 'pr.checks.passed': `${n}'s checks passed`, 'pr.review': `${n}'s review: ${[names('approved') && `approved by ${names('approved')}`, names('changes') && `changes asked by ${names('changes')}`].filter(Boolean).join('; ') || 'changed'}`, 'pr.merged': `${n} merged`, 'pr.closed': `${n} closed` }[ev]
+    // A114: what that bot may do there: its own at once, a given one's by a card, any other's by its agent
+    const may = (bot: string) => `${n} conflicts with ${pr.base ?? 'its base'}: not done (${ws.fromBot?.id === bot ? 'laki_update_branch, or tell its agent' : ws.keptBy?.id === bot ? 'laki_update_branch asks the user; or tell its agent' : 'tell its agent'})`
+    const what = { 'pr.opened': `${n} opened`, 'pr.conflict': may, 'pr.checks.passed': `${n}'s checks passed`, 'pr.review': `${n}'s review: ${[names('approved') && `approved by ${names('approved')}`, names('changes') && `changes asked by ${names('changes')}`].filter(Boolean).join('; ') || 'changed'}`, 'pr.merged': `${n} merged`, 'pr.closed': `${n} closed` }[ev]
     if (what) event(ws.id, what, undefined, undefined, undefined, undefined, undefined, undefined, ev !== 'pr.closed' && ev !== 'pr.conflict')
   })
 }

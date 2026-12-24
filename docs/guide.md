@@ -3258,8 +3258,9 @@ or *Unmute notifications* in a workspace's menu, and you hear them all. Its **Wo
 one's status, PR and wake-ups (*n of 20*), a click to it, and *Stop following* or *Follow again* (your messages don't
 undo a Stop following there); then *Working in yours*: those of your own it has a task in, opened a tab in or messaged an
 agent of. *Give to bot…* in the menu of a workspace of yours hands it to a bot to look after, with a note if you like:
-it hears that workspace as one it started (its limits and the mute too), and is told where it stands now. Merging,
-shipping or archiving it asks you first, and a question of its agent stays yours. One bot at most follows a workspace;
+it hears that workspace as one it started (its limits and the mute too), and is told where it stands now; it reads that
+workspace's files, and its agent shares the bot's task board. Merging, shipping, archiving or updating its branch asks you
+first, and a question of its agent stays yours. One bot at most follows a workspace;
 its Info says *followed by*, the bot's Workspaces tab lists it under *Given by you*, and *Take back* (there, or in the
 menu) ends it (`laki bot follow <name> <ws> [note]`, `laki bot unfollow <ws>`). After Laki restarts, a bot hears where
 its workspaces stand (a turn that ended or asks you, a check, a PR) once its chat is free. A scheduled task can ask a
