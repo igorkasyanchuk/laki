@@ -265,7 +265,8 @@ function ShownReply({ name, onSend }: { name: string; onSend: (text: string) => 
 
 // U59: the corner's pile: a click within EARLY_MS of a card appearing or moving is one meant for what was there (a key's
 // press, detail 0, is always yours); those that come while the pointer is over it wait (hold), so nothing moves under it;
-// one that goes lets the others glide to their place (V49)
+// one that goes lets the others glide to their place (V49). There while it's empty too, clicks through it (.shown-pops):
+// a screen reader reads what comes into a region it knows (U148)
 function Pile({ order, empty, hold, children }: { empty: boolean; order: string; hold?: (on: boolean) => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   const since = useRef(0)
@@ -278,7 +279,7 @@ function Pile({ order, empty, hold, children }: { empty: boolean; order: string;
     <div
       ref={box}
       className="shown-pops"
-      role="status" // U148: there while it's empty, clicks through it (.shown-pops): what comes into it is read
+      role="status"
       aria-atomic={false}
       onClickCapture={e => e.detail > 0 && performance.now() - since.current < EARLY_MS && (e.preventDefault(), e.stopPropagation())}
       onPointerEnter={() => (clearTimeout(off.current), hold?.(true))}

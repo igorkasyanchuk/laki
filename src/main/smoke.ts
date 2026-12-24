@@ -38,7 +38,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   // watch notes how the next `item` comes; heardIn: into a region already there
   const watch = (region: string, item: string) => js(`(() => {
     const r = document.querySelector('${region}[role=status]')
-    if (!r || r.childElementCount || document.elementFromPoint(innerWidth - 40, innerHeight - 90)?.closest('${region}')) throw new Error('no empty ${region} region')
+    if (!r || !r.childElementCount && document.elementFromPoint(innerWidth - 40, innerHeight - 90)?.closest('${region}')) throw new Error('no ${region} region, or an empty one in the way')
     window.liveIn = undefined
     const o = new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.matches('${item}') || n.querySelector('${item}'))) window.liveIn ??= n.matches('${item}') && m.target.matches('${region}[role=status]'), o.disconnect() })
     o.observe(document.body, { childList: true, subtree: true })
@@ -905,6 +905,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
         await waitFor(() => js<boolean>(`(([b, rows]) => rows[1].matches('.sel[aria-selected="true"]') && b.getAttribute('aria-activedescendant') === rows[1].id && document.getElementById(b.getAttribute('aria-controls')).contains(rows[1]) && !rows.some(r => r.tabIndex >= 0))([document.querySelector('${at} [role="combobox"]'), [...document.querySelectorAll('${at} ${row}')]])`), `the second row named in ${at}`)
       }
       await key('Escape')(), await waitFor(async () => !(await has('.palette-input')), 'the one before gone')
+      const was = await js<string | undefined>("document.querySelector('.ws.sel')?.closest('[data-row]')?.dataset.row.slice(3)")
       const at = await named('checkout-flow')
       const files = ['quokka-1.txt', 'quokka-2.txt'].map(f => join(at.path, f)) // changes for Search chats to find
       for (const f of files) writeFileSync(f, 'a quokka\n')
@@ -922,6 +923,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await js("document.querySelector('.finder input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
       await waitFor(async () => !(await has('.finder')), 'closed too')
       for (const f of files) rmSync(f)
+      if (was) await link(`laki://ws/${was}`)(), await nap(500) // where the walk was
       await key('k', true)()
     }, '.palette-input'],
     // F61: a plain switch found and turned in ⌘K, then back as it was; the palette open again

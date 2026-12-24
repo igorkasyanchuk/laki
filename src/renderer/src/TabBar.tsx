@@ -241,6 +241,7 @@ export function TabList({ app }: { app: AppCtx }) {
             data-flip={ts[0]?.id}
             className={`tab nodrag ${g === group && !reviewOn ? 'sel' : ''}${ts.some(t => t.asleep) ? ' asleep' : ''}${ts.length && ts.every(t => t.kind === 'agent' && t.status === 'exited') ? ' ended' : ''}${isNew ? ' v-new' : ''}`}
             style={colorVar(colorOf(ts[0]))}
+            role="none"
             onClick={go}
             onDoubleClick={() => ts[0] && L().setDialog({ rename: ts[0].id })}
             onContextMenu={e => L().wsTabMenu(e, L().tabMenu(tabsOf(g)))}
@@ -250,7 +251,7 @@ export function TabList({ app }: { app: AppCtx }) {
             {...tip}
           >
             {/* U146: the tab for the keyboard and a screen reader, under the mouse: the marks and × beside it are buttons of their own */}
-            <span className="tab-go" {...act(go)} onClick={undefined /* the tab's own hears it */} aria-label={`${ts.map(t => t.name).join(', ')}, ${[...new Set(ts.map(tabSays))].join(', ')}`} aria-current={g === group && !reviewOn ? 'page' : undefined} {...tip} />
+            <span className="tab-go" {...act(go)} onClick={undefined /* its box hears it */} aria-label={`${ts.map(t => t.name).join(', ')}, ${[...new Set(ts.map(tabSays))].join(', ')}`} aria-current={g === group && !reviewOn ? 'page' : undefined} {...tip} />
             <Glyph quiet s={ts.length > 1 ? rollup(ts) : ts[0] ? tabGlyph(ts[0]) : 'idle'} />
             {marks.map((m, i) => <AcctBadge key={ts[i].id} mark={m} name={accounts[i]} />)}
             <MidText quiet text={ts.map(t => t.name).join(' · ')} />
