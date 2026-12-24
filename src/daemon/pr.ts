@@ -8,6 +8,7 @@ import { storageOf } from './storage.ts'
 import { diffPath } from '../shared/diffPath.ts'
 import { LOCKFILE } from '../shared/overlap.ts' // a lock file, regenerated rather than merged by hand
 import { type Check, tallyOf, type GitOp, type Tab, fillTemplate, PR_STUCK_CHECKS, PR_STUCK_REVIEW, type PRStuck, type FixWhat, type MergeQueue, type GhCard, GH_LINK, jobOf, runOf, MERGE_METHODS, type MergeMethod, newReview, type PR, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type PRFix, type PRLabel, refsIn, type Workspace } from '../shared/types.ts'
+import { baseFails, redThere } from './baseCi.ts'
 import { agentOf, type At, broadcast, busyShells, changed, prChanges, exec, findProject, findWs, projectArchived, firstLine, gated, type GateOpts, GH_NOT_HOST, GH_OUT, ghCount, ghSaid, ghSays, git, gitGuard, log, SAFE_GIT, ports, prHead, prNone, prs, rtOf, run, saidTried, save, send, sessions, shellAgents, state, tabsOf, tracked, unsavedWhy, wsArchive, wsLog } from './core.ts'
 import { agentSaid } from './worked.ts'
 import { FLOW_ENDED } from '../shared/workflow.ts'
@@ -756,6 +757,12 @@ async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
   noneAt.delete(ws.id)
   scanFails.set(ws.id, { n: 0, okAt: Date.now() }) // a new pr: no asOf
   if (!ws.prUrl && ws.prOff && sameRef(pr.url, ws.prOff)) return void (prs.delete(ws.id) && changed()) // detached (prDetach): not followed
+  // F81: Fix failing CI about to go for this commit: all that failed is red on the base too? (here: the PR is compared whole)
+  if (ws.autoFix && !lab && !ws.prLinked && pr.state === 'OPEN' && pr.checks === 'fail' && pr.head && (ws.fix?.pr !== pr.number || ws.fix.ci !== pr.head || retry.has(`${ws.id}:ci`))) {
+    const mine = pr.list!.filter(c => c.state === 'fail').map(c => c.name)
+    const base = await baseFails(ws, pr)
+    if (base && redThere(mine, base).length === mine.length) pr.baseRed = { sha: base.sha, names: mine }
+  }
   const same = JSON.stringify(prs.get(ws.id)) === JSON.stringify(pr)
   if (same && (pr.state !== 'OPEN' || (pr.checks !== 'pending' && pr.conflict !== undefined))) quietAt.set(ws.id, Date.now())
   else quietAt.delete(ws.id)
@@ -960,6 +967,7 @@ async function autoPR(ws: Workspace, pr: PR) {
   if (ws.autoFix) {
     if (pr.checks === 'pass') (f.tries = 0), (f.saved = undefined), wsLog(ws, 'fix CI: checks pass') // W28: its kept diffs stay in Artifacts
     else if (pr.checks === 'fail' && pr.failedOptional && !prAllows(findProject(ws.project).config, 'optional')) wsLog(ws, "fix CI: only checks the base doesn't require failed: not sent (the project's PR settings send those too)")
+    else if (pr.baseRed) wsLog(ws, `fix CI: not sent, no try used: ${pr.baseRed.names.join(', ')} fail${pr.baseRed.names.length === 1 ? 's' : ''} on ${pr.base} too (${pr.baseRed.sha.slice(0, 7)}): looked at again`)
     else if (pr.checks === 'fail' && pr.head && pr.head !== f.ci) {
       const tries = (f.tries ?? 0) + 1
       if (tries > 1 && tries - 1 <= max) await trySave(ws, f, tries - 1, pr.head) // W28: the last try's work, before the next goes (or it's over)
@@ -1207,7 +1215,8 @@ export async function prFix(o: { ws: string; what: FixWhat; job?: string }) {
   const failing = (JSON.parse(stdout.trim() || '[]') as { name: string; bucket: string; link: string }[]).filter(c => c.bucket === 'fail' && (!o.job || jobOf(c.link) === String(o.job)))
   if (!failing.length) throw new Error(o.job ? `that check isn't failing on PR #${pr.number} now` : `no failing checks on PR #${pr.number}`)
   wsLog(ws, `fix CI: gh pr checks: ${failing.length} failing: ${failing.map(c => c.name).join(', ')}`)
-  const body = (await ciLogs(ws, failing)).text
+  const red = redThere(failing.map(c => c.name), await baseFails(ws, pr)) // F81
+  const body = `${red.length ? `\nAlready failing on ${pr.base}, so maybe not from this branch: ${red.map(pathShown).join(', ')}.\n` : ''}${(await ciLogs(ws, failing)).text}`
   return tellAgent(ws, `${prPrompt('ci', pr)}\n${body}`)
 }
 

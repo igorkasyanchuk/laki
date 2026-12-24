@@ -20,6 +20,8 @@ test('nextStep: what waits for you comes first, then what broke, then what moves
   assert.equal(id(ws({ pr: pr({ state: 'MERGED' }) })), 'archive')
   assert.equal(id(ws({ pr: pr({ conflict: true, checks: 'fail' }) })), 'conflict')
   assert.equal(id(ws({ pr: pr({ checks: 'fail' }) })), 'ci')
+  const red = nextStep(ws({ pr: pr({ checks: 'fail', base: 'main', baseRed: { sha: 'b1', names: ['test', 'lint'] } }) }), [])! // F81
+  assert.deepEqual([red.id, red.label, red.busy, red.tip], ['wait', 'Red on main too', true, '#7: test, lint fail there as well: Fix failing CI waits until that passes'])
   assert.equal(id(ws({ pr: pr({ review: 'CHANGES_REQUESTED' }) })), 'review')
   assert.equal(id(ws({ pr: pr({ checks: 'pending' }) })), 'wait')
   assert.equal(id(ws({ pr: pr({ checks: 'cancelled' }) })), 'wait') // never Merge: they didn't pass

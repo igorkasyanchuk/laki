@@ -90,6 +90,7 @@ case "$1 $2" in
     pg=$(printf '%s' "$*" | sed -n 's/.*[?&]page=\([0-9]*\).*/\1/p'); pg=${pg:-1}
     f "$k-p$pg.json" || { [ "$pg" = 1 ] && f "$k.json"; } || echo '[]' ;;
   "api repos/"*"/artifacts?"*) f artifacts.json || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; } ;; # a PR's reports on a commit (prArtifacts)
+  "api repos/"*"/check-runs?"*) f base-checks.json || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; } ;; # a PR's base branch's checks (baseCi.ts), as --jq gives them
   "api repos/"*) f comment.json || { echo 'HTTP 422: Unprocessable Entity' >&2; exit 1; } ;;
   *) exit 1 ;;
 esac

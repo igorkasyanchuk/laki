@@ -2061,6 +2061,7 @@ export type PR = {
   state: string
   url: string
   checks: '' | 'pass' | 'fail' | 'pending' | 'cancelled'
+  baseRed?: { sha: string; names: string[] } // F81: every failing check fails on its base too (at sha): Fix failing CI waits
   list?: Check[]
   required?: string[] // the checks the base branch requires (gh pr checks --required), asked once per head when one fails; none: every check counts
   failedOptional?: true // every failed check is one the base doesn't require: amber, and Fix CI leaves it (the project's optional switch)
@@ -2453,7 +2454,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 430
+export const API = 431
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

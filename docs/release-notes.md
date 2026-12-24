@@ -33,6 +33,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Changes and Review read and draw a diff again only when something in it changed, and Review keeps the files you opened with *Load diff*.
 - A long chat with a bot or Laki AI sends its windows and your phone only what changed in it, not all of its messages each time.
 - `laki tab --reuse` with a mode or a sandbox asked for (`--perm plan`) takes only a helper that's in it, else opens a new tab: a read-only review went to one that edits files.
+- Fix failing CI waits when the same checks fail on the PR's base branch too, and says *Red on main too*, instead of sending the agent after a failure that isn't its own.
 
 ## 0.109.0 · Dec 23, 2026
 
