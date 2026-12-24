@@ -13,7 +13,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { chmodSync, closeSync, copyFileSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, constants } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { files as openFiles, out, procs, real, under, yours } from './isolated.ts'
@@ -211,6 +211,8 @@ async function endLeftovers(dir: string, pid?: number) {
 // a draft's clone has its commit, tag and builds until it's live: its publish stopped halfway too, and its upload (the
 // draft may be there by then)
 export const spent = (r: Run) => r.mode === 'dry' || r.status === 'published' || (r.status !== 'drafted' && r.job !== 'publish' && r.stages.find(s => s.id === 'upload')?.state === 'todo')
+// a run as its stages file has it by now, over was (what the tries before did): release.sh may have gone on without its worker
+export const told = (dir: string, run: Run, was: Stage[], end?: number) => (s => Object.assign(run, { stages: s.stages, version: s.values.version ?? run.version, draft: s.values.draft ?? run.draft, live: s.values.live ?? run.live }))(stagesOf(was, text(join(dir, 'stages')), end))
 async function endBefore(base: string, id: string) {
   for (const old of readdirSync(join(base, 'runs')).filter(x => x !== id)) {
     const dir = join(base, 'runs', old)
@@ -218,6 +220,7 @@ async function endBefore(base: string, id: string) {
     if (r?.status === 'running') {
       await endLeftovers(dir, r.pid)
       dropTmp(r.tmp)
+      told(dir, r, r.stages, 1) // to the tag and the draft, maybe: its clone has the only copy (spent)
       saveRun(dir, { ...r, status: 'failed', error: 'its process went without a word', endedAt: r.updatedAt })
     }
     if (r && spent(r)) for (const f of ['src', 'home', 'origin.git', 'cloned']) rmSync(join(dir, f), { recursive: true, force: true })
@@ -246,7 +249,7 @@ function clone(dir: string, run: Run) {
     rmSync(origin, { recursive: true, force: true }) // a try cut before its push left it empty
     sh('git', ['init', '-q', '--bare', '-b', 'main', origin])
     git('push', '-q', origin, `${run.sha}:refs/heads/main`)
-  } else if (!/^[a-z+]+:\/\/|^[^/]+:/.test(origin)) origin = join(run.repo, origin) // a path, from that checkout
+  } else if (!/^[a-z+]+:\/\/|^[^/]+:/.test(origin)) origin = resolve(run.repo, origin) // a path, from that checkout
   git('remote', 'add', 'origin', origin)
   git('fetch', '-q', '--tags', 'origin', '+refs/heads/main:refs/remotes/origin/main')
   git('checkout', '-q', '-B', 'main', '--track', 'origin/main')
@@ -284,8 +287,7 @@ async function work(dir: string) {
   if (process.connected) process.disconnect?.()
   let code = 1
   try {
-    const told = (was: Stage[], end?: number) => (s => Object.assign(run, { stages: s.stages, version: s.values.version ?? run.version, draft: s.values.draft ?? run.draft, live: s.values.live ?? run.live }))(stagesOf(was, text(join(dir, 'stages')), end))
-    if (crashed) await endLeftovers(dir, crashed), told(run.stages) // release.sh may have gone on without its worker, to the tag and the draft
+    if (crashed) await endLeftovers(dir, crashed), told(dir, run, run.stages) // release.sh may have gone on without its worker, to the tag and the draft
     const before = run.stages.map((s): Stage => (s.state === 'run' || s.state === 'fail' ? { id: s.id, state: 'todo' } : s)) // the one it stopped in runs again
     dropTmp(tmpWas)
     for (const f of ['ask', 'answer', 'error', 'stages']) rmSync(join(dir, f), { force: true })
@@ -313,7 +315,7 @@ async function work(dir: string) {
     const ended = new Promise<number>((ok, no) => (child.on('error', no), child.on('exit', (c, sig) => ok(c ?? (sig ? 128 : 1)))))
     const look = (end?: number) => {
       const was = JSON.stringify([run.stages, run.version, run.ask, run.draft, run.live])
-      told(before, end)
+      told(dir, run, before, end)
       run.ask = (end === undefined && text(join(dir, 'ask')).trim()) || undefined
       if (was !== JSON.stringify([run.stages, run.version, run.ask, run.draft, run.live])) save()
     }
@@ -410,12 +412,14 @@ function baseOf() {
   if (!s.isDirectory() || s.uid !== process.getuid!()) fail(`${base} isn't a folder of yours`)
   return realpathSync(base)
 }
-// the run under way, else the last one
-export function current(base: string): { dir: string; run: Run } | undefined {
+// a draft that waits, its clone (tag, commit, builds) still here
+export const waits = ({ dir, run }: { dir: string; run: Run }) => (run.status === 'drafted' || (run.job === 'publish' && run.status !== 'published')) && existsSync(join(dir, 'cloned'))
+// the run under way, else the last one (which: the last of those)
+export function current(base: string, which: (x: { dir: string; run: Run }) => boolean = () => true): { dir: string; run: Run } | undefined {
   const l = readLock(base)
   const all = readdirSync(join(base, 'runs')).flatMap(id => (dir => (run => (run ? [{ dir, run }] : []))(readRun(dir)))(join(base, 'runs', id)))
   all.sort((a, b) => b.run.startedAt - a.run.startedAt) // not by id: that's this Mac's clock, back an hour on a DST night
-  return (alive(l) && all.find(x => x.run.id === l!.run)) || all[0]
+  return (alive(l) && all.find(x => x.run.id === l!.run)) || all.find(which)
 }
 // a real one is yours: from a terminal, never an agent's shell (Claude Code's, or no terminal at all)
 function yoursOnly(what: string) {
@@ -427,6 +431,7 @@ async function prompt(q: string) {
   const rl = createInterface({ input: process.stdin, output: process.stdout })
   rl.on('SIGINT', () => (say(), process.exit(130)))
   try {
+    await sleep(50) // a line typed as the log went by, before the question was there, is no answer to it: dropped
     return (await rl.question(`\x1b[1m${q}\x1b[0m `)).trim()
   } finally {
     rl.close()
@@ -494,7 +499,7 @@ function mayStart(o: string[]) {
     if (git('rev-parse', '-q', '--verify', `refs/tags/v${v}`) || sh('git', ['ls-remote', 'origin', `refs/tags/v${v}`], { cwd: here })) fail(`The tag v${v} is there already: that version was released, or a release of it stopped halfway (docs/manual-release.md › When something fails)`)
     const r = spawnSync('gh', ['release', 'view', `v${v}`, '-R', repo, '--json', 'isDraft', '-q', '.isDraft'], { encoding: 'utf8' })
     if (r.status === 0) fail(`v${v} is on ${repo} already (${r.stdout.trim() === 'true' ? 'a draft' : 'published'}): nothing made twice`)
-    if (!`${r.stderr}`.includes('not found')) fail(`gh can't look at ${repo}: ${r.stderr.trim() || r.error?.message}`)
+    if (!`${r.stderr}`.includes('not found')) fail(`gh can't look at ${repo}: ${r.stderr?.trim() || r.error?.message}`) // no gh here: no stderr either
   }
   return { sha, v }
 }
@@ -635,7 +640,7 @@ async function main() {
   const code = await (async () => {
     if (!verb) return next(base, rest)
     if (verb === 'fresh') return start(base, rest)
-    const c = current(base)
+    const c = (verb === 'publish' && current(base, waits)) || current(base) // a later run, failed or out already, doesn't hide a draft
     if (!c) return say('No release from Laki yet.'), 1
     const { dir, run } = c
     const l = readLock(base)
@@ -645,8 +650,9 @@ async function main() {
     if (verb === 'publish') return on ? busy(base, l!) : publish(base, dir, run)
     if (verb === 'answer') return run.ask && on ? (yoursOnly('The answer'), write(join(dir, 'answer'), rest[0] ?? 'n'), 0) : (say('It asks nothing now.'), 1)
     if (verb === 'stop') {
-      if (!on) return say('No release from Laki is running.'), 1
+      if (!on && run.status !== 'running') return say('No release from Laki is running.'), 1
       yoursOnly('Stopping it')
+      if (!on) return await endLeftovers(dir, run.pid), show(dir), 0 // its worker died: release.sh may go on without it, to a draft
       process.kill(-l!.pid, 'SIGTERM')
       for (let i = 0; i < 150 && alive(l); i++) await sleep(200)
       return alive(l) ? (say(`It's still ending (pid ${l!.pid}).`), 1) : (show(dir), 0)

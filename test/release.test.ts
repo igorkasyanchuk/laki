@@ -82,19 +82,20 @@ test("release.sh: a failed audit or evals stops the release, one that was killed
   const part = sh.slice(from, sh.indexOf(end, from)) + 'rm -rf "$BG"\necho went on\n'
   assert.ok(from > 0 && part.includes('audit.code') && part.includes('eval.code'))
   const bin = mkdtempSync(join(tmpdir(), 'laki-npm-'))
-  writeFileSync(join(bin, 'npm'), '#!/bin/sh\ncase "$*" in *audit:deps*) r=$AUDIT;; *eval:ai*) r=$EVAL;; *) r=0;; esac\n[ "$r" = killed ] && kill -9 $PPID\nexit $r\n', { mode: 0o755 })
-  writeFileSync(join(bin, 'node'), '#!/bin/sh\necho tests: passed\n', { mode: 0o755 }) // the stamp's: no test run
+  writeFileSync(join(bin, 'npm'), '#!/bin/sh\ncase "$*" in *audit:deps*) r=$AUDIT;; *eval:ai*) r=$EVAL;; *test:release*) sleep 1; r=$TESTS;; *) r=0;; esac\n[ "$r" = killed ] && kill -9 $PPID\nexit $r\n', { mode: 0o755 })
+  writeFileSync(join(bin, 'node'), '#!/bin/sh\n[ "$TESTS" = 0 ] && echo tests: passed\n', { mode: 0o755 }) // the stamp's: no test run, unless they're to fail
   writeFileSync(join(bin, 'git'), '#!/bin/sh\n[ "$1" != rev-parse ] || echo tree\n', { mode: 0o755 }) // linux.sh's copy has no .git
-  const run = (AUDIT: string, EVAL: string) => {
+  const run = (AUDIT: string, EVAL: string, TESTS = '0') => {
     const { LAKI_SKIP_AUDIT: _a, LAKI_SKIP_EVAL: _e, ...env } = process.env
-    const r = spawnSync('bash', ['-c', `set -eo pipefail\nROOT=. RETEST=0\n${sh.match(/^(say|die)\(\) .*$/gm)!.join('\n')}\n${part}`], { cwd: root, encoding: 'utf8', env: { ...env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: bin, OPENROUTER_API_KEY: 'fake-key', AUDIT, EVAL } })
-    return [r.status, r.stdout.includes('went on'), /(the dependency audit|Laki AI's evals) failed/.exec(r.stderr)?.[1]]
+    const r = spawnSync('bash', ['-c', `set -eo pipefail\nROOT=. RETEST=0\n${sh.match(/^(say|die)\(\) .*$/gm)!.join('\n')}\n${part}`], { cwd: root, encoding: 'utf8', env: { ...env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: bin, OPENROUTER_API_KEY: 'fake-key', AUDIT, EVAL, TESTS } })
+    return [r.status, r.stdout.includes('went on'), /(the dependency audit|Laki AI's evals|the tests) failed/.exec(r.stderr)?.[1]]
   }
   assert.deepEqual(run('0', '0'), [0, true, undefined])
   for (const bad of ['1', 'killed']) {
     assert.deepEqual(run(bad, '0'), [1, false, 'the dependency audit'], `the audit: ${bad}`)
     assert.deepEqual(run('0', bad), [1, false, "Laki AI's evals"], `the evals: ${bad}`)
   }
+  assert.deepEqual(run('0', '0', '1'), [1, false, 'the tests'], 'the tests failed, both done by then: said so all the same')
 })
 
 test("release.sh: the audit and Laki AI's evals beside the tests, judged after them; both Linux arches at once, each in its own folder", () => {
