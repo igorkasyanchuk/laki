@@ -2484,7 +2484,8 @@ folder, its Artifacts: text such as an agent's answer, a file or folder of the w
 at most; its cost among Laki AI's calls), *Bot* (with Bots on: `bot: Reviewer` asks that bot in its chat, as the
 workflow's request, never your word, the run's values given to it as data; its answer is `{{steps.<id>.answer}}`, its
 Outputs as an agent's; it counts in the bot's spend a day and the run's budget; a bot that is off, paused, gone or past
-its spend a day fails it with why; no *Tries again*), *Webhook* (a request to another system: POST unless changed, headers such as
+its spend a day fails it with why; one that asks you first holds the block, its timeout too, until you answer in its
+chat; no *Tries again*), *Webhook* (a request to another system: POST unless changed, headers such as
 `Authorization: Bearer {{env.MY_TOKEN}}` from Settings' or the project's env, never logged; the body is your text, a
 workspace file, or else the run's variables as JSON; ok on 2xx, else error; 429 and 5xx are tried twice more, after
 the server's Retry-After; all but GET carry an `idempotency-key`, the same when a try, a restart or *Try again* sends the

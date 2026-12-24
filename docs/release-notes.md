@@ -22,6 +22,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot batch's step ends once its project's Done check passed, so the reduce never reads work the check sent back; one that keeps failing fails the step, and the batch asks you.
 - A bot's batches keep to its limits: under Pause all, with the bot off or past its spend a day, no new step starts (its row says what it waits for, and it goes on after), and Workspaces at once counts all of a bot's batches together. A step stopped by a spend cap waits for you to raise it instead of failing on time.
 - A bot that waits on several agents at once no longer wakes early when one of them finishes your message first, with the bot's own still in its queue.
+- A workflow's Bot block waits when its bot asks you something: it went on with no answer. A bot that messaged another hears that it asks you first, then its answer.
 
 ## 0.109.0 · Dec 23, 2026
 

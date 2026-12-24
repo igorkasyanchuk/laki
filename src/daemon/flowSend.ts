@@ -11,7 +11,8 @@ import { fetchPublic, localUrl, refuseOwnPort } from './netAddr.ts'
 
 // what a request gave: its exit and why, the variables it sets, the text out: reads, what a decision isn't sure of
 export type Got = { exit: string; why: string; vars: Record<string, string>; text?: string; unsure?: string[]; cost?: number; guess?: number } // cost: the call's (USD), the run's r.cost; guess: its models' with no price, the budget's alone (A88)
-export type Send = (signal: AbortSignal, say: (line: string, detail?: string) => void) => Promise<Got>
+// stop: the run's stop alone, for what waits on you (W61: a bot's question): the block's timeout isn't counted then
+export type Send = (signal: AbortSignal, say: (line: string, detail?: string) => void, stop?: AbortSignal) => Promise<Got>
 
 export const CALL_TIMEOUT = 2 // an AI call's or a webhook's
 const BODY_MAX = 10 << 20 // a webhook's file

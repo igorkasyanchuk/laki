@@ -38,7 +38,7 @@ import { ciLogs, prAct, scanPRs } from './pr.ts'
 import { isLive, killGroup } from './resources.ts'
 import { linkAdd } from './artifacts.ts'
 import { flowAsk, flowBreakPush, flowPhone, hidden as wsHidden, mutedWs, riskGate, unheld } from './phone.ts'
-import { botMade, botMay, botReport, botRun, botsPaused, botThreadOf } from './bots.ts'
+import { botMade, botMay, botPicked, botReport, botRun, botsPaused, botThreadOf } from './bots.ts'
 import { eventHooks, eventWs, HOPS_MAX, widgetEvent, widgetUse } from './widgets.ts'
 import { abortAfter, copyTree, move, readJson, SHARED, writeAtomic } from '../shared/conn.ts'
 import { budgetNow, chatSpent, costNow, parTabs, turnCost, turnFrom } from './flowCost.ts'
@@ -1570,7 +1570,7 @@ async function parallel(r: FlowRun, b: Block, vars: Record<string, string>) {
       try {
         const hook = c.kind === 'webhook' ? hookSend(c, outVars(r, vars), envOf(ws), ws?.path, outVars(r, runBody(r)), orderKey(r, c, b)) : undefined
         const send = hook ?? (c.kind === 'run' ? cmdSend(r, c, ws!, vars, min) : c.kind === 'bot' ? botSend(r, c, vars) : c.consult ? consultSend(r, c, ws!, vars, min) : c.kind === 'agent' ? agentSend(r, b, c, ws!, vars, min, back && c.id in back ? back[c.id] : undefined) : llmSend(c, outVars(r, vars), `${r.flow.name} · ${blockName(c)}`, (t, v) => dataFill(r, t, v)))
-        got = hook && r.dry ? { exit: 'ok', why: hook.dry, vars: {} } : await send(signal, log)
+        got = hook && r.dry ? { exit: 'ok', why: hook.dry, vars: {} } : await send(signal, log, ctl.signal)
       } catch (e) {
         got = { exit: c.kind === 'run' ? 'fail' : 'error', why: why(e, min), vars: {} }
       }
@@ -1856,12 +1856,12 @@ function request(r: FlowRun, b: Block) {
   const min = b.timeout ?? (b.kind === 'agent' ? AGENT_TIMEOUT : CALL_TIMEOUT)
   r.wait = { kind: 'run' }
   touch()
-  return { signal: abortAfter(min * 60000, ctl.signal), mine: () => calls.get(r.id) === ctl && (calls.delete(r.id), true), min }
+  return { signal: abortAfter(min * MIN_MS, ctl.signal), stop: ctl.signal, mine: () => calls.get(r.id) === ctl && (calls.delete(r.id), true), min }
 }
 async function sent(r: FlowRun, b: Block, send: Send) {
   const q = request(r, b)
   try {
-    const got = await send(q.signal, (line, detail) => say(r, line, detail))
+    const got = await send(q.signal, (line, detail) => say(r, line, detail), q.stop)
     if (got.cost) r.cost = (r.cost ?? 0) + got.cost // spent, even when the run stopped meanwhile
     if (!q.mine()) return
     keepVars(r, b, got.vars)
@@ -1879,7 +1879,7 @@ async function sent(r: FlowRun, b: Block, send: Send) {
 // still waiting never starts)
 function botSend(r: FlowRun, b: Block, vars: Record<string, string>): Send {
   const text = [dataFill(r, b.text ?? '', vars), !b.schema && b.out?.length && outAsk(b.out)].filter(Boolean).join('\n\n')
-  return async (signal, say) => {
+  return async (signal, say, stop = signal) => {
     const ref = (b.bot ?? '').trim().toLowerCase()
     const bot = state.bots?.find(x => x.id === ref || x.name.toLowerCase() === ref)
     if (!bot) throw new Error(`no bot ${b.bot ?? ''}: it was deleted or renamed`)
@@ -1888,7 +1888,13 @@ function botSend(r: FlowRun, b: Block, vars: Record<string, string>): Send {
     say(`${blockName(b)}: asks ${bot.name}`, text)
     const call = async (text: string) => {
       const a = await botRun(bot.id, text, () => {}, { origin: `the workflow ${JSON.stringify(r.flow.name)}'s request`, signal })
-      const answer = (a.text ?? '').trim()
+      let answer = (a.text ?? '').trim()
+      if (a.asks) {
+        // W61: it asks you: the block waits for your pick in its chat, however long, then for its answer to that
+        say(`${bot.name} asks you, in its chat`, a.asks.text)
+        answer = (await botPicked(a.asks, stop)).trim()
+        signal = abortAfter((b.timeout ?? CALL_TIMEOUT) * MIN_MS, stop)
+      }
       say(`${bot.name} answered${a.cost ? ` ($${a.cost.toFixed(4)})` : ''}`, answer)
       return { text: answer, cost: a.cost }
     }

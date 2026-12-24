@@ -1003,8 +1003,10 @@ const QUOTE_HEAD = 200, QUOTE_TAIL = 600 // A43: what it set out to say, and how
 // an ask's command, an answer, a check's output, as data under a line: a model reads it and the chat's file keeps it, so
 // secrets' shapes masked
 const quoteOf = (text?: string) => (t => t && `\n${fenced(t.length > QUOTE_HEAD + QUOTE_TAIL ? `${t.slice(0, QUOTE_HEAD)}\n[… ${t.length - QUOTE_HEAD - QUOTE_TAIL} characters …]\n${t.slice(-QUOTE_TAIL)}` : t)}`)(redact(text ?? '').trim())
+// asks (W61): its turn ended with a question to the user, open in that chat: no answer yet (botPicked waits for it)
+export type BotSaid = { text?: string; cost?: number; asks?: { chat: string; id: string; text: string } }
 export type BotFrom = { origin?: string; sender?: { bot: string; name: string; thread?: string /* U94: the sender's thread its answer goes back to */ }; hops?: number; files?: string[]; yours?: true /* A98: the user's own act (a suggestion's Start, their room message): botHeard, as their message */; memo?: MemoryFrom /* F10: what a line it learns came from */; signal?: AbortSignal /* W10: whoever asked gave up (a workflow stopped, its block's timeout): botRun's */; took?: () => void /* R58: it's in a turn now */; again?: true /* R58: a failure leaves no trace in the chat, unless a tool ran: it's tried again */ }
-export type BotWake = { stop: (chat: string) => void /* W10: that chat's turn alone (aiStop's takes a main chat's threads too) */; ask: (chat: string, text: string, o?: BotFrom) => Promise<{ text?: string; cost?: number }>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; turns: (id: string) => number /* F16: its chats at work */; room: () => number /* free ones of AI_AT_ONCE */; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
+export type BotWake = { stop: (chat: string) => void /* W10: that chat's turn alone (aiStop's takes a main chat's threads too) */; ask: (chat: string, text: string, o?: BotFrom) => Promise<BotSaid>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; turns: (id: string) => number /* F16: its chats at work */; room: () => number /* free ones of AI_AT_ONCE */; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
 let wake: BotWake | undefined
 // F9: the chat of a bot's at work now (its main one or a thread: one at a time, ai.ts aiAsk), else its main one: where its
 // tools' cards, asks and Activity lines go, and what a workspace it starts is from
@@ -1167,7 +1169,7 @@ function asksBack() {
       }
       log(`bot ${b.name}: ${from ? `${from.name}'s message` : k.run ? 'a routine' : 'an ask'} kept over a restart, asked again`)
       botRun(b.id, k.text, () => void (k.run && askHooks.began?.(k.run)), k.o, k.run ? { run: k.run } : true).then(
-        r => (from ? botReport(from.id, `From ${b.name}:`, r.text?.trim() || '(no answer)', k.o.sender?.thread) : k.run && askHooks.ended?.(k.run, r.text)),
+        r => (from ? botAnswers(from.id, b.name, r, k.o.sender?.thread) : k.run && askHooks.ended?.(k.run, r.text)),
         e => (from ? botReport(from.id, `${b.name} didn't answer: ${(e as Error).message}`, undefined, k.o.sender?.thread) : fail((e as Error).message)),
       )
     }
@@ -1178,7 +1180,7 @@ function asksBack() {
 // keep (R103): kept over a restart (run: a scheduled run's)
 export function botRun(id: string, text: string, began: () => void, { signal, ...o }: BotFrom = { origin: 'a routine' }, keep?: true | { run?: string }) {
   findBot(id)
-  return new Promise<{ text?: string; cost?: number }>((ok, no) => {
+  return new Promise<BotSaid>((ok, no) => {
     if (signal?.aborted) return no(signal.reason)
     const k: KeptAsk | undefined = keep ? { id: randomUUID().slice(0, 8), text, o, state: 'queued', ...(keep !== true && keep.run && { run: keep.run }), at: Date.now() } : undefined
     const drop = () => void (k && (keptAsks.set(id, (keptAsks.get(id) ?? []).filter(x => x !== k)), asksSave(id)))
@@ -1196,6 +1198,36 @@ export function botRun(id: string, text: string, began: () => void, { signal, ..
     asks.set(id, [...(asks.get(id) ?? []), a])
     setImmediate(botsWake)
   })
+}
+// W61: what it says once the user picked (or typed something else): that turn's answer, or what the pick did (a card's act);
+// asked anew meanwhile, that one's. The chat gone (deleted, a fresh one): refused.
+// ponytail: looked at twice a second, in memory: a restart forgets who waited (a workflow's block asks again)
+export function botPicked(q: NonNullable<BotSaid['asks']>, signal?: AbortSignal): Promise<string> {
+  let id = q.id
+  return new Promise((ok, no) => {
+    const end = (f: () => void) => (clearInterval(t), signal?.removeEventListener('abort', stop), f())
+    const stop = () => end(() => no(signal!.reason))
+    const t = setInterval(() => {
+      const msgs = wake?.msgs(q.chat) ?? []
+      const i = msgs.findIndex(m => m.ask?.id === id)
+      if (i < 0) return end(() => no(new Error('its question to the user is gone (a fresh chat, or the bot was deleted)')))
+      const after = msgs.slice(i + 1)
+      if (wake!.busy(q.chat) || (askOpen(msgs[i]) && !after.some(m => m.role === 'user'))) return
+      const next = after.slice(after.findLastIndex(m => m.role === 'user') + 1).find(askOpen)
+      if (next) return void (id = next.ask!.id)
+      const last = after.findLast(m => m.role === 'ai' || m.role === 'error')
+      end(() => (last?.role === 'error' ? no(new Error(last.text)) : ok(last?.text ?? '')))
+    }, 500)
+    if (signal?.aborted) stop()
+    else signal?.addEventListener('abort', stop)
+  })
+}
+// another bot's answer to its asker, as Laki's line; one that asks the user first: said so, its answer once they picked
+export function botAnswers(asker: string, name: string, r: BotSaid, thread?: string) {
+  const said = (text?: string) => botReport(asker, `From ${name}:`, text?.trim() || '(no answer)', thread)
+  if (!r.asks) return said(r.text)
+  botReport(asker, `${name} asks the user first: no answer yet, it comes once they pick. Its question:`, r.asks.text, thread)
+  void botPicked(r.asks).then(said, (e: Error) => botReport(asker, `${name} didn't answer: ${e.message}`, undefined, thread))
 }
 // R94: the last "not done yet" fact pushed for a bot: an equal one isn't pushed again (a Done that passes clears it)
 const phoneSaid = new Map<string, string>()

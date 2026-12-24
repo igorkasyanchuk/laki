@@ -104,7 +104,8 @@ async function answer(room: BotRoom, id: string, text: string, from: { bot: stri
   const o = from ? { origin: `${from.name} (another bot, in the room ${room.group})`, sender: from, hops } : { origin: `the room ${room.group} (the user's message, with other bots' words)`, yours: true as const }
   let said: string
   try {
-    said = (await botRun(id, ask, () => {}, { ...o, signal: wave.stop.signal })).text?.trim() || '(no answer)'
+    const r = await botRun(id, ask, () => {}, { ...o, signal: wave.stop.signal })
+    said = r.asks ? `(asks you, in its own chat) ${r.asks.text}` : r.text?.trim() || '(no answer)'
   } catch (e) {
     if (wave.stop.signal.aborted) return // said once, by botRoomStop
     return say(room, { who: 'laki', text: `${b.name} didn't answer: ${(e as Error).message}` })

@@ -38,7 +38,7 @@ import { artFile, artifactList, artifacts, artNo, links } from './artifacts.ts'
 import { fileSafe, freeIn } from './botKit.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
-import { CHAT_SUM, memoryChats, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked } from './bots.ts'
+import { CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwner, botOwnerKeep, botOwnerSet, botRemember, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked } from './bots.ts'
 import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActFile, botActs } from './botActs.ts'
 import { capOver } from './cap.ts'
@@ -438,12 +438,16 @@ export async function botMessage(o: { bot?: string; botChat?: string; to?: strin
   aiBotDid(turnChat(from.id, o.botChat), { kind: 'message', label: to.name })
   const later = () =>
     p.then(
-      r => botReport(from.id, `From ${to.name}:`, r.text?.trim() || '(no answer)', thread),
+      r => botAnswers(from.id, to.name, r, thread),
       e => botReport(from.id, `${to.name} didn't answer: ${(e as Error).message}`, undefined, thread),
     )
   if (o.wait) {
     let timer: NodeJS.Timeout | undefined
     const r = await Promise.race([p, new Promise<undefined>(ok => (timer = setTimeout(() => ok(undefined), WAIT_MS)))]).finally(() => clearTimeout(timer))
+    if (r?.asks) {
+      void later() // W61
+      return { from: to.name, asks: r.asks.text, note: `${to.name} asks the user this first: no answer yet. It comes to you as a message from Laki ([From ${to.name}]) once they pick.` }
+    }
     if (r) return { from: to.name, answer: r.text ?? '(no answer)' }
     void later() // 10 minutes: its answer still comes, as Laki's line
     return { sent: to.name, note: `${to.name} didn't answer in 10 minutes: its answer comes to you as a message from Laki ([From ${to.name}]).` }
@@ -1073,7 +1077,7 @@ export async function botNewMade(act: { id: string; text?: string }, rpc: (metho
   for (const r of o.routines ?? []) await rpc('scheduleSet', { ...r, askBot: nb.id }).catch((e: Error) => missed.push(`“${r.name}” (${e.message})`))
   if (o.task)
     void botRun(nb.id, o.task, () => {}, { origin: `${from.name} (another bot)`, sender: { bot: from.id, name: from.name, ...(typeof o.thread === 'string' && { thread: o.thread }) }, hops: 1 }, true).then(
-      r => botReport(from.id, `From ${nb.name}:`, r.text?.trim() || '(no answer)', o.thread),
+      r => botAnswers(from.id, nb.name, r, o.thread),
       e => botReport(from.id, `${nb.name} didn't answer: ${(e as Error).message}`, undefined, o.thread),
     )
   const n = (o.routines?.length ?? 0) - missed.length

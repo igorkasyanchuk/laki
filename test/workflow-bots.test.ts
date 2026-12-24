@@ -3,7 +3,7 @@
 // W35: two of them at once in a parallel, one in a for-each
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { check, parse, toFile } from '../src/shared/workflow.ts'
@@ -253,4 +253,56 @@ test('W35: two bots at once in a parallel, one in a for-each, their cost the run
   await rig.rpc('flowStop', { id: again.id })
   await until(async () => !(await busy()).some(Boolean), 'both stopped')
   assert.equal((await rig.rpc('flowGet', { id: again.id })).status, 'stopped')
+})
+
+// W61: a bot that asks you has no answer yet: what waits on it waits for your pick
+test('W61: a Bot block waits while its bot asks you, past its timeout; your pick goes on once with the answer after it; ordinary words go on at once', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_FLOW_MIN_MS: '3000' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const marker = join(rig.home, 'marker')
+  await rig.rpc('flowSave', { id: 'asks', text: ASKS('helper').replace('out: verdict\nok: done', 'timeout: 1\nok: mark').replace('## done', `## mark\nrun: echo x >> ${marker}\nok: done\nfail: bad\n\n## done`) })
+  const marks = () => (existsSync(marker) ? readFileSync(marker, 'utf8').split('\n').length - 1 : 0)
+  const get = (id: string) => rig.rpc('flowGet', { id })
+  or.answers.push(call('laki_ask', { question: 'Which one?', options: ['Keep it', 'Drop it'] }))
+  const run = await rig.rpc('flowStart', { workflow: 'asks', project: p.id, task: 'the login page' })
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
+  const card = await until(async () => (await chat()).findLast((m: any) => m.ask), 'its card')
+  await until(async () => (await get(run.id)).log.some((l: string) => /Helper asks you/.test(l)), 'said in the run')
+  await sleep(4000) // past the block's 3 s
+  const now = await get(run.id)
+  assert.deepEqual([now.status, now.vars['steps.q.answer'], marks(), (await chat()).findLast((m: any) => m.ask).ask.picked], ['running', undefined, 0, undefined])
+  or.answers.push(reply({ content: 'Dropped it.' }))
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 1 })
+  const done = await until(async () => (r => r.status !== 'running' && r)(await get(run.id)), 'it ended')
+  assert.deepEqual([done.status, done.vars['steps.q.answer'], marks()], ['done', 'Dropped it.', 1], done.log.join('\n'))
+  // no question: at once, once
+  or.answers.push(reply({ content: 'Fine as it is.' }))
+  const two = await rig.rpc('flowStart', { workflow: 'asks', project: p.id, task: 'x' })
+  const said2 = await until(async () => (r => r.status !== 'running' && r)(await get(two.id)), 'it ended')
+  assert.deepEqual([said2.status, said2.vars['steps.q.answer'], marks()], ['done', 'Fine as it is.', 2])
+})
+
+test("W61: a bot messaged by another that asks the user first: its sender told so, its answer once they picked", async t => {
+  const or = await openrouter(t, [], (b: any) => {
+    const q = said(b.messages.findLast((m: any) => m.role === 'user'))
+    const tool = b.messages.at(-1).role === 'tool'
+    if (/own\.\]\nget it reviewed/.test(q)) return tool ? reply({ content: 'Asked Rev.' }) : call('laki_bot_message', { to: 'Rev', text: 'review it' })
+    if (/review it/.test(q)) return tool ? reply({ content: '' }) : call('laki_ask', { question: 'Strict or quick?', options: ['Strict', 'Quick'] })
+    return reply({ content: /Quick/.test(q) ? 'Quick look: fine.' : 'Noted.' })
+  })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const [ada, rev] = [await rig.rpc('botAdd', { name: 'Ada' }), await rig.rpc('botAdd', { name: 'Rev' })]
+  const heard = async () => (await rig.rpc('aiState', { chat: `bot:${ada.id}` })).chat.filter((m: any) => m.laki).map((m: any) => m.text).join('\n')
+  await rig.rpc('botAsk', { id: ada.id, text: 'get it reviewed' })
+  await until(async () => /Rev asks the user first: no answer yet[^]*Strict or quick\?/.test(await heard()), 'told it asks')
+  assert.doesNotMatch(await heard(), /From Rev:/)
+  const card = (await rig.rpc('aiState', { chat: `bot:${rev.id}` })).chat.findLast((m: any) => m.ask)
+  await rig.rpc('aiAnswer', { chat: `bot:${rev.id}`, id: card.ask.id, n: 1 })
+  await until(async () => /From Rev:[^]*Quick look: fine\./.test(await heard()), 'then its answer')
 })
