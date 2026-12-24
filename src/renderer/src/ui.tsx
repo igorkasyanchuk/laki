@@ -335,6 +335,23 @@ export function ScrollEdge({ end = false, glass = false }: { end?: boolean; glas
 export const act = <E extends Element>(f: ((e: MouseEvent<E>) => unknown) | false | null | undefined, space?: (() => unknown) | false) =>
   f ? { role: 'button', tabIndex: 0, onClick: f, onKeyDown: (e: KE<E>) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), e.key === ' ' && space ? space() : f(e as unknown as MouseEvent<E>)) } : {}
 
+// U145: a search box over its results: the box keeps the focus and names the lit row for a screen reader, the rows are out of
+// the Tab order, a press on one leaves the box its focus. box: the input's, list: the list's, row(i, f): a row's
+export function useListbox(n: number, at: number, label: string) {
+  const id = useId()
+  return {
+    box: { role: 'combobox', 'aria-label': label, 'aria-autocomplete': 'list', 'aria-expanded': n > 0, 'aria-controls': id, 'aria-activedescendant': at >= 0 && at < n ? `${id}${at}` : undefined } as const,
+    list: { id, role: 'listbox', 'aria-label': `${label}: results`, onMouseDown: (e: MouseEvent) => !(e.target as Element).closest('button') && e.preventDefault() } as const,
+    row: (i: number, f: () => unknown) => ({ id: `${id}${i}`, role: 'option', 'aria-selected': i === at, onClick: f }) as const,
+  }
+}
+// how many it found, said once you stop typing (inside its dialog: what's outside a modal one isn't read)
+export function ResultCount({ n, q }: { n: number; q: string }) {
+  const [said, setSaid] = useState('')
+  useEffect(() => (t => () => clearTimeout(t))(setTimeout(() => setSaid(q.trim() ? (n ? `${n} ${n === 1 ? 'result' : 'results'}` : 'No results') : ''), 600)), [n, q])
+  return <div className="num-sr" role="status">{said}</div>
+}
+
 // U70: a radiogroup's, a tablist's keys (roving.ts): spread on the group, each item's tabIndex from it; go(i) picks
 // item i (a radio's select, a tab's open), and the keyboard moves there
 export function useRoving(n: number, at: number, go: (i: number) => void) {

@@ -8,7 +8,7 @@ import { desktopsOf } from '../../shared/desktops'
 import { quickNew } from '../../shared/batchPrompt'
 import { readerSel } from './SelPill'
 import { plainLine } from '../../shared/island'
-import { type IconName, type MenuItem, Icon, IconButton, keep, load, ON, ProjectMark, act, askPick, askText, ScrollEdge } from './ui'
+import { type IconName, type MenuItem, Icon, IconButton, keep, load, ON, ProjectMark, askPick, askText, ResultCount, ScrollEdge, useListbox } from './ui'
 import { type ReactNode, useState, useMemo, useRef, useEffect, useId, useSyncExternalStore } from 'react'
 import { type Preview, type PreviewAct, previewOf } from './palettePreview'
 import type { SettingRow, settingRows } from './paletteSettings'
@@ -133,11 +133,12 @@ export function Palette({ items, setting, onClose, forName, here, view, onNew }:
     onClose()
     m.run()
   }
+  const lb = useListbox(list.length, i, step ? `What to do with ${step.title}` : 'Go to')
   const row = (x: PaletteItem | (typeof shown)[number], n: number) => {
     const p = x as PaletteItem
     const m = x as (typeof shown)[number]
     return (
-      <div key={x.label + n} className={`palette-item ${n === i ? 'sel' : ''} ${step && m.danger ? 'danger' : ''}`} onMouseMove={() => setI(n)} {...act(() => (step ? runAct(m) : pick(p)))}>
+      <div key={x.label + n} className={`palette-item ${n === i ? 'sel' : ''} ${step && m.danger ? 'danger' : ''}`} onMouseMove={() => setI(n)} {...lb.row(n, () => (step ? runAct(m) : pick(p)))}>
         <span className="pg">{x.icon ? <Icon name={x.icon} /> : !step && p.glyph && <Glyph s={p.glyph} />}</span>
         <span className="pl">{x.label}</span>
         <span className="ph muted">
@@ -165,6 +166,7 @@ export function Palette({ items, setting, onClose, forName, here, view, onNew }:
         ref={box}
         className="palette-input"
         value={q}
+        {...lb.box}
         aria-describedby={pv ? pvId : undefined}
         autoFocus
         placeholder={step ? `What to do with ${step.title}…` : 'Workspace, tab or action…'}
@@ -188,13 +190,14 @@ export function Palette({ items, setting, onClose, forName, here, view, onNew }:
       />
       {!wide && <IconButton icon="x" title="Close (Esc)" onClick={onClose} /> /* a phone has no Esc */}
       </div>
+      <ResultCount n={list.length} q={q} />
       <div className={`palette-body${wide && !step ? ' two' : ''}`}>
-      <div className="palette-list" ref={ref} data-opening={opening ? '' : undefined}>
+      <div className="palette-list" ref={ref} data-opening={opening ? '' : undefined} {...lb.list}>
         {step
           ? shown.map(m => row(m, n++))
           : groups.map(g => (
               <div key={g.head} className="palette-group" role="group" aria-label={g.head}>
-                <div className="palette-head">{g.head}</div>
+                <div className="palette-head" aria-hidden>{g.head}</div>
                 {g.items.map(x => row(x, n++))}
               </div>
             ))}

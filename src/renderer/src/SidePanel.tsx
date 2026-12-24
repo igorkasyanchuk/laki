@@ -30,7 +30,7 @@ import { slideAgain } from './slide'
 import { navTry } from './pageNav'
 import { pinchOf, pinchWebview } from './pinch'
 import './pinch.css'
-import { Ghosts, ask, askText, type FileAct, FileCard, Icon, IconButton, type IconName, keep, keyTip, load, type MenuItem, ON, useMenu, act, ScrollEdge } from './ui'
+import { Ghosts, ask, askText, type FileAct, FileCard, Icon, IconButton, type IconName, keep, keyTip, load, type MenuItem, ON, useMenu, act, ResultCount, ScrollEdge, useListbox } from './ui'
 
 export type { IssueView } from './Issue'
 // #1, #8: the Issue and Canvas tabs, loaded as one opens (their CSS with them: out of the first load)
@@ -2230,6 +2230,7 @@ export function FileFinder(p: { files: () => Promise<FileList>; search?: (o: Tex
   )
   const totals = found2 ? { n: found2.groups.reduce((a, g) => a + g.total, 0), shown: rows.length, cut: found2.cut || found2.groups.some(g => g.cut) } : undefined
   const count = text ? rows.length + extra.length : found.length
+  const lb = useListbox(count, i, text ? 'Search in files' : 'Find a file')
   useEffect(() => setI(0), [q, text, hits, found2, scope])
   useEffect(() => void list.current?.querySelector('.ff-item.sel')?.scrollIntoView({ block: 'nearest' }), [i])
   const pick = (path?: string, line?: number, ws?: string) => path && (p.onClose(), ws && p.onPickIn ? p.onPickIn(ws, path, line ?? 1) : p.onPick(path, line))
@@ -2276,7 +2277,7 @@ export function FileFinder(p: { files: () => Promise<FileList>; search?: (o: Tex
             ref={input}
             autoFocus
             value={q}
-            aria-label={text ? 'Search in files' : 'Find a file'}
+            {...lb.box}
             placeholder={text ? `Search in ${p.where ?? 'its files'}` : all ? `Find a file (${all.length.toLocaleString()} files)` : 'Find a file…'}
             spellCheck={false}
             onChange={e => setQ(e.target.value)}
@@ -2339,12 +2340,13 @@ export function FileFinder(p: { files: () => Promise<FileList>; search?: (o: Tex
             {text && busy && <span className="btn-spin" role="status" aria-label="Searching" />}
           </div>
         )}
-        <div className="ff-list" ref={list}>
+        {(!text || (!busy && q.trim())) && <ResultCount n={count} q={q} />}
+        <div className="ff-list" ref={list} {...lb.list}>
           {err && <div className="warn small pad">{err}</div>}
           {!text && !all && !err && <div className="muted small pad">Loading the files…</div>}
           {!text &&
             found.map((f, k) => (
-              <div key={f.path} className={`ff-item ${k === i ? 'sel' : ''}`} onMouseEnter={() => setI(k)} {...act(() => pick(f.path))}>
+              <div key={f.path} className={`ff-item ${k === i ? 'sel' : ''}`} onMouseEnter={() => setI(k)} {...lb.row(k, () => pick(f.path))}>
                 <Icon name="file" />
                 {mark(f.path, f.hits)}
               </div>
@@ -2357,21 +2359,21 @@ export function FileFinder(p: { files: () => Promise<FileList>; search?: (o: Tex
               return (
                 <Fragment key={`${r.ws}:${r.path}:${r.line}:${k}`}>
                   {group && (
-                    <div className="ff-ws">
+                    <div className="ff-ws" aria-hidden>
                       <Icon name="fork" />
                       <b>{group.name}</b>
                       <span className="sp-count">{group.total}</span>
                     </div>
                   )}
                   {head && (
-                    <div className="ff-file">
+                    <div className="ff-file" aria-hidden>
                       <Icon name="file" />
                       {mark(r.path, [])}
                       {r.changed && <span className="ff-changed" data-tip="It differs from this workspace's base">changed</span>}
                       <span className="sp-count">{(found2 ? found2.groups.find(g => g.ws === r.ws) : hits)?.files.find(f => f.path === r.path)?.hits.length}</span>
                     </div>
                   )}
-                  <div className={`ff-item ff-hit ${k === i ? 'sel' : ''}`} onMouseEnter={() => setI(k)} {...act(() => pick(r.path, r.line, r.ws))}>
+                  <div className={`ff-item ff-hit ${k === i ? 'sel' : ''}`} onMouseEnter={() => setI(k)} {...lb.row(k, () => pick(r.path, r.line, r.ws))} aria-label={`${r.path}, line ${r.line}: ${r.text.trim()}${r.wsName ? `, ${r.wsName}` : ''}`}>
                     <span className="ff-line">{r.line}</span>
                     <span className="ff-hit-text mono">{lit(r.text)}</span>
                   </div>
@@ -2386,8 +2388,8 @@ export function FileFinder(p: { files: () => Promise<FileList>; search?: (o: Tex
               const head = j === 0 || extra[j - 1].kind !== x.kind
               return (
                 <Fragment key={`x:${x.kind}:${j}`}>
-                  {head && <div className="ff-ws">{x.kind === 'chat' ? <><Icon name="robot" /><b>Chats</b></> : x.kind === 'note' ? <><Icon name="note" /><b>Notes</b></> : <><Icon name="memory" /><b>Memory</b></>}</div>}
-                  <div className={`ff-item ff-hit ${k === i ? 'sel' : ''}`} onMouseEnter={() => setI(k)} {...act(() => openExtra(x))}>
+                  {head && <div className="ff-ws" aria-hidden>{x.kind === 'chat' ? <><Icon name="robot" /><b>Chats</b></> : x.kind === 'note' ? <><Icon name="note" /><b>Notes</b></> : <><Icon name="memory" /><b>Memory</b></>}</div>}
+                  <div className={`ff-item ff-hit ${k === i ? 'sel' : ''}`} onMouseEnter={() => setI(k)} {...lb.row(k, () => openExtra(x))}>
                     {x.kind === 'chat' ? (
                       <>
                         <Icon name={x.h.who === 'you' ? 'user' : x.h.who === 'tool' ? 'terminal' : 'robot'} />

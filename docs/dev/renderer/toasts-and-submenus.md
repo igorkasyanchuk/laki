@@ -22,6 +22,9 @@
   the last position to the submenu's near edge's corners (its side: left where it flipped) waits, run when the pointer
   leaves it or rests 300 ms, dropped as it enters the submenu. Touch and the keys never wait; macOS's own menus aren't
   Laki's. Tested in `test/units-more.test.ts`.
+- **A search's lit row is named from its box** (U145, ui.tsx `useListbox`: ⌘K, Find a file and its text search, Search chats): the box is a combobox
+  (`aria-activedescendant`), the list a listbox, a row an option out of the Tab order; a heading in it is its group's name or hidden. A button for
+  a row (Search chats' Restore) goes beside the option, not in it. `ResultCount` says how many, 600 ms after you stop typing.
 - **The keys' item has the focus** (U144, ui.tsx `Menu`): a screen reader says it as ↑↓ move it, scrolled into sight; Space picks it as ⏎ does. With a
   filter the box keeps the focus and names it (`aria-activedescendant`). The mouse's has none. What had the keyboard (`back`: a terminal, the button) gets
   it back as the menu goes, before a pick runs (`leave`), so a dialog it opens gives it back there too.

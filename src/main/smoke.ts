@@ -887,6 +887,33 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // place more: an extension's item in the foot's ⋯ menu, with Video, Meme and Timer (ui-smoke.ts' Docs)
     ['more-menu', click('.foot-more'), () => hasText('.menu-item', 'Docs')],
     ['palette', async () => (await key('Escape')(), await key('k', true)()), '.palette-input'],
+    // U145: ⌘K, Find a file and Search chats name the lit row from the box, for a screen reader, as ↓ moves it; the count said once
+    ['search-spoken', async () => {
+      const spoken = async (at: string, row: string) => {
+        await waitFor(() => js<boolean>(`document.querySelectorAll('${at} ${row}').length > 1`), `two rows or more in ${at}`)
+        await js(`document.querySelector('${at} [role="combobox"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))`)
+        await waitFor(() => js<boolean>(`(([b, rows]) => rows[1].matches('.sel[aria-selected="true"]') && b.getAttribute('aria-activedescendant') === rows[1].id && document.getElementById(b.getAttribute('aria-controls')).contains(rows[1]) && !rows.some(r => r.tabIndex >= 0))([document.querySelector('${at} [role="combobox"]'), [...document.querySelectorAll('${at} ${row}')]])`), `the second row named in ${at}`)
+      }
+      await key('Escape')(), await waitFor(async () => !(await has('.palette-input')), 'the one before gone')
+      const at = await named('checkout-flow')
+      const files = ['quokka-1.txt', 'quokka-2.txt'].map(f => join(at.path, f)) // changes for Search chats to find
+      for (const f of files) writeFileSync(f, 'a quokka\n')
+      await link(`laki://ws/${at.id}`)(), await nap(500) // it closes what's open: before ⌘K
+      await key('k', true)(), await spoken('.palette', '.palette-item')
+      await typeIn('.palette-input', 'Search chats')
+      await waitFor(() => hasText('.palette .num-sr', 'result'), 'the count said')
+      await clickText('.palette-item', 'Search chats')
+      await waitFor(() => has('.chat-search input'), 'Search chats')
+      await typeIn('.chat-search input', 'quokka')
+      await spoken('.chat-search', '.ff-item')
+      await js("document.querySelector('.chat-search input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
+      await waitFor(async () => !(await has('.chat-search')), 'it closed')
+      await key('p', true)(), await spoken('.finder', '.ff-item')
+      await js("document.querySelector('.finder input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
+      await waitFor(async () => !(await has('.finder')), 'closed too')
+      for (const f of files) rmSync(f)
+      await key('k', true)()
+    }, '.palette-input'],
     // F61: a plain switch found and turned in ⌘K, then back as it was; the palette open again
     ['palette-setting', async () => {
       await key('Escape')(), await waitFor(async () => !(await has('.palette-input')), 'the one before gone')
