@@ -394,7 +394,7 @@ let midRo: ResizeObserver | undefined
 // floor: at least that many characters (or all of a shorter name): its row (the closest [data-floor]) gets data-tight
 // when the name has fewer, for the row to give room (a workspace row's One next step chip: its icon alone); it's let go
 // once there's room for `extra` characters more (the chip's word back), so it doesn't flip back and forth
-export function MidText({ text, className = '', floor }: { text: string; className?: string; floor?: { chars: number; extra: number } }) {
+export function MidText({ text, className = '', floor, quiet }: { quiet?: boolean /* said by what it's in: hidden from a screen reader */; text: string; className?: string; floor?: { chars: number; extra: number } }) {
   const box = useRef<HTMLSpanElement>(null)
   const whole = useRef<HTMLSpanElement>(null)
   const cut = useRef<HTMLSpanElement>(null)
@@ -426,7 +426,7 @@ export function MidText({ text, className = '', floor }: { text: string; classNa
     return () => (midRo!.unobserve(el), void fits.delete(el))
   }, [text])
   return (
-    <span ref={box} className={`mid ${className}`} title={max !== Infinity && !tipped ? text : undefined /* the whole name, only when it's cut */}>
+    <span ref={box} className={`mid ${className}`} aria-hidden={quiet} title={max !== Infinity && !tipped ? text : undefined /* the whole name, only when it's cut */}>
       <span ref={cut} className="mid-cut" aria-hidden>{midCut(text, max)}</span>
       <span ref={whole} className="mid-whole">{text}</span>
     </span>

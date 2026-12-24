@@ -2263,6 +2263,25 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['ask-skip', () => clickText('.ask-steps button', 'Skip'), async () => (await hasText('.ask-steps', '2 of 3 · 0 answered, 1 skipped')) && (await hasText('.ask-skipped', 'Skipped: Database'))],
     ['ask-change', () => clickText('.ask-skipped button', 'Change'), () => hasText('.ask-steps', '1 of 3 · 0 answered')],
     ['ask-steps-off', () => rpc('tabClose', { id: quizTab }), async () => !(await has('.ask-steps'))],
+    // U146: the tab bar by the keyboard: Tab goes from Review to a tab, its × beside its button; Enter opens it; one of them is the page you're on
+    ['tab-keys', async () => {
+      const tabs = await named('checkout-flow')
+      await link(`laki://ws/${tabs.id}`)()
+      await waitFor(() => has('.review-tab'), 'its Review tab')
+      const cur = (sel: string) => waitFor(() => js<boolean>(`(c => c.length === 1 && c[0].matches('${sel}'))(document.querySelectorAll('.tab-list [aria-current="page"]'))`), `only ${sel} is the page`)
+      const enter = (sel: string) => js(`document.querySelector('${sel}').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`)
+      if (await has('.full-review')) await enter('.tab-list > .tab[data-gi] > .tab-go')
+      await cur('.tab.sel > .tab-go')
+      w.webContents.focus()
+      await js("document.querySelector('.review-tab').focus()")
+      for (const type of ['keyDown', 'keyUp'] as const) w.webContents.sendInputEvent({ type, keyCode: 'Tab' })
+      await waitFor(() => js<boolean>("document.activeElement === document.querySelector('.tab-list > .tab[data-gi] > .tab-go')"), 'Tab from Review to the first tab')
+      await enter('.review-tab')
+      await cur('.review-tab')
+      await waitFor(() => has('.full-review'), 'the review, opened by Enter')
+      await enter('.tab-list > .tab[data-gi] > .tab-go')
+      await cur('.tab.sel > .tab-go')
+    }, () => js<boolean>("!document.querySelector('.full-review') && !document.querySelector('.tab-list [role=button] :is(button, [role=button])')")],
     // U144: a menu by the keys: its item has the focus, for a screen reader; Space picks (a submenu here); Esc gives it back to the button
     ['menu-keys', async () => {
       await link(`laki://ws/${(await named('checkout-flow')).id}`)()

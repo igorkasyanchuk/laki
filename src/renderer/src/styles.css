@@ -811,7 +811,7 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 .tab:hover { color: var(--fg); background: var(--hover); }
 /* the selected tab: joined to the terminal (--tab-sel: its background, or a lift over a gradient), a bar on
    top in its color or the accent; the others only a faint line in theirs (--tab-c, set inline) */
-.tab { box-shadow: inset 0 2px 0 color-mix(in srgb, var(--tab-c, transparent) 45%, transparent); }
+.tab { position: relative; box-shadow: inset 0 2px 0 color-mix(in srgb, var(--tab-c, transparent) 45%, transparent); }
 .tab.sel { color: var(--fg); background: color-mix(in srgb, var(--ws) var(--ws-mix), var(--tab-sel, var(--term-bg))); border-color: var(--line); box-shadow: inset 0 -2px 0 var(--tab-c, var(--accent)); } /* V1: underlined, as every tab and segment */
 .tab:not(.sel):hover { background: color-mix(in srgb, var(--tab-c, var(--hover)) 14%, var(--hover)); }
 /* a real tab (the top bar's): the bar's line runs up to the selected tab, up its sides and over its top, and never
@@ -855,7 +855,8 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 .app.side-right .rail-edge { left: auto; right: 100%; }
 .app.side-right .rail-auto-pin { left: auto; right: calc(100% + var(--sp-1)); }
 .tab .x { display: inline-grid; place-items: center; background: none; border: none; padding: 0 var(--sp-2); min-width: 20px; min-height: 20px; color: var(--muted); visibility: hidden; }
-.tab:hover .x, .tab.sel .x { visibility: visible; }
+.tab:hover .x, .tab.sel .x, .tab:focus-within .x { visibility: visible; }
+.tab > .tab-go { position: absolute; inset: 0; border-radius: inherit; outline-offset: -2px; pointer-events: none; } /* U146: the keyboard's and a screen reader's button, over the whole tab; the mouse has the tab itself */
 .tab:is(:hover, .sel) .x { color: color-mix(in srgb, currentColor 75%, transparent); } /* the tab's own text color: a look's bright or dark tab keeps it readable */
 .tabbar > .ib, .tab-list > .ib { align-self: center; margin-left: 2px; }
 /* the tabs over the terminals (TabList): the room they have, as many as fit at --tab-min, the rest behind +n */

@@ -44,6 +44,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The talk pill covers private details at once when Broadcast mode comes on while it's open (as a screen share starts), not from the next time it opens.
 - Menus speak to a screen reader: the item the arrows are on has the focus, Space picks it, a long menu scrolls to it, and the keyboard goes back to the terminal or the button as the menu closes.
 - ⌘K, Find a file, search in files and Search chats speak to a screen reader: the lit result as the arrows move it, and how many there are.
+- The tab bar works by the keyboard and a screen reader: Tab reaches the Review tab too, the open tab is announced as the current one, and each Close button names its tab.
 
 ## 0.109.0 · Dec 23, 2026
 
