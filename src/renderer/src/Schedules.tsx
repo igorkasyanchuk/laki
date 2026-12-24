@@ -19,7 +19,7 @@ import { ask, askText, cardOpen, choose, escapes, Icon, IconButton, type IconNam
 import './stats.css'
 import './schedules.css'
 import './pagetitle.css'
-import { clock, dayClock } from './text'
+import { clock, dayClock, schedName, soon } from './text'
 
 export type SchedulesApi = {
   set(s: { [K in keyof Omit<Schedule, 'archived'>]?: Schedule[K] | null } & { archived?: boolean; dependents?: 'off' }): Promise<Schedule> // archived: Archive (true) or Restore (false); null: unset (missed, catchUntil, onlyIf)
@@ -68,13 +68,6 @@ const HERE = zoneName(Intl.DateTimeFormat().resolvedOptions().timeZone) // the M
 const hour = (t: number, tz?: string) => clock(t, { tz })
 // its next run is the one Skip next run took out (schedule.ts scheduleSkip: that due time, a minute either way)
 const skipping = (s: Schedule) => s.skip !== undefined && s.next !== undefined && Math.abs(s.next - s.skip) <= 60e3
-// how soon a run is: in 5 min, in 3 h, in 2 days
-export const soon = (t: number, now = Date.now()) => {
-  const m = Math.max(0, Math.round((t - now) / 60000))
-  const h = Math.round(m / 60)
-  const d = Math.round(m / 60 / 24)
-  return m < 1 ? 'now' : m < 60 ? `in ${m} min` : h < 24 ? `in ${h} h` : d === 1 ? 'in a day' : `in ${d} days`
-}
 const ON_MAC = 'Tasks are changed in Laki on your Mac' // E28: a phone runs, skips and deletes them
 // U2: what an empty Scheduled page offers to start from (a click fills in New task): name, when, agent, prompt
 const SAMPLES: [string, string, string, string][] = [
@@ -459,7 +452,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
           ]
         : []),
     ])
-  const titleOf = (s: Schedule) => s.name || (s.widget && !s.prompt ? extName(s.widget, s.action) : s.prompt.slice(0, 40))
+  const titleOf = (s: Schedule) => schedName(s, view.widgets)
   // T9: the tasks that run after it, turned off as it goes (asked first)
   const after = (s: Schedule) => (view.schedules ?? []).filter(x => x.after?.task === s.id && !x.archived)
   const offToo = (s: Schedule) => (n => (n.length ? ` ${n.map(titleOf).join(', ')} ${n.length > 1 ? 'run' : 'runs'} after it: ${n.length > 1 ? 'they turn' : 'it turns'} off.` : ''))(after(s))

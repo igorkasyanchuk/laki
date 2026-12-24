@@ -2000,7 +2000,8 @@ opens over the others to draw on it: *Crop* (C), *Arrow* (A), *Text* (T: click, 
 do with it. *Add to prompt* (⌘⏎) opens the new-workspace page with the picture and that note in the prompt: pick the
 project and agent, ⌘⏎. Esc drops it. macOS asks once for Screen Recording for Laki.
 
-**⌘K palette:** jump to any workspace or tab, or run any action. With nothing typed it starts with what the
+**⌘K palette:** jump to any workspace or tab, open a project's page, a scheduled task or a workflow by its name (*Go to*, as
+you type), or run any action. With nothing typed it starts with what the
 workspace in front needs (*For <workspace>*: answer its agent, *Fix CI*, *Resolve conflicts*, *Merge #n* when green,
 *Ship* when it has changes and no PR, *Review changes* when its agent is done), then *Needs you* (every other tab
 waiting or done), *Recent* (the workspaces you last opened, from anywhere: the sidebar, ⌘J, a notification, a link;

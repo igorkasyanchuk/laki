@@ -1128,11 +1128,19 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => js<boolean>("document.querySelector('.side-find input')?.value === ''"), 'emptied')
       await esc()
     }, async () => !(await has('.side-find'))],
+    // F79: a project's page by its name in ⌘K, first in the list
+    ['flow-palette-place', async () => {
+      await key('k', true)()
+      await waitFor(() => has('.palette-list'), '⌘K')
+      await typeIn('.palette input', 'shop')
+      await waitFor(() => js<boolean>("document.querySelector('.palette-item')?.textContent.startsWith('Project: shop') ?? false"), 'its page, first')
+      await js("document.querySelector('.palette input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })), 0")
+    }, async () => !(await has('.palette-list')) && (await hasText('.main h2, .main h1', 'shop'))],
     // U140: ⌘2 with Settings over the terminals: the page goes, that tab's shown
     ['flow-digit-page', async () => {
       ws.co = await named('checkout-flow')
       await click(row(ws.co.id))()
-      await waitFor(() => js<boolean>("document.querySelectorAll('[data-tabbar] .tab').length > 1"), 'two tabs')
+      await waitFor(() => js<boolean>("document.querySelectorAll('[data-tabbar] .tab').length > 1 && !!document.querySelector('.review-tab')"), 'two tabs, the review first (its diff scanned: ⌘1 moves then)')
       await key('1', true)()
       await waitFor(() => js<boolean>("document.querySelector('[data-tabbar] .tab').classList.contains('sel')"), 'the first')
       await link('laki://settings')()

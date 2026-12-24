@@ -15,6 +15,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot batch's steps that write the same files build on one another: the later one starts from the earlier one's files, uncommitted ones too, not from the project's branch, so their changes no longer conflict. One whose step before it failed waits for Retry.
 - A second copy of Laki opened beside a running one (a build, a download) says why it doesn't start: a sheet with both copies' paths, instead of only the old window coming forward.
 - The sidebar's filter works from the keyboard and finds more: ↓ ↑ and ⏎ open a match, and a ticket, a tab's name or a project finds a workspace, with words from different ones together.
+- ⌘K opens a project's page, a scheduled task or a workflow by its name.
 - A jump to a tab or a workspace shows it when Settings or another page is open too: ⌘1 to ⌘9, ⌘↑ ⌘↓, the next step's button, a row's changed files, a new tab. The page stayed on top before.
 - The Reader's opened tool steps have their side padding again, and the plan's row of dots its light one.
 - Ship says each check on its own: the Done check, overlaps, how far its base went on, a description its diff outgrew, each a chip with its state and its button, what's in the way first. It was one orange line.

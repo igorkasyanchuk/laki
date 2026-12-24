@@ -887,8 +887,8 @@ export function fuzzy(q: string, s: string): number {
 // everything as before (fuzzy over the label and hint, a recent pick a little ahead), the suggestions first when they
 // match, then each kind under its heading, the best match's group first. A PR or issue link pasted matches only the items
 // whose find has that link (a workspace's PR, issue and related ones), its /files or #comment tail aside
-export type PalKind = 'for' | 'needs' | 'ws' | 'tab' | 'action' | 'setting'
-const PAL_HEADS: Record<Exclude<PalKind, 'for'>, string> = { needs: 'Needs you', ws: 'Workspaces', tab: 'Tabs', action: 'Actions', setting: 'Settings' }
+export type PalKind = 'for' | 'needs' | 'ws' | 'tab' | 'place' | 'action' | 'setting' // place (F79): a project's page, a scheduled task, a workflow, by name: only as you type
+const PAL_HEADS: Record<Exclude<PalKind, 'for'>, string> = { needs: 'Needs you', ws: 'Workspaces', tab: 'Tabs', place: 'Go to', action: 'Actions', setting: 'Settings' }
 export const PAL_RECENT = 30 // laki.recent's length
 export const linkKey = (s: string) => /^\s*(https?:\/\/\S+?\/(?:pull|issues|merge_requests|pull-requests)\/\d+)(?:[/?#]\S*)?\s*$/i.exec(s)?.[1].toLowerCase() // GitHub's, GitLab's, Bitbucket's
 // visits: workspaces by when you last opened one (from anywhere: the sidebar, ⌘J, a link), newest first, the one you're in
@@ -921,12 +921,12 @@ export function paletteGroups<T extends { label: string; hint?: string; kind?: P
     const s = fuzzy(q, all) && fuzzy(q, x.label) + 0.5 * fuzzy(q, all)
     const r = recent.indexOf(x.label)
     const v = visit(x)
-    const named = x.label.split(': ')[0].toLowerCase() === name // its name as typed: Board, not onboarding-screens
+    const named = (kind(x) === 'place' ? x.label.slice(x.label.indexOf(': ') + 2) : x.label.split(': ')[0]).toLowerCase() === name // its name as typed: Board, not onboarding-screens; a place's is after its word (Project: shop)
     if (s > 0) score.set(x, s + Math.max(r < 0 ? 0 : PAL_RECENT - r, v < 0 ? 0 : PAL_RECENT - v) * 0.1 + (named ? 100 : 0)) // a recent one wins a close call, not a much better match
   }
   const hits = [...score.keys()].sort((a, b) => score.get(b)! - score.get(a)!)
   // the best match's group first (Enter picks it); the suggestions ahead of an equal one
-  return (['for', 'needs', 'ws', 'tab', 'action', 'setting'] as const).map(k => of(k, hits)).filter(g => g.items.length).sort((a, b) => score.get(b.items[0])! - score.get(a.items[0])!)
+  return (['for', 'needs', 'ws', 'tab', 'place', 'action', 'setting'] as const).map(k => of(k, hits)).filter(g => g.items.length).sort((a, b) => score.get(b.items[0])! - score.get(a.items[0])!)
 }
 
 // q's characters in order in s, case aside: a score (contiguous runs and word starts count more) and
@@ -1955,3 +1955,14 @@ export function shipChecks(o: { check?: string; overlaps: number; behind: number
   ]
   return all.sort((a, b) => TONES.indexOf(a.tone) - TONES.indexOf(b.tone))
 }
+
+// how soon a run is: in 5 min, in 3 h, in 2 days
+export const soon = (t: number, now = Date.now()) => {
+  const m = Math.max(0, Math.round((t - now) / 60000))
+  const h = Math.round(m / 60)
+  const d = Math.round(m / 60 / 24)
+  return m < 1 ? 'now' : m < 60 ? `in ${m} min` : h < 24 ? `in ${h} h` : d === 1 ? 'in a day' : `in ${d} days`
+}
+// a scheduled task's name: its own, else its extension's action's, else its prompt's start
+export const schedName = (s: { name?: string; prompt: string; widget?: string; action?: string }, widgets?: readonly { id: string; name: string }[]) =>
+  s.name || (s.widget && !s.prompt ? `${widgets?.find(w => w.id === s.widget)?.name ?? s.widget}: ${s.action || 'fetch'}` : s.prompt.slice(0, 40))
