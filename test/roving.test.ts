@@ -24,6 +24,6 @@ test('U70: the Board look and the conflict files use it; a bot card opens on Spa
   const src = (f: string) => readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8')
   assert.match(src('Board.tsx'), /role="radiogroup" aria-label="Look" onKeyDown=\{looks\.onKeyDown\}/)
   assert.match(src('Conflicts.tsx'), /role="tablist" aria-label="Conflicted files" onKeyDown=\{tabs\.onKeyDown\}/)
-  assert.match(src('Bots.tsx'), /\(e\.key === 'Enter' \|\| e\.key === ' '\) && e\.target === e\.currentTarget && \(e\.preventDefault\(\), onOpen\(b\.id\)\)/)
+  assert.match(src('Bots.tsx'), /<button type="button" className="bot-card-open" aria-label=\{`Open \$\{b\.name\}'s chat`\}/) // a button: Enter and Space are its own
   assert.match(src('FullReview.tsx'), /aria-label=\{`Mark \$\{f\.path\} viewed`\}/)
 })

@@ -24,7 +24,7 @@ import { dir } from './dir.ts'
 import { diff, treeOf } from './files.ts'
 import { weakenedIn } from './ship.ts'
 import { killGroup } from './resources.ts'
-import { phone, riskTold } from './phone.ts'
+import { phone, phoneOver, riskTold } from './phone.ts'
 import { goalCost, goalOf, meterView, outcomeAdd } from './meters.ts'
 import { aiOnce } from './ai.ts'
 import { isolationEnv } from '../shared/isolation.ts'
@@ -428,7 +428,7 @@ function say(ws: Workspace, tab: Tab, status: 'skipped' | 'passed' | 'failed' | 
   riskTold(tab, status === 'passed' || status === 'skipped', () => {
     const bell = status !== 'failed' && ring(tab) // T16: a turn whose check failed works again: its next end rings it
     broadcast({ ev: 'check', ws: ws.id, tab: tab.id, status, text, ...(bell && { bell }) })
-    if (status === 'over') phone(tab, 'waiting', `${tab.name}: ${text}`, bell)
+    if (status === 'over') phoneOver(tab, text, !!bell, () => checks.get(ws.id)?.status === 'over')
     else if (bell) phone(tab, 'done', text, true)
   })
 }
@@ -551,7 +551,8 @@ function goalStop(t: Tab, ws: Workspace, st: GoalState, why: string) {
   const bell = ring(t)
   const ok = st === 'reached'
   broadcast({ ev: 'check', ws: ws.id, tab: t.id, status: ok ? 'passed' : 'over', text: `goal ${ok ? 'reached' : st === 'budget' ? 'out of budget' : "can't be met"}: ${why}`, ...(bell && { bell }) })
-  phone(t, ok ? 'done' : 'waiting', `${t.name}: goal ${ok ? 'reached' : 'stopped'}: ${why}`, bell)
+  if (ok) phone(t, 'done', `${t.name}: goal reached: ${why}`, bell)
+  else phoneOver(t, `goal stopped: ${why}`, !!bell, () => t.goalRun?.state === st)
 }
 async function goalEnd(tab: Tab, o: { limit?: number; failed: boolean }) {
   const g = tab.goalRun!

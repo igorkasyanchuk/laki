@@ -3049,7 +3049,7 @@ you'd run the agent's changes yourself.
 
 A strip under the agent's terminal shows each step as it runs. A failing script goes back to the agent with its output,
 and its fix is checked again, 3 times in a row; then it's *over to you* (a notification, and a phone push if you have
-one), with *Send to the agent* and *Check again*. The reviewer's notes show in the strip; *Send to the agent* sends them
+one, a bot's workspace too unless you muted it; its bot's *Done:* isn't taken till the check passes), with *Send to the agent* and *Check again*. The reviewer's notes show in the strip; *Send to the agent* sends them
 (never on their own). The turn's notification waits for the check: *done and checked*, or the plain *done* when nothing
 changed. A turn that changed nothing since the last check that passed isn't checked again. A repo can bring its own in
 `.laki.json` (`"check": { "steps": ["lint", "test"], "review": "codex" }`), trusted like its setup script; the

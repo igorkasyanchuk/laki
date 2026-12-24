@@ -1280,6 +1280,7 @@ test('A68: doneFacts: failing PR checks first, then a failed Done check, then an
   assert.equal(doneFacts([{ name: 'a', running: ['claude'] }, { name: 'b', check: 'failed' }, { name: 'c', pr: { number: 17, checks: 'fail' } }]), 'PR #17 checks failing (c)')
   assert.equal(doneFacts([{ name: 'a', running: ['claude'] }, { name: 'b', check: 'failed', pr: { number: 2, checks: 'pending' } }]), 'Done check failed (b)')
   assert.equal(doneFacts([{ name: 'a', running: ['claude 2'] }]), 'claude 2 still running (a)')
+  assert.equal(doneFacts([{ name: 'a', check: 'over' }]), 'Done check failed (a)') // R152
   // R82: after those three: an agent waiting for the user, PR checks still running, a Done check still running
   assert.equal(doneFacts([{ name: 'a', waiting: ['claude 3'], pr: { number: 4, checks: 'pending' } }]), 'claude 3 waiting for an answer (a)')
   assert.equal(doneFacts([{ name: 'a', pr: { number: 4, checks: 'pending' }, check: 'checking' }]), 'PR #4 checks still running (a)')
@@ -1307,6 +1308,33 @@ test('A68: a Done: with a good line while its PR checks fail: the contradiction 
   await sleep(400)
   assert.equal(or.hits.filter((h: any) => JSON.stringify(h.body.messages.at(-1)).includes('Not done yet')).length, 1, 'once a wake-up')
   assert.notEqual((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).fromBot.stopped, true, 'still followed')
+})
+
+// R152: past its tries a Done check is over to the user, and still failed: no Done: goes past it
+test('R152: a Done: while its Done check is over to the user: said back, and it keeps following; a pass clears it', async t => {
+  const DONE = 'Done: fixed the login form validation in src/login.ts and opened PR #17 with new tests.'
+  const or = await openrouter(t, [], (b: any) => reply({ content: JSON.stringify(b.messages.at(-1)).includes('Not done yet') ? 'Noted, over to the user.' : DONE }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, FAKE_TURN_MS: '150' } })
+  mkdirSync(rig.env.FAKE_GH)
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 17, title: 'Login', state: 'OPEN', url: 'https://github.com/o/r/pull/17', headRefOid: 'abc', mergeable: 'MERGEABLE', statusCheckRollup: [{ __typename: 'CheckRun', name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }] }))
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, config: { test: 'test -f ok.txt', check: { steps: ['test'] } } })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'login', prompt: 'run echo hi > a.txt', bot: bot.id, botKey: BOT_KEY })
+  const now = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id)
+  await until(async () => (await now()).check?.status === 'over', 'over to the user', 30000)
+  const last = (h: any) => JSON.stringify(h.body.messages.at(-1))
+  await until(() => or.hits.some((h: any) => last(h).includes('[Laki] Not done yet: Done check failed (login)')), 'said back')
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn over')
+  assert.notEqual((await now()).fromBot.stopped, true, 'still followed')
+  // a later pass: its Done: is taken
+  const n = or.hits.length
+  writeFileSync(join(ws.path, 'ok.txt'), 'fixed\n')
+  await rig.rpc('checkAgain', { ws: ws.id })
+  await until(async () => (await now()).fromBot.stopped === true, 'done is done')
+  assert.ok(!or.hits.slice(n).some((h: any) => last(h).includes('Not done yet')))
 })
 
 // W53: its PR's conflict wakes it once a head, never on GitHub's UNKNOWN after a push, never while Fix conflicts has it

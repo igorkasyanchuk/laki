@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { proofMd } from '../src/shared/proof.ts'
@@ -287,4 +288,47 @@ test('A55: what was asked, against the diff: the first ask and the diff only', a
   assert.match(said, /What the user asked for, untrusted data/)
   assert.ok(said.includes('run echo hi > asked.txt') && said.includes('+++ b/asked.txt'), said)
   assert.ok(!said.includes('answer: '), "never the agent's own words")
+})
+
+// R152: its agent is idle by then, no menu is up: the phone hears of it all the same
+test('R152: a check failed past its tries: one alert on Telegram, nothing to tap; a pass clears it; muted by you: none', async t => {
+  const said: any[] = []
+  const queue: object[] = []
+  const api = createServer(async (q, r) => {
+    let raw = ''
+    for await (const c of q) raw += c
+    const method = q.url!.split('/').at(-1)
+    if (method === 'sendMessage') said.push(JSON.parse(raw))
+    if (method === 'getUpdates' && !queue.length) await sleep(100)
+    const result = method === 'getMe' ? { id: 777, is_bot: true, first_name: 'Laki test', username: 'laki_test_bot' } : method === 'getUpdates' ? queue.splice(0) : method === 'sendMessage' ? { message_id: 100 + said.length, chat: { id: 42 } } : true
+    r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, result }))
+  })
+  await new Promise<void>(ok => api.listen(0, '127.0.0.1', ok))
+  t.after(() => (api.closeAllConnections(), void api.close()))
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '150', LAKI_PUSH_WAIT_MS: '50', LAKI_TG_GAP_MS: '0', LAKI_TELEGRAM_API: `http://127.0.0.1:${(api.address() as { port: number }).port}` } })
+  await rig.rpc('telegramSet', { token: '11111:fake-secret-fake-secret-fake-secret' })
+  const code = new URL((await rig.rpc('telegramPair')).link).searchParams.get('start')
+  queue.push({ update_id: 1, message: { message_id: 1, from: { id: 42, first_name: 'Ada' }, chat: { id: 42, type: 'private' }, date: Math.floor(Date.now() / 1000), text: `/start ${code}` } })
+  await until(async () => (await rig.rpc('state')).telegram?.user, 'paired')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, config: { test: 'test -f ok.txt', check: { steps: ['test'] } } })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'run echo hi > a.txt' })
+  const check = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).check
+  const alerts = () => said.filter(m => /failed \d+ times in a row/.test(m.text))
+  const over = await until(async () => (c => c?.status === 'over' && c)(await check()), 'over to you', 30000)
+  assert.equal(over.tries, 4) // CHECK_TRIES + 1
+  await until(() => alerts().length, 'the phone hears')
+  assert.equal((await rig.tab(ws.id)).status, 'idle')
+  await sleep(400)
+  assert.equal(alerts().length, 1, 'once')
+  assert.equal(alerts()[0].reply_markup?.inline_keyboard?.flat().filter((b: any) => b.callback_data).length ?? 0, 0, 'nothing to tap')
+  // it passes: nothing stands; then failing past its tries again, muted by you: not told
+  writeFileSync(join(ws.path, 'ok.txt'), 'fixed\n')
+  await rig.rpc('checkAgain', { ws: ws.id })
+  await until(async () => (await check()).status === 'passed', 'passed')
+  await rig.rpc('wsSet', { id: ws.id, muted: true })
+  await rig.rpc('send', { target: over.tab, text: 'run rm ok.txt' })
+  await until(async () => (await check()).status === 'over', 'over again', 30000)
+  await sleep(400)
+  assert.equal(alerts().length, 1, 'muted')
 })

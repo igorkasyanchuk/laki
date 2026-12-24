@@ -97,7 +97,7 @@ starts with `Done:` (botSystem asks for one when the task is done) stops followi
 ones it owns, `fromBot.id`: one it only messaged keeps its owner's follow; a failed wake gives back only the wakes it
 counted, `was`), and the window
 says it in a notification (`botAsks.ts`); A68: before that, its workspaces' facts (shared/botDone.ts `doneFacts`, pure:
-its PR's checks failing, then a failed Done check, then an agent tab still running; R82: then one waiting for you, its
+its PR's checks failing, then a failed Done check (R152: `over` too), then an agent tab still running; R82: then one waiting for you, its
 PR's checks still running, a Done check still running; of the event's workspaces and every one it still follows in that
 chat or thread, so a catch-up's report checks them too) may say otherwise: the first one goes to it as one line
 (`DONE_FACT`, once a wake-up), the same line to the phone as an agent's plain wait goes (phone.ts `botPhone`, no
