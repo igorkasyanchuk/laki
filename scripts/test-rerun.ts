@@ -4,12 +4,18 @@
 // it exits 1. A rerun's line in .test-history.jsonl says rerun: true (test-history.ts), which test:report counts.
 // --said=<file>: those last lines into it too (release.sh lists them in a release's report)
 import { execFileSync, spawnSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { readdirSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { historyText, parse, type Run } from './test-report.ts'
 
-// the files to run again: this run's that failed (its sha, ended since it began; not a rerun's), each once
-export const toRerun = (runs: Run[], sha: string, since: string) => [...new Set(runs.filter(r => r.sha === sha && r.date >= since && !r.pass && !r.rerun).map(r => r.file))]
+// the files to run again: this run's that failed (its sha, ended since it began; not a rerun's), each once, and those of
+// all with no line in it: one that didn't load or was killed leaves none, nor does one a cut run never got to. No line
+// at all: nothing ran (the build failed), so none
+export function toRerun(runs: Run[], sha: string, since: string, all: string[] = []) {
+  const mine = runs.filter(r => r.sha === sha && r.date >= since && !r.rerun)
+  const ended = new Set(mine.map(r => r.file))
+  return [...new Set([...mine.filter(r => !r.pass).map(r => r.file), ...(mine.length ? all.filter(f => !ended.has(f)) : [])])]
+}
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const sha = (() => {
@@ -21,7 +27,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   })()
   const since = new Date().toISOString()
   if (spawnSync('npm', ['test'], { stdio: 'inherit' }).status === 0) process.exit(0)
-  const files = toRerun(parse(historyText()), sha, since)
+  const files = toRerun(parse(historyText()), sha, since, readdirSync('test').filter(f => f.endsWith('.test.ts')).map(f => `test/${f}`)) // test-run.ts' own
   if (!files.length) {
     console.error('\nnpm test failed, and no test file in the test history says it did: nothing to run again')
     process.exit(1)

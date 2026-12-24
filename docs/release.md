@@ -15,7 +15,7 @@ draft to the public releases repo: [manual-release.md](manual-release.md).
    npm run test:release
    ```
    `npm run test:release` (`scripts/test-rerun.ts`, what `scripts/release.sh` runs, on Linux too) is `npm test`, then each file that
-   failed in it run once more alone (`npm run test:one`, one after another): it passes when every rerun does, printing
+   failed in it, or left no result (it didn't load, or was killed), run once more alone (`npm run test:one`, one after another): it passes when every rerun does, printing
    `flaky: <file>` for each, and fails listing the files that failed twice. A rerun's line in the test history (`<git common dir>/laki/test-history.jsonl`) says
    `rerun: true`, and `npm run test:report` lists the file as flaky (*passed alone after a release's run*). A flake is
    still one to look at, not to ship past for good.

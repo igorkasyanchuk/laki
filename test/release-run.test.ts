@@ -330,7 +330,8 @@ case $1 in build) cat > /dev/null ;; run)
 esac
 `, { mode: 0o755 })
   writeFileSync(join(w.base, 'flaky-release'), '')
-  writeFileSync(join(w.base, 'linux-said'), 'test/b.test.ts failed: once more, alone\n\nflaky: test/b.test.ts\nfailed twice: test/c.test.ts test/d.test.ts\n')
+  w.env.LANG = 'en_US.UTF-8' // as yours: a byte of the log that isn't UTF-8 hides nothing after it
+  writeFileSync(join(w.base, 'linux-said'), Buffer.concat([Buffer.from([0xff, 10]), Buffer.from('test/b.test.ts failed: once more, alone\n\nflaky: test/b.test.ts\nfailed twice: test/c.test.ts test/d.test.ts\n')]))
   const bad = w.run('--skip=mac-x64')
   assert.equal(bad.code, 1, bad.out)
   const mac = { on: 'macOS', file: 'test/a.test.ts', passed: true }

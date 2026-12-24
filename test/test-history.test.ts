@@ -2,11 +2,12 @@
 // main checkout's, outside a repo it's the folder's own; a legacy .test-history.jsonl read beside it, never deleted; the
 // cap rewrites it whole, keeping the newest. No daemon: test:fast
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { historyPaths, historyText, rewrite } from '../scripts/test-report.ts'
 
 const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_PARAMETERS: '' }
@@ -45,4 +46,17 @@ test('test history: one file in the git common dir for every worktree; the folde
   rewrite(main.history, lines => lines.slice(-2))
   assert.deepEqual(readFileSync(main.history, 'utf8'), `${line('test/4.test.ts', 4)}\n${line('test/5.test.ts', 5)}\n`)
   assert.deepEqual(execFileSync('ls', [join(repo, '.git', 'laki')], { encoding: 'utf8' }).trim().split('\n').sort(), ['test-history.jsonl'])
+})
+
+// the runner's own summary of such a file says success: npm run test:release would take it as passed
+test('test history: a file whose tests passed and whose after() threw, or whose process failed after them, did not pass; a todo that fails did', t => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'laki-hist-')))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const files = { ok: '', todo: "test('later', { todo: true }, () => { throw new Error('x') })", hook: "after(() => { throw new Error('x') })", code: "process.on('exit', () => { process.exitCode = 3 })", crash: "process.on('exit', () => process.kill(process.pid, 'SIGKILL'))" }
+  for (const [f, s] of Object.entries(files)) writeFileSync(join(dir, `${f}.test.mjs`), `import { after, test } from 'node:test'\ntest('passes', () => {})\n${s}\n`)
+  const { NODE_TEST_CONTEXT: _c, LAKI_TEST_RERUN: _r, ...own } = process.env // not a test run's child: it would run nothing
+  const r = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', '--test', `--test-reporter=${fileURLToPath(new URL('../scripts/test-history.ts', import.meta.url))}`, '--test-reporter-destination=stdout', ...Object.keys(files).map(f => `${f}.test.mjs`)], { cwd: dir, encoding: 'utf8', env: { ...own, GIT_CEILING_DIRECTORIES: tmpdir() } })
+  assert.equal(r.status, 1, r.stderr)
+  const last = Object.fromEntries(readFileSync(join(dir, '.test-history.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).map(l => [l.file.split('.')[0], l.pass]))
+  assert.deepEqual(last, { ok: true, todo: true, hook: false, code: false, crash: false })
 })

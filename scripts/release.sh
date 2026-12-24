@@ -30,6 +30,7 @@ mark() { [ -z "$RUN" ] || printf '%s\t%s\t%s\n' "$(date +%s)" "$1" "${2:-}" >> "
 # <files>): each said here, and in a run from Laki on its report
 retried() {
   local how f
+  local -x LC_ALL=C # bytes: one in the log that isn't UTF-8 would stop macOS's sed before these lines, at its end
   while read -r how f; do
     printf '\033[1;33m!!! Tests, %s: %s failed; run again alone, it %s\033[0m\n' "$1" "$f" "$how"
     [ -z "$RUN" ] || printf '%s\t%s\t%s\n' "$1" "$f" "$how" >> "$RUN/retried"
