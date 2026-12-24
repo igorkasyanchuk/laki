@@ -1024,6 +1024,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => t<boolean>("document.querySelector('.t-to').textContent.startsWith('Conversation · 1 ') && document.querySelector('.t-heard').textContent === '“smoke test”'"), 'its first turn heard')
       if (talkW && !talkW.isDestroyed()) writeFileSync(join(dir, 'talk-convo-window.png'), (await talkW.webContents.capturePage()).toPNG())
       await waitFor(() => t<boolean>("!!document.querySelector('#talk.rec') && document.querySelector('.t-note').textContent.startsWith('Listening')"), 'listening again')
+      // B36: Broadcast mode turned on and off while it's open: the pill at once
+      for (const on of [true, false]) await rpc('settingsSet', { broadcast: on }), await waitFor(() => t<boolean>(`document.documentElement.classList.contains('broadcast') === ${on}`), `Broadcast mode ${on ? 'on' : 'off'} in the pill`)
       await t("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
       await rpc('settingsSet', { talkOn: was.talkOn ?? false, talkKey: was.talkKey ?? '', talkConvo: false, voice: was.voice ?? {} })
     }, async () => !talkW || talkW.isDestroyed()],

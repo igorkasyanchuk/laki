@@ -334,7 +334,10 @@ ipcMain.on('floats', (e, items: unknown, colors: unknown, opts: unknown) => {
   placeFloater()
   islandFloats()
   protectFloats()
-  if ((floats.bc === true) !== bcWas) floatHooks.bc?.()
+  if ((floats.bc === true) !== bcWas) {
+    floatHooks.bc?.()
+    if (talkW && !talkW.isDestroyed()) talkW.webContents.send('talk-bc', floats.bc === true) // B36: a pill that's open covers (or shows) what it has at once
+  }
   if (pinned.tab) pinGo({ kind: 'list', waiting: floats.items.filter(x => x.status === 'waiting' || (dropFor?.tab === x.tab)).map(x => x.tab) }), pinned.tab && pinCard() // Q4: answered elsewhere: unpinned; else its new text (Q9: a drop's card stays while its bubble does)
 })
 // Stop (Settings › Resources): the bubbles' windows closed, until an agent's state changes

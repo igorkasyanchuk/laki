@@ -11,7 +11,7 @@ spans, emails, IPv4, IPv6 with a hex letter and three groups, the account in `/U
 changes, so Copy and selection copy the real words and React never sees it. A text box with a span in it gets a copy of
 its text over it (`.bc-mirror` on the body: its box less its scrollbar (R164: it wraps as the text under it, so the caret sits by its letters), font and padding copied, its scroll followed, its z-index over its
 ancestors'), highlighted the same, and its own letters go see-through (`.bc-see-through`, the caret stays).
-`[data-private]` (remote access's link and QR code) is blurred. Its switch is set at once (⌘K, the menu bar, Settings ›
+`[data-private]` (remote access's link and QR code) is blurred. The talk pill hears it change while it's open (B36: `talk-bc`), as the cards and the Inbox do. Its switch is set at once (⌘K, the menu bar, Settings ›
 Notifications), never by Settings' Save (Dialogs' onSave leaves it out, as Recording mode). Main's `shareLook` turns it
 on with a share when it was off and off as the share ends or pauses (guards.ts `shareStep`, as Recording mode). U68: a terminal draws on a canvas, so
 `termBc.ts` (`termBroadcast`, each terminal Term.tsx and Settings' preview make) reads the rows in view at most every
