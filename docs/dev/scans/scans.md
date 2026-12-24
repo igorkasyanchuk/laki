@@ -152,7 +152,7 @@
   `diff` (App's ask bar: `AskWrap`'s chip; Needs.tsx' card; floater.ts' `diffEl` on the notch's); `@` in its box: PromptInput's `useComplete` with
   `mentions` (text.ts `mentionsOf`, App's `readerApi`), a line each at send (`withMentions`); your long messages
   fold under `.rd-fold` when they overflow its 10 lines (`You`: measured in a layout effect, scrollHeight past clientHeight, again when the pane's width changes: fabOver's ResizeObserver, `paneW`; under 200 characters and 10 lines never measured), the fade only then (`data-over`). Tested in `test/reader.test.ts`.
-  - What it shows (`settings.readerTools`: text.ts `readerShown`; unset: `fold`, V90: a finished turn's hidden run is a
+  - What it shows (a turn starts at `startsTurn`: your line but one typed into a running turn, `mid`) (`settings.readerTools`: text.ts `readerShown`; unset: `fold`, V90: a finished turn's hidden run is a
     `.rd-work` capsule (readerTurns.ts `workOf`, `workWords`), its lines in ui.tsx' `Fold` by a click, or as they were when
     the turn ended with you scrolled up, for a jump, a failed step or ⌘F; the others' runs as *n steps hidden · Show*; `opened` by
     their lines' places in the whole chat): a run's `fail` counts its calls whose `tool_result` has `is_error` (`chatOf`'s `ids`, claude's);

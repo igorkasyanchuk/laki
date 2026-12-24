@@ -130,7 +130,7 @@ floored to cents, `backend` and its `preset`, `level`), all or none (one refused
 (ai.ts, as its turn ends, not a question, nor an answer to its lead's own message: laki_bot_message brings that one
 back) goes to its lead through `botDoneUp`: `botRun` with the helper's name as
 origin and a hop (`hops` on a Laki line counts now: aiAsk); its lead off, bots paused or past BOT_HOPS, the helper's
-chat says so. A112: only once accepted (`doneUp`: `against` finds nothing, its DONE_ASK answered): from `botTurnEnd`, or from
+chat says so. A112: only once accepted (`doneUp`: `against` finds nothing, the workspaces Laki's own follow-up is about weighed too, `againAbout`; its DONE_ASK answered): from `botTurnEnd`, or from
 `botsWake` for a wake-up's turn; one held back (`holdDone`) goes when it's said again and is so. botAsks.ts gives no Done notice for a helper. `botSystem` tells a helper whom it helps and a lead its helpers.
 
 A9, suggestions (`Bot.suggestions`, `dismissedSuggestions`; botWork.ts): `laki_bot_suggest` (`botSuggest`, its own chat's:

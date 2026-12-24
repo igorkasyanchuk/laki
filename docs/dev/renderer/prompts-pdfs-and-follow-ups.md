@@ -100,7 +100,7 @@ have *Wrap* (MarkdownView.tsx, one choice for all, `laki.codeWrap`), and its tab
 (`.md-table.in-chat`, `cqb`: `.reader-scroll` is a size container) and scrolls under its header.
 
 **A message on its way** (U132): the box's `send` draws it at the chat's end at once (`.rd-way`: *Sending…*, *Sent*, *<agent> reads it at its
-next step*), till a later line of yours in the transcript holds its words (readerTurns.ts `landed`, by places in the whole chat);
+next step*), till a later line of yours in the transcript holds its words (readerTurns.ts `landed`, by places in the whole chat; without its pictures' paths, `words`: the agent takes those out);
 the render that has the real one leaves `.rd-live` off, so it takes the bubble's place with no entrance. Queued by Laki: the
 queue's strip has it. What's left 5 s after the turn is over goes. claude writes a message typed into a running turn as a
 `queued_command` attachment: share.ts `chatOf` reads it as a line of yours.
