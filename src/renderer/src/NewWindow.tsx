@@ -435,7 +435,7 @@ export function PanelWindow() {
     preview: (path, line) => preview(path, line),
     ...(hasCap(view, 'diff.space') && { noSpaceOk: true }),
     paths: view.projects.find(p => p.id === w.project)?.paths,
-    changes: (uncommitted, noSpace, path) => api.call<Changes>('diff', { ws, uncommitted, ...(noSpace && { noSpace }), ...(path && { path }) }),
+    changes: (uncommitted, noSpace, path, have) => api.call<Changes>('diff', { ws, uncommitted, ...(noSpace && { noSpace }), ...(path && { path }), ...(have !== undefined && { have }) }),
     prChanges: () => api.call<Changes>('prDiff', { ws }),
     sinceChanges: noSpace => api.call<Changes>('diff', { ws, since: true, ...(noSpace && { noSpace }) }),
     commitChanges: (sha, noSpace) => api.call<Changes>('diff', { ws, since: sha, ...(noSpace && { noSpace }) }),

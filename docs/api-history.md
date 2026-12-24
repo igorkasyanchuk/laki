@@ -435,3 +435,4 @@ needs no bump: `settingsSet` keeps any field.
 426: `botKeepWs`, `botKeepOff`: a workspace of yours given to a bot to follow (`Workspace.keptBy`), and taken back (W54)
 427: `shared`'s `scope: 'task'`: a board of facts for every workspace of one bot task; the bot's Workspaces tab reads it with `task: { bot, thread? }` (W55)
 428: the view's bots' `refs`: the links, PRs, issues and artifacts a bot's last answer names, four at most (U163)
+429: `diff`'s `have`: the `sig` of the diff the caller has (`''`: none yet), answered `{ same: true }` with no git diff run while nothing it's made of moved (R153)

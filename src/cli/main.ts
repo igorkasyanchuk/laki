@@ -1530,6 +1530,7 @@ async function main() {
       if (!ws) throw new Error('usage: laki diff <ws|.> [--stat] [--untested] [-- <file>] (. only in a Laki tab)')
       const path = rest[1] // laki diff <ws> -- <file>
       const d = await rpc('diff', { ws, uncommitted: !!flags.uncommitted, ...(path && { path }) }) // --uncommitted: against HEAD
+      if ('same' in d) return // only with have, never sent here
       if (flags.untested) return (c => out(c, untestedText(d.diff, c)))(await rpc('coverage', { ws, paths: d.files.map((f: { path: string }) => f.path) })) // A38
       return out(flags.stat ? { base: d.base, files: d.files } : d, flags.stat ? statText(d.files) : d.diff || (path ? `no changes in ${path}` : ''))
     }

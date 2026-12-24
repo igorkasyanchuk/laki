@@ -1309,6 +1309,14 @@ export function latestSays(left: LeftAt | null, said: ReaderLine[], total: numbe
   const last = said[next - 1]
   return said.slice(next).some(x => x.who === 'agent') || (last?.who === 'agent' && last.text.length > left.len) ? 'New reply' : 'Latest'
 }
+// R153: Review's files whose diff you loaded by itself (paths), as the changes are read again: still left out (out) and as
+// they were (added, removed, status): kept; changed: read again; gone, or in the diff now: neither
+type DiffRow = { path: string; status: string; add?: number; del?: number }
+export function loadedNow(paths: string[], was: DiffRow[], now: DiffRow[], out: Set<string>) {
+  const as = (rows: DiffRow[], p: string) => (r => r && `${r.status} ${r.add} ${r.del}`)(rows.find(r => r.path === p))
+  const here = paths.filter(p => out.has(p) && as(now, p) !== undefined)
+  return { keep: here.filter(p => as(now, p) === as(was, p)), again: here.filter(p => as(now, p) !== as(was, p)) }
+}
 // U104: a message that wasn't sent, back in the box before what you typed meanwhile
 export const unsentInto = (unsent: string, now: string) => (!now.trim() ? unsent : !unsent.trim() ? now : `${unsent.trimEnd()}\n\n${now}`)
 // what you send takes the Reader to its end, unless Settings turned that off: you stay where you were reading

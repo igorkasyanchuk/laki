@@ -49,7 +49,7 @@ const SlidesView = lazy(() => import('./SlidesView')) // #8: a PowerPoint deck's
 export const ghIssueOf = (w: { issue?: { url: string }; prUrl?: string; prSaid?: boolean }) => (u => (u && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(issues|pull)\/\d+/.test(u) ? u : undefined))(w.issue?.url ?? (!w.prSaid ? w.prUrl : undefined))
 export type PanelTab = 'info' | 'files' | 'changes' | 'commits' | 'issue' | 'canvas' | 'review' | 'preview' | 'device' | 'side' | `ext:${string}` // ext: an extension placed in panel
 export type FileList = { files: string[]; changed: Record<string, string>; cut?: boolean; ignored?: string[] } // changed: M, A, D, R; ignored: what git ignores, asked for (a folder: one entry ending in /)
-export type Changes = { base: string; from?: string; files: { path: string; status: string; old?: string /* a rename's name before */; add?: number; del?: number; gen?: true /* generated: Diff.tsx useGenerated folds it */ }[]; diff: string; omitted?: { untracked: string[]; truncated: string[] } /* U1: files whose diff isn't in it (past 100 new files, cut by the size cap) */; head?: string /* U2: a PR diff's head commit */ } // from: what it was diffed against (a worktree's merge base with its base, else HEAD)
+export type Changes = { base: string; from?: string; sig?: string; same?: true /* with have: nothing else said */; files: { path: string; status: string; old?: string /* a rename's name before */; add?: number; del?: number; gen?: true /* generated: Diff.tsx useGenerated folds it */ }[]; diff: string; omitted?: { untracked: string[]; truncated: string[] } /* U1: files whose diff isn't in it (past 100 new files, cut by the size cap) */; head?: string /* U2: a PR diff's head commit */ } // from: what it was diffed against (a worktree's merge base with its base, else HEAD)
 export type Commit = { sha: string; short: string; author: string; at: number; subject: string; pushed: boolean }
 export type Commits = { base?: string; commits: Commit[]; more?: boolean } // base: a worktree's (none: a folder's own, what no remote has); more: past 200
 // at: an older daemon gives none; startLine: a range's first; side: its lines' (LEFT: the old file's); hunk: the diff the review saw
@@ -72,7 +72,7 @@ export type PanelApi = {
   newFile: (path: string, dir: boolean) => Promise<string> // the path made
   openFile: (path: string) => void // in the editor
   preview: (path: string, line?: number) => void // in the app
-  changes: (uncommitted?: boolean, noSpace?: boolean, path?: string) => Promise<Changes> // uncommitted: only what isn't committed (against HEAD); noSpace: Hide whitespace (Diff.tsx spaceless); path: that file's alone (U1)
+  changes: (uncommitted?: boolean, noSpace?: boolean, path?: string, have?: string /* the sig of the one here: { same } while nothing moved (R153) */) => Promise<Changes> // uncommitted: only what isn't committed (against HEAD); noSpace: Hide whitespace (Diff.tsx spaceless); path: that file's alone (U1)
   prChanges: () => Promise<Changes> // the PR's whole diff, as GitHub has it
   turnChanges: (n?: number, noSpace?: boolean) => Promise<Changes> // an agent's last turn's (turns.ts turnDiff); n: a kept turn's (F1)
   sinceChanges?: (noSpace?: boolean) => Promise<Changes> // R11: from your last review's mark to now (diff since)
@@ -368,7 +368,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
   const hs = useHideSpace(project) // Hide whitespace: kept for the project, Review's too; not the PR's (gh's diff)
   const noSpace = hs.on && scope !== 'pr' && !!wsApi.noSpaceOk
   const api = scope === 'pr' ? { ...wsApi, page: undefined } : atHead(spaceless(wsApi, noSpace), scope === 'uncommitted') // its reads and reverts against HEAD; a PR's files may not be this worktree's: no View as page
-  const [d, err, reload] = useLoad(inTurn ? () => api.turnChanges(turnN) : after ? () => api.commitChanges!(after.sha) : scope === 'since' && api.sinceChanges ? api.sinceChanges : scope === 'pr' ? api.prChanges : api.changes, `${ws}#${scope}#${inTurn ? (turnN ?? '') : (after?.sha ?? '')}#${noSpace ? 'w' : ''}`, scope === 'pr' ? 60000 : 8000) // gh's: once a minute
+  const [d, err, reload] = useLoad<Changes>(inTurn ? () => api.turnChanges(turnN) : after ? () => api.commitChanges!(after.sha) : scope === 'since' && api.sinceChanges ? () => api.sinceChanges!() : scope === 'pr' ? api.prChanges : was => api.changes(undefined, undefined, undefined, was?.sig ?? ''), `${ws}#${scope}#${inTurn ? (turnN ?? '') : (after?.sha ?? '')}#${noSpace ? 'w' : ''}`, scope === 'pr' ? 60000 : 8000) // gh's: once a minute
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [at, setAt] = useState<{ path: string; line: DiffLine; text: string } | null>(null) // the line being commented on, as it was
   useEffect(() => (setOpen(new Set()), setAt(null)), [ws, scope])

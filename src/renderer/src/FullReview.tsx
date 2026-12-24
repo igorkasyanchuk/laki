@@ -28,11 +28,11 @@ import { GenTag, openRows, movedIn, ShowGenerated, useGenerated, HideSpace, Spac
 import { ago, Avatar } from './Info'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Folded, Markdown } from './MarkdownView'
-import { LockCard, type PanelApi, type TextFound, type Thread } from './SidePanel'
+import { LockCard, type Changes, type PanelApi, type TextFound, type Thread } from './SidePanel'
 import { type SymbolAsk, SymbolPop, symbolUnder } from './SymbolPop'
 import { Ghosts, Edge, Icon, IconButton, keep as store, load, type MenuItem, Num, useMenu, act, askText, ScrollEdge } from './ui'
 import { draftKeep, draftOf, draftSend, sendingOf } from './paneDraft'
-import { fileTree, findHits, hunkNext, prName, prNo, reviewList, reviewMap, said as sayFail } from './text'
+import { fileTree, findHits, hunkNext, loadedNow, prName, prNo, reviewList, reviewMap, said as sayFail } from './text'
 import './review.css'
 import { NARROW } from './AppParts'
 import { holdAt, reviewAt, reviewPlaces } from './places'
@@ -146,17 +146,23 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
   const hs = useHideSpace(project) // Hide whitespace: kept for the project, Changes' too; not the PR's (gh's diff)
   const noSpace = hs.on && !all && !!wsApi.noSpaceOk
   const api = atHead(spaceless(wsApi, noSpace), unc) // its reads and reverts against HEAD
-  const [d, err, reload] = useLoad(all ? api.prChanges : api.changes, `${ws}#${scope}#${noSpace ? 'w' : ''}`, all ? 60000 : 15000)
+  const [d, err, reload] = useLoad(all ? api.prChanges : was => api.changes(undefined, undefined, undefined, was?.sig ?? ''), `${ws}#${scope}#${noSpace ? 'w' : ''}`, all ? 60000 : 15000)
   const first = useRef(true)
   useEffect(() => (first.current ? void (first.current = false) : reload()), [stat]) // its files moved: read again, the scroll and comments kept
   // U1: a file whose diff the load left out (past 100 new files, cut by the size cap): never viewed till Load diff reads
-  // it alone (loaded: this load's)
+  // it alone (loaded). R153: kept as the changes are read again, that file as it was (text.ts loadedNow); changed: read again
   const [loaded, setLoaded] = useState<Map<string, FileDiff>>(new Map())
-  useEffect(() => setLoaded(new Map()), [d])
   const omitted = useMemo(() => new Set(all ? [] : [...(d?.omitted?.untracked ?? []), ...(d?.omitted?.truncated ?? [])]), [d, all])
   const unloaded = (p: string) => omitted.has(p) && !loaded.has(p)
   const loadDiff = (p: string) => void api.changes(undefined, undefined, p).then(r => setLoaded(m => new Map(m).set(p, diffByFile(r.diff).get(p) ?? NO_DIFF)), (e: Error) => setLoadErr(`${p}: ${e.message}`))
   const [loadErr, setLoadErr] = useState('')
+  const rowsWere = useRef<Changes['files']>([])
+  useEffect(() => {
+    const { keep, again } = loadedNow([...loaded.keys()], rowsWere.current, d?.files ?? [], omitted)
+    rowsWere.current = d?.files ?? []
+    if (keep.length + again.length < loaded.size) setLoaded(m => new Map([...m].filter(([p]) => keep.includes(p) || again.includes(p))))
+    again.forEach(loadDiff)
+  }, [d])
   const byFile = useMemo(() => (m => (loaded.forEach((fd, p) => m.set(p, fd)), m))(diffByFile(d?.diff ?? '')), [d, loaded])
   const moved = useMemo(() => movedIn(byFile, d?.files), [byFile])
   const files = d?.files ?? []
