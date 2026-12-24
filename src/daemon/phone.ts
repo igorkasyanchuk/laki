@@ -414,6 +414,8 @@ export async function takeTap(tap: Tap, tg = false, sl = false): Promise<string 
   if (a.keep) return (remoteKeepHook.fn?.(), log('remote access kept on from the phone'), done('Kept on'))
   if (a.tool) {
     // F72: Allow once or Deny, as the window's dialog; answered there meanwhile, or its time ran out: it moved on
+    // S88: only a choice its push offered: a yes to one shown with a Deny alone does nothing, and it still waits
+    if (!a.push?.options?.some(o => o.n === tap.n)) return void awaiting.set(tap.nonce, a)
     const [pick, label] = [toolAsks.get(a.tool), TOOL_TAPS[tap.n - 1]]
     if (!pick || !label) return done(undefined)
     pick(tap.n === 1 ? 'once' : 'deny')
@@ -566,6 +568,7 @@ export function phonePopup(p: { id: string; from: string; title: string; text: s
 // permission row's push, Allow once and Deny as its taps, never Always (that's the window's). Its input masked and cut.
 // can: with no window open, a phone could answer it, so it's asked there; else it's refused at once, as ever
 const TOOL_TAPS = ['Allow once', 'Deny']
+const TOOL_HOLD_S = 30 // held at the Mac this long at most: it ends by itself after 2 minutes (widgetTools.ts toolWait), 90 s of them the phone's
 const toolAsks = new Map<string, (allow: 'once' | 'deny') => void>() // the ones that wait, by req
 const wsAt = (id?: string) => state.workspaces.find(w => w.id === id)
 const toolTo = (ws?: Workspace) => (ownMute(ws) || hidden(ws) || quiet(ws, true) ? undefined : rowOf(to('waiting', false, ws?.id), 'perm'))
@@ -579,12 +582,15 @@ export function phoneToolAsk(p: { req: string; name: string; action: string; des
     const input = Object.entries(p.input && typeof p.input === 'object' ? p.input : {}).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n')
     const said = [p.description, input].filter(Boolean).join('\n')
     const safe = redact(said)
-    const cut = safe.length > 500 // never allowed unseen: Deny only
-    send(t, { event: 'waiting', workspace: ws ? ws.name || ws.id : 'Laki', tab: '', agent: p.name, title: `${p.name}${ws ? ` in ${ws.name || ws.id}` : ''} asks to run ${p.action}`, question: cut ? `${safe.slice(0, 420)}… (cut: allow it in Laki, where it's whole)` : safe, options: TOOL_TAPS.map((label, n) => ({ n: n + 1, label })).slice(cut ? 1 : 0) }, { tool: p.req, key: p.req }, { what: `extension ${p.name}`, slTaps: safe === said && !risky(said) })
+    const cut = safe.length > 500
+    // S88: never allowed there unseen or by a slip: one cut, with a secret masked, or risky: Deny only, on every channel
+    const why = cut ? "cut: allow it in Laki, where it's whole" : safe !== said ? 'a secret in it is hidden here: allow it in Laki' : risky(said) ? 'risky: allow it in Laki' : ''
+    send(t, { event: 'waiting', workspace: ws ? ws.name || ws.id : 'Laki', tab: '', agent: p.name, title: `${p.name}${ws ? ` in ${ws.name || ws.id}` : ''} asks to run ${p.action}`, question: why ? `${cut ? `${safe.slice(0, 420)}…` : safe} (${why})` : safe, options: TOOL_TAPS.map((label, n) => ({ n: n + 1, label })).slice(why ? 1 : 0) }, { tool: p.req, key: p.req }, { what: `extension ${p.name}` })
   }
   if (!clients.size || !holding()) return go() // no window: nothing on the Mac to answer it at
-  log(`push held: ${p.name} asks to run ${p.action}, you're at the Mac: to the phone in ${state.settings?.pushAfter ?? 90} s if it still waits`)
-  setTimeout(go, Number(process.env.LAKI_PUSH_HOLD_MS) || (state.settings?.pushAfter ?? 90) * 1000)
+  const hold = Math.min(state.settings?.pushAfter ?? 90, TOOL_HOLD_S)
+  log(`push held: ${p.name} asks to run ${p.action}, you're at the Mac: to the phone in ${hold} s if it still waits`)
+  setTimeout(go, Number(process.env.LAKI_PUSH_HOLD_MS) || hold * 1000)
 }
 export function phoneToolDone(req: string, how: string) {
   toolAsks.delete(req)

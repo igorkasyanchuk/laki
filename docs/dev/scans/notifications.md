@@ -308,3 +308,8 @@ R152: a Done check over to you and a goal that stopped push by `phoneOver` (phon
 (`ownMute`: a bot's mute doesn't); at the Mac it goes after `pushAfter` if it still stands.
 
 R94: a bot's "not done yet" push (bots.ts, phone.ts `botPhone`) goes once a fact: the last one pushed is kept per bot (`phoneSaid`) and an equal one at a later wake-up isn't pushed again; a changed fact is, and a Done with nothing against it clears it.
+
+**An extension's ask from the phone** (S88): `phoneToolAsk` offers Deny alone, on every channel, when what it shows was cut,
+had a secret masked or is `risky`, and says why; `takeTap` takes only a choice its push offered (Telegram's data isn't
+signed: a yes to a Deny alone does nothing and the ask still waits). At the Mac it's held `TOOL_HOLD_S` at most, not
+`pushAfter`: the ask ends by itself after 2 minutes.

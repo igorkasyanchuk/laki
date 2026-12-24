@@ -1522,3 +1522,25 @@ test("M38: Telegram's pushes that fail are in the view; off and on again, or ano
   await until(async () => (await rig.rpc('state')).telegram?.user, 'another one paired')
   assert.equal(await fails(), undefined, "not the last one's")
 })
+
+test("S88: an extension's risky tool ask on Telegram offers Deny alone; a forged yes does nothing and it still waits; the no refuses it", async t => {
+  const { b, rig } = await paired(t, { LAKI_TOOL_WAIT: '8000' })
+  mkdirSync(join(rig.data, 'widgets', 'dep'), { recursive: true })
+  writeFileSync(join(rig.data, 'widgets', 'dep', 'widget.json'), JSON.stringify({ name: 'Deploys', actions: { go: { run: 'echo ran >> "$HOME/ran"', tool: { description: 'Deploy it', input: { to: 'string' } } } } }))
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'dep', on: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'shop' })
+  let over = ''
+  const c = rig.rpc('widgetToolCall', { id: 'dep', action: 'go', input: { to: 'x; sudo rm -rf /tmp/y' }, from: { ws: ws.id } }).then(() => (over = 'ran'), (e: Error) => (over = e.message))
+  const card = (await until(() => b.of('sendMessage').find(m => /asks to run go/.test(m.body.text)), 'its message'))!
+  const btns = card.body.reply_markup.inline_keyboard.flat()
+  assert.deepEqual(btns.map((x: { text: string }) => x.text), ['2. Deny'])
+  assert.match(card.body.text, /risky: allow it in Laki/)
+  b.tap(btns[0].callback_data.replace(/:2$/, ':1'))
+  await sleep(700)
+  assert.deepEqual([over, existsSync(join(rig.home, 'ran'))], ['', false], 'it still waits')
+  b.tap(btns[0].callback_data)
+  await c
+  assert.match(over, /Deploys go: denied/)
+})

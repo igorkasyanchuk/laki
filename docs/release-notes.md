@@ -25,6 +25,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A spoken reminder with no time: its *When?* stays on the talk pill while you think, and holding Right Option answers it.
 - A file an agent sends its bot goes to the bot that waits on that agent; with two bots at work in one workspace the other one could get it.
 - A bot kept to its projects hears nothing of a workspace outside them, also one it started or was given before you narrowed the list: it is told once what it no longer looks after, and you hear those again.
+- An extension's tool asked on your phone: one with a secret masked, cut short or risky offers only *Deny* there, on every channel, and says why; allow it in Laki. It reaches the phone within 30 seconds, so there's time to answer.
 - What you attach to a message to a bot reaches it: a picture, a PDF, a text file or any other is copied into its Artifacts (from/you), so a bot in its sandbox reads it on any turn, hands it on to another bot, and still has it after Laki tidied your pastes. A file that wasn't a picture was dropped, and a sandboxed Codex or Claude couldn't open the pictures.
 
 ## 0.110.0 · Dec 24, 2026
