@@ -22,6 +22,9 @@
   the last position to the submenu's near edge's corners (its side: left where it flipped) waits, run when the pointer
   leaves it or rests 300 ms, dropped as it enters the submenu. Touch and the keys never wait; macOS's own menus aren't
   Laki's. Tested in `test/units-more.test.ts`.
+- **The keys' item has the focus** (U144, ui.tsx `Menu`): a screen reader says it as ↑↓ move it, scrolled into sight; Space picks it as ⏎ does. With a
+  filter the box keeps the focus and names it (`aria-activedescendant`). The mouse's has none. What had the keyboard (`back`: a terminal, the button) gets
+  it back as the menu goes, before a pick runs (`leave`), so a dialog it opens gives it back there too.
 - **One highlight** (U18, ui.tsx `Menu`): `.sel` is the only lit row. The menu opens as the keys' (`data-nav="key"`),
   and ↑↓ or the wheel make it so again: a row under a still mouse isn't lit (styles.css: `.menu[data-nav='key']
   .menu-item:hover:not(.sel)`, over every look's hover) and an item's pointermove doesn't move `.sel`; the mouse moved

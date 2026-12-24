@@ -979,6 +979,7 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 .menu-list { min-height: 0; overflow-y: auto; }
 .menu-item { display: flex; align-items: center; gap: var(--sp-4); width: 100%; padding: var(--sp-3) var(--sp-4); background: none; border: none; border-radius: var(--r-in); text-align: left; font-size: var(--fs-3); }
 .menu-item:hover { background: var(--hover); }
+.menu-item:focus-visible { outline: none; } /* the keys' one (U144): .sel lights it */
 .menu-item.danger { color: var(--error); }
 .menu-item.indent { padding-left: 26px; }
 .menu-icon { width: 14px; display: inline-flex; color: var(--muted); }

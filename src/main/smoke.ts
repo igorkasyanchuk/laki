@@ -2236,6 +2236,20 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['ask-skip', () => clickText('.ask-steps button', 'Skip'), async () => (await hasText('.ask-steps', '2 of 3 · 0 answered, 1 skipped')) && (await hasText('.ask-skipped', 'Skipped: Database'))],
     ['ask-change', () => clickText('.ask-skipped button', 'Change'), () => hasText('.ask-steps', '1 of 3 · 0 answered')],
     ['ask-steps-off', () => rpc('tabClose', { id: quizTab }), async () => !(await has('.ask-steps'))],
+    // U144: a menu by the keys: its item has the focus, for a screen reader; Space picks (a submenu here); Esc gives it back to the button
+    ['menu-keys', async () => {
+      await link(`laki://ws/${(await named('checkout-flow')).id}`)()
+      await waitFor(() => js<boolean>("(b => (b?.focus(), !!b && document.activeElement === b))(document.querySelector('.ws-more'))"), 'its ⋯')
+      await js("document.querySelector('.ws-more').click()")
+      const at = (n: number) => js<boolean>(`(i => i.length > 2 && document.activeElement === i[${n}])(document.querySelectorAll('.menu .menu-item'))`)
+      await waitFor(() => at(0), 'its first item focused')
+      await key('ArrowDown')()
+      await waitFor(() => at(1), 'the second')
+      const subs = await js<number>("[...document.querySelectorAll('.menu .menu-item')].findIndex(e => e.getAttribute('aria-haspopup'))")
+      for (let i = 1; i < subs; i++) await key('ArrowDown')()
+      if (subs > 0) await waitFor(() => at(subs), 'the one with a menu of its own'), await key(' ')(), await waitFor(() => js<boolean>("document.querySelectorAll('.menu').length === 2 && document.activeElement === document.querySelectorAll('.menu')[1].querySelector('.menu-item')"), "its submenu's first"), await key('Escape')(), await waitFor(() => at(subs), 'back on it')
+      await key('Escape')()
+    }, () => js<boolean>("!document.querySelector('.menu') && document.activeElement === document.querySelector('.ws-more')")],
     // F82: its setup script failed: the strip over its agent's box, Dismiss
     ['setup-failed', async () => {
       const cf = await named('checkout-flow')

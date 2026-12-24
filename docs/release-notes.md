@@ -42,6 +42,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An agent that finishes while you're on the Board, in Settings or on another page isn't marked as seen: it gets its dot, its Needs you row and its notification, till you're back on its tab.
 - ⌘J goes to everything that waits for your answer: a window an agent put up, a bot or a workflow run that asks too, not only agents' tabs. It said *Nothing needs you* with those in the list.
 - The talk pill covers private details at once when Broadcast mode comes on while it's open (as a screen share starts), not from the next time it opens.
+- Menus speak to a screen reader: the item the arrows are on has the focus, Space picks it, a long menu scrolls to it, and the keyboard goes back to the terminal or the button as the menu closes.
 
 ## 0.109.0 · Dec 23, 2026
 
