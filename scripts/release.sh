@@ -26,6 +26,16 @@ die() { [ -z "${RUN:-}" ] || printf '%s\n' "$*" > "$RUN/error"; printf '\033[31m
 # mark <stage> [value]: where it is, a line of the run's stages file (release-run.ts STAGES reads it); version, draft and
 # live carry theirs. Nothing outside such a run
 mark() { [ -z "$RUN" ] || printf '%s\t%s\t%s\n' "$(date +%s)" "$1" "${2:-}" >> "$RUN/stages"; }
+# the test files run once more alone (test-rerun.ts), from what a platform's tests said ($2: flaky: <file>, failed twice:
+# <files>): each said here, and in a run from Laki on its report
+retried() {
+  local how f
+  local -x LC_ALL=C # bytes: one in the log that isn't UTF-8 would stop macOS's sed before these lines, at its end
+  while read -r how f; do
+    printf '\033[1;33m!!! Tests, %s: %s failed; run again alone, it %s\033[0m\n' "$1" "$f" "$how"
+    [ -z "$RUN" ] || printf '%s\t%s\t%s\n' "$1" "$f" "$how" >> "$RUN/retried"
+  done < <(sed -n 's/^flaky: /passed /p' "$2" 2> /dev/null; sed -n 's/^failed twice: //p' "$2" 2> /dev/null | tr ' ' '\n' | sed '/^$/d; s/^/failed /')
+}
 # before each smoke test of a run from Laki: a new empty LAKI_HOME, its folders printed and checked to be its own, no
 # process of it with a file of your Laki open (scripts/isolated.ts)
 apart() {
@@ -415,7 +425,8 @@ if said=$(node --experimental-strip-types --no-warnings scripts/test-stamp.ts ch
   printf '\n\033[1;33m!!! %s\033[0m\n\n' "$said"
 else
   # not this run's: a test that starts this script would write its error and its stages into them
-  env -u LAKI_RELEASE_RUN -u LAKI_DRY_RUN npm run test:release || { [ ${#bg[@]} = 0 ] || bgStop; die "the tests failed: no release"; } # npm test, then a file that failed run once more alone (scripts/test-rerun.ts)
+  env -u LAKI_RELEASE_RUN -u LAKI_DRY_RUN npm run test:release -- --said="$BG/tests.said" || { retried macOS "$BG/tests.said"; [ ${#bg[@]} = 0 ] || bgStop; die "the tests failed: no release"; } # npm test, then a file that failed run once more alone (scripts/test-rerun.ts)
+  retried macOS "$BG/tests.said"
   [ -n "$DIRTY" ] || node --experimental-strip-types --no-warnings scripts/test-stamp.ts write "$TREE" "$(node -v)"
 fi
 [ ${#bg[@]} = 0 ] || wait "${bg[@]}" || true
@@ -463,7 +474,7 @@ linuxWait() {
   local failed= i a
   for i in "${!LIN[@]}"; do wait "${lp[$i]}" || failed+=" ${LIN[$i]}"; done
   lp=()
-  for a in "${LIN[@]}"; do echo "--- Linux $a"; tail -15 "dist/linux-$a.log"; done
+  for a in "${LIN[@]}"; do echo "--- Linux $a"; tail -15 "dist/linux-$a.log"; retried "Linux $a" "dist/linux-$a/test.log"; done
   [ -z "$failed" ] || die "the Linux build failed:$failed (dist/linux-<arch>.log): no release"
   for a in "${LIN[@]}"; do cp "dist/linux-$a/Laki-$V-$([ $a = x64 ] && echo x86_64 || echo arm64).AppImage" "dist/linux-$a/"*-linux*.yml "$OUT/"; done
 }

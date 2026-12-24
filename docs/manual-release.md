@@ -145,7 +145,7 @@ A full run takes 30 to 60 minutes; Linux x64, emulated on Apple silicon, is the 
 1. **Preflight**: the Mac plugged in; a clean tree on `main`, not behind `origin`; `## Next` in the notes; `gh` signed in and the
    releases repo public; Docker running; Laki.app quit; Rosetta; the Developer ID in the Keychain and the notary
    profile answering. It stops here, before anything changes, if one is missing.
-2. **Checks**: `npm ci`, `npm run typecheck`, `npm test`, and beside it (each into a log, read out and judged once the
+2. **Checks**: `npm ci`, `npm run typecheck`, `npm run test:release`, and beside it (each into a log, read out and judged once the
    tests are done; stopped if they fail) the dependency audit and Laki AI's evals (niced) when
    `OPENROUTER_API_KEY` is in your environment: `npm run eval:ai -- --release` on `EVAL_MODEL` (one variable in the
    script, an inexpensive model), the dozen asks marked `"release"` in `scripts/ai-evals.json`; more than 2 failing stops
@@ -167,7 +167,8 @@ A full run takes 30 to 60 minutes; Linux x64, emulated on Apple silicon, is the 
 6. **Smoke tests**: [scripts/pack-smoke.sh](../scripts/pack-smoke.sh) against each app, the Intel one under Rosetta.
 7. **Linux**: [scripts/linux.sh](../scripts/linux.sh) for arm64 and x64: an AppImage (AppImage's static runtime,
    `build.toolsets.appimage`: it starts with no libfuse2 or `libz.so`), its smoke test under Xvfb, and the test suite on
-   this Mac's own architecture. Both at once, each in its own folder (`dist/linux-<arch>`, `LINUX_OUT`) with its log
+   this Mac's own architecture (`npm run test:release`, as on the Mac: a file that failed runs once more alone, one that
+   fails twice stops the release, each is said). Both at once, each in its own folder (`dist/linux-<arch>`, `LINUX_OUT`) with its log
    (`dist/linux-<arch>.log`, the tails shown).
 8. **Commit and tag**: `Release <v>` (only `package.json`, `package-lock.json`, the notes) and the tag `v<v>`, here only.
 9. **Upload**: `SHA256SUMS.txt`, then a draft `v<v>` on the releases repo with the files above and this version's notes.

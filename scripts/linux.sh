@@ -1,6 +1,7 @@
 #!/bin/bash
 # The Linux build, in Docker (npm ci there gets node-pty's Linux binary): an AppImage in dist/linux, then the tests and
-# scripts/pack-smoke.sh against it under Xvfb (the window's screenshot: dist/linux/shot.png). ARCH=x64 for Intel/AMD
+# scripts/pack-smoke.sh against it under Xvfb (the window's screenshot: dist/linux/shot.png). The tests as on the Mac:
+# npm run test:release, a file that failed run once more alone, twice stops it, both said. ARCH=x64 for Intel/AMD
 # (emulated on Apple silicon: slow); TESTS=0 skips the tests; LINUX_OUT: another folder than dist/linux (release.sh's
 # two arches at once, each its own); LINUX_NAME: its container's name (release.sh's, to stop it). netcat: a bot's
 # sandbox reaches laki mcp through nc (daemon/mcpBridge.ts); without it its tests hang now and then. Node 24: the app's
@@ -28,7 +29,7 @@ cp dist/*.AppImage /out/
 cp dist/*-linux*.yml /out/ 2> /dev/null || true # the updater feed (package.json build.publish): latest-linux.yml, latest-linux-arm64.yml
 echo "--- smoke test"; script -qec "bash scripts/pack-smoke.sh /tmp/laki-pack" /dev/null < /dev/null; cp /tmp/laki-pack/shot.png /out/ # under a pty: docker run gives no terminal, and the daemon (S1) refuses a caller with none
 [ "$TESTS" = 0 ] && exit
-echo "--- tests (dist/linux/test.log)"; chown -R t /w; r=0; su t -c "git config --global user.name t && git config --global user.email t@t.invalid && npm test" > /out/test.log 2>&1 || r=$?
-grep -E "^(#|ℹ) (tests|pass|fail) |^not ok|^✖" /out/test.log || true; exit $r # the summary (node:test spec: ℹ, TAP: #); none found is no failure, the code of npm test is
+echo "--- tests (dist/linux/test.log)"; chown -R t /w; r=0; su t -c "git config --global user.name t && git config --global user.email t@t.invalid && npm run test:release" > /out/test.log 2>&1 || r=$?
+grep -E "^(#|ℹ) (tests|pass|fail) |^not ok|^✖|failed: once more, alone$|^flaky: |^failed twice: " /out/test.log || true; exit $r # the summary (node:test spec: ℹ, TAP: #); none found is no failure, the code of npm run test:release is
 '
 ls -la "$OUT"

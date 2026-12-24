@@ -9,7 +9,7 @@ import { cpus, loadavg } from 'node:os'
 import { join, relative } from 'node:path'
 import { capped, historyPaths, historyText, parse, type Run, rewrite, runEnd } from './test-report.ts'
 
-type Ev = { type: string; data: { file?: string; name?: string; nesting?: number; duration_ms?: number; success?: boolean } }
+type Ev = { type: string; data: { file?: string; name?: string; nesting?: number; duration_ms?: number; success?: boolean; todo?: string | boolean } }
 const paths = historyPaths()
 const at = paths.history
 // fresh()'s time per call (test/helpers.ts), beside it: each line with its checkout's folder (cwd), read for this one's
@@ -62,6 +62,12 @@ export default async function* history(source: AsyncIterable<Ev>) {
   const began = new Map<string, { load: number; slow: number }>()
   const failed = new Map<string, Set<string>>()
   const now: Run[] = []
+  const save = (r: Run) => {
+    if (part) return
+    try {
+      appendFileSync(at, `${JSON.stringify(r)}\n`)
+    } catch {}
+  }
   for await (const e of source) {
     const f = e.data?.file
     if (!f) {
@@ -70,14 +76,17 @@ export default async function* history(source: AsyncIterable<Ev>) {
     }
     const file = relative(process.cwd(), f)
     if (!began.has(file)) began.set(file, { load: Math.round(loadavg()[0] * 100) / 100, slow: slow() })
-    if (e.type === 'test:fail' && e.data.name) (failed.get(file) ?? failed.set(file, new Set()).get(file)!).add(e.data.name)
+    if (e.type === 'test:fail' && e.data.name && (e.data.todo === undefined || e.data.todo === false)) {
+      const names = failed.get(file) ?? failed.set(file, new Set()).get(file)!
+      names.add(e.data.name)
+      // its process failed once its tests had passed (its exit code, a crash): said after its line, so a line that says so
+      const r = now.find(x => x.file === file && x.pass)
+      if (r) save(Object.assign(r, { pass: false, failed: [...names] }))
+    }
     if (e.type !== 'test:summary') continue
-    const r: Run = { date: new Date().toISOString(), sha, ...(dirty && { dirty: true }), file, ms: Math.round(e.data.duration_ms ?? 0), pass: e.data.success === true, ...freshOf(file), ...(failed.get(file)?.size && { failed: [...failed.get(file)!] }), slow: began.get(file)!.slow, load: began.get(file)!.load, ...(process.env.LAKI_TEST_RERUN === '1' && { rerun: true }) } // rerun: test-rerun.ts' second try of a file
+    const r: Run = { date: new Date().toISOString(), sha, ...(dirty && { dirty: true }), file, ms: Math.round(e.data.duration_ms ?? 0), pass: e.data.success === true && !failed.has(file) /* an after() that threw: a success all the same */, ...freshOf(file), ...(failed.get(file)?.size && { failed: [...failed.get(file)!] }), slow: began.get(file)!.slow, load: began.get(file)!.load, ...(process.env.LAKI_TEST_RERUN === '1' && { rerun: true }) } // rerun: test-rerun.ts' second try of a file
     now.push(r)
-    if (!part)
-      try {
-        appendFileSync(at, `${JSON.stringify(r)}\n`)
-      } catch {}
+    save(r)
   }
   cap()
 }
