@@ -750,7 +750,7 @@ keys cmdKeys pickerKey hotkeyOn hotkey shotAsk shotKey quickOn quickKey allowOn 
 export const AGENT_PROJECT_OK = new Set(['name', 'rows', 'notes', 'sort', 'color', 'icon', 'letters', 'picture'])
 export const AGENT_PROJECT_NO = new Set(['config', 'memory', 'inRepo', 'private', 'muted', 'cap', 'costWarn', 'allow', 'alwaysAsk', 'mcpRules', 'teamMessages', 'seps', 'paths', 'keepRunning'])
 export const AGENT_WS_OK = new Set(['name', 'asked', 'auto', 'color', 'icon', 'pinned', 'railPin', 'waitingOn', 'unrelate', 'cap'])
-export const AGENT_WS_NO = new Set(['autoFix', 'autoReview', 'autoMerge', 'autoLand', 'muted', 'important', 'private', 'pending', 'start', 'browser'])
+export const AGENT_WS_NO = new Set(['autoFix', 'autoReview', 'autoMerge', 'autoLand', 'muted', 'important', 'private', 'pending', 'start', 'browser', 'setupFail'])
 
 // remote access's page (a phone): what it needs from there, not what outlives its session or opens Laki wider (M4):
 // outProxy: where Laki's own requests go (a proxy there reads them); allowHeadless: secrets kept plain in the Keychain

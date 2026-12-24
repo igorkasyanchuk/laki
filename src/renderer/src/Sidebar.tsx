@@ -399,7 +399,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         {heard && <button className={`ws-sound ${heard}`} aria-label={heard === 'muted' ? 'Unmute this page' : 'Mute this page'} data-tip={heard === 'muted' ? 'Muted: click to hear it' : 'Playing sound: click to mute it'} onPointerDown={e => e.stopPropagation()} onClick={e => (e.stopPropagation(), L().muteWs(w.id))}><Icon name={heard === 'muted' ? 'volumeX' : 'volume'} size={12} /></button>}
         {dropOn === w.id && <span className="ws-drop">{(a => (a ? `to ${a.name}` : w.pending ? 'its agent starts later' : 'to a new agent'))(dropAgent(w))}</span>}
         <span className="spacer" />
-        {st && !st.busy && (simple || !['conflict', 'ci'].includes(st.id)) /* its ⚠ and red mark say those (B4: a simple row has no marks) */ && <span className={`ws-step t-${st.tone ?? 'none'}`} aria-label={STEP_CHIP[st.id] ?? st.label} data-tip={`${st.label}: ${st.tip}`} onPointerDown={e => e.stopPropagation()} {...act(e => (e.stopPropagation(), L().doStep(w, st)))}><Icon name={STEP_ICON[st.id]} size={11} /><span className="ws-step-w">{STEP_CHIP[st.id] ?? st.label}</span></span>}
+        {st && !st.busy && (simple || !['conflict', 'ci', 'setup'].includes(st.id)) /* its ⚠ and red mark say those (B4: a simple row has no marks) */ && <span className={`ws-step t-${st.tone ?? 'none'}`} aria-label={STEP_CHIP[st.id] ?? st.label} data-tip={`${st.label}: ${st.tip}`} onPointerDown={e => e.stopPropagation()} {...act(e => (e.stopPropagation(), L().doStep(w, st)))}><Icon name={STEP_ICON[st.id]} size={11} /><span className="ws-step-w">{STEP_CHIP[st.id] ?? st.label}</span></span>}
         {pctSide && !more && !words && settings.progressLook !== 'bar' && (top => top >= 0 && <span className="tab-pct" style={{ '--p': `${top}%` } as CSSProperties} data-tip={wt.filter(t => t.progress).map(t => `${t.name}: ${t.progress!.pct}%${t.progress!.note ? `, ${t.progress!.note}` : ''}`).join(' · ')}>{top}%</span>)(Math.max(-1, ...wt.map(t => t.progress?.pct ?? -1)))}
         {(settings.timers || simple) && (simple ? <span className="ws-keep"><TurnTime tabs={wt} /></span> : <TurnTime tabs={wt} />)}
         {/* while an agent works: how many files it changed (ws.stat: the diff scan's, none of its own), a click opens Changes; not on a narrow sidebar */}
@@ -520,6 +520,11 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         {pill && (
           <span className={`ws-pill t-${pill.tone}`} data-tip={`PR #${w.pr!.number}${w.pr!.title ? `: ${w.pr!.title}` : ''}`}>
             {pill.text}
+          </span>
+        )}
+        {!words && w.setupFail && !w.setup && (
+          <span className="ws-pr ci" data-tip={`Its setup script ended with code ${w.setupFail.code}`}>
+            <Icon name="terminal" size={11} />
           </span>
         )}
         {!words && w.pr?.conflict && w.pr.state === 'OPEN' && mark('conflict') && (

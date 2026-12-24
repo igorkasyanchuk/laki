@@ -7,7 +7,7 @@ import { planNow } from './todos.ts'
 import { type GitOp, type PopupView, type TabView, type View, veiled, type WorkspaceView } from './types.ts'
 import type { FlowView } from './workflow.ts'
 
-export type StepId = 'continue' | 'signin' | 'answer' | 'plan' | 'check' | 'restack' | 'opResolve' | 'opContinue' | 'conflict' | 'ci' | 'review' | 'merge' | 'archive' | 'look' | 'ship' | 'working' | 'wait'
+export type StepId = 'continue' | 'signin' | 'setup' | 'answer' | 'plan' | 'check' | 'restack' | 'opResolve' | 'opContinue' | 'conflict' | 'ci' | 'review' | 'merge' | 'archive' | 'look' | 'ship' | 'working' | 'wait'
 export type Step = { id: StepId; label: string; tip?: string; tab?: string; busy?: boolean; tone?: 'ask' | 'bad' | 'go'; stack?: number } // stack: Move stack's n
 
 // the live workspaces stacked on this one, at any depth (by parent): Move stack (n)'s n, it included
@@ -49,6 +49,7 @@ export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
   if (out) return out.signedOut!.step === 'opened' ? { id: 'answer', label: 'Finish signing in', tip: `${out.name}: its login is open in a terminal tab`, tab: out.id, tone: 'bad' } : { id: 'signin', label: 'Sign in', tip: `${out.name} stopped: ${out.signedOut!.agent} is signed out`, tab: out.id, tone: 'bad' }
   const failed = mine.find(t => t.failed)
   if (failed) return { id: 'continue', label: 'Continue', tip: `${failed.name} stopped: ${failed.failed}`, tab: failed.id, tone: 'bad' }
+  if (w.setupFail && !w.setup) return { id: 'setup', label: 'Run setup again', tip: `Its setup script ended with code ${w.setupFail.code}: ${w.setupFail.lines.at(-1) ?? 'no output'}`, tone: 'bad' }
   if (w.check?.status === 'checking') return { id: 'working', label: 'Checking its work', tip: 'Its Done check runs before you\'re told it\'s done', busy: true }
   if (w.check?.status === 'over') return { id: 'check', label: 'Fix the failing check', tip: `${w.check.steps.find(s => s.state === 'fail')?.name ?? 'Its check'} still fails after ${w.check.tries} tries`, tab: w.check.tab, tone: 'bad' }
   // stacked (daemon/stack.ts): its parent's PR merged, its commits to leave this branch; the user's click
@@ -167,7 +168,7 @@ export function boardCol(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
   const needs = mine.some(needsTab) // a finish you haven't looked at
   const st = nextStep(w, tabs, o)
   if (!needs && (w.setup || st?.id === 'working')) return 'working'
-  if (st && ['check', 'restack', 'conflict', 'ci', 'review'].includes(st.id)) return 'fix'
+  if (st && ['setup', 'check', 'restack', 'conflict', 'ci', 'review'].includes(st.id)) return 'fix'
   if (needs || st?.id === 'look' || st?.id === 'ship') return 'review'
   return st?.id === 'merge' || st?.id === 'wait' ? 'merge' : 'done'
 }

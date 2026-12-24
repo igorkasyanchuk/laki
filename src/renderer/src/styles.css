@@ -1474,7 +1474,7 @@ button.nw-chip:hover, .nw-chip.on { background: var(--hover); }
 .check-out { flex-basis: 100%; margin-left: 20px; } .check-out summary { cursor: var(--cur-act); color: var(--muted); }
 .check-out pre, .check-note { margin: 4px 0; max-height: 160px; overflow: auto; padding: var(--sp-3) var(--sp-4); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-m); font: var(--fs-1)/1.45 var(--mono); white-space: pre-wrap; }
 .check-note { margin: 0 12px 8px; font-family: inherit; font-size: var(--fs-3); }
-.hook-strip .queue-head > .icon-svg { color: var(--waiting); } /* hooks not heard (panels.tsx HookStrip) */
+.hook-strip .queue-head > .icon-svg { color: var(--waiting); } .setup-strip .queue-head > .icon-svg { color: var(--error); } /* hooks not heard (panels.tsx HookStrip) */
 .setup-strip .setup-tail { margin: 0; padding: 0 var(--sp-5) var(--sp-3); font: var(--fs-2) / 1.45 var(--mono); color: var(--muted); white-space: pre; overflow: hidden; text-overflow: ellipsis; } /* the setup script's last lines (panels.tsx SetupStrip) */
 .signin-strip .queue-head > .icon-svg { color: var(--error); } /* A2, C6: its agent signed out (panels.tsx SignInStrip) */
 .signin-strip.opened .queue-head > .icon-svg { color: var(--waiting); }

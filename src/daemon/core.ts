@@ -809,7 +809,7 @@ export function tabView(t: Tab, status: Status): TabView {
 }
 
 // its setup tab's last lines while setup runs (the agent tab's SetupStrip), sent at most 2 a second (spawnTab's onOutput)
-const setupTail = (w: Workspace) => (t => t && { tab: t.id, lines: (sessions.get(t.id)?.screenText(4) ?? '').split('\n').map(l => l.trimEnd()).filter(Boolean).slice(-4) })(state.tabs.find(t => t.workspace === w.id && t.kind === 'setup'))
+const setupTail = (w: Workspace) => (t => t && { tab: t.id, lines: (sessions.get(t.id)?.screenText(4) ?? '').split('\n').map(l => l.trimEnd()).filter(Boolean).slice(-4) })(state.tabs.findLast(t => t.workspace === w.id && t.kind === 'setup'))
 let setupSent = 0
 // a workspace as the view has it: its record and what the scans found.
 function wsView(w: Workspace, c = projectConfig(w), proj = state.projects.find(p => p.id === w.project), wsTabs?: readonly TabView[]) {
@@ -2048,6 +2048,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   s.onExit = code => {
     if (sessions.get(tab.id) === s) sessionEnded(tab, s) // R118: what was being typed into it, in its queue again
     if (sessions.get(tab.id) === s && tab.kind === 'agent' && rtOf(tab.id).status === 'running' && !asleep.has(tab.id)) stuck(tab, 'exited', { code }) // #3: died mid-turn (one we ended isn't in sessions)
+    if (tab.kind === 'setup' && sessions.get(tab.id) === s && code !== 0) s.term.write('', () => setupFailed(ws, tab, code, s.screenText(6)))
     if (tab.kind === 'setup') rmSync(setupMarker(ws), { force: true }), s.term.write('', () => scriptLog(ws, 'setup', tab.cmd ?? '', born, code, s.allText().replace(/\s*\[process exited[^\]]*\]\s*$/, ''))) // less the session's own exit line
     // one we ended (close, restart, wake, archive, shutdown) is no longer in sessions: not this tab's end any more
     if (sessions.get(tab.id) !== s) return
@@ -2483,7 +2484,7 @@ export function tabBell(o: { id?: string; ws?: string; on?: unknown }) {
 // the rail's pins: workspaces, specs and brainstorms (settings.railPlans, while Specs is on) and bots (while Bots are
 // on), RAIL_PINS in all
 export const railTaken = () => state.workspaces.filter(x => x.railPin && !x.archived).length + (specsOn(state.settings) ? (state.settings?.railPlans?.length ?? 0) : 0) + (botsOn(state.settings) ? (state.bots ?? []).filter(b => b.railPin).length : 0)
-export function wsSet(o: { waitingOn?: string | null; id: string; color?: string; name?: string; autoFix?: boolean; autoReview?: boolean; autoMerge?: boolean; autoLand?: boolean; muted?: boolean; important?: boolean; private?: boolean; pinned?: boolean; railPin?: boolean; icon?: string; browser?: string; unrelate?: string; pending?: { at?: number | 'limit'; prompt?: string } | null; start?: boolean; from?: { ws?: string; tab?: string }; asked?: boolean; auto?: boolean; cap?: unknown }) {
+export function wsSet(o: { setupFail?: null; waitingOn?: string | null; id: string; color?: string; name?: string; autoFix?: boolean; autoReview?: boolean; autoMerge?: boolean; autoLand?: boolean; muted?: boolean; important?: boolean; private?: boolean; pinned?: boolean; railPin?: boolean; icon?: string; browser?: string; unrelate?: string; pending?: { at?: number | 'limit'; prompt?: string } | null; start?: boolean; from?: { ws?: string; tab?: string }; asked?: boolean; auto?: boolean; cap?: unknown }) {
   const w = findWs(o.id)
   const cap = o.cap !== undefined ? capParse(o.cap) : undefined // its error before anything changes
   // a name you gave it stays: an agent's rename is refused unless you asked for it (asked: laki rename --asked), a
@@ -2534,6 +2535,7 @@ export function wsSet(o: { waitingOn?: string | null; id: string; color?: string
   if (o.muted !== undefined) w.muted = o.muted ? true : w.fromBot || w.keptBy ? false : undefined // false: you unmuted one a bot started (phone.ts botQuiet)
   if (o.important !== undefined) w.important = o.important || undefined
   if (o.private !== undefined) w.private = o.private || undefined // Recording mode hides it
+  if (o.setupFail === null) delete w.setupFail // F82: Dismiss
   if (o.pinned !== undefined) w.pinned = o.pinned || undefined
   if (o.railPin !== undefined) w.railPin = o.railPin ? (w.railPin ?? Date.now()) : undefined
   if (o.pending === null) delete w.pending
@@ -3288,7 +3290,19 @@ export function startCheck(at: unknown, preset: string, agent: string, codespace
   if (at < Date.now() - 60_000) throw new Error(`${new Date(at).toLocaleString()} has passed`)
 }
 
+// F82: it failed (not closed by you, nor by an archive): said in the workspace till it's run again or you dismiss it; its
+// agents start all the same
+function setupFailed(ws: Workspace, tab: Tab, code: number, screen: string) {
+  const lines = screen.split('\n').map(l => l.trimEnd()).filter(l => l && !/^\[process exited/.test(l)).slice(-4)
+  ws.setupFail = { code, tab: tab.id, at: Date.now(), lines: lines.map(l => redact(l).slice(0, 300)) }
+  wsLog(ws, `setup: it ended with code ${code}`)
+  save()
+  changed()
+}
 function runSetup(ws: Workspace, setup: string, agent?: string, cause: Cause = {}) {
+  const was = ws.setupFail
+  delete ws.setupFail
+  if (was && state.tabs.some(t => t.id === was.tab)) closeTab(was.tab) // again: the one before goes
   writeFileSync(setupMarker(ws), String(Date.now()))
   return addTab(ws.id, { kind: 'setup', name: 'setup', cmd: setup, agent, ...cause })
 }

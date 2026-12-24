@@ -576,6 +576,7 @@ export type OmniHit =
   | { kind: 'spec'; project: string; planKind: PlanKind; slug: string; title: string; text: string; at: number }
   | { kind: 'diff'; ws: string; path: string; text: string; line?: number; gone?: true } // gone: a line it takes out
 export type ChatHit = { ws: string; tab?: string; name: string; agent: string; at?: number; who: 'you' | 'agent' | 'tool'; text: string; id: string }
+export type SetupFail = { code: number; tab: string; at: number; lines: string[] } // F82: its setup script ended so, in that tab, its last lines (redacted)
 export type ClosedTab = { tab?: string /* R93: the closed tab's id (its long-turn files) */; draft?: string; name: string; kind: 'agent' | 'shell'; preset?: string; profile?: string; resumeId?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean; account?: string; cmd?: string; cwd?: string; at: number; spent?: number /* its chat's cost as it closed: taken off the workspace's spentClosed if it's resumed */ }
 export type Workspace = {
   id: string
@@ -610,6 +611,7 @@ export type Workspace = {
   imported?: boolean // a worktree made outside Laki (worktreeImport): a delete or archive leaves its folder to git worktree remove
   notesAt?: number // its Review tab's comments changed by the daemon (a sent one's turn ended: core.ts reviewNotesTurn): an open Review tab reads them again
   setupWait?: boolean // made while its project's .laki.json wasn't trusted: its copy and setup run as you trust it
+  setupFail?: SetupFail // F82: until it's run again or you dismiss it
   noSetup?: boolean // made without its setup script (wsNew noSetup): Run ▾'s Run the setup script (run's setup) clears it
   archivedAt?: number // when (ms), for settings.archivedDays
   reviewed?: { at: number; tree: string; turn?: number } // R11: Since I reviewed's mark (turns.ts reviewMark): when, the worktree's tree then, the newest kept turn then
@@ -2454,7 +2456,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 431
+export const API = 432
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

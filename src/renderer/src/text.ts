@@ -4,7 +4,7 @@ import { plainLine, tookText } from '../../shared/island.ts'
 import { fenced, untrusted } from '../../shared/fence.ts'
 import { opLeft, opWords } from '../../shared/nextStep.ts'
 import { replySays, typedOf } from '../../shared/promptHistory.ts'
-import { type BotAct, type BotView, type CheckTally, COST_WARN, type CostWarn, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type Suggestion as SuggestedTask, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
+import { type BotAct, type BotView, type CheckTally, type SetupFail, COST_WARN, type CostWarn, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type Suggestion as SuggestedTask, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
 export type { Template }
 
 import { clock, hc } from './clock.ts'
@@ -1309,6 +1309,8 @@ export function latestSays(left: LeftAt | null, said: ReaderLine[], total: numbe
   const last = said[next - 1]
   return said.slice(next).some(x => x.who === 'agent') || (last?.who === 'agent' && last.text.length > left.len) ? 'New reply' : 'Latest'
 }
+// F82: Tell the agent, in the failed setup's strip: what it says, its output quoted as data
+export const setupSaid = (f: SetupFail) => `This worktree's setup script ended with code ${f.code}, so what it installs or makes may be missing. Find out why, fix it, then go on with your task.${f.lines.length ? ` Its last lines, from ${untrusted('the script')}\n${fenced(f.lines.join('\n'))}` : ''}`
 // R153: Review's files whose diff you loaded by itself (paths), as the changes are read again: still left out (out) and as
 // they were (added, removed, status): kept; changed: read again; gone, or in the diff now: neither
 type DiffRow = { path: string; status: string; add?: number; del?: number }

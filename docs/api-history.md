@@ -438,3 +438,4 @@ needs no bump: `settingsSet` keeps any field.
 429: `diff`'s `have`: the `sig` of the diff the caller has (`''`: none yet), answered `{ same: true }` with no git diff run while nothing it's made of moved (R153)
 430: the `ai` event's `chatSeq` and `delta`: what changed in a chat since its last event, `chat` whole only now and then; `aiState`'s `chatSeq` (R154)
 431: the view's PRs' `baseRed`: every failing check fails on the base branch too, so Fix failing CI waits (F81)
+432: `Workspace.setupFail` (its setup script's failure: code, tab, last lines) and `wsSet`'s `setupFail: null`, its Dismiss (F82)

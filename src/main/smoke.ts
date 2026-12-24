@@ -76,6 +76,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   let briefTab = '' // Brief's flow: its claude tab
   let briefName = ''
   let quizTab = ''
+  let setupWas: string | undefined // setup-failed's: the demo project's own
   let botAi: Server | undefined // Bots' flow: a fake OpenAI-compatible server on this Mac (Your endpoint), its one answer
   let schedId = '' // a task that runs in checkout-flow: its tab's pill // several questions' (the fake claude's quizzes)
   const fakeLog = () => (f => (existsSync(f) ? readFileSync(f, 'utf8') : ''))(join(process.env.HOME ?? '', 'fake.log'))
@@ -2203,6 +2204,24 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['ask-skip', () => clickText('.ask-steps button', 'Skip'), async () => (await hasText('.ask-steps', '2 of 3 · 0 answered, 1 skipped')) && (await hasText('.ask-skipped', 'Skipped: Database'))],
     ['ask-change', () => clickText('.ask-skipped button', 'Change'), () => hasText('.ask-steps', '1 of 3 · 0 answered')],
     ['ask-steps-off', () => rpc('tabClose', { id: quizTab }), async () => !(await has('.ask-steps'))],
+    // F82: its setup script failed: the strip over its agent's box, Dismiss
+    ['setup-failed', async () => {
+      const cf = await named('checkout-flow')
+      const p = (await rpc<View>('state')).projects.find(x => x.id === cf.project)!
+      setupWas = p.config?.setup
+      await rpc('projectSet', { id: p.id, config: { ...p.config, setup: "echo 'npm ERR! code E401'; echo 'npm ERR! a token is needed for this registry'; exit 3" } })
+      const t = (await rpc<View>('state')).tabs.find(x => x.workspace === cf.id && x.kind === 'agent')!
+      await rpc('run', { ws: cf.id, script: 'setup' })
+      await waitFor(async () => !!(await named('checkout-flow')).setupFail, 'it failed')
+      await link(`laki://ws/${cf.id}?tab=${t.id}`)()
+    }, async () => (await hasText('.setup-strip .queue-what', 'Setup ended with code 3')) && (await hasText('.setup-strip .setup-tail', 'a token is needed')) && (await hasText('.setup-strip button', 'Open setup tab'))],
+    ['setup-dismissed', async () => {
+      await clickText('.setup-strip button', 'Dismiss')
+      const cf = await named('checkout-flow')
+      const s = await rpc<View>('state')
+      await rpc('tabClose', { id: s.tabs.findLast(x => x.workspace === cf.id && x.kind === 'setup')!.id })
+      await rpc('projectSet', { id: cf.project, config: { ...s.projects.find(x => x.id === cf.project)!.config, setup: setupWas } })
+    }, async () => !(await has('.setup-strip'))],
     // a workspace's scheduled tasks on its agent tab: the pill, its menu (each task: Run now, Pause, Edit), Pause
     // ('Paused'), Edit (the Schedule page on its form); the task removed after
     ['sched-pill', async () => {

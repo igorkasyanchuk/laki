@@ -256,7 +256,14 @@ export function bodyOf(app: AppCtx) {
                             onAgain={() => void call('input', { tab: t.id, data: '\r' }).catch(fail)}
                           />
                         ))(tabAgent(t, view?.presets) ?? (t.preset === 'acp' ? (pr => (isCursor(pr) ? ('cursor' as const) : isCopilot(pr) ? ('copilot' as const) : undefined))(view?.presets.find(x => x.name === t.profile)) : undefined))}
-                        {t.kind === 'agent' && <SetupStrip ws={view?.workspaces.find(x => x.id === t.workspace)} onOpen={id => selectTab({ id, workspace: t.workspace })} />}
+                        {t.kind === 'agent' && <SetupStrip
+                          ws={view?.workspaces.find(x => x.id === t.workspace)}
+                          tabs={view?.tabs ?? []}
+                          onOpen={id => selectTab({ id, workspace: t.workspace })}
+                          onAgain={() => void call('run', { ws: t.workspace, script: 'setup' }).catch(fail)}
+                          onTell={text => void call('send', { target: t.id, text, whenIdle: true }).catch(fail)}
+                          onDismiss={() => void call('wsSet', { id: t.workspace, setupFail: null }).catch(fail)}
+                        />}
                         <SignInStrip tab={t} onAct={act => void call('signIn', { tab: t.id, act }).catch(fail)} />
                         <McpStrip tab={t} onAct={(name, act) => void call<{ ws?: string; tab?: string }>('mcpSignIn', { tab: t.id, name, act }).then(r => r.ws && r.tab && (setReveal(x => [...x, r.ws!]), selectTab({ id: r.tab, workspace: r.ws })), fail)} />
                         <WakeStrip tab={t} at={wakeAt(t)} onOff={() => void call('wakeOn', { tab: t.id, off: true }).catch(fail)} onStart={() => void call('wakeOn', { tab: t.id, start: true }).catch(fail)} />

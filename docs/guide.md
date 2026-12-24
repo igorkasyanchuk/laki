@@ -1982,6 +1982,8 @@ workspace is never hidden: a folded project or group holding it, or the one you 
 - ⌘⏎ creates it. Meanwhile a line under the page says what's happening (the worktree, then the files and the agent)
   and for how long, *Create* spins, and the sidebar shows its row, *creating…*, where it will be. Esc closes the
   page; it goes on there.
+  A setup script that fails doesn't stop the agent; its tab says so (*Setup ended with code 1*, with its last lines) and the row
+  has a mark, till *Run setup again* works or you *Dismiss* it; *Tell the agent* sends it the code and those lines.
 
 **A screenshot to an agent**: Laki's mark in the menu bar has *Screenshot Area…* (drag over what you
 want, or Space and a click for a window; Esc cancels) and *Screenshot Screen* (with more than one screen, a submenu
