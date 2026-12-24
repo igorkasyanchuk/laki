@@ -44,6 +44,6 @@ test("a Review's place: a file asked for goes first", () => {
 test('U139: a page or the phone\'s drawer over them: no tab in sight; neither: the ones on screen', () => {
   const o = { drawer: false, page: false, tab: 'a', tabs: ['a', 'b'] }
   assert.deepEqual(inSight(o), { tab: 'a', tabs: ['a', 'b'] })
-  assert.deepEqual(inSight({ ...o, page: true }), { tab: null, tabs: [] })
+  assert.deepEqual(inSight({ ...o, page: true }), { tab: 'a', tabs: [] }, 'the one selected: its workspace')
   assert.deepEqual(inSight({ ...o, drawer: true }), { tab: null, tabs: [] })
 })

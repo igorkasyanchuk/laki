@@ -119,7 +119,9 @@ export function shareLook(pause = false) {
     const was = share
     share = r.s
     const { recording: rec, broadcast: bc } = r.set
-    if (rec !== undefined || bc !== undefined) void rpc('settingsSet', { ...(rec !== undefined && { recording: rec }), ...(bc !== undefined && { broadcast: bc }) }).catch(() => {}) // B36: one change, never one on before the other
+    const each = [...(rec !== undefined ? [{ recording: rec }] : []), ...(bc !== undefined ? [{ broadcast: bc }] : [])]
+    // B36: one change, never one on before the other; refused whole (your organization's policy locks one): each alone
+    if (each.length) void rpc('settingsSet', Object.assign({}, ...each)).catch(() => each.length > 1 && each.forEach(x => void rpc('settingsSet', x).catch(() => {})))
     if (r.set.quiet !== undefined) quietSet(r.set.quiet ? { on: true } : { off: true })
     if (JSON.stringify(was) !== JSON.stringify(share)) trayMenu(), sendInbox()
   })

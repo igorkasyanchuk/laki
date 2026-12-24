@@ -680,3 +680,5 @@ export const schedulesOf = (d: Dialog) => (d === 'schedules' ? '' : d && typeof 
 export const PAGES = new Set(['settings', 'help', 'board', 'achievements', 'bird', 'ai', 'calendar', 'desk', 'todos', 'schedules', 'usage'])
 export const PAGE_KEYS = ['schedules', 'compare', 'extension', 'uikit', 'settings', 'section', 'project', 'specs', 'workflows', 'note', 'bots']
 export const isPlace = (d: Dialog) => d === null || (typeof d === 'string' ? PAGES.has(d) : PAGE_KEYS.some(k => k in d))
+// U139: a page over the tabs, none of them in sight: a place's, and the ones back and forward skip (New workspace, Watch, a brief)
+export const overTabs = (d: Dialog) => d !== null && (isPlace(d) || d === 'new' || d === 'watch' || (typeof d === 'object' && 'brief' in d))

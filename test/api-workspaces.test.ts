@@ -9,6 +9,7 @@ import { test } from 'node:test'
 import { connect, fresh, sleep, until } from './helpers.ts'
 import { ART_SHIM } from '../src/shared/artHosts.ts'
 import { intoHead } from '../src/shared/pageTheme.ts'
+import { inSight } from '../src/renderer/src/places.ts'
 
 const noFp = ({ fp: _, ...s }: Record<string, unknown>) => s // a stat's numbers, without its content's mark (A4)
 
@@ -223,6 +224,13 @@ test('diff size, archive only when clean, the first-run checks', async t => {
   const app = await connect(rig)
   await app.call('view', { tab: null, ws: ws.id, focused: true })
   await until(async () => (await stat())?.files === 0, 'a clean stat for the workspace on screen')
+  // U139: the Board over it (no tab in sight, no workspace of the page's own): its numbers stay, so its Review tab is there as the page goes
+  const sh = await rig.rpc('tabNew', { ws: ws.id, preset: 'shell' })
+  await app.call('view', { ...inSight({ drawer: false, page: true, tab: sh.id, tabs: [sh.id] }), ws: null, focused: true })
+  await sleep(400) // 2 scans
+  assert.equal((await stat())?.files, 0)
+  await rig.rpc('tabClose', { id: sh.id })
+  await app.call('view', { tab: null, ws: ws.id, focused: true })
   await rig.rpc('settingsSet', { fullReview: false })
   await until(async () => (await stat()) === undefined, 'none with the Review tab off')
   app.close()

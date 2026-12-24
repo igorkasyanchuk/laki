@@ -3367,7 +3367,7 @@ form.shown-reply input { flex: 1; min-width: 0; }
 .digest-row { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: var(--sp-2) var(--sp-3); border: 0; border-radius: var(--radius); background: none; color: inherit; text-align: left; font: inherit; cursor: var(--cur-act); }
 .digest-row:hover { background: var(--hover); }
 .digest-row span { color: var(--muted); font-size: var(--fs-2); overflow-wrap: anywhere; }
-.shown-pop-foot { display: flex; align-items: center; gap: var(--sp-5); }
+.shown-pop-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); }
 .shown-more { flex: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notice-foot { flex-wrap: wrap; gap: var(--sp-4); }
 .notice-foot > button:not(.link) { height: 26px; padding: 0 var(--sp-4); }

@@ -1,7 +1,7 @@
 // U56: agents' windows in turn (shared/showQueue.ts): none that waits is dropped, none comes up under your typing
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CARDS_UP, fitShowBox, NO_SHOWS, showAdd, showAside, showCards, showDrop, showGone, showLive, showNow, showPatch, showPick, showOpen, showReply, showSaid, showTouched, TYPING_MS, type ShowItem, type Shows } from '../src/shared/showQueue.ts'
+import { CARDS_UP, fitShowBox, NO_SHOWS, showAdd, showAside, showCards, showDrop, showGone, showHas, showLive, showNow, showPatch, showPick, showOpen, showReply, showSaid, showTouched, TYPING_MS, type ShowItem, type Shows } from '../src/shared/showQueue.ts'
 
 const item = (key: number, o: Partial<ShowItem> = {}): ShowItem => ({ key, id: `p${key}`, run: '', name: `agent ${key % 4}`, title: `Q${key}`, body: '', choices: ['Yes', 'No'], ...o })
 const all = (q: Shows) => [q.up, ...q.next, ...q.cards].flatMap(x => (x ? [x.key] : [])).sort((a, b) => a - b)
@@ -127,6 +127,7 @@ test('F36: one that waits, picked by its id: up now, what was up next, wherever 
   assert.deepEqual(ids(showPick(q, 'p3') as typeof q), [3, [1, 2], [4]])
   assert.equal(showPick(q, 'p1'), q)
   assert.equal(showPick(q, 'gone'), q)
+  assert.deepEqual(['p1', 'p2', 'p4', 'gone'].map(id => showHas(q, id)), [true, true, true, false], '⌘J walks only the ones it could bring up')
 })
 
 test('A46: one changed by its agent: in its place with what you typed; one not here comes up nowhere', () => {

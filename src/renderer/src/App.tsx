@@ -56,7 +56,7 @@ import { clock, hdrOn, limitsCrossed, limitText, mentionsOf, needsSorted, nextIn
 import { applyTheme, blurred, glassLevelOf, glassWin, paintTheme, type Paint, paintKey, paintOf, setBgImage, THEMES, transparent, userCss } from './themes'
 import type { Cloudflared, TunnelApi } from './Tunnel'
 import { useNotices } from './Shown'
-import { NO_SHOWS, type ShowItem, showNow, showPick, type Shows } from '../../shared/showQueue'
+import { NO_SHOWS, showAside, showHas, type ShowItem, showNow, showPick, type Shows } from '../../shared/showQueue'
 import { type AgentUsage, USAGE_AGENTS } from './Usage'
 import { menuModel } from './menuModel'
 import { SNAP_KEY, snapOf, snapshotOf } from './snapshot'
@@ -69,7 +69,7 @@ import { onKey } from './keydown'
 import { layoutOf } from './TabBar'
 import { sideOf, Sidebar } from './Sidebar'
 import { Dialogs } from './Dialogs'
-import { AiFloat, AWAY, FabCorner, fileKey, isPlace, LESS, MID, MORE, NARROW, notifyBlocked, PageAsks, PinForm, schedulesOf, SMALL, staleDaemon, SYS_DARK, toolOn, toolShow, TOUCH, UnlockForm, useToasts } from './AppParts'
+import { AiFloat, AWAY, FabCorner, fileKey, isPlace, LESS, MID, MORE, NARROW, notifyBlocked, overTabs, PageAsks, PinForm, schedulesOf, SMALL, staleDaemon, SYS_DARK, toolOn, toolShow, TOUCH, UnlockForm, useToasts } from './AppParts'
 import { useDaemon } from './useDaemon'
 import { statusBarOf } from './StatusBar'
 import { bleedOf, mainOf } from './MainArea'
@@ -1108,7 +1108,7 @@ export function App() {
   // tell the daemon what's on screen: it clears ● there and doesn't set it
   const current = useRef<string | null>(null)
   const drawerOver = narrow && small && sideOpen // a phone's drawer over the whole width: no tab in sight
-  const pageOver = dialog !== null && isPlace(dialog) // a page over the tabs; a dialog (⌘K, a rename) leaves them in sight
+  const pageOver = overTabs(dialog) // a page over the tabs; a dialog (⌘K, a rename) leaves them in sight
   const sight = inSight({ drawer: drawerOver, page: pageOver, tab: tab?.id ?? null, tabs: visible })
   current.current = sight.tab
   shownTabs.current = sight.tabs
@@ -2094,10 +2094,10 @@ export function App() {
   const newTabActions = newTabIn(ws)
   // ⌘J and the Needs you list walk the same list (needsSorted): waiting first, the oldest first; then done, the newest
   // first, the stale ones last; the one after the tab in front (needNext: the card and row it's marked on)
-  // U141: and the windows, bots and workflow runs that ask, after the tabs that wait (text.ts waitLine)
-  const waitsNow = () => (sorted => ({ sorted, line: waitLine(sorted, view ? popupWaits(view) : [], view && botsOn(settings) ? (view.bots ?? []).filter(b => b.state === 'asks') : [], flowsOn ? askingRuns : []) }))(needsSorted(needing.filter(t => order.some(w => w.id === t.workspace)), staleMin))
-  // where you are in it: the window, the bot or the run that's open, else the tab
-  const waitNext = (from?: string) => (w => ({ ...w, next: nextIn(w.line, from ?? [showQ.up?.id, botsAt(dialog, view)?.bots, flowsOf(dialog)?.run, tab?.id].find(id => w.line.some(x => x.id === id))) }))(waitsNow())
+  // U141: and the windows, bots and workflow runs that ask, after the tabs that wait (text.ts waitLine); a window only if this one has it to bring up, else ⌘J would stop there
+  const waitsNow = () => (sorted => ({ sorted, line: waitLine(sorted, view ? popupWaits(view).filter(p => showHas(showQ, p.id)) : [], view && botsOn(settings) ? (view.bots ?? []).filter(b => b.state === 'asks') : [], flowsOn ? askingRuns : []) }))(needsSorted(needing.filter(t => order.some(w => w.id === t.workspace)), staleMin))
+  // where you are in it: the window, the bot or the run that's open, else the tab (none in sight under a page: from the first)
+  const waitNext = (from?: string) => (w => ({ ...w, next: nextIn(w.line, from ?? [showQ.up?.id, botsAt(dialog, view)?.bots, flowsOf(dialog)?.run, pageOver ? undefined : tab?.id].find(id => w.line.some(x => x.id === id))) }))(waitsNow())
   const needAfter = (from?: string) => (({ sorted, next }) => (next?.kind === 'tab' ? sorted.find(t => t.id === next.id) : undefined))(waitNext(from)) // the next one's tab: the sidebar's ring; none when it's no tab
   // sent: Send and next's, the tab just answered (the view hasn't seen it working yet): never back to it
   const nextNeed = (sent?: string) => {
@@ -2105,6 +2105,7 @@ export function App() {
     const n = waitNext(sent).next
     if (!n || n.id === sent) return toast(sent ? 'That was the last one' : 'Nothing needs you')
     if (n.kind === 'popup') return setShows(q => showPick(q, n.id))
+    if (showQ.up) setShows(q => showAside(q, true)) // the window that's up waits on as a card, not over where you go (the next ⌘J would start from it again)
     if (n.kind !== 'tab') return setDialog(n.kind === 'bot' ? { bots: n.id } : { workflows: '', run: n.id })
     setDialog(null)
     selectTab(n.id)

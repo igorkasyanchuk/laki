@@ -2986,7 +2986,9 @@ test("U138: a click's callback is kept by its id, runs once; an unknown id does 
   const { keepClick, runClick } = await import('../src/renderer/src/noteClicks.ts')
   const ran: number[] = []
   const ids = Array.from({ length: 52 }, (_, i) => keepClick(() => void ran.push(i)))
-  assert.ok(ids.every(x => /^@click:\d+$/.test(x)) && new Set(ids).size === 52)
+  assert.ok(ids.every(x => /^@click:\w+-\d+$/.test(x)) && new Set(ids).size === 52)
+  const again = (await import(new URL('../src/renderer/src/noteClicks.ts?again', import.meta.url).href)) as { keepClick: typeof keepClick } // the window loaded again
+  assert.ok(!ids.includes(again.keepClick(() => {})), "a new load's ids are never the old one's")
   runClick('@click:0'), runClick('t1')
   runClick(ids[51]), runClick(ids[51]), runClick(ids[2]), runClick(ids[1]), runClick(ids[0])
   assert.deepEqual(ran, [51, 2])

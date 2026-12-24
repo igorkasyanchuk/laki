@@ -2319,6 +2319,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['show-choices', () => agentShows({ title: 'Ship it?', files: ['cart-after.png'], choices: ['Ship it', 'Not yet'] }), () => js<boolean>("document.querySelectorAll('.shown-modal .shown-seg > button').length === 2 && !!document.querySelector('.shown-modal .art-big img')")],
     ['show-choices-pick', async () => (await nap(450), await key('2')()), async () => !(await has('.shown-modal')) && (await shownAnswer as { choice?: string }).choice === 'Not yet'],
     ['show-choices-five', () => agentShows({ title: 'Which?', files: ['cart-after.png'], choices: ['One', 'Two', 'Three', 'Four', 'Five'] }), () => js<boolean>("!document.querySelector('.shown-modal .shown-seg') && document.querySelectorAll('.shown-modal .shown-foot > button').length === 5")],
+    // U141: ⌘J with it up: a card, not over what's next; the walk comes round to it again
+    ['show-next', key('j', true), async () => !(await has('.shown-modal')) && (await has('.shown-pop'))],
+    ['show-next-round', async () => {
+      for (let i = 0; i < 20 && !(await has('.shown-modal')); i++) await key('j', true)(), await nap(250)
+      await nap(450) // one just up takes no answer yet
+    }, '.shown-modal .shown-foot > button'],
     ['show-choices-five-off', key('1'), async () => !(await has('.shown-modal'))],
     // V66: an empty workspace: its closed tabs under Recently closed, apart from the start cards; two of one name both there
     ['ready-reopens', async () => {

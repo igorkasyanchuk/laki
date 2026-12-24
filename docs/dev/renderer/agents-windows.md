@@ -33,7 +33,7 @@ card of the app's. The queue is `shared/showQueue.ts`, pure; its state is App's 
   The menu bar (B16, tray.ts `stateOf` and App's `trayItems`) counts and lists them, and a bubble has a *?* under it
   (appFloats.ts `popup`, floater.ts `.fl-ask`): both come back as `focus-tab` with `POPUP` and the id.
   U138: a notification or a card with no tab (a bot, a workflow run, a stuck PR, a scheduled run, a reminder): api.ts `notify` keeps its callback
-  (noteClicks.ts `keepClick`, 50) and gives main its id (`CLICK` and a number) where a tab's would go; cards.ts takes it as no tab (no Reply, no ask,
+  (noteClicks.ts `keepClick`, 50) and gives main its id (`CLICK`, the window's load and a number) where a tab's would go; cards.ts takes it as no tab (no Reply, no ask,
   no `tab:` key) but for the click, `show` sends it to the first window alone (it keeps them), and `runClick` runs it once.
 - **Stays up** (A69): a popup with `stay` (its `ev.stay`) answered by an action (a ui control's, a live page's
   `laki.action`: shared/showBridge.ts' `action`, its name with the value) settles its wait (alerts.ts `waits`' `settle`)
