@@ -66,7 +66,8 @@ That keeps an agent from starting one by mistake, it isn't a wall: one you let r
 `v` (1), `id`, `mode` (`real`, `dry`), `job` (`release`, `publish`), `status` (`running`, `failed`, `stopped`, `built`:
 `--no-upload`, `drafted`, `published`), `args`, `repo`, `sha`, `version`, `tries`, `startedAt`, `updatedAt`, `endedAt`,
 `pid`, `stages` (`id`, `state`: `todo`, `run`, `done`, `skip`, `fail`; `at`, `end`), `ask`, `error`, `draft`, `live`,
-`out`, `files` (`name`, `size`, `sha256`), `left`. Written whole, by rename, by the lock's holder only. `status --json`
+`out`, `files` (`name`, `size`, `sha256`), `left`, `retried` (`on`, `file`, `passed`: the test files that failed and ran
+once more alone, on macOS and on Linux, in the report and in the tab too). Written whole, by rename, by the lock's holder only. `status --json`
 adds `crashed` and `dir`.
 
 ### Apart from your Laki

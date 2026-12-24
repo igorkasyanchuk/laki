@@ -11,7 +11,7 @@
 // (Run, below), release.log, report.md, stages (release.sh's mark), src (the clone, its dist/release/<v>)
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { chmodSync, closeSync, copyFileSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, constants } from 'node:fs'
+import { chmodSync, closeSync, copyFileSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, constants } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
@@ -69,6 +69,7 @@ export type Run = {
   out?: string // dist/release/<v> in its clone
   files?: { name: string; size: number; sha256?: string }[]
   left?: string[] // what's still yours to do
+  retried?: { on: string; file: string; passed: boolean }[] // test files that failed and ran once more alone, by platform, every try's
   storage?: string // the workspace's storage folder in Laki: the report goes to its reports/
 }
 export const newStages = (): Stage[] => STAGES.map(s => ({ id: s.id, state: 'todo' }))
@@ -212,7 +213,10 @@ async function endLeftovers(dir: string, pid?: number) {
 // draft may be there by then)
 export const spent = (r: Run) => r.mode === 'dry' || r.status === 'published' || (r.status !== 'drafted' && r.job !== 'publish' && r.stages.find(s => s.id === 'upload')?.state === 'todo')
 // a run as its stages file has it by now, over was (what the tries before did): release.sh may have gone on without its worker
-export const told = (dir: string, run: Run, was: Stage[], end?: number) => (s => Object.assign(run, { stages: s.stages, version: s.values.version ?? run.version, draft: s.values.draft ?? run.draft, live: s.values.live ?? run.live }))(stagesOf(was, text(join(dir, 'stages')), end))
+export const told = (dir: string, run: Run, was: Stage[], end?: number) => (s => Object.assign(run, { stages: s.stages, version: s.values.version ?? run.version, draft: s.values.draft ?? run.draft, live: s.values.live ?? run.live, retried: retriedOf(text(join(dir, 'retried'))) }))(stagesOf(was, text(join(dir, 'stages')), end))
+// release.sh's retried file: a line each (platform, file, passed or failed), the same one of two tries once
+export const retriedOf = (t: string) => (l => (l.length ? l : undefined))([...new Set(t.split('\n').filter(Boolean))].map(l => l.split('\t')).map(([on, file, how]) => ({ on, file, passed: how === 'passed' })))
+const againSays = (r: Run) => (r.retried ?? []).map(x => `${x.on}: ${x.file} failed; run again alone, it ${x.passed ? 'passed' : 'failed too'}`)
 async function endBefore(base: string, id: string) {
   for (const old of readdirSync(join(base, 'runs')).filter(x => x !== id)) {
     const dir = join(base, 'runs', old)
@@ -314,10 +318,10 @@ async function work(dir: string) {
     const child = spawn('/bin/bash', ['scripts/release.sh', ...cmd], { cwd: src, stdio: ['ignore', 'inherit', 'inherit'] })
     const ended = new Promise<number>((ok, no) => (child.on('error', no), child.on('exit', (c, sig) => ok(c ?? (sig ? 128 : 1)))))
     const look = (end?: number) => {
-      const was = JSON.stringify([run.stages, run.version, run.ask, run.draft, run.live])
+      const was = JSON.stringify([run.stages, run.version, run.ask, run.draft, run.live, run.retried])
       told(dir, run, before, end)
       run.ask = (end === undefined && text(join(dir, 'ask')).trim()) || undefined
-      if (was !== JSON.stringify([run.stages, run.version, run.ask, run.draft, run.live])) save()
+      if (was !== JSON.stringify([run.stages, run.version, run.ask, run.draft, run.live, run.retried])) save()
     }
     const timer = setInterval(look, 300)
     code = await ended
@@ -376,6 +380,7 @@ export function reportText(dir: string, r: Run) {
     `- Log: \`${join(dir, 'release.log')}\``, '',
     '| | stage | took |', '|---|---|---|',
     ...r.stages.filter(s => s.state !== 'todo').map(s => `| ${MARK[s.state]} | ${STAGES.find(x => x.id === s.id)!.label}${s.state === 'skip' ? ' (skipped)' : ''} | ${s.at && s.end ? took(s.end - s.at) : ''} |`), '',
+    ...(r.retried ? ['Test files run again:', '', ...againSays(r).map(x => `- ${x}`), ''] : []),
     ...(r.files?.length ? [`Files, in \`${r.out}\`:`, '', '| file | size | sha256 |', '|---|---|---|', ...r.files.map(f => `| ${f.name} | ${(f.size / 1048576).toFixed(1)} MB | ${f.sha256 ? `\`${f.sha256}\`` : ''} |`), ''] : []),
     ...((l => (l.length ? ['Left for you:', '', ...l.map(x => `- ${x}`), ''] : []))(leftOf(r))),
     ...(r.status === 'failed' || r.status === 'stopped' ? ['The end of its log:', '', '```', log.trimEnd().split('\n').slice(-30).join('\n').replaceAll('```', "'''"), '```', ''] : []),
@@ -464,6 +469,9 @@ async function launch(dir: string, run: Run) {
     // Electron's downloads, copied (APFS: at once, no room taken): the run's HOME is empty
     for (const c of ['electron', 'electron-builder']) (from => existsSync(from) && !existsSync(join(dir, 'home/Library/Caches', c)) && cpSync(from, join(dir, 'home/Library/Caches', c), { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE }))(join(homedir(), 'Library/Caches', c))
     mkdirSync(join(dir, 'home'), { recursive: true })
+    // docker's plugins (buildx, which builds the other CPU's image), and nothing else of its folder: no sign-in
+    const [plugins, to] = [homedir(), join(dir, 'home')].map(h => join(h, '.docker/cli-plugins'))
+    if (existsSync(plugins) && !existsSync(to)) mkdirSync(dirname(to), { recursive: true }), symlinkSync(plugins, to)
   }
   write(join(dir, 'next.json'), JSON.stringify(run))
   const log = openSync(join(dir, 'release.log'), 'a', 0o600)
@@ -542,6 +550,7 @@ function show(dir: string, run = readRun(dir)!) {
   say(`\x1b[1m${nameOf(run)}\x1b[0m (${run.id}): ${crashed ? 'stopped without a word (its process is gone)' : run.ask ? `waits for you: ${run.ask}` : SAYS[run.status]}${run.error ? `: ${run.error}` : ''}`)
   say(line(run))
   for (const [k, v] of [['Draft', run.draft], ['Live', run.live], ['Files', run.out], ['Report', run.status === 'running' ? undefined : join(dir, 'report.md')], ['Log', join(dir, 'release.log')]]) if (v) say(`${k}: ${v}`)
+  for (const x of againSays(run)) say(`\x1b[33m${x}\x1b[0m`)
   for (const x of run.left ?? []) say(`\x1b[33mLeft for you: ${x}\x1b[0m`)
   return crashed
 }

@@ -87,7 +87,7 @@ test("release.sh: a failed audit or evals stops the release, one that was killed
   writeFileSync(join(bin, 'git'), '#!/bin/sh\n[ "$1" != rev-parse ] || echo tree\n', { mode: 0o755 }) // linux.sh's copy has no .git
   const run = (AUDIT: string, EVAL: string, TESTS = '0') => {
     const { LAKI_SKIP_AUDIT: _a, LAKI_SKIP_EVAL: _e, ...env } = process.env
-    const r = spawnSync('bash', ['-c', `set -eo pipefail\nROOT=. RETEST=0\n${sh.match(/^(say|die)\(\) .*$/gm)!.join('\n')}\n${part}`], { cwd: root, encoding: 'utf8', env: { ...env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: bin, OPENROUTER_API_KEY: 'fake-key', AUDIT, EVAL, TESTS } })
+    const r = spawnSync('bash', ['-c', `set -eo pipefail\nROOT=. RETEST=0\n${sh.match(/^(say|die)\(\) .*$/gm)!.join('\n')}\n${sh.match(/^retried\(\) \{\n[\s\S]*?\n\}\n/m)![0]}${part}`], { cwd: root, encoding: 'utf8', env: { ...env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: bin, OPENROUTER_API_KEY: 'fake-key', AUDIT, EVAL, TESTS } })
     return [r.status, r.stdout.includes('went on'), /(the dependency audit|Laki AI's evals|the tests) failed/.exec(r.stderr)?.[1]]
   }
   assert.deepEqual(run('0', '0'), [0, true, undefined])
@@ -100,7 +100,7 @@ test("release.sh: a failed audit or evals stops the release, one that was killed
 
 test("release.sh: the audit and Laki AI's evals beside the tests, judged after them; both Linux arches at once, each in its own folder", () => {
   const release = readFileSync(join(root, 'scripts/release.sh'), 'utf8')
-  const tests = release.indexOf('npm run test:release ||')
+  const tests = release.indexOf('npm run test:release --')
   assert.ok(tests > 0)
   for (const [what, line] of [['audit', 'LAKI_AUDIT_STRICT=1 npm run audit:deps > "$BG/audit.log"'], ['eval', 'npm run eval:ai -- --release --model "$EVAL_MODEL" > "$BG/eval.log"']]) {
     assert.ok(release.indexOf(line) > 0 && release.indexOf(line) < tests, `${what} started before the tests`)
@@ -121,7 +121,12 @@ test("release.sh: the audit and Laki AI's evals beside the tests, judged after t
   assert.match(release, /\[ -z "\$LSTARTED" \] \|\| return 0\n  LSTARTED=1/, "once: with a Mac build, the end's linuxStart doesn't build Linux again")
   // the first load's size, right after the build, as dmg.sh
   assert.ok(release.indexOf('npm run build\n') < release.indexOf('npm run size ||') && release.indexOf('npm run size ||') < release.indexOf('npm run test:ui ||'), 'size after the build')
-  assert.match(readFileSync(join(root, 'scripts/linux.sh'), 'utf8'), /OUT=\$\{LINUX_OUT:-\$ROOT\/dist\/linux\}/)
+  const linux = readFileSync(join(root, 'scripts/linux.sh'), 'utf8')
+  assert.match(linux, /OUT=\$\{LINUX_OUT:-\$ROOT\/dist\/linux\}/)
+  // its tests as the Mac's: a file that failed once more alone, twice stops it (its exit code), both in its log
+  assert.match(linux, /&& npm run test:release" > \/out\/test\.log 2>&1 \|\| r=\$\?/)
+  const shown = new RegExp(/grep -E "([^"]+)" \/out\/test\.log \|\| true; exit \$r/.exec(linux)![1])
+  for (const l of ['ℹ fail 1', '✖ a test (3ms)', 'test/a.test.ts failed: once more, alone', 'flaky: test/a.test.ts', 'failed twice: test/a.test.ts test/b.test.ts']) assert.match(l, shown, l)
 })
 
 test('memory is a gate: release.sh runs npm run mem on its own build after electron-builder, LAKI_SKIP_MEM=1 skips it loudly', () => {

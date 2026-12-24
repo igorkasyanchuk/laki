@@ -122,6 +122,8 @@ if (name === 'release' && process.env.LAKI_RELEASE_RUN) throw new Error('the tes
 while (fs.existsSync(at('hold'))) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
 if (fs.existsSync(at('fail'))) { fs.rmSync(at('fail')); console.log(name + ' went wrong'); process.exit(1) }
 if (name === 'sheet') console.log('changed: 0 of 1')
+const said = process.argv.find(a => a.startsWith('--said='))
+if (said && fs.existsSync(at('flaky'))) fs.writeFileSync(said.slice(7), 'flaky: test/a.test.ts\\n')
 `
 const BUILDER = `#!/usr/bin/env node
 const fs = require('fs'), path = require('path'), cp = require('child_process')
@@ -143,7 +145,7 @@ function world() {
   const base = join(dir, 'base')
   for (const d of ['scripts', 'src/shared', 'docs', 'eb']) mkdirSync(join(repo, d), { recursive: true })
   mkdirSync(base)
-  for (const f of ['release.sh', 'release-run.ts', 'release-gh.ts', 'isolated.ts', 'notes.ts', 'test-stamp.ts']) cpSync(join(root, 'scripts', f), join(repo, 'scripts', f))
+  for (const f of ['release.sh', 'linux.sh', 'release-run.ts', 'release-gh.ts', 'isolated.ts', 'notes.ts', 'test-stamp.ts']) cpSync(join(root, 'scripts', f), join(repo, 'scripts', f))
   for (const f of ['env.ts', 'secrets.ts']) cpSync(join(root, 'src/shared', f), join(repo, 'src/shared', f))
   writeFileSync(join(repo, 'toy.cjs'), TOY)
   writeFileSync(join(repo, 'scripts/pack-smoke.sh'), '#!/bin/bash\nset -e\n[ -t 0 ] && [ -d "$APP" ]\nmkdir -p "$1"\nnode toy.cjs smoke\n')
@@ -312,6 +314,38 @@ test('killed midway, as in a power cut: said so, on from the stage it was in; th
   assert.equal(f.code, 0, f.out)
   assert.deepEqual(w.runs().map(id => existsSync(join(w.base, 'runs', id, 'src'))), [false, false, true])
   assert.match(readFileSync(join(w.base, 'runs', w.runs()[1], 'run.json'), 'utf8'), /its process went without a word/)
+})
+
+// Docker's part played by a fake: an AppImage each, and arm64's tests as scripts/linux.sh leaves them in test.log
+test('a test file that failed and passed alone, on the Mac or on Linux: said, in run.json and the report; one that failed twice on Linux stops it', mac, () => {
+  const w = world()
+  writeFileSync(join(w.dir, 'bin/docker'), `#!/bin/bash
+case $1 in build) cat > /dev/null ;; run)
+  for a in "$@"; do case $a in *:/out) out=\${a%:/out} ;; esac; done
+  n=$([[ $out == *arm64 ]] && echo arm64 || echo x86_64)
+  touch "$out/Laki-0.2.0-$n.AppImage" "$out/latest-linux-$n.yml"
+  [ "$TESTS" = 0 ] && exit 0
+  cp '${w.base}/linux-said' "$out/test.log"
+  ! grep '^failed twice' "$out/test.log" ;;
+esac
+`, { mode: 0o755 })
+  writeFileSync(join(w.base, 'flaky-release'), '')
+  writeFileSync(join(w.base, 'linux-said'), 'test/b.test.ts failed: once more, alone\n\nflaky: test/b.test.ts\nfailed twice: test/c.test.ts test/d.test.ts\n')
+  const bad = w.run('--skip=mac-x64')
+  assert.equal(bad.code, 1, bad.out)
+  const mac = { on: 'macOS', file: 'test/a.test.ts', passed: true }
+  const b = { on: 'Linux arm64', file: 'test/b.test.ts', passed: true }
+  assert.deepEqual([w.state().error, w.state().stages.find(s => s.state === 'fail')?.id], ['the Linux build failed: arm64 (dist/linux-<arch>.log): no release', 'linux'])
+  assert.deepEqual(w.state().retried, [mac, b, { ...b, file: 'test/c.test.ts', passed: false }, { ...b, file: 'test/d.test.ts', passed: false }])
+  writeFileSync(join(w.base, 'linux-said'), 'flaky: test/b.test.ts\n')
+  const ok = w.run('resume')
+  assert.equal(ok.code, 0, ok.out)
+  assert.match(ok.out, /Linux arm64: test\/b\.test\.ts failed; run again alone, it passed/)
+  assert.match(w.read('release.log'), /!!! Tests, macOS: test\/a\.test\.ts failed; run again alone, it passed/)
+  const md = w.read('report.md')
+  assert.match(md, /Test files run again:\n\n- macOS: test\/a\.test\.ts failed; run again alone, it passed\n- Linux arm64: test\/b\.test\.ts failed; run again alone, it passed\n- Linux arm64: test\/c\.test\.ts failed; run again alone, it failed too\n/)
+  assert.equal(w.state().retried!.length, 4, 'the first try’s stay, the same one once')
+  assert.deepEqual(w.state().files!.map(f => f.name).filter(f => f.endsWith('.AppImage')).sort(), ['Laki-0.2.0-arm64.AppImage', 'Laki-0.2.0-x86_64.AppImage'])
 })
 
 // its worker alone gone (memory, a full disk): release.sh goes on by itself, to the draft even
