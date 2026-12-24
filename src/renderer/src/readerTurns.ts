@@ -59,3 +59,9 @@ export function workWords({ ms, steps }: Work) {
   const took = !s ? '' : s < 60 ? `${s} s` : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`
   return [took && `Worked ${took}`, steps && `${steps} ${steps === 1 ? 'step' : 'steps'}`].filter(Boolean).join(' · ') || 'Worked'
 }
+
+// U136: what an open file of the turn card shows: words when it has no lines to (deleted, binary, too big), else its first
+// PEEK lines and how many are left
+export const PEEK = 40
+export const peekSay = (status: string, lines?: number): { say?: string; lines: number; more: number } =>
+  status === 'D' ? { say: 'Deleted', lines: 0, more: 0 } : !lines ? { say: 'No lines to show: binary, empty or too big', lines: 0, more: 0 } : { lines: Math.min(lines, PEEK), more: Math.max(0, lines - PEEK) }

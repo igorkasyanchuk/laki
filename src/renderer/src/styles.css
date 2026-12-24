@@ -3720,9 +3720,6 @@ html.away .app { --accent: color-mix(in srgb, var(--fg) 24%, var(--panel)); --ac
 .rd-turn { margin: 4px 0 12px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--panel); }
 .rd-turn-head { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3) var(--sp-4); }
 .rd-turn-head button:not(.link) { padding: var(--sp-1) var(--sp-4); }
-.rd-turn-files { border-top: 1px solid var(--line); padding: var(--sp-2) var(--sp-4) var(--sp-3); }
-.rd-turn-file { display: flex; align-items: baseline; gap: var(--sp-4); padding: 1px 0; }
-.rd-turn-file .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* SideChat.tsx: the right panel's Side chat */
 .side-chat { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .sc-head { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4) var(--sp-4); border-bottom: 1px solid var(--line); }

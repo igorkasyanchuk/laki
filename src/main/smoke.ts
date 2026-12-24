@@ -1108,7 +1108,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, async () => (await has('.toast-undo')) && !cart().includes('Math.round') && (await heardIn())],
     ['flow-revert-undo', click('.toast-undo'), async () => cart().includes('Math.round')],
     // (d) F1: a kept turn (one made here when the demo's agent kept none), rewound, then the rewind undone
-    ['flow-rewind', async () => {
+    // U136: its turn's card in the Reader: a file opened shows its lines under it
+    ['flow-turn-file', async () => {
       if (await has('.full-review')) await click('.review-tab')()
       ws.co = await named('checkout-flow')
       await click(row(ws.co.id))()
@@ -1120,6 +1121,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
         await rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Done.' } })
         await waitFor(async () => (await rpc<unknown[]>('turnList', { tab: tab.id })).length, 'a kept turn')
       }
+      await readAs('Reader')
+      await waitFor(() => has('.rd-turn button.rd-turn-file'), "its turn's card")
+      await click('.rd-turn button.rd-turn-file')()
+    }, async () => (await has('.rd-turn-peek .sp-diff .dl-add')) && (await js<boolean>("document.querySelector('.rd-turn button.rd-turn-file').getAttribute('aria-expanded') === 'true'"))],
+    ['flow-rewind', async () => {
+      await readAs('terminal')
       await waitFor(() => has('.sb-turns'), "its Turns in the status bar")
       await click('.sb-turns')()
       await waitFor(() => hasText('.menu-item', '#'), 'its turns, newest first')

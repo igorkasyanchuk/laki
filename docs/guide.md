@@ -2802,7 +2802,7 @@ are answered (*2 of 4 · 1 answered, 1 skipped*); *Skip* leaves a question unans
 each skipped one has *Change* to go back to it. Nothing is sent until you submit on its last tab.
 
 A turn that changed files gets a card under its last answer: *Edited 3 files +42 −7*, the files (a click on the count
-folds them), *Review* (the side panel's Changes on *This turn*: only that turn's diff) and *Undo* (asked first: the files
+folds them, a click on one shows its changes under it, 40 lines at most, with *Open in Changes*; ↑ ↓ go between them), *Review* (the side panel's Changes on *This turn*: only that turn's diff) and *Undo* (asked first: the files
 back as they were before the turn, the ones it made removed; refused once one of them changed since, and nothing is
 committed or staged). Laki notes the worktree as each turn starts and ends (Codex has no start: its last turn's end),
 with an index of its own (on an SSH host too, through its connection); Settings › Git & worktrees › *Each turn's

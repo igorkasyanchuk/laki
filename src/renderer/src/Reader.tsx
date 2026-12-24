@@ -18,6 +18,7 @@ import { Glyph } from './Glyph'
 import { ask, BigPic, closeTo, Fold, Icon, IconButton, type MenuItem, ON, openFrom, ScrollEdge, useMenu, useNear } from './ui'
 import { clock } from './clock'
 import type { PeekKind, PeekText } from './peek'
+import { TurnFiles } from './TurnFiles'
 import { landed, type OnWay, wayWords, workOf, workWords } from './readerTurns'
 import { ReadBar, ReadStart, readStore } from './ReaderBar'
 import { holdAt, joinTail, letGo, readAt, readKeep, readPlaces, rowKey } from './places'
@@ -71,7 +72,7 @@ export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the 
   text?: string) => Promise<{ text?: string }>; keys?: (tab: string, data: string) => void; read: (tab: string, v?: number, limit?: number) => Promise<{ none?: boolean; tail?: number;
   v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean; earlier?: number; live?: boolean }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; step?: (tab: string, id: string) => Promise<StepOut> /* C31: a tool step's output */; onChat?: (tab: string, f: () => void) => () => void /* A5: the daemon's chat event */; appCall?: (tab: string,
   id: string, name: string, args: unknown) => Promise<unknown>; send: (tab: string, text: string, files?: string[]) => Promise<unknown>; answer: (tab: string, n: number,
-  label: string, say?: string) => void; alwaysAllow?: (tab: TabView) => void; review: (tab: TabView) => void; undo: (tab: TabView) => void;
+  label: string, say?: string) => void; alwaysAllow?: (tab: TabView) => void; review: (tab: TabView) => void; turnFiles?: (tab: TabView) => Promise<string> /* U136: its last turn's diff */; turnFile?: (tab: TabView, path: string) => void /* that file in Changes' This turn */; undo: (tab: TabView) => void;
   mentions?: (tab: TabView) => Mention[]; run?: (tab: TabView, text: string, same?: boolean) => unknown; proof?: (tab: TabView) => Proof | undefined;
   openProof?: (tab: TabView, path: string) => void; proofImage?: (tab: TabView, path: string) => Promise<string | undefined>; spend?: (tab: TabView) => Promise<SpendView>; composer?: (tab: TabView) => ReactNode /* C13: the extensions placed over its prompt box (Widgets.tsx ComposerMarks) */; turnChips?: (tab: TabView,
   marks: TurnMark[]) => React.ReactNode; drag?: (tab: TabView, path: string) => void; files?: (tab: TabView) => Promise<{ files: string[]; root?: string; at?: string /* F6: the folder of it the agent starts in */ }>;
@@ -1382,20 +1383,7 @@ function TurnCard({ tab, api }: { tab: TabView; api: ReaderApi }) {
           Undo
         </button>
       </div>
-      {open && (
-        <div className="rd-turn-files">
-          {c.files.map(f => (
-            <div key={f.path} className="rd-turn-file" {...(api.drag && f.status !== 'D' && { draggable: true, onDragStart: (e: React.DragEvent) => (e.preventDefault(), api.drag!(tab, f.path)), 'data-tip': `${f.path} · drag it to Finder or any app` })}>
-              <span className={`st st-${f.status}`}>{f.status}</span>
-              <span className="mono small grow">{f.path}</span>
-              <span className="mono small">
-                {f.add > 0 && <span className="add">+{f.add}</span>} {f.del > 0 && <span className="del">−{f.del}</span>}
-              </span>
-            </div>
-          ))}
-          {c.n > c.files.length && <div className="muted small">and {c.n - c.files.length} more</div>}
-        </div>
-      )}
+      {open && <TurnFiles tab={tab} api={api} />}
       {!!time?.turns && time.groups.length > 0 && (
         <details className="rd-turn-time">
           <summary className="muted small">
