@@ -34,6 +34,12 @@ From the least to the most like the real thing; the first two are enough for mos
    keeps the agent's variables (`CLAUDECODE`, tokens) out of the daemon it starts and that daemon's agents. Its agents
    are real ones: they use your sign-ins. Quit it with *Quit Laki Completely* in its own menu.
 
+Opened without a `--user-data-dir` of its own while your Laki runs, a build ends at once: Chromium's lock belongs to that
+folder, not to `LAKI_HOME`, and the running copy comes forward. It says so in a sheet (*Another copy of Laki was opened*,
+both paths and API numbers, as two builds of a day have one version), and the one that ended leaves a line in its
+`app.log` (R171, `src/main/single.ts`, guards.ts `otherCopy`). The sheet is the running copy's: 0.110 and older only come
+forward, and the new build's `app.log` line is all there is.
+
 ## A build on your real data
 
 This replaces the daemon every agent runs under, the one that builds it included. So:

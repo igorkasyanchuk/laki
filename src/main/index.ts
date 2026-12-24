@@ -1,7 +1,7 @@
 // Electron main: one window, the daemon started (detached, as node) if it isn't running, and a few
 // native services for the renderer: daemon address, notifications, folder picker, external links, laki:// links,
 // the preview pane's webview (localhost only) and its screenshots.
-import './single.ts' // first: a second start ends there, before the rest of main loads
+import { OWN } from './single.ts' // first: a second start ends there, before the rest of main loads
 import { app, autoUpdater, BrowserWindow, safeStorage, type BrowserWindowConstructorOptions, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, type MenuItemConstructorOptions, nativeImage, nativeTheme, net, Notification, protocol, screen, session, ShareMenu, shell, systemPreferences, Tray, webContents } from 'electron'
 import { OSC52_MAX } from '../shared/osc52.ts'
 import { type ChildProcess, execFile, spawn, spawnSync } from 'node:child_process'
@@ -21,7 +21,7 @@ import { bulkPick, hotkeyAnswer } from '../shared/ask.ts'
 import { CLICK } from '../shared/island.ts'
 import { hhmm } from '../shared/tray.ts'
 import { CONFIRM, type ConfirmWhat } from '../shared/confirm.ts'
-import { allowFrameNavigate, AGENT_BROWSER, certAsk, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, glassPlan, hapticOf, nativeGlass, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
+import { otherCopy, allowFrameNavigate, AGENT_BROWSER, certAsk, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, glassPlan, hapticOf, nativeGlass, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
 import { signed, updater } from './update.ts'
 import { backTidy } from './back.ts'
 import { certRefused } from './agentBrowser.ts' // its IPC (browse): registered as it loads
@@ -107,7 +107,23 @@ if (headless > 0) {
 if (['remote-debugging-port', 'remote-debugging-pipe', 'remote-debugging-address'].some(k => app.commandLine.hasSwitch(k))) app.exit(1)
 // a second start (single.ts: the lock, and its end): the window forward, or the laki:// link it was started for (Linux's
 // xdg-open passes it as an argument; a Mac's comes as open-url)
-app.on('second-instance', (_e, argv) => (url => (url ? openLink(url) : show()))(argv.find(a => a.startsWith('laki:'))))
+app.on('second-instance', (_e, argv, _cwd, data) => {
+  const url = argv.find(a => a.startsWith('laki:'))
+  if (url) return openLink(url)
+  show()
+  const other = otherCopy(data, OWN)
+  if (other) saidOther(other)
+})
+// R171: another copy of Laki (a build beside the installed one) opened on this profile: it ended, and why is said here. No
+// button that switches: with an older daemon that would end every terminal
+let saying = false
+function saidOther(other: { path: string; api: number }) {
+  appLog(`another copy of Laki was opened: ${other.path} (API ${other.api}); this one is ${OWN.path} (API ${OWN.api})`)
+  if (saying) return
+  saying = true
+  const box = { type: 'info' as const, message: 'Another copy of Laki was opened', detail: `Opened: ${other.path} (API ${other.api})\nRunning: ${OWN.path} (API ${OWN.api})\n\nQuit this one to use it.`, buttons: ['OK'] }
+  void (win && !win.isDestroyed() ? dialog.showMessageBox(win, box) : dialog.showMessageBox(box)).catch(appLog).finally(() => (saying = false))
+}
 // laki://… (Info.plist names the scheme): the renderer routes it; it only selects and opens pages, never creates
 export const openLink = (url: string) => {
   if (/^laki:\/\/quick\/?$/.test(url) && app.isReady()) return quickWin() // Q1: the quick bar, over the app you're in (it only opens: you type and send)

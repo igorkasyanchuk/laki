@@ -6,6 +6,10 @@
 // and --help, none either
 import { app } from 'electron'
 import { writeSync } from 'node:fs'
+import { join } from 'node:path'
+import { dataDir, logLine } from '../shared/conn.ts'
+import { appOf } from '../shared/helper.ts'
+import { API } from '../shared/types.ts'
 
 // Laki --version (-v) or --help (-h): said, and gone before the single-instance lock below (a running Laki would come
 // forward), the data folder, a window or the daemon: a write that ends before the next line (a callback's exit would let
@@ -18,4 +22,10 @@ if (!process.env.ELECTRON_RUN_AS_NODE && flag('--version', '-v', '--help', '-h')
   process.exit(0)
 }
 
-if (!process.env.ELECTRON_RUN_AS_NODE && process.argv.indexOf('--headless') <= 0 && !app.requestSingleInstanceLock()) app.exit(0)
+// R171: which copy this is, for the one running to say (guards.ts otherCopy): the version alone tells two builds of a day
+// apart from nothing. An AppImage's execPath is a new mount each start: its file instead
+export const OWN = { path: appOf(process.execPath) ?? process.env.APPIMAGE ?? process.execPath, api: API }
+if (!process.env.ELECTRON_RUN_AS_NODE && process.argv.indexOf('--headless') <= 0 && !app.requestSingleInstanceLock(OWN)) {
+  logLine(join(dataDir(), 'app.log'), `Laki (${OWN.path}, API ${OWN.api}) ends: another copy already runs on this profile`)
+  app.exit(0)
+}

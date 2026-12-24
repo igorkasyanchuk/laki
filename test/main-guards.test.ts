@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { allowFrameNavigate, MENU_SYMBOLS, menuSymbolsOn, withSymbols, backAsk, uploadsOk, titleOf, appFile, chooseWindow, linkTarget, appPage, BROWSER, confirmAsk, dockAgents, dockMenu, dragOk, recentOk, showAtLaunch, externalOf, fromApp, handoffUrl, fromTokenPage, local, MENU_DEPTH, MENU_ITEMS, menuModelOk, pageIs, PREVIEW, tokenPage, webviewOk } from '../src/main/guards.ts'
+import { otherCopy, allowFrameNavigate, MENU_SYMBOLS, menuSymbolsOn, withSymbols, backAsk, uploadsOk, titleOf, appFile, chooseWindow, linkTarget, appPage, BROWSER, confirmAsk, dockAgents, dockMenu, dragOk, recentOk, showAtLaunch, externalOf, fromApp, handoffUrl, fromTokenPage, local, MENU_DEPTH, MENU_ITEMS, menuModelOk, pageIs, PREVIEW, tokenPage, webviewOk } from '../src/main/guards.ts'
 
 test('main guards: only the app window’s main frame on the app’s own page is the app', () => {
   const page = 'app://laki/index.html'
@@ -480,4 +480,12 @@ test('allowFrameNavigate: an offline frame only to its own kind on the same daem
   assert.equal(allowFrameNavigate(`${d}/bot-page/k/b/x.html`, 'http://127.0.0.1:9/bot-page/k/b/x.html'), false, 'another server')
   // the Preview's frame, a site's, one not loaded yet
   for (const from of [undefined, '', 'about:blank', 'http://localhost:3000/widget/x', 'https://site.example/widget/a', 'app://laki/index.html']) assert.equal(allowFrameNavigate(from, 'http://localhost:4000/'), true, String(from))
+})
+
+test('R171: another copy opened on this profile: its path and API; the same one, an older copy or anything malformed: nothing', () => {
+  const own = { path: '/Applications/Laki.app', api: 427 }
+  assert.deepEqual(otherCopy({ path: '/w/dist/mac-arm64/Laki.app', api: 432, more: 1 }, own), { path: '/w/dist/mac-arm64/Laki.app', api: 432 })
+  assert.deepEqual(otherCopy({ path: '/w/Laki.app', api: 427 }, own), { path: '/w/Laki.app', api: 427 }, 'the same API')
+  const at = (path: unknown, api: unknown = 432) => otherCopy({ path, api }, own)
+  assert.deepEqual([at(own.path), otherCopy(undefined, own), otherCopy(null, own), otherCopy('/w/Laki.app', own), otherCopy({ path: '/w/Laki.app' }, own), at('/w', '432'), at('/w', 1.5), at('/w', 0), at(''), at(`/${'a'.repeat(1024)}`), at('/w\nRunning: /x'), at(7)], Array(12).fill(null))
 })
