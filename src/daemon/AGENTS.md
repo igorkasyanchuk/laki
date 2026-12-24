@@ -185,6 +185,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/screens.ts` | #S1: shell tabs' screens kept in `<data>/screens` every 5 min and at a stop, written back dimmed into a restored shell |
 | `src/daemon/sees.ts` | F6: what an agent sees in a project, read only: its rule files (CLAUDE.md and @imports, AGENTS.md), Laki's memory, its MCP servers from its own config (`tomlServers`), masked; `agentContextOpen` |
 | `src/daemon/hookSpool.ts` | R2: turn ends and asks `laki hook` kept in `<data>/hooks-late/<tab>/events.jsonl` (R22: a tab's folder, kept while the tab is; an older flat `<tab>.jsonl` too) while the daemon didn't answer, replayed by the tab's key (sweepRunning) |
+| `src/daemon/setAside.ts` | R170: Laki's own files set aside (`.broken-`, `.unread-`), as rows for health.ts (test/set-aside.test.ts) |
 | `src/daemon/health.ts` | what needs attention, for Settings (F63): the doctor's quick checks and Telegram's and Slack's notices, kept |
 | `src/daemon/hookHealth.ts` | hooks not heard: `hookCause`, why an agent's hooks likely don't reach Laki (no core import: tested directly) |
 | `src/daemon/notes.ts` | notes and To-dos: one JSON file each, their pasted files, the list with search |

@@ -1,12 +1,14 @@
 // F63: what needs attention, for the group atop Settings: the doctor's quick checks (an agent found and signed in, Laki's
-// hooks run, their files read, a key left in plain text) and what Telegram or Slack last stopped on. No git or disk scan.
+// hooks run, their files read, a key left in plain text, a store of Laki's set aside) and what Telegram or Slack last stopped on. No git or disk scan.
 // Kept: checked a minute after the daemon starts, once a day, and as Settings opens (again: once the last is AGAIN old)
 import type { HealthRow } from '../shared/types.ts'
 import { HOME_ACCOUNT } from '../shared/types.ts'
 import { accountUsed } from './accounts.ts'
 import { agentsFound, hookFilesOk, hooksRun, state } from './core.ts'
 import { backupMissing } from './dataBackup.ts'
+import { dir } from './dir.ts'
 import { keysLeft } from './keychain.ts'
+import { setAsideRows } from './setAside.ts'
 
 const AGAIN = Number(process.env.LAKI_HEALTH_MS) || 10_000
 let last: { at: number; rows: HealthRow[] } | undefined
@@ -28,6 +30,7 @@ async function check(): Promise<HealthRow[]> {
   for (const [name, notice] of [['Telegram', state.telegram?.notice], ['Slack', state.slack?.notice]]) if (notice) rows.push({ id: `${name}:${notice}`, what: `${name}: ${notice}`, section: 'telegram' })
   const backup = backupMissing()
   if (backup) rows.push({ ...backup, section: 'general', spot: 'Backup' })
+  rows.push(...setAsideRows(dir)) // R170
   last = { at: Date.now(), rows }
   return rows
 }

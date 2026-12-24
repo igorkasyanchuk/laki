@@ -90,7 +90,8 @@
   `doctor` (the first-run screen's: git, `gh auth status`, `cloudflared` (optional; Welcome's ? says what for), which agents are on PATH, and each found one's `signedIn` (U4: its sign-in's file or Keychain item there, never read; an API key in the env; grok and opencode: unset));
   `health` (F63, daemon/health.ts; the user's, on this Mac): what needs attention, atop Settings: the doctor's quick checks
   (`agentsFound`, `hooksRun`, `hookFilesOk`, `keysLeft`; no git, no disk) and Telegram's and Slack's `notice`, each a line
-  with the section and card that put it right; kept 10 s, checked a minute after the daemon starts, daily, and as Settings opens;
+  with the section and card that put it right, and what `readJson` or `writeAtomic` set aside in the last 30 days (R170, setAside.ts: names only,
+  by kind; `path`: Show in Finder in place of Fix); kept 10 s, checked a minute after the daemon starts, daily, and as Settings opens;
   renderer SettingsHealth.tsx (`laki.healthOff`: what you dismissed, by `id`, which names the trouble),
   `doctorFix` (`laki doctor --fix`, the user's only: `refreshSkills` and `cliRefresh` as at a start, each saying what it
   wrote, then folderMove's `repairWorktrees`: `git worktree repair` for a worktree there that `brokenOf` calls moved or
