@@ -45,6 +45,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - `laki tab --reuse` with a mode or a sandbox asked for (`--perm plan`) takes only a helper that's in it, else opens a new tab: a read-only review went to one that edits files.
 - Quiet works from a phone at *Answer only*, as it does from Telegram: a tap on it did nothing but show an error.
 - The talk pill covers private details at once when Broadcast mode comes on while it's open (as a screen share starts), not from the next time it opens.
+- An agent stopped with Esc just as it starts no longer shows as working for good when its screen still has its working line.
+- `laki mcp` tells its client of tools turned on or off, and of a followed plan or diff, also when Laki was too busy to answer at that moment: that change was never told.
 
 ## 0.109.0 · Dec 23, 2026
 

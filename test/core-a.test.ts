@@ -428,3 +428,17 @@ test('progress: which tab, a number as text, none; dev mode keeps the last 500 l
   assert.equal(lines.at(-1), 'claude: 50% · step 509')
   assert.ok(!lines.includes('claude: 50% · step 9'))
 })
+
+test('an Esc typed before the turn it ends had begun: its late first hook starts the turn, its screen then says Interrupted under the working line: idle, not at work for good', async t => {
+  const rig = await fresh(t, { env: { LAKI_QUIET_MS: '700' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'slow one' })
+  const tab = await until(() => rig.tab(ws.id), 'its tab')
+  await until(async () => (await rig.screen(tab.id)).includes('esc to interrupt'), 'at work')
+  await sleep(2500) // quiet, its working line up: still at work
+  assert.equal((await rig.tab(ws.id)).status, 'running')
+  await rig.rpc('input', { tab: tab.id, data: '\x1b' })
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'slow one' } })
+  await until(async () => /esc to interrupt[\s\S]*Interrupted/.test(await rig.screen(tab.id)), 'its screen')
+  await until(async () => (await rig.tab(ws.id)).status === 'idle', 'idle by its screen', 15000)
+})

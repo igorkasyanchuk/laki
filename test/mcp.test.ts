@@ -3,7 +3,10 @@
 // unsubscribe; memory can't be subscribed to. Over stdio: the extensions' tools by a look every LAKI_MCP_WATCH_MS, the
 // resources by the daemon's viewTick (told within 500 ms with no looks at all)
 import assert from 'node:assert/strict'
-import { mkdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { createServer, request } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { test } from 'node:test'
@@ -353,4 +356,52 @@ test('laki mcp: a spec and an artifact as resources: read, subscribed to (one up
   const mine = (await a.answer(2)).result.resources.map((r: any) => r.uri)
   assert.ok(!mine.some((u: string) => u.startsWith(`laki://ws/${ws.id}/`)), mine.join(' '))
   assert.ok(mine.includes(spec))
+})
+
+// a daemon too busy to answer the ping in 1.5 s (a loaded Mac) just as it says something changed: the look that found nobody
+// home is taken again, not the change lost till the next one
+test('laki mcp: a change told while the daemon is slow to answer is still told: the tools, and a subscribed plan', async t => {
+  const rig = await world(t)
+  const info = JSON.parse(readFileSync(join(rig.data, 'daemon.json'), 'utf8'))
+  let stall = 0 // pings still to hold past their limit
+  const relay = createServer((q, r) => {
+    const got: Buffer[] = []
+    q.on('data', d => got.push(d)).on('end', () => {
+      const body = Buffer.concat(got)
+      if (JSON.parse(String(body)).method === 'ping' && stall > 0) return void (stall--, setTimeout(() => r.destroy(), 2000))
+      request({ host: '127.0.0.1', port: info.port, path: q.url, method: q.method, headers: { ...q.headers, host: `127.0.0.1:${info.port}` } }, a => (r.writeHead(a.statusCode!, a.headers), a.pipe(r))).on('error', () => r.destroy()).end(body)
+    })
+  })
+  await new Promise<void>(ok => relay.listen(0, '127.0.0.1', ok))
+  t.after(() => (relay.closeAllConnections(), relay.close()))
+  const home = mkdtempSync(join(tmpdir(), 'laki-mcp-'))
+  writeFileSync(join(home, 'daemon.json'), JSON.stringify({ ...info, port: (relay.address() as AddressInfo).port }), { mode: 0o600 })
+  Object.assign(rig.env, { LAKI_MCP_WATCH_MS: '300', LAKI_HOME: home })
+  delete rig.env.LAKI_TAB
+  delete rig.env.LAKI_WORKSPACE
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { todoNudge: false })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'todo Read;Fix;Test' })
+  const agent = async () => (await rig.rpc('state')).tabs.find((x: { workspace: string; kind: string }) => x.workspace === ws.id && x.kind === 'agent')
+  await until(async () => (await agent())?.plan?.items.length === 3, 'its plan')
+  const c = client(rig, t)
+  c.send({ id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {} } })
+  await c.answer(0)
+  await sleep(1000) // its first tick answered, the next one waiting
+  mkdirSync(join(rig.data, 'widgets', 'slow'), { recursive: true })
+  writeFileSync(join(rig.data, 'widgets', 'slow', 'widget.json'), JSON.stringify({ name: 'S', actions: { echo: { run: 'echo hi', tool: { description: 'Echo it', ask: 'never' } } } }))
+  await rig.rpc('widgetReload')
+  stall = 1
+  await rig.rpc('widgetSet', { id: 'slow', on: true })
+  await until(async () => c.said('notifications/tools/list_changed').length === 1, 'the tools told', 8000)
+  await rig.rpc('widgetSet', { id: 'slow', on: false })
+  await until(async () => c.said('notifications/tools/list_changed').length === 2, 'and off', 8000)
+
+  const uri = `laki://ws/${ws.id}/plan`
+  c.send({ id: 1, method: 'resources/subscribe', params: { uri } })
+  await c.answer(1)
+  await sleep(1500) // settled: the view's next move is the plan's
+  stall = 1
+  await rig.rpc('send', { target: (await agent()).id, text: 'todo! Read;Fix' })
+  assert.deepEqual((await until(async () => c.said('notifications/resources/updated')[0], 'the plan told', 8000)).params, { uri })
 })

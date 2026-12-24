@@ -4010,7 +4010,9 @@ export function sweepRunning(now = Date.now()) {
     if (r.team && teamSweep(t, now)) continue // its team at work, BG_MS at most (team.ts)
     if (r.bg && now - r.bg < BG_MAX && (t.preset !== 'codex' || kidsAtWork(t))) continue // its subagents work (turn): its next turn says when it's done (#2: codex's, while they're at work)
     if (r.compacting && now - r.compacting < COMPACT_MAX) continue // summing up a long chat may print nothing for a while
-    if (!native && BUSY[t.preset!]?.test(`${s.title}\n${s.screenText(15)}`)) continue // its report outranks what's left on screen
+    // its report outranks what's left on screen; so does its Interrupted under an old working line (an Esc typed before its
+    // turn began: that turn's first hook, after it, ended interrupted's looks)
+    if (!native && BUSY[t.preset!]?.test(`${s.title}\n${s.screenText(15)}`) && (BUSY[t.preset!].test(s.title) || !escEnded(s.screenText(15), t.preset))) continue
     if (r.bg && t.preset === 'codex') { turn({ tab: t.id, state: 'done' }); continue } // #2: its subagents ended, no turn after them, its screen not busy: done now
     if (screen && now - (r.since ?? 0) > 2 * QUIET) {
       turn({ tab: t.id, state: 'idle', said: screenSaid(t.id, s) })
