@@ -1635,6 +1635,7 @@ test('A111: laki pr --checks: a line each, the failed first, its exit code; --lo
   const rig = await fresh(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh, { recursive: true })
+  writeFileSync(join(gh, 'pr.json'), 'no pull requests found')
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'checks' })
   await assert.rejects(rig.cli('pr', ws.id, '--checks').then(r => (r.code ? Promise.reject(new Error(r.err)) : r)), /has no PR/)
