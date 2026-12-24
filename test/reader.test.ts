@@ -700,7 +700,7 @@ test('U132: landed: a sent message goes once a later line of yours holds it, eac
   assert.deepEqual(landed([pic], [...chat, you('[Image #1] Fix this'), you('[an image]')]), [], 'with a picture')
   assert.deepEqual(landed([{ text: '/x/shot.png', words: '', after: 2 }], [...chat, you('[an image]')]), [], 'a picture alone')
   assert.equal(landed([{ text: '/x/shot.png', words: '', after: 2 }], chat).length, 1, 'not there yet')
-  assert.deepEqual([wayWords('sending', 'Claude Code'), wayWords('sent', 'Codex'), wayWords('steered', 'Claude Code')], ['Sending…', 'Sent', 'Claude Code reads it at its next step'])
+  assert.deepEqual([wayWords('sending', 'Claude Code'), wayWords('sent', 'Codex'), wayWords('steered', 'Claude Code')], ['Sending…', 'Sent', 'Delivered: Claude Code gets to it later'])
 })
 
 test('U132: a message typed into a running claude turn is a line of yours, a background task\'s end is not', () => {

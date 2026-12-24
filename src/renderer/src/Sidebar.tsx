@@ -31,6 +31,7 @@ import { snoozeTimes, usualText } from '../../shared/nextStep'
 import { useRowSwipe } from './swipe'
 import type { SpendView } from './Spend'
 import { hasCap } from '../../shared/caps'
+import { type Sent, sentWords } from '../../shared/queueText'
 import { keptName } from './closedPages'
 import { fresh, sweepNow } from './motion'
 import { foldRows, recentGroups } from './fold'
@@ -261,7 +262,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     review: t => (setDialog(null), setWsId(t.workspace), showPanel('changes'), narrow && setSideOpen(false)),
     heldLine: t => (w => w && (reviewGo(w), reviewFileGo(w.id, t.riskHeld!.file, t.riskHeld!.n), narrow && setSideOpen(false)))(live.find(w => w.id === t.workspace)),
     seen: t => void call('seen', { tab: t.id }).catch(() => {}),
-    reply: (t, text) => call('send', { target: t.id, text, whenIdle: true }).then(() => (needsApi.seen(t), done(`Sent to ${t.name}`))), // after its turn if one started meanwhile; where you are stays
+    reply: (t, text) => call<Sent>('send', { target: t.id, text, whenIdle: true, steer: true }).then(r => (needsApi.seen(t), done(sentWords(r, t.name)))), // after its turn if one started meanwhile; where you are stays
     menu: (e, items) => openMenu(e, items),
     // ✕ (until: none: till it asks something new) and Snooze (a time): out of Needs you and the counts, with Undo
     snooze: (t, until) => {

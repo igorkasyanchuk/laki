@@ -155,7 +155,7 @@ export function panelApisOf(r: PanelApisIn) {
   // PR's review
   const reviewApi = (w: WorkspaceView): ReviewApi => ({
     ...panelApi(w),
-    send: (tab, text) => api.call('send', { target: tab, text, whenIdle: true }).then(() => done(`Sent the review to ${view?.tabs.find(t => t.id === tab)?.name ?? 'the agent'}`)),
+    send: (tab, text) => api.call('send', { target: tab, text, whenIdle: true, steer: true }).then(() => done(`Sent the review to ${view?.tabs.find(t => t.id === tab)?.name ?? 'the agent'}`)),
     threadsAll: () => api.call<Thread[]>('prThreads', { ws: w.id, all: true }),
     talk: () => api.call<Talk[]>('prTalk', { ws: w.id }),
     say: body => api.call<{ url?: string }>('prSay', { ws: w.id, body }).then(r => toast(`Commented on PR #${w.pr?.number}`, r.url ? () => openExternal(r.url!) : undefined, 'Open', true)),

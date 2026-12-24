@@ -46,7 +46,7 @@ import type { LocalModel } from '../../shared/types'
 import { HeadlessSecrets, hookOf, KeysLeft, type RemoteApi, RemoteSection, ServersSection, type SimApi, SimSection, SlackSection, TelegramSection, type TunnelCheck, TunnelsSection, WebhookSection, WebhooksSection } from './SettingsConnect'
 import { ChipsInput, type WidgetsApi, WidgetsSection } from './SettingsExtensions'
 import { type ResourcesApi, ResourcesSection } from './SettingsResources'
-import { NotifySection } from './SettingsNotify'
+import { NotifySection } from './SettingsNotify'; import { SendAtOnce } from './SettingsSteer'
 import { OutLoud, TalkOptions } from './SettingsTalk'
 import { DENSITIES, designTraits, DESIGNS, FONT_SIZE, fontStack, MONO_OWN, PAGE_ZOOMS, RAIL_ITEMS, type RailHas, railSorted, ROW_MARKS, rowMarkOn, rowMarkSet, rowMarkUsed, SCROLL, termLook } from './settingsBase'
 import { NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf } from '../../shared/island'
@@ -222,7 +222,7 @@ export type AppSettings = Paint & {
   mcp?: McpServer[] // #6: MCP servers for every project's agents (shared/mcp.ts)
   coldHint?: boolean // Notifications › Cache went cold (unset: on)
   warmCompact?: boolean // C4: Notifications › Compact before the cache goes cold (off unless true)
-  bgHold?: boolean // a turn told done once its background tasks end
+  steer?: boolean; bgHold?: boolean // Send at once (unset: on); a turn told done once its background tasks end
   allowHeadless?: string[] // Security › With Laki closed: the Keychain's names kept unlocked (keychain.ts setHeadless)
   outProxy?: string // Outbound proxy: Laki's own requests through it ('' none)
   selReplies?: SelReply[] // your quick replies on selected text
@@ -3006,7 +3006,7 @@ export function SettingsPage(p: {
                   )}
                   {presets.map((pr, i) =>
                     pr.agent !== agent ? null : (
-                      <ProfileRow key={keys.current[i]} pr={pr} open={opened.includes(keys.current[i])} focus={justMade === keys.current[i]} def={(s.agent || 'claude') === pr.name} taken={presets.filter((_, j) => j !== i).map(x => x.name)} accts={accts} hideSecrets={s.hideSecrets} labs={s.labs} menu={openMenu} set={v => setPreset(i, v)} onToggle={() => setOpened(o => (o.includes(keys.current[i]) ? o.filter(k => k !== keys.current[i]) : [...o, keys.current[i]]))} acts={profileActs(i)} />
+                      <ProfileRow key={keys.current[i]} pr={pr} steerAll={s.steer !== false} open={opened.includes(keys.current[i])} focus={justMade === keys.current[i]} def={(s.agent || 'claude') === pr.name} taken={presets.filter((_, j) => j !== i).map(x => x.name)} accts={accts} hideSecrets={s.hideSecrets} labs={s.labs} menu={openMenu} set={v => setPreset(i, v)} onToggle={() => setOpened(o => (o.includes(keys.current[i]) ? o.filter(k => k !== keys.current[i]) : [...o, keys.current[i]]))} acts={profileActs(i)} />
                     ),
                   )}
                   <div className="row">
@@ -3029,7 +3029,7 @@ export function SettingsPage(p: {
                 <Switch className="switch-row" on={s.updateDot === true} onChange={on => set({ updateDot: on })}>
                   <Says title="A dot on Settings when an agent update is out" hint="The rail's Settings gets a dot while a newer version of an installed agent's CLI is out; off, its tooltip still says so" />
                 </Switch>
-              </Group>}
+              </Group>}<SendAtOnce s={s} set={set} />
               <Switch className="switch-row" on={s.todoNudge !== false} onChange={on => set({ todoNudge: on })}>
                 <Says title="Nudge an agent that stops with open to-dos" hint="When a turn ends with items of the agent's own list still open, Laki sends it one line: finish them, or say what each one waits on. Once per message of yours; never when it asks you something, says what it waits on, or is over a spend cap" />
               </Switch>

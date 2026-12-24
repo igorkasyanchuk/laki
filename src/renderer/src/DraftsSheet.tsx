@@ -78,7 +78,7 @@ export function DraftsSheet({ app, onClose }: { app: AppCtx; onClose: () => void
     else boxes.forEach(c => chatDraftSet(c.key))
     setErrs(bad)
     const ok = r.filter(d => !d.error).length + boxes.filter(c => !bad[c.key]).length
-    if (ok) toast(how === 'send' ? `Sent ${ok}${r.some(d => d.queued) ? ', queued behind a running turn' : ''}` : `Deleted ${ok}`, how === 'delete' ? () => undo(was.filter(d => !bad[d.key])) : undefined, undefined, true)
+    if (ok) toast(how === 'send' ? `Sent ${ok}${r.some(d => d.queued) ? ", some in Laki's queue" : ''}` : `Deleted ${ok}`, how === 'delete' ? () => undo(was.filter(d => !bad[d.key])) : undefined, undefined, true)
     load()
   }
   const pick = (id: string, what: string) => <input type="checkbox" aria-label={`Pick ${what}`} checked={on.has(id)} onChange={e => setOn(s => (e.target.checked ? new Set(s).add(id) : new Set([...s].filter(x => x !== id))))} />

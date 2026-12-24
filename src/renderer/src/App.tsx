@@ -62,6 +62,7 @@ import { SNAP_KEY, snapOf, snapshotOf } from './snapshot'
 import { ask, AskHost, askPick, askText, choose, copyImage, useKept, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, pageMorph, springClose, moveId, moveIds, ON, QUICK_KEY, SHOT_KEY, StaleDaemon, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag } from './ui'
 import { away as awayNow } from './motion'
 import { emojiOf } from '../../shared/icons'
+import { sentWords } from '../../shared/queueText'
 import { type Action, type AppBase, type AppCtx, appIcon, botsAt, botsOf, clip, type Dialog, EDITOR_IDS, type Find, flowsOf, MINUTES, type News, notesOf, type Opened, PAGE_WORDS, type Place, type RailKind, settingsOf, span, specsOf, type Timer, TIMER_THEN, type Watch, type Where, wsName } from './appCtx'
 import { menusOf } from './menus'
 import { onKey } from './keydown'
@@ -653,7 +654,7 @@ export function App() {
       const say = (text: string, ok?: boolean) => (notify('Message for later', text, ok ? t.tab! : '', () => tab && (setDialog(null), selectTab(tab.id)), viewRef.current?.settings.notifySound), toast(text, undefined, undefined, ok))
       if (!tab) return say(`Not sent: its agent tab is gone (${clip(t.text!)})`)
       return void api.call<{ queued?: number }>('send', { target: tab.id, text: stamp(t.text!, Date.now()), whenIdle: true, steer: true }).then(
-        r => say(`${r?.queued ? `Queued for ${tab.name}, busy now` : `Sent to ${tab.name}`}: ${clip(t.text!)}`, true),
+        r => say(`${sentWords(r, tab.name)}: ${clip(t.text!)}`, true),
         e => say(`Not sent to ${tab.name}: ${e.message}`),
       )
     }
@@ -1000,11 +1001,11 @@ export function App() {
       const t = await call<TabView>('tabNew', { ws: w.id, preset: last?.profile ?? last?.preset ?? settings.agent ?? 'claude', prompt: msg }).catch(() => null)
       return t && done(`Started ${t.name} in ${wsName(w)} with ${names}`)
     }
-    const r = await call<{ queued?: number }>('send', { target: agent.id, text: msg, whenIdle: true }).catch(() => null)
+    const r = await call<{ queued?: number }>('send', { target: agent.id, text: msg, whenIdle: true, steer: true }).catch(() => null)
     if (!r) return
     const where = `${wsName(w)} · ${agent.name}`
     if (!r.queued) return done(`Sent ${names} to ${where}`)
-    toast(`Sent ${names} to ${where}: queued until it's free`, () => {
+    toast(`${names}: ${sentWords(r, where)}`, () => {
       const was = viewRef.current?.tabs.find(t => t.id === agent.id)?.queue ?? []
       const i = was.lastIndexOf(msg)
       if (i < 0) return toast('Already sent: it was free')

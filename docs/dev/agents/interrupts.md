@@ -13,10 +13,38 @@ An Esc typed before its turn began (a prompt still on its way): that turn's firs
 
 `send`'s `mode` (#4, core's `sendMode`; `laki send --queue|--steer|--interrupt`, MCP's `laki_send` `mode`): to an agent
 at work (running, no limit, awake, under its cap) `queue` is `whenIdle`, `steer` is `send`'s own `steer` where the
-tab's agent reads what's typed while it works (claude's and codex's, its profile's `steer` not false: `steerable`;
-a queue ahead of it still queues it), else it's interrupted: Esc (`input`), up to 5 s for `idle`, then typed ahead of the
+tab's agent reads what's typed while it works (`steerable`: below; one of yours queued ahead of it still queues it), else it's interrupted: Esc (`input`), up to 5 s for `idle`, then typed ahead of the
 queue (deliver waits 800 ms after a turn's end, and finds it running). An idle agent gets it now; one that asks
 something, is at a limit, asleep or over its cap is never stopped (`send`'s rules queue it); a terminal: now.
+
+**Send at once** (R165, queue.ts): your own words (`send`'s `steer`: the Reader, the voice window and the talk pill, a file
+dropped on the floating card, the quick bar, Needs you's reply, drafts, a side chat, a review, saved actions, Slack,
+Telegram) go into the running turn, past Laki's queue, where `steerable` says so: `AGENT_CAPS`' `steer` true, and the
+switch on (the profile's own `steer`, else `settings.steer`, on unless false). Laki's own sends, other agents' and
+clients' never. What keeps yours in `tab.queue`: an ask, a plan limit, sleep or a start (`joins`: nothing typed in that
+session yet), the spend cap, Risk Hold, Stop all's hold, an older one of yours there. `tab.queueMine` says which are
+yours (by text, state.json), so one of Laki's or another agent's waiting for the turn's end holds none of yours back;
+`joinTurn` types yours in, in order, 300 ms after an ask is answered and at each `sweepRunning`. A /command or ! line of
+yours that waited keeps the turn's end, and yours after it. `send`'s reply says `why` one waits (`queueWhy`,
+shared/queueText.ts: the strip's, the button's and the toasts' words too, `sentWords`).
+
+A menu gets no key: right before its paste, and again before its Enter, such a message is checked (`barred`: the tab
+waiting, `Session.ask` with no working line under it, `menuUp`); it and the ones after it go back to the queue once, in
+order. One whose text is in the box already (`leftIn`) gets its Enter alone later.
+
+*In Laki's queue*: the agent hasn't got it. *Delivered*: typed into its terminal, in the agent's own queue, which Laki
+can't take back. *Read*: only a real sign: Claude's chat file has it as a `queued_command` attachment (`ReaderLine.mid`,
+share.ts chatOf). Codex gives none, so it stays Delivered till its chat has the line.
+
+| agent | takes a message mid-turn | read when | checked live |
+|---|---|---|---|
+| Claude Code | yes, by its chat file's `queued_command` | at its next step | not checked for R165 |
+| Codex | yes (as before R165) | at its next step | not checked for R165 |
+| Grok, Antigravity, OpenCode, Pi | unknown: Laki's queue | | not checked |
+| Cursor | unknown (its box says *Add a follow-up* while it works): Laki's queue | | not checked |
+
+An agent goes to true in `AGENT_CAPS` once it's tried live (an isolated `LAKI_HOME`, docs/dev/in-laki.md): several quick
+messages mid-turn, in order, none lost or doubled, its work not stopped.
 
 **Suggested tasks** (#5, `daemon/suggest.ts`): `suggest` (an agent's, `laki suggest`, MCP's `laki_suggest`) adds a
 `Suggestion` to its tab's workspace (`Workspace.suggests`; no agent caller: `ws`); the same title while open is that

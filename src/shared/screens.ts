@@ -27,6 +27,13 @@ export function escEnded(text: string, agent?: string) {
   const lastOf = (re?: RegExp) => (re ? lines.findLastIndex(l => re.test(l)) : -1)
   return lastOf(ESC_ENDED) > lastOf(BUSY[agent ?? ''])
 }
+// R165: is the menu read off a screen (shared/ask.ts askOf) really up? A numbered list you sent, drawn back as "❯ 1. …", reads as
+// one, but the agent's working line is drawn under it; a real menu is the last thing on the screen
+export function menuUp(text: string, ask: { options: { label: string }[] }, agent?: string) {
+  const lines = text.split('\n')
+  const busy = BUSY[agent ?? '']
+  return !busy || lines.findLastIndex(l => busy.test(l)) <= lines.findLastIndex(l => ask.options.some(o => l.includes(o.label.slice(0, 30))))
+}
 // B15: a turn at work that thinks (no tool running): claude's spinner line says Thinking…, or ends "· thinking)" ("· Blanching… (8s · ↓ 534
 // tokens · thinking)"), grok's title says Thinking. Anything else at work (a tool, its answer coming) is undefined. Only
 // ever the phase: never the words it thinks. ponytail: claude and grok alone; codex and the rest say nothing of it

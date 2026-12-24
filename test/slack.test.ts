@@ -278,7 +278,7 @@ test("M15, C19: an agent's file has a Slack thread of its own: words under it go
   await until(async () => (await rig.screen(other.id)).includes('move the button'), "its own tab's")
   under('and here a bigger font', one)
   // C19: the one that waits on an ask: queued, said so; never typed into its question
-  await until(() => posts().some(c => /^_Queued for .*: it goes when its turn ends\._$/.test(c.body.text)), 'queued, said')
+  await until(() => posts().some(c => /^_In Laki's queue for .*: .+\._$/.test(c.body.text)), 'queued, said')
   assert.equal(posts().filter(c => /^_Sent to /.test(c.body.text)).length, 1)
   assert.equal((await of(asker.id)).status, 'waiting', 'the ask still waits')
   assert.deepEqual((await of(asker.id)).queue, ['and here a bigger font'])
@@ -287,7 +287,7 @@ test("M15, C19: an agent's file has a Slack thread of its own: words under it go
   await rig.rpc('hook', { tab: other.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'go' } })
   await until(async () => (await of(other.id)).status === 'running', 'running')
   under('also the footer', two)
-  await until(() => posts().some(c => /^_Sent into .*'s turn\._$/.test(c.body.text)), 'steered, said')
+  await until(() => posts().some(c => /^_Delivered: .* gets to it later\._$/.test(c.body.text)), 'steered, said')
   await until(async () => (await rig.screen(other.id)).includes('also the footer'), 'typed into its turn')
   assert.equal((await of(other.id)).queue, undefined, 'not queued')
 })

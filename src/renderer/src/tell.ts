@@ -12,7 +12,7 @@ export type LastPicks = { project?: string; place?: string; preset?: string; cmd
 export function handOff(to: HandTo, text: string, paths: string[], last: LastPicks = {}, selection?: string): { method: string; params: Record<string, unknown> } {
   if (to.kind === 'ai') return { method: 'aiAsk', params: { text: withSelection(text.trim(), selection, true), images: paths, queue: true } }
   const body = withPaths(withSelection(text, selection), paths)
-  if (to.kind === 'send') return { method: 'send', params: { target: to.tab, text: body, whenIdle: true, agent: true } }
+  if (to.kind === 'send') return { method: 'send', params: { target: to.tab, text: body, whenIdle: true, steer: true, agent: true } }
   const same = last.project === to.project
   return { method: 'wsNew', params: { project: to.project, prompt: body, place: same && last.place ? last.place : 'top', ...(same && { preset: last.preset, cmd: last.cmd, local: last.local, model: last.model, effort: last.effort, perm: last.perm, fast: last.fast, sandbox: last.sandbox }) } }
 }

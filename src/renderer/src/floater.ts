@@ -91,7 +91,7 @@ type Bridge = {
     replySend: (tab: string, text: string) => Promise<{ error?: string }>
     cardSize: (tab: string, w: number, h: number) => void
     onVoice: (cb: (items: Float[], colors: Colors, to: string, reply?: Float, route?: RouteCfg, cloud?: boolean) => void) => void
-    voiceSend: (tab: string, text: string, project?: string) => Promise<{ error?: string; queued?: boolean; ai?: boolean }>
+    voiceSend: (tab: string, text: string, project?: string) => Promise<{ error?: string; queued?: boolean; why?: string; steered?: boolean; ai?: boolean }>
     voiceClose: () => void
     menuTab: (tab: string) => void
     reply: (tab: string) => void
@@ -114,7 +114,7 @@ type Bridge = {
     talkPopup?: (id: string, a: { choice: string } | { values: Record<string, string> }) => Promise<{ error?: string }> // B17: popupAnswer
     talkGuard?: (text: string) => Promise<{ pattern?: string; until?: number; silent?: number; error?: string }> // X32: guardAdd
     talkRemind?: (r: { text: string; at: number; every?: string }) => Promise<{ error?: string }> // W38: reminderAdd
-    talkSend: (tab: string, text: string, project?: string, selection?: boolean) => Promise<{ kept?: boolean; error?: string; queued?: boolean; new?: boolean; ai?: boolean; speak?: boolean; shot?: boolean; noShot?: string }>
+    talkSend: (tab: string, text: string, project?: string, selection?: boolean) => Promise<{ kept?: boolean; error?: string; queued?: boolean; why?: string; steered?: boolean; new?: boolean; ai?: boolean; speak?: boolean; shot?: boolean; noShot?: string }>
     talkUndo: () => Promise<{ error?: string }>
     talkClose: () => void
     talkListen: (tab?: string) => Promise<{ error?: string }>
@@ -901,7 +901,7 @@ function replyBox(f: Float, note: HTMLElement, fit: () => void, draft = '') {
     if (replyOf(f) === 'options') return void ((note.textContent = 'Pick an option, or Open the tab'), note.classList.add('bad'), fit())
     const r = await bridge?.voiceSend(f.tab, text.value)
     if (r?.error) (note.textContent = r.error), note.classList.add('bad'), fit()
-    else if (r?.queued) (note.textContent = 'Queued: it gets it when its turn ends'), note.classList.remove('bad'), (text.value = ''), fit()
+    else if (r?.queued) (note.textContent = `In Laki's queue: ${r.why ?? 'it goes as this turn ends'}`), note.classList.remove('bad'), (text.value = ''), fit()
   }
   text.onkeydown = e => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) e.preventDefault(), go()
@@ -1032,7 +1032,7 @@ function voicePage() {
     const r = await bridge?.voiceSend(reply ? reply.tab : to.value, text.value, !reply && (!to.value || to.value === TODO_TO) ? newIn : undefined)
     send.disabled = false
     if (r?.error) (note.textContent = r.error), note.classList.add('bad') // its text kept
-    else if (r?.queued) (note.textContent = 'Queued: it gets it when its turn ends'), note.classList.remove('bad'), setTimeout(() => bridge?.voiceClose(), 1200)
+    else if (r?.queued) (note.textContent = `In Laki's queue: ${r.why ?? 'it goes as this turn ends'}`), note.classList.remove('bad'), setTimeout(() => bridge?.voiceClose(), 1200)
   }
   send.onclick = go
   text.oninput = () => (calm(), routing ? (clearTimeout(routing), (routing = undefined), (note.textContent = 'Stopped: ⏎ sends to what’s picked')) : (decided = false))
@@ -1756,7 +1756,7 @@ function talkPage() {
     if (r?.kept) return void (say(`Added to ${name}${aside && ` · ${aside}`}`), (undo.hidden = false), after(4000)) // Q5b: a note's line, a Backlog's item; Undo takes it out
     if (r?.ai && r.speak) return void ((phase = 'speak'), say(`Asked Laki AI${r.shot ? ' with your screen' : ''}: its answer is read out here · Esc stops${r.noShot ? ` (no screen: ${r.noShot})` : ''}`, !!r.noShot), (waitSpeak = setTimeout(() => (convo ? next() : close()), 120_000))) // a long answer, or one queued behind another: given up on
     if (r?.ai) return void (say(`Asked Laki AI${r.shot ? ' with your screen' : ''}: its answer is on the AI page${r.noShot ? ` (no screen: ${r.noShot})` : ''}`, !!r.noShot), after(r.noShot ? 5000 : 2500))
-    say(`${r?.queued ? `Sent to ${name}: it gets it when its turn ends` : `Sent to ${name}`}${convo && to ? ' · read out when it finishes · Esc ends' : ''}${aside && ` · ${aside}`}`)
+    say(`${r?.queued ? `In Laki's queue for ${name}: ${r.why ?? 'it goes as this turn ends'}` : r?.steered ? `Delivered: ${name} gets to it later` : `Sent to ${name}`}${convo && to ? ' · read out when it finishes · Esc ends' : ''}${aside && ` · ${aside}`}`)
     undo.hidden = !r?.queued
     if (convo && to) return void ((convo.agent = to), (phase = 'agent')) // an agent's: its finish read out (main's talk-note), then it listens
     after(4000)

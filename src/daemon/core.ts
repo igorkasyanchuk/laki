@@ -119,7 +119,7 @@ import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrap
 import { backups, backupToday, diskFullNow, lastSaved, newestCopy, readState, rescueLook, save, saveErrNow, saveFlush, saveNow, saveStop, scrubCopies } from './stateSave.ts'
 import { agentCmd, cursorHookOf, mcpOf, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
-import { checkLimit, deliver, dndNote, dndOn, fallback, send, sendMode, sessionEnded, steerable, textFor, typeInto, varsIn } from './queue.ts'
+import { checkLimit, deliver, dndNote, dndOn, fallback, joinTurn, send, sendMode, sessionEnded, steerable, textFor, typeInto, varsIn } from './queue.ts'
 import { noPics, picBranch, picShort, titleFrom } from './naming.ts' // a workspace's and a tab's names from prompts, #7's pictures
 import { copyIncludes, spareDrop, spareMake, spareTake } from './worktreeOps.ts'
 import { soonList, wsRm } from './wsArchive.ts'
@@ -3708,6 +3708,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
         if (r.nudged) r.nudgeTaken = true // nudge.ts: it works again
         r.limit = r.escAt = r.suggest = r.failed = r.stuck = r.retryFrom = r.wentOn = undefined
         r.turnFrom ??= now
+        if (was === 'waiting') setTimeout(() => joinTurn(tab.id), 300) // R165: an ask answered: yours that waited on it, once its menu is gone
         if (r.waitFrom !== undefined) (r.waited = (r.waited ?? 0) + Math.max(0, now - r.waitFrom)), (r.waitFrom = undefined) // an ask answered
       }
       if (pl.hook_event_name === 'UserPromptSubmit' && !nudgeTaken(r, pl.prompt)) { // Laki's nudge (nudge.ts): the same turn goes on
@@ -3983,6 +3984,7 @@ export function sweepRunning(now = Date.now()) {
   for (const t of state.tabs) {
     const s = sessions.get(t.id)
     const r = rt.get(t.id)
+    if (t.queueMine) joinTurn(t.id) // R165: yours that waited, once they can go
     if (t.starred && r?.status !== 'waiting') (t.starred = undefined), save(), changed() // U67: a star lasts while it waits
     if (r && t.kind === 'agent') stuckScan(t, now), bgHoldScan(t, r, now), wakeScan(t, now) // wakeOffer.ts: a turn left hanging by the Mac's sleep; bgHold.ts: a held done told; #3: a worker silent, retrying, or past its turn with a background task
     // ⇧⇥ in its terminal too; a menu over its footer says nothing, nor a screen without it (S9: the last one seen stays, marked)

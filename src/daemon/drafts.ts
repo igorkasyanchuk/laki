@@ -16,13 +16,13 @@ const tabsOf = (v: unknown) => {
   if (!ids.length) throw new Error('tabs: the drafts to act on (laki drafts lists them)')
   return [...new Set(ids)].slice(0, 100)
 }
-// each tab's draft sent (whenIdle: queued behind a running turn), then emptied; one that fails keeps its draft
+// each tab's draft sent (whenIdle, steer: into a running turn where its agent takes that, else queued), then emptied; one that fails keeps its draft
 export function draftSend(p: { tabs?: unknown }) {
   return tabsOf(p.tabs).map(id => {
     try {
       const t = findTab(id)
       if (!t.draft?.trim()) return { tab: t.id, error: 'no draft' }
-      const r = send({ target: t.id, text: t.draft, whenIdle: true })
+      const r = send({ target: t.id, text: t.draft, whenIdle: true, steer: true })
       tabDraft({ tab: t.id, text: '' })
       return { tab: t.id, sent: true, ...((r as { queued?: unknown })?.queued !== undefined && { queued: true }) }
     } catch (e) {

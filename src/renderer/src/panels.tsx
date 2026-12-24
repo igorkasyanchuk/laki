@@ -5,7 +5,7 @@ import { followupOf, NO_PROJECT, profileOn, aiOn as aiOnOf } from '../../shared/
 import { opLeft, opWords } from '../../shared/nextStep'
 import { parseBatchTasks } from '../../shared/batchPrompt'
 import { hasCap } from '../../shared/caps'
-import { sendsAlone } from '../../shared/queueText'
+import { queueWhy, sendsAlone } from '../../shared/queueText'
 import { version } from '../../../package.json'
 import { COPILOT_INSTALL, CURSOR_INSTALL, INSTALL } from '../../shared/install'
 import { type ArtPick, type GitOp, type Schedule, type WorkspaceView, forgeLabel, forgeRefsIn, type Suggestion, GOAL_SAYS, REPO, docUrl, AGENT_NAMES, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, effortsFor, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, modelOf, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
@@ -3361,11 +3361,11 @@ export function QueueStrip({ tab, onSave, onNow, onAll, onResume, onClear, onRem
   }
   const save = () => edit && void onSave(q.map((x, j) => (j === edit.i ? edit.text : x)), q, [...q.keys()]).then(ok => ok && setEdit(null))
   return (
-    <div className="queue-strip" data-dock="bottom" role="region" aria-label={`Queued for ${tab.name}`}>
+    <div className="queue-strip" data-dock="bottom" role="region" aria-label={`Laki's queue for ${tab.name}`}>
       <div className="queue-head">
         <Icon name="clock" size={13} />
         <span className="queue-what">
-          Queued for <b>{tab.name}</b> · {q.length} · {tab.queueHeld ? 'paused by Stop all' : 'goes when this turn ends'}
+          In Laki’s queue for <b>{tab.name}</b> · {q.length} · {queueWhy({ ...tab, steers: tab.steers && !!tab.queueMine?.length })}
         </span>
         {tab.queueHeld ? (
           <button onClick={onResume} data-tip="Stop all agents held this queue: send the first one, the rest as each turn ends">

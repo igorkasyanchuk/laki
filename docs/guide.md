@@ -2056,11 +2056,14 @@ file): a notification says it can't go to an agent: copy it into the project fir
 Allow card is up, drops do nothing.
 Laki's Dock icon has a menu too (right click, or a long click): *New Task…*, up to five agents waiting (a click shows that tab; never a private workspace in Recording mode), and *Quiet for an Hour* or *End Quiet*. Its recent items are the projects you opened: one there, or a folder opened with Laki, goes to that project's workspace you had open (a folder that isn't a project is added). Settings › General › *Menu bar icon* hides the mark. Its *Show state* (on) shapes the mark by how things stand: its outline when nothing runs, a dot under it while an agent works, filled when one needs you, a bar under it (and ! beside the count) when one is blocked by a plan limit or an error; hover it for the same in words. With *Turn timers* on (Settings › Layout), a
 working tab and its workspace show how long the turn has gone (`42s`, `12m`, `1h 5m`). Follow-ups queued with `laki send` show as `+n`.
-In the Reader, *Send* reads *Queue*, with a clock (*Goes after this turn*), while what you send would wait: a turn at
-work on an agent that can't take it mid-turn, a plan limit, a queue or sleep. Claude Code and Codex read a follow-up
-as they work, so there it stays *Send* (*Goes into this turn*).
-**The queue**: while a tab has follow-ups waiting, a strip under its terminal lists them (*Queued for claude · 2 · goes
-when this turn ends*): ✎ edits one in place (⌘⏎ saves, Esc cancels), ✕ removes it (with Undo), its handle drags it
+**A message while it works**: Claude Code and Codex take a follow-up mid-turn, so yours goes to them at once, from the
+Reader, the voice window, the quick bar, Needs you, a draft, a review, Slack or Telegram; the turn goes on. The Reader
+says *Delivered: Claude Code gets to it later* till the agent took it in (*Read*, once Claude's chat says so). Nothing is
+typed into a permission prompt: what you send meanwhile waits and goes in right after your answer, in order. Settings ›
+Agents & profiles › *Send at once if the agent supports it* turns it off; a profile's *Send into the running turn* wins.
+With other agents, or at a plan limit, asleep or over a spend cap, *Send* reads *Queue*, with a clock, and its tooltip why.
+**The queue** is Laki's: the agent hasn't got what's in it yet. While a tab has follow-ups waiting, a strip under its
+terminal lists them (*In Laki's queue for claude · 2 · it goes as this turn ends*): ✎ edits one in place (⌘⏎ saves, Esc cancels), ✕ removes it (with Undo), its handle drags it
 into another place; *Stop and send* stops the turn under way (Esc) and types the first (*Send now* with no turn to stop);
 *Clear* drops them all. With two or more waiting under a Claude Code or Codex turn, *Send all 3* types them all into that
 turn as one message: it goes on with them, nothing is stopped. It's off while one is a `/command` or a `!` line: that goes

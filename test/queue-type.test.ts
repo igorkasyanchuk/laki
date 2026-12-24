@@ -244,11 +244,11 @@ test("B31: the Inbox's and a notification's reply (whenIdle, steer, agent): a pe
   const flags = { whenIdle: true, steer: true, agent: true }
   // its permission ask (its hook's), then a menu on screen with no hook's word of it
   Object.assign(r, { status: 'waiting', perm: { tool: 'Bash', what: 'rm -rf build' } })
-  assert.deepEqual(send({ target: tab.id, text: '1', ...flags, words: true }), { tab: tab.id, queued: 1 })
+  assert.deepEqual(send({ target: tab.id, text: '1', ...flags, words: true }), { tab: tab.id, queued: 1, why: 'it asks you something' })
   delete r.perm
   s.term.write('Do you want to proceed?\r\n❯ 1. Yes\r\n  2. No\r\n')
   await until(() => s.ask(), 'its menu read')
-  assert.deepEqual(send({ target: tab.id, text: '1', ...flags, words: true }), { tab: tab.id, queued: 2 })
+  assert.deepEqual(send({ target: tab.id, text: '1', ...flags, words: true }), { tab: tab.id, queued: 2, why: 'it asks you something' })
   assert.deepEqual([tab.queue, wrote], [['1', '1'], []], 'nothing typed')
   // a question in words, no menu: a notification's reply is its answer; the Inbox's (no words) waits
   delete tab.queue
@@ -261,4 +261,98 @@ test("B31: the Inbox's and a notification's reply (whenIdle, steer, agent): a pe
   r.status = 'running'
   assert.deepEqual(send({ target: tab.id, text: 'and the tests', ...flags }), { tab: tab.id, sent: true, steered: true })
   assert.throws(() => send({ target: sh.id, text: 'ls', ...flags }), /isn't an agent/)
+})
+
+// R165: Send at once: yours into the running turn; a menu that comes up on the way gets no key, and what it held back goes
+// in once, in order, as it's answered
+test('R165: a menu before the paste, or before the Enter, gets no key; yours wait in the queue once, in order, and go into the turn after the answer; Laki\'s keeps the turn\'s end', async () => {
+  const { joinTurn, send } = await import('../src/daemon/queue.ts')
+  const tab = { id: 't-menu', workspace: 'w', kind: 'agent', preset: 'claude', name: 'claude' } as (typeof state.tabs)[number]
+  state.tabs.push(tab)
+  const r = rtOf(tab.id)
+  const s = start(tab.id)
+  await ready(s)
+  const wrote: string[] = []
+  let onPaste = () => {}
+  s.pty.write = (d: string | Buffer) => {
+    wrote.push(String(d))
+    if (String(d) !== '\r') s.term.write(String(d)), onPaste()
+  }
+  const say = (text: string) => send({ target: tab.id, text, whenIdle: true, steer: true }) as { queued?: number; steered?: boolean; why?: string }
+  const menu = '\r\nDo you want to proceed?\r\n❯ 1. Yes\r\n  2. No\r\n'
+  const clear = async () => (s.term.write('\x1b[2J\x1b[H✻ Working… (esc to interrupt)\r\n'), await s.flushed())
+  // a list you sent, drawn back over its working line, is no menu
+  s.term.write('\x1b[2J\x1b[H❯ 1. fix the test\r\n  2. and the docs\r\n\r\n✻ Working… (esc to interrupt)\r\n')
+  await s.flushed()
+  r.status = 'running'
+  assert.equal(say('first').steered, true)
+  await until(() => wrote.at(-1) === '\r', 'sent')
+  assert.deepEqual(wrote.splice(0), ['first', '\r'])
+  // the menu is drawn after the send said yes, before its paste
+  await clear()
+  assert.deepEqual([say('A').steered, say('B').steered], [true, true])
+  s.term.write(menu)
+  await until(() => tab.queue?.length === 2, 'both back')
+  assert.deepEqual([tab.queue, tab.queueMine, wrote.splice(0), r.status], [['A', 'B'], ['A', 'B'], [], 'running'])
+  assert.deepEqual(say('C'), { tab: tab.id, queued: 3, why: 'it asks you something' })
+  joinTurn(tab.id)
+  assert.equal(tab.queue!.length, 3, 'its menu is up: nothing goes')
+  // Laki's own, first in the queue: it holds none of yours, and waits for the turn's end itself
+  tab.queue = ['a PR fix', ...tab.queue!]
+  r.status = 'waiting'
+  await clear()
+  joinTurn(tab.id)
+  assert.deepEqual(wrote, [], 'still asking, by its hook')
+  r.status = 'running'
+  joinTurn(tab.id)
+  await until(() => wrote.length === 6, 'the three')
+  assert.deepEqual([wrote.splice(0), tab.queue, tab.queueMine], [['A', '\r', 'B', '\r', 'C', '\r'], ['a PR fix'], undefined])
+  // drawn between the paste and the Enter: no Enter; the text is in the box, so later its Enter alone
+  await clear()
+  onPaste = () => ((onPaste = () => {}), s.term.write(menu))
+  assert.equal(say('half way').steered, true)
+  await until(() => tab.queueMine?.length === 1, 'back')
+  assert.deepEqual([wrote.splice(0), tab.queue], [['half way'], ['half way', 'a PR fix']])
+  s.term.write('\x1b[2J\x1b[H✻ Working… (esc to interrupt)\r\n> half way')
+  await s.flushed()
+  joinTurn(tab.id)
+  await until(() => wrote.length, 'its Enter')
+  await new Promise(r => setTimeout(r, 300)) // nothing more: no second copy
+  assert.deepEqual([wrote.splice(0), tab.queue], [['\r'], ['a PR fix']])
+  // a /command of yours keeps the turn's end, and yours after it wait behind it
+  tab.queue = ['/compact', 'then this']
+  tab.queueMine = ['/compact', 'then this']
+  await clear()
+  joinTurn(tab.id)
+  assert.equal(tab.queue.length, 2)
+  assert.equal(say('and this').why, 'an earlier one waits there')
+  // its session ends midway: kept, once each, in order
+  delete tab.queue
+  delete tab.queueMine
+  assert.deepEqual([say('x').steered, say('y').steered], [true, true])
+  s.pty.kill('SIGKILL')
+  await until(() => tab.queue?.length === 2, 'kept')
+  assert.deepEqual([tab.queue, tab.queueMine], [['x', 'y'], ['x', 'y']])
+  state.tabs.splice(state.tabs.indexOf(tab), 1)
+})
+
+test('R165: a tab still starting takes nothing before its prompt; an edited message of yours in the queue is still yours; an agent not checked queues', async () => {
+  const { queueSet, send } = await import('../src/daemon/queue.ts')
+  const tab = { id: 't-start', workspace: 'w', kind: 'agent', preset: 'claude', name: 'claude' } as (typeof state.tabs)[number]
+  state.tabs.push(tab)
+  const s = start(tab.id)
+  await ready(s)
+  rtOf(tab.id).status = 'running' // woken: until it's up
+  const say = (text: string) => send({ target: tab.id, text, whenIdle: true, steer: true }) as { queued?: number; steered?: boolean }
+  assert.equal(say('one').queued, 1)
+  assert.equal(say('two').queued, 2)
+  queueSet({ tab: tab.id, was: ['one', 'two'], queue: ['two', 'one, better'], places: [1, 0] })
+  assert.deepEqual([tab.queue, tab.queueMine?.toSorted()], [['two', 'one, better'], ['one, better', 'two']])
+  queueSet({ tab: tab.id, was: ['two', 'one, better'], queue: ['two'], places: [0] })
+  assert.deepEqual(tab.queueMine, ['two'])
+  Object.assign(tab, { preset: 'grok', queue: undefined, queueMine: undefined })
+  s.term.write('\x1b]0;⠋ - Thinking - x - grok\x07')
+  await s.flushed()
+  assert.equal(say('to grok').queued, 1)
+  state.tabs.splice(state.tabs.indexOf(tab), 1)
 })

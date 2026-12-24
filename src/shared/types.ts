@@ -927,6 +927,7 @@ export type Tab = {
   kept?: string // the chat (a resumeId) Laki kept a copy of as its workspace was archived (storage.ts' keepChats): <storage>/chats/<id>.jsonl
   forkOf?: string // claude session to fork on first start
   queue?: string[] // follow-ups for when the agent is idle
+  queueMine?: string[] // R165: the ones in it that are your own words, by their text (queue.ts mineIn)
   goalRun?: TabGoal // A1b: the goal Laki runs for it (an agent with no /goal of its own)
   queueHeld?: boolean // U8: Stop all agents stopped its turn: its queue waits for Resume queue (queueResume)
   color?: string // a tab color's name (red, blue, …); 'none' turns the agent's default off
@@ -1338,6 +1339,7 @@ export type Settings = {
   inHooks?: InHook[] // Settings › Webhooks: the hooks a POST from outside starts workflows by (inbound.ts; their secrets by keychain.ts, else in <data>/hooks)
   allowHeadless?: string[] // Settings › Security › With Laki closed: the key-store names a daemon with no window may read, kept plain in the Keychain (keychain.ts setHeadless)
   outProxy?: string // Settings › General › Outbound proxy: Laki's own requests through it, http(s)://[user:password@]host:port (outProxy.ts; unset, '': the launch environment's)
+  steer?: boolean // R165, Settings › Agents & profiles › Send at once if the agent supports it: your message into the running turn, past Laki's queue (unset: on; a profile's own steer wins)
   bgHold?: boolean // Settings › Notifications › Wait for background work: a turn that ends with background tasks still running is told done as they end (bgHold.ts; unset: off)
   selReplies?: { icon?: string; text: string }[] // your quick replies by Reply on selected text (nextStep.ts selReplies; unset: none)
   todoNudge?: boolean // an agent that ends its turn with its own to-dos open is sent one line that names them (on unless false): daemon/nudge.ts
@@ -2030,7 +2032,7 @@ export type Unrestored = { ref: string; why: string; at: number } // where git k
 export type WsTrashed = { unrestored?: Unrestored; id: string; name?: string; project: string; branch: string; base: string; path: string; deletedAt: number; dirty?: number; unpushed?: number; tabs?: TrashedTab[] /* its agent tabs, made again asleep on Restore */; madeBranch?: true; imported?: true; paths?: string[]; prMerged?: true /* the workspace's, for its branch once dropped (branchTidy.ts branchGone) */ }
 // its model, effort, mode (perm), sandbox and fast as the tab had them; its queue held (queueHeld) when it comes back, so
 // nothing sends on its own as it wakes; its Reader draft
-export type TrashedTab = { kind: 'agent'; name: string; preset?: string; profile?: string; account?: string; resumeId?: string; usedAt?: number; model?: string; effort?: string; perm?: string; sandbox?: boolean; fast?: boolean; subagents?: number; queue?: string[]; draft?: string }
+export type TrashedTab = { kind: 'agent'; name: string; preset?: string; profile?: string; account?: string; resumeId?: string; usedAt?: number; model?: string; effort?: string; perm?: string; sandbox?: boolean; fast?: boolean; subagents?: number; queue?: string[]; queueMine?: string[]; draft?: string }
 // Needs you › Unanswered (daemon/unanswered.ts): a question an agent moved past before you answered, kept for a late answer
 export const UNANSWERED_DAYS = 14 // its project card's default
 export type Unanswered = { id: string; project: string; ws: string; tab: string; question: string; options: string[]; at: number }
@@ -2450,10 +2452,11 @@ export type PlanPin = { project: string; kind: PlanKind; slug: string; title: st
 export const RAIL_PINS = 5 // the rail's quick access: workspaces, terminals or browsers pinned there
 // a file's blame (the daemon's blame): its commits, and each line's (lines[n - 1]: line n's index into commits; -1: none)
 export type Blame = { commits: { sha: string; author: string; at: number; summary: string }[]; lines: number[] }
-// a follow-up from the app sent now (send's whenIdle and steer) waits in the queue: as queue.ts send decides; an agent
+// a follow-up from the app sent now (send's whenIdle and steer) waits in the queue: as queue.ts send decides (yours there
+// hold it, Laki's own and other agents' don't, unless Stop all paused it); an agent
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
-export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
-  (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
+export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'queueMine' | 'queueHeld' | 'steers' | 'asleep'>) =>
+  (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queueMine?.length && !(t.queueHeld && t.queue?.length) && !t.asleep)
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`

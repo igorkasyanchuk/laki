@@ -382,7 +382,7 @@ test('P2: a reply to a push goes to its tab (a waiting ask: a choice by its numb
   const ask = (await until(() => b.of('sendMessage').find(c => c.body.reply_markup?.inline_keyboard?.length && !/Where should this go/.test(c.body.text)), 'the ask'))!
   // "yes" to the older push is words for later, never an Allow of what it asks now
   b.message('Yes', { reply: done.id })
-  await until(() => b.of('sendMessage').some(c => /^Queued: claude asks something first/.test(c.body.text)), 'queued')
+  await until(() => b.of('sendMessage').some(c => /^In Laki's queue: claude asks something first/.test(c.body.text)), 'queued')
   assert.doesNotMatch(await rig.screen(tab.id), /picked:/)
   b.message('1', { reply: ask.id })
   await until(async () => /picked: Yes/.test(await rig.screen(tab.id)), 'the reply picked 1')
@@ -1062,9 +1062,9 @@ test("M12, M14: a held turn's Keep from Telegram, its done push only then, Undo 
   await until(async () => (await of()).status === 'idle', 'idle')
   const next = await ask('perm bash :: npm test')
   b.message('ok', { reply: next.id })
-  await until(() => sent(/^Queued: /)[0], 'a yes of another kind says nothing')
+  await until(() => sent(/^In Laki's queue: /)[0], 'a yes of another kind says nothing')
   b.message('так, давай', { reply: next.id })
-  await until(() => sent(/^Queued: /)[1], 'nor one in Ukrainian')
+  await until(() => sent(/^In Laki's queue: /)[1], 'nor one in Ukrainian')
   assert.equal((await of()).status, 'waiting')
   for (const [bad, why] of [['!rm -rf /tmp/x', /a command/], ['x'.repeat(501), /500 characters at most/]] as const) {
     b.message(bad, { reply: next.id })

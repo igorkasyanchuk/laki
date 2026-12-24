@@ -25,6 +25,7 @@ import type { PhoneFile } from './phoneFile.ts'
 import { plainPush, type Push, pushText, tapOf } from './push.ts'
 import { redact } from './share.ts'
 import { SECRETS } from '../shared/secrets.ts'
+import { type Sent, sentWords } from '../shared/queueText.ts'
 import { heardWords } from './voiceNote.ts'
 
 // the Bot API: Telegram's, or tests' fake on this Mac (LAKI_TELEGRAM_API, as fun.ts' LAKI_MEME_API)
@@ -528,7 +529,7 @@ async function take(u: Update, gap: boolean) {
     return void (await started(project, words, branch).then(r => sayIn(m, r), e => sayIn(m, `Not started: ${esc(scrub((e as Error).message))}`)))
   }
   const f = state.telegram?.focus && shownWs(state.telegram.focus) && agentsOf(state.telegram.focus)[0]
-  if (f) return void (await act('send', { target: f.id, whenIdle: true, ...turnPrefix(words) }).then(() => react(m), e => sayIn(m, `Not sent: ${esc(scrub((e as Error).message))}`))) // U66: !model, !effort
+  if (f) return void (await act('send', { target: f.id, whenIdle: true, steer: true, ...turnPrefix(words) }).then(() => react(m), e => sayIn(m, `Not sent: ${esc(scrub((e as Error).message))}`))) // U66: !model, !effort
   return void whereTo(m, words)
 }
 // a reply's words (and its photo's or file's path) to its tab: a waiting ask's choice when it names one (its number or
@@ -552,8 +553,9 @@ async function deliver(tab: string, m: TgMessage, heardText?: string) {
   if (no) return void (await act('answer', { tab, n: no.n, label: no.label, say: text }), pickedFor(tab, `Picked: ${no.label}: “${clip80(redact(text))}”`))
   if (f) text = `${text ? `${text}\n` : ''}${await fileIn(f, !m.photo?.length && m.document?.file_name, t.workspace)}`
   if (!text) throw new Error('nothing to send')
-  await act('send', { target: tab, whenIdle: true, ...turnPrefix(text) }) // U66: !model, !effort for this turn
-  if (ask) void sayIn(m, `Queued: ${esc(t.name)} asks something first (${tgAnswers() ? "reply to its question's message with a choice's number to answer it" : `${plainWhy()}: answer it on the Mac`}).`)
+  const r = await act('send', { target: tab, whenIdle: true, steer: true, ...turnPrefix(text) }) as Sent // U66: !model, !effort for this turn
+  if (r?.queued && !ask) void sayIn(m, `${esc(sentWords(r, t.name))}.`)
+  if (ask) void sayIn(m, `In Laki's queue: ${esc(t.name)} asks something first (${tgAnswers() ? "reply to its question's message with a choice's number to answer it" : `${plainWhy()}: answer it on the Mac`}).`)
 }
 // a photo or a file from the chat into Laki's images or files (core's imageSave, fileSave): its path. Telegram gives a
 // bot 20 MB at most
@@ -814,7 +816,7 @@ async function nav(q: Tap, gap: boolean) {
     }
     const t = shownWs(target) ? agentsOf(target)[0] : undefined
     if (!t) return ans('That workspace has no agent now')
-    await act('send', { target: t.id, text: x.text, whenIdle: true })
+    await act('send', { target: t.id, text: x.text, whenIdle: true, steer: true })
     pend.delete(a)
     T().focus = target
     save()

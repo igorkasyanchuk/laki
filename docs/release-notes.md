@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- A message to Claude Code or Codex at work goes to it at once from everywhere you write: the voice window, the quick bar, Needs you, drafts, a review, a side chat, Slack and Telegram, as from the Reader. One sent while it asks you something goes in right after your answer, in order, and one of Laki's own in the queue no longer holds yours back. The words tell *In Laki's queue* (and why) from *Delivered*, and the Reader says *Read* once Claude's chat has it. Settings › Agents & profiles › *Send at once if the agent supports it* turns it off; a profile's own switch wins.
+
 ## 0.110.0 · Dec 24, 2026
 
 - What you send from the Reader is in the chat at once: it rises from the box, says Sending…, Sent, or that the agent reads it at its next step, and becomes the chat's own line. A message you send Claude mid-turn stays in its chat now; it was left out.

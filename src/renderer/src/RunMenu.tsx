@@ -3,6 +3,7 @@
 // App's render (r: App's values this render)
 import type { RunScript, TabView, View, WorkspaceView } from '../../shared/types'
 import { stamp } from '../../shared/stamp'
+import { sentWords } from '../../shared/queueText'
 import { api } from './api'
 import { type AppBase, SCRIPT_ICONS } from './appCtx'
 import { actionMenu } from './SidePanel'
@@ -31,8 +32,8 @@ export function runMenuOf(r: RunMenuIn) {
     const t = tab ? view?.tabs.find(x => x.id === tab) : await call<TabView>('tabNew', { ws: w.id, preset: 'shell' }).catch(() => null)
     if (!t) return
     selectTab(t)
-    const r = await call<{ queued?: number }>('send', { target: t.id, text: stamp(a.text, Date.now()), whenIdle: a.target !== 'shell', vars: true }).catch(() => null) // its {{HH:mm}}-style dates: now's; its {{branch}}…: the daemon's
-    if (r?.queued) toast(`${a.name}: queued for when the agent's turn ends`)
+    const r = await call<{ queued?: number }>('send', { target: t.id, text: stamp(a.text, Date.now()), whenIdle: a.target !== 'shell', ...(a.target !== 'shell' && { steer: true }), vars: true }).catch(() => null) // its {{HH:mm}}-style dates: now's; its {{branch}}…: the daemon's
+    if (r?.queued) toast(`${a.name}: ${sentWords(r, t.name)}`)
   }
   // Run ▾'s actions for a workspace (the sidebar's right click: any workspace's, its own tabs and project)
   const actionItems = (w: WorkspaceView): MenuItem[] => {

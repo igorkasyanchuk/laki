@@ -711,7 +711,7 @@ ipcMain.handle('floater-image', async (e, data: unknown, ext: unknown) => {
 ipcMain.handle('floater-drop-send', async (e, tab: unknown, text: unknown) => {
   if (!card || e.sender !== card.webContents || typeof tab !== 'string' || tab !== pinned.tab || dropFor?.tab !== tab) return { error: 'not the dropped-on card' }
   if (typeof text !== 'string' || !text.trim() || text.length > 40000) return { error: 'nothing to send' }
-  return rpc('send', { target: tab, text: text.trim(), agent: true, whenIdle: true }).then( // agent: never a shell; whenIdle: after its turn, or its ask (never keys into a menu)
+  return rpc('send', { target: tab, text: text.trim(), agent: true, whenIdle: true, steer: true }).then( // agent: never a shell; whenIdle, steer: into its turn, or after its ask (never keys into a menu)
     () => (pinGo({ kind: 'answered' }), {}),
     (err: Error) => ({ error: err.message }),
   )
@@ -731,7 +731,7 @@ ipcMain.handle('floater-reply-send', async (e, tab: unknown, text: unknown) => {
   if (!f || (f.status === 'waiting' && f.ask?.options.length)) return { error: 'pick one of its options' }
   if (typeof text !== 'string' || !text.trim()) return { error: 'nothing to send' }
   if (text.length > 20000) return { error: 'too long: 20,000 characters at most' }
-  return rpc('send', { target: tab, text: text.trim() }).then(
+  return rpc('send', { target: tab, text: text.trim(), agent: true, whenIdle: true, steer: true, words: true }).then( // R165: a menu that came up since gets no key: queued then (B31)
     () => (pinGo({ kind: 'answered' }), {}),
     (err: Error) => ({ error: err.message }),
   )
@@ -772,10 +772,10 @@ ipcMain.handle('voice-send', async (e, tab: unknown, text: unknown, project: unk
     if (fromCard ? !floats.items.some(x => x.tab === tab) : !voiceTabs.has(tab)) return { error: 'not an agent this window offered' }
     talkProject = (floats.items as (Float & { pid?: string })[]).find(x => x.tab === tab)?.pid ?? talkProject
     if (!fromCard) talkLast = tab
-    const r = await rpc<{ queued?: number }>('send', { target: tab, text: text.trim(), whenIdle: true, agent: true }).catch((err: Error) => ({ error: /no such|not found/i.test(err.message) ? 'that tab is gone' : err.message })) // agent: never a shell
+    const r = await rpc<{ queued?: number; steered?: boolean; why?: string }>('send', { target: tab, text: text.trim(), whenIdle: true, steer: true, agent: true }).catch((err: Error) => ({ error: /no such|not found/i.test(err.message) ? 'that tab is gone' : err.message })) // agent: never a shell
     if ('error' in r) return r
     if (!r?.queued) fromCard ? fold() : voice?.close() // (it may have shut meanwhile); queued: the page says so first
-    return { queued: !!r?.queued }
+    return { queued: !!r?.queued, ...(r?.why && { why: r.why }), ...(r?.steered && { steered: true }) }
   }
   if (!voice || fromCard) return { error: 'nothing to send' }
   voice.close()
@@ -911,11 +911,11 @@ ipcMain.handle('talk-send', async (e, tab: unknown, said: unknown, project: unkn
   if (tab === TODO_TO) return voiceTodo(text, pid)
   if (!talkTo.has(tab)) return { error: 'not an agent the pill offered' }
   talkProject = ((floats.talk ?? floats.items) as (Float & { pid?: string })[]).find(x => x.tab === tab)?.pid ?? talkProject
-  const r = await rpc<{ queued?: number }>('send', { target: tab, text: text.trim(), whenIdle: true, agent: true }).catch((err: Error) => ({ error: /no such|not found/i.test(err.message) ? 'that tab is gone' : err.message })) // agent: never a shell
+  const r = await rpc<{ queued?: number; steered?: boolean; why?: string }>('send', { target: tab, text: text.trim(), whenIdle: true, steer: true, agent: true }).catch((err: Error) => ({ error: /no such|not found/i.test(err.message) ? 'that tab is gone' : err.message })) // agent: never a shell
   if ('error' in r) return r
   talkLast = tab
   talkUndo = r?.queued ? { tab, text: text.trim() } : null
-  return { queued: !!r?.queued }
+  return { queued: !!r?.queued, ...(r?.why && { why: r.why }), ...(r?.steered && { steered: true }) }
 })
 // Q5: "Run <workflow>." said first: the workflows the pill may start (not a template, none with problems or an agent
 // wrote), each by its key and what its card says; asked as the pill opens. Start: as Workflows' Run would, in the

@@ -52,6 +52,7 @@ import { runsLabel } from '../../shared/modelLabel'
 import { type StepOut, ToolSteps } from './ToolSteps'
 import { EffortPick, ModelPicker, modelsNow } from './ModelPicker'
 import type { ArtPick, AskExplained, Found, Proof, SaidShow, TurnMark } from '../../shared/types'
+import { queueWhy } from '../../shared/queueText'
 import { ArtPicker } from './ArtPick'
 
 const PHONE = '(max-width: 640px)'
@@ -833,7 +834,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
             value={text}
             rows={Math.min(6, text.split('\n').length)} // no field-sizing (reader.css): its own lines only
             className={ghost ? 'rd-ghost' : undefined}
-            placeholder={ghost ?? (tab.status === 'running' ? `Message ${tab.name}: it reads it when this turn ends` : `Message ${tab.name}`)}
+            placeholder={ghost ?? (tab.status === 'running' ? `Message ${tab.name}: ${tab.steers ? 'it goes into this turn' : 'it goes as this turn ends'}` : `Message ${tab.name}`)}
             data-tip={ghost ? 'Laki AI\'s guess at your next message · Tab takes it, Esc hides it' : undefined}
             data-history
             data-send-next={tab.id} // App's Send and next key: laki-send-next
@@ -892,7 +893,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           )}
           {mic}
           {(q => (
-            <button type="submit" className={`primary${q ? ' rd-queue' : ''}`} disabled={!text.trim() && !imgs.length} data-tip={q ? 'Goes after this turn' : tab.status === 'running' && tab.steers ? 'Goes into this turn: it reads it as it works' : undefined}>
+            <button type="submit" className={`primary${q ? ' rd-queue' : ''}`} disabled={!text.trim() && !imgs.length} data-tip={q ? `Into Laki's queue: ${queueWhy(tab)}` : tab.status === 'running' && tab.steers ? `Goes into this turn at once: ${tab.name} gets to it as it works` : undefined}>
               {q && <Icon name="clock" size={13} />}
               {q ? 'Queue' : 'Send'}
             </button>
@@ -983,7 +984,7 @@ const ReaderRows = memo(function ReaderRows({ said, earlier, shown, fold, times,
         </You>
       ))(agentSaid(x.text)!)
     ) : x.who === 'you' ? (
-      <You key={k(i)} i={i} width={width} text={x.text} onSource={re => acts.source(re, i)} stopped={x.stopped} onEdit={x.stopped && !running && said.slice(i + 1).every(y => y.who === 'think') ? () => acts.edit(splitReply(x.text)) : undefined}>
+      <You key={k(i)} i={i} width={width} text={x.text} read={x.mid} onSource={re => acts.source(re, i)} stopped={x.stopped} onEdit={x.stopped && !running && said.slice(i + 1).every(y => y.who === 'think') ? () => acts.edit(splitReply(x.text)) : undefined}>
         {/* U19: Copy, Edit (into the box), Send again: a new turn, never an undo of what the agent did */}
         <UserMsgActions text={x.text} onReply={() => acts.reply('you', x.text)} onEdit={() => acts.edit([splitReply(x.text)[0], typedOf(x.text)], false)} onResend={() => api.send(tabOf().id, x.text)} busy={running} />
       </You>
@@ -1261,7 +1262,7 @@ export function promptJump(dir: -1 | 1, from?: Element | null): false | (() => v
 // once per message and width (width: the Reader's own, 0 while a hidden tab's: its ResizeObserver's); under 200 characters and 10 lines never measured
 const mayFold = (s: string) => s.length >= 200 || s.split('\n').length > 10
 // stopped: you stopped its turn there; onEdit: it never answered it, so Edit and resend puts it back in the box
-function You({ i, text: sent, stopped, onEdit, onSource, width, children }: { i: number; text: string; stopped?: boolean; onEdit?: () => void; onSource: (re: string) => void /* U109: to the message it answered */; width: number; children?: ReactNode }) {
+function You({ i, text: sent, read, stopped, onEdit, onSource, width, children }: { i: number; text: string; read?: boolean /* R165: typed into a turn, and its chat says the turn took it in */; stopped?: boolean; onEdit?: () => void; onSource: (re: string) => void /* U109: to the message it answered */; width: number; children?: ReactNode }) {
   const [re, text] = splitReply(sent) // the message it answered, over its words
   const [open, setOpen] = useState(false)
   const [long, setLong] = useState(false)
@@ -1287,6 +1288,7 @@ function You({ i, text: sent, stopped, onEdit, onSource, width, children }: { i:
           {open ? 'Show less' : 'Show more'}
         </button>
       )}
+      {read && <div className="rd-you-stopped small" data-tip="The agent took it in while it worked">Read</div>}
       {stopped && (
         <div className="rd-you-stopped small">
           Stopped before an answer

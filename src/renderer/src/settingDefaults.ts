@@ -17,6 +17,7 @@ export const DEFAULTS: Record<string, [title: string, key: string, def: Value][]
     ['Open HTML and Markdown artifacts', 'artifactsIn', 'app'], ['Menu bar click', 'menuBarClick', 'menu'], ['Keep the Mac awake while agents work', 'keepAwake', false],
     ['Keep the screen on', 'keepScreenOn', false], ['When everything is done', 'whenDone', 'off'],
   ],
+  presets: [['Send at once if the agent supports it', 'steer', true]],
   notifications: [
     ['While sharing the screen', 'autoRecording', false], ['macOS notifications', 'notify', true], ['Cache went cold', 'coldHint', true],
     ['Compact before the cache goes cold', 'warmCompact', false], ['Wait for background work', 'bgHold', false], ['Bounce the Dock icon', 'dockBounce', true],

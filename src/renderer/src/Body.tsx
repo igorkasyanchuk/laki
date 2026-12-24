@@ -42,6 +42,7 @@ import { attachTo, devServers, pathText, pendingWords, prNo, readyReopens, reply
 import { selReplies } from '../../shared/nextStep'
 import { resize, tabsOf } from '../../shared/layout'
 import { reviewQueue } from '../../shared/nextStep'
+import { sentWords } from '../../shared/queueText'
 import { termLook } from './settingsBase'
 import { transparent } from './themes'
 import { fileKey } from './AppParts'
@@ -208,7 +209,7 @@ export function bodyOf(app: AppCtx) {
                     onFile={path => paneNow.current.openPath(id, path)}
                     onReply={replyTo(id).length ? (text, at) => setReply({ tab: id, text, ...at }) : undefined}
                     quick={selReplies(settings.selReplies)}
-                    onQuick={(text, words, now) => (to => to && void call<{ queued?: number }>('send', { target: to.id, text: replyText(text, words), ...(!now ? { enter: false } : to.kind === 'agent' && { whenIdle: true, steer: true }) }).then(r => (now ? done(r.queued ? `Queued for ${to.name}: it goes after its turn` : `Sent to ${to.name}`) : xterms.get(to.id)?.focus()), () => {}))(replyTo(id)[0])}
+                    onQuick={(text, words, now) => (to => to && void call<{ queued?: number }>('send', { target: to.id, text: replyText(text, words), ...(!now ? { enter: false } : to.kind === 'agent' && { whenIdle: true, steer: true }) }).then(r => (now ? done(sentWords(r, to.name)) : xterms.get(to.id)?.focus()), () => {}))(replyTo(id)[0])}
                     onSelection={(text, how) => paneNow.current.selectionTo(id)(text, how)}
                     onCode={(path, line, other) => paneNow.current.openCode(id)(path, line, other)}
                     codeTo={settings.fileClick === 'editor' ? 'editor' : 'preview'}
@@ -246,7 +247,7 @@ export function bodyOf(app: AppCtx) {
                             />
                           ))(view?.workspaces.find(x => x.id === t.workspace))}
                         {(noBar || full) && t.kind === 'agent' && settings.turnChanges !== false && <TurnStrip tab={t} api={turnLive(t.workspace)} /> /* the status bar's Turns, when there's none (off, or full screen hides it) */}
-                        <PlanStrip tab={t} onAnswer={(n, label, say) => call('answer', { tab: t.id, n, ...(label && { label }), ...(say && { say }) })} onSend={text => void call('send', { target: t.id, text, whenIdle: true }).catch(() => {})} />
+                        <PlanStrip tab={t} onAnswer={(n, label, say) => call('answer', { tab: t.id, n, ...(label && { label }), ...(say && { say }) })} onSend={text => void call('send', { target: t.id, text, whenIdle: true, steer: true }).catch(() => {})} />
                         {t.queue?.length ? <QueueStrip tab={t} onSave={(q, was, from) => queueSave(t, q, was, from)} onRemove={i => queueRemove(t, i)} onNow={() => void call('queueNow', { tab: t.id }).catch(() => {})} onAll={hasCap(view, 'queue.all') ? () => void call('queueSendAll', { tab: t.id }).catch((e: Error) => toast(e.message)) : undefined} onResume={() => void call('queueResume', { tab: t.id }).catch(() => {})} onClear={() => queueRemove(t)} /> : null}
                         {(c => c && c.tab === t.id && !checkHid.includes(`${t.workspace}:${c.at}`) && <CheckStrip tab={t} check={c} onAgain={() => void call('checkAgain', { ws: t.workspace }).catch(() => {})} onStop={() => void call('checkStop', { ws: t.workspace }).catch(() => {})} onSend={text => void call('send', { target: t.id, text, whenIdle: true }).then(() => (setCheckHid(h => [...h, `${t.workspace}:${c.at}`]), toast(`Sent to ${t.name}`)), () => {})} onHide={() => setCheckHid(h => [...h, `${t.workspace}:${c.at}`])} onOpen={(path, line) => (w => w && panelApi(w).preview(path, line))(view.workspaces.find(x => x.id === t.workspace))} />)(view.workspaces.find(x => x.id === t.workspace)?.check)}
                         {(a => a && notInstalled(t) && (

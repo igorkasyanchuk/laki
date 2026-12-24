@@ -2383,7 +2383,9 @@ test("sendQueues: the Reader's Send reads Queue when a follow-up would wait, as 
   const t = { kind: 'agent' as const, status: 'running' as const }
   assert.equal(sendQueues({ ...t, steers: true }), false, 'claude or codex mid-turn: into the turn')
   assert.equal(sendQueues(t), true, "an agent that doesn't read what's typed mid-turn: after it")
-  assert.equal(sendQueues({ ...t, steers: true, queue: ['first'] }), true, 'a queue ahead: after it')
+  assert.equal(sendQueues({ ...t, steers: true, queue: ['first'], queueMine: ['first'] }), true, 'one of yours waits: after it')
+  assert.equal(sendQueues({ ...t, steers: true, queue: ['first'] }), false, "R165: Laki's own or another agent's there: it doesn't hold yours")
+  assert.equal(sendQueues({ ...t, steers: true, queue: ['first'], queueHeld: true }), true, 'Stop all paused it')
   assert.equal(sendQueues({ ...t, steers: true, limit: 1 }), true, 'at its plan limit')
   assert.equal(sendQueues({ ...t, status: 'waiting', steers: true }), true, 'it asks you something')
   assert.equal(sendQueues({ ...t, status: 'idle' }), false)
