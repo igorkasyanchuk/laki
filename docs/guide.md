@@ -35,7 +35,8 @@ changing it: [AGENTS.md](../AGENTS.md).
   name you can change. Each workspace is kept apart from the others (Settings › a project › *Isolation*): ten ports of
   its own (`$PORT`, `$PORT_1`…`$PORT_9`), a number (`$LAKI_SLOT`), a database suffix (`$LAKI_DB_SUFFIX`, `_ws<n>`) and
   a compose project (`$COMPOSE_PROJECT_NAME`, `<project>-ws<n>`) in every tab, setup, run, Done check and teardown, with
-  examples to copy; a server listening on another workspace's port shows ⚠ and the port on both rows. Each also has an
+  examples to copy. Laki watches
+  `$PORT` alone: a server on any other port isn't found, shown or stopped. Each also has an
   address of its own for its `$PORT`, `http://<workspace>.<project>.localhost:5254` (in every tab as `$LAKI_URL`; the
   Preview and the status bar's globe open it), so two workspaces' sign-ins and storage never mix; the plain
   `localhost:$PORT` still works (Settings › Terminal › *Workspace addresses* turns them off). Files git ignores that a worktree needs (`.env`…) are copied in (`.worktreeinclude`); when the checkout's copy changes later, Info says the workspace's is behind, with *Update* (the project's page: *Update all n*), and one changed in both is overwritten only after you say so (an `.env`'s *Keys* lists the keys that differ, never their values), and a repo's submodules are checked out before setup (Project settings › Worktrees to turn it off).
@@ -651,7 +652,7 @@ selected workspace's PR is in the status bar.
     though the new-workspace page leaves them out and Files lists nothing for them (your home folder). ⌘K has *New
     terminal* and *New browser*. (A *Shells* project from before is renamed *Terminals*.) Their status bar: a terminal's
     shows the Mac's free memory and disk (amber under a tenth of the memory, or under Settings › Resources' disk-low
-    mark), then the ports something in it listens on (no `$PORT`, no folder); a browser has none. Their top bar has only
+    mark) (no `$PORT`, no folder, and no ports looked for); a browser has none. Their top bar has only
     ⋯ (no Open in, info, preview, side panel or Run), and Settings and the Board leave them out.
 - A shell tab (or the Run tab) running a command (a `git push`, `npm install`, a dev server) has the spinner, on its tab
   and its row, until its prompt is back or for 5 seconds at most: a server, vim or a REPL runs on, and shows idle after. An
@@ -1015,7 +1016,7 @@ shows, ⌘1…⌘9 reach them all, and a tab dropped on *+N* goes last.
 
 **Status bar** (bottom): the branch (short, without the branch prefix; hover for all of it and its base, click to
 show it whole: Laki remembers), `$PORT` as a globe (green while something listens on it; its popup says the port
-and opens it) and the other listening ports (click one to open it in the browser; a name from `.laki.json`'s `ports` beside it; ✕ stops what
+and opens it; a name from `.laki.json`'s `ports` beside it; ✕ stops what
 listens there, after you confirm: SIGTERM, then SIGKILL 3 seconds later if it's still there; only your own processes
 of that workspace; not what an agent listens on itself, such as its browser bridge or an MCP server, nor a browser it
 tests in: a dev server it starts shows), the PR (click to open it; a right click copies its link or `#number`), its CI (`✓ 4/4`,
@@ -1024,7 +1025,7 @@ right click for *Refresh from GitHub*), *⚠ conflicts* when it has merge confli
 switches (see PRs below), and
 the workspace's path, short (`~/…/app/fix-login`; hover for all of it) with a button that copies the whole path.
 
-**Expose to the world** (the globe for `$PORT`, the workspace's own port, and the one next to each listening port;
+**Expose to the world** (the globe for `$PORT`, the workspace's own port;
 `$PORT`'s popup says its number, whether something listens on it, and opens it): publishes the port at a random
 `https://….trycloudflare.com` link through Cloudflare Quick Tunnels, with no Cloudflare account, or at a permanent
 address on your own domain (below). It needs

@@ -401,7 +401,6 @@ export const GATES: Record<string, Gate> = {
   planUpload: { who: 'from', agent: 'own', remote: 'full' },
   planWrite: { who: 'from', agent: 'own', remote: 'full' },
   portKill: { who: 'from', agent: 'own', remote: 'full' },
-  hostPortOpen: { who: 'from', agent: { no: "forward a host's port here (the user clicks it in the status bar)" }, remote: 'full' },
   prAct: { who: 'from', agent: 'own', remote: 'full', telegram: 'control', client: { scope: 'ship', ws: 'ws' } },
   prAttach: { who: 'from', agent: 'own', remote: 'full' },
   prComment: { who: 'from', agent: { no: 'comment on a PR as you' }, remote: 'full' },

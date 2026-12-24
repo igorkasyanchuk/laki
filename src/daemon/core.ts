@@ -97,7 +97,7 @@ import { resetsSeen } from './usage.ts'
 import { burnView, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, promptWaits, wsCost } from './cap.ts'
 import { reviewDrop, undoDrop, archiveDrop, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, limitUp, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
-import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hostPorts, hosts, hostTab, hostTabGone, hostUp, readHostCfg, readHostCfgs, slot, sshOpts } from './hosts.ts'
+import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostTab, hostTabGone, hostUp, readHostCfg, readHostCfgs, slot, sshOpts } from './hosts.ts'
 import { ghRepos, gitOps, headOf, idleLeft, prFromSaid, prSeen, prSoon, relate, retry, scanPRs, unrelate } from './pr.ts'
 import { ticketOf } from './tickets.ts'
 import { managedView, policy, policyAgent, policySettings, policyTick } from './policy.ts'
@@ -110,7 +110,7 @@ import { mcpOk } from '../shared/mcp.ts'
 import { toolsNew } from './wsTools.ts'
 import { SHELL_DIRS, SHELL_KINDS, shellKind } from '../shared/shells.ts'
 import { proxyDrop } from './netProxy.ts'
-import { BLOCK, isolationEnv, PORT_BASE } from '../shared/isolation.ts'
+import { BLOCK, isolationEnv, wsPort, PORT_BASE } from '../shared/isolation.ts'
 import { safeOn, safeView } from './safe.ts'
 import { ASKS, BUSY, busyPhase, CHAT_GONE, CURSOR_ASKS, escEnded } from '../shared/screens.ts'
 import { guardsLive } from '../shared/talk.ts'
@@ -816,7 +816,7 @@ function wsView(w: Workspace, c = projectConfig(w), proj = state.projects.find(p
     cost: wsCost(w, wsTabs, proj),
     ...(s => ({ setup: s, setupTail: s ? setupTail(w) : undefined }))(existsSync(setupMarker(w))),
     // what runs there
-    ports: ports.get(w.id) ?? [], ...((h => h?.length && { hostPorts: h })(hostPorts.get(w.id))), // F42: its host's agents' ports there
+    ports: ports.get(w.id) ?? [], // $PORT, while something of its own listens there (F95)
     procs: procs.get(w.id),
     portNames,
     url: wsProxyUrl(w), // F5: <ws>.<project>.localhost (wsProxy.ts)
@@ -1836,6 +1836,7 @@ export const heldWhyFrom = (agent: string, profile?: string) => (state.settings?
 // where its agents' hook files are
 export function lakiEnv(ws: Workspace, tab: Tab, extra: Record<string, string> = {}, hooks = dir): Record<string, string> {
   const storage = tab.id ? storageOf(ws) : ws.storage // teardown's stand-in makes none
+  const port = wsPort(ws, state.projects.find(p => p.id === ws.project))
   return {
     // an agent's links as links (OSC 8: claude's [#12](url) shows #12, xterm opens it); an env below may say 0. Not
     // in shells: tools that honor it put the escapes in piped output too
@@ -1851,9 +1852,8 @@ export function lakiEnv(ws: Workspace, tab: Tab, extra: Record<string, string> =
     LAKI_APP: 'true', // an agent (or its skill) can tell it runs in Laki
     LAKI_WORKSPACE: ws.id,
     LAKI_TAB: tab.id,
-    PORT: String(ws.port),
-    ...((u => u && { LAKI_URL: u })(wsProxyUrl(ws))), // F5: its own address, by the workspace proxy, to $PORT
-    ...isolationEnv(ws.port, ws.project), // F7: LAKI_SLOT, PORT_1…9, LAKI_DB_SUFFIX, COMPOSE_PROJECT_NAME
+    ...(port && { PORT: String(port), ...((u => u && { LAKI_URL: u })(wsProxyUrl(ws))) }), // F95: none in Terminals and Browsers; F5: its own address, by the workspace proxy, to $PORT
+    ...isolationEnv(port ?? 0, ws.project), // F7: LAKI_SLOT, PORT_1…9, LAKI_DB_SUFFIX, COMPOSE_PROJECT_NAME
     ...(!ws.host && { LAKI_HOME: dir }), // the laki CLI's: there's none on a host
     LAKI_PROJECT_PATH: (p => (p?.host || !ws.host ? p?.path : undefined))(state.projects.find(p => p.id === ws.project)) ?? ws.path, // the repo itself: setup copies .env etc. from it (a codespace's: its own)
     ...(storage && { LAKI_STORAGE_FOLDER: storage }), // its files for the user to keep: every tab's the same
@@ -4280,8 +4280,9 @@ export async function accountMove(p: { agent: string; was: string }) {
   const to = accountUsed(agent)
   const o: { now: number; later: number; left: string[]; busy?: { name: string; what: string }[] } = { now: 0, later: 0, left: [] }
   if (to === was) return o
-  const work = await behind()
-  for (const t of accountStays({ tabs: state.tabs, workspaces: state.workspaces, presets: presets() }, agent, String(was))) {
+  const stays = accountStays({ tabs: state.tabs, workspaces: state.workspaces, presets: presets() }, agent, String(was))
+  const work = await behind(stays)
+  for (const t of stays) {
     const status = rtOf(t.id).status
     if (status === 'waiting') o.left.push(t.name)
     else if (status === 'running') moving.set(t.id, { agent, was }), o.later++
@@ -4301,7 +4302,7 @@ turnEnds.add(tab => {
   const m = moving.get(tab.id)
   if (m)
     setTimeout(async () => {
-      const what = (await behind())(tab)
+      const what = (await behind([tab]))(tab)
       const [t] = accountStays({ tabs: state.tabs.filter(t => t.id === tab.id), workspaces: state.workspaces, presets: presets() }, m.agent, m.was)
       const to = accountUsed(m.agent)
       if (t && to !== m.was && rtOf(t.id).status === 'running') return

@@ -4198,8 +4198,6 @@ html:not(.opaque, .glass-full) .settings-main > .edge-glass { margin-bottom: cal
 ::view-transition-group(*.need) { animation-duration: calc(var(--t-slow) * 0.9); animation-timing-function: var(--spring-soft); }
 ::view-transition-old(*.need), ::view-transition-new(*.need) { block-size: 100%; object-fit: none; object-position: left top; overflow: clip; animation-duration: calc(var(--t-slow) * 0.9); }
 
-/* F7: a workspace's server on another's port block (shared/isolation.ts portClashes): a chip on both rows */
-.ws-clash { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; color: var(--waiting); font-size: var(--fs-1); font-variant-numeric: tabular-nums; }
 /* Q6: the voice bar's level meter, its buttons, nothing heard; the last transcripts over it */
 .voice-level { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); width: 23px; height: 14px; } /* 5 bars (PromptInput.tsx LevelBars) */
 .voice-level > i { flex: none; width: 3px; height: 100%; border-radius: var(--r-pill); background: var(--error); transform-origin: center; transition: transform 80ms linear; }

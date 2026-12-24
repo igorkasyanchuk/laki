@@ -16,7 +16,7 @@ import { diff, genMark, inside, MAX_TEXT, mergeCheck, mergeClean, scanStats, tex
 import { ghRepo } from './codespace.ts'
 import { away, csRefresh, HERE, readHostCfgs, slot } from './hosts.ts'
 import { phone } from './phone.ts'
-import { isLive } from './resources.ts'
+import { isLive, servesNow } from './resources.ts'
 import { forgeOf, glabAct, glabDraft, glabIssues, glabPR, glabSays, githubOnly, isLab, labCiLogs, labJobOf, labThreadReply, labThreadResolve, labThreads, noMR, glabRevert } from './gitlab.ts'
 import { gatesKey, widgetEvent } from './widgets.ts'
 import { stackMerged, stackMove } from './stack.ts'
@@ -887,6 +887,10 @@ export async function archiveIdleTick(now = Date.now()) {
     const ahead = await git(ws, 'rev-list', '--count', 'HEAD', '--not', '--remotes', ws.base).catch(() => '?')
     if (ahead !== '0') {
       kept(ws, 'unpushed commits', seen, ahead !== '?') // or git can't tell
+      continue
+    }
+    if (await servesNow(ws.id)) { // F95: a server on a port that isn't its $PORT, which no scan sees
+      kept(ws, 'a dev server or script is running', seen)
       continue
     }
     let no = ''

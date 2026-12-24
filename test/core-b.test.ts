@@ -43,6 +43,7 @@ exec /bin/ps "$@"
 d="$HOME/fake"
 case "$*" in
   *-Fpcn*) [ -f "$d/lsof-scan" ] && { cat "$d/lsof-scan"; exit 0; } ;;
+  *-Fpn*) [ -f "$d/lsof-tab" ] && { cat "$d/lsof-tab"; exit 0; } ;;
   *" -t"*) [ -f "$d/lsof-scan" ] && { [ -f "$d/gone" ] && exit 1; echo 1; exit 0; } ;;
 esac
 exec /usr/sbin/lsof "$@"
@@ -69,25 +70,30 @@ exec /usr/sbin/lsof "$@"
   assert.ok(none.daemon.rss > 0 && none.daemon.heap > 0)
   rmSync(join(d, 'ps-none'))
 
-  // a port of the agent itself, a browser's and an Android emulator's (theirs, not in ports), and a ghost its shell tool
-  // started: a pid in the tree that's no process (Linux's and macOS's pids stay below it)
+  // F95: only $PORT, and only a process of its own on it: a stranger's (pid 1), and the agent's own port, aren't its
+  // servers; an Android emulator's on $PORT is theirs (procs, not ports); then a ghost its shell tool started: a pid in the
+  // tree that's no process (Linux's and macOS's pids stay below it)
   const ghost = 4194304
-  writeFileSync(join(d, 'ps-kids'), `${ghost} ${pty} -zsh\n${ghost + 1} ${ghost} node\n${ghost + 2} ${ghost} emulator\n${ghost + 3} ${ghost} netsimd\n`)
-  writeFileSync(join(d, 'lsof-scan'), `p${pty}\ncclaude\nn*:5555\np${ghost}\ncghost\nn127.0.0.1:4567\np${ghost + 1}\ncGoogle Chrome\nn127.0.0.1:9222\np${ghost + 2}\ncqemu-system-aarch64\nn127.0.0.1:5554\nn127.0.0.1:8554\np${ghost + 3}\ncnetsimd\nn127.0.0.1:6402\n`)
-  await until(async () => (await wsOf(rig, ws.id)).procs?.[6402], 'ports scanned')
-  assert.deepEqual((await wsOf(rig, ws.id)).ports, [4567])
-  assert.deepEqual((await wsOf(rig, ws.id)).procs, { 4567: { pid: ghost, cmd: 'ghost' }, 5554: { pid: ghost + 2, cmd: 'qemu-system-aarch64', own: true }, 5555: { pid: pty, cmd: 'claude', own: true }, 6402: { pid: ghost + 3, cmd: 'netsimd', own: true }, 8554: { pid: ghost + 2, cmd: 'qemu-system-aarch64', own: true }, 9222: { pid: ghost + 1, cmd: 'Google Chrome', own: true } })
+  writeFileSync(join(d, 'ps-kids'), `${ghost} ${pty} -zsh\n${ghost + 1} ${ghost} node\n${ghost + 2} ${ghost} emulator\n`)
+  writeFileSync(join(d, 'lsof-scan'), `p1\nclaunchd\nn*:${ws.port}\np${pty}\ncclaude\nn*:5555\np${ghost + 2}\ncqemu-system-aarch64\nn127.0.0.1:${ws.port}\n`)
+  await until(async () => (await wsOf(rig, ws.id)).procs?.[ws.port], 'port scanned')
+  assert.deepEqual((await wsOf(rig, ws.id)).procs, { [ws.port]: { pid: ghost + 2, cmd: 'qemu-system-aarch64', own: true } })
+  assert.deepEqual((await wsOf(rig, ws.id)).ports, [])
+  writeFileSync(join(d, 'lsof-scan'), `p${pty}\ncclaude\nn*:5555\np${ghost}\ncghost\nn127.0.0.1:${ws.port}\nn127.0.0.1:4567\n`)
+  await until(async () => (await wsOf(rig, ws.id)).ports.length, 'its server')
+  assert.deepEqual((await wsOf(rig, ws.id)).ports, [ws.port])
+  assert.deepEqual((await wsOf(rig, ws.id)).procs, { [ws.port]: { pid: ghost, cmd: 'ghost' } })
   await assert.rejects(rig.rpc('portKill', { ws: ws.id, port: 1234 }), new RegExp(`nothing of ${ws.id}'s listens on :1234`))
   writeFileSync(join(d, 'gone'), '')
-  await assert.rejects(rig.rpc('portKill', { ws: ws.id, port: 4567 }), new RegExp(`ghost \\(pid ${ghost}\\) no longer listens on :4567`))
+  await assert.rejects(rig.rpc('portKill', { ws: ws.id, port: ws.port }), new RegExp(`ghost \\(pid ${ghost}\\) no longer listens on :${ws.port}`))
   rmSync(join(d, 'gone'))
   const uid = process.getuid!()
   writeFileSync(join(d, 'uid'), String(uid + 1))
-  await assert.rejects(rig.rpc('portKill', { ws: ws.id, port: 4567 }), /ghost \(pid 4194304\) isn't yours to stop/)
+  await assert.rejects(rig.rpc('portKill', { ws: ws.id, port: ws.port }), /ghost \(pid 4194304\) isn't yours to stop/)
   writeFileSync(join(d, 'uid'), String(uid))
   // it ended as it was asked to (ESRCH): no error, and SIGKILL's check after it (0.3 s here) finds it gone too
   const killedAt = Date.now()
-  assert.deepEqual(await rig.rpc('portKill', { ws: ws.id, port: 4567 }), { pid: ghost, cmd: 'ghost' })
+  assert.deepEqual(await rig.rpc('portKill', { ws: ws.id, port: ws.port }), { pid: ghost, cmd: 'ghost' })
 
   // usage limits: a reset a minute ago has just come (now); ten minutes ago, it's the next day's (dated: any time of day)
   const at = (ms: number) => {
@@ -118,7 +124,10 @@ exec /usr/sbin/lsof "$@"
   await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: {} })
   assert.deepEqual(await rig.rpc('sleepTick', { now: Date.now() + 30e3 }), [])
   await viewed(app, n, tab.id, 'idle')
-  assert.deepEqual(await rig.rpc('sleepTick', { now: later() }), []) // :5555 is the agent's
+  // F95: a server on a port that isn't $PORT: no scan lists it, and the tab stays up for it
+  writeFileSync(join(d, 'lsof-tab'), `p${pty}\nn127.0.0.1:5173\n`)
+  assert.deepEqual(await rig.rpc('sleepTick', { now: later() }), [])
+  rmSync(join(d, 'lsof-tab'))
   rmSync(join(d, 'lsof-scan'))
   await until(async () => !(await wsOf(rig, ws.id)).ports.length, 'ports gone')
   assert.deepEqual(await rig.rpc('sleepTick', { now: later() }), [tab.id])
@@ -127,6 +136,23 @@ exec /usr/sbin/lsof "$@"
 
   await sleep(Math.max(0, killedAt + 600 - Date.now())) // the SIGKILL check ran (0.3 s on here), and the daemon is fine
   assert.equal(await rig.rpc('ping'), 'pong')
+})
+
+test('F95: Terminals have no PORT, and nothing is scanned for them; a workspace of a project is', async t => {
+  const rig = await fresh(t, { env: { LAKI_PORT_SCAN_MS: '100' } })
+  const said = join(rig.home, 'lsof-log')
+  script(join(rig.home, 'bin/lsof'), `#!/bin/sh\necho "$*" >> "${said}"\nexit 1\n`)
+  const scans = () => (existsSync(said) ? readFileSync(said, 'utf8').split('\n').filter(l => l.includes('-iTCP:')) : [])
+  const sh = await rig.rpc('quickNew', { kind: 'shells' })
+  const tab = await until(async () => (await rig.rpc('state')).tabs.find((x: { workspace: string }) => x.workspace === sh.id || x.workspace === sh.ws), 'its shell')
+  await rig.rpc('send', { target: tab.id, text: 'echo "port=[$PORT$LAKI_URL$PORT_1]"' })
+  await until(async () => (await rig.screen(tab.id)).includes('port=[]'), 'no PORT')
+  await sleep(500) // 5 scans
+  assert.deepEqual(scans(), [])
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, kind: 'local', name: 'served' })
+  await rig.rpc('tabNew', { ws: ws.id, kind: 'shell' })
+  assert.match(await until(() => scans()[0], 'its port looked for'), new RegExp(`-iTCP:${ws.port} `))
 })
 
 test('tunnels and remote access: versions cloudflared gives, its failures and ends, a workspace gone meanwhile, two starts at once; doctor', async t => {

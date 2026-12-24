@@ -669,7 +669,6 @@ const api = {
   telegramLog: (p: In<typeof tgMod.telegramLog>) => tgMod.telegramLog(p), // what was done from Telegram, newest first (its own log, as remoteLog's)
   uiReset: () => core.uiReset(),
   portKill: (p: In<typeof resourcesMod.portKill>) => resourcesMod.portKill(p),
-  hostPortOpen: (p: In<typeof hostsMod.hostPortOpen>) => hostsMod.hostPortOpen(p), // F42: a host's agent's port, clicked: forwarded here
   meme: () => meme(),
   promptQuestions: (p: In<typeof promptQuestions>) => promptQuestions(p), // Ask me first (the New workspace page): the user's and their phone's
   speakSum: (p: In<typeof speakSum>) => speakSum(p), // Q15: the talk pill's conversation: a long answer in a sentence, by Laki AI
@@ -2468,7 +2467,6 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('snoozeTick', Number(process.env.LAKI_SNOOZE_MS) || 60000, () => (core.snoozeTick(), lendTick()), { idle: 'keep' }) // Needs you's snoozes, back on time; S61: a lent Browsers tab past its 30 minutes
   ticks.register('laterTick', Number(process.env.LAKI_LATER_MS) || 30_000, () => laterMod.laterTick(), { idle: 'keep' }) // Send later's due messages (later.ts)
   ticks.register('scanPorts', Number(process.env.LAKI_PORT_SCAN_MS || 5000), resourcesMod.scanPorts, { idle: 'slow' })
-  ticks.register('hostPorts', Number(process.env.LAKI_HOST_PORTS_MS) || 15_000, hostsMod.hostPortsScan, { idle: 'slow' }) // F42: an SSH host's agents' ports
   const prMs = Number(process.env.LAKI_PR_SCAN_MS) // tests' pace; else each minute, scanning every settings.prScan minutes
   ticks.register('prTick', prMs || 60000, () => (prMs ? prMod.scanPRs(process.env.LAKI_PR_BG === '1', undefined, 'timer') : prMod.prTick()), { idle: 'slow' }) // LAKI_PR_BG: tests of the timer's own (bg) scans
   ticks.register('diskTick', 30_000, () => void ((core.diskFullNow() || core.saveErrNow()) && core.save()), { idle: 'keep' }) // R4: a full disk (or any failed write): the state written once it works

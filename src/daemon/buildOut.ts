@@ -15,7 +15,7 @@ import type { Workspace } from '../shared/types.ts'
 import { changed, log, projectArchived, run, save, state, trustedCfg, worktreesOf } from './core.ts'
 import { inRig } from './dir.ts'
 import { busyWhy, lastTouch } from './pr.ts'
-import { du } from './resources.ts'
+import { du, servesNow } from './resources.ts'
 import { safeOn } from './safe.ts'
 
 export const BUILD_DAYS = 3
@@ -96,7 +96,7 @@ export async function buildSweep(o: { dry?: boolean; days?: number; now?: number
     const gone: BuildGoes[] = []
     for (const g of goes) {
       const w = g.ws ? state.workspaces.find(x => x.id === g.ws) : undefined
-      if (w && busyWhy(w)) continue // at work again meanwhile
+      if (w && (busyWhy(w) || (await servesNow(w.id)))) continue // at work again meanwhile, or a server on any port (F95)
       await rm(g.path, { recursive: true, force: true }).then(() => gone.push(g), e => log(`build output: ${g.path} not cleared: ${(e as Error).message}`))
     }
     const bytes = gone.reduce((n, g) => n + g.bytes, 0)

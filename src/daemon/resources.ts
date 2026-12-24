@@ -13,6 +13,7 @@ import { archivedTidy, storageTrash } from './archive.ts'
 import { agyChat } from './agentUsage.ts'
 import { scanArtifacts } from './artifacts.ts'
 import { progName } from './peer.ts'
+import { wsPort } from '../shared/isolation.ts'
 import { bgTell, broadcast, changed, CLONE_DIRS, findTab, findWs, log, machine, ports, recHidden, prs, procs, projectConfig, queued, restoreNow, childEnv, shell, rt, rtOf, run, save, used, sessions, spawnTab, state, storageHas, tabStatus } from './core.ts'
 import { syncBranches } from './pr.ts'
 import { ranOf, scriptLog } from './scriptLogs.ts'
@@ -39,6 +40,8 @@ export const restoredAt = new Map<string, number>()
 const RESTORED_QUIET = 60_000
 let portScanning = false
 let portAgain = false
+// F95: only the port Laki gave a workspace ($PORT, shared/isolation.ts wsPort) is looked for, and only while a tab of it
+// runs: with none to look for neither lsof nor ps starts. ps, for whose process it is, only once something listens
 export async function scanPorts() {
   if (portScanning) return void (portAgain = true)
   portScanning = true
@@ -46,17 +49,22 @@ export async function scanPorts() {
     syncBranches()
     void scanArtifacts()
     if (safeOn()) return // safe mode: no port scan (safe.ts)
+    const tabById = new Map(state.tabs.map(t => [t.id, t]))
+    const wsById = new Map(state.workspaces.map(w => [w.id, w]))
     const root = new Map<number, string>()
     const rootTab = new Map<number, string>() // each pid's tab (the tree it's under)
     const agents: number[] = [] // agent tabs' pids
-    const tabById = new Map(state.tabs.map(t => [t.id, t]))
+    const want = new Map<number, string>() // each $PORT looked for: its workspace
     for (const [id, s] of sessions) {
       const t = tabById.get(id)
-      if (t && !s.exited) root.set(s.pty.pid, t.workspace), rootTab.set(s.pty.pid, t.id), t.kind === 'agent' && agents.push(s.pty.pid)
+      const w = t && wsById.get(t.workspace)
+      const port = w && !w.host && !s.exited && wsPort(w, state.projects.find(p => p.id === w.project)) // a host's is forwarded here: ssh listens, no process of its
+      if (port) want.set(port, w.id), root.set(s.pty.pid, w.id), rootTab.set(s.pty.pid, id), t.kind === 'agent' && agents.push(s.pty.pid)
     }
     const next = new Map<string, number[]>()
     const nextProcs = new Map<string, Record<number, Proc>>()
-    if (root.size) {
+    const out = want.size ? (await lsof([`-iTCP:${[...want.keys()].join(',')}`, '-sTCP:LISTEN', '-Fpcn'])).out : ''
+    if (out.trim()) {
       const kids = new Map<number, number[]>()
       const comm = new Map<number, string>() // each one's program, by name
       const { stdout: ps } = await run('ps', ['-axo', 'pid=,ppid=,comm=']).catch(() => ({ stdout: '' }))
@@ -80,10 +88,6 @@ export async function scanPorts() {
         for (const k of kids.get(pid) ?? []) if (!owner.has(k)) walk(k, ws, tab)
       }
       for (const [pid, ws] of root) walk(pid, ws, rootTab.get(pid)!)
-      const out = await run('lsof', ['-nP', '-a', '-p', [...owner.keys()].join(','), '-iTCP', '-sTCP:LISTEN', '-Fpcn']).then(
-        r => r.stdout,
-        e => String(e.stdout ?? ''),
-      )
       let pid = 0
       let cmd = ''
       for (const l of out.split('\n')) {
@@ -92,10 +96,10 @@ export async function scanPorts() {
         else if (l[0] === 'n') {
           const port = Number(l.slice(l.lastIndexOf(':') + 1))
           const ws = owner.get(pid)
-          if (!ws || !port) continue
+          if (!ws || want.get(port) !== ws) continue // another's port, or a stranger on it
           const inner = own.has(pid) || THEIRS.test(cmd)
-          if (!inner && !next.get(ws)?.includes(port)) next.set(ws, [...(next.get(ws) ?? []), port].sort((a, b) => a - b))
-          nextProcs.set(ws, { ...nextProcs.get(ws), [port]: { pid, cmd, ...(inner && { own: true }) } })
+          if (!inner) next.set(ws, [port])
+          nextProcs.set(ws, { [port]: { pid, cmd, ...(inner && { own: true }) } })
         }
       }
     }
@@ -342,15 +346,32 @@ export function helperTidy(parent: string, now = Date.now()) {
 // U131: what ending a tab's process would cut short, in words, for every tab from one ps: a command its chat left running in
 // the background, or a port something of its own tree listens on (a dev server it started)
 const bgCommand = (t: Tab) => !!meterView(t).background?.now.length
-const portOf = (t: Tab, tree: (pid: number) => PsRow[]) => {
-  const s = sessions.get(t.id)
-  const pids = new Set(s && !s.exited ? tree(s.pty.pid).map(r => r.pid) : [])
-  return Object.entries(procs.get(t.workspace) ?? {}).find(([, p]) => pids.has(p.pid))?.[0]
-}
-export async function behind(): Promise<(t: Tab) => string | undefined> {
+// F95: the scan looks for $PORT alone, so what these tabs' own processes listen on (any port) is asked for here, as one is
+// about to lose its process, never on a timer: a port each, or UNSURE when lsof was too slow to say (the tab stays)
+const UNSURE = 'a port'
+async function listening(tabs: Tab[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  const live = tabs.flatMap(t => (s => (s && !s.exited ? [{ id: t.id, pid: s.pty.pid }] : []))(sessions.get(t.id)))
+  if (!live.length) return out
   const tree = trees(await psAll())
-  return t => (bgCommand(t) ? 'a background command runs' : (p => p && `it listens on port ${p}`)(portOf(t, tree)))
+  const tabOf = new Map(live.flatMap(x => [x.pid, ...tree(x.pid).map(r => r.pid)].map(pid => [pid, x.id] as const)))
+  const r = await lsof(['-p', [...tabOf.keys()].join(','), '-iTCP', '-sTCP:LISTEN', '-Fpn'])
+  if (r.slow) for (const x of live) out.set(x.id, UNSURE)
+  let id: string | undefined
+  for (const l of r.out.split('\n')) {
+    if (l[0] === 'p') id = tabOf.get(Number(l.slice(1)))
+    else if (l[0] === 'n' && id && (!out.has(id) || out.get(id) === UNSURE)) out.set(id, l.slice(l.lastIndexOf(':') + 1))
+  }
+  return out
 }
+// one that finds nothing exits 1, with what it found before; none on this machine: nothing (as ever). slow: cut at 10 s
+const lsof = (args: string[]) => run('lsof', ['-nP', '-a', ...args], { timeout: 10_000 }).then(r => ({ out: r.stdout, slow: false }), e => ({ out: String(e.stdout ?? ''), slow: !!e.killed }))
+export async function behind(tabs: Tab[]): Promise<(t: Tab) => string | undefined> {
+  const ports = await listening(tabs)
+  return t => (bgCommand(t) ? 'a background command runs' : (p => p && `it listens on ${p === UNSURE ? p : `port ${p}`}`)(ports.get(t.id)))
+}
+// a server of the workspace's on any port, now: before Laki removes or empties it by itself (pr.ts, buildOut.ts)
+export const servesNow = async (ws: string) => (await listening(state.tabs.filter(t => t.workspace === ws))).size > 0
 // R59: asleep it would lose something: a bot hasn't read its result yet (botFollow.ts; a day at most), or its chat left a
 // command running in the background, which its process' end kills (BG_MS at most: a watcher never ends)
 function stillNeeded(t: Tab, now: number) {
@@ -376,12 +397,13 @@ function sleepy(t: Tab, now: number) {
 }
 export async function sleepTick(now = Date.now()) {
   suspendSync() // a restart's tab started by a look (restoreNow): its workspace resumed here
-  if (!state.tabs.some(t => sleepy(t, now))) return []
-  const tree = trees(await psAll())
+  const due = state.tabs.filter(t => sleepy(t, now))
+  if (!due.length) return []
+  const ports = await listening(due)
   const slept: string[] = []
-  for (const t of state.tabs) {
-    if (!sleepy(t, now)) continue // again: a look or a turn may have come during ps
-    if (portOf(t, tree)) continue
+  for (const t of due) {
+    if (!state.tabs.includes(t) || !sleepy(t, now)) continue // again: a look or a turn may have come during lsof
+    if (ports.has(t.id)) continue
     toSleep(t, sessions.get(t.id)!)
     slept.push(t.id)
   }

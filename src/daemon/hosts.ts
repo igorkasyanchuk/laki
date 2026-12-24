@@ -8,8 +8,7 @@ import { hostname } from 'node:os'
 import { basename, dirname, join, sep } from 'node:path'
 import { type Broken, nonLatin, type Project, type ProjectConfig, type Tab, taskTitle, type Workspace } from '../shared/types.ts'
 import * as cs from './codespace.ts'
-import { agentCmd, allocPort, type At, branchPrefix, cfgHash, changed, ENV_KEY, exec, fileCfg, findProject, firstLine, git, hookFiles, type Hooks, lakiEnv, log, type NewWs, q, run, runDir, save, sessions, slug, type SpawnOpts, state, uniqueWsId, wsLog } from './core.ts'
-import { hostListens } from '../shared/hostListens.ts'
+import { agentCmd, allocPort, type At, branchPrefix, cfgHash, changed, ENV_KEY, exec, fileCfg, findProject, firstLine, git, hookFiles, type Hooks, lakiEnv, log, type NewWs, q, run, runDir, save, slug, type SpawnOpts, state, uniqueWsId, wsLog } from './core.ts'
 import { dir } from './dir.ts'
 import { own } from './resources.ts'
 
@@ -189,7 +188,7 @@ export function hostTab(ws: Workspace, tab: Tab, o: SpawnOpts, hookKey: string) 
     const a = tab.kind === 'agent' && o.cmd === undefined ? agentCmd(tab, prompt, !!o.resume, hostHooks(h.dir)) : undefined
     const cmd = tab.kind === 'shell' ? undefined : (o.cmd ?? a?.cmd ?? (tab.cmd || 'true'))
     const env = { ...lakiEnv(ws, tab, { ...o.env, ...a?.env }, h.dir), LAKI_HOOK: hookKey } // its values exported here, where q is right
-    const script = hostScript(ws, env, cmd === undefined ? 'exec "$SHELL" -l' : `exec "$SHELL" -lic ${q(cmd)}`, ['rm -f "$0"', 'LAKI_TTY=$(tty) && export LAKI_TTY', ...(tab.kind === 'agent' ? [`mkdir -p ${q(`${h.dir}/pids`)} && echo $$ > ${q(`${h.dir}/pids/${tab.id}`)}`] : [])]) // F42: its pid (exec keeps it for the agent): hostPortsScan's root
+    const script = hostScript(ws, env, cmd === undefined ? 'exec "$SHELL" -l' : `exec "$SHELL" -lic ${q(cmd)}`, ['rm -f "$0"', 'LAKI_TTY=$(tty) && export LAKI_TTY'])
     await sshIn(ws.host!, `umask 077 && mkdir -p ${q(`${h.dir}/run`)} && cat > ${q(`${h.dir}/run/${key}.sh`)}`, script)
     await spaced(ws.host!)
     writeFileSync(`${f}.go`, '')
@@ -215,7 +214,7 @@ export const keepOn = (ws: Workspace) => ws.codespace === undefined && !!state.p
 export function hostTabGone(ws: Workspace, tab: Tab) {
   if (!ws.host || ws.codespace !== undefined) return // the switch off since its start too: its session may still be there
   const s = `laki-${tab.id}`
-  void sshIn(ws.host, `sh -c ${q(`${sessionEnd(s)}; rm -f "$HOME/.laki-host/${mac()}/pids/${tab.id}"; true`)}`, '').catch(e => log(`ssh ${ws.host}: ${s}: ${(e as Error).message}`))
+  void sshIn(ws.host, `sh -c ${q(`${sessionEnd(s)}; true`)}`, '').catch(e => log(`ssh ${ws.host}: ${s}: ${(e as Error).message}`))
 }
 // a tab's session there ended: tmux's, or dtach's (its master process, then its socket)
 const sessionEnd = (s: string) => `tmux -L laki kill-session -t ${s} 2>/dev/null; pkill -f "dtach -A /tmp/${s}.sock" 2>/dev/null; rm -f /tmp/${s}.sock`
@@ -253,50 +252,8 @@ export async function toHost(host: string, h: HostRun, text?: string) {
 // itself (the status bar lists none of a host's)
 export function forward(ws: Workspace, on = true) {
   if (!ws.host || !ws.port || !hosts.has(ws.host)) return
-  // F42: the ports clicked (hostPortOpen) go with $PORT's as it's cancelled: their local ports free again
-  const extra = on ? [] : [...(clicked.get(ws.id) ?? [])]
-  if (!on) clicked.delete(ws.id)
-  for (const port of [ws.port, ...extra]) {
-    const L = `${port}:localhost:${port}`
-    sshForward(ws.host, L, on).catch(e => log(`ssh ${ws.host}: ${on ? 'forward' : 'cancel'} -L ${L}: ${String(e.stderr || e.message).trim()}`))
-  }
-}
-const clicked = new Map<string, Set<number>>() // by workspace: its host ports forwarded by a click
-// F42: what a host's agents listen on there, beyond $PORT (forwarded already): each tab's tree from its pid file
-// (hostTab), ss or lsof there (hostListens), every 15 s while one of its agent tabs runs (main.ts' tick). Shown in the
-// status bar beside this Mac's; a click forwards that one (hostPortOpen), never one nobody clicked
-export const hostPorts = new Map<string, number[]>() // by workspace
-const LISTENS = (d: string) => `for f in ${q(`${d}/pids`)}/*; do [ -f "$f" ] && printf 'T %s %s\\n' "\${f##*/}" "$(cat "$f")"; done; echo ---; ps -eo pid=,ppid= 2>/dev/null; echo ---; ss -Hltnp 2>/dev/null || lsof -nP -iTCP -sTCP:LISTEN -Fpn 2>/dev/null; true`
-export async function hostPortsScan() {
-  const next = new Map<string, number[]>()
-  const live = state.tabs.filter(t => t.kind === 'agent' && sessions.get(t.id) && !sessions.get(t.id)!.exited)
-  for (const host of new Set(live.map(t => state.workspaces.find(w => w.id === t.workspace)).filter(w => w?.host && w.codespace === undefined && hosts.has(w.host)).map(w => w!.host!))) {
-    const h = await hosts.get(host)?.catch(() => undefined)
-    if (!h) continue
-    const text = await sshIn(host, `sh -c ${q(LISTENS(h.dir))}`, '', 20000).catch(() => undefined)
-    if (text === undefined) continue // unreachable now: what it said last goes
-    for (const [tab, list] of hostListens(text)) {
-      const w = state.workspaces.find(x => x.id === live.find(t => t.id === tab)?.workspace) // a live tab's: an ended one's pid may be a stranger's by now
-      if (!w || w.host !== host) continue
-      const l = [...new Set([...(next.get(w.id) ?? []), ...list.filter(p => p !== w.port)])].sort((a, b) => a - b)
-      if (l.length) next.set(w.id, l)
-    }
-  }
-  if (JSON.stringify([...next]) === JSON.stringify([...hostPorts])) return
-  hostPorts.clear()
-  for (const [k, v] of next) hostPorts.set(k, v)
-  changed()
-}
-// the click on one: forwarded here through the host's connection (sshForward -L), then the window opens it
-export async function hostPortOpen(p: { ws?: unknown; port?: unknown }) {
-  const ws = state.workspaces.find(w => w.id === String(p.ws ?? ''))
-  const port = Number(p.port)
-  if (!ws?.host || !hostPorts.get(ws.id)?.includes(port)) throw new Error(`nothing of its agent listens on :${port} there now`)
-  await sshForward(ws.host, `${port}:localhost:${port}`).catch(e => {
-    throw new Error(`couldn't forward :${port} from ${ws.host}: ${String(e.stderr || e.message).trim().slice(0, 200)}`)
-  })
-  clicked.set(ws.id, (clicked.get(ws.id) ?? new Set()).add(port))
-  return { url: `http://localhost:${port}` }
+  const L = `${ws.port}:localhost:${ws.port}`
+  sshForward(ws.host, L, on).catch(e => log(`ssh ${ws.host}: ${on ? 'forward' : 'cancel'} -L ${L}: ${String(e.stderr || e.message).trim()}`))
 }
 // a -L forward through the host's connection, or its end (mcpRelay.ts' one callback too)
 export const sshForward = (host: string, L: string, on = true) => run('ssh', ['-S', ctlOf(host), '-O', on ? 'forward' : 'cancel', '-L', L, host], { timeout: 10000 })

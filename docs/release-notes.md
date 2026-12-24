@@ -13,6 +13,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The Reader keeps the place you read as new messages come, in a chat past 400 messages too.
 - In a chat, *Wrap* on a code block breaks its long lines (in every block), and a tall table scrolls in its own box under its header.
 - The Reader shows a file as you hover its name (Markdown, text, a picture), as the terminal does. The card stays inside the window and scrolls through files up to 500 KB (50 KB before); a bigger one shows its start.
+- Laki watches one port a workspace: its own `$PORT`. No other port is looked for, shown or stopped (an SSH host's neither), and the ⚠ for a server on another workspace's port is gone. Terminals and Browsers have no `PORT`, and nothing is scanned for them. An idle agent with a server on any other port still isn't put to sleep, nor its workspace archived by itself.
 
 ## 0.109.0 · Dec 23, 2026
 
