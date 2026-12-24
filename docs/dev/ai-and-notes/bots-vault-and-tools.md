@@ -132,3 +132,6 @@ history, and its rights with it (ai.ts `mine`). It's told once, by name.
 
 **A late Done:** (R156): a wake holds the follow it went out for (`sameOf`, by the object: Give to bot and Follow again make
 a new one), so an answer to an event of the assignment before neither stops the one you gave since nor gives it a wake back.
+
+**A step's prompt after a restart** (R157): `retype` types a prompt no turn was heard of again (R76), but not one still in its
+tab's queue (`promptTyped`: it waits there for the agent): that one goes, once, in its place, and `began` is set as its turn starts.

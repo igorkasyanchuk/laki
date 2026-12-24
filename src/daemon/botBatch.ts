@@ -723,6 +723,8 @@ const viewOf = (bot: string) => (l => (l.length ? l.map(view) : undefined))((all
 // one of theirs is left as it is (it may be mid-turn)
 const PROMPT_HOOKED = ['claude', 'cursor']
 function retype(b: BotBatch, x: BotPlanStep) {
+  // R157: it's in the tab's queue still (Settings' prompt typed in once the agent is ready): that one goes, first as it is
+  if (state.tabs.find(t => t.id === x.tabId)?.queue?.some(q => q.includes(x.prompt) && q.includes(`batch "${b.title}"`))) return void log(`batch ${b.id} ${x.id}: its prompt waits in its tab's queue`)
   x.began = true
   save(b.bot)
   try {

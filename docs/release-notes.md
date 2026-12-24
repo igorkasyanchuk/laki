@@ -28,6 +28,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An extension's tool asked on your phone: one with a secret masked, cut short or risky offers only *Deny* there, on every channel, and says why; allow it in Laki. It reaches the phone within 30 seconds, so there's time to answer.
 - An agent's or a bot's question to another agent (`laki ask`) that you take out of its queue ends as unanswered; it got the answer of the turn that was under way.
 - A workspace you take back and give to the same bot again stays followed when the bot's late *Done:* to the work before comes in.
+- A restart as a bot's batch step starts, with *prompt typed in once the agent is ready* on, no longer gives the step its prompt twice.
 - What you attach to a message to a bot reaches it: a picture, a PDF, a text file or any other is copied into its Artifacts (from/you), so a bot in its sandbox reads it on any turn, hands it on to another bot, and still has it after Laki tidied your pastes. A file that wasn't a picture was dropped, and a sandboxed Codex or Claude couldn't open the pictures.
 
 ## 0.110.0 · Dec 24, 2026

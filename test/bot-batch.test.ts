@@ -999,3 +999,41 @@ test('W57: treeMerge names the files two steps conflict in', async t => {
   const b = at('B\n', base)
   await assert.rejects(treeMerge({ id: 'w', path: dir, kind: 'worktree' } as never, a, b), /the steps before it conflict in a\.txt/)
 })
+
+// R157: with the prompt typed in once the agent is ready, a step's prompt waits in its tab's queue: a restart before that
+// leaves it there, once, in its place; gone from there, it's typed again as before
+test("R157: a restart before a step's agent is ready: its prompt, still in its tab's queue, is typed once, first; one not there is typed again", async t => {
+  const queue: object[] = []
+  const or = await openrouter(t, [], () => queue.shift() ?? reply({ content: 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true, promptTyped: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Planner' })
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
+  const file = join(rig.data, 'bots', bot.id, 'batches.json')
+  const saved = () => JSON.parse(readFileSync(file, 'utf8')).at(-1)
+  queue.push(call('laki_bot_plan', { project: p.id, title: 'Two', steps: [{ title: 'Kept', prompt: 'hush: kept part' }, { title: 'Lost', prompt: 'hush: lost part' }, { phase: 'reduce', prompt: 'hush: join' }] }), reply({ content: 'Card.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'two' })
+  const card = await until(async () => (await chat()).findLast((m: any) => m.ask?.act?.kind === 'batch'), 'its card')
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
+  const [kept, lost] = await until(() => (s => s.steps.slice(0, 2).every((x: any) => x.tabId) && s.steps)(saved()), 'both started')
+  await rig.stop()
+  // as a restart in between leaves it: neither turn heard, the first one's prompt in its tab's queue, yours behind it
+  const sf = join(rig.data, 'state.json')
+  const st = JSON.parse(readFileSync(sf, 'utf8'))
+  const prompt = `hush: kept part\n\n[A map step of Planner's batch "Two". Read only: change no file of the repo or anything shared.]`
+  for (const x of st.tabs) x.id === kept.tabId ? (x.queue = [prompt, 'hush: mine after']) : x.id === lost.tabId && delete x.queue
+  writeFileSync(sf, JSON.stringify(st))
+  const list = JSON.parse(readFileSync(file, 'utf8'))
+  for (const x of list.at(-1).steps) delete x.began
+  writeFileSync(file, JSON.stringify(list), { mode: 0o600 })
+  const before = rig.out.length
+  await rig.start()
+  await until(() => /m1: its prompt waits in its tab's queue/.test(rig.out.slice(before)) && /m2: its prompt typed again/.test(rig.out.slice(before)), 'each said in its log')
+  const typed = async () => (await rig.screen(kept.tabId)).split('kept part').length - 1 + ((await rig.rpc('state')).tabs.find((x: any) => x.id === kept.tabId).queue ?? []).filter((q: string) => q.includes('kept part')).length
+  await sleep(2500)
+  assert.ok((await typed()) >= 1, 'it is there')
+  assert.ok(((await rig.rpc('state')).tabs.find((x: any) => x.id === kept.tabId).queue ?? []).filter((q: string) => q.includes('kept part')).length <= 1, 'never twice')
+})
