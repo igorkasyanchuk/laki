@@ -2,11 +2,19 @@
 // then its `ai` events' deltas (shared/aiPartial.ts chatNext); a missed one, or a daemon started again: aiState again
 import { chatNext, type ChatEv, type ChatHere } from '../../shared/aiPartial'
 import type { AiMsg } from '../../shared/types'
+import { chatHeard, chatSaid } from './announce'
 import { api, type Msg } from './api'
 
 export type AiNow = { chat: AiMsg[]; busy: boolean; ended?: number; queue?: string[]; seenFrom?: number }
-// chat: its id ('': the AI page's); set: state, aiState's whole answer, or an event's (its chat whole)
-export function followChat<D extends AiNow>(chat: string, set: (d: D | AiNow, state?: D) => void, fail: (e: Error) => void) {
+// chat: its id ('': the AI page's); set: state, aiState's whole answer, or an event's (its chat whole); say: whose it is, and
+// its thread, for the line a screen reader hears of it while it's on screen (U149)
+export function followChat<D extends AiNow>(chat: string, set: (d: D | AiNow, state?: D) => void, fail: (e: Error) => void, say?: { who: string; el: { current: Element | null } }) {
+  let was: AiNow | undefined
+  const got = (d: D | AiNow, state?: D) => {
+    if (say?.el.current?.checkVisibility?.()) chatHeard(chatSaid(was, d, say.who))
+    was = d
+    set(d, state)
+  }
   let here: ChatHere | undefined
   let asking = false
   let again = false
@@ -22,7 +30,7 @@ export function followChat<D extends AiNow>(chat: string, set: (d: D | AiNow, st
         if (dead) return
         if (mine !== life || (here?.seq !== undefined && d.chatSeq !== undefined && d.chatSeq < here.seq)) return void (again ||= mine !== life) // events came since
         here = { chat: d.chat, seq: d.chatSeq }
-        set(d, d)
+        got(d, d)
       }, e => dead || fail(e))
       .finally(() => ((asking = false), again && !dead && ((again = false), load())))
   }
@@ -34,7 +42,7 @@ export function followChat<D extends AiNow>(chat: string, set: (d: D | AiNow, st
     if (!next) return load()
     if (next === here) return
     here = next
-    set({ chat: next.chat, busy: m.busy, ended: m.ended, queue: m.queue, seenFrom: m.seenFrom })
+    got({ chat: next.chat, busy: m.busy, ended: m.ended, queue: m.queue, seenFrom: m.seenFrom })
   })
   return { load, off: () => ((dead = true), off()) }
 }

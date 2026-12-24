@@ -47,6 +47,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The tab bar works by the keyboard and a screen reader: Tab reaches the Review tab too, the open tab is announced as the current one, and each Close button names its tab.
 - Terminals speak to a screen reader: with VoiceOver on, a terminal's text and what's new in it are read out (Settings › Terminal › *Screen reader*: Auto, On, Off).
 - A screen reader reads the first toast and the first card in the corner too, not only the ones after it.
+- Chats with Laki AI and bots no longer read out their whole history and every piece of an answer to a screen reader: one line says who answered or asks.
 
 ## 0.109.0 · Dec 23, 2026
 

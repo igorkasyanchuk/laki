@@ -20,6 +20,8 @@ import { sendKeyName, sendTip } from '../../shared/keys'
 import { batchMay } from '../../shared/batchCard'
 import { api, bridge, openExternal } from './api'
 import { followChat } from './aiChat'
+import { chatHeard } from './announce'
+import { SayRegion } from './AppParts'
 import { useAskPop } from './AskPop'
 import { AiView, BACKENDS, ChatAct, focusComposer, Message, openAsks, type Picks, Tools, turns, yourMsgs } from './Ai'
 import type { ChatUi } from './UiBlock'
@@ -1097,13 +1099,21 @@ function BotRoomView({ group, view, onClose }: { group: string; view: View; onCl
   const [busy, setBusy] = useState(false)
   const route = text.trim() ? routeRoom(text, ms.map(b => ({ id: b.id, name: b.name, topics: room?.topics?.[b.id] })), room?.fallback) : undefined
   const names = (ids: string[]) => ids.map(id => ms.find(b => b.id === id)?.name ?? id).join(', ')
+  // U149: a bot's new message here, by its name, not read out whole
+  const last = room?.msgs?.at(-1)
+  const at = useRef(last?.id)
+  useEffect(() => {
+    if (last && last.id !== at.current && last.who !== 'you' && last.who !== 'laki') chatHeard({ kind: 'answer', who: last.name ?? last.who })
+    at.current = last?.id
+  }, [last?.id])
   const set = (p: Record<string, unknown>) => void api.call('botRoomSet', { group, ...p }).catch(fail(setErr))
   const send = () =>
     route && !('needMention' in route) && (setErr(''), setBusy(true), api.call('botRoomSay', { group, text }).then(() => setText(''), fail(setErr)).finally(() => setBusy(false)))
   return (
     <Modal title={`${group}: room`} wide onClose={onClose}>
       <div className="bot-room">
-        <div className="bot-room-msgs" role="log" aria-label={`${group}'s room`}>
+        <SayRegion />
+        <div className="bot-room-msgs" role="region" aria-label={`${group}'s room`}>
           {!room?.msgs?.length && <p className="muted small">Write once: @Name or @everyone picks who answers, else each bot's topics below.</p>}
           {(room?.msgs ?? []).map(m => (
             <div key={m.id} className={`bot-room-msg ${m.who === 'you' ? 'you' : m.who === 'laki' ? 'laki' : ''}`}>
@@ -1206,7 +1216,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
   const threadEl = useRef<HTMLDivElement>(null)
   const [saving, setSaving] = useState(false)
   const end = useRef<HTMLDivElement>(null)
-  useEffect(() => followChat(chat, r => setD({ chat: r.chat, busy: r.busy, queue: r.queue }), fail(setErr)).off, [chat])
+  useEffect(() => followChat(chat, r => setD({ chat: r.chat, busy: r.busy, queue: r.queue }), fail(setErr), { who: b.name, el: threadEl }).off, [chat])
   // the thread to its very end (scrollIntoView stopped short of its bottom padding), and kept there while what's drawn
   // late grows it (a page's card, a picture, a long answer's markdown), unless you've scrolled up
   const stuck = useRef(true)
@@ -1366,7 +1376,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
   const lone = useMemo(() => (r: { ref: string; as: string }, p: React.ReactNode) => (r.as !== 'img' && isPage(r.ref) ? <PageCard bot={b.id} path={r.ref.replace(/^file:\/\//, '')} fallback={p} /> : p), [b.id])
   return (
     <>
-      <div className="ai-thread" aria-live="polite" ref={threadEl}>
+      <div className="ai-thread" role="region" aria-label={`Chat with ${b.name}${thread ? `: ${thread.title}` : ''}`} ref={threadEl}>
         <ReaderReply scroll={threadEl} answer={CHAT_ANSWER} onReply={words => (setText(had => withQuote(had, words)), focusComposer(threadEl.current))} />
         <ScrollEdge glass />
         <PageRuns>

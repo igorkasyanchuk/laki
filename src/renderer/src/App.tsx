@@ -31,7 +31,6 @@ import type { WorkflowItem } from '../../shared/workflow'
 import { Glyph, wsState } from './Glyph'
 import { continueLink, shortcutOf } from '../../shared/pwa'
 import { takeShare } from './pwa'
-import { sayStore } from './announce'
 import { badgeOf, counted, flowWaits, heard, hiddenNow, needsTab, popupWaits, waitsElsewhere } from '../../shared/nextStep'
 import { POPUP } from '../../shared/island'
 import { bounceOf, dockProgress, inboxOf, NEEDS, plainCards, quietSummary, stateOf } from '../../shared/tray'
@@ -69,7 +68,7 @@ import { onKey } from './keydown'
 import { layoutOf } from './TabBar'
 import { sideOf, Sidebar } from './Sidebar'
 import { Dialogs } from './Dialogs'
-import { AiFloat, AWAY, FabCorner, fileKey, isPlace, LESS, MID, MORE, NARROW, notifyBlocked, overTabs, PageAsks, PinForm, schedulesOf, SMALL, staleDaemon, SYS_DARK, toolOn, toolShow, TOUCH, UnlockForm, useToasts } from './AppParts'
+import { AiFloat, AWAY, FabCorner, fileKey, isPlace, LESS, MID, MORE, NARROW, notifyBlocked, overTabs, PageAsks, PinForm, SayRegion, schedulesOf, SMALL, staleDaemon, SYS_DARK, toolOn, toolShow, TOUCH, UnlockForm, useToasts } from './AppParts'
 import { useDaemon } from './useDaemon'
 import { statusBarOf } from './StatusBar'
 import { bleedOf, mainOf } from './MainArea'
@@ -2312,7 +2311,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
       <AskHost />
       <PageAsks />
       <VoiceBar />
-      <SayRegion />
+      <SayRegion quiet={!!view?.dnd || settings.recording === true} />
       {dropping && <div className="drop-overlay">Drop a folder to add it as a project</div>}
       {unlocked.length > 0 && (
         <button className={`ach-toast ${note ? 'up' : ''}` /* over a toast at the same time (an archive's Undo) */} aria-live="polite" onClick={() => (setUnlocked([]), setDialog('achievements'))}>
@@ -2327,17 +2326,6 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
       <Outbox name={id => view.tabs.find(t => t.id === id)?.name ?? 'a tab'} inline={id => visible.includes(id) && inReader(id)} />
       <Toasts toasts={notes} drop={id => setNotes(l => (id === undefined ? [] : l.filter(x => x.id !== id)))} Busy={<Glyph s="running" />} />
       <Dialogs app={app} />
-    </div>
-  )
-}
-
-// screen readers' one live region (announce.ts: asks and finishes, a line at most every 5 s): a component of its own, so
-// only it draws again; each line a new node, so the same words are read again
-function SayRegion() {
-  const s = useSyncExternalStore(sayStore.on, sayStore.now)
-  return (
-    <div className="num-sr" id="say" aria-live="polite" aria-atomic="true">
-      {s.line && <span key={s.n}>{s.line}</span>}
     </div>
   )
 }

@@ -2181,7 +2181,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await js(`(e => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, 'Look at the open PRs'); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector('.ai-composer textarea'))`)
       await waitFor(() => js<boolean>("document.querySelector('.ai-send')?.disabled === false"), 'its Send on')
       await click('.ai-send')()
-    }, async () => (await hasText('.ai-thread', 'Look at the open PRs')) && hasText('.ai-thread', 'On it: one workspace in shop.')],
+    }, async () => (await hasText('.ai-thread', 'Look at the open PRs')) && (await hasText('.ai-thread', 'On it: one workspace in shop.')) &&
+      (await hasText('#say', `${(await rpc<View>('state')).bots![0].name} answered`)) && !(await has('.ai-thread[aria-live]'))], // U149: a screen reader hears one line of it, not the thread
     // U19: your message's bar: Edit puts its words in the box; Delete, its answer after it, asks first, then both go
     ['msg-edit', click('.ai-user .msg-acts [aria-label^="Edit:"]'), () => js<boolean>("document.querySelector('.ai-composer textarea')?.value === 'Look at the open PRs'")],
     ['msg-delete', async () => (await click('.ai-user .msg-acts [aria-label="Delete"]')(), await answer('Delete')), async () => (await waitFor(async () => !(await has('.ai-user')), 'the message gone'), !(await hasText('.ai-thread', 'On it: one workspace in shop.')))],

@@ -144,7 +144,7 @@ export function AiPage({
       setD(x => x && { ...x, chat: n.chat, busy: n.busy, queue: n.queue, seenFrom: n.seenFrom })
       if (!n.chat.length) loadPast() // New chat (here, the AI window, laki ai new): the one it ended is in the list
       if (!n.busy) load.current() // the call just logged
-    }, e => setErr(e.message))
+    }, e => setErr(e.message), { who: 'Laki AI', el: threadEl })
     load.current = chat.load
     return () => (off(), chat.off())
   }, [])
@@ -228,7 +228,7 @@ export function AiPage({
   const thread = (
           <AiView.Provider value={view}>
           <ChatAct.Provider value={chatUi}>
-            <div className="ai-thread" aria-live="polite" ref={threadEl}>
+            <div className="ai-thread" role="region" aria-label="Chat with Laki AI" ref={threadEl}>
               <ReaderReply scroll={threadEl} answer={CHAT_ANSWER} onReply={words => (setText(had => withQuote(had, words)), focusComposer(threadEl.current))} />
               <ScrollEdge glass />
               <div className="ai-col">

@@ -20,7 +20,7 @@ import type { ParamsOf } from '../../shared/api'
 import { hasCap } from '../../shared/caps'
 import { InfoTab } from './Info'
 import { SideChat } from './SideChat'
-import { useToasts } from './AppParts'
+import { SayRegion, useToasts } from './AppParts'
 import { usePanelGuest } from './panelWin'
 import { applySuggestions } from './text'
 import { FONT_SIZE, termLook } from './settingsBase'
@@ -594,6 +594,7 @@ export function PanelWindow() {
       )}
       {menu}
       <AskHost />
+      <SayRegion quiet={!!view?.dnd || !!view?.settings.recording} />
       <Toasts toasts={notes} drop={id => setNotes(l => (id === undefined ? [] : l.filter(x => x.id !== id)))} Busy={<Glyph s="running" />} />
       <Tips />
     </div>

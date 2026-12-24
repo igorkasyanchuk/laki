@@ -265,7 +265,7 @@ function Chat({ chat, w, mine, ai, onAsk, undo, err, start, cfg }: { chat: strin
   const [asking, setAsking] = useState(false)
   const [oops, setOops] = useState('')
   const thread = useRef<HTMLDivElement>(null)
-  useEffect(() => (chat ? followChat(chat, setD, e => setOops(e.message)).off : setD(undefined)), [chat])
+  useEffect(() => (chat ? followChat(chat, setD, e => setOops(e.message), { who: 'Laki AI', el: thread }).off : setD(undefined)), [chat])
   useEffect(() => {
     const el = thread.current
     if (el) el.scrollTop = el.scrollHeight
@@ -318,7 +318,7 @@ function Chat({ chat, w, mine, ai, onAsk, undo, err, start, cfg }: { chat: strin
           </button>
         )}
       </div>
-      <div className="ext-ai-thread" ref={thread} aria-live="polite">
+      <div className="ext-ai-thread" ref={thread} role="region" aria-label="Chat with Laki AI">
         {!d?.chat.length ? (
           <div className="ext-ai-hello">
             <Icon name="ai" size={22} />

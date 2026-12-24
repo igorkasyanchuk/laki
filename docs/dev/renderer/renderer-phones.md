@@ -50,6 +50,10 @@
   name changed is measured, nothing else). Needs you's head never cuts its title: under 280px (a container query,
   `needs-head`) Allow all and Deny all become an icon with the count; a card's agent name is whole, and under 170px
   (`need`) goes to a line of its own; the workspace's name is cut first.
+- **A chat says one line** (U149): no thread is a live region (Laki AI's, a bot's, a brainstorm's, an extension's, a room's: `role="region"`); aiChat.ts
+  `followChat` (`say`: whose, and its thread, only while on screen) gives `chatSaid` its state before and after: *Reviewer answered*, *needs you: …*, *stopped: an
+  error*, through `chatHeard` (not in Quiet or Recording mode: `hush`, set by the window's `SayRegion`). AppParts.tsx has `SayRegion`: App's, each floated window's, and
+  a room's own (its dialog is modal: the window's isn't read).
 - **Screen readers** (`announce.ts`, App's `SayRegion`: one `#say` element, `.num-sr`, `aria-live="polite"`,
   `aria-atomic`): useDaemon's `turn` event, where Needs you hears of it, says a new ask still open 800 ms on
   (`<workspace> needs you: <its first 4 choices>`) and each finish; `announcer` says the first at once, then a line at most

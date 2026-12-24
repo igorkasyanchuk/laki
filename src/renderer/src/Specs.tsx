@@ -594,7 +594,7 @@ function PlanChat({ hidden, chat, plan, api, err, ask, onBusy, onClose }: { hidd
   const [saving, setSaving] = useState(false)
   const [oops, setOops] = useState('')
   const thread = useRef<HTMLDivElement>(null)
-  useEffect(() => followChat(chat, setD, e => setOops(e.message)).off, []) // another chat's ask doesn't hold this one up
+  useEffect(() => followChat(chat, setD, e => setOops(e.message), { who: 'Laki AI', el: thread }).off, []) // another chat's ask doesn't hold this one up
   useEffect(() => onBusy(!!d?.busy), [d?.busy])
   // its own thread to the end, not the page under it (scrollIntoView would move that too)
   useEffect(() => {
@@ -627,7 +627,7 @@ function PlanChat({ hidden, chat, plan, api, err, ask, onBusy, onClose }: { hidd
         </button>
         <IconButton icon="x" title="Hide the chat" onClick={onClose} />
       </div>
-      <div className="plan-chat-thread" ref={thread} aria-live="polite">
+      <div className="plan-chat-thread" ref={thread} role="region" aria-label="Chat with Laki AI">
         <ScrollEdge glass />
         {!d?.chat.length ? (
           <div className="plan-chat-hello muted small">
