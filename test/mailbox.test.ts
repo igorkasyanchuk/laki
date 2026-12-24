@@ -1,7 +1,7 @@
 // A66: agents' mail (an id and re on each message, laki_inbox's unread) and a workspace's shared facts (laki_shared:
 // 64 keys, 64 KB, a stale version refused)
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { agentSaid, fromAgent } from '../src/shared/fence.ts'
@@ -127,4 +127,21 @@ test('A78: mail over a restart: a reply by re still works; mailList; a removed w
   await rig.rpc('wsRm', { id: ws.id })
   await until(() => !readFileSync(file, 'utf8').includes(ws.id), 'its mail gone with it')
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), [])
+})
+
+// R148: a board that can't be read now is no empty one
+test("R148: a board that can't be read refuses a set and a rm, and has every fact once it's read again", { skip: process.getuid?.() === 0 && 'root reads all' }, async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const op = (o: object) => rig.rpc('shared', { ws: ws.id, ...o })
+  for (const [key, value] of [['port', '5173'], ['db', 'sqlite']]) await op({ op: 'set', key, value })
+  const file = join(rig.data, 'shared', `${ws.id}.json`)
+  const was = readFileSync(file, 'utf8')
+  chmodSync(file, 0)
+  for (const o of [{ op: 'set', key: 'api', value: 'v2' }, { op: 'rm', key: 'port' }, { op: 'list' }]) await assert.rejects(op(o), /the board can't be read now: try again/)
+  chmodSync(file, 0o600)
+  assert.equal(readFileSync(file, 'utf8'), was)
+  await op({ op: 'set', key: 'api', value: 'v2' })
+  assert.deepEqual((await op({ op: 'list' })).keys.map((k: any) => k.key).sort(), ['api', 'db', 'port'])
 })

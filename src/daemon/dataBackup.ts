@@ -28,7 +28,7 @@ import { rescueRead } from './stateSave.ts'
 import { storageRoot } from './storage.ts'
 
 const MACHINE = ['remote', 'remoteDevices', 'tunnels', 'backupLast', 'sync'] as const // this Mac's remote access and tunnels: their keys stay here
-const SKIP = ['*.tmp', '*.broken-*', '._*', 'bots/*/.vault', '*/.vault', 'bots/*/work', 'widget-data/laki', 'widget-data/*.log', 'widget-data/*.log.1', 'widget-data/*.history'] // writeAtomic's temp files, a store set aside, macOS's AppleDouble copies, a bot's vault (its secrets' files: never in an archive), its work folder (what its tools made: clones, packages, a .env); extensions' logs, kept copies and this daemon's launcher
+const SKIP = ['*.tmp', '*.broken-*', '*.unread-*', '._*', 'bots/*/.vault', '*/.vault', 'bots/*/work', 'widget-data/laki', 'widget-data/*.log', 'widget-data/*.log.1', 'widget-data/*.history'] // writeAtomic's temp files, a store set aside, macOS's AppleDouble copies, a bot's vault (its secrets' files: never in an archive), its work folder (what its tools made: clones, packages, a .env); extensions' logs, kept copies and this daemon's launcher
 const THEIRS = new Set(['bots', 'widget-data', 'workflow-history', 'shared']) // in KEEP since: a backup without one leaves this Mac's as it is
 const STAYS = { bots: 'bots', storage: 'recordings' } as const // R47: such a folder's count in a dry run (the workspaces' storage too; widget-data and workflow-history have none)
 export type Counts = Record<'projects' | 'workspaces' | 'notes' | 'specs' | 'workflows' | 'extensions' | 'aiChats' | 'prompts' | 'reviewComments' | 'bots' | 'recordings', number> & { artifacts?: number /* files, when they went in */ }

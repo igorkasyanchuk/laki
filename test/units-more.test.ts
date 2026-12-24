@@ -747,6 +747,35 @@ test('R7: writeAtomic and readJson', t => {
   assert.ok(existsSync(join(d, 'data', 'empty.json')), 'an empty one is no loss')
 })
 
+// R148: there, but not read now: the next save keeps it aside instead of writing an empty store over it
+test('R148: a store that could not be read is kept as .unread-<time> by the next write; one read again since, or not there, is just written', { skip: process.getuid?.() === 0 && 'root reads all' }, t => {
+  const was = process.env.LAKI_HOME
+  const d = mkdtempSync(join(tmpdir(), 'laki-r148-'))
+  t.after(() => (was === undefined ? delete process.env.LAKI_HOME : (process.env.LAKI_HOME = was), rmSync(d, { recursive: true, force: true })))
+  process.env.LAKI_HOME = join(d, 'data')
+  const f = join(d, 'data', 'notes', 'a.json')
+  const names = () => readdirSync(join(d, 'data', 'notes')).sort()
+  assert.equal(readJson(f), undefined)
+  writeAtomic(f, '{"a":1}')
+  assert.deepEqual(names(), ['a.json'], 'none there: a new one')
+  chmodSync(f, 0)
+  assert.equal(readJson(f), undefined)
+  chmodSync(f, 0o600)
+  assert.deepEqual(readJson(f), { a: 1 })
+  writeAtomic(f, '{"a":2}')
+  assert.deepEqual(names(), ['a.json'], 'read again since')
+  chmodSync(f, 0)
+  assert.equal(readJson(f), undefined)
+  writeAtomic(f, '{"b":1}')
+  const kept = names().find(n => /^a\.json\.unread-\d+$/.test(n))!
+  assert.ok(kept, names().join())
+  chmodSync(join(d, 'data', 'notes', kept), 0o600)
+  assert.equal(readFileSync(join(d, 'data', 'notes', kept), 'utf8'), '{"a":2}')
+  assert.deepEqual(readJson(f), { b: 1 })
+  writeAtomic(f, '{"b":2}')
+  assert.equal(names().length, 2, 'once')
+})
+
 // scripts/size.ts: the window's first load is index.html's scripts and stylesheets and what they import statically
 test('firstLoad: static imports followed, a dynamic import() and an unlinked chunk left out', () => {
   const files = {
