@@ -3507,7 +3507,8 @@ it before the reduce with *Retry failed*, *Reduce with* the rest, or *Cancel*. A
 each stands and why, its workspace, its *Result*, and *Retry* of one failed step alone. When its reduce
 fails, *Retry reduce* runs that step alone again on the results it has. So does a step that changed a file its plan
 doesn't allow (any file for a read-only one, one outside what it writes): the card names the files, and *Allow the changes*
-takes its result as it is. A step planned with a JSON Schema gives JSON that matches it: checked, asked for once more,
+takes its result as it is. With a Done check on the project a step ends once that
+passes; one that keeps failing fails the step. A step planned with a JSON Schema gives JSON that matches it: checked, asked for once more,
 then failed, saying what didn't match. A step whose agent asks a question tells the bot, which answers it when *It
 answers them* is on; else the question is yours, as any other. A step whose agent exits mid-turn, says nothing for 10 minutes or runs past
 the batch's time (60 minutes unless the bot plans another, `maxMinutes`) fails too, and the batch holds. A restart

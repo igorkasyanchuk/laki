@@ -156,7 +156,10 @@ pick leaves the card open; `shared/batchCard.ts` hides what a window may not pic
 batch tells it once) with its prompt and where its result goes (R30: `$LAKI_STORAGE_FOLDER/batch-<id>-<step>.md`, which a
 wrapped tab can write; `wrote` reads it, a plain file only, 1 MB at most, and keeps it in
 `<botDir>/batches/<id>/map-<n>.md`, the folder 0700);
-`turnEnds` ends a step by its tab (its last answer into its file when it wrote none; a failed turn fails it). None left:
+`turnEnds` ends a step by its tab (its last answer into its file when it wrote none; a failed turn fails it). W56: with a
+Done check to follow (`checkHooks.will`) the step keeps running, `checkingAt` and the answer (`last`) saved, till
+`checkEnds` (`onCheckEnd`): passed or skipped ends it (its scope and schema looked at then), failed leaves it to its agent,
+over fails it; a restart mid-check runs it again (`checkHooks.again`, once its tab is idle), or ends it when the project has none any more. None left:
 a failed one holds it (`aiCardNow`: a card with no turn, *Retry failed*, *Reduce with n*, *Cancel*: `<id>:held`), else
 `reducing` is saved, then its reduce starts with a manifest of the done steps' files (copies in its own storage folder,
 `batch-<id>/inputs/<step>.md`). Its end: `done` (or `failed`: F55's

@@ -465,13 +465,15 @@ export function checkTidy() {
 checkHooks.will = tab => wants(tab) || tab.goalRun?.state === 'working' // A1b: the goal's check tells its end
 checkHooks.prompt = (tab, prompt) => goalPrompt(tab, prompt)
 turnStarts.add(tab => void (proofs.get(tab.workspace)?.tab === tab.id && proofs.delete(tab.workspace) && changed())) // its next turn: the card was the last one's
+const checkTold = (tab: Tab, force = false) =>
+  void check(tab, { force }).catch(e => {
+    wsLog({ id: tab.workspace }, `check: ${(e as Error).message}`)
+    const ws = state.workspaces.find(w => w.id === tab.workspace)
+    if (ws) for (const f of checkEnds) f(ws, tab, 'skipped', '') // the turn's end still told (Bots wait for it)
+  })
+checkHooks.again = tab => (ws => !!ws && !!checkOf(ws) && (checkTold(tab, true), true))(state.workspaces.find(w => w.id === tab.workspace))
 turnEnds.add((tab, o) => {
-  if (!o.limit && !o.failed && wants(tab))
-    void check(tab).catch(e => {
-      wsLog({ id: tab.workspace }, `check: ${(e as Error).message}`)
-      const ws = state.workspaces.find(w => w.id === tab.workspace)
-      if (ws) for (const f of checkEnds) f(ws, tab, 'skipped', '') // the turn's end still told (Bots wait for it)
-    })
+  if (!o.limit && !o.failed && wants(tab)) checkTold(tab)
   if (tab.goalRun?.state === 'working') void goalEnd(tab, o).catch(e => wsLog({ id: tab.workspace }, `goal: ${(e as Error).message}`))
 })
 
