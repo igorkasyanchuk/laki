@@ -215,8 +215,9 @@
     diff scan's, so a row the scan reads: `diffStat` on, or the workspace on screen; a click selects it and opens Changes;
     not on a phone or a sidebar under 220 px) and, on hover, `.ws-acts` (its ⋯ menu) growing in after its marks, which slide left. The PR mark is red
     for a closed PR only: a merged one stays purple.
-  - The sidebar's filter (`find`, the head's funnel, ⌘K): `shows` (words in a name, branch, PR title, author or
-    `#n`, and `ONLY`: needs you, working, with a PR; `find.projects`: the project chips, text.ts `pickProject`, a
+  - The sidebar's filter (`find`, the head's funnel, ⌘K): `sideShows` (listFilter.ts `sideWords`: each word in a name,
+    branch, ticket, tab, project, PR title, author or `#n`; `sideWhy`: the ticket or tab a hit is there for, on its row; ↓↑ ⏎
+    in its box, `find.at`; `wsAt` walks the hits alone: U143; and `ONLY`: needs you, working, with a PR; `find.projects`: the project chips, text.ts `pickProject`, a
     click one, Shift several); matching rows only, flat (no seps), no drag meanwhile.
   - A PR's author's picture (`Avatar`, Info.tsx: `avatars.githubusercontent.com/<login>`; the CSP's `img-src` allows `*.githubusercontent.com` and `github.com`, for these and the Issue tab's pictures) before
     the row's PR mark and in the PR section, unless it's `mine`; `settings.avatars === false` (Settings › Appearance's

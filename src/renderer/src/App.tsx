@@ -67,7 +67,7 @@ import { type Action, type AppBase, type AppCtx, appIcon, botsAt, botsOf, clip, 
 import { menusOf } from './menus'
 import { onKey } from './keydown'
 import { layoutOf } from './TabBar'
-import { sideOf, Sidebar } from './Sidebar'
+import { sideOf, Sidebar, sideShows } from './Sidebar'
 import { Dialogs } from './Dialogs'
 import { AiFloat, AWAY, FabCorner, fileKey, isPlace, LESS, MID, MORE, NARROW, notifyBlocked, overTabs, PageAsks, PinForm, SayRegion, schedulesOf, SMALL, staleDaemon, SYS_DARK, toolOn, toolShow, TOUCH, UnlockForm, useToasts } from './AppParts'
 import { useDaemon } from './useDaemon'
@@ -1168,9 +1168,9 @@ export function App() {
 
   // ⌘↑ ⌘↓: the rows in sight, not those a folded project or group hides
   const wsAt = (d: number) => {
-    const seen = order.filter(w => (w.id === ws?.id || !foldedAway(w)) && (!rail || kindOf(w) === railKind)) // the rail's: its list's
+    const seen = find && view ? order.filter(sideShows(find, view, needsYou)) /* the filter's hits alone (U143) */ : order.filter(w => (w.id === ws?.id || !foldedAway(w)) && (!rail || kindOf(w) === railKind)) // the rail's: its list's
     if (!seen.length) return
-    const i = Math.max(0, seen.findIndex(w => w.id === ws?.id))
+    const i = (n => (n < 0 && find ? (d > 0 ? -1 : 0) : Math.max(0, n)))(seen.findIndex(w => w.id === ws?.id))
     return seen[(i + d + seen.length) % seen.length]
   }
   const moveWs = (d: number) => (w => w && (isPlace(dialog) ? goWs : setWsId)(w.id))(wsAt(d)) // over a page: it closes; under a dialog: as before

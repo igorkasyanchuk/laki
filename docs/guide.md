@@ -692,11 +692,13 @@ selected workspace's PR is in the status bar.
   answers). One for an agent goes with Laki's window closed too, and after a restart (within half a minute of its
   time); its tab closed by then, it stays with *Not sent* and why, for *Try again now* or *Cancel it*. One for Laki AI
   needs the window: due while it was closed, it isn't sent, and a message says so as it opens.
-- The funnel at the top filters the workspaces: words in a name, branch, PR title, author or the PR's number (`14466`
+- The funnel at the top filters the workspaces: words in a name, branch, ticket, tab, project, PR title, author or the PR's number (`14466`
   or `#14466`; ⌘K finds a workspace by it too), and *Needs
   you*, *Working* or *With a PR*; the projects with none hide, groups too. Under them a chip per project: a click keeps
   only that one (again: all), Shift-click (or Shift-⏎) adds or takes out one, a ✓ on each kept; *All projects* clears
-  it. Esc, the funnel again or the × in the field stops it (⌘K too).
+  it. ↓ and ↑ go over the matches, ⏎ opens one (none picked: the first) and the filter stays; one found by its ticket
+  or a tab says which. ⌘↑ and ⌘↓ go over the matches alone. Esc empties the field, then stops it; the funnel again or
+  the × does too (⌘K as well).
 - ⋯ on a project opens its menu:
   - *New workspace*;
   - *Collapse* / *Expand*;

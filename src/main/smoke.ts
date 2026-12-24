@@ -1109,6 +1109,25 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['flow-revert-undo', click('.toast-undo'), async () => cart().includes('Math.round')],
     // (d) F1: a kept turn (one made here when the demo's agent kept none), rewound, then the rewind undone
     // U136: its turn's card in the Reader: a file opened shows its lines under it
+    // U143: the sidebar's filter by the keyboard: a tab's name finds it, ↓ marks a match, ⏎ opens it over Settings; Esc twice
+    ['flow-side-filter', async () => {
+      await link('laki://settings')()
+      await waitFor(() => has('.settings-page'), 'Settings')
+      await js("document.querySelector('.sidebar [data-key=filter], .sidebar button[aria-label^=\"Filter the workspaces\"]').click()")
+      await waitFor(() => has('.side-find input'), 'the filter')
+      await typeIn('.side-find input', 'checkout setup')
+      await waitFor(() => js<boolean>("document.querySelectorAll('.sidebar .project-ws .ws').length === 1"), 'one match, by a tab')
+      const press = (k: string) => js(`document.querySelector('.side-find input').dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true, cancelable: true })), 0`)
+      await press('ArrowDown')
+      await waitFor(() => has('.sidebar .ws.find-at'), 'marked')
+      await press('Enter')
+    }, async () => !(await has('.settings-page')) && (await js<boolean>("document.querySelector('.ws.find-at')?.classList.contains('sel') && document.querySelector('.side-find input').getAttribute('aria-activedescendant') === document.querySelector('.ws.find-at').id"))],
+    ['flow-side-filter-off', async () => {
+      const esc = () => js("document.querySelector('.side-find input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })), 0")
+      await esc()
+      await waitFor(() => js<boolean>("document.querySelector('.side-find input')?.value === ''"), 'emptied')
+      await esc()
+    }, async () => !(await has('.side-find'))],
     // U140: ⌘2 with Settings over the terminals: the page goes, that tab's shown
     ['flow-digit-page', async () => {
       ws.co = await named('checkout-flow')

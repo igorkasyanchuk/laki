@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { listMatch, matchWords, stepIn } from '../src/renderer/src/listFilter.ts'
+import { listMatch, matchWords, sideWhy, sideWords, stepIn } from '../src/renderer/src/listFilter.ts'
 
 const bots = [
   { name: 'Release lead', group: 'Release', state: 'working', projects: ['shop'] },
@@ -37,4 +37,15 @@ test('U73: the arrows stay inside the matches; none: -1', () => {
   assert.match(bot, /aria-label="Filter bots: name, group, project or state"/)
   assert.match(wf, /aria-label="Filter workflows: name, group, project or state"/)
   assert.doesNotMatch(readFileSync(new URL('../src/renderer/src/styles.css', import.meta.url), 'utf8'), /\.list-filter/, 'its CSS in the lazy pages')
+})
+
+test("U143: the sidebar's filter finds a workspace by its ticket, a tab, its project, words from different ones; says which ticket or tab when its row doesn't", () => {
+  const w = { id: 'ws1', name: 'fix-cart-total', branch: 'laki/fix-cart', ticket: { key: 'PAY-482', title: 'Cart total off by a cent' }, pr: { number: 42, title: 'Round to cents', author: 'ann' } }
+  const tabs = [{ name: 'claude' }, { name: 'server logs', alias: 'logs' }]
+  const hit = (q: string) => matchWords(q, sideWords(w, tabs, 'shop'))
+  for (const q of ['pay-482', 'cent', 'server', '@logs', 'shop', '#42', 'cart ann', 'fix PAY-482', 'laki/ shop server']) assert.ok(hit(q), q)
+  assert.ok(!hit('fix nowhere'), 'every word')
+  assert.ok(matchWords('#7', sideWords({ id: 'x', prUrl: 'https://github.com/a/b/pull/7' }, [])), "a PR's link alone")
+  const why = (q: string) => sideWhy(q, w, tabs, 'shop')
+  assert.deepEqual([why('482'), why('cart logs'), why('fix'), why('ann'), why('')], ['PAY-482 Cart total off by a cent', 'server logs @logs', undefined, undefined, undefined])
 })

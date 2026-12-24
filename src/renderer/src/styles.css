@@ -654,6 +654,7 @@ html[data-ui-size] :is(.menu-sub, .menu-hint, .menu-head, .menu-none) { font-siz
   background: linear-gradient(var(--ws-bar), var(--ws-bar)) 0 50% / 3px 55% no-repeat, linear-gradient(90deg, color-mix(in srgb, var(--tab-c, transparent) 16%, transparent), transparent 85%); }
 .ws:hover { background-color: var(--hover); }
 .ws.ws-child { margin-left: 28px; } /* stacked (daemon/stack.ts): under the workspace it's on top of, no mark of its own */
+.sidebar .ws.find-at { outline: 1px solid var(--accent); outline-offset: -1px; } /* U143: the filter's pick */
 .ws.sel { --ws-bar: var(--tab-c, var(--accent)); background-color: color-mix(in srgb, var(--accent) 14%, var(--sel-fill)); } /* the one you're in: an accent tint and edge, its bar in its own color (else the accent); a look's own wins. Away (html.away) the accent is grey */
 :where(.sidebar:not([data-style='cards'])) .ws.sel { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent); } /* its edge (a card has its own border): no stronger than .ws.sel, so a look's own shadow wins */
 .ws.needs .ws-name { font-weight: 600; }
@@ -3039,7 +3040,7 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .pinned .project-icon { margin-left: 7px; } /* where a project's is, past its chevron */
 .project.recent .ws-proj { color: var(--proj-c, var(--muted)); } /* #9: Recent's rows: their project's name, in its color */
 .ws-mark.ws-crew { gap: var(--sp-1); align-items: center; font-size: var(--fs-1); }
-.ws-proj { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-1); color: var(--muted); } /* a pinned row's project */ .ws-hid { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; font-size: var(--fs-1); color: var(--muted); } /* U88: when a hidden one comes back */
+:is(.ws-proj, .ws-why) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-1); color: var(--muted); } /* a pinned row's project */ .ws-hid { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; font-size: var(--fs-1); color: var(--muted); } /* U88: when a hidden one comes back */
 .narrow .sched-hero { flex-wrap: wrap; }
 .narrow .sched-hero > p { flex-basis: calc(100% - 54px); }
 .narrow .sched-run { flex-wrap: wrap; }
@@ -3109,6 +3110,7 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 /* the sidebar's styles (Settings › Appearance › The sidebar): compact, a short line; extended and cards, a second line
    (branch, state, progress, PR, diff); cards, a box each with the agent's last answer */
 .sidebar[data-style='compact'] .ws { height: var(--ws-h, 22px); margin-inline: 6px; } /* compact: a smaller step of the same scale */
+.sidebar .ws.found-by :is(.ws-pr, .ws-stat, .ws-mark, .ws-step, .elapsed),
 .sidebar[data-style='compact'] .ws :is(.ws-pr, .ws-stat, .ws-mark, .ws-sched, .ws-merged, .elapsed, .ws-proj) { display: none; }
 .sidebar:is([data-style='extended'], [data-style='words'], [data-style='cards']) .ws { flex-wrap: wrap; height: auto; min-height: var(--ws-h, 28px); padding-block: var(--sp-2); row-gap: 1px; }
 .sidebar:is([data-style='extended'], [data-style='words'], [data-style='cards']) .ws > .ws-stat { display: none; } /* on the second line */
