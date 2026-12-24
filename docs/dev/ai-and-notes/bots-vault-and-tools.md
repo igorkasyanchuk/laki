@@ -114,7 +114,7 @@ right moves: merge, ship and archive read `fromBot` (ai.ts `mine`).
 
 **A batch's step after another on the same files** (W57, botBatch.ts): `after` (validateBatch's: overlapping
 `writeScope`s) has it start from that one's files. As a step someone goes after is done, its worktree is kept as a commit
-(`snapNow`: turns.ts `treeCommit`, uncommitted and new files in it, its branch not moved; `snap`, `snapBase`); `start` makes
+(`snapNow`: stepTree.ts `treeCommit`, uncommitted and new files in it, its branch not moved; `snap`, `snapBase`); `start` makes
 the next one's workspace from it (`baseOf`) and puts HEAD on the commit under it and `ws.base` back (`treeUnder`, as
 turnFork), so its diff and Ship are what they'd be had it made them itself; `before` then counts those files as there
 already, never its own. Two before it that don't build on one another: `treeMerge` (`git merge-tree`); a conflict fails

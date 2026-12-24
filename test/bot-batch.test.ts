@@ -981,7 +981,7 @@ test('W57: treeMerge names the files two steps conflict in', async t => {
   git('init', '-q', '-b', 'main')
   const at = (text: string, from?: string) => (from && git('checkout', '-q', from), writeFileSync(join(dir, 'a.txt'), text), git('add', '-A'), git('commit', '-qm', text.trim()), git('rev-parse', 'HEAD'))
   const base = at('one\n')
-  const { treeMerge } = await import('../src/daemon/turns.ts')
+  const { treeMerge } = await import('../src/daemon/stepTree.ts')
   const a = at('A\n', base)
   const b = at('B\n', base)
   await assert.rejects(treeMerge({ id: 'w', path: dir, kind: 'worktree' } as never, a, b), /the steps before it conflict in a\.txt/)

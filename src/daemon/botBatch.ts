@@ -45,7 +45,7 @@ import { sleptIn } from './flowSleep.ts'
 import { SILENT_MS, stuckHooks } from './stuck.ts'
 import { batchHooks, unheld } from './phone.ts'
 import { capOver } from './cap.ts'
-import { treeCommit, treeMerge, treeUnder } from './turns.ts'
+import { treeCommit, treeMerge, treeUnder } from './stepTree.ts'
 import { register } from './ticks.ts'
 import { dir } from './dir.ts'
 import { writeNoFollow } from './storageIO.ts'
@@ -515,7 +515,7 @@ async function start(b: BotBatch, x: BotPlanStep) {
     const from = x.phase === 'map' ? await baseOf(b, x) : undefined // W57
     if (x.status !== 'running') return // cancelled meanwhile
     const ws = await wsNew({ project: b.project, preset: x.preset ?? 'claude', prompt, name: x.title, ...(from && { base: from.at }), ...(x.model && { model: x.model }), ...(x.effort && { effort: x.effort }), ...(perm && { perm }) })
-    if (from) await treeUnder(ws, from.at, from.base)
+    if (from) await treeUnder(ws, from.at), from.base && (ws.base = from.base)
     botMade(ws, bot.id, undefined, { thread: b.thread })
     if (ws.fromBot) (ws.fromBot.unfollowed = true), (ws.fromBot.batch = true) // the batch tells the bot, once: not each turn end; still muted for you (phone.ts botQuiet)
     const tab = state.tabs.find(t => t.workspace === ws.id && t.kind === 'agent')
