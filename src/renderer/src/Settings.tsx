@@ -22,7 +22,7 @@ import { applyTheme, BG, GLASS_LEVELS, glassDef, glassWin, glassLevelOf, macApp,
 import './floater.css'
 import './settings.css'
 import './pagetitle.css'
-import { ICON_PACKS, ICON_SIZES, ICON_WIDTHS, lookOf } from '../../shared/icons'
+import { ICON_PACKS, ICON_SIZES, ICON_WIDTHS, lookOf, lucideLoad } from '../../shared/icons'
 import { Backdrop, BACKDROP, BACKDROPS, type BackdropKind } from './Backdrop'
 import { ask, askText, cardOpen, ScrollEdge, HOTKEY, QUICK_KEY, SHOT_KEY, TALK_KEY, TELL_KEY, Icon, IconButton, type IconName, keep, load, ProjectMark, Switch, useMenu, usePageMark, usePageTitle, useToTop } from './ui'
 import { findClamp, findCut, findMove } from './listFilter'
@@ -109,6 +109,7 @@ export const SIDE_STYLES: [SideStyle, string, string][] = [
 ]
 // Appearance's Icons: each pack drawn by these
 const PACK_SAMPLE: IconName[] = ['folder', 'terminal', 'pr', 'search', 'bell', 'settings', 'trash']
+void lucideLoad() // its row there shows Lucide's as they are
 // Appearance's corners (--radius) and where the tabs go
 const MOTION: [NonNullable<AppSettings['motion']>, string][] = [['high', 'High (default)'], ['low', 'Low: fewer of them'], ['none', 'Off']]
 const VERT: [AppSettings['vertText'] | '', string][] = [['', 'As each place reads (default)'], ['down', 'Top to bottom'], ['up', 'Bottom to top']]

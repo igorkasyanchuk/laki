@@ -1,0 +1,35 @@
+// Settings' sections alone (settingsMap.ts has the rest, which loads with Settings): the window asks if a link's is one
+import type { IconName } from './icons.ts'
+
+// the nav's sections, under a head each (group): the app, its agents, what it connects to
+export const SECTIONS: { id: string; label: string; icon: IconName; group: string }[] = [
+  { id: 'general', label: 'General', icon: 'settings', group: 'Laki' },
+  { id: 'notifications', label: 'Notifications', icon: 'bell', group: 'Laki' },
+  { id: 'git', label: 'Git & worktrees', icon: 'fork', group: 'Laki' },
+  { id: 'pr', label: 'Pull requests', icon: 'pr', group: 'Laki' },
+  { id: 'appearance', label: 'Theme & type', icon: 'palette', group: 'Laki' },
+  { id: 'layout', label: 'Layout', icon: 'layout', group: 'Laki' },
+  { id: 'extras', label: 'Extras', icon: 'brush', group: 'Laki' },
+  { id: 'needs', label: 'Needs you', icon: 'inbox', group: 'Laki' },
+  { id: 'terminal', label: 'Terminal', icon: 'terminal', group: 'Laki' },
+  { id: 'keys', label: 'Keys', icon: 'keyboard', group: 'Laki' },
+  { id: 'resources', label: 'Resources', icon: 'memory', group: 'Laki' },
+  { id: 'usage', label: 'Usage', icon: 'barChart', group: 'Laki' },
+  { id: 'achievements', label: 'Achievements', icon: 'trophy', group: 'Laki' },
+  { id: 'notes', label: 'Release notes', icon: 'file', group: 'Laki' },
+  { id: 'presets', label: 'Agents & profiles', icon: 'agent', group: 'Agents' },
+  { id: 'memory', label: 'Global memory', icon: 'bulb', group: 'Agents' },
+  { id: 'templates', label: 'Prompt templates', icon: 'pencil', group: 'Agents' },
+  { id: 'actions', label: 'Actions', icon: 'run', group: 'Agents' },
+  { id: 'skill', label: 'Agent skill', icon: 'import', group: 'Agents' },
+  { id: 'ai', label: 'AI', icon: 'ai', group: 'Agents' },
+  { id: 'voice', label: 'Voice', icon: 'mic', group: 'Agents' },
+  { id: 'open', label: 'Open in', icon: 'code', group: 'Connect' },
+  { id: 'webhook', label: 'Phone pushes', icon: 'bell', group: 'Connect' },
+  { id: 'telegram', label: 'Telegram', icon: 'send', group: 'Connect' },
+  { id: 'widgets', label: 'Extensions', icon: 'panel', group: 'Connect' },
+  { id: 'tunnels', label: 'Tunnels', icon: 'share', group: 'Connect' },
+  { id: 'remote', label: 'Remote access', icon: 'globe', group: 'Connect' },
+  { id: 'security', label: 'Security', icon: 'lock', group: 'Connect' },
+  { id: 'simulator', label: 'Simulators', icon: 'phone', group: 'Connect' },
+]

@@ -1,4 +1,4 @@
-import { PACKS } from './iconPacks.ts'
+import { TABLER } from './iconPacks.ts'
 // Laki's line icons: 16×16 stroke paths (currentColor; github filled), the app's (ui.tsx' Icon) and extensions' (an
 // icon by name: a button's face, the UI kit's elements, drawn as SVG by widgetUi.ts); past the app's, generic ones for
 // extensions (ICON_GROUPS), drawn by hand on the same grid
@@ -387,7 +387,11 @@ export const emojiOf = (s: unknown) => (t => (t && t.length <= 16 && !/[\p{L}\s]
 // extension); a name stays the name in any pack (a project's, an extension's), one a pack lacks is drawn by Laki's own.
 // ponytail: the bubbles' and the screenshot editor's own icons (floater.ts, annotate.ts) stay Laki's, and a JS page's
 // laki.ui icons change as it loads again; no Phosphor (fills, not lines: no width to pick)
-export type IconPack = 'laki' | keyof typeof PACKS
+export type IconPack = 'laki' | 'tabler' | 'lucide'
+// Lucide's shapes (50 KB) only once they're asked for: the window's first load has Tabler's alone, which stand in the
+// moment they take to come (then everything is drawn again)
+const packs: { tabler: Record<string, string>; lucide?: Record<string, string> } = { tabler: TABLER }
+export const lucideLoad = () => (packs.lucide ? Promise.resolve() : import('./iconLucide.ts').then(m => ((packs.lucide = m.LUCIDE), (look = { ...look }), turned())))
 export const ICON_PACKS: [IconPack, string][] = [['tabler', 'Tabler'], ['lucide', 'Lucide'], ['laki', 'Laki']]
 export const ICON_WIDTHS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5]
 export const ICON_SIZES = [12, 13, 14, 15, 16, 18]
@@ -406,12 +410,17 @@ export const onIconLook = (f: () => void) => (heard.add(f), () => void heard.del
 export function setIconLook(l: IconLook) {
   if (l.pack === look.pack && l.width === look.width && l.size === look.size) return
   look = l
+  turned()
+  if (l.pack === 'lucide') void lucideLoad()
+}
+function turned() {
   turns++
   queueMicrotask(() => heard.forEach(f => f())) // not as it's set: App sets it while it renders
 }
 // a name as drawn: its viewBox's side, its shapes as markup, its stroke's width, filled or not
 export function iconOf(name: IconName, l: IconLook = look) {
-  const own = l.pack !== 'laki' && Object.hasOwn(PACKS[l.pack], name) ? PACKS[l.pack][name] : undefined // hasOwn: a name off an extension's widget.json is any string
+  const pack = l.pack === 'laki' ? undefined : l.pack === 'lucide' && packs.lucide ? packs.lucide : packs.tabler
+  const own = pack && Object.hasOwn(pack, name) ? pack[name] : undefined // hasOwn: a name off an extension's widget.json is any string
   if (own) return { box: 24, inner: own, sw: l.width, fill: false }
   return { box: 16, inner: `<path d="${ICONS[name]}"/>`, sw: +(((name === 'more' ? 2.4 : 1.4) * l.width) / 2).toFixed(3), fill: name === 'github' }
 }

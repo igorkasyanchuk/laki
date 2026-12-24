@@ -2,7 +2,7 @@
 // section), without the Settings page: that loads as it opens (Dialogs.tsx' lazy pages). Settings.tsx re-exports it
 import { smoothMs } from './text'
 import type { FontWeight } from '@xterm/xterm'
-import { SECTIONS } from '../../shared/settingsMap'
+import { SECTIONS } from '../../shared/settingsSections'
 import { aiOn, botsOn, type Design, flowsOn, FONT_SIZE, SCROLL, specsOn } from '../../shared/types'
 import type { AppSettings } from './Settings'
 import type { IconName } from './ui'

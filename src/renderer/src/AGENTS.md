@@ -56,6 +56,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/announce.ts` | screen readers: asks and finishes as one line for App's live region (`SayRegion`), at most every 5 s, merged (`sayLine`, `announcer`: pure, `test/announce.test.ts`) |
 | `src/renderer/src/useDaemon.ts` | App's daemon connection: every event (`api.on`) to its state, notification, toast or answer, and the bridge's (a notification's tab, laki:// links, the menu bar's screenshot); `DaemonCtx`, App's setters, refs and handlers it reads (the first render's, connected once) |
 | `src/renderer/src/menus.ts` | `menusOf`: the ⋯ and right-click menus of a workspace (`wsMenu`), a tab (`tabMenu`), a file (`fileMenu`) and a project (`projectActions`), and the sidebar's *Show ›* (`showItems`) |
+| `src/renderer/src/sideLook.ts` | the sidebar's look as attributes and variables (`phAttrs`, `phVars`, `sideVars`, `sideAttrs`), apart from SettingsLook.tsx so the window doesn't load Settings' map |
 | `src/renderer/src/botCards.ts` | U163: the Bots Board's closed cards (this window only): `cardKey`, `isClosed`, `closeCard` |
 | `src/renderer/src/listFilter.ts` | A list's quick filter, pure (U73): `matchWords`, `listMatch` (every word in an item's name, group, project or state), `stepIn` (the arrows' pick); Bots.tsx' list, Workflows.tsx' index |
 | `src/renderer/src/menuModel.ts` | Menus: macOS: Laki's menu items as a plain list for main's `menu-popup` (guards.ts `menuModelOk` checks it), colors as a submenu, each run by its id |
@@ -115,7 +116,8 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/LockCard.tsx`, `lockCard.css` | a changed lock file as what it means (fileRead's `lock`), over its diff in Changes and Review (lazy) |
 | `src/renderer/src/dock.ts` | Settings › Appearance › Dock icon: the mark and `icons/*.svg`, drawn to a PNG for main's `dock-icon` IPC (`app.dock.setIcon`; kept as userData's `dock-icon.png`, set as the next start begins) |
 | `src/renderer/src/drafts.ts` | The Reader box's unsent text per tab (`keepDraft`, `flushDraft`), and `carryDraft`: New session and Trim and fork take it to the new tab; `chatDraftRows`: the bots' and Laki AI's boxes' (PromptInput.tsx `useDraft`) for ⌘K's Drafts |
-| `src/renderer/src/RemoteServers.tsx` | X10 (a spike): other Lakis, read only: `ServersSide` (the sidebar: projects, workspaces, asks with Open) and `ServersSection` (Settings › Remote access › Servers) |
+| `src/renderer/src/RemoteServers.tsx` | X10 (a spike): other Lakis, read only: `ServersSide` (the sidebar: projects, workspaces, asks with Open) |
+| `src/renderer/src/SettingsServers.tsx` | X10: `ServersSection` (Settings › Remote access › Servers), out of the window's load |
 | `src/renderer/src/ChatMedia.tsx` | V22: pictures, GIFs and videos an answer points at, from what its chat may show (aiMedia): `MediaRow`, `MediaBig` (Thumbs' big view too) |
 | `src/renderer/src/UiBlock.tsx` | F15: a laki-ui block drawn with the UI kit in a shadow root: the Reader's, and Laki AI's and a bot's chat (`ChatUi`: send or fill) |
 | `src/renderer/src/UserMsg.tsx` | U19: a message you sent, its bar on hover (`UserMsgActions`: Copy, Edit, Edit from here, Send again, Delete) and `chatActs` (a Laki AI chat's: Laki AI, a bot's, a spec's, the studio's; Edit from here and Delete through `aiRewind`, asked first when answers follow); the Reader's and Side chat's take Copy, Edit and Send again |

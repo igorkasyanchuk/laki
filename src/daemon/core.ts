@@ -40,7 +40,7 @@ import { promptAdd, promptNoise, typedOf } from '../shared/promptHistory.ts'
 import { CAPS } from '../shared/caps.ts'
 import { opencodeLines } from '../shared/modelParse.ts'
 import { VERSION } from '../shared/version.ts'
-import { emojiOf, isIconName, lookOf, setIconLook } from '../shared/icons.ts'
+import { emojiOf, isIconName, lookOf, onIconLook, setIconLook } from '../shared/icons.ts'
 import { planDone, planFrom, stepsPct, stepsPlan, type TabPlan } from '../shared/todos.ts'
 import { loopCmd, loopFeed, loopNew, type LoopSeen } from '../shared/loop.ts'
 import { usual, USUAL_KEEP, USUAL_MIN } from '../shared/nextStep.ts'
@@ -354,7 +354,7 @@ export function load() {
   state.todos ??= []
   state.reminders ??= []
   state.flows ??= []
-  setIconLook(lookOf(state.settings)) // the UI kit's icons in an extension: the pack the app has
+  onIconLook(changed), setIconLook(lookOf(state.settings)) // the UI kit's icons in an extension: the pack the app has (changed: Lucide's come a moment later)
   for (const [ws, g] of Object.entries(state.widgetGrants ?? {})) {
     const keep = g.filter(k => k.includes('#')) // an Always from before its hash (widgetTools.ts grantKey): asked again, once
     if (keep.length) state.widgetGrants![ws] = keep
