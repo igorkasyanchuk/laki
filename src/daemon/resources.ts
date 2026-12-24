@@ -63,7 +63,8 @@ export async function scanPorts() {
     }
     const next = new Map<string, number[]>()
     const nextProcs = new Map<string, Record<number, Proc>>()
-    const out = want.size ? (await lsof([`-iTCP:${[...want.keys()].join(',')}`, '-sTCP:LISTEN', '-Fpcn'])).out : ''
+    const { out, slow } = want.size ? await lsof([`-iTCP:${[...want.keys()].join(',')}`, '-sTCP:LISTEN', '-Fpcn']) : { out: '', slow: false }
+    if (slow) return // cut before it said all: the last scan stands, no server gone and back
     if (out.trim()) {
       const kids = new Map<number, number[]>()
       const comm = new Map<number, string>() // each one's program, by name
@@ -353,12 +354,19 @@ const bgCommand = (t: Tab) => !!meterView(t).background?.now.length
 // F95: the scan looks for $PORT alone, so what these tabs' own processes listen on (any port) is asked for here, as one is
 // about to lose its process, never on a timer: a port each, or UNSURE when lsof was too slow to say (the tab stays)
 const UNSURE = 'a port'
-async function listening(tabs: Tab[]): Promise<Map<string, string>> {
+// servers: not what an agent runs for itself (no shell between, as the scan's own: an MCP server, OpenCode's own port)
+async function listening(tabs: Tab[], servers = false): Promise<Map<string, string>> {
   const out = new Map<string, string>()
-  const live = tabs.flatMap(t => (s => (s && !s.exited ? [{ id: t.id, pid: s.pty.pid }] : []))(sessions.get(t.id)))
+  const live = tabs.flatMap(t => (s => (s && !s.exited ? [{ id: t.id, pid: s.pty.pid, agent: t.kind === 'agent' }] : []))(sessions.get(t.id)))
   if (!live.length) return out
   const tree = trees(await psAll())
-  const tabOf = new Map(live.flatMap(x => [x.pid, ...tree(x.pid).map(r => r.pid)].map(pid => [pid, x.id] as const)))
+  const tabOf = new Map(live.flatMap(x => {
+    const rows = tree(x.pid) // a parent before its own
+    const own = new Set([x.pid])
+    for (const r of rows) if (own.has(r.ppid) && !SHELLS.test(basename(r.cmd.split(' ')[0]))) own.add(r.pid)
+    return [x.pid, ...rows.map(r => r.pid)].filter(pid => !(servers && x.agent && own.has(pid))).map(pid => [pid, x.id] as const)
+  }))
+  if (!tabOf.size) return out
   const r = await lsof(['-p', [...tabOf.keys()].join(','), '-iTCP', '-sTCP:LISTEN', '-Fpn'])
   if (r.slow) for (const x of live) out.set(x.id, UNSURE)
   let id: string | undefined
@@ -375,7 +383,7 @@ export async function behind(tabs: Tab[]): Promise<(t: Tab) => string | undefine
   return t => (bgCommand(t) ? 'a background command runs' : (p => p && `it listens on ${p === UNSURE ? p : `port ${p}`}`)(ports.get(t.id)))
 }
 // a server of the workspace's on any port, now: before Laki removes or empties it by itself (pr.ts, buildOut.ts)
-export const servesNow = async (ws: string) => (await listening(state.tabs.filter(t => t.workspace === ws))).size > 0
+export const servesNow = async (ws: string) => (await listening(state.tabs.filter(t => t.workspace === ws), true)).size > 0
 // R59: asleep it would lose something: a bot hasn't read its result yet (botFollow.ts; a day at most), or its chat left a
 // command running in the background, which its process' end kills (BG_MS at most: a watcher never ends)
 function stillNeeded(t: Tab, now: number) {

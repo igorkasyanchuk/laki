@@ -406,7 +406,7 @@ test('Needs you and ⌘J: waiting oldest first, fresh finishes newest first, sta
 
 test("S6: DATA_SECRETS hides the MCP share key, hook deliveries, starts, tool days and the rotated log from a sandboxed claude; debt's SECURITY names their files", () => {
   const hidden = (name: string) => DATA_SECRETS.some(g => new RegExp(`^${g.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*')}$`).test(name))
-  for (const f of ['mcp-share.key', 'hook-deliveries.json', 'starts.json', 'tool-days.json', 'daemon.log', 'daemon.log.1', 'daemon.log.2', 'state.json.123.ab12cd34.tmp', 'tabkeys', 'bots', 'shared' /* S74 */]) assert.ok(hidden(f), f)
+  for (const f of ['mcp-share.key', 'hook-deliveries.json', 'starts.json', 'tool-days.json', 'daemon.log', 'daemon.log.1', 'daemon.log.2', 'state.json.123.ab12cd34.tmp', 'clients.json.unread-1766570000000', 'mail.json.unread-1766570000000', 'tabkeys', 'bots', 'shared' /* S74 */]) assert.ok(hidden(f), f)
   for (const f of ['src/daemon/mcpShare.ts', 'src/shared/osc52.ts', 'src/daemon/safe.ts']) assert.ok(SECURITY.has(f) && existsSync(new URL(`../${f}`, import.meta.url)), f)
 })
 
@@ -745,6 +745,24 @@ test('R7: writeAtomic and readJson', t => {
   writeFileSync(join(d, 'data', 'empty.json'), '')
   assert.equal(readJson(join(d, 'data', 'empty.json')), undefined)
   assert.ok(existsSync(join(d, 'data', 'empty.json')), 'an empty one is no loss')
+})
+
+// R148: a bot's chats, events and batches, the Review tab's comments and the consults are Laki's own stores too
+test("R148: a bot's chat that can't be read is kept aside as well, its work folder's files never", { skip: process.getuid?.() === 0 && 'root reads all' }, t => {
+  const was = process.env.LAKI_HOME
+  const d = mkdtempSync(join(tmpdir(), 'laki-r148-'))
+  t.after(() => (was === undefined ? delete process.env.LAKI_HOME : (process.env.LAKI_HOME = was), rmSync(d, { recursive: true, force: true })))
+  process.env.LAKI_HOME = d
+  const kept = (f: string) => {
+    mkdirSync(join(d, f, '..'), { recursive: true })
+    writeFileSync(join(d, f), '{"chat":["all of it"]}')
+    chmodSync(join(d, f), 0)
+    assert.equal(readJson(join(d, f)), undefined)
+    writeAtomic(join(d, f), '{"chat":[]}')
+    return readdirSync(join(d, f, '..')).some(n => n.includes('.json.unread-'))
+  }
+  for (const f of ['bots/b1/chat.json', 'bots/b2/threads/t1.json', 'bots/b3/events.json', 'review-notes/w1.json', 'consults/w1.json']) assert.ok(kept(f), f)
+  assert.ok(!kept('bots/b4/work/package.json'))
 })
 
 // R148: there, but not read now: the next save keeps it aside instead of writing an empty store over it

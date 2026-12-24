@@ -1327,7 +1327,11 @@ test('R152: a Done: while its Done check is over to the user: said back, and it 
   await until(async () => (await now()).check?.status === 'over', 'over to the user', 30000)
   const last = (h: any) => JSON.stringify(h.body.messages.at(-1))
   await until(() => or.hits.some((h: any) => last(h).includes('[Laki] Not done yet: Done check failed (login)')), 'said back')
-  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn over')
+  // its turns over: the check's last failure may wake it once more
+  for (let k = -1; k !== or.hits.length; await sleep(800)) {
+    k = or.hits.length
+    await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn over')
+  }
   assert.notEqual((await now()).fromBot.stopped, true, 'still followed')
   // a later pass: its Done: is taken
   const n = or.hits.length

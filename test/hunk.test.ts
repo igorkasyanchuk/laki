@@ -335,13 +335,30 @@ test("R153: diff with the sig it has: same while nothing moved; an edit, a new f
   d = await whole('a commit')
   assert.deepEqual(await ask(d.sig), { same: true })
 })
-test("R153: Review keeps a file you loaded by itself while it is as it was; changed: read again; gone or in the diff: neither", async () => {
+test("R153: a submodule's next commit, which git's status says nothing new of, is read", async t => {
+  const rig = await world(t)
+  const ws = await setup(rig, { 'a.js': 'one\n' })
+  const lib = join(ws.path, 'lib')
+  const libGit = (...a: string[]) => execFileSync('git', ['-C', lib, ...a], { env: rig.env, encoding: 'utf8' }).trim()
+  const next = (text: string) => (writeFileSync(join(lib, 'src', 'a.txt'), text), libGit('commit', '-qam', text.trim()), libGit('rev-parse', 'HEAD'))
+  mkdirSync(join(lib, 'src'), { recursive: true })
+  execFileSync('git', ['init', '-q', '-b', 'main', lib], { env: rig.env })
+  writeFileSync(join(lib, 'src', 'a.txt'), 'a\n')
+  libGit('add', '-A'), libGit('commit', '-qm', 'a')
+  gitIn(rig, ws, 'add', 'lib'), gitIn(rig, ws, 'commit', '-qm', 'lib')
+  const ask = (have: string) => rig.rpc('diff', { ws: ws.id, uncommitted: true, have })
+  const b = next('b\n')
+  const d = await ask('')
+  assert.ok(d.diff.includes(`+Subproject commit ${b}`), d.diff)
+  const c = next('c\n')
+  assert.ok((await ask(d.sig ?? '')).diff?.includes(`+Subproject commit ${c}`), 'the new one')
+})
+
+test("R153: Review reads a file you loaded by itself again as the changes move, its counts as they were or not; gone or in the diff: let go", async () => {
   const { loadedNow } = await import('../src/renderer/src/text.ts')
-  const row = (path: string, add = 1, status = 'A') => ({ path, add, del: 0, status })
-  const was = [row('a'), row('b'), row('c'), row('d')]
-  assert.deepEqual(loadedNow(['a', 'b', 'c', 'd'], was, [row('a'), row('b', 2), row('d')], new Set(['a', 'b', 'c'])), { keep: ['a'], again: ['b'] })
-  assert.deepEqual(loadedNow(['a'], was, [row('a', 1, 'M')], new Set(['a'])), { keep: [], again: ['a'] })
-  assert.deepEqual(loadedNow([], was, was, new Set()), { keep: [], again: [] })
+  const row = (path: string) => ({ path, add: 0, del: 0, status: 'A' }) // a new file past the first 100: no counts, edited or not
+  assert.deepEqual(loadedNow(['a', 'b', 'c', 'd'], [row('a'), row('b'), row('d')], new Set(['a', 'b', 'c'])), ['a', 'b'])
+  assert.deepEqual(loadedNow([], [row('a')], new Set(['a'])), [])
 })
 
 // generated files (shared/overlap.ts generatedOf, files.ts genMark): Changes and Review fold them, nothing else changes

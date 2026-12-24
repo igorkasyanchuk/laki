@@ -26,7 +26,7 @@ import { chunked } from './ship.ts'
 import { chatRead, usageWs } from './meters.ts'
 import { aiOnce, hasKey, sysArgs } from './ai.ts'
 import { accountEnv, accountFor, accountNamed, homeDir } from './accounts.ts'
-import { redact, transcriptOf } from './share.ts'
+import { redact, transcriptOf, turnCostOf } from './share.ts'
 import { execGroup, own } from './resources.ts'
 import { wsDir } from './sparse.ts'
 
@@ -525,7 +525,7 @@ const readKept = (ws: Workspace): Kept => readJson<Kept>(keptFile(ws.id)) ?? { r
 // the turn's cost so far, as the Reader has it (claude's usage at API prices: share.ts chatOf)
 const costOf = (tab: Tab) => {
   try {
-    return tab.preset === 'claude' ? chatRead({ tab: tab.id }).said?.findLast(x => x.who === 'you')?.cost : undefined
+    return tab.preset === 'claude' ? turnCostOf(chatRead({ tab: tab.id }).said ?? []) : undefined
   } catch {}
 }
 const waits = new Map<string, Promise<unknown>>() // by workspace: one change of its list at a time

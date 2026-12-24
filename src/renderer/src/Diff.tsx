@@ -1293,7 +1293,12 @@ export function useGhViewed(api: PanelApi, ws: string, pr?: number) {
   const marks = useRef(viewedMarks()).current // R100: a failed call never undoes a newer click
   const [mine, setMine] = useState<Record<string, string>>({})
   useEffect(() => setMine({}), [ws])
-  useEffect(() => setMine(m => Object.fromEntries(Object.entries(m).filter(([p, v]) => gh?.files[p] !== v))), [gh]) // kept until GitHub's answer has them (one asked for before the tick doesn't)
+  // kept until GitHub's answer has them (one asked for before the tick doesn't); looked at again once they're sent: the same
+  // answer again draws nothing (useLoad), so a tick taken back would stay over what GitHub says later
+  const now = useRef(gh)
+  now.current = gh
+  const settle = () => setMine(m => Object.fromEntries(Object.entries(m).filter(([p, v]) => now.current?.files[p] !== v)))
+  useEffect(settle, [gh])
   const [err, setErr] = useState('')
   const viewedOf = (p: string): string | undefined => mine[p] ?? gh?.files[p]
   const line = useRef(Promise.resolve()) // every mark's calls in one line: a later click's never lands before an earlier one's
@@ -1310,6 +1315,7 @@ export function useGhViewed(api: PanelApi, ws: string, pr?: number) {
     line.current = ps
       .reduce((chain, p) => chain.then(() => api.setViewed(p, on, gh.id)).then(() => void sent++), line.current)
       .catch(e => (setMine(m => ({ ...m, ...marks.back(ps.slice(sent), seen, was) })), setErr(String(e?.message ?? e)), reload())) // then GitHub's own, read again
+      .then(settle)
   }
   return { viewedOf, mark, err }
 }

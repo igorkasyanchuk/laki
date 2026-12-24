@@ -1311,14 +1311,10 @@ export function latestSays(left: LeftAt | null, said: ReaderLine[], total: numbe
 }
 // F82: Tell the agent, in the failed setup's strip: what it says, its output quoted as data
 export const setupSaid = (f: SetupFail) => `This worktree's setup script ended with code ${f.code}, so what it installs or makes may be missing. Find out why, fix it, then go on with your task.${f.lines.length ? ` Its last lines, from ${untrusted('the script')}\n${fenced(f.lines.join('\n'))}` : ''}`
-// R153: Review's files whose diff you loaded by itself (paths), as the changes are read again: still left out (out) and as
-// they were (added, removed, status): kept; changed: read again; gone, or in the diff now: neither
-type DiffRow = { path: string; status: string; add?: number; del?: number }
-export function loadedNow(paths: string[], was: DiffRow[], now: DiffRow[], out: Set<string>) {
-  const as = (rows: DiffRow[], p: string) => (r => r && `${r.status} ${r.add} ${r.del}`)(rows.find(r => r.path === p))
-  const here = paths.filter(p => out.has(p) && as(now, p) !== undefined)
-  return { keep: here.filter(p => as(now, p) === as(was, p)), again: here.filter(p => as(now, p) !== as(was, p)) }
-}
+// R153: Review's files whose diff you loaded by itself (paths), as the changes moved: the ones still there and left out
+// (out), each shown as it was till it's read again. Which of them moved can't be told from their rows: a new file past the
+// first 100 has no counts, and an edit may leave the counts as they were
+export const loadedNow = (paths: string[], now: { path: string }[], out: Set<string>) => paths.filter(p => out.has(p) && now.some(r => r.path === p))
 // U104: a message that wasn't sent, back in the box before what you typed meanwhile
 export const unsentInto = (unsent: string, now: string) => (!now.trim() ? unsent : !unsent.trim() ? now : `${unsent.trimEnd()}\n\n${now}`)
 // what you send takes the Reader to its end, unless Settings turned that off: you stay where you were reading

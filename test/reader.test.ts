@@ -5,7 +5,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, 
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, sleep, until } from './helpers.ts'
-import { chatOf } from '../src/daemon/share.ts'
+import { chatOf, turnCostOf } from '../src/daemon/share.ts'
 import { matchesIn, stepTo } from '../src/renderer/src/findText.ts'
 import { typedOf } from '../src/shared/promptHistory.ts'
 import { runsLabel } from '../src/shared/modelLabel.ts'
@@ -702,6 +702,18 @@ test('U132: a message typed into a running claude turn is a line of yours, a bac
   const q = (o: object) => line({ type: 'attachment', attachment: { type: 'queued_command', ...o } })
   const said = chatOf('claude', line({ type: 'user', message: { content: 'Fix it' } }) + line({ type: 'assistant', message: { content: [{ type: 'text', text: 'On it.' }] } }) + q({ prompt: 'and the tests', commandMode: 'prompt' }) + q({ prompt: '<task-notification>done</task-notification>', commandMode: 'task-notification' }) + q({ prompt: [{ type: 'text', text: 'like this' }, { type: 'image' }], commandMode: 'prompt' }))
   assert.deepEqual(said.map(x => [x.who, x.text]), [['you', 'Fix it'], ['agent', 'On it.'], ['you', 'and the tests'], ['you', 'like this'], ['you', '[an image]']])
+})
+
+test("U132: a turn's cost has what came after a message typed into it; the turn before stays out", () => {
+  const ans = (id: string) => line({ type: 'assistant', message: { id, model: 'claude-opus-4-5', usage: { input_tokens: 100_000, output_tokens: 1000 }, content: [{ type: 'text', text: id }] } })
+  const you = (text: string) => line({ type: 'user', message: { content: text } })
+  const mid = line({ type: 'attachment', attachment: { type: 'queued_command', prompt: 'and the tests', commandMode: 'prompt' } })
+  const cost = (jsonl: string) => turnCostOf(chatOf('claude', jsonl, [], undefined, new Map()))
+  const one = cost(you('Fix it') + ans('a'))!
+  assert.ok(one > 0)
+  assert.equal(cost(you('Before') + ans('z') + you('Fix it') + ans('a') + mid + ans('b')), one * 2)
+  assert.equal(cost(you('Fix it') + ans('a') + mid), one, 'nothing came after it yet')
+  assert.equal(cost(you('Fix it')), undefined)
 })
 
 test("U133: readingAt: at the end of a tall answer its start is offered; inside it, how far; one that fits, or whose start is in sight, nothing", () => {

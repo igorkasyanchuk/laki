@@ -164,7 +164,11 @@ async function diffSig(ws: Workspace, from: string, how: unknown[], only: string
   try {
     const [[top, head], st] = await Promise.all([git(ws, 'rev-parse', '--show-toplevel', 'HEAD').then(o => o.split('\n')), exec(ws, 'git', ['--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=all', ...only]).then(r => r.stdout)])
     const h = createHash('sha1').update(JSON.stringify([how, from, head, st]))
-    for (const e of st.split('\0')) if (e) (s => h.update(`${s?.size} ${s?.mtimeNs} ${s?.ctimeNs}\n`))(lstatSync(join(top, e.slice(3)), { bigint: true, throwIfNoEntry: false })) // a rename's old name: gone, whatever's cut off it
+    for (const e of st.split('\0').filter(Boolean)) {
+      const s = lstatSync(join(top, e.slice(3)), { bigint: true, throwIfNoEntry: false }) // a rename's old name: gone, whatever's cut off it
+      if (s?.isDirectory()) return // a submodule, a repo inside: a new commit there changes neither its folder nor this status
+      h.update(`${s?.size} ${s?.mtimeNs} ${s?.ctimeNs}\n`)
+    }
     return h.digest('hex')
   } catch {
     return // no commit yet, a file in a folder that went: whole

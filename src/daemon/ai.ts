@@ -56,7 +56,7 @@ import { inBatches } from '../shared/batch.ts'
 import { retried } from './aiRetry.ts'
 import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
-import { botKeyDrop, botTurnEnd, botChat, findBot, turnMay, type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botsWake, type BotFrom } from './bots.ts'
+import { acting, botKeyDrop, botTurnEnd, botChat, findBot, turnMay, type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botsWake, type BotFrom } from './bots.ts'
 import type { BotWake } from './bots.ts'
 import { clientBotTurn } from './clientBots.ts'
 import { batchPick } from './botBatch.ts'
@@ -2188,8 +2188,7 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
   const target = act.kind === 'relay' ? undefined : state.workspaces.find(w => w.id === act.id)
   if (p.auto && ['merge', 'automerge', 'ship', 'archive'].includes(act.kind) && notMine(t, target)) throw new Error(target ? refuseMine(act.label, 'not done') : `${act.label} is gone: not done. Say so in a line`)
   if (act.kind === 'batch') return batchPick(act.id, act.text ?? '', Number(p.n), rpc).then(said => (Object.assign(m.ask!, { picked: pick }), p.auto || say(t, 'user', pick), { said: (say(t, 'ai', said), true) }), (e: Error) => (p.auto && say(t, 'error', `${act.label}: ${e.message}`), Promise.reject(e))) // W8, S85: its picks past its caller's gates first: refused, the card stays open
-  m.ask.picked = pick
-  if (!p.auto) say(t, 'user', pick)
+  void ((m.ask.picked = pick), p.auto || say(t, 'user', pick))
   if (act.kind === 'route') return { said: (say(t, 'ai', await routePick(findBot(act.id), t.id, act, Number(p.n), (o, was, ok) => aiAsk(o, rpc, was, ok))), true) } // A26: a not-sure message's place
   const on = act.kind === 'widget'
   const NOT: Partial<Record<AiAct['kind'], string>> = { run: 'Not run.', profile: 'Not saved.', merge: 'Not merged.', automerge: 'Not merged.', ship: 'Not shipped.', relay: 'Not sent.', routine: 'Not saved.', vault: 'Not saved.', bot: 'Not made.' }
@@ -2203,6 +2202,7 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
     if (!now.on) t.chat.push({ role: 'ai', text: turnOn(act, now.text), at: (t.at = Date.now()), ask: { id: randomBytes(6).toString('hex'), options: m.ask.options, act: { ...act, hash: now.hash } } }), changed(t)
     throw new Error(why)
   }
+  acting.add(m.ask.id)
   try {
     if (now) {
       await rpc('widgetSet', { id: act.id, on: true, seen: now.hash }) // the user's pick: no agent's
@@ -2267,7 +2267,7 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
   } catch (e) {
     say(t, 'error', `${act.label}: ${(e as Error).message}`)
     throw e
-  }
+  } finally { acting.delete(m.ask.id) }
 }
 const turnOn = (a: AiAct, what: string) => `Turn on ${a.label}? ${what}`
 // a command in a shell (laki_run, laki_shell's run): shown as it will run, in a fence longer than any it has

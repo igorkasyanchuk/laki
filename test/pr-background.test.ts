@@ -1,7 +1,7 @@
 // PR work on a timer, against the fake gh: the scans' GitHub quota, a merged PR's workspace archived, idle ones archived.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, gitAtOnce, until, sleep, shared } from './helpers.ts'
@@ -223,6 +223,25 @@ test('archiveIdle keeps a workspace with a working agent, a queued message, a de
   assert.deepEqual(await tick(), [], 'a script')
   await rig.rpc('tabClose', { id: script.id })
   assert.deepEqual(await tick(), [ws.id], 'told not to keep it')
+})
+
+// F95: servesNow asks for every port of its tabs' processes, not only $PORT
+test("archiveIdle: a port the agent's own process has (an MCP server's) keeps no workspace; a server its shell started does", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi' })
+  const tab = await until(async () => (x => x?.status === 'idle' && x)(await rig.tab(ws.id)), 'first turn')
+  const pty = (await rig.rpc('resources')).tabs.find((x: any) => x.tab === tab.id).procs[0].pid
+  const ghost = 4194304 // no process: Linux's and macOS's pids stay below it
+  const stand = (name: string, body: string) => (writeFileSync(join(rig.home, 'bin', name), `#!/bin/sh\n${body}`), chmodSync(join(rig.home, 'bin', name), 0o755))
+  stand('ps', `/bin/ps "$@"\ncase "$*" in *rss=*) printf '%s\\n' '${ghost} ${pty} 1 0.0 node mcp.js' '${ghost + 1} ${pty} 1 0.0 /bin/zsh -c npm run dev' '${ghost + 2} ${ghost + 1} 1 0.0 node server.js' ;; esac\n`)
+  const listens = (pid: number) => stand('lsof', `case "$*" in *${pid}*-Fpn*) printf 'p${pid}\\nn127.0.0.1:5173\\n'; exit 0 ;; esac\nexit 1\n`)
+  await rig.rpc('settingsSet', { archiveIdle: 3, archiveIdleKeepPR: false })
+  const tick = () => rig.rpc('archiveIdleTick', { now: Date.now() + 4 * 86400e3 })
+  listens(ghost + 2)
+  assert.deepEqual(await tick(), [], 'a dev server its shell started')
+  listens(ghost)
+  assert.deepEqual(await tick(), [ws.id], "the agent's own")
 })
 
 test('F65: idle past the period with unfinished work: why and how long on its view; a pinned one, one touched again or shipped: none', async t => {

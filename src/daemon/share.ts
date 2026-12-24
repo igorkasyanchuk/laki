@@ -12,7 +12,8 @@ import { costOf, type CtxLast, type Found, type Goal, guardPrice, type Parts, pa
 import { codexRateWindows } from './usage.ts'
 import { maskSecrets, SECRETS } from '../shared/secrets.ts'
 
-export type Said = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new' | 'think'; text: string; took?: number /* think: how long it thought, ms */; kid?: Kid /* #2: a codex subagent's launch (its own tool line) */; found?: Found[]; shown?: SaidShow[] /* F39: its laki_show calls */; ids?: string[] /* C31, a tool run's in the Reader: each line's call id ('': none) */; bad?: number[] /* its lines whose call failed */; fail?: number; stopped?: true; at?: number; end?: number; cost?: number } // F6: at, end: its first and last line's time (the transcript's); cost: on a `you`, what the turn it started cost so far (claude's usage at API prices; none: a model with no price, codex) // fail: a run of tool calls', how many failed (claude's is_error: the Reader's Hide successful keeps that run); stopped: you stopped the turn there (Esc): a prompt of yours with it had no answer (the Reader's Edit and resend); new: the Reader's line where the tab's next chat (a /clear) begins (meters.ts chatRead)
+export type Said = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new' | 'think'; text: string;
+  mid?: true /* U132: typed into a running turn: it starts none */; took?: number /* think: how long it thought, ms */; kid?: Kid /* #2: a codex subagent's launch (its own tool line) */; found?: Found[]; shown?: SaidShow[] /* F39: its laki_show calls */; ids?: string[] /* C31, a tool run's in the Reader: each line's call id ('': none) */; bad?: number[] /* its lines whose call failed */; fail?: number; stopped?: true; at?: number; end?: number; cost?: number } // F6: at, end: its first and last line's time (the transcript's); cost: on a `you`, what the turn it started cost so far (claude's usage at API prices; none: a model with no price, codex) // fail: a run of tool calls', how many failed (claude's is_error: the Reader's Hide successful keeps that run); stopped: you stopped the turn there (Esc): a prompt of yours with it had no answer (the Reader's Edit and resend); new: the Reader's line where the tab's next chat (a /clear) begins (meters.ts chatRead)
 
 // #2: a codex subagent (spawn_agent) on its launch's line in the parent's Reader: its thread (from the call's output,
 // else meters.ts' kidsInto matches them in order), its task, its steps (each tool call: the newest KID_STEPS; more: how many
@@ -180,6 +181,9 @@ export function sansThoughts(said: Said[]): Said[] {
   }
   return out
 }
+// the last turn's cost: what its message started and what came after each one typed into it (U132: mid)
+export const turnCostOf = (said: Said[]) =>
+  said.slice(Math.max(0, said.findLastIndex(x => x.who === 'you' && !x.mid))).reduce<number | undefined>((n, x) => (x.cost === undefined ? n : (n ?? 0) + x.cost), undefined)
 export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: Map<string, McpCall>, ids?: Map<string, number>, think = false): Said[] {
   let at: number | undefined // the line's time
   // a thought: from the line before it to its own (claude writes one as it ends); two in a row are one
@@ -235,7 +239,11 @@ export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: M
     if (agent === 'claude') {
       if (j.isSidechain || j.isMeta) continue // a subagent's, or what Laki or a command added
       // U132: a message typed into a running turn: written as an attachment where the turn took it in, never as a user's line
-      if (j.type === 'attachment' && j.attachment?.type === 'queued_command' && (j.attachment.commandMode ?? 'prompt') === 'prompt') for (const x of partsIn(j.attachment.prompt)) add('you', x.type === 'image' ? '[an image]' : x.text)
+      if (j.type === 'attachment' && j.attachment?.type === 'queued_command' && (j.attachment.commandMode ?? 'prompt') === 'prompt') {
+        const n = out.length
+        for (const x of partsIn(j.attachment.prompt)) add('you', x.type === 'image' ? '[an image]' : x.text)
+        for (const x of out.slice(n)) x.mid = true
+      }
       if (j.type !== 'user' && j.type !== 'assistant') continue
       if (j.type === 'assistant') spent(j)
       for (const x of partsIn(j.message?.content)) {

@@ -171,7 +171,7 @@ function ArtBody({ o, raw }: { o: Opened; raw: boolean }) {
 }
 // Artifacts: its own files and its workspaces', grouped by the day they came; a text one read in place
 // pdf: the daemon draws a PDF's pages (F58); an older one's: in Finder
-export function BotArtifacts({ b, pdf, at: atFile }: { b: BotView; pdf?: boolean; at?: string /* U163: the file to open as it comes (a Board card's chip) */ }) {
+export function BotArtifacts({ b, pdf, at: atFile, onAt }: { b: BotView; pdf?: boolean; at?: string /* U163: the file to open as it comes (a Board card's chip), once */; onAt?: () => void /* it's opened (or gone): not again as you come back */ }) {
   const opens = (name: string) => TEXT.test(name) || MEDIA.test(name) || (!!pdf && /\.pdf$/i.test(name))
   const [list, setList] = useState<Art[]>()
   const [err, setErr] = useState('')
@@ -217,7 +217,7 @@ export function BotArtifacts({ b, pdf, at: atFile }: { b: BotView; pdf?: boolean
   const page = (a: Art) => a.ws || !bridge /* a phone has no bot's page (botPage is the window's) */ ? void bridge?.openFile?.(a.path, a.path.replace(/\/[^/]*$/, '')) /* a workspace's page: its own viewer's way */ : void pageInfo(b.id, a.path).then(setBig, fail(setErr))
   const show = (a: Art) => (/\.html?$/i.test(a.name) ? page(a) : opens(a.name) ? read(a) : bridge?.openPath?.(a.path.replace(/\/[^/]*$/, '')))
   useEffect(load, [b.id])
-  useEffect(() => void (f => f && show(f))(atFile && list?.find(a => !a.ws && a.name === atFile)), [atFile, !list]) // U163
+  useEffect(() => void (atFile && list && ((f => f && show(f))(list.find(a => !a.ws && a.name === atFile)), onAt?.())), [atFile, !list]) // U163
   if (!list) return <p className="muted">{err || 'Looking…'}</p>
   if (!list.length)
     return (

@@ -23,10 +23,10 @@ export function nextRows(v0: View, project?: string, now = Date.now()): NextRow[
 }
 
 // the command that does it, where there's one; the rest is the app's
-const DOES: Partial<Record<StepId, (ws: string) => string>> = {
-  continue: ws => `laki send ${ws} continue`,
+const DOES: Partial<Record<StepId, (ws: string, step: Step) => string>> = {
+  continue: (ws, s) => `laki send ${s.tab ?? ws} continue`, // the tab that stopped: a workspace's is its first agent
   setup: ws => `laki run ${ws} setup`,
-  restack: ws => `laki restack ${ws}`,
+  restack: (ws, s) => `laki restack ${ws}${s.stack ? ' --all' : ''}`,
   archive: ws => `laki archive ${ws}`,
   look: ws => `laki diff ${ws}`,
   ship: ws => `laki ship ${ws} -m "…"`,
@@ -37,6 +37,6 @@ const MARK = { ask: '◆', bad: '✗', go: '›' }
 export function nextText(rows: NextRow[], width?: number): string {
   if (!rows.length) return 'Nothing needs you now.'
   const cut = (s: string) => (width && s.length > width ? `${s.slice(0, Math.max(1, width - 1))}…` : s)
-  const does = (r: NextRow) => (d => (d ? [cut(`    ${d(r.ws)}`)] : []))(DOES[r.step.id])
+  const does = (r: NextRow) => (d => (d ? [cut(`    ${d(r.ws, r.step)}`)] : []))(DOES[r.step.id])
   return [...rows.flatMap(r => [cut(`${MARK[r.step.tone!]} ${oneLine(r.name, 60)}  ${oneLine(r.step.label, 80)}${r.step.tip ? `: ${oneLine(r.step.tip)}` : ''}`), ...does(r)]), `${rows.length} need${rows.length === 1 ? 's' : ''} you`].join('\n')
 }

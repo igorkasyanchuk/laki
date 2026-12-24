@@ -866,4 +866,7 @@ test('F84: laki next: an ask, then a failing PR, with nothing of the ones at wor
   const row = { ws: 'w1', name: 'a\u001b[2Jb', project: 'x', step: { id: 'setup' as const, label: 'Run setup again', tip: 'one\ntwo '.repeat(30), tone: 'bad' as const } }
   const lines = nextText([row], 40).split('\n')
   assert.deepEqual([lines.length, lines[0].length, lines[1], lines[2], /[\u001b]/.test(lines[0])], [3, 40, '    laki run w1 setup', '1 needs you', false])
+  // the tab that stopped, not its workspace's first agent; the ones stacked on it too, as the window's Move stack
+  const cmd = (step: object) => nextText([{ ...row, step: { ...row.step, ...step } as any }]).split('\n')[1].trim()
+  assert.deepEqual([cmd({ id: 'continue', tab: 't2' }), cmd({ id: 'restack' }), cmd({ id: 'restack', stack: 3 })], ['laki send t2 continue', 'laki restack w1', 'laki restack w1 --all'])
 })

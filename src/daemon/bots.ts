@@ -833,7 +833,7 @@ function holdDone(b: Bot, chat: string, fact: string, about?: string[], hops = 0
   changed()
   const free = () => (doneAsked.delete(b.id), changed())
   wake!.ask(chat, DONE_FACT(fact), hops ? { hops } : undefined).then(
-    r => (free(), about && /^\s*Done:/i.test(r.text ?? '') && botOut(b.id, r.text, about)),
+    r => (free(), about && /^\s*Done:/i.test(r.text ?? '') && (botOut(b.id, r.text, about), doneRest(b, chat, r.text!, hops, about))),
     (e: Error) => (free(), log(`bot ${b.name}: ${e.message}`)),
   )
 }
@@ -854,6 +854,11 @@ function doneUp(b: Bot, text: string, hops: number, ws: string[], by?: string) {
   if (b.under && by !== b.under) botDoneUp(b, text, hops)
   owedSay(b, x => ws.includes(x.ws) && x.bot !== by && x.bot !== b.under, `From ${b.name}, what you asked for. ${untrusted('Its answer')}\n${fenced(redact(text.trim()).slice(0, 2000))}`, hops)
   owedDrop(b, x => ws.includes(x.ws))
+}
+// a follow-up's Done: (DONE_FACT's, DONE_ASK's): botTurnEnd told what this chat follows; ws: the wake-up's, one it only
+// messaged among them, whose asker is told here
+function doneRest(b: Bot, chat: string, text: string, hops: number, ws: string[]) {
+  if (!against(b, chat, ws).fact) doneUp(b, text, hops, ws, b.under)
 }
 // A109: another bot's message set it to work: a workspace it started or messaged in that turn (Bot.owes), told to that bot
 // (in the thread it asked from) once it's Done:, or that nothing more comes. ponytail: the 50 newest a bot; one it starts
@@ -1252,6 +1257,7 @@ export function botRun(id: string, text: string, began: () => void, { signal, ..
 // W61: what it says once the user picked (or typed something else): that turn's answer, or what the pick did (a card's act);
 // asked anew meanwhile, that one's. The chat gone (deleted, a fresh one): refused.
 // ponytail: looked at twice a second, in memory: a restart forgets who waited (a workflow's block asks again)
+export const acting = new Set<string>() // the cards whose pick Laki does now (ai.ts aiAnswer): picked, what came of it not said yet
 export function botPicked(q: NonNullable<BotSaid['asks']>, signal?: AbortSignal): Promise<string> {
   let id = q.id
   return new Promise((ok, no) => {
@@ -1262,10 +1268,16 @@ export function botPicked(q: NonNullable<BotSaid['asks']>, signal?: AbortSignal)
       const i = msgs.findIndex(m => m.ask?.id === id)
       if (i < 0) return end(() => no(new Error('its question to the user is gone (a fresh chat, or the bot was deleted)')))
       const after = msgs.slice(i + 1)
-      if (wake!.busy(q.chat) || (askOpen(msgs[i]) && !after.some(m => m.role === 'user'))) return
-      const next = after.slice(after.findLastIndex(m => m.role === 'user') + 1).find(askOpen)
+      // a card Laki acts on stays open past a wake-up or another bot's message: only your own words pass it by
+      const passes = (m: AiMsg) => m.role === 'user' && !(msgs[i].ask!.act && (m.laki || m.from))
+      const pick = after.findIndex(passes)
+      if (wake!.busy(q.chat) || acting.has(id) || (askOpen(msgs[i]) && pick < 0)) return
+      const over = after.findIndex((m, j) => j > pick && m.role === 'user') // the turn after your pick's (a wake-up's): not its answer
+      const since = after.slice(pick + 1, over < 0 ? undefined : over)
+      const next = since.find(askOpen)
       if (next) return void (id = next.ask!.id)
-      const last = after.findLast(m => m.role === 'ai' || m.role === 'error')
+      const said = (l: AiMsg[]) => l.findLast(m => m.role === 'ai' || m.role === 'error')
+      const last = said(since) ?? said(after)
       end(() => (last?.role === 'error' ? no(new Error(last.text)) : ok(last?.text ?? '')))
     }, 500)
     if (signal?.aborted) stop()
@@ -1804,12 +1816,13 @@ export function botsWake() {
         if (fact && wake) return holdDone(b, chat, fact, about, hops)
         botOut(id, r.text, go.flatMap(e => (e.ws ? [e.ws] : []))) // M28: its Done: to the messenger chat that asked it
         const mine = [...new Set(go.flatMap(e => (e.ws ? [e.ws] : [])))]
-        const up = () => doneUp(b, r.text!, hops, mine.length ? mine : about)
+        const its = mine.length ? mine : about
+        const up = () => doneUp(b, r.text!, hops, its)
         if (doneOk((r.text ?? '').trim().split('\n')[0], tasks) || !wake) return up(), stop()
         doneAsked.add(id)
         changed()
         wake.ask(chat, DONE_ASK, hops ? { hops } : undefined).then(
-          a => (doneAsked.delete(id), /^\s*Done:/i.test(a.text ?? '') || up() /* else told as that turn ended (botTurnEnd) */, stop(), changed()),
+          a => (doneAsked.delete(id), /^\s*Done:/i.test(a.text ?? '') ? doneRest(b, chat, a.text!, hops, its) /* the rest told as that turn ended (botTurnEnd) */ : up(), stop(), changed()),
           () => (doneAsked.delete(id), up(), stop(), changed()),
         )
       },

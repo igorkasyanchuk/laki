@@ -415,7 +415,7 @@ export function BotsPage({ at, board, thread: threadAt, view, onClose, onPick, o
                 </div>
               ) : tab === 'arts' ? (
                 <BotPages key={b.id} b={b} view={view} at={pageAt} setAt={setPageAt} onSpec={onSpec}>
-                  <BotArtifacts b={b} pdf={hasCap(view, 'bot.pdf')} at={artAt} />
+                  <BotArtifacts b={b} pdf={hasCap(view, 'bot.pdf')} at={artAt} onAt={() => setArtAt(undefined)} />
                 </BotPages>
               ) : tab === 'term' ? (
                 <BotTerm key={b.id} b={b} view={view} />

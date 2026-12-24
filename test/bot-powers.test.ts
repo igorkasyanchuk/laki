@@ -1847,6 +1847,39 @@ test('A109: a bot that set another to work hears its Done: once, in the thread t
   await until(async () => /What you asked Beta for[^]*isn't done: its workspace was archived/.test(await all()), 'said')
 })
 
+test("A109: a thin Done: asked about, then a good one: the bot that asked hears it for a workspace the other only messaged", async t => {
+  const last = (b: any) => (m => (typeof m.content === 'string' ? m.content : m.content.map((x: any) => x.text ?? '').join('')))(b.messages.findLast((m: any) => m.role === 'user'))
+  let target = ''
+  const or = await openrouter(t, [], (b: any) => {
+    const tool = b.messages.at(-1).role === 'tool'
+    if (!/You are Beta/.test(JSON.stringify(b.messages[0]))) return /own\.\]\nget login/.test(last(b)) && !tool ? call('laki_bot_message', { to: 'Beta', text: 'fix the login' }) : reply({ content: 'Noted.' })
+    if (/another bot/.test(last(b))) return tool ? reply({ content: 'Sent it.' }) : call('laki_send', { target, text: 'hush: fix it' })
+    if (/says too little/.test(last(b))) return reply({ content: 'Done: fixed the login form validation in src/login.ts and added tests for empty names.' })
+    return reply({ content: /What happened in/.test(last(b)) ? 'Done: task complete' : 'Noted.' })
+  })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  mkdirSync(rig.env.FAKE_GH) // a green PR: the fake's own has its checks running, which holds a Done:
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 17, title: 'Login', state: 'OPEN', url: 'https://github.com/o/r/pull/17', headRefOid: 'abc', mergeable: 'MERGEABLE', statusCheckRollup: [{ __typename: 'CheckRun', name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }] }))
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  target = (await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'yours' })).id // the user's own, no bot's
+  const tab = await until(async () => (x => x?.status === 'idle' && x)(await rig.tab(target)), 'its agent')
+  await until(async () => /> $/m.test(await rig.screen(tab.id)), 'its prompt')
+  const [a, b] = [await rig.rpc('botAdd', { name: 'Alpha' }), await rig.rpc('botAdd', { name: 'Beta' })]
+  await rig.rpc('botAsk', { id: a.id, text: 'get login fixed' })
+  const owes = async () => (await rig.rpc('state')).bots.find((x: any) => x.id === b.id).owes
+  await until(async () => (await owes())?.length === 1, 'owed')
+  await until(async () => (await rig.tab(target)).status === 'running', 'at work')
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: 'Pushed.' } })
+  const back = async () => (await rig.rpc('aiState', { chat: `bot:${a.id}` })).chat.filter((m: any) => m.laki && /From Beta, what you asked for/.test(m.text))
+  await until(async () => (await back()).length === 1, 'told')
+  assert.match((await back())[0].text, /Done: fixed the login form/)
+  await until(async () => !(await owes()), 'owed no more')
+  await sleep(500)
+  assert.equal((await back()).length, 1, 'once')
+})
+
 // F56: a line kept twice adds nothing, so a full memory loses no other line for it
 test('F56: laki_bot_remember of a line it has, learned or yours, adds nothing and drops nothing', async t => {
   const rig = await fresh(t)

@@ -6,6 +6,7 @@ import { routeRoom } from '../src/shared/roomRoute.ts'
 import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
 const text = (m: any) => (typeof m.content === 'string' ? m.content : m.content.map((x: any) => x.text).join(''))
+const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
 const lastUser = (hit: any) => text(hit.body.messages.findLast((m: any) => m.role === 'user'))
 
 test('X11: routeRoom: mentions, @everyone, one topic, a tie or none with and without a fallback', () => {
@@ -123,4 +124,20 @@ test('A77: a Room says who is answering; Stop ends the wave: the one at work, th
   // the next message goes as ever
   await rig.rpc('botRoomSay', { group: 'Crew', text: '@Alpha again' })
   await until(async () => (await room()).msgs.some((m: any) => m.who === ids[0]), 'answered')
+})
+
+test('W61: a Room: a bot that asks you a question naming another bot hands it nothing', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const [r, o] = [await rig.rpc('botAdd', { name: 'Reviewer' }), await rig.rpc('botAdd', { name: 'Ops' })]
+  for (const b of [r, o]) await rig.rpc('botSet', { id: b.id, group: 'Team' })
+  or.answers.push(call('laki_ask', { question: 'Is it for @Ops, or shall I?', options: ['Ops', 'You'] }))
+  await rig.rpc('botRoomSay', { group: 'Team', text: '@Reviewer who takes the deploy?' })
+  const room = async () => (await rig.rpc('state')).botRooms.find((x: any) => x.group === 'Team')
+  await until(async () => (await room()).msgs.some((m: any) => m.who === r.id), 'its question')
+  assert.match((await room()).msgs.at(-1).text, /asks you, in its own chat\) Is it for @Ops/)
+  await sleep(700)
+  assert.deepEqual([(await room()).msgs.some((m: any) => m.who === o.id), (await rig.rpc('aiState', { chat: `bot:${o.id}` })).chat.length], [false, 0])
 })

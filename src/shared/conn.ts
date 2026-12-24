@@ -385,7 +385,7 @@ export function priorOf(pl: any, ws?: { path: string; host?: string }): string |
 // turns': what writeAtomic writes, the daemon alone) is set aside as <name>.broken-<time>, logged once, instead of read
 // as nothing and then written over. Any other file (an agent's own config, a repo's .laki.json, an account's folder) is
 // only read, as it is
-const OWN = /^(?:[^/]+|(?:notes|ai-chats|widget-data|turns)\/.+)\.json$/
+const OWN = /^(?:[^/]+|(?:notes|ai-chats|widget-data|turns|review-notes|consults)\/.+|bots\/[^/]+\/(?:threads\/)?[^/]+)\.json$/ // a bot's: its chats, events, asks and batches, never its work folder's
 const setAside = new Set<string>()
 const ownFile = (p: string) => (rel => OWN.test(rel) && !rel.startsWith('..') && !isAbsolute(rel))(relative(dataDir(), p))
 const realOf = (p: string) => {
