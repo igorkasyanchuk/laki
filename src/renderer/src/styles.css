@@ -3268,7 +3268,7 @@ form.shown-reply input { flex: 1; min-width: 0; }
 .term-jump:hover { color: var(--fg); }
 .md-code { position: relative; }
 .md-code-head { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line); border-bottom: none; border-radius: var(--r-m) var(--r-m) 0 0; background: color-mix(in srgb, var(--fg) 4%, var(--panel)); font-size: var(--fs-1); }
-.md-code-head { white-space: nowrap; min-width: 0; } .md-code-head > .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .md-code-head > :not(.muted, .grow) { flex: none; } /* a narrow pane: one line, its line count cut first */
+.md-code-head { flex-wrap: wrap; white-space: nowrap; min-width: 0; } .md-code-head > .muted { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .md-code-head > .grow { display: none; } .md-code-head > :not(.muted, .grow) { flex: none; } /* a narrow pane: its line count cut first, then what still doesn't fit goes under */
 .md-code.wrapped pre code { white-space: pre-wrap; overflow-wrap: anywhere; } .md-code-head > [aria-pressed='true'] { padding: 0 var(--sp-2); border-radius: var(--r-s); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .md-code-head + pre { margin-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
 .md-code-lang { padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--sel); color: var(--fg); font-family: var(--mono); }

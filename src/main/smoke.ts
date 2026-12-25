@@ -31,7 +31,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   // (Blocked script: View as page's frame, sandboxed with no scripts on purpose)
   const benign = /^Blocked script execution in 'about:srcdoc'|^Loading the image 'https:\/\/pics\.invalid\/.*Content Security Policy|^ResizeObserver loop completed with undelivered notifications/
   w.webContents.on('console-message', (_e, level, message) => void (level >= 3 && !benign.test(message) && errors.push(message)))
-  const js = <T>(code: string) => w.webContents.executeJavaScript(code, true) as Promise<T>
+  const js = <T>(code: string) => (w.webContents.executeJavaScript(code, true) as Promise<T>).catch((e: Error) => { throw new Error(/^Script failed/.test(e.message) ? `it threw: ${code.slice(0, 160)}` : e.message) }) // Electron says only that it failed
   const has = (sel: string) => js<boolean>(`!!document.querySelector(${JSON.stringify(sel)})`)
   const click = (sel: string) => () => js(`document.querySelector(${JSON.stringify(sel)})?.click()`)
   // U148: a live region is there, empty, before what it says comes into it (born with its words, a screen reader skips them):
@@ -63,9 +63,27 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   const nap = (ms: number) => new Promise(r => setTimeout(r, ms))
   // U162: a dialog has the keyboard as it opens, Tab from its last control stays in it, Esc closes it and the keyboard goes
   // back to what opened it
+  // the page as the front window's: with another app in front no focus or blur event comes, and what waits for one stays
+  const dev = w.webContents.debugger
+  const front = async (on: boolean) => {
+    if (!on) return dev.isAttached() ? dev.detach() : undefined
+    if (!dev.isAttached()) dev.attach('1.3')
+    await dev.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
+  }
   const holdsKeys = async (opener: string, box: string) => {
     await waitFor(() => js<boolean>(`!!document.querySelector(${JSON.stringify(box)})?.contains(document.activeElement)`), `the keyboard in ${box}`)
     w.webContents.focus()
+    await front(true)
+    try {
+      await tabsRound(box)
+    } finally {
+      await front(false)
+    }
+    await key('Escape')()
+    await waitFor(async () => !(await has(box)), `${box} closed`)
+    await waitFor(() => js<boolean>(`document.activeElement === document.querySelector(${JSON.stringify(opener)})`), `the keyboard back on ${opener}`)
+  }
+  const tabsRound = async (box: string) => {
     await js(`[...document.querySelectorAll(${JSON.stringify(`${box} :is(button, select, input, textarea):not([disabled])`)})].at(-1).focus()`)
     for (let i = 0; i < 3; i++) {
       for (const type of ['keyDown', 'keyUp'] as const) w.webContents.sendInputEvent({ type, keyCode: 'Tab' })
@@ -73,9 +91,6 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const out = await js<string>(`((e, b) => (e.contains(b) || b.contains(e) ? '' : e.outerHTML.slice(0, 120)))(document.activeElement, document.querySelector(${JSON.stringify(box)}))`) // its own <dialog>, or body: Chromium's round past the last
       if (out) throw new Error(`Tab left ${box}: ${out}`)
     }
-    await key('Escape')()
-    await waitFor(async () => !(await has(box)), `${box} closed`)
-    await waitFor(() => js<boolean>(`document.activeElement === document.querySelector(${JSON.stringify(opener)})`), `the keyboard back on ${opener}`)
   }
   // U124, U161: ten letters typed in a chat's box draw none of its lines again; what writes in that box
   const typesQuiet = async (rows: string, box: string) => {
@@ -194,7 +209,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }
     await waitFor(() => hasText('.artifacts .art-chip', 'Reports'), 'the chips')
     await clickText('.artifacts .art-chip', 'Reports')
-    await waitFor(() => hasText('.artifacts .art-card', file), `${file}'s card`)
+    await waitFor(() => hasText('.artifacts .art-card', file), `${file}'s card`, 20_000) // one just written: at the next look at the folder
     await clickText('.artifacts .art-card', file)
   }
   // E26: the demo's reports/totals.pdf big, Box, a box dragged and a note typed (a draft of before stays as it was)
@@ -821,16 +836,17 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['bots-tab-back', async () => {
       await clickText('.bots-page .seg button', 'Activity')
       await link('laki://settings')()
-      await waitFor(() => has('.settings-page'), 'Settings')
+      await waitFor(() => has('.settings-nav'), 'Settings') // .settings-page is every page's, the bot's too
       await key('[', true)()
       await waitFor(() => js<boolean>("[...document.querySelectorAll('.bots-page .seg button.on')].some(b => b.textContent.startsWith('Activity'))"), 'back on its Activity')
       const on = (name: string) => js<boolean>(`[...document.querySelectorAll('.bots-page .seg button.on')].some(b => b.textContent.startsWith('${name}'))`)
       for (let i = 0; i < 2; i++) { // the same link again after a click on another tab: it goes there again
-        await link(`laki://bots/${helper!.bot}?tab=activity`)()
-        await waitFor(() => on('Activity'), `Activity by its link (${i + 1})`)
         await clickText('.bots-page .seg button', 'Chat')
         await waitFor(() => on('Chat'), 'Chat')
+        await link(`laki://bots/${helper!.bot}?tab=activity`)()
+        await waitFor(() => on('Activity'), `Activity by its link (${i + 1})`)
       }
+      await clickText('.bots-page .seg button', 'Chat')
     }, '.bots-page .ai-composer'],
     // X18: a page of its own on a line alone: a card with Run (no frame before it), a click makes its sandboxed frame;
     // the Artifacts tab opens it in the app's modal (never a file:// page in the browser); Esc closes it
@@ -1973,6 +1989,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['peek-pin', async () => {
       if (!(await has('.rd-jump'))) readerSays('user_message', 'then the settings page'), readerSays('agent_message', 'Done: it follows the theme too.')
       await waitFor(() => has('.rd-jump'), 'its ▲▼ (two prompts)')
+      await front(true) // till peek-use: it goes as its search loses the focus
       await click('.rd-jump button[aria-label="Your prompts"]')()
       await waitFor(() => js<boolean>("document.activeElement?.matches('.rd-peek-q')"), 'its search focused')
       if (!(await js<boolean>("(r => document.elementFromPoint(r.x - 1, r.y + 6)?.className === 'rd-peek')(document.querySelector('.rd-peek-q').getBoundingClientRect())"))) throw new Error('no empty area by its search')
@@ -1985,6 +2002,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['peek-leave', async () => press('.reader-scroll', 30, await js<number>("document.querySelector('.reader-scroll').clientHeight - 60")), async () => !(await has('.rd-peek'))],
     // F57: the lit prompt's pencil puts it in the box, whole, the caret at its end; nothing sent; the box emptied again
     ['peek-use', async () => {
+      await front(false)
       await click('.rd-jump button[aria-label="Your prompts"]')()
       await waitFor(() => has('.rd-peek li.on .rd-peek-use'), 'the lit row\'s button')
       await click('.rd-peek li.on .rd-peek-use')()
@@ -2156,7 +2174,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const was = await first()
       for (let i = 430; i < 470; i++) readerSays(i % 2 ? 'agent_message' : 'user_message', `Slide ${i}: one more.`), i % 10 === 9 && (await nap(300))
       await nap(1500)
-      if ((await first()) !== was) throw new Error(`${was} went to ${await first()}`)
+      const [[a, y], [b, now]] = [was, await first()].map(x => x.split(':')) // a px of rounding isn't a move
+      if (a !== b || Math.abs(+y - +now) > 1) throw new Error(`${was} went to ${b}:${now}`)
       readerSays('agent_message', `\`\`\`js\nconst long = '${'x'.repeat(400)}'\n\`\`\`\n\n| Token | Color |\n|---|---|\n${Array.from({ length: 70 }, (_, i) => `| token-${i} | #${i} |`).join('\n')}`)
       await click('.rd-end:not(.rd-start) button')()
       await waitFor(() => hasText('.reader .md-table', 'token-69'), 'its table')
@@ -2562,14 +2581,14 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['bots-again', click('[data-rail="bots"]'), async () => (await has('.bots-page')) && (await has('[data-rail="bots"][aria-current="page"]'))],
     // V103: a workspace given to it says so in the status bar; its menu takes it back, and who made it is said again
     ['bots-followed', async () => {
-      if (!helper) throw new Error('bots-work made no bot')
+      const { id } = await rpc<{ id: string }>('botAdd', { name: 'Follower' }) // its own: the earlier ones may be deleted by now
       const d = await named('dark-mode')
-      await rpc('botKeepWs', { id: helper.bot, ws: d.id })
+      await rpc('botKeepWs', { id, ws: d.id })
       await click(row(d.id))()
-      await waitFor(() => hasText('.status .created-by', 'Followed by Helper'), 'Followed by')
+      await waitFor(() => hasText('.status .created-by', 'Followed by Follower'), 'Followed by')
       await click('.status .created-by')()
-      await waitFor(() => item("Open Helper's chat"), 'its menu')
-      await clickText('.menu-item', 'Take back from Helper')
+      await waitFor(() => item("Open Follower's chat"), 'its menu')
+      await clickText('.menu-item', 'Take back from Follower')
       await waitFor(async () => !(await hasText('.status .created-by', 'Followed by')), 'taken back')
     }, async () => (await rpc<View>('state')).workspaces.every(w => !w.keptBy)],
     ['bots-off', async () => (await click('[data-rail="projects"]')(), await rpc('settingsSet', { bots: false })), async () => !(await has('[data-rail="bots"]')) && !(await has('.bots-page'))],
@@ -2626,6 +2645,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['tab-keys', async () => {
       const tabs = await named('checkout-flow')
       await link(`laki://ws/${tabs.id}`)()
+      await waitFor(() => has(`.ws.sel${row(tabs.id)}`), 'its row picked') // the Review tab before is another workspace's
       await waitFor(() => has('.review-tab'), 'its Review tab')
       const cur = (sel: string) => waitFor(() => js<boolean>(`(c => c.length === 1 && c[0].matches('${sel}'))(document.querySelectorAll('.tab-list [aria-current="page"]'))`), `only ${sel} is the page`)
       const enter = (sel: string) => js(`document.querySelector('${sel}').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`)
@@ -2839,6 +2859,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['welcome', async () => {
       for (const w of (await rpc<View>('state')).workspaces) await rpc('wsRm', { id: w.id }).catch(() => {})
       for (const p of (await rpc<View>('state')).projects) await rpc('projectRm', { id: p.id }).catch(() => {})
+      await waitFor(() => has('.welcome-checks .check'), 'its checks (each agent asked whether it is signed in)', 20_000)
     }, async () => (await has('.welcome')) && (await hasText('.welcome-checks .check', 'not signed in')) && (await hasText('.welcome-checks button', 'Sign in')) && (await has('.welcome-ready'))],
   ]
   // the first run (LAKI_SMOKE_FIRST, ui-smoke.ts' own short launch on an empty data folder, before the demo's): Welcome

@@ -103,7 +103,7 @@ try {
   if (process.env.LAKI_UI_THEME) await rpc('settingsSet', { theme: process.env.LAKI_UI_THEME, themeAuto: false }) // LAKI_UI_THEME=laki-light: the walk in that theme (a look's check in each)
   const app = spawn(electron, [
     join(root, 'out/main/index.js'), `--user-data-dir=${join(home, 'userdata')}`, `--laki-smoke=${join(home, 'shots')}`, DRAWS], { cwd: root, env, stdio: 'ignore' })
-  const timer = setTimeout(() => app.kill(), process.env.LAKI_SHEET ? 1_800_000 : 600_000) // E3: the flows too (285 steps, ~5 min, more on a busy Mac); the sheet's every look
+  const timer = setTimeout(() => app.kill(), process.env.LAKI_SHEET ? 1_800_000 : 900_000) // E3: the flows too (330 steps, ~7 min, more on a busy Mac); the sheet's every look
   code = await new Promise<number>(ok => app.on('exit', c => ok(c ?? 1)))
   clearTimeout(timer)
   const result = join(home, 'shots/result.json')
