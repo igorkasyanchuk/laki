@@ -3930,7 +3930,7 @@ html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(-
 /* a menu that grows out of its control (ui.tsx growFrom, its opener marked data-grow-menu): the control dims while
    it's open, so the two read as one */
 [data-menu-open] { opacity: 0.55; }
-.scroll-edge { display: block; height: 1px; margin-bottom: -1px; flex: none; pointer-events: none; }
+.scroll-edge { display: block; height: 1px; margin: 0 0 -1px; flex: none; pointer-events: none; }
 .settings-main > .scroll-edge { margin-bottom: calc(-1px - var(--sp-6)); } /* its column's gap */
 html:not(.opaque, .glass-full) .settings-main > .edge-glass { margin-bottom: calc(-48px - var(--sp-6)); } /* V9: its glass, the same */
 .scroll-edge.end { margin-bottom: 0; margin-top: -1px; } /* the last child: data-more on its list while more is below */
@@ -3943,7 +3943,7 @@ html:not(.opaque, .glass-full) .settings-main > .edge-glass { margin-bottom: cal
    Reader chat scrolls under three 48px layers */
 .edge-glass { display: none; }
 @media (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) {
-  html:not(.opaque, .glass-full) .edge-glass { display: block; position: sticky; top: 0; z-index: 2; flex: none; height: 48px; margin-bottom: -48px; pointer-events: none; opacity: 0; transition: opacity var(--t-fast) ease-out; }
+  html:not(.opaque, .glass-full) .edge-glass { display: block; position: sticky; top: 0; z-index: 2; flex: none; height: 48px; margin: 0 0 -48px; pointer-events: none; opacity: 0; transition: opacity var(--t-fast) ease-out; }
   html:not(.opaque, .glass-full) .edge-glass.bottom { top: auto; bottom: 0; margin: -48px 0 0; }
   html:not(.opaque, .glass-full) :is([data-glass-top][data-scrolled] > .edge-glass:not(.bottom), [data-glass-end][data-more] > .edge-glass.bottom) { opacity: 1; }
   html:not(.opaque, .glass-full) [data-glass-top][data-scrolled], html:not(.opaque, .glass-full) [data-glass-end][data-more] { mask-image: none; box-shadow: none; }

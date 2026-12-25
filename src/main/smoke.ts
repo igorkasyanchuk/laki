@@ -608,7 +608,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // Watch: the whole window, a tile per workspace at work (the demo's asks first, each read out by its label); Esc leaves
     ['watch', link('laki://watch'), async () => (await js<boolean>("(t => !!t && t.dataset.state === 'asking' && /, asking: /.test(t.getAttribute('aria-label')))(document.querySelector('.watch-tile'))")) && (await js<boolean>("(r => r.width === innerWidth && r.height === innerHeight)(document.querySelector('.watch').getBoundingClientRect())"))],
     ['watch-esc', key('Escape'), async () => !(await has('.watch'))],
-    ['schedule', link('laki://schedules'), '.sched-empty, .sched-row, .ghosts'],
+    // its content starts under its title, whatever its length (the scroll edge's own margins once pushed it down the page)
+    ['schedule', link('laki://schedules'), async () => (await has('.sched-empty, .sched-row, .ghosts')) && (await js<boolean>("(e => !e || e.getBoundingClientRect().top < 220)(document.querySelector('.page-body > .schedules'))"))],
     // a page's title large, then small in its glass head once scrolled past 40px (ui.tsx usePageTitle): room to scroll
     // under it (the demo's few tasks fit), then 200px down: the frame's data-scrolled and the small title shown, in any
     // design (test:sheet's page of that name, each look's)
