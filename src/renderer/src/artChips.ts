@@ -57,3 +57,5 @@ export function csvHead(text: string, tab: boolean, max = 6) {
   const lines = text.split(/\r?\n/).filter(l => l.trim())
   return { rows: lines.slice(0, max).map(l => l.split(tab ? '\t' : ',')), total: Math.max(0, lines.length - 1) }
 }
+// U152: the page shown big was written again since it was opened or last reloaded (shown): Reload says so
+export const artNewer = (f: { path: string; at: number }, shown: { path: string; at: number }) => f.path === shown.path && f.at > shown.at

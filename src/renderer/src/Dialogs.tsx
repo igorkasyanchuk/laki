@@ -806,6 +806,7 @@ export function Pages({ app }: { app: AppCtx }) {
             shot: png => panelApi(ws).saveImage(png), // #7: a frame with its marks: its path, named in the notes
             unlink: url => api.call('linkRm', { ws: ws.id, url }),
             external: bridge?.openPath && (path => inBrowser(ws, path)), // HTML as its file (file://), as the right click's
+            canvas: ws.host ? undefined : path => artProps(ws, { path }, () => {}).onCanvas?.(),
             drag: bridge?.dragOut && !ws.host ? path => bridge!.dragOut!(`${ws.storage}/${path}`, ws.storage!) : undefined,
             quick: bridge?.quickLook && !ws.host ? path => bridge!.quickLook!(`${ws.storage}/${path}`) : undefined, // U14: Space on a card
             // U26: From Laki's rows: the Proof card (on its tab), a brief's page

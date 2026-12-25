@@ -540,6 +540,25 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await js("document.querySelector('.modal .art-draft input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))")
     }, async () => (await hasText('.modal .art-draft button', 'Say by when')) && (await has('.modal .text-notes-over .art-n')) && (await js<boolean>("CSS.highlights.get('laki-notes')?.size === 1 && [...document.querySelectorAll('.modal .buttons button.primary')].some(b => !b.disabled && b.textContent.trim() === 'Send to the agent (1)')"))],
     ['art-doc-off', key('Escape'), async () => !(await has('.modal'))],
+    // U152: a page from the strip has the viewer's tools: 3 is a phone's width; written again, Reload says so and it stays
+    ['art-page', async () => {
+      const c = await named('fix-cart-total')
+      const f = join(c.storage!, 'reports/tools.html')
+      writeFileSync(f, '<h1>One</h1>')
+      await report('tools.html')
+      await waitFor(() => has('.modal .art-foot .seg'), 'its sizes')
+      await key('3')()
+      await waitFor(() => js<boolean>("document.querySelector('.modal .art-frame').getBoundingClientRect().width <= 390"), 'a phone wide')
+      await js("window.lakiArt = document.querySelector('.modal .art-frame'); 0")
+      await nap(1100) // another second: its time differs
+      writeFileSync(f, '<h1>Two, longer</h1>')
+      await waitFor(() => has('.modal .art-newer'), 'a newer version, said', 15000)
+      if (!(await js<boolean>("window.lakiArt === document.querySelector('.modal .art-frame')"))) throw new Error('it loaded again by itself')
+      await click('.modal .art-newer')()
+      await waitFor(async () => !(await has('.modal .art-newer')), 'reloaded')
+      rmSync(f, { force: true })
+    }, () => js<boolean>("window.lakiArt !== document.querySelector('.modal .art-frame') && delete window.lakiArt")],
+    ['art-page-off', key('Escape'), async () => !(await has('.modal'))],
     ['art-close', async () => (await clickText('.artifacts .art-chip', 'All'), await js("document.querySelector('.artifacts .art-head > .ib:last-of-type')?.click()")), async () => !(await has('.artifacts'))],
     // U112: a .docx of the worktree beside the tabs: Open (its app), no Open in editor
     ['pv-doc', async () => {

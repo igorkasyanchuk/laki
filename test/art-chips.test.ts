@@ -62,3 +62,8 @@ test('R159: artStale: a rewritten or removed file goes, then the ones used longe
   inSight(m, 'b@1', false)
   assert.equal(m.size, 0)
 })
+
+test('artNewer (U152): the page shown was written again since; another file’s time says nothing', async () => {
+  const { artNewer } = await import('../src/renderer/src/artChips.ts')
+  assert.deepEqual([artNewer({ path: 'a.html', at: 5 }, { path: 'a.html', at: 4 }), artNewer({ path: 'a.html', at: 4 }, { path: 'a.html', at: 4 }), artNewer({ path: 'b.html', at: 9 }, { path: 'a.html', at: 4 })], [true, false, false])
+})
