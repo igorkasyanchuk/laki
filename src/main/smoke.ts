@@ -2177,6 +2177,17 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => has('.need-unans[data-run]'), 'its row')
       await js("document.querySelector('.side-scroll')?.scrollTo(0, 0)")
     }, () => hasText('.need-unans[data-run]', 'Which palette first?')],
+    // U160: its run's page: the workflow's name leads to it, Edit this block to the block the run stands on
+    ['flow-run-edit', async () => {
+      const id = await js<string>("document.querySelector('.need-unans[data-run]').dataset.run")
+      await clickText('.need-unans[data-run] button', 'Open')
+      await waitFor(() => hasText('.wf-runview .btn', 'Edit this block'), "the run's page")
+      if (!(await hasText('.crumbs button.crumb', 'Smoke ask'))) throw new Error('no crumb to its workflow')
+      await clickText('.wf-runview .btn', 'Edit this block')
+      await waitFor(() => js<boolean>("document.querySelector('.wf-node.sel')?.textContent.includes('Which palette first?')"), 'its block picked in the editor')
+      await key('[', true)()
+      await waitFor(() => has('.wf-runview'), `Back: the run (${id})`)
+    }, '.wf-runview'],
     ['needs-flow-answer', () => clickText('.need-unans[data-run] button', 'Dark'), async () => !(await has('.need-unans[data-run]')) && !!(await rpc<View>('state')).flows?.some(f => f.name === 'Smoke ask' && f.status === 'done')],
     // F19, V27, V28: a stacked workspace over one with a lock file, a picture and a block of code: the review says which
     // versions changed, compares the two pictures and marks the code that moved

@@ -30,6 +30,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/diagramImport.ts` | F32: a Mermaid flowchart as a diagram (`mermaidToDiagram`: nodes, arrows, subgraphs as zones, the lines it skipped), pure, for diagram.tsx' Import Mermaid and its paste |
 | `src/renderer/src/diagramExport.ts` | F23: a diagram as Mermaid (`diagramToMermaid`) and a standalone SVG (`diagramToSvg`), pure, for diagram.tsx' Copy buttons |
 | `src/renderer/src/Workflows.tsx` | the Workflows page: list, canvas with its blocks and variables sidebar, inspector, file, runs |
+| `src/renderer/src/wfNav.ts` | Where the Workflows page is and as App's dialog keeps it (`navOf`, `atOf`), and a run's Edit this block (`editBlock`, U160); pure |
 | `src/renderer/src/WorkflowsInspector.tsx` | the Workflows page's inspector, out of Workflows.tsx (E3): the picked block's form, a wait's, a Show you's and a decision's fields, a block's id, its Test, the variables lists |
 | `src/renderer/src/tell.ts` | the quick bar's hand-off (Q1, Q7's show and tell): `handOff`, the call its target gets, a picture's path in the words (pure: `test/tell.test.ts`) |
 | `src/renderer/src/artChips.ts` | U26: the Artifacts strip's chips and filter (`artPick`: a kind's or the words' cards, each chip's count; `artStale` (R159): the read contents to let go of; `lakiRows`: From Laki's rows; `csvHead`: a Data card's table), pure (test/art-chips.test.ts) |

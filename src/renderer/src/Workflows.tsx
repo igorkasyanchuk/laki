@@ -26,6 +26,8 @@ import { highlightWorkflow } from './highlight'
 import { Markdown } from './MarkdownView'
 import { ShownDialog } from './Shown'
 import { Modal } from './panels'
+import { type At, atOf, editBlock, navOf, type Sel } from './wfNav'
+export type { Sel } from './wfNav'
 import { DiffRows, lineClass } from './Diff'
 import { Ghosts, ask, choose, Icon, IconButton, keep, load, type MenuItem, Page, Switch, useMenu, ScrollEdge } from './ui'
 import './stats.css'
@@ -48,14 +50,12 @@ export type WorkflowsApi = {
   workHours?: WorkHours // W9: Settings' workHours (unset: WORK_HOURS), a wait block's hours
   setWorkHours?: (w: WorkHours) => Promise<unknown>
 }
-export type Sel = { id: string; source: WorkflowSource; project?: string }
 export type FlowStartAt = Sel & { ws?: string; at?: number } // the page opened on a workflow's Run sheet, in that workspace; at: when it was asked (once)
 // the Run sheets already shown, by their ask's time: Back or Forward to that place shows the page, not the sheet again
 const startsShown = new Set<number>()
 const WHERE_TAGS: Record<string, string> = { worktree: 'worktree', main: 'project folder', here: 'a workspace you pick' }
 export type Ext = { id: string; name: string; on: boolean; every?: number } // what an extension block can fetch
 type RunTab = { id: string; workspace?: string; kind?: string; preset?: string; profile?: string; perm?: string; mode?: string; name?: string; status?: string } // Run's Agent tab picks among them
-export type At = { kind: 'index' } | { kind: 'wf'; sel: Sel } | { kind: 'run'; id: string } | { kind: 'draft' } // draft: Save as a workflow's, unsaved
 export const W = 180
 const H = 58
 const RUNS_SHOWN = 12
@@ -73,8 +73,6 @@ const drafts = new Map<string, string>()
 const breaks = new Map<string, string[]>() // each workflow's breakpoints (keyOf): the canvas's dots, its next Start's
 export type Brk = { on: string[]; toggle: (id: string) => void } // the canvas's breakpoint dots
 const keyOf = (w: { id: string; source: WorkflowSource; project?: string }) => `${w.source}/${w.project ?? ''}/${w.id}`
-const navOf = (a: At) => (a.kind === 'index' ? '' : a.kind === 'draft' ? 'draft' : a.kind === 'run' ? `run:${a.id}` : `wf:${JSON.stringify({ id: a.sel.id, source: a.sel.source, project: a.sel.project })}`)
-const atOf = (nav: string): At => (nav === 'draft' ? { kind: 'draft' } : nav.startsWith('run:') ? { kind: 'run', id: nav.slice(4) } : nav.startsWith('wf:') ? { kind: 'wf', sel: JSON.parse(nav.slice(3)) as Sel } : { kind: 'index' })
 
 // the agent actions a workflow's blocks can use (Run ▾'s: Settings', and the project's or, for yours, every project's)
 function agentActions(global: RunAction[] | undefined, projects: Project[], item: { source: WorkflowSource; project?: string }) {
@@ -171,6 +169,7 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
   }, [list === null])
   const cur = at.kind === 'wf' ? list?.find(w => same(at.sel, w)) : at.kind === 'draft' ? draftItem : undefined
   const run = at.kind === 'run' ? flows.find(r => r.id === at.id) : undefined
+  const ofRun = run && list?.find(w => runOf(run, w)) // U160: its workflow as it is now (one of yours: its run's project is where it ran)
   const going = flows.filter(r => !ended(r) && r.status !== 'queued')
   const queued = flows.filter(r => r.status === 'queued')
   const asks = flows.filter(asksYou).length
@@ -258,7 +257,21 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
       )}
       {at.kind !== 'index' && <span className="crumb-sep">›</span>}
       {at.kind === 'wf' && <b className="crumb here">{cur?.name ?? at.sel.id}</b>}
-      {at.kind === 'run' && <b className="crumb here">{run ? `${run.name} · ${run.task || 'a run'}` : 'A run'}</b>}
+      {at.kind === 'run' && run && (
+        <>
+          {!list || ofRun ? (
+            <button className="crumb" disabled={!ofRun} onClick={() => ofRun && setAt({ kind: 'wf', sel: ofRun })}>
+              {run.name}
+            </button>
+          ) : (
+            <span className="crumb muted" data-tip="Deleted since">
+              {run.name}
+            </span>
+          )}
+          <span className="crumb-sep">›</span>
+        </>
+      )}
+      {at.kind === 'run' && <b className="crumb here">{run ? run.task || 'a run' : 'A run'}</b>}
     </nav>
   )
 
@@ -487,11 +500,12 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
       ) : (
         <div className="wf-page">
           {at.kind === 'run' ? (
-            <RunView key={at.id} id={at.id} entry={run} ahead={run ? queued.filter(x => x.id !== run.id && queueOrder(x, run) < 0 && runOf(x, { id: run.workflow, source: run.source, project: run.project })).length : 0} api={api} pname={pname} ws={view.workspaces} tabs={view.tabs.map(t => t.id)} onGone={() => setAt({ kind: 'index' })} onDelete={r => removeRun(r).then(y => y && setAt({ kind: 'index' }))} onAgain={again} others={run ? (view.flows ?? []).filter(x => x.id !== run.id && ended(x) && runOf(x, { id: run.workflow, source: run.source, project: run.project })) : []} />
+            <RunView key={at.id} id={at.id} entry={run} item={ofRun} onOpenFlow={(w, block) => setAt({ kind: 'wf', sel: { id: w.id, source: w.source, project: w.project }, block })} ahead={run ? queued.filter(x => x.id !== run.id && queueOrder(x, run) < 0 && runOf(x, { id: run.workflow, source: run.source, project: run.project })).length : 0} api={api} pname={pname} ws={view.workspaces} tabs={view.tabs.map(t => t.id)} onGone={() => setAt({ kind: 'index' })} onDelete={r => removeRun(r).then(y => y && setAt({ kind: 'index' }))} onAgain={again} others={run ? (view.flows ?? []).filter(x => x.id !== run.id && ended(x) && runOf(x, { id: run.workflow, source: run.source, project: run.project })) : []} />
           ) : cur ? (
             <Editor
               key={`${cur.source}/${cur.project}/${cur.id}`}
               item={cur}
+              block={at.kind === 'wf' ? at.block : undefined}
               all={list ?? []}
               onOpenFlow={w => setAt({ kind: 'wf', sel: w })}
               projects={projects}
@@ -1069,11 +1083,19 @@ function ImportSheet({ api, projects, presets, onClose, onDone }: { api: Workflo
   )
 }
 
-function Editor({ item, all = [], onOpenFlow, projects, presets, actions, exts, bots, api, runs, onSaved, onRemove, onRun, onSim, onOpenRun, onCopy, onTurnOn, onUse }: { all?: WorkflowItem[]; onOpenFlow?: (w: WorkflowItem) => void; item: WorkflowItem; projects: Project[]; presets: Preset[]; actions: RunAction[]; exts: Ext[]; bots?: string[]; api: WorkflowsApi; runs: FlowView[]; onSaved: (w: WorkflowItem) => void; onRemove: () => void; onRun: () => void; onSim: () => void; onOpenRun: (id: string) => void; onCopy: () => void; onTurnOn: () => void; onUse: () => void }) {
+function Editor({ item, block, all = [], onOpenFlow, projects, presets, actions, exts, bots, api, runs, onSaved, onRemove, onRun, onSim, onOpenRun, onCopy, onTurnOn, onUse }: { block?: string; all?: WorkflowItem[]; onOpenFlow?: (w: WorkflowItem) => void; item: WorkflowItem; projects: Project[]; presets: Preset[]; actions: RunAction[]; exts: Ext[]; bots?: string[]; api: WorkflowsApi; runs: FlowView[]; onSaved: (w: WorkflowItem) => void; onRemove: () => void; onRun: () => void; onSim: () => void; onOpenRun: (id: string) => void; onCopy: () => void; onTurnOn: () => void; onUse: () => void }) {
   const ro = item.source === 'builtin' // a template: looked at here, changed in a copy (Use this…)
   const [text, setText] = useState(drafts.get(keyOf(item)) ?? item.text)
   const [mode, setMode] = useState<'canvas' | 'file'>('canvas')
   const [pick, setPick] = useState<string | null>(null)
+  // U160: from a run that stopped at it: that block picked and in sight, once
+  useEffect(() => {
+    if (!block) return
+    setPick(block)
+    setMode('canvas')
+    const f = requestAnimationFrame(() => document.querySelector('.wf-node.sel')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
+    return () => cancelAnimationFrame(f)
+  }, [block])
   const [many, setMany] = useState<string[]>([]) // blocks picked together (Canvas)
   const [menu, openMenu] = useMenu()
   const [hist, setHist] = useState(false) // History…
@@ -2001,7 +2023,7 @@ function PassOver({ b, go }: { b: Block; go: (exit: string, output?: string) => 
     </details>
   )
 }
-function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onAgain, others = [] }: { others?: FlowView[]; id: string; entry?: FlowView; ahead: number; api: WorkflowsApi; pname: (id?: string) => string; ws: WorkspaceView[]; tabs: string[]; onGone: () => void; onDelete: (r: FlowView) => void; onAgain: (id: string, block?: string) => void }) {
+function RunView({ id, entry, item, onOpenFlow, ahead, api, pname, ws, tabs, onGone, onDelete, onAgain, others = [] }: { item?: WorkflowItem; onOpenFlow: (w: WorkflowItem, block?: string) => void; others?: FlowView[]; id: string; entry?: FlowView; ahead: number; api: WorkflowsApi; pname: (id?: string) => string; ws: WorkspaceView[]; tabs: string[]; onGone: () => void; onDelete: (r: FlowView) => void; onAgain: (id: string, block?: string) => void }) {
   const [r, setR] = useState<FlowRun | null>(null)
   const [menu, openMenu] = useMenu()
   const [tab, setTab] = useState<'decisions' | 'state' | 'sent'>('decisions')
@@ -2054,19 +2076,24 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
   const vars = Object.entries(r.vars).filter(([k]) => !pick || k === 'task' || k === 'answer' || k.startsWith(`steps.${pick}.`))
   const decisions = [...r.decisions].reverse().filter(d => !pick || d.block === pick)
   const asking = r.status === 'waiting' && r.wait && 'options' in r.wait ? r.wait : undefined // what it asks you
+  const edits = editBlock(r, item) // U160
   return (
     <div className="wf-runview">
       <div className="wf-head">
         <div className="wf-title">
           <b>{r.task || r.flow.name}</b>
           <span className="wf-src">
-            {r.flow.name}
-            {r.sim ? ` · simulated${r.sim.from ? ` as run ${r.sim.from} went` : ''}` : r.dry ? ' · dry run' : ''} · {pname(r.project)} · started {ago(r.started)}
+            {r.sim ? `simulated${r.sim.from ? ` as run ${r.sim.from} went` : ''} · ` : r.dry ? 'dry run · ' : ''}{pname(r.project)} · started {ago(r.started)}
             {r.ended ? ` · took ${dur(r.ended - r.started)}` : ''}
           </span>
         </div>
         <span className="grow" />
         <span className="wf-pill" data-status={r.status}>{r.status === 'running' && <span className="wf-gear"><Icon name="gear" size={11} /></span>}{statusWords(r)}{!over && r.cur ? ` · ${atEnd(r) ? 'the end' : blockName(blockIn(r, r.cur) ?? { id: r.cur, kind: 'agent' })}` : ''}</span>
+        {edits && (
+          <button className="btn" data-tip={edits.changed ? 'The workflow changed since this run: its block as it is now' : 'The workflow, at the block this run stands on'} onClick={() => onOpenFlow(item!, edits.block)}>
+            <Icon name="pencil" size={12} /> Edit this block
+          </button>
+        )}
         {w && !w.archived && (
           <button className="btn" onClick={() => api.openWs(w.id)}>
             <Icon name={w.kind === 'worktree' ? 'fork' : 'folder'} size={12} /> {w.name ?? w.id}
