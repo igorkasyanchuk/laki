@@ -147,6 +147,47 @@ test("a claude account's sandbox sign-in: needed, set with a setup-token, its ke
   assert.equal((await home()).boxSign, 'env')
 })
 
+// F88: the year a setup-token lasts, from its saving: a health row in the last 30 days, a line in the window in the last 7
+test("F88: a setup-token's date: kept as it's saved, gone with it; near its end a row and a line, none when it isn't known", { skip: process.platform !== 'darwin' && "a Mac's Keychain" }, async t => {
+  const rig = await fresh(t, { env: { ANTHROPIC_API_KEY: '', LAKI_HEALTH_MS: '1' } })
+  const home = async () => (await rig.rpc('accounts')).find((a: any) => a.agent === 'claude' && a.id === 'home')
+  const file = join(rig.data, 'state.json')
+  const kept = () => JSON.parse(readFileSync(file, 'utf8')).claudeTokenAt
+  const row = async () => (await sleep(5), (await rig.rpc('health')).find((r: any) => r.id.startsWith('claudeToken:')))
+  const token = 'sk-ant-fake-token-for-tests-only'
+  await rig.rpc('accountToken', { account: 'home', token })
+  await until(() => kept()?.home, 'its date kept')
+  assert.ok(Math.abs((await home()).boxTokenAt - Date.now()) < 60_000)
+  assert.equal(await row(), undefined)
+  for (const x of [await rig.rpc('accounts'), await rig.rpc('state'), await rig.rpc('health'), JSON.parse(readFileSync(file, 'utf8'))]) assert.ok(!JSON.stringify(x).includes(token))
+  // that long ago
+  const ago = async (days?: number) => {
+    await rig.stop()
+    const s = JSON.parse(readFileSync(file, 'utf8'))
+    s.claudeTokenAt = days === undefined ? undefined : { home: Date.now() - days * 86400_000 }
+    writeFileSync(file, JSON.stringify(s))
+    await rig.start()
+  }
+  await ago(342)
+  assert.match((await row()).what, /^Claude's setup-token ends in 23 days: laki consult signs in with it\. In a terminal: claude setup-token$/)
+  const lines = (w: { events: any[] }) => w.events.filter(e => e.ev === 'clientQuiet').map(e => e.text)
+  const far = await rig.connect()
+  await sleep(300)
+  assert.deepEqual(lines(far), [])
+  await ago(360)
+  const near = await rig.connect()
+  await until(() => lines(near).length === 1, 'said as a window connects')
+  assert.equal(lines(near)[0], "Claude's setup-token ends in 5 days: claude setup-token in a terminal")
+  const again = await rig.connect()
+  await sleep(300)
+  assert.deepEqual(lines(again), [], 'once a day')
+  await ago()
+  assert.deepEqual([await row(), (await home()).boxToken, (await home()).boxTokenAt], [undefined, true, undefined], 'saved before: not guessed')
+  await rig.rpc('accountToken', { account: 'home', token })
+  await rig.rpc('accountToken', { account: 'home', token: '' })
+  await until(() => !kept()?.home, 'gone with it')
+})
+
 // C29: the open chats a new default leaves behind (pure), and Restart them: idle ones now, one at work as its turn
 // ends, one asking you left
 test('C29: accountStays: the agent\'s tabs on the account before; not a host\'s, a picked one, a profile\'s, another agent\'s', () => {

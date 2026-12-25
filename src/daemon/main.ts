@@ -102,7 +102,7 @@ import * as shellsMod from './shells.ts'
 import { ticketTick } from './tickets.ts'
 import { agentCommands, refreshSkills, skillAudit, skills, skillsDid, skillSet } from './skill.ts'
 import { bgGet, bgSet } from './background.ts'
-import { boxAccountState, boxTokenSaved, claudeToken } from './claudeSignIn.ts'
+import { boxAccountState, boxTokenSaved, claudeToken, tokenSavedAt, tokensEnding } from './claudeSignIn.ts'
 import { ctxSaid } from '../shared/ctxWindow.ts'; import { accountAdd, accountRm, accountSet, accountViews, agentModels, quotaNames, quotaSourceRm, quotaSourceSet, quotaToken, usageReset, usageWho } from './accounts.ts'
 import { quotaUsage, usage, withForecast } from './usage.ts'
 import { chatWithApps, mcpAppCall, mcpPage } from './mcpApps.ts'
@@ -834,7 +834,7 @@ const api = {
   },
   // #1 Use reset: one of an account's plan-limit resets (Codex's), on Laki's own card first whoever asks (accounts.ts)
   usageReset: (p: In<typeof usageReset>) => (only => (only && !only.includes(String(p?.agent)) ? Promise.reject(new Error(`your organization's policy doesn't allow ${String(p?.agent)}`)) : usageReset(p)))(policy()?.agents),
-  accounts: () => accountViews().then(l => (process.platform === 'darwin' ? l.map(v => (v.agent === 'claude' ? { ...v, boxToken: boxTokenSaved(v.id), boxSign: boxAccountState(v.id) } : v)) : l)),
+  accounts: () => accountViews().then(l => (process.platform === 'darwin' ? l.map(v => (v.agent === 'claude' ? { ...v, boxToken: boxTokenSaved(v.id), boxTokenAt: tokenSavedAt(v.id), boxSign: boxAccountState(v.id) } : v)) : l)),
   accountToken: (p: In<typeof claudeToken>) => claudeToken({ account: String(p.account ?? ''), token: p.token }).then(r => (core.changed(), r)), // R60: a claude account's setup-token: a consult's sandbox, a bot's
   accountTokenTest: (p: In<typeof consultMod.tokenTest>) => consultMod.tokenTest(p), // S50: its Test: one word from claude in a consult's sandbox
   accountAdd: (p: In<typeof accountAdd>) => accountAdd(p),
@@ -1485,14 +1485,14 @@ function clientUseOf(c: { id: string; label: string }) {
   const mine = new Set(core.state.workspaces.filter(w => w.client === c.label && !w.archived).map(w => w.id))
   return { wsHour: u?.ws.filter(at => now - at < 3600_000).length ?? 0, agents: core.state.tabs.filter(t => mine.has(t.workspace) && t.kind === 'agent' && ['running', 'waiting'].includes(core.tabStatus(t.id))).length, sendsMinute: u?.sends.filter(at => now - at < SEND_MS).length ?? 0 }
 }
-// T9: a client whose token ends within 7 days: one quiet line in the window, once a day each (as a window connects)
+// T9: a client whose token ends within 7 days, F88: a claude account's setup-token: one quiet line in the window, once a day each (as a window connects)
 const expiryTold = new Map<string, number>()
 function clientExpiring(c: core.Conn) {
   const now = Date.now()
-  for (const x of clientsMod.clientList())
-    if (x.daysLeft !== undefined && x.daysLeft <= 7 && now - (expiryTold.get(x.id) ?? 0) >= 86400_000) {
+  for (const x of [...clientsMod.clientList().map(y => ({ id: y.id, left: y.daysLeft, whose: `${y.label}'s token`, to: `laki client rotate ${y.id}` })), ...tokensEnding(7).map(y => ({ id: `claude ${y.id}`, left: y.left, whose: y.whose, to: 'claude setup-token in a terminal' }))])
+    if (x.left !== undefined && x.left <= 7 && now - (expiryTold.get(x.id) ?? 0) >= 86400_000) {
       expiryTold.set(x.id, now)
-      c.send({ ev: 'clientQuiet', text: x.daysLeft ? `${x.label}'s token ends in ${x.daysLeft} day${x.daysLeft === 1 ? '' : 's'}: laki client rotate ${x.id}` : `${x.label}'s token has ended: laki client rotate ${x.id}` })
+      c.send({ ev: 'clientQuiet', text: `${x.whose} ${x.left ? `ends in ${x.left} day${x.left === 1 ? '' : 's'}` : 'has ended'}: ${x.to}` })
     }
 }
 // T1: what a client's call names, by the parameter its method reads (gates.ts CLIENT_WS): a project, or a workspace

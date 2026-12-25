@@ -57,7 +57,7 @@ import { type About, type Hold, HELD_MAX, hm, midnight } from '../shared/botHold
 import { aboutOf, aboutOver, holdNow, planLook } from './botHold.ts'
 import { planBrief } from './plans.ts'
 import { artifacts } from './artifacts.ts'
-import { effortsSaid } from './accounts.ts'
+import { accountUsed, effortsSaid } from './accounts.ts'
 import { boxSignInState, claudeToken } from './claudeSignIn.ts'
 
 // a bot's chat, bot:<id>; F9: a side thread of it, bot:<id>:t<n> (botThread), the bot's own all the same (botIdOf)
@@ -1022,6 +1022,8 @@ function signInOf(b: Bot) {
   const p = claudeProfile(b)
   return boxSignInState({ ...process.env, ...state.settings?.env, ...p?.env }, p?.account)
 }
+// F88: the bots that sign in with an account's setup-token
+export const botsOnToken = (account: string) => (state.bots ?? []).filter(b => !b.off && signInOf(b) === 'set' && (claudeProfile(b)?.account ?? accountUsed('claude')) === account).length
 // its Settings › Runs with's token: for its claude profile's account (claudeSignIn.ts claudeToken)
 export const botToken = (o: { id?: string; token?: string | null }) => claudeToken({ token: o.token, account: claudeProfile(findBot(String(o.id)))?.account }).then(r => (changed(), r)) // the view's claudeToken again
 // W8: a bot's batches for the view (botBatch.ts sets it as it's wired: no import of it here)

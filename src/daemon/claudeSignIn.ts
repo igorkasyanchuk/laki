@@ -9,7 +9,7 @@
 import { join } from 'node:path'
 import { HOME_ACCOUNT } from '../shared/types.ts'
 import { accountIds, accountNamed, accountUsed } from './accounts.ts'
-import { state } from './core.ts'
+import { save, state } from './core.ts'
 import { dir } from './dir.ts'
 import { keyFiles, keyRead, keyUnread, keyWrite, keyWriteSafe } from './keychain.ts'
 
@@ -47,11 +47,25 @@ export async function claudeToken(o: { token?: string | null; account?: string }
   const account = o.account ?? accountUsed('claude')
   if (account !== HOME_ACCOUNT && accountNamed(account)?.agent !== 'claude') throw new Error(`no claude account ${String(account)}`)
   const token = o.token?.trim()
-  if (!token) return keyWrite(...slot(account), ''), { token: false }
+  const saved = (at?: number) => {
+    const { [account]: _, ...rest } = state.claudeTokenAt ?? {}
+    state.claudeTokenAt = at ? { ...rest, [account]: at } : rest
+    save()
+  }
+  if (!token) return keyWrite(...slot(account), ''), saved(), { token: false }
   if (!/^sk-ant-[\x21-\x7e]{16,400}$/.test(token)) throw new Error("that doesn't look like claude's token: claude setup-token prints one that starts sk-ant-")
   await keyWriteSafe(...slot(account), token)
+  saved(Date.now())
   return { token: true }
 }
+// F88: when a saved one ends; undefined: none, or saved before Laki noted it (nothing is guessed then).
+// ponytail: a year from its saving, as Claude's docs say of setup-token's; the token itself doesn't say
+const TOKEN_DAYS = 365
+export const tokenSavedAt = (account: string) => (boxTokenSaved(account) ? state.claudeTokenAt?.[account] : undefined)
+export const tokenEnds = (account: string) => (at => at && at + TOKEN_DAYS * 86400_000)(tokenSavedAt(account))
+// the ones that end within so many days, for the health row and the window's daily line
+export const tokensEnding = (days: number, now = Date.now()) =>
+  accountIds('claude').flatMap(id => (end => (end && end - now < days * 86400_000 ? [{ id, whose: `Claude's setup-token${(a => (a ? ` for ${a.name}` : ''))(accountNamed(id))}`, left: Math.max(0, Math.ceil((end - now) / 86400_000)) }] : []))(tokenEnds(id)))
 
 // claude's own words when it couldn't sign in, said with what to do: in the sandbox, its token (or none); else, as you
 const AUTH_FAIL = /OAuth token (has been )?(revoked|expired|has expired)|invalid (api key|bearer token|x-api-key)|please run \/login|not logged in|failed to authenticate|authentication_error/i
