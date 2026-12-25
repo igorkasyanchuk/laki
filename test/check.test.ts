@@ -3,7 +3,7 @@
 // Laki saw of a checked turn (each script's end and output in the storage folder's proof/, git's facts), Laki's alone.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -242,6 +242,8 @@ test('a flaky test: failed, then passed on the same files: no try, nothing to th
   assert.deepEqual(await rig.rpc('flakyClear', flake), { left: 0 })
   assert.equal((await state()).projects[0].flakes, undefined)
   await assert.rejects(rig.rpc('flakyFix', flake), /no such flaky test/)
+  // its agent's own check may be on its way as its turn ends (R168: one at a time): asked again then
+  const recheck = () => until(async () => ((at = (await view()).check.at), rig.rpc('checkAgain', { ws: ws.id }).then(() => true, (e: Error) => { if (!/is running/.test(e.message)) throw e })), 'checked again')
   // twice: one try, back to the agent with the second run's output
   write('false')
   const was = n()
@@ -253,16 +255,14 @@ test('a flaky test: failed, then passed on the same files: no try, nothing to th
   await until(async () => (await state()).tabs.find((x: any) => x.id === one.tab).status === 'idle' && (await view()).check.status !== 'checking', 'its turn over')
   // the run itself changes the worktree: not the same files, so not again
   write('false', `date +%s%N >> ${join(ws.path, 'made.txt')}\n`)
-  at = (await view()).check.at
-  await rig.rpc('checkAgain', { ws: ws.id })
+  await recheck()
   assert.equal((await ended(at)).status, 'failed')
   assert.deepEqual((await view()).proof.checks.map((c: any) => c.name), ['test'])
   await until(async () => (await state()).tabs.find((x: any) => x.id === one.tab).status === 'idle' && (await view()).check.status !== 'checking', 'its turn over')
   // off: once
   write('false')
   await set()
-  at = (await view()).check.at
-  await rig.rpc('checkAgain', { ws: ws.id })
+  await recheck()
   assert.equal((await ended(at)).status, 'failed')
   assert.deepEqual((await view()).proof.checks.map((c: any) => c.name), ['test'])
 })
@@ -357,6 +357,45 @@ test("R151: a second tab's turn that ends during the first one's check is told o
   await sleep(500)
   assert.deepEqual(ends(), [[a.id, 'passed'], [b.id, 'skipped']])
   assert.equal(readFileSync(started, 'utf8'), 'x\n', 'run once')
+})
+
+test('R168: two turns of one workspace that end together: one check at a time, each end told once; the checks switched off while the second waits: told skipped', async t => {
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '200' } })
+  const app = await connect(rig)
+  const [lock, ran, go] = ['lock', 'ran', 'go'].map(f => join(rig.home, f))
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const check = { steps: ['test'] }
+  // two at once in one folder: the second one's lock is there already, and it fails
+  const test = `mkdir ${lock} || exit 1; echo x >> ${ran}; while [ ! -f ${go} ]; do sleep 0.1; done; rmdir ${lock}`
+  await rig.rpc('projectSet', { id: p.id, config: { test, check } })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const a = await until(() => rig.tab(ws.id), 'A')
+  const b = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  const idle = (id: string) => until(async () => /> $/m.test(await rig.screen(id)) && (await rig.rpc('state')).tabs.find((x: any) => x.id === id).status === 'idle', `${id} up`)
+  await idle(a.id), await idle(b.id)
+  const ends = () => app.events.filter((e: any) => e.ev === 'check').map((e: any) => [e.tab, e.status])
+  const both = async (n: number) => {
+    writeFileSync(join(ws.path, 'new.txt'), `${n}\n`)
+    // the two ends in one go, by the hook itself: nothing between them
+    await Promise.all([a, b].map(x => rig.rpc('hook', { tab: x.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })))
+    await Promise.all([a, b].map(x => rig.rpc('hook', { tab: x.id, state: 'done', payload: { hook_event_name: 'Stop', last_assistant_message: 'ok' } })))
+    await until(() => existsSync(lock), `check ${n} at work`)
+    await sleep(300)
+  }
+  await both(1)
+  writeFileSync(go, '')
+  await until(() => ends().length >= 2, 'both told')
+  await sleep(300)
+  assert.deepEqual(ends().map(([, s]: string[]) => s).sort(), ['passed', 'skipped'])
+  assert.equal(new Set(ends().map(([x]: string[]) => x)).size, 2, 'each its own')
+  assert.equal(readFileSync(ran, 'utf8'), 'x\n', 'run once')
+  rmSync(go)
+  await both(2)
+  await rig.rpc('projectSet', { id: p.id, config: { test, check: null } })
+  writeFileSync(go, '')
+  await until(() => ends().length >= 4, 'both told again')
+  await sleep(300)
+  assert.deepEqual(ends().slice(2).map(([, s]: string[]) => s), ['passed', 'skipped'])
 })
 
 test("R151: the first one's check fails: it alone gets the failure and its tries; the second tab's turn, which changed nothing since, spends none", async t => {
