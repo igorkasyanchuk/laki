@@ -22,7 +22,8 @@ dropped on the floating card, the quick bar, Needs you's reply, drafts, a side c
 Telegram) go into the running turn, past Laki's queue, where `steerable` says so: `AGENT_CAPS`' `steer` true, and the
 switch on (the profile's own `steer`, else `settings.steer`, on unless false). Laki's own sends, other agents' and
 clients' never. What keeps yours in `tab.queue`: an ask, a plan limit, sleep or a start (`joins`: nothing typed in that
-session yet), the spend cap, Risk Hold, Stop all's hold, an older one of yours there. `tab.queueMine` says which are
+session yet), the spend cap, Risk Hold, an older one of yours there. A queue you held (Stop, Stop all, a turn undone:
+`queueHeld`) holds none of what you write since: it goes, idle or mid-turn, and the held ones stay till Resume queue. `tab.queueMine` says which are
 yours (by text, state.json), so one of Laki's or another agent's waiting for the turn's end holds none of yours back;
 `joinTurn` types yours in, in order, 300 ms after an ask is answered and at each `sweepRunning`. A /command or ! line of
 yours that waited keeps the turn's end, and yours after it. `send`'s reply says `why` one waits (`queueWhy`,

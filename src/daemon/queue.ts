@@ -144,13 +144,14 @@ export function send(p: { target: string; text: string; whenIdle?: boolean; ente
   if ((p.whenIdle && !words) || woke || (p.agent && riskGate.held?.(tab.id))) { // an agent's to a held turn: never past you
     if (!tracked(tab)) throw new Error(`${tab.name} doesn't report when it's done (agents do): send it now`)
     // Send at once (steerable: its agent reads what's typed while it works): typed now, unless it asks something, hit a limit,
-    // is waking, or has words of yours in its queue (those go first, in order; Laki's and other agents' there hold nothing)
-    if (p.steer && !woke && !tab.queueHeld && !tab.queue?.some(t => mineIn(tab, t)) && joins(tab, r, s)) {
+    // is waking, or has words of yours in its queue (those go first, in order; Laki's and other agents' there hold nothing,
+    // nor does a queue you held with Stop all: what you write since goes, that stays till Resume queue)
+    if (p.steer && !woke && (tab.queueHeld || !tab.queue?.some(t => mineIn(tab, t))) && joins(tab, r, s)) {
       flyIn(tab, s!, [{ text: p.text, mine: true, follow: followOn(tab, p.follow), by: p.follow }], false, 'turn') // not woke: its live session
       changed()
       return { tab: tab.id, sent: true, steered: true }
     }
-    if (r.status !== 'idle' || r.limit || tab.queue?.length || (!p.steer && riskGate.held?.(tab.id))) { // a held turn (Risk Hold): only your own message goes on from it
+    if (r.status !== 'idle' || r.limit || (tab.queue?.length && !(p.steer && tab.queueHeld)) || (!p.steer && riskGate.held?.(tab.id))) { // a held turn (Risk Hold): only your own message goes on from it
       if (!tab.queue?.length) delete tab.queueHeld // a new queue: not held by an old Stop all
       queueIn(tab, p.text, p.steer)
       followOn(tab, p.follow, p.text, woke)

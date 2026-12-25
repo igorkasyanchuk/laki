@@ -2461,7 +2461,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // hold it, Laki's own and other agents' don't, unless Stop all paused it); an agent
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'queueMine' | 'queueHeld' | 'steers' | 'asleep'>) =>
-  (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queueMine?.length && !(t.queueHeld && t.queue?.length) && !t.asleep)
+  (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || (!!t.queue?.length && !t.queueHeld) || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && (t.queueHeld || !t.queueMine?.length) && !t.asleep)
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
