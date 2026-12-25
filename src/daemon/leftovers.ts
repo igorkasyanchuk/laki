@@ -43,4 +43,7 @@ export function leftoverBack(p: { kind?: string; id?: string }) {
   save()
   changed()
 }
-export const leftoverApi = { leftoverRm: (p: Parameters<typeof leftoverRm>[0]) => leftoverRm(p), leftoverBack: (p: Parameters<typeof leftoverBack>[0]) => leftoverBack(p) }
+export const leftoverApi = {
+  leftoverRm,
+  leftoverBack,
+}
