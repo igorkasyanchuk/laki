@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.111.0 · Dec 25, 2026
 
 - A message to Claude Code or Codex at work goes to it at once from everywhere you write: the voice window, the quick bar, Needs you, drafts, a review, a side chat, Slack and Telegram, as from the Reader. One sent while it asks you something goes in right after your answer, in order, and one of Laki's own in the queue no longer holds yours back. The words tell *In Laki's queue* (and why) from *Delivered*, and the Reader says *Read* once Claude's chat has it. Settings › Agents & profiles › *Send at once if the agent supports it* turns it off; a profile's own switch wins.
 - The window has less to load as it opens: the styles only Settings, Notes, Help, Laki AI and Scheduled tasks draw come with those pages, 15 KB of CSS fewer at the start.
