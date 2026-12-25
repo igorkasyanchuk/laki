@@ -3255,7 +3255,7 @@ chat*), an edited one shows its text before on hover, and a deleted one has *Und
 to report and what never to do, after About in its every prompt; *Goal*: one line it works toward, in every prompt
 and over its message box (Edit there), `laki bot set <name> --goal "…"`; its scheduled tasks; *Fresh chat*: never, daily at a time, after a number of turns or at a share of its context, only while it's idle and asks you nothing, with *Keep a summary of the old chat in its memory*; the chats it ended under *Previous chats*, to read or delete; its tasks, check-ins and routines stay (`laki bot set <name> --fresh daily@04:00|turns:40|context:70|never [--summarize]`); On), *Runs with* (Settings ›
 AI's backend or another, any of your profiles: its account; a model, an effort), *Limits* (*Projects*: ticked, it
-acts only there, none: every project; *Spend a day* in dollars: past it, asks wait until tomorrow). A workspace a bot started says
+acts only there, none: every project; *Spend a day* in dollars: past it, what other bots and its scheduled tasks give it waits in its Tasks till midnight; your own message is refused, saying from when). A workspace a bot started says
 *created by <bot>* in its Info and its tab bar, a click to its chat. A bot follows the workspaces it started: an
 agent's turn ending, asking you, a failed Done check, its PR's checks or review wake it, and the chat shows a small
 *Laki* line of what happened before its answer. It follows a workspace until 6 wake-ups in a row find nothing moved there (its changes, its PR,

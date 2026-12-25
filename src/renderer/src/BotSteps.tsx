@@ -98,7 +98,7 @@ function Step({ m, view, path }: { m: AiMsg; view: View; path: string[] }) {
 
 // who it gave the work to: how it stands, its numbers, and a click to it; a bot's opens to its own steps of that message
 function Delegate({ d, view, path }: { d: StepTo; view: View; path: string[] }) {
-  const l = delegateLine(d, view)
+  const l = delegateLine(d, view, path.at(-1))
   const [open, setOpen] = useState(false)
   const nest = d.bot && !path.includes(d.bot) && path.length < STEP_DEPTH && view.bots?.some(b => b.id === d.bot) ? d.bot : undefined
   const row = (

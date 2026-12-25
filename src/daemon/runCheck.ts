@@ -46,7 +46,7 @@ export function startBegan(r: ScheduleRun, at = clock()) {
 function factsOf(r: ScheduleRun): StartFacts {
   if (r.bot) {
     const b = state.bots?.find(x => x.id === r.bot)
-    return { there: !!b, known: true, queued: r.askAt === undefined, hold: r.askAt === undefined ? (botHooks.may?.(r.bot) ?? 'it goes as its bot’s chat is free') : undefined }
+    return { there: !!b, known: true, queued: r.askAt === undefined, hold: r.askAt === undefined ? (botHooks.may?.(r.bot) ?? botHooks.held?.(r.bot, { run: r.id }) ?? 'it goes as its bot’s chat is free') : undefined }
   }
   const tab = state.tabs.find(t => t.id === r.tab)
   if (!tab) return { there: false, known: true }

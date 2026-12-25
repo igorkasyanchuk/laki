@@ -1,0 +1,26 @@
+# Bots: what waits for you, and what waits for their limits
+
+## A card kept for the Inbox (A130)
+
+What needs the user's Yes all the same (A130, `askWay.ts`: a delete, a relay's card, an archive or a tab of another's
+workspace on its own turn) is `ownerAsk.ts`' `inboxCard`: an `AiAsk` with `inbox` and `until` (`INBOX_TTL`, 4 h) in
+its chat (kept past `KEEP`, by a typed yes and by a wake-up; it holds no rotation back but its own), `BotView.cards`,
+counted by `botCards` (the badge, the menu bar's Inbox, Needs you). The same act and ids (`askKey`): the same card; 3
+open a bot. `aiAnswer` hands it to `inboxAnswer`: its time, a delete and a relay by Laki's window alone, Telegram
+none; `doItems` looks at each again (`inboxStill`: gone, archived, an agent at work that wasn't as it was shown;
+`doOne`'s own look at a delete's losses), saves after each, and `inboxBack` goes on with the rest after a restart;
+`botReport` tells the bot once. A call from a chat with no turn at work stays refused (`asking`): its key went with
+its turn, so nobody can tell whose it is. `ASKS_ITSELF`: these tools are listed as writes to Laki AI's own backends
+(codex exec refuses what it can't ask about; not tried with a real codex).
+
+## A task past its bot's spend or plan (A131)
+
+A131: a kept ask whose bot is past its spend a day, or whose backend's plan is at its limit (`botHold.ts` `holdNow`;
+the plan as the scheduled tasks read it, `planLook`, none for a bot with fallbacks), is `held` in that line
+(`holdLine`): first in line, with why and till when, in `BotView.tasksHeld`; `botMessage` answers `held`, and the same
+words from the same sender (`key`) are one. `botsWake` looks again at each turn's end, each tick (`heldTick`) and as
+the cap is set: past the hold it drops what is over (`aboutOver`: the workspaces, PRs and tasks its text names, open
+as it was given; its sender gone) and gives the rest one by one, `holdNow` before each; no room is reserved.
+`botHeldDrop` is the user's Cancel (its routine isn't failed by it). A routine's run waits as `running`, its start
+said with the same words (`botHooks.held`); while it does, its next due ones are skipped. A workflow's and a room's
+asks aren't kept: refused as before; so is the user's own message (`botMay`).

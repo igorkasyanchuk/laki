@@ -8,7 +8,7 @@
 // the turn its message starts on any tab (botFollow.ts), once; that agent may tell it something itself (botTell: laki_tell_bot, laki bot tell)
 import { UI_LINES, uiWords } from '../shared/uiBlock.ts'
 import { ROUTES_MAX } from './botRoute.ts'
-import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, sep } from 'node:path'
@@ -52,6 +52,8 @@ import { inboxTake, procsDrop, procsView } from './botWork.ts'
 import { doingOf } from './botDoing.ts'
 import { stepsWire } from './botSteps.ts'
 import { inboxBack, inboxOf } from './ownerAsk.ts'
+import { type About, type Hold, HELD_MAX, hm, midnight } from '../shared/botHold.ts'
+import { aboutOf, aboutOver, holdNow, planLook } from './botHold.ts'
 import { planBrief } from './plans.ts'
 import { artifacts } from './artifacts.ts'
 import { effortsSaid } from './accounts.ts'
@@ -114,12 +116,16 @@ export function findBot(id: unknown) {
 }
 // on, and Laki AI too; the bot on and under its spend a day: else no ask starts (ai.ts aiAsk, every ask of its chat)
 export function botMay(b: Bot) {
+  botOn(b)
+  const { usd: spent, guess } = botSpendToday(b)
+  const at = botCapToday(b)
+  if (at !== undefined && spent >= at) throw new Error(`${b.name} spent ${guess ? '~' : ''}$${spent.toFixed(2)} of its $${at} a day (its asks and its workspaces' agents): more tomorrow, from ${hm(midnight(now()))}, or raise Spend a day in its Settings`)
+}
+// A131: on, or not at all: what's given to it past its spend waits instead (holdNow)
+export function botOn(b: Bot) {
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
   if (!aiOn(state.settings)) throw new Error('Laki AI is off: Settings › AI (bots run on it)')
   if (b.off) throw new Error(`${b.name} is off: turn it on in its Settings`)
-  const { usd: spent, guess } = botSpendToday(b)
-  const at = botCapToday(b)
-  if (at !== undefined && spent >= at) throw new Error(`${b.name} spent ${guess ? '~' : ''}$${spent.toFixed(2)} of its $${at} a day (its asks and its workspaces' agents): more tomorrow, or raise Spend a day in its Settings`)
 }
 
 // A90: it can hear its workspaces now: on, no Pause all, no snooze or quiet hours, under its spend a day (phone.ts botQuiet)
@@ -219,6 +225,7 @@ function patch(b: Bot, o: Record<string, unknown>) {
     b.idleMax = n // W31
   }
   if (o.cap !== undefined) {
+    setImmediate(botsWake) // A131: what waited for it
     const c = o.cap === null || o.cap === '' ? undefined : Number(o.cap)
     if (c !== undefined && !(c >= 0.01 && c <= 1000)) throw new Error('a spend a day: 0.01 to 1000 dollars, or none')
     b.cap = c
@@ -1027,6 +1034,7 @@ export function botsView(): BotView[] | undefined {
     const said = f.msgs.findLast(m => m.role === 'ai' || m.role === 'error')
     const last = f.msgs.at(-1)
     const cards = inboxOf(b.id) // A130
+    const held = heldOf(b.id).map(k => ({ id: k.id, ...(k.o.sender && { from: k.o.sender.name, bot: k.o.sender.bot }), ...(k.run && { run: k.run }), text: plainLine(k.text.replace(/^\[[^\]\n]*\]\n/, ''), 160), at: k.at, until: k.hold!.until, words: k.hold!.words })) // A131
     const asks = asksYou(b.id) || cards.length > 0
     const lastSaid = said?.ask?.questions ? many(said.ask.questions) : said && plainLine(uiWords(doneAsked.has(b.id) ? said.text.replace(/^\s*Done:\s*/i, '') : said.text), 140) /* F15: a laki-ui block in words */ // R10: a Done: asked about: no notice yet
     const tasks = (b.tasks?.some(x => x.state === 'waiting' && !x.waitOn) ? b.tasks.map(waitGuess) : b.tasks)?.map(x => (x.spec ? { ...x, specShown: planBrief(x.spec.project, x.spec.slug) } : x)) // U13; A23: its spec's progress
@@ -1036,7 +1044,7 @@ export function botsView(): BotView[] | undefined {
     const qt = restTill(b, now()) // K5, L7
     const { usd: spentDay, guess } = botSpendToday(b) // L4: the bar's meter
     const capDay = botCapToday(b)
-    return { ...b, tasks, ...(cards.length && { cards }), ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay, ...(guess && { spentEst: true as const }) }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
+    return { ...b, tasks, ...(cards.length && { cards }), ...(held.length && { tasksHeld: held }), ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay, ...(guess && { spentEst: true as const }) }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
       ...(n => n > 1 && { turns: n })(wake?.turns(b.id) ?? 0),
       state: f.busy || wake?.active(b.id) ? 'working' /* F9: a side chat that ended says nothing of another at work */ : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...((r => r.length && { refs: r })(said ? refsOf(b, said) : [])), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((w => w && { waits: w })(botsPaused() ? undefined : waitingOf(b))), ...((m => m && { ask: askCardOf(m) })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))),
       ...((d => d && { doing: d })(doingOf(b.id))) }
@@ -1211,14 +1219,16 @@ const retryAt = (evs: readonly Ev[]) => {
 const lasts = new Map<string, { last?: string; turn: number }>() // a tab's last answer, held while its Done check runs, and which turn's (W68)
 // scheduled tasks' asks (schedule.ts askBot), by bot, oldest first: each waits for its chat (free, a free one of
 // AI_AT_ONCE, no question of its open), before its events
-type Asked = { text: string; began: () => void; ok: (r: { text?: string; cost?: number }) => void; no: (e: Error) => void; o: BotFrom }
+type Asked = { k?: KeptAsk; text: string; began: () => void; ok: (r: { text?: string; cost?: number }) => void; no: (e: Error) => void; o: BotFrom }
 const asks = new Map<string, Asked[]>()
 const asked = new Map<string, Asked>() // the one its main chat answers now: an abort stops that turn only, never yours
 // R103: another bot's message and a routine's ask, kept in the bot's folder (asks.json, 0600) from queued to answered,
 // so a restart loses none (asksBack): one still waiting is asked again once its sender may still message it; one cut
 // mid-turn is said to its sender, and its run ended, never asked again. A102: a suggestion's Start, a new bot's first task
 // and a helper's Done: too; the ones with no sender say a cut in the bot's own chat. Ended: schedule.ts' run (main.ts wires them)
-type KeptAsk = { id: string; text: string; o: Omit<BotFrom, 'signal'>; state: 'queued' | 'started'; run?: string; at: number }
+// A131: held: past its spend a day or its plan's limit as its turn came: it stays first in line, with why and till when; key: the
+// same words from the same sender are one; about: what its text names, open then: over since, it isn't delivered
+type KeptAsk = { id: string; text: string; o: Omit<BotFrom, 'signal'>; state: 'queued' | 'held' | 'started'; run?: string; at: number; hold?: Hold; key?: string; about?: About[] }
 const keptAsks = new Map<string, KeptAsk[]>()
 const asksFile = (id: string) => join(botDir(id), 'asks.json')
 export const askHooks: { began?: (run: string) => void; ended?: (run: string, text?: string, e?: Error) => void } = {}
@@ -1231,6 +1241,7 @@ function asksSave(id: string) {
     log(`bot ${id}: its asks not kept: ${(e as Error).message}`)
   }
 }
+const noMore = (b: Bot, k: KeptAsk) => (from => (b.off ? `${b.name} is off` : k.o?.sender && !from ? 'its sender is gone' : from && from.talk?.to && !from.talk.to.includes(b.id) ? `${from.name} may no longer message ${b.name}` : from && b.talk?.closed ? `${b.name} takes no messages from other bots now` : undefined))(k.o?.sender && state.bots?.find(x => x.id === k.o.sender!.bot))
 function asksBack() {
   for (const b of state.bots ?? []) {
     const l = readJson<KeptAsk[]>(asksFile(b.id))
@@ -1248,7 +1259,7 @@ function asksBack() {
         own('A restart cut my work on', "I don't start it again")
         continue
       }
-      const why = b.off ? `${b.name} is off` : k.o?.sender && !from ? 'its sender is gone' : from && from.talk?.to && !from.talk.to.includes(b.id) ? `${from.name} may no longer message ${b.name}` : from && b.talk?.closed ? `${b.name} takes no messages from other bots now` : undefined
+      const why = noMore(b, k)
       if (why) {
         tell(`Your message to ${b.name} wasn't sent again after a restart: ${why}.`, k.text)
         fail(why)
@@ -1256,7 +1267,7 @@ function asksBack() {
         continue
       }
       log(`bot ${b.name}: ${from ? `${from.name}'s message` : k.run ? 'a routine' : 'an ask'} kept over a restart, asked again`)
-      botRun(b.id, k.text, () => void (k.run && askHooks.began?.(k.run)), k.o, k.run ? { run: k.run } : true).then(
+      botRun(b.id, k.text, () => void (k.run && askHooks.began?.(k.run)), k.o, { run: k.run, was: k }).then(
         r => (from ? botAnswers(from.id, b.name, r, k.o.sender?.thread, b.id) : k.run && askHooks.ended?.(k.run, r.text)),
         e => (from ? botReport(from.id, `${b.name} didn't answer: ${(e as Error).message}`, undefined, k.o.sender?.thread) : fail((e as Error).message)),
       )
@@ -1266,14 +1277,15 @@ function asksBack() {
 // o: another bot's message (botWork.ts botMessage: its sender, the hand-offs), else a routine's. Its signal aborted: one
 // still waiting never goes, one being answered stops (its chat says by whom); refused with the signal's reason at once.
 // keep (R103): kept over a restart (run: a scheduled run's)
-export function botRun(id: string, text: string, began: () => void, { signal, ...o }: BotFrom = { origin: 'a routine' }, keep?: true | { run?: string }) {
+export function botRun(id: string, text: string, began: () => void, { signal, ...o }: BotFrom = { origin: 'a routine' }, keep?: true | { run?: string; was?: KeptAsk }) {
   findBot(id)
   return new Promise<BotSaid>((ok, no) => {
     if (signal?.aborted) return no(signal.reason)
-    const k: KeptAsk | undefined = keep ? { id: randomUUID().slice(0, 8), text, o, state: 'queued', ...(keep !== true && keep.run && { run: keep.run }), at: Date.now() } : undefined
+    const was = keep === true ? undefined : keep?.was
+    const k: KeptAsk | undefined = keep ? { ...(was ?? { id: randomUUID().slice(0, 8), at: now(), ...(o.sender && { key: askKeyOf(text, o) }) }), text, o, state: 'queued', ...(keep !== true && keep.run && { run: keep.run }) } : undefined
     const drop = () => void (k && (keptAsks.set(id, (keptAsks.get(id) ?? []).filter(x => x !== k)), asksSave(id)))
     if (k) keptAsks.set(id, [...(keptAsks.get(id) ?? []), k]), asksSave(id)
-    const a: Asked = { text, began: () => (k && ((k.state = 'started'), asksSave(id)), began()), ok: r => (off(), drop(), ok(r)), no: e => (off(), drop(), no(e)), o }
+    const a: Asked = { ...(k && { k }), text, began: () => (k && ((k.state = 'started'), asksSave(id)), began()), ok: r => (off(), drop(), ok(r)), no: e => (off(), drop(), no(e)), o }
     const stop = () => {
       const rest = asks.get(id)?.filter(x => x !== a) ?? []
       if (rest.length) asks.set(id, rest)
@@ -1284,8 +1296,52 @@ export function botRun(id: string, text: string, began: () => void, { signal, ..
     const off = () => signal?.removeEventListener('abort', stop)
     signal?.addEventListener('abort', stop)
     asks.set(id, [...(asks.get(id) ?? []), a])
+    if (k) holdLine(findBot(id)) // said at once, not as its turn comes
     setImmediate(botsWake)
   })
+}
+const askKeyOf = (text: string, o: Pick<BotFrom, 'sender' | 'files'>) => createHash('sha256').update(JSON.stringify([o.sender?.bot, o.sender?.thread, text, o.files])).digest('hex').slice(0, 16)
+// A131: what waits for it now, first in line first
+export const heldOf = (id: string) => (asks.get(id) ?? []).flatMap(a => (a.k?.state === 'held' ? [a.k] : []))
+// the kept ones in its line, held or let go by its spend and plan as they are now; true: held
+function holdLine(b: Bot): boolean {
+  const h = holdNow(b)
+  let moved = false
+  for (const { k } of asks.get(b.id) ?? []) {
+    if (!k || (h ? k.state === 'held' && k.hold?.words === h.words : k.state === 'queued')) continue
+    if (h && !k.about && k.o.sender) k.about = aboutOf(k.text, state.bots?.find(x => x.id === k.o.sender!.bot))
+    Object.assign(k, { state: h ? 'held' : 'queued', hold: h })
+    moved = true
+  }
+  if (moved) asksSave(b.id), changed()
+  return !!h
+}
+// what the sender is told of its message: held, the same one again, or nothing (it goes)
+export function heldFor(to: Bot, text: string, o: Pick<BotFrom, 'sender' | 'files'>) {
+  const key = askKeyOf(text, o)
+  const l = heldOf(to.id)
+  const same = l.find(k => k.key === key)
+  if (!same && l.length >= HELD_MAX && holdNow(to)) throw new Error(`${HELD_MAX} tasks wait for ${to.name} already (${holdNow(to)!.words}): nothing more is kept`)
+  return same
+}
+// a scheduled run that waits here (a run's id, or its task's last): why, till when (schedule.ts botHooks.held)
+export const runHeld = (id: string, o: { run?: string; schedule?: string }) => heldOf(id).find(k => k.run && (k.run === o.run || (!!o.schedule && state.runs?.find(r => r.id === k.run)?.schedule === o.schedule)))?.hold?.words
+// the user's Cancel (its Tasks): never delivered, its sender told
+export function botHeldDrop(o: { id: string; ask: string }) {
+  const a = asks.get(findBot(o.id).id)?.find(x => x.k?.id === o.ask && x.k.state === 'held')
+  if (!a) throw new Error('it waits no more')
+  dropAsk(o.id, a, 'the user cancelled it: don’t send it again')
+  return { ok: true }
+}
+function dropAsk(id: string, a: Asked, why: string) {
+  const rest = asks.get(id)!.filter(x => x !== a)
+  rest.length ? asks.set(id, rest) : asks.delete(id)
+  a.no(Object.assign(new Error(why), { dropped: true })) // dropped: no failure of its routine's
+  changed()
+}
+// botWork.ts' tick, and a raised limit (botSet): what waits is looked at again
+export function heldTick() {
+  for (const b of state.bots ?? []) if (heldOf(b.id).length) void planLook(b).then(botsWake)
 }
 // W61: what it says once the user picked (or typed something else): that turn's answer, or what the pick did (a card's act);
 // asked anew meanwhile, that one's. The chat gone (deleted, a fresh one): refused.
@@ -1761,9 +1817,13 @@ export function botsWake() {
       continue
     }
     const rb = state.bots.find(x => x.id === id)!
-    if (!turnMay(rb, chat) || asksIn(chat)) continue // one turn a bot at once (F9: its threads'), a router's a chat each (F16)
-    const a = list.shift()!
-    if (!list.length) asks.delete(id)
+    const held = holdLine(rb) // A131: the kept ones wait; a workflow's or a room's goes on and is refused, as before
+    for (const x of held ? [] : [...list]) (why => why && dropAsk(id, x, `not needed: ${why}`))(x.k?.about ? noMore(rb, x.k) || aboutOver(x.k.about, state.bots.find(s => s.id === x.k!.o.sender?.bot)) : '')
+    const line = asks.get(id) ?? [] // without the dropped ones
+    const next = line.findIndex(x => !held || !x.k)
+    if (next < 0 || !turnMay(rb, chat) || asksIn(chat)) continue // one turn a bot at once (F9: its threads'), a router's a chat each (F16)
+    const [a] = line.splice(next, 1)
+    if (!line.length) asks.delete(id)
     if (a.o.yours) botHeard(id) // A98: a routine, an event, another bot or a workflow is no word of yours: its limits stand
     else if (asksYou(id)) botsCatchUp(id) // what waited behind its open question goes after it
     a.began()

@@ -167,6 +167,7 @@ export const GATES: Record<string, Gate> = {
   botFocus: { who: 'from', agent: { no: "what a bot's chat works on (its own tool, laki_bot_focus)" }, remote: 'answer' }, // A107
   botTasks: { who: 'from', agent: { no: "a bot's tasks (its own tool)" }, remote: 'answer' },
   botAgentAnswer: { who: 'from', agent: { no: "a bot's answer to its agent (its own tool)" }, remote: 'no' }, // A67
+  botHeldDrop: { who: 'from', agent: { no: "cancel what waits for a bot (its Tasks: the user's)" }, remote: 'full' }, // A131
   botSuggest: { who: 'from', agent: { no: "a bot's suggestion (its own tool)" }, remote: 'answer' }, // A9
   botSuggestion: { who: 'from', agent: { no: "start or dismiss a bot's suggestion (the user's)" }, remote: 'full' },
   botTidyAnswer: { who: 'from', agent: { no: "answer a bot's Tidy memory plan (its memory: the user's to approve)" }, remote: 'full' }, // W5

@@ -206,7 +206,7 @@ function archiveSet(s: Schedule, on: boolean) {
 // why one can't run now (botMay: Bots off, it's off, its spend a day), its ask (waits for its chat), its Stop, a
 // report's line for it (false: it's gone or off)
 // W7: say, a line of the bot's own in its chat (its routine's events past their most a day)
-export const botHooks: { may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }, keep?: { run: string }) => Promise<{ text?: string }>; stop?: (id: string) => void; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void; tidy?: (id: string) => Promise<string> /* W5: Tidy memory's run (botWork.ts botTidy) */ } = {}
+export const botHooks: { held?: (id: string, o: { run?: string; schedule?: string }) => string | undefined /* A131: a run that waits for its bot's spend or plan: why, till when */; may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }, keep?: { run: string }) => Promise<{ text?: string }>; stop?: (id: string) => void; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void; tidy?: (id: string) => Promise<string> /* W5: Tidy memory's run (botWork.ts botTidy) */ } = {}
 function botOf(s: { askBot?: string | null }) {
   if (!s.askBot) return void delete (s as Schedule).askBot
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
@@ -1288,7 +1288,9 @@ const usageOf = async (preset: string, now: number) => {
   const [u] = await usage(state.settings?.usage, usageWho().filter(x => x.agent === agent && x.account === account), now, statusLimits).catch(() => []) // R4: the agent's own numbers too
   return u && !u.error ? u : undefined
 }
-async function limitOf(s: Schedule, now: number) {
+// A131: a bot's backend's too (botHold.ts planLook)
+export const planReset = async (preset: string, now: number) => (await limitOf({ preset }, now))?.reset
+async function limitOf(s: Pick<Schedule, 'preset'>, now: number) {
   const agent = presetNamed(s.preset)?.agent ?? s.preset
   if (!LIMIT_AGENTS.includes(agent)) return
   const u = await usageOf(s.preset, now)
@@ -1404,7 +1406,7 @@ async function startRun(s: Schedule, now: number, o: RunOpts): Promise<ScheduleR
     if (projectArchived(s.project)) throw new Error(`${s.project} is archived: bring it back to run its tasks`)
     if (s.askBot) {
       const b = state.bots?.find(x => x.id === s.askBot)
-      const why = b ? (botHooks.may ? botHooks.may(s.askBot) : 'Bots are off') ?? (s.action === TIDY_ACTION && b.never ? 'Never ask me is on, and Tidy memory always asks you first' : undefined) : 'its bot is gone'
+      const why = b ? (botHooks.may ? botHooks.may(s.askBot) : 'Bots are off') ?? (s.action === TIDY_ACTION && b.never ? 'Never ask me is on, and Tidy memory always asks you first' : undefined) ?? (h => h && `its last run waits still: ${h}`)(botHooks.held?.(s.askBot, { schedule: s.id })) : 'its bot is gone'
       if (why) {
         // W65: its event kept for a click, as a day limit's is: Run it, once the bot may
         Object.assign(r, { skipped: true, what: `skipped: ${why}`, ...(o.event && { held: heldOn(s, o.event) }) })
@@ -2159,7 +2161,7 @@ function botEnded(id: string, text?: string, e?: unknown) {
   changed()
   ranTold(r, 'running', false, text)
   const s = state.schedules?.find(x => x.id === r.schedule)
-  if (s && !r.asked) e ? failedRun(s, `its bot's ask failed: ${said}`) : goodRun(s)
+  if (s && !r.asked && !(e as { dropped?: true } | undefined)?.dropped) e ? failedRun(s, `its bot's ask failed: ${said}`) : goodRun(s) // A131: dropped: you cancelled it as it waited
   afterEnded(r)
   lineNext()
 }

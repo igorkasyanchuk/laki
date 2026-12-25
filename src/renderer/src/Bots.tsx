@@ -414,7 +414,7 @@ export function BotsPage({ at, board, thread: threadAt, view, onClose, onPick, o
               ) : tab === 'tasks' ? (
                 <div className="bot-tab" key={b.id}>
                   <ScrollEdge glass />
-                  <BotTasks b={b} bots={bots} onSpec={onSpec} />
+                  <BotTasks b={b} bots={bots} onSpec={onSpec} onLimit={() => setTab('settings')} />
                   <BotRoutines b={b} view={view} />
                 </div>
               ) : tab === 'arts' ? (

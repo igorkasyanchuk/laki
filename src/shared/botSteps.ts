@@ -86,7 +86,7 @@ export function fit(s: BotStep): BotStep {
 export const stepLeft = (s: BotStep, stopped: boolean, restart = false): BotStep => ({ ...s, how: stopped ? 'stopped' : 'unknown', ...(restart && { why: 'restart' as const }) })
 
 // ---------- what the window says of them
-export type StepView = DoingView & { projects?: { id: string; name: string }[]; bots?: Pick<BotView, 'id' | 'name' | 'state' | 'batches'>[]; flows?: Pick<FlowView, 'id' | 'status'>[] }
+export type StepView = DoingView & { projects?: { id: string; name: string }[]; bots?: Pick<BotView, 'id' | 'name' | 'state' | 'batches' | 'tasksHeld'>[]; flows?: Pick<FlowView, 'id' | 'status'>[] }
 export const WHY_SAYS: Record<StepWhy, string> = { refused: 'it was refused', notFound: 'what it asked for isn’t there', timeout: 'it took too long', limit: 'a limit was reached', busy: 'it was busy', error: 'it ended in an error', restart: 'Laki restarted' }
 // a line from before this: its action by its name alone
 const oldKey = (m: Pick<AiMsg, 'text'>) => doingKey(m.text.split(' ')[0]) ?? 'other'
@@ -142,7 +142,7 @@ export const failedWords = (n: number) => (n ? ` · ${n} failed` : '')
 // who a step gave work to, as they stand: live from the view while there's no end kept, then what was kept
 export type DelegateLine = { name: string; says: string; more: string[]; live?: number /* at work since */; state: 'work' | 'asks' | 'wait' | StepOut['how']; took?: number; ws?: string; tab?: string }
 const OUT_SAYS: Record<StepOut['how'], string> = { done: 'done', failed: 'failed', stopped: 'stopped', gone: 'no longer there', unknown: 'not known' }
-export function delegateLine(d: StepTo, view: StepView): DelegateLine {
+export function delegateLine(d: StepTo, view: StepView, own?: string): DelegateLine {
   const w = d.ws ? view.workspaces.find(x => x.id === d.ws) : undefined
   const t = view.tabs.find(x => (d.tab ? x.id === d.tab : !!d.ws && x.workspace === d.ws && x.kind === 'agent'))
   const bot = d.bot ? view.bots?.find(x => x.id === d.bot) : undefined
@@ -158,6 +158,8 @@ export function delegateLine(d: StepTo, view: StepView): DelegateLine {
   const more = [lines(d.out ?? {}), pr && `PR #${pr}`, d.out?.check && `Done check ${d.out.check}`].filter((x): x is string => !!x)
   const line = (state: DelegateLine['state'], says: string, live?: number): DelegateLine => ({ name, says, more, state, ...(live && { live }), ...at })
   if (d.out) return { ...line(d.out.how, OUT_SAYS[d.out.how]), ...(d.out.at > d.at && { took: d.out.at - d.at }) }
+  const held = bot?.tasksHeld?.filter(k => k.bot && k.bot === own && Math.abs(k.at - d.at) < 60e3) // A131: this message waits for its spend or plan
+  if (held?.length) return line('wait', `waits: ${held[0].words}`)
   if (d.kind === 'bot') return bot ? (bot.state === 'working' ? line('work', 'working', d.at) : bot.state === 'asks' ? line('asks', 'asks you') : line('wait', 'not at work')) : line('unknown', OUT_SAYS.unknown)
   if (d.kind === 'batch') return !batch ? line('unknown', OUT_SAYS.unknown) : batch.status === 'proposed' ? line('asks', 'asks you') : batch.status === 'held' ? line('asks', 'held') : batch.status === 'done' || batch.status === 'failed' ? line(batch.status, batch.status) : batch.status === 'cancelled' ? line('stopped', 'stopped') : line('work', 'working', d.at)
   if (d.kind === 'flow') return !flow ? line('unknown', OUT_SAYS.unknown) : flow.status === 'waiting' || flow.status === 'paused' ? line('asks', flow.status) : flow.status === 'done' || flow.status === 'failed' || flow.status === 'stopped' ? line(flow.status, flow.status) : line('work', 'working', d.at)
