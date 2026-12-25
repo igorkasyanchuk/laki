@@ -3685,12 +3685,12 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | ⌘N | new workspace |
 | ⌥⌘N | File › New Window (Settings › General › Pages › *New Window*, Labs, off until turned on): another window on the same projects, its own selection; a notification's tab or a link opens in the window showing it, else the one you used last; the Dock's count and the menu bar stay the first window's |
 | ⇧⌘V | in a prompt box: paste a long text as text (a plain paste over 40 lines or 4,000 characters becomes a file chip) |
-| ⌘T / ⌘W | new shell tab / close tab (or the file in front in the preview, when one is open); in a browser: a new page / close it |
+| ⌘T / ⌘W | new shell tab / close tab (a page over it closes first, never the tab under it; then the file in front in the preview); in a browser: a new page / close it |
 | ⇧⌘T | reopen the tab you closed last in this workspace: an agent's chat resumed (a chat that's gone starts a new one), a shell in its folder; the tab bar's + menu lists the last 10 (File › Reopen Closed Tab). On a Browsers page: the page you closed last, with its name, color, group and pin (the last 10) |
 | ⌘⇧N | the tab bar's ＋ menu: shell, an agent preset or a command, picked with ↑↓ and ⏎ (or the item's letter) |
-| ⌘1…⌘9 | tabs (on My Desk: its tabs; ← → move between them while the strip has the keys) |
+| ⌘1…⌘9 | tabs, by the numbers on them: helpers folded behind a *+N* chip have none (on My Desk: its tabs; ← → move between them while the strip has the keys) |
 | Esc | close a dialog or menu |
-| ⌘↑ / ⌘↓ | previous / next workspace; in a terminal whose shell marks its commands (*A shell's commands*), the one before or after, and ⇧⌘↑ / ⇧⌘↓ the workspace |
+| ⌘↑ / ⌘↓ | the workspace above / below, as the sidebar shows them; in a terminal whose shell marks its commands (*A shell's commands*), the one before or after, and ⇧⌘↑ / ⇧⌘↓ the workspace |
 | ⌃Tab | the workspace you were in before; Tab again with ⌃ held goes further back |
 | ⌘J | the next that needs you, across workspaces: a tab, a window an agent put up, a bot or a workflow run that asks, then the tabs done unseen |
 | ⌥⌘⏎ | Send and next: in the Reader's box it sends, in an agent's terminal it presses ⏎ for you; then the next tab that needs you, never the one you just answered (none left: "That was the last one"). The Reader's Send ▾ has it too |

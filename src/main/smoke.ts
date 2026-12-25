@@ -2444,6 +2444,30 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       }
       await rpc('settingsSet', { screenReader: 'auto' })
     }, '.pane .xterm'],
+    // U155: in Recent ⌘↓ goes to the next row as drawn, never to one folded away
+    ['side-recent-keys', async () => {
+      const rows = () => js<string[]>("[...document.querySelectorAll('.sidebar .recent [data-row^=\"ws:\"]')].map(x => x.dataset.row.slice(3))")
+      const sel = () => js<string>("document.querySelector('.sidebar .ws.sel')?.dataset.row?.slice(3) ?? ''")
+      await rpc('settingsSet', { sideView: 'recent' })
+      await waitFor(async () => (await rows()).length > 2, 'Recent')
+      const [a, b, c] = await rows()
+      await js(`document.querySelector('.sidebar [data-row="ws:${a}"]').click()`)
+      await waitFor(async () => (await sel()) === a, 'the first row')
+      for (const want of [b, c]) await key('ArrowDown', true)(), await waitFor(async () => (await sel()) === want, `the row under it (${want})`)
+      await key('ArrowUp', true)()
+      await waitFor(async () => (await sel()) === b, 'back up')
+      await rpc('settingsSet', { sideView: null })
+    }, '.sidebar .project:not(.recent)'],
+    // U154: ⌘W on a page closes that page, never the tab hidden under it
+    ['page-close', async () => {
+      const n = (await rpc<View>('state')).tabs.length
+      await link('laki://board')()
+      await waitFor(() => has('.board'), 'the Board')
+      await key('w', true)()
+      await waitFor(async () => !(await has('.board')), 'the Board closed')
+      if (await has('.ask-overlay')) throw new Error('it asks about the tab under it')
+      if ((await rpc<View>('state')).tabs.length !== n) throw new Error('a tab closed with it')
+    }, '.tab-list > .tab'],
     // U146: the tab bar by the keyboard: Tab goes from Review to a tab, its × beside its button; Enter opens it; one of them is the page you're on
     ['tab-keys', async () => {
       const tabs = await named('checkout-flow')

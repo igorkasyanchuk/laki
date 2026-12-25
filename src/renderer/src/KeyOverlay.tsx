@@ -3,24 +3,30 @@
 // (a fixed one: a tab, the rows ⌘↑ ⌘↓ go to), and a strip at the bottom for the keys with nothing on screen. Any other
 // key, a press or a wheel, the window's blur or ⌘'s release hides it, so a ⌘ shortcut or a ⌘-click never flashes it;
 // the key goes on to App's keys as ever.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { overlayKeys } from '../../shared/keys'
 
 const HOLD = 600
 type Badge = { x: number; y: number; text: string }
 
-export function KeyOverlay({ on, keys }: { on: boolean; keys: unknown }) {
+// rowAt: the workspace ⌘↑ (-1) and ⌘↓ (1) go to, asked as it's shown: the sidebar's rows as drawn then (App.tsx wsAt)
+export function KeyOverlay({ on, keys, rowAt }: { on: boolean; keys: unknown; rowAt: (d: number) => { id: string } | undefined }) {
+  const at = useRef(rowAt)
+  at.current = rowAt
   const [shown, setShown] = useState<{ badges: Badge[]; strip: [string, string][] } | null>(null)
   useEffect(() => {
     if (!on) return
     let timer: ReturnType<typeof setTimeout> | undefined
     let up = false
     const place = () => {
-      const els = [...document.querySelectorAll<HTMLElement>('[data-key], [data-keys]')].filter(el => el.offsetParent !== null || getComputedStyle(el).position === 'fixed')
+      const row = (d: number) => (w => w && document.querySelector<HTMLElement>(`.sidebar [data-row="ws:${CSS.escape(w.id)}"]`))(at.current(d))
+      const [above, below] = [row(-1), row(1)]
+      const moves = (el: HTMLElement) => [el === above && '⌘↑', el === below && '⌘↓', el.dataset.keys].filter(Boolean).join(' ')
+      const els = [...new Set([...document.querySelectorAll<HTMLElement>('[data-key], [data-keys]'), ...[above, below].filter(x => !!x)])].filter(el => el.offsetParent !== null || getComputedStyle(el).position === 'fixed')
       const { badges, strip } = overlayKeys(keys, new Set(els.flatMap(el => el.dataset.key ?? [])))
       const out: Badge[] = []
       for (const el of els) {
-        const text = el.dataset.keys ?? (el.dataset.key && badges[el.dataset.key as keyof typeof badges])
+        const text = moves(el) || (el.dataset.key && badges[el.dataset.key as keyof typeof badges])
         const r = el.getBoundingClientRect()
         if (text && r.width && r.bottom > 0 && r.top < innerHeight) out.push({ x: Math.min(r.right, innerWidth - 4), y: Math.max(r.top, 4), text })
       }

@@ -928,7 +928,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
         </Lazy>
       )}
       {dialog === 'palette' && <Palette items={paletteItems(app)} setting={r => settingItem(app, r)} view={view} forName={ws ? wsName(ws) : undefined} here={ws?.id} onClose={() => setDialog(null)} onNew={(project, prompt) => void said(api.call<WorkspaceView>('wsNew', { project, prompt, name: nameOf(prompt) }).then(w => setWsId(w.id)), 'Not made')} />}
-      <KeyOverlay on={settings.keyOverlay !== false && !narrow && !touch && !dialog} keys={settings.keys} />
+      <KeyOverlay on={settings.keyOverlay !== false && !narrow && !touch && !dialog} keys={settings.keys} rowAt={app.wsAt} />
       {dialog === 'ship' && ws && (
         <ShipSheet
           ws={ws}

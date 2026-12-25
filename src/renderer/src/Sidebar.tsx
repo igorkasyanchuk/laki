@@ -77,7 +77,7 @@ export function sideShows(find: Find | null, view: View, needsYou: (t: TabView) 
 
 
 export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
-  const { anchor, archiveLost, rmWs, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, keptPages, kh, kindOf, live, loseAsk, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, reopenPage, restart, restore, reviewGo, ring, rmRow, rows, selectTab, goTab, goWs, setShows, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsAt, wsMenu } = app
+  const { anchor, archiveLost, rmWs, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, keptPages, kh, kindOf, live, loseAsk, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, reopenPage, restart, restore, reviewGo, ring, rmRow, rows, selectTab, goTab, goWs, setShows, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsMenu } = app
   const peekAt = (id?: string, el?: HTMLElement) => {
     clearTimeout(peekTimer.current)
     peekTimer.current = window.setTimeout(() => {
@@ -326,8 +326,6 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   const more = sideStyle === 'extended' || sideStyle === 'cards' // a second line under each row
   const words = sideStyle === 'words' // a second line in words (text.ts rowFact), one PR pill for the marks
   const pctSide = settings.progressAt === 'sidebar' || settings.progressAt === 'both' // an agent's percent on its row (the second line has its own)
-  const upWs = wsAt(-1)?.id
-  const downWs = wsAt(1)?.id
   // where ⌘J goes: the Needs you list's card when it shows, else its workspace's row
   const needNext = needAfter()
   const needsShown = !find && (!rail || railKind === 'projects') && settings.needsList !== false && !folded.includes('needs')
@@ -355,7 +353,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     const status = sideStyle === 'status' // an edge in its state's color, a line that fills with its agents' progress
     const pct = status ? Math.max(-1, ...wt.map(t => t.progress?.pct ?? -1)) : -1
     const pc = proj?.color // its bar's color where it has none of its own (styles.css' --ws-bar)
-    const moves = [w.id === upWs && '⌘↑', w.id === downWs && '⌘↓', w.id === needWs && kh('next')].filter(Boolean).join(' ') // the hold-⌘ overlay's
+    const moves = w.id === needWs ? kh('next') : undefined // the hold-⌘ overlay's (⌘↑ ⌘↓ it finds itself)
     const yes = words ? null : prMarks(w.pr)
     const fact = words ? rowFact(w, wt) : undefined
     const pill = words && w.pr && settings.prIcon !== false ? prPill(w.pr) : undefined
@@ -386,7 +384,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         aria-selected={w.id === ws?.id}
         aria-label={wsName(w)}
         tabIndex={-1}
-        data-keys={moves || undefined}
+        data-keys={moves}
         data-group={pin ? 'pinned' : w.project}
         data-peek={(!narrow && !quickKind(proj?.kind)) || undefined /* its peek card names it: no native title on its cut name (ui.tsx MidText) */}
         onPointerDown={e => (clearTimeout(peekTimer.current), L().setPeek(null), !pin && !L().find && L().rows.start(e, 'ws', w.id, w.project)) /* filtered: the order isn't all there */}
@@ -984,7 +982,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
             const shut = folded.includes(`recent:${g.id}`)
             return (
               <div key={g.id} className="project recent">
-                <div className="project-head" role="treeitem" aria-level={1} aria-expanded={!shut} aria-label={g.label} tabIndex={-1} onClick={() => fold(`recent:${g.id}`)}>
+                <div className="project-head" role="treeitem" aria-level={1} aria-expanded={!shut} aria-label={g.label} data-holds={shut ? g.ws.map(w => w.id).join(' ') : undefined /* ⌘↑ ⌘↓ from one folded in it (App.tsx wsAt) */} tabIndex={-1} onClick={() => fold(`recent:${g.id}`)}>
                   <span className="project-chev">
                     <Icon name={shut ? 'chevronRight' : 'chevron'} size={12} />
                   </span>

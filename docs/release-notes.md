@@ -16,6 +16,9 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Typing in a bot's chat or in Laki AI stays quick in a long conversation: a letter in the box no longer draws every message again.
 - Back and Forward return to the tab of a bot you were on (Tasks, Activity, Settings…), not always to its chat; a link can open one: `laki://bots/<id>?tab=activity`.
 - Quick add, an extension's full view and a workflow's start form keep the keyboard as other dialogs do: Tab stays in them, and it goes back to where you were as they close.
+- ⌘W on a page (the Board, Settings, a bot) closes that page. It asked to close the agent's tab hidden under it.
+- ⌘1…⌘9 go to the tabs you see: helpers folded behind a *+N* chip take no number, so ⌘2 no longer opens and wakes one of them.
+- ⌘↑ and ⌘↓ move through the sidebar as you see it: in Recent by its order, past what's folded, hidden or behind *Show N more*. They went by the projects' order and opened rows that weren't there.
 
 ## 0.111.0 · Dec 25, 2026
 

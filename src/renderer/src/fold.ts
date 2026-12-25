@@ -28,3 +28,17 @@ export function foldRows<R>(rows: R[], isWs: (r: R) => boolean, cap: number, mat
   }
   return { rows: cut.filter((x, i) => isWs(x) || under(cut, i) > 0 || under(rows, rows.indexOf(x)) === 0), more }
 }
+
+// ⌘↑ ⌘↓ (U155): from the open workspace to the row above (-1) or below (1) as the sidebar draws them, round past either
+// end. rows: the drawn ids, one more than once (a pin that's in Recent too) counted where it's first; the open one not
+// drawn (its project folded) steps from where order has it; under a filter, from outside its hits: to the first or last
+export function rowStep(rows: string[], order: string[], at: string | undefined, d: number, find = false): string | undefined {
+  const seen = [...new Set(rows)]
+  if (!seen.length) return
+  const i = at === undefined ? -1 : seen.indexOf(at)
+  if (i >= 0) return seen.length > 1 ? seen[(i + d + seen.length) % seen.length] : undefined
+  if (at === undefined || find || !order.includes(at)) return d > 0 ? seen[0] : seen.at(-1)
+  const after = order.slice(order.indexOf(at) + 1).find(id => seen.includes(id))
+  const below = after === undefined ? seen.length : seen.indexOf(after)
+  return seen[((d > 0 ? below : below - 1) + seen.length) % seen.length]
+}
