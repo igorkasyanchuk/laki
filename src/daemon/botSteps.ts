@@ -81,6 +81,9 @@ export function stepsBack(chat: string, list: AiMsg[]) {
   }
 }
 
+// R173: the keys of what a chat did since then
+export const stepsSince = (chat: string, at: number) => thread(chat).chat.flatMap(m => (m.role === 'tool' && m.at >= at ? [m.step?.key ?? 'other'] : []))
+
 // ---------- the work a step gave
 const tabOf = (d: StepTo) => state.tabs.find(t => (d.tab ? t.id === d.tab : t.workspace === d.ws && t.kind === 'agent'))
 const same = (a?: string, b?: string) => (a ?? '') === (b ?? '')

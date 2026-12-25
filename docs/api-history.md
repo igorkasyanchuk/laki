@@ -442,3 +442,4 @@ needs no bump: `settingsSet` keeps any field.
 433: `BotView.doing`: a bot's tool call under way in each of its chats and its last three, as keys of a closed list with a workspace's id and times (U167)
 434: `slackTest`: Send test to the people paired on Slack; `health` has the pushes that fail (M40)
 435: `AiMsg.step` on a tool line of a bot's chat: its key, when it ended and how, facts from Laki's state, and who it gave work to with how that ended (U169)
+436: `ScheduleRun.start`: whether a run really began (sent, began, queued behind what, lost), its bot's skip and what Laki saw of its reason, its one second start; `laki_bot_tasks` op `skip` (R173)

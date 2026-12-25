@@ -42,6 +42,23 @@ On its tab: panels.tsx `SchedStrip`, a pane foot strip on a workspace's agent ta
 now* (`scheduleRun`), *Pause* / *Resume* (`scheduleSet` `{ id, on }`), *Edit…* (the page's dialog `{ schedules, edit }`:
 `SchedulesPage` `edit`, that task's form). App's `paneDeps` has their JSON, so the foot draws again when one changes.
 
+Whether a run began (R173, `daemon/runCheck.ts`, `shared/runStart.ts`): a run given to a tab or a bot has `start`:
+`sentAt`, and `is`, set from facts alone. `turnStarts` in its tab (not while its message is `unsent`) or its bot's ask
+beginning sets `beganAt`: *working*. Five minutes on (`startTick`, from `scheduleTick`; `LAKI_START_CHECK_MS` in tests, and
+by the clock, not the tick's `now`) one that hasn't begun is *queued* (its message waits, its agent asks you, its bot may
+not: `botHooks.may`; looked at again every 10 minutes), *delivered* when its agent says no turns, else *lost*. A bot's ask
+is kept in asks.json till it begins (R103), so it's never lost; a message from bot to bot too (its state is the step that
+sent it: U169). A bot says a run isn't needed by `laki_bot_tasks` op `skip` (why, on: release, pr, workspace, check, time),
+never by its words: `botEnded` then logs *skipped*, not done, and `holds` looks whether that's still so, on the next tick
+and once 5 minutes after (a release: `gh api …/releases/tags/v…` of package.json's `build.publish` repo, else the project's; can't
+tell: it stands, and says so). Lost, or skipped over something that's over: one second start with the same run ID
+(`again`: written and saved, then done, so a restart in between makes no third), only when the first try left nothing: no
+turn began, or its steps since (`stepsSince`, `leftNothing`) are all reads and it has no row in its Activity; an unknown
+tool counts as something. Through the same doors: `botHooks.may` shut, it waits; `startPerm`; safe mode has none. A lost
+run's words go to the same tab again (a new one there when its agent ended), never a second workspace. A run you started
+(`asked`) or whose tab you closed is only shown. Not begun then either, or a first try that did something: one notice with
+*Start now* and *Leave it* (`told`).
+
 How a run ended (T1): a run that started an agent is `state: 'running'`; `runOutcomes` (main.ts, as the daemon starts:
 not as the module loads, load-order.test) adds to core's `turnEnds` (1.5 s later: its usage meter is read by then) and
 `turnWaits`; `runEnded` finds the run of that tab (`runOfTab`: its first day, `OUTCOME_MS`; never one whose message still

@@ -40,6 +40,7 @@ import { fileSafe, freeIn } from './botKit.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
 import { workEnds } from './botSteps.ts'
+import { botSkip } from './runCheck.ts'
 import { CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
 import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActFile, botActs } from './botActs.ts'
@@ -238,12 +239,13 @@ function notDone(b: Bot, x: BotTask) {
   if (w) return `your check-in for ${new Date(w.at).toLocaleString()} is about it`
 }
 const tick = () => ({ state: 'done' as const, doneAt: now(), waitAt: undefined, checkedAt: undefined, waitOn: undefined, waitNote: undefined })
-export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown; force?: boolean; why?: string; waitOn?: string; waitNote?: string; pri?: string; to?: string; after?: unknown; spec?: unknown }) {
+export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown; force?: boolean; why?: string; waitOn?: string; waitNote?: string; pri?: string; to?: string; after?: unknown; spec?: unknown; on?: unknown /* skip's: what it waits on */ }) {
   const b = mine(o.bot)
   const list = (b.tasks ??= [])
   const was = list.map(t => ({ ...t })) // W6: what this unblocks
   const op = o.op ?? 'list'
   if (op === 'list') return { tasks: list.toSorted((x, y) => taskOrder(x) - taskOrder(y)) }
+  if (op === 'skip') return botSkip(b.id, o) // R173: this routine's run, not its list
   const pri = o.pri === undefined ? undefined : (['high', 'normal', 'low'] as const).find(x => x === o.pri)
   if (o.pri !== undefined && !pri) throw new Error('pri: high, normal or low')
   const st = o.state === undefined ? undefined : (['open', 'waiting', 'done'] as const).find(x => x === o.state)
@@ -293,7 +295,7 @@ export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: 
     if (ws) x.ws = ws.length ? ws : undefined
     if (pri) x.pri = pri === 'normal' ? undefined : pri
     if (o.after !== undefined) after ? (x.after = after) : delete x.after
-  } else throw new Error('op: add, set, done, give or list')
+  } else throw new Error('op: add, set, done, give, skip or list')
   // W6: what this unblocked, said in its answer (its own change: no wake)
   tasksTidy(list)
   const free = unblocked(was, list)

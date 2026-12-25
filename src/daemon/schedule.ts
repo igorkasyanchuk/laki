@@ -1,5 +1,6 @@
 // prompts for later: the board's to-dos, the calendar's reminders and scheduled tasks. core.ts imports it, and its users import it directly.
 
+import { skipEnded, startBegan, startSent, startTick, startWire } from './runCheck.ts'
 import { permClamp, runPerm } from './agentWaits.ts'
 import { TIDY_ACTION } from '../shared/memoryTidy.ts'
 import { now as clock } from '../shared/clock.ts' // the rig's LAKI_NOW, Date.now() otherwise
@@ -1344,7 +1345,7 @@ async function emptyGone(r: ScheduleRun, d: { files: number; dirty?: number } | 
 
 // S77: the mode its agent starts in, on both ways a run starts one: under the ceiling (its profile's mode too), and none at
 // all when its agent would still be above it (its profile's flags win), nor one that never asks for a task a bot made
-function startPerm(s: Schedule): string | undefined {
+export function startPerm(s: Schedule): string | undefined {
   s.perm = permClamp(s.perm, `scheduled task ${s.id}`) // A85: stored lower where it was above
   const perm = runPerm(s.preset, s.perm, `scheduled task ${s.id}`)
   if ((state.settings?.agentPermMax || s.fromBot) && startsAskless({ preset: s.preset, perm })) throw new Error(s.fromBot ? `a bot can't start an agent ${askless()}: the user starts it` : `not started: its agent runs ${askless()}`)
@@ -1360,6 +1361,20 @@ function unlike(s: Schedule, t: Tab): string | undefined {
   if ((want && mode !== want) || !withinCeiling(mode, state.settings?.agentPermMax)) return 'mode'
   if (s.model && s.model !== (t.model ?? pr?.model)) return 'model'
   if (s.effort && s.effort !== (t.effort ?? pr?.effort)) return 'effort'
+}
+
+// R173: what a run was given, for its one second start. ponytail: in memory: after a restart the task's own words, stamped
+// again, and none for an event's or a check's (theirs are gone)
+const sentText = new Map<string, string>()
+export const runPrompt = (s: Schedule, r: ScheduleRun) => sentText.get(r.id) ?? (r.event || /\{\{(check|event)/.test(s.prompt) ? undefined : fillAway(stamp(s.prompt, r.at)))
+// a run's words to its bot, as a routine's or an event's; R103: kept over a restart
+export function askBotRun(r: ScheduleRun, b: { id: string }, prompt: string) {
+  const s = state.schedules?.find(x => x.id === r.schedule)
+  const id = r.id
+  botHooks.ask!(b.id, `[Routine: ${s?.name ? stamp(s.name, r.at) : r.name}]\n${prompt}`, () => botRunBegan(id), { origin: r.event ? 'an event' : 'a routine', memo: { kind: 'routine', ref: r.schedule, label: s?.name || r.name } }, { run: id }).then(
+    a => botEnded(id, a.text),
+    e => botEnded(id, undefined, e),
+  )
 }
 
 // one run: a new workspace with the agent and the prompt, or the prompt to the workspace's agent. asked: Run now (its
@@ -1495,10 +1510,7 @@ async function startRun(s: Schedule, now: number, o: RunOpts): Promise<ScheduleR
         )
       } else
       // W7: on an event, its turn's origin says so (not the user's message), what came with it fenced as data (fillEvent)
-      botHooks.ask!(b.id, `[Routine: ${s.name ? stamp(s.name, now) : r.name}]\n${prompt}`, () => (run => run && ((run.askAt = clock()), save()))(state.runs?.find(x => x.id === id)), { origin: o.event ? 'an event' : 'a routine', memo: { kind: 'routine', ref: s.id, label: s.name || r.name } }, { run: id }).then( // R103: kept over a restart
-        a => botEnded(id, a.text),
-        e => botEnded(id, undefined, e),
-      )
+      askBotRun(r, b, prompt)
     } else if (s.widget) {
       // an extension: fetched, or one of its actions run (on ones only)
       const u = await widgetUse({ id: s.widget, action: s.action, arg: prompt || undefined, ws: ['new', 'local', 'local-new', 'same'].includes(s.ws) ? undefined : s.ws }, 'schedule', `scheduled task ${s.name ?? s.id}`)
@@ -1572,6 +1584,7 @@ async function startRun(s: Schedule, now: number, o: RunOpts): Promise<ScheduleR
     if (r.tab && r.ws && capOver(r.ws)) r.what = `waits: over ${dayOver() ? "today's spend cap" : "its workspace's spend cap"} (${r.what})`
     if (r.tab && s.maxUsd) r.cost0 = tabCost(r.tab)
     if (r.tab) r.state = 'running' // T1: filled in as its turns end (runEnded)
+    if (r.tab || (r.bot && s.action !== TIDY_ACTION)) sentText.set(r.id, prompt), startSent(r) // R173
     if (head && r.tab) s.lastHead = head // T3 commits: the next run waits for newer ones
     ;(live(s) ?? s).ranAt = now // W51: something started
   } catch (e) {
@@ -1674,6 +1687,7 @@ export async function scheduleTick(now = clock()) {
     if (s.rule.once) s.on = false
   }
   if (due.length) save(), changed()
+  startTick() // R173
   timeTick(now) // T8: a run past its time limit stopped, its place given to one waiting
   await lineTick(now)
   const gap = Math.max(0, state.settings?.scheduleStagger ?? 0) * 60e3 // T8: a project's tasks due together, this far apart
@@ -2030,7 +2044,7 @@ function gatherTo(tab: Tab, r: ScheduleRun, words: string, prompt: string): stri
 }
 // a run whose message is still held (a gathered one's window) or waiting in its tab's queue: a turn that ends now isn't its
 const given = new Map<string, { at: number; text?: string }>() // by its run, a prompt given to a tab that was there: when, and as it stands in the queue (a gathered one's: gathered). ponytail: in memory, as gathered
-const unsent = (r: ScheduleRun) => {
+export const unsent = (r: ScheduleRun) => {
   const g = r.tab ? gathered.get(r.tab) : undefined
   const its = g?.runs.some(x => x.id === r.id) ? g : undefined
   if (its?.timer) return true
@@ -2112,7 +2126,7 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean, 
   // the runs whose events came in its message: as it, in the same save (told once, by this one)
   const with1 = siblings(r)
   for (const x of with1) Object.assign(x, { state: st, endedAt, ...(said && { said }) })
-  for (const x of [r, ...with1]) if (st !== 'waiting') delete x.goesOn, given.delete(x.id)
+  for (const x of [r, ...with1]) if (st !== 'waiting') delete x.goesOn, given.delete(x.id), sentText.delete(x.id)
   else if (x.goesOn) x.goesOn.on = true
   save()
   changed()
@@ -2133,11 +2147,12 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean, 
 }
 // a bot's run ended: its answer (its first line the result), or the ask's failure; stopped at its time limit, it stays so
 // R103: a kept ask's (bots.ts asksBack, after a restart): its run's ask began, or ended
-export const botRunBegan = (id: string) => (run => run && ((run.askAt = clock()), save()))(state.runs?.find(x => x.id === id))
+export const botRunBegan = (id: string) => (run => run && ((run.askAt = clock()), startBegan(run), save()))(state.runs?.find(x => x.id === id))
 export const botRunEnded = (id: string, text?: string, e?: Error) => botEnded(id, text, e)
 function botEnded(id: string, text?: string, e?: unknown) {
   const r = state.runs?.find(x => x.id === id)
   if (!r || r.state !== 'running') return
+  if (!e && skipEnded(r)) return lineNext() // R173: skipped, as its bot said: not done
   const said = (e ? firstLine(e) : (text?.trim().split('\n')[0] ?? '')).slice(0, 200)
   Object.assign(r, { state: e ? 'failed' : 'done', endedAt: clock(), ...(said && { said }) })
   save()
@@ -2151,6 +2166,7 @@ function botEnded(id: string, text?: string, e?: unknown) {
 // main.ts, as the daemon starts (not as this module loads: core's sets may not be there yet, load-order.test)
 export function runOutcomes() {
   turnStarts.add(costBegins) // C25
+  startWire() // R173
   turnStarts.add(escDrop), turnEnds.add(escDrop) // R127
   const ended = (tab: Tab, but: (r: ScheduleRun) => boolean, st: RunState, last?: string, limit?: boolean, goesOn?: ScheduleRun['goesOn']) => void setTimeout(() => void runEnded(tab, st, last, limit, goesOn, but).catch(e => log(`run ${tab.id}: ${e.message}`)), Number(process.env.LAKI_RUN_ENDED_MS) || 1500).unref?.() // its usage meter is read a second after the end
   turnEnds.add((tab, o) => {

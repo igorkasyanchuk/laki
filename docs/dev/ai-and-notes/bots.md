@@ -164,7 +164,7 @@ name (`shared/icons.ts`).
 **Its own work** (`daemon/botWork.ts`; each tool its own chat's: main.ts `BOT_OWN` gives call()'s `bot`, none refused
 "only in a bot's chat"; GATES keeps agents out). **Check-ins** (`laki_bot_wake { in | at, note, cancel }`, `Bot.wakes`,
 `BOT_WAKES`): `schedule.ts` `scheduleTick` calls `botHooks.tick` (`botsTick`), which puts each due one in its chat as
-Laki's line (`botReport`, "Your check-in: …") and drops done tasks past 30 days. **Tasks** (`laki_bot_tasks`,
+Laki's line (`botReport`, "Your check-in: …") and drops done tasks past 30 days. Op `skip` (R173) isn't the list's: it says this routine's run is skipped, why and on what (scans' scheduled-tasks.md). **Tasks** (`laki_bot_tasks`,
 `Bot.tasks`, `BOT_TASKS`: A101: that many not done (`taskRoom`: an add, a give, a done one opened again) and that
 many done (`tasksTidy`, the oldest goes); botSet `tasks` from the Tasks tab, `wakes` its Cancel: the ids kept). R12: a task's `waitAt`
 (as it starts waiting, gone as it leaves); `botsTick` wakes the bot once (`checkedAt`) for one waiting `WAIT_CHECK` (3

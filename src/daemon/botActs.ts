@@ -42,6 +42,7 @@ function count(id: string) {
   return (today.set(id, { day, n }), today.get(id)!)
 }
 export const actsToday = (id: string) => count(id).n
+export const botActsSince = (id: string, at: number) => read(id).some(a => a.at >= at) // R173
 
 export function botAct(id: string, a: Omit<BotAct, 'at'>) {
   const row: BotAct = { at: Date.now(), ...a, label: maskSecrets(a.label.replace(/\s+/g, ' ').trim()).slice(0, 120) }

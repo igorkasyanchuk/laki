@@ -208,6 +208,7 @@ const drawQuiz = () => {
 }
 const drawMenu = () => process.stdout.write(MENU.map((m, i) => `\x1b[2K${i + 1 === menu ? '❯' : ' '} ${i + 1}. ${m}`).join('\r\n') + '\r\n')
 const turn = text => {
+  if (process.env.FAKE_EATS && text.includes(process.env.FAKE_EATS)) return fs.appendFileSync(process.env.FAKE_LOG || '/dev/null', JSON.stringify({ bin: 'claude', ate: text }) + '\n') // R173: a prompt that starts no turn
   if (process.env.FAKE_SAVES_DEFAULT && /^\/(model|effort) /.test(text)) { // R144: as the real one: its account's settings.json
     const f = require('node:path').join(process.env.CLAUDE_CONFIG_DIR || require('node:path').join(process.env.HOME, '.claude'), 'settings.json')
     const j = (() => { try { return JSON.parse(require('node:fs').readFileSync(f, 'utf8')) } catch { return {} } })()
