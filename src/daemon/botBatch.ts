@@ -30,7 +30,7 @@ import { basename, dirname, join } from 'node:path'
 import { batchNeeds } from '../shared/batchCard.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import type { Rpc } from '../shared/tools.ts'
-import { type Agent, BATCH_STEPS, BOT_WIP, type BotBatch, type BotBatchView, type BotPlanStep, EFFORTS, modelOf, MODELS, type Tab, type Workspace } from '../shared/types.ts'
+import { type Agent, BATCH_STEPS, BOT_WIP, type BotBatch, type BotBatchView, type BotPlanStep, EFFORTS, modelOf, MODELS, prIn, type Tab, type Workspace } from '../shared/types.ts'
 import { schemaAgain, schemaAsk, schemaCheck, schemaOf, schemaProblems, type Schema } from '../shared/jsonSchema.ts'
 import { recommendModel, type RouteCtx, taskOf } from '../shared/modelRoute.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
@@ -523,7 +523,7 @@ async function start(b: BotBatch, x: BotPlanStep) {
     if (startsAskless({ preset: x.preset ?? 'claude', perm })) throw new Error(`${x.preset ?? 'claude'} would never ask in that mode: the user starts that`) // a bot's, as an agent's
     const from = x.phase === 'map' ? await baseOf(b, x) : undefined // W57
     if (x.status !== 'running') return // cancelled meanwhile
-    const ws = await wsNew({ project: b.project, preset: x.preset ?? 'claude', prompt, name: x.title, ...(from && { base: from.at }), ...(x.model && { model: x.model }), ...(x.effort && { effort: x.effort }), ...(perm && { perm }) })
+    const ws = await wsNew({ project: b.project, preset: x.preset ?? 'claude', prompt, name: x.title, ...(from && { base: from.at }), ...(x.model && { model: x.model }), ...(x.effort && { effort: x.effort }), ...(perm && { perm }), ...(x.tried && !prIn(x.prompt) && { outside: true }) }) // outside: a PR only its last try's why names (triedSaid, after its own words) isn't its own
     if (from?.base) ws.base = from.base
     botMade(ws, bot.id, undefined, { thread: b.thread })
     if (ws.fromBot) (ws.fromBot.unfollowed = true), (ws.fromBot.batch = true) // the batch tells the bot, once: not each turn end; still muted for you (phone.ts botQuiet)

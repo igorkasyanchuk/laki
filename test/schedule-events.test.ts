@@ -698,8 +698,17 @@ test('W65: a bot routine’s held event, released while bots are paused, is held
   assert.match(held[0].held.body, /body-2-/)
   assert.equal(asked(2), 0)
   assert.equal((await taskOf(rig, s.id)).today.events, 1)
+  // a fork's stays a fork's: its row says so as long as it's held
+  const file = join(rig.data, 'state.json')
+  await rig.stop()
+  const kept = JSON.parse(readFileSync(file, 'utf8'))
+  kept.runs.find((r: any) => r.id === held[0].id).held.fork = true
+  writeFileSync(file, JSON.stringify(kept))
+  await rig.start()
+  const again = await rig.rpc('scheduleRelease', { run: held[0].id })
+  assert.deepEqual([again.skipped, again.held.fork], [true, true])
   await rig.rpc('botsPause', { on: false })
-  await rig.rpc('scheduleRelease', { run: held[0].id })
+  assert.match((await rig.rpc('scheduleRelease', { run: again.id })).what, /^you started it, from a fork, webhook in/)
   await until(() => asked(2) === 1, 'asked')
   await sleep(500)
   assert.equal(asked(2), 1, 'once')

@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { needsRetry, runClass, runFailed, runIcon, runLine, runMissed } from '../src/renderer/src/runs.ts'
+import { heldSays, needsRetry, runClass, runFailed, runIcon, runLine, runMissed } from '../src/renderer/src/runs.ts'
 import { until, fresh, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
@@ -555,6 +555,12 @@ test('R127: a run over its limit while its agent waits for you: stopped, no Esc;
   await tick(5)
   for (const c of cases.filter(c => !c.yours)) await until(() => esc(c.tab), `${c.name}: its Esc`)
   for (const c of cases) assert.deepEqual([await esc(c.tab), (await c.run()).escLater, (await c.run()).state], [!c.yours, undefined, 'stopped'], c.name)
+})
+
+test("heldSays: a held run's tag says what held it: its gap, its day's most, its bot (W65), a fork's, the line", () => {
+  const tag = (what: string, o: object = {}) => heldSays({ id: 'x', schedule: 's', name: 's', at: 1, ok: true, what, held: { id: 'e', kind: 'webhook', words: 'webhook in' }, ...o } as Parameters<typeof heldSays>[0])[0]
+  const skipped = { skipped: true }
+  assert.deepEqual([tag('skipped: webhook in, 2 min after its last run (at least 30 apart)', skipped), tag('dropped: webhook in, 10 today already (its most)', skipped), tag('skipped: bots are paused', skipped), tag('held: webhook in, from a fork: it runs only when you start it', { held: { fork: true } }), tag('webhook in: held, 20 events wait already')], ['too soon', 'day limit', 'held', 'fork', 'line full'])
 })
 
 test('C26: Needs retry: each task whose newest run failed or was missed, once; one that ran well since, a skip and a held run are not', () => {

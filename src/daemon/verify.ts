@@ -67,6 +67,7 @@ const running = new Map<string, ChildProcess | 'review'>() // a workspace's chec
 const stops = new Map<string, number>() // each workspace's Stops so far: a host's step that began before one isn't run (step)
 const again = new Map<string, Set<Tab>>() // turns ended while its check ran, by workspace: each one's own check after (R151)
 const lastTree = new Map<string, string>() // the worktree as the last check saw it: the same again, nothing to check
+const ends = new WeakMap<CheckRun, { turn: number; text: string }>() // W68: a check's end as say told it: for which turn, its words
 
 // the project's check: the app's (projectSet's check, even with none ticked) over a trusted .laki.json's
 const checkSet = (ws: Workspace) => state.projects.find(p => p.id === ws.project)?.config?.check ?? checkOk(projectConfig(ws).check, effortsSaid)
@@ -268,8 +269,9 @@ export async function opinionLast(o: { ws: string; sent?: number[] }): Promise<(
 export async function check(tab: Tab, o: { force?: boolean; after?: boolean } = {}) {
   const ws = state.workspaces.find(w => w.id === tab.workspace)
   const c = ws && checkOf(ws)
-  if (!ws || !c) return
+  if (!ws) return
   const turn = checkTurn(tab)
+  if (!c) return void (o.after && say(ws, tab, turn, 'skipped', '')) // its check taken away while it waited: its end still told (W68)
   if (running.has(ws.id)) return void again.set(ws.id, (again.get(ws.id) ?? new Set()).add(tab))
   if (settingUp(ws)) return void say(ws, tab, turn, 'skipped', '')
   const was = checks.get(ws.id)
@@ -282,7 +284,11 @@ export async function check(tab: Tab, o: { force?: boolean; after?: boolean } = 
   const prev = lastTree.get(ws.id) ?? (await baseTree(ws)) // what this turn is compared with: its facts' paths
   // nothing changed since the last check (or since its base): skipped, unless that check failed (still failing: its tries
   // go on; not after's: the tab it was run for has its output, and works on it)
-  if (!o.force && tree && (o.after || was?.status !== 'failed') && tree === prev) return void say(ws, tab, turn, 'skipped', '')
+  if (!o.force && tree && (o.after || was?.status !== 'failed') && tree === prev) {
+    // W68: the check it waited on was this tab's, for a turn before it: told as old there (checkOld), so how it ended is this one's end
+    const end = o.after && was?.tab === tab.id && (was.status === 'passed' || was.status === 'over') ? ends.get(was) : undefined
+    return void say(ws, tab, turn, 'skipped', '', end && end.turn < turn ? [was!.status as 'passed' | 'over', end.text] : undefined)
+  }
   if (tree) lastTree.set(ws.id, tree)
   const cfg = projectConfig(ws)
   const run: CheckRun = { tab: tab.id, status: 'checking', steps: (c.steps ?? []).map(name => ({ name, state: 'wait' })), tries: o.force ? 0 : (was?.tries ?? 0), at: Date.now(), ...(c.review && { review: { agent: c.review, state: 'wait' } }) }
@@ -428,9 +434,10 @@ export function proofShot(o: { ws: string; turn: number; png: string }) {
 }
 
 // the app's notification (the turn's own waited for it: checkHooks.will), a phone push when it's over to you
-function say(ws: Workspace, tab: Tab, turn: number, status: 'skipped' | 'passed' | 'failed' | 'over', text: string) {
-  if (status !== 'skipped') wsLog(ws, `check: ${status}: ${text}`)
-  for (const f of checkEnds) f(ws, tab, status, text, turn)
+// end: what checkEnds hear instead (W68: a skipped one's, the check before it)
+function say(ws: Workspace, tab: Tab, turn: number, status: 'skipped' | 'passed' | 'failed' | 'over', text: string, end?: ['passed' | 'over', string]) {
+  if (status !== 'skipped') wsLog(ws, `check: ${status}: ${text}`), ends.set(checks.get(ws.id)!, { turn, text })
+  for (const f of checkEnds) f(ws, tab, ...(end ?? ([status, text] as const)), turn)
   // X26: its turn's end may wait for your Keep
   riskTold(tab, status === 'passed' || status === 'skipped', () => {
     const bell = status !== 'failed' && ring(tab) // T16: a turn whose check failed works again: its next end rings it

@@ -15,6 +15,11 @@ export const runLine = (r: ScheduleRun) =>
       ? `Waiting ${r.goesOn.why === 'limit' ? 'for the plan limit' : 'after an API error'}, goes on at ${when(r.goesOn.at)}`
       : r.what.replace(/^missed:/, 'Missed:')
 
+// a held run's tag and why (its Run it's tip), by its row's words (schedule.ts): inside its gap, past its runs a day, its bot
+// couldn't take it (W65: paused, off, past its spend), a fork's, past the line
+export const heldSays = (r: ScheduleRun): [tag: string, why: string] =>
+  !r.skipped ? (r.held?.fork ? ['fork', ''] : ['line full', 'Held: 20 events waited for a run already. ']) : / apart\)$/.test(r.what) ? ['too soon', 'Held: it came too soon after a run. '] : / today already \(its most\)$/.test(r.what) ? ['day limit', 'Held: the task had its runs for that day already. '] : ['held', "Held: its bot couldn't take it then. "]
+
 // C26: what needs a retry: each task's newest run (a skip and a held one passed over), when that failed or was missed
 // (the Mac asleep: schedule.ts missedRun's words). runs: newest first, as the view has them; a gone or archived task's: none;
 // dismissed (U111): that run's row put away, the task's next failure shows

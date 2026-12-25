@@ -154,8 +154,9 @@ its system prompt never has the numbers (they'd break the prompt cache each turn
 
 **A step tried again** (W63): `botBatchRetry` keeps `tried` on it (how many failed, the last one's `why`, up to 10 files past
 its plan, its workspace) beside `retryReset`, still a pure reset; `promptOf` ends with it (`triedSaid`: the try's number, that
-fenced as data, "say so and stop"), a reduce's and a restart's `retype` too; the view's `lastTry` is the row's *Last try*.
+fenced as data, "say so and stop"; a PR only that names isn't guessed as its workspace's: wsNew `outside`), a reduce's and a restart's `retype` too; the view's `lastTry` is the row's *Last try*.
 
 **Whose Done check it was** (W68, checkTurn.ts): `checkEnds` passes the turn a check began for; bots.ts (`lasts`) and botBatch.ts
 (`checkFor`, in memory: after a restart any check ends the step) leave one alone when a newer turn of that tab ended meanwhile (its own
-check, queued by verify.ts' `again`, tells it). A failed one is told as it was: the newer turn's check isn't run then.
+check, queued by verify.ts' `again`, tells it: as the one before ended, passed or over, when that turn changed nothing (`ends`), and at once when the
+project has no check any more). A failed one is told as it was: the newer turn's check isn't run then.

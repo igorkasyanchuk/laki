@@ -1116,8 +1116,9 @@ export async function eventTick(now = clock()) {
   }
 }
 
-const TOO_SOON = / apart\)$/ // W51: a row its gap skipped
-// a held run (a fork's, one past its runs a day: W15, or inside its gap: W51): started now, as you asked (Run it, on its log entry)
+const DAY_MOST = / today already \(its most\)$/ // W15: a row its runs a day skipped (runs.ts heldSays reads it too)
+// a held run (a fork's, one past its runs a day: W15, inside its gap: W51, or its bot couldn't take: W65): started now, as
+// you asked (Run it, on its log entry); a fork's stays one, should its bot not take it now: its row says so again
 export async function scheduleRelease(o: { run: string }) {
   const r = state.runs?.find(x => x.id === o.run && x.held)
   if (!r) throw new Error(`no held run ${o.run}`)
@@ -1129,7 +1130,7 @@ export async function scheduleRelease(o: { run: string }) {
   state.runs = state.runs!.filter(x => x !== r) // its run's entry says it instead (one event, one entry)
   save()
   changed()
-  return runSchedule(s, clock(), { event: { ...ev, fork: false }, asked: true, late: ev.fork ? 'you started it, from a fork' : r.skipped && !TOO_SOON.test(r.what) ? 'you started it, past its runs a day' : 'you started it' })
+  return runSchedule(s, clock(), { event: ev, asked: true, late: ev.fork ? 'you started it, from a fork' : DAY_MOST.test(r.what) ? 'you started it, past its runs a day' : 'you started it' })
 }
 
 const runName = (s: Schedule, at: number) => stamp(s.name || (s.widget && !s.prompt ? `${widgetName(s.widget)}: ${s.action ?? 'fetch'}` : s.prompt.split(/\s+/).slice(0, 6).join(' ')), at)

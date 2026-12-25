@@ -847,6 +847,38 @@ test("W68: a turn of yours that ends while the step's check runs: that check's p
   assert.ok(bot.id)
 })
 
+// W68: a newer turn that changed nothing has nothing to check: how the check it waited on ended is its end too
+test("W68: a turn that changed nothing, ended while the check that goes over runs: the step fails, never done; its check taken away meanwhile: its end as it was", async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'laki-w68-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const f = (n: string) => join(dir, n)
+  // its first three runs fail at once, its last try waits for go
+  const test = `echo >> ${f('n')}; [ $(wc -l < ${f('n')}) -ge 4 ] || exit 1; while [ ! -e ${f('go')} ]; do sleep 0.1; done; exit 1`
+  const { rig, p, at, up, end } = await seeded(t, { env: { FAKE_TURN_MS: '200' }, config: { test, check: { steps: ['test'] } }, batches: [{ id: 'chk', steps: [{ writeScope: 'docs' }, { writeScope: 'src' }, {}] }] })
+  const change = async (x: any, d: string, n: string) => (at => (mkdirSync(at, { recursive: true }), writeFileSync(join(at, n), `${n}\n`)))(join(await wsPath(rig, x.workspaceId), d))
+  const [one, two] = [await up('m1'), await up('m2')]
+  await change(one, 'docs', 'a.md')
+  await end(one.tabId, 'answer A')
+  await until(() => existsSync(f('n')) && readFileSync(f('n'), 'utf8').split('\n').length > 4, 'its last try runs', 30000) // the script itself: a check is said to run before it
+  await end(one.tabId, 'answer B')
+  await until(() => at('m1').last === 'answer B', "B's end heard")
+  writeFileSync(f('go'), '')
+  await until(() => at('m1').status !== 'running', 'the step over')
+  assert.deepEqual([at('m1').status, at('m1').why], ['failed', 'its Done check failed again'])
+  // the second: no check any more as the first turn's passes
+  rmSync(f('go'))
+  await rig.rpc('projectSet', { id: p.id, config: { test: `touch ${f('two')}; while [ ! -e ${f('go')} ]; do sleep 0.1; done`, check: { steps: ['test'] } } })
+  await change(two, 'src', 'a.md')
+  await end(two.tabId, 'answer C')
+  await until(() => existsSync(f('two')), 'its check runs')
+  await end(two.tabId, 'answer D')
+  await until(() => at('m2').last === 'answer D', "D's end heard")
+  await rig.rpc('projectSet', { id: p.id, config: { test: 'true', check: null } })
+  writeFileSync(f('go'), '')
+  await until(() => at('m2').status === 'done', 'its end told')
+  assert.equal(readFileSync(at('m2').outputPath, 'utf8').trim(), 'answer D')
+})
+
 test("W56: a restart during a step's Done check checks it again and ends it once, with the answer it had; no check any more: its end as it was", async t => {
   const { rig, p, saved, at, up, end } = await seeded(t, { env: { FAKE_TURN_MS: '200' }, config: { test: 'sleep 2', check: { steps: ['test'] } }, batches: [{ id: 'chk', steps: [{ writeScope: 'docs' }, { writeScope: 'src' }, {}] }] })
   const [one, two] = [await up('m1'), await up('m2')]
@@ -1093,4 +1125,21 @@ test('W63: a retried step hears why the last try failed, only the newest one, it
   const p3 = await until(() => prompts().find(x => /try 3 of this step/.test(x)), 'the third try')
   assert.ok(p3!.includes('other.txt') && !p3!.includes('stray.txt'), 'only the newest')
   assert.equal((await view()).lastTry, second)
+})
+
+// W63: why a try failed may quote its agent, a PR it named with it: never the next try's own PR; one the step itself names is
+test('W63: a PR named in why the last try failed is not linked to the next one; the one its step names is', async t => {
+  const { rig, bot, at, up } = await seeded(t, { batches: [{ id: 'links', steps: [{}, { prompt: 'hush: review https://github.com/o/repo/pull/3' }, {}] }] })
+  const pr = async (id: string) => (await rig.rpc('state')).workspaces.find((w: any) => w.id === at(id).workspaceId).prUrl
+  for (const id of ['m1', 'm2']) {
+    const m = await up(id)
+    await rig.rpc('hook', { tab: m.tabId, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+    await rig.rpc('hook', { tab: m.tabId, state: 'failed', payload: { hook_event_name: 'StopFailure', error: 'server_error', last_assistant_message: 'As in https://github.com/o/repo/pull/7, then' } })
+    await until(() => at(id).status === 'failed', `${id} failed`)
+    assert.match(at(id).why, /pull\/7/)
+  }
+  await rig.rpc('botBatchRetry', { id: bot.id, batch: 'links' })
+  await up('m1'), await up('m2')
+  assert.match(at('m1').tried.why, /pull\/7/)
+  assert.deepEqual([await pr('m1'), await pr('m2')], [undefined, 'https://github.com/o/repo/pull/3'])
 })

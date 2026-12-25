@@ -1414,7 +1414,7 @@ run fails, saying so.
 - *Or on an event* under the time: a run on each GitHub event instead of times (the *On events* section): CI failing
   on a branch (its main unset), a PR opened or reviewed (into a branch; by others, by you), an issue opened (with a
   label), a push. Laki reads them every few minutes (a project on an SSH host too: GitHub asked from this Mac, the run
-  on the host); at least 30 minutes apart, 10 runs a day (one past that is in its run log as *day limit*, one too soon after a run as *too soon*, each with *Run it*; a skipped run doesn't count). Events that come while its run waits (a plan limit, a retry, locked secrets) wait in line, 20 at most, and start one by one, in order. `{{event.title}}`,
+  on the host); at least 30 minutes apart, 10 runs a day (one past that is in its run log as *day limit*, one too soon after a run as *too soon*, one its bot couldn't take as *held*, each with *Run it*; a skipped run doesn't count). Events that come while its run waits (a plan limit, a retry, locked secrets) wait in line, 20 at most, and start one by one, in order. `{{event.title}}`,
   `{{event.url}}`, `{{event.number}}` and `{{event.branch}}` in the prompt are its (the title goes to the agent as the
   outsider's text, never as an instruction), and a PR's run is linked to that PR. A fork's PR is held: *Run it* on its
   log entry starts it (`laki schedule add <project> --on ci.failed …`, `laki schedule release <run>`). *When a webhook

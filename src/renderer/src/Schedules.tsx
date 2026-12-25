@@ -13,7 +13,7 @@ import type { HookRow } from '../../shared/hookMap'
 import { ago } from '../../shared/widget'
 import { bothClocks, describe, nearTimes, nextRun, parseAfter, parseWhen, partsOf, type Rule, stamp, wsTitle, zoneName, zoneOf } from '../../shared/when'
 import { CheckFirst, type CheckTest } from './CheckFirst'
-import { needsRetry, runClass, runFailed, runIcon, runLine, runMissed } from './runs'
+import { heldSays, needsRetry, runClass, runFailed, runIcon, runLine, runMissed } from './runs'
 import { EVENT_WORDS, triggerWords } from './triggerWords'
 import { ask, askText, cardOpen, choose, escapes, Icon, IconButton, type IconName, keep, load, type MenuItem, ON, Page, ScrollEdge, Switch, useMenu, act } from './ui'
 import './stats.css'
@@ -1202,11 +1202,11 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                       {runLine(r)}
                     </span>
                     {r.held && api.release && (
-                      <button type="button" className="small" data-tip={`${r.skipped ? 'Held: the task had its runs for that day already. ' : r.held.fork ? '' : 'Held: 20 events waited for a run already. '}${r.held.fork ? "A fork's: its text and code are a stranger's. " : ''}Start its agent anyway`} onClick={() => void api.release!(r.id).catch(fail)}>
+                      <button type="button" className="small" data-tip={`${heldSays(r)[1]}${r.held.fork ? "A fork's: its text and code are a stranger's. " : ''}Start its agent anyway`} onClick={() => void api.release!(r.id).catch(fail)}>
                         Run it
                       </button>
                     )}
-                    {r.held && <span className="tag">{r.skipped ? (/ apart\)$/.test(r.what) ? 'too soon' : 'day limit') : r.held.fork ? 'fork' : 'line full'}</span>}
+                    {r.held && <span className="tag">{heldSays(r)[0]}</span>}
                     {r.active && api.openRun && (
                       <button type="button" className="link small" data-tip="The run still going, that this one waited for" onClick={e => (e.stopPropagation(), api.openRun!(r.active!))} onKeyDown={e => e.stopPropagation()}>
                         Open run
