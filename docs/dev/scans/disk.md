@@ -112,5 +112,5 @@ root that isn't there, EIO, EMFILE) counts as full, never as empty: it stays, sa
 
 **The battery** (F90, `battery.ts`): `batteryTick`, every 5 minutes (`LAKI_BATTERY_MS`) while a turn runs, reads `pmset -g batt`; under
 20% and discharging: one notice (*Keep going*, *Stop all N*) and `phoneBattery`'s push a spell, over once it charges or is past 30%
-(its notice closes then). *Stop all N* is `stopAll` with N: another count by then, it asks again. `lowBattery` is schedule.ts' rule
+(its notice closes then; `pmset` not answering: not over). *Stop all N* is `stopAll` with N: another count by then, it asks again. `lowBattery` is schedule.ts' rule
 for a catch-up run too. Tests: `<home>/test-battery`.

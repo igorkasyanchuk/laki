@@ -289,6 +289,8 @@ test('R160: an export leaves no picture behind and the agent browser as it was: 
   const was = structuredClone(b)
   await rig.rpc('canvasExport', { ws: ws.id })
   assert.deepEqual(b, was)
+  await Promise.all([1, 2].map(() => rig.rpc('canvasExport', { ws: ws.id })))
+  assert.deepEqual(b, was, 'two at once')
   const pics = join(rig.data, 'images', ws.id)
   assert.deepEqual(existsSync(pics) ? readdirSync(pics) : [], [])
   b.most = 2

@@ -17,6 +17,8 @@ test('nextStep: what waits for you comes first, then what broke, then what moves
   const working = nextStep(ws(), [tab({ status: 'running', plan: { items: [{ text: 'Fix the total', state: 'now' }] } })])!
   assert.deepEqual([working.id, working.label, working.busy], ['working', 'Fix the total', true])
   assert.equal(id(ws({ check: { status: 'over', tries: 3, steps: [{ name: 'test', state: 'fail' }] } })), 'check')
+  const quiet = nextStep(ws({ check: { status: 'failed', quiet: true, tries: 0, steps: [{ name: 'test', state: 'fail' }] }, stat: { add: 1, del: 0, files: 1, dirty: 1 } }), [tab({ done: true })])! // F91: laki check's
+  assert.deepEqual([quiet.id, quiet.tip], ['check', "test failed: its agent wasn't told"])
   assert.equal(id(ws({ pr: pr({ state: 'MERGED' }) })), 'archive')
   assert.equal(id(ws({ pr: pr({ conflict: true, checks: 'fail' }) })), 'conflict')
   assert.equal(id(ws({ pr: pr({ checks: 'fail' }) })), 'ci')

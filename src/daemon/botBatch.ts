@@ -141,7 +141,7 @@ function heldPhone(b: BotBatch) {
   const bad = b.steps.filter(x => x.status === 'failed')
   const ok = mapsOf(b).filter(x => x.status === 'done').length
   const why = bad[0]?.phase === 'reduce' ? `Its reduce ${bad[0].why ?? 'failed'}.` : `${bad.length} of ${mapsOf(b).length} steps failed: ${bad.map(x => `${x.title} (${x.why ?? 'failed'})`).join('; ')}.${ok ? ` ${ok} result${ok === 1 ? '' : 's'} ready.` : ''}`
-  phoneBatchHeld({ batch: b.id, bot: state.bots?.find(x => x.id === b.bot)?.name ?? 'A bot', title: b.title, why: `${why}${bad.some(x => x.outside?.length) ? ' Review and allow the changes on the Mac.' : ''}`, options: phoneDo(b).map(([label]) => label), ws: bad.find(x => x.workspaceId)?.workspaceId })
+  phoneBatchHeld({ batch: b.id, bot: state.bots?.find(x => x.id === b.bot)?.name ?? 'A bot', title: b.title, project: b.project, why: `${why}${bad.some(x => x.outside?.length) ? ' Review and allow the changes on the Mac.' : ''}`, options: phoneDo(b).map(([label]) => label), ws: bad.find(x => x.workspaceId)?.workspaceId })
 }
 // its open card closed: in its own thread, else the main chat, else (one made before A97) an open thread's
 const cardDone = (b: BotBatch) => void [b.thread, undefined, ...(state.bots?.find(x => x.id === b.bot)?.threads ?? []).filter(t => !t.archived).map(t => t.id)].some(t => aiCardDone(botChat(b.bot, t), b.id))

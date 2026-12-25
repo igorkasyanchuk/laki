@@ -20,6 +20,7 @@ import { phone } from './phone.ts'
 import { isLive, servesNow } from './resources.ts'
 import { forgeOf, glabAct, glabDraft, glabIssues, glabPR, glabSays, githubOnly, isLab, labCiLogs, labJobOf, labThreadReply, labThreadResolve, labThreads, noMR, glabRevert } from './gitlab.ts'
 import { gatesKey, widgetEvent } from './widgets.ts'
+import { outOfCone } from './sparse.ts'
 import { stackMerged, stackMove } from './stack.ts'
 import { alertShow } from './alerts.ts'
 import { safeOn } from './safe.ts'
@@ -1123,7 +1124,7 @@ export async function wsUpdate(o: { ws: string; how?: unknown; fetch?: boolean /
   // ponytail: Laki's own Update only: a merge the agent makes with its git isn't seen
   const was = await git(ws, 'rev-parse', 'HEAD').catch(() => '')
   const locks = async (did: string) => {
-    const lock = was ? (await git(ws, 'diff', '--name-only', '-z', was, 'HEAD').catch(() => '')).split('\0').filter(f => LOCKFILE.test(f)).map(pathShown) : []
+    const lock = was ? (await git(ws, 'diff', '--name-only', '-z', was, 'HEAD').catch(() => '')).split('\0').filter(f => LOCKFILE.test(f) && !outOfCone(ws, f)).map(pathShown) : []
     wsLog(ws, `update: ${did}${lock.length ? `; changed: ${lock.slice(0, 5).join(', ')}` : ''}`)
     void scanStats(ws.id)
     return lock.length ? { lock } : {}

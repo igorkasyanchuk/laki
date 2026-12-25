@@ -236,7 +236,7 @@ export async function canvasKeep(p: { ws: string; name?: unknown }) {
 // put there: a picture of it as it is now (F53), or, with no dev server or no Laki window to take one, its path in words
 export async function canvasExport(p: { ws: string }) {
   const { ws, dir, root } = dirOf(p.ws)
-  const shots = await routeShots(ws.id, (await layout(dir)).filter(f => f.path)) // before the queue: a put doesn't wait for them
+  const shots = await serial(`${ws.id} shots`, async () => routeShots(ws.id, (await layout(dir)).filter(f => f.path))) // a queue of their own: a put doesn't wait for them, two exports don't close each other's tab (R160)
   return serial(ws.id, () => exportNow(ws, dir, root, shots))
 }
 const SHOTS_MAX = 20 << 20 // of base64 in one page; past it, their paths in words

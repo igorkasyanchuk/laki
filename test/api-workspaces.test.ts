@@ -604,7 +604,7 @@ test('Artifacts: the files in a workspace storage folder, hidden ones not counte
   assert.equal(await (await fetch(`http://127.0.0.1:${port}/artifact/${widgetKey}/${w.id}/site/a.css?pick=1`)).text(), 'h1 { color: red }')
   // R158: a card's page has what stills it, before its own scripts; the viewer's never
   const asked = async (q: string) => (await fetch(`http://127.0.0.1:${port}/artifact/${widgetKey}/${w.id}/site/index.html${q}`)).text()
-  assert.match(await asked('?still=1'), /animation-play-state:paused[^]*<h1>hi/)
+  assert.match(await asked('?still=1'), /IntersectionObserver[^]*animation-play-state:paused[^]*<h1>hi/)
   assert.doesNotMatch(await asked('?pinch=1'), /animation-play-state/)
   // its pinch: the page says how it's zoomed, with Comment's picker or without; a stylesheet never
   const pinching = await (await fetch(`http://127.0.0.1:${port}/artifact/${widgetKey}/${w.id}/site/index.html?pinch=1&pick=1`)).text()

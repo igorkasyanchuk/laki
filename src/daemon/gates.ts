@@ -181,7 +181,7 @@ export const GATES: Record<string, Gate> = {
   botBatchCancel: { who: 'from', agent: { no: "cancel a bot's batch" }, remote: 'answer' }, // M34: stopping it, from any paired phone
   botBatchStep: { who: 'from', agent: { no: "change a bot's batch" }, remote: 'full' }, // A19: a step's profile, model and effort, the user's
   botBatchRead: { who: 'from', agent: { no: "read a bot's batch" }, remote: 'answer', read: true }, // A76
-  botBatchRetry: { who: 'from', agent: { no: "retry a bot's batch" }, remote: 'full' }, // M34: allow the Mac's alone (rpcGates.ts remoteNo)
+  botBatchRetry: { who: 'from', agent: { no: "retry a bot's batch" }, remote: 'full' }, // M34: allow the Mac's alone (rpcGates.ts remoteNo). M42, on purpose: a held batch's push has Retry and Reduce at Answer too (a plan you ran, its own steps again), by botBatch.ts phoneDo, not by this call
   botAnswer: { who: 'from', agent: 'own', remote: 'no', client: { scope: 'botAnswer', ws: null } }, // X12: a trusted client's answer to a bot's plain question (the user's are aiAnswer); never an agent's (agentNo)
   botAsk: { who: 'from', agent: 'ok', remote: 'answer', client: { scope: 'bot', ws: null } }, // an agent's: its workspace's request, never the user's word (main.ts)
   botFollow: { who: 'from', agent: { no: "change what one of the user's bots follows" }, remote: 'full' },

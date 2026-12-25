@@ -30,7 +30,7 @@ holds it (`ring` returns false, the bell stays); Recording mode's hidden workspa
 turn's `needsSound` instead when set (Settings' *Needs you sound*, unset: *Same as finished*). A waiting
 turn is posted 800 ms later (its menu is often drawn after the hook), or as soon after as a state shows it waiting (R174:
 shared/askHold.ts `dueAsks`, looked at with each view for a minute; the pill, the phone's buzz and the screen reader's line with
-it, once; a later turn event of the tab: dropped). One made while no window of the app's was connected is kept 10 minutes
+it, once; a later turn event of the tab, or answered before it was told: dropped). One made while no window of the app's was connected is kept 10 minutes
 (daemon/lateAsks.ts) for the first that connects. Phone pushes don't wait for a window. It has an action
 per choice of the tab's `ask` (`NotifyAction`: `n` and `label`, main calls `answer` with both), else, when its text
 says "permission", *Allow* / *Deny* (`pick` first / last); none when its body (a permission ask's command) is past

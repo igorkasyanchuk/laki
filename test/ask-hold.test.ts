@@ -20,6 +20,12 @@ test('dueAsks: told once, 0.8 s after it at the earliest, whenever the state com
   assert.deepEqual([dueAsks(early, wait, ASK_MS - 1), early.size], [[], 1], 'its menu may still come')
   const answered = new Map([['t', { at: 0 }]])
   assert.deepEqual([dueAsks(answered, busy, 2000), dueAsks(answered, busy, ASK_OVER_MS + 1), answered.size], [[], [], 0], 'answered before the state')
+  // answered within the 0.8 s: a later wait of its tab (one a rule allows: no event of its own) isn't it
+  const quick = new Map([['t', { at: 0 }]])
+  assert.deepEqual([dueAsks(quick, wait, 100), dueAsks(quick, busy, 500), quick.size, dueAsks(quick, wait, 9000)], [[], [], 0, []], 'answered at once')
+  // the state is still on the ask before it as it comes: not taken for its own
+  const next = new Map([['t', { at: 0, old: true }]])
+  assert.deepEqual([dueAsks(next, wait, 100), dueAsks(next, busy, 900), next.size, dueAsks(next, wait, 3000).length], [[], [], 1, 1], 'the one before it answered')
   const none = new Map([['t', { at: 0 }]])
   assert.deepEqual([dueAsks(none, [], 2000), none.size, dueAsks(none, undefined, 3000), dueAsks(none, wait, 4000).length], [[], 1, [], 1], 'its tab not in the state yet')
   const newer = new Map([['t', { at: 0, text: 'a' }]]).set('t', { at: 5000, text: 'b' })

@@ -33,6 +33,6 @@ chat, menus.ts' own *Take back* (`botItems`) and the maker. `test/creator.test.t
 yours there that asks is pushed and lifts the workspace's mute in the view; the worker's own question stays the bot's.
 
 **A held batch on the phone** (M42): `botBatch.ts` `heldPhone` pushes it as an ask (phone.ts `phoneBatchHeld`: Quiet, a muted
-or hidden workspace: none; at the Mac: after pushAfter), with `phoneDo`'s choices (*Retry failed*, *Reduce with n* or *Run reduce
+or hidden workspace or project: none; at the Mac: after pushAfter), with `phoneDo`'s choices (*Retry failed*, *Reduce with n* or *Run reduce
 again*, *Cancel*; never *Allow the changes*). A tap acts while the batch is held as it was pushed (`batchHooks.held`, its steps'
 states and tries); it goes on any other way: the buttons go (`stillAsks`). Not pushed again after a restart.

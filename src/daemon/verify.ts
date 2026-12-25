@@ -267,7 +267,8 @@ export async function opinionLast(o: { ws: string; sent?: number[] }): Promise<(
 // a turn ended: check the workspace if anything changed since the last check (or since its base, the first time)
 // after: a turn that ended while another's check ran (again)
 // quiet (F91, laki check): your own run: its agent isn't told of a failure and no try is counted
-export async function check(tab: Tab, o: { force?: boolean; after?: boolean; quiet?: boolean } = {}) {
+// redo: it waited on a quiet run that failed: checked though nothing changed since, as nobody was told
+export async function check(tab: Tab, o: { force?: boolean; after?: boolean; quiet?: boolean; redo?: boolean } = {}) {
   const ws = state.workspaces.find(w => w.id === tab.workspace)
   const c = ws && checkOf(ws)
   if (!ws) return
@@ -286,12 +287,14 @@ export async function check(tab: Tab, o: { force?: boolean; after?: boolean; qui
     changed()
     const next = again.get(ws.id)
     again.delete(ws.id)
-    const untold = !!o.quiet && run?.status !== 'passed' // F91: a turn that ended meanwhile is checked itself then, as nobody was told
-    if (run?.status === 'failed' && !untold) next?.delete(tab) // what failed is on its way to it: that turn's end is checked and told
-    if (next) setTimeout(async () => { for (const t of next) if (state.tabs.includes(t)) await checkTold(t, { after: !untold }) }, 0) // one after another: each tab's end is told once, a tree unchanged since: skipped
+    let redo = !!o.quiet && run?.status !== 'passed' // F91: the first turn that ended meanwhile is checked itself then, as nobody was told; the rest as ever
+    if (run?.status === 'failed' && !redo) next?.delete(tab) // what failed is on its way to it: that turn's end is checked and told
+    // one after another: each tab's end is told once, a tree unchanged since: skipped. After one you asked for, a second
+    // on: laki check --wait looks every 0.5 s, and must see how its own ended before the next one takes its place
+    if (next) setTimeout(async () => { for (const t of next) if (state.tabs.includes(t)) await checkTold(t, { after: true, redo }), (redo = false) }, o.force ? 1000 : 0)
   }
 }
-async function checkNow(ws: Workspace, tab: Tab, c: DoneCheck, turn: number, o: { force?: boolean; after?: boolean; quiet?: boolean }): Promise<CheckRun | undefined> {
+async function checkNow(ws: Workspace, tab: Tab, c: DoneCheck, turn: number, o: { force?: boolean; after?: boolean; quiet?: boolean; redo?: boolean }): Promise<CheckRun | undefined> {
   const began = stops.get(ws.id) ?? 0
   const was = checks.get(ws.id)
   let tree = ''
@@ -303,7 +306,7 @@ async function checkNow(ws: Workspace, tab: Tab, c: DoneCheck, turn: number, o: 
   const prev = lastTree.get(ws.id) ?? (await baseTree(ws)) // what this turn is compared with: its facts' paths
   // nothing changed since the last check (or since its base): skipped, unless that check failed (still failing: its tries
   // go on; not after's: the tab it was run for has its output, and works on it)
-  if (!o.force && tree && (o.after || was?.status !== 'failed') && tree === prev) {
+  if (!o.force && !o.redo && tree && (o.after || was?.status !== 'failed') && tree === prev) {
     // W68: the check it waited on was this tab's, for a turn before it: told as old there (checkOld), so how it ended is this one's end
     const end = o.after && was?.tab === tab.id && (was.status === 'passed' || was.status === 'over') ? ends.get(was) : undefined
     return void say(ws, tab, turn, 'skipped', '', end && end.turn < turn ? [was!.status as 'passed' | 'over', end.text] : undefined)
@@ -372,7 +375,9 @@ async function checkNow(ws: Workspace, tab: Tab, c: DoneCheck, turn: number, o: 
     run.tries = 0
     const notes = run.review?.state === 'note' ? run.review.note!.split('\n').filter(l => l.trim()).length : 0
     const flaky = run.steps.flatMap(s => s.flaky ?? [])
-    say(ws, tab, turn, 'passed', [run.steps.length ? `${run.steps.map(s => s.name).join(', ')} pass${flaky.length ? ` (flaky, passed the second time: ${flaky.slice(0, 3).join(', ')}${flaky.length > 3 ? ` and ${flaky.length - 3} more` : ''})` : ''}` : '', run.review ? (run.review.state === 'pass' ? `${run.review.agent} found nothing` : run.review.state === 'note' ? `${run.review.agent}: ${notes} note${notes === 1 ? '' : 's'}` : `${run.review.agent} couldn't review: ${run.review.note}`) : ''].filter(Boolean).join('; '))
+    const said = [run.steps.length ? `${run.steps.map(s => s.name).join(', ')} pass${flaky.length ? ` (flaky, passed the second time: ${flaky.slice(0, 3).join(', ')}${flaky.length > 3 ? ` and ${flaky.length - 3} more` : ''})` : ''}` : '', run.review ? (run.review.state === 'pass' ? `${run.review.agent} found nothing` : run.review.state === 'note' ? `${run.review.agent}: ${notes} note${notes === 1 ? '' : 's'}` : `${run.review.agent} couldn't review: ${run.review.note}`) : ''].filter(Boolean).join('; ')
+    if (o.quiet && ['running', 'waiting'].includes(tabStatus(tab.id))) wsLog(ws, `check: passed: ${said}`) // F91: yours, while its agent works or asks: no turn of its ended, so none is told as done
+    else say(ws, tab, turn, 'passed', said)
   } finally {
     proofKeep(ws, folder, proof)
   }
@@ -466,11 +471,13 @@ function say(ws: Workspace, tab: Tab, turn: number, status: 'skipped' | 'passed'
 export function checkAgain(o: { ws: string; quiet?: unknown }): { skipped?: string } {
   const ws = state.workspaces.find(w => w.id === o.ws)
   if (!ws || !checkOf(ws)) throw new Error('no check for this workspace: tick its steps in the project settings')
+  if (ws.archived) throw new Error('it is archived, its folder gone: restore it first')
   if (running.has(ws.id)) throw new Error('its check is running')
   const tab = state.tabs.find(t => t.id === checks.get(ws.id)?.tab) ?? state.tabs.find(t => t.workspace === ws.id && tracked(t))
   if (!tab) throw new Error('no agent in this workspace')
+  if (settingUp(ws)) return { skipped: 'its setup script still runs' } // before check: it would tell the app and bots of a turn's end
   void check(tab, { force: true, quiet: o.quiet === true })
-  return settingUp(ws) ? { skipped: 'its setup script still runs' } : {}
+  return {}
 }
 
 // the app's Stop: the script under way

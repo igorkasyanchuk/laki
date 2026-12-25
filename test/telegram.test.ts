@@ -1330,6 +1330,18 @@ test('M42: a bot’s batch that is held is pushed with what is safe from a phone
   const third = (await until(() => pushes('two')[0], 'its push'))!
   b.tap(keys(third)[2].callback_data)
   await until(() => saved('two').status === 'cancelled', 'cancelled')
+  // a private project in Recording mode, its step failed before it had a workspace: not pushed
+  await rig.rpc('projectSet', { id: p.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  await rig.stop()
+  const three = batch('three')
+  Object.assign(three.steps[1], { preset: 'gone' })
+  writeFileSync(file, JSON.stringify([three]), { mode: 0o600 })
+  await up()
+  await until(() => saved('three').status === 'held', 'three held')
+  assert.equal(saved('three').steps[1].workspaceId, undefined)
+  await sleep(500)
+  assert.equal(pushes('three').length, 0)
 })
 
 test('F36, F37: a window that waits is pushed when you are away: its choices as buttons, a tap answers it; a longer form on the Mac; muted, quiet, Recording or titles only: none or no words', async t => {

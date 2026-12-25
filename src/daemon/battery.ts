@@ -30,7 +30,8 @@ export async function batteryTick() {
   const n = runningNow()
   if (!n && !told) return
   const b = await battery()
-  if (!b?.discharging || b.pct > OVER) return told?.(), void (told = undefined)
+  if (!b) return // pmset didn't answer (a busy Mac), or no battery: nothing known, so a warned spell isn't over
+  if (!b.discharging || b.pct > OVER) return told?.(), void (told = undefined)
   if (b.pct >= LOW || told || !n) return
   const over = new Promise<void>(ok => (told = ok))
   const title = `Battery at ${b.pct}%, ${working(n)}`

@@ -51,7 +51,7 @@ export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
   if (failed) return { id: 'continue', label: 'Continue', tip: `${failed.name} stopped: ${failed.failed}`, tab: failed.id, tone: 'bad' }
   if (w.setupFail && !w.setup) return { id: 'setup', label: 'Run setup again', tip: `Its setup script ended with code ${w.setupFail.code}: ${w.setupFail.lines.at(-1) ?? 'no output'}`, tone: 'bad' }
   if (w.check?.status === 'checking') return { id: 'working', label: 'Checking its work', tip: 'Its Done check runs before you\'re told it\'s done', busy: true }
-  if (w.check?.status === 'over') return { id: 'check', label: 'Fix the failing check', tip: `${w.check.steps.find(s => s.state === 'fail')?.name ?? 'Its check'} still fails after ${w.check.tries} tries`, tab: w.check.tab, tone: 'bad' }
+  if (w.check?.status === 'over' || (w.check?.status === 'failed' && w.check.quiet)) return { id: 'check', label: 'Fix the failing check', tip: `${w.check.steps.find(s => s.state === 'fail')?.name ?? 'Its check'} ${w.check.quiet ? "failed: its agent wasn't told" /* F91: laki check's */ : `still fails after ${w.check.tries} tries`}`, tab: w.check.tab, tone: 'bad' }
   // stacked (daemon/stack.ts): its parent's PR merged, its commits to leave this branch; the user's click
   if (w.parent && w.parentMerged)
     return o.above

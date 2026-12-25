@@ -42,6 +42,12 @@ test('F90: under 20% with a turn running: one notice and one push over several l
   await sleep(500)
   assert.deepEqual([notices().length, low().length], [1, 1], 'once a spell')
 
+  charge() // pmset didn't answer: the spell isn't over
+  await sleep(300)
+  charge(11)
+  await sleep(400)
+  assert.deepEqual([notices().length, low().length], [1, 1], 'no answer is no charge')
+
   // charged: its notice goes; low again: another
   charge(80)
   await until(() => c.events.some((e: any) => e.ev === 'alertDone' && e.id === notices()[0].id), 'its notice gone')

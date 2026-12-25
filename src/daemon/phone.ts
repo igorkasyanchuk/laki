@@ -582,13 +582,14 @@ export function phonePopup(p: { id: string; from: string; title: string; text: s
 // M42: a bot's batch that stopped for you (botBatch.ts): its reason and the choices that are safe from a phone; what a step
 // changed outside its plan is allowed on the Mac alone. As a window's (phonePopup): Quiet, a private project in Recording
 // mode, a muted workspace: none; at the Mac: after pushAfter, if it's still held. Its buttons go as it goes on (stillAsks)
-export function phoneBatchHeld(p: { batch: string; bot: string; title: string; why: string; options: string[]; ws?: string }) {
+export function phoneBatchHeld(p: { batch: string; bot: string; title: string; project: string; why: string; options: string[]; ws?: string /* none: its step failed before it had one */ }) {
   const ws = state.workspaces.find(x => x.id === p.ws)
+  const no = () => (pr => ownMute(ws) || hidden(ws) || quiet(ws, true) || !!pr?.muted || (!!state.settings?.recording && !!pr?.private))(state.projects.find(x => x.id === p.project))
   const t = rowOf(to('waiting', false, ws?.id), 'ask')
   const key = batchHooks.held?.(p.batch)
   if ((!t.hook && !t.tg && !t.sl) || !key) return
   const go = () => {
-    if (batchHooks.held?.(p.batch) !== key || ownMute(ws) || hidden(ws) || quiet(ws, true)) return
+    if (batchHooks.held?.(p.batch) !== key || no()) return
     send(t, { event: 'waiting', workspace: p.title, tab: '', agent: p.bot, title: `${p.bot}'s batch is held: ${p.title}`, question: redact(p.why).slice(0, 500), options: p.options.map((label, i) => ({ n: i + 1, label })) }, { batch: p.batch, key }, { what: `batch ${p.batch}` })
   }
   if (!holding()) return go()

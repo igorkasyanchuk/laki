@@ -8,7 +8,7 @@ import type { AppInfo } from './Settings'
 import type { Call } from '../../shared/api'
 import { type Dialog, wsName } from './appCtx'
 import { type Dispatch, type RefObject, type SetStateAction, useEffect, useRef } from 'react'
-import { ASK_MS, dueAsks } from '../../shared/askHold'
+import { ASK_MS, dueAsks, type HeldAsk } from '../../shared/askHold'
 import { api, bridge, type Msg, notify, type NotifyAction, onLakiLink, passkeyReady, passkeys } from './api'
 import { NEEDS } from '../../shared/tray'
 import { aiOn, type NotifyKind, type PopupView, type TabView, veiled, type View, type WorkspaceView } from '../../shared/types'
@@ -74,7 +74,7 @@ if (typeof window !== 'undefined') window.addEventListener('keydown', e => !/^(S
 const alertPics = new Map<string, Omit<ShowItem, 'key'>>() // U57: a laki alert's picture, by the alert's id: its card's thumbnail opens it. ponytail: the newest 20
 const noticed = new Set<string>() // Laki's own notices told as a notification (alerts.ts' notify)
 export function useDaemon(a: DaemonCtx) {
-  const held = useRef(new Map<string, { at: number; tell: () => void }>())
+  const held = useRef(new Map<string, HeldAsk & { tell: () => void }>())
   const tellDue = () => dueAsks(held.current, a.viewRef.current?.tabs, Date.now()).forEach(x => x.tell())
   useEffect(() => void (held.current.size && tellDue())) // App drew again: a new state may show one waiting
   useEffect(() => {
@@ -189,7 +189,7 @@ export function useDaemon(a: DaemonCtx) {
           heard(kind === 'ask' ? { kind, ws: wsName(w), choices: t.ask?.options.slice(0, 4).map(o => optLabel(t.ask!, o)) } : kind === 'stopped' ? { kind, ws: wsName(w), why } : { kind })
         }
         // kept till a state shows it waiting (R174, askHold.ts): each of the four once, by the view, focus and mutes as they are then
-        if (m.kind === 'waiting') held.current.set(m.tab, { at: Date.now(), tell: () => (post(), tell(), buzzed(), said('ask')) }), setTimeout(tellDue, ASK_MS + 10)
+        if (m.kind === 'waiting') held.current.set(m.tab, { at: Date.now(), old: viewRef.current?.tabs.find(t => t.id === m.tab)?.status === 'waiting', tell: () => (post(), tell(), buzzed(), said('ask')) }), setTimeout(tellDue, ASK_MS + 10)
         else held.current.delete(m.tab)
         if (m.kind === 'waiting') return
         if (m.kind === 'limit' || m.kind === 'signedout' || m.failed === 'error') said('stopped', m.kind === 'limit' ? 'usage limit' : m.kind === 'signedout' ? 'signed out' : 'an error')
