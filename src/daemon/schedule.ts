@@ -6,7 +6,6 @@ import { TIDY_ACTION } from '../shared/memoryTidy.ts'
 import { now as clock } from '../shared/clock.ts' // the rig's LAKI_NOW, Date.now() otherwise
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, relative, resolve, sep } from 'node:path'
 import { CODEX_HOOKS, hookFiles, hookMap, type HookRow } from '../shared/hookMap.ts'
@@ -24,7 +23,8 @@ import { fenced, fillAway, fillEvent, plain, untrusted } from '../shared/fence.t
 import { quotaLow } from './pr.ts'
 import { repoOf } from './inbound.ts'
 import { redact, redactDeep } from './share.ts'
-import { dir, inRig } from './dir.ts'
+import { lowBattery } from './battery.ts'
+import { dir } from './dir.ts'
 import { usage } from './usage.ts'
 import { goalCost, meterRead, meterView, statusLimits } from './meters.ts'
 import { wsStat } from './files.ts'
@@ -1949,13 +1949,6 @@ async function catchTick(now: number) {
   delete s.catchup
   save()
   await runSchedule(s, now, { late: `after wake (due ${hhmm(at)})` })
-}
-const lowBattery = async () => {
-  if (inRig()) return Number(await readFile(join(homedir(), 'test-battery'), 'utf8').catch(() => '100')) < 20 // tests: the charge a test wrote, else full
-  if (process.platform !== 'darwin') return false
-  const out = await run('pmset', ['-g', 'batt'], { timeout: 5000 }).then(r => r.stdout, () => '')
-  const m = /(\d+)%;\s*discharging/.exec(out)
-  return !!m && Number(m[1]) < 20
 }
 
 // a /laki comment's run, its task's reply on: its agent's last answer posted to the issue or PR, once, by your gh

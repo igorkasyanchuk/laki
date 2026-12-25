@@ -3801,7 +3801,8 @@ title large at the top and small in the glass head once you scroll.
   the workspace goes, its branch stays), *Archive workspace when its PR merges* (off) and *Archive workspaces untouched for* (off).
 - *General* › *Power*: *Keep the Mac awake while agents work* (off: while any agent works
   or waits for your answer, the Mac doesn't sleep, on battery too; the screen still turns off and locks unless *Keep
-  the screen on* under it is on too (off), and closing the lid still sleeps it), *When everything is done* (Do nothing, the default; Sleep, Lock the screen or Shut down: once
+  the screen on* under it is on too (off), and closing the lid still sleeps it; on battery under 20% with agents at
+  work, a notice and a push say so once, with *Stop all n*), *When everything is done* (Do nothing, the default; Sleep, Lock the screen or Shut down: once
   every agent working or asking you, workflow run and scheduled task due within the hour that was going is done, a
   bar counts down a minute with *Cancel*, then the Mac does it, and the setting goes back to Do nothing: leave it on for
   the night, not for good), and

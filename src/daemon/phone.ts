@@ -656,6 +656,11 @@ export function phoneRemoteIdle(text: string) {
   const t = { ...to('any'), sl: slackOn() } // M30: Slack too, a plain warning (its Keep is the Mac's or the phone's)
   if (t.hook || t.tg || t.sl) send(t, { event: 'remote', workspace: '', tab: '', agent: 'Laki', title: text, options: [{ n: 1, label: 'Keep' }] }, { keep: true, key: 'keep' }, { ms: 15 * 60_000, what: 'remote access', tgTaps: false, tg: { options: undefined }, slTaps: false, sl: { options: undefined } })
 }
+// F90: the Mac low on battery while agents work: a plain warning, no buttons; none under Quiet, or with you at the Mac (its notice is there)
+export function phoneBattery(title: string) {
+  const t = { ...to('any'), sl: slackOn() }
+  if ((t.hook || t.tg || t.sl) && !quiet() && !holding()) send(t, { event: 'remote', workspace: '', tab: '', agent: 'Laki', title: `${title}: plug the Mac in, or stop them` }, undefined, { what: 'battery' })
+}
 // Settings' Send test: the webhook as the page has it, answered (not fired and forgotten)
 // M40: Telegram's and Slack's Send test, the same: one that gets there ends that way's failures
 export const telegramTest = () => tgTest().then(() => (pushWent('telegram', wentKey('telegram')), true))
