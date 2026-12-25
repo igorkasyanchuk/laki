@@ -6,7 +6,9 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - A message to Claude Code or Codex at work goes to it at once from everywhere you write: the voice window, the quick bar, Needs you, drafts, a review, a side chat, Slack and Telegram, as from the Reader. One sent while it asks you something goes in right after your answer, in order, and one of Laki's own in the queue no longer holds yours back. The words tell *In Laki's queue* (and why) from *Delivered*, and the Reader says *Read* once Claude's chat has it. Settings › Agents & profiles › *Send at once if the agent supports it* turns it off; a profile's own switch wins.
+- The window has less to load as it opens: the styles only Settings, Notes, Help, Laki AI and Scheduled tasks draw come with those pages, 15 KB of CSS fewer at the start.
 - A bot says what it does: its row, its Board card and its chat have one line, *Checking PR #26 · 12s*, *Working · last: updated its tasks · 3s ago* or *Waiting for fix-cart / claude · 4m*, and a hover its last three steps. It said only *Working…*.
+- This release is for macOS only, Apple silicon and Intel. On Linux 0.110.0 stays the newest: [its AppImages](https://github.com/igorkasyanchuk/laki-releases/releases/tag/v0.110.0). The next Linux builds are planned for 0.120.0.
 - A file in a Reader turn's card opens in place: a click shows its changes under it, with *Open in Changes* for the rest.
 - Edge bubbles: a workspace with two or more agents waiting for you has their number on its circle, and its card switches between them and goes on with the next as you answer one. Only the first was seen.
 - Drop or paste any file on the chat's box: a PDF, a log or a CSV is a chip over it and goes with your message, a folder by its path. Only pictures were taken before, and a dropped PDF was tried as a project.
