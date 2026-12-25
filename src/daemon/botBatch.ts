@@ -46,6 +46,7 @@ import { sleptIn } from './flowSleep.ts'
 import { SILENT_MS, stuckHooks } from './stuck.ts'
 import { batchHooks, unheld } from './phone.ts'
 import { capOver } from './cap.ts'
+import { checkOld, checkTurn } from './checkTurn.ts'
 import { treeCommit, treeMerge, treeUnder } from './stepTree.ts'
 import { register } from './ticks.ts'
 import { dir } from './dir.ts'
@@ -680,7 +681,8 @@ function stepStuck(tab: Tab, kind?: 'exited' | 'silent') {
 // goes on; no turn of its tab begun by then and GOES_ON_MS more (its continue skipped: a draft there, a restart): failed
 const GOES_ON_MS = Number(process.env.LAKI_BATCH_GOES_ON_MS) || 60_000 // the env: tests'
 const goesOnLate = (x: BotPlanStep) => x.status === 'running' && !!x.goesOnBy && Date.now() > x.goesOnBy && rtOf(x.tabId!).status !== 'running' && (x.goesOnWhy ?? 'its agent stopped on an error')
-function onTurnEnd(tab: Tab, o: { last?: string; limit?: number; failed: boolean; again?: number }) {
+const checkFor = new WeakMap<BotPlanStep, number>() // W68: the turn whose check ends it (checkTurn; not kept over a restart, where every check does)
+function onTurnEnd(tab: Tab, o: { last?: string; limit?: number; failed: boolean; again?: number }, turn: number) {
   if (o.limit) return // at its usage limit: it goes on once that resets
   for (const list of all.values())
     for (const b of list) {
@@ -689,16 +691,16 @@ function onTurnEnd(tab: Tab, o: { last?: string; limit?: number; failed: boolean
       const err = o.last ?? rtOf(tab.id).failed
       const why = `its agent stopped on an error${err ? `: ${err}` : ''}`
       if (x && o.failed && o.again !== undefined) return void (Object.assign(x, { goesOnBy: Date.now() + o.again + GOES_ON_MS, goesOnWhy: why.slice(0, 300) }), save(b.bot))
-      if (x && !o.failed && checkHooks.will?.(tab) && tab.goalRun?.state !== 'working') return void (Object.assign(x, { checkingAt: Date.now(), last: o.last }), save(b.bot))
+      if (x && !o.failed && checkHooks.will?.(tab) && tab.goalRun?.state !== 'working') return void (Object.assign(x, { checkingAt: Date.now(), last: o.last }), checkFor.set(x, turn), save(b.bot))
       if (x) return o.failed ? ended1(b, x, false, why, o.last) : doneNow(b, x, o.last)
     }
 }
 const doneNow = (b: BotBatch, x: BotPlanStep, last?: string) => void stepDone(b, x, last).catch(e => log(`batch ${b.id} ${x.id}: ${(e as Error).message}`))
 // W56: a step's Done check over: passed (or nothing to check): its end, what it changed and its schema looked at then;
 // failed: its agent works on, its next turn's end is heard; past its tries: failed, the batch held
-function onCheckEnd(tab: Tab, status: string) {
+function onCheckEnd(tab: Tab, status: string, turn?: number) {
   const at = stepAt(tab)
-  if (!at?.x.checkingAt) return
+  if (!at?.x.checkingAt || checkOld(status, turn, checkFor.get(at.x))) return
   const { b, x } = at
   const last = x.last
   Object.assign(x, { checkingAt: undefined, last: undefined })
@@ -746,12 +748,12 @@ export function batchesWire() {
   batchHooks.busy = id => (all.get(id) ?? []).flatMap(b => b.steps.filter(x => x.status === 'running').map(x => x.workspaceId ?? `${b.id}.${x.id}`))
   batchHooks.free = () => setImmediate(() => [...all.values()].forEach(l => l.forEach(b => pump(b, true)))) // a tick later: what freed it is saved
   batchHooks.runs = ws => [...all.values()].some(l => l.some(b => !ended(b) && b.steps.some(x => x.workspaceId === ws))) // phone.ts botQuiet: muted for you while it runs
-  turnEnds.add((tab, o) => unheld(tab, !o.failed && !o.limit, () => onTurnEnd(tab, o))) // a held one's once it's kept (Risk Hold)
+  turnEnds.add((tab, o) => (turn => unheld(tab, !o.failed && !o.limit, () => onTurnEnd(tab, o, turn)))(checkTurn(tab))) // a held one's once it's kept (Risk Hold)
   turnStarts.add(tab => (at => at && (!at.x.began || at.x.goesOnBy) && (Object.assign(at.x, { began: true, goesOnBy: undefined, goesOnWhy: undefined }), save(at.b.bot)))(stepAt(tab)))
   // it works again (you typed there, its check sent it back): that turn's end tells
   turnStarts.add(tab => (at => at?.x.checkingAt && (Object.assign(at.x, { checkingAt: undefined, last: undefined }), save(at.b.bot)))(stepAt(tab)))
   // a tick later: a check said at once is said inside verify's turnEnds listener, before this one's mark
-  checkEnds.add((_ws, tab, status) => setImmediate(() => unheld(tab, status === 'passed' || status === 'skipped', () => onCheckEnd(tab, status))))
+  checkEnds.add((_ws, tab, status, _text, turn) => setImmediate(() => unheld(tab, status === 'passed' || status === 'skipped', () => onCheckEnd(tab, status, turn))))
   // A89: a worker's question: its bot hears it (its ends are the batch's to tell)
   turnWaits.add((tab, o) => (at => at && botStepAsk(at.b.bot, tab, `your batch ${JSON.stringify(at.b.title)}, step ${JSON.stringify(at.x.title)}: its agent asks, and its step waits (laki_answer, if it's a choice you may make; else it's the user's):`, o))(stepAt(tab)))
   stuckHooks.step = stepStuck

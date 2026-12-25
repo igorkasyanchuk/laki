@@ -42,6 +42,7 @@ import { agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, 
 import { restoredAt } from './resources.ts'
 import { chatRead } from './meters.ts'
 import { botCapToday, botSpendToday, botSpent } from './cap.ts'
+import { checkOld, checkTurn } from './checkTurn.ts'
 import { dayOf, redact } from './share.ts'
 import { vaultDrop } from './botVault.ts'
 import { dir, inRig } from './dir.ts'
@@ -1203,7 +1204,7 @@ const retryAt = (evs: readonly Ev[]) => {
   const next = Math.min(...evs.flatMap(e => (e.next ? [e.next] : [])))
   if (Number.isFinite(next)) setTimeout(botsWake, Math.max(50, next - Date.now() + 50)).unref()
 }
-const lasts = new Map<string, string | undefined>() // a tab's last answer, held while its Done check runs
+const lasts = new Map<string, { last?: string; turn: number }>() // a tab's last answer, held while its Done check runs, and which turn's (W68)
 // scheduled tasks' asks (schedule.ts askBot), by bot, oldest first: each waits for its chat (free, a free one of
 // AI_AT_ONCE, no question of its open), before its events
 type Asked = { text: string; began: () => void; ok: (r: { text?: string; cost?: number }) => void; no: (e: Error) => void; o: BotFrom }
@@ -1561,19 +1562,20 @@ export function botsWire(w: BotWake) {
   turnStarts.add(tab => followWhy(tab.id)) // A103
   followHooks.tell = (tab, what, quoted, end, only) => event(tab.workspace, `${agentOf(tab)}${only ? ': ' : ' '}${what}`, quoted, undefined, end, tab.id, undefined, only)
   followHooks.setup = (ws, f) => followed(ws.id) && event(ws.id, `its setup script ended with code ${f.code}: its worktree may not be ready`, f.lines.join('\n')) // A128
-  turnEnds.add((tab, o) => unheld(tab, !o.failed && !o.limit, () => {
+  turnEnds.add((tab, o) => (turn => unheld(tab, !o.failed && !o.limit, () => {
     if (o.failed && !o.again && tab.workspace) blockerFailed(tab.workspace, `${agentOf(tab)} stopped on an error`) // W6
     if (!followed(tab.workspace)) return
-    if (!o.limit && !o.failed && checkHooks.will?.(tab) && tab.goalRun?.state !== 'working') return void lasts.set(tab.id, o.last) // its Done check tells (checkEnds): it runs on a clean end only, never on a goal's tab (verify.ts wants)
+    if (!o.limit && !o.failed && checkHooks.will?.(tab) && tab.goalRun?.state !== 'working') return void lasts.set(tab.id, { last: o.last, turn }) // its Done check tells (checkEnds): it runs on a clean end only, never on a goal's tab (verify.ts wants)
     // R57: what Laki goes on from by itself (a limit's reset, continue after an API error) ends nothing
     const goes = o.limit ? `hit its usage limit; Laki goes on with it ${o.limit > Date.now() ? `at ${hhmm(o.limit)}` : 'as that resets'}` : o.again ? `stopped on an API error; Laki sends continue in ${o.again < 90_000 ? `${Math.max(1, Math.round(o.again / 1000))} s` : `${Math.round(o.again / 60_000)} min`}` : undefined
     event(tab.workspace, `${agentOf(tab)} ${goes ?? (o.failed ? 'stopped on an error' : 'ended its turn')}${artGrew(tab.workspace)}${o.last ? '. Its last answer:' : ''}`, o.last, undefined, goes ? 'working' : 'done', tab.id, undefined, undefined, !goes && !o.failed)
-  }, () => undid(tab)))
+  }, () => undid(tab)))(checkTurn(tab)))
   turnWaits.add((tab, o) => event(tab.workspace, `${agentOf(tab)} asks the user (its tab waits):`, askText(tab, o), undefined, 'ask', tab.id))
   // a tick later: a check said at once (settingUp) is said inside verify's turnEnds listener, before this one's lasts
-  checkEnds.add((ws, tab, status, text) =>
+  checkEnds.add((ws, tab, status, text, turn) =>
     setImmediate(() => unheld(tab, status === 'passed' || status === 'skipped', () => {
-      const last = lasts.get(tab.id)
+      if (checkOld(status, turn, lasts.get(tab.id)?.turn)) return // W68: a turn that ended meanwhile has its own check
+      const last = lasts.get(tab.id)?.last
       lasts.delete(tab.id)
       if (status === 'over') blockerFailed(ws.id, 'its Done check failed again and is over to you') // W6
       const a = agentOf(tab)

@@ -819,6 +819,34 @@ test('W56: a step ends once its Done check passed: a failed one goes back to its
   assert.equal(at('r').why, 'its Done check failed again')
 })
 
+// W68: a turn that ends while the one before it is checked has a check of its own: that one ends the step
+test("W68: a turn of yours that ends while the step's check runs: that check's pass doesn't end the step; its own check, failed, goes back to the agent, and the answer that passed is the step's", async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'laki-w68-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const f = (n: string) => join(dir, n)
+  const test = `[ -e ${f('ok')} ] && exit 0; [ -e ${f('first')} ] && exit 1; touch ${f('first')}; while [ ! -e ${f('go')} ]; do sleep 0.1; done`
+  const { rig, bot, saved, at, up, end } = await seeded(t, { env: { FAKE_TURN_MS: '1200' }, config: { test, check: { steps: ['test'] } }, batches: CHECKED })
+  const m = await up('m1')
+  const docs = join(await wsPath(rig, m.workspaceId), 'docs')
+  mkdirSync(docs, { recursive: true })
+  writeFileSync(join(docs, 'a.md'), 'one\n')
+  const check = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === m.workspaceId).check
+  await end(m.tabId, 'answer A')
+  await until(() => existsSync(f('first')), 'its check runs')
+  writeFileSync(join(docs, 'b.md'), 'two\n')
+  await end(m.tabId, 'answer B')
+  await until(() => at('m1').last === 'answer B', "B's end heard")
+  const n = (await check()).at
+  writeFileSync(f('go'), '')
+  await until(async () => (c => c.at !== n && c.status === 'failed')(await check()), "A's passed, then B's failed")
+  assert.deepEqual([saved().status, at('m1').status, at('r').status], ['running', 'running', 'waiting'], 'the step goes on')
+  assert.equal(existsSync(at('m1').outputPath), false)
+  writeFileSync(f('ok'), '')
+  await until(() => at('m1').status === 'done', 'the turn it went back in passed')
+  assert.doesNotMatch(readFileSync(at('m1').outputPath, 'utf8'), /answer [AB]/)
+  assert.ok(bot.id)
+})
+
 test("W56: a restart during a step's Done check checks it again and ends it once, with the answer it had; no check any more: its end as it was", async t => {
   const { rig, p, saved, at, up, end } = await seeded(t, { env: { FAKE_TURN_MS: '200' }, config: { test: 'sleep 2', check: { steps: ['test'] } }, batches: [{ id: 'chk', steps: [{ writeScope: 'docs' }, { writeScope: 'src' }, {}] }] })
   const [one, two] = [await up('m1'), await up('m2')]

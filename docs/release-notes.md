@@ -42,6 +42,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Telegram's *On branch* has every free branch, a page at a time, the newest work first; the branch lists in the window go the same way.
 - A bot's batch step you retry is told why its last try failed, and has a link to that try.
 - An event for a bot's routine that comes, or that you start with *Run it*, while the bot can't take it (paused, off, past its spend) stays held, so *Run it* starts it later.
+- A turn of yours that ends while the Done check of the one before runs is told, to a bot or its batch, by its own check: never as done because the earlier one passed.
 - What you attach to a message to a bot reaches it: a picture, a PDF, a text file or any other is copied into its Artifacts (from/you), so a bot in its sandbox reads it on any turn, hands it on to another bot, and still has it after Laki tidied your pastes. A file that wasn't a picture was dropped, and a sandboxed Codex or Claude couldn't open the pictures.
 
 ## 0.110.0 · Dec 24, 2026
