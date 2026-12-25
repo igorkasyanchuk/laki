@@ -637,9 +637,19 @@ export function WidgetDialog({ w, api, onClose, turn }: { w: WidgetView; api: Wi
     window.addEventListener('keydown', f)
     return () => window.removeEventListener('keydown', f)
   }, [onClose])
+  // U162: the keyboard comes to it, stays in it and goes back as it closes. Not Modal's <dialog>: its own dialog (WidgetModal)
+  // opens over it. Its body is a shadow root trapTab can't see into: a stop at either end sends Tab round instead
+  const box = useRef<HTMLDivElement>(null)
+  const ends = () => box.current?.querySelectorAll<HTMLElement>('.widget-modal-head button:not([disabled])')
+  useEffect(() => {
+    const was = document.activeElement
+    box.current?.focus({ preventScroll: true })
+    return () => void (was instanceof HTMLElement && was.isConnected && was.focus())
+  }, [])
   return (
     <div className="overlay" onMouseDown={e => e.target === e.currentTarget && onClose()}>
-      <div className={`modal widget-modal ${w.view ?? 'm'}`} role="dialog" aria-label={w.name}>
+      <span tabIndex={0} onFocus={() => (l => l?.[l.length - 1]?.focus())(ends())} />
+      <div ref={box} tabIndex={-1} className={`modal widget-modal ${w.view ?? 'm'}`} role="dialog" aria-modal="true" aria-label={w.name}>
         <div className="widget-modal-head">
           <b>{w.name}</b>
           {turn ? <span className="small muted">After the turn of {clock(turn.at)}</span> : <span className={`small ${failed(w) && !w.running ? 'warn' : 'muted'}`}>{status(w)}</span>}
@@ -653,6 +663,7 @@ export function WidgetDialog({ w, api, onClose, turn }: { w: WidgetView; api: Wi
           <WidgetBody w={w} full api={api} turn={turn} />
         </div>
       </div>
+      <span tabIndex={0} onFocus={() => ends()?.[0]?.focus()} />
     </div>
   )
 }

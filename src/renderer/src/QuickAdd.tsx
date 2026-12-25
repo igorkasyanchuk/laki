@@ -7,6 +7,7 @@ import type { AccountView, Agent, Preset } from '../../shared/types'
 import { COPILOT, COPILOT_INSTALL, INSTALL, isCopilot } from '../../shared/install'
 import { BYPASS, freeName, fromModels, hasStarter, type Starter, starterPreset, STARTERS, WRAPPED } from '../../shared/starters'
 import { useModels } from './SettingsAgents'
+import { Modal } from './panels'
 import { Icon } from './ui'
 
 type Tab = Agent | 'copilot' // Cursor: one of AGENTS now (cursor-agent in its terminal); its ACP profile (C6) still runs, none made here
@@ -44,8 +45,7 @@ export function QuickAdd({ start, presets, accounts, missing, sandboxNew, onAdd,
   const add = () => made.length && (onAdd(made), onClose())
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') (e.stopImmediatePropagation(), e.preventDefault(), onClose())
-      else if (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('select, button, input'))) (e.preventDefault(), add())
+      if (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('select, button, input'))) (e.preventDefault(), add())
     }
     window.addEventListener('keydown', f, true)
     return () => window.removeEventListener('keydown', f, true)
@@ -60,8 +60,7 @@ export function QuickAdd({ start, presets, accounts, missing, sandboxNew, onAdd,
     </button>
   )
   return (
-    <div className="overlay" onMouseDown={e => e.target === e.currentTarget && onClose()}>
-      <div className="modal quick-add" role="dialog" aria-modal aria-label="Quick add">
+    <Modal title="Quick add" onClose={onClose} chromeless loose className="quick-add">
         <h3>Quick add</h3>
         <div className="qa-tabs" role="tablist">
           {([...AGENTS, 'copilot'] as Tab[]).map(t => (
@@ -144,7 +143,6 @@ export function QuickAdd({ start, presets, accounts, missing, sandboxNew, onAdd,
             Add {n(made.length)}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   )
 }

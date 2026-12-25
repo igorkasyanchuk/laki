@@ -1666,8 +1666,8 @@ function UseTemplate({ item, projects, list, api, onClose, onMade }: { item: Wor
     api.call<WorkflowItem>('flowSave', { id, source, ...(into && { project: into }), text }).then(onMade, e => (setBusy(false), setErr((e as Error).message)))
   }
   return (
-    <div className="overlay" onPointerDown={e => e.target === e.currentTarget && !busy && onClose()}>
-      <form className="modal wf-start" onSubmit={e => (e.preventDefault(), go())} onKeyDown={e => e.key === 'Escape' && (e.stopPropagation(), onClose())}>
+    <Modal title={`Use ${item.name}`} onClose={() => !busy && onClose()} chromeless className="wf-start">
+      <form onSubmit={e => (e.preventDefault(), go())}>
         <b>Use {item.name}</b>
         <span className="wf-hint">A copy of it, yours to change and run; the template stays as it is.</span>
         <label className="wf-field">
@@ -1693,7 +1693,7 @@ function UseTemplate({ item, projects, list, api, onClose, onMade }: { item: Wor
           <button className="btn primary" disabled={busy}>{busy ? 'Copying…' : 'Use this'}</button>
         </div>
       </form>
-    </div>
+    </Modal>
   )
 }
 
@@ -1778,8 +1778,8 @@ function StartRun({ item, sim, projects, presets, workspaces, tabs, fixed, api, 
     )
   }
   return (
-    <div className="overlay" onPointerDown={e => e.target === e.currentTarget && !busy && onClose()}>
-      <form className="modal wf-start" onSubmit={e => (e.preventDefault(), go())} onKeyDown={e => e.key === 'Escape' && (e.stopPropagation(), onClose())}>
+    <Modal title={`${sim ? 'Simulate' : 'Run'} ${item.name}`} onClose={() => !busy && onClose()} chromeless className="wf-start">
+      <form onSubmit={e => (e.preventDefault(), go())}>
         <b>{sim ? 'Simulate' : 'Run'} {item.name}</b>
         <span className="wf-hint">{sim ? 'Nothing runs: no workspace, agent, command or request. Each block shows what it would be sent; a choice or case whose values are known goes as a run would, else a run of it decides, or you pick.' : `${fix ? `Runs in ${fix.name ?? fix.id}, the workspace you picked` : WHERES[item.where]} · ${SESSIONS[item.session]}`}</span>
         {item.untrusted && !sim && <span className="wf-agent">From this repo, {item.changed ? 'changed since you allowed it' : 'not allowed yet'}: read it before you run it.</span>}
@@ -1933,7 +1933,7 @@ function StartRun({ item, sim, projects, presets, workspaces, tabs, fixed, api, 
           <button className="btn primary" disabled={busy || !project || (sim ? missing : !!badBudget || (ev ? !tried?.start || missing : (needsTask && !task.trim()) || missing || (item.where === 'here' && !fixed && !ws)))}>{busy ? 'Starting…' : sim ? 'Simulate ⌘⏎' : 'Run ⌘⏎'}</button>
         </div>
       </form>
-    </div>
+    </Modal>
   )
 }
 

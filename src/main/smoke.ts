@@ -61,6 +61,22 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   const ctx = (sel: string) => js(`(e => e && e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: e.getBoundingClientRect().x + 12, clientY: e.getBoundingClientRect().y + 6 })))(document.querySelector(${q(sel)}))`)
   const typeIn = (sel: string, text: string) => js(`(e => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, ${q(text)}); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector(${q(sel)}))`)
   const nap = (ms: number) => new Promise(r => setTimeout(r, ms))
+  // U162: a dialog has the keyboard as it opens, Tab from its last control stays in it, Esc closes it and the keyboard goes
+  // back to what opened it
+  const holdsKeys = async (opener: string, box: string) => {
+    await waitFor(() => js<boolean>(`!!document.querySelector(${JSON.stringify(box)})?.contains(document.activeElement)`), `the keyboard in ${box}`)
+    w.webContents.focus()
+    await js(`[...document.querySelectorAll(${JSON.stringify(`${box} :is(button, select, input, textarea):not([disabled])`)})].at(-1).focus()`)
+    for (let i = 0; i < 3; i++) {
+      for (const type of ['keyDown', 'keyUp'] as const) w.webContents.sendInputEvent({ type, keyCode: 'Tab' })
+      await nap(80)
+      const out = await js<string>(`((e, b) => (e.contains(b) || b.contains(e) ? '' : e.outerHTML.slice(0, 120)))(document.activeElement, document.querySelector(${JSON.stringify(box)}))`) // its own <dialog>, or body: Chromium's round past the last
+      if (out) throw new Error(`Tab left ${box}: ${out}`)
+    }
+    await key('Escape')()
+    await waitFor(async () => !(await has(box)), `${box} closed`)
+    await waitFor(() => js<boolean>(`document.activeElement === document.querySelector(${JSON.stringify(opener)})`), `the keyboard back on ${opener}`)
+  }
   // U124, U161: ten letters typed in a chat's box draw none of its lines again; what writes in that box
   const typesQuiet = async (rows: string, box: string) => {
     const put = `((e, t) => (Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, t), e.dispatchEvent(new Event('input', { bubbles: true })), 0))`
@@ -419,6 +435,10 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click('.toast-undo')()
       await waitFor(async () => !(await rpc<View>('state')).presets.some(p => ['sonnet-medium-auto', 'opus-high', 'fable-medium'].includes(p.name)), 'the three gone', 5000)
     }, async () => !(await has('.quick-add'))],
+    ['quick-add-keys', async () => {
+      await js("(b => (b.focus(), b.click()))(document.querySelector('.qa-head button'))")
+      await holdsKeys('.qa-head button', '.quick-add')
+    }, async () => !(await has('.quick-add'))],
     ['quick-add-yolo', async () => (await click('.qa-head button')(), await waitFor(() => has('.quick-add .qa-chip'), 'its chips'), await clickText('.quick-add .qa-chip', 'YOLO')), '.quick-add .qa-warn'],
     // U27: each profile a closed row with badges (yolo's bypass marked); a click opens one; ⋯ Duplicate adds one under it;
     // Make default moves the mark (General › New workspaces says the same); Remove, then Undo, puts it back as it was
@@ -635,6 +655,21 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click('.desk-tile [aria-label^="Expand"]')()
     }, () => js<boolean>("(t => !!t && t.matches(':popover-open') && t.getBoundingClientRect().width > innerWidth * 0.8 && !t.querySelector('.desk-size'))(document.querySelector('.desk-tile.big'))")],
     ['desk-back', key('Escape'), async () => (await has('.desk-tile')) && !(await has('.desk-tile.big'))],
+    // U162: its full view, from ⌘K: the keyboard stays in it, its body's own controls included
+    ['widget-keys', async () => {
+      writeFileSync(join(dataDir(), 'smoke-ext', 'smoke-tile', 'widget.html'), '<p>Hello from a tile</p><template full><button>Inside</button></template>')
+      await rpc('widgetReload')
+      await waitFor(async () => (await rpc<View>('state')).widgets?.some(x => x.id === 'smoke-tile' && x.full), 'its full view', 20_000)
+      const { hash } = await rpc<{ hash: string }>('widgetWhat', { id: 'smoke-tile' })
+      await rpc('widgetSet', { id: 'smoke-tile', on: true, seen: hash })
+      await js("document.querySelector('[data-rail=\"desk\"]').focus()")
+      await key('k', true)()
+      await waitFor(() => has('.palette-input'), '⌘K')
+      await js(`(e => (Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, 'Smoke tile'), e.dispatchEvent(new Event('input', { bubbles: true })), 0))(document.querySelector('.palette-input'))`)
+      await waitFor(() => hasText('.palette-item', 'Extension: Smoke tile'), 'it in ⌘K')
+      await clickText('.palette-item', 'Extension: Smoke tile')
+      await holdsKeys('.xterm-helper-textarea', '.widget-modal') // ⌘K took the Desk page away: the terminal under it
+    }, async () => !(await has('.widget-modal'))],
     ['desk-off', () => rpc('settingsSet', { widgetDirs: [] }), async () => !(await has('.desk-tile'))],
     // Usage: the demo's chat outside Laki (scripts/demo.ts) by model, its scan asked first
     ['usage', async () => (await key('Escape')(), calWas === false && (await rpc('settingsSet', { calendar: false })), await rpc('usageDays'), await link('laki://usage')()), '.usage-table'],
@@ -697,6 +732,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => has('.bot-steps .step-list > li[data-step="ok"]'), 'its steps')
       await (await typesQuiet('.bots-page .ai-col .ai-msg, .bots-page .bot-steps li', '.bots-page .ai-composer textarea'))('')
     }, async () => (await hasText('.bot-steps > summary', '1 step')) && (await hasText('.bot-steps li', 'Started a workspace')) && (await hasText('.step-to li', 'bot-work')) && !(await hasText('.bot-steps', '"prompt"'))],
+    // U157: Back from another page opens the bot's tab you were on, not its chat
+    ['bots-tab-back', async () => {
+      await clickText('.bots-page .seg button', 'Activity')
+      await link('laki://settings')()
+      await waitFor(() => has('.settings-page'), 'Settings')
+      await key('[', true)()
+      await waitFor(() => js<boolean>("[...document.querySelectorAll('.bots-page .seg button.on')].some(b => b.textContent.startsWith('Activity'))"), 'back on its Activity')
+      await clickText('.bots-page .seg button', 'Chat')
+    }, '.bots-page .ai-composer'],
     // X18: a page of its own on a line alone: a card with Run (no frame before it), a click makes its sandboxed frame;
     // the Artifacts tab opens it in the app's modal (never a file:// page in the browser); Esc closes it
     ['offline-frame', async () => {
