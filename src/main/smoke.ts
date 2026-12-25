@@ -1454,6 +1454,21 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => has('.tabbar [aria-label^="Ship:"]'), 'the Ship button')
       await click('.tabbar [aria-label^="Ship:"]')()
     }, async () => (await hasText('.ship-file', 'notes.txt')) && (await js<string>("document.querySelector('.ship-form input')?.value ?? ''")) !== '' && (await hasText('.ship button.primary', 'Push to PR'))],
+    // U150: the description as GitHub draws it, then its field again with your words
+    ['ship-preview', async () => {
+      const put = (t: string) => js(`(e => (Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, ${q('')} + ${JSON.stringify(t)}), e.dispatchEvent(new Event('input', { bubbles: true })), 0))(document.querySelector('.ship-field'))`)
+      await waitFor(async () => !(await has('.ship-form')), 'the sheet closed')
+      await click('.tabbar [aria-label^="Ship:"]')()
+      await waitFor(() => has('.ship-field'), 'the sheet again')
+      const was = await js<string>("document.querySelector('.ship-field').value")
+      await put('## What changed\n\n- The queue counts <b>all</b>\n')
+      await clickText('.ship-body-head button', 'Preview')
+      await waitFor(() => hasText('.ship-preview h2', 'What changed'), 'its heading')
+      if (await has('.ship-preview b') || !(await hasText('.ship-preview li', '<b>all</b>'))) throw new Error('raw HTML drawn')
+      await clickText('.ship-body-head button', 'Write')
+      await put(was)
+      await click('.ship-sheet [aria-label="Close (Esc)"]')()
+    }, async () => !(await has('.ship-preview'))],
     // U103: a title typed, the sheet closed and opened again: it's there, said so; Use the draft: Laki's again
     ['ship-again', async () => {
       const title = '.ship-form input[placeholder^="From the commits"]'

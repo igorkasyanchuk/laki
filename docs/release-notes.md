@@ -22,6 +22,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A pinned bot's helper bots unfold under it, and the Bots list's filter finds a helper whose lead is folded, saying whose it is.
 - A row in Scheduled tasks' *Runs* opens what the run made: its workflow run, its bot's chat or its workspace, and says which. Runs of a workflow or a bot led nowhere.
 - A workflow run's page leads to its workflow: its name is in the path over the page, and *Edit this block* opens it at the block the run failed on, asks at or is paused at.
+- The PR description in *Ship* has *Write* and *Preview*: as GitHub will draw it, in a field that grows with its text and a wider column. What a tick adds (*Closes*, *Add what Laki checked*, the reading order) is shown.
 
 ## 0.111.0 · Dec 25, 2026
 

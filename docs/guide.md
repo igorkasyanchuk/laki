@@ -994,6 +994,7 @@ shows, ⌘1…⌘9 reach them all, and a tab dropped on *+N* goes last.
   has grown by a third since (files or lines), a line on top says so, with *Update description*: a new draft, made as
   the first, against the PR's own, put there on your yes. One someone edited since stays unless you pick the new one,
   both shown (`laki ship <ws> --update-body`, `--replace` for that pick; an agent can't);
+  *Preview* over the PR body shows it as GitHub will draw it (*Write*: its field again);
   *Add what Laki checked* (on when the last Done check saw what ships) puts *Checked by Laki* at the description's end,
   there to edit: each script, pass or fail and how long, the second opinion's verdict and what the turn touched; changed
   since, it says only that it was checked before (`laki ship` adds it when current, `--proof` also when not, `--no-proof` never);

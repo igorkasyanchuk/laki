@@ -3,6 +3,7 @@
 // asked) and the PR's switches; a line on top with what to know first (Done check, Collision radar, behind its base)
 import type { Call } from '../../shared/api'
 import { type HTMLAttributes, type PointerEvent, useEffect, useRef, useState, type ReactNode } from 'react'
+import { ShipBody } from './ShipBody'
 import type { SecretFound, TabView, WorkspaceView } from '../../shared/types'
 import { HeldTurn } from './HeldTurn'
 import type { SplitLayer } from '../../shared/split'
@@ -114,6 +115,7 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
   const [det, setDetNow] = useState<Detent>(() => (x => (DETENTS.includes(x) ? x : 'full'))(kept<Detent>('laki.shipDetent', 'full')))
   const setDet = (x: Detent) => (setDetNow(x), keep('laki.shipDetent', x))
   const stepDet = (by: number) => setDet(DETENTS[Math.min(2, Math.max(0, DETENTS.indexOf(det) + by))])
+  const [added, setAdded] = useState(0) // U150: a check box added to the description: shown
   const drag = useRef<Drag | null>(null) // V5: the grabber's drag, from its press
   const grabDown = (e: PointerEvent<HTMLDivElement>) => {
     const el = e.currentTarget.closest<HTMLElement>('.modal')
@@ -526,8 +528,7 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
             {(l => l.length > 0 && <div className="small muted mono" data-tip="The project's Commit trailers, at the commit message's end">+ {l.join(' · ')}</div>)(trailersToAdd(msg, d?.trailers ?? []))}
             <label className="small muted">PR title</label>
             <input value={prTitle} onChange={e => setPrTitle(e.target.value)} placeholder="From the commits (gh --fill)" />
-            <label className="small muted">PR body</label>
-            <textarea rows={6} value={body} onChange={e => setBody(e.target.value)} />
+            <ShipBody body={body} onBody={setBody} added={added} />
             <div className="ship-pair">
               <label className="small muted">
                 Base
@@ -543,17 +544,17 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
             </label>
             {d?.closes && (
               <label className="small" data-tip={`#${d.closes.number} ${d.closes.title}: the PR's merge closes it (Closes #${d.closes.number} at the description's end)`}>
-                <input type="checkbox" checked={closeOn} onChange={e => (setCloseOn(e.target.checked), setBody(b => (e.target.checked ? withCloses(b, d.closes!.number) : withoutCloses(b, d.closes!.number))))} /> Close #{d.closes.number} when merged
+                <input type="checkbox" checked={closeOn} onChange={e => (setCloseOn(e.target.checked), e.target.checked && setAdded(n => n + 1), setBody(b => (e.target.checked ? withCloses(b, d.closes!.number) : withoutCloses(b, d.closes!.number))))} /> Close #{d.closes.number} when merged
               </label>
             )}
             {d?.proof && (
               <label className="small" data-tip={d.proof === 'stale' ? 'The branch changed since the last Done check: the PR would say only that' : "The last Done check's scripts, pass or fail, at the description's end"}>
-                <input type="checkbox" checked={proofOn} onChange={e => (setProofOn(e.target.checked), setBody(b => (e.target.checked ? withProof(b, d.checked ?? '') : b.replace(d.checked ?? '', '').trimEnd())))} /> Add what Laki checked{d.proof === 'stale' ? ' (changed since)' : ''}
+                <input type="checkbox" checked={proofOn} onChange={e => (setProofOn(e.target.checked), e.target.checked && setAdded(n => n + 1), setBody(b => (e.target.checked ? withProof(b, d.checked ?? '') : b.replace(d.checked ?? '', '').trimEnd())))} /> Add what Laki checked{d.proof === 'stale' ? ' (changed since)' : ''}
               </label>
             )}
             {d?.walk && (
               <label className="small" data-tip="The Review tab's Walk through as a reading order at the description's end: its steps and their files">
-                <input type="checkbox" checked={walkOn} onChange={e => walkSet(e.target.checked)} /> Add reading order
+                <input type="checkbox" checked={walkOn} onChange={e => (walkSet(e.target.checked), e.target.checked && setAdded(n => n + 1))} /> Add reading order
               </label>
             )}
             {land && (
