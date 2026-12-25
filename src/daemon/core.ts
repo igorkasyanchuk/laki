@@ -19,7 +19,7 @@ import { ELICIT_HOOK_S, elicitDrop, elicitWait } from './elicit.ts'
 import { scriptLog } from './scriptLogs.ts'
 import { subsInit } from './submodules.ts'
 import { teamHold, teamHook, teamSweep } from './team.ts'
-import { type AllowRule, allowRuleOf, alwaysAskOf, type Perm, permOf, rulePattern, sayable, standing, TELL_WHY, waitKind } from '../shared/ask.ts'
+import { type AllowRule, allowRuleOf, alwaysAskOf, askMark, type Perm, permOf, rulePattern, sayable, standing, TELL_WHY, waitKind } from '../shared/ask.ts'
 import { mcpDeny, mcpHeld } from './mcpRules.ts' // C16
 import { looksInjected } from '../shared/fence.ts'
 import { guardFor } from './tempGuards.ts'
@@ -2359,7 +2359,8 @@ const ANSWER_HOLD = Number(process.env.LAKI_ANSWER_HOLD_MS) || 1000 // a tab hel
 // say ("No, and say why": Needs you, the Reader, the ask bar): with a no only; the agent's tell-why choice gets the words
 // typed into its box once its menu is gone; a plain no (agy's) sends them once it took the answer, into the turn that
 // goes on (laki send --steer: agy's is interrupted for them, so it doesn't work on without them)
-export async function answer(p: { tab: string; n?: number; pick?: 'first' | 'last'; label?: string; say?: unknown }) {
+// seen (A122): the ask's mark as it was shown (shared/ask.ts askMark)
+export async function answer(p: { tab: string; n?: number; pick?: 'first' | 'last'; label?: string; say?: unknown; seen?: unknown }) {
   const t = findTab(p.tab)
   const s = sessions.get(t.id)
   if (!s || s.exited) throw new Error(`${t.name} isn't running`)
@@ -2370,6 +2371,7 @@ export async function answer(p: { tab: string; n?: number; pick?: 'first' | 'las
     await s.flushed()
     const a = s.ask()
     if (!a) throw new Error(`${t.name} isn't asking anything with choices now`)
+    if (p.seen !== undefined && askMark({ ...a, ...rtOf(t.id).perm }) !== p.seen) throw new Error(`${t.name} asks something else now`)
     const n = p.n ?? (p.pick === 'last' ? a.options.at(-1)!.n : a.options[0].n)
     if (!a.options.some(o => o.n === n)) throw new Error(`${t.name} has no choice ${n}`)
     if (p.label !== undefined && a.options.find(o => o.n === n)!.label !== p.label) throw new Error(`${t.name} asks something else now`)

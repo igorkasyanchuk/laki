@@ -130,3 +130,8 @@ Laki AI's (`wsLose`). It names up to 5 submodules and ignored files, one with mo
 quotes (an agent picks the name). A look that failed is `unseen`, *work Laki could not check*: asked about, never taken for
 nothing. `trashLoses` says what the trash doesn't keep: submodule changes, ignored files, a paused merge or rebase; all of
 it where `wsPeek` has `noTrash` (an SSH host, a codespace, the trash off, its folder not there). Tested in `test/worktrees.test.ts`.
+
+**From a terminal** (A122, `src/cli/answer.ts`): `laki answer <ws>` shows the ask as the view has it (an agent's control characters out) and
+keeps its `askMark` (shared/ask.ts: the question, what it touches, its choices) in `<data>/cli-asks.json`; with a number, `answer { tab, n,
+label, seen, say }`: core refuses when the mark of what's on screen is another. A plan, a secret, a form, several questions, one a rule for
+the night holds: the window's. Yours only (gates.ts); no MCP tool.

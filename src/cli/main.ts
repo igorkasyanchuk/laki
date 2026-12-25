@@ -29,6 +29,7 @@ import type { Spend, TimeSpent } from '../shared/spend.ts'
 import { completion } from './completion.ts'
 import { can } from './can.ts'
 import { checkCmd } from './check.ts'
+import { answerCmd } from './answer.ts'
 import { splitText } from '../shared/split.ts'
 import { type UpdateDone, updatedLine, askAgent, browseSteps, type Facts, factsSaid, groupDefaults, guideOf, GUIDES, loseWords, mailSaid, newWsKit, parseWait, sentLine, specRan, state, stepsSay, trashLoses, waitTabs } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
@@ -1473,6 +1474,14 @@ async function main() {
       const r = await waitTabs(rpcAny, rest, parseWait(flags.timeout))
       out(r, r.tabs.map(t => `${t.ws}/${t.name}  ${t.status}${t.text ? `: ${t.text}` : ''}`).join('\n') || 'no agent tab there')
       process.exitCode = r.timedOut ? 3 : r.waiting ? 2 : 0
+      return
+    }
+    case 'answer': {
+      const r = await answerCmd(rest[0]?.replace(/^\.(?=\/|$)/, process.env.LAKI_WORKSPACE ?? ''), rest[1], rest.slice(2).join(' ').trim(), caller())
+      if (json && !r.error) out(r)
+      else if (r.text) console.log(r.text)
+      if (r.error) console.error(`laki: ${r.error}`)
+      process.exitCode = r.code
       return
     }
     case 'check': {

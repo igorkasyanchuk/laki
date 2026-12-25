@@ -47,6 +47,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - `laki check <ws>` runs a workspace's Done check from a terminal; `--wait` prints each step and ends 0 or 1, and its agent isn't told of a failure unless you add `--tell`.
 - A PR whose failing checks fail on its base branch too says so on *Fix CI*, with *Fix failing CI* off as well.
 - When an agent's turn ends, its bot is told what changed as well as what the agent says: *+120 −8 in 5 files, 2 not committed*, or *no file changed*.
+- `laki answer <ws>` shows what an agent asks and its choices in a terminal; with a number it answers, and a no takes your words. One that asks something else by then is refused.
 
 ## 0.111.0 · Dec 25, 2026
 

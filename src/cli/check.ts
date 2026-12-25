@@ -15,7 +15,7 @@ export const checkSaid = (c: CheckRun) =>
 
 // the one meant: a live one by its id, else by its name, else an archived one's id (the daemon says it is): a task made again
 // has the name of the archived one, which comes first in the list
-function wsNamed(all: View['workspaces'], ref: string) {
+export function wsNamed(all: View['workspaces'], ref: string) {
   const live = all.filter(w => !w.archived)
   const named = live.filter(w => w.name === ref)
   const ws = live.find(w => w.id === ref) ?? (named.length > 1 ? undefined : named[0])
