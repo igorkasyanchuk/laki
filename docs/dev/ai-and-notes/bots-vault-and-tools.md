@@ -104,6 +104,20 @@ for it. The window turns a key into words, with the workspace's name or PR numbe
 hidden by Recording mode: no name). `botLine` is the one place that picks what a row says. A turn's end drops a call with
 no end; an ACP agent that never says one has it dropped at its next words or call. Slack's live line is its own.
 
+**The history of its steps** (U169): every call of a bot's turn, in U167's list or not, is also a record on its own tool
+line in the chat (`AiMsg.step`), so it is stored, sent and moved with the chat; no file or RPC of its own. `botDoing.ts`
+calls `botSteps.ts` at the same three moments. A step holds keys, ids, numbers and times only (2 KB at most, `fit`): its
+key (`other` for a tool not in the list: *Used another tool*), a hash of the call's id, how it ended (`ok`, `failed` with a
+reason from a closed list picked by the error's shape, `stopped`, `unknown`), facts from Laki's state (the workspace, its
+PR, the diff's numbers, a command's exit code) and how many arguments aren't shown. A step with no end is `unknown`, never
+done: *no result reported* for an ACP agent that says none, *not known: Laki restarted* for one a restart cut (`stepsBack`).
+The work it gave (`to`): the ids in the result, kept only where the state says they're this bot's (a workspace's `fromBot`,
+a tab's `byBot` or `follows`, its batch, its run); none in the result: the one new workspace or tab of its own, else
+*Started, not linked*. Live from the view till its end is written, once, on the step that gave it: `turnEnds` (not a
+limit's or an error Laki goes on from), `followHooks.over` (closed, stopped), `checkEnds`, a bot's answer, a batch's or a
+run's end; a message still in the agent's queue keeps its step open. `BotSteps.tsx` draws it; another bot's steps open
+under its step, three deep, never the same bot twice on a path.
+
 **A task given to another bot** (A110, botWork.ts `taskGive`, bots.ts `botHandWs`) takes along who follows its workspaces:
 `ws.keptBy` is the new bot (`by`: the bot that handed it on, not you), the giver's events, messages' turns and joins there
 are dropped (`keepDrop`, Take back's too), its spec (in a project the new one may use), `waitOn` and `waitNote` are copied

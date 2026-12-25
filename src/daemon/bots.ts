@@ -50,6 +50,7 @@ import { GATES } from './gates.ts'
 import { actsToday, helperClose } from './botActs.ts'
 import { inboxTake, procsDrop, procsView } from './botWork.ts'
 import { doingOf } from './botDoing.ts'
+import { stepsWire } from './botSteps.ts'
 import { planBrief } from './plans.ts'
 import { artifacts } from './artifacts.ts'
 import { effortsSaid } from './accounts.ts'
@@ -1554,6 +1555,7 @@ const undid = (tab: Tab) => event(tab.workspace, `${agentOf(tab)}'s turn was hel
 export function botsWire(w: BotWake) {
   wake = w
   hearHooks.hears = botHears
+  stepsWire() // U169
   evLoad()
   setImmediate(asksBack) // R103: once main.ts has wired askHooks
   // a turn held as the last daemon went (turns.ts restoreHeldTurns): told once you say

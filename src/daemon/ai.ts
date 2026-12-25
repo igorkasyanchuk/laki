@@ -66,7 +66,7 @@ import { turnRec } from './botTurns.ts'
 import { keepTrace, lazyTools, memoryNote, traceAdd, traceNote } from './aiGroups.ts'; import { focusTurn } from './botFocus.ts'
 import { botNewMade, botRotate } from './botWork.ts'
 import { botAttached, imageOk } from './botAttach.ts'
-import { doingEnd, doingOver, doingStart } from './botDoing.ts'
+import { doingEnd, doingOver, doingStart } from './botDoing.ts'; import { stepsBack, stepTake } from './botSteps.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
 
 const keyPath = join(dir, 'ai-key')
@@ -324,7 +324,7 @@ function asking(chat?: string) {
   if (id === undefined || !busy.has(id)) throw new Error('only while Laki AI works on an ask')
   return thread(id)
 }
-function thread(id = ''): Thread {
+export function thread(id = ''): Thread {
   if (id.startsWith('bot:') && !botOf(id)) throw new Error(`no bot ${id.slice(4)}`)
   const file = !id ? chatPath : id.startsWith('widget:') ? widgetChatFile(id) : AGENT_CHAT.test(id) ? join(dir, `ai-agent-${id.slice(6)}.json`) : botIdOf(id) ? botChatFile(botIdOf(id)!, botThreadOf(id)) : planOfChat(id).file // a spec's gone, or off: that says so, each time
   const known = threads.get(id)
@@ -338,13 +338,13 @@ function thread(id = ''): Thread {
   // a Yes to several the daemon ended in the middle of: the one under way, and the ones it never got to, say so
   for (const m of t.chat) if (m.ask?.picked !== undefined) for (const i of m.ask.act?.items ?? []) if (!i.said || i.said === '…') i.said = i.said ? 'not known: Laki quit meanwhile' : 'not done: Laki quit meanwhile'
   if (id && !botIdOf(id) && !t.ended && t.chat.length && Date.now() - t.at > PLAN_CHAT_IDLE) t.ended = t.at + PLAN_CHAT_IDLE // ran out while the daemon wasn't looking (a bot's never ends)
-  threads.set(id, t)
+  threads.set(id, t), stepsBack(t.id, t.chat) // U169
   if (t.queue?.length) setImmediate(() => !busy.has(t.id) && drain(t)) // what you'd sent before a restart: it goes now
   return t
 }
 // the AI page's chat as the daemon starts: what was waiting in it goes (main.ts)
 export const aiResume = () => void (Array.isArray(readJson<{ queued?: unknown }>(chatPath)?.queued) && thread('')) // only with something queued: else it loads as it's first asked for
-function changed(t: Thread) {
+export function changed(t: Thread) {
   if (threads.get(t.id) !== t) return; t.chat = t.chat.slice(-KEEP) // R169: deleted (aiForget) while its turn ran: its last words go nowhere, its file stays gone
   const queued = [...(t.going ?? []), ...(t.queue ?? [])].filter(q => q.rpc === aiHooks.local).map(({ rpc: _, at: __, ...q }) => q)
   try {
@@ -371,7 +371,7 @@ function partOut(id: string, text: string) {
 }
 const partOf = (t: Thread) => (p => (busy.has(t.id) && p?.sent !== undefined ? { seq: p.seq, partial: p.sent } : undefined))(parts.get(t.id))
 const queueOf = (t: Thread) => t.queue?.map(q => q.text || `(${q.images.length} image${q.images.length === 1 ? '' : 's'})`) ?? []
-const say = (t: Thread, role: AiMsg['role'], text: string, images?: string[], laki?: boolean) => (role === 'user' && (t.going = undefined), t.chat.push({ role, text, at: (t.at = Date.now()), ...(images?.length && { images }), ...(laki && { laki: true as const }) }), changed(t))
+const say = (t: Thread, role: AiMsg['role'], text: string, images?: string[], laki?: boolean) => (role === 'user' && (t.going = undefined), t.chat.push({ role, text, at: (t.at = Date.now()), ...(images?.length && { images }), ...(laki && { laki: true as const }), ...(role === 'tool' && stepTake(t.id)) /* U169 */ }), changed(t))
 const unsay = (t: Thread, m: AiMsg) => void (t.chat = t.chat.filter(x => x !== m)) // R43: said again at the chat's end, or queued
 const fresh = (t: Thread) => ((t.chat = []), (t.resume = {}), (t.ended = undefined), (t.at = Date.now()), (t.allowed = undefined), (t.sum = undefined))
 
@@ -828,10 +828,10 @@ async function runTool(t: Thread, list: Tool[], name: string, args: unknown, sig
     const r = await (tool.does === 'read' && signal ? toolStop.run(signal, () => tool.run(args ?? {})) : tool.run(toolArgs(name, args) ?? {})) // A70: an old name's arguments
     const text = typeof r === 'string' ? r : JSON.stringify(r)
     const max = tool.max ?? TOOL_TEXT
-    doingEnd(t.id, call), t.rec?.call(name, args, text), traceAdd(t, name, args, text) // F45, A62: what it saw
+    doingEnd(t.id, call, false, text), t.rec?.call(name, args, text), traceAdd(t, name, args, text) // F45, A62: what it saw
     return text.length > max ? `${text.slice(0, max)}\n[truncated: shown ${max} of ${text.length} chars]` : text
   } catch (e) {
-    return (f => (doingEnd(t.id, call, true), t.rec?.call(name, args, f), traceAdd(t, name, args, f), f))(`failed: ${(e as Error).message}`)
+    return (f => (doingEnd(t.id, call, true, f), t.rec?.call(name, args, f), traceAdd(t, name, args, f), f))(`failed: ${(e as Error).message}`)
   }
 }
 
@@ -1768,7 +1768,7 @@ async function claude(o: Opts) {
         for (const b of j.message?.content ?? []) {
           if (b.type === 'tool_use') (r.calls++, b.id && doingStart(o.t.id, b.id, b.name, b.input), say(o.t, 'tool', `${String(b.name).replace(/^mcp__laki__/, '')} ${JSON.stringify(b.input ?? {})}`), b.id && o.t.rec && used.set(b.id, b))
         }
-      if (j.type === 'user') for (const b of j.message?.content ?? []) if (b.type === 'tool_result' && b.tool_use_id) doingEnd(o.t.id, b.tool_use_id, b.is_error === true)
+      if (j.type === 'user') for (const b of j.message?.content ?? []) if (b.type === 'tool_result' && b.tool_use_id) doingEnd(o.t.id, b.tool_use_id, b.is_error === true, b.content)
       if (j.type === 'user' && o.t.rec) // F45: a tool's result, with its call
         for (const b of j.message?.content ?? []) (u => u && (used.delete(b.tool_use_id!), o.t.rec?.call(String(u.name).replace(/^mcp__laki__/, ''), u.input, typeof b.content === 'string' ? b.content : JSON.stringify(b.content ?? ''))))(b.type === 'tool_result' && b.tool_use_id ? used.get(b.tool_use_id) : undefined)
       if (j.type === 'result') {
@@ -1835,7 +1835,7 @@ async function codex(o: Opts) {
       const it = j.item
       if (j.type === 'item.started' && it?.type === 'mcp_tool_call') (r.calls++, doingStart(o.t.id, String(it.id), it.server === 'laki' ? it.tool : `mcp__${it.server}__${it.tool}`, it.arguments), say(o.t, 'tool', `${it.server && it.server !== 'laki' ? `mcp__${it.server}__` : ''}${it.tool} ${JSON.stringify(it.arguments ?? {})}`))
       if (j.type === 'item.completed' && it?.type === 'agent_message') r.text = it.text ?? ''
-      if (j.type === 'item.completed' && it?.type === 'mcp_tool_call') doingEnd(o.t.id, String(it.id), !!it.error), o.t.rec?.call(`${it.server && it.server !== 'laki' ? `mcp__${it.server}__` : ''}${it.tool}`, it.arguments, JSON.stringify(it.result ?? it.error ?? '')) // F45
+      if (j.type === 'item.completed' && it?.type === 'mcp_tool_call') doingEnd(o.t.id, String(it.id), !!it.error, it.error ?? it.result), o.t.rec?.call(`${it.server && it.server !== 'laki' ? `mcp__${it.server}__` : ''}${it.tool}`, it.arguments, JSON.stringify(it.result ?? it.error ?? '')) // F45
       if (j.type === 'turn.completed') (r.in += j.usage?.input_tokens ?? 0), (r.out += j.usage?.output_tokens ?? 0), (r.cached = (r.cached ?? 0) + (j.usage?.cached_input_tokens ?? 0))
       if (j.type === 'turn.failed' || j.type === 'error') failed = j.error?.message ?? j.message ?? 'failed'
     }, box).catch(e => {
@@ -1883,7 +1883,7 @@ async function acp(o: Opts) {
     rm: f => rmSync(f, { force: true }),
     name: `Laki AI · ${o.backend}`,
     onText: text => void ((r.text = text), ends || doingOver(o.t.id)),
-    onToolEnd: (id, failed) => ((ends = true), doingEnd(o.t.id, id, failed)),
+    onToolEnd: (id, failed, result) => ((ends = true), doingEnd(o.t.id, id, failed, result)),
     onTool: (id, name, input) => {
       if (!ends && !lines.has(id)) doingOver(o.t.id) // an agent that says no call's end: its last one is over by now
       doingStart(o.t.id, id, name, input)

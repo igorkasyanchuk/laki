@@ -3451,6 +3451,12 @@ told once as either gets near.
 steps, *Working · last: updated its tasks · 3s ago*; with its turn over, what it waits for (*Waiting for fix-cart / claude
 · 4m*). A hover shows its last three steps, each with ✓ or that it didn't work. Only the kind of step is said, never what's in it.
 
+**Its steps**: in its chat, each turn's steps stand in order: the one under way last, with since when, then, once the turn
+is over, one line, *Worked 4 min · 12 steps · 1 failed*, that a click or ⏎ opens. A step opens to what Laki knows of it
+(the workspace, the PR, the size of the change, why it failed), never what was typed or read. Work it gave to others is under
+the step that gave it: who, *working* or how it ended, its files, PR and Done check, and *Open*; another bot's own steps open
+there too. What isn't known says so.
+
 **Board** (the Bots page's head: List or Board, kept; ⌘K Bots: Board): every bot as a card in three columns, Needs you
 (it asks, its last turn failed, or it's over its spend a day), Working and Waiting; off ones under Show off. A card
 has its last line, how long ago, what it waits on (a task, its next check-in or routine) and today's spend; one that

@@ -39,6 +39,7 @@ import { artFile, artifactList, artifacts, artNo, links } from './artifacts.ts'
 import { fileSafe, freeIn } from './botKit.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
+import { workEnds } from './botSteps.ts'
 import { CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
 import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActFile, botActs } from './botActs.ts'
@@ -475,6 +476,8 @@ export async function botMessage(o: { bot?: string; botChat?: string; to?: strin
   const said = files.length ? `${text}\n\nFiles (copies, in your Artifacts):\n${files.map(f => `- ${f}`).join('\n')}` : text
   const p = botRun(to.id, said, () => {}, { origin: `${from.name} (another bot)`, sender: { bot: from.id, name: from.name, ...(thread && { thread }) }, hops: turn.hops + 1, files, ...(files.some(isPic) && { images: files.filter(isPic) }) }, true) // R103: kept over a restart
   aiBotDid(turnChat(from.id, o.botChat), { kind: 'message', label: to.name })
+  const over = (how: 'done' | 'failed') => () => workEnds('bot', to.id, [botChat(from.id, thread)], { how, at: Date.now() }) // U169
+  p.then(over('done'), over('failed'))
   const later = () =>
     p.then(
       r => botAnswers(from.id, to.name, r, thread, to.id),

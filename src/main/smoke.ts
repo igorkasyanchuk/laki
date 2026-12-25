@@ -673,6 +673,14 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await clickText('.bots-page .seg button', 'Chat')
       await waitFor(() => has('.ai-composer .ai-send'), 'its Send')
     }, () => js<boolean>("(() => { const t = document.createElement('div'); t.className = 'toasts'; t.innerHTML = '<div class=\"toast\">A toast over the chat, long enough to reach across</div>'; document.body.append(t); const a = t.firstElementChild.getBoundingClientRect(), b = document.querySelector('.ai-composer .ai-send').getBoundingClientRect(); t.remove(); return a.height > 0 && b.height > 0 && (a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right) })()")],
+    // U169: its turn's steps, one line once over; Enter opens it: each step, the workspace it started under its own
+    ['bots-steps', async () => {
+      await clickText('.bots-page .seg button', 'Chat')
+      await waitFor(() => has('.bot-steps:not([open]) > summary'), 'its folded steps')
+      await js("document.querySelector('.bot-steps > summary').focus()")
+      for (const type of ['keyDown', 'char', 'keyUp'] as const) w.webContents.sendInputEvent({ type, keyCode: type === 'char' ? '\r' : 'Enter' }) // a real key: a summary opens on no other
+      await waitFor(() => has('.bot-steps .step-list > li[data-step="ok"]'), 'its steps')
+    }, async () => (await hasText('.bot-steps > summary', '1 step')) && (await hasText('.bot-steps li', 'Started a workspace')) && (await hasText('.step-to li', 'bot-work')) && !(await hasText('.bot-steps', '"prompt"'))],
     // X18: a page of its own on a line alone: a card with Run (no frame before it), a click makes its sandboxed frame;
     // the Artifacts tab opens it in the app's modal (never a file:// page in the browser); Esc closes it
     ['offline-frame', async () => {

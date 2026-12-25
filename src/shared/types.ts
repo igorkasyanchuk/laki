@@ -1811,7 +1811,7 @@ export const AI_CONTEXT_MAX = 8000 // Your instructions' characters
 export type Msg = { id: string; to: string; from?: string; fromName?: string; re?: string; text: string; at: number; read?: true; ws?: string /* A78: its recipient's workspace */; fromWs?: string /* its sender's */ }
 // A62: a turn's tools as its answer keeps them for the next turn's history (daemon/aiTrace.ts), never drawn
 export type AiTrace = { name: string; args: string; result: string }
-export type AiMsg = { role: 'user' | 'ai' | 'tool' | 'error'; text: string; at: number; trace?: AiTrace[]; images?: string[]; ask?: AiAsk; laki?: true /* a bot's wake-up: Laki's message of what happened in its workspaces (bots.ts), not yours */; lane?: string /* F16: Laki's line of a lane's (its thread's id) */; from?: { bot: string; name: string } /* another bot's message (laki_bot_message) */; files?: string[] /* files it came with (paths) */; route?: BotRoute /* A26: where Dispatch sent it (a router bot's main chat) */; routing?: true /* R43: Dispatch works out where it goes: a daemon that starts with one answers it here */; unsent?: string /* R43: asked here and refused, why: its words stay, Retry asks again */; withdrawn?: true /* U31: in a message's turn moved elsewhere: no model gets it again */; contextReset?: true /* on that message: its CLI's session, which had it, dropped */; seenByModel?: true /* moved, but sent as one with another: only told in words */ }
+export type AiMsg = { role: 'user' | 'ai' | 'tool' | 'error'; text: string; at: number; step?: import('./botSteps.ts').BotStep /* U169: a tool line's of a bot's chat: how it went, and the work it gave */; trace?: AiTrace[]; images?: string[]; ask?: AiAsk; laki?: true /* a bot's wake-up: Laki's message of what happened in its workspaces (bots.ts), not yours */; lane?: string /* F16: Laki's line of a lane's (its thread's id) */; from?: { bot: string; name: string } /* another bot's message (laki_bot_message) */; files?: string[] /* files it came with (paths) */; route?: BotRoute /* A26: where Dispatch sent it (a router bot's main chat) */; routing?: true /* R43: Dispatch works out where it goes: a daemon that starts with one answers it here */; unsent?: string /* R43: asked here and refused, why: its words stay, Retry asks again */; withdrawn?: true /* U31: in a message's turn moved elsewhere: no model gets it again */; contextReset?: true /* on that message: its CLI's session, which had it, dropped */; seenByModel?: true /* moved, but sent as one with another: only told in words */ }
 // a question Laki AI asked (laki_ask, or before a removal): its options as buttons, picked: the answer given. act: what a
 // Yes removes: only the user's click does it (the daemon's aiAnswer), never the AI itself. perm: its agent asks to use a
 // tool (claude's permission prompt, ai.ts' aiPermission), answered while it works: AI_PERM's options
@@ -2465,7 +2465,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 434
+export const API = 435
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

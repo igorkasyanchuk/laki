@@ -539,11 +539,25 @@ const toolName = (m: AiMsg) =>
     .replace(/^laki_/, '')
     .replace(/_/g, ' ')
 
+// the extensions a turn's tools made or changed: each one's page, a click away
+export function Made({ list }: { list: AiMsg[] }) {
+  const made = [...new Set(list.flatMap(m => (/^laki_extension_(write|set|on) /.test(m.text) ? (/"id":"([a-z0-9-]+)"/.exec(m.text)?.slice(1) ?? []) : [])))] // a write's args hold its files: no parse; a quote in them is escaped, so only a key matches
+  if (!made.length) return null
+  return (
+    <div className="ai-made">
+      {made.map(id => (
+        <button key={id} className="sm" onClick={() => openExternal(`laki://settings/widgets/${encodeURIComponent(id)}`)}>
+          <Icon name="panel" size={11} /> {id}: its page
+        </button>
+      ))}
+    </div>
+  )
+}
+
 // a turn's tools, folded: their names in a line; open, each with what it was given. live: the turn is still at
 // work (a spinner: only calls are kept, so which one runs, if any, isn't known)
 export function Tools({ list, live }: { list: AiMsg[]; live?: boolean }) {
   const names = [...new Set(list.map(toolName))]
-  const made = [...new Set(list.flatMap(m => (/^laki_extension_(write|set|on) /.test(m.text) ? (/"id":"([a-z0-9-]+)"/.exec(m.text)?.slice(1) ?? []) : [])))] // the extensions it made or changed: each one's page, a click away (a write's args hold its files: no parse; a quote in them is escaped, so only a key matches)
   return (
     <>
     <details className={`ai-tools ${live ? 'live' : ''}`}>
@@ -569,15 +583,7 @@ export function Tools({ list, live }: { list: AiMsg[]; live?: boolean }) {
         )
       })}
     </details>
-    {made.length > 0 && !live && (
-      <div className="ai-made">
-        {made.map(id => (
-          <button key={id} className="sm" onClick={() => openExternal(`laki://settings/widgets/${encodeURIComponent(id)}`)}>
-            <Icon name="panel" size={11} /> {id}: its page
-          </button>
-        ))}
-      </div>
-    )}
+    {!live && <Made list={list} />}
     </>
   )
 }

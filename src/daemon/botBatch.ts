@@ -40,6 +40,7 @@ import { agentModels, modelsKnown, usageWho } from './accounts.ts'
 import { outcomesOf, statusLimits } from './meters.ts'
 import { usage } from './usage.ts'
 import { aiCard, aiCardDone, aiCardNow, aiWake } from './ai.ts'
+import { workEnds } from './botSteps.ts'
 import { botChat, botDir, botMade, botReport, botThreadOf, chatFor, botStarts, botStepAsk, findBot, setBatchesOf, turnChat } from './bots.ts'
 import { changed, checkEnds, checkHooks, exec, findProject, firstLine, input, log, modelCheck, presetNamed, presets, rtOf, send, sessions, settingUp, startsAskless, state, turnEnds, turnStarts, turnWaits, wsNew } from './core.ts'
 import { sleptIn } from './flowSleep.ts'
@@ -56,8 +57,12 @@ const PROMPT_MAX = 4000
 const KEPT = 10 // ended batches kept a bot
 const all = new Map<string, BotBatch[]>() // bot id → its batches, oldest first
 const fileOf = (bot: string) => join(botDir(bot), 'batches.json')
-const save = (bot: string) => (mkdirSync(botDir(bot), { recursive: true, mode: 0o700 }), writeAtomic(fileOf(bot), JSON.stringify(all.get(bot) ?? []), 0o600), changed())
+const save = (bot: string) => (mkdirSync(botDir(bot), { recursive: true, mode: 0o700 }), writeAtomic(fileOf(bot), JSON.stringify(all.get(bot) ?? []), 0o600), over(bot), changed())
+const told = new Set<string>()
+// U169: its end, on the step of its chat that planned it
+const over = (bot: string) => (all.get(bot) ?? []).forEach(b => b.end && !told.has(b.id) && (told.add(b.id), workEnds('batch', b.id, [chatOf(b)], { how: b.status === 'done' ? 'done' : b.status === 'failed' ? 'failed' : 'stopped', at: b.end })))
 const ended = (b: BotBatch) => ['done', 'failed', 'cancelled'].includes(b.status)
+export const batchIs = (bot: string, id: string) => !!all.get(bot)?.some(b => b.id === id)
 
 // a writeScope: a folder, a file or a glob of the repo, several with commas. '' is all of it (. or ./)
 const norm = (s: string) => s.trim().replace(/\\/g, '/').replace(/^(\.\/)+|^\.$/, '').replace(/\/+$/, '').toLowerCase()

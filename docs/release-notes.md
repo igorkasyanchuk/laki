@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- A bot's chat shows every step it took, as it goes and after: what it did, when, how it ended and why one failed, and under each the agents, bots and workflows it gave work to, with their files, PR and Done check. It said only *Used 6 tools*.
+
 ## 0.111.0 · Dec 25, 2026
 
 - A message to Claude Code or Codex at work goes to it at once from everywhere you write: the voice window, the quick bar, Needs you, drafts, a review, a side chat, Slack and Telegram, as from the Reader. One sent while it asks you something goes in right after your answer, in order, and one of Laki's own in the queue no longer holds yours back. The words tell *In Laki's queue* (and why) from *Delivered*, and the Reader says *Read* once Claude's chat has it. Settings › Agents & profiles › *Send at once if the agent supports it* turns it off; a profile's own switch wins.

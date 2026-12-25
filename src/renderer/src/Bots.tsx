@@ -23,7 +23,7 @@ import { followChat } from './aiChat'
 import { chatHeard } from './announce'
 import { SayRegion } from './AppParts'
 import { useAskPop } from './AskPop'
-import { AiView, BACKENDS, ChatAct, focusComposer, Message, openAsks, type Picks, Tools, turns, yourMsgs } from './Ai'
+import { AiView, BACKENDS, ChatAct, focusComposer, Message, openAsks, type Picks, turns, yourMsgs } from './Ai'
 import type { ChatUi } from './UiBlock'
 import { BackendPick, useModels } from './SettingsAgents'
 import { ModelPicker } from './ModelPicker'
@@ -49,6 +49,7 @@ import { listMatch, stepIn } from './listFilter'
 import { closeCard, type Closed, isClosed } from './botCards'
 import './bots.css'
 import { BotLine } from './BotLine'
+import { BotSteps, stepActive } from './BotSteps'
 
 type ChatData = { chat: AiMsg[]; busy: boolean; queue?: string[] }
 const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
@@ -1393,7 +1394,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
               <p className="muted">{thread ? `A side thread: what's said here stays out of ${b.name}'s main chat. It knows the message it started from, and its memory and tasks are the same.` : b.about.split('\n')[0] || 'It starts workspaces, messages their agents and follows the work.'}</p>
             </div>
           ) : (
-            groups.map((g, i) => [i > 0 && i === newFrom && <div key="new" ref={newLine} className="bot-new" role="separator">New</div>, Array.isArray(g) ? <Fragment key={i}><Tools list={g} live={!!d?.busy && i === groups.length - 1} />{onPage && <PageChips list={g} onPage={onPage} />}</Fragment> : <Message key={i} m={g} link={link} busy={!!d?.busy || (!!g.ask && !open.has(g.ask.id))} onPick={pick} stamp {...mine(g)} />])
+            groups.map((g, i) => [i > 0 && i === newFrom && <div key="new" ref={newLine} className="bot-new" role="separator">New</div>, Array.isArray(g) ? <Fragment key={i}><BotSteps list={g} live={!!d?.busy && i === groups.length - 1} view={view} path={[b.id]} />{onPage && <PageChips list={g} onPage={onPage} />}</Fragment> : <Message key={i} m={g} link={link} busy={!!d?.busy || (!!g.ask && !open.has(g.ask.id))} onPick={pick} stamp {...mine(g)} />])
           )}
           {d?.busy && (
             <div className="ai-working">
@@ -1402,7 +1403,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
                 <i />
                 <i />
               </span>
-              <BotLine b={b} view={view} thread={thread?.id ?? ''} className="ai-shimmer" />
+              {(g => Array.isArray(g) && stepActive(g))(groups.at(-1)) ? <span className="ai-shimmer">Working…</span> /* U169: its step above says which */ : <BotLine b={b} view={view} thread={thread?.id ?? ''} className="ai-shimmer" />}
               <button className="ai-stop" data-tip={thread ? `This thread alone: what else ${b.name} works on goes on` : b.turns ? `Stops all ${b.turns} of its chats at work` : undefined} onClick={() => api.call('botStop', { id: b.id, ...(thread && { thread: thread.id }) }).catch(fail(setErr))}>
                 <Icon name="stop" size={10} /> Stop
               </button>

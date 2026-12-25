@@ -45,6 +45,7 @@ const SAYS: Record<string, Says> = {
   spec: ['Reading a spec', 'Read a spec'],
   specWrite: ['Writing a spec', 'Wrote a spec'],
   flow: ['Running a workflow', 'Ran a workflow'],
+  plan: ['Planning a batch', 'Planned a batch'],
   shot: ['Taking a screenshot', 'Took a screenshot'],
   browser: ['Using the browser', 'Used the browser', 'in'],
   usage: ['Checking the usage', 'Checked the usage'],
@@ -60,7 +61,7 @@ const KEYS: Record<string, string | ((a: Record<string, unknown>) => string)> = 
   laki_bot_message: 'bot', laki_bot_routine: 'routine', laki_bot_remember: 'remember', laki_remember: 'remember', laki_memory: 'memory',
   laki_bot_files: 'files', laki_bot_read: 'files', laki_artifacts: 'files', laki_bot_write: 'edit', laki_bot_artifact: 'artifact', laki_bot_run: 'run', laki_bot_http: 'web',
   laki_notes: 'notes', laki_plans: 'spec', laki_plan_read: 'spec', laki_plan_new: 'specWrite', laki_plan_write: 'specWrite', laki_plan_edit: 'specWrite',
-  laki_workflow_run: 'flow', laki_screenshot: 'shot', laki_browser: 'browser', laki_usage: 'usage', laki_limits: 'usage', laki_stop: 'stop', laki_archive: 'archive',
+  laki_workflow_run: 'flow', laki_bot_plan: 'plan', laki_screenshot: 'shot', laki_browser: 'browser', laki_usage: 'usage', laki_limits: 'usage', laki_stop: 'stop', laki_archive: 'archive',
   Bash: 'run', Read: 'files', Write: 'edit', Edit: 'edit', Grep: 'search', Glob: 'search',
 }
 export const DOING_TOOLS = Object.keys(KEYS)
@@ -78,16 +79,17 @@ type Tab = Pick<TabView, 'id' | 'workspace' | 'name' | 'status' | 'kind'> & Part
 type Ws = Pick<WorkspaceView, 'id'> & Partial<Pick<WorkspaceView, 'name' | 'fromBot' | 'keptBy' | 'archived' | 'project' | 'pr' | 'check'>>
 export type DoingView = { workspaces: Ws[]; tabs: Tab[] }
 const NAME_MAX = 60
+export const nameOfWs = (w?: { id: string; name?: string }) => short(w && (w.name || w.id)) // one never renamed: its id, the name it was made with
 // a workspace's or a tab's name as the line has it: a secret in it masked, 60 characters by code point. One the view
 // doesn't have (Recording mode hides it, it's gone): none
-const short = (s?: string) => (t => { const c = [...t]; return c.length > NAME_MAX ? `${c.slice(0, NAME_MAX - 1).join('')}…` : t })(maskSecrets((s ?? '').replace(/\s+/g, ' ').trim()))
+export const short = (s?: string) => (t => { const c = [...t]; return c.length > NAME_MAX ? `${c.slice(0, NAME_MAX - 1).join('')}…` : t })(maskSecrets((s ?? '').replace(/\s+/g, ' ').trim()))
 export function doingLine(r: DoingRec, view: DoingView, done = !!r.end): string {
   const says = doingSays(r.key)
   if (!says) return ''
   const w = r.ws ? view.workspaces.find(x => x.id === r.ws) : undefined
   const words = says[done ? 1 : 0]
   if (says[2] === 'pr') return w?.pr?.number ? `${words.replace(/ a PR$| PR$/, '')} PR #${w.pr.number}` : /PR$/.test(words) ? words.replace(/^(Checking|Checked) PR$/, '$1 a PR') : words
-  const name = says[2] === 'in' && short(w?.name)
+  const name = says[2] === 'in' && nameOfWs(w)
   return name ? `${words} in ${name}` : words
 }
 const lower = (s: string) => s.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase())
@@ -99,11 +101,11 @@ export function waitingLine(bot: Lined, view: DoingView): { text: string; since?
   if (on.length > 1) return { text: `Waiting for ${on.length} agents` }
   if (on.length) {
     const t = view.tabs.find(x => x.id === on[0].tab)
-    const w = short(view.workspaces.find(x => x.id === t?.workspace)?.name)
+    const w = nameOfWs(view.workspaces.find(x => x.id === t?.workspace))
     return { text: `Waiting for ${[w, short(t?.name)].filter(Boolean).join(' / ')}`, since: on[0].since }
   }
   const w = view.workspaces.find(x => !x.archived && botIn(bot, x.project) && (f => f?.id === bot.id && !f.stopped && !f.unfollowed)(followOf(x)) && (x.check?.status === 'checking' || (x.pr?.state === 'OPEN' && x.pr.checks === 'pending')))
-  return w && { text: `Waiting for checks${short(w.name) && ` in ${short(w.name)}`}` }
+  return w && { text: `Waiting for checks in ${nameOfWs(w)}` }
 }
 export type BotLine = { kind: 'off' | 'asks' | 'failed' | 'doing' | 'working' | 'waiting' | 'text'; text: string; since?: number; ago?: number /* when its last action ended */ }
 // the one place that picks what a bot's row, card and tip say. rest: its quiet time in words, when quiet or snoozed;
