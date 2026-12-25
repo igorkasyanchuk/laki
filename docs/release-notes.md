@@ -39,6 +39,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A notification for an agent's question no longer gets lost on a busy Mac, nor when it comes while Laki's window is closed: it's told as the window opens, if the agent still waits.
 - A tab of your own in a bot batch's workspace that asks something notifies you, instead of being muted with the batch's agents.
 - A bot's batch that stops for you is pushed to your phone, Telegram or Slack, with *Retry failed*, *Reduce with n* and *Cancel*; changes outside its plan are still allowed on the Mac alone.
+- A bot's scheduled task that runs past its time limit ends its own turn only: what you ask the bot in another thread goes on.
 
 ## 0.111.0 · Dec 25, 2026
 

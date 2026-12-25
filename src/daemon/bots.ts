@@ -1309,6 +1309,9 @@ export function botRun(id: string, text: string, began: () => void, { signal, ..
     void planLook(findBot(id)).then(() => (delete a.look, setImmediate(botsWake))) // a start's, a suggestion's, a first task: not read yet
   })
 }
+// W66: a scheduled run past its time: its own ask stopped, while its bot's main chat is still at it; not the bot's threads,
+// nor a newer ask (its Stop button, aiStop, ends them all)
+export const runStop = (id: string, run: string) => void (asked.get(id)?.k?.run === run && wake?.stop(botChat(id)))
 // a file by its name and what's in it: each message has copies of its own (botWork.ts filesTo), their paths in its text too
 const fileKey = (f: string) => [basename(f).replace(/^[0-9a-z]+-/, ''), statSync(f, { throwIfNoEntry: false })?.isFile() ? createHash('sha256').update(readFileSync(f)).digest('hex') : f]
 const askKeyOf = (text: string, o: Pick<BotFrom, 'sender' | 'files'>) => createHash('sha256').update(JSON.stringify([o.sender?.bot, o.sender?.thread, (o.files ?? []).reduce((s, f) => s.replaceAll(f, ''), text), o.files?.map(fileKey)])).digest('hex').slice(0, 16)

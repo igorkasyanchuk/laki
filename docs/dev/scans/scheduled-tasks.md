@@ -95,7 +95,7 @@ reads a call's `bot` as a bot's own tool call. `runSchedule` skips it, saying wh
 Bots off, it's off, its spend a day; *its bot is gone*), never an error loop; else `botHooks.ask` (bots.ts `botRun`:
 queued by bot, `botsWake` starts it before its events once its chat is free, `botHeard` as your message would) with
 `[Laki] Scheduled: <name>` then the prompt, `laki` (aiWake). The run (`bot`, `askAt` as its ask begins) ends in
-`botEnded` with the answer's first line, or failed with why; maxMinutes counts from `askAt` and stops its ask
+`botEnded` with the answer's first line, or failed with why; maxMinutes counts from `askAt` and stops its ask (that run's alone, `runStop`: W66)
 (`botHooks.stop`: aiStop). A98: its ask is no word of yours: the bot's
 wake-up counts and what it stopped following stay as they are. `reportTo` `bot:<id>` (a name resolved; not its own bot): `botHooks.report` (bots.ts
 `botReport`: one event line of no workspace's, fenced, in the next `[Laki] What happened`); gone or off: to you.
