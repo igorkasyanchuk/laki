@@ -421,3 +421,59 @@ test("R151: the first one's check fails: it alone gets the failure and its tries
   assert.deepEqual(ends().filter(([tab]: string[]) => tab === b.id), [[b.id, 'skipped']])
   assert.deepEqual(ends().filter(([tab]: string[]) => tab === a.id).map(([, s]: string[]) => s), ['failed', 'failed', 'failed', 'over'], 'each of its tries its own')
 })
+
+// F91: laki check, from a terminal of yours
+test("F91: laki check: passed 0, failed 1 with its agent not told and no try counted; --tell tells it; out of time 3; one that can't start 2; an agent's refused", async t => {
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '200' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'run echo hi > a.txt', name: 'cart' })
+  const view = async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id)
+  const tab = await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.workspace === ws.id && x.kind === 'agent' && x.status === 'idle')?.id, 'its turn over')
+  const none = await rig.cli('check', ws.id, '--wait')
+  assert.deepEqual([none.code, /no check for this workspace/.test(none.err)], [2, true])
+  const steps = (test: string) => rig.rpc('projectSet', { id: p.id, config: { lint: 'true', test, check: { steps: ['lint', 'test'] } } })
+  const told = async () => /Laki checked your work/.test(JSON.stringify(await rig.rpc('screen', { target: tab, lines: 60 }))) || rig.fakeLog().some((l: any) => /Laki checked your work/.test(JSON.stringify(l)))
+
+  await steps('echo 2 failed; false')
+  const bad = await rig.cli('check', 'cart', '--wait')
+  assert.equal(bad.code, 1, bad.err + bad.out)
+  assert.match(bad.out, /^✓ lint {2}[\d.]+ s\n✕ test {2}[\d.]+ s {2}2 failed\nDone check failed \(its agent wasn't told; --tell sends it\)$/m)
+  await sleep(500)
+  assert.deepEqual([await told(), (await view()).check.tries, (await view()).check.quiet, (await view()).check.status], [false, 0, true, 'failed'])
+
+  // out of time: it goes on; another then: running
+  await steps('sleep 4')
+  assert.equal((await rig.cli('check', ws.id, '--wait', '--timeout', '1s')).code, 3)
+  const twice = await rig.cli('check', ws.id)
+  assert.deepEqual([twice.code, /its check is running/.test(twice.err)], [2, true])
+  await until(async () => (await view()).check.status === 'passed', 'it went on')
+
+  await steps('true')
+  const fine = await rig.cli('check', ws.id, '--wait')
+  assert.deepEqual([fine.code, /Done check passed/.test(fine.out)], [0, true])
+  const seen = await rig.cli('check', ws.id, '--wait', '--json')
+  assert.deepEqual([seen.code, JSON.parse(seen.out).check.status], [0, 'passed'])
+
+  // --tell: as the app's Check again
+  await steps('false')
+  const tell = await rig.cli('check', ws.id, '--wait', '--tell')
+  assert.deepEqual([tell.code, /sent back to its agent, try 1 of 3/.test(tell.out)], [1, true])
+  await until(told, 'its agent told')
+
+  // an agent can't
+  await assert.rejects(rig.rpc('checkAgain', { ws: ws.id, quiet: true, from: { ws: ws.id, tab } }), /an agent can't run the Done check/)
+})
+
+test("F91: a turn that ends while laki check runs and fails is checked itself: its agent is told of that one", async t => {
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '200' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'cart' })
+  const view = async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id)
+  const tab = await until(async () => (await rig.tab(ws.id))?.status === 'idle' && (await rig.tab(ws.id)).id, 'its agent')
+  await rig.rpc('projectSet', { id: p.id, config: { test: 'sleep 2; false', check: { steps: ['test'] } } })
+  await rig.rpc('checkAgain', { ws: ws.id, quiet: true })
+  await until(async () => (await view()).check?.status === 'checking', 'yours at work')
+  await rig.rpc('send', { target: tab, text: 'run echo hi > a.txt' })
+  const run = await until(async () => (c => c?.status === 'failed' && !c.quiet && c)((await view()).check), "the turn's own check")
+  assert.equal(run.tries, 1)
+})

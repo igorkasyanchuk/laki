@@ -44,6 +44,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - *Needs attention* says a month ahead that a claude account's setup-token (what bots and `laki consult` sign in with) ends, and Settings when it was saved.
 - **Update** says when a lock file came with the base and offers *Run setup*; `laki update` and an agent's own update name it too, so it installs before it tests.
 - A Mac under 20% battery with agents at work says so once, in Laki and on your phone, with *Stop all n*.
+- `laki check <ws>` runs a workspace's Done check from a terminal; `--wait` prints each step and ends 0 or 1, and its agent isn't told of a failure unless you add `--tell`.
 
 ## 0.111.0 · Dec 25, 2026
 

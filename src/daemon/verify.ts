@@ -266,7 +266,8 @@ export async function opinionLast(o: { ws: string; sent?: number[] }): Promise<(
 
 // a turn ended: check the workspace if anything changed since the last check (or since its base, the first time)
 // after: a turn that ended while another's check ran (again)
-export async function check(tab: Tab, o: { force?: boolean; after?: boolean } = {}) {
+// quiet (F91, laki check): your own run: its agent isn't told of a failure and no try is counted
+export async function check(tab: Tab, o: { force?: boolean; after?: boolean; quiet?: boolean } = {}) {
   const ws = state.workspaces.find(w => w.id === tab.workspace)
   const c = ws && checkOf(ws)
   if (!ws) return
@@ -285,11 +286,12 @@ export async function check(tab: Tab, o: { force?: boolean; after?: boolean } = 
     changed()
     const next = again.get(ws.id)
     again.delete(ws.id)
-    if (run?.status === 'failed') next?.delete(tab) // what failed is on its way to it: that turn's end is checked and told
-    if (next) setTimeout(async () => { for (const t of next) if (state.tabs.includes(t)) await checkTold(t, { after: true }) }, 0) // one after another: each tab's end is told once, a tree unchanged since: skipped
+    const untold = !!o.quiet && run?.status !== 'passed' // F91: a turn that ended meanwhile is checked itself then, as nobody was told
+    if (run?.status === 'failed' && !untold) next?.delete(tab) // what failed is on its way to it: that turn's end is checked and told
+    if (next) setTimeout(async () => { for (const t of next) if (state.tabs.includes(t)) await checkTold(t, { after: !untold }) }, 0) // one after another: each tab's end is told once, a tree unchanged since: skipped
   }
 }
-async function checkNow(ws: Workspace, tab: Tab, c: DoneCheck, turn: number, o: { force?: boolean; after?: boolean }): Promise<CheckRun | undefined> {
+async function checkNow(ws: Workspace, tab: Tab, c: DoneCheck, turn: number, o: { force?: boolean; after?: boolean; quiet?: boolean }): Promise<CheckRun | undefined> {
   const began = stops.get(ws.id) ?? 0
   const was = checks.get(ws.id)
   let tree = ''
@@ -308,7 +310,7 @@ async function checkNow(ws: Workspace, tab: Tab, c: DoneCheck, turn: number, o: 
   }
   if (tree) lastTree.set(ws.id, tree)
   const cfg = projectConfig(ws)
-  const run: CheckRun = { tab: tab.id, status: 'checking', steps: (c.steps ?? []).map(name => ({ name, state: 'wait' })), tries: o.force ? 0 : (was?.tries ?? 0), at: Date.now(), ...(c.review && { review: { agent: c.review, state: 'wait' } }) }
+  const run: CheckRun = { tab: tab.id, status: 'checking', steps: (c.steps ?? []).map(name => ({ name, state: 'wait' })), tries: o.force && !o.quiet ? 0 : (was?.tries ?? 0), at: Date.now(), ...(o.quiet && { quiet: true as const }), ...(c.review && { review: { agent: c.review, state: 'wait' } }) }
   checks.set(ws.id, run)
   const proof: Proof = { turn: run.at, tab: tab.id, checks: [], shots: {}, facts: await factsBetween(ws, prev, tree), ...(tree && { tree }) }
   const folder = storageOf(ws) && join(storageOf(ws)!, 'proof', String(run.at))
@@ -344,9 +346,10 @@ async function checkNow(ws: Workspace, tab: Tab, c: DoneCheck, turn: number, o: 
       if (r.code !== 0) {
         for (const x of run.steps) if (x.state === 'wait') x.state = 'skip'
         if (run.review) run.review.state = 'wait'
-        run.tries++
+        if (!o.quiet) run.tries++
         const words = `${s.name} (${cfg[s.name]}) ${r.late ? `took over ${STEP_MIN} minutes` : `exited with ${r.code}`}`
         streakReset(ws.id, 'a failed Done check') // F15
+        if (o.quiet) return (run.status = run.tries > CHECK_TRIES ? 'over' : 'failed'), wsLog(ws, `check: failed: ${words}: yours, its agent not told`), run
         if (run.tries > CHECK_TRIES) {
           run.status = 'over'
           if (!o.force && run.tries === CHECK_TRIES + 1) outcomeAdd(ws, tab, { pass: false, retries: run.tries }) // the Usage page's Models: once, as it goes over (a Check again's is yours)
@@ -459,15 +462,15 @@ function say(ws: Workspace, tab: Tab, turn: number, status: 'skipped' | 'passed'
   })
 }
 
-// the app's Check again (the strip's): now, its tries from 0
-export function checkAgain(o: { ws: string }) {
+// the app's Check again (the strip's): now, its tries from 0; quiet: laki check's (F91). skipped: why none runs
+export function checkAgain(o: { ws: string; quiet?: unknown }): { skipped?: string } {
   const ws = state.workspaces.find(w => w.id === o.ws)
   if (!ws || !checkOf(ws)) throw new Error('no check for this workspace: tick its steps in the project settings')
   if (running.has(ws.id)) throw new Error('its check is running')
   const tab = state.tabs.find(t => t.id === checks.get(ws.id)?.tab) ?? state.tabs.find(t => t.workspace === ws.id && tracked(t))
   if (!tab) throw new Error('no agent in this workspace')
-  void check(tab, { force: true })
-  return {}
+  void check(tab, { force: true, quiet: o.quiet === true })
+  return settingUp(ws) ? { skipped: 'its setup script still runs' } : {}
 }
 
 // the app's Stop: the script under way

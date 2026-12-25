@@ -106,6 +106,8 @@
   seen): *Fix task* (`flakyFix`, `flakeSuggestNow`: the card now, on the project's newest workspace; an open one for that
   title is the same card, `again`) and *Clear* / *Clear all* (`flakyClear`, `flakeClear`: by name and file, or all), so
   a test fixed and seen flaky again counts from one. Both the user's alone (gates.ts).
+- `laki check <ws>` (F91, `src/cli/check.ts`): `checkAgain { quiet: true }`: the same steps and strip, `CheckRun.quiet`; a failure isn't sent to
+  the agent, no try is counted, `checkEnds` aren't told of it, and a turn that ended meanwhile is checked itself then. `--tell`: Check again's.
 - What was asked (A55, verify.ts `askedCheck`): with the Done check's review on, the scripts passed, beside the review
   (`Promise.all`), one more read-only `askReviewer` call (aiOnce: no tools, no session, never the builder's chat) with
   `ASKED_SYSTEM` and `askedBefore`: the turn's first prompt (core's `firstAsk`, set as a prompt starts a turn; `asked` is

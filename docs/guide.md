@@ -3079,7 +3079,7 @@ you'd run the agent's changes yourself.
 
 A strip under the agent's terminal shows each step as it runs. A failing script goes back to the agent with its output,
 and its fix is checked again, 3 times in a row; then it's *over to you* (a notification, and a phone push if you have
-one, a bot's workspace too unless you muted it; its bot's *Done:* isn't taken till the check passes), with *Send to the agent* and *Check again*. The reviewer's notes show in the strip; *Send to the agent* sends them
+one, a bot's workspace too unless you muted it; its bot's *Done:* isn't taken till the check passes), with *Send to the agent* and *Check again*. From a terminal of yours, `laki check <ws> --wait` runs it and prints each step (exit 0 passed, 1 failed): its agent isn't told of a failure unless you add `--tell`. The reviewer's notes show in the strip; *Send to the agent* sends them
 (never on their own). The turn's notification waits for the check: *done and checked*, or the plain *done* when nothing
 changed. A turn that changed nothing since the last check that passed isn't checked again. A repo can bring its own in
 `.laki.json` (`"check": { "steps": ["lint", "test"], "review": "codex" }`), trusted like its setup script; the
@@ -4797,6 +4797,7 @@ laki name backend                                       # in an agent's tab: oth
 laki agents                                             # the named agents: where, which agent, what they're doing
 laki ask @backend "which endpoint lists teams?"         # typed in when its turn ends, its reply printed (laki send @backend: no wait)
 laki wait fix-the-login dark --timeout 20m              # until neither's agent works: a line each; exit 0 idle, 2 one asks or is stuck, 3 timed out
+laki check fix-the-login --wait                          # yours: its Done check now, a line a step; exit 0 passed, 1 failed, 3 timed out, 2 it couldn't start; --tell: a failure goes to its agent
 laki wait-on "CI on main"                                # (in an agent's tab) its workspace waits on that: out of Needs you till it asks or starts again; --done: over
 laki wait-on --until checks ["the release"]             # (in an agent's tab) it ends its turn, and one message wakes it as its PR's checks are done, passed or failed; merged, review (a new one), ws:<id>,<id>… (those workspaces' agents all done, or one asks you; 8 at most), shared:<key> (that fact of `laki shared` changes: its new value comes with it). One at a time, a day at most; the strip over its tab has a ×, and your own message to it calls it off; a PR closed without merging is told too
 laki --version                                          # this CLI's version, and the daemon's when it runs

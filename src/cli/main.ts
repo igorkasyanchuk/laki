@@ -28,6 +28,7 @@ import { RECIPE_IDS, RECIPES, recipeOf, recipeText } from '../shared/clientRecip
 import type { Spend, TimeSpent } from '../shared/spend.ts'
 import { completion } from './completion.ts'
 import { can } from './can.ts'
+import { checkCmd } from './check.ts'
 import { splitText } from '../shared/split.ts'
 import { type UpdateDone, updatedLine, askAgent, browseSteps, type Facts, factsSaid, groupDefaults, guideOf, GUIDES, loseWords, mailSaid, newWsKit, parseWait, sentLine, specRan, state, stepsSay, trashLoses, waitTabs } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
@@ -124,6 +125,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'canvas' && a === '--title') flags.title = argv[++i] ?? '' // laki canvas put's
   else if (!textOnly && args[0] === 'canvas' && (a === '--path' || a === '--edge')) a === '--edge' ? edgeArgs.push(argv[++i] ?? '') : (flags.path = argv[++i] ?? '') // F50: a live route, arrows
   else if (!textOnly && args[0] === 'next' && (a === '--count' || a === '--project')) flags[k] = a === '--count' ? true : (argv[++i] ?? '') // F84: laki next's
+  else if (!textOnly && args[0] === 'check' && (a === '--wait' || a === '--tell')) flags[k] = true // F91: laki check's
   else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
   else if (!textOnly && args[0] === 'bot' && a === '--fresh') flags.fresh = argv[++i] ?? '' // laki bot set's (R11): when, not laki tab's --fresh
   else if (!textOnly && args[0] === 'bot' && ['--quiet', '--notify', '--wake-model', '--cap', '--snooze', '--last', '--thread', '--pri', '--no-wait'].includes(a)) flags[k] = a === '--no-wait' ? true : (argv[++i] ?? '') // L2, L3: laki bot set's and laki bot chat's; F74: ask's, tasks add's
@@ -1471,6 +1473,13 @@ async function main() {
       const r = await waitTabs(rpcAny, rest, parseWait(flags.timeout))
       out(r, r.tabs.map(t => `${t.ws}/${t.name}  ${t.status}${t.text ? `: ${t.text}` : ''}`).join('\n') || 'no agent tab there')
       process.exitCode = r.timedOut ? 3 : r.waiting ? 2 : 0
+      return
+    }
+    case 'check': {
+      const r = await checkCmd(rest[0] === '.' ? process.env.LAKI_WORKSPACE : rest[0], { wait: !!flags.wait, tell: !!flags.tell, ms: parseWait(flags.timeout), from: caller(), say: l => json || console.log(l) })
+      if (r.error) console.error(`laki: ${r.error}`)
+      else if (json) out(r)
+      process.exitCode = r.code
       return
     }
     case 'load': {
