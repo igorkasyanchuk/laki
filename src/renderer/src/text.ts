@@ -4,7 +4,7 @@ import { plainLine, tookText } from '../../shared/island.ts'
 import { fenced, untrusted } from '../../shared/fence.ts'
 import { opLeft, opWords } from '../../shared/nextStep.ts'
 import { replySays, typedOf } from '../../shared/promptHistory.ts'
-import { type BotAct, type BotView, type CheckTally, type SetupFail, COST_WARN, type CostWarn, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type Suggestion as SuggestedTask, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
+import { type BotAct, type BotView, type CheckTally, type SetupFail, COST_WARN, type CostWarn, FILE_MAX, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type Suggestion as SuggestedTask, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
 export type { Template }
 
 import { clock, hc } from './clock.ts'
@@ -887,8 +887,8 @@ export function fuzzy(q: string, s: string): number {
 // everything as before (fuzzy over the label and hint, a recent pick a little ahead), the suggestions first when they
 // match, then each kind under its heading, the best match's group first. A PR or issue link pasted matches only the items
 // whose find has that link (a workspace's PR, issue and related ones), its /files or #comment tail aside
-export type PalKind = 'for' | 'needs' | 'ws' | 'tab' | 'action' | 'setting'
-const PAL_HEADS: Record<Exclude<PalKind, 'for'>, string> = { needs: 'Needs you', ws: 'Workspaces', tab: 'Tabs', action: 'Actions', setting: 'Settings' }
+export type PalKind = 'for' | 'needs' | 'ws' | 'tab' | 'place' | 'action' | 'setting' // place (F79): a project's page, a scheduled task, a workflow, by name: only as you type
+const PAL_HEADS: Record<Exclude<PalKind, 'for'>, string> = { needs: 'Needs you', ws: 'Workspaces', tab: 'Tabs', place: 'Go to', action: 'Actions', setting: 'Settings' }
 export const PAL_RECENT = 30 // laki.recent's length
 export const linkKey = (s: string) => /^\s*(https?:\/\/\S+?\/(?:pull|issues|merge_requests|pull-requests)\/\d+)(?:[/?#]\S*)?\s*$/i.exec(s)?.[1].toLowerCase() // GitHub's, GitLab's, Bitbucket's
 // visits: workspaces by when you last opened one (from anywhere: the sidebar, ⌘J, a link), newest first, the one you're in
@@ -921,12 +921,12 @@ export function paletteGroups<T extends { label: string; hint?: string; kind?: P
     const s = fuzzy(q, all) && fuzzy(q, x.label) + 0.5 * fuzzy(q, all)
     const r = recent.indexOf(x.label)
     const v = visit(x)
-    const named = x.label.split(': ')[0].toLowerCase() === name // its name as typed: Board, not onboarding-screens
+    const named = (kind(x) === 'place' ? x.label.slice(x.label.indexOf(': ') + 2) : x.label.split(': ')[0]).toLowerCase() === name // its name as typed: Board, not onboarding-screens; a place's is after its word (Project: shop)
     if (s > 0) score.set(x, s + Math.max(r < 0 ? 0 : PAL_RECENT - r, v < 0 ? 0 : PAL_RECENT - v) * 0.1 + (named ? 100 : 0)) // a recent one wins a close call, not a much better match
   }
   const hits = [...score.keys()].sort((a, b) => score.get(b)! - score.get(a)!)
   // the best match's group first (Enter picks it); the suggestions ahead of an equal one
-  return (['for', 'needs', 'ws', 'tab', 'action', 'setting'] as const).map(k => of(k, hits)).filter(g => g.items.length).sort((a, b) => score.get(b.items[0])! - score.get(a.items[0])!)
+  return (['for', 'needs', 'ws', 'tab', 'place', 'action', 'setting'] as const).map(k => of(k, hits)).filter(g => g.items.length).sort((a, b) => score.get(b.items[0])! - score.get(a.items[0])!)
 }
 
 // q's characters in order in s, case aside: a score (contiguous runs and word starts count more) and
@@ -1928,3 +1928,41 @@ export function branchLine(o: { typed: string; branches: string[]; out: Record<s
 // F73: Needs you › Suggested: the open tasks agents suggested, in workspaces you haven't muted
 export type Suggested = { w: WorkspaceView; s: SuggestedTask }
 export const suggestedIn = (ws: WorkspaceView[]): Suggested[] => ws.flatMap(w => (w.archived || w.muted ? [] : (w.suggests ?? []).filter(s => !s.answered).map(s => ({ w, s }))))
+
+// how a file pasted or dropped in is attached (PromptInput's keepFile): a picture (ext) and any other file kept by the
+// daemon, one too big or a folder (U135: never read) by its own path when the agent can reach it (at), else why not
+const PIC_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }
+export function keepHow(f: { type: string; size: number; dir?: boolean }, o: { files: boolean; at: () => string | undefined }): { ext?: string; at?: string; no?: string } {
+  if (f.dir) return (at => (at ? { at } : { no: 'a folder goes in by its path, in the app on this Mac only' }))(o.at())
+  const ext = PIC_EXT[f.type]
+  if (!ext && !o.files) return { no: 'PNG, JPEG, GIF or WebP only' }
+  if (f.size <= (ext ? 20 << 20 : FILE_MAX)) return { ext }
+  return (at => (at ? { at } : { no: `over ${ext ? 20 : 25} MB` }))(o.at())
+}
+
+// what the Ship sheet says first (V94), a chip each: what's in the way, what still runs, what's fine; act: the button in it
+export type ShipCheck = { key: 'check' | 'overlaps' | 'base' | 'body' | 'split'; tone: 'bad' | 'warn' | 'run' | 'plain' | 'ok'; text: string; act?: string }
+const TONES = ['bad', 'warn', 'run', 'plain', 'ok']
+export function shipChecks(o: { check?: string; overlaps: number; behind: number; base: string; grown?: { was: { files: number; lines: number }; now: { files: number; lines: number } }; files?: number /* set: enough of them to split */ }): ShipCheck[] {
+  const { check: c, grown: g } = o
+  const s = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
+  const all: ShipCheck[] = [
+    ...(c ? [{ key: 'check', ...(c === 'passed' ? { tone: 'ok', text: 'Done check passed' } : c === 'checking' ? { tone: 'run', text: 'Done check running' } : { tone: 'bad', text: 'Done check failed' }) } as ShipCheck] : []),
+    o.overlaps ? { key: 'overlaps', tone: 'warn', text: `${s(o.overlaps, 'overlap')} with other work`, act: 'See them' } : { key: 'overlaps', tone: 'ok', text: 'No overlaps' },
+    o.behind ? { key: 'base', tone: 'warn', text: `${s(o.behind, 'commit')} behind ${o.base}`, act: `Update from ${o.base}` } : { key: 'base', tone: 'ok', text: `Up to date with ${o.base}` },
+    ...(g ? [{ key: 'body', tone: 'warn', text: `PR description written at ${s(g.was.files, 'file')}, ${s(g.was.lines, 'line')}; now ${g.now.files}, ${g.now.lines}`, act: 'Update description' } as ShipCheck] : []),
+    ...(o.files ? [{ key: 'split', tone: 'plain', text: `${o.files} files in one PR`, act: 'Split into stack…' } as ShipCheck] : []),
+  ]
+  return all.sort((a, b) => TONES.indexOf(a.tone) - TONES.indexOf(b.tone))
+}
+
+// how soon a run is: in 5 min, in 3 h, in 2 days
+export const soon = (t: number, now = Date.now()) => {
+  const m = Math.max(0, Math.round((t - now) / 60000))
+  const h = Math.round(m / 60)
+  const d = Math.round(m / 60 / 24)
+  return m < 1 ? 'now' : m < 60 ? `in ${m} min` : h < 24 ? `in ${h} h` : d === 1 ? 'in a day' : `in ${d} days`
+}
+// a scheduled task's name: its own, else its extension's action's, else its prompt's start
+export const schedName = (s: { name?: string; prompt: string; widget?: string; action?: string }, widgets?: readonly { id: string; name: string }[]) =>
+  s.name || (s.widget && !s.prompt ? `${widgets?.find(w => w.id === s.widget)?.name ?? s.widget}: ${s.action || 'fetch'}` : s.prompt.slice(0, 40))

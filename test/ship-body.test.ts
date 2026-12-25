@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
-import { proofRenewed, shipDone, shipEdited, type ShipKept, shipOver } from '../src/renderer/src/text.ts'
+import { shipChecks, proofRenewed, shipDone, shipEdited, type ShipKept, shipOver } from '../src/renderer/src/text.ts'
 
 test("Update description: an unchanged diff offers nothing, a grown one does; a hand-edited body stays until the user picks", async t => {
   const rig = await fresh(t)
@@ -175,4 +175,13 @@ test("U103: the kept words go with a ship that ended well, never with one that f
   shipDone([], kept) // both tabs closed
   assert.deepEqual([...kept.keys()], ['b', 'c'])
   assert.deepEqual([proofRenewed('Why\n\n4 passed', '4 passed', '5 passed for $5'), proofRenewed('Why\n\n4 passed', '4 passed')], ['Why\n\n5 passed for $5', 'Why'])
+})
+
+test('V94: what the Ship sheet says first: a chip each, what is in the way before what runs, what is fine last', () => {
+  const of = (o: Partial<Parameters<typeof shipChecks>[0]>) => shipChecks({ overlaps: 0, behind: 0, base: 'main', ...o }).map(x => `${x.tone} ${x.text}${x.act ? ` [${x.act}]` : ''}`)
+  assert.deepEqual(of({ check: 'passed' }), ['ok Done check passed', 'ok No overlaps', 'ok Up to date with main'])
+  assert.deepEqual(of({}), ['ok No overlaps', 'ok Up to date with main'], 'no Done check: nothing of it')
+  assert.deepEqual(of({ check: 'failed', overlaps: 1, behind: 2 }), ['bad Done check failed', 'warn 1 overlap with other work [See them]', 'warn 2 commits behind main [Update from main]'])
+  assert.deepEqual(of({ check: 'checking', behind: 1 }), ['warn 1 commit behind main [Update from main]', 'run Done check running', 'ok No overlaps'])
+  assert.deepEqual(of({ check: 'over', grown: { was: { files: 2, lines: 30 }, now: { files: 9, lines: 400 } }, files: 20 }), ['bad Done check failed', 'warn PR description written at 2 files, 30 lines; now 9, 400 [Update description]', 'plain 20 files in one PR [Split into stack…]', 'ok No overlaps', 'ok Up to date with main'])
 })

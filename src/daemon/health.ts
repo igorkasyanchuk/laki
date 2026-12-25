@@ -1,12 +1,15 @@
 // F63: what needs attention, for the group atop Settings: the doctor's quick checks (an agent found and signed in, Laki's
-// hooks run, their files read, a key left in plain text) and what Telegram or Slack last stopped on. No git or disk scan.
+// hooks run, their files read, a key left in plain text, a store of Laki's set aside) what Telegram or Slack last stopped on and the pushes that fail. No git or disk scan.
 // Kept: checked a minute after the daemon starts, once a day, and as Settings opens (again: once the last is AGAIN old)
 import type { HealthRow } from '../shared/types.ts'
-import { HOME_ACCOUNT } from '../shared/types.ts'
+import { HOME_ACCOUNT, PUSH_TO } from '../shared/types.ts'
 import { accountUsed } from './accounts.ts'
 import { agentsFound, hookFilesOk, hooksRun, state } from './core.ts'
 import { backupMissing } from './dataBackup.ts'
+import { dir } from './dir.ts'
 import { keysLeft } from './keychain.ts'
+import { pushFails } from './phone.ts'
+import { setAsideRows } from './setAside.ts'
 
 const AGAIN = Number(process.env.LAKI_HEALTH_MS) || 10_000
 let last: { at: number; rows: HealthRow[] } | undefined
@@ -26,8 +29,11 @@ async function check(): Promise<HealthRow[]> {
   if (hook) rows.push({ id: `hooks:${hook.why ?? ''}`, what: `Agents' hooks don't reach Laki: ${hook.why ?? 'its hook command fails'}`, section: 'presets' })
   if (keys.length) rows.push({ id: `keys:${keys.map(k => k.name).join()}`, what: `${keys.length === 1 ? 'A key is' : `${keys.length} keys are`} in plain text, not in the Keychain: ${keys.map(k => k.file).join(', ')}`, section: 'security', spot: 'Keys in plain text' })
   for (const [name, notice] of [['Telegram', state.telegram?.notice], ['Slack', state.slack?.notice]]) if (notice) rows.push({ id: `${name}:${notice}`, what: `${name}: ${notice}`, section: 'telegram' })
+  // M40: a way pushes go that fails; its own notice (a token refused) says it already
+  for (const f of pushFails()) if (f.to === 'webhook' || !state[f.to]?.notice) rows.push({ id: `push:${f.to}:${f.why}`, what: `${PUSH_TO[f.to]} don't get to your phone: ${f.why}`, section: f.to === 'webhook' ? 'webhook' : 'telegram' })
   const backup = backupMissing()
   if (backup) rows.push({ ...backup, section: 'general', spot: 'Backup' })
+  rows.push(...setAsideRows(dir)) // R170
   last = { at: Date.now(), rows }
   return rows
 }

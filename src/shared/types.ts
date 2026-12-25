@@ -225,7 +225,7 @@ export type Rates = { in: number; out: number; rd?: number; w5?: number; w1?: nu
 export type Price = Rates & { long?: Partial<Rates> & { above: number }; fast?: number }
 export const pricesDate = (): string => PRICE_TABLE.date // read when asked: a top-level read would keep the table in the window's first load
 // Laki's own: what LiteLLM lacks (retired ids old chats name, a long prompt's rates it leaves out) or doesn't say
-// (fast mode: 2x on the models that have it, per the API's pricing). ponytail: by hand, 2026-11
+// (fast mode: 2x on the models that have it, per the API's pricing). ponytail: by hand, 2026-12-25
 const SONNET4_LONG = { above: 200e3, in: 6, out: 22.5, w5: 7.5, w1: 12, rd: 0.6 }
 const OPUS4 = { in: 15, out: 75, w5: 18.75, w1: 30, rd: 1.5 }
 export const PRICE_OWN: Record<string, Partial<Price>> = {
@@ -236,6 +236,7 @@ export const PRICE_OWN: Record<string, Partial<Price>> = {
   'claude-sonnet-4-5-20250929': { long: SONNET4_LONG },
   'claude-3-7-sonnet-20250219': { in: 3, out: 15, w5: 3.75, w1: 6, rd: 0.3 },
   'claude-3-5-haiku-20241022': { in: 0.8, out: 4, w5: 1, w1: 1.6, rd: 0.08 },
+  'claude-opus-5-6': { fast: 2 }, // on Google Cloud (Claude Code 2.1.354); sonnet 5.6 and haiku 5.5 have none
   'claude-opus-5-5': { fast: 2 },
   'claude-opus-5': { fast: 2 },
   'claude-opus-4-8': { fast: 2 },
@@ -289,14 +290,14 @@ const FAMILY = /opus|sonnet|haiku|fable|gpt|grok|gemini/
 const dearest = new Map<string, Price>()
 export function guardPrice(model: string | undefined): Price {
   const known = priceOf(model)
-  if (known) return known
+  if (known) return known.fast ? known : { ...known, fast: 2 } // R166: a fast answer of a model not known to have it: 2x, what every one costs
   const family = FAMILY.exec((model ?? '').toLowerCase())?.[0] ?? ''
   const had = dearest.get(family)
   if (had) return had
   const rows = [...new Set([...Object.keys(PRICE_TABLE.models), ...Object.keys(PRICE_OWN)])].flatMap(id => (id.includes(family) && listPrice(id)) || [])
   const p = rows.reduce((a, b) => (b.in + b.out > a.in + a.out ? b : a))
-  dearest.set(family, p)
-  return p
+  dearest.set(family, { ...p, fast: p.fast ?? 2 })
+  return dearest.get(family)!
 }
 // a model's tokens by how they're priced (usage-days.json keeps these, costOf prices them now): in (input not from the
 // cache), out, w5 and w1 (cache writes: 5 minutes, 1 hour), rd (cache reads); L: past its long line, F: fast mode
@@ -309,10 +310,11 @@ const rate = (p: Price, k: string, long: boolean) => {
   return k === 'rd' ? (v('rd') ?? v('in')!) : k === 'w5' ? (v('w5') ?? 1.25 * v('in')!) : k === 'w1' ? (v('w1') ?? 2 * v('in')!) : v(k as keyof Rates)!
 }
 // one answer's tokens as parts: its prompt's whole size (input and cache; size: the request's own, said apart: codex's
-// last_token_usage) past the row's long line prices all of them long; fast mode only where the row has it
+// last_token_usage) past the row's long line prices all of them long; F: a fast answer (R166: also where the row has no fast
+// rate yet, so the day is priced right once it does; costOf counts it at 1x till then)
 export function partsOf(model: string | undefined, n: { in?: number; out?: number; w5?: number; w1?: number; rd?: number }, fast = false, size = (n.in ?? 0) + (n.w5 ?? 0) + (n.w1 ?? 0) + (n.rd ?? 0)): Parts {
   const p = priceOf(model)
-  const tag = `${p?.long && size > p.long.above ? 'L' : ''}${fast && p?.fast ? 'F' : ''}`
+  const tag = `${p?.long && size > p.long.above ? 'L' : ''}${fast ? 'F' : ''}`
   const out: Parts = {}
   for (const k of ['in', 'out', 'w5', 'w1', 'rd'] as const) if (n[k]) out[k + tag] = n[k]!
   return out
@@ -660,7 +662,7 @@ export type Workspace = {
   client?: string // T1: the trusted client (an app outside Laki: laki client) that started it, by its name then: Created by
   botWith?: { /* before R56: each tab's follows now (bots.ts botsWire takes it over) */ id: string; name: string; tab?: string; skip?: number; told?: number } // Bots: a bot that messaged its agent (tab) and didn't start it: told of that tab's next turn end or question, once (bots.ts botSent: skip, the ends before its message's turn; told, its agent's laki_tell_bot)
   fromBot?: { id: string; name: string; batch?: true /* a batch step's (botBatch.ts): unfollowed, muted for you while its batch runs */; thread?: string /* F9: started from that thread of its: its events wake that one */; wakes?: number; idle?: number /* W31: wakes in a row that found nothing moved */; mark?: string /* its diff, PR and the bot's tasks at the last wake */; stopped?: true; unfollowed?: true } // Bots: the bot that started it (its tools' wsNew), by its name then: Created by, a click to its chat. wakes: the times its events woke the bot (bots.ts WAKE_MAX); stopped: followed no more (the limit, Stop, Done:) until your next message to it; unfollowed: you stopped following it here (the bot's Work tab), your messages don't bring it back, Follow again does
-  keptBy?: { id: string; name: string; thread?: string; wakes?: number; idle?: number; mark?: string; stopped?: true } // W54: the bot you gave it to (Give to bot…): it hears its turns, Done check and PR as fromBot's does (botLive.ts followOf), with none of its rights: merge, ship and archive ask you
+  keptBy?: { id: string; name: string; by?: string /* A110: the bot that handed it on with a task, not you */; thread?: string; wakes?: number; idle?: number; mark?: string; stopped?: true } // W54: the bot you gave it to (Give to bot…): it hears its turns, Done check and PR as fromBot's does (botLive.ts followOf), with none of its rights: merge, ship and archive ask you
   autoArchived?: number // the merged PR it was archived for (settings.archiveMerged): once, so an Undo stays
   touchedAt?: number // settings.archiveIdle's: the last look it saw, or when it was restored (ms)
   fork?: boolean // a fork's PR (or a fork of one): its .laki.json isn't read, the repo's is
@@ -927,6 +929,7 @@ export type Tab = {
   kept?: string // the chat (a resumeId) Laki kept a copy of as its workspace was archived (storage.ts' keepChats): <storage>/chats/<id>.jsonl
   forkOf?: string // claude session to fork on first start
   queue?: string[] // follow-ups for when the agent is idle
+  queueMine?: string[] // R165: the ones in it that are your own words, by their text (queue.ts mineIn)
   goalRun?: TabGoal // A1b: the goal Laki runs for it (an agent with no /goal of its own)
   queueHeld?: boolean // U8: Stop all agents stopped its turn: its queue waits for Resume queue (queueResume)
   color?: string // a tab color's name (red, blue, …); 'none' turns the agent's default off
@@ -1088,6 +1091,9 @@ export function stripHidden(s: string): { text: string; removed: number } {
   })
   return { text, removed }
 }
+// #6: another agent's words lose what can't be seen (a paste's do in the box), its colors whole: main.ts send's, and laki
+// ask's own copy of its question, which it looks for in the queue (R155)
+export const agentWords = (s: string) => stripHidden(s.replace(/\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[@-_])/g, '')).text
 export const WHEN_DONE_WAIT = 60_000 // the countdown before it acts, which Cancel stops
 
 // the app's settings (⌘,): editor is an app id (cursor, zed, …, see APPS) or 'custom' (editorCmd + the path)
@@ -1338,6 +1344,7 @@ export type Settings = {
   inHooks?: InHook[] // Settings › Webhooks: the hooks a POST from outside starts workflows by (inbound.ts; their secrets by keychain.ts, else in <data>/hooks)
   allowHeadless?: string[] // Settings › Security › With Laki closed: the key-store names a daemon with no window may read, kept plain in the Keychain (keychain.ts setHeadless)
   outProxy?: string // Settings › General › Outbound proxy: Laki's own requests through it, http(s)://[user:password@]host:port (outProxy.ts; unset, '': the launch environment's)
+  steer?: boolean // R165, Settings › Agents & profiles › Send at once if the agent supports it: your message into the running turn, past Laki's queue (unset: on; a profile's own steer wins)
   bgHold?: boolean // Settings › Notifications › Wait for background work: a turn that ends with background tasks still running is told done as they end (bgHold.ts; unset: off)
   selReplies?: { icon?: string; text: string }[] // your quick replies by Reply on selected text (nextStep.ts selReplies; unset: none)
   todoNudge?: boolean // an agent that ends its turn with its own to-dos open is sent one line that names them (on unless false): daemon/nudge.ts
@@ -1702,9 +1709,9 @@ export const BOT_WIP = 3
 // W8: a bot's Map-Reduce batch (daemon/botBatch.ts, laki_bot_plan): its map steps at once (Bot.wip at most), each in a
 // worktree of its own and into a file of its own; then its one reduce step with every result. after: the steps it waits
 // on (an earlier one with an overlapping writeScope); at, end: when it started and ended
-export type BotPlanStep = { id: string; phase: 'map' | 'reduce'; title: string; prompt: string; began?: true /* R76: its turn started (or typed again after a restart) */; goesOnBy?: number /* A91: it stopped on an API error (goesOnWhy) and Laki sends continue: no turn by then, failed */; goesOnWhy?: string; checkingAt?: number /* W56: its turn ended and its project's Done check runs: its end once that passed */; last?: string /* W56: that turn's last answer */; writeScope?: string; readOnly?: boolean; schema?: Schema /* A30: its result as JSON that matches it: checked, asked once more */; fixed?: true /* A30: asked once more */; allowed?: string[] /* A34: the files past its plan you allowed: not held for them again */; preset?: string; model?: string; effort?: string; perm?: string /* A83: PERM_ASKS */; rec?: string /* A19: why Laki picked its preset, model and effort (modelRoute.ts); the user's change: none */; size?: 'S' | 'M' | 'L'; outputPath: string; status: 'waiting' | 'running' | 'done' | 'failed' | 'skipped' | 'stopped' /* R31: running when its batch was cancelled */; workspaceId?: string; tabId?: string; after?: string[]; at?: number; paused?: number /* R83: ms it waited at its plan limit */; limitAt?: number /* R83: at its plan limit since */; end?: number; why?: string; was?: string[] /* R30: changed in its worktree before its agent began (its setup's) */; outside?: string[] /* R30: the files it changed that its plan doesn't allow */ }
+export type BotPlanStep = { id: string; phase: 'map' | 'reduce'; title: string; prompt: string; began?: true /* R76: its turn started (or typed again after a restart) */; goesOnBy?: number /* A91: it stopped on an API error (goesOnWhy) and Laki sends continue: no turn by then, failed */; goesOnWhy?: string; checkingAt?: number /* W56: its turn ended and its project's Done check runs: its end once that passed */; last?: string /* W56: that turn's last answer */; writeScope?: string; readOnly?: boolean; schema?: Schema /* A30: its result as JSON that matches it: checked, asked once more */; fixed?: true /* A30: asked once more */; allowed?: string[] /* A34: the files past its plan you allowed: not held for them again */; preset?: string; model?: string; effort?: string; perm?: string /* A83: PERM_ASKS */; rec?: string /* A19: why Laki picked its preset, model and effort (modelRoute.ts); the user's change: none */; size?: 'S' | 'M' | 'L'; outputPath: string; status: 'waiting' | 'running' | 'done' | 'failed' | 'skipped' | 'stopped' /* R31: running when its batch was cancelled */; workspaceId?: string; tabId?: string; after?: string[]; snap?: string /* W57: its worktree as it ended, a commit its followers start from */; snapBase?: string; at?: number; paused?: number /* R83: ms it waited at its plan limit */; limitAt?: number /* R83: at its plan limit since */; end?: number; why?: string; was?: string[] /* R30: changed in its worktree before its agent began (its setup's) */; outside?: string[] /* R30: the files it changed that its plan doesn't allow */; tried?: { n: number; why?: string; outside?: string[]; workspaceId?: string } /* W63: its last failed try, the nth: told to the next one */ }
 export type BotBatch = { id: string; bot: string; thread?: string /* A97: the bot's thread it was planned in: its cards and end go there */; project: string; title: string; waits?: string /* W58: nothing of it at work, and why its next step can't start yet */; status: 'proposed' | 'running' | 'held' | 'reducing' | 'done' | 'failed' | 'cancelled'; sequential?: true; maxMinutes?: number /* R76: a step running longer fails (unset: 60) */; steps: BotPlanStep[]; at: number; end?: number }
-export type BotBatchView = { id: string; title: string; status: BotBatch['status']; steps?: (Pick<BotPlanStep, 'id' | 'phase' | 'title' | 'preset' | 'model' | 'effort' | 'rec' | 'why' | 'workspaceId'> & { status?: BotPlanStep['status']; result?: true /* one to read */; checking?: true /* W56: its Done check runs */ })[] /* A19: a proposed one's, to change before it runs; A76: the others', how each stands (an older daemon's: none) */; map: { n: number; done: number; running: number; failed: number; paused?: number /* R83: running steps at their plan limit */; goesOn?: number /* A91: ones Laki sends continue after an API error */ }; waits?: string /* W58 */; reduce: BotPlanStep['status']; scopes: string[]; outside?: number /* R30: a held one's files changed past its plan: Allow the changes */; result?: string }
+export type BotBatchView = { id: string; title: string; status: BotBatch['status']; steps?: (Pick<BotPlanStep, 'id' | 'phase' | 'title' | 'preset' | 'model' | 'effort' | 'rec' | 'why' | 'workspaceId'> & { status?: BotPlanStep['status']; result?: true /* one to read */; checking?: true /* W56: its Done check runs */; lastTry?: string /* W63: the failed try before it, its workspace while it's there */ })[] /* A19: a proposed one's, to change before it runs; A76: the others', how each stands (an older daemon's: none) */; map: { n: number; done: number; running: number; failed: number; paused?: number /* R83: running steps at their plan limit */; goesOn?: number /* A91: ones Laki sends continue after an API error */ }; waits?: string /* W58 */; reduce: BotPlanStep['status']; scopes: string[]; outside?: number /* R30: a held one's files changed past its plan: Allow the changes */; result?: string }
 export const BATCH_STEPS = 10 // map steps a batch at most
 export type BotFallback = { backend: AiBackend; preset?: string; model?: string; effort?: string }
 export const BOT_FALLBACKS = 3
@@ -1741,7 +1748,7 @@ export const askOpen = (m: AiMsg) => !!m.ask && m.ask.picked === undefined && m.
 // R58: one that holds its bot's updates till it's answered: not a tidy-up card (a tab, a to-do, a memory line to remove,
 // a workspace to archive), which Laki does whenever you say, other messages after it or not
 export const askHolds = (m: AiMsg) => askOpen(m) && !m.ask!.cont && !['tab', 'todo', 'memory', 'archive'].includes(m.ask!.act?.kind ?? '')
-export type BotView = Bot & { refs?: import('./botLive.ts').BotRef[] /* U163: what its last answer names, for its Board card's chips */; turns?: number /* A99: its chats at work at once, more than one (a router's) */; waits?: { n: number; titles: string[] } /* R58: updates behind its open question (botShowNow) */; quietTill?: string /* K5, L7: quiet or snoozed now, till then */; spentEst?: true /* A88: some of spentDay a guess: ~ */; spentDay?: number /* L4: today's spend, its asks and its workspaces' (cap.ts botSpent) */; capDay?: number /* with today's raise */; batches?: BotBatchView[] /* W8: its batches going, and the last one ended */; procs?: BotProc[] /* laki_bot_run background's: at work, and the last ended */; claudeToken?: 'needed' | 'set' /* its sandboxed claude's sign-in (claudeSignIn.ts): none yet, or its token; none needed: unset */; state: 'idle' | 'working' | 'asks'; last?: string; unread?: true; at?: number /* its last message's */; failed?: true /* its last turn ended on an error */; over?: true /* past its Spend a day */; actsToday?: number /* its Activity since local midnight */; working?: number /* R14: its workspaces with an agent at work or asking */; held?: number /* R15: paused, what waits for Resume */; ask?: BotAskCard /* U9: its open question (the Board's card answers it: aiAnswer) */; next?: BotNext /* U9: what it waits on */; spend?: number /* U9: today's dollars (cap.ts botSpent) */; capAt?: number /* and its Spend a day today */ }
+export type BotView = Bot & { doing?: import('./botDoing.ts').BotDoing /* U167: its tool calls now and its last three, by a closed list */; refs?: import('./botLive.ts').BotRef[] /* U163: what its last answer names, for its Board card's chips */; turns?: number /* A99: its chats at work at once, more than one (a router's) */; waits?: { n: number; titles: string[] } /* R58: updates behind its open question (botShowNow) */; quietTill?: string /* K5, L7: quiet or snoozed now, till then */; spentEst?: true /* A88: some of spentDay a guess: ~ */; spentDay?: number /* L4: today's spend, its asks and its workspaces' (cap.ts botSpent) */; capDay?: number /* with today's raise */; batches?: BotBatchView[] /* W8: its batches going, and the last one ended */; procs?: BotProc[] /* laki_bot_run background's: at work, and the last ended */; claudeToken?: 'needed' | 'set' /* its sandboxed claude's sign-in (claudeSignIn.ts): none yet, or its token; none needed: unset */; state: 'idle' | 'working' | 'asks'; last?: string; unread?: true; at?: number /* its last message's */; failed?: true /* its last turn ended on an error */; over?: true /* past its Spend a day */; actsToday?: number /* its Activity since local midnight */; working?: number /* R14: its workspaces with an agent at work or asking */; held?: number /* R15: paused, what waits for Resume */; ask?: BotAskCard /* U9: its open question (the Board's card answers it: aiAnswer) */; next?: BotNext /* U9: what it waits on */; spend?: number /* U9: today's dollars (cap.ts botSpent) */; capAt?: number /* and its Spend a day today */ }
 // a bot's command in the background (botWork.ts botShell): exit once it ended ('stopped': yours or its Stop)
 export type BotProc = { pid: number; cmd: string; at: number; exit?: number | string; end?: number; adopted?: true } // adopted: R29, left running by a daemon that was killed, taken back
 export type BotToolTest = { ok: true; ms: number; tools: { name: string; description?: string; readOnly?: true /* it says it only reads: a hint, never a permission */ }[] } // botToolTest: what one of its MCP servers has, 100 at most
@@ -1821,7 +1828,7 @@ export const AI_ITEMS = 50
 // the ones Laki puts up itself, never a model's laki_ask: a merge (text: its method), a merge when green, a ship (text: its
 // message), the user's words to an agent (relay; id: its tab, text: the words), a restore after an archive done at once, a
 // bot's routine (text: the schedule as JSON), a file deleted or moved in a bot's folder (text: JSON { op, to })
-export const AI_LAKI_ACTS = ['merge', 'automerge', 'ship', 'relay', 'restore', 'routine', 'file', 'vault', 'batch', 'route', 'bot'] as const // bot: laki_bot_new's (botWork.ts botNew), made at a Yes in Laki's window
+export const AI_LAKI_ACTS = ['merge', 'automerge', 'ship', 'update' /* A114: a given workspace's branch; text: rebase */, 'relay', 'restore', 'routine', 'file', 'vault', 'batch', 'route', 'bot'] as const // bot: laki_bot_new's (botWork.ts botNew), made at a Yes in Laki's window
 export type AiAct = { kind: (typeof AI_ACTS)[number] | (typeof AI_LAKI_ACTS)[number]; id: string; ids?: string[]; items?: AiItem[]; project?: string; label: string; hash?: string; text?: string } // hash: an extension's files as asked about (widgetTrust.ts filesHash): a Yes needs them still; text: run's command, profile's profiles
 // one ask's cost, in <data>/ai-calls.jsonl: tokens in and out, USD (OpenRouter's; claude -p's is Claude Code's own
 // estimate; codex: none), the tool calls it made (settings' steps: rounds of them)
@@ -2030,7 +2037,7 @@ export type Unrestored = { ref: string; why: string; at: number } // where git k
 export type WsTrashed = { unrestored?: Unrestored; id: string; name?: string; project: string; branch: string; base: string; path: string; deletedAt: number; dirty?: number; unpushed?: number; tabs?: TrashedTab[] /* its agent tabs, made again asleep on Restore */; madeBranch?: true; imported?: true; paths?: string[]; prMerged?: true /* the workspace's, for its branch once dropped (branchTidy.ts branchGone) */ }
 // its model, effort, mode (perm), sandbox and fast as the tab had them; its queue held (queueHeld) when it comes back, so
 // nothing sends on its own as it wakes; its Reader draft
-export type TrashedTab = { kind: 'agent'; name: string; preset?: string; profile?: string; account?: string; resumeId?: string; usedAt?: number; model?: string; effort?: string; perm?: string; sandbox?: boolean; fast?: boolean; subagents?: number; queue?: string[]; draft?: string }
+export type TrashedTab = { kind: 'agent'; name: string; preset?: string; profile?: string; account?: string; resumeId?: string; usedAt?: number; model?: string; effort?: string; perm?: string; sandbox?: boolean; fast?: boolean; subagents?: number; queue?: string[]; queueMine?: string[]; draft?: string }
 // Needs you › Unanswered (daemon/unanswered.ts): a question an agent moved past before you answered, kept for a late answer
 export const UNANSWERED_DAYS = 14 // its project card's default
 export type Unanswered = { id: string; project: string; ws: string; tab: string; question: string; options: string[]; at: number }
@@ -2195,7 +2202,7 @@ export const skillNotes = (all: AgentSkill[]) => {
 }
 export type Doctor = { logs?: LogShape[] /* R9: daemon.log's 5 most repeated shapes of the last 24 hours (shared/logSummary.ts) */; bare?: string[] /* R5: projects whose repo says core.bare=true (gitFence.ts bareSet) */; keysLeft?: KeyLeft[] /* keychain.ts keySweep's */; path?: { from: 'shell' | 'kept' | 'bare' | 'start'; ms?: number; why?: string } /* where the daemon's PATH came from (core.ts adoptLoginPath) */; git: boolean; gh: 'missing' | 'out' | 'in'; ghCodespace?: boolean; cloudflared?: boolean; idb?: boolean; agents: { id: Agent; found: boolean; signedIn?: boolean; version?: string; untested?: string /* the version Laki was checked with, older than version (agentTested.ts) */ }[]; hooks?: { ok: boolean; why?: string }; hookFiles?: { ok: boolean; why?: string }; secrets?: { on: boolean; held: number }; backup?: { tm: boolean; spotlight: boolean; skipped?: string[] }; loose?: { project: string; loose: number }[]; starterEnv?: string[] } // starterEnv: the names this daemon's start left out of its environment (daemon/starterEnv.ts); loose (B8): projects whose git has over 20,000 loose objects; backup: worktrees out of Time Machine and Spotlight (backup.ts), skipped: why a folder wasn't marked; idb: laki screen's simulator hands; hooks: Laki's hook command runs (hook ping); hookFiles: the files that point agents at it are there and read
 // F63: a line of Settings' Needs attention (daemon/health.ts): what's wrong, where it's put right; id: what a dismissal keeps
-export type HealthRow = { id: string; what: string; section: string; spot?: string }
+export type HealthRow = { id: string; what: string; section: string; spot?: string; path?: string /* R170: a file set aside, shown in Finder in place of Fix */ }
 // A9: the doctor as lines (laki doctor's, the diagnostics' too): ✓ fine, ● optional or worth a look, ✗ broken, a fix for each not fine
 export function doctorRows(d: Doctor, mac = typeof process !== 'undefined' && process.platform === 'darwin'): [string, string, string?][] {
   const slow = "make your login shell's startup quicker (it has 5 s), then restart Laki's daemon from the app's status bar"
@@ -2450,14 +2457,15 @@ export type PlanPin = { project: string; kind: PlanKind; slug: string; title: st
 export const RAIL_PINS = 5 // the rail's quick access: workspaces, terminals or browsers pinned there
 // a file's blame (the daemon's blame): its commits, and each line's (lines[n - 1]: line n's index into commits; -1: none)
 export type Blame = { commits: { sha: string; author: string; at: number; summary: string }[]; lines: number[] }
-// a follow-up from the app sent now (send's whenIdle and steer) waits in the queue: as queue.ts send decides; an agent
+// a follow-up from the app sent now (send's whenIdle and steer) waits in the queue: as queue.ts send decides (yours there
+// hold it, Laki's own and other agents' don't, unless Stop all paused it); an agent
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
-export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
-  (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
+export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'queueMine' | 'queueHeld' | 'steers' | 'asleep'>) =>
+  (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queueMine?.length && !(t.queueHeld && t.queue?.length) && !t.asleep)
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 432
+export const API = 434
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

@@ -49,6 +49,7 @@ import { type ComponentType, lazy, type ReactNode, Suspense, useEffect, useState
 import { Page, Boundary, cardMorph } from './ui'
 import { hasCap } from '../../shared/caps'
 import type { ArtBlocked } from '../../shared/artHosts'
+import { sentWords } from '../../shared/queueText'
 // D9: Settings › Remote access › Activity's (one function: its effect loads once per open)
 const remoteLog = () => api.call<{ at: number; device?: string; line: string }[]>('remoteLog')
 
@@ -230,7 +231,7 @@ export function Pages({ app }: { app: AppCtx }) {
       await api.call('canvasPut', { ws: w.id, frames: [{ name, html: c.text }] })
       toast(`${name} is on ${w.name ?? w.id}'s canvas`)
     }
-    return {
+    return { ws: w.id,
       path: v.path,
       page: artPage(w, v.path, v.wt),
       read: () => api.call<FileContent>('fileRead', at),
@@ -251,7 +252,7 @@ export function Pages({ app }: { app: AppCtx }) {
   const upKey = showQ.up?.key // the one drawn now: an answer's reply may come once the next is up
   const closeShown = () => setShows(q => (upKey === undefined ? q : showDrop(q, upKey)))
   const shownHost: ShownHost = {
-    tab: id => (t => t && { name: t.name, go: () => (setDialog(null), selectTab(t.id)), say: text => call<{ queued?: number }>('send', { target: t.id, text, ...(t.kind === 'agent' && { whenIdle: true, steer: true }) }).then(r => done(r.queued ? `Queued for ${t.name}: it goes after its turn` : `Sent to ${t.name}`)),
+    tab: id => (t => t && { name: t.name, go: () => (setDialog(null), selectTab(t.id)), say: text => call<{ queued?: number }>('send', { target: t.id, text, ...(t.kind === 'agent' && { whenIdle: true, steer: true }) }).then(r => done(sentWords(r, t.name))),
       ...(bridge?.drawOn && t.kind === 'agent' && t.status !== 'exited' && { draw: async (png: string) => {
         const k = await redrawn({ path: '', url: png }, (data, ext) => api.call<string>('imageSave', { data, ext, ws: t.workspace }))
         if (k && inReader(t.id)) giveDraftPic(t.id, k)
@@ -337,7 +338,7 @@ export function Pages({ app }: { app: AppCtx }) {
           }}
           webhookTest={w => api.call('webhookTest', w)}
           telegram={hasCap(view, 'telegram') ? (view.telegram ?? { token: false }) : undefined}
-          slack={view.slack} servers={view.servers}
+          slack={view.slack} slackTest={hasCap(view, 'slack.test')} servers={view.servers}
           cli={{ state: () => api.call('cliState'), install: () => api.call('cliInstall'), remove: () => api.call('cliRemove') }}
           uninstall={hasCap(view, 'uninstall') ? o => api.call('uninstall', o) : undefined}
           sync={hasCap(view, 'sync')}
@@ -416,7 +417,7 @@ export function Pages({ app }: { app: AppCtx }) {
             at={reply}
             to={replyTo(t.id)}
             onAdd={(to, text) => call('send', { target: to.id, text, enter: false }).then(() => (selectTab(to.id), xterms.get(to.id)?.focus(), toast(`In ${to.name}'s prompt: finish it there`)))}
-            onSend={(to, text) => call<{ queued?: number }>('send', { target: to.id, text, ...(to.kind === 'agent' && { whenIdle: true, steer: true }) }).then(r => done(r.queued ? `Queued for ${to.name}: it goes after its turn` : `Sent to ${to.name}`))}
+            onSend={(to, text) => call<{ queued?: number }>('send', { target: to.id, text, ...(to.kind === 'agent' && { whenIdle: true, steer: true }) }).then(r => done(sentWords(r, to.name)))}
             onClose={() => setReply(null)}
           />
         ))(reply ? byId(reply.tab) : undefined)}

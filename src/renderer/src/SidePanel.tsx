@@ -43,6 +43,7 @@ const CompareFrames = lazy(() => import('./CompareFrames')) // V32: loaded as Co
 const CAP_H = 22 // its captions' height (fitSizes' cap)
 export const LockCard = lazy(() => import('./LockCard').then(m => ({ default: m.LockCard }))) // F19: Review's too
 const PdfView = lazy(() => import('./PdfView')) // #5: a PDF's pages, to comment on
+const TextNoted = lazy(() => import('./TextNotes')) // U134: notes on a Markdown file's words
 const DocView = lazy(() => import('./DocView')) // C24: a Word document's text
 const SlidesView = lazy(() => import('./SlidesView')) // #8: a PowerPoint deck's slides // #7: a JSON file's tree, a JSONL log's table
 // #1: the GitHub issue or PR a workspace was started from (the Issue tab's; a GitLab one has none: pr.ts reads GitHub's)
@@ -2091,7 +2092,7 @@ export function FilePreview(p: {
           </div>
         )}
         {html && rendered && <iframe className="pv-page" title={`${name} as a page`} sandbox="" srcDoc={sealed(f.text!)} />}
-        {rendered && !html && (table ? <CsvTable path={p.path} text={f.text!} edit={false} onText={() => {}} /> : jsonView ? <Suspense fallback={null}><JsonView shown={jshown!} size={jf!.size} cut={jf!.cut} /></Suspense> : <Markdown src={f.text!} html />)}
+        {rendered && !html && (table ? <CsvTable path={p.path} text={f.text!} edit={false} onText={() => {}} /> : jsonView ? <Suspense fallback={null}><JsonView shown={jshown!} size={jf!.size} cut={jf!.cut} /></Suspense> : p.comment?.text ? <Suspense fallback={<Markdown src={f.text!} html />}><TextNoted where={{ ws: p.ws ?? '', here: p.storage ? 'storage' : 'workspace', path: p.path }} onComment={p.comment.text}><Markdown src={f.text!} html /></TextNoted></Suspense> : <Markdown src={f.text!} html />)}
         {page && (page.rows.length ? <CsvTable path={p.path} text="" grid={page.rows} edit={false} onText={() => {}} /> : <div className="muted small pad">{page.name} is empty.</div>)}
         {f?.slides && (
           <Suspense fallback={null}>

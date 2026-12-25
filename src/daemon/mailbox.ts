@@ -9,7 +9,7 @@
 // S67: in Laki's data folder, not the storage folder: that one is its agent's to write (a sandboxed one's too), where an
 // author of "you" would pass as the user's; core's dropWs removes it with the workspace. W55: a bot task's board, the
 // same in all of it, <data>/shared/~<bot>~<thread, '' its main chat>.json (no workspace's id starts with ~): shared by the
-// bot and the workspaces it started from that thread (taskOf: the daemon's fromBot, never the caller's word)
+// bot and the workspaces it started from that thread (taskOf: the daemon's fromBot or keptBy, never the caller's word)
 import { randomBytes } from 'node:crypto'
 import { closeSync, constants, existsSync, mkdirSync, openSync, readdirSync, readSync, rmSync } from 'node:fs'
 import { readJson } from '../shared/conn.ts'
@@ -20,6 +20,7 @@ import { writeAtomic } from '../shared/conn.ts'
 import { agentTab, broadcast, changed, findWs, log, state, storageOf } from './core.ts'
 import { dir } from './dir.ts'
 import { taskThread } from './bots.ts'
+import { boardsOf, botIn, followOf } from '../shared/botLive.ts'
 import { hidden } from './phone.ts'
 
 const MAIL_MAX = 500
@@ -123,7 +124,7 @@ export function factOf(w: Workspace, key: string) {
   const f = boardOf(w).keys[key]
   return f && typeof f.value === 'string' ? f : undefined
 }
-// W55: whose task board a call means: an agent's by its workspace's fromBot, a bot's by the chat its turn is in; the
+// W55: whose task board a call means: an agent's by its workspace's followOf (A114: one you gave a bot is its task's, while given), a bot's by the chat its turn is in; the
 // user's (the bot's Workspaces tab) says which (task)
 const taskKey = (bot: string, thread = '') => `~${bot}~${thread}`
 function taskOf(p: { from?: unknown; ws?: unknown; task?: unknown; byBot?: unknown; byChat?: unknown }) {
@@ -133,10 +134,11 @@ function taskOf(p: { from?: unknown; ws?: unknown; task?: unknown; byBot?: unkno
   if ((tab || p.byBot) && said !== undefined) throw new Error("which task is yours is Laki's to say: call it without one")
   const ws = tab && findWs(tab.workspace)
   if (ws && hidden(ws)) throw new Error('no task board while Recording mode hides this workspace')
-  if (ws && !ws.fromBot) throw new Error("this workspace isn't part of a bot's task: scope ws is its own board")
-  const at = ws ? ws.fromBot! : p.byBot ? { id: String(p.byBot), thread: taskThread(String(p.byBot), p.byChat) } : { id: String(said?.bot ?? ''), thread: said?.thread ? String(said.thread) : undefined }
+  if (ws && !followOf(ws)) throw new Error("this workspace isn't part of a bot's task: scope ws is its own board")
+  const at = ws ? followOf(ws)! : p.byBot ? { id: String(p.byBot), thread: taskThread(String(p.byBot), p.byChat) } : { id: String(said?.bot ?? ''), thread: said?.thread ? String(said.thread) : undefined }
   const b = state.bots?.find(x => x.id === at.id)
   if (!b || (at.thread && !b.threads?.some(t => t.id === at.thread))) throw new Error(b ? "that task's thread is gone, and its board with it" : at.id ? 'its bot is gone, and its board with it' : "whose task board? scope task is for a bot's agents and the bot (yours: its Workspaces tab)")
+  if (ws && !botIn(b, ws.project)) throw new Error("this workspace isn't in its bot's projects any more, nor part of that task") // S86
   return { key: taskKey(at.id, at.thread), ws: ws?.id }
 }
 // a task board gone: with its bot (no thread given: all of it), its thread, or the last workspace of the task
@@ -144,7 +146,7 @@ export function taskDrop(bot: string, thread?: string) {
   const at = join(dir, 'shared')
   for (const f of existsSync(at) ? readdirSync(at) : []) if (thread === undefined ? f.startsWith(taskKey(bot)) : f === `${taskKey(bot, thread)}.json`) rmSync(join(at, f), { force: true })
 }
-export const taskLeft = (f: Workspace['fromBot']) => void (f && !state.workspaces.some(w => w.fromBot?.id === f.id && w.fromBot.thread === f.thread) && taskDrop(f.id, f.thread ?? ''))
+export const taskLeft = (f: Workspace['fromBot']) => void (f && !boardsOf(f.id, state.workspaces).includes(f.thread ?? '') && taskDrop(f.id, f.thread ?? ''))
 // laki_shared: get, set, rm or list a workspace's facts (its own, or a worker's it started: rpcGates' own reads), or
 // (scope task) its bot task's
 export function shared(p: { from?: unknown; ws?: unknown; scope?: unknown; task?: unknown /* the window's alone */; byChat?: unknown /* as byBot */; op?: unknown; key?: unknown; value?: unknown; version?: unknown; byBot?: unknown /* main.ts' own word: a bot's call */ }) {

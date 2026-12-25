@@ -274,6 +274,9 @@
       .i-risk-tag { flex: none; padding: 0 5px; border-radius: 4px; color: var(--waiting); background: color-mix(in srgb, var(--waiting) 16%, transparent); }
       .i-sub, .i-note { color: #9aa0ad; font-size: 11px; }
       .i-note:empty { display: none; } .i-note.bad { color: var(--waiting); }
+      .pin-sibs { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 2px; } /* B35: its workspace's agents that wait */
+      .pin-sibs button { padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 11px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .pin-sibs button.on { border-color: var(--waiting); color: var(--fg); }
       .i-foot { display: flex; gap: 6px; align-items: center; }
       .i-dots { margin-left: auto; color: #9aa0ad; font-size: 11px; cursor: pointer; }
       .i-reply { display: flex; gap: 6px; align-items: flex-end; background: #15171c; border: 1px solid #262a33; border-radius: 10px; padding: 5px 6px 5px 10px; }

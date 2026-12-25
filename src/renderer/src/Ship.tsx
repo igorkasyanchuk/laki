@@ -2,7 +2,7 @@
 // its +/− and its diff a click away), on the right the commit's and the PR's words (shipDraft's to start: no model
 // asked) and the PR's switches; a line on top with what to know first (Done check, Collision radar, behind its base)
 import type { Call } from '../../shared/api'
-import { Fragment, type HTMLAttributes, type PointerEvent, useEffect, useRef, useState, type ReactNode } from 'react'
+import { type HTMLAttributes, type PointerEvent, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { SecretFound, TabView, WorkspaceView } from '../../shared/types'
 import { HeldTurn } from './HeldTurn'
 import type { SplitLayer } from '../../shared/split'
@@ -13,11 +13,12 @@ import { lineDiff } from '../../shared/ask'
 import { type Weakened, weakenedLine } from '../../shared/shipTests'
 import { trailersToAdd, withCloses, withoutCloses } from '../../shared/prTemplate'
 import { Modal } from './panels'
-import { dragHeight, flickTo, nearestOf, proofRenewed, shipEdited, type ShipFields, shipKept, shipOver, shipPrimary } from './text'
+import { dragHeight, flickTo, nearestOf, proofRenewed, type ShipCheck, shipChecks, shipEdited, type ShipFields, shipKept, shipOver, shipPrimary } from './text'
 import { ChipsInput } from './ChipsInput'
 import { QuickCheck } from './QuickCheck'
 import './ship.css'
-import { Ghosts, keep, load as kept } from './ui'
+import { Ghosts, Icon, keep, load as kept } from './ui'
+import { Glyph } from './Glyph'
 import { haptic } from './haptic'
 
 type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; unscanned?: string[]; secretsFailed?: true; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[]; grown?: { was: Size; now: Size }; closes?: { number: number; title: string }; trailers?: string[]; hooks?: string[]; weakened?: Weakened[]; hidden?: string[] }
@@ -243,40 +244,24 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
   }
   // what to know first: the Done check, the radar's overlaps (a click: Check overlaps over the sheet), how far its base
   // went on (Update from <base>: the status bar's ↓n merge, or its agent told when it conflicts)
-  const c = ws.check?.status
-  const lapped = ws.overlaps?.length ? `${ws.overlaps.length} overlap${ws.overlaps.length === 1 ? '' : 's'} with other work` : ''
-  const behind = ws.stat?.behind ?? 0
-  const notes: ReactNode[] = [
-    c && (c === 'passed' ? 'Done check passed' : c === 'checking' ? 'Done check running' : 'Done check failed'),
-    lapped && onOverlaps ? (
-      <button type="button" className="link" onClick={onOverlaps}>
-        {lapped}
-      </button>
-    ) : (
-      lapped || 'no overlaps'
-    ),
-    behind ? (
-      <>
-        {`${behind} commit${behind === 1 ? '' : 's'} behind ${ws.base}`}
-        {onUpdate && (
-          <button type="button" className="ship-update" disabled={updating || told || !!going} onClick={update} data-tip={told ? 'Its agent was asked to merge it in and resolve the conflicts' : ws.stat?.clean === false ? `Merging ${ws.base} in conflicts: its agent is asked to merge it and resolve them` : `Merge ${ws.base} into this branch`}>
-            {updating && <span className="btn-spin" aria-hidden />}
-            Update from {ws.base}
-          </button>
-        )}
-      </>
-    ) : (
-      `up to date with ${ws.base}`
-    ),
-  ].filter(Boolean)
   const splitPeek = () => (setSplit('busy'), setSplitWhy(''), void call('splitPlan', { ws: ws.id }).then(p => (p.layers.length > 1 ? setSplit(p.layers) : (setSplit(null), setSplitWhy('Its diff is one layer: nothing to split'))), (e: Error) => (setSplit(null), setSplitWhy(e.message))))
   const splitGo = (shown: SplitLayer[]) => (setSplit('busy'), void call('wsSplitApply', { ws: ws.id, layers: shown.map(l => l.files.map(f => f.path)) }).then(r => (setSplit(null), setSplitWhy(`Made ${r.made.length} stacked workspaces: ${r.made.map(m => m.name).join(', ')}`)), (e: Error) => (setSplit(null), setSplitWhy(e.message))))
   const bodyPeek = () => (setPicking(true), setErr(''), void call('shipBody', { ws: ws.id }).then(r => setPick(r), (e: Error) => setErr(e.message)).finally(() => setPicking(false)))
   const bodyGo = (p: BodyPick) => (setPicking(true), setErr(''), void call('shipBody', { ws: ws.id, body: p.draft, replace: p.edited }).then(() => (setPick(null), setBodyDone("The PR's description is updated"), load(true)), (e: Error) => setErr(e.message)).finally(() => setPicking(false)))
-  const g = d?.grown
-  if (g) notes.push(<>{`PR description written at ${g.was.files} files, ${g.was.lines} lines; now ${g.now.files}, ${g.now.lines}`} <button type="button" className="link" disabled={picking} onClick={bodyPeek}>Update description</button></>)
-  if ((ws.stat?.files ?? 0) > SPLIT_FROM) notes.push(<button type="button" className="link" disabled={split === 'busy'} onClick={splitPeek}>Split into stack…</button>)
-  const warn = c === 'failed' || c === 'over' || !!ws.overlaps?.length || !!ws.stat?.behind
+  const checks = shipChecks({ check: ws.check?.status, overlaps: ws.overlaps?.length ?? 0, behind: ws.stat?.behind ?? 0, base: ws.base, grown: d?.grown, files: (ws.stat?.files ?? 0) > SPLIT_FROM ? ws.stat!.files : undefined })
+  // a chip's button: what it does, off meanwhile, its tip, at work
+  const acts: Record<ShipCheck['key'], { do?: () => void; off?: boolean; tip?: string; busy?: boolean } | undefined> = {
+    check: undefined,
+    overlaps: { do: onOverlaps, tip: 'The files changed here and in another workspace' },
+    base: {
+      do: onUpdate && update,
+      off: updating || told || !!going,
+      busy: updating,
+      tip: told ? 'Its agent was asked to merge it in and resolve the conflicts' : ws.stat?.clean === false ? `Merging ${ws.base} in conflicts: its agent is asked to merge it and resolve them` : `Merge ${ws.base} into this branch`,
+    },
+    body: { do: bodyPeek, off: picking, busy: picking },
+    split: { do: splitPeek, off: split === 'busy', busy: split === 'busy' },
+  }
   return (
     <Modal title={title} onClose={onClose} wide sheet modeless={det === 'peek'} className={`ship-sheet ship-${det}`}>
       <div className="ship" onKeyDown={e => (e.key === 'Enter' && (e.metaKey || e.ctrlKey) ? (e.preventDefault(), !primaryOff && primary()) : e.altKey && /^Arrow(Up|Down)$/.test(e.key) && !(e.target as HTMLElement).closest('textarea, input') && (e.preventDefault(), stepDet(e.key === 'ArrowUp' ? 1 : -1)))}>
@@ -300,14 +285,20 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
           ))}
         </div>
         {paused}
-        <div className={`ship-banner small ${warn ? 'warn' : 'muted'}`}>
-          {notes.map((n, i) => (
-            <Fragment key={i}>
-              {i > 0 && ' · '}
-              {n}
-            </Fragment>
+        <ul className="ship-checks small">
+          {checks.map(x => (
+            <li key={x.key} className="ship-check" data-tone={x.tone}>
+              {x.tone === 'run' ? <Glyph s="running" quiet /> : <Icon name={x.tone === 'ok' ? 'check' : x.tone === 'plain' ? 'info' : 'alertCircle'} size={12} />}
+              <span>{x.text}</span>
+              {x.act && acts[x.key]?.do && (
+                <button type="button" disabled={acts[x.key]!.off} onClick={acts[x.key]!.do} data-tip={acts[x.key]!.tip}>
+                  {acts[x.key]!.busy && <span className="btn-spin" aria-hidden />}
+                  {x.act}
+                </button>
+              )}
+            </li>
           ))}
-        </div>
+        </ul>
         <QuickCheck call={call} ws={ws.id} left={all.filter(f => !on.has(f.path)).map(f => f.path)} fp={ws.stat?.fp} onFile={(p, line) => (all.some(f => f.path === p) ? () => (setDet('full'), setOpen(p), setSpot(line ? { path: p, line } : null)) : undefined)} />
         {err && <div className="warn small">{err}</div>}
         {bodyDone && <div className="muted small">{bodyDone}</div>}

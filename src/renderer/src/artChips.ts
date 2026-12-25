@@ -29,6 +29,18 @@ export function artPick(files: File[], links: Link[], chip: ArtChip, filter = ''
   return { cards, counts, words }
 }
 
+// R159: the read files' contents the strip lets go of (data URLs, up to 2 MB each): asked, their keys, the one used longest
+// ago first; live: the list's now (a rewritten file's old version isn't); keep: those in sight or shown big, never dropped
+export function artStale(asked: Iterable<string>, live: ReadonlySet<string>, keep: ReadonlySet<string>, cap = 60) {
+  const here = [...asked]
+  const gone = here.filter(k => !live.has(k) && !keep.has(k))
+  const left = here.filter(k => !gone.includes(k))
+  return [...gone, ...left.filter(k => !keep.has(k)).slice(0, Math.max(0, left.length - cap))]
+}
+
+// a card in view, or out of it: how many show each file (the strip's and Larger's over it), so one leaving keeps the other's
+export const inSight = (m: Map<string, number>, k: string, on: boolean) => void (n => (n > 0 ? m.set(k, n) : m.delete(k)))((m.get(k) ?? 0) + (on ? 1 : -1))
+
 // From Laki's rows: proof/<turn>/ (one a turn), briefs/<id>/, flows/*.json, canvas.html
 export function lakiRows(files: File[]) {
   const top = (f: File) => f.path.split('/')

@@ -12,11 +12,11 @@ import { type IconName, type MenuItem, Icon, IconButton, keep, load, ON, Project
 import { type ReactNode, useState, useMemo, useRef, useEffect, useId, useSyncExternalStore } from 'react'
 import { type Preview, type PreviewAct, previewOf } from './palettePreview'
 import type { SettingRow, settingRows } from './paletteSettings'
-import { clock, type PalKind, paletteGroups, paletteKey, fuzzy, PAL_RECENT, needsSorted, prNo, rowFact } from './text'
+import { clock, type PalKind, paletteGroups, paletteKey, fuzzy, PAL_RECENT, needsSorted, prNo, rowFact, schedName, soon } from './text'
 import { Glyph, rollup } from './Glyph'
 import { copyDiagnostics, Modal } from './panels'
 import { type Action, wsName } from './appCtx'
-import { aiOn, botsOn, HOME_ACCOUNT, AGENT_NAMES, type View } from '../../shared/types'
+import { aiOn, botsOn, HOME_ACCOUNT, AGENT_NAMES, recorded, type View } from '../../shared/types'
 const LAB_PAGES = [['calendar', 'Calendar', 'calendar'], ['todoList', 'To-dos', 'listChecks'], ['specs', 'Specs & Brainstorms', 'spec']] as const
 import { cmdMap, keyShow } from '../../shared/keys'
 import { opLeft, opWords, reviewQueue } from '../../shared/nextStep'
@@ -240,7 +240,7 @@ export function settingItem({ call, toast, setDialog }: AppCtx, r: SettingRow): 
 
 // ⌘K's items: for the workspace you're in first, then every workspace, tab and action
 export function paletteItems(app: AppCtx): PaletteItem[] {
-  const { reviewGo, accountsOf, achKept, aiDock, allows, call, canOverlap, checkOverlaps, closePreview, closeTabs, copyTab, devRunning, devTab, dock, done, fail, editLayout, editor, editScripts, extMenus, extRun, find, floated, floatTab, flowItems, flowMenu, flowsHere, flowsOn, full, gallery, git, gitOpAct, hereCtx, keyText, kh, layoutMenu, live, needing, newTabActions, newWs, nextNeed, openIn, openPort, openProject, order, panelHost, prAct, previewed, prFix, project, projOf, quickNew, restore, run, runFlow, runScript, selectTab, sendLater, setDialog, setFind, setFolded, setOnboard, setSharing, setSideOpen, setTimers, settings, setVideo, setWsId, showInfo, showPanel, sideOpen, specsOn, staleMin, tab, tabMenu, targets, timers, toast, toggleArtifacts, toggleFull, video, view, ws, wsActions, wsMenu } = app
+  const { reviewGo, accountsOf, achKept, aiDock, allows, call, canOverlap, checkOverlaps, closePreview, closeTabs, copyTab, devRunning, devTab, dock, done, fail, editLayout, editor, editScripts, extMenus, extRun, find, floated, floatTab, flowItems, flowMenu, flowsHere, flowsOn, full, gallery, git, gitOpAct, hereCtx, keyText, kh, layoutMenu, live, needing, needsYou, newTabActions, newWs, nextNeed, openIn, openPort, openProject, order, panelHost, prAct, previewed, prFix, project, projOf, quickNew, restore, run, runFlow, runScript, selectTab, sendLater, setDialog, setFind, setFolded, setOnboard, setSharing, setSideOpen, setTimers, settings, setVideo, setWsId, showInfo, showPanel, sideOpen, specsOn, staleMin, tab, tabMenu, targets, timers, toast, toggleArtifacts, toggleFull, video, view, ws, wsActions, wsMenu } = app
   const items: PaletteItem[] = []
   const cmds = cmdMap(settings.cmdKeys)
   const a = (x: Action & { id?: string; on?: string }) => items.push({ ...x, hint: (x.id && cmds[x.id] && keyShow(cmds[x.id])) || (x.hint ?? 'action') }) // id: a key can be given it (Settings › Keys)
@@ -282,6 +282,18 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
     const w = live.find(w => w.id === t.workspace)
     if (w) items.push({ kind: 'tab', tab: t.id, acts: { changes: () => (selectTab(t.id), showPanel('changes')), ship: () => (selectTab(t.id), setDialog('ship')) }, more: t.workspace === ws?.id ? () => tabMenu([t.id]) : undefined, label: `${wsName(w)} / ${t.name}`, hint: t.last ? t.last.slice(0, 80) : 'tab', glyph: tabGlyph(t), mark: <ProjectMark p={projOf(w)} />, run: () => selectTab(t.id) })
   }
+  // F79: a project's page, a scheduled task, a workflow by its name (what Recording mode hides left out)
+  const place = (it: Omit<PaletteItem, 'kind'>) => items.push({ ...it, kind: 'place' })
+  const seen = view && recorded(view)
+  const pname = (id?: string) => seen?.projects.find(p => p.id === id)?.name
+  for (const p of seen?.projects ?? []) {
+    if (p.kind || p.archived) continue
+    const mine = seen!.workspaces.filter(w => w.project === p.id && !w.archived)
+    const need = seen!.tabs.filter(t => mine.some(w => w.id === t.workspace) && needsYou(t)).length
+    place({ label: `Project: ${p.name}`, hint: [`${mine.length} workspace${mine.length === 1 ? '' : 's'}`, need && `${need} need${need === 1 ? 's' : ''} you`].filter(Boolean).join(' · '), mark: <ProjectMark p={p} />, run: () => setDialog({ project: p.id }) })
+  }
+  for (const s of seen?.schedules ?? []) if (!s.archived && (!s.project || pname(s.project))) place({ label: `Scheduled: ${schedName(s, view?.widgets)}`, icon: 'clock', hint: [s.on ? s.next && `next ${soon(s.next)}` : 'off', pname(s.project)].filter(Boolean).join(' · '), run: () => setDialog({ schedules: '', edit: s.id }) })
+  if (flowsOn) for (const f of flowItems) if (f.source !== 'builtin' && (!f.project || pname(f.project))) place({ label: `Workflow: ${f.name}`, icon: 'flow', hint: f.stats?.paused ? 'paused' : (pname(f.project) ?? 'yours'), run: () => setDialog({ workflows: '', wf: { id: f.id, source: f.source, ...(f.project && { project: f.project }) } }) })
   a({ label: 'Next that needs you', icon: 'bell', hint: kh('next'), run: nextNeed })
   a({ label: 'Search chats', icon: 'search', hint: kh('chatSearch'), run: () => setDialog('chats') })
   a({ id: 'shown', label: 'Recently shown: what agents opened in Laki', icon: 'eye', run: () => setDialog('shown') })

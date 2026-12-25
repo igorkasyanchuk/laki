@@ -25,6 +25,7 @@ import type { PhoneFile } from './phoneFile.ts'
 import { plainPush, type Push, pushText, tapOf } from './push.ts'
 import { redact } from './share.ts'
 import { SECRETS } from '../shared/secrets.ts'
+import { type Sent, sentWords } from '../shared/queueText.ts'
 import { heardWords } from './voiceNote.ts'
 
 // the Bot API: Telegram's, or tests' fake on this Mac (LAKI_TELEGRAM_API, as fun.ts' LAKI_MEME_API)
@@ -528,7 +529,7 @@ async function take(u: Update, gap: boolean) {
     return void (await started(project, words, branch).then(r => sayIn(m, r), e => sayIn(m, `Not started: ${esc(scrub((e as Error).message))}`)))
   }
   const f = state.telegram?.focus && shownWs(state.telegram.focus) && agentsOf(state.telegram.focus)[0]
-  if (f) return void (await act('send', { target: f.id, whenIdle: true, ...turnPrefix(words) }).then(() => react(m), e => sayIn(m, `Not sent: ${esc(scrub((e as Error).message))}`))) // U66: !model, !effort
+  if (f) return void (await act('send', { target: f.id, whenIdle: true, steer: true, ...turnPrefix(words) }).then(() => react(m), e => sayIn(m, `Not sent: ${esc(scrub((e as Error).message))}`))) // U66: !model, !effort
   return void whereTo(m, words)
 }
 // a reply's words (and its photo's or file's path) to its tab: a waiting ask's choice when it names one (its number or
@@ -552,8 +553,9 @@ async function deliver(tab: string, m: TgMessage, heardText?: string) {
   if (no) return void (await act('answer', { tab, n: no.n, label: no.label, say: text }), pickedFor(tab, `Picked: ${no.label}: “${clip80(redact(text))}”`))
   if (f) text = `${text ? `${text}\n` : ''}${await fileIn(f, !m.photo?.length && m.document?.file_name, t.workspace)}`
   if (!text) throw new Error('nothing to send')
-  await act('send', { target: tab, whenIdle: true, ...turnPrefix(text) }) // U66: !model, !effort for this turn
-  if (ask) void sayIn(m, `Queued: ${esc(t.name)} asks something first (${tgAnswers() ? "reply to its question's message with a choice's number to answer it" : `${plainWhy()}: answer it on the Mac`}).`)
+  const r = await act('send', { target: tab, whenIdle: true, steer: true, ...turnPrefix(text) }) as Sent // U66: !model, !effort for this turn
+  if (r?.queued && !ask) void sayIn(m, `${esc(sentWords(r, t.name))}.`)
+  if (ask) void sayIn(m, `In Laki's queue: ${esc(t.name)} asks something first (${tgAnswers() ? "reply to its question's message with a choice's number to answer it" : `${plainWhy()}: answer it on the Mac`}).`)
 }
 // a photo or a file from the chat into Laki's images or files (core's imageSave, fileSave): its path. Telegram gives a
 // bot 20 MB at most
@@ -636,15 +638,16 @@ function projectView(id: string, page = 0): NavView | undefined {
   }
 }
 // M36: its local branches no worktree has, the first PAGE: a tap, then the next message is the task on it
-async function branchesView(id: string): Promise<NavView | undefined> {
+async function branchesView(id: string, page = 0): Promise<NavView | undefined> {
   const p = projectsOk().find(x => x.id === id)
   if (!p) return
   const r = await act<{ branches: string[]; out: Record<string, unknown> }>('branches', { project: p.id })
   const free = r.branches.filter(b => !Object.hasOwn(r.out, b))
-  const more = free.length - PAGE
+  const at = pageOf(free.length, page)
+  const pk = kOf(`p:${p.id}`)
   return {
-    text: `<b>${esc(p.name)}</b>: ${free.length ? 'a new workspace on which branch?' : 'no local branch is free: each one is checked out somewhere.'}${more > 0 ? `\n…and ${more} more: /new ${esc(p.name)} --branch &lt;name&gt; &lt;task&gt;` : ''}`,
-    kb: [...free.slice(0, PAGE).map(b => [btn(`🌿 ${b}`, `nav:nb:${kOf(`b:${p.id}\n${b}`)}`)]), [btn(`⬅ ${p.name}`, `nav:p:${kOf(`p:${p.id}`)}`)]],
+    text: `<b>${esc(p.name)}</b>: ${free.length ? 'a new workspace on which branch?' : 'no local branch is free: each one is checked out somewhere.'}`,
+    kb: [...free.slice(at * PAGE, (at + 1) * PAGE).map(b => [btn(`🌿 ${b}`, `nav:nb:${kOf(`b:${p.id}\n${b}`)}`)]), ...pager(free.length, at, n => `nav:b:${pk}:${n}`), [btn(`⬅ ${p.name}`, `nav:p:${pk}`)]],
   }
 }
 // the last thing its agent said (the Reader's chat), for its card
@@ -784,7 +787,7 @@ async function nav(q: Tap, gap: boolean) {
     const [id, branch] = kind === 'nb' ? (idOfK(a, 'b')?.split('\n') ?? []) : [p] // no branch has a line break
     const proj = projectsOk().find(x => x.id === id)
     if (!proj) return old()
-    if (kind === 'b') return show(await branchesView(proj.id))
+    if (kind === 'b') return show(await branchesView(proj.id, Number(c) || 0))
     newIn = { project: proj.id, ...(branch && { branch }), until: Date.now() + TEN_MIN }
     ans()
     return void say(`Send the task for <b>${esc(proj.name)}</b>${branch ? `, on <code>${esc(branch)}</code>` : ''}: type it or send a voice note. /cancel drops it.`)
@@ -814,7 +817,7 @@ async function nav(q: Tap, gap: boolean) {
     }
     const t = shownWs(target) ? agentsOf(target)[0] : undefined
     if (!t) return ans('That workspace has no agent now')
-    await act('send', { target: t.id, text: x.text, whenIdle: true })
+    await act('send', { target: t.id, text: x.text, whenIdle: true, steer: true })
     pend.delete(a)
     T().focus = target
     save()

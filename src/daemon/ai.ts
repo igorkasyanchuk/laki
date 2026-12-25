@@ -12,15 +12,15 @@ import { type ChildProcess, type ChildProcessByStdio, execFile, spawn } from 'no
 import type { Readable } from 'node:stream'
 import { createHash, randomBytes } from 'node:crypto'
 import { readFile as readFileAsync } from 'node:fs/promises'
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { abortAfter, readJson, rotateLog, writeAtomic } from '../shared/conn.ts'
-import { basename, dirname, extname, join, sep } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile, codexFlag, probesReady } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { chatOut, type ChatSent } from '../shared/aiPartial.ts'
-import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, wsLose, wsLoseParts } from '../shared/tools.ts'
+import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, type UpdateDone, updatedLine, wsLose, wsLoseParts } from '../shared/tools.ts'
 import { agentOffSaid, agentOn, AI_AT_ONCE, codexCost, isAgent } from '../shared/types.ts'
 import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
@@ -65,6 +65,8 @@ import { botAct, helperClose } from './botActs.ts'
 import { turnRec } from './botTurns.ts'
 import { keepTrace, lazyTools, memoryNote, traceAdd, traceNote } from './aiGroups.ts'; import { focusTurn } from './botFocus.ts'
 import { botNewMade, botRotate } from './botWork.ts'
+import { botAttached, imageOk } from './botAttach.ts'
+import { doingEnd, doingOver, doingStart } from './botDoing.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
 
 const keyPath = join(dir, 'ai-key')
@@ -115,8 +117,8 @@ export type Reply = { error?: ApiError; model?: string; usage?: Usage; text?: un
 export const errOf = (e?: ApiError) => (typeof e === 'string' ? e : e?.message)
 // a line of claude -p's stream-json or codex exec's --json, as it may come
 type CliUsage = { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number; cached_input_tokens?: number /* codex's: of input_tokens */ }
-type ClaudeLine = { type?: string; subtype?: string; session_id?: string; model?: string; message?: { content?: { type?: string; id?: string; name?: unknown; input?: unknown; tool_use_id?: string; content?: unknown }[]; usage?: CliUsage }; result?: string; is_error?: boolean; total_cost_usd?: number; usage?: CliUsage }
-type CodexLine = { type?: string; thread_id?: string; message?: string; usage?: CliUsage; item?: { type?: string; text?: string; server?: string; tool?: string; arguments?: unknown; result?: unknown; error?: unknown }; error?: { message?: string } }
+type ClaudeLine = { type?: string; subtype?: string; session_id?: string; model?: string; message?: { content?: { type?: string; id?: string; name?: unknown; input?: unknown; tool_use_id?: string; is_error?: boolean; content?: unknown }[]; usage?: CliUsage }; result?: string; is_error?: boolean; total_cost_usd?: number; usage?: CliUsage }
+type CodexLine = { type?: string; thread_id?: string; message?: string; usage?: CliUsage; item?: { id?: string; type?: string; text?: string; server?: string; tool?: string; arguments?: unknown; result?: unknown; error?: unknown }; error?: { message?: string } }
 const target = (backend = state.settings?.ai?.backend): Target => {
   if (backend !== 'endpoint') return { url: api(), key: readKey(), model: state.settings?.ai?.models?.openrouter || AI_MODEL, or: true, name: 'OpenRouter', redirect: 'follow' }
   const e = state.settings?.aiEndpoint
@@ -343,7 +345,7 @@ function thread(id = ''): Thread {
 // the AI page's chat as the daemon starts: what was waiting in it goes (main.ts)
 export const aiResume = () => void (Array.isArray(readJson<{ queued?: unknown }>(chatPath)?.queued) && thread('')) // only with something queued: else it loads as it's first asked for
 function changed(t: Thread) {
-  t.chat = t.chat.slice(-KEEP)
+  if (threads.get(t.id) !== t) return; t.chat = t.chat.slice(-KEEP) // R169: deleted (aiForget) while its turn ran: its last words go nowhere, its file stays gone
   const queued = [...(t.going ?? []), ...(t.queue ?? [])].filter(q => q.rpc === aiHooks.local).map(({ rpc: _, at: __, ...q }) => q)
   try {
     if (!botIdOf(t.id) || botOf(t.id)) writeAtomic(t.file, JSON.stringify({ chat: t.chat, resume: t.resume, at: t.at, ended: t.ended, ...(t.sum && { sum: t.sum }), ...(queued.length && { queued }) }), 0o600) // R7: whole or not at all; a deleted bot's: its folder is in the Trash
@@ -359,7 +361,7 @@ const parts = new Map<string, { seq: number; n: number; sent?: string }>()
 const chatsSent = new Map<string, ChatSent>() // R154: each chat as its last event left it in the windows
 const chatEv = (t: Thread) => (o => (chatsSent.set(t.id, o.sent), o.ev))(chatOut(chatsSent.get(t.id), t.chat))
 function partOut(id: string, text: string) {
-  const p = parts.get(id) ?? { seq: 0, n: 0 }
+  const p = parts.get(id) ?? { seq: 0, n: 0 }; if (!threads.has(id)) return // R169: deleted
   parts.set(id, p)
   const whole = p.sent === undefined || p.n % 50 === 0 || !text.startsWith(p.sent) // a new round's text: whole
   p.seq++
@@ -527,11 +529,11 @@ export function aiTick(now = Date.now()) {
       if (!working) threads.delete(t.id) // read again from its file when opened: ended there too
     }
 }
-// a spec or brainstorm deleted: its chat with it
+// a bot, extension, spec or brainstorm deleted: its chat with it, what it had queued too. R169: what was sent of it goes, its
+// numbers stay for an id that can come back (all but a bot's): a window that followed the old one takes the new one's events
 export function aiForget(id: string) {
-  busy.get(id)?.()
-  threads.delete(id)
-  parts.delete(id)
+  busy.get(id)?.(), (t => t && (t.queue = undefined))(threads.get(id)), threads.delete(id)
+  botIdOf(id) ? (parts.delete(id), chatsSent.delete(id)) : (Object.assign(parts.get(id) ?? {}, { sent: undefined }), Object.assign(chatsSent.get(id) ?? {}, { msgs: [] }))
 }
 
 // the page's: the conversation, whether it works, the key's there, the last calls and totals
@@ -609,8 +611,8 @@ export const tgRpcs = new WeakSet<Rpc>()
 export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; target?: string /* A26: the box's thread for a router's message */; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom; client?: string /* X12: a trusted client's request */; batch?: true /* U11: a several-questions card's answer: yours, but no act's OK */; again?: true /* R58: bots.ts RETRY */ }, rpc: Rpc, was?: AiMsg /* R43: the message as it is in this chat already (botRoute.ts) */, onAccepted?: () => void /* R48: it's in a turn or the queue now; a refusal before that leaves it as it was */): Promise<{ text?: string; queued?: number; cost?: number }> {
   const s = state.settings?.ai ?? {}
   if (!aiOn(state.settings)) throw new Error('Laki AI is off: Settings › AI')
-  const ask = (p.text ?? '').trim()
-  const images = (p.images ?? []).filter(imageOk)
+  let ask = (p.text ?? '').trim()
+  let images = p.images ?? []
   if (!ask && !images.length) throw new Error('ask something')
   const t = thread(p.chat)
   const bot = botOf(t.id)
@@ -623,6 +625,10 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   if (elsewhere && !p.queue) throw new Error(`${bot.name} is at work in ${botThreadOf(at) ? `its thread “${bot.threads?.find(x => x.id === botThreadOf(at))?.title ?? botThreadOf(at)}”` : 'its main chat'}: send it once that's done, or Stop it there`)
   // 4.2: a secret never goes to a bot's model: its vault takes it (the box's Save to vault…, its Settings › Vault)
   if (bot && secretsIn(ask).length) throw new Error(`a secret in it (${secretsIn(ask)[0].kind}): it never goes to ${bot.name}. ${tgRpcs.has(rpc) ? "Add it in Laki's window: the bot's Settings › Vault" : 'Save to vault… keeps it for its requests'}`)
+  // R163: yours to a bot: its files into its artifacts, now (before it waits in the queue); any other's: only pictures it may have
+  if (bot && !p.origin && !p.laki && !p.sender) ({ text: ask, images } = botAttached(bot.id, ask, images))
+  else images = images.filter(i => imageOk(i, bot?.id))
+  if (!ask && !images.length) throw new Error('ask something')
   if (p.queue && (busy.has(t.id) || elsewhere)) {
     if ((t.queue ??= []).length >= QUEUE_MAX) throw new Error(`${QUEUE_MAX} messages wait already: let it answer first`)
     t.queue.push({ text: ask, images, context: typeof p.context === 'string' ? p.context : undefined, rpc, ...(p.origin && { origin: p.origin }), ...(p.laki && { laki: true }), ...(typeof p.target === 'string' && p.target && { target: p.target }), at: Date.now() })
@@ -648,7 +654,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     onAccepted?.() // in its chat from here
     const r = await dispatch(bot, t.id, ask, images, p.target, (o, was, ok) => aiAsk(o, rpc, was, ok), usd => botSpend(t.id, usd))
     const m = r?.here // it's in the chat already: the turn takes it over, or, refused, it goes (who sent it has the error and its words)
-    if (m) return aiAsk({ ...p, target: 'here' }, rpc, m).finally(() => m.routing && t.chat.includes(m) && (unsay(t, m), changed(t), setImmediate(() => drain(t)))) // no turn whose end sends what waited
+    if (m) return aiAsk({ ...p, text: ask, images, target: 'here' }, rpc, m).finally(() => m.routing && t.chat.includes(m) && (unsay(t, m), changed(t), setImmediate(() => drain(t)))) // no turn whose end sends what waited
     if (r) setImmediate(() => drain(t))
     if (r) return r.stopped ? Promise.reject(new Error('stopped')) /* as a turn's own Stop ends */ : r
   }
@@ -714,7 +720,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     Object.assign(call, { model: r.model, in: r.in, out: r.out, ...(r.cached && { cachedIn: r.cached }), cost: r.cost, ...(r.est && { est: true as const }), tools: r.calls, ms: Date.now() - t0 })
     t.rec = void t.rec?.end({ text: r.text, cost: r.cost, model: r.model, ...(call.error && { error: call.error }) })
     if (r.in) (t.lastIn = r.last ?? r.in), (t.lastModel = r.model) // its context now, and whose (A92): the last request's prompt, cached tokens in it (every backend's in counts them)
-    busy.delete(t.id)
+    busy.delete(t.id), doingOver(t.id)
     if (bot) botKeyDrop(t.id) // F16: its key goes with its turn
     const yes = ctl.signal.aborted ? [] : (t.autoYes ?? [])
     t.autoYes = undefined
@@ -811,31 +817,21 @@ export function aiRewind(p: { chat?: string; at: number; text?: string }) {
   return { dropped }
 }
 
-// a pasted image is the daemon's own (imageSave: <data>/images): nothing else of the Mac goes to a model
-function imageOk(path: unknown) {
-  if (typeof path !== 'string') return false
-  try {
-    return realpathSync(path).startsWith(realpathSync(join(dir, 'images')) + sep)
-  } catch {
-    return false
-  }
-}
-
 // a tool the model asked for, shown in the conversation; its result (or failure) goes back to the model
 // a read tool runs under the ask's Stop (core.ts toolStop: its commands and requests end with it); a write runs to its
 // end (a wsNew half made would be worse), its result dropped
 async function runTool(t: Thread, list: Tool[], name: string, args: unknown, signal?: AbortSignal) {
-  const tool = list.find(x => x.name === toolNow(name))
-  say(t, 'tool', `${name} ${JSON.stringify(args ?? {})}`)
+  const tool = list.find(x => x.name === toolNow(name)), call = randomBytes(6).toString('hex') // U167: its line in the window
+  doingStart(t.id, call, name, args), say(t, 'tool', `${name} ${JSON.stringify(args ?? {})}`)
   try {
     if (!tool) throw new Error(`no tool ${name}`)
     const r = await (tool.does === 'read' && signal ? toolStop.run(signal, () => tool.run(args ?? {})) : tool.run(toolArgs(name, args) ?? {})) // A70: an old name's arguments
     const text = typeof r === 'string' ? r : JSON.stringify(r)
     const max = tool.max ?? TOOL_TEXT
-    t.rec?.call(name, args, text), traceAdd(t, name, args, text) // F45, A62: what it saw
+    doingEnd(t.id, call), t.rec?.call(name, args, text), traceAdd(t, name, args, text) // F45, A62: what it saw
     return text.length > max ? `${text.slice(0, max)}\n[truncated: shown ${max} of ${text.length} chars]` : text
   } catch (e) {
-    return (f => (t.rec?.call(name, args, f), traceAdd(t, name, args, f), f))(`failed: ${(e as Error).message}`)
+    return (f => (doingEnd(t.id, call, true), t.rec?.call(name, args, f), traceAdd(t, name, args, f), f))(`failed: ${(e as Error).message}`)
   }
 }
 
@@ -1754,12 +1750,12 @@ async function claude(o: Opts) {
   const sk = sessionKey(o)
   const resume = o.t.resume
   const prompt = o.images.length ? `${o.ask}\n\nImages (read them): ${o.images.join(' ')}` : o.ask
-  const box = await boxOf(o, true, () => [cfg, sys.file, o.images.length ? join(dir, 'images') : undefined])
+  const box = await boxOf(o, true, () => [cfg, sys.file, ...o.images])
   const cfg = secretFile(JSON.stringify({ mcpServers: { ...box?.tools, laki: box?.bridge.server ?? mcpServer(o.t.id, true) } }), 'json')
   const sys = await sysArgs(system(o.t))
   // Laki only: Read; Ask me: its own tools, each new kind asked (laki_permission); Full: none asked. Its folders and projects added
   const own = box ? [...[...box.writes, ...box.reads].flatMap(d => ['--add-dir', d]), ...(box.level === 'full' ? ['--permission-mode', 'bypassPermissions'] : [])] : ['--tools', 'Read']
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--mcp-config', cfg, '--strict-mcp-config', ...own, ...(o.images.length ? ['--add-dir', join(dir, 'images')] : []), '--allowedTools', 'mcp__laki', '--permission-prompt-tool', 'mcp__laki__laki_permission', ...sys.args, ...(model ? ['--model', model] : []), ...effortArgs('claude', o.effort), ...(resume[sk] ? ['--resume', resume[sk]] : []), '--', prompt]
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--mcp-config', cfg, '--strict-mcp-config', ...own, ...[...new Set(o.images.map(dirname))].flatMap(d => ['--add-dir', d]), '--allowedTools', 'mcp__laki', '--permission-prompt-tool', 'mcp__laki__laki_permission', ...sys.args, ...(model ? ['--model', model] : []), ...effortArgs('claude', o.effort), ...(resume[sk] ? ['--resume', resume[sk]] : []), '--', prompt]
   const r = o.r
   let failed = ''
   try {
@@ -1770,8 +1766,9 @@ async function claude(o: Opts) {
       if (j.type === 'assistant' && j.message?.usage) r.last = (u => (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0))(j.message.usage)
       if (j.type === 'assistant')
         for (const b of j.message?.content ?? []) {
-          if (b.type === 'tool_use') (r.calls++, say(o.t, 'tool', `${String(b.name).replace(/^mcp__laki__/, '')} ${JSON.stringify(b.input ?? {})}`), b.id && o.t.rec && used.set(b.id, b))
+          if (b.type === 'tool_use') (r.calls++, b.id && doingStart(o.t.id, b.id, b.name, b.input), say(o.t, 'tool', `${String(b.name).replace(/^mcp__laki__/, '')} ${JSON.stringify(b.input ?? {})}`), b.id && o.t.rec && used.set(b.id, b))
         }
+      if (j.type === 'user') for (const b of j.message?.content ?? []) if (b.type === 'tool_result' && b.tool_use_id) doingEnd(o.t.id, b.tool_use_id, b.is_error === true)
       if (j.type === 'user' && o.t.rec) // F45: a tool's result, with its call
         for (const b of j.message?.content ?? []) (u => u && (used.delete(b.tool_use_id!), o.t.rec?.call(String(u.name).replace(/^mcp__laki__/, ''), u.input, typeof b.content === 'string' ? b.content : JSON.stringify(b.content ?? ''))))(b.type === 'tool_result' && b.tool_use_id ? used.get(b.tool_use_id) : undefined)
       if (j.type === 'result') {
@@ -1798,7 +1795,7 @@ async function codex(o: Opts) {
   const model = o.model
   const sk = sessionKey(o)
   const resume = o.t.resume
-  const box = await boxOf(o, false, () => [tokenFile, mineFile])
+  const box = await boxOf(o, false, () => [tokenFile, mineFile, ...o.images])
   const m = box?.bridge.server ?? mcpServer(o.t.id)
   const toml = (v: unknown) => JSON.stringify(v) // a TOML basic string or array of them reads as JSON does
   const { LAKI_TAB_TOKEN: token, LAKI_AI_KEY: key, ...rest } = m.env as Record<string, string> // S13: a file's path in its -c flags, not the token (nor a bot's key)
@@ -1836,9 +1833,9 @@ async function codex(o: Opts) {
     await cli<CodexLine>(o, 'codex', args, j => {
       if (j.type === 'thread.started' && j.thread_id) (resume[sk] = j.thread_id), usageSkip(j.thread_id)
       const it = j.item
-      if (j.type === 'item.started' && it?.type === 'mcp_tool_call') (r.calls++, say(o.t, 'tool', `${it.server && it.server !== 'laki' ? `mcp__${it.server}__` : ''}${it.tool} ${JSON.stringify(it.arguments ?? {})}`))
+      if (j.type === 'item.started' && it?.type === 'mcp_tool_call') (r.calls++, doingStart(o.t.id, String(it.id), it.server === 'laki' ? it.tool : `mcp__${it.server}__${it.tool}`, it.arguments), say(o.t, 'tool', `${it.server && it.server !== 'laki' ? `mcp__${it.server}__` : ''}${it.tool} ${JSON.stringify(it.arguments ?? {})}`))
       if (j.type === 'item.completed' && it?.type === 'agent_message') r.text = it.text ?? ''
-      if (j.type === 'item.completed' && it?.type === 'mcp_tool_call') o.t.rec?.call(`${it.server && it.server !== 'laki' ? `mcp__${it.server}__` : ''}${it.tool}`, it.arguments, JSON.stringify(it.result ?? it.error ?? '')) // F45
+      if (j.type === 'item.completed' && it?.type === 'mcp_tool_call') doingEnd(o.t.id, String(it.id), !!it.error), o.t.rec?.call(`${it.server && it.server !== 'laki' ? `mcp__${it.server}__` : ''}${it.tool}`, it.arguments, JSON.stringify(it.result ?? it.error ?? '')) // F45
       if (j.type === 'turn.completed') (r.in += j.usage?.input_tokens ?? 0), (r.out += j.usage?.output_tokens ?? 0), (r.cached = (r.cached ?? 0) + (j.usage?.cached_input_tokens ?? 0))
       if (j.type === 'turn.failed' || j.type === 'error') failed = j.error?.message ?? j.message ?? 'failed'
     }, box).catch(e => {
@@ -1863,6 +1860,7 @@ async function acp(o: Opts) {
   mkdirSync(cwd, { recursive: true, mode: 0o700 })
   const r = o.r
   const lines = new Map<string, AiMsg>() // a tool call's line in the chat, by its id: its update names it better (grok's use_tool)
+  let ends = false // U167: it says when a call ends
   const made: string[] = []
   const box = await boxOf(o, false, () => made) // its files (made below) read back: the profile's built as it starts, after them
   const resume = o.t.resume
@@ -1884,8 +1882,11 @@ async function acp(o: Opts) {
     file: (data, ext) => (f => (made.push(f), f))(secretFile(data, ext)),
     rm: f => rmSync(f, { force: true }),
     name: `Laki AI · ${o.backend}`,
-    onText: text => void (r.text = text),
+    onText: text => void ((r.text = text), ends || doingOver(o.t.id)),
+    onToolEnd: (id, failed) => ((ends = true), doingEnd(o.t.id, id, failed)),
     onTool: (id, name, input) => {
+      if (!ends && !lines.has(id)) doingOver(o.t.id) // an agent that says no call's end: its last one is over by now
+      doingStart(o.t.id, id, name, input)
       const text = `${name} ${JSON.stringify(input ?? {})}`.slice(0, 2000)
       const had = lines.get(id)
       if (had) return void (had.text !== text && ((had.text = text), changed(o.t)))
@@ -2185,12 +2186,12 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
   if (act.kind === 'bot' && Number(p.n) === 0 && p.window !== true) throw new Error("a new bot is made only from Laki's window: answer its card there") // its folders and projects: the user's own Yes
   // never ask's Yes as the turn ends: only a workspace the bot started (card() refuses another's; this holds it at the act)
   const target = act.kind === 'relay' ? undefined : state.workspaces.find(w => w.id === act.id)
-  if (p.auto && ['merge', 'automerge', 'ship', 'archive'].includes(act.kind) && notMine(t, target)) throw new Error(target ? refuseMine(act.label, 'not done') : `${act.label} is gone: not done. Say so in a line`)
+  if (p.auto && ['merge', 'automerge', 'ship', 'update', 'archive'].includes(act.kind) && notMine(t, target)) throw new Error(target ? refuseMine(act.label, 'not done') : `${act.label} is gone: not done. Say so in a line`)
   if (act.kind === 'batch') return batchPick(act.id, act.text ?? '', Number(p.n), rpc).then(said => (Object.assign(m.ask!, { picked: pick }), p.auto || say(t, 'user', pick), { said: (say(t, 'ai', said), true) }), (e: Error) => (p.auto && say(t, 'error', `${act.label}: ${e.message}`), Promise.reject(e))) // W8, S85: its picks past its caller's gates first: refused, the card stays open
   void ((m.ask.picked = pick), p.auto || say(t, 'user', pick))
   if (act.kind === 'route') return { said: (say(t, 'ai', await routePick(findBot(act.id), t.id, act, Number(p.n), (o, was, ok) => aiAsk(o, rpc, was, ok))), true) } // A26: a not-sure message's place
   const on = act.kind === 'widget'
-  const NOT: Partial<Record<AiAct['kind'], string>> = { run: 'Not run.', profile: 'Not saved.', merge: 'Not merged.', automerge: 'Not merged.', ship: 'Not shipped.', relay: 'Not sent.', routine: 'Not saved.', vault: 'Not saved.', bot: 'Not made.' }
+  const NOT: Partial<Record<AiAct['kind'], string>> = { run: 'Not run.', profile: 'Not saved.', merge: 'Not merged.', automerge: 'Not merged.', ship: 'Not shipped.', update: 'Not updated.', relay: 'Not sent.', routine: 'Not saved.', vault: 'Not saved.', bot: 'Not made.' }
   if (Number(p.n) !== 0) return say(t, 'ai', on ? `Left ${act.label} off.` : (NOT[act.kind] ?? `Kept ${act.label}.`)), { kept: true }
   // only what they were shown: its files may have changed since (an agent's write, a save, a source set). Then the
   // question again, as it reads now
@@ -2235,7 +2236,7 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
       say(t, 'ai', `Done: ${act.label}.`)
       return { done: true }
     }
-    if (act.kind === 'merge' || act.kind === 'automerge' || act.kind === 'ship' || act.kind === 'relay') {
+    if (act.kind === 'merge' || act.kind === 'automerge' || act.kind === 'ship' || act.kind === 'relay' || act.kind === 'update') {
       say(t, 'ai', await lakiDoes(act, rpc, p.auto ? { t, auto: true } : undefined))
       return { done: true }
     }
@@ -2421,7 +2422,7 @@ const prWords = (pr: { number: number; title?: string }) => `PR #${pr.number}${p
 const mine = (t: Thread, ws?: { fromBot?: { id: string } }) => (b => !!b && ws?.fromBot?.id === b.id)(botOf(t.id))
 const mayNow = (t: Thread, ws?: { fromBot?: { id: string } }) => !!t.own || (!t.hops && mine(t, ws))
 const notMine = (t: Thread, ws?: { fromBot?: { id: string } }) => !t.own && !!botOf(t.id) && !mine(t, ws)
-const NOT_MINE = " It isn't a workspace I started."
+export const NOT_MINE = " It isn't a workspace I started."
 // Bots' Activity (botActs.ts): what a bot did on a turn not the user's own message, where that turn came from
 const originOf = (p: { sender?: { name: string }; origin?: string; laki?: boolean }, ask: string, from: string) =>
   p.sender ? `another bot: ${p.sender.name}` : / \(another bot\)$/.test(p.origin ?? '') ? `another bot: ${p.origin!.replace(/ \(another bot\)$/, '')}` : p.origin === 'a routine' || p.origin === 'an event' ? `${p.origin === 'an event' ? 'event' : 'routine'}: ${/^\[Routine: ([^\]\n]*)\]/.exec(ask)?.[1] ?? '?'}` : p.laki ? (/^- Your check-in:/m.test(ask) ? 'check-in' : 'wake-up') : from.startsWith('Telegram') ? 'Telegram' : from
@@ -2434,10 +2435,10 @@ function botDid(t: Thread, a: Did) {
   botAct(b.id, { kind: a.kind, ...(ws && { ws: ws.id, project: ws.project }), label: a.label, origin: t.origin ?? 'Laki', ...(a.auto && { auto: true as const }), ...(t.turnAt && { turn: t.turnAt }) })
 }
 export const aiBotDid = (chat: string, a: Did) => botDid(thread(chat), a) // botWork's botMessage, main.ts' send
-const refuseMine = (what: string, not: string) => `${what} is not my workspace's and never ask is on: ${not}. Say so in a line`
+export const refuseMine = (what: string, not: string) => `${what} is not my workspace's and never ask is on: ${not}. Say so in a line`
 // a bot's tool asks about its turn (botWork.ts): the user's own or not, the hand-offs it came through; a card of its own
 export const aiTurn = (chat: string) => (t => ({ own: !!t.own, by: t.by, hops: t.hops ?? 0, signal: t.signal }))(asking(chat))
-export const aiCard = (chat: string, text: string, options: string[], act: AiAct) => card(asking(chat), text, options, act)
+export const aiCard = (chat: string, text: string, options: string[], act: AiAct, refuse?: string) => card(asking(chat), text, options, act, refuse)
 // W8: a card of Laki's own, no turn at work (a batch held by a failed step): its buttons wait for the user
 export function aiCardNow(chat: string, text: string, options: string[], act: AiAct) {
   const t = thread(chat)
@@ -2522,7 +2523,7 @@ async function lakiDo(a: AiAct, rpc: Rpc): Promise<string> {
     if (no) throw no
     return `Merged ${a.label}.`
   }
-  if (a.kind === 'automerge') return await rpc('wsSet', { id: a.id, autoLand: true }), `${a.label} merges when its checks pass (Merge when green).`
+  if (a.kind === 'update') return `${a.label}: ${updatedLine(await rpc<UpdateDone>('wsUpdate', { ws: a.id, fetch: true, ...(a.text === 'rebase' && { how: a.text }) }))}.`; if (a.kind === 'automerge') return await rpc('wsSet', { id: a.id, autoLand: true }), `${a.label} merges when its checks pass (Merge when green).`
   if (a.kind === 'ship') {
     const r = await rpc<{ held?: GateHeld[]; secrets?: { file?: string }[]; hooks?: string[] }>('ship', { ws: a.id, message: a.text })
     const no = held(r)

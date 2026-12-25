@@ -1,3 +1,27 @@
+/* E40: out of styles.css (first load), whole and in their order there: only this page draws them. First here: what follows wins a tie, as before */
+.sched-head { display: flex; align-items: baseline; gap: var(--sp-4); }
+.sched-failed { color: var(--error); }
+.sched-when { width: 100%; box-sizing: border-box; height: var(--h-l); }
+.schedule-examples { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin-top: -2px; }
+.grp-head.loose { cursor: default; }
+.sched-icon[data-kind='flow'] { --ic: var(--tc-purple); }
+.sched-icon[data-kind='panel'] { --ic: var(--tc-teal); }
+.sched-icon[data-kind='fork'] { --ic: var(--tc-blue); }
+.sched-icon[data-kind='folder'] { --ic: var(--tc-orange); }
+.sched-icon[data-kind='terminal'] { --ic: var(--tc-green); }
+.sched-icon:has(.widget-dot) { position: relative; }
+.sched-icon .widget-dot { top: -2px; right: -2px; }
+.sched-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: var(--fs-4); }
+.sched-meta { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; color: var(--muted); font-size: var(--fs-3); white-space: nowrap; }
+.sched-tags { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: 2px; }
+.sched-acts > .btn-spin { margin: 0 7px; }
+.sched-run { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; padding: var(--sp-4) var(--sp-6); font-size: var(--fs-3); }
+.sched-run-dot { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: var(--done); background: color-mix(in srgb, var(--done) 16%, transparent); }
+.sched-run.skipped { opacity: 0.6; }
+.sched-run.is-waiting .sched-run-dot { color: var(--waiting); }
+.sched-run.live { cursor: var(--cur-act); }
+.sched-more { align-self: flex-start; }
+.narrow .sched-acts { opacity: 1; }
 /* Scheduled tasks' page (Schedules.tsx): out of the window's first load, it loads with the page (npm run size) */
 /* from styles.css, in its order, before this file's own */
 .nw-chips { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: 0; border: none; background: none; }

@@ -6,7 +6,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSy
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { dayOf, type Meter, meterCost, meterNew, meterOf } from '../src/daemon/share.ts'
+import { dayOf, type Meter, meterCost, meterNew, meterOf, rowGuess } from '../src/daemon/share.ts'
 import { costOf, guardPrice, PRICE_OWN, partsOf, partsTokens, pricesDate, priceOf, priceYours } from '../src/shared/types.ts'
 import { fresh, sleep, until } from './helpers.ts'
 
@@ -55,7 +55,17 @@ test('prices: a long prompt at its own rates, by each request’s whole input; f
   near(costOf('claude-sonnet-4-5', partsOf('claude-sonnet-4-5', { in: 200_000 })), 3 * 0.2, 'sonnet 4.5 at 200K')
   near(costOf('claude-opus-5-5', partsOf('claude-opus-5-5', { in: 1e6, out: 1e6 }, true)), 2 * (4 + 20), 'opus 5.5 fast')
   near(costOf('claude-fable-5-2', partsOf('claude-fable-5-2', { out: 1e6, w1: 1e6 }, true)), 2 * (40 + 16), 'fable 5.2 fast')
-  assert.deepEqual(partsOf('claude-sonnet-5-5', { in: 5 }, true), { in: 5 }, 'no fast mode: as usual')
+  near(costOf('claude-opus-5-6', partsOf('claude-opus-5-6', { in: 1e6, out: 1e6 }, true)), 2 * costOf('claude-opus-5-6', { in: 1e6, out: 1e6 })!, 'R166: opus 5.6 fast')
+  // R166: a fast answer of a model with no fast rate: kept as fast, 1x in a report, 2x in a cap's count
+  const fast = partsOf('claude-sonnet-5-5', { in: 1e6, out: 1e6 }, true)
+  assert.deepEqual(fast, { inF: 1e6, outF: 1e6 })
+  const usual = costOf('claude-sonnet-5-5', { in: 1e6, out: 1e6 })!
+  near(costOf('claude-sonnet-5-5', fast), usual, 'its report: as usual')
+  const m = meterCost({ 'claude-sonnet-5-5': fast, 'claude-opus-5-6': { in: 1e6, inF: 1e6 } })
+  near(m.guess, usual, 'a cap adds the other half, of that one only')
+  assert.deepEqual(m.none, {}, 'it has a price')
+  near(rowGuess('claude-sonnet-9-9', { p: { outF: 1e6 } }), 2 * guardPrice('claude-sonnet-9-9').out, 'no price at all: its family’s dearest, twice')
+  assert.equal(rowGuess('claude-sonnet-5-5', { p: { in: 1e6, out: 5 } }), 0, 'a day kept before: as it read')
 })
 
 test("prices: claude's advisor calls each on their own model at its prices, keyed apart, never the context; codex's long prompt by its own request's size", () => {
@@ -419,9 +429,9 @@ test("meter: Grok's and Antigravity's chats by day and model for the Usage page 
   db.exec('CREATE TABLE steps (idx integer, metadata blob); CREATE TABLE gen_metadata (idx integer, data blob)')
   const sec = Math.floor(Date.now() / 1000)
   const step = (usage?: Uint8Array) => pb([1, pb([1, sec])], ...(usage ? [[9, usage] as [number, Uint8Array]] : []))
+  db.prepare('INSERT INTO gen_metadata VALUES (?, ?)').run(0, pb([1, pb([3, 1532], [19, new TextEncoder().encode('gemini-4-neon')])])) // its model's name first: a scan (every 200 ms) between the two inserts keeps the step under the model's number
   db.prepare('INSERT INTO steps VALUES (?, ?)').run(0, step()) // a step with no model call
   db.prepare('INSERT INTO steps VALUES (?, ?)').run(1, step(pb([1, 1532], [2, 600], [3, 100], [5, 300])))
-  db.prepare('INSERT INTO gen_metadata VALUES (?, ?)').run(0, pb([1, pb([3, 1532], [19, new TextEncoder().encode('gemini-4-neon')])]))
   db.close()
   const d0 = new Date()
   const key = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, '0')}-${String(d0.getDate()).padStart(2, '0')}`
@@ -1000,6 +1010,24 @@ test('prices (A88): guardPrice is the model’s own, else the dearest of its fam
   } finally {
     priceYours.of = undefined
   }
+})
+
+test('R166: a fast answer of a model with no fast rate counts twice in its workspace’s cap, its tab closed too', async t => {
+  const rig = await fresh(t, { env: { LAKI_METER_MS: '200' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its chat')
+  const spent = async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id).spend?.usd
+  await rig.rpc('wsSet', { id: ws.id, cap: 100 })
+  const dir = join(rig.home, '.claude/projects/-tmp-repo')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'chat-1.jsonl'), line({ type: 'assistant', timestamp: new Date().toISOString(), message: { id: 'a', model: 'claude-sonnet-5-5', usage: { input_tokens: 0, output_tokens: 100_000, speed: 'fast' } } }))
+  await rig.rpc('hook', { tab: tab.id, state: 'start', payload: { session_id: 'chat-1' } })
+  const twice = Math.round(2 * costOf('claude-sonnet-5-5', { out: 100_000 })! * 100) / 100
+  await until(async () => (await spent()) === twice, 'twice its cost')
+  await rig.rpc('tabNew', { ws: ws.id, preset: 'shell' })
+  await rig.rpc('tabClose', { id: tab.id })
+  assert.equal(await spent(), twice, 'closed: the same')
 })
 
 test('A88: an unpriced model trips a workspace cap and the daily one at a guess (~), Usage lists it unpriced; one notice asks its price; a price set replaces the guess, a closed tab’s too', async t => {

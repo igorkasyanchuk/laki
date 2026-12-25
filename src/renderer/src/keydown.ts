@@ -100,7 +100,7 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
     arrowdown: () => cmds?.jump(1) || (e.repeat && cmds?.any()) || moveWs(1), // held down past the last command: no further
   }
   const deskTabs = [...document.querySelectorAll<HTMLElement>('.desk-tabs > [role=tab]')].filter(x => x.offsetParent) // V60: My Desk shown: ⌘1…⌘9 its tabs
-  if (/^[1-9]$/.test(k)) act[k] = deskTabs.length ? () => (i => i !== undefined && deskTabs[i].click())(digitTab(k, deskTabs.length)) : () => (n => (n < 0 ? openReview() : groups[n] && selectGroup(groups[n])))(Number(k) - 1 - (reviewTab ? 1 : 0)) // the review's tab first: ⌘1
+  if (/^[1-9]$/.test(k)) act[k] = deskTabs.length ? () => (i => i !== undefined && deskTabs[i].click())(digitTab(k, deskTabs.length)) : () => (n => (n < 0 || groups[n]) && (isPlace(dialog) && setDialog(null), n < 0 ? openReview() : selectGroup(groups[n])))(Number(k) - 1 - (reviewTab ? 1 : 0)) // the review's tab first: ⌘1
   if (!act[k] || (e.shiftKey && k !== 'arrowup' && k !== 'arrowdown' && k !== '+')) return
   if (k === 'd' && (e.target as HTMLElement | null)?.closest?.('.profile-row')) return // U27: Settings' profile row duplicates it
   const t = e.target as HTMLElement | null // ⌘↑/⌘↓ in a text field move its cursor (xterm's own textarea isn't one)

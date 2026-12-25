@@ -53,3 +53,11 @@ A106: `laki_send` takes `targets` too (12 at most): each found from one `laki_st
 or by a bot's Never ask me; an agent's tab id still gets it as a message. What's meant for an agent typed in a shell
 (`runs`, or the scan's `shellAgents`) is looked at again as it's sent (core.ts `shellAgentNow`, a `ps`): ended, it's
 refused, or its shell would run it. `laki_new_workspace` answers with `agent_tab`. `test/bot-send.test.ts`.
+
+**Whose answer an ask gets** (R155): `askNow` with the ask's own `text` (and `after`, when it was sent) says `went`: typed
+in, with the tab's last answer by then (queue.ts `wentIn`: the last 20 messages typed into it, in memory), or `null`: not.
+Out of its queue and never typed in (taken out, changed there): the ask ends with an error, never with the answer of the
+turn under way; typed in: the answer that isn't the one before it. Moved in the queue, it's the same one.
+
+**One agent named twice** (A124): laki_send's `targets` and laki_run's `tabs` are resolved first; two names of one tab (its
+workspace, `<ws>/<tab>`, its @name) are one `send`, its answer said for each (tools.ts `once`).

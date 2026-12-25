@@ -84,3 +84,79 @@ conflicts, `autoMerge`, sends it to its agent): a bot's alone, no extension's ev
 `doneFacts` holds a Done: by it after failing checks; `laki_bot_workspaces` and `laki_state` have `conflict: true`.
 `laki_update_branch` and `laki update <ws>` call `wsUpdate` with `fetch` (the remote's base first; `already`: nothing
 new), a bot's only for a workspace it started (`botScope`).
+
+**What you attach to a bot's message** (R163, `botAttach.ts` `botAttached`, called at one place, ai.ts `aiAsk`, before the
+message is queued or said): the box's attachments (`images`, a picture or any file) and Telegram's and Slack's (their path
+on a line of the words) are copied into the bot's `artifacts/from/you/<day>/` (0600, 10 a message, FILE_MAX each, `createIn`),
+and the turn and the chat have the copies' paths; a picture goes to the model too. Your own message only: an agent's, a
+client's or another bot's brings none (a bot's `laki_bot_message` `files` are copied by `filesTo`, the pictures among them
+to the other's model). A sandboxed bot reads its artifacts, never `images/_global` or `files/_global`; claude's
+`--add-dir` and the sandbox's read list have the turn's own pictures, not the whole `<data>/images`. Refused, nothing said:
+a link, a path outside Laki's pastes, one tidied since. The copies stay as the bot's other artifacts do.
+
+**What a bot does now** (U167): each tool call of a bot's turn, as it starts and ends (ai.ts: OpenRouter's `runTool`,
+claude's `tool_use` and `tool_result`, codex's `mcp_tool_call`, an ACP agent's `tool_call_update` by its status), is a
+record in `daemon/botDoing.ts`: `{ key, ws?, thread?, at, end?, failed? }`, in memory only, the last 3 finished kept a bot
+(`BotView.doing`). The rule: a closed list (`shared/botDoing.ts`), never a cleanup. A tool not in it, or another MCP
+server's, gives no record; arguments only choose between fixed keys; `ws` is an id the daemon found among the bot's own
+projects; no text, path, URL, command, question or result is stored, logged or sent, and the model's words are never read
+for it. The window turns a key into words, with the workspace's name or PR number from its own view (masked, 60 letters;
+hidden by Recording mode: no name). `botLine` is the one place that picks what a row says. A turn's end drops a call with
+no end; an ACP agent that never says one has it dropped at its next words or call. Slack's live line is its own.
+
+**A task given to another bot** (A110, botWork.ts `taskGive`, bots.ts `botHandWs`) takes along who follows its workspaces:
+`ws.keptBy` is the new bot (`by`: the bot that handed it on, not you), the giver's events, messages' turns and joins there
+are dropped (`keepDrop`, Take back's too), its spec (in a project the new one may use), `waitOn` and `waitNote` are copied
+(`after` isn't). Only a workspace the giver follows now goes, not one archived, hidden by Recording mode, or out of the
+other's projects, and none to a bot that is off (it hears nothing); a bot's own give never passes on one you gave it (`keptBy` with no `by`); your click does. Those come
+back as `stayed: [{ ws, name?, why }]`. The new bot gets one message: the task, each workspace with where it stands. No
+right moves: merge, ship and archive read `fromBot` (ai.ts `mine`).
+
+**A batch's step after another on the same files** (W57, botBatch.ts): `after` (validateBatch's: overlapping
+`writeScope`s) has it start from that one's files. As a step someone goes after is done, its worktree is kept as a commit
+(`snapNow`: stepTree.ts `treeCommit`, uncommitted and new files in it, its branch not moved; `snap`, `snapBase`); `start` makes
+the next one's workspace from it (`baseOf`) and puts HEAD on the commit under it and `ws.base` back (`treeUnder`, as
+turnFork), so its diff and Ship are what they'd be had it made them itself; `before` then counts those files as there
+already, never its own. Two before it that don't build on one another: `treeMerge` (`git merge-tree`); a conflict fails
+the step with the files' names. A failed one before it: not started, the batch held, Retry runs both; one left out (you
+took it away, Reduce with the rest): left out too. An SSH host's project: from the branch, as before, said on the step.
+
+**Whose inbox a file told goes to** (A25, S87): `botTell` picks who hears it once: the workspace's owner, else the bot that
+waits on that tab (none does: on the workspace's others); the words go to all of them, the files to the owner, else to
+the one; two that wait and no owner: refused before anything is copied. Its answer names both (`told`, `inbox`).
+
+**Only its projects** (S86): `botIn` (botLive.ts) is in every lookup of who hears a workspace (bots.ts `ownerOf`,
+`followsIn`, so events, standing lines, catch-ups; phone.ts `botQuiet`; the Workspaces tab; a task's board). `botSet` with
+other projects drops what's outside them now: `keptBy`, its waiting events, waits and joins there; `fromBot` stays, as
+history, and its rights with it (ai.ts `mine`). It's told once, by name.
+
+**A late Done:** (R156): a wake holds the follow it went out for (`sameOf`, by the object: Give to bot and Follow again make
+a new one), so an answer to an event of the assignment before neither stops the one you gave since nor gives it a wake back.
+
+**A step's prompt after a restart** (R157): `retype` types a prompt no turn was heard of again (R76), but not one still in its
+tab's queue (`promptTyped`: it waits there for the agent): that one goes, once, in its place, and `began` is set as its turn starts.
+
+**A workspace you gave it** (A114, `keptBy`), while given: `laki_update_branch` there (botWork.ts `updateGiven`, before
+pr.ts' `wsUpdate`) goes at once at your own message, else as a card (`AiAct` `update`; never ask refuses it, as a merge),
+and a conflict's line says which of the two it may do (`event`'s text as a function of its reader); its storage folder is
+in the bot's Artifacts, *(given)*, and its chat's pictures (`storesOf`, `mediaRoots`; Recording mode's private ones aren't); its
+agent's `scope: task` board is that bot's (mailbox.ts `taskOf`, by `followOf`). Its questions, merge, ship and archive are as they were.
+
+**A task's new workspace** (A117): `laki_new_workspace`'s `task` (a bot's; anyone else's is dropped, core never sees it):
+main.ts asks `taskFor` before it's made (unknown or done: refused, nothing made), `botCalled` then `taskMade`: each workspace
+goes in the task's `ws`, an open one becomes `waiting` on `agent` (with no agent in it: as it was). Not said, and one task
+the same turn added or set (`turnTasks`) has no workspace: the answer's `note` asks, never a guess.
+
+**Its own limits** (A119, shared/botLive.ts `botRoom`): `laki_bot_workspaces` (`botWorkspaces` with `room`; without it the array
+other callers read) has `today` (its dollars, `~` with a guess, of its Spend a day), `atWork` (of Workspaces at once) and
+`tight` (80% of the dollars, none free). A wake-up's text says it only as `tight`, once a day for each of the two, again after a wake-up that failed (`roomLine`);
+its system prompt never has the numbers (they'd break the prompt cache each turn).
+
+**A step tried again** (W63): `botBatchRetry` keeps `tried` on it (how many failed, the last one's `why`, up to 10 files past
+its plan, its workspace) beside `retryReset`, still a pure reset; `promptOf` ends with it (`triedSaid`: the try's number, that
+fenced as data, "say so and stop"; a PR only that names isn't guessed as its workspace's: wsNew `outside`), a reduce's and a restart's `retype` too; the view's `lastTry` is the row's *Last try*.
+
+**Whose Done check it was** (W68, checkTurn.ts): `checkEnds` passes the turn a check began for; bots.ts (`lasts`) and botBatch.ts
+(`checkFor`, in memory: after a restart any check ends the step) leave one alone when a newer turn of that tab ended meanwhile (its own
+check, queued by verify.ts' `again`, tells it: as the one before ended, passed or over, when that turn changed nothing (`ends`), and at once when the
+project has no check any more). A failed one is told as it was: the newer turn's check isn't run then.

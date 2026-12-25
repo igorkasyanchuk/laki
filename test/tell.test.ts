@@ -10,7 +10,7 @@ import { fresh, until } from './helpers.ts'
 
 test('Q7 handOff: each target gets the picture and the words', () => {
   const p = '/data/images/shot.png'
-  assert.deepEqual(handOff({ kind: 'send', tab: 't1' }, ' this button is off by 2px ', [p]), { method: 'send', params: { target: 't1', text: `this button is off by 2px\n\n${p}`, whenIdle: true, agent: true } })
+  assert.deepEqual(handOff({ kind: 'send', tab: 't1' }, ' this button is off by 2px ', [p]), { method: 'send', params: { target: 't1', text: `this button is off by 2px\n\n${p}`, whenIdle: true, steer: true, agent: true } })
   const n = handOff({ kind: 'new', project: 'web' }, 'make it match', [p], { project: 'web', preset: 'codex', place: 'bottom', model: 'm' })
   assert.equal(n.method, 'wsNew')
   assert.deepEqual([n.params.project, n.params.prompt, n.params.preset, n.params.place, n.params.model], ['web', `make it match\n\n${p}`, 'codex', 'bottom', 'm'])

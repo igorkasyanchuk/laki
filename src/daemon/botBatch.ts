@@ -3,7 +3,8 @@
 // of its own, read only unless it names a writeScope, and writes its result to a file of its own in its storage folder
 // (R30: $LAKI_STORAGE_FOLDER/batch-<id>-<step>.md: the bot's folder is in Laki's data, which a wrapped tab can't write;
 // its last answer when it wrote none), copied as it ends to <botDir>/batches/<id>/map-<n>.md (0600 in a 0700 folder).
-// Two map steps whose writeScopes overlap never run together: the later waits for the earlier (validateBatch). Once every
+// Two map steps whose writeScopes overlap never run together: the later waits for the earlier (validateBatch) and starts
+// from its files (W57: baseOf), never from the project's branch again; one that failed or was left out holds it back. Once every
 // map step is done, its one reduce step gets them all (copies in its own storage folder, and a manifest of them) and
 // writes the one result; the bot is told (botReport).
 // A map step that fails holds the batch before its reduce: a card offers Retry failed, Reduce with the rest, or Cancel.
@@ -29,9 +30,10 @@ import { basename, dirname, join } from 'node:path'
 import { batchNeeds } from '../shared/batchCard.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import type { Rpc } from '../shared/tools.ts'
-import { type Agent, BATCH_STEPS, BOT_WIP, type BotBatch, type BotBatchView, type BotPlanStep, EFFORTS, modelOf, MODELS, type Tab, type Workspace } from '../shared/types.ts'
+import { type Agent, BATCH_STEPS, BOT_WIP, type BotBatch, type BotBatchView, type BotPlanStep, EFFORTS, modelOf, MODELS, prIn, type Tab, type Workspace } from '../shared/types.ts'
 import { schemaAgain, schemaAsk, schemaCheck, schemaOf, schemaProblems, type Schema } from '../shared/jsonSchema.ts'
 import { recommendModel, type RouteCtx, taskOf } from '../shared/modelRoute.ts'
+import { fenced, untrusted } from '../shared/fence.ts'
 import { globTest } from '../shared/widgetSchema.ts'
 import { scoreDays, scoresOf } from '../shared/scores.ts'
 import { agentModels, modelsKnown, usageWho } from './accounts.ts'
@@ -44,6 +46,8 @@ import { sleptIn } from './flowSleep.ts'
 import { SILENT_MS, stuckHooks } from './stuck.ts'
 import { batchHooks, unheld } from './phone.ts'
 import { capOver } from './cap.ts'
+import { checkOld, checkTurn } from './checkTurn.ts'
+import { treeCommit, treeMerge, treeUnder } from './stepTree.ts'
 import { register } from './ticks.ts'
 import { dir } from './dir.ts'
 import { writeNoFollow } from './storageIO.ts'
@@ -274,7 +278,7 @@ export function botBatchCancel(p: { id?: string; batch?: string; quiet?: boolean
 // a step tried again: as before its first try, its plan, schema, preset, model and effort kept. R98: its time limit's
 // pauses (paused, limitAt) and its typed-again mark (began) too, so its limit counts from its new start and a restart
 // types its prompt again as on a first try
-export const retryReset = (): Partial<BotPlanStep> => ({ status: 'waiting', why: undefined, fixed: undefined, outside: undefined, allowed: undefined, was: undefined, workspaceId: undefined, tabId: undefined, at: undefined, end: undefined, paused: undefined, limitAt: undefined, began: undefined, goesOnBy: undefined, goesOnWhy: undefined, checkingAt: undefined, last: undefined })
+export const retryReset = (): Partial<BotPlanStep> => ({ status: 'waiting', snap: undefined, snapBase: undefined, why: undefined, fixed: undefined, outside: undefined, allowed: undefined, was: undefined, workspaceId: undefined, tabId: undefined, at: undefined, end: undefined, paused: undefined, limitAt: undefined, began: undefined, goesOnBy: undefined, goesOnWhy: undefined, checkingAt: undefined, last: undefined })
 // step (A76): that failed one alone, the other failed ones as they are (the batch held for them again as it ends)
 export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean; allow?: boolean; step?: string }) {
   const b = batchOf(p.id, p.batch)
@@ -305,7 +309,8 @@ export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean
   const failed = r.status === 'failed' ? [r] : mapsOf(b).filter(x => x.status === 'failed' && (p.step === undefined || x.id === p.step))
   if (r.status === 'failed') p = { ...p, reduce: false } // its maps are in: the reduce itself again
   if (!p.reduce) for (const x of failed) rmSync(x.outputPath, { force: true })
-  for (const x of failed) Object.assign(x, p.reduce ? { status: 'skipped' } : retryReset())
+  if (!p.reduce) for (const x of failed) for (const y of before1(b, x)) if (y.snap === '') delete y.snap // its files kept again: git failed then
+  for (const x of failed) Object.assign(x, p.reduce ? { status: 'skipped' } : { ...retryReset(), tried: { n: (x.tried?.n ?? 0) + 1, why: x.why, ...(x.outside?.length && { outside: x.outside.slice(0, 10) }), workspaceId: x.workspaceId } }) // reduce: the ones after them left out too, by pump (W57)
   b.status = 'running'
   save(b.bot)
   pump(b)
@@ -341,16 +346,23 @@ function pump(b: BotBatch, again = false) {
   const was = b.waits
   const held = () => (b.waits = may.why ?? 'its other workspaces are at work')
   let began = false
+  for (const x of maps) if (x.status === 'waiting') for (const y of before1(b, x)) if (y.status === 'done') snapNow(b, y)
   for (const x of maps) {
     if (left <= 0) break
-    if (x.status !== 'waiting' || x.after?.some(a => ['waiting', 'running'].includes(stepOf(b, a)!.status))) continue
+    if (x.status !== 'waiting' || !before1(b, x).every(y => y.status === 'done' && !snapping.has(y))) continue
     Object.assign(x, { status: 'running', at: Date.now() })
     left--
     began = true
     void start(b, x)
   }
-  if (maps.some(x => x.status === 'waiting' || x.status === 'running')) {
-    if (maps.some(x => x.status === 'running')) delete b.waits
+  // W57: one after a step left out (you took it away) is left out too: what it builds on isn't there
+  for (let more = true; more; ) {
+    more = false
+    for (const x of maps) (y => y && ((more = true), Object.assign(x, { status: 'skipped', end: Date.now(), why: `it goes on from “${y.title}”, left out` })))(x.status === 'waiting' && before1(b, x).find(z => z.status === 'skipped' || z.status === 'stopped'))
+  }
+  const stuck = (x: BotPlanStep): boolean => x.status === 'waiting' && before1(b, x).some(y => y.status === 'failed' || stuck(y))
+  if (maps.some(x => x.status === 'running' || (x.status === 'waiting' && !stuck(x)))) {
+    if (maps.some(x => x.status === 'running' || snapping.has(x))) delete b.waits
     else held()
     if (!again || began || b.waits !== was) save(b.bot)
     return
@@ -361,7 +373,7 @@ function pump(b: BotBatch, again = false) {
     save(b.bot)
     const ok = maps.filter(x => x.status === 'done').length
     const over = failed.some(x => x.outside?.length) ? ['Allow the changes'] : []
-    cardNow(b, `${b.title}: ${failed.length} map step${failed.length === 1 ? '' : 's'} failed (${failed.map(x => `${x.title}: ${x.why ?? 'failed'}`).join('; ')}). Its reduce waits.`, ['Retry failed', `Reduce with ${ok} result${ok === 1 ? '' : 's'}`, 'Cancel batch', ...over], 'held')
+    cardNow(b, `${b.title}: ${failed.length} map step${failed.length === 1 ? '' : 's'} failed (${failed.map(x => `${x.title}: ${x.why ?? 'failed'}`).join('; ')}). ${maps.some(stuck) ? `${maps.filter(stuck).map(x => `“${x.title}”`).join(', ')} go${maps.filter(stuck).length === 1 ? 'es' : ''} on from there: not started. ` : ''}Its reduce waits.`, ['Retry failed', `Reduce with ${ok} result${ok === 1 ? '' : 's'}`, 'Cancel batch', ...over], 'held')
     return
   }
   if (!maps.some(x => x.status === 'done')) {
@@ -380,6 +392,37 @@ function pump(b: BotBatch, again = false) {
   Object.assign(r, { status: 'running', at: Date.now() })
   save(b.bot) // before it starts: a restart never starts it again
   void start(b, r)
+}
+// W57: the steps one goes after (they write the same files): it starts from their files, not from the project's branch. Each
+// done one's worktree is kept as a commit (snap) as it ends, before another starts from it or you take it away
+const before1 = (b: BotBatch, x: BotPlanStep) => (x.after ?? []).flatMap(a => stepOf(b, a) ?? [])
+const snapping = new Set<BotPlanStep>()
+function snapNow(b: BotBatch, x: BotPlanStep) {
+  const ws = wsOfStep(x)
+  if (x.snap !== undefined || snapping.has(x) || !ws || ws.host) return
+  snapping.add(x)
+  void treeCommit(ws, `Laki: ${b.title}: ${x.title}`)
+    .then(c => Object.assign(x, { snap: c, snapBase: ws.base }), e => ((x.snap = ''), log(`batch ${b.id} ${x.id}: its files not kept: ${firstLine(e)}`)))
+    .finally(() => (snapping.delete(x), save(b.bot), pump(b)))
+}
+// what it starts from: its last one's (it has the others' already), or those that don't build on one another merged; none
+// of them kept: refused. A host's (ponytail: its git isn't this Mac's) and a plain folder's: undefined, as before
+async function baseOf(b: BotBatch, x: BotPlanStep): Promise<{ at: string; base?: string } | undefined> {
+  const all = before1(b, x)
+  const under = (y: BotPlanStep): BotPlanStep[] => before1(b, y).flatMap(z => [z, ...under(z)])
+  const tips = all.filter(y => !all.some(z => z !== y && under(z).includes(y)))
+  if (!tips.length) return
+  const project = state.projects.find(p => p.id === b.project)
+  if (project?.host) return void (x.why = `on an SSH host: it starts from the project's branch, not from ${tips.map(y => `“${y.title}”`).join(', ')}`)
+  if (tips.some(y => !y.snap)) {
+    if (tips.every(y => (w => (w ? w.kind !== 'worktree' : project?.git === false))(state.workspaces.find(w => w.id === y.workspaceId)))) return // one deleted meanwhile (held, then Allow): refused below
+    throw new Error(`${tips.filter(y => !y.snap).map(y => `“${y.title}”`).join(', ')}, which it goes on from, left no files to start from`)
+  }
+  const ws = state.workspaces.find(w => w.kind === 'worktree' && !w.archived && !w.host && w.project === b.project) // any: the commits are the repo's
+  if (!ws) throw new Error('the worktrees of the steps before it are gone')
+  let at = tips[0].snap!
+  for (const y of tips.slice(1)) at = await treeMerge(ws, at, y.snap!)
+  return { at, base: tips[0].snapBase }
 }
 // R30: what a step changed in its worktree: committed since its base, uncommitted, untracked. Throws when git can't say
 async function changes(ws: Workspace) {
@@ -461,9 +504,15 @@ function promptOf(b: BotBatch, x: BotPlanStep) {
   const how = x.schema ? `${schemaAsk(x.schema)}\nWrite that JSON` : 'Write your result as Markdown'
   const prompt =
     x.phase === 'map'
-      ? `${x.prompt}\n\n[A map step of ${bot.name}'s batch "${b.title}". ${may}${how} to ${to}, then end your turn with a short summary.]`
+      ? `${x.prompt}\n\n[A map step of ${bot.name}'s batch "${b.title}". ${may}${before1(b, x).some(y => y.snap) ? `${before1(b, x).map(y => `"${y.title}"`).join(' and ')} went before you on the same files: their changes are in your worktree already, not committed. Go on from them. ` : ''}${how} to ${to}, then end your turn with a short summary.]`
       : `${x.prompt}\n\n[The reduce step of ${bot.name}'s batch "${b.title}". ${may}Its map steps' results, a file each (read every one):\n${done.map(m => `- ${m.title}: $LAKI_STORAGE_FOLDER/${inputs}/${m.id}.md`).join('\n')}${x.phase === 'reduce' && done.some(m => m.schema) ? `\nThe ones whose result is JSON, in one list [{ "step", "data" }]: $LAKI_STORAGE_FOLDER/${inputs}/results.json${odd.length ? `\nNot in that list, as their result isn't the JSON asked for (read their files above): ${odd.map(j => j.m.title).join(', ')}` : ''}` : ''}\n${x.schema ? how : 'Write the one result'} to ${to}, then end your turn with it.]`
-  return { bot, done, inputs, json, prompt }
+  return { bot, done, inputs, json, prompt: prompt + triedSaid(x) }
+}
+// W63: a step tried again: which try this is and why the last one failed, quoted (an agent's words, its files' names)
+function triedSaid({ tried: t }: BotPlanStep) {
+  if (!t) return ''
+  const why = [t.why, t.outside?.length && `Files it changed that this step may not: ${t.outside.map(f => f.slice(0, 200)).join(', ')}`].filter(Boolean).join('\n')
+  return `\n\n[This is try ${t.n + 1} of this step: the last one failed.${why ? ` ${untrusted('Why, as Laki saw it')}\n${fenced(why)}\n` : ' '}Start from the task, not from that try. If it can't be done within its limits, say so in your result and stop.]`
 }
 // a step's worker: a workspace of the bot's (Created by it, not followed: the batch tells it), its prompt with where its
 // result goes; its agent tab is the one its turn end is heard on
@@ -472,11 +521,15 @@ async function start(b: BotBatch, x: BotPlanStep) {
   try {
     const perm = (x.perm = permClamp(x.perm, `batch ${b.id} step ${x.id}`)) ?? agentPerm({ preset: x.preset ?? 'claude' }, bot.id) // A83: its own, else its bot's (A85), else a codex's as Settings says
     if (startsAskless({ preset: x.preset ?? 'claude', perm })) throw new Error(`${x.preset ?? 'claude'} would never ask in that mode: the user starts that`) // a bot's, as an agent's
-    const ws = await wsNew({ project: b.project, preset: x.preset ?? 'claude', prompt, name: x.title, ...(x.model && { model: x.model }), ...(x.effort && { effort: x.effort }), ...(perm && { perm }) })
+    const from = x.phase === 'map' ? await baseOf(b, x) : undefined // W57
+    if (x.status !== 'running') return // cancelled meanwhile
+    const ws = await wsNew({ project: b.project, preset: x.preset ?? 'claude', prompt, name: x.title, ...(from && { base: from.at }), ...(x.model && { model: x.model }), ...(x.effort && { effort: x.effort }), ...(perm && { perm }), ...(x.tried && !prIn(x.prompt) && { outside: true }) }) // outside: a PR only its last try's why names (triedSaid, after its own words) isn't its own
+    if (from?.base) ws.base = from.base
     botMade(ws, bot.id, undefined, { thread: b.thread })
     if (ws.fromBot) (ws.fromBot.unfollowed = true), (ws.fromBot.batch = true) // the batch tells the bot, once: not each turn end; still muted for you (phone.ts botQuiet)
     const tab = state.tabs.find(t => t.workspace === ws.id && t.kind === 'agent')
     Object.assign(x, { workspaceId: ws.id, ...(tab && { tabId: tab.id }) })
+    if (from) await treeUnder(ws, from.at) // its tab known already: git refusing it (a lock) stops that agent
     // its map steps' results, beside its own: there before its agent, started this same tick, reads a word
     if (x.phase === 'reduce' && ws.storage) {
       const at = ws.storage
@@ -628,7 +681,8 @@ function stepStuck(tab: Tab, kind?: 'exited' | 'silent') {
 // goes on; no turn of its tab begun by then and GOES_ON_MS more (its continue skipped: a draft there, a restart): failed
 const GOES_ON_MS = Number(process.env.LAKI_BATCH_GOES_ON_MS) || 60_000 // the env: tests'
 const goesOnLate = (x: BotPlanStep) => x.status === 'running' && !!x.goesOnBy && Date.now() > x.goesOnBy && rtOf(x.tabId!).status !== 'running' && (x.goesOnWhy ?? 'its agent stopped on an error')
-function onTurnEnd(tab: Tab, o: { last?: string; limit?: number; failed: boolean; again?: number }) {
+const checkFor = new WeakMap<BotPlanStep, number>() // W68: the turn whose check ends it (checkTurn; not kept over a restart, where every check does)
+function onTurnEnd(tab: Tab, o: { last?: string; limit?: number; failed: boolean; again?: number }, turn: number) {
   if (o.limit) return // at its usage limit: it goes on once that resets
   for (const list of all.values())
     for (const b of list) {
@@ -637,16 +691,16 @@ function onTurnEnd(tab: Tab, o: { last?: string; limit?: number; failed: boolean
       const err = o.last ?? rtOf(tab.id).failed
       const why = `its agent stopped on an error${err ? `: ${err}` : ''}`
       if (x && o.failed && o.again !== undefined) return void (Object.assign(x, { goesOnBy: Date.now() + o.again + GOES_ON_MS, goesOnWhy: why.slice(0, 300) }), save(b.bot))
-      if (x && !o.failed && checkHooks.will?.(tab) && tab.goalRun?.state !== 'working') return void (Object.assign(x, { checkingAt: Date.now(), last: o.last }), save(b.bot))
+      if (x && !o.failed && checkHooks.will?.(tab) && tab.goalRun?.state !== 'working') return void (Object.assign(x, { checkingAt: Date.now(), last: o.last }), checkFor.set(x, turn), save(b.bot))
       if (x) return o.failed ? ended1(b, x, false, why, o.last) : doneNow(b, x, o.last)
     }
 }
 const doneNow = (b: BotBatch, x: BotPlanStep, last?: string) => void stepDone(b, x, last).catch(e => log(`batch ${b.id} ${x.id}: ${(e as Error).message}`))
 // W56: a step's Done check over: passed (or nothing to check): its end, what it changed and its schema looked at then;
 // failed: its agent works on, its next turn's end is heard; past its tries: failed, the batch held
-function onCheckEnd(tab: Tab, status: string) {
+function onCheckEnd(tab: Tab, status: string, turn?: number) {
   const at = stepAt(tab)
-  if (!at?.x.checkingAt) return
+  if (!at?.x.checkingAt || checkOld(status, turn, checkFor.get(at.x))) return
   const { b, x } = at
   const last = x.last
   Object.assign(x, { checkingAt: undefined, last: undefined })
@@ -667,7 +721,7 @@ function cutCheck(x: BotPlanStep) {
 function view(b: BotBatch): BotBatchView {
   const maps = mapsOf(b)
   const n = (st: BotPlanStep['status']) => maps.filter(x => x.status === st).length
-  return { id: b.id, title: b.title, status: b.status, ...(b.status === 'running' && b.waits && { waits: b.waits }), steps: b.steps.map(x => ({ id: x.id, phase: x.phase, title: x.title, ...(b.status === 'proposed' ? { preset: x.preset, model: x.model, effort: x.effort, rec: x.rec } : { status: x.status, why: x.status === 'running' && x.goesOnBy ? `continues after an API error (${x.goesOnWhy})` : x.why, ...((x.status === 'done' || !!x.outside?.length) && { result: true as const }), ...(x.status === 'running' && x.checkingAt && { checking: true as const }), ...(state.workspaces.some(w => w.id === x.workspaceId) && { workspaceId: x.workspaceId }) }) })),
+  return { id: b.id, title: b.title, status: b.status, ...(b.status === 'running' && b.waits && { waits: b.waits }), steps: b.steps.map(x => ({ id: x.id, phase: x.phase, title: x.title, ...(b.status === 'proposed' ? { preset: x.preset, model: x.model, effort: x.effort, rec: x.rec } : { status: x.status, why: x.status === 'running' && x.goesOnBy ? `continues after an API error (${x.goesOnWhy})` : x.why, ...((x.status === 'done' || !!x.outside?.length) && { result: true as const }), ...(x.status === 'running' && x.checkingAt && { checking: true as const }), ...(state.workspaces.some(w => w.id === x.workspaceId) && { workspaceId: x.workspaceId }), ...(state.workspaces.some(w => w.id === x.tried?.workspaceId) && { lastTry: x.tried!.workspaceId }) }) })),
     map: { n: maps.length, done: n('done'), running: n('running'), failed: n('failed'), ...(maps.some(x => x.limitAt) && { paused: maps.filter(x => x.status === 'running' && x.limitAt).length }), ...(k => k && { goesOn: k })(maps.filter(x => x.status === 'running' && x.goesOnBy).length) }, reduce: reduceOf(b).status, scopes: [...new Set(maps.flatMap(x => (x.writeScope ? [x.writeScope] : [])))], ...(b.status === 'held' && (n => n && { outside: n })(b.steps.reduce((n, x) => n + (x.status === 'failed' ? (x.outside?.length ?? 0) : 0), 0))), ...(b.status === 'done' && { result: reduceOf(b).outputPath }) }
 }
 const SHOWN = 3600e3
@@ -678,6 +732,8 @@ const viewOf = (bot: string) => (l => (l.length ? l.map(view) : undefined))((all
 // one of theirs is left as it is (it may be mid-turn)
 const PROMPT_HOOKED = ['claude', 'cursor']
 function retype(b: BotBatch, x: BotPlanStep) {
+  // R157: it's in the tab's queue still (Settings' prompt typed in once the agent is ready): that one goes, first as it is
+  if (state.tabs.find(t => t.id === x.tabId)?.queue?.some(q => q.includes(x.prompt) && q.includes(`batch "${b.title}"`))) return void log(`batch ${b.id} ${x.id}: its prompt waits in its tab's queue`)
   x.began = true
   save(b.bot)
   try {
@@ -692,12 +748,12 @@ export function batchesWire() {
   batchHooks.busy = id => (all.get(id) ?? []).flatMap(b => b.steps.filter(x => x.status === 'running').map(x => x.workspaceId ?? `${b.id}.${x.id}`))
   batchHooks.free = () => setImmediate(() => [...all.values()].forEach(l => l.forEach(b => pump(b, true)))) // a tick later: what freed it is saved
   batchHooks.runs = ws => [...all.values()].some(l => l.some(b => !ended(b) && b.steps.some(x => x.workspaceId === ws))) // phone.ts botQuiet: muted for you while it runs
-  turnEnds.add((tab, o) => unheld(tab, !o.failed && !o.limit, () => onTurnEnd(tab, o))) // a held one's once it's kept (Risk Hold)
+  turnEnds.add((tab, o) => (turn => unheld(tab, !o.failed && !o.limit, () => onTurnEnd(tab, o, turn)))(checkTurn(tab))) // a held one's once it's kept (Risk Hold)
   turnStarts.add(tab => (at => at && (!at.x.began || at.x.goesOnBy) && (Object.assign(at.x, { began: true, goesOnBy: undefined, goesOnWhy: undefined }), save(at.b.bot)))(stepAt(tab)))
   // it works again (you typed there, its check sent it back): that turn's end tells
   turnStarts.add(tab => (at => at?.x.checkingAt && (Object.assign(at.x, { checkingAt: undefined, last: undefined }), save(at.b.bot)))(stepAt(tab)))
   // a tick later: a check said at once is said inside verify's turnEnds listener, before this one's mark
-  checkEnds.add((_ws, tab, status) => setImmediate(() => unheld(tab, status === 'passed' || status === 'skipped', () => onCheckEnd(tab, status))))
+  checkEnds.add((_ws, tab, status, _text, turn) => setImmediate(() => unheld(tab, status === 'passed' || status === 'skipped', () => onCheckEnd(tab, status, turn))))
   // A89: a worker's question: its bot hears it (its ends are the batch's to tell)
   turnWaits.add((tab, o) => (at => at && botStepAsk(at.b.bot, tab, `your batch ${JSON.stringify(at.b.title)}, step ${JSON.stringify(at.x.title)}: its agent asks, and its step waits (laki_answer, if it's a choice you may make; else it's the user's):`, o))(stepAt(tab)))
   stuckHooks.step = stepStuck

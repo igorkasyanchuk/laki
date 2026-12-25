@@ -12,9 +12,17 @@ test("send into the running turn: the user's own follow-up types in now, Laki's 
   // steer (the app's Send later, Reader, reply): typed into the running turn, no queue
   assert.deepEqual(await rig.rpc('send', { target: tab.id, text: 'also check the footer', whenIdle: true, steer: true }), { tab: tab.id, sent: true, steered: true })
   await until(async () => (await rig.screen(tab.id)).includes('also check the footer'), 'typed in')
-  // without it (PR fixes, workflows, laki ask): queued, as before; then a steer waits behind it, in order
+  // without it (PR fixes, workflows, laki ask): queued, as before; R165: that one holds none of yours back
   assert.deepEqual(await rig.rpc('send', { target: tab.id, text: 'next task', whenIdle: true }), { tab: tab.id, queued: 1 })
-  assert.deepEqual(await rig.rpc('send', { target: tab.id, text: 'and this', whenIdle: true, steer: true }), { tab: tab.id, queued: 2 })
+  assert.deepEqual(await rig.rpc('send', { target: tab.id, text: 'and this', whenIdle: true, steer: true }), { tab: tab.id, sent: true, steered: true })
+  // five at once: each typed once, in order, the turn never stopped
+  const five = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'].map(x => `also say ${x}.`)
+  assert.deepEqual((await Promise.all(five.map(text => rig.rpc('send', { target: tab.id, text, whenIdle: true, steer: true })))).map((r: any) => r.steered), five.map(() => true))
+  await until(async () => (await rig.screen(tab.id)).includes('say FIVE.'), 'all typed in', 15000)
+  const said = await rig.screen(tab.id)
+  assert.deepEqual([...said.matchAll(/also say (\w+)\./g)].map(m => m[1]), ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'])
+  assert.ok(!said.includes('Interrupted'))
+  assert.deepEqual((await rig.tab(w.id, 'claude')).queue, ['next task'])
   await rig.rpc('queueClear', { target: tab.id })
   // another agent's steer: queued all the same (an Enter typed into a turn could answer a menu it just drew)
   const other = await rig.rpc('tabNew', { ws: w.id, preset: 'claude' })
@@ -24,7 +32,19 @@ test("send into the running turn: the user's own follow-up types in now, Laki's 
   // the profile's switch off: queued
   const presets = (await rig.rpc('state')).settings.presets ?? [{ name: 'claude', agent: 'claude' }, { name: 'codex', agent: 'codex' }]
   await rig.rpc('settingsSet', { presets: presets.map((x: any) => (x.name === 'claude' ? { ...x, steer: false } : x)) })
-  assert.deepEqual(await rig.rpc('send', { target: tab.id, text: 'later', whenIdle: true, steer: true }), { tab: tab.id, queued: 1 })
+  assert.deepEqual(await rig.rpc('send', { target: tab.id, text: 'later', whenIdle: true, steer: true }), { tab: tab.id, queued: 1, why: 'it goes as this turn ends' })
+  await rig.rpc('queueClear', { target: tab.id })
+  // R165, Settings' Send at once off: queued; the profile's own switch wins, both ways
+  const mine = (steer?: boolean) => rig.rpc('settingsSet', { presets: presets.map((x: any) => (x.name === 'claude' ? { ...x, ...(steer !== undefined && { steer }) } : x)) })
+  const goes = async (text: string) => (r => (rig.rpc('queueClear', { target: tab.id }), r.steered ?? false))(await rig.rpc('send', { target: tab.id, text, whenIdle: true, steer: true }))
+  await rig.rpc('settingsSet', { steer: false })
+  await mine()
+  assert.equal(await goes('off for all'), false)
+  await mine(true)
+  assert.equal(await goes('on for this profile'), true)
+  await rig.rpc('settingsSet', { steer: null })
+  await mine(false)
+  assert.equal(await goes('off for this profile'), false)
 })
 
 test('Applicable for Workflows: a project setting the app keeps, off unless true', async t => {

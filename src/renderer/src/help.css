@@ -1,0 +1,9 @@
+/* E40: out of styles.css (first load), whole and in their order there: only this page draws them. First here: what follows wins a tie, as before */
+.help-row { display: grid; grid-template-columns: 150px 1fr; gap: var(--sp-6); padding: var(--sp-3) 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+.help-nav .help-guide { margin-top: auto; }
+.help-nav { width: 180px; min-width: 0; }
+.narrow .help-nav { flex-wrap: wrap; }
+.narrow .help-nav .settings-find { flex: 1 0 100%; margin: 0 0 4px; }
+.help-cmds .help-row { grid-template-columns: 1fr; gap: var(--sp-1); }
+.help-pre { margin: 6px 0 0; padding: var(--sp-4) var(--sp-5); overflow-x: auto; font: var(--fs-2)/1.55 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); user-select: text; -webkit-user-select: text; }
+.narrow .help-row { grid-template-columns: 1fr; gap: var(--sp-1); }

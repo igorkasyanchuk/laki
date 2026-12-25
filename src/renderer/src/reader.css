@@ -123,6 +123,7 @@
 .rd-box textarea { field-sizing: content; max-height: calc(8lh + 2 * var(--sp-4)); overflow-y: auto; }
 .rd-box textarea:placeholder-shown:not(.rd-ghost) { field-sizing: fixed; }
 .rd-box textarea:focus { outline: none; border-color: var(--accent); }
+.rd-box[data-over] textarea { border-color: var(--accent); } /* U135: files over it */
 .rd-box textarea:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
 /* M4: a phone's box (.narrow): the field across the top row, the mode chip, the buttons and Send (at the right) on a
    row under it, each 44px to touch (ui-sheet's layout fact: the field 80% of the box at least); a narrow pane's too (data-tight) */
@@ -150,6 +151,19 @@
 .rd-cold { display: flex; align-items: baseline; gap: var(--sp-3); margin: var(--sp-2) var(--sp-3) 0; }
 .rd-cold .grow { min-width: 0; }
 /* a turn card's Time line (API 281): folded, each command's runs and seconds under it */
+/* U136: a file of the turn card: its changes under it, in the card's own corners */
+.rd-turn-files { border-top: 1px solid var(--line); padding: var(--sp-2) var(--sp-4) var(--sp-3); }
+.rd-turn-file { display: flex; align-items: baseline; gap: var(--sp-4); width: 100%; padding: var(--sp-1) var(--sp-3); border: 0; border-radius: var(--r-s); background: none; color: inherit; font: inherit; text-align: start; }
+.rd-turn-file .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.rd-turn-file { cursor: var(--cur-act); } button.rd-turn-file:hover { background: var(--hover); }
+.rd-turn-open { border-radius: var(--r-in); background: var(--f-fill-up, color-mix(in srgb, var(--fg) 4%, transparent)); }
+.rd-turn-peek { interpolate-size: allow-keywords; overflow: hidden; padding: 0 var(--sp-3) var(--sp-3); }
+.rd-turn-peek > .sp-diff { max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-s); }
+.rd-turn-more { margin-top: var(--sp-2); }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='none']) .rd-turn-peek { transition: block-size var(--t-spring-soft) var(--spring-soft); }
+  @starting-style { html:not([data-motion='none']) .rd-turn-peek { block-size: 0; } }
+}
 .rd-turn-time > summary { cursor: var(--cur-act); }
 .rd-turn-time > ul { margin: var(--sp-2) 0 0; padding-left: var(--sp-5); }
 /* the kept one from before the diff changed (API 280): greyed; a finding already sent, its tag plain */

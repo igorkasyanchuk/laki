@@ -14,3 +14,7 @@ the quick window's and New workspace's; the Reader's form carries `composer caps
 looks/frosted.css (blur, the lens but on hero, the breath on `[data-run]`). `Thumb` and `redrawn` are a pasted
 picture's thumbnail and its pencil, the Reader's too (its pictures: `imageSave` to its workspace, paths after the words).
 Side chat's box: `useDraft('side:<tab>')`, `completeOf` from Body.
+
+**The Reader's box takes files** (`Reader.tsx` `takeFiles`, U135): each kept as `keepFile` does (text.ts `keepHow`: kept, by
+its own path, or why not), a `FileChip` for what isn't a picture, `data-over` while files are over it; a drop there is
+always its own, never the window's (a project), and nothing is sent while one is still being kept (`taking`).

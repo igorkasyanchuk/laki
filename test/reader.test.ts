@@ -9,7 +9,7 @@ import { chatOf, turnCostOf } from '../src/daemon/share.ts'
 import { matchesIn, stepTo } from '../src/renderer/src/findText.ts'
 import { typedOf } from '../src/shared/promptHistory.ts'
 import { runsLabel } from '../src/shared/modelLabel.ts'
-import { landed, readingAt, wayWords, workOf, workWords } from '../src/renderer/src/readerTurns.ts'
+import { landed, peekSay, readingAt, wayWords, workOf, workWords } from '../src/renderer/src/readerTurns.ts'
 import { keepsEnd, latestSays, leftAt, picsIn, promptsOf, readerShown, readerTimes, replySource, replyTo, reusePrompt, sendsToEnd, unsentInto } from '../src/renderer/src/text.ts'
 
 const line = (o: object) => JSON.stringify(o) + '\n'
@@ -700,7 +700,7 @@ test('U132: landed: a sent message goes once a later line of yours holds it, eac
   assert.deepEqual(landed([pic], [...chat, you('[Image #1] Fix this'), you('[an image]')]), [], 'with a picture')
   assert.deepEqual(landed([{ text: '/x/shot.png', words: '', after: 2 }], [...chat, you('[an image]')]), [], 'a picture alone')
   assert.equal(landed([{ text: '/x/shot.png', words: '', after: 2 }], chat).length, 1, 'not there yet')
-  assert.deepEqual([wayWords('sending', 'Claude Code'), wayWords('sent', 'Codex'), wayWords('steered', 'Claude Code')], ['Sending…', 'Sent', 'Claude Code reads it at its next step'])
+  assert.deepEqual([wayWords('sending', 'Claude Code'), wayWords('sent', 'Codex'), wayWords('steered', 'Claude Code')], ['Sending…', 'Sent', 'Delivered: Claude Code gets to it later'])
 })
 
 test('U132: a message typed into a running claude turn is a line of yours, a background task\'s end is not', () => {
@@ -758,4 +758,9 @@ test("V90: fold: a finished turn is your message, its last answer, what you stop
   assert.equal(workWords({ steps: 1, failed: 0 }), '1 step')
   assert.equal(workOf([you('a', 1000), tool('Read: a', { at: 4000 }), you('b', 90_000)], 1, 1).ms, 3000, 'no answer: to its last step, not your next message')
   assert.deepEqual([12_000, 3_900_000].map(ms => workWords({ ms, steps: 0, failed: 0 })), ['Worked 12 s', 'Worked 1 h 5 min'])
+})
+
+test('U136: what an open file of the turn card shows: words with no lines to show, else 40 of them and how many are left', () => {
+  assert.deepEqual([peekSay('D', 12), peekSay('M'), peekSay('A', 0)].map(x => x.say), ['Deleted', 'No lines to show: binary, empty or too big', 'No lines to show: binary, empty or too big'])
+  assert.deepEqual([peekSay('M', 12), peekSay('M', 40), peekSay('A', 41)], [{ lines: 12, more: 0 }, { lines: 40, more: 0 }, { lines: 40, more: 1 }])
 })

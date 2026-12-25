@@ -109,3 +109,30 @@ export function pdfNotes(path: string, here: 'storage' | 'workspace', marks: Pdf
     ...(quotes.length ? ['', untrusted("The PDF's words there, by the same numbers"), fenced(quotes.join('\n'))] : []),
   ].join('\n')
 }
+
+// U134: notes on the words of a Markdown or Word file, as pdfNotes: what you wrote first, by number; the file's own words
+// (the heading they're under too) apart, fenced and said to be outside text
+export type DocNote = { n: number; heading?: string; quote: string; note: string }
+const oneLine = (s: string) => pdfQuote(s).replace(/`/g, "'")
+export function docNotes(path: string, here: 'storage' | 'workspace', notes: DocNote[]) {
+  return [
+    `Notes on ${path} (in ${here === 'storage' ? '$LAKI_STORAGE_FOLDER' : 'this workspace'}), each on some words of it:`,
+    ...notes.map(m => `${m.n}. ${m.note.trim()}`),
+    '',
+    untrusted("The file's words there, by the same numbers"),
+    fenced(notes.map(m => `${m.n}. ${m.heading ? `under "${oneLine(m.heading)}": ` : ''}${oneLine(m.quote)}`).join('\n')),
+  ].join('\n')
+}
+// where a note's words are in the file's drawn text now (any white space alike; a quote cut at its 300 by its start), the
+// first after its heading; none: the file lost them
+export function quoteAt(text: string, quote: string, heading?: string): { from: number; to: number } | undefined {
+  const find = (s: string, from = 0) => {
+    const words = s.replace(/…$/, '').trim().split(/\s+/).filter(Boolean).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    if (!words.length) return
+    const re = new RegExp(words.join('\\s*'), 'g') // drawn blocks have no white space between them
+    re.lastIndex = from
+    const m = re.exec(text)
+    return m ? { from: m.index, to: m.index + m[0].length } : undefined
+  }
+  return (heading && find(quote, find(heading)?.from ?? 0)) || find(quote)
+}

@@ -82,7 +82,8 @@ macOS 13 or later on Apple silicon. Download the dmg from [the latest release](h
 brew install --cask igorkasyanchuk/laki/laki    # then: brew upgrade --cask laki
 ```
 
-Linux (Ubuntu 22.04+, Debian 12, Fedora 40; x64 or arm64): the AppImage from the same release, which updates itself
+Linux (Ubuntu 22.04+, Debian 12, Fedora 40; x64 or arm64): the AppImage from
+[the newest release that has one](https://github.com/igorkasyanchuk/laki-releases/releases) (some are for macOS only), which updates itself
 ([docs/install.md](docs/install.md#linux); Ubuntu 23.10+ keeps Chromium's sandbox with
 [one AppArmor profile](docs/install.md#chromiums-sandbox-on-ubuntu-2310-and-later)).
 

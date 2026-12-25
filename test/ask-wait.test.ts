@@ -58,3 +58,44 @@ test('laki ask: a waiting target says queued, not started, or started and do not
   assert.equal(took, '(b started on your question and now waits for the user: Bash: npm test; do not ask again: laki screen b)')
   for (const said of [q, took]) assert.doesNotMatch(said, /ask again later|laki ask again/)
 })
+
+// R155: a question queued behind a turn of the user's, taken out of the queue: that turn's answer is never its own
+test("laki ask: a question taken out of its target's queue, or changed there, ends as no answer, never with the turn under way's; one delivered gets its own; one moved in the queue too", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'busy' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  await until(async () => (await rig.tab(ws.id)).status === 'idle' && /> $/m.test(await rig.screen(tab.id)), 'up')
+  const hook = (state: string, payload: object) => rig.rpc('hook', { tab: tab.id, state, payload })
+  const now = async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)
+  const work = () => hook('running', { hook_event_name: 'UserPromptSubmit', prompt: 'mine' })
+  const end = (last: string) => hook('done', { hook_event_name: 'Stop', last_assistant_message: last })
+  const ask = (q: string) => askAgent(rig.rpc as never, tab.id, q, undefined, 1).then(r => r, (e: Error) => `error: ${e.message}`)
+  const seen = async (n: number) => until(async () => (q => q?.length === n && q)((await now()).queue), `${n} queued`)
+  for (const how of ['removed', 'changed'] as const) {
+    await work()
+    const a = ask(`hush: is it ${how}?`)
+    const q = await seen(1)
+    await new Promise(r => setTimeout(r, 1200)) // it looked once
+    await rig.rpc('queueSet', { tab: tab.id, queue: how === 'removed' ? [] : ['hush: something else'], was: q })
+    assert.match(await a, /^error: your question to .* was taken out of its queue, or changed there, before its agent got it/)
+    await rig.rpc('queueClear', { target: tab.id })
+    await end(`USERS-${how}`)
+  }
+  // delivered as the turn ends, moved behind another first: its own answer, not that turn's
+  await work()
+  await rig.rpc('send', { target: tab.id, text: 'hush: first', whenIdle: true })
+  const a = ask('hush: and this one?')
+  const q = await seen(2)
+  await rig.rpc('queueSet', { tab: tab.id, queue: [q[1], q[0]], was: q, places: [1, 0] })
+  await end('USERS-3')
+  await until(async () => (await now()).queue?.length === 1, 'typed in')
+  assert.match(await a, /^answer: [\s\S]*hush: and this one\?$/, "its own (the fake agent answers with its prompt), not the user's turn's")
+  // an agent's, with what its send takes out (a zero-width space, a no-break one): still its own question, not one taken out
+  await until(async () => (await now()).status === 'idle', 'free')
+  const by = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  const as = (m: string, q: object) => rig.rpc(m, { ...q, from: { ws: ws.id, tab: by.id } })
+  const b = await askAgent(as as never, tab.id, 'hush: is\u00a0it 10\u202fMB\u200b?', by.id, 1).then(r => r, (e: Error) => `error: ${e.message}`)
+  assert.doesNotMatch(b, /^error: your question/)
+  assert.match(b, /is it 10 MB\?/)
+})

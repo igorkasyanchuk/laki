@@ -494,6 +494,13 @@ test("the palette's groups: suggestions, needs you, recent, then workspaces, tab
   const pages = [{ label: 'onboarding-screens is done', kind: 'needs' as const }, { label: 'onboarding-screens', kind: 'ws' as const }, { label: 'Board: every workspace by where it is', kind: 'action' as const }, { label: 'Ask Laki AI later…' }, { label: 'Laki AI: ask Laki to work your agents' }]
   assert.equal(paletteGroups(pages, 'Board', [])[0].items[0].label, 'Board: every workspace by where it is')
   assert.equal(paletteGroups(pages, 'laki ai', ['Ask Laki AI later…'])[0].items[0].label, 'Laki AI: ask Laki to work your agents')
+  // F79: a project's page, a scheduled task, a workflow: only as you type (or as a recent pick), an exact name before Run workflow's
+  const places = [...items, { label: 'Project: shop', kind: 'place' as const, hint: '3 workspaces' }, { label: 'Scheduled: Nightly check', kind: 'place' as const, hint: 'off · shop' }, { label: 'Run workflow: Release', kind: 'action' as const }, { label: 'Workflow: Release', kind: 'place' as const }]
+  assert.ok(!heads(paletteGroups(places, '', [])).some(h => h.startsWith('Go to')))
+  assert.ok(heads(paletteGroups(places, '', ['Project: shop'])).includes('Recent: Project: shop'))
+  assert.equal(heads(paletteGroups(places, 'nightly', []))[0], 'Go to: Scheduled: Nightly check')
+  assert.deepEqual(heads(paletteGroups(places, 'release', ['Run workflow: Release'])).slice(0, 2), ['Go to: Workflow: Release', 'Actions: Run workflow: Release'])
+  assert.equal(heads(paletteGroups(places, 'shop', []))[0], 'Go to: Project: shop, Scheduled: Nightly check')
   // a PR link pasted: the workspace that has it, whatever its tail; a PR number that only starts the same, none
   const ws = [{ label: 'review', kind: 'ws' as const, find: ['https://github.com/o/r/pull/15046'] }, { label: 'other', kind: 'ws' as const, find: ['https://github.com/o/r/pull/150'] }, ...items]
   assert.deepEqual(heads(paletteGroups(ws, ' https://github.com/o/r/pull/15046 ', [])), ['Workspaces: review'])

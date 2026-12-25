@@ -1,7 +1,7 @@
 // U26: the Artifacts strip's chips and filter (renderer/artChips.ts)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { artPick, csvHead, lakiRows } from '../src/renderer/src/artChips.ts'
+import { artPick, artStale, csvHead, inSight, lakiRows } from '../src/renderer/src/artChips.ts'
 
 const files = [
   { path: 'screenshots/home.png', size: 1, at: 9 },
@@ -46,4 +46,19 @@ test('a Data card: the first lines, the rows past the head', () => {
   assert.deepEqual(csvHead('a,b\n1,2\n\n3,4\n', false), { rows: [['a', 'b'], ['1', '2'], ['3', '4']], total: 2 })
   assert.deepEqual(csvHead('x\ty\n1\t2', true, 1), { rows: [['x', 'y']], total: 1 })
   assert.deepEqual(csvHead('', false), { rows: [], total: 0 })
+})
+
+test('R159: artStale: a rewritten or removed file goes, then the ones used longest ago past the cap; in sight or shown big: kept', () => {
+  const live = new Set(['a@2', 'b@1', 'c@1', 'd@1'])
+  assert.deepEqual(artStale(['a@1', 'a@2', 'b@1'], live, new Set()), ['a@1'], 'the old version')
+  assert.deepEqual(artStale(['b@1', 'a@2', 'c@1', 'd@1'], live, new Set(), 2), ['b@1', 'a@2'], 'used longest ago first')
+  assert.deepEqual(artStale(['b@1', 'a@2', 'c@1', 'd@1'], live, new Set(['b@1']), 2), ['a@2', 'c@1'], 'shown big: kept')
+  assert.deepEqual(artStale(['b@1', 'a@2', 'c@1'], live, live, 1), [], 'all in sight: none, or they would be read again and again')
+  assert.deepEqual(artStale(['a@1'], live, new Set(['a@1'])), [], 'shown as it was rewritten: till its new one is')
+  // the strip's card and Larger's of one file: Larger's scrolled away or closed, the strip's is in view still
+  const m = new Map<string, number>()
+  inSight(m, 'b@1', true), inSight(m, 'b@1', true), inSight(m, 'b@1', false)
+  assert.deepEqual([...m.keys()], ['b@1'])
+  inSight(m, 'b@1', false)
+  assert.equal(m.size, 0)
 })

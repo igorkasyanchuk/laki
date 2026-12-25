@@ -3,6 +3,7 @@
 // Send to main chat is a send that waits for its turn's end (by: side, so not one of your prompts).
 import { useEffect, useRef, useState } from 'react'
 import type { TabView } from '../../shared/types'
+import { type Sent, sentWords } from '../../shared/queueText'
 import { api, bridge } from './api'
 import { Markdown } from './MarkdownView'
 import type { Complete } from './PromptInput'
@@ -45,7 +46,7 @@ export function SideChat({ tab, project, onSent, complete }: { tab: TabView; pro
     const a = s!.said[i]
     const q = s!.said[i - 1]?.who === 'you' ? s!.said[i - 1].text : ''
     const msg = `${q ? `From a side question ("${q.length > 200 ? `${q.slice(0, 199)}…` : q}"):` : 'From a side question:'}\n\n${a.text}`
-    api.call('send', { target: tab.id, text: msg, whenIdle: true, by: 'side' }).then(() => onSent(tab.status === 'running' ? `${tab.name} reads it when this turn ends` : `Sent to ${tab.name}`), (e: Error) => setErr(e.message))
+    api.call('send', { target: tab.id, text: msg, whenIdle: true, steer: true, by: 'side' }).then(r => onSent(sentWords(r as Sent, tab.name)), (e: Error) => setErr(e.message))
   }
   return (
     <div className="side-chat">

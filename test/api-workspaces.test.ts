@@ -6,7 +6,9 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { connect, fresh, sleep, until } from './helpers.ts'
+import { createServer } from 'node:http'
+import { BOT_KEY, connect, fresh, openrouter, reply, sleep, until } from './helpers.ts'
+import { state as stateOf } from '../src/shared/tools.ts'
 import { ART_SHIM } from '../src/shared/artHosts.ts'
 import { intoHead } from '../src/shared/pageTheme.ts'
 import { inSight } from '../src/renderer/src/places.ts'
@@ -905,4 +907,50 @@ test('F82: a failed setup is kept with its code and last lines, past a restart, 
   await rig.rpc('tabClose', { id: slow.id })
   await sleep(500)
   assert.equal((await at()).setupFail, undefined)
+})
+
+test('A128: a failed setup is told once each time: its bot, a lead in its chat, the phone; laki_state has it till it runs well; one you close, or muted, says nothing', async t => {
+  const pushed: string[] = []
+  const hook = createServer(async (q, r) => {
+    let raw = ''
+    for await (const c of q) raw += c
+    pushed.push(raw)
+    r.writeHead(200).end('ok')
+  })
+  await new Promise<void>(ok => hook.listen(0, '127.0.0.1', ok))
+  t.after(() => (hook.closeAllConnections(), void hook.close()))
+  const or = await openrouter(t, [], () => reply({ content: 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_PUSH_HOLD_MS: '50' }, config: { setup: 'echo no such module; [ -f ok ] || exit 3' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true, webhook: { url: `http://127.0.0.1:${(hook.address() as { port: number }).port}/x`, format: 'json' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.trust(p.id)
+  const bot = await rig.rpc('botAdd', { name: 'Fixer', projects: [p.id] })
+  const fails = () => pushed.filter(x => /setup script ended with code 3: no such module/.test(x)).length
+  const at = async (id: string) => (await rig.rpc('state')).workspaces.find((w: any) => w.id === id)
+  const told = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.filter((m: any) => m.laki && /setup script ended with code 3: its worktree may not be ready[\s\S]*no such module/.test(m.text)).length
+  const lap = async (n: number) => (await until(async () => (await told()) === n, `its bot told ${n}`), await sleep(300), assert.equal(await told(), n))
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'half', bot: bot.id, botKey: BOT_KEY })
+  await lap(1)
+  assert.equal(fails(), 0, "its bot's to hear")
+  assert.equal((await stateOf(rig.rpc)).workspaces.find((w: any) => w.id === ws.id)?.setupFailed?.code, 3)
+  // again, the same: told again; closed by you as it runs: not; well: gone from the state
+  await rig.rpc('run', { ws: ws.id, script: 'setup' })
+  await lap(2)
+  writeFileSync(join(ws.path, 'ok'), '')
+  await rig.rpc('run', { ws: ws.id, script: 'setup' })
+  await until(async () => !(await at(ws.id)).setup && !(await at(ws.id)).setupFail, 'well')
+  assert.equal((await stateOf(rig.rpc)).workspaces.find((w: any) => w.id === ws.id)?.setupFailed, undefined)
+  // yours: the phone, once; muted: none. A lead's worker: its chat
+  const mine = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'lead' })
+  await until(() => fails() === 1, 'the phone')
+  const lead = await rig.tab(mine.id)
+  const work = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'worker', caller: { ws: mine.id, tab: lead.id } })
+  await until(async () => (await rig.screen(lead.id)).includes("worker's setup script ended with code 3"), 'its lead told')
+  await until(() => fails() === 2, 'the phone again')
+  await rig.rpc('wsSet', { id: work.id, muted: true })
+  await rig.rpc('run', { ws: work.id, script: 'setup' })
+  await until(async () => (f => f && !f.setup && f.setupFail)(await at(work.id)), 'failed again')
+  await sleep(300)
+  assert.equal(fails(), 2, 'muted')
 })

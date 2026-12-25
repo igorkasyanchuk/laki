@@ -494,6 +494,16 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['pdf-off', async () => (await click('.pdf .art-note button[aria-label="Take it out"]')(), await key('Escape')()), async () => !(await has('.modal'))],
     // C24, E29: a Word document's text: its heading, its items, its table
     ['art-doc', () => report('plan.docx'), async () => (await hasText('.modal .doc-text h1', 'Q4 plan')) && (await js<boolean>("document.querySelectorAll('.modal .doc-text ul li').length === 2 && document.querySelectorAll('.modal .doc-text table th').length === 2 && document.querySelectorAll('.modal .doc-text table td').length === 2"))],
+    // U134: words of it selected, Comment, a note: its words lit with a number, Send ready, not sent; Esc keeps what's typed
+    ['art-doc-note', async () => {
+      await js("(() => { const p = document.querySelector('.modal .doc-text li'); getSelection().selectAllChildren(p); const b = p.getBoundingClientRect(); p.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: b.left + 60, clientY: b.bottom })) })()")
+      await waitFor(() => has('.text-notes-pill button'), 'the Comment button')
+      await click('.text-notes-pill button')()
+      await waitFor(() => has('.modal .art-draft input'), 'its field')
+      await js("(e => { e.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, 'Say by when'); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector('.modal .art-draft input'))")
+      await nap(60)
+      await js("document.querySelector('.modal .art-draft input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))")
+    }, async () => (await hasText('.modal .art-draft button', 'Say by when')) && (await has('.modal .text-notes-over .art-n')) && (await js<boolean>("CSS.highlights.get('laki-notes')?.size === 1 && [...document.querySelectorAll('.modal .buttons button.primary')].some(b => !b.disabled && b.textContent.trim() === 'Send to the agent (1)')"))],
     ['art-doc-off', key('Escape'), async () => !(await has('.modal'))],
     ['art-close', async () => (await clickText('.artifacts .art-chip', 'All'), await js("document.querySelector('.artifacts .art-head > .ib:last-of-type')?.click()")), async () => !(await has('.artifacts'))],
     // U112: a .docx of the worktree beside the tabs: Open (its app), no Open in editor
@@ -1098,7 +1108,47 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, async () => (await has('.toast-undo')) && !cart().includes('Math.round') && (await heardIn())],
     ['flow-revert-undo', click('.toast-undo'), async () => cart().includes('Math.round')],
     // (d) F1: a kept turn (one made here when the demo's agent kept none), rewound, then the rewind undone
-    ['flow-rewind', async () => {
+    // U136: its turn's card in the Reader: a file opened shows its lines under it
+    // U143: the sidebar's filter by the keyboard: a tab's name finds it, ↓ marks a match, ⏎ opens it over Settings; Esc twice
+    ['flow-side-filter', async () => {
+      await link('laki://settings')()
+      await waitFor(() => has('.settings-page'), 'Settings')
+      await js("document.querySelector('.sidebar [data-key=filter], .sidebar button[aria-label^=\"Filter the workspaces\"]').click()")
+      await waitFor(() => has('.side-find input'), 'the filter')
+      await typeIn('.side-find input', 'checkout setup')
+      await waitFor(() => js<boolean>("document.querySelectorAll('.sidebar .project-ws .ws').length === 1"), 'one match, by a tab')
+      const press = (k: string) => js(`document.querySelector('.side-find input').dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true, cancelable: true })), 0`)
+      await press('ArrowDown')
+      await waitFor(() => has('.sidebar .ws.find-at'), 'marked')
+      await press('Enter')
+    }, async () => !(await has('.settings-page')) && (await js<boolean>("document.querySelector('.ws.find-at')?.classList.contains('sel') && document.querySelector('.side-find input').getAttribute('aria-activedescendant') === document.querySelector('.ws.find-at').id"))],
+    ['flow-side-filter-off', async () => {
+      const esc = () => js("document.querySelector('.side-find input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })), 0")
+      await esc()
+      await waitFor(() => js<boolean>("document.querySelector('.side-find input')?.value === ''"), 'emptied')
+      await esc()
+    }, async () => !(await has('.side-find'))],
+    // F79: a project's page by its name in ⌘K, first in the list
+    ['flow-palette-place', async () => {
+      await key('k', true)()
+      await waitFor(() => has('.palette-list'), '⌘K')
+      await typeIn('.palette input', 'shop')
+      await waitFor(() => js<boolean>("document.querySelector('.palette-item')?.textContent.startsWith('Project: shop') ?? false"), 'its page, first')
+      await js("document.querySelector('.palette input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })), 0")
+    }, async () => !(await has('.palette-list')) && (await hasText('.main h2, .main h1', 'shop'))],
+    // U140: ⌘2 with Settings over the terminals: the page goes, that tab's shown
+    ['flow-digit-page', async () => {
+      ws.co = await named('checkout-flow')
+      await click(row(ws.co.id))()
+      await waitFor(() => js<boolean>("document.querySelectorAll('[data-tabbar] .tab').length > 1 && !!document.querySelector('.review-tab')"), 'two tabs, the review first (its diff scanned: ⌘1 moves then)')
+      await key('1', true)()
+      await waitFor(() => js<boolean>("document.querySelector('[data-tabbar] .tab').classList.contains('sel')"), 'the first')
+      await link('laki://settings')()
+      await waitFor(() => has('.settings-page'), 'Settings')
+      await key('2', true)()
+    }, async () => !(await has('.settings-page')) && (await js<boolean>("document.querySelectorAll('[data-tabbar] .tab')[1].classList.contains('sel')"))],
+    ['flow-digit-back', () => js("[...document.querySelectorAll('[data-tabbar] .tab')].find(e => e.textContent.includes('claude'))?.click()"), () => js<boolean>("document.querySelector('[data-tabbar] .tab.sel')?.textContent.includes('claude') ?? false")],
+    ['flow-turn-file', async () => {
       if (await has('.full-review')) await click('.review-tab')()
       ws.co = await named('checkout-flow')
       await click(row(ws.co.id))()
@@ -1110,6 +1160,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
         await rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Done.' } })
         await waitFor(async () => (await rpc<unknown[]>('turnList', { tab: tab.id })).length, 'a kept turn')
       }
+      await readAs('Reader')
+      await waitFor(() => has('.rd-turn button.rd-turn-file'), "its turn's card")
+      await click('.rd-turn button.rd-turn-file')()
+    }, async () => (await has('.rd-turn-peek .sp-diff .dl-add')) && (await js<boolean>("document.querySelector('.rd-turn button.rd-turn-file').getAttribute('aria-expanded') === 'true'"))],
+    ['flow-rewind', async () => {
+      await readAs('terminal')
       await waitFor(() => has('.sb-turns'), "its Turns in the status bar")
       await click('.sb-turns')()
       await waitFor(() => hasText('.menu-item', '#'), 'its turns, newest first')
@@ -1313,7 +1369,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => js<boolean>(`document.querySelector(${q(title)})?.value === ${q(was)}`), "Laki's title")
     }, async () => !(await has('.ship-again')) && (await js<boolean>("document.querySelector('.ship-file input[type=checkbox]').checked"))],
     // Ship's Update from <base>: dark-mode one commit behind main (an empty commit on main, the stat scan's ↓1), the
-    // button's merge, the banner up to date with main again, the sheet still open
+    // button's merge, its chip up to date with main again, the sheet still open
     ['ship-behind', async () => {
       const repo = (await rpc<View>('state')).projects.find(p => p.id === ws.dark.project)!.path
       const r = spawnSync('git', ['-C', repo, '-c', 'user.name=Laki', '-c', 'user.email=smoke@example.invalid', 'commit', '--allow-empty', '-qm', 'On main meanwhile'], { encoding: 'utf8' })
@@ -1327,9 +1383,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click(row(ws.dark.id))()
       await waitFor(() => has('.tabbar [aria-label^="Ship:"]'), 'the Ship button')
       await click('.tabbar [aria-label^="Ship:"]')()
-      await waitFor(() => has('.ship-update'), 'Update from main in the banner')
-      await click('.ship-update')()
-    }, async () => (await hasText('.ship-banner', 'up to date with')) && (await has('.ship-file'))],
+      await waitFor(() => hasText('.ship-check[data-tone="warn"] button', 'Update from'), 'Update from main in its chip')
+      await clickText('.ship-check button', 'Update from')
+    }, async () => (await hasText('.ship-check[data-tone="ok"]', 'Up to date with')) && (await has('.ship-file'))],
     // U11: the sidebar from the keyboard: its one tab stop, ↓ to another workspace's row, Enter opens it
     ['tree-keys', async () => {
       await key('Escape')()
@@ -1807,6 +1863,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await nap(300)
     }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll'))")],
     ['reader-grow-off', () => js("(t => (Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ''), t.dispatchEvent(new Event('input', { bubbles: true })), t.blur()))(document.querySelector('.reader .rd-box textarea'))"), '.reader .rd-box textarea'],
+    // U135: a file dropped on the box: a chip, nothing added as a project, no toast; ✕ takes it off
+    ['reader-file', async () => {
+      await js(`(d => (d.items.add(new File(['%PDF-1.4 small'], 'plan.pdf', { type: 'application/pdf' })), ['dragover', 'drop'].map(k => document.querySelector('.reader .rd-box').dispatchEvent(new DragEvent(k, { bubbles: true, cancelable: true, dataTransfer: d })))))(new DataTransfer()), 0`)
+      await waitFor(() => hasText('.reader .rd-images .prompt-file', 'plan.pdf'), 'its chip')
+    }, async () => !(await has('.toast.error, .rd-img-err')) && (await js<boolean>("!document.querySelector('.reader .rd-box button[type=submit]').disabled"))],
+    ['reader-file-off', () => js("document.querySelector('.reader .rd-images .prompt-file button:last-child').click()"), async () => !(await has('.reader .rd-images'))],
     // U39: words selected in an agent's message: Reply under them as the mouse lets go (SelPill.tsx ReaderReply); a press hides it
     ['reader-reply', () => js("(() => { const p = [...document.querySelectorAll('.reader .rd-agent')].flatMap(e => [...e.querySelectorAll('p, li')]).find(e => e.textContent.trim().length > 3 && e.getBoundingClientRect().height); if (!p) return; const r = document.createRange(); r.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(r); const b = p.getBoundingClientRect(); p.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: b.left + 20, clientY: b.bottom })) })()"), '.reader .term-reply button'],
     ['reader-reply-off', () => js("document.querySelector('.reader .rd-agent')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), getSelection().removeAllRanges()"), () => js<boolean>("!document.querySelector('.reader .term-reply')")],

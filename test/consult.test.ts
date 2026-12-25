@@ -175,7 +175,7 @@ test('X38: a consult says what it reads as it goes; stdout stays the answer; Sto
   assert.equal(r.answer, 'Read 3 files.')
   assert.deepEqual(await rig.rpc('consultProgress', { key }), { done: true })
   const ev = c.events.filter((e: any) => e.ev === 'consult.progress' && e.ws === ws.id)
-  assert.ok(ev.some((e: any) => e.file === 'c.ts'), JSON.stringify(ev))
+  assert.ok(ev.some((e: any) => e.step === 'Read' && /^[abc]\.ts$/.test(e.file)), JSON.stringify(ev)) // whichever: twice a second at most, the fake reads one each 400 ms
   assert.ok(!JSON.stringify(ev).includes('ghp_'), 'a path, never what is in it')
   assert.equal((await rig.rpc('consultList', { ws: ws.id }))[0].live, undefined, 'kept as done')
 

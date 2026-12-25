@@ -64,6 +64,11 @@ export const atWorkOf = <T extends { status: string }>(tabs: T[]): { t: T; extra
   const first = tabs.find(t => t.status === 'waiting') ?? tabs.find(t => t.status === 'running')
   return first ? [{ t: first }, ...tabs.filter(t => t !== first && t.status === 'waiting').map(t => ({ t, extra: true as const }))] : []
 }
+// B35: a workspace's agents that wait, as the list has them, for its circle's count and its pinned card's switcher; none
+// when only one waits. after: the one to go on with once another is answered (none: undefined)
+type Asker = { tab: string; ws?: string; status?: string }
+export const askersOf = <F extends Asker>(items: readonly F[], ws?: string): F[] => (l => (l.length > 1 ? l : []))(ws ? items.filter(x => x.ws === ws && x.status === 'waiting') : [])
+export const askerAfter = (items: readonly Asker[], ws: string | undefined, tab: string) => (ws ? items.find(x => x.ws === ws && x.status === 'waiting' && x.tab !== tab)?.tab : undefined)
 export const extraName = (ws: string, tab: string) => `${ws} · ${tab}`
 // max bubbles (Settings' Bubbles at most), the extra ones beside them, EXTRAS at most
 const EXTRAS = 24
@@ -147,15 +152,17 @@ export function floatChip(stat: { add: number; del: number } | undefined, usd: n
 // to PIN_GRACE ms before counts as still pinned
 export const PIN_GRACE = 500
 export type Pin = { tab: string; gone?: { tab: string; at: number } }
-export type PinEv = { kind: 'click'; tab: string; waiting: boolean } | { kind: 'esc' | 'blur' | 'answered' } | { kind: 'list'; waiting: string[] }
-export function pinStep(p: Pin, ev: PinEv, now: number): { pin: Pin; open?: string } {
+export type PinEv = { kind: 'click'; tab: string; waiting: boolean } | { kind: 'to'; tab: string } /* B35: its card's switcher */ | { kind: 'esc' | 'blur' | 'answered' } | { kind: 'list'; waiting: string[] }
+// next (B35): another of its workspace's agents that waits: the card goes on with it once this one is answered
+export function pinStep(p: Pin, ev: PinEv, now: number, next?: string): { pin: Pin; open?: string } {
+  if (ev.kind === 'to') return { pin: { tab: ev.tab } }
   if (ev.kind === 'click') {
     const cur = p.tab || (p.gone && now - p.gone.at < PIN_GRACE ? p.gone.tab : '')
     return ev.tab === cur || !ev.waiting ? { pin: { tab: '' }, open: ev.tab } : { pin: { tab: ev.tab } }
   }
-  if (ev.kind === 'list') return { pin: !p.tab || ev.waiting.includes(p.tab) ? p : { tab: '' } }
+  if (ev.kind === 'list') return { pin: !p.tab || ev.waiting.includes(p.tab) ? p : { tab: next ?? '' } }
   if (ev.kind === 'blur') return { pin: { tab: '', ...((p.tab || p.gone) && { gone: p.tab ? { tab: p.tab, at: now } : p.gone }) } }
-  return { pin: { tab: '' } }
+  return { pin: { tab: (ev.kind === 'answered' && p.tab && next) || '' } }
 }
 // a permission ask's command or file on a pinned card: its first PIN_LINES lines; cut: no buttons there (you'd allow what
 // you can't read), Open shows it all

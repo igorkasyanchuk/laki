@@ -11,7 +11,7 @@ import './floater.css'
 import { setBroadcast } from './broadcast'
 import { askScope, denyOf, letsSecret, optLabel, permVerb, secretText } from '../../shared/ask'
 import { sayWhy, whyKey } from './sayWhy'
-import { dotsText, FLOW_WHY, GROW_MS, islandGrow, pinWhat, plainLines, POPUP, replyOf, tookText, turnRing } from '../../shared/island'
+import { askersOf, dotsText, FLOW_WHY, GROW_MS, islandGrow, pinWhat, plainLines, POPUP, replyOf, tookText, turnRing } from '../../shared/island'
 import type { FlowAsk, FlowChip } from '../../shared/island'
 import type { Peek } from '../../shared/tray'
 import type { RiskLine } from '../../shared/walk'
@@ -48,7 +48,8 @@ function scoped(b: HTMLElement, n: number, text: string, agent?: string) {
 // B15: phase, a working one that thinks (a slower pulse, Thinking, never its words); B18: thought, its last turn's
 // thinking, folded on its card (this Mac's alone); X41: next, its run's next ask, answerable now (its chip opens the menu)
 type FloatMore = { phase?: 'thinking'; thought?: { s: number; text: string }; next?: { run: string; question: string; options: string[]; picked?: string } }
-export type Float = FloatMore & { extra?: boolean /* B29: no bubble of its own (island.ts atWorkOf) */; popup?: PopupTalk /* B16: its agent's window that waits for you; B17: its choices, for the talk pill */; peek?: Peek /* a finished one's (tray.ts peekOf): the island's Peek */; started?: number; usual?: number /* a working one's turn (ms): its ring */; plan?: [number, number] /* its plan's done and total: a ring of its own, over the turn's */; tab: string; name: string; project: string; status: 'running' | 'waiting' | 'idle' | 'done'; color?: string; last?: string; perm?: { tool: string; what: string }; branch?: string; agents?: string; pr?: { state: string; text: string; meta: string }; lines?: string[]; chip?: string /* its diff and its agents' cost: +12 −3 · $0.42 (App.tsx floatChip) */; agent?: string; at?: number; ask?: Ask; answer?: string; took?: number }
+export type Float = FloatMore & { ws?: string; who?: string /* its tab's name */; sibs?: { tab: string; who: string }[] /* B35: its workspace's agents that wait, on a pinned card */;
+  extra?: boolean /* B29: no bubble of its own (island.ts atWorkOf) */; popup?: PopupTalk /* B16: its agent's window that waits for you; B17: its choices, for the talk pill */; peek?: Peek /* a finished one's (tray.ts peekOf): the island's Peek */; started?: number; usual?: number /* a working one's turn (ms): its ring */; plan?: [number, number] /* its plan's done and total: a ring of its own, over the turn's */; tab: string; name: string; project: string; status: 'running' | 'waiting' | 'idle' | 'done'; color?: string; last?: string; perm?: { tool: string; what: string }; branch?: string; agents?: string; pr?: { state: string; text: string; meta: string }; lines?: string[]; chip?: string /* its diff and its agents' cost: +12 −3 · $0.42 (App.tsx floatChip) */; agent?: string; at?: number; ask?: Ask; answer?: string; took?: number }
 type Colors = Record<string, string>
 type Drop = { text?: string; paths: string[] } // Q9: what was dropped on a bubble: text or a link, files' and pictures' paths
 type Floats = { items: Float[]; colors: Colors; style?: string; still?: boolean; bc?: boolean /* S59: Broadcast mode */; add?: boolean; menu?: 'stack' | 'card'; doneAlert?: boolean; ai?: boolean; at?: 'edge' | 'notch'; flow?: FlowChip }
@@ -87,11 +88,11 @@ type Bridge = {
     dropImage: (data: string, ext: string) => Promise<{ path?: string; error?: string }>
     dropSend: (tab: string, text: string) => Promise<{ error?: string }>
     click: (tab: string) => void
-    pin: (ev: 'esc') => void
+    pin: (ev: string) => void
     replySend: (tab: string, text: string) => Promise<{ error?: string }>
     cardSize: (tab: string, w: number, h: number) => void
     onVoice: (cb: (items: Float[], colors: Colors, to: string, reply?: Float, route?: RouteCfg, cloud?: boolean) => void) => void
-    voiceSend: (tab: string, text: string, project?: string) => Promise<{ error?: string; queued?: boolean; ai?: boolean }>
+    voiceSend: (tab: string, text: string, project?: string) => Promise<{ error?: string; queued?: boolean; why?: string; steered?: boolean; ai?: boolean }>
     voiceClose: () => void
     menuTab: (tab: string) => void
     reply: (tab: string) => void
@@ -114,9 +115,10 @@ type Bridge = {
     talkPopup?: (id: string, a: { choice: string } | { values: Record<string, string> }) => Promise<{ error?: string }> // B17: popupAnswer
     talkGuard?: (text: string) => Promise<{ pattern?: string; until?: number; silent?: number; error?: string }> // X32: guardAdd
     talkRemind?: (r: { text: string; at: number; every?: string }) => Promise<{ error?: string }> // W38: reminderAdd
-    talkSend: (tab: string, text: string, project?: string, selection?: boolean) => Promise<{ kept?: boolean; error?: string; queued?: boolean; new?: boolean; ai?: boolean; speak?: boolean; shot?: boolean; noShot?: string }>
+    talkSend: (tab: string, text: string, project?: string, selection?: boolean) => Promise<{ kept?: boolean; error?: string; queued?: boolean; why?: string; steered?: boolean; new?: boolean; ai?: boolean; speak?: boolean; shot?: boolean; noShot?: string }>
     talkUndo: () => Promise<{ error?: string }>
     talkClose: () => void
+    talkFollow?: (on: boolean) => void // B34
     talkListen: (tab?: string) => Promise<{ error?: string }>
     onTalkHeard: (cb: (x: SpeechLine | { kind: 'end' }) => void) => void
     talkListenStop: (keep: boolean) => void
@@ -458,6 +460,8 @@ else {
       } else if (f.status === 'running' && f.started && f.usual) d.classList.add('ring'), (d.dataset.started = String(f.started)), (d.dataset.usual = String(f.usual))
       d.onmouseenter = () => !drag?.moved && hover(f.tab, along(d))
       d.onmouseleave = () => !drag?.moved && hover('')
+      const askers = askersOf(all, f.ws).length // B35: more than one of its agents wait: how many, no names
+      if (askers) d.append(el('span', String(askers), 'fl-n')), d.setAttribute('aria-label', `${askers} agents wait for you`)
       bar.append(d)
       if (f.next && !f.popup) {
         // X41: its workflow's next question, answerable now: a click opens its circle's menu (main: Next, its choices, Undo)
@@ -547,6 +551,18 @@ function pinnedCard(f: Float, draft: string) {
   const bad = (t: string) => ((note.textContent = t), note.classList.add('bad'), fit())
   const a = f.ask
   const parts: HTMLElement[] = [el('b', f.name), el('div', `${f.agent ?? 'agent'} asks · ${f.project}`, 'meta')]
+  if (f.sibs) {
+    // B35: its workspace's other agents that wait: a click has the card ask that one's; answered, it goes on with the next
+    const tabs = el('div', '', 'pin-sibs')
+    tabs.setAttribute('role', 'tablist')
+    for (const x of f.sibs) {
+      const b = Object.assign(el('button', x.who, x.tab === f.tab ? 'on' : '') as HTMLButtonElement, { onclick: () => x.tab !== f.tab && bridge?.pin(x.tab) })
+      b.setAttribute('role', 'tab')
+      b.setAttribute('aria-selected', String(x.tab === f.tab))
+      tabs.append(b)
+    }
+    parts.push(tabs)
+  }
   let cut = false
   if (a?.tool) {
     const w = pinWhat(a.what ?? '')
@@ -901,7 +917,7 @@ function replyBox(f: Float, note: HTMLElement, fit: () => void, draft = '') {
     if (replyOf(f) === 'options') return void ((note.textContent = 'Pick an option, or Open the tab'), note.classList.add('bad'), fit())
     const r = await bridge?.voiceSend(f.tab, text.value)
     if (r?.error) (note.textContent = r.error), note.classList.add('bad'), fit()
-    else if (r?.queued) (note.textContent = 'Queued: it gets it when its turn ends'), note.classList.remove('bad'), (text.value = ''), fit()
+    else if (r?.queued) (note.textContent = `In Laki's queue: ${r.why ?? 'it goes as this turn ends'}`), note.classList.remove('bad'), (text.value = ''), fit()
   }
   text.onkeydown = e => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) e.preventDefault(), go()
@@ -1032,7 +1048,7 @@ function voicePage() {
     const r = await bridge?.voiceSend(reply ? reply.tab : to.value, text.value, !reply && (!to.value || to.value === TODO_TO) ? newIn : undefined)
     send.disabled = false
     if (r?.error) (note.textContent = r.error), note.classList.add('bad') // its text kept
-    else if (r?.queued) (note.textContent = 'Queued: it gets it when its turn ends'), note.classList.remove('bad'), setTimeout(() => bridge?.voiceClose(), 1200)
+    else if (r?.queued) (note.textContent = `In Laki's queue: ${r.why ?? 'it goes as this turn ends'}`), note.classList.remove('bad'), setTimeout(() => bridge?.voiceClose(), 1200)
   }
   send.onclick = go
   text.oninput = () => (calm(), routing ? (clearTimeout(routing), (routing = undefined), (note.textContent = 'Stopped: ⏎ sends to what’s picked')) : (decided = false))
@@ -1299,6 +1315,7 @@ function talkPage() {
   })
   const show = () => (toEl.textContent = `${convo ? `Conversation${convo.turns ? ` · ${convo.turns}` : ''} ` : ''}→ ${to ? talkName(list, to, cfg?.projects.find(p => p.id === toProject)?.name) : toProject ? `new task in ${cfg?.projects.find(p => p.id === toProject)?.name ?? toProject}` : 'new task'}`)
   const HINT = 'The key again or ⏎ sends · Tab: who gets it · Esc drops it'
+  const recHint = () => (remind ? `${remind.ask} · say a time · ⏎ sends · Esc drops it` : HINT) // B34: its question stays up as it records
   // Answer cards: the words went to the newest ask card; any key (Esc too) or the talk key stops its answer
   const cardStop = () => (cardT ? (clearTimeout(cardT), (cardT = undefined), bridge?.talkCardStop?.(), say('Not answered'), after(1000)) : convo ? endConvo() : close())
   document.addEventListener('keydown', e => {
@@ -1388,7 +1405,7 @@ function talkPage() {
     phase = over ? 'speak' : 'rec'
     box.classList.add('rec')
     if (ear && !over && !convo) earcon('start') // a conversation's every turn: no chime each time
-    if (!over) say(remind ? `${remind.ask} · say a time · Esc drops it` : convo ? CONVO_HINT : HINT)
+    if (!over) say(convo && !remind ? CONVO_HINT : recHint())
     let ep: Ep = {}
     let spoke: number | undefined // a conversation's: where this utterance's speech began (the silence before it isn't sent)
     // B13: Cloud live (not in a conversation: each of its turns is short): its pieces written down as you talk, the words
@@ -1418,7 +1435,7 @@ function talkPage() {
         return convoTick(ep)
       }
       const q = phase === 'rec' && Date.now() - loud >= QUIET_MS
-      if (q !== deaf) (deaf = q), say(q ? quietSay(device) : HINT, q)
+      if (q !== deaf) (deaf = q), say(q ? quietSay(device) : recHint(), q)
     }, 60)
     if (smoke && convo) setTimeout(() => stopRec?.(true), 700) // the smoke's: an utterance, no mic
     const r = stream && !lv ? new MediaRecorder(stream) : undefined
@@ -1460,7 +1477,7 @@ function talkPage() {
       timeEl.textContent = talkTime(Date.now() - at)
       if (convo) return convoTick(ep)
       const q = phase === 'rec' && Date.now() - loud >= QUIET_MS
-      if (q !== deaf) (deaf = q), say(q ? quietSay(undefined) : HINT, q)
+      if (q !== deaf) (deaf = q), say(q ? quietSay(undefined) : recHint(), q)
     }, 200)
     const limit = setTimeout(() => stopRec?.(true), VOICE_MAX_MS)
     const end = (text: string) => {
@@ -1489,7 +1506,7 @@ function talkPage() {
     const over = phase === 'speak'
     phase = over ? 'speak' : 'rec'
     box.classList.add('rec')
-    if (remind) say(`${remind.ask} · say a time · Esc drops it`)
+    if (remind) say(recHint())
     else if (convo && !over) say(CONVO_HINT)
     const r = await bridge?.talkListen(to)
     if (r?.error) return void ((phase = 'wait'), (mic = false), (convo = undefined), box.classList.remove('rec'), say(r.error, true))
@@ -1539,6 +1556,7 @@ function talkPage() {
       const w = was?.cut || (convo && convoEnd(text, lang)) ? undefined : remindWhen(remind, text)
       const { text: what } = remind
       remind = undefined
+      bridge?.talkFollow?.(false)
       return w ? remindIt(w, `${what} ${text}`) : void (say(`No time in “${text.slice(0, 40)}”: no reminder set`, true), after(3500))
     }
     if (was?.cut) return cutShown(text, was)
@@ -1574,6 +1592,7 @@ function talkPage() {
     if (rem && 'method' in rem) return remindIt(rem, text)
     if (rem) {
       remind = rem
+      bridge?.talkFollow?.(true) // B34: Right Option held answers it
       phase = 'wait'
       mic = true
       return void (engine === 'mac' && !smokeRun ? listen() : record(smokeRun))
@@ -1756,7 +1775,7 @@ function talkPage() {
     if (r?.kept) return void (say(`Added to ${name}${aside && ` · ${aside}`}`), (undo.hidden = false), after(4000)) // Q5b: a note's line, a Backlog's item; Undo takes it out
     if (r?.ai && r.speak) return void ((phase = 'speak'), say(`Asked Laki AI${r.shot ? ' with your screen' : ''}: its answer is read out here · Esc stops${r.noShot ? ` (no screen: ${r.noShot})` : ''}`, !!r.noShot), (waitSpeak = setTimeout(() => (convo ? next() : close()), 120_000))) // a long answer, or one queued behind another: given up on
     if (r?.ai) return void (say(`Asked Laki AI${r.shot ? ' with your screen' : ''}: its answer is on the AI page${r.noShot ? ` (no screen: ${r.noShot})` : ''}`, !!r.noShot), after(r.noShot ? 5000 : 2500))
-    say(`${r?.queued ? `Sent to ${name}: it gets it when its turn ends` : `Sent to ${name}`}${convo && to ? ' · read out when it finishes · Esc ends' : ''}${aside && ` · ${aside}`}`)
+    say(`${r?.queued ? `In Laki's queue for ${name}: ${r.why ?? 'it goes as this turn ends'}` : r?.steered ? `Delivered: ${name} gets to it later` : `Sent to ${name}`}${convo && to ? ' · read out when it finishes · Esc ends' : ''}${aside && ` · ${aside}`}`)
     undo.hidden = !r?.queued
     if (convo && to) return void ((convo.agent = to), (phase = 'agent')) // an agent's: its finish read out (main's talk-note), then it listens
     after(4000)

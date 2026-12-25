@@ -113,8 +113,8 @@ test('A77: a Room says who is answering; Stop ends the wave: the one at work, th
   assert.deepEqual((await room()).answering, [ids[0]])
   await rig.rpc('botRoomSay', { group: 'Crew', text: '@Beta you too' })
   await until(async () => (await room()).answering?.length === 2, 'both')
-  slow = false
   assert.deepEqual(await rig.rpc('botRoomStop', { group: 'Crew' }), { stopped: 2 })
+  slow = false // only now: Beta's ask may reach the model after answering says it, and a quick answer there ends its turn before the Stop
   await until(async () => !(await rig.rpc('aiState', { chat: `bot:${ids[0]}` })).busy && !(await rig.rpc('aiState', { chat: `bot:${ids[1]}` })).busy, 'their turns over')
   const n = or.hits.length
   await sleep(500)

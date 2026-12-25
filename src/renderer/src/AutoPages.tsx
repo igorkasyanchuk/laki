@@ -62,10 +62,15 @@ export function useAutoPage(el: Element | null, on = true, none = false) {
     stop: () => (setStopped(true), set(k, { stopped: true, touched: false })),
   }
 }
-// a card's preview by what's in sight: page, whether it's one that may run; onSeen: as it comes in view (its text read)
-export function AutoThumb({ page, onSeen, children }: { page: boolean; onSeen: () => void; children: (live: boolean) => ReactNode }) {
+// a card's preview by what's in sight: page, whether it's one that may run; onSeen: as it comes in view (its text
+// read) and goes out of it
+export function AutoThumb({ page, onSeen, children }: { page: boolean; onSeen: (on: boolean) => void; children: (live: boolean) => ReactNode }) {
   const [el, setEl] = useState<Element | null>(null)
   const a = useAutoPage(el, true, !page)
-  useEffect(() => void (a.seen && onSeen()), [a.seen])
+  useEffect(() => {
+    if (!a.seen) return
+    onSeen(true)
+    return () => onSeen(false)
+  }, [a.seen])
   return <span className="art-thumb" ref={setEl}>{children(a.live)}</span>
 }

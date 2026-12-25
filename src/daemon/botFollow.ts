@@ -6,7 +6,7 @@
 // bots.ts sets the hooks as it's wired; nothing here reads another module's binding as it loads (load-order.test).
 import { createHash, randomUUID } from 'node:crypto'
 import { nthOf, orderOf, queueMap } from '../shared/queueMap.ts'
-import type { BotFollow, Tab } from '../shared/types.ts'
+import type { BotFollow, SetupFail, Tab, Workspace } from '../shared/types.ts'
 import { state } from './core.ts'
 import { save } from './stateSave.ts'
 
@@ -14,7 +14,7 @@ export type Follower = { bot: string; name: string; thread?: string } // thread:
 export type FollowEnd = 'done' | 'working' // done: nothing more comes of it; working: told, still waited on
 const FOLLOWS_MAX = 20 // a tab's: the oldest go
 // bots.ts': tell: an event for who waits on this tab; on: a bot waits on it, or it's in a workspace one started
-export const followHooks: { tell?: (tab: Tab, what: string, quoted: string | undefined, end: FollowEnd, only?: string[]) => void; on?: (tab: Tab) => boolean } = {}
+export const followHooks: { tell?: (tab: Tab, what: string, quoted: string | undefined, end: FollowEnd, only?: string[]) => void; on?: (tab: Tab) => boolean; setup?: (ws: Workspace, f: SetupFail) => void /* A128: its setup script failed */ } = {}
 const keyOf = (text: string) => createHash('sha1').update(text).digest('hex').slice(0, 12)
 
 // a bot's message on its way: queued as text in the tab's queue (woke: the tab was asleep), or typed now (no text). Two

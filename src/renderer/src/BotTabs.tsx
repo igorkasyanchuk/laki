@@ -74,7 +74,7 @@ export function BotTasks({ b, bots, onSpec }: { b: BotView; bots: BotView[]; onS
   const [menu, openMenu] = useMenu()
   const tasks = b.tasks ?? []
   const save = (next: BotTask[]) => void set(b, { tasks: next }, setErr)
-  const give = (x: BotTask, to: string) => void (setErr(''), api.call('botTaskGive', { id: b.id, task: x.id, to }).catch(fail(setErr)))
+  const give = (x: BotTask, to: string) => void (setErr(''), api.call<{ stayed?: { name?: string; why: string }[] }>('botTaskGive', { id: b.id, task: x.id, to }).then(r => r.stayed?.length && setErr(`Given. ${r.stayed.map(w => `${w.name ?? 'A workspace'} stays with ${b.name}: ${w.why}`).join('. ')}`), fail(setErr)))
   const takers = bots.filter(y => y.id !== b.id && !y.talk?.closed && (!b.talk?.to || b.talk.to.includes(y.id)))
   const row = (x: BotTask) => (
     <li key={x.id} className={`bot-task t-${x.state}`}>
@@ -871,6 +871,7 @@ function BatchSteps({ bot, x, onRetry }: { bot: string; x: BotBatchView; onRetry
             <span className="bot-plan-title">{st.phase === 'reduce' ? 'Reduce: ' : ''}{st.title}</span>
             <span className="muted small">{st.checking ? 'Its Done check runs' : (STEP_SAID[st.status ?? ''] ?? st.status)}</span>
             {st.workspaceId && <button type="button" className="link small" onClick={() => openExternal(wsLink(st.workspaceId!))}>Workspace</button>}
+            {st.lastTry && st.lastTry !== st.workspaceId && <button type="button" className="link small" data-tip="The try before this one, which failed" onClick={() => openExternal(wsLink(st.lastTry!))}>Last try</button>}
             {st.result && <button type="button" className="link small" aria-expanded={open?.id === st.id} onClick={() => read(st)}>Result</button>}
             {st.status === 'failed' && onRetry && <button type="button" className="btn" onClick={() => onRetry(st.id)}>Retry</button>}
           </span>

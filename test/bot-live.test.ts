@@ -1,7 +1,7 @@
 // U37: a bot's background work over its chat (shared/botLive.ts botLiveWork)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { botLiveWork, botWorkspacesOf } from '../src/shared/botLive.ts'
+import { boardsOf, botLiveWork, botWorkspacesOf } from '../src/shared/botLive.ts'
 import type { Bot, BotProc, BotTask } from '../src/shared/types.ts'
 
 const bot = (o: { tasks?: Partial<BotTask>[]; procs?: BotProc[] } = {}) => ({ id: 'b1', tasks: (o.tasks ?? []) as Bot['tasks'], procs: o.procs })
@@ -57,6 +57,13 @@ test('botLiveWork: commands running (not the ended), tasks that wait with no age
   assert.deepEqual([l[1].pid, l[3].on, l[3].since, l[3].last, l[3].task, l[3].quiet, l[4].quiet], [7, 'ci', 20, 'the x64 build', 'ci', undefined, true], 'its agent not at work: said so')
 })
 
+// W55, A114: the task boards the Workspaces tab shows, and mailbox.ts keeps
+test('boardsOf: one a thread, of the workspaces it started and those you gave it; another bot’s none', () => {
+  const kept = (bot: string) => ({ keptBy: { id: bot, name: 'x' } })
+  assert.deepEqual(boardsOf('b1', [ws('a', { thread: 't1' }), ws('b', { thread: 't1' }), ws('c', undefined, kept('b1')), ws('d', undefined, kept('b2')), ws('e')]), ['t1', ''])
+  assert.deepEqual(boardsOf('b2', [ws('a', {}, kept('b2'))]), [''], "another bot's, given to this one")
+})
+
 // A44: where a bot works and why; in one of yours, its own tabs alone
 test('botWorkspacesOf: started, a task of its, a tab it opened, an agent it messaged: each once, the first reason; only in its projects', () => {
   const f = (bot: string) => [{ id: 'f', bot, name: 'x', state: 'armed' as const, at: 1 }]
@@ -68,6 +75,7 @@ test('botWorkspacesOf: started, a task of its, a tab it opened, an agent it mess
   const b = { ...bot({ tasks: [{ id: 't', text: 'x', state: 'open', ws: ['task', 'a'] }] }), projects: ['p'] }
   const its = (x = b as Parameters<typeof botWorkspacesOf>[0]) => botWorkspacesOf(x, spaces, tabs).map(y => [y.ws.id, y.why, y.tabs])
   assert.deepEqual(its(), [['a', 'started', undefined], ['task', 'task', undefined], ['opened', 'tab', ['o1', 'o2']], ['told', 'messaged', ['m1']]])
+  assert.deepEqual(its({ ...b, projects: ['q'] }), [['else', 'tab', ['e1']]], 'S86: one it started outside them: not its any more')
   assert.deepEqual(its({ ...b, projects: undefined }).at(-1), ['else', 'tab', ['e1']], 'no projects: every one')
   assert.deepEqual(keys(b, { workspaces: spaces, tabs }).sort(), ['t:a1', 't:k1', 't:m1', 't:o1', 't:o2'])
   assert.deepEqual(keys(b, { workspaces: spaces, tabs }, 'thread'), [], 'a side thread: its own alone')

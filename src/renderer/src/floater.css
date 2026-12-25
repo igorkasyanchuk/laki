@@ -4,6 +4,7 @@
 /* every animation here moves or fades a layer (transform, opacity): the compositor's alone, no repaint per frame. The
    bubbles are on screen while Laki is in the background, so they must cost next to nothing; a halo is a pseudo-element
    with its shadow drawn once, fading in and out */
+.fl-n { position: absolute; right: -5px; top: -5px; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; background: var(--waiting); color: var(--bg); font-size: 9px; font-weight: 700; line-height: 14px; text-align: center; text-shadow: none; } /* B35: how many of its agents wait */
 .fl-dot.waiting { --c: var(--waiting); border-color: var(--c); }
 .fl-dot.waiting::after, [data-done='on'] .fl-dot.done::after, [data-fstyle='glow'] .fl-dot.running::after { content: ''; position: absolute; inset: -1.5px; border-radius: 50%; pointer-events: none; opacity: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent); animation: fl-fade 1.8s ease-in-out infinite; }
 /* recent ones (Settings' Recent sessions too): idle or finished, dimmer and still */

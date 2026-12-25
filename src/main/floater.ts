@@ -9,7 +9,7 @@ import { budgetText, type WorkflowItem } from '../shared/workflow.ts'
 import { app, BrowserWindow, type BrowserWindowConstructorOptions, ipcMain, Menu, type MenuItemConstructorOptions, nativeTheme, powerMonitor, screen, session, systemPreferences, webContents } from 'electron'
 import { BROWSER, floatTimes, local, protectedKind } from './guards.ts'
 import { followDelay, FOLLOW_MS } from '../shared/island.ts'
-import { GROW_MIN, capFloats, type CardEvent, type CardLife, cardQueue, flowAsksOk, type FlowChip, cardRect, coversScreen, fullScreen, hasNotch, islandDisplay, type IslandOn, lifeStep, pillRect, type Pin, type PinEv, pinStep, type Rect, type Win } from '../shared/island.ts'
+import { askerAfter, askersOf, GROW_MIN, capFloats, type CardEvent, type CardLife, cardQueue, flowAsksOk, type FlowChip, cardRect, coversScreen, fullScreen, hasNotch, islandDisplay, type IslandOn, lifeStep, pillRect, type Pin, type PinEv, pinStep, type Rect, type Win } from '../shared/island.ts'
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
@@ -39,7 +39,7 @@ const mac = process.platform === 'darwin' // index.ts' too: this module's own, r
 // the voice window are the bar's window.open: the four share one renderer process. Dragged anywhere (floater-drag: the
 // page sends how far the pointer went, so its cursors work; macOS's drag regions take them away), it snaps to the
 // edge nearest where it's let go (left, right, top or bottom: a row there, its windows below or above it), and stays there
-type Float = { next?: Next /* X41 */; tab: string; status?: string; at?: number; ask?: { options: { n: number; label: string }[]; tool?: string; what?: string; question?: string; steps?: boolean }; held?: boolean; extra?: boolean /* B29: its workspace's bubble shows another agent: a card and a name, no bubble */; unseen?: boolean } // held: a waiting one's secret or plan (the talk key never answers those) // unseen: done, not looked at (a stale one shows as idle)
+type Float = { next?: Next /* X41 */; ws?: string; who?: string; agent?: string; tab: string; status?: string; at?: number; ask?: { options: { n: number; label: string }[]; tool?: string; what?: string; question?: string; steps?: boolean }; held?: boolean; extra?: boolean /* B29: its workspace's bubble shows another agent: a card and a name, no bubble */; unseen?: boolean } // held: a waiting one's secret or plan (the talk key never answers those) // unseen: done, not looked at (a stale one shows as idle)
 type FloatOpts = {
   popups?: TalkPop[] /* B23: the app's waiting windows (Needs you's), a bubble or not: the pill's spoken pick answers them */
   still?: boolean /* Settings › Appearance › Motion: None: the bubbles' pulses stop (body[data-still]) */
@@ -650,12 +650,14 @@ const openTab = (tab: string, panel?: 'changes', file?: string) => (app.focus({ 
 // Q4: an edge circle's click (shared/island.ts pinStep): a waiting one's card pinned to answer from, else (or the pinned
 // one again) its tab opened, as before
 export let pinned: Pin = { tab: '' }
+let pinWs: string | undefined // B35: its workspace, kept as its agent leaves the list
 let pinTop = 0 // the pinned circle's place along the bar
 let pinSent = '' // what the pinned card was last sent: the same again isn't (its reply keeps what's typed)
 export function pinGo(ev: PinEv) {
   const was = pinned.tab
-  const r = pinStep(pinned, ev, Date.now())
+  const r = pinStep(pinned, ev, Date.now(), askerAfter(floats.items, pinWs, pinned.tab)) // B35
   pinned = r.pin
+  if (dropFor && pinned.tab !== dropFor.tab) dropFor = null // the card went on to another agent (B35): that drop is over
   if (card && !card.isDestroyed()) {
     if (was && !pinned.tab) (pinSent = ''), (dropFor = null), card.setIgnoreMouseEvents(true), card.setFocusable(false), card.hide(), (hover = null)
     if (pinned.tab && pinned.tab !== was) (pinTop = hover?.tab === pinned.tab ? hover.top : pinTop), (hover = null), pinCard()
@@ -665,12 +667,14 @@ export function pinGo(ev: PinEv) {
 function pinCard() {
   const f = floats.items.find(x => x.tab === pinned.tab)
   if (!card || card.isDestroyed() || !f) return
-  const msg = JSON.stringify([f, floats.colors, dropFor])
+  pinWs = f.ws
+  const sibs = dropFor?.tab === f.tab ? [] : askersOf(floats.items, f.ws).map(x => ({ tab: x.tab, who: x.who ?? x.agent ?? 'agent' })) // B35
+  const msg = JSON.stringify([f, floats.colors, dropFor, sibs])
   if (msg === pinSent) return
   pinSent = msg
   card.setIgnoreMouseEvents(false)
   card.setFocusable(true)
-  card.webContents.send('card', f, floats.colors, true, dropFor?.tab === f.tab ? dropFor.drop : undefined)
+  card.webContents.send('card', { ...f, ...(sibs.length && { sibs }) }, floats.colors, true, dropFor?.tab === f.tab ? dropFor.drop : undefined)
 }
 // Q9: a drop on a circle or the +: files by their paths (preload's pathOf; Laki never reads or uploads one, the agent
 // gets the path and has your file access anyway), a picture with no file saved as one (imageSave), text or a link.
@@ -711,7 +715,7 @@ ipcMain.handle('floater-image', async (e, data: unknown, ext: unknown) => {
 ipcMain.handle('floater-drop-send', async (e, tab: unknown, text: unknown) => {
   if (!card || e.sender !== card.webContents || typeof tab !== 'string' || tab !== pinned.tab || dropFor?.tab !== tab) return { error: 'not the dropped-on card' }
   if (typeof text !== 'string' || !text.trim() || text.length > 40000) return { error: 'nothing to send' }
-  return rpc('send', { target: tab, text: text.trim(), agent: true, whenIdle: true }).then( // agent: never a shell; whenIdle: after its turn, or its ask (never keys into a menu)
+  return rpc('send', { target: tab, text: text.trim(), agent: true, whenIdle: true, steer: true }).then( // agent: never a shell; whenIdle, steer: into its turn, or after its ask (never keys into a menu)
     () => (pinGo({ kind: 'answered' }), {}),
     (err: Error) => ({ error: err.message }),
   )
@@ -721,7 +725,7 @@ ipcMain.on('floater-click', (e, tab: unknown) => {
   const f = floats.items.find(x => x.tab === tab)
   if (f) pinGo({ kind: 'click', tab, waiting: f.status === 'waiting' })
 })
-ipcMain.on('floater-pin', (e, ev: unknown) => card && e.sender === card.webContents && ev === 'esc' && pinned.tab && pinGo({ kind: 'esc' }))
+ipcMain.on('floater-pin', (e, ev: unknown) => card && e.sender === card.webContents && pinned.tab && (ev === 'esc' ? pinGo({ kind: 'esc' }) : (to => to && pinGo({ kind: 'to', tab: to.tab }))(askersOf(floats.items, pinWs).find(x => x.tab === ev)))) // B35: another of its askers
 // the pinned card's one-line reply to an agent that asks in words (no menu): typed in now, as your answer. Not send's
 // agent: true, which refuses a tab that asks (only you answer it: this is you); the bubbles' tabs are agents' only, and
 // one with a menu gets its options instead (replyOf)
@@ -731,7 +735,7 @@ ipcMain.handle('floater-reply-send', async (e, tab: unknown, text: unknown) => {
   if (!f || (f.status === 'waiting' && f.ask?.options.length)) return { error: 'pick one of its options' }
   if (typeof text !== 'string' || !text.trim()) return { error: 'nothing to send' }
   if (text.length > 20000) return { error: 'too long: 20,000 characters at most' }
-  return rpc('send', { target: tab, text: text.trim() }).then(
+  return rpc('send', { target: tab, text: text.trim(), agent: true, whenIdle: true, steer: true, words: true }).then( // R165: a menu that came up since gets no key: queued then (B31)
     () => (pinGo({ kind: 'answered' }), {}),
     (err: Error) => ({ error: err.message }),
   )
@@ -772,10 +776,10 @@ ipcMain.handle('voice-send', async (e, tab: unknown, text: unknown, project: unk
     if (fromCard ? !floats.items.some(x => x.tab === tab) : !voiceTabs.has(tab)) return { error: 'not an agent this window offered' }
     talkProject = (floats.items as (Float & { pid?: string })[]).find(x => x.tab === tab)?.pid ?? talkProject
     if (!fromCard) talkLast = tab
-    const r = await rpc<{ queued?: number }>('send', { target: tab, text: text.trim(), whenIdle: true, agent: true }).catch((err: Error) => ({ error: /no such|not found/i.test(err.message) ? 'that tab is gone' : err.message })) // agent: never a shell
+    const r = await rpc<{ queued?: number; steered?: boolean; why?: string }>('send', { target: tab, text: text.trim(), whenIdle: true, steer: true, agent: true }).catch((err: Error) => ({ error: /no such|not found/i.test(err.message) ? 'that tab is gone' : err.message })) // agent: never a shell
     if ('error' in r) return r
     if (!r?.queued) fromCard ? fold() : voice?.close() // (it may have shut meanwhile); queued: the page says so first
-    return { queued: !!r?.queued }
+    return { queued: !!r?.queued, ...(r?.why && { why: r.why }), ...(r?.steered && { steered: true }) }
   }
   if (!voice || fromCard) return { error: 'nothing to send' }
   voice.close()
@@ -814,6 +818,7 @@ async function aiTalk(said: string, text = said): Promise<{ ai?: boolean; speak?
   return path ? { ...aiAsked(text, [path], true), shot: true } : { ...aiAsked(text, undefined, true), noShot: "the picture wasn't saved" }
 }
 export let talkW: BrowserWindow | null = null
+let talkFollow = false // B34: it records the answer to its own question: a held Right Option answers it
 let talkReady = false // its page has 'talk' (it records, or is about to): the key's second press reaches it
 let talkTo = new Set<string>() // the agents the pill offered
 let talkLast = '' // the one you last sent to (talkDefault's second choice)
@@ -868,7 +873,7 @@ export function talk() {
   // no-preference), the window's corners rounded as the quick bar's; solid under Reduce transparency and off a Mac
   const glass = popGlass()
   const wide = floats.talkConvo ? 420 : TALK.width // Q14: a conversation's turns and the last thing it heard beside who gets it
-  talkReady = false
+  talkReady = talkFollow = false
   const w = (talkW = new BrowserWindow({ ...floatOpts(wide, TALK.height), ...glass, x: clamp(p.x + 14, d.x, d.x + d.width - wide), y: clamp(p.y + 18, d.y, d.y + d.height - TALK.height) }))
   const url = pageURL('floater.html', '#talk')
   pin(w, url)
@@ -911,11 +916,11 @@ ipcMain.handle('talk-send', async (e, tab: unknown, said: unknown, project: unkn
   if (tab === TODO_TO) return voiceTodo(text, pid)
   if (!talkTo.has(tab)) return { error: 'not an agent the pill offered' }
   talkProject = ((floats.talk ?? floats.items) as (Float & { pid?: string })[]).find(x => x.tab === tab)?.pid ?? talkProject
-  const r = await rpc<{ queued?: number }>('send', { target: tab, text: text.trim(), whenIdle: true, agent: true }).catch((err: Error) => ({ error: /no such|not found/i.test(err.message) ? 'that tab is gone' : err.message })) // agent: never a shell
+  const r = await rpc<{ queued?: number; steered?: boolean; why?: string }>('send', { target: tab, text: text.trim(), whenIdle: true, steer: true, agent: true }).catch((err: Error) => ({ error: /no such|not found/i.test(err.message) ? 'that tab is gone' : err.message })) // agent: never a shell
   if ('error' in r) return r
   talkLast = tab
   talkUndo = r?.queued ? { tab, text: text.trim() } : null
-  return { queued: !!r?.queued }
+  return { queued: !!r?.queued, ...(r?.why && { why: r.why }), ...(r?.steered && { steered: true }) }
 })
 // Q5: "Run <workflow>." said first: the workflows the pill may start (not a template, none with problems or an agent
 // wrote), each by its key and what its card says; asked as the pill opens. Start: as Workflows' Run would, in the
@@ -1023,6 +1028,7 @@ ipcMain.handle('talk-undo', async e => {
     (err: Error) => ({ error: err.message }),
   )
 })
+ipcMain.on('talk-follow', (e, on: unknown) => fromTalk(e) && (talkFollow = on === true))
 ipcMain.on('talk-close', e => fromTalk(e) && talkW!.close())
 // the talk pill's level and who gets it, on the island's wings while it's open (floaterAt notch): the left wing a 5-bar
 // meter, the right the target's name; the pill itself stays as it is (and is all there is at the edge)
@@ -1240,7 +1246,7 @@ let holdT: NodeJS.Timeout | undefined
 let hold: Hold = {}
 function holdFlag(down: boolean, timer?: true, key?: true) {
   if (!key) clearTimeout(holdT)
-  const r = holdStep(hold, { down, now: Date.now(), pillOpen: !!talkW && !talkW.isDestroyed(), ready: talkReady, convo: !!floats.talkConvo, ...(timer && { timer }), ...(key && { key }) })
+  const r = holdStep(hold, { down, now: Date.now(), pillOpen: !!talkW && !talkW.isDestroyed(), ready: talkReady, convo: !!floats.talkConvo, followUp: talkFollow, ...(timer && { timer }), ...(key && { key }) })
   hold = r.s
   if (r.did === 'arm') holdT = setTimeout(() => holdFlag(true, true), HOLD_MS)
   else if (r.did === 'open') talk()

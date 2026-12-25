@@ -780,6 +780,7 @@ test('S85: every kind of card a pick acts on gets a phone the direct call\'s own
     merge: { act: none(), call: ['prAct', { ws: 'nope', act: 'merge' }] },
     automerge: { act: none(), call: ['wsSet', { id: 'nope', autoLand: true }] },
     ship: { act: none({ text: 'x' }), call: ['ship', { ws: 'nope', message: 'x' }] },
+    update: { act: none(), call: ['wsUpdate', { ws: 'nope', fetch: true }] },
     relay: { act: () => ({ id: shell, text: 'true' }), call: ['send', { target: shell, text: 'true' }] },
     restore: { act: none(), call: ['wsRestore', { id: 'nope' }] },
     routine: { act: none({ text: JSON.stringify({ rm: 'nope' }) }), call: ['scheduleRm', { id: 'nope' }] },

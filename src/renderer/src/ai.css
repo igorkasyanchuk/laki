@@ -1,3 +1,34 @@
+/* E40: out of styles.css (first load), whole and in their order there: only this page draws them. First here: what follows wins a tie, as before */
+.narrow .board-col { max-width: none; flex: none; }
+.quick-window, .quick-window body { background: var(--panel); }
+.quick-head { display: flex; align-items: center; gap: var(--sp-2); }
+.ai-thumbs { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin-top: 6px; }
+.ai-thumb img { width: 96px; height: 72px; object-fit: cover; display: block; }
+.ai-new { display: inline-flex; align-items: center; gap: var(--sp-3); }
+.ai-examples { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); }
+.ai-examples > button:is(:hover, :focus-visible) > svg { opacity: 1; transform: none; color: var(--accent-ink); }
+.ai-items-head { display: flex; align-items: center; gap: var(--sp-4); margin-top: var(--sp-4); }
+.ai-item.done { cursor: default; }
+.ai-options { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin-top: 10px; }
+.ai-tools > summary:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 9%, transparent); }
+.ai-tools.live > summary { color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 11%, transparent); }
+.ai-dock { flex: none; padding: var(--sp-4) 20px var(--sp-5); }
+.ai-foot .ai-runs { font: inherit; color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; }
+.ai-foot .ai-runs:hover { color: var(--accent-ink); }
+.tab-win-head { flex: none; display: flex; align-items: center; gap: var(--sp-4); height: 30px; padding: 0 var(--sp-2) 0 var(--sp-4); border-bottom: 1px solid var(--line); background: var(--side); font-size: var(--fs-2); -webkit-app-region: drag; user-select: none; }
+.tab-win-head button { -webkit-app-region: no-drag; }
+.sim-win-body { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
+.ai-window.busy .ai-sub { color: var(--accent-ink); }
+.ai-none { margin: 24px 0; }
+.ai-info h4 { margin: 0 0 8px; color: var(--muted); font-size: var(--fs-1); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.ai-spent { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); margin-bottom: 8px; }
+.ai-spent span { color: var(--muted); font-size: var(--fs-2); }
+.ai-meta { grid-column: 2 / -1; color: var(--muted); font-size: var(--fs-2); }
+.board-col { flex: 1 0 210px; max-width: 320px; display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-4); border-radius: var(--radius); background: var(--side); border: 1px solid var(--line); min-height: 0; overflow-y: auto; }
+.board-add.nw-card.nw-composer textarea { resize: none; field-sizing: content; min-height: 64px; max-height: 12em; padding: var(--sp-4) var(--sp-5) var(--sp-2); font: inherit; font-size: var(--fs-3); }
+.board-add .prompt-tools select { width: auto; min-width: 0; max-width: 140px; height: 26px; padding-block: 0; }
+/* Laki AI: what you sent while it answered, over the composer (Ai.tsx: the next ask as it ends) */
+.ai-queue { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0 0 6px; }
 /* The AI page's (Ai.tsx): out of the window's first load, it loads with the page (npm run size) */
 .page-body > .ai-page.ai-split { flex-direction: row; } /* the earlier chats on the left, the chat beside them */
 .ai-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }

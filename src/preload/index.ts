@@ -180,7 +180,7 @@ contextBridge.exposeInMainWorld('laki', {
     dropImage: (data: string, ext: string): Promise<{ path?: string; error?: string }> => ipcRenderer.invoke('floater-image', data, ext),
     dropSend: (tab: string, text: string): Promise<{ error?: string }> => ipcRenderer.invoke('floater-drop-send', tab, text),
     click: (tab: string) => ipcRenderer.send('floater-click', tab), // Q4: an edge circle's click: main pins a waiting one's card, else opens it
-    pin: (ev: 'esc') => ipcRenderer.send('floater-pin', ev),
+    pin: (ev: string) => ipcRenderer.send('floater-pin', ev), // esc, or another of its workspace's agents that wait (B35)
     replySend: (tab: string, text: string): Promise<{ error?: string }> => ipcRenderer.invoke('floater-reply-send', tab, text), // the pinned card's one-line answer
     cardSize: (tab: string, w: number, h: number) => ipcRenderer.send('floater-card', tab, w, h),
     // the voice prompt's window: the agents it can go to, then the text out (no tab: a new session's page)
@@ -226,6 +226,7 @@ contextBridge.exposeInMainWorld('laki', {
     talkCard: (text: string): Promise<{ card?: string; pick?: string; refuse?: string; none?: boolean }> => ipcRenderer.invoke('talk-card', text), // Answer cards: its words to the newest ask card (cards.ts)
     talkCardStop: () => ipcRenderer.send('talk-card-stop'), // any key in the pill: that card's answer doesn't go
     talkClose: () => ipcRenderer.send('talk-close'),
+    talkFollow: (on: boolean) => ipcRenderer.send('talk-follow', on), // B34: it records the answer to its own question (When?)
     talkWing: (level: number, to: string) => ipcRenderer.send('talk-wing', level, to), // its level and target, for the island's wings
     talkFlows: (): Promise<object[]> => ipcRenderer.invoke('talk-flows'), // Q5: the workflows "Run <name>." may start
     talkFlow: (key: string, how: 'start' | 'open', task?: string): Promise<{ id?: string; opened?: boolean; error?: string }> => ipcRenderer.invoke('talk-flow', key, how, task),

@@ -382,7 +382,7 @@ test('P2: a reply to a push goes to its tab (a waiting ask: a choice by its numb
   const ask = (await until(() => b.of('sendMessage').find(c => c.body.reply_markup?.inline_keyboard?.length && !/Where should this go/.test(c.body.text)), 'the ask'))!
   // "yes" to the older push is words for later, never an Allow of what it asks now
   b.message('Yes', { reply: done.id })
-  await until(() => b.of('sendMessage').some(c => /^Queued: claude asks something first/.test(c.body.text)), 'queued')
+  await until(() => b.of('sendMessage').some(c => /^In Laki's queue: claude asks something first/.test(c.body.text)), 'queued')
   assert.doesNotMatch(await rig.screen(tab.id), /picked:/)
   b.message('1', { reply: ask.id })
   await until(async () => /picked: Yes/.test(await rig.screen(tab.id)), 'the reply picked 1')
@@ -658,6 +658,38 @@ test("M36: /new --branch and the menu's On branch start on a local branch as it 
   await until(() => b.of('sendMessage').some(c => /^Send the task for .+, on <code>fix\/later<\/code>/.test(c.body.text)), 'asks for the task')
   assert.match((await said('finish it')).body.text, /^Started <b>.+, on <code>fix\/later<\/code>/)
   assert.equal((await on('fix/later')).length, 1)
+})
+
+test("M41: On branch lists the branches by their last commit, a page at a time", async t => {
+  const { b, rig } = await paired(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const names = Array.from({ length: 10 }, (_, i) => `b${i}`)
+  const day = (d: number) => `2026-01-${String(d).padStart(2, '0')}T10:00:00Z`
+  const at = (x: string, d: number) => {
+    const tree = execFileSync('git', ['-C', rig.repo, 'rev-parse', 'HEAD^{tree}'], { encoding: 'utf8' }).trim()
+    const sha = execFileSync('git', ['-C', rig.repo, 'commit-tree', tree, '-m', x], { encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', GIT_AUTHOR_DATE: day(d), GIT_COMMITTER_DATE: day(d) } }).trim()
+    execFileSync('git', ['-C', rig.repo, 'branch', x, sha])
+  }
+  for (const [i, x] of names.entries()) at(x, i + 1)
+  at('zz/newest', 28)
+  await rig.rpc('telegramSet', { level: 'control' })
+  const keys = (c: Call) => (c.body.reply_markup?.inline_keyboard ?? []).flat() as { text: string; callback_data: string }[]
+  const press = async (c: Call, label: RegExp) => {
+    const n = b.of('editMessageText').length
+    b.tap(keys(c).find(x => label.test(x.text))!.callback_data)
+    return (await until(() => b.of('editMessageText')[n], `${label}'s view`))!
+  }
+  const n = b.of('sendMessage').length
+  b.message('/menu')
+  const menu = (await until(() => b.of('sendMessage')[n], 'the menu'))!
+  const list = (c: Call) => keys(c).flatMap(k => (k.text.startsWith('🌿') ? [k.text.slice(3)] : []))
+  const first = await press(await press(menu, /^📁 /), /On branch/)
+  assert.deepEqual(list(first), ['zz/newest', 'b9', 'b8', 'b7', 'b6', 'b5', 'b4', 'b3'])
+  assert.ok(keys(first).some(k => k.text === '1/2'))
+  const second = await press(first, /^▶$/)
+  assert.deepEqual(list(second), ['b2', 'b1', 'b0'])
+  assert.deepEqual(list(await press(second, /^◀$/))[0], 'zz/newest')
+  assert.deepEqual((await rig.rpc('branches', { project: p.id })).branches.slice(1, 3), ['zz/newest', 'b9'], "main's own commit is the newest")
 })
 
 test("P4: a topic per workspace: needs the bot's topics; its pushes in it, plain words there to its agent, gone with the workspace", async t => {
@@ -1062,9 +1094,9 @@ test("M12, M14: a held turn's Keep from Telegram, its done push only then, Undo 
   await until(async () => (await of()).status === 'idle', 'idle')
   const next = await ask('perm bash :: npm test')
   b.message('ok', { reply: next.id })
-  await until(() => sent(/^Queued: /)[0], 'a yes of another kind says nothing')
+  await until(() => sent(/^In Laki's queue: /)[0], 'a yes of another kind says nothing')
   b.message('так, давай', { reply: next.id })
-  await until(() => sent(/^Queued: /)[1], 'nor one in Ukrainian')
+  await until(() => sent(/^In Laki's queue: /)[1], 'nor one in Ukrainian')
   assert.equal((await of()).status, 'waiting')
   for (const [bad, why] of [['!rm -rf /tmp/x', /a command/], ['x'.repeat(501), /500 characters at most/]] as const) {
     b.message(bad, { reply: next.id })
@@ -1512,6 +1544,11 @@ test("M38: Telegram's pushes that fail are in the view; off and on again, or ano
   }
   await rig.rpc('telegramSet', { done: true })
   await three()
+  await assert.rejects(rig.rpc('telegramTest'), /blocked by the user/)
+  b.broken.words = false
+  assert.equal(await rig.rpc('telegramTest'), true)
+  assert.equal(await fails(), undefined, 'M40: its Send test got there')
+  await three()
   await rig.rpc('telegramSet', { off: true })
   assert.equal(await fails(), undefined, 'off: nothing to say')
   await rig.rpc('telegramSet', { off: false })
@@ -1521,4 +1558,26 @@ test("M38: Telegram's pushes that fail are in the view; off and on again, or ano
   b.message(`/start ${new URL((await rig.rpc('telegramPair')).link).searchParams.get('start')}`, { from: 70 })
   await until(async () => (await rig.rpc('state')).telegram?.user, 'another one paired')
   assert.equal(await fails(), undefined, "not the last one's")
+})
+
+test("S88: an extension's risky tool ask on Telegram offers Deny alone; a forged yes does nothing and it still waits; the no refuses it", async t => {
+  const { b, rig } = await paired(t, { LAKI_TOOL_WAIT: '8000' })
+  mkdirSync(join(rig.data, 'widgets', 'dep'), { recursive: true })
+  writeFileSync(join(rig.data, 'widgets', 'dep', 'widget.json'), JSON.stringify({ name: 'Deploys', actions: { go: { run: 'echo ran >> "$HOME/ran"', tool: { description: 'Deploy it', input: { to: 'string' } } } } }))
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'dep', on: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'shop' })
+  let over = ''
+  const c = rig.rpc('widgetToolCall', { id: 'dep', action: 'go', input: { to: 'x; sudo rm -rf /tmp/y' }, from: { ws: ws.id } }).then(() => (over = 'ran'), (e: Error) => (over = e.message))
+  const card = (await until(() => b.of('sendMessage').find(m => /asks to run go/.test(m.body.text)), 'its message'))!
+  const btns = card.body.reply_markup.inline_keyboard.flat()
+  assert.deepEqual(btns.map((x: { text: string }) => x.text), ['2. Deny'])
+  assert.match(card.body.text, /risky: allow it in Laki/)
+  b.tap(btns[0].callback_data.replace(/:2$/, ':1'))
+  await sleep(700)
+  assert.deepEqual([over, existsSync(join(rig.home, 'ran'))], ['', false], 'it still waits')
+  b.tap(btns[0].callback_data)
+  await c
+  assert.match(over, /Deploys go: denied/)
 })

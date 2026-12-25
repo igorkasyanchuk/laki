@@ -39,6 +39,7 @@ test('agent caps: each column as the code decides it', () => {
   assert.ok(res, "resources.ts' resumable")
   assert.deepEqual(yes('resume'), known([...quoted(res!), 'gemini']), "resources.ts' resumable (agy by its id or -c)")
   assert.deepEqual(yes('start'), [...AGENTS].sort(), 'agentCmd starts every known agent')
+  assert.deepEqual(yes('steer'), ['claude', 'codex'], 'R165: the ones a message typed mid-turn reaches; each other row says it was not checked')
   // the loop check is fed by tool-end hooks: only an agent with hooks can have it
   for (const a of yes('loop')) assert.equal(AGENT_CAPS[a].hooks, true, a)
 })

@@ -204,7 +204,8 @@ what was said kept; the next ask starts it again empty (`fresh`), `aiContinue` k
 R154: a chat's change is `chatSeq` with `delta: { was, drop, from, cut, add }` (of the `was` messages there, `drop` off the
 head, then `add` for `cut` from `from` on) and the chat whole (`chat`) for its first since the daemon started, every 50th and
 one that shares nothing with the last; shared/aiPartial.ts `chatOut` makes it from the messages as last sent, `chatNext` puts it on the
-window's, and undefined (one missed, a list of another length) is an `aiState` (its `chatSeq`) again: aiChat.ts `followChat`, all four pages'. The AI page's earlier chats:
+window's, and undefined (one missed, a list of another length) is an `aiState` (its `chatSeq`) again: aiChat.ts `followChat`, all four pages'. R169: `aiForget` keeps a chat's numbers and none of its text (a bot's id never comes back: neither), and
+`changed` does nothing for a chat it dropped, so a turn cut by the deletion sends and writes nothing more. The AI page's earlier chats:
 `aiNew` on its chat keeps it first (`shelve`, once something was asked) as `<data>/ai-chats/<at>-<hex>.json` (its
 messages, `resume`, `at`; `PAST_MAX`, 100: the oldest go); `aiChats` lists them newest first (`AiPast`: its first ask as
 the title), `aiOpen` makes one the page's chat again (the one there shelved first; its `resume` too, so its claude or

@@ -75,7 +75,7 @@ export const ONLY = [
   ['busy', 'Working'],
   ['pr', 'With a PR'],
 ] as const
-export type Find = { q: string; only?: (typeof ONLY)[number][0]; projects?: string[]; client?: string } // projects: only these (none: all); client: a trusted client's workspaces (Settings › Security's Show its workspaces)
+export type Find = { q: string; at?: string /* U143: the match ↓↑ are on, its workspace: ⏎ opens it */; only?: (typeof ONLY)[number][0]; projects?: string[]; client?: string } // projects: only these (none: all); client: a trusted client's workspaces (Settings › Security's Show its workspaces)
 
 // the sidebar's timers: what happens as one ends (a notification and a message always)
 export const TIMER_THEN = [
@@ -352,6 +352,8 @@ export type AppBase = {
   schedulesFor: string | undefined
   selectGroup: (g: Layout) => void
   selectTab: (ref: string | { id: string; workspace: string }) => void
+  goTab: (ref: string | { id: string; workspace: string }) => void // selectTab and a page over it closed (U140): a click's, a key's
+  goWs: (id: string) => void // setWsId, so too
   sendLater: (to?: string, text?: string) => void
   setAiFloat: Dispatch<SetStateAction<boolean>>
   setArtsIn: Dispatch<SetStateAction<string | null>>

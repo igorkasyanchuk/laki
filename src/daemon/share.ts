@@ -418,7 +418,8 @@ const cachedOf = (read: unknown, all: number) => (num(read) !== undefined && all
 export const answerKey = (a: string, b?: string) => createHash('sha256').update(b ? `${a}\0${b}` : a).digest('base64url').slice(0, 11) // 11 characters: 66 bits
 // parts by model at today's prices: what the priced cost, the tokens of each model with no price (none) and their dollars
 // as a cap counts them (guess: guardPrice's)
-export const guessOf = (model: string, p: Parts) => costOf(model, p, guardPrice(model))!
+// guess: over its cost, 0 for one priced whole; R166: a fast answer's second half, where the model has no fast rate
+export const guessOf = (model: string, p: Parts) => costOf(model, p, guardPrice(model))! - (costOf(model, p) ?? 0)
 export function meterCost(by: ByModel) {
   let cost = 0
   let guess = 0
@@ -426,7 +427,8 @@ export function meterCost(by: ByModel) {
   const none: Record<string, number> = {}
   for (const [model, p] of Object.entries(by)) {
     const c = costOf(model, p)
-    if (c === undefined) (none[model] = (none[model] ?? 0) + partsTokens(p)), (guess += guessOf(model, p))
+    guess += guessOf(model, p)
+    if (c === undefined) none[model] = (none[model] ?? 0) + partsTokens(p)
     else (cost += c), (priced = true)
   }
   return { cost, priced, none, guess }
@@ -628,8 +630,8 @@ export type Row = { p: Parts } | { tokens: number; cost?: number; own?: true }
 export const isOld = (r: Row) => !('p' in r) && !r.own
 export const rowTokens = (r: Row) => ('p' in r ? partsTokens(r.p) : (r.tokens ?? 0))
 export const rowCost = (model: string, r: Row) => ('p' in r ? costOf(model, r.p) : r.cost)
-// A88: a cap's: what a row with no price counts as (its parts' only: a bare count's dollars are its agent's to say)
-export const rowGuess = (model: string, r: Row) => ('p' in r && costOf(model, r.p) === undefined ? guessOf(model, r.p) : 0)
+// A88: a cap's: what a row with no price counts as, past its cost (its parts' only: a bare count's dollars are its agent's to say)
+export const rowGuess = (model: string, r: Row) => ('p' in r ? guessOf(model, r.p) : 0)
 // where: a chat no Laki tab ran (ws ''), named by its folder (meters.ts whereOf); host: the SSH host it ran on (its
 // workspace's, or its folder's host:path: usageScan.ts hostScan), none on this Mac
 export function daysRows(chats: Record<string, { ws: string; bot?: string; agent: string; days: Record<string, Record<string, Row>>; dir?: string }>, where: (dir?: string) => string = () => '', hostOf: (c: { ws: string; dir?: string }) => string | undefined = () => undefined) {

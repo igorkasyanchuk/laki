@@ -694,3 +694,37 @@ test('archive: Restore makes a deleted branch again where it was; a branch an ar
   await rig.rpc('wsRm', { id: c.id })
   await until(() => !hasRef(rig.repo, `refs/laki/archived-head/${c.id}`), 'its ref gone')
 })
+
+test('F83: laki rm says what it kept and how to bring it back; laki trash lists and restores; an ambiguous name and an agent are refused', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const make = async () => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'login' })
+    writeFileSync(join(ws.path, 'made.txt'), `${ws.id}\n`)
+    for (const a of [['add', '-A'], ['commit', '-qm', `made in ${ws.id}`]]) execFileSync('git', ['-C', ws.path, ...a], { env: rig.env })
+    writeFileSync(join(ws.path, 'draft.txt'), 'only here\n')
+    return rig.rpc('wsSet', { id: ws.id, name: 'sign-in' }).then(() => ws)
+  }
+  assert.equal((await rig.cli('trash')).out.trim(), 'No deleted workspaces')
+  const one = await make()
+  const gone = await rig.cli('rm', one.id, '--force')
+  assert.equal(gone.out.trim(), `Deleted. Kept: 1 uncommitted file, 1 unpushed commit. laki trash restore ${one.id} brings it back`)
+  assert.match((await rig.cli('trash')).out, new RegExp(`^${one.id} +sign-in +\\S+ +1 uncommitted file, 1 unpushed commit, deleted .+, 30 days left`))
+  assert.equal(JSON.parse((await rig.cli('trash', '--json')).out)[0].id, one.id)
+  assert.match((await rig.cli('restore', one.id)).err, new RegExp(`was deleted, not archived: laki trash restore ${one.id}`))
+  const back = await rig.cli('trash', 'restore', 'sign-in')
+  assert.equal(back.out.trim(), `${one.id}  ${one.path}`)
+  assert.equal(readFileSync(join(one.path, 'draft.txt'), 'utf8'), 'only here\n')
+  assert.equal(execFileSync('git', ['-C', one.path, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim(), `made in ${one.id}`)
+  // two of one name: its id is asked for
+  const two = await make()
+  for (const w of [one, two]) await rig.cli('rm', w.id, '--force')
+  const both = await rig.cli('trash', 'restore', 'sign-in')
+  assert.equal(both.code, 1)
+  assert.match(both.err, /2 deleted workspaces are named sign-in: /)
+  // an agent's tab: neither
+  const own = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'agent' })
+  const tab = (await rig.rpc('state')).tabs.find((x: { workspace: string }) => x.workspace === own.id)
+  Object.assign(rig.env, { LAKI_WORKSPACE: own.id, LAKI_TAB: tab.id })
+  for (const a of [['trash'], ['trash', 'restore', one.id]]) assert.match((await rig.cli(...a)).err, /an agent can't/, a.join(' '))
+})

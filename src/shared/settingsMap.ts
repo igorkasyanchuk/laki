@@ -26,6 +26,7 @@ export const FIND: [string, string, string?][] = [
   ['notifications', 'CI keeps failing', 'checks failing red ci notify macos'],
   ['notifications', 'A plan limit is hit', 'usage limit reached notify macos'],
   ['notifications', "Glow the window's edge when an agent waits", 'edge glow border pulse waiting attention another tab'],
+  ['presets', 'Send at once if the agent supports it', 'steer running turn queue message while it works delivered follow up claude codex'],
   ['presets', 'Nudge an agent that stops with open to-dos', 'todo to-do list plan unfinished stopped early continue finish follow-up auto'],
   ['general', 'Continue after an API error by itself', 'retry overloaded 500 connection dropped auto resume failed'],
   ['notifications', 'An agent loops', 'loop looping stuck failing same command error again repeat nudge notify macos phone push'],

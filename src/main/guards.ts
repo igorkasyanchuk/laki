@@ -310,3 +310,11 @@ export function withSymbols<T extends Symbolled>(items: T[], make: ((name: strin
   }
   return items.map(it => ({ ...it, ...(i => i && { icon: i })(icon(it)), ...(Array.isArray(it.submenu) && { submenu: withSymbols(it.submenu as T[], make, app) }) }))
 }
+
+// R171: another copy of Laki opened on this one's profile (single.ts' OWN, through the lock): which, or null: this same
+// one, an older copy (says nothing), or anything malformed: it's another process's word
+export function otherCopy(data: unknown, own: { path: string }): { path: string; api: number } | null {
+  const { path, api } = (data && typeof data === 'object' ? data : {}) as { path?: unknown; api?: unknown }
+  if (typeof path !== 'string' || !path || path.length > 1024 || /[\x00-\x1f\x7f]/.test(path) || path === own.path) return null
+  return typeof api === 'number' && Number.isInteger(api) && api > 0 ? { path, api } : null
+}

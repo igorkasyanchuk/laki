@@ -180,7 +180,7 @@ const LEVELS: [TgLevel, string, string][] = [
 ]
 // X9: Slack (daemon/slack.ts), under Telegram: your own Slack app in Socket Mode (no public port, no tunnel), its two
 // tokens, who's paired (a code a person DMs it), Progress (off: asks only) and off
-export function SlackSection({ sl, call, fails }: { sl: SlackView; call: Call; fails?: PushFail[] }) {
+export function SlackSection({ sl, call, fails, test }: { sl: SlackView; call: Call; fails?: PushFail[]; test?: boolean }) {
   const [app, setApp] = useState('')
   const [bot, setBot] = useState('')
   const [said, setSaid] = useState('')
@@ -235,6 +235,11 @@ export function SlackSection({ sl, call, fails }: { sl: SlackView; call: Call; f
           ) : (
             <button type="button" disabled={busy} onClick={() => run(() => call('slackPair').then(setCode))}>
               Pair someone
+            </button>
+          )}
+          {test && !!sl.users?.length && (
+            <button type="button" disabled={busy || !!sl.off} onClick={() => run(() => call('slackTest'), 'Sent: check Slack')}>
+              Send test
             </button>
           )}
           <Switch className="switch-row" on={!!sl.progress} onChange={v => set({ progress: v })}>

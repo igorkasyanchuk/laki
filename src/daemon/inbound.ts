@@ -33,16 +33,24 @@ export const BODY_CUT = 8000 // an issue's body in the event, cut there
 // #3: the same feed's PR events too: pr.labeled, pr.unlabeled, pr.review_requested (event.reviewer or .team, event.me:
 // you were asked); and pr.new_commits from the open PRs' heads (prHeadsOf), once a PR's head stays put PR_QUIET
 const ISSUE_EVENTS = ['issue.labeled', 'pr.labeled', 'pr.unlabeled', 'pr.review_requested']
+// the projects being read: a pass that outlives its tick runs beside the next one, and two reads of one project would
+// start from the same marks and say each event twice; the others go on (a hung read holds up its own project alone)
+const reading = new Set<string>()
 export async function issueTick(now = Date.now()) {
   const feed = ISSUE_EVENTS.some(e => listened(e))
   const heads = listened('pr.new_commits')
   const base = BASE_EVENTS.some(e => listened(e))
   if ((!feed && !heads && !base) || (await quotaLow(now))) return
   for (const p of state.projects) {
-    if (p.archived || p.kind || p.git === false || (!p.host && !onGitHub(p.path))) continue
-    if (feed) await issuesOf(p, now).catch(e => log(`issue.labeled ${p.name}: ${firstLine(e)}`))
-    if (heads) await prHeadsOf(p, now).catch(e => log(`pr.new_commits ${p.name}: ${firstLine(e)}`))
-    if (base && BASE_EVENTS.some(e => listened(e, p.id))) await baseOf(p, now).catch(e => log(`base CI ${p.name}: ${firstLine(e)}`))
+    if (p.archived || p.kind || p.git === false || (!p.host && !onGitHub(p.path)) || reading.has(p.id)) continue
+    reading.add(p.id)
+    try {
+      if (feed) await issuesOf(p, now).catch(e => log(`issue.labeled ${p.name}: ${firstLine(e)}`))
+      if (heads) await prHeadsOf(p, now).catch(e => log(`pr.new_commits ${p.name}: ${firstLine(e)}`))
+      if (base && BASE_EVENTS.some(e => listened(e, p.id))) await baseOf(p, now).catch(e => log(`base CI ${p.name}: ${firstLine(e)}`))
+    } finally {
+      reading.delete(p.id)
+    }
   }
   quietOut(now)
 }

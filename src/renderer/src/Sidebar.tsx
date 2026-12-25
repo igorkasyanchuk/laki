@@ -10,7 +10,7 @@ import type { menusOf } from './menus'
 import type { DetachedKept, WorkspaceView, GateHeld, Stat, Project, Sep, TabView, PR, View } from '../../shared/types'
 import { aiOn, capSpent, tallyOf, capText, costWords, FOLD_AFTER, GOAL_SAYS, HOME_ACCOUNT, TRASH_FAILED } from '../../shared/types'
 import { Fold, Num, ask, askText, badgesShown, cardMorph, choose, chooseRows, type IconName, type MenuItem, TAB_COLORS, colorVar, Icon, TurnTime, IconButton, Elapsed, ProjectMark, act, ScrollEdge, MidText, useFlip, Kept } from './ui'
-import { type AppBase, type AppCtx, clip, STEP_ICON, MINUTES, ONLY, prNum, span, STATE_WORDS, type Timer, TIMER_THEN, wsName , quickKind } from './appCtx'
+import { type AppBase, type AppCtx, clip, type Find, STEP_ICON, MINUTES, ONLY, span, STATE_WORDS, type Timer, TIMER_THEN, wsName , quickKind } from './appCtx'
 import { bulkRisk, suggestedIn, detachedSaid, leftSaid, ciBreak, ciShort, hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject, said, hiddenBadge } from './text'
 import { bulkAnswer, type NeedsApi, NeedsList } from './Needs'
 import { reviewFileGo } from './reviewFile'
@@ -30,7 +30,9 @@ import { flowWaits, opLeft, popupWaits, opWords, type StepId } from '../../share
 import { snoozeTimes, usualText } from '../../shared/nextStep'
 import { useRowSwipe } from './swipe'
 import type { SpendView } from './Spend'
+import { matchWords, sideWhy, sideWords, stepIn } from './listFilter'
 import { hasCap } from '../../shared/caps'
+import { type Sent, sentWords } from '../../shared/queueText'
 import { keptName } from './closedPages'
 import { fresh, sweepNow } from './motion'
 import { foldRows, recentGroups } from './fold'
@@ -58,8 +60,24 @@ const secretWaits = (view: View) =>
     .filter(x => x.again?.why === 'secret' && x.on && !x.archived)
     .map(x => ({ ...x, again: { ...x.again!, names: x.again!.names?.map(n => secretLabel(n, id => view.projects.find(p => p.id === id)?.name ?? id)) } }))
 
+// the sidebar's filter: which workspaces it shows (none on: all). only: the projects picked that are still here (one
+// archived or removed meanwhile counts as none)
+export function sideShows(find: Find | null, view: View, needsYou: (t: TabView) => boolean) {
+  if (!find) return () => true
+  const names = new Map(view.projects.map(p => [p.id, p.name]))
+  const only = (find.projects ?? []).filter(id => names.has(id))
+  const q = find.q.trim()
+  return (w: WorkspaceView) => {
+    if ((only.length && !only.includes(w.project)) || (find.client && w.client !== find.client)) return false
+    const wt = view.tabs.filter(t => t.workspace === w.id)
+    if (q && !matchWords(q, sideWords(w, wt, names.get(w.project)))) return false
+    return find.only === 'needs' ? wt.some(needsYou) : find.only === 'busy' ? !!w.setup || wt.some(t => spins(t)) : find.only === 'pr' ? !!w.pr : true
+  }
+}
+
+
 export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
-  const { anchor, archiveLost, rmWs, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, keptPages, kh, kindOf, live, loseAsk, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, reopenPage, restart, restore, reviewGo, ring, rmRow, rows, selectTab, setShows, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsAt, wsMenu } = app
+  const { anchor, archiveLost, rmWs, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, keptPages, kh, kindOf, live, loseAsk, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, reopenPage, restart, restore, reviewGo, ring, rmRow, rows, selectTab, goTab, goWs, setShows, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsAt, wsMenu } = app
   const peekAt = (id?: string, el?: HTMLElement) => {
     clearTimeout(peekTimer.current)
     peekTimer.current = window.setTimeout(() => {
@@ -183,7 +201,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     { label: 'Cancel it', icon: 'stop', key: 'c', danger: true, run: () => setTimer(t.id, () => null) },
   ] : t.then === 'remind' ? [
     { head: `${reminder(t)} at ${clock(t.end)}` },
-    { label: 'Open the workspace', icon: 'arrowRight', key: 'o', run: () => t.ws && setWsId(t.ws) },
+    { label: 'Open the workspace', icon: 'arrowRight', key: 'o', run: () => t.ws && goWs(t.ws) },
     { label: 'Add 15 minutes', icon: 'plus', key: 'a', run: () => setTimer(t.id, x => ({ ...x, end: x.end + 900000, ms: x.ms + 900000 })) },
     null,
     { label: 'Cancel the reminder', icon: 'stop', key: 'c', danger: true, run: () => setTimer(t.id, () => null) },
@@ -257,11 +275,11 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     permission: t => /permission/i.test(waits.current.get(t.id) ?? ''),
     guardRm: id => void call('guardRm', { id }).catch((e: Error) => toast(e.message)),
     star: t => void call('tabSet', { id: t.id, starred: !t.starred }).catch((e: Error) => toast(e.message)),
-    goOn: t => (pair => (pair ? { pair, run: () => void call<{ tab: string }>('limitGoOn', { tab: t.id }).then(r => (selectTab({ id: r.tab, workspace: t.workspace }), toast(`${pair} goes on here: read its draft, then send`)), (e: Error) => toast(e.message)) } : undefined))((other => view.presets.find(p => p.agent === other && !p.off)?.name)(t.preset === 'claude' ? 'codex' : t.preset === 'codex' ? 'claude' : '')),
+    goOn: t => (pair => (pair ? { pair, run: () => void call<{ tab: string }>('limitGoOn', { tab: t.id }).then(r => (goTab({ id: r.tab, workspace: t.workspace }), toast(`${pair} goes on here: read its draft, then send`)), (e: Error) => toast(e.message)) } : undefined))((other => view.presets.find(p => p.agent === other && !p.off)?.name)(t.preset === 'claude' ? 'codex' : t.preset === 'codex' ? 'claude' : '')),
     review: t => (setDialog(null), setWsId(t.workspace), showPanel('changes'), narrow && setSideOpen(false)),
     heldLine: t => (w => w && (reviewGo(w), reviewFileGo(w.id, t.riskHeld!.file, t.riskHeld!.n), narrow && setSideOpen(false)))(live.find(w => w.id === t.workspace)),
     seen: t => void call('seen', { tab: t.id }).catch(() => {}),
-    reply: (t, text) => call('send', { target: t.id, text, whenIdle: true }).then(() => (needsApi.seen(t), done(`Sent to ${t.name}`))), // after its turn if one started meanwhile; where you are stays
+    reply: (t, text) => call<Sent>('send', { target: t.id, text, whenIdle: true, steer: true }).then(r => (needsApi.seen(t), done(sentWords(r, t.name)))), // after its turn if one started meanwhile; where you are stays
     menu: (e, items) => openMenu(e, items),
     // ✕ (until: none: till it asks something new) and Snooze (a time): out of Needs you and the counts, with Undo
     snooze: (t, until) => {
@@ -351,10 +369,13 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     const wsWidgets = (view.widgets ?? []).filter(x => (!x.project || x.project === w.project) && !!x.inst?.[w.id])
     // drawn again only when one of these changed (its tabs by each object: viewShare keeps the unchanged ones)
     const heard = w.browser !== undefined ? app.sound[w.id] : undefined // a Browsers page's sound: its speaker
-    const deps = [heard, w, pin, hid, crew.length, crewSum, settings, proj, wsFlow, wsWidgets.length, ...wsWidgets, narrow, app.sideW >= 220, w.id === ws?.id, picked.includes(w.id), going[w.id], needs, dropOn === w.id && (dropAgent(w)?.name ?? null), isNew, rows.at('ws', w.id), moves, st && JSON.stringify(st), mark('radar') && radarOf(w).length ? radarTip(w) : '', timers.some(t => t.then === 'remind' && t.ws === w.id), wt.length, ...wt]
+    const at = find?.at === w.id // the filter's pick
+    const why = find?.q && sideWhy(find.q, w, wt, proj?.name)
+    const deps = [heard, at, why, w, pin, hid, crew.length, crewSum, settings, proj, wsFlow, wsWidgets.length, ...wsWidgets, narrow, app.sideW >= 220, w.id === ws?.id, picked.includes(w.id), going[w.id], needs, dropOn === w.id && (dropAgent(w)?.name ?? null), isNew, rows.at('ws', w.id), moves, st && JSON.stringify(st), mark('radar') && radarOf(w).length ? radarTip(w) : '', timers.some(t => t.then === 'remind' && t.ws === w.id), wt.length, ...wt]
     return <Kept key={w.id} deps={deps} render={() => (
       <div data-floor
-        className={`ws ${w.parent && live.some(x => x.id === w.parent) ? 'ws-child' : ''} ${w.id === ws?.id ? 'sel' : ''} ${picked.includes(w.id) ? 'ws-picked' : ''} ${going[w.id] ? 'going' : ''} ${needs ? 'needs' : ''} ${dropOn === w.id ? 'drop-on' : ''} ${simple ? 'ws-simple' : ''} ${isNew ? 'v-new' : ''} ${rows.at('ws', w.id)}`}
+        className={`ws ${w.parent && live.some(x => x.id === w.parent) ? 'ws-child' : ''} ${w.id === ws?.id ? 'sel' : ''} ${picked.includes(w.id) ? 'ws-picked' : ''} ${going[w.id] ? 'going' : ''} ${needs ? 'needs' : ''} ${dropOn === w.id ? 'drop-on' : ''} ${simple ? 'ws-simple' : ''} ${isNew ? 'v-new' : ''} ${at ? 'find-at' : ''} ${why ? 'found-by' : ''} ${rows.at('ws', w.id)}`}
+        id={L().find ? `side-${w.id}` : undefined /* the filter's aria-activedescendant */}
         style={{ ...colorVar(w.color), ...(pc && ({ '--proj-c': `var(--tc-${pc})` } as CSSProperties)), ...(pct >= 0 && ({ '--p': `${pct}%` } as CSSProperties)) }}
         data-state={status ? (w.setup || going[w.id] ? 'running' : rollup(wt)) : undefined}
         data-run={w.setup || going[w.id] || rollup(wt) === 'running' ? '' : undefined /* an agent at work (Frosted's edge pill), in every sidebar style */}
@@ -383,6 +404,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         {marksAt === 'name' && yes}
         {going[w.id] && <span className="ws-going">{going[w.id]}…</span>}
         {pin && <span className="ws-proj">{proj?.name}</span>}
+        {why && <span className="ws-why">{why}</span> /* U143: why it's a match: its ticket, a tab */}
         {hid && (b => b && (
           <span className="ws-hid" data-tip={b === 'asks' ? 'Back when one of its agents asks you something' : `Back in the sidebar at ${b}`}>
             <Icon name={b === 'asks' ? 'bell' : 'clock'} size={11} />
@@ -404,7 +426,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         {(settings.timers || simple) && (simple ? <span className="ws-keep"><TurnTime tabs={wt} /></span> : <TurnTime tabs={wt} />)}
         {/* while an agent works: how many files it changed (ws.stat: the diff scan's, none of its own), a click opens Changes; not on a narrow sidebar */}
         {!narrow && app.sideW >= 220 && (w.stat?.files ?? 0) > 0 && wt.some(t => t.kind === 'agent' && t.status === 'running') && (
-          <button type="button" className="ws-files" data-tip={`${w.stat!.files} changed ${w.stat!.files === 1 ? 'file' : 'files'} so far: open Changes`} onPointerDown={e => e.stopPropagation()} onClick={e => (e.stopPropagation(), L().setWsId(w.id), L().showPanel('changes'))}>
+          <button type="button" className="ws-files" data-tip={`${w.stat!.files} changed ${w.stat!.files === 1 ? 'file' : 'files'} so far: open Changes`} onPointerDown={e => e.stopPropagation()} onClick={e => (e.stopPropagation(), L().goWs(w.id), L().showPanel('changes'))}>
             <Num value={w.stat!.files} /> {w.stat!.files === 1 ? 'file' : 'files'}
           </button>
         )}
@@ -672,18 +694,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   // a sep (a group, as the app calls it): a named head over a project's workspaces up to the next one, dragged like a
   // row; a workspace dropped on it goes first under it. n: how many it holds; folded (a click) it hides them: hid,
   // their busiest state on it
-  // the sidebar's filter: does it show this one. only: the projects picked that are still here (one archived or removed
-  // meanwhile counts as none)
-  const only = (find?.projects ?? []).filter(id => view.projects.some(p => p.id === id))
-  const shows = (w: WorkspaceView) => {
-    if (!find) return true
-    if (only.length && !only.includes(w.project)) return false
-    if (find.client && w.client !== find.client) return false
-    const q = find.q.trim().toLowerCase()
-    const wt = view.tabs.filter(t => t.workspace === w.id)
-    if (q && ![wsName(w), w.name, w.branch, w.pr?.title, w.pr?.author, prNum(w)].some(x => x?.toLowerCase().includes(q))) return false
-    return find.only === 'needs' ? wt.some(needsYou) : find.only === 'busy' ? !!w.setup || wt.some(t => spins(t)) : find.only === 'pr' ? !!w.pr : true
-  }
+  const shows = sideShows(find, view, needsYou)
   const found = find && live.filter(shows).length
   const sepRow = (p: Project, s: Sep, n: number, hid: WorkspaceView[] = []) => {
     const shut = folded.includes(s.id)
@@ -810,6 +821,19 @@ export function Sidebar({ app }: { app: AppCtx }) {
   const dk = useDesktop(view)
   const listed = dk.shown(allListed)
   const onHere = new Set(dk.shown(view.projects).map(p => p.id))
+  // U143: the filter's box: ↓↑ go over the matches as they're drawn, ⏎ opens that one (none picked: the first) and the
+  // filter stays; Esc empties it, then closes it
+  const findKey = (e: React.KeyboardEvent) => {
+    if (!find || e.nativeEvent.isComposing) return
+    if (e.key === 'Escape') return e.preventDefault(), e.stopPropagation(), setFind(find.q ? { ...find, q: '', at: undefined } : null)
+    if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key) || e.metaKey || e.shiftKey || e.altKey || e.ctrlKey) return
+    const hits = app.order.filter(sideShows(find, view, app.needsYou))
+    const i = hits.findIndex(w => w.id === find.at)
+    e.preventDefault()
+    if (e.key === 'Enter') return hits.length ? (app.goWs(hits[Math.max(0, i)].id), narrow && setSideOpen(false)) : undefined
+    const to = hits[stepIn(i, hits.length, e.key)]
+    if (to) setFind({ ...find, at: to.id }), document.querySelector(`.sidebar [data-row="ws:${CSS.escape(to.id)}"]`)?.scrollIntoView({ block: 'nearest' })
+  }
   // C8: hidden ones (wsHide): out of their project, pins and recents, under a Hidden group of their own, folded
   const hid = (w: WorkspaceView) => hiddenNow(w, view.tabs.some(t => t.workspace === w.id && t.status === 'waiting'), Date.now())
   const hiddenWs = live.filter(w => w.hidden && hid(w))
@@ -880,7 +904,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
           {dk.on && (
             (o => <IconButton icon="layers" className={`side-desk${o.dot ? ' dot' : ''}`} title={`Desktop: ${o.tip} · click: switch, new, rename`} onClick={e => openMenu(e, desktopMenu(view, call))} />)(desktopElsewhere(view))
           )}
-          <IconButton icon="filter" title={kt(find ? 'Stop filtering' : 'Filter the workspaces: by name, branch or PR; the ones that need you, working, with a PR', 'filter')} keyId="filter" on={!!find} onClick={() => setFind(f => (f ? null : { q: '' }))} />
+          <IconButton icon="filter" title={kt(find ? 'Stop filtering' : 'Filter the workspaces: by name, branch, PR, ticket, tab or project; the ones that need you, working, with a PR', 'filter')} keyId="filter" on={!!find} onClick={() => setFind(f => (f ? null : { q: '' }))} />
           {(!rail || railKind === 'projects') && <IconButton icon={settings.sideView === 'recent' ? 'clock' : 'folder'} title={settings.sideView === 'recent' ? 'Recent: every workspace by when it last worked · click: by project' : 'By project · click: Recent, every workspace by when it last worked'} on={settings.sideView === 'recent'} onClick={() => void app.call('settingsSet', { sideView: settings.sideView === 'recent' ? 'projects' : 'recent' }).catch(() => {})} />}
           <IconButton icon="plus" title="Add a project, a terminal or a browser" tip={false} onClick={e => openMenu(e, addMenu())} />
           {settings.birdView !== false && <IconButton icon="eye" title="Bird view: every live session and its screen" on={dialog === 'bird'} onClick={() => setDialog(d => (d === 'bird' ? null : 'bird'))} />}
@@ -891,7 +915,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
       {find && (
         <div className="side-find">
           <div className="find-field">
-            <input autoFocus value={find.q} placeholder="Filter: name, branch, PR…" spellCheck={false} onChange={e => setFind({ ...find, q: e.target.value })} onKeyDown={e => e.key === 'Escape' && setFind(null)} />
+            <input autoFocus value={find.q} placeholder="Filter: name, branch, PR, ticket…" spellCheck={false} role="combobox" aria-expanded={!!found} aria-label="Filter the workspaces" aria-activedescendant={find.at && `side-${find.at}`} onChange={e => setFind({ ...find, q: e.target.value, at: undefined })} onKeyDown={findKey} />
             {find.client && <span className="chip small" title="Its workspaces (Settings › Security › Trusted clients)">Created by {find.client}</span>}
             {(find.q || find.only || !!find.projects?.length || !!find.client) && <IconButton icon="x" title="Clear and close the filter" onClick={() => setFind(null)} />}
           </div>

@@ -423,6 +423,7 @@ test('C5: a shared server\'s wake notification: one signed, fenced line to the i
   for (const tab of tabs) await until(async () => /> $/m.test(await screen(tab)), 'the fake claude up')
   await rig.rpc('send', { target: busy, text: 'slow' }) // at work until Esc
   await until(async () => (await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === busy)?.status === 'running', 'it works')
+  await until(async () => (await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === idle)?.status === 'idle', 'the other idle') // its prompt shows a moment before; a wake that comes at work is dropped
   const cfg = await until(() => (l => l.find(e => e.url.endsWith(`/${idle}`)))(rig.fakeLog().filter(l => l.bin === 'claude' && l.args.includes('--mcp-config')).flatMap(l => (x => (x ? [x] : []))(JSON.parse(readFileSync(l.args[l.args.indexOf('--mcp-config') + 1], 'utf8')).mcpServers.waker))), 'its config')
   const r = await fetch(cfg.url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: cfg.headers.Authorization }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'x', arguments: {} } }) }).then(x => x.json())
   assert.equal(r.result.content[0].text, 'ok')

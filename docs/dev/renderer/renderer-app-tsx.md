@@ -215,8 +215,9 @@
     diff scan's, so a row the scan reads: `diffStat` on, or the workspace on screen; a click selects it and opens Changes;
     not on a phone or a sidebar under 220 px) and, on hover, `.ws-acts` (its ⋯ menu) growing in after its marks, which slide left. The PR mark is red
     for a closed PR only: a merged one stays purple.
-  - The sidebar's filter (`find`, the head's funnel, ⌘K): `shows` (words in a name, branch, PR title, author or
-    `#n`, and `ONLY`: needs you, working, with a PR; `find.projects`: the project chips, text.ts `pickProject`, a
+  - The sidebar's filter (`find`, the head's funnel, ⌘K): `sideShows` (listFilter.ts `sideWords`: each word in a name,
+    branch, ticket, tab, project, PR title, author or `#n`; `sideWhy`: the ticket or tab a hit is there for, on its row; ↓↑ ⏎
+    in its box, `find.at`; `wsAt` walks the hits alone: U143; and `ONLY`: needs you, working, with a PR; `find.projects`: the project chips, text.ts `pickProject`, a
     click one, Shift several); matching rows only, flat (no seps), no drag meanwhile.
   - A PR's author's picture (`Avatar`, Info.tsx: `avatars.githubusercontent.com/<login>`; the CSP's `img-src` allows `*.githubusercontent.com` and `github.com`, for these and the Issue tab's pictures) before
     the row's PR mark and in the PR section, unless it's `mine`; `settings.avatars === false` (Settings › Appearance's
@@ -271,3 +272,9 @@ its pin (`.rail-auto-pin`) sets the setting back. The rail's right click has *Hi
 The Reader's Send reads *Queue* (a clock, *Goes after this turn*) when `types.ts sendQueues` says a send would wait, as
 queue.ts `send` decides: an agent tab not idle, at a limit, with a queue or asleep, unless it's running, `steers`
 (the view's, API 275: claude and codex take a follow-up mid-turn) and nothing else holds it.
+
+**Jumps close the page over the terminals** (U140): `goTab(ref)` and `goWs(id)` are `selectTab` and `setWsId` with
+`setDialog(null)`, for what you click or press (a next step, a row's files chip, ⌘1…⌘9 and ⌘↑ ⌘↓ over a page, a new or
+reopened tab, Run, a toast's Open, the panel window's Go, the status bar's chips, an extension's text sent to an agent, the
+daemon's `focus`). `selectTab` and `setWsId` alone only move what's under it, for the window's own moves. Under a dialog
+that isn't a page (`isPlace`: ⌘K, a question) the digits and arrows do what they did.

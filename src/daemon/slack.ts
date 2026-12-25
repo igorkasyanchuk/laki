@@ -13,6 +13,7 @@ import WebSocket from 'ws'
 import { readCapped, readJson, writeAtomic } from '../shared/conn.ts'
 import type { Slack, SlackView } from '../shared/types.ts'
 import { tgScreen } from '../shared/tgmd.ts'
+import { type Sent, sentWords } from '../shared/queueText.ts'
 import { changed, fileSave, imageSave, log, runningNow, runningSay, save, state } from './core.ts'
 import { turnPrefix } from './turnModel.ts'
 import { dir } from './dir.ts'
@@ -352,7 +353,7 @@ async function message(ev: Ev) {
     const words = async () => [text, ...(await Promise.all((ev.files ?? []).slice(0, 5).map(fileIn))).map(p => p.path)].filter(Boolean).join('\n')
     // C19: into its running turn where its agent takes that (claude's, codex's: steerable), else after it; said which
     const name = () => state.tabs.find(t => t.id === tab)?.name ?? 'it'
-    const how = (r: unknown) => ((x => (x?.steered ? `_Sent into ${name()}'s turn._` : x?.queued ? `_Queued for ${name()}: it goes when its turn ends._` : `_Sent to ${name()}._`))(r as { steered?: boolean; queued?: number } | undefined))
+    const how = (r: unknown) => ((x => `_${sentWords(x, name())}._`)(r as Sent))
     return void (await words().then(t => slackHooks.call?.('send', { target: tab, whenIdle: true, steer: true, ...turnPrefix(t) /* U66: !model, !effort */ })).then(r => quiet(say(channel, how(r), thread)), e => quiet(say(channel, `Not sent: ${slackScrub((e as Error).message)}`, thread))))
   }
   if (ev.channel_type === 'im' && !bot && !ev.files?.length) {

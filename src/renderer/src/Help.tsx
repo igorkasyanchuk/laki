@@ -9,6 +9,7 @@ import { docUrl } from '../../shared/types'
 import { CopyDiagnostics } from './panels'
 import { Icon, IconButton, usePageMark, useToTop } from './ui'
 import { type KeyId, type KeyMap, keyShow } from '../../shared/keys'
+import './help.css'
 
 // a row: its key or label, what it says, more words the filter knows it by; n: a numbered step
 type Item = { id?: string; k?: ReactNode; v: ReactNode; find?: string; note?: true; n?: number }

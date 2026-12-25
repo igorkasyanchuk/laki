@@ -2041,3 +2041,126 @@ test("A104: a bot's folder search goes on past what it can't read, and says what
   const over = await find('hit-')
   assert.deepEqual([over.hits.length, over.more], [100, true])
 })
+
+// A110: a task given to another bot takes its workspaces, its spec and what it waits on along: the other hears them, once,
+// in one message; one it may not work in stays; no right moves; the same after a restart
+test("A110: a task given on: who follows its workspaces moves too; one out of the other's projects stays and is named; a bot never passes on what you gave it; its spec and note arrive; still so after a restart", async t => {
+  const next: Record<string, object[]> = { Alpha: [], Beta: [] }
+  const whose = (h: { body: any }) => /You are (\w+), one of the user's bots/.exec(text(h.body.messages[0]))?.[1] ?? ''
+  const or = await openrouter(t, [], body => next[whose({ body })]?.shift() ?? reply({ content: 'ok' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const dir2 = join(rig.home, 'other')
+  execFileSync('git', ['clone', '-q', rig.repo, dir2], { env: rig.env })
+  const p2 = await rig.rpc('projectAdd', { path: dir2 })
+  const a = await rig.rpc('botAdd', { name: 'Alpha', projects: [p.id, p2.id] })
+  const b = await rig.rpc('botAdd', { name: 'Beta', projects: [p.id] })
+  const A = (name: string, args: object) => rig.rpc(name, { ...args, bot: a.id, botKey: BOT_KEY })
+  const st = async () => rig.rpc('state')
+  const ws = async (id: string) => (await st()).workspaces.find((w: any) => w.id === id)
+  const chatOf = async (id: string) => (await rig.rpc('aiState', { chat: `bot:${id}` })).chat
+  const w1 = await A('wsNew', { project: p.id, preset: 'claude', name: 'cart', noSetup: true })
+  const w2 = await A('wsNew', { project: p2.id, preset: 'none', name: 'elsewhere' })
+  const mine = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'mine' })
+  await rig.rpc('botKeepWs', { id: a.id, ws: mine.id })
+  await until(async () => (await chatOf(a.id)).length > 0 && (await st()).bots.find((x: any) => x.id === a.id).state === 'idle', 'Alpha heard of it')
+  const tab = await until(() => rig.tab(w1.id), 'its agent')
+  const add = (await A('botTasks', { op: 'add', text: 'fix the cart', ws: [w1.id, w2.id, mine.id] })).task
+  await A('botTasks', { op: 'set', id: add.id, state: 'waiting', waitOn: 'agent', waitNote: 'its tests' })
+  // to one that is off: its workspaces stay with the one that hears them
+  const off = await rig.rpc('botAdd', { name: 'Off', projects: [p.id] })
+  await rig.rpc('botSet', { id: off.id, off: true })
+  const other = (await A('botTasks', { op: 'add', text: 'look at the cart', ws: [w1.id] })).task
+  assert.deepEqual((await rig.rpc('botTaskGive', { id: a.id, task: other.id, to: off.id })).stayed, [{ ws: w1.id, name: 'cart', why: 'Off is off' }])
+  assert.equal((await ws(w1.id)).keptBy, undefined)
+  // the bot's own give: what you gave it stays
+  const r = await rig.rpc('botTaskGive', { id: a.id, task: add.id, to: b.id })
+  assert.deepEqual(r.stayed, [{ ws: w2.id, name: 'elsewhere', why: "not in Beta's projects" }])
+  assert.deepEqual([(await ws(w1.id)).keptBy?.id, (await ws(w1.id)).keptBy?.by, (await ws(w2.id)).keptBy, (await ws(mine.id)).keptBy.id], [b.id, a.id, undefined, b.id], 'your click passes on yours too')
+  const got = (await st()).bots.find((x: any) => x.id === b.id).tasks[0]
+  assert.deepEqual([got.text, got.state, got.waitOn, got.waitNote, got.ws], ['fix the cart', 'waiting', 'agent', 'its tests', [w1.id, mine.id]])
+  const heard = await until(async () => (await chatOf(b.id)).find((m: any) => m.laki), 'one message')
+  assert.match(heard.text, /Alpha gave you a task .* fix the cart It waits on agent: "its tests"\.\n[\s\S]*You follow its workspaces from now on[\s\S]*"cart"[\s\S]*"mine"/)
+  assert.equal((await chatOf(b.id)).filter((m: any) => m.laki).length, 1)
+  // its agent's turn ends: Beta wakes, Alpha doesn't
+  const calm = async () => (await st()).bots.every((x: any) => x.state === 'idle')
+  await until(calm, 'both idle')
+  const before = (await chatOf(a.id)).length
+  const ends = async (n: number) => {
+    await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'go' } })
+    await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: `Done ${n}.` } })
+    await until(async () => (await chatOf(b.id)).some((m: any) => m.laki && m.text.includes(`Done ${n}.`)), 'Beta hears it', 20000)
+  }
+  await ends(1)
+  assert.equal((await chatOf(a.id)).length, before, 'Alpha hears nothing of it')
+  // the same after a restart; and no right came along: on its own turn, archiving one it didn't start asks you
+  await until(calm, 'idle again')
+  await rig.stop()
+  await rig.start()
+  assert.equal((await ws(w1.id)).keptBy.id, b.id)
+  next.Beta.push(call('laki_archive', { id: w1.id }))
+  await until(async () => (await rig.tab(w1.id))?.status === 'idle', 'its agent back')
+  await ends(2)
+  await until(async () => (await chatOf(b.id)).some((m: any) => m.ask && m.ask.act), 'a card')
+  assert.ok(!(await ws(w1.id)).archived)
+  await rig.rpc('aiAnswer', { id: (await chatOf(b.id)).find((m: any) => m.ask?.act).ask.id, n: 1, chat: `bot:${b.id}` })
+  // given back by Beta itself: what you gave Alpha went by your click, so it is a bot's to pass on; one you give Beta isn't
+  await rig.rpc('botKeepOff', { ws: mine.id })
+  await rig.rpc('botKeepWs', { id: b.id, ws: mine.id })
+  await until(async () => (await chatOf(b.id)).some((m: any) => m.laki && m.text.includes('the user gave you this workspace')) && (await calm()), 'it read that')
+  next.Beta.push(call('laki_bot_tasks', { op: 'give', id: got.id, to: 'Alpha' }), reply({ content: 'Given.' }))
+  await rig.rpc('botAsk', { id: b.id, text: 'give it back' })
+  assert.match(text(or.hits.filter(h => whose(h) === 'Beta').at(-1)!.body.messages.at(-1)), /the user gave it to Beta: only they pass it on/)
+  assert.deepEqual([(await ws(w1.id)).keptBy, (await ws(mine.id)).keptBy.id], [undefined, b.id], "the one Alpha started is its own again; yours stays Beta's")
+})
+
+// A117: a new workspace made for one of the bot's tasks is that task's at once: its done waits on the agent, its end wakes
+test("A117: laki_new_workspace with task: linked and waiting on its agent, done held; a wrong or done one makes nothing; without it, one bare task of the turn is asked about; the user's call with one changes nothing", async t => {
+  const or = await openrouter(t, [], () => or.answers.shift() ?? reply({ content: 'Ok.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Helper', projects: [p.id] })
+  const as = { bot: bot.id, botKey: BOT_KEY }
+  const tasks = (o: object) => rig.rpc('botTasks', { ...o, ...as })
+  const one = async (id: string) => (await tasks({ op: 'list' })).tasks.find((x: any) => x.id === id)
+  const names = async () => (await rig.rpc('state')).workspaces.map((w: any) => w.name)
+  const a = (await tasks({ op: 'add', text: 'Migrate the schema' })).task
+  const b = (await tasks({ op: 'add', text: 'Backfill', after: [a.id] })).task
+  const gone = (await tasks({ op: 'add', text: 'Old one', state: 'done' })).task
+  await assert.rejects(rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'nope', task: 'nope', ...as }), /no task nope/)
+  await assert.rejects(rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'nope', task: gone.id, ...as }), /is done: open it again first/)
+  assert.deepEqual(await names(), [], 'nothing made')
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'schema', prompt: 'hush: migrate', task: a.id, ...as })
+  assert.deepEqual((x => [x.ws, x.state, x.waitOn, x.waitAt > 0])(await one(a.id)), [[ws.id], 'waiting', 'agent', true])
+  assert.equal('task' in ws, false)
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await assert.rejects(tasks({ op: 'done', id: a.id }), /not done yet: /)
+  // a race: each of them; the same one is there once
+  const race = await rig.rpc('wsFan', { project: p.id, name: 'race', prompt: 'hush: x', presets: ['claude', 'codex'], task: a.id, ...as })
+  assert.deepEqual((await one(a.id)).ws, [ws.id, ...race.map((w: any) => w.id)])
+  // its blocker's failure is the bot's to hear, as with laki_bot_tasks' ws
+  await rig.rpc('hook', { tab: tab.id, state: 'failed', payload: { hook_event_name: 'StopFailure', last_assistant_message: 'API Error' } })
+  await until(() => or.hits.some(h => /Blocker failed: “Migrate the schema”/.test(lastUser(h))), 'woken')
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ends')
+  assert.equal((await one(b.id)).ws, undefined)
+  // in a turn: one task added, no task said: the tool's answer asks, nothing is linked
+  or.answers.push(call('laki_bot_tasks', { op: 'add', text: 'Write the docs' }), call('laki_new_workspace', { project: p.id, prompt: 'hush: docs', name: 'docs' }), reply({ content: 'Started.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'the docs' })
+  const docs = (await tasks({ op: 'list' })).tasks.find((x: any) => x.text === 'Write the docs')
+  const turn = or.hits.findLast(h => JSON.stringify(h.body.messages).includes('laki_bot_tasks set ws'))
+  assert.ok(turn && JSON.stringify(turn.body.messages).includes(`for task ${docs.id}? laki_bot_tasks set ws`), 'asked')
+  assert.equal(docs.ws, undefined)
+  // no preset said, and Settings' agent is a shell: no agent to wait on
+  await rig.rpc('settingsSet', { agent: 'shell' })
+  await rig.rpc('botSet', { id: bot.id, wip: 10 })
+  const bare = await rig.rpc('wsNew', { project: p.id, name: 'bare', task: docs.id, ...as })
+  assert.deepEqual((x => [x.ws, x.state, x.waitOn])(await one(docs.id)), [[bare.id], 'open', undefined])
+  // the user's call: dropped
+  await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'mine', task: b.id })
+  assert.equal((await one(b.id)).ws, undefined)
+})

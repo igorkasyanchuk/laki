@@ -5,7 +5,7 @@
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { plainLine } from '../../shared/island'
-import { botLiveWork, botWorkspacesOf, type BotWhy, type LiveItem } from '../../shared/botLive'
+import { boardsOf, botLiveWork, botWorkspacesOf, type BotWhy, type LiveItem } from '../../shared/botLive'
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { usePageSlot } from './StatusBar'
@@ -48,6 +48,7 @@ import { chatActs } from './UserMsg'
 import { listMatch, stepIn } from './listFilter'
 import { closeCard, type Closed, isClosed } from './botCards'
 import './bots.css'
+import { BotLine } from './BotLine'
 
 type ChatData = { chat: AiMsg[]; busy: boolean; queue?: string[] }
 const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
@@ -202,7 +203,7 @@ export function BotsPage({ at, board, thread: threadAt, view, onClose, onPick, o
       <BotIcon b={x} size={12} />
       <span className="bot-text">
         <b>{x.name}</b>
-        <span className="muted small">{x.off ? 'off' : x.over ? 'over its spend a day' : x.quietTill ? `☾ ${restWord(x)} till ${x.quietTill}` : plainLine(x.last ?? x.about.split('\n')[0]) || 'no task yet'}</span>
+        <BotLine b={x} view={view} rest={`☾ ${restWord(x)} till ${x.quietTill}`} />
       </span>
       {/* two lines, as its text's: when and the unread dot, then the chip (a third line made the row jump) */}
       <span className="bot-end">
@@ -538,6 +539,7 @@ function BotsBoard({ bots, view, onOpen }: { bots: BotView[]; view: View; onOpen
           <IconButton icon="x" title="Close this card" onClick={e => (el => (close(b.id, true), el && focusCard(el)))(besideCard(e.currentTarget))} />
         )}
       </div>
+      <BotLine b={b} view={view} card />
       <div className="muted small bot-card-last">{b.over ? 'over its spend a day' : b.failed ? `failed: ${plainLine(b.last)}` : plainLine(b.last ?? b.about.split('\n')[0]) || 'no task yet'}</div>
       {b.ask && (
         <div className="bot-card-ask">
@@ -650,7 +652,7 @@ function BotWork({ b, view }: { b: BotView; view: View }) {
           ))}
       </div>
     )
-  const tasks = hasCap(view, 'shared.task') ? [...new Set(view.workspaces.filter(w => w.fromBot?.id === b.id).map(w => w.fromBot!.thread ?? ''))] : []
+  const tasks = hasCap(view, 'shared.task') ? boardsOf(b.id, view.workspaces) : []
   return (
     <div className="bot-work">
       <p className="muted small bot-work-wip">{`${b.working ?? 0} of ${b.wip ?? BOT_WIP} working`}</p>
@@ -1400,7 +1402,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
                 <i />
                 <i />
               </span>
-              <span className="ai-shimmer">Working…</span>
+              <BotLine b={b} view={view} thread={thread?.id ?? ''} className="ai-shimmer" />
               <button className="ai-stop" data-tip={thread ? `This thread alone: what else ${b.name} works on goes on` : b.turns ? `Stops all ${b.turns} of its chats at work` : undefined} onClick={() => api.call('botStop', { id: b.id, ...(thread && { thread: thread.id }) }).catch(fail(setErr))}>
                 <Icon name="stop" size={10} /> Stop
               </button>

@@ -58,8 +58,8 @@ npm link                          # optional: the laki CLI
 
 An AppImage for x64 and arm64: Ubuntu 22.04 or later, Debian 12, Fedora 40 (each run in Docker before a release),
 with a desktop. Download `Laki-<version>-x86_64.AppImage` (or `-arm64`) from
-[the latest release](https://github.com/igorkasyanchuk/laki-releases/releases/latest), keep it in a folder you own,
-and start it:
+[the newest release that has one](https://github.com/igorkasyanchuk/laki-releases/releases) (some are for macOS only), keep it
+in a folder you own, and start it:
 
 ```bash
 mkdir -p ~/Applications && mv "$(ls -t ~/Downloads/Laki-*.AppImage | head -1)" ~/Applications/Laki.AppImage   # the newest

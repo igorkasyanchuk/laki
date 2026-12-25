@@ -105,7 +105,7 @@ you's or a breakpoint's, no word that ships, sends, merges, deletes… in its qu
 no answer that goes straight to an `OUTWARD` action; a confirm's never. `takeTap` takes Telegram's then (`a.flow && a.tg`).
 
 M38: how each way's pushes went (`pushWent`, phone.ts: each by whose it is, `wentKey`: the webhook's address, Telegram's bot and person, Slack's team and people; in memory): 3 failed in a
-row are the view's `pushFails` (`{ to, n, why, ok }`, no address or token in it), until one gets there, Send test does, its
+row are the view's `pushFails` (`{ to, n, why, ok }`, no address or token in it), until one gets there, Send test does (M40: phone.ts `telegramTest`, `slackTest`, `webhookTest`; a row of Needs attention meanwhile, health.ts, gone with the view's), its
 address or pairing changes or it's turned off: a line in Settings › Phone pushes (Telegram's and Slack's on their own page too, `PushFails`) and one toast (App.tsx). A Slack push counts as failed when no paired person got it.
 
 X9: Slack (`slack.ts`, `state.slack`, the view's `slack` by `slackView`: no token, no code) rides `phone.ts`' `send`
@@ -308,3 +308,8 @@ R152: a Done check over to you and a goal that stopped push by `phoneOver` (phon
 (`ownMute`: a bot's mute doesn't); at the Mac it goes after `pushAfter` if it still stands.
 
 R94: a bot's "not done yet" push (bots.ts, phone.ts `botPhone`) goes once a fact: the last one pushed is kept per bot (`phoneSaid`) and an equal one at a later wake-up isn't pushed again; a changed fact is, and a Done with nothing against it clears it.
+
+**An extension's ask from the phone** (S88): `phoneToolAsk` offers Deny alone, on every channel, when what it shows was cut,
+had a secret masked or is `risky`, and says why; `takeTap` takes only a choice its push offered (Telegram's data isn't
+signed: a yes to a Deny alone does nothing and the ask still waits). At the Mac it's held `TOOL_HOLD_S` at most, not
+`pushAfter`: the ask ends by itself after 2 minutes.

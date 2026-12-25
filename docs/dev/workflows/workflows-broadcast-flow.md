@@ -23,6 +23,7 @@ entry moves, every 3 s while the log shows). The CLI's `laki flow`. Tested in `t
 blocks), `workflow-runs`, `workflow-where` (the queue, at once, a workspace you have, your tab, an SSH host), `workflow-agents` and
 `workflow-events`.
 Events from outside (`inbound.ts`): `issue.labeled` (`issueTick`, every `LAKI_ISSUE_TICK_MS` or 60 s, slow while idle,
+one read of a project at a time, `reading`: two would start from the same marks and say each event twice; a hung one holds up no other project,
 only while `listened` (an extension that's on, or `eventHooks.listens`: a workflow's `on:`) and the GraphQL quota isn't
 low (pr.ts `quotaLow`): `gh api -i repos/{o}/{r}/issues/events?per_page=50` with `If-None-Match`, a 304 nothing (an SSH
 host's project too: its origin read over SSH once, `hostRepo`, then gh from this Mac; its workflows still don't run there); each

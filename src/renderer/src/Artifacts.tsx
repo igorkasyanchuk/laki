@@ -10,11 +10,12 @@ import type { Doc } from '../../daemon/doc'
 import type { Deck } from '../../daemon/slides'
 import type { PdfDoc } from '../../daemon/pdf'
 import { fileOf, openKeptLink } from './api'
-import { agentsOwn, type ArtChip, artPick, CHIPS, csvHead, lakiRows } from './artChips'
+import { agentsOwn, type ArtChip, artPick, artStale, CHIPS, csvHead, inSight, lakiRows } from './artChips'
 import { recentGroups } from './fold'
 import { Markdown, outlineItems } from './MarkdownView'
 import { Modal, VIEWED } from './panels'
 import { pinched, unpinched } from './pinch'
+import { useTextNotes } from './TextNotes'
 import './pinch.css'
 import { BigPic, closeTo, type FileAct, FileCard, Icon, IconButton, type MenuItem, openFrom, useMenu } from './ui'
 const MediaNotes = lazy(() => import('./MediaNotes').then(m => ({ default: m.MediaNotes }))) // #7: loads as Comment is pressed (npm run size)
@@ -138,14 +139,15 @@ function useArtComment(path: string, page: string | undefined, onComment?: (text
   return { on: commenting, src: pageNow, frame, load, notes, buttons }
 }
 
-export type ArtifactProps = { onComment?: (text: string) => Promise<unknown>; path: string; page?: string; wt?: boolean; read: () => Promise<{ text?: string }>; stamp?: () => Promise<{ size: number; at?: number }>; hosts?: () => Promise<{ blocked: ArtBlocked[] }>; allow?: (hosts: string[], always: boolean) => Promise<unknown>; onExternal?: () => void; onFile?: () => void; onReveal?: () => void; onSource?: () => void; onClose: () => void; onCanvas?: () => void; frame?: { current: HTMLIFrameElement | null } /* F35: its window's */; extra?: ReactNode /* under the page */; bare?: boolean /* in another window: no Close of its own */ }
+export type ArtifactProps = { ws?: string /* U134: whose, for its notes not sent yet */; onComment?: (text: string) => Promise<unknown>; path: string; page?: string; wt?: boolean; read: () => Promise<{ text?: string }>; stamp?: () => Promise<{ size: number; at?: number }>; hosts?: () => Promise<{ blocked: ArtBlocked[] }>; allow?: (hosts: string[], always: boolean) => Promise<unknown>; onExternal?: () => void; onFile?: () => void; onReveal?: () => void; onSource?: () => void; onClose: () => void; onCanvas?: () => void; frame?: { current: HTMLIFrameElement | null } /* F35: its window's */; extra?: ReactNode /* under the page */; bare?: boolean /* in another window: no Close of its own */ }
 const ART_SIZES: Record<string, number> = { Tablet: 768, Mobile: 390 } // the canvas's frames' (Canvas.tsx FRAME_SIZES); Desktop: as wide as it is
 export const ArtifactView = (p: ArtifactProps) => (
   <Modal title={p.path} onClose={p.onClose} wide loose>
     <ArtifactPane {...p} />
   </Modal>
 )
-export function ArtifactPane({ path, page, read, stamp, wt, hosts, allow, onExternal, onFile, onReveal, onSource, onComment, onClose, onCanvas, frame, extra, bare }: ArtifactProps) {
+const MD = /\.(md|markdown)$/i
+export function ArtifactPane({ ws, path, page, read, stamp, wt, hosts, allow, onExternal, onFile, onReveal, onSource, onComment, onClose, onCanvas, frame, extra, bare }: ArtifactProps) {
   const [md, setMd] = useState<string | { error: string } | null>(null)
   const [n, setN] = useState(0) // the times it changed while open
   const html = HTML.test(path)
@@ -167,6 +169,7 @@ export function ArtifactPane({ path, page, read, stamp, wt, hosts, allow, onExte
   useChanged(stamp, path, 1500, () => setN(x => x + 1))
   const [menu, openMenu] = useMenu()
   const cm = useArtComment(path, html ? page : undefined, onComment, wt)
+  const tn = useTextNotes({ ws: ws ?? '', here: wt ? 'workspace' : 'storage', path }, !html && MD.test(path) && typeof md === 'string', onComment) // U134
   const [size, setSize] = useState('')
   return (
     <>
@@ -197,14 +200,16 @@ export function ArtifactPane({ path, page, read, stamp, wt, hosts, allow, onExte
         ) : md === null ? (
           <span className="muted small">Loading…</span>
         ) : typeof md === 'string' ? (
-          <div className="art-md">
+          <div ref={tn.box} className={`art-md${tn.on ? ' text-noted' : ''}`}>
             <Markdown src={md} />
+            {tn.over}
           </div>
         ) : (
           <span className="warn small">{md.error}</span>
         )}
       </div>
       {cm.notes}
+      {tn.notes}
       {extra}
       <div className="buttons">
         {html && (
@@ -217,6 +222,7 @@ export function ArtifactPane({ path, page, read, stamp, wt, hosts, allow, onExte
           </span>
         )}
         {cm.buttons}
+        {tn.buttons}
         <span className="muted small grow">{wt ? 'The file as it is in the worktree now: a commit’s or the PR’s may differ. Sandboxed: its scripts run; it can’t read Laki or your files' : html ? 'Sandboxed: its scripts run; it can’t read Laki or your files' : ''}</span>
         {html && <button onClick={() => setN(x => x + 1)} data-tip="Loads the page again: after a change to its CSS or script">Reload</button>}
         {html && onCanvas && <button onClick={onCanvas} data-tip="A copy on the workspace's canvas, beside its other designs">To Canvas</button>}
@@ -273,9 +279,10 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
   const [big, setBig] = useState<string | null>(start ?? null) // the file shown big, by path: a reload (a new one first) keeps it
   const [gallery, setGallery] = useState(false) // Larger: every one here big, with its details; the big view over it, back to it as that closes
   const [dir, setDir] = useState('') // the folder shown, '' the storage folder itself
-  const [seen, setSeen] = useState<Record<string, Seen>>({}) // each file's content, by path and time: read once
+  const [seen, setSeen] = useState<Record<string, Seen>>({}) // each file's content, by path and time: read once, let go of past 60 (R159)
   const [auto] = useState(autoPages) // U128: a page runs by itself (not on a phone)
-  const asked = useRef(new Set<string>())
+  const asked = useRef(new Set<string>()) // the last used last
+  const sight = useRef(new Map<string, number>()) // the cards in view, by file: the strip's and Larger's
   const api = useRef(a)
   api.current = a
   useEffect(() => void api.current.list().then(f => (setFiles(f), setErr('')), e => setErr(String(e?.message ?? e))), [ws, n])
@@ -319,21 +326,33 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
   const into = (name: string) => (setDir(dir ? `${dir}/${name}` : name), setBig(null))
   const key = (f: Artifact) => `${f.path}@${f.at}`
   const need = (f: Artifact) => {
-    if (asked.current.has(key(f))) return
-    asked.current.add(key(f))
-    api.current.read(f.path).then(c => setSeen(s => ({ ...s, [key(f)]: c })), e => setSeen(s => ({ ...s, [key(f)]: { error: String(e?.message ?? e) } })))
+    const k = key(f)
+    const had = asked.current.delete(k)
+    asked.current.add(k)
+    const put = (c: Seen) => asked.current.has(k) && setSeen(s => ({ ...s, [k]: c })) // let go of meanwhile: not kept
+    if (!had) api.current.read(f.path).then(put, e => put({ error: String(e?.message ?? e) }))
   }
   // a preview of one of 2 MB or less (a picture comes whole), read as its card comes in sight (AutoThumb); the rest as they're opened
   // a PDF's read draws its pages (the daemon's pdf.ts): only as it's shown big, its first page the card's picture then
   const peek = (f: Artifact) => void (f.size <= 2 << 20 && !linkOf(f.path) && !PDF.test(f.path) && need(f))
+  const peekOf = (f: Artifact) => (on: boolean) => (inSight(sight.current, key(f), on), on && peek(f))
   const i = here && big !== null ? here.findIndex(f => f.path === big) : -1
   const at = here && i >= 0 ? here[i] : null
   const step = (d: number) => here?.length && i >= 0 && setBig(here[(i + d + here.length) % here.length].path)
   const cm = useArtComment(at?.path ?? '', at && HTML.test(at.path) && !linkOf(at.path) ? a.page?.(at.path) : undefined, a.comment) // #3
+  const atWords = !!at && !linkOf(at.path) && (MD.test(at.path) || /\.docx$/i.test(at.path))
+  const tn = useTextNotes({ ws, here: 'storage', path: at?.path ?? '' }, atWords, a.comment) // U134: Markdown and Word: notes on their words
   // #7: Comment on a picture or a video (MediaNotes): its marks over it instead of the plain view, until sent or stopped
   const [mc, setMc] = useState<{ src: string; video: boolean } | null>(null) // its source as Comment was pressed: a rewrite meanwhile keeps the notes
   useEffect(() => setMc(null), [at?.path])
   useEffect(() => void (at && !linkOf(at.path) && need(at)), [at])
+  useEffect(() => {
+    if (!files) return
+    const gone = artStale(asked.current, new Set(files.map(key)), new Set([...sight.current.keys(), ...(at ? [key(at)] : [])]))
+    if (!gone.length) return
+    for (const k of gone) asked.current.delete(k)
+    setSeen(s => Object.fromEntries(Object.entries(s).filter(([k]) => !gone.includes(k))))
+  }, [files, seen])
   // audio or video shown big: its data URL, asked for then (the strip's previews never carry it); one at a time
   const [play, setPlay] = useState<{ key: string; src?: string; done?: boolean; err?: string } | null>(null)
   const atSeen = at ? seen[key(at)] : undefined
@@ -388,7 +407,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
     if (c.image) return full ? <BigPic key={f.path} src={c.image} alt={f.path} /> : <img src={c.image} alt={f.path} />
     if (full && HTML.test(f.path) && a.page?.(f.path)) return <iframe key={`${f.at}:${cm.on}`} ref={cm.frame} onLoad={cm.load} className="art-frame" title={f.path} sandbox="allow-scripts" src={cm.src ?? a.page(f.path)} />
     if (c.text !== undefined && !full && /\.(csv|tsv)$/i.test(f.path)) return <DataHead path={f.path} text={c.text} whole={!c.cut} />
-    if (c.text !== undefined) return full && /\.(md|markdown)$/i.test(f.path) ? <div className="art-md"><Markdown src={c.text} html /></div> : <pre>{full ? c.text : c.text.split('\n').slice(0, 12).join('\n')}</pre>
+    if (c.text !== undefined) return full && MD.test(f.path) ? <div ref={tn.box} className={`art-md${tn.on ? ' text-noted' : ''}`}><Markdown src={c.text} html />{tn.over}</div> : <pre>{full ? c.text : c.text.split('\n').slice(0, 12).join('\n')}</pre>
     if (c.pdf?.pages.length && !full) return <img src={c.pdf.pages[0].image} alt={f.path} /> // its first page
     if (full && c.pdf?.pages.length)
       return (
@@ -401,10 +420,11 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
     if (c.doc && !full) return <pre>{c.doc.blocks.slice(0, 12).map(b => (b.k === 'row' ? b.cells.join('  ') : b.k === 'li' ? `${'  '.repeat(b.n ?? 0)}${itemMark(b)} ${b.t}` : b.t)).join('\n')}</pre>
     if (c.doc)
       return (
-        <div className="art-md">
+        <div ref={tn.box} className={`art-md${tn.on ? ' text-noted' : ''}`}>
           <Suspense fallback={null}>
             <DocView key={f.path} doc={c.doc} onOpen={a.open && (() => a.open!(f.path))} />
           </Suspense>
+          {tn.over}
         </div>
       )
     if (full && c.slides)
@@ -604,7 +624,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
               onKeyDown={e => (e.key === ' ' && a.quick && !linkOf(f.path) ? (e.preventDefault(), a.quick(f.path)) : (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(e.currentTarget)))}
               {...(a.drag && !linkOf(f.path) && { draggable: true, onDragStart: (e: React.DragEvent) => (e.preventDefault(), a.drag!(f.path)) })}
             >
-              <AutoThumb key={`${f.at}`} page={pageOf(f)} onSeen={() => peek(f)}>{on => live(f, on) || look(f)}</AutoThumb>
+              <AutoThumb key={`${f.at}`} page={pageOf(f)} onSeen={peekOf(f)}>{on => live(f, on) || look(f)}</AutoThumb>
               <span className="art-name">{linkOf(f.path)?.title ?? f.path.split('/').pop()}</span>
               {flat && folderOf(f.path) && <span className="art-dir">{folderOf(f.path)}</span>}
             </div>
@@ -638,7 +658,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
                 {g.ws.map(f => (
               // a div: a page's preview is an iframe, which a button can't hold
               <div key={f.path} role="button" tabIndex={0} className="art-gcard" data-tip={linkOf(f.path) ? linkOf(f.path)!.url : `${f.path} · ${new Date(f.at).toLocaleString()}`} onClick={() => openOne(f)} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openOne(f))} onContextMenu={e => rightClick(e, f)}>
-                <AutoThumb key={`${f.at}`} page={pageOf(f)} onSeen={() => peek(f)}>{on => wideLook(f, on)}</AutoThumb>
+                <AutoThumb key={`${f.at}`} page={pageOf(f)} onSeen={peekOf(f)}>{on => wideLook(f, on)}</AutoThumb>
                 <span className="art-gname">{linkOf(f.path)?.title ?? f.path.split('/').pop()}</span>
                 <span className="art-gmeta">{details(f)}</span>
               </div>
@@ -661,6 +681,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
             </div>
           )}
           {cm.notes}
+          {tn.notes}
           <div className="buttons">
             {(l =>
               l ? (
@@ -672,6 +693,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
               ) : (
                 <>
                   {cm.buttons}
+                  {tn.buttons}
                   {a.comment && mediaOf(at) && !mc && (
                     <button onClick={() => setMc(mediaOf(at)!)} data-tip={mediaOf(at)!.video ? 'Pause it, mark a spot or a box on the frame and write a note on each: one message to the agent with the times, places and frames' : 'Mark spots or boxes on the picture and write a note on each: one message to the agent with where each one is'}>
                       Comment

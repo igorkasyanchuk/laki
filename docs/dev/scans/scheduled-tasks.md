@@ -44,7 +44,10 @@ now* (`scheduleRun`), *Pause* / *Resume* (`scheduleSet` `{ id, on }`), *Edit…*
 
 How a run ended (T1): a run that started an agent is `state: 'running'`; `runOutcomes` (main.ts, as the daemon starts:
 not as the module loads, load-order.test) adds to core's `turnEnds` (1.5 s later: its usage meter is read by then) and
-`turnWaits`; `runEnded` finds the run of that tab (`runOfTab`: its first day, `OUTCOME_MS`) and sets `state` (done,
+`turnWaits`; `runEnded` finds the run of that tab (`runOfTab`: its first day, `OUTCOME_MS`; never one whose message still
+waited, in its window or the tab's queue, as that turn ended, `unsent` (of several with the same prompt, the newest ones wait), nor
+one given to the tab since, `given`: the queue types it in before the 1.5 s are over, and it would end with the answer of the turn
+before) and sets `state` (done,
 waiting, failed: an API error or a limit), `endedAt`, `said` (the answer's or question's first line, 200), `pr`
 (`prOf`), `tokens` and `cost` (`meterView`, with costs on), `diff` (`wsStat`), all at once. Each end again (resumed)
 updates it. A turn Laki goes on with itself (W48: `turnEnds`' `limit`, or `again`: `continueOnError`) isn't an end: the run
@@ -145,7 +148,7 @@ last answer there (`replyOn`: `gh api …/issues/<n>/comments -f body=`, `redact
 `agentNo` refuses an agent's `scheduleSet` that lists a login the task didn't have. A task's first read only sets `marks` and `seen`; a task on a project that isn't on GitHub (a host's: read at the tick) is
 refused. `onEvent`: once per id (`seen`, the last 50), the runs today first (held ones count: `perDay`), then a fork's
 is a `held` run (no workspace, a `scheduled` event once a gap at most; kept past the log's cap and the view's 50;
-`scheduleRelease`, the page's *Run it*, starts it in its place: yours only), then the gap since `ranAt` (W51: a run that started something, not a skip or one put off; one starting now, `starts`, is within it; logged skips, their event kept as a day limit's: `heldOn`), then `runSchedule`'s `event`: its words before
+`scheduleRelease`, the page's *Run it*, starts it in its place: yours only), then the gap since `ranAt` (W51: a run that started something, not a skip or one put off; one starting now, `starts`, is within it; logged skips, their event kept as a day limit's: `heldOn`; W65: so is one its bot may not take, `botHooks.may`, released or not, a fork's still marked so; the row's tag: runs.ts `heldSays`), then `runSchedule`'s `event`: its words before
 what it did (`r.event`), `fillEvent` (shared/fence.ts: `{{event.url}}`, `.number`, `.branch` inline when plain, the
 title fenced under `untrusted`'s line, never inline; none named: *What started it: …* appended) and a PR's event's
 workspace linked to it (wsNew `linked`, guessed); no other PR is guessed from the prompt (wsNew `outside`: the title may name any). ponytail: an incoming webhook doesn't feed them yet; an SSH host's

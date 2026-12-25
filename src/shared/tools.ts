@@ -10,7 +10,7 @@ import { FIND, HELP, isBasic, PROJECT_FIND, projectHits, SECTIONS } from './sett
 import { type Collision, overlapLines } from './overlap.ts'
 import { diffText } from './diffText.ts'
 import { untestedText } from './lcov.ts'
-import { type Agent, PERMS, PERM_ASKS, withinCeiling, AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, HAND_KEYS, handOp, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
+import { type Agent, agentWords, PERMS, PERM_ASKS, withinCeiling, AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, HAND_KEYS, handOp, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
 import { logSays, type PageLogged } from './pageLog.ts'
 import { atOrThrow, stamp } from './when.ts'
 import { boolTests, parse as parseFlow, WORKFLOW_FORMAT } from './workflow.ts'
@@ -195,7 +195,7 @@ function shape(v: View, fence?: boolean) {
   return {
     projects: v.projects.map(p => ({ id: p.id, name: p.name, path: p.path, host: p.host, git: p.git !== false, kind: p.kind, groups: p.seps?.length ? p.seps.map(s => s.name || 'Unnamed group') : undefined, groupTemplates: (t => (Object.keys(t).length ? t : undefined))(Object.fromEntries((p.seps ?? []).filter(s => s.template).map(s => [s.name || 'Unnamed group', s.template!]))), groupAgents: (t => (Object.keys(t).length ? t : undefined))(Object.fromEntries((p.seps ?? []).filter(s => s.preset && v.presets.some(x => x.name === s.preset && !x.off)).map(s => [s.name || 'Unnamed group', s.preset!]))) })), // kind: shells (the Terminals project) or browsers, the user's own; groups: the sidebar's, laki_new_workspace's group; groupTemplates and groupAgents: a group's prompt template and agent, which a new workspace in it starts with
     workspaces: live
-      .map(w => ({ id: w.id, name: w.name, project: w.project, group: groupOf.get(w.id), kind: w.kind, created: when(w.created), active: when(activeOf(w, v.tabs)), branch: f(w.branch), path: w.path, host: w.host, port: w.port, ports: w.ports, pr: w.pr && { number: w.pr.number, state: w.pr.state, url: w.pr.url, title: f(w.pr.title), author: w.pr.author, mine: w.pr.mine, draft: w.pr.draft, checks: w.pr.checks || undefined, conflict: w.pr.conflict || undefined, review: w.pr.review, updated: w.pr.updated }, related: w.related, from: live.some(x => x.id === w.from) ? w.from : undefined, createdBy: live.some(x => x.id === w.from) ? creatorOf(w, v.tabs) : undefined, tabs: layoutOf(w.id) })), // related: other PRs and issues it's about; from: the workspace that started it; createdBy: its agent's tab ({ id, label: @name or its name }); tabs: its tabs with splits, as the app shows them
+      .map(w => ({ id: w.id, name: w.name, project: w.project, group: groupOf.get(w.id), kind: w.kind, created: when(w.created), active: when(activeOf(w, v.tabs)), branch: f(w.branch), path: w.path, host: w.host, port: w.port, ports: w.ports, pr: w.pr && { number: w.pr.number, state: w.pr.state, url: w.pr.url, title: f(w.pr.title), author: w.pr.author, mine: w.pr.mine, draft: w.pr.draft, checks: w.pr.checks || undefined, conflict: w.pr.conflict || undefined, review: w.pr.review, updated: w.pr.updated }, setupFailed: w.setupFail && { code: w.setupFail.code } /* A128 */, related: w.related, from: live.some(x => x.id === w.from) ? w.from : undefined, createdBy: live.some(x => x.id === w.from) ? creatorOf(w, v.tabs) : undefined, tabs: layoutOf(w.id) })), // related: other PRs and issues it's about; from: the workspace that started it; createdBy: its agent's tab ({ id, label: @name or its name }); tabs: its tabs with splits, as the app shows them
     tabs: v.tabs.map(t => ({ id: t.id, workspace: t.workspace, name: t.name, alias: t.alias && `@${t.alias}`, kind: t.kind, agent: t.kind === 'agent' ? t.preset : undefined, status: t.status, code: t.code, done: t.done, queued: t.queue?.length || undefined, last: f(t.last?.slice(0, 500)) })),
   }
 }
@@ -208,7 +208,7 @@ function compactState(v: View, fence?: boolean) {
   const out = [`Projects: ${v.projects.map(p => `${p.name} [${p.id}]`).join(', ') || 'none'}${v.scoped ? ' (only the projects you may use: your Settings › Projects)' : ''}`]
   let n = 0
   for (const w of live) {
-    const line = `- ${w.name ?? w.id} [${w.id}] in ${pname.get(w.project) ?? w.project}${w.branch ? `, ${f(w.branch)}` : ''}${w.pr ? `, PR #${w.pr.number} ${w.pr.state.toLowerCase()}${w.pr.conflict ? ' conflicts' : ''}` : ''}: ${v.tabs.filter(t => t.workspace === w.id).map(tabLine).join(' · ') || 'no tabs'}`
+    const line = `- ${w.name ?? w.id} [${w.id}] in ${pname.get(w.project) ?? w.project}${w.branch ? `, ${f(w.branch)}` : ''}${w.pr ? `, PR #${w.pr.number} ${w.pr.state.toLowerCase()}${w.pr.conflict ? ' conflicts' : ''}` : ''}${w.setupFail ? `, setup failed (code ${w.setupFail.code})` : ''}: ${v.tabs.filter(t => t.workspace === w.id).map(tabLine).join(' · ') || 'no tabs'}`
     if (out.join('\n').length + line.length > STATE_FIT) break
     out.push(line)
     n++
@@ -231,20 +231,24 @@ export async function askAgent(rpc: Rpc, target: string, question: string, me = 
   const [wref, tref] = target.split('/')
   const self = mine && (target === mine.id || (!!mine.alias && target.toLowerCase() === `@${mine.alias}`) || (wref === mine.workspace && (tref ? tref === mine.id || tref === mine.name : v0.tabs.find(t => t.workspace === wref && t.kind === 'agent')?.id === mine.id)))
   if (self) throw new Error("that's you: ask another agent (its turn can't start while yours waits)")
-  const text = `A question from ${who}${ws ? `, an agent in Laki's workspace ${ws.name ?? ws.id}` : ''}, sent with laki ask. Answer it in your reply: your reply goes back to it as this turn ends.\n\n${question}`
+  const text = agentWords(`A question from ${who}${ws ? `, an agent in Laki's workspace ${ws.name ?? ws.id}` : ''}, sent with laki ask. Answer it in your reply: your reply goes back to it as this turn ends.\n\n${question}`) // as the send keeps it: looked for by its text below
   // A65: an agent's ask is kept as it waits (one that would close a cycle refused before anything is sent), its end
   // drops it; the target read alone as the view moves (viewTick), not the whole view each second
   if (agent) await rpc('askWait', { target, on: true, minutes }).catch((e: Error) => { if (/^a cycle/.test(e.message)) throw e }) // an older daemon: no map
   try {
+    const after = Date.now()
     const r = await rpc<{ tab: string; sent?: boolean }>('send', { target, text, whenIdle: true, agent: true }, 150000) // another workspace's: the user is asked first
     let was = v0.tabs.find(t => t.id === r.tab)?.last
     let ran = false
     let seq = (await rpc<{ seq: number }>('viewTick', { after: -1 })).seq
     for (const end = Date.now() + waitMs; Date.now() < end; seq = (await rpc<{ seq: number }>('viewTick', { after: seq, wait: Math.max(1, Math.min(10, Math.ceil((end - Date.now()) / 1000))) }, 30000)).seq) {
-      const t = await rpc<{ gone?: true; status?: string; last?: string; queue?: string[]; limit?: number; ask?: string }>('askNow', { tab: r.tab })
+      const t = await rpc<{ gone?: true; status?: string; last?: string; queue?: string[]; limit?: number; ask?: string; went?: { last?: string } | null }>('askNow', { tab: r.tab, text, after })
       if (t.gone) throw new Error(`${target} closed before it answered`)
       const queued = t.queue?.some(q => q === text || agentSaid(q)?.text === text) // still waiting for its turn (an agent's: signed, S63)
       // A65: not an answer, and none soon. A73: one it took up already is never asked again (a second copy would queue)
+      // R155: out of its queue and never typed in: nobody answers it, least of all the turn under way (an older daemon: went unsaid)
+      if (!queued && t.went === null) throw new Error(`your question to ${target} was taken out of its queue, or changed there, before its agent got it: no answer comes`)
+      if (t.went) was = t.went.last // its answer is the one after this
       if (t.status === 'waiting') return queued ? `(${target} is waiting for the user${t.ask ? `: ${t.ask}` : ''}; your question is queued, not started: laki screen ${target})` : `(${target} started on your question and now waits for the user${t.ask ? `: ${t.ask}` : ''}; do not ask again: laki screen ${target})`
       if (queued) was = t.last
       else if (t.status === 'running') ran = true
@@ -414,32 +418,33 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     inputSchema: obj(
       {
         project: str('a project id (laki_state)'),
-        prompt: str('what it does, as told to a new colleague: the goal, where to look, when it is done'),
+        prompt: str('as told to a new colleague: the goal, where to look, when it is done'),
         preset: str("claude (default), codex, gemini, grok, opencode, pi, cursor, their preset, shell or none"),
         name: str('a short name (its branch too)'),
-        base: str('its start branch (default: the current one)'),
+        base: str('its start branch (default: current)'),
         branch: str('a local branch, as it is'),
         local: { type: 'boolean', description: 'its folder, no worktree' },
-        model: str("its model (opus, sonnet, a full name)"),
+        model: str("opus, sonnet or a full name"),
         effort: str('claude low…max, codex minimal…xhigh'),
         perm: { type: 'string', enum: ['auto', 'acceptEdits', 'plan'] },
         efforts: { type: 'object', description: 'a race: { "codex": "xhigh" }' },
         subagents: { type: 'integer', minimum: 1 },
-        issue: str('an issue (URL, number): its text, then the prompt'),
-        pr: str('a GitHub PR (URL or number) to work on, on its branch'),
+        issue: str('an issue (URL, number), then the prompt'),
+        pr: str('a GitHub PR (URL, number) to work on'),
         link: str("a PR it reviews, not checked out"),
+        task: str("bots: your task's id it's for"),
         presets: { type: 'array', items: { type: 'string' }, description: 'a race: 2-6 presets, a worktree each' },
         template: str('a prompt template (laki_templates)'),
-        action: str("an agent action (laki_actions), before your prompt"),
+        action: str("an agent action (laki_actions), first"),
         group: str("a project's group (laki_state) that plainly fits"),
         no_setup: { type: 'boolean', description: 'only when the user asks' },
-        start_at: str('only when asked: start later (tomorrow at 9am, in 2h), or "limit": as the plan limit resets'),
+        start_at: str('only when asked: start later (tomorrow at 9am), or "limit": as the plan limit resets'),
       },
       ['project'],
     ),
     run: async a => {
       const k = await newWsKit(rpc, a)
-      const o = groupDefaults({ project: a.project, prompt: k.prompt, preset: a.preset || k.preset, name: a.name, base: a.base, branch: a.branch || undefined, local: !!a.local, model: a.model, effort: a.effort, subagents: a.subagents, perm: a.perm ? permAsk(a.perm) : (undefined as string | undefined), issue: a.issue, pr: a.pr, link: a.link, noSetup: a.no_setup === true || undefined, startAt: a.start_at === undefined || a.start_at === '' ? undefined : a.start_at === 'limit' ? ('limit' as const) : atOrThrow(a.start_at), from, place: k.place, agent: who ?? 'agent', vars: k.vars }, k.group) // the group's model, effort and mode too
+      const o = groupDefaults({ project: a.project, prompt: k.prompt, preset: a.preset || k.preset, name: a.name, base: a.base, branch: a.branch || undefined, local: !!a.local, model: a.model, effort: a.effort, subagents: a.subagents, perm: a.perm ? permAsk(a.perm) : (undefined as string | undefined), issue: a.issue, pr: a.pr, link: a.link, task: a.task, noSetup: a.no_setup === true || undefined, startAt: a.start_at === undefined || a.start_at === '' ? undefined : a.start_at === 'limit' ? ('limit' as const) : atOrThrow(a.start_at), from, place: k.place, agent: who ?? 'agent', vars: k.vars }, k.group) // the group's model, effort and mode too
       if (!k.prompt && !a.issue && !a.pr) throw new Error('a prompt, an issue or a PR')
       return Array.isArray(a.presets) && a.presets.length ? rpc('wsFan', { ...o, presets: a.presets, ...(a.efforts && typeof a.efforts === 'object' && { efforts: a.efforts }) }, 120000 * a.presets.length) : rpc<{ id: string }>('wsNew', o, 120000).then(async w => ({ ...w, agent_tab: (await rpc<View>('state').catch(() => undefined))?.tabs.find(t => t.workspace === w.id && t.kind === 'agent')?.id })) // its agent's, for laki_send
     },
@@ -542,7 +547,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       if (refs.length > 12) throw new Error('12 targets at most')
       const v = await rpc<View>('state')
       const to = refs.map(ref => agentIn(v, ref)) // every one found before anything is typed
-      const one = (tab: string) => rpc<Parameters<typeof sentLine>[0]>('send', { target: tab, text: a.text, mode: ['steer', 'interrupt'].includes(String(a.mode)) ? a.mode : 'queue', agent: true, ...(Array.isArray(a.files) && a.files.length && { files: a.files }) }, 150000) // another workspace's: the user is asked first
+      // A124: two names of one agent (its workspace, its tab): sent once, said for each
+      const one = once((tab: string) => rpc<Parameters<typeof sentLine>[0]>('send', { target: tab, text: a.text, mode: ['steer', 'interrupt'].includes(String(a.mode)) ? a.mode : 'queue', agent: true, ...(Array.isArray(a.files) && a.files.length && { files: a.files }) }, 150000)) // another workspace's: the user is asked first
       if (refs.length === 1) return 'error' in to[0] ? Promise.reject(new Error(to[0].error)) : sentLine(await one(to[0].tab))
       const did = await Promise.all(to.map(async (t, i) => ('error' in t ? { target: refs[i], error: t.error } : one(t.tab).then(r => ({ target: refs[i], tab: t.tab, did: sentLine(r) }), (e: Error) => ({ target: refs[i], tab: t.tab, error: e.message })))))
       const no = did.filter(x => 'error' in x)
@@ -604,9 +610,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_update_branch',
     title: 'Update a branch',
     does: 'write', world: true,
-    description: "Merge the newest base into a workspace's branch (rebase: onto it), here, not pushed; conflicts go to its agent. Yours, a worker's, or one you (a bot) started.",
+    description: "Merge the newest base into a workspace's branch (rebase: onto it), here, not pushed; conflicts go to its agent. Yours, a worker's, or one you (a bot) started (given: asks the user).",
     inputSchema: obj({ ws: { type: 'string' }, rebase: { type: 'boolean' } }, ['ws']),
-    run: async a => updatedLine(await rpc<UpdateDone>('wsUpdate', { ws: a.ws, fetch: true, ...(a.rebase === true && { how: 'rebase' }) }, 180000)),
+    run: async a => (r => (r.asked ? r : updatedLine(r)))(await rpc<UpdateDone>('wsUpdate', { ws: a.ws, fetch: true, ...(a.rebase === true && { how: 'rebase' }) }, 180000)),
   },
   {
     name: 'laki_progress',
@@ -771,7 +777,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_relay',
     title: "The user's words to an agent (Laki AI)",
     does: 'write', world: true,
-    description: "Laki AI and bots only, for what only a workspace's agent can do (a fix, a force-push it proposed, a migration): Laki types the user's own message from this turn into its prompt, verbatim, as theirs (once a message; a workspace you started or their message names). card: true shows your text on one Send card, sent as theirs. Never write that the user approved something: an agent rightly refuses a claim an AI wrote.",
+    description: "Laki AI and bots only, for what only a workspace's agent can do (a fix, a force-push it proposed, a migration): Laki types the user's own message from this turn into its prompt, verbatim, as theirs (once; a workspace you started or their message names). card: true shows your text on one Send card, sent as theirs. Never write that the user approved something: an agent rightly refuses a claim an AI wrote.",
     inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), card: { type: 'boolean', description: 'show text on a Send card' }, text: str('card: the exact words to show') }, ['target']),
     run: a => rpc('aiRelay', { target: a.target, card: a.card === true, text: a.text }),
   },
@@ -935,7 +941,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_bot_tasks',
     title: 'Its tasks (a bot)',
     does: 'write',
-    description: `A bot's own task list (its Tasks tab): add, set (text, state, pri: high first), done, give to another bot, list. Waiting: say on what (waitOn) and a note (waitNote). ${BOT_TASKS} open at most; done ones go after 30 days. Done waits while its workspaces' agents work, their PR is open or a check-in names it; force with why marks it anyway.`,
+    description: `A bot's own task list (its Tasks tab): add, set (text, state, pri: high first), done, give to another bot, its workspaces too, list. Waiting: say on what (waitOn), a note (waitNote). ${BOT_TASKS} open at most; done go after 30 days. Done waits while its workspaces' agents work, their PR is open or a check-in names it; force with why marks it anyway.`,
     inputSchema: obj({ op: { type: 'string', enum: ['add', 'set', 'done', 'give', 'list'] }, after: { type: 'array', items: { type: 'string' }, description: 'add, set: task ids it waits on (5 at most; [] none)' }, spec: str('add, set: its spec, project/slug'), pri: { type: 'string', enum: ['high', 'normal', 'low'] }, to: str('give: the bot'), id: str('set, done: its id'), text: str('add, set: the task'), state: { type: 'string', enum: ['open', 'waiting', 'done'] }, waitOn: { type: 'string', enum: ['agent', 'ci', 'review', 'you', 'time'], description: 'waiting: on what' }, waitNote: str('waiting: a short note, 80 characters'), ws: { type: 'array', items: { type: 'string' }, description: "the workspaces it's about" }, force: { type: 'boolean', description: 'done with its work open' }, why: str('with force: why (20+ characters)') }, ['op']),
     run: a => rpc('botTasks', { op: a.op, id: a.id, text: a.text, state: a.state, pri: a.pri, to: a.to, waitOn: a.waitOn, waitNote: a.waitNote, ws: a.ws, force: a.force, why: a.why, after: a.after, spec: a.spec }),
   },
@@ -952,7 +958,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'Plan a batch (a bot)',
     does: 'write',
     world: true,
-    description: "Bots only: a batch of 3+ tasks, or tasks on one file or target. Its map steps run at once, each in its own worktree and result file (read only unless it names writeScope: the folders, files or globs it changes; a change outside it, or a read-only step's, holds the batch; two with one writeScope go in turn); then its reduce step answers from every result. The user runs it from a card: end your turn then. You hear when it's done or a step fails. cancel (alone): stop one of yours, its workspaces kept.",
+    description: "Bots only: a batch of 3+ tasks, or tasks on one file or target. Its map steps run at once, each in its own worktree and result file (read only unless it names writeScope: the folders, files or globs it changes; any other change holds the batch; two with one writeScope go in turn); then its reduce step answers from every result. The user runs it from a card: end your turn then. You hear when it's done or a step fails. cancel (alone): stop one of yours, its workspaces kept.",
     inputSchema: obj({ project: str('a project id'), title: str('the batch, short'), steps: { type: 'array', items: { type: 'object' }, description: '{ title, prompt, phase?: map (default) or reduce (last), writeScope?, readOnly?, schema? (JSON Schema for its result), size?: S|M|L, preset?, model?, effort? } each; else Laki picks' }, cancel: str('a batch of yours to stop: its id or title'), maxMinutes: { type: 'number', description: 'a step past it fails (default 60)' } }),
     run: a => rpc('botPlan', { project: a.project, title: a.title, steps: a.steps, cancel: a.cancel, maxMinutes: a.maxMinutes }),
   },
@@ -968,10 +974,10 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_bot_workspaces',
     title: 'Its workspaces (a bot)',
     does: 'read',
-    description: "Bots only: the workspaces you work in: why (only the started are yours to merge, ship or archive; given to you: look after it), project, its tabs' state, its PR and checks, its Done check, its last line, whether you follow it.",
+    description: "Bots only: the workspaces you work in: why (only the started are yours to merge, ship or archive; given to you: look after it), project, its tabs' state, its PR and checks, its Done check, its last line, whether you follow it; what you spent today, how many are at work, of your limits.",
     max: 12000,
     inputSchema: obj({}),
-    run: () => rpc('botWorkspaces', {}),
+    run: () => rpc('botWorkspaces', { room: true }),
   },
   {
     name: 'laki_bot_message',
@@ -1069,7 +1075,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_bot_http',
     title: 'A request with your vault (a bot)',
     does: 'write',
-    description: "Bots only: an HTTPS request Laki makes for you to one of your vault's sites (http for localhost only). Put {{vault:NAME}} in a header (never the address; the body only for a secret the user marked May go in the body): Laki fills in that secret for its own sites only; any other host is refused, and a redirect off its site isn't followed. The answer's body (cut at 1 MB) has each of your secrets replaced by [vault:NAME].",
+    description: "Bots only: an HTTPS request Laki makes for you to one of your vault's sites (http for localhost only). Put {{vault:NAME}} in a header (never the address; the body only for a secret the user marked May go in the body): Laki fills it in for its own sites only; any other host is refused, a redirect off its site not followed. The answer (cut at 1 MB) has your secrets as [vault:NAME].",
     max: 12000,
     inputSchema: obj({ method: str('GET (default), POST, PUT, PATCH, DELETE or HEAD'), url: str('https://api.github.com/user'), headers: { type: 'object', description: '{"Authorization": "Bearer {{vault:GITHUB_TOKEN}}"}' }, body: str('the body, as text (JSON as a string)') }, ['url']),
     run: a => rpc('botHttp', { method: a.method, url: a.url, headers: a.headers, body: a.body }, 60e3),
@@ -1442,13 +1448,14 @@ async function promptOf(rpc: Rpc, project: string, prompt: string, template?: st
 }
 
 // W53: what an update of a branch did (laki_update_branch, laki update <ws>)
-export type UpdateDone = { merged?: boolean; rebased?: boolean; already?: boolean; told?: boolean }
+export type UpdateDone = { merged?: boolean; rebased?: boolean; already?: boolean; told?: boolean; asked?: string; note?: string /* A114: a card asks you first */ }
 export const updatedLine = (r: UpdateDone) => (r.already ? 'it has its whole base already' : r.merged ? 'its base merged in: push it' : r.rebased ? 'rebased onto its base: push it (its remote branch needs a force)' : 'merging its base conflicts: handed to its agent')
 // A106: who a message goes to: a workspace's one agent at its tab id (several: named, for the model to pick; none: said),
-// a tab as named. One this view hasn't (an @name, one it isn't shown): the daemon's to find, or refuse; never a shell
+// a tab as named (its @name, its number there too: one tab, one send). One this view hasn't (one it isn't shown): the daemon's to find, or refuse; never a shell
 function agentIn(v: View, ref: string): { tab: string } | { error: string } {
   const w = v.workspaces.find(x => x.id === ref) ?? v.workspaces.find(x => !x.archived && x.name === ref)
-  if (!w) return { tab: v.tabs.find(x => `${x.workspace}/${x.id}` === ref || `${x.workspace}/${x.name}` === ref)?.id ?? ref }
+  const [ws, n] = ref.split('/')
+  if (!w) return { tab: (v.tabs.find(x => `${x.workspace}/${x.id}` === ref || `${x.workspace}/${x.name}` === ref || (!!x.alias && `@${x.alias}` === ref.toLowerCase())) ?? v.tabs.filter(x => x.workspace === ws)[Number(n) - 1])?.id ?? ref }
   if (w.archived) return { error: `${ref} is archived: nothing was sent` }
   const live = v.tabs.filter(x => x.workspace === w.id && x.kind === 'agent' && x.status !== 'exited')
   if (live.length === 1) return { tab: live[0].id }
@@ -1457,11 +1464,13 @@ function agentIn(v: View, ref: string): { tab: string } | { error: string } {
 
 // Q13: laki_run's tabs: the shells at their prompt asked about at once (one Yes runs it in each), the rest said why not;
 // an agent's tab gets it as a message (old prompts'), a workspace with an agent is refused (A106: a message's, likely)
+const once = <T>(f: (id: string) => Promise<T>, did = new Map<string, Promise<T>>()) => (id: string) => did.get(id) ?? (p => (did.set(id, p), p))(f(id))
 async function runMany(rpc: Rpc, v: View, refs: string[], text: string) {
   const out: Record<string, unknown>[] = []
   const shells: string[] = []
   const atPrompt = (x: View['tabs'][number]) => x.kind === 'shell' && !x.runs && x.status !== 'running' && x.status !== 'exited'
   let made = false
+  const tell = once((tab: string) => rpc<object>('send', { target: tab, text, agent: true, whenIdle: v.tabs.find(x => x.id === tab)?.status === 'running' }).catch((e: Error) => ({ error: e.message }))) // A124
   for (const ref of [...new Set(refs)].slice(0, 12)) {
     const w = v.workspaces.find(x => x.id === ref && !x.archived)
     if (w?.host) {
@@ -1479,7 +1488,7 @@ async function runMany(rpc: Rpc, v: View, refs: string[], text: string) {
     const t = v.tabs.find(x => x.id === ref || `${x.workspace}/${x.id}` === ref || `${x.workspace}/${x.name}` === ref)
     if (!t) out.push({ tab: ref, error: 'no such tab' })
     else if (t.status === 'exited' || t.status === 'waiting') out.push({ tab: t.id, error: t.status === 'waiting' ? 'asking the user something' : 'ended' })
-    else if (t.kind === 'agent') out.push({ tab: t.id, ...(await rpc<object>('send', { target: t.id, text, agent: true, whenIdle: t.status === 'running' }).catch((e: Error) => ({ error: e.message }))) })
+    else if (t.kind === 'agent') out.push({ tab: t.id, ...(await tell(t.id)) })
     else if (t.kind === 'shell' && !t.runs && t.status !== 'running' && !v.workspaces.find(w => w.id === t.workspace)?.host) shells.push(t.id)
     else out.push({ tab: t.id, error: t.kind === 'shell' ? 'busy, an agent in it, or on an SSH host: laki_run it alone' : `Laki's own ${t.kind} script` })
   }

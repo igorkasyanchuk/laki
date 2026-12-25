@@ -4,6 +4,7 @@ import type { ReaderLine } from './text'
 
 // U132: a message sent from the box, drawn at the chat's end till its transcript has it. after: how many messages the chat
 // had then (the ones above the window counted): only a later one is it. shows: what you typed, without the lines Laki adds.
+// steered: typed into its turn: Delivered, never read (its chat having it is: ReaderLine.mid's Read).
 // words: text without its pictures' paths, when some went with it: the agent takes those out as it reads the pictures in
 export type OnWay = { key: string; tab: string; text: string; words?: string; shows: string; pics: Img[]; after: number; state: 'sending' | 'sent' | 'steered' }
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
@@ -19,7 +20,7 @@ export function landed<T extends Pick<OnWay, 'text' | 'words' | 'after'>>(list: 
     return false
   })
 }
-export const wayWords = (state: OnWay['state'], agent: string) => (state === 'sending' ? 'Sending…' : state === 'sent' ? 'Sent' : `${agent} reads it at its next step`)
+export const wayWords = (state: OnWay['state'], agent: string) => (state === 'sending' ? 'Sending…' : state === 'sent' ? 'Sent' : `Delivered: ${agent} gets to it later`)
 
 // U133: where you are in an answer taller than the pane (from 1.3 of its heights), by its box and the view's: 'start', the
 // chat's end is in sight and its first line isn't (screens: how long it is); 'middle', you read inside it, its end below
@@ -58,3 +59,9 @@ export function workWords({ ms, steps }: Work) {
   const took = !s ? '' : s < 60 ? `${s} s` : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`
   return [took && `Worked ${took}`, steps && `${steps} ${steps === 1 ? 'step' : 'steps'}`].filter(Boolean).join(' · ') || 'Worked'
 }
+
+// U136: what an open file of the turn card shows: words when it has no lines to (deleted, binary, too big), else its first
+// PEEK lines and how many are left
+export const PEEK = 40
+export const peekSay = (status: string, lines?: number): { say?: string; lines: number; more: number } =>
+  status === 'D' ? { say: 'Deleted', lines: 0, more: 0 } : !lines ? { say: 'No lines to show: binary, empty or too big', lines: 0, more: 0 } : { lines: Math.min(lines, PEEK), more: Math.max(0, lines - PEEK) }

@@ -85,7 +85,7 @@ import { tgMigrate, tgView, tgWsGone } from './telegram.ts'
 import { slackView } from './slack.ts'
 import { serversView } from './servers.ts'
 import { remoteAwake, remoteDevices, remoteView, shareLink, stopShares, stopTunnels, tunnelsOf } from './remote.ts'
-import { stuck, stuckScan } from './stuck.ts'
+import { setupTold, stuck, stuckScan } from './stuck.ts'
 import { wakeOffered, wakeScan } from './wakeOffer.ts'
 import { bgHold, bgHoldScan } from './bgHold.ts'
 import { nudgeHold, nudgeTaken } from './nudge.ts'
@@ -119,7 +119,7 @@ import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrap
 import { backups, backupToday, diskFullNow, lastSaved, newestCopy, readState, rescueLook, save, saveErrNow, saveFlush, saveNow, saveStop, scrubCopies } from './stateSave.ts'
 import { agentCmd, cursorHookOf, mcpOf, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
-import { checkLimit, deliver, dndNote, dndOn, fallback, send, sendMode, sessionEnded, steerable, textFor, typeInto, varsIn } from './queue.ts'
+import { checkLimit, deliver, dndNote, dndOn, fallback, joinTurn, send, sendMode, sessionEnded, steerable, textFor, typeInto, varsIn } from './queue.ts'
 import { noPics, picBranch, picShort, titleFrom } from './naming.ts' // a workspace's and a tab's names from prompts, #7's pictures
 import { copyIncludes, spareDrop, spareMake, spareTake } from './worktreeOps.ts'
 import { soonList, wsRm } from './wsArchive.ts'
@@ -275,7 +275,7 @@ export const turnEnds = new Set<(tab: Tab, o: { last?: string; limit?: number; f
 // and each turn that stops to ask (a moment after its hook: the menu it draws, askOf's options; none read: none)
 export const turnWaits = new Set<(tab: Tab, o: { question: string; options: { n: number; label: string }[] }) => void>()
 // and each Done check's end (verify.ts say), each change of a workspace's PR (pr.ts prEvents: the pr.* events): Bots' wake-ups
-export const checkEnds = new Set<(ws: Workspace, tab: Tab, status: 'skipped' | 'passed' | 'failed' | 'over', text: string) => void>()
+export const checkEnds = new Set<(ws: Workspace, tab: Tab, status: 'skipped' | 'passed' | 'failed' | 'over', text: string, turn?: number /* W68: verify.ts checkTurn */) => void>()
 export const prChanges = new Set<(ws: Workspace, ev: string, pr: PR, extra: Record<string, unknown>) => void>()
 export type Conn = Client & { patch?: readonly ItemKey[] /* P2: it takes patches: these by item */; sent?: Sent /* P2: what it got last, the next patch's base */; remote?: boolean; device?: string /* D3: remote access's paired device, by its id */; locked?: boolean /* D6: a passkey device's page before its unlock: only UNLOCK's calls, nothing sent but LOCK_EVS */; held?: boolean /* a quick tunnel's page before the Mac allows it (main.ts' quickAsk): locked, and no call at all */; at?: number /* D6: its last call */; asked?: Set<unknown> /* D6: the calls it made while locked, the only answers it gets */; ip?: string /* D6: the address its tunnel reported (a wrong PIN's log) */; view?: { tab: string | null; tabs?: string[]; focused: boolean; browse?: boolean; shown?: boolean; ws?: string | null } } // browse: the app's window, which has the agent browser; shown: its page is visible (a closed window is only hidden); ws: its selected workspace (null: a page over them, the Board's)
 export const clients = new Set<Conn>()
@@ -1228,7 +1228,7 @@ export async function exec(at: At, cmd: string, args: string[], { why, ...o }: {
 export async function branches(projectRef: string, of?: string, base?: string) {
   const p = findProject(projectRef)
   if (p.git === false) return { current: '', branches: [], main: '', out: {} }
-  const [current, list, head] = await Promise.all([git(p, 'rev-parse', '--abbrev-ref', 'HEAD'), git(p, 'branch', '--format=%(refname:short)'), git(p, 'symbolic-ref', '--short', '-q', 'refs/remotes/origin/HEAD').catch(() => '')])
+  const [current, list, head] = await Promise.all([git(p, 'rev-parse', '--abbrev-ref', 'HEAD'), git(p, 'branch', '--sort=-committerdate', '--format=%(refname:short)') /* M41: the newest work first */, git(p, 'symbolic-ref', '--short', '-q', 'refs/remotes/origin/HEAD').catch(() => '')])
   const all = list.split('\n').filter(Boolean)
   const name = head.replace(/^origin\//, '')
   const main = [name, 'main', 'master'].find(b => b && all.includes(b)) ?? (head || current)
@@ -3298,6 +3298,7 @@ function setupFailed(ws: Workspace, tab: Tab, code: number, screen: string) {
   wsLog(ws, `setup: it ended with code ${code}`)
   save()
   changed()
+  setupTold(ws, tab, ws.setupFail)
 }
 function runSetup(ws: Workspace, setup: string, agent?: string, cause: Cause = {}) {
   const was = ws.setupFail
@@ -3351,7 +3352,7 @@ export function dropWs(ws: Workspace) {
   wsGoneAdd(ws, prs.get(ws.id)) // Usage's cost per merged PR: what it was, as its tabs go
   state.tabs = state.tabs.filter(t => t.workspace !== ws.id)
   state.workspaces = state.workspaces.filter(w => w !== ws)
-  taskLeft(ws.fromBot) // W55
+  taskLeft(ws.fromBot), taskLeft(ws.keptBy) // W55, A114
   ports.delete(ws.id)
   prs.delete(ws.id)
   if (ws.codespace !== undefined) csGone(ws)
@@ -3708,6 +3709,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
         if (r.nudged) r.nudgeTaken = true // nudge.ts: it works again
         r.limit = r.escAt = r.suggest = r.failed = r.stuck = r.retryFrom = r.wentOn = undefined
         r.turnFrom ??= now
+        if (was === 'waiting') setTimeout(() => joinTurn(tab.id), 300) // R165: an ask answered: yours that waited on it, once its menu is gone
         if (r.waitFrom !== undefined) (r.waited = (r.waited ?? 0) + Math.max(0, now - r.waitFrom)), (r.waitFrom = undefined) // an ask answered
       }
       if (pl.hook_event_name === 'UserPromptSubmit' && !nudgeTaken(r, pl.prompt)) { // Laki's nudge (nudge.ts): the same turn goes on
@@ -3983,6 +3985,7 @@ export function sweepRunning(now = Date.now()) {
   for (const t of state.tabs) {
     const s = sessions.get(t.id)
     const r = rt.get(t.id)
+    if (t.queueMine) joinTurn(t.id) // R165: yours that waited, once they can go
     if (t.starred && r?.status !== 'waiting') (t.starred = undefined), save(), changed() // U67: a star lasts while it waits
     if (r && t.kind === 'agent') stuckScan(t, now), bgHoldScan(t, r, now), wakeScan(t, now) // wakeOffer.ts: a turn left hanging by the Mac's sleep; bgHold.ts: a held done told; #3: a worker silent, retrying, or past its turn with a background task
     // ⇧⇥ in its terminal too; a menu over its footer says nothing, nor a screen without it (S9: the last one seen stays, marked)

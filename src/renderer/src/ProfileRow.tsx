@@ -3,6 +3,7 @@
 // ↑ ↓ between the rows, Enter or Space opens one, ⌘D duplicates it. Settings keeps the list and saves it (settingsSet)
 import { type KeyboardEvent, type MouseEvent, useEffect, useState } from 'react'
 import { AGENT_NAMES, AGENTS, effortsFor, FAST, SUBAGENTS, SUBAGENTS_MAX, subagentsOk, HOME_ACCOUNT, isAccountAgent, NET_NO, NET_OK, PERMS, permInArgs, SANDBOX, SANDBOX_NO, sandboxOff } from '../../shared/types'
+import { capOf } from '../../shared/agentCaps'
 import type { AccountView, Agent, Net, Preset } from '../../shared/types'
 import { profileBadges } from '../../shared/profileSays'
 import { ARGS_EG, ENV_VARS, EnvField, VarChips } from './SettingsProject'
@@ -13,7 +14,7 @@ import { EffortPick, ModelPicker, useAgentModels } from './ModelPicker'
 // what a row's menu does (Settings' list): none given, not offered
 export type ProfileActs = { duplicate: () => void; makeDefault?: () => void; up?: () => void; down?: () => void; turn: (on: boolean) => void; remove?: () => void; rename: (name: string) => void }
 type Props = {
-  pr: Preset; open: boolean; focus: boolean; def: boolean; taken: string[] /* the other profiles' names */; accts: AccountView[]; hideSecrets?: boolean; labs?: boolean
+  pr: Preset; open: boolean; focus: boolean; def: boolean; taken: string[] /* the other profiles' names */; accts: AccountView[]; hideSecrets?: boolean; labs?: boolean; steerAll: boolean /* Settings' Send at once: what a profile with no switch of its own does */
   set: (p: Partial<Preset>) => void; onToggle: () => void; acts: ProfileActs; menu: (e: MouseEvent, items: MenuItem[], align?: 'left' | 'right') => void
 }
 // the rows on the page, in order: ↑ ↓ go between them
@@ -34,7 +35,7 @@ export function SubagentsField({ label, hint, value, onChange }: { label: string
   )
 }
 
-export function ProfileRow({ pr, open, focus, def, taken, accts, hideSecrets, labs, set, onToggle, acts, menu }: Props) {
+export function ProfileRow({ pr, open, focus, def, taken, accts, hideSecrets, labs, steerAll, set, onToggle, acts, menu }: Props) {
   // its name as typed, saved on blur or Enter (a rename isn't a save a key)
   const [name, setName] = useState(pr.name)
   useEffect(() => setName(pr.name), [pr.name])
@@ -189,9 +190,9 @@ export function ProfileRow({ pr, open, focus, def, taken, accts, hideSecrets, la
               </select>
             </label>
           )}
-          {(pr.agent === 'claude' || pr.agent === 'codex') && (
-            <Switch className="switch-row" on={pr.steer !== false} onChange={on => set({ steer: on ? undefined : false })}>
-              <Says title="Send into the running turn" hint="What you send while it works goes in at once, not into the queue" />
+          {capOf(pr.agent, 'steer') === true && (
+            <Switch className="switch-row" on={pr.steer ?? steerAll} onChange={on => set({ steer: on === steerAll ? undefined : on })}>
+              <Says title="Send into the running turn" hint="What you send while it works goes in at once, not into Laki's queue. Its own, over Send at once if the agent supports it" />
             </Switch>
           )}
           {pr.agent === 'claude' && (

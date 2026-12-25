@@ -3,6 +3,52 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- A message to Claude Code or Codex at work goes to it at once from everywhere you write: the voice window, the quick bar, Needs you, drafts, a review, a side chat, Slack and Telegram, as from the Reader. One sent while it asks you something goes in right after your answer, in order, and one of Laki's own in the queue no longer holds yours back. The words tell *In Laki's queue* (and why) from *Delivered*, and the Reader says *Read* once Claude's chat has it. Settings › Agents & profiles › *Send at once if the agent supports it* turns it off; a profile's own switch wins.
+- The window has less to load as it opens: the styles only Settings, Notes, Help, Laki AI and Scheduled tasks draw come with those pages, 15 KB of CSS fewer at the start.
+- A bot says what it does: its row, its Board card and its chat have one line, *Checking PR #26 · 12s*, *Working · last: updated its tasks · 3s ago* or *Waiting for fix-cart / claude · 4m*, and a hover its last three steps. It said only *Working…*.
+- This release is for macOS only, Apple silicon and Intel. On Linux 0.110.0 stays the newest: [its AppImages](https://github.com/igorkasyanchuk/laki-releases/releases/tag/v0.110.0). The next Linux builds are planned for 0.120.0.
+- A file in a Reader turn's card opens in place: a click shows its changes under it, with *Open in Changes* for the rest.
+- Edge bubbles: a workspace with two or more agents waiting for you has their number on its circle, and its card switches between them and goes on with the next as you answer one. Only the first was seen.
+- Drop or paste any file on the chat's box: a PDF, a log or a CSV is a chip over it and goes with your message, a folder by its path. Only pictures were taken before, and a dropped PDF was tried as a project.
+- Comment on the words of a Markdown or Word file: select some in an artifact or in the side panel's preview, *Comment*, say what to change; the words stay marked, and *Send to the agent* sends all your notes in one message.
+- A bot's task given to another bot takes its work along: the new one follows the task's workspaces (their agents' turns, Done check and PR), and gets its spec, what it waits on and where each workspace stands, in one message. The one that gave it went on hearing of them, and the new one never did. A workspace that can't go along stays, and it says why.
+- A setup script that fails is told to whoever started the workspace: its bot, the agent that leads it, or you, with a notification and on your phone. It was said in the window alone, so work went on in a half-made worktree.
+- A bot batch's steps that write the same files build on one another: the later one starts from the earlier one's files, uncommitted ones too, not from the project's branch, so their changes no longer conflict. One whose step before it failed waits for Retry.
+- A second copy of Laki opened beside a running one (a build, a download) says why it doesn't start: a sheet with both copies' paths, instead of only the old window coming forward.
+- The sidebar's filter works from the keyboard and finds more: ↓ ↑ and ⏎ open a match, and a ticket, a tab's name or a project finds a workspace, with words from different ones together.
+- ⌘K opens a project's page, a scheduled task or a workflow by its name.
+- A jump to a tab or a workspace shows it when Settings or another page is open too: ⌘1 to ⌘9, ⌘↑ ⌘↓, the next step's button, a row's changed files, a new tab. The page stayed on top before.
+- The Reader's opened tool steps have their side padding again, and the plan's row of dots its light one.
+- Ship says each check on its own: the Done check, overlaps, how far its base went on, a description its diff outgrew, each a chip with its state and its button, what's in the way first. It was one orange line.
+- `laki pr . --checks` lists the PR's checks, the failed first, and `--log <name>` prints a failed one's log.
+- `laki trash` lists deleted workspaces and what's kept of each; `laki trash restore <id>` brings one back. `laki rm` says what it kept and that command.
+- A spoken reminder with no time: its *When?* stays on the talk pill while you think, and holding Right Option answers it.
+- A file an agent sends its bot goes to the bot that waits on that agent; with two bots at work in one workspace the other one could get it.
+- A bot kept to its projects hears nothing of a workspace outside them, also one it started or was given before you narrowed the list: it is told once what it no longer looks after, and you hear those again.
+- An extension's tool asked on your phone: one with a secret masked, cut short or risky offers only *Deny* there, on every channel, and says why; allow it in Laki. It reaches the phone within 30 seconds, so there's time to answer.
+- An agent's or a bot's question to another agent (`laki ask`) that you take out of its queue ends as unanswered; it got the answer of the turn that was under way.
+- A workspace you take back and give to the same bot again stays followed when the bot's late *Done:* to the work before comes in.
+- A restart as a bot's batch step starts, with *prompt typed in once the agent is ready* on, no longer gives the step its prompt twice.
+- A workspace's Artifacts keep at most 60 files' previews in memory, and none of a file's old versions.
+- Sync stops, and says which files, when the repo has a file where this Mac has an extension's folder with a `.env` or a key in it; it removed them, the only copy.
+- A deleted bot's, extension's or spec's chat leaves Laki's memory at once, and a turn it cut no longer brings a deleted spec's folder back.
+- Settings' *Needs attention* says when a file of Laki's couldn't be read and its store started empty, with *Show in Finder* for the one kept.
+- Claude Opus 5.6 in fast mode counts at its price, twice the usual, in Usage and every spend cap; a fast turn of a model Laki has no fast price for counts twice in caps.
+- A bot you gave a workspace to can ask you to update its branch with one card, reads that workspace's files, and its agent shares the bot's task board, until you take it back.
+- A workspace a bot starts for one of its tasks is that task's from the start: the task waits on its agent, and can't be marked done while it works.
+- A bot knows its spend today and how many of its workspaces are at work, and is told once as either gets near its limit.
+- A message to several agents goes once to an agent named twice (by its workspace and its tab).
+- Slack has a *Send test* too, a push that fails three times in a row shows in Settings' *Needs attention*, and a test that gets through clears it.
+- Telegram's *On branch* has every free branch, a page at a time, the newest work first; the branch lists in the window go the same way.
+- A bot's batch step you retry is told why its last try failed, and has a link to that try.
+- An event for a bot's routine that comes, or that you start with *Run it*, while the bot can't take it (paused, off, past its spend) stays held, so *Run it* starts it later.
+- A turn of yours that ends while the Done check of the one before runs is told, to a bot or its batch, by its own check: never as done because the earlier one passed.
+- A scheduled task or an event whose message waited for its agent's turn to end is done with its own answer; it was marked done with the answer of the turn before it, and what waits on it started too early.
+- A label on an issue, or a PR's event, starts its workflow once when GitHub answers slowly too; a slow answer could bring it twice.
+- What you attach to a message to a bot reaches it: a picture, a PDF, a text file or any other is copied into its Artifacts (from/you), so a bot in its sandbox reads it on any turn, hands it on to another bot, and still has it after Laki tidied your pastes. A file that wasn't a picture was dropped, and a sandboxed Codex or Claude couldn't open the pictures.
+
 ## 0.110.0 · Dec 24, 2026
 
 - What you send from the Reader is in the chat at once: it rises from the box, says Sending…, Sent, or that the agent reads it at its next step, and becomes the chat's own line. A message you send Claude mid-turn stays in its chat now; it was left out.

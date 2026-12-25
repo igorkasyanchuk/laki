@@ -114,7 +114,7 @@ test("V6: no raw border-radius outside the looks' files", () => {
 // raw radius token, so it follows the container's own and its padding (Square: square through --rs)
 test('concentric corners: the inner pieces of capsules, menus, ⌘K, dialogs and Needs you cards take --r-in', () => {
   const css = ['styles', 'ship'].map(f => readFileSync(new URL(`../src/renderer/src/${f}.css`, import.meta.url), 'utf8')).join('\n') // ship.css: the Ship sheet's, out of the first load
-  for (const sel of ['.menu-item', '.palette-item', '.actions.capsule .ib', '.reader-switch.capsule button', '.ship-banner', '.need-opts button, .need-acts button', '.status .sb-group > button']) {
+  for (const sel of ['.menu-item', '.palette-item', '.actions.capsule .ib', '.reader-switch.capsule button', '.ship-check', '.need-opts button, .need-acts button', '.status .sb-group > button']) {
     const rule = css.split('\n').find(l => l.startsWith(`${sel} {`))
     assert.ok(rule, `a rule for ${sel}`)
     assert.match(rule!, /border-radius: var\(--r-in\);/, sel)
@@ -386,7 +386,7 @@ test('V68: the gallery frame is the theme till its page paints', () => {
 
 // V71: the flat cards beside glass take Frosted's fill, highlight and edge
 test('V71: Frosted styles the batch, the shown cards, the extension chips and Ship blocks', () => {
-  for (const [f, sel] of [['bots.css', '.bot-batch'], ['reader.css', '.rd-shown'], ['reader.css', '.rd-ext-item'], ['shown.css', '.shown-answer'], ['ship.css', '.ship-banner, .ship-split']])
+  for (const [f, sel] of [['bots.css', '.bot-batch'], ['reader.css', '.rd-shown'], ['reader.css', '.rd-ext-item'], ['shown.css', '.shown-answer'], ['ship.css', '.ship-check, .ship-split']])
     assert.match(sheet(f), new RegExp(`\\[data-look='frosted'\\] (:is\\()?${sel.replace(/[.()]/g, '\\$&')}\\)? \\{[^}]*var\\(--f-fill\\)[^}]*var\\(--f-hi\\)`), `${f}: ${sel}`)
 })
 
@@ -574,4 +574,26 @@ test("R164: every field's caret is the accent as text (--accent-ink), one rule f
   assert.deepEqual(rules.sort(), ['broadcast.css: var(--fg)', 'styles.css: transparent', 'styles.css: var(--accent-ink)'], "a caret's color of its own: the shared rule's, unless there's a reason")
   assert.match(readFileSync(new URL('../src/renderer/src/styles.css', import.meta.url), 'utf8'), /:where\(input, textarea, \[contenteditable\]\) \{ caret-color: var\(--accent-ink\); \}/)
   for (const f of files) assert.doesNotMatch(readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8'), /\.away[^{}]*\{[^}]*--accent-ink:/, f)
+})
+
+// V92: .rd-steps was the Reader's plan row in components.css and its opened tool steps in reader.css: each took the other's
+// padding. A bare .name { … } in two sheets of the first load is one name for two things, or one thing in two places
+test('V92: no class has a rule of its own in two of the first load\'s style sheets', () => {
+  // one element each, its second rule beside what it goes with
+  const SHARED: Record<string, string> = {
+    '.voice-bar': "components.css gives it a solid ground over a chat",
+    '.rd-you': 'styles.css places its actions, with the side chat\'s bubble',
+    '.rd-agent': 'styles.css skips drawing one out of sight, with the other long lists',
+    '.rd-peek': "styles.css gives it the floating cards' surface",
+  }
+  const main = readFileSync(new URL('../src/renderer/src/main.tsx', import.meta.url), 'utf8')
+  const files = [...main.matchAll(/^import '\.\/([\w-]+\.css)'/gm)].map(m => m[1])
+  assert.ok(files.length > 4, 'main.tsx\' sheets found')
+  const at = new Map<string, Set<string>>()
+  for (const f of files)
+    postcss.parse(readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8')).each(n => {
+      if (n.type === 'rule') for (const s of n.selectors) if (/^\.[\w-]+$/.test(s)) at.set(s, (at.get(s) ?? new Set()).add(f))
+    })
+  const twice = [...at].filter(([s, l]) => l.size > 1 && !(s in SHARED)).map(([s, l]) => `${s}: ${[...l].join(', ')}`)
+  assert.deepEqual(twice, [], 'rename one, or put both in one file; shared on purpose: in SHARED, with why')
 })
