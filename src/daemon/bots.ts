@@ -361,7 +361,7 @@ function roomLine(b: Bot) {
   const key = `${dayOf(now())} ${r.tight}`
   if (!r.tight || roomSaid.get(b.id) === key) return ''
   roomSaid.set(b.id, key)
-  return `\nYour limits are near: ${r.today} spent today, ${r.atWork} workspaces at work (the user sets them: your Settings › Limits).`
+  return `\nYour limits are near: ${r.today} spent today, ${r.atWork} workspaces at work (the user sets them, in your Limits).`
 }
 function botWip(b: Bot, more: number) {
   if (more > botStarts(b).room) throw new Error(`${botWorking(b.id)} of ${b.wip ?? BOT_WIP} are working: wait for one, or raise it in Limits`)
