@@ -15,6 +15,7 @@ APP=$ROOT/$OUT/$([ "$(uname -m)" = arm64 ] && echo mac-arm64 || echo mac)/Laki.a
 V=
 DONE=0
 T=$(mktemp -d "${TMPDIR:-/tmp}/laki-dmg.XXXXXX")
+T=$(cd "$T" && pwd -P) # as pack-smoke.sh's processes have it: lsof finds a socket (undo's pty.sock) by that very path
 H=$T/smoke # pack-smoke's own HOME and LAKI_HOME (never ~/.laki)
 
 # the checks and the dependency audit at once: both run to the end, both exit codes said, then either fails it

@@ -5,7 +5,7 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
 ## Notes
 
 - `scripts/pack-smoke.sh` checks the packaged app (daemon, CLI and hooks through Electron's node, plus a
-  window screenshot); `APP=$PWD/dist/mac/Laki.app` checks the Intel build (under Rosetta here). `scripts/mem.sh` measures RSS with 3 workspaces × 2 tabs and idle CPU, by hand; `scripts/mem.ts` (npm run mem) is the gate: the demo world on the packaged app, its own `--user-data-dir` (beside an open Laki), the daemon, the largest renderer and the pty host held to package.json's `lakiMem`, 10% allowed (`memCheck`, test/mem.test.ts); release.sh runs it.
+  window screenshot); `APP=$PWD/dist/mac/Laki.app` checks the Intel build (under Rosetta here). Each run has a folder of its own (`/tmp/laki-pack.XXXXXX`, or the one given), each wait ends (300 s) with what didn't come, and a failure prints the app's and the daemon's logs, its reason again last (`no`: dmg.sh and a run's report show only the end); the Intel build's own times: docs/dev/release-from-laki.md. `scripts/mem.sh` measures RSS with 3 workspaces × 2 tabs and idle CPU, by hand; `scripts/mem.ts` (npm run mem) is the gate: the demo world on the packaged app, its own `--user-data-dir` (beside an open Laki), the daemon, the largest renderer and the pty host held to package.json's `lakiMem`, 10% allowed (`memCheck`, test/mem.test.ts); release.sh runs it.
 
 ## Files
 
@@ -20,6 +20,7 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
 | `scripts/release-run.ts` | npm run release:laki: a release started from Laki's Deploy script: release.sh in a detached process and a clone of its own, one at a time (`takeLock`), shown in the tab, gone on with after a crash, published once its version is typed; `--dry-run`: against a fake GitHub (docs/dev/release-from-laki.md; `test/release-run.test.ts`) |
 | `scripts/release-gh.ts` | a dry run's `gh`: GitHub's releases and the tap as a folder of the run |
 | `scripts/isolated.ts` | before each smoke test of a run from Laki, and in pack-smoke.sh: its folders, app and open files are apart from the Laki you work in, printed, or it fails |
+| `scripts/smoke-home.ts` | pack-smoke.sh's folder (macOS): `claim` before a run (what one killed halfway left running there ended, one still at it said, a folder outside the temp folder refused), `end` after it; only a packaged Laki's window on its userdata, or its daemon or pty host with a file of it open and none of your Laki's (`leftIn`, `test/pack-smoke.test.ts`) |
 | `scripts/size.ts` | npm run size: the window's first load, a local gate (npm run dmg runs it after the build; no CI): out/renderer's index.html, its entry script and stylesheets and the chunks they import statically (an import(): not first load) |
 | `scripts/spring.ts` | V14: a spring's step response as CSS linear() points, for styles.css' --spring and --spring-soft (run once, the values pasted there): node --experimental-strip-types scripts/spring.ts x(t) = 1 - e^(-ζωt)(cos ω_d t + ζω/ω_d sin ω_d t) |
 | `scripts/test-map.ts` | E13: npm run test:cov's `.git/laki/test-map.json`: each source file's five fastest tests that run a function of it few others do (`mapOf`, `mergeMap`), test:changed's fallback |
