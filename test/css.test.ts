@@ -608,6 +608,12 @@ test("U170: the window's frame is clipped, never only hidden", () => {
   for (const f of ['styles.css', 'components.css', 'looks-base.css', 'looks/frosted.css']) for (const m of read(f).matchAll(/^([^{}@/]*(?:\.main|\.app|#root|\.settings-page))\s*\{([^}]*)\}/gm)) assert.ok(!/overflow(-y)?: hidden/.test(m[2]), `${f}: ${m[1].trim()} hides what's past it: clip, so nothing scrolls it`)
 })
 
+test('U170: more pins than the window is tall scroll in the rail, and what scrolls the frame all the same is put back', () => {
+  const read = (f: string) => readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8')
+  assert.match(read('styles.css'), /^\.rail-list \{[^}]*overflow: hidden auto;/m)
+  assert.match(read('main.tsx'), /^holdFrame\(\)/m) // the walk's frame-long tries it
+})
+
 test('V97: an answer’s headings have a scale of their own, no line and no padding; a page inside one and every other Markdown keep the document’s', () => {
   const css = sheet('reader.css')
   const all = String.raw`:is\(\.rd-agent, \.ai-body\) > \.md :is\(h1, h2, h3, h4, h5, h6\):not\(\.md-code-doc \*\)`

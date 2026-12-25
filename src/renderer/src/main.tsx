@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Boundary } from './ui'
+import { holdFrame } from './frameHold'
 import { exits } from './motion'
 import { slideStart } from './slide'
 import { selectWidthStart } from './selectWidth'
@@ -64,6 +65,7 @@ addEventListener(
   { capture: true, passive: true },
 )
 if (!w) void pwaStart() // M4: remote access's page as an app
+holdFrame() // U170
 // typing: macOS hides the pointer until it moves, but :hover stays where it rests (a resize handle's accent line
 // alone, between the sidebar and the terminal): hover lines hide from a key until the mouse moves (styles.css data-typing)
 const root = document.documentElement

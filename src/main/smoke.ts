@@ -1072,6 +1072,79 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await rpc('botSet', { id: helper.bot, tasks: was })
       if (moved.length) throw new Error(moved.join('; '))
     }, async () => (await js<number>("document.querySelectorAll('.bot-live-item').length")) < 6],
+    // U170: a long session with no reload: words, a caret and a picture wait in the bot's box while pages, the strip, the
+    // sidebar's filter, sizes, full screen, a hidden window and another display's scale come and go; the frame is where it
+    // was after each. Then the state itself, its clip taken off and everything scrolled: put back at once (frameHold.ts)
+    ['frame-long', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      const box = '.bots-page .ai-composer textarea'
+      const words = Array.from({ length: 9 }, (_, i) => `line ${i} of a long thought`).join('\n')
+      const framed = async (at: string) => {
+        await nap(250)
+        const why = await js<string>(`(() => {
+          const d = document.scrollingElement
+          const quiet = e => { const s = getComputedStyle(e); return !/auto|scroll/.test(s.overflowX + ' ' + s.overflowY) }
+          const off = [d, document.body, ...document.querySelectorAll('#root, .app, .main, .main > *, .bots-page, .bots-page *')].filter(e => (e.scrollTop || e.scrollLeft) && (e === d || (quiet(e) && !e.matches('input, textarea')))).map(e => (e.id || e.className || e.tagName) + ' scrolled ' + e.scrollTop + '/' + e.scrollLeft)
+          const root = document.getElementById('root').getBoundingClientRect(), bar = document.querySelector('.status')?.getBoundingClientRect(), rail = document.querySelector('.rail')?.getBoundingClientRect()
+          if (Math.abs(root.top) > 0.5 || Math.abs(root.height - innerHeight) > 1) off.push('the root at ' + root.top + ', ' + root.height + ' of ' + innerHeight)
+          const at = window.frameAt ??= { rail: rail.top, bar: innerHeight - bar.bottom } // as it was before all this
+          if (rail && Math.abs(rail.top - at.rail) > 1) off.push('the rail at ' + rail.top + ', not ' + at.rail)
+          if (bar && Math.abs(innerHeight - bar.bottom - at.bar) > 1) off.push('the status bar ' + (innerHeight - bar.bottom) + ' over the foot, not ' + at.bar)
+          return off.join('; ')
+        })()`)
+        if (why) throw new Error(`${at}: ${why}`)
+      }
+      const kept = async (at: string) => {
+        await waitFor(() => js<boolean>(`document.querySelector(${q(box)})?.value === ${q(words)} && document.querySelectorAll('.bots-page .prompt-image').length === 1`), `its words and picture, ${at}`)
+        const caret = await js<number>(`document.querySelector(${q(box)}).selectionStart`)
+        if (caret !== 7) throw new Error(`${at}: the caret at ${caret}, not 7`)
+      }
+      const bots = async () => (await click('[data-rail="bots"]')(), await waitFor(() => has(box), 'its box'))
+      await clickText('.bots-page .seg button', 'Chat')
+      await bots()
+      await js(`(e => { e.focus(); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, ${q(words)}); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector(${q(box)}))`)
+      await js(`(async e => { const c = document.createElement('canvas'); c.width = c.height = 40; c.getContext('2d').fillRect(0, 0, 40, 40); const f = new File([await new Promise(ok => c.toBlob(ok))], 'dot.png', { type: 'image/png' }); const d = new DataTransfer(); d.items.add(f); e.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })) })(document.querySelector(${q(box)}))`)
+      await waitFor(() => has('.bots-page .prompt-image'), 'its picture')
+      await js(`(e => (e.focus(), e.setSelectionRange(7, 7)))(document.querySelector(${q(box)}))`)
+      await framed('grown'), await kept('grown')
+      for (let i = 0; i < 2; i++) await js("document.querySelector('.bot-live-head')?.click()"), await framed('its strip toggled')
+      await js("document.querySelector('.sidebar input, .bots-list input')?.focus()"), await framed("a filter's caret")
+      await js(`document.querySelector(${q(box)}).focus()`), await framed('back in its box'), await kept('back in its box')
+      const cart = await named('fix-cart-total')
+      for (const to of [`ws/${cart.id}`, 'settings', 'board', 'usage', 'help', 'schedules']) await link(`laki://${to}`)(), await nap(350), await framed(to)
+      await link(`laki://ws/${cart.id}`)(), await nap(300), await readAs('terminal'), await framed('its terminal'), await readAs('Reader'), await framed('its Reader')
+      await bots(), await framed('from page to page'), await kept('from page to page')
+      for (const [a, b] of [[1440, 620], [1000, 700], [1440, 900]]) await size(a, b), await framed(`${a}×${b}`)
+      w.setSimpleFullScreen(true), await nap(700), await framed('full screen'), w.setSimpleFullScreen(false), await nap(700), await framed('full screen off')
+      w.hide(), await nap(300), w.setSize(1300, 760), await nap(300), w.showInactive(), await nap(300), await framed('hidden, made shorter, shown')
+      await size(1440, 900)
+      await front(true)
+      try {
+        for (const scale of [1, 2, 1.25]) await w.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: scale, mobile: false }), await framed(`a display at ${scale}×`)
+        await w.webContents.debugger.sendCommand('Emulation.clearDeviceMetricsOverride')
+      } finally {
+        await front(false)
+      }
+      await framed('its own display again'), await kept('after it all')
+      // the state itself: no clip, something 300 px too tall, every box of the frame scrolled; then the caret goes in
+      const css = await w.webContents.insertCSS('html { overflow: visible !important } body, #root, .app, .main { position: relative !important; overflow: hidden !important }')
+      const was = await js<string>(`(async () => {
+        const tall = document.createElement('div')
+        tall.id = 'tall', tall.style.cssText = 'position: absolute; top: 0; width: 10px; height: calc(100vh + 300px)'
+        document.querySelector('.main').append(tall)
+        const all = [document.scrollingElement, document.body, document.getElementById('root'), document.querySelector('.app'), document.querySelector('.main')]
+        for (const e of all) e.scrollTop = 300
+        const most = Math.max(...all.map(e => e.scrollTop))
+        document.querySelector(${q(box)}).scrollIntoView({ block: 'start' }), document.querySelector(${q(box)}).focus()
+        await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
+        return most < 200 ? 'nothing scrolled: the case is not tried (' + most + ')' : ''
+      })()`)
+      if (was) throw new Error(was)
+      await framed('scrolled by force'), await kept('scrolled by force')
+      await js("document.getElementById('tall')?.remove()"), await w.webContents.removeInsertedCSS(css)
+      await framed('its clip back')
+      await js(`document.querySelector('.bots-page .prompt-image button')?.click(), (e => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, ''); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector(${q(box)}))`)
+    }, () => js<boolean>("document.querySelector('.bots-page .ai-composer textarea')?.value === ''")],
     // A107: what its chat works on, over its box: the target and how much is checked; ✕ clears it
     ['bots-focus', async () => {
       if (!helper) throw new Error('bots-work made no bot')

@@ -1263,7 +1263,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
     const el = newLine.current?.closest<HTMLElement>('.ai-thread')
     if (!el || el.getBoundingClientRect().top <= newLine.current!.getBoundingClientRect().top) return // in sight with the end
     stuck.current = false
-    newLine.current!.scrollIntoView({ block: 'start' })
+    el.scrollTop += newLine.current!.getBoundingClientRect().top - el.getBoundingClientRect().top // its own thread alone: a scrollIntoView moves every box around it too, up to the window (U170)
   }, [newAt, !!d])
   const can = !b.off && !saving && (!!text.trim() || !!images.length)
   const mentions = useMemo(() => botMentionsOf(view, b), [view.workspaces, view.projects, view.bots, b.id, b.projects])

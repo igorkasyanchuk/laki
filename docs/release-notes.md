@@ -8,7 +8,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's chat shows every step it took, as it goes and after: what it did, when, how it ended and why one failed, and under each the agents, bots and workflows it gave work to, with their files, PR and Done check. It said only *Used 6 tools*.
 - A scheduled task says whether its run really began: *Runs* tells sent, queued (and behind what), working and skipped apart, five minutes after it was handed over. One that was lost, or that its bot skipped over a release, a PR or a check that's over by then, starts again by itself, once, and only when its first try left nothing behind; after that one notice asks you.
 - A bot with *Never ask me* on asks once for what still needs your Yes (a delete, archiving a workspace it didn't start, words sent as yours): one card in Needs you and the menu bar's Inbox with the whole list, valid for four hours. Before, it could only tell you in its chat that it hadn't done it.
-- The window no longer slides up when you click into a bot's box: its top was cut off and a grey band stood under the status bar.
+- The window no longer slides up when you click into a bot's box: its top was cut off and a grey band stood under the status bar. If anything moves it all the same, it goes back at once, with no reload; more pins than fit the rail now scroll; and a box you left with words in it keeps its caret.
 - A tab or a workspace left in Laki's list with nothing behind it (its workspace or project is gone) shows in the sidebar under *Leftovers*, with why and *Remove*, which takes only the row away and has Undo. `laki ls --json` no longer lists archived workspaces' tabs as if they were nobody's, and a workspace whose agents all ended fine has ✓, not an error's ✕.
 - After *Stop*, what you write to the agent goes to it at once again. A message left in its queue kept every later one waiting until *Resume queue*.
 - A task given to a bot that has spent its budget for the day is kept, not lost: it waits in the bot's *Tasks* with who gave it, why and when it is tried next, goes once after midnight or when you raise the limit, and is left out when what it was about is merged or archived by then. The same for a model's plan limit, said apart from the budget, and for the bot's scheduled tasks, which no longer count as failed.
@@ -49,6 +49,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - When an agent's turn ends, its bot is told what changed as well as what the agent says: *+120 −8 in 5 files, 2 not committed*, or *no file changed*.
 - `laki answer <ws>` shows what an agent asks and its choices in a terminal; with a number it answers, and a no takes your words. One that asks something else by then is refused.
 - A reminder said with a part of the day and no hour is set at once: *tomorrow morning* is 9:00, *this afternoon* 14:00, *Friday evening* 18:00, *tonight* 20:00. In Ukrainian too, with *щопонеділка*, *опівдні*, *опівночі* and *післязавтра*.
+- In a narrow chat a code block's buttons no longer run past its frame: what doesn't fit goes under.
 
 ## 0.111.0 · Dec 25, 2026
 

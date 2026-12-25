@@ -285,3 +285,7 @@ moment (a terminal not refitted after a resize, a short window's rail) the docum
 bot's box pulled the whole window up: its top cut, a bare band under the status bar. `test:ui` tries every page after each
 step (`shifts`), and `bots-live` the case itself, shorter and taller windows with the strip open. An absolute element inside
 a scroller needs a positioned parent in it (`.step-mark`), else it isn't cut by the scroller.
+On top of the clip: `frameHold.ts` (`holdFrame`, main.tsx) puts back the document, or a box of the frame with no scrollbar (`.app`, `.main` and what's right in them), in the scroll's
+own event (not with a touch keyboard); the rail's list scrolls (`.rail-list`) when its pins are taller than the window; a bot's *New* line scrolls its
+thread alone; a prompt box left with words keeps its caret (`carets`, PromptInput.tsx). `test:ui`'s `frame-long`: a long session with no reload
+(pages, panels, sizes, full screen, hidden and back, other display scales) with words, a caret and a picture waiting, then the state by force.
