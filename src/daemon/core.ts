@@ -14,6 +14,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { accessSync, chmodSync, constants as fsConstants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, release, userInfo } from 'node:os'
 import type { ElicitView } from '../shared/elicit.ts'
+import { askLate } from './lateAsks.ts'
 import { ELICIT_HOOK_S, elicitDrop, elicitWait } from './elicit.ts'
 import { scriptLog } from './scriptLogs.ts'
 import { subsInit } from './submodules.ts'
@@ -2291,7 +2292,8 @@ export function addTab(wsRef: string, o: { parentTab?: string; helper?: boolean;
 function told(tab: Tab, r: Runtime, text: string) {
   dndNote(tab, 'wait', text)
   const bell = ring(tab)
-  broadcast({ ev: 'turn', tab: tab.id, ws: tab.workspace, kind: 'waiting', text, ...(bell && { bell }) })
+  const ev = { ev: 'turn', tab: tab.id, ws: tab.workspace, kind: 'waiting', text, ...(bell && { bell }) }
+  broadcast(ev), askLate(tab.id, ev)
   phone(tab, 'waiting', text, bell)
   setTimeout(() => {
     // the extensions' turn.waiting and workflows' turnWaits, a moment later: its menu is often drawn after the hook

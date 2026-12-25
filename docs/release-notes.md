@@ -36,6 +36,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Two agents of one workspace that end their turns together no longer run its Done check twice at once in the same folder: one goes, the other waits.
 - An HTML artifact's card is a picture 3 seconds after its page loaded: its animations and timers stop, so a strip full of them takes no CPU (8 moving pages: 20% before, 0 now). Of the pages you used, the three newest run on out of sight.
 - *Export* of a canvas with live routes leaves the workspace's agent browser as it was (its tab, page and size) and no pictures behind in Laki's folder.
+- A notification for an agent's question no longer gets lost on a busy Mac, nor when it comes while Laki's window is closed: it's told as the window opens, if the agent still waits.
 
 ## 0.111.0 · Dec 25, 2026
 

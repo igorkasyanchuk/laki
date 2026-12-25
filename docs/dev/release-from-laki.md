@@ -119,12 +119,12 @@ for seconds at a time. A new build's very first start also waits about 50 s whil
 | the ask's notification | 1 | 27 to 39 | 22 to 44 |
 | the whole test | 14 | 120 to 160 | 190 to 400 |
 
-- **An ask made before the window is connected is never notified**: it's an event for the windows there are, not kept for
-  one that comes. The test waited 10 s for the window and went on without a word, then 30 s for the notification. 0.110.0
+- **An ask made before the window is connected** wasn't notified up to 0.111.0: an event for the windows there were (since
+  R174 the first window that connects gets it, `lateAsks.ts`). The test waited 10 s for the window and went on without a word, then 30 s for the notification. 0.110.0
   went out without its Intel app for that. Now it asks once the window has drawn the agent's terminal (its size changes).
 - **What a hook tells may get lost** there: a hook ends itself after 1 s so as never to hold an agent up (`hook.ts`), and its
-  start takes 0.85 s, 1.9 on a busy Mac. A connected window may miss an ask too: it posts one only if the daemon's
-  state shows the wait 0.8 s after the ask's event (`useDaemon.ts`, `post`); 40 ms on arm64, 1 to 8 s on x64. So on a
+  start takes 0.85 s, 1.9 on a busy Mac. A connected window no longer misses an ask whose state comes late (40 ms on arm64,
+  1 to 8 s on x64: it keeps the ask, `shared/askHold.ts`); a lost hook still is one. So on a
   translated build the agent's answer and the ask have up to five goes, a minute each; on a native one, a single one.
 - *daemon already running*, *hasn't answered 3 pings in a row* and *the window isn't responding* are that slowness, not a
   second Laki: a daemon too busy to answer in 1.5 s is started again, and the new one finds the lock and ends. The

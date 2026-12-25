@@ -28,7 +28,10 @@ and the event carries `bell`, which the app tells as an important workspace's (a
 holds it (`ring` returns false, the bell stays); Recording mode's hidden workspaces stay quiet (QUIET, `hidden`).
 `settings.notifySound` (a macOS sound's name, `none`, unset: the default) goes to main's `Notification`, a waiting
 turn's `needsSound` instead when set (Settings' *Needs you sound*, unset: *Same as finished*). A waiting
-turn is posted 800 ms later (its menu is often drawn after the hook; none if it isn't waiting by then), with an action
+turn is posted 800 ms later (its menu is often drawn after the hook), or as soon after as a state shows it waiting (R174:
+shared/askHold.ts `dueAsks`, looked at with each view for a minute; the pill, the phone's buzz and the screen reader's line with
+it, once; a later turn event of the tab: dropped). One made while no window of the app's was connected is kept 10 minutes
+(daemon/lateAsks.ts) for the first that connects. Phone pushes don't wait for a window. It has an action
 per choice of the tab's `ask` (`NotifyAction`: `n` and `label`, main calls `answer` with both), else, when its text
 says "permission", *Allow* / *Deny* (`pick` first / last); none when its body (a permission ask's command) is past
 `NOTE_MAX`, 200 characters (text.ts `noteCut`: cut with …, as every notification's body is), or holds a bidi or

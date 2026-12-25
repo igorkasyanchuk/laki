@@ -1,6 +1,6 @@
 // npm run test:ui and test:sheet (--laki-smoke=<dir>, main's uiSmoke): the real window walked page by page, then the
 // risky flows, each step waited for and screenshotted; index.ts starts it once the window has loaded
-import { app, BrowserWindow, clipboard, nativeImage, session, webContents } from 'electron'
+import { app, BrowserWindow, clipboard, ipcMain, nativeImage, session, webContents } from 'electron'
 import { card, floater, floats, pinGo, pinned, setFront, talk, talkW } from './floater.ts'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
@@ -626,6 +626,26 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // Watch: the whole window, a tile per workspace at work (the demo's asks first, each read out by its label); Esc leaves
     ['watch', link('laki://watch'), async () => (await js<boolean>("(t => !!t && t.dataset.state === 'asking' && /, asking: /.test(t.getAttribute('aria-label')))(document.querySelector('.watch-tile'))")) && (await js<boolean>("(r => r.width === innerWidth && r.height === innerHeight)(document.querySelector('.watch').getBoundingClientRect())"))],
     ['watch-esc', key('Escape'), async () => !(await has('.watch'))],
+    // R174: an agent's ask is told once, though the view comes again and again after it
+    ['ask-told', async () => {
+      await key('Escape')()
+      const [d, co] = [await named('dark-mode'), await named('fix-cart-total')]
+      await click(row(d.id))()
+      await waitFor(() => has(`.ws.sel${row(d.id)}`), 'another workspace shown')
+      const t = (await rpc<View>('state')).tabs.find(x => x.workspace === co.id && x.kind === 'agent')!
+      const got: string[] = []
+      const on = (_e: unknown, title: string, body: string, to: string) => to === t.id && got.push(`${title}: ${body}`)
+      ipcMain.on('notify', on)
+      try {
+        await rpc('hook', { tab: t.id, state: 'waiting', payload: { hook_event_name: 'Notification', message: 'Claude needs your permission' } })
+        await waitFor(async () => got.length > 0, 'its notification')
+        for (const color of ['red', undefined]) await rpc('wsSet', { id: d.id, color: color ?? '' }), await nap(500) // new views
+        if (got.length !== 1) throw new Error(`told ${got.length} times: ${got.join(' | ')}`)
+      } finally {
+        ipcMain.off('notify', on)
+        await rpc('hook', { tab: t.id, state: 'done', payload: { hook_event_name: 'Stop', last_assistant_message: 'ok' } })
+      }
+    }, async () => true],
     // V102: a project's page: its head is lit, the workspace under it an edge; Help: Projects not lit on the rail, nothing picked
     ['side-page', async () => {
       await key('Escape')()

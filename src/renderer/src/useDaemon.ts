@@ -7,7 +7,8 @@ import { runClick } from './noteClicks'
 import type { AppInfo } from './Settings'
 import type { Call } from '../../shared/api'
 import { type Dialog, wsName } from './appCtx'
-import { type Dispatch, type RefObject, type SetStateAction, useEffect } from 'react'
+import { type Dispatch, type RefObject, type SetStateAction, useEffect, useRef } from 'react'
+import { ASK_MS, dueAsks } from '../../shared/askHold'
 import { api, bridge, type Msg, notify, type NotifyAction, onLakiLink, passkeyReady, passkeys } from './api'
 import { NEEDS } from '../../shared/tray'
 import { aiOn, type NotifyKind, type PopupView, type TabView, veiled, type View, type WorkspaceView } from '../../shared/types'
@@ -73,6 +74,9 @@ if (typeof window !== 'undefined') window.addEventListener('keydown', e => !/^(S
 const alertPics = new Map<string, Omit<ShowItem, 'key'>>() // U57: a laki alert's picture, by the alert's id: its card's thumbnail opens it. ponytail: the newest 20
 const noticed = new Set<string>() // Laki's own notices told as a notification (alerts.ts' notify)
 export function useDaemon(a: DaemonCtx) {
+  const held = useRef(new Map<string, { at: number; tell: () => void }>())
+  const tellDue = () => dueAsks(held.current, a.viewRef.current?.tabs, Date.now()).forEach(x => x.tell())
+  useEffect(() => void (held.current.size && tellDue())) // App drew again: a new state may show one waiting
   useEffect(() => {
     const { setLocked, hid, viewRef, setView, setDialog, toast, widgetSay, toolAsk, earlyAsks, setProblem, setPinAsk, setKeyOffer, setConnected, setApps, waits, shownTabs, selectTab, offerCheck, setShows, fail, uiRef, archived, archivedTimer, call, timerAct, setGlow, openNeeds, setReveal, scrolledTo, setScrollAsk, setLink, setNewImages, setWsId, showPanel } = a
     // a workflow's or an agent's window: up now, after the one that is, or a card while you type or a dialog is open
@@ -184,8 +188,11 @@ export function useDaemon(a: DaemonCtx) {
           if (!t || !w || v?.dnd || document.visibilityState === 'hidden' || t.muted || w.muted || (kind === 'ask' && t.status !== 'waiting')) return
           heard(kind === 'ask' ? { kind, ws: wsName(w), choices: t.ask?.options.slice(0, 4).map(o => optLabel(t.ask!, o)) } : kind === 'stopped' ? { kind, ws: wsName(w), why } : { kind })
         }
-        if (m.kind === 'waiting') setTimeout(() => (post(), tell(), buzzed(), said('ask')), 800)
-        else if (m.kind === 'limit' || m.kind === 'signedout' || m.failed === 'error') said('stopped', m.kind === 'limit' ? 'usage limit' : m.kind === 'signedout' ? 'signed out' : 'an error')
+        // kept till a state shows it waiting (R174, askHold.ts): each of the four once, by the view, focus and mutes as they are then
+        if (m.kind === 'waiting') held.current.set(m.tab, { at: Date.now(), tell: () => (post(), tell(), buzzed(), said('ask')) }), setTimeout(tellDue, ASK_MS + 10)
+        else held.current.delete(m.tab)
+        if (m.kind === 'waiting') return
+        if (m.kind === 'limit' || m.kind === 'signedout' || m.failed === 'error') said('stopped', m.kind === 'limit' ? 'usage limit' : m.kind === 'signedout' ? 'signed out' : 'an error')
         else if (m.kind === 'done' && !m.failed) said('done')
         if (m.kind !== 'waiting' && !m.checking) (post(), m.kind === 'done' && offerCheck(m.ws), tell()) // a check follows: its result notifies (the check event)
       } else if (m.ev === 'proof') {

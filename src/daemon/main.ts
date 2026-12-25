@@ -65,7 +65,7 @@ import * as e2e from './e2e.ts'
 import { confirmCode } from '../shared/pins.ts'
 import { activity, activityList } from './remoteLog.ts'
 import { deviceName, remoteLine } from './remoteLine.ts'
-import { artifactAllow, artifactHosts, artifactPage, imgPage, page, pinBad, pinsNow, PWA, pwaPage, webhookOk } from './pwaServe.ts'
+import { lateAsksTo, lateHooks } from './lateAsks.ts'; import { artifactAllow, artifactHosts, artifactPage, imgPage, page, pinBad, pinsNow, PWA, pwaPage, webhookOk } from './pwaServe.ts'
 import { agentDid, agentLogOf } from './agentLog.ts'
 import { agentCalls, toolCount, toolDaysSave } from './toolDays.ts'
 import { CONFIRM, confirmKnown, confirmOf, type ConfirmWhat, TICKET_MS } from '../shared/confirm.ts'
@@ -1171,7 +1171,7 @@ const peers = new WeakMap<Socket, ReturnType<typeof core.peerWho>>() // per conn
 const trees = new WeakMap<Socket, Promise<void>>() // per connection: its tab's agent looked for (core.treeAgent)
 const local = new WeakMap<core.Conn, Socket>() // a WebSocket client but remote access's: its socket
 const own = new WeakMap<core.Conn, () => boolean>() // S3: a connection known to be yours (not an agent's process, not remote access's)
-const apps = new WeakSet<core.Conn>() // S1: a WebSocket with the app's token: the app's window
+const apps = new WeakSet<core.Conn>(); lateHooks.window = () => [...core.clients].some(c => apps.has(c)) // S1: a WebSocket with the app's token: the app's window
 const peerOf = (sock: Socket) => {
   let t = peers.get(sock)
   if (!t) {
@@ -1268,7 +1268,7 @@ async function termAsk(term: core.Term) {
   }
   if (!(await a.done)) throw new Error(`${NO_TERM}: Allow it in Laki's window (it asked there), then try again`)
 }
-const termAsksTo = (c: core.Conn) => apps.has(c) && (termAsks.forEach(a => c.send(a.msg)), clientAsks.forEach(a => c.send(a.msg)), quickAsks.forEach(a => c.send(a.msg)), clientExpiring(c)) // a window that opened meanwhile
+const termAsksTo = (c: core.Conn) => apps.has(c) && (termAsks.forEach(a => c.send(a.msg)), clientAsks.forEach(a => c.send(a.msg)), quickAsks.forEach(a => c.send(a.msg)), clientExpiring(c), lateAsksTo(c, id => core.tabStatus(id) === 'waiting')) // a window that opened meanwhile
 
 // T1: a trusted client (clients.ts) made, or rotated with its scopes, only once you say yes in Laki's window: clientAsk to
 // the app's windows alone, answered by clientAnswer with the app's token (call() checks it, as termAnswer's), else no in
