@@ -7,7 +7,7 @@ import { accountSwitched } from './accountMove'
 import { BRIEF } from '../../shared/brief'
 import type { Call, ParamsOf } from '../../shared/api'
 import { reviewFileGo } from './reviewFile'
-import { type AppCtx, backWord, botsAt, briefOf, type Dialog, extKey, extOf, flowsOf, notesOf, specsOf, wsName } from './appCtx'
+import { type AppCtx, backWord, botsAt, botsOf, briefOf, type Dialog, extKey, extOf, flowsOf, notesOf, specsOf, wsName } from './appCtx'
 import { briefsHere, useBriefs } from './briefs'
 import { useDesktopSync } from './desktops'
 import type { AccountsApi, SkillInfo } from './Settings'
@@ -551,7 +551,7 @@ export function Pages({ app }: { app: AppCtx }) {
           }}
         />
       ))(view.projects.find(x => x.id === dialog.project && !x.kind))}
-      {(b => b && botsOn(settings) && <BotsPage at={b.bots} board={!!b.board} thread={b.thread} view={view} onClose={() => setDialog(null)} onPick={id => setDialog({ bots: id })} onBoard={on => setDialog({ bots: '', board: on })} onSpec={specsOn ? (project, slug, kind) => setDialog({ specs: project, kind: kind ?? 'spec', slug }) : undefined} />)(botsAt(dialog, view))}
+      {(b => b && botsOn(settings) && <BotsPage at={b.bots} board={!!b.board} thread={b.thread} tab={b.tab} onTab={tab => keepHere(d => botsOf(d)?.bots === b.bots, { bots: b.bots, ...(b.thread && { thread: b.thread }), ...(tab !== 'chat' && { tab }) })} view={view} onClose={() => setDialog(null)} onPick={(id, tab) => setDialog({ bots: id, ...(tab && tab !== 'chat' && { tab }) })} onBoard={on => setDialog({ bots: '', board: on })} onSpec={specsOn ? (project, slug, kind) => setDialog({ specs: project, kind: kind ?? 'spec', slug }) : undefined} />)(botsAt(dialog, view))}
       {dialog === 'ai' && <AiPage view={view} settings={settings.ai ?? {}} workspaces={aiNames} onClose={() => setDialog(null)} onSettings={spot => setDialog({ section: 'ai', ...(spot && { spot }) })} onLater={text => setDialog({ sendLater: ws?.id ?? '', to: 'ai', text, back: 'ai' })} inserts={extInserts(hereCtx())} complete={aiCompleteOf(view, extWs(ws)?.project)} />}
       {(o =>
         o &&

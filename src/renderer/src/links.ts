@@ -1,6 +1,10 @@
 // laki:// links (macOS opens the app with them): a workspace or tab, the new-workspace page filled in, Scheduled
 // tasks, the board, achievements, the AI page, Usage, My Desk, the UI kit and its icons, the extension starters, Settings, Help,
 // About and Get started (the app menu's). They select and fill in, never start anything: a link from anywhere can't run an agent.
+// a bot's tabs, by the words over them (U157): what a link says; the chat is no tab in a place (text.ts botsPlace)
+export type BotTab = 'chat' | 'tasks' | 'work' | 'acts' | 'arts' | 'memory' | 'term' | 'settings'
+const BOT_TAB: Record<string, BotTab> = { tasks: 'tasks', workspaces: 'work', activity: 'acts', artifacts: 'arts', memory: 'memory', terminal: 'term', settings: 'settings' }
+const botTabOf = (word?: string) => (word && Object.hasOwn(BOT_TAB, word.toLowerCase()) ? BOT_TAB[word.toLowerCase()] : undefined)
 export type Link =
   | { to: 'ws'; ws: string; tab?: string; file?: string; line?: number } // laki://ws/<id>/file?path=…&line=…: that file beside its tabs
   | { to: 'new'; project?: string; prompt?: string; name?: string; fromLink?: true } // never a preset (L12): the agent and its mode are yours to pick; fromLink (C9): its prompt is a link's, blank runs collapsed (the page holds Start till it's read)
@@ -13,7 +17,7 @@ export type Link =
   | { to: 'watch' }
   | { to: 'achievements' }
   | { to: 'ai' }
-  | { to: 'bots'; id?: string; thread?: string } // laki://bots[/<id>[?thread=]]: Bots, on that bot's chat, or a side thread of it (Labs)
+  | { to: 'bots'; id?: string; thread?: string; tab?: BotTab } // laki://bots[/<id>[?thread=|?tab=activity]]: Bots, on that bot's chat, a side thread of it or another tab (Labs)
   | { to: 'about' }
   | { to: 'onboard' }
   | { to: 'desk' }
@@ -69,7 +73,7 @@ export function parseLink(url: string): Link | null {
     case 'ai':
       return { to: 'ai' }
     case 'bots':
-      return { to: 'bots', ...(arg && { id: arg }), ...(arg && q('thread') && { thread: q('thread') }) }
+      return { to: 'bots', ...(arg && { id: arg }), ...(arg && q('thread') && { thread: q('thread') }), ...(t => arg && t && { tab: t })(botTabOf(q('tab'))) }
     case 'about':
       return { to: 'about' }
     case 'onboard':

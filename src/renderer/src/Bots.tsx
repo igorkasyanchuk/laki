@@ -36,7 +36,7 @@ import { REFUSED } from './drafts'
 import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
 import { Glyph, rollup, SAID } from './Glyph'
-import { linkWorkspaces, specLink, wsLink } from './links'
+import { type BotTab as Tab, linkWorkspaces, specLink, wsLink } from './links'
 import { ACT_CHIPS, type ActChip, actIn, boardColumn, followWords, botMentionsOf, clock, dayClock, digestLine, mentionsIn, newFromOf, prPill, withBotMentions, withQuote, wsShown } from './text'
 import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { ago } from '../../shared/widget'
@@ -75,7 +75,6 @@ export function BotIcon({ b, size = 14 }: { b: Pick<BotView, 'icon' | 'color'> &
 // a row's status mark, as a workspace row's (Glyph): working, asks you, failed, news since you looked, else idle
 const markOf = (b: BotView) => (b.state === 'working' ? 'running' : b.state === 'asks' ? 'waiting' : b.failed ? 'exited' : b.unread ? 'done' : 'idle')
 // Tasks: its list, its check-ins and its routines; Artifacts: its pages, then its files; Terminal: a shell in its folder
-type Tab = 'chat' | 'tasks' | 'work' | 'acts' | 'arts' | 'memory' | 'term' | 'settings'
 const TABS: [Tab, string][] = [['chat', 'Chat'], ['tasks', 'Tasks'], ['work', 'Workspaces'], ['acts', 'Activity'], ['arts', 'Artifacts'], ['memory', 'Memory'], ['term', 'Terminal'], ['settings', 'Settings']]
 // a row's time, as short as a sidebar row's: today's clock, else the day
 const short = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? clock(t) : new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }))
@@ -105,14 +104,18 @@ const saveBot = (name: string, f: unknown, md?: true) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000)
 }
 
-export function BotsPage({ at, board, thread: threadAt, view, onClose, onPick, onBoard, onSpec }: { at: string; board: boolean; thread?: string; view: View; onClose: () => void; onPick: (id: string) => void; onBoard: (on: boolean) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */ }) {
+export function BotsPage({ at, board, thread: threadAt, tab: tabAt, onTab, view, onClose, onPick, onBoard, onSpec }: { at: string; board: boolean; thread?: string; tab?: Tab; onTab: (tab: Tab) => void; view: View; onClose: () => void; onPick: (id: string, tab?: Tab) => void; onBoard: (on: boolean) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */ }) {
   const bots = view.bots ?? []
   const [listWidth, setListWidth] = useState(() => listW(kept('laki.botsListW', LIST_W)))
   const widthTo = (w: number, save = false) => (setListWidth(listW(w)), save && keep('laki.botsListW', listW(w)))
   // the one you had last, kept for the rail's Bots (no id: botsAt)
   const b = bots.find(x => x.id === at)
   useEffect(() => void (b && keep('laki.botLast', b.id)), [b?.id])
-  const [tab, setTab] = useState<Tab>('chat')
+  // U157: its tab: the place's (back and forward, a link), else the chat, another bot's too; a click is said to the place
+  const placeTab = tabAt && TABS.some(([k]) => k === tabAt) ? tabAt : 'chat'
+  const [tab, showTab] = useState<Tab>(placeTab)
+  useEffect(() => showTab(placeTab), [at, placeTab])
+  const setTab = (t: Tab) => (showTab(t), onTab(t))
   const [pageAt, setPageAt] = useState<string>() // A22: the page open in Pages (its slug, or a chip's title)
   const [room, setRoom] = useState<string>() // X11: a group's Room, open over the page
   const [thread, setThread] = useState<string>() // F9: the thread open beside its chat (BotChats)
@@ -137,7 +140,7 @@ export function BotsPage({ at, board, thread: threadAt, view, onClose, onPick, o
   }, [])
   const dismiss = () => (setDigest(null), keep('laki.digestSince', undefined))
   const [artAt, setArtAt] = useState<string>() // U163: the file its Artifacts tab opens at (a Board card's chip)
-  const openBot = (id: string, t: Tab = 'chat', art?: string) => (setTab(t), setArtAt(art), onPick(id))
+  const openBot = (id: string, t: Tab = 'chat', art?: string) => (id === at && setTab(t), setArtAt(art), onPick(id, t))
   const work = b ? worksIn(view, b).length : 0
   const openTasks = b?.tasks?.filter(x => x.state !== 'done').length ?? 0
   const set = (id: string, o: object) => (setErr(''), api.call('botSet', { id, ...o }).catch(fail(setErr)))
@@ -456,7 +459,7 @@ export function BotsPage({ at, board, thread: threadAt, view, onClose, onPick, o
           )}
           <div className="row">
             <button type="button" className="link" onClick={() => openExternal('laki://usage')}>Open in Usage</button>
-            <button type="button" className="link" onClick={() => (setCostOf(null), onPick(cb.id), setTab('settings'))}>Its Settings</button>
+            <button type="button" className="link" onClick={() => (setCostOf(null), openBot(cb.id, 'settings'))}>Its Settings</button>
           </div>
         </Modal>
       ))(costOf ? bots.find(x => x.id === costOf) : undefined)}

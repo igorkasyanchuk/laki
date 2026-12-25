@@ -3229,7 +3229,7 @@ window keeps its own desktop. Off, every project is listed again; the desktops a
 
 Labs, off until Settings › General › Pages › *Bots* turns it on; it needs Laki AI (Settings › AI). A bot is a named
 assistant you give tasks to: it starts workspaces, messages their agents and follows the work, through Laki AI's tools.
-The rail's *Bots* (after AI; ⌘K: *Bots*, *New bot…*, *Bot: <name>*; `laki://bots/<id>`) is a page of its own, read
+The rail's *Bots* (after AI; ⌘K: *Bots*, *New bot…*, *Bot: <name>*; `laki://bots/<id>`, with `?tab=activity`, or another tab's name, for that tab) is a page of its own, read
 like the workspaces: its list has a row per bot as the sidebar's rows (a status mark: working, asks you, failed, news;
 its icon, name and last words, the time, a dot for what you haven't read), *Pinned* ones first, then the ones in no
 group, then each group under a head that folds (drag a row onto a head, ⌘-click to pick several; a group's ⋯ turns

@@ -14,6 +14,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A task given to a bot that has spent its budget for the day is kept, not lost: it waits in the bot's *Tasks* with who gave it, why and when it is tried next, goes once after midnight or when you raise the limit, and is left out when what it was about is merged or archived by then. The same for a model's plan limit, said apart from the budget, and for the bot's scheduled tasks, which no longer count as failed.
 - `laki version --json` says which build runs: its commit, whether it had changes not committed, and the app or folder it was started from.
 - Typing in a bot's chat or in Laki AI stays quick in a long conversation: a letter in the box no longer draws every message again.
+- Back and Forward return to the tab of a bot you were on (Tasks, Activity, Settings…), not always to its chat; a link can open one: `laki://bots/<id>?tab=activity`.
+- Quick add, an extension's full view and a workflow's start form keep the keyboard as other dialogs do: Tab stays in them, and it goes back to where you were as they close.
 
 ## 0.111.0 · Dec 25, 2026
 

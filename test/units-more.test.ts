@@ -2539,6 +2539,8 @@ test('botsPlace: what the Bots page shows, as back and forward keep it: the Boar
   assert.deepEqual(botsPlace({ bots: '', board: false }, bots, { board: true, id: 'b' }), { bots: 'b' }) // List: the same place as its row's click
   assert.deepEqual(botsPlace({ bots: 'a', thread: 't' }, bots, list), { bots: 'a', thread: 't' })
   assert.deepEqual(botsPlace({ bots: 'new' }, bots, list), { bots: 'new' })
+  // U157: its tab too, never for the Board, New bot or the last one; the chat is no tab, so the same place stays one
+  assert.deepEqual([botsPlace({ bots: 'a', tab: 'acts' }, bots, list), botsPlace({ bots: 'a', tab: 'chat' }, bots, list), botsPlace({ bots: 'new', tab: 'acts' }, bots, list), botsPlace({ bots: '', tab: 'acts', board: true }, bots, list), botsPlace({ bots: '', tab: 'acts' }, bots, list)], [{ bots: 'a', tab: 'acts' }, { bots: 'a' }, { bots: 'new' }, { bots: '', board: true }, { bots: 'b' }])
   // settled: what it gave stays, whatever another window picks after (or a first bot made)
   for (const last of [list, { board: true, id: 'b' }])
     for (const had of [bots, []]) {
