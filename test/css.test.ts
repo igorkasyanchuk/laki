@@ -615,3 +615,12 @@ test('V97: an answer’s headings have a scale of their own, no line and no padd
   assert.match(css, /> \.md :is\(h4, h5, h6\):not\(\.md-code-doc \*\) \{ color: color-mix\(in srgb, var\(--fg\) 70%, var\(--muted\)\)/, 'between the ink and the muted text, whose contrast every theme is held to')
   assert.match(sheet('styles.css'), /\n\.md h1 \{ font-size: 1\.7em;[^}]*border-bottom/)
 })
+
+test('V98: a Show you form’s cards, rows and pair take Frosted’s glass, solid with less transparency or more contrast; its check rises in under the motion guards', () => {
+  const css = sheet('shown.css')
+  const on = String.raw`:is\(\.shown-card, \.shown-group, \.shown-pair\)`
+  assert.match(css, new RegExp(`\\[data-look='frosted'\\] ${on} \\{[^}]*var\\(--f-fill\\)[^}]*var\\(--f-hi\\)[^}]*var\\(--f-up\\)`))
+  assert.match(css, new RegExp(`@media \\(prefers-reduced-transparency: reduce\\), \\(prefers-contrast: more\\) \\{ \\[data-look='frosted'\\] ${on} \\{ background: var\\(--panel\\); border: 1px solid`))
+  assert.match(css, new RegExp(`html\\.contrast\\[data-look='frosted'\\] ${on} \\{ background: var\\(--panel\\); border: 1px solid`))
+  assert.match(css, /prefers-reduced-motion: no-preference\) \{[^@]*\.shown-card\.on::after \{ transition: scale [^}]*@starting-style \{ scale: 0\.6; \}/)
+})

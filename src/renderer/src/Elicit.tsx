@@ -53,8 +53,10 @@ export function ElicitStrip({ tab, compact }: { tab: TabView; compact?: boolean 
   )
 }
 
-// its fields, each by its type (the card's, and a popup's form: ShownBody.tsx). focus: the first takes the keyboard
-export function ElicitFields({ fields, vs, set: change, focus = false, card }: { fields: ElicitField[]; vs: Record<string, string | boolean>; set: (name: string, v: string | boolean) => void; focus?: boolean; card?: (f: ElicitField) => ReactNode /* A45: one drawn its own way (options as cards) */ }) {
+const LONG = 120 // a text that may be longer than this: a line of its own
+// its fields, each by its type (the card's, and a popup's form: ShownBody.tsx). focus: the first takes the keyboard.
+// layout (V98): 'strip' under a terminal, 'group' a popup's: rows as System Settings has, a title, what it's for, its control at the end
+export function ElicitFields({ fields, vs, set: change, focus = false, layout = 'strip', card }: { fields: ElicitField[]; vs: Record<string, string | boolean>; set: (name: string, v: string | boolean) => void; focus?: boolean; layout?: 'strip' | 'group'; card?: (f: ElicitField) => ReactNode /* A45: one drawn its own way (options as cards) */ }) {
   const uid = useId()
   // U58: what it's for under it, in sight (and read out with it), not only as it's hovered
   const says = (f: ElicitField) => {
@@ -67,27 +69,47 @@ export function ElicitFields({ fields, vs, set: change, focus = false, card }: {
     const label = `${f.title}${f.required ? ' *' : ''}`
     const s = says(f)
     const about = { 'aria-describedby': s?.id, autoFocus: focus && i === 0 }
+    const control =
+      f.type === 'boolean' ? (
+        <input type="checkbox" checked={v === true} aria-label={f.title} {...about} onChange={x => set(x.target.checked)} />
+      ) : f.type === 'enum' ? (
+        <select value={String(v ?? '')} aria-label={f.title} {...about} onChange={x => set(x.target.value)}>
+          {!f.required || v === '' ? <option value="">—</option> : null}
+          {f.options!.map(o => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input type={f.type === 'string' ? (f.format === 'email' ? 'email' : f.format === 'date' ? 'date' : 'text') : 'number'} step={f.type === 'integer' ? 1 : 'any'} value={String(v ?? '')} aria-label={f.title} {...about} onChange={x => set(x.target.value)} />
+      )
+    if (layout === 'group')
+      return (
+        // the whole row is its label: a click anywhere on it takes the field; a long text has a line of its own
+        <label key={f.name} className={`shown-row${f.type === 'string' && (f.max ?? 0) > LONG ? ' wide' : ''}`}>
+          <span className="shown-row-what">
+            {f.title}
+            {f.required && <span className="small muted"> required</span>}
+            {s && (
+              <span id={s.id} className="elicit-says small muted">
+                {s.text}
+              </span>
+            )}
+          </span>
+          {control}
+        </label>
+      )
     return (
       <div key={f.name} className="elicit-field">
         {f.type === 'boolean' ? (
           <label className="secret-row elicit-check">
-            <input type="checkbox" checked={v === true} {...about} onChange={x => set(x.target.checked)} /> {label}
+            {control} {label}
           </label>
         ) : (
           <label className="secret-row secret-field">
             <span className="secret-name">{label}</span>
-            {f.type === 'enum' ? (
-              <select value={String(v ?? '')} aria-label={f.title} {...about} onChange={x => set(x.target.value)}>
-                {!f.required || v === '' ? <option value="">—</option> : null}
-                {f.options!.map(o => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input type={f.type === 'string' ? (f.format === 'email' ? 'email' : f.format === 'date' ? 'date' : 'text') : 'number'} step={f.type === 'integer' ? 1 : 'any'} value={String(v ?? '')} aria-label={f.title} {...about} onChange={x => set(x.target.value)} />
-            )}
+            {control}
           </label>
         )}
         {s && (
@@ -98,5 +120,12 @@ export function ElicitFields({ fields, vs, set: change, focus = false, card }: {
       </div>
     )
   }
-  return <>{fields.map((f, i) => card?.(f) ?? field(f, i))}</>
+  if (layout === 'strip') return <>{fields.map((f, i) => card?.(f) ?? field(f, i))}</>
+  // fields side by side share a group; cards between two of them part it
+  const parts: ReactNode[] = []
+  let rows: ReactNode[] = []
+  const flush = () => rows.length > 0 && (parts.push(<div key={`g${parts.length}`} className="shown-group">{rows}</div>), (rows = []))
+  fields.forEach((f, i) => (c => (c ? (flush(), parts.push(c)) : rows.push(field(f, i))))(card?.(f)))
+  flush()
+  return <>{parts}</>
 }

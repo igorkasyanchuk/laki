@@ -25,6 +25,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The PR description in *Ship* has *Write* and *Preview*: as GitHub will draw it, in a field that grows with its text and a wider column. What a tick adds (*Closes*, *Add what Laki checked*, the reading order) is shown.
 - An HTML artifact opened from the Artifacts strip has the tools the chat's viewer has: Desktop, Tablet and Mobile widths (1, 2, 3), Reload, with a dot once the agent wrote it again, and To Canvas.
 - Headings in an agent's answer are a talk's, not a document's: smaller steps, no lines under them, more room over them. Files, specs and notes look as before.
+- An agent's *Show you* form looks like the rest of Laki: its fields in rows as System Settings has them (the whole row takes the click), its picture cards as glass that rises a little, the picked one ringed.
 
 ## 0.111.0 · Dec 25, 2026
 

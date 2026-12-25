@@ -317,7 +317,7 @@ function Form({ s, send, onAsk, vals, setVals }: Pick<Props, 's' | 'send' | 'onA
   return (
     <form
       id="shown-form"
-      className="shown-form elicit-strip secret-strip"
+      className="shown-form shown-fields"
       autoComplete="off"
       onSubmit={e => {
         e.preventDefault()
@@ -331,12 +331,13 @@ function Form({ s, send, onAsk, vals, setVals }: Pick<Props, 's' | 'send' | 'onA
         fields={fields}
         vs={vs}
         set={set}
+        layout="group"
         card={f =>
           f.cards && (
             <fieldset key={f.name} className="shown-cards">
               <legend>
                 {f.title}
-                {f.required && ' *'}
+                {f.required && <span className="small muted"> required</span>}
               </legend>
               {f.cards.map(c => (
                 <label key={c.value} className={`shown-card${vs[f.name] === c.value ? ' on' : ''}`}>
