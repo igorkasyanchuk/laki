@@ -174,3 +174,14 @@ test('U124: the Reader hands its lines nothing that a typed letter changes', () 
   assert.deepEqual([...use.matchAll(/(\w+)=\{/g)].map(m => m[1]).sort(), ['acts', 'allowed', 'api', 'apps', 'chipsAt', 'earlier', 'exited', 'fold', 'known', 'opened', 'running', 'said', 'shown', 'tabOf', 'thoughts', 'times', 'width', 'ws'])
   assert.doesNotMatch(use, /=>|=\{\{|\btext\b|\bre\b/, 'no draft, no quote, nothing made on the spot')
 })
+
+test('U161: repliesAfter: what comes after each of yours, tools and errors aside, in one pass; the same words twice: the first; kept with the list', async () => {
+  const { repliesAfter } = await import('../src/renderer/src/text.ts')
+  const m = (role: string, at: number, text = 'x') => ({ role, at, text })
+  const all = [m('user', 1, 'a'), m('tool', 2), m('ai', 3), m('user', 4, 'b'), m('error', 5), m('user', 4, 'b'), m('ai', 6)]
+  assert.deepEqual([...repliesAfter(all)].toSorted(), [['1\na', 4], ['4\nb', 2]])
+  // as it was counted before, a search and a filter a message
+  for (const x of all.filter(y => y.role === 'user')) assert.equal(repliesAfter(all).get(`${x.at}\n${x.text}`), all.slice(all.findIndex(y => y.role === 'user' && y.at === x.at && y.text === x.text) + 1).filter(y => y.role === 'ai' || y.role === 'user').length)
+  assert.equal(repliesAfter(all), repliesAfter(all))
+  assert.equal(repliesAfter([]).size, 0)
+})

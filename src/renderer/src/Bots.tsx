@@ -1297,8 +1297,8 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
     chat,
   }), [b.id, thread?.id, chat])
   const link = useMemo(() => linkWorkspaces(view.workspaces.filter(w => !w.archived).map(w => ({ id: w.id, name: wsName(w) }))), [view.workspaces])
-  const open = openAsks(d?.chat)
-  const groups = d ? turns(d.chat) : []
+  const open = useMemo(() => openAsks(d?.chat), [d?.chat])
+  const groups = useMemo(() => (d ? turns(d.chat) : []), [d?.chat])
   const newFrom = newAt === undefined ? 0 : newFromOf(groups, newAt)
   // U10: its open questions docked over the composer, the newest first (a pager past one), so new lines never push them
   // up out of sight; gone as each is answered (here, on its card, or by a typed reply), and while its card's own buttons
@@ -1375,6 +1375,8 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
       ) : undefined,
     }
   }
+  // U161: the messages, drawn again as the chat, its bot or the view moves, never for a letter typed in the box
+  const column = useMemo(() => groups.map((g, i) => [i > 0 && i === newFrom && <div key="new" ref={newLine} className="bot-new" role="separator">New</div>, Array.isArray(g) ? <Fragment key={i}><BotSteps list={g} live={!!d?.busy && i === groups.length - 1} view={view} path={[b.id]} />{onPage && <PageChips list={g} onPage={onPage} />}</Fragment> : <Message key={i} m={g} link={link} busy={!!d?.busy || (!!g.ask && !open.has(g.ask.id))} onPick={pick} stamp {...mine(g)} />]), [d, groups, open, newFrom, b, view, chat, link, thread?.id, onThread, onStart, onPage])
   // X18: a line that is only the path of one of its pages: a card, run at a click
   const lone = useMemo(() => (r: { ref: string; as: string }, p: React.ReactNode) => (r.as !== 'img' && isPage(r.ref) ? <PageCard bot={b.id} path={r.ref.replace(/^file:\/\//, '')} fallback={p} /> : p), [b.id])
   return (
@@ -1394,7 +1396,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
               <p className="muted">{thread ? `A side thread: what's said here stays out of ${b.name}'s main chat. It knows the message it started from, and its memory and tasks are the same.` : b.about.split('\n')[0] || 'It starts workspaces, messages their agents and follows the work.'}</p>
             </div>
           ) : (
-            groups.map((g, i) => [i > 0 && i === newFrom && <div key="new" ref={newLine} className="bot-new" role="separator">New</div>, Array.isArray(g) ? <Fragment key={i}><BotSteps list={g} live={!!d?.busy && i === groups.length - 1} view={view} path={[b.id]} />{onPage && <PageChips list={g} onPage={onPage} />}</Fragment> : <Message key={i} m={g} link={link} busy={!!d?.busy || (!!g.ask && !open.has(g.ask.id))} onPick={pick} stamp {...mine(g)} />])
+            column
           )}
           {d?.busy && (
             <div className="ai-working">

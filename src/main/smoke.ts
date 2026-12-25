@@ -61,6 +61,21 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   const ctx = (sel: string) => js(`(e => e && e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: e.getBoundingClientRect().x + 12, clientY: e.getBoundingClientRect().y + 6 })))(document.querySelector(${q(sel)}))`)
   const typeIn = (sel: string, text: string) => js(`(e => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, ${q(text)}); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector(${q(sel)}))`)
   const nap = (ms: number) => new Promise(r => setTimeout(r, ms))
+  // U124, U161: ten letters typed in a chat's box draw none of its lines again; what writes in that box
+  const typesQuiet = async (rows: string, box: string) => {
+    const put = `((e, t) => (Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, t), e.dispatchEvent(new Event('input', { bubbles: true })), 0))`
+    const write = (t: string) => js(`${put}(document.querySelector(${JSON.stringify(box)}), ${JSON.stringify(t)})`)
+    // in one go: a view that comes from the daemon meanwhile draws them by right
+    const again = await js<string>(`(async () => {
+      const props = e => e[Object.keys(e).find(k => k.startsWith('__reactProps$'))]
+      const was = [...document.querySelectorAll(${JSON.stringify(rows)})].map(e => [e, props(e)])
+      for (let i = 1; i <= 10; i++) { ${put}(document.querySelector(${JSON.stringify(box)}), 'ten letter'.slice(0, i)); await 0 }
+      await new Promise(requestAnimationFrame)
+      return was.length ? String(was.filter(([e, p]) => props(e) !== p).length) : 'no lines'
+    })()`)
+    if (again !== '0') throw new Error(`typing drew ${again} of the chat's lines again`)
+    return write
+  }
   // U26: the Artifacts strip's chips, by label: their counts
   const chips = async () => Object.fromEntries((await js<[string, number][]>("[...document.querySelectorAll('.artifacts .art-chip')].map(b => [b.firstChild.textContent.trim(), Number(b.lastChild.textContent)])")).map(([k, n]) => [k, n])) as Record<string, number>
   // U2: two elements both drawn and apart (their boxes don't meet)
@@ -680,6 +695,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await js("document.querySelector('.bot-steps > summary').focus()")
       for (const type of ['keyDown', 'char', 'keyUp'] as const) w.webContents.sendInputEvent({ type, keyCode: type === 'char' ? '\r' : 'Enter' }) // a real key: a summary opens on no other
       await waitFor(() => has('.bot-steps .step-list > li[data-step="ok"]'), 'its steps')
+      await (await typesQuiet('.bots-page .ai-col .ai-msg, .bots-page .bot-steps li', '.bots-page .ai-composer textarea'))('')
     }, async () => (await hasText('.bot-steps > summary', '1 step')) && (await hasText('.bot-steps li', 'Started a workspace')) && (await hasText('.step-to li', 'bot-work')) && !(await hasText('.bot-steps', '"prompt"'))],
     // X18: a page of its own on a line alone: a card with Run (no frame before it), a click makes its sandboxed frame;
     // the Artifacts tab opens it in the app's modal (never a file:// page in the browser); Esc closes it
@@ -1846,13 +1862,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // U124: ten letters typed in the box draw none of the chat's lines again (React's props of each are the very ones
     // they were: a drawn line has new ones), a new message does
     ['reader-type', async () => {
-      const write = (t: string) => js(`(e => (Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, ${JSON.stringify(t)}), e.dispatchEvent(new Event('input', { bubbles: true })), 0))(document.querySelector('.rd-box textarea'))`)
-      const props = '(e => e[Object.keys(e).find(k => k.startsWith("__reactProps$"))])'
-      await js(`window.lakiRows = [...document.querySelectorAll('.reader-col > .rd-you, .reader-col > .rd-agent')].map(e => [e, ${props}(e)]); 0`)
-      for (let i = 1; i <= 10; i++) await write('ten letter'.slice(0, i))
-      await nap(200)
-      const again = await js<string>(`(l => l.length ? String(l.filter(([e, p]) => ${props}(e) !== p).length) : 'no lines')(window.lakiRows)`)
-      if (again !== '0') throw new Error(`typing drew ${again} of the chat's lines again`)
+      const write = await typesQuiet('.reader-col > .rd-you, .reader-col > .rd-agent', '.rd-box textarea')
       readerSays('agent_message', 'And the semicolon.')
       await waitFor(() => hasText('.reader .rd-agent', 'And the semicolon.'), 'a new line')
       await write('')

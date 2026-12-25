@@ -7,7 +7,7 @@ import { type MouseEvent, type ReactNode, useState } from 'react'
 import type { AiMsg } from '../../shared/types'
 import { typedOf } from '../../shared/promptHistory'
 import { api } from './api'
-import { said } from './text'
+import { repliesAfter, said } from './text'
 import { ask, IconButton } from './ui'
 
 const toast = (e: Error) => void said(Promise.reject(e)) // the window's toast
@@ -47,8 +47,7 @@ export function UserMsgActions({ text, onReply, onEdit, onRewind, onResend, onDe
 export function chatActs(o: { m: AiMsg; chat: string; all: AiMsg[]; busy: boolean; edit: (text: string, images?: string[]) => void; send: (text: string, images?: string[]) => Promise<unknown>; fail?: (e: Error) => void; extra?: ReactNode }) {
   const { m } = o
   if (m.role !== 'user' || m.laki || !m.at) return o.extra
-  const i = o.all.findIndex(x => x.role === 'user' && x.at === m.at && x.text === m.text)
-  const after = o.all.slice(i + 1).filter(x => x.role === 'ai' || x.role === 'user').length // tools and errors: nothing to ask about
+  const after = repliesAfter(o.all).get(`${m.at}\n${m.text}`) ?? 0 // tools and errors: nothing to ask about
   const cut = async (word: string) => {
     if (after && !(await ask(`${word}?`, { text: `This message and the ${after} after it leave the chat${word === 'Delete' ? '' : '; its words go into the box'}. What its answers did stays done.`, ok: word, danger: true }))) return false
     await api.call('aiRewind', { chat: o.chat, at: m.at, text: m.text })

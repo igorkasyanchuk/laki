@@ -92,6 +92,21 @@ export function quoteOf(text: string) {
   return t.includes('\n') ? t.split('\n').map(l => (l ? `> ${l}` : '>')).join('\n') : `> ${t.trim().replace(/\s+/g, ' ')}`
 }
 // the words selected, quoted under what's in a box already, a line free for yours (U46)
+// U161: how many messages come after each of yours (tools and errors aside), by its time and words: one pass from the
+// end, kept with the list (a chat's is a new one as it moves), not a search and a filter a message
+const REPLIES = new WeakMap<object, Map<string, number>>()
+export function repliesAfter(all: { role: string; at: number; text: string }[]): Map<string, number> {
+  const had = REPLIES.get(all)
+  if (had) return had
+  const by = new Map<string, number>()
+  let n = 0
+  for (const m of all.toReversed()) {
+    if (m.role === 'user') by.set(`${m.at}\n${m.text}`, n)
+    if (m.role === 'user' || m.role === 'ai') n++
+  }
+  REPLIES.set(all, by)
+  return by
+}
 export const withQuote = (had: string, words: string) => (q => (q ? `${[had.trimEnd(), q].filter(Boolean).join('\n\n')}\n\n` : had))(quoteOf(words))
 // Reply on a whole message (the Reader's): the quote that names it, enough to find it by, and its own quote left out when
 // it was a reply too. U109: a long one's last paragraph outside its code: where an answer asks its question
