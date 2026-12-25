@@ -558,6 +558,24 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(async () => !(await has('.modal .art-newer')), 'reloaded')
       rmSync(f, { force: true })
     }, () => js<boolean>("window.lakiArt !== document.querySelector('.modal .art-frame') && delete window.lakiArt")],
+    // R158: its card's own live page is a picture 3 s after it loaded (no animation, frame or timer goes on)
+    ['art-still', async () => {
+      await key('Escape')()
+      const c = await named('fix-cart-total')
+      const f = join(c.storage!, 'reports/moving.html')
+      writeFileSync(f, '<style>@keyframes a { to { rotate: 1turn } } h1 { animation: a 1s linear infinite }</style><h1>Moving</h1><script>let n = 0; (function go() { n++; requestAnimationFrame(go) })(); setInterval(() => n++, 5)</script>')
+      await js("document.querySelector('.artifacts .art-head > .ib:last-of-type')?.click()") // opened again: its list read anew
+      await waitFor(async () => !(await has('.artifacts')), 'the strip closed')
+      await clickText('button.port-main', 'Artifacts:')
+      const frame = () => w.webContents.mainFrame.framesInSubtree.find(x => x.url.includes('/moving.html') && x.url.includes('still=1'))
+      await waitFor(async () => !!frame(), 'its card, live', 15000)
+      const n = () => frame()!.executeJavaScript('n') as Promise<number>
+      const [a, b] = [await n(), (await nap(300), await n())]
+      if (b <= a) throw new Error('it never moved')
+      await waitFor(async () => (x => nap(400).then(async () => (await n()) === x))(await n()), 'still', 8000)
+      if (await frame()!.executeJavaScript("document.getAnimations().some(a => a.playState === 'running')")) throw new Error('an animation goes on')
+      rmSync(f, { force: true })
+    }, '.artifacts'],
     ['art-page-off', key('Escape'), async () => !(await has('.modal'))],
     ['art-close', async () => (await clickText('.artifacts .art-chip', 'All'), await js("document.querySelector('.artifacts .art-head > .ib:last-of-type')?.click()")), async () => !(await has('.artifacts'))],
     // U112: a .docx of the worktree beside the tabs: Open (its app), no Open in editor

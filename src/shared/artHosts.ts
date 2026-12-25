@@ -77,3 +77,22 @@ export const ART_SHIM = `<script>(() => {
   for (const k of ['localStorage', 'sessionStorage']) try { window[k] } catch { try { Object.defineProperty(window, k, { value: mem(), configurable: true }) } catch {} }
   try { document.cookie } catch { try { const c = new Map(); Object.defineProperty(document, 'cookie', { get: () => [...c].map(([k, v]) => k + '=' + v).join('; '), set: v => { const [k, ...r] = String(v).split(';')[0].split('='); c.set(k.trim(), r.join('=')) }, configurable: true }) } catch {} }
 })()</script>`
+
+// R158: a preview (?still=1), not a page you use: before its own scripts (artifactPage), and STILL_MS after its load its
+// animations are paused, its media too, and its frames and timers start no more: it's a picture by then. The viewer's own
+// page never has it. ponytail: a page that works in a Worker, or in one endless loop, runs on
+export const STILL_MS = 3000
+export const ART_STILL = `<script>(() => {
+  let off = false
+  const ids = new Set()
+  for (const k of ['requestAnimationFrame', 'setTimeout', 'setInterval', 'requestIdleCallback']) { const was = window[k]; if (was) window[k] = (...a) => { if (off) return 0; const id = was.apply(window, a); if (k === 'setInterval') ids.add(id); return id } }
+  const later = window.setTimeout
+  addEventListener('load', () => later(() => {
+    off = true
+    for (const id of ids) clearInterval(id)
+    document.documentElement.append(Object.assign(document.createElement('style'), { textContent: '*,*::before,*::after{animation-play-state:paused!important}' }))
+    for (const a of document.getAnimations()) a.pause()
+    for (const m of document.querySelectorAll('video,audio')) m.pause()
+    for (const s of document.querySelectorAll('svg')) s.pauseAnimations()
+  }, ${STILL_MS}))
+})()</script>`

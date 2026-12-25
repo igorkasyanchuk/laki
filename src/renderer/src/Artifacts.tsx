@@ -35,6 +35,7 @@ const host = (url: string) => (fileOf(url) ? fileOf(url).split('/').pop()! : url
 const sizeOf = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.round(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
 type Seen = { size: number; text?: string; image?: string; media?: string; cut?: boolean; slides?: Deck /* #8 */; doc?: Doc /* C24 */; pdf?: PdfDoc /* #5 */ } | { error: string }
 const HTML = /\.html?$/i
+const still1 = (page?: string) => page && `${page}${page.includes('?') ? '&' : '?'}still=1` // R158: a card's page: a picture a few seconds after it loaded
 const PDF = /\.pdf$/i // #5
 
 // an HTML or Markdown artifact in the app (Settings › General › Storage: Open artifacts in Laki): HTML in a sandboxed
@@ -480,7 +481,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
   }
   // a page live, scaled down, no clicks, while its card is in sight (U128: AutoPages, each runs its scripts), again as it's
   // written anew. ponytail: the strip's 8 at once and Larger's 24 by count, not by what each page costs
-  const live = (f: Artifact, on: boolean) => (page => page && <iframe key={`${f.path}:${f.at}`} className="art-gframe" onLoad={e => e.currentTarget.classList.add('painted')} title={f.path} sandbox="allow-scripts" tabIndex={-1} loading="lazy" src={page} />)(on && pageOf(f) ? a.page?.(f.path) : undefined)
+  const live = (f: Artifact, on: boolean) => (page => page && <iframe key={`${f.path}:${f.at}`} className="art-gframe" onLoad={e => e.currentTarget.classList.add('painted')} title={f.path} sandbox="allow-scripts" tabIndex={-1} loading="lazy" src={page} />)(on && pageOf(f) ? still1(a.page?.(f.path)) : undefined)
   const pageOf = (f: Artifact) => auto && !linkOf(f.path) && HTML.test(f.path) && !!a.page
   // Larger's previews: a page live, more of a text's lines
   const wideLook = (f: Artifact, on: boolean) => {

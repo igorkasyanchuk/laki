@@ -4,7 +4,8 @@ import { createContext, type ReactNode, useContext, useEffect, useId, useMemo, u
 import { AUTO, autoLive } from './pageAuto'
 import { useVisible } from './ui'
 
-type Card = { el: Element; seen: boolean; touched?: boolean; stopped?: boolean }
+type Card = { el: Element; seen: boolean; touched?: number; stopped?: boolean }
+let touches = 0 // each touch's count: which is the newest (autoLive)
 type Ctx = { live: readonly string[]; set: (k: string, o: Partial<Card> | null) => void }
 const Auto = createContext<Ctx>({ live: [], set: () => {} })
 export const autoPages = () => !matchMedia('(pointer: coarse)').matches && !matchMedia('(prefers-reduced-data: reduce)').matches && !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData
@@ -17,7 +18,7 @@ export function AutoPages({ max = AUTO, children }: { max?: number; children: Re
       const mid = innerHeight / 2
       const at = document.activeElement
       const next = autoLive([...cards.current].map(([k, c]) => {
-        if (at?.tagName === 'IFRAME' && c.el.contains(at)) c.touched = true
+        if (at?.tagName === 'IFRAME' && c.el.contains(at)) c.touched = ++touches
         const r = c.el.getBoundingClientRect()
         return { k, seen: c.seen, touched: c.touched, stopped: c.stopped, far: Math.abs(r.top + r.height / 2 - mid) }
       }), max)
@@ -58,8 +59,8 @@ export function useAutoPage(el: Element | null, on = true, none = false) {
     live: live.includes(k),
     seen,
     stopped,
-    run: () => (setStopped(false), set(k, { stopped: false, touched: true })), // yours: it stays
-    stop: () => (setStopped(true), set(k, { stopped: true, touched: false })),
+    run: () => (setStopped(false), set(k, { stopped: false, touched: ++touches })), // yours: it stays
+    stop: () => (setStopped(true), set(k, { stopped: true, touched: 0 })),
   }
 }
 // a card's preview by what's in sight: page, whether it's one that may run; onSeen: as it comes in view (its text
