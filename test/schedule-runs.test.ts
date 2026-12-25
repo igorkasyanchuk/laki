@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { heldSays, needsRetry, runClass, runFailed, runIcon, runLine, runMissed } from '../src/renderer/src/runs.ts'
+import { heldSays, needsRetry, runClass, runFailed, runIcon, runLine, runMissed, runTarget } from '../src/renderer/src/runs.ts'
 import { until, fresh, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
@@ -611,4 +611,16 @@ test("W52: 205 skips of another task leave an issues task's last run known; the 
   await rig.rpc('scheduleSet', { id: loud.id, on: false })
   await tick(at(iss.next, 1, 2))
   assert.equal((await runsOf(rig, iss.id))[0].what, 'skipped: no new issues')
+})
+
+test('runTarget (U158): a run’s row opens its workflow run, its bot’s chat, its workspace, the first that’s there and can be opened', () => {
+  const o = { flows: [{ id: 'f1' }], bots: [{ id: 'b1', name: 'Reviewer' }], live: (ws: string) => ws === 'w1' }
+  const to = (r: Parameters<typeof runTarget>[0], over: Partial<typeof o> = {}) => (t => t && [t.kind, t.id, t.tip])(runTarget(r, { ...o, ...over }))
+  assert.deepEqual(to({ flow: 'f1', ws: 'w1' }), ['run', 'f1', 'Open its workflow run'])
+  assert.deepEqual(to({ flow: 'gone', ws: 'w1' }), ['ws', 'w1', 'Go to it'], 'its run is gone, its workspace alive')
+  assert.deepEqual(to({ flow: 'f1', ws: 'w1' }, { flows: undefined }), ['ws', 'w1', 'Go to it'], 'Workflows off')
+  assert.deepEqual(to({ bot: 'b1' }), ['bot', 'b1', 'Open Reviewer’s chat'])
+  assert.equal(to({ bot: 'deleted' }), undefined)
+  assert.equal(to({ ws: 'archived' }), undefined)
+  assert.deepEqual(runTarget({ ws: 'w1', tab: 't1' }, o), { kind: 'ws', id: 'w1', tab: 't1', tip: 'Go to it' })
 })

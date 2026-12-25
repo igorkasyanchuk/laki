@@ -13,7 +13,7 @@ import type { HookRow } from '../../shared/hookMap'
 import { ago } from '../../shared/widget'
 import { bothClocks, describe, nearTimes, nextRun, parseAfter, parseWhen, partsOf, type Rule, stamp, wsTitle, zoneName, zoneOf } from '../../shared/when'
 import { CheckFirst, type CheckTest } from './CheckFirst'
-import { heldSays, needsRetry, runClass, runFailed, runIcon, runLine, runMissed } from './runs'
+import { heldSays, needsRetry, runClass, runFailed, runIcon, runLine, runMissed, runTarget, type RunTarget } from './runs'
 import { EVENT_WORDS, triggerWords } from './triggerWords'
 import { ask, askText, cardOpen, choose, escapes, Icon, IconButton, type IconName, keep, load, type MenuItem, ON, Page, ScrollEdge, Switch, useMenu, act } from './ui'
 import './stats.css'
@@ -32,6 +32,7 @@ export type SchedulesApi = {
   trust?(id: string, hash?: string): Promise<{ hash: string; check: string; moved: string[]; files: { path: string; text: string }[] }> // Check first: its changed files looked at, then (the hash) trusted and on again; none: a daemon before it
   open(ws: string, tab?: string): void
   openRun?(id: string): void // W25: a workflow run, on the Workflows page
+  openBot?(id: string): void // U158: a bot's chat
   pick(): Promise<{ id: string } | null> // another folder: the folder picker, then it's a project
   flows?: () => Promise<WorkflowItem[]> // Workflows on: a task may run one instead of a prompt
   branches(project: string): Promise<{ branches: string[]; main: string; current: string }> // a new workspace's base: the new-workspace page's list
@@ -560,9 +561,10 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   const missed = runs.filter(runMissed).length
   const retry = needsRetry(runs, schedules, noRetry)
   const next = schedules.reduce((m, x) => (x.on && x.next && (!m || x.next < m) ? x.next : m), 0) // the soonest; 0: none on
-  // a run's row goes to its workspace while it's there
-  const isLive = (r: ScheduleRun) => !!r.ws && view.workspaces.some(w => w.id === r.ws && !w.archived)
-  const goTo = (r: ScheduleRun) => isLive(r) && { role: 'button', tabIndex: 0, 'data-tip': 'Go to it', onClick: () => api.open(r.ws!, r.tab), onKeyDown: (e: React.KeyboardEvent) => e.key === 'Enter' && e.target === e.currentTarget /* not its buttons' */ && api.open(r.ws!, r.tab) }
+  // a run's row goes to what it made (runs.ts runTarget), while there's something to see
+  const liveWs = (ws: string) => view.workspaces.some(w => w.id === ws && !w.archived)
+  const target = (r: ScheduleRun) => runTarget(r, { ...(api.openRun && { flows: view.flows }), ...(api.openBot && { bots: view.bots }), live: liveWs })
+  const goTo = (t: RunTarget | undefined) => (go => t && { role: 'button', tabIndex: 0, 'data-tip': t.tip, onClick: go, onKeyDown: (e: React.KeyboardEvent) => e.key === 'Enter' && e.target === e.currentTarget /* not its buttons' */ && go() })(() => (t!.kind === 'run' ? api.openRun!(t!.id) : t!.kind === 'bot' ? api.openBot!(t!.id) : api.open(t!.id, t!.tab)))
   const logged = hideSkips ? runs.filter(r => !r.skipped) : runs
   const shown = allRuns ? logged : logged.slice(0, RUNS)
   const valid = !!rule && !('error' in rule)
@@ -1162,7 +1164,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
               {retry.map(r => {
                 const s = schedules.find(x => x.id === r.schedule)!
                 return (
-                  <div key={r.id} className={`sched-run ${runClass(r)} ${isLive(r) ? 'live' : ''}`} {...goTo(r)}>
+                  <div key={r.id} className={`sched-run ${runClass(r)} ${target(r) ? 'live' : ''}`} {...goTo(target(r))}>
                     <span className="sched-run-dot">
                       <Icon name={runMissed(r) ? 'clock' : 'x' /* a turn that failed too, whatever its state */} size={11} />
                     </span>
@@ -1187,12 +1189,12 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
           ) : (
             <div className="sched-list">
               {shown.map(r => {
-                const live = isLive(r)
+                const to = target(r)
                 return (
                   <Fragment key={r.id}>
                   <div
-                    className={`sched-run ${runClass(r)} ${r.state ? `is-${r.state}` : ''} ${live ? 'live' : ''}`}
-                    {...goTo(r)}
+                    className={`sched-run ${runClass(r)} ${r.state ? `is-${r.state}` : ''} ${to ? 'live' : ''}`}
+                    {...goTo(to)}
                   >
                     <span className="sched-run-dot">
                       <Icon name={runIcon(r)} size={11} />
@@ -1210,6 +1212,11 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                     {r.active && api.openRun && (
                       <button type="button" className="link small" data-tip="The run still going, that this one waited for" onClick={e => (e.stopPropagation(), api.openRun!(r.active!))} onKeyDown={e => e.stopPropagation()}>
                         Open run
+                      </button>
+                    )}
+                    {to && to.kind !== 'ws' && r.ws && liveWs(r.ws) && (
+                      <button type="button" className="link small" data-tip="Its workspace" onClick={e => (e.stopPropagation(), api.open(r.ws!, r.tab))} onKeyDown={e => e.stopPropagation()}>
+                        Workspace
                       </button>
                     )}
                     {r.check && (

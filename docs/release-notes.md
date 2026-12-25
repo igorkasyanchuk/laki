@@ -20,6 +20,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - ⌘1…⌘9 go to the tabs you see: helpers folded behind a *+N* chip take no number, so ⌘2 no longer opens and wakes one of them.
 - ⌘↑ and ⌘↓ move through the sidebar as you see it: in Recent by its order, past what's folded, hidden or behind *Show N more*. They went by the projects' order and opened rows that weren't there.
 - A pinned bot's helper bots unfold under it, and the Bots list's filter finds a helper whose lead is folded, saying whose it is.
+- A row in Scheduled tasks' *Runs* opens what the run made: its workflow run, its bot's chat or its workspace, and says which. Runs of a workflow or a bot led nowhere.
 
 ## 0.111.0 · Dec 25, 2026
 

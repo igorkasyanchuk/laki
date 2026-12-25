@@ -35,3 +35,13 @@ export function needsRetry(runs: ScheduleRun[], tasks: { id: string; archived?: 
   const newest = runs.filter(r => real(r) && !seen.has(r.schedule) && !!seen.add(r.schedule))
   return newest.filter(r => (runMissed(r) || runFailed(r)) && !dismissed.includes(r.id) && tasks.some(t => t.id === r.schedule && !t.archived))
 }
+
+// U158: where a run's row leads, to what it made, the first still there and that this window can open: its workflow run,
+// its bot's chat, its workspace; none of them: the row is no button. tip: the target by name
+export type RunTarget = { kind: 'run' | 'bot' | 'ws'; id: string; tab?: string; tip: string }
+export function runTarget(r: Pick<ScheduleRun, 'flow' | 'bot' | 'ws' | 'tab'>, o: { flows?: readonly { id: string }[]; bots?: readonly { id: string; name: string }[]; live: (ws: string) => boolean }): RunTarget | undefined {
+  if (r.flow && o.flows?.some(f => f.id === r.flow)) return { kind: 'run', id: r.flow, tip: 'Open its workflow run' }
+  const bot = r.bot && o.bots?.find(b => b.id === r.bot)
+  if (bot) return { kind: 'bot', id: bot.id, tip: `Open ${bot.name}’s chat` }
+  return r.ws && o.live(r.ws) ? { kind: 'ws', id: r.ws, ...(r.tab && { tab: r.tab }), tip: 'Go to it' } : undefined
+}
