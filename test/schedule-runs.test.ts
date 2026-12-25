@@ -5,7 +5,8 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { heldSays, needsRetry, runClass, runFailed, runIcon, runLine, runMissed, runTarget } from '../src/renderer/src/runs.ts'
+import type { ScheduleRun } from '../src/shared/types.ts'
+import { dotsSay, heldSays, lastRuns, lastSays, needsRetry, runClass, runFailed, runIcon, runLine, runMissed, runTarget } from '../src/renderer/src/runs.ts'
 import { until, fresh, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
@@ -623,4 +624,20 @@ test('runTarget (U158): a run’s row opens its workflow run, its bot’s chat, 
   assert.equal(to({ bot: 'deleted' }), undefined)
   assert.equal(to({ ws: 'archived' }), undefined)
   assert.deepEqual(runTarget({ ws: 'w1', tab: 't1' }, o), { kind: 'ws', id: 'w1', tab: 't1', tip: 'Go to it' })
+})
+
+test('lastRuns (V101): each task’s newest five, a skip and a held one passed over; only skips: the newest says why; its words and its dots’', () => {
+  const run = (id: string, schedule: string, o: object = {}) => ({ id, schedule, name: '', at: 1, ok: true, what: 'started', state: 'done', ...o }) as ScheduleRun
+  const by = lastRuns([
+    run('a7', 'a', { skipped: true, what: 'skipped: no new commits' }), run('a6', 'a', { state: 'failed' }), run('b2', 'b', { state: 'running' }), run('a5', 'a', { held: {} }), run('a4', 'a', { pr: { number: 214 } }),
+    run('a3', 'a', { ok: false, what: 'missed: the Mac was asleep' }), run('a2', 'a'), run('a1', 'a', { state: 'waiting' }), run('a0', 'a'),
+    run('c2', 'c', { skipped: true, what: 'skipped: no new issues' }), run('c1', 'c', { skipped: true, what: 'skipped: older' }), run('d1', 'd', { held: {} }),
+  ])
+  assert.deepEqual(by.get('a')!.last.map(r => r.id), ['a6', 'a4', 'a3', 'a2', 'a1'])
+  assert.deepEqual(by.get('a')!.last.map(lastSays), ['failed', 'PR #214', 'missed', 'done', 'needs you'])
+  assert.equal(by.get('a')!.skip, undefined)
+  assert.equal(dotsSay(by.get('a')!.last), 'Last 5 runs: 1 failed, 2 done, 1 missed, 1 needs you')
+  assert.equal(dotsSay(by.get('b')!.last), 'Last run: 1 running')
+  assert.deepEqual([by.get('c')!.last, by.get('c')!.skip!.what], [[], 'skipped: no new issues'])
+  assert.equal(by.get('d'), undefined)
 })

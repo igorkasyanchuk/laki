@@ -27,6 +27,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Headings in an agent's answer are a talk's, not a document's: smaller steps, no lines under them, more room over them. Files, specs and notes look as before.
 - An agent's *Show you* form looks like the rest of Laki: its fields in rows as System Settings has them (the whole row takes the click), its picture cards as glass that rises a little, the picked one ringed.
 - A tool step opened in the Reader grows in the chat itself: its first 12 lines (a failed one's last 12) and *Show all n lines*, no scroll box inside another, opening softly.
+- Each scheduled task's row says how its last run ended and when, with a dot for each of its last five; a click shows its runs alone in the log.
 
 ## 0.111.0 · Dec 25, 2026
 

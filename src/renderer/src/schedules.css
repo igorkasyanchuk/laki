@@ -18,6 +18,15 @@
 .sched-run { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; padding: var(--sp-4) var(--sp-6); font-size: var(--fs-3); }
 .sched-run-dot { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: var(--done); background: color-mix(in srgb, var(--done) 16%, transparent); }
 .sched-run.skipped { opacity: 0.6; }
+/* V101: a task's last run on its row, and a dot for each of its last five, oldest first */
+.sched-last { flex: none; display: flex; align-items: center; gap: var(--sp-2); max-width: 36%; min-width: 0; padding: var(--sp-1) var(--sp-2); border: none; background: none; color: var(--muted); font-size: var(--fs-2); white-space: nowrap; }
+.sched-last:hover { color: var(--fg); background: var(--hover); }
+.sched-last > span:not(.sched-dots) { overflow: hidden; text-overflow: ellipsis; }
+.sched-last > .icon-svg { flex: none; color: var(--done); } .sched-last.failed > .icon-svg { color: var(--error); } .sched-last.missed > .icon-svg { color: var(--waiting); }
+.sched-last.failed { color: var(--error); }
+.sched-dots { flex: none; display: flex; gap: var(--sp-1); margin-left: var(--sp-1); }
+.sched-dots > i { width: 6px; height: 6px; border-radius: 50%; background: var(--done); } .sched-dots > .failed { background: var(--error); } .sched-dots > .missed { background: var(--waiting); }
+.narrow .sched-row:has(> .sched-last) { flex-wrap: wrap; } .narrow .sched-row > .sched-last { order: 9; max-width: 100%; }
 .sched-run.is-waiting .sched-run-dot { color: var(--waiting); }
 .sched-run.live { cursor: var(--cur-act); }
 .sched-more { align-self: flex-start; }

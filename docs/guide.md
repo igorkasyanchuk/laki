@@ -1406,7 +1406,8 @@ run fails, saying so.
   report* stays quiet. A tab that's gone: the report comes to you, saying so (`--report-to me|ai|maker|bot:<name>|<tab>`).
 - *Only if* on the form (an agent's task): run only when there's something to do: new commits on its base since its
   last run, a PR with failing checks, one waiting for review or any open PR, new issues (with a label), or a command
-  of yours (in the project folder, 60 s: exit 0 runs it). A skipped run is logged (muted; *Hide skipped* folds them)
+  of yours (in the project folder, 60 s: exit 0 runs it). A task's row says how its last run ended, a dot for each of
+  its last five; a click shows its runs alone in the log. A skipped run is logged (muted; *Hide skipped* folds them)
   and starts no workspace. `{{check}}` in the prompt is what it found: the PRs' numbers, the issues', the command's
   first line. *Test now* beside it checks it as the next run would (it runs or it skips, and why), with no agent and
   nothing logged; the times under *When* show its next five runs. An agent can set the first ones on its own tasks, never a command. *Enough of the 5-hour (or weekly)

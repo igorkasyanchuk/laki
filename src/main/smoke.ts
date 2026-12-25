@@ -631,6 +631,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await link('laki://schedules')()
       await waitFor(() => hasText('.sched-retry', 'Backport fixes'), 'its row')
     }, async () => (await hasText('.sched-retry', 'Needs retry')) && (await hasText('.sched-retry button', 'Retry'))],
+    // V101: its row says its last run failed; a click: the log of it alone, and back
+    ['sched-last', async () => {
+      await waitFor(() => hasText('.sched-row .sched-last.failed', 'failed'), 'its last run on its row')
+      await click('.sched-row .sched-last.failed')()
+      await waitFor(() => hasText('.sched-of', 'Backport fixes'), 'the log of it alone')
+      if (!(await js<boolean>("[...document.querySelectorAll('.sched-list:not(.sched-retry) > .sched-run b')].every(b => b.textContent.includes('Backport fixes'))"))) throw new Error("another task's run in it")
+      if (await has('.sched-form')) throw new Error('its form opened')
+      await click('.sched-of')()
+    }, async () => !(await has('.sched-of'))],
     // C25: its spend limit, from the time limit's menu; saved
     ['sched-spend', async () => {
       await js("[...document.querySelectorAll('.sched-row .sched-main')].find(b => b.textContent.includes('Backport fixes'))?.click()")
