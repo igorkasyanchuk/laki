@@ -1547,7 +1547,8 @@ test("PR scans: attaching a PR to one of three workspaces, or approving one, cos
   const prOf = (n: number, ws: any) => ({ number: n, state: 'OPEN', url: `https://github.com/o/r/pull/${n}`, headRefName: ws.branch, mergeable: 'MERGEABLE', statusCheckRollup: [] })
   wss.forEach((w, i) => writeFileSync(join(gh, `pr-${w.branch.replace(/\//g, '_')}.json`), JSON.stringify(prOf(i + 1, w))))
   const prs = async () => (await rig.rpc('state')).workspaces.filter((w: any) => wss.some(x => x.id === w.id)).map((w: any) => w.pr?.number)
-  await until(async () => (await prs()).every(Boolean) || (await rig.rpc('prRefresh'), false), 'every PR found') // the start-up scan may come before the files above
+  await rig.stop(), await rig.start() // its start-up scan, now the files above are there (the first one's may have come before them)
+  await until(async () => (await prs()).every(Boolean), 'every PR found (the start-up scan)')
   const log = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n')
   const views = () => log().filter(l => /^gh pr view \S+ --json number,state,/.test(l)).length
   const lists = () => log().filter(l => l.startsWith('gh pr list --state open --limit 100 ')).length
