@@ -752,6 +752,7 @@ function retype(b: BotBatch, x: BotPlanStep) {
 export function batchesWire() {
   batchHooks.busy = id => (all.get(id) ?? []).flatMap(b => b.steps.filter(x => x.status === 'running').map(x => x.workspaceId ?? `${b.id}.${x.id}`))
   batchHooks.free = () => setImmediate(() => [...all.values()].forEach(l => l.forEach(b => pump(b, true)))) // a tick later: what freed it is saved
+  batchHooks.at = tab => [...all.values()].some(l => l.some(b => !ended(b) && b.steps.some(x => x.tabId === tab)))
   batchHooks.runs = ws => [...all.values()].some(l => l.some(b => !ended(b) && b.steps.some(x => x.workspaceId === ws))) // phone.ts botQuiet: muted for you while it runs
   turnEnds.add((tab, o) => (turn => unheld(tab, !o.failed && !o.limit, () => onTurnEnd(tab, o, turn)))(checkTurn(tab))) // a held one's once it's kept (Risk Hold)
   turnStarts.add(tab => (at => at && (!at.x.began || at.x.goesOnBy) && (Object.assign(at.x, { began: true, goesOnBy: undefined, goesOnWhy: undefined }), save(at.b.bot)))(stepAt(tab)))

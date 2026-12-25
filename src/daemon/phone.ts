@@ -123,7 +123,7 @@ export const limitGo: { fn?: (tab: string) => Promise<{ preset: string }>; pair?
 export function limitPhone(tab: Tab, reset?: number) {
   const ws = state.workspaces.find(x => x.id === tab.workspace)
   const t = to('waiting', false, tab.workspace)
-  if ((!t.hook && !t.tg && !t.sl) || quiet(ws, false) || tab.muted || mutedWs(ws) || hidden(ws)) return
+  if ((!t.hook && !t.tg && !t.sl) || quiet(ws, false) || tab.muted || mutedWs(ws, tab.id) || hidden(ws)) return
   if (holding()) return void log(`push held: ${tab.name} is at its plan limit, you're at the Mac`)
   const pair = limitGo.pair?.(tab)
   const when = reset ? ` until ${new Date(reset).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''
@@ -133,35 +133,38 @@ export function limitPhone(tab: Tab, reset?: number) {
 function groupOf(tab: Tab, a: Ask) {
   const askOf = (t: Tab): Ask | undefined => (s => (m => (m && rtOf(t.id).perm ? { ...m, ...rtOf(t.id).perm } : m))(s && !s.exited ? s.ask() : undefined))(sessions.get(t.id))
   const project = (t: Tab) => state.workspaces.find(w => w.id === t.workspace)?.project ?? ''
-  const others = state.tabs.filter(t => t !== tab && waits.has(t.id) && rtOf(t.id).status === 'waiting' && !t.muted && !mutedWs(state.workspaces.find(w => w.id === t.workspace)))
+  const others = state.tabs.filter(t => t !== tab && waits.has(t.id) && rtOf(t.id).status === 'waiting' && !t.muted && !mutedWs(state.workspaces.find(w => w.id === t.workspace), t.id))
   const cards = [{ t: tab, a }, ...others.map(t => ({ t, a: askOf(t) }))].filter(c => c.a && !guardFor(c.a))
   const g = groupAsks(cards, c => ({ project: project(c.t), t: { status: 'waiting', ask: c.a, secret: rtOf(c.t.id).secret, planAsk: rtOf(c.t.id).planAsk } })).find(x => x.items.some(c => c.t === tab))
   return g && { tabs: g.items.filter(c => c.t !== tab).map(c => c.t), choices: g.choices }
 }
 // a muted workspace, or one of a muted project (Mute project): yours; mutedWs: or one its bot hears (botQuiet)
 export const ownMute = (ws?: Workspace) => !!ws && (!!ws.muted || !!state.projects.find(p => p.id === ws.project)?.muted)
-export const mutedWs = (ws?: Workspace) => ownMute(ws) || (!!ws && botQuiet(ws))
+export const mutedWs = (ws?: Workspace, tab?: string) => ownMute(ws) || (!!ws && botQuiet(ws, undefined, tab))
 export const hearHooks: { hears?: (b: Bot) => boolean } = {} // A90: bots.ts botHears: a bot off, paused, resting or past its spend a day hears nothing
 // botBatch.ts: a batch not ended has a step there; W58: a bot's steps at work (a workspace's id, or a name of its own while
 // it's being made), and what a bot may start changed: its batches go on
-export const batchHooks: { runs?: (ws: string) => boolean; busy?: (bot: string) => string[]; free?: () => void } = {}
+export const batchHooks: { runs?: (ws: string) => boolean; at?: (tab: string) => boolean /* A126: a step's own tab, of a batch not ended */; busy?: (bot: string) => string[]; free?: () => void } = {}
 // a workspace a bot started, or you gave it (W54), and it still follows is muted for you (its Settings' Muted for you, on unless turned off): the
 // bot hears its agents' asks and finishes. Not while one of them waits on what that bot can't answer (shared/ask.ts
 // botCant), nor once you unmuted it (muted: false) or the bot let it go (stopped, unfollowed, off, deleted, Bots off), nor
 // while it hears nothing itself (hearHooks: paused, snoozed, its quiet hours, past its spend a day), nor while a turn of
-// it is held (Risk Hold) or an agent there loops
-export function botQuiet(ws: Workspace, tabs?: readonly TabView[]) {
+// it is held (Risk Hold) or an agent there loops. A batch's workspace (unfollowed: the batch alone tells its bot): only for
+// its steps' own tabs, another one there is yours (A126). of: the one tab it's asked about
+export function botQuiet(ws: Workspace, tabs?: readonly TabView[], of?: string) {
   const fb = followOf(ws)
   if (ws.muted !== undefined || !fb || fb.stopped || (fb.unfollowed && !(fb.batch && batchHooks.runs?.(ws.id))) || !botsOn(state.settings)) return false // a batch's: while it runs, the batch tells its bot
   const b = state.bots?.find(x => x.id === fb.id && !x.off)
   if (!b || !botIn(b, ws.project) /* S86: it hears nothing of it: you do */ || b.muteWs === false || hearHooks.hears?.(b) === false) return false
   // M31: a turn Risk Hold holds, an agent failing the same command: yours to decide, never the bot's
   if (tabs ? tabs.some(t => t.riskHeld || t.loop) : state.tabs.some(t => t.workspace === ws.id && (t.riskHeld || (rtOf(t.id).loop && rtOf(t.id).status === 'running')))) return false
+  const yours = (tab: string) => !!fb.unfollowed && !batchHooks.at?.(tab)
+  if (of && yours(of)) return false
   const waits = tabs ? tabs.filter(t => t.status === 'waiting') : state.tabs.filter(t => t.workspace === ws.id && statusOf(t) === 'waiting').map(t => tabView(t, 'waiting'))
   // A87: its hook's question whose menu isn't read: drawn after the hook, so the bot's for MENU_MS; not read by then, yours
   const unread = (t: TabView) => !t.ask?.options.length && Date.now() - (rtOf(t.id).waitAt ?? Date.now()) >= MENU_MS
   const answers = !!b.answerAgents && !ws.keptBy // botAnswer.ts: only in a workspace it started
-  return !waits.some(t => (tool => (tool ? tool !== 'AskUserQuestion' || !answers || unread(t) : botCant(t, answers)))(rtOf(t.id).perm?.tool))
+  return !waits.some(t => yours(t.id) ? !of /* asked of a step's own tab: still its bot's */ : (tool => (tool ? tool !== 'AskUserQuestion' || !answers || unread(t) : botCant(t, answers)))(rtOf(t.id).perm?.tool))
 }
 const MENU_MS = Number(process.env.LAKI_MENU_MS) || 5000 // the env: tests'
 // A90: the asks a bot's mute kept from the phone (tab: its words and the wait's start, noted as the view has it): one whose bot stops hearing while it
@@ -174,7 +177,7 @@ function quietOver() {
     const at = t && rtOf(id).waitAt
     a.at ??= at
     const over = !ws || !at || at !== a.at
-    if (!over && botQuiet(ws)) continue
+    if (!over && botQuiet(ws, undefined, id)) continue
     quietAsks.delete(id)
     if (!over) phone(t!, 'waiting', a.text)
   }
@@ -201,11 +204,11 @@ export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = f
   const ws = state.workspaces.find(x => x.id === tab.workspace)
   if (quiet(ws, kind === 'waiting')) return // U8: Do not disturb: an important workspace's ask only
   const t = to(kind, bell, tab.workspace)
-  if (kind === 'waiting' && !bell && ws && !ownMute(ws) && botQuiet(ws)) {
+  if (kind === 'waiting' && !bell && ws && !ownMute(ws) && botQuiet(ws, undefined, tab.id)) {
     quietAsks.set(tab.id, { text })
     if (rtOf(tab.id).perm?.tool === 'AskUserQuestion') setTimeout(() => quietAsks.has(tab.id) && (quietOver(), changed()), MENU_MS + 50).unref() // A87: its menu unread then: told once, the mute lifted
   }
-  if ((!t.hook && !t.tg && !t.sl) || pushed.get(tab.id) === kind || (!bell && (tab.muted || mutedWs(ws))) || hidden(ws)) return
+  if ((!t.hook && !t.tg && !t.sl) || pushed.get(tab.id) === kind || (!bell && (tab.muted || mutedWs(ws, tab.id))) || hidden(ws)) return
   pushed.set(tab.id, kind)
   // #1: at the Mac a turn's end shows there only; an ask goes to the phone only if it still waits after pushAfter (you
   // answered it on the Mac meanwhile: dropped, never sent late). A bell (T16) is pushed anyway
@@ -223,7 +226,7 @@ export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = f
     const latest = waits.get(tab.id) === wait
     if (wait && latest) waits.delete(tab.id)
     if (kind === 'waiting' && (rtOf(tab.id).status !== 'waiting' || !s || s.exited || !latest)) return
-    if (hold && (quiet(ws, true) || tab.muted || mutedWs(ws) || hidden(ws))) return void log(`push held: ${tab.name}'s ask, Quiet, muted or hidden since`) // set while it was held
+    if (hold && (quiet(ws, true) || tab.muted || mutedWs(ws, tab.id) || hidden(ws))) return void log(`push held: ${tab.name}'s ask, Quiet, muted or hidden since`) // set while it was held
     const ask = kind === 'waiting' ? s!.ask() : undefined
     // a permission ask's command or file (claude's PermissionRequest), its secrets' shapes masked: it leaves the Mac
     // (Settings' titles only: pushRequest drops it, as any question)
@@ -283,7 +286,7 @@ export function phoneOver(tab: Tab, text: string, bell: boolean, still: () => bo
 export function phoneLong(tab: Tab, text: string, event: 'long' | 'loop' = 'long', question?: string) {
   const ws = state.workspaces.find(x => x.id === tab.workspace)
   const t = { ...to('any'), sl: slackOn() } // M30: Slack too, no buttons
-  if ((!t.hook && !t.tg && !t.sl) || tab.muted || mutedWs(ws) || hidden(ws) || quiet(ws)) return
+  if ((!t.hook && !t.tg && !t.sl) || tab.muted || mutedWs(ws, tab.id) || hidden(ws) || quiet(ws)) return
   if (event === 'loop' && holding()) return void log(`push held: ${tab.name} loops, you're at the Mac`)
   send(t, { event, workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, title: text, ...(question && { question }) }, undefined, { slTaps: false }) // question: a loop's command (titles only drops it)
 }

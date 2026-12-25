@@ -28,3 +28,6 @@ asks aren't kept: refused as before; so is the user's own message (`botMay`).
 **Followed by** (V103): a workspace you gave to a bot says it in the status bar in the place of *Created by*
 (`StatusBar.tsx`, `followedBy` in shared/types.ts: the bot there and on; its follow stopped: muted); its menu has the bot's
 chat, menus.ts' own *Take back* (`botItems`) and the maker. `test/creator.test.ts`.
+
+**A batch's workspace** (A126): its bot's for its steps' own tabs alone (phone.ts `botQuiet`'s `of`, `batchHooks.at`): a tab of
+yours there that asks is pushed and lifts the workspace's mute in the view; the worker's own question stays the bot's.

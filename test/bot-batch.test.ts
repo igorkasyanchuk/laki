@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -605,6 +606,49 @@ test('A89: a batch worker’s question comes to its bot once, its answer resumes
   await rig.rpc('hook', { tab: x.tabId, state: 'done', payload: { last_assistant_message: 'painted' } })
   await until(() => saved().steps[0].status === 'done', 'its step done')
   assert.equal((await lines()).length, 1, 'told once')
+})
+
+// A126: in a batch's workspace only its step's own tab is its bot's: a tab of yours there that asks is told to you, once
+test('A126: your own tab in a batch worker’s workspace asks: one push, nothing for its bot; the worker’s question still its bot’s; your mute holds', async t => {
+  const queue: object[] = []
+  const or = await openrouter(t, [], () => queue.shift() ?? reply({ content: 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_PUSH_WAIT_MS: '100' } })
+  const got: { tab: string; event: string }[] = []
+  const srv = createServer(async (q, r) => {
+    let body = ''
+    for await (const c of q) body += c
+    got.push(JSON.parse(body))
+    r.end('ok')
+  })
+  await new Promise<void>(ok => srv.listen(0, '127.0.0.1', ok))
+  t.after(() => srv.close())
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true, webhook: { url: `http://127.0.0.1:${(srv.address() as { port: number }).port}/topic`, format: 'json' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Planner' })
+  await rig.rpc('botSet', { id: bot.id, answerAgents: true })
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
+  queue.push(call('laki_bot_plan', { project: p.id, title: 'Paint', steps: [{ title: 'Pick', prompt: 'quiz' }] }), reply({ content: 'Card.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'paint' })
+  const card = await until(async () => (await chat()).findLast((m: any) => m.ask?.act?.kind === 'batch'), 'its card')
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
+  const x = await until(() => (s => s?.tabId && s)(JSON.parse(readFileSync(join(rig.data, 'bots', bot.id, 'batches.json'), 'utf8')).at(-1).steps[0]), 'its worker')
+  const asked = async () => (await chat()).filter((m: any) => /its agent asks/.test(m.text ?? ''))
+  await until(async () => (await asked()).length === 1, 'the worker’s question in its chat')
+  const waits = (id: string) => until(async () => (await rig.rpc('state')).tabs.find((y: any) => y.id === id)?.ask?.options?.length, `${id} asks`)
+  const mine = await rig.rpc('tabNew', { ws: x.workspaceId, preset: 'claude', prompt: 'quiz' })
+  await waits(mine.id)
+  await until(() => got.some(y => y.tab === mine.id), 'your tab’s push')
+  await sleep(500)
+  assert.deepEqual(got.map(y => [y.tab === mine.id ? 'mine' : y.tab === x.tabId ? 'its' : y.tab, y.event]), [['mine', 'waiting']])
+  assert.equal((await asked()).length, 1, 'its bot hears of its own alone')
+  // muted by you: neither
+  await rig.rpc('wsSet', { id: x.workspaceId, muted: true })
+  const more = await rig.rpc('tabNew', { ws: x.workspaceId, preset: 'claude', prompt: 'quiz' })
+  await waits(more.id)
+  await sleep(600)
+  assert.equal(got.length, 1)
 })
 
 // A76: a batch's steps opened: how each stands, a result read from its batch's folder alone, one failed step tried again
