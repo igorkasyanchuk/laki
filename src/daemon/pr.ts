@@ -759,7 +759,8 @@ async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
   scanFails.set(ws.id, { n: 0, okAt: Date.now() }) // a new pr: no asOf
   if (!ws.prUrl && ws.prOff && sameRef(pr.url, ws.prOff)) return void (prs.delete(ws.id) && changed()) // detached (prDetach): not followed
   // F81: Fix failing CI about to go for this commit: all that failed is red on the base too? (here: the PR is compared whole)
-  if (ws.autoFix && !lab && !ws.prLinked && pr.state === 'OPEN' && pr.checks === 'fail' && pr.head && (ws.fix?.pr !== pr.number || ws.fix.ci !== pr.head || retry.has(`${ws.id}:ci`))) {
+  // F98: the switch off: asked too, at every scan (baseCi.ts keeps an answer 10 minutes for all of a repo's PRs), so the next step says it
+  if (!lab && !ws.prLinked && pr.state === 'OPEN' && pr.checks === 'fail' && pr.head && (!ws.autoFix || ws.fix?.pr !== pr.number || ws.fix.ci !== pr.head || retry.has(`${ws.id}:ci`))) {
     const mine = pr.list!.filter(c => c.state === 'fail').map(c => c.name)
     const base = await baseFails(ws, pr)
     if (base && redThere(mine, base).length === mine.length) pr.baseRed = { sha: base.sha, names: mine }

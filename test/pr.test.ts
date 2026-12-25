@@ -386,7 +386,11 @@ test('F81: CI that fails on the base too is not sent and costs no try; sent once
   await until(async () => (await rig.screen(tab.id)).includes('>'), 'claude up')
   await rig.rpc('prRefresh')
   const at = async () => (await rig.rpc('state')).workspaces[0]
-  assert.equal((await at()).pr.baseRed, undefined, 'not asked with the switch off')
+  assert.deepEqual([(await at()).pr.baseRed, (await at()).fix], [{ sha: 'b1b1b1b1b1', names: ['test'] }, undefined], 'F98: said with the switch off too, nothing sent')
+  base(run('test', 'success'))
+  await rig.rpc('prRefresh')
+  assert.equal((await at()).pr.baseRed, undefined, 'the base passes: gone at the next look')
+  base(run('test', 'failure'))
   await rig.rpc('wsSet', { id: ws.id, autoFix: true })
   await rig.rpc('prRefresh'), await rig.rpc('prRefresh')
   assert.deepEqual([(await at()).pr.baseRed, (await at()).fix], [{ sha: 'b1b1b1b1b1', names: ['test'] }, { pr: 9 }])
@@ -411,6 +415,21 @@ test('F81: CI that fails on the base too is not sent and costs no try; sent once
   fails('test', 'lint', 'types')
   await rig.rpc('prRefresh')
   assert.deepEqual([(await at()).fix.tries, (await at()).pr.baseRed], [3, undefined])
+})
+
+test('F98: ten workspaces of one repo with a red PR ask GitHub about its base once', async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '3600000' } })
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 9, state: 'OPEN', url: 'https://github.com/o/r/pull/9', baseRefName: 'main', headRefOid: 'h1', statusCheckRollup: [{ __typename: 'CheckRun', name: 'test', status: 'COMPLETED', conclusion: 'FAILURE' }] }))
+  writeFileSync(join(gh, 'checks.json'), JSON.stringify([{ name: 'test', bucket: 'fail', link: '' }]))
+  writeFileSync(join(gh, 'base-checks.json'), JSON.stringify({ sha: 'b1', runs: [{ name: 'test', conclusion: 'failure', at: '2026-01-01T00:00:00Z' }] }))
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  for (let i = 0; i < 10; i++) await rig.rpc('wsNew', { project: p.id, preset: 'none', name: `w${i}` })
+  await rig.rpc('prRefresh')
+  await until(async () => (await rig.rpc('state')).workspaces.filter((w: any) => w.pr?.baseRed).length === 10, 'all ten say it')
+  await rig.rpc('prRefresh')
+  assert.equal(readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').filter(l => /^gh api .*commits\/main\/check-runs/.test(l)).length, 1)
 })
 
 test("a comment under your name made while the agent worked is still its own after a daemon restart (ws.busy kept)", async t => {
@@ -1528,7 +1547,7 @@ test("PR scans: attaching a PR to one of three workspaces, or approving one, cos
   const prOf = (n: number, ws: any) => ({ number: n, state: 'OPEN', url: `https://github.com/o/r/pull/${n}`, headRefName: ws.branch, mergeable: 'MERGEABLE', statusCheckRollup: [] })
   wss.forEach((w, i) => writeFileSync(join(gh, `pr-${w.branch.replace(/\//g, '_')}.json`), JSON.stringify(prOf(i + 1, w))))
   const prs = async () => (await rig.rpc('state')).workspaces.filter((w: any) => wss.some(x => x.id === w.id)).map((w: any) => w.pr?.number)
-  await until(async () => (await prs()).every(Boolean), 'every PR found (the start-up scan)')
+  await until(async () => (await prs()).every(Boolean) || (await rig.rpc('prRefresh'), false), 'every PR found') // the start-up scan may come before the files above
   const log = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n')
   const views = () => log().filter(l => /^gh pr view \S+ --json number,state,/.test(l)).length
   const lists = () => log().filter(l => l.startsWith('gh pr list --state open --limit 100 ')).length

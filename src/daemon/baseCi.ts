@@ -6,7 +6,7 @@ import type { PR } from '../shared/types.ts'
 
 export type BaseRed = { sha: string; failed: string[] }
 const TTL = () => Number(process.env.LAKI_BASE_CI_MS) || 10 * 60_000 // tests' shorter
-const seen = new Map<string, { at: number; red?: BaseRed }>()
+const seen = new Map<string, { at: number; red: Promise<BaseRed | undefined> }>() // the call itself: scans at once share one
 type Run = { name?: unknown; conclusion?: unknown; at?: unknown }
 const FAILED = new Set(['failure', 'timed_out', 'startup_failure'])
 
@@ -19,7 +19,7 @@ export async function baseFails(at: At, pr: Pick<PR, 'url' | 'base'>): Promise<B
   const key = `${at.host ?? ''} ${u.host}/${repo} ${pr.base}`
   const had = seen.get(key)
   if (had && Date.now() - had.at < TTL()) return had.red
-  const red = await exec(at, 'gh', ['api', `repos/${repo}/commits/${encodeURIComponent(pr.base)}/check-runs?per_page=100`, '--hostname', u.host, '--jq', '{sha: (.check_runs[0].head_sha // ""), runs: [.check_runs[] | {name, conclusion, at: .started_at}]}'], { timeout: 15000, why: 'base' }).then(r => {
+  const red = exec(at, 'gh', ['api', `repos/${repo}/commits/${encodeURIComponent(pr.base)}/check-runs?per_page=100`, '--hostname', u.host, '--jq', '{sha: (.check_runs[0].head_sha // ""), runs: [.check_runs[] | {name, conclusion, at: .started_at}]}'], { timeout: 15000, why: 'base' }).then(r => {
     const j = JSON.parse(r.stdout) as { sha?: unknown; runs?: Run[] }
     // a check run again on that commit: its newest counts
     const last = new Map<string, Run>()

@@ -25,8 +25,11 @@ test('nextStep: what waits for you comes first, then what broke, then what moves
   const setup = ws({ setupFail: { code: 3, tab: 's', at: 1, lines: ['npm ERR! no'] }, stat: { add: 1, del: 0, files: 1, dirty: 1 } }) // F82
   assert.deepEqual([nextStep(setup, [tab({})])!.label, nextStep(setup, [tab({})])!.tip, boardCol(setup, [])], ['Run setup again', 'Its setup script ended with code 3: npm ERR! no', 'fix'])
   assert.deepEqual([id(setup, [tab({ status: 'running' })]), id(setup, [tab({ status: 'waiting' })]), id(ws({ ...setup, setup: true }))], ['working', 'answer', 'ship'])
-  const red = nextStep(ws({ pr: pr({ checks: 'fail', base: 'main', baseRed: { sha: 'b1', names: ['test', 'lint'] } }) }), [])! // F81
+  const redPR = { pr: pr({ checks: 'fail', base: 'main', baseRed: { sha: 'b1', names: ['test', 'lint'] } }) }
+  const red = nextStep(ws({ ...redPR, autoFix: true }), [])! // F81
   assert.deepEqual([red.id, red.label, red.busy, red.tip], ['wait', 'Red on main too', true, '#7: test, lint fail there as well: Fix failing CI waits until that passes'])
+  const yours = nextStep(ws(redPR), [])! // F98: the switch off: yours to send
+  assert.deepEqual([yours.id, yours.label, yours.tone, yours.tip], ['ci', 'Fix CI', 'ask', "Fails on main too: test, lint. Not this branch's, it seems: a click still sends #7's to the agent"])
   assert.equal(id(ws({ pr: pr({ review: 'CHANGES_REQUESTED' }) })), 'review')
   assert.equal(id(ws({ pr: pr({ checks: 'pending' }) })), 'wait')
   assert.equal(id(ws({ pr: pr({ checks: 'cancelled' }) })), 'wait') // never Merge: they didn't pass
