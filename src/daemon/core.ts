@@ -1228,7 +1228,7 @@ export async function exec(at: At, cmd: string, args: string[], { why, ...o }: {
 export async function branches(projectRef: string, of?: string, base?: string) {
   const p = findProject(projectRef)
   if (p.git === false) return { current: '', branches: [], main: '', out: {} }
-  const [current, list, head] = await Promise.all([git(p, 'rev-parse', '--abbrev-ref', 'HEAD'), git(p, 'branch', '--format=%(refname:short)'), git(p, 'symbolic-ref', '--short', '-q', 'refs/remotes/origin/HEAD').catch(() => '')])
+  const [current, list, head] = await Promise.all([git(p, 'rev-parse', '--abbrev-ref', 'HEAD'), git(p, 'branch', '--sort=-committerdate', '--format=%(refname:short)') /* M41: the newest work first */, git(p, 'symbolic-ref', '--short', '-q', 'refs/remotes/origin/HEAD').catch(() => '')])
   const all = list.split('\n').filter(Boolean)
   const name = head.replace(/^origin\//, '')
   const main = [name, 'main', 'master'].find(b => b && all.includes(b)) ?? (head || current)

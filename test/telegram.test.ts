@@ -660,6 +660,38 @@ test("M36: /new --branch and the menu's On branch start on a local branch as it 
   assert.equal((await on('fix/later')).length, 1)
 })
 
+test("M41: On branch lists the branches by their last commit, a page at a time", async t => {
+  const { b, rig } = await paired(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const names = Array.from({ length: 10 }, (_, i) => `b${i}`)
+  const day = (d: number) => `2026-01-${String(d).padStart(2, '0')}T10:00:00Z`
+  const at = (x: string, d: number) => {
+    const tree = execFileSync('git', ['-C', rig.repo, 'rev-parse', 'HEAD^{tree}'], { encoding: 'utf8' }).trim()
+    const sha = execFileSync('git', ['-C', rig.repo, 'commit-tree', tree, '-m', x], { encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', GIT_AUTHOR_DATE: day(d), GIT_COMMITTER_DATE: day(d) } }).trim()
+    execFileSync('git', ['-C', rig.repo, 'branch', x, sha])
+  }
+  for (const [i, x] of names.entries()) at(x, i + 1)
+  at('zz/newest', 28)
+  await rig.rpc('telegramSet', { level: 'control' })
+  const keys = (c: Call) => (c.body.reply_markup?.inline_keyboard ?? []).flat() as { text: string; callback_data: string }[]
+  const press = async (c: Call, label: RegExp) => {
+    const n = b.of('editMessageText').length
+    b.tap(keys(c).find(x => label.test(x.text))!.callback_data)
+    return (await until(() => b.of('editMessageText')[n], `${label}'s view`))!
+  }
+  const n = b.of('sendMessage').length
+  b.message('/menu')
+  const menu = (await until(() => b.of('sendMessage')[n], 'the menu'))!
+  const list = (c: Call) => keys(c).flatMap(k => (k.text.startsWith('🌿') ? [k.text.slice(3)] : []))
+  const first = await press(await press(menu, /^📁 /), /On branch/)
+  assert.deepEqual(list(first), ['zz/newest', 'b9', 'b8', 'b7', 'b6', 'b5', 'b4', 'b3'])
+  assert.ok(keys(first).some(k => k.text === '1/2'))
+  const second = await press(first, /^▶$/)
+  assert.deepEqual(list(second), ['b2', 'b1', 'b0'])
+  assert.deepEqual(list(await press(second, /^◀$/))[0], 'zz/newest')
+  assert.deepEqual((await rig.rpc('branches', { project: p.id })).branches.slice(1, 3), ['zz/newest', 'b9'], "main's own commit is the newest")
+})
+
 test("P4: a topic per workspace: needs the bot's topics; its pushes in it, plain words there to its agent, gone with the workspace", async t => {
   const { b, rig } = await paired(t, {}, { topics: true })
   await rig.rpc('telegramSet', { topics: true })
