@@ -53,6 +53,29 @@ test('issue.labeled: the first read a baseline; each new label once, not a PR’
   assert.equal((await mark()).id, 13)
 })
 
+test("issue.labeled: a project whose read hangs holds up its own events alone, never another project's", async t => {
+  const rig = await fresh(t, { env: { LAKI_ISSUE_TICK_MS: '150' } })
+  const slow = join(rig.home, 'slow')
+  execFileSync('git', ['init', '-q', '-b', 'main', slow])
+  execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:o/slow.git'], { cwd: slow })
+  execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:o/repo.git'], { cwd: rig.repo })
+  const gh = join(rig.home, 'gh')
+  mkdirSync(gh, { recursive: true })
+  writeFileSync(join(rig.home, 'bin/gh'), `#!/bin/sh\ncase "$*" in *o/slow/issues/events*) echo x >> "$HOME/slow-reads"; exec sleep 18 ;; esac\nexec "${fileURLToPath(new URL('fakes/gh', import.meta.url))}" "$@"\n`, { mode: 0o755 })
+  writeFileSync(join(gh, 'issue-events.json'), JSON.stringify([labeled(10, 1, 'laki')]))
+  await rig.rpc('projectAdd', { path: slow }) // the first in the list: read before the other
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { workflows: true })
+  await rig.rpc('flowSave', { id: 'lab', text: '# Lab\nruns in: main · on: issue.labeled\n\n## start\nnext: e\n\n## e\nend: success\n' })
+  await until(async () => (await rig.rpc('state')).projects.find((x: any) => x.id === p.id).issueMark?.id === 10, "the other's baseline", 5000)
+  writeFileSync(join(gh, 'issue-events.json'), JSON.stringify([labeled(11, 2, 'laki'), labeled(10, 1, 'laki')]))
+  const heard = async () => (await rig.rpc('widgetEvents')).filter((e: any) => e.event === 'issue.labeled').length
+  await until(async () => (await heard()) === 1, "the other's label", 5000)
+  await sleep(350) // two ticks more
+  assert.equal(await heard(), 1, 'once')
+  assert.equal(readFileSync(join(rig.env.HOME, 'slow-reads'), 'utf8'), 'x\n', 'the hung one: one read at a time')
+})
+
 test("issue.labeled on an SSH host's project: its origin read there, gh asked from this Mac", async t => {
   const rig = await fresh(t, { env: { LAKI_ISSUE_TICK_MS: '150' } })
   execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:o/repo.git'], { cwd: rig.repo })
@@ -438,6 +461,22 @@ test("R33: an event that came while its tab worked: its run ends with its own tu
   await rig.rpc('send', { target: tab.id, text: 'second' })
   assert.match((await rig.rpc('scheduleRun', { id: b.id })).what, /^queued for its tab/)
   assert.equal((await until(async () => ((await rig.rpc('state')).runs ?? []).find((x: any) => x.schedule === b.id && x.state === 'done'), 'its run ends')).said, 'answer: look again')
+  // two of one task waiting, the same words: the first typed in ends with its turn while the other still waits
+  const c = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: ws.id, name: 'Twice', prompt: 'look twice', when: 'every day at 3am' })
+  await rig.rpc('send', { target: tab.id, text: 'third' })
+  for (let i = 0; i < 2; i++) assert.match((await rig.rpc('scheduleRun', { id: c.id })).what, /^queued for its tab/)
+  const [newer, older] = await until(async () => (x => x.length === 2 && x.every((r: any) => r.state === 'done') && x)(((await rig.rpc('state')).runs ?? []).filter((r: any) => r.schedule === c.id)), 'both end')
+  assert.deepEqual([older.said, newer.said], ['answer: look twice', 'answer: look twice'])
+  assert.ok(newer.endedAt - older.endedAt > 1500, 'each with its own turn')
+  // an event that joins the queued message after the turn before ended, before it's typed in (0.8 s): not that turn's either
+  const post = async (id: string) => (b => fetch(`http://127.0.0.1:${port}/hook/gh`, { method: 'POST', body: b, headers: { 'x-github-event': 'issues', 'x-github-delivery': id, 'x-hub-signature-256': `sha256=${createHmac('sha256', g.secret).update(b).digest('hex')}` } }))(JSON.stringify({ id }))
+  await rig.rpc('send', { target: tab.id, text: 'fourth' })
+  await post('d-2')
+  await until(async () => (await st()).queue?.length === 1, 'queued: it works')
+  await until(async () => (await st()).status === 'idle', 'the turn before ended')
+  await post('d-3')
+  const three = await until(async () => (x => x.length === 3 && x.every((r: any) => r.state === 'done') && x)(((await rig.rpc('state')).runs ?? []).filter((r: any) => r.schedule === a.id)), 'their runs end')
+  for (const r of three.slice(0, 2)) assert.match(r.said, /^answer: (2 events: |Triage: look)/)
 })
 
 test('R33: a burst of events stays a message an agent can read: 15 in whole, 24 KB at most, the rest by their words', async t => {

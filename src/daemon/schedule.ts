@@ -1992,6 +1992,7 @@ export function eventsText(items: Gathered['items']) {
 }
 function gatherTo(tab: Tab, r: ScheduleRun, words: string, prompt: string): string {
   const item = { words, text: varsIn(tab, prompt) } // its {{branch}}… now: a queued message isn't filled in again
+  given.set(r.id, { at: Date.now() }) // now, not as it's typed in: it may join a queued one after the turn before ended
   const g = gathered.get(tab.id)
   const at = g?.text ? (tab.queue?.lastIndexOf(g.text) ?? -1) : -1 // still waiting in its queue (not typed in, not taken out)
   if (g && (g.timer || at >= 0)) {
@@ -2008,10 +2009,7 @@ function gatherTo(tab: Tab, r: ScheduleRun, words: string, prompt: string): stri
     const text = eventsText(n.items)
     try {
       if ('queued' in send({ target: tab.id, text, whenIdle: true })) n.text = text
-      else {
-        gathered.delete(tab.id) // typed in: the next ones are a message of their own
-        for (const x of n.runs) given.set(x.id, { at: Date.now() })
-      }
+      else gathered.delete(tab.id) // typed in: the next ones are a message of their own
     } catch (e) {
       gathered.delete(tab.id)
       const said = (e as Error).message
@@ -2031,12 +2029,17 @@ function gatherTo(tab: Tab, r: ScheduleRun, words: string, prompt: string): stri
   return `to its tab, ${tab.name}, with any events in the next ${GATHER_MS / 1000} s as one message`
 }
 // a run whose message is still held (a gathered one's window) or waiting in its tab's queue: a turn that ends now isn't its
-const given = new Map<string, { at: number; text?: string }>() // by its run, a prompt put in a tab that was there: when, and as it stands in the queue. ponytail: in memory, as gathered
+const given = new Map<string, { at: number; text?: string }>() // by its run, a prompt given to a tab that was there: when, and as it stands in the queue (a gathered one's: gathered). ponytail: in memory, as gathered
 const unsent = (r: ScheduleRun) => {
   const g = r.tab ? gathered.get(r.tab) : undefined
   const its = g?.runs.some(x => x.id === r.id) ? g : undefined
-  const text = its?.text ?? given.get(r.id)?.text
-  return !!its?.timer || (!!text && !!state.tabs.find(t => t.id === r.tab)?.queue?.includes(text))
+  if (its?.timer) return true
+  const queue = state.tabs.find(t => t.id === r.tab)?.queue ?? []
+  if (its?.text) return queue.includes(its.text)
+  const text = given.get(r.id)?.text
+  const n = text ? queue.filter(t => t === text).length : 0
+  // a task's prompt is often the same each time: n of it wait, the newest n runs' (the queue goes oldest first)
+  return n > 0 && state.runs!.filter(x => x.tab === r.tab && given.get(x.id)?.text === text).slice(0, n).some(x => x.id === r.id)
 }
 // the daemon stopping: each message still held goes to its tab's queue (state.json), typed in as it's free after the start
 export function gatherFlush() {
@@ -2099,8 +2102,8 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean, 
   }
   const endedAt = clock()
   const d = await wsStat({ ws: tab.workspace, fresh: true }).catch(() => null) // first: the entry changes at once, whole
-  const r = runOfTab(tab.id, but)
-  if (!r || r.state === 'stopped') return // T8: stopped at its time limit, it stays so
+  const r = now // not looked up again: a slow diff may outlast the next run of the tab, its end and its given
+  if (!state.runs?.includes(r) || r.state === 'stopped') return // T8: stopped at its time limit, it stays so
   const was = r.state
   const said = text?.trim().split('\n')[0].slice(0, 200)
   const pr = prOf(tab.workspace)
@@ -2151,7 +2154,7 @@ export function runOutcomes() {
   turnStarts.add(escDrop), turnEnds.add(escDrop) // R127
   const ended = (tab: Tab, but: (r: ScheduleRun) => boolean, st: RunState, last?: string, limit?: boolean, goesOn?: ScheduleRun['goesOn']) => void setTimeout(() => void runEnded(tab, st, last, limit, goesOn, but).catch(e => log(`run ${tab.id}: ${e.message}`)), Number(process.env.LAKI_RUN_ENDED_MS) || 1500).unref?.() // its usage meter is read a second after the end
   turnEnds.add((tab, o) => {
-    // the runs this turn isn't: one that waits now (its message is typed in before the 1.5 s are over), one typed in since
+    // the runs this turn isn't: one that waits now (its message is typed in before the 1.5 s are over), one given to the tab since
     const at = Date.now()
     const waits = new Set((state.runs ?? []).filter(r => r.tab === tab.id && unsent(r)).map(r => r.id))
     const but = (r: ScheduleRun) => waits.has(r.id) || (given.get(r.id)?.at ?? 0) > at
