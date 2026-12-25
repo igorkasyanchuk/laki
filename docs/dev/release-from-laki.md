@@ -83,6 +83,36 @@ register for `laki://` links.
 Still shared, as macOS keeps them by the app's id or for the whole Mac: its preferences domain (`dev.laki.app`), the
 Dock, notifications, and the screen: test windows show over your work for a few minutes.
 
+### The Intel app's smoke test
+
+It runs under Rosetta, which translates JavaScript's machine code as V8 makes it: a start of the daemon, the first
+opening of a page and the like take ten times as long as on arm64 (a hook 850 ms, not 60), and the daemon doesn't answer
+for seconds at a time. A new build's very first start also waits about 50 s while Rosetta translates the binary. On an M3, in seconds:
+
+| | arm64 | x64 | x64, the Mac busy |
+|---|---|---|---|
+| the window's screenshot (its splash, on x64) | 4 | 10 to 16 | 20 to 50 |
+| then: the window, connected | 0 | 11 to 26 | 27 to 68 |
+| the ask's notification | 1 | 27 to 39 | 22 to 44 |
+| the whole test | 14 | 120 to 160 | 190 to 400 |
+
+- **An ask made before the window is connected is never notified**: it's an event for the windows there are, not kept for
+  one that comes. The test waited 10 s for the window and went on without a word, then 30 s for the notification. 0.110.0
+  went out without its Intel app for that. Now it asks once the window has drawn the agent's terminal (its size changes).
+- **What a hook tells may get lost** there: a hook ends itself after 1 s so as never to hold an agent up (`hook.ts`), and its
+  start takes 0.85 s, 1.9 on a busy Mac. A connected window may miss an ask too: it posts one only if the daemon's
+  state shows the wait 0.8 s after the ask's event (`useDaemon.ts`, `post`); 40 ms on arm64, 1 to 8 s on x64. So on a
+  translated build the agent's answer and the ask have up to five goes, a minute each; on a native one, a single one.
+- *daemon already running*, *hasn't answered 3 pings in a row* and *the window isn't responding* are that slowness, not a
+  second Laki: a daemon too busy to answer in 1.5 s is started again, and the new one finds the lock and ends. The
+  daemon's own log is `daemon.out` in the test's folder (*the event loop was blocked for …*).
+- A wait that ends says what didn't come, then the load, the processes and the logs, then the reason once more: a run's
+  report has only its log's end. `resume` tries the stage again.
+- A test killed halfway leaves its window and daemon: the next one in that folder ends them first, and only them
+  (`scripts/smoke-home.ts`); one still running there is said, and left alone. By hand each run has a new folder, and the
+  next one ends what any before it left, and removes their folders.
+- By hand, on a build in `dist/mac`: `APP=$PWD/dist/mac/Laki.app bash scripts/pack-smoke.sh`, in a terminal.
+
 ## The dry run
 
 ```bash
