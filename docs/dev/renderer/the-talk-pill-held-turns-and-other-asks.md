@@ -28,3 +28,6 @@ after the ask cards and a night's rule (X32), before windows, asks and routes; i
 `whenOf`, at the start or the end. The pill shows it 2 s (Tab: a message instead), then `talk-remind` → `reminderAdd`; the
 phone's button calls it itself (Answer only too). No time: `remind` holds it, the pill listens once more (`remindWhen`), the
 phone's next recording within a minute is the time. Off with *Route by first words*. `test/talk.test.ts`.
+
+B37: with no hour said anywhere, a part of the day gets one (`PART`: morning 9am, afternoon 2pm, evening 6pm, night 8pm; its bare word at the end
+doesn't); щопонеділка…, щоранку, опівдні, опівночі, післязавтра are read too.

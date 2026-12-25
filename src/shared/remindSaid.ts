@@ -21,34 +21,43 @@ const DAYS: [string, string][] = [['понеділ(?:ок|ка)', 'monday'], ['�
 const EN_DAY = '(?:mon|tues|wednes|thurs|fri|satur|sun)days?'
 // one piece of a time; several in a row are one phrase
 const PIECE = [
-  `(?:every|each)\\s+(?:${N}\\s+(?:minutes?|hours?)|day|week ?day|hour|${EN_DAY})`, 'daily|hourly|on weekdays|weekdays',
+  `(?:every|each)\\s+(?:${N}\\s+(?:minutes?|hours?)|day|week ?day|hour|morning|afternoon|evening|night|${EN_DAY})`, 'daily|hourly|on weekdays|weekdays',
   `in\\s+(?:half an hour|${N}\\s+(?:minutes?|mins?|hours?|days?|weeks?))`,
-  `(?:on |next |this )?${EN_DAY}`, 'tomorrow|today|tonight', '(?:in the |this |at )?(?:morning|afternoon|evening|night)',
+  `(?:on |next |this )?${EN_DAY}`, '(?:the )?day after tomorrow|tomorrow|today|tonight', '\\d{1,2}\\s+in the (?:morning|afternoon|evening)', '(?:in the |this |at )?(?:morning|afternoon|evening|night)',
   `(?:at|by)\\s+(?:noon|midnight|${HOUR})(?:\\s*(?:[ap]\\.?m\\b\\.?|o['’]?clock))?`, '\\d{1,2}(?:[:.]\\d{2})?\\s*[ap]\\.?m\\b\\.?', '\\d{1,2}:\\d{2}',
-  `щодня|кожн(?:ого|ий|ої) (?:дня|день|${DAYS.map(d => d[0]).join('|')})`, `через\\s+(?:пів\\s?години|годину|хвилину|день|тиждень|${N}\\s+(?:хвилин[уи]?|хв|годин[уи]?|год|дн[іяв]+|тижн[іяв]+))`,
-  `(?:(?:в|у|на)\\s+)?(?:${DAYS.map(d => d[0]).join('|')})`, 'завтра|сьогодні', 'ранку|зранку|вранці|дня|вдень|в?вечор[аі]|[уі]?ввечері|увечері',
+  `щоранку|щовечора|що(?:${DAYS.map(d => d[0]).join('|')})`, '(?:о\\s+)?(?:опівдні|опівночі|півдні|півночі)', `щодня|кожн(?:ого|ий|ої) (?:дня|день|${DAYS.map(d => d[0]).join('|')})`, `через\\s+(?:пів\\s?години|годину|хвилину|день|тиждень|${N}\\s+(?:хвилин[уи]?|хв|годин[уи]?|год|дн[іяв]+|тижн[іяв]+))`,
+  `(?:(?:в|у|на)\\s+)?(?:${DAYS.map(d => d[0]).join('|')})`, 'післязавтра|завтра|сьогодні', 'ранку|зранку|вранці|дня|вдень|в?вечор[аі]|[уі]?ввечері|увечері',
   `(?:о|об|в|у|на)\\s+${HOUR}(?:\\s+(?:годині|год))?`,
 ].join('|')
 const PHRASE = `(?<![\\p{L}\\d])(?:${PIECE})(?:[\\s,]+(?:${PIECE}))*(?![\\p{L}\\d'’:])`
 
-// a phrase as when.ts reads it: English, digits, am and pm
-function english(phrase: string) {
+// a phrase as when.ts reads it: English, digits, am and pm. now: for the day after tomorrow, a day by its name there. guess
+// (B37): a part of the day with no hour gets one (PART); its word alone (plan the evening) doesn't: it's no time yet
+const PART: [RegExp, string][] = [[/tonight|(?<!mid)night(?!ly)/, '8pm'], [/evening|[уі]?ввечері|увечері|щовечора/, '6pm'], [/afternoon|вдень/, '2pm'], [/morning|зранку|вранці|щоранку/, '9am']]
+function english(phrase: string, now: number, guess = false) {
   let s = phrase.toLowerCase().replace(/[’ʼ]/g, "'").replace(/,/g, ' ').replace(/([ap])\.m\b\.?/g, '$1m').replace(/\s*o'?clock/g, '')
   s = s.replace(/через\s+пів\s?години|in half an hour/g, 'in 30 minutes').replace(/через\s+(?=годину|хвилину|день|тиждень)/g, 'in 1 ').replace(/через/g, 'in')
+  const part = guess && !/^(?:morning|afternoon|evening|night)$/.test(s.trim()) ? PART.find(([re]) => re.test(s))?.[1] : undefined
+  s = s.replace(/\b(every|each) (?=morning|afternoon|evening|night)/g, 'every day ').replace(/щоранку/g, 'every day вранці').replace(/щовечора/g, 'every day ввечері').replace(new RegExp(`що(?=${DAYS.map(d => d[0]).join('|')})`, 'gu'), 'every ')
+  s = s.replace(/(?:о\s+)?(?:опівдні|півдні)/g, 'at noon').replace(/(?:о\s+)?(?:опівночі|півночі)/g, 'at midnight')
+  const after = /післязавтра|(?:the )?day after tomorrow/g
+  if (after.test(s)) s = s.trim().replace(after, '') ? s.replace(after, new Date(now + 2 * 864e5).toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase()) : 'in 2 days'
   s = s.replace(/щодня|кожн(?:ого|ий) (?:дня|день)/g, 'every day').replace(/кожн(?:ого|ий|ої)/g, 'every')
   for (const [re, en] of DAYS) s = s.replace(new RegExp(`(?:(?<!\\p{L})(?:в|у|на)\\s+)?${re}`, 'gu'), en)
   s = s.replace(/завтра/g, 'tomorrow').replace(/сьогодні/g, 'today').replace(/годині/g, '').replace(/(?<=\d\s*|\p{L}\s)(?:хвилин[уи]?|хв)(?!\p{L})/gu, 'minutes').replace(/(?<=\d\s*|\p{L}\s)(?:годин[уи]?|год)(?!\p{L})/gu, 'hours')
   s = s.replace(/(?<!\p{L})(?:дн[ів]+|день)(?!\p{L})/gu, 'days').replace(/тиждень|тижн[іяв]+/g, 'weeks').replace(new RegExp(`(?<!\\p{L})(?:о|об|в|у|на)\\s+(?=${HOUR})`, 'gu'), 'at ')
   s = s.replace(/(?<=in \d+|in [\p{L}']+) дня/gu, ' days')
   s = s.replace(/[\p{L}']+/gu, w => (w in NUM ? String(NUM[w]) : w)).replace(/\bby\b/g, 'at').replace(/(\d)\.(\d\d)/g, '$1:$2')
-  const pm = /tonight|afternoon|evening|night(?!ly)|дня|вдень|вечор|ввечері|увечері/.test(s)
+  s = s.replace(/(?<!at |\d|:)(\d{1,2}) (?=in the (?:morning|afternoon|evening))/, 'at $1 ')
+  const pm = /tonight|afternoon|evening|(?<!mid)night(?!ly)|дня|вдень|вечор|ввечері|увечері/.test(s)
   const am = /morning|ранку|вранці/.test(s)
-  s = s.replace(/tonight/g, 'today').replace(/(?:in the |this |at )?(?:morning|afternoon|evening|night)\b|зранку|ранку|вранці|дня|вдень|в?вечор[аі]|[уі]?ввечері|увечері/g, ' ')
+  s = s.replace(/tonight/g, 'today').replace(/(?:in the |this |at )?(?:morning|afternoon|evening|(?<!mid)night)\b|зранку|ранку|вранці|дня|вдень|в?вечор[аі]|[уі]?ввечері|увечері/g, ' ')
   if (am || pm) s = s.replace(/(at \d{1,2}(?::\d\d)?|(?<!\d)\d{1,2}:\d\d)(?!\d|:|\s*[ap]m)/, (t, h: string) => (+/\d+/.exec(h)![0] > 12 ? t : `${h}${pm ? 'pm' : 'am'}`))
+  if (part && !/\d|noon|midnight|hourly/.test(s)) s += ` ${part}`
   return s.replace(/\s+/g, ' ').trim()
 }
 type When = { at: number; every?: string }
-const read = (phrase: string, now: number): When | undefined => (r => ('error' in r ? undefined : r))(whenOf(english(phrase), now))
+const read = (phrase: string, now: number, guess = false): When | undefined => (r => ('error' in r ? undefined : r))(whenOf(english(phrase, now, guess), now))
 
 export type RemindCall = { method: 'reminderAdd'; params: { text: string; at: number; every?: string }; to: string }
 export type RemindAsk = { ask: string; text: string; when: string } // when: what was said of it (tomorrow), before the time
@@ -64,11 +73,13 @@ export function remindCall(words: string, now = Date.now()): RemindCall | Remind
   const tail = last !== head && last?.end === rest.length ? last : undefined // one inside is a word of it: the 5pm meeting
   const without = (...cut: (typeof all)[number][]) =>
     cut.toSorted((a, b) => b.i - a.i).reduce((t, c) => `${t.slice(0, c.i)} ${t.slice(c.end)}`, rest).replace(/\s+/g, ' ').replace(/^[\s,:–—-]*(?:(?:to|that|about|про|що|щоб)\s+)?/i, '').replace(/[\s,:–—-]+$/, '')
-  for (const c of [head && [head], head && tail && [head, tail], tail && [tail]]) {
-    const w = c && read(c.map(x => x.s).join(' '), now)
-    const text = w && without(...c)
-    if (w && text) return callOf(text, w)
-  }
+  // an hour said wins (tomorrow morning … at 10), then a part of the day's own; "remind Ann this evening" is a message
+  for (const guess of /^remind$/i.test(m[1]) ? [false] : [false, true])
+    for (const c of [head && [head], head && tail && [head, tail], tail && [tail]]) {
+      const w = c && read(c.map(x => x.s).join(' '), now, guess)
+      const text = w && without(...c)
+      if (w && text) return callOf(text, w)
+    }
   if (/^(?:remind|reminder)$/i.test(m[1]) || QUESTION.test(rest)) return
   const day = head ?? tail // a day and no time (tomorrow): kept for the answer
   const text = day ? without(day) : without()
@@ -77,8 +88,9 @@ export function remindCall(words: string, now = Date.now()): RemindCall | Remind
 // what's said to When?: a time, or an hour alone, with the day said before it
 export function remindWhen(a: RemindAsk, said: string, now = Date.now()): RemindCall | undefined {
   const t = said.trim().replace(/[.!?…]+$/, '')
-  for (const s of [a.when && `${a.when} ${t}`, a.when && `${a.when} at ${t}`, t, `at ${t}`]) {
-    const w = s ? read(s, now) : undefined
-    if (w) return callOf(a.text, w)
-  }
+  for (const guess of [false, true])
+    for (const s of [a.when && `${a.when} ${t}`, a.when && `${a.when} at ${t}`, t, `at ${t}`]) {
+      const w = s ? read(s, now, guess) : undefined
+      if (w) return callOf(a.text, w)
+    }
 }

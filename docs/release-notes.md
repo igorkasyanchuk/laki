@@ -48,6 +48,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A PR whose failing checks fail on its base branch too says so on *Fix CI*, with *Fix failing CI* off as well.
 - When an agent's turn ends, its bot is told what changed as well as what the agent says: *+120 −8 in 5 files, 2 not committed*, or *no file changed*.
 - `laki answer <ws>` shows what an agent asks and its choices in a terminal; with a number it answers, and a no takes your words. One that asks something else by then is refused.
+- A reminder said with a part of the day and no hour is set at once: *tomorrow morning* is 9:00, *this afternoon* 14:00, *Friday evening* 18:00, *tonight* 20:00. In Ukrainian too, with *щопонеділка*, *опівдні*, *опівночі* and *післязавтра*.
 
 ## 0.111.0 · Dec 25, 2026
 
