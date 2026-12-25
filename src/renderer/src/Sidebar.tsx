@@ -243,7 +243,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   // the Needs you list's cards: answered as main's notification actions do (answer refuses a menu that changed)
   const needsApi: NeedsApi = {
     toast: (text, undo) => toast(text, undo),
-    botOpen: id => setDialog({ bots: id }), // Bots (Labs): one that asks you
+    botOpen: (id, thread) => setDialog({ bots: id, thread }), // Bots (Labs): one that asks you
     cold: settings.coldHint !== false,
     left: { open: w => (setDialog(null), setWsId(w.id), narrow && setSideOpen(false)), ship: w => (setWsId(w.id), setDialog('ship')), rm: w => void rmWs(w) }, // F65
     suggest: api.answerOnly ? undefined : (w, s, act) => call<{ made?: string }>('suggestAnswer', { ws: w.id, id: s.id, act }).then(r => r.made && (setDialog(null), setWsId(r.made), narrow && setSideOpen(false)), () => {}), // F73: call says why

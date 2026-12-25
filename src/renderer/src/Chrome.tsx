@@ -14,7 +14,7 @@ import { ciText, type FixWhat, type PRAct, prState, REVIEW } from './Info'
 import { type Action, botsOf, type Dialog, extOf, type Find, flowsOf, notesOf, type Place, type RailKind, settingsOf, specsOf, STATE_WORDS, STEP_ICON, tabGlyph, type Timer, type Watch, wsName } from './appCtx'
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { counted, flowWaits, nextStep, popupWaits, stackAbove, type Step } from '../../shared/nextStep'
+import { botCards, counted, flowWaits, nextStep, popupWaits, stackAbove, type Step } from '../../shared/nextStep'
 import { api, bridge, openExternal, pageNow } from './api'
 import { hc, autoColor, initials, type PageKey, pageToggle, railPage, spins } from './text'
 import { ICON_WIDTHS, iconLook, isIconName } from '../../shared/icons'
@@ -356,7 +356,7 @@ export function chromeOf(r: ChromeIn) {
     { label: 'Show the list', icon: 'sidebar', run: () => setStrip(railKind) },
     { label: at === 'left' ? 'Move it to the right' : 'Move it to the left', icon: at === 'left' ? 'chevronsRight' : 'chevronsLeft', run: () => setStrip(railKind, at === 'left' ? 'right' : 'left') },
   ]
-  const needN = needing.filter(t => counted(t)).length + flowWaits(view).length + popupWaits(view).length // M9: the runs that ask you too; F36: the windows
+  const needN = needing.filter(t => counted(t)).length + flowWaits(view).length + popupWaits(view).length + botCards(view).length // M9: the runs that ask you too; F36: the windows
   const stripNeeds = strip && new Set(needing.map(t => t.workspace)) // the Dock's list: its rows' dots
   const stripBar = strip && (
     <nav className={`side-strip ${strip}`} aria-label={railKind === 'shells' ? 'Terminals' : 'Browsers'} onContextMenu={e => (e.preventDefault(), openMenu(e, stripMenu(strip)))}>

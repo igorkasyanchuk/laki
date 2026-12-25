@@ -21,6 +21,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/botSlash.ts` | F75: a bot's chat's slash commands, pure: `SLASH`, `parseSlash`, `slashNo`, `snoozeOf` (the Bots page and botWork.ts `botSlash`) |
 | `src/shared/botDoing.ts` | U167: what a bot does now, in words: `doingKey` (a tool call's key, from a closed list), `botLine` (the one place that picks what its row says), `waitingLine`, `doingTip` |
 | `src/shared/botSteps.ts` | U169: a bot's step, pure: what may be in one (`stepOf`, `stepEnd`, `whyOf`, `fit`: 2 KB), its words and lines (`stepWords`, `stepRows`), a finished run (`groupWork`), who it gave work to (`delegateLine`) |
+| `src/shared/askWay.ts` | A130: whether a tool's question is a card in the chat or one kept for the Inbox (`askWay`), what makes two the same request (`askKey`), a typed answer as a pick (`typedPick`) |
 | `src/shared/runStart.ts` | R173: a scheduled run's start, pure: `startOf` (delivered, queued, working, finished, skipped, lost, from facts), `skipOn` and `skipTime` (what a skip waits on), `leftNothing` (the steps after which it may start again), `startSays` (its row's words) |
 | `src/shared/leftover.ts` | U168: `tabLife` (live, ended, archived, leftover) and `leftoversOf`, pure |
 | `src/shared/botLive.ts` | what works while you look elsewhere, from the view alone, pure: `botLiveWork` (U37: a bot's agents, commands and waiting tasks, BotLiveStrip over its box), `workspacePulse` (U38: a workspace's other tabs) |

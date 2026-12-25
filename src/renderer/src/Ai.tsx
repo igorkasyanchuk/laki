@@ -842,6 +842,7 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
             </div>
           </>
         )}
+        {m.ask?.until && !answered && <div className="muted small">Valid until {clock(m.ask.until)}, then nothing is done. Each is looked at again first.</div>}
         {vault && !answered && (
           <div className="ai-vault">
             {!bridge && <span className="muted small">Type it in Laki on your Mac.</span>}

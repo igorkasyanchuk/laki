@@ -117,11 +117,13 @@ export function waitsElsewhere(v: Pick<View, 'workspaces' | 'tabs' | 'projects' 
 // the remote page's icon badge (navigator.setAppBadge: the page's, and Web Push's payload for its service worker): what
 // Needs you counts, as the Dock's: Recording mode's hidden workspaces (veiled), a muted tab, a muted or archived workspace
 // and one not in the view aside
-export function badgeOf(v: Pick<View, 'workspaces' | 'tabs' | 'projects' | 'settings' | 'flows' | 'popups'>) {
+export function badgeOf(v: Pick<View, 'workspaces' | 'tabs' | 'projects' | 'settings' | 'flows' | 'popups' | 'bots'>) {
   const w = veiled(v as View)
   const live = new Set(w.workspaces.filter(heard).map(x => x.id))
-  return w.tabs.filter(t => counted(t) && !t.muted && live.has(t.workspace)).length + flowWaits(w).length + popupWaits(w).length
+  return w.tabs.filter(t => counted(t) && !t.muted && live.has(t.workspace)).length + flowWaits(w).length + popupWaits(w).length + botCards(w).length
 }
+// A130: a bot's cards that wait for your Yes (daemon/ownerAsk.ts), the oldest first: counted, in the Inbox; Needs you has its bot's row
+export const botCards = (v: Pick<View, 'bots'>) => (v.bots ?? []).flatMap(b => (b.cards ?? []).map(c => ({ ...c, bot: b.id, name: b.name }))).sort((a, b) => a.at - b.at)
 // M9: the workflow runs that ask you something themselves (an agent's ask in one is its tab's card), the oldest first:
 // Needs you's rows over the rest, and in every count; a muted, archived or Waiting on… workspace's aside. v: veiled
 export function flowWaits(v: Pick<View, 'flows' | 'workspaces'>): FlowView[] {

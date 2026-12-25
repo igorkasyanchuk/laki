@@ -171,8 +171,12 @@ test("bot powers: merge at the user's own word, a card from a routine, failing a
   assert.ok(!(await chat()).some((m: any) => m.ask && m.ask.picked === undefined), 'no card left')
   or.answers.push(call('laki_delete', { id: ws.id }), reply({ content: 'Left it.' }))
   await ask('delete deps')
-  assert.match(lastMsg(or.hits.at(-1)), /a delete needs the user's Yes/)
+  assert.match(lastMsg(or.hits.at(-1)), /one card in Laki's Inbox/) // A130
+  const del = (await chat()).findLast((m: any) => m.ask?.inbox)
   assert.ok((await rig.rpc('state')).workspaces.some((w: any) => w.id === ws.id), 'not deleted')
+  or.answers.push(reply({ content: 'Kept it.' }))
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: del.ask.id, n: 1 })
+  await until(async () => (await chat()).at(-1).text === 'Kept it.' && !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'it hears the No')
   or.answers.push(call('laki_bot_allow', { never: false }), reply({ content: 'Off.' }))
   await ask('ask me again')
   assert.equal(await never(), undefined)
@@ -846,7 +850,8 @@ test("bot powers: on its own turn only the workspaces it started act at once; an
   assert.equal(merged(58), 1)
   assert.equal((await open()).length, 0)
 
-  // never ask: another's merge, ship and archive refused from a routine (nothing done, no card), its own done
+  // never ask: another's merge and ship refused from a routine (nothing done, no card), its archive a card kept for the
+  // Inbox (A130), its own done
   or.answers.push(call('laki_bot_allow', { never: true }), reply({ content: 'On.' }))
   await rig.rpc('botAsk', { id: bot.id, text: 'never ask me' })
   await rig.rpc('scheduleSet', { id: s.id, prompt: 'all of it' })
@@ -857,11 +862,11 @@ test("bot powers: on its own turn only the workspaces it started act at once; an
   const results = or.hits.at(-1)!.body.messages.filter((m: any) => m.role === 'tool').map(text).join('\n')
   assert.match(results, /PR #58 is not my workspace's and never ask is on: not merged/)
   assert.match(results, /docs is not my workspace's and never ask is on: not shipped/)
-  assert.match(results, /docs is not my workspace's and never ask is on: not archived/)
+  assert.match(results, /one card in Laki's Inbox/)
   assert.equal(merged(58), 1, 'not again')
   assert.equal(merged(17), 2, 'its own: merged')
   assert.ok(!(await wsOf(other.id)).archived)
-  assert.equal((await open()).length, 0, 'no card')
+  assert.deepEqual((await open()).map((m: any) => [m.ask.act.kind, m.ask.inbox]), [['archive', true]], 'the archive’s card alone')
 
   // its Activity: what it did on its own, newest first, where each turn came from; the user's own word not in it; a
   // never ask Yes marked; the newest 500 kept; the window's alone

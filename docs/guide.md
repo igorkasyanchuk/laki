@@ -3319,15 +3319,19 @@ hears twice: that the other took it on, and what came of it once it's done (or t
 **At your word.** Each message says whose it is: yours, or Laki's, a routine's, another bot's, a workspace's,
 Telegram's below Control. On your own message it merges a PR (green; failing or running checks: a card), ships, or
 archives (with Restore) at once, and from a routine, a check-in or its own follow-up too, but then only a workspace
-it started: another one is a card that says "It isn't a workspace I started.", and Never ask me leaves it alone. Its
+it started: another one is a card that says "It isn't a workspace I started." Its
 *Activity* tab lists what it did on its own, by day (where each came from at the right; an archive's Restore, a closed
 helper tab's Reopen; *Open turn*: that turn as it was recorded, what started it, each tool it called with what came back,
 masked, and its answer and cost, kept 7 days, with *Ask about this turn* to ask the bot itself why), and
 the list shows "3 on its own today". The rest (another bot's ask,
 a failing PR, a routine, a delete) it asks about with one card, and does at your Yes; one question at a time, a typed
 yes or no answers it. *Never ask me* (Settings › General, or "never ask me" in its chat) stops the asking: it decides
-by its instructions and memory, does what a card would have asked as its turn ends and says what it chose; a delete,
-a failing PR's merge and your words passed to an agent it leaves to you, and a secret is still yours to type. Your
+by its instructions and memory, does what a card would have asked as its turn ends and says what it chose; a failing
+PR's merge it leaves to you, and a secret is still yours to type. What needs your Yes even then (a delete, archiving a
+workspace or closing a tab it didn't start, words sent as yours) is one card in its chat, in Needs you and in the menu
+bar's Inbox, valid for four hours, over a restart too: the exact list, a tick each. On your Yes Laki looks at each one
+again, leaves what an agent started working in since, says why, and does the rest once; the bot hears what came of it.
+Past its time nothing is done. A delete and your words are answered in Laki's window only. Your
 words to an agent go verbatim, once, marked as yours. A tab it opened for a helper of its own it closes without asking,
 once the helper is done and only if you never wrote in it; a tab of yours it never reuses, and asks before closing.
 With work handed to several agents it can wait on them together: a line over its box shows each one (✓ done, ◌ not yet, ✕

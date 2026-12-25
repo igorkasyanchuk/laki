@@ -51,6 +51,7 @@ import { actsToday, helperClose } from './botActs.ts'
 import { inboxTake, procsDrop, procsView } from './botWork.ts'
 import { doingOf } from './botDoing.ts'
 import { stepsWire } from './botSteps.ts'
+import { inboxBack, inboxOf } from './ownerAsk.ts'
 import { planBrief } from './plans.ts'
 import { artifacts } from './artifacts.ts'
 import { effortsSaid } from './accounts.ts'
@@ -1025,7 +1026,8 @@ export function botsView(): BotView[] | undefined {
     const f = factOf(b.id)
     const said = f.msgs.findLast(m => m.role === 'ai' || m.role === 'error')
     const last = f.msgs.at(-1)
-    const asks = asksYou(b.id)
+    const cards = inboxOf(b.id) // A130
+    const asks = asksYou(b.id) || cards.length > 0
     const lastSaid = said?.ask?.questions ? many(said.ask.questions) : said && plainLine(uiWords(doneAsked.has(b.id) ? said.text.replace(/^\s*Done:\s*/i, '') : said.text), 140) /* F15: a laki-ui block in words */ // R10: a Done: asked about: no notice yet
     const tasks = (b.tasks?.some(x => x.state === 'waiting' && !x.waitOn) ? b.tasks.map(waitGuess) : b.tasks)?.map(x => (x.spec ? { ...x, specShown: planBrief(x.spec.project, x.spec.slug) } : x)) // U13; A23: its spec's progress
     const claudeToken = signInOf(b)
@@ -1034,7 +1036,7 @@ export function botsView(): BotView[] | undefined {
     const qt = restTill(b, now()) // K5, L7
     const { usd: spentDay, guess } = botSpendToday(b) // L4: the bar's meter
     const capDay = botCapToday(b)
-    return { ...b, tasks, ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay, ...(guess && { spentEst: true as const }) }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
+    return { ...b, tasks, ...(cards.length && { cards }), ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay, ...(guess && { spentEst: true as const }) }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
       ...(n => n > 1 && { turns: n })(wake?.turns(b.id) ?? 0),
       state: f.busy || wake?.active(b.id) ? 'working' /* F9: a side chat that ended says nothing of another at work */ : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...((r => r.length && { refs: r })(said ? refsOf(b, said) : [])), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((w => w && { waits: w })(botsPaused() ? undefined : waitingOf(b))), ...((m => m && { ask: askCardOf(m) })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))),
       ...((d => d && { doing: d })(doingOf(b.id))) }
@@ -1062,12 +1064,13 @@ const ASK_LINE = 200
 const many = (qs: NonNullable<AiAsk['questions']>) => plainLine(`${qs.length} questions: ${qs[0].text}`, ASK_LINE) // U11
 function askCardOf(m: AiMsg): BotAskCard {
   const ask = { id: m.ask!.id, text: plainLine(m.text, ASK_LINE) }
+  if (m.ask!.inbox) return { ...ask, options: [], open: true }
   if (m.ask!.act?.kind === 'vault') return { ...ask, options: [], vault: true }
   if (m.ask!.perm && (m.text.includes('\n') || plainLine(m.text, Infinity).length > ASK_LINE)) return { ...ask, options: [], open: true }
   if (m.ask!.questions) return { ...ask, text: many(m.ask!.questions), options: [], open: true }
   return { ...ask, ...cardOpts(m.ask!.options), ...(m.ask!.act?.kind === 'batch' && { batch: m.ask!.act.text }) }
 }
-const openAsk = (msgs: AiMsg[]) => msgs.slice(msgs.findLastIndex(x => x.role === 'user') + 1).findLast(askOpen)
+const openAsk = (msgs: AiMsg[]) => msgs.slice(msgs.findLastIndex(x => x.role === 'user') + 1).findLast(askOpen) ?? msgs.findLast(m => m.ask?.inbox && askOpen(m))
 // U9: what a waiting bot waits on: a task it marked waiting, its soonest check-in or its routine's next run, whichever
 // first (a task: now)
 function nextOf(b: Bot): BotNext | undefined {
@@ -1304,7 +1307,7 @@ export function botPicked(q: NonNullable<BotSaid['asks']>, signal?: AbortSignal)
       if (wake!.busy(q.chat) || acting.has(id) || (askOpen(msgs[i]) && pick < 0)) return
       const over = after.findIndex((m, j) => j > pick && m.role === 'user') // the turn after your pick's (a wake-up's): not its answer
       const since = after.slice(pick + 1, over < 0 ? undefined : over)
-      const next = since.find(askOpen)
+      const next = since.find(x => askOpen(x) && !x.ask!.inbox)
       if (next) return void (id = next.ask!.id)
       const said = (l: AiMsg[]) => l.findLast(m => m.role === 'ai' || m.role === 'error')
       const last = said(since) ?? said(after)
@@ -1557,7 +1560,7 @@ export function botsWire(w: BotWake) {
   hearHooks.hears = botHears
   stepsWire() // U169
   evLoad()
-  setImmediate(asksBack) // R103: once main.ts has wired askHooks
+  setImmediate(() => (inboxBack(), asksBack())) // A130; R103: once main.ts has wired askHooks
   // a turn held as the last daemon went (turns.ts restoreHeldTurns): told once you say
   for (const t of state.tabs) if (t.riskHeld) unheld(t, true, () => botsCatchUp(), () => undid(t))
   followHooks.on = tab => !!followed(tab.workspace) && (!!ownerOf(state.workspaces.find(w => w.id === tab.workspace)) || !!tab.follows?.some(f => f.state !== 'told'))

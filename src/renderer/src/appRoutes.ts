@@ -53,7 +53,7 @@ export function routeLink(link: string, view: View, o: LinkTo) {
   else if (l?.to === 'watch') setDialog('watch')
   else if (l?.to === 'achievements') setDialog('achievements')
   else if (l?.to === 'ai') setDialog('ai')
-  else if (l?.to === 'bots') botsOn(view.settings) ? setDialog({ bots: l.id ?? '' }) : toast('Bots are off: Settings › General › Pages')
+  else if (l?.to === 'bots') botsOn(view.settings) ? setDialog({ bots: l.id ?? '', thread: l.thread }) : toast('Bots are off: Settings › General › Pages')
   else if (l?.to === 'about') setDialog('about')
   else if (l?.to === 'onboard') (setOnboard(o => ({ ...o, off: false })), setDialog('onboard'))
   else if (l?.to === 'desk') o.desk ? setDialog('desk') : toast('My Desk is off: Settings › General › Pages')

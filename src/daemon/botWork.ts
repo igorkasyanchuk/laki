@@ -40,6 +40,7 @@ import { fileSafe, freeIn } from './botKit.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
 import { workEnds } from './botSteps.ts'
+import { inboxTick } from './ownerAsk.ts'
 import { botSkip } from './runCheck.ts'
 import { CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
 import { dir, inRig } from './dir.ts'
@@ -113,6 +114,7 @@ const quietWas = new Set<string>() // K5: the bots quiet at the last tick
 export function botsTick(t = now()) {
   let moved = false
   joinTick(t) // A42
+  inboxTick(t) // A130
   for (const b of state.bots ?? []) {
     const due = b.wakes?.filter(w => w.at <= t) ?? []
     if (due.length) {

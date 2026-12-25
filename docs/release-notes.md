@@ -10,6 +10,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A scheduled task says whether its run really began: *Runs* tells sent, queued (and behind what), working and skipped apart, five minutes after it was handed over. One that was lost, or that its bot skipped over a release, a PR or a check that's over by then, starts again by itself, once, and only when its first try left nothing behind; after that one notice asks you.
 - A tab or a workspace left in Laki's list with nothing behind it (its workspace or project is gone) shows in the sidebar under *Leftovers*, with why and *Remove*, which takes only the row away and has Undo. `laki ls --json` no longer lists archived workspaces' tabs as if they were nobody's, and a workspace whose agents all ended fine has ✓, not an error's ✕.
 - After *Stop*, what you write to the agent goes to it at once again. A message left in its queue kept every later one waiting until *Resume queue*.
+- A bot with *Never ask me* on asks once for what still needs your Yes (a delete, archiving a workspace it didn't start, words sent as yours): one card in Needs you and the menu bar's Inbox with the whole list, valid for four hours. Before, it could only tell you in its chat that it hadn't done it.
 
 ## 0.111.0 · Dec 25, 2026
 
