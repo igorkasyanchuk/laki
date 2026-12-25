@@ -145,7 +145,7 @@ last answer there (`replyOn`: `gh api …/issues/<n>/comments -f body=`, `redact
 `agentNo` refuses an agent's `scheduleSet` that lists a login the task didn't have. A task's first read only sets `marks` and `seen`; a task on a project that isn't on GitHub (a host's: read at the tick) is
 refused. `onEvent`: once per id (`seen`, the last 50), the runs today first (held ones count: `perDay`), then a fork's
 is a `held` run (no workspace, a `scheduled` event once a gap at most; kept past the log's cap and the view's 50;
-`scheduleRelease`, the page's *Run it*, starts it in its place: yours only), then the gap since `ranAt` (W51: a run that started something, not a skip or one put off; one starting now, `starts`, is within it; logged skips, their event kept as a day limit's: `heldOn`), then `runSchedule`'s `event`: its words before
+`scheduleRelease`, the page's *Run it*, starts it in its place: yours only), then the gap since `ranAt` (W51: a run that started something, not a skip or one put off; one starting now, `starts`, is within it; logged skips, their event kept as a day limit's: `heldOn`; W65: so is one its bot may not take, `botHooks.may`, released or not), then `runSchedule`'s `event`: its words before
 what it did (`r.event`), `fillEvent` (shared/fence.ts: `{{event.url}}`, `.number`, `.branch` inline when plain, the
 title fenced under `untrusted`'s line, never inline; none named: *What started it: …* appended) and a PR's event's
 workspace linked to it (wsNew `linked`, guessed); no other PR is guessed from the prompt (wsNew `outside`: the title may name any). ponytail: an incoming webhook doesn't feed them yet; an SSH host's

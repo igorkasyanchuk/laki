@@ -1390,7 +1390,8 @@ async function startRun(s: Schedule, now: number, o: RunOpts): Promise<ScheduleR
       const b = state.bots?.find(x => x.id === s.askBot)
       const why = b ? (botHooks.may ? botHooks.may(s.askBot) : 'Bots are off') ?? (s.action === TIDY_ACTION && b.never ? 'Never ask me is on, and Tidy memory always asks you first' : undefined) : 'its bot is gone'
       if (why) {
-        Object.assign(r, { skipped: true, what: `skipped: ${why}` })
+        // W65: its event kept for a click, as a day limit's is: Run it, once the bot may
+        Object.assign(r, { skipped: true, what: `skipped: ${why}`, ...(o.event && { held: heldOn(s, o.event) }) })
         log(`scheduled task ${s.id}: ${r.what}`)
         return logRun(r)
       }

@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fillEvent } from '../src/shared/fence.ts'
-import { connect, fresh, localNoon, until } from './helpers.ts'
+import { connect, fresh, localNoon, openrouter, reply, sleep, until } from './helpers.ts'
 
 type Rig = Awaited<ReturnType<typeof fresh>>
 const runsOf = async (rig: Rig, id: string) => ((await rig.rpc('state')).runs as any[]).filter(r => r.schedule === id)
@@ -673,4 +673,35 @@ test('W49: three webhooks while its secret is locked: three runs, in order, as a
   await until(async () => (await bodies()).filter(Boolean).length === 3, 'three runs')
   assert.deepEqual(await bodies(), ['body-1-', 'body-2-', 'body-3-'])
   assert.equal((await taskOf(rig, s.id)).again, undefined)
+})
+
+// W65: Run it on a held event while the bot may not take it (paused): the event stays held, its body with it
+test('W65: a bot routine’s held event, released while bots are paused, is held still, after a restart too; released again it asks the bot once and counts one run', async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Seen.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Watcher' })
+  const { s, post } = await hooked(rig, { project: undefined, preset: undefined, ws: undefined, askBot: bot.id, trigger: { event: 'webhook', hook: 'in' } })
+  const asked = (n: number) => or.hits.filter(h => JSON.stringify(h.body.messages.at(-1)).includes(`body-${n}-`)).length
+  await post(1)
+  await until(() => asked(1) === 1, 'the first asked')
+  await post(2) // inside its gap
+  const [soon] = await runsOf(rig, s.id)
+  assert.match(soon.held.body, /body-2-/)
+  await rig.rpc('botsPause', { on: true })
+  assert.match((await rig.rpc('scheduleRelease', { run: soon.id })).what, /skipped: .*paused/)
+  await rig.stop()
+  await rig.start()
+  const held = (await runsOf(rig, s.id)).filter(r => r.held)
+  assert.equal(held.length, 1)
+  assert.match(held[0].held.body, /body-2-/)
+  assert.equal(asked(2), 0)
+  assert.equal((await taskOf(rig, s.id)).today.events, 1)
+  await rig.rpc('botsPause', { on: false })
+  await rig.rpc('scheduleRelease', { run: held[0].id })
+  await until(() => asked(2) === 1, 'asked')
+  await sleep(500)
+  assert.equal(asked(2), 1, 'once')
+  assert.deepEqual([(await runsOf(rig, s.id)).filter(r => r.held).length, (await taskOf(rig, s.id)).today.events], [0, 2])
 })
