@@ -1868,7 +1868,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const f = join(process.env.HOME ?? '', '.codex/sessions/2026/12/02/rollout-2026-12-02T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50.jsonl')
       const l = (payload: object) => `${JSON.stringify({ type: 'response_item', payload })}\n`
       const ran = (id: string, cmd: string, output: string) => l({ type: 'function_call', name: 'shell', arguments: JSON.stringify({ command: cmd }), call_id: id }) + l({ type: 'function_call_output', call_id: id, output: JSON.stringify({ output, metadata: { exit_code: 0 } }) })
-      appendFileSync(f, ran('st1', 'npm run lint', 'no problems') + ran('st2', 'npm run typecheck', 'src/theme.ts\nFound 0 errors in 48 files.'))
+      appendFileSync(f, ran('st1', 'npm run lint', 'no problems') + ran('st2', 'npm run typecheck', ['Found 0 errors in 48 files.', ...Array.from({ length: 29 }, (_, i) => `src/part-${i + 2}.ts`)].join('\n')))
       // V90: its turn is over: in one capsule, a click opens it
       await waitFor(() => hasText('.rd-work', '2 steps'), 'its capsule')
       await js("[...document.querySelectorAll('.rd-work')].at(-1).click()")
@@ -1878,6 +1878,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await nap(300)
       await js("[...document.querySelectorAll('.rd-tool')].at(-1).querySelectorAll('.rd-step-line button')[1].click()")
     }, async () => (await hasText('.rd-tool .rd-step pre', 'Found 0 errors')) && (await js<number>("document.querySelectorAll('.rd-step pre').length")) === 1],
+    // V99: that output's first 12 lines, then all of them in the chat itself (no box that scrolls), and folded again in sight
+    ['reader-step-all', async () => {
+      if (await hasText('.rd-step pre', 'src/part-13.ts')) throw new Error('more than its first lines')
+      await clickText('.rd-step button', 'Show all 30 lines')
+      await waitFor(() => hasText('.rd-step pre', 'src/part-30.ts'), 'all of it')
+      if (await js<boolean>("[...document.querySelectorAll('.rd-steps, .rd-step pre')].some(e => e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY !== 'visible')")) throw new Error('a scroll in the scroll')
+      await clickText('.rd-step button', 'Show less')
+      await nap(400)
+    }, () => js<boolean>("(b => (l => l.top >= b.top - 1 && l.bottom <= b.bottom)([...document.querySelectorAll('.rd-step-line')].at(-1).getBoundingClientRect()))(document.querySelector('.rd-step').closest('.reader-scroll').getBoundingClientRect())")],
     // U95: the pinned prompt list stays as its own empty area and its no-match row are clicked, and goes at the chat's
     ['peek-pin', async () => {
       if (!(await has('.rd-jump'))) readerSays('user_message', 'then the settings page'), readerSays('agent_message', 'Done: it follows the theme too.')

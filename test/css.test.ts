@@ -624,3 +624,12 @@ test('V98: a Show you form’s cards, rows and pair take Frosted’s glass, soli
   assert.match(css, new RegExp(`html\\.contrast\\[data-look='frosted'\\] ${on} \\{ background: var\\(--panel\\); border: 1px solid`))
   assert.match(css, /prefers-reduced-motion: no-preference\) \{[^@]*\.shown-card\.on::after \{ transition: scale [^}]*@starting-style \{ scale: 0\.6; \}/)
 })
+
+test('V99: nothing in a tool run scrolls by itself: no height cap, no overflow on its steps or their output', () => {
+  const css = sheet('reader.css')
+  for (const sel of ['.rd-steps', '.rd-tool pre']) {
+    const rule = new RegExp(`\\n${sel.replace('.', '\\.')} \\{([^}]*)\\}`).exec(css)?.[1]
+    assert.ok(rule, sel)
+    assert.doesNotMatch(rule, /max-height|overflow(-[xy])?:/, sel)
+  }
+})

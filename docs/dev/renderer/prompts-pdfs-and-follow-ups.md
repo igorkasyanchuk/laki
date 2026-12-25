@@ -75,7 +75,9 @@ out), a run's `ids` (each line's call) and `bad` (the lines that failed); ToolSt
 that opens, a run with a failed one at its first. The daemon's `chatStep { tab, id }` (gates as `chatRead`'s) reads the
 output from the chat's file then, by daemon/stepOut.ts (claude, codex, pi): secrets out (`redact`), 100 lines and 10 KB
 from each end at most, the middle left out and counted; `gone` when the file has none (still running, compacted). Lines
-of a chat Laki kept, and an ACP agent's, have no id: text alone.
+of a chat Laki kept, and an ACP agent's, have no id: text alone. Nothing in it scrolls by itself (V99, renderer
+stepLines.ts, pure): 12 lines of an output (a failed step's last 12) and 40 steps of a run (and every failed one), the rest
+with a click; Show less keeps the step's line in sight; it opens and shuts by ui.tsx' `Fold`.
 
 **Parsed chats in memory** (R138, meters.ts `readers`, `readersOld`): one goes 10 minutes after its last `chatRead` with its
 tab at rest, and the one read longest ago past 8, looked at in each read; the next read parses its file again, its `v` past

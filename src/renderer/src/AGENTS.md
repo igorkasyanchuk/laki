@@ -16,6 +16,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/pageRuns.ts` | A bot's pages, pure: R77 `RUNS` (2), `runOrAsk` (a Run with room runs; none: the running ones to ask about), `runInstead` (the picked one stopped, this one run); U69 `themeStale`; BotPage.tsx' PageRuns |
 | `src/renderer/src/accountMove.ts` | C29: the toast after the default account changed (`accountSwitched`: the open chats still on the one before, *Restart them*) and what came of it (`movedLine`) |
 | `src/renderer/src/ToolSteps.tsx` | C31: a tool run's lines in the Reader, each opening to what it returned (`chatStep`), a failed one first |
+| `src/renderer/src/stepLines.ts` | V99: what of a tool run is drawn before you ask for all of it (`outLines`, `runSteps`); pure |
 | `src/renderer/src/arrange.ts` | Keyboard ways for drags, pure (U71): `deskStep` (My Desk's Arrange: a cell or a size at a time inside the grid, undefined at an edge), `nudge` (Workflows' arrow keys: the picked blocks 10 px, Shift 50) |
 | `src/renderer/src/boardFilter.ts` | The Board's filter, pure (U72): `boardKeep` (a project, then words in a workspace's name, branch or project), `choicesOf` (an ask's choices a card may give: none for a multi-step, secret, guarded or risky one); Board.tsx, AgentMap.tsx |
 | `src/renderer/src/undoStack.ts` | An editor's undo and redo, pure (U74): `undoPush` (the future goes), `undoBack`, `undoRedo`, the last 50; Workflows' editor (⌘Z, ⌘⇧Z) |
