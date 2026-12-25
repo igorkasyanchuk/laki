@@ -411,7 +411,8 @@ export async function hookExpose(o: { on: boolean; via?: string; unsigned?: bool
   return hookList()
 }
 
+let issuing: Promise<void> | undefined // the pass under way: one that outlives its tick isn't joined by a second, which would read the same marks and say each label twice
 export function inboundStart() {
-  register('issueTick', Number(process.env.LAKI_ISSUE_TICK_MS) || 60000, () => issueTick(), { idle: 'slow' }) // tests' faster
+  register('issueTick', Number(process.env.LAKI_ISSUE_TICK_MS) || 60000, () => (issuing ??= issueTick().finally(() => (issuing = undefined))), { idle: 'slow' }) // tests' faster
   hookServe()
 }
