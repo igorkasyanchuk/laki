@@ -21,11 +21,13 @@ export function TurnFiles({ tab, api }: { tab: TabView; api: Api }) {
   const now = diff?.at === c.at ? diff : undefined
   useEffect(() => {
     if (open === undefined || asked.current === c.at || !api.turnFiles) return
-    asked.current = c.at
+    const at = c.at
+    asked.current = at
+    const got = (d: { of?: Map<string, FileDiff>; err?: string }) => asked.current === at && (d.err && (asked.current = undefined), setDiff({ at, ...d })) // a later turn's asked meanwhile: that one's
     const wait = setTimeout(() => setSlow(true), 200)
     void api
       .turnFiles(tab)
-      .then(t => setDiff({ at: c.at, of: diffByFile(t) }), (e: Error) => ((asked.current = undefined), setDiff({ at: c.at, err: e.message })))
+      .then(t => got({ of: diffByFile(t) }), (e: Error) => got({ err: e.message }))
       .finally(() => (clearTimeout(wait), setSlow(false)))
   }, [open, c.at, tab.id])
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {

@@ -319,6 +319,25 @@ test('R165: a menu before the paste, or before the Enter, gets no key; yours wai
   await until(() => wrote.length, 'its Enter')
   await new Promise(r => setTimeout(r, 300)) // nothing more: no second copy
   assert.deepEqual([wrote.splice(0), tab.queue], [['\r'], ['a PR fix']])
+  // a short one the menu ate, its letters in the working line's words (tokens): not in the box, so typed again, never its Enter alone
+  await clear()
+  onPaste = () => ((onPaste = () => {}), s.term.write(menu))
+  assert.equal(say('ok').steered, true)
+  await until(() => tab.queueMine?.length === 1, 'back')
+  assert.deepEqual(wrote.splice(0), ['ok'])
+  s.term.write('\x1b[2J\x1b[H✻ Working… (8s · 534 tokens · esc to interrupt)\r\n> ')
+  await s.flushed()
+  joinTurn(tab.id)
+  await until(() => wrote.length === 2, 'typed again')
+  assert.deepEqual([wrote.splice(0), tab.queue], [['ok', '\r'], ['a PR fix']])
+  // an answer in words, a menu drawn on the way: queued, and it asks still (running, its queue would go into the menu)
+  await clear()
+  r.status = 'waiting'
+  assert.equal((send({ target: tab.id, text: 'port 8080', whenIdle: true, steer: true, words: true }) as { sent?: boolean }).sent, true)
+  s.term.write(menu)
+  await until(() => tab.queueMine?.length === 1, 'back')
+  assert.deepEqual([wrote.splice(0), r.status], [[], 'waiting'])
+  r.status = 'running'
   // a /command of yours keeps the turn's end, and yours after it wait behind it
   tab.queue = ['/compact', 'then this']
   tab.queueMine = ['/compact', 'then this']

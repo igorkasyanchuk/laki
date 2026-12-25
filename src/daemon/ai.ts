@@ -654,7 +654,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     onAccepted?.() // in its chat from here
     const r = await dispatch(bot, t.id, ask, images, p.target, (o, was, ok) => aiAsk(o, rpc, was, ok), usd => botSpend(t.id, usd))
     const m = r?.here // it's in the chat already: the turn takes it over, or, refused, it goes (who sent it has the error and its words)
-    if (m) return aiAsk({ ...p, target: 'here' }, rpc, m).finally(() => m.routing && t.chat.includes(m) && (unsay(t, m), changed(t), setImmediate(() => drain(t)))) // no turn whose end sends what waited
+    if (m) return aiAsk({ ...p, text: ask, images, target: 'here' }, rpc, m).finally(() => m.routing && t.chat.includes(m) && (unsay(t, m), changed(t), setImmediate(() => drain(t)))) // no turn whose end sends what waited
     if (r) setImmediate(() => drain(t))
     if (r) return r.stopped ? Promise.reject(new Error('stopped')) /* as a turn's own Stop ends */ : r
   }

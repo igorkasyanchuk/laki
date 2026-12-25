@@ -23,7 +23,7 @@ import { keepAsked, rotateLog, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
 import * as clientLogMod from './clientLog.ts'
 import { HostPty, ptyClose, ptyEarly, ptyGone, ptyOn, ptySent } from './ptyHost.ts'
-import { aiTotals, API, restTill, stripHidden, wsShown, isAgent, isHiddenEvent, masked, maskSettings, onlyProjects, type Project, recorded, type Settings, type Tab, type View, type Workspace, unmasked } from '../shared/types.ts'
+import { aiTotals, API, restTill, agentWords, wsShown, isAgent, isHiddenEvent, masked, maskSettings, onlyProjects, type Project, recorded, type Settings, type Tab, type View, type Workspace, unmasked } from '../shared/types.ts'
 import { CAPS, oldName } from '../shared/caps.ts'
 import { VERSION } from '../shared/version.ts'
 import { meme } from './fun.ts'
@@ -712,7 +712,7 @@ const api = {
   voiceModels: () => voiceModels(), // Q11: OpenRouter's speech-to-text models and prices now (its public list), kept an hour
   send: async (p: Parameters<typeof core.send>[0] & { re?: unknown; mode?: string; from?: unknown; by?: string; byBot?: string; byClient?: string; model?: unknown; effort?: unknown; keep?: unknown; attached?: unknown; runs?: unknown /* A106: meant for the agent typed in that shell */ }) => {
     stringOnly(p.text, 'text')
-    if (p.from) p.text = stripHidden(p.text.replace(/\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[@-_])/g, '')).text // #6: another agent's words lose what can't be seen (a paste's do in the box), its colors whole
+    if (p.from) p.text = agentWords(p.text) // #6
     const to = core.resolveTarget(p.target)
     const by = core.tracked(to) || core.shellAgents.has(to.id) ? core.agentTab(p.from) : undefined // S63: another agent's message: signed with who sent it, its words fenced (queued as signed too), never the user's; R81: into a terminal of its own workspace, as typed (a command), no mail
     const mail = by ? mailPut(to.id, by, p.text, p.re) : undefined // A66: its id (and what it answers) in its head, kept for laki_inbox once it went

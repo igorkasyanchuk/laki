@@ -2069,6 +2069,12 @@ test("A110: a task given on: who follows its workspaces moves too; one out of th
   const tab = await until(() => rig.tab(w1.id), 'its agent')
   const add = (await A('botTasks', { op: 'add', text: 'fix the cart', ws: [w1.id, w2.id, mine.id] })).task
   await A('botTasks', { op: 'set', id: add.id, state: 'waiting', waitOn: 'agent', waitNote: 'its tests' })
+  // to one that is off: its workspaces stay with the one that hears them
+  const off = await rig.rpc('botAdd', { name: 'Off', projects: [p.id] })
+  await rig.rpc('botSet', { id: off.id, off: true })
+  const other = (await A('botTasks', { op: 'add', text: 'look at the cart', ws: [w1.id] })).task
+  assert.deepEqual((await rig.rpc('botTaskGive', { id: a.id, task: other.id, to: off.id })).stayed, [{ ws: w1.id, name: 'cart', why: 'Off is off' }])
+  assert.equal((await ws(w1.id)).keptBy, undefined)
   // the bot's own give: what you gave it stays
   const r = await rig.rpc('botTaskGive', { id: a.id, task: add.id, to: b.id })
   assert.deepEqual(r.stayed, [{ ws: w2.id, name: 'elsewhere', why: "not in Beta's projects" }])

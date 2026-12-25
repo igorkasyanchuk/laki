@@ -2,7 +2,7 @@
 // "Waiting for fix-cart / claude". From a closed list of tools alone: what crosses to the window is a key, a workspace's
 // id and times, never a word of a call's arguments, its result or the model's text; a tool not listed says nothing. The
 // daemon keeps the records (daemon/botDoing.ts). Pure: test/bot-doing.test.ts
-import { botLiveWork } from './botLive.ts'
+import { botIn, botLiveWork, followOf } from './botLive.ts'
 import { maskSecrets } from './secrets.ts'
 import type { BotView, TabView, WorkspaceView } from './types.ts'
 
@@ -102,7 +102,7 @@ export function waitingLine(bot: Lined, view: DoingView): { text: string; since?
     const w = short(view.workspaces.find(x => x.id === t?.workspace)?.name)
     return { text: `Waiting for ${[w, short(t?.name)].filter(Boolean).join(' / ')}`, since: on[0].since }
   }
-  const w = view.workspaces.find(x => !x.archived && (x.keptBy ?? x.fromBot)?.id === bot.id && !x.fromBot?.unfollowed && (x.check?.status === 'checking' || (x.pr?.state === 'OPEN' && x.pr.checks === 'pending')))
+  const w = view.workspaces.find(x => !x.archived && botIn(bot, x.project) && (f => f?.id === bot.id && !f.stopped && !f.unfollowed)(followOf(x)) && (x.check?.status === 'checking' || (x.pr?.state === 'OPEN' && x.pr.checks === 'pending')))
   return w && { text: `Waiting for checks${short(w.name) && ` in ${short(w.name)}`}` }
 }
 export type BotLine = { kind: 'off' | 'asks' | 'failed' | 'doing' | 'working' | 'waiting' | 'text'; text: string; since?: number; ago?: number /* when its last action ended */ }

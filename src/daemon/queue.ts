@@ -50,7 +50,7 @@ export function typeInto(s: Session, text: string | Promise<string>, enter = tru
       for (let i = 0; i < 40 && !s.term.modes.bracketedPasteMode && !s.exited; i++) await new Promise(r => setTimeout(r, 50))
       if (!s.term.modes.bracketedPasteMode) noPaste.add(s)
     }
-    if (fly?.stopped || fly?.menu || (fly && (await barred(s, fly)))) return false
+    if (fly?.stopped || fly?.menu || (fly && ((await barred(s, fly)) || fly.stopped))) return false // stopped: Stop all as it looked
     // R165: its text is in the agent's box already (a menu came up before its Enter, and is answered): its Enter alone
     const left = fly && leftIn.get(s)
     if (fly) leftIn.delete(s)
@@ -87,7 +87,8 @@ async function barred(s: Session, f: Flight) {
   return f.menu
 }
 // ponytail: by the screen: the paste's first words, or claude's [Pasted text #1]; gone from the box (the menu ate it): pasted again
-const inBox = (s: Session, t: string) => (x => /\[Pasted text/.test(x) || x.includes(t.trim().split('\n')[0].slice(0, 24)))(s.screenText(16))
+// Only from the box's own line down (the last with its prompt mark): a short one ("ok") is in the words above it too (tokens)
+const inBox = (s: Session, t: string) => (ls => (x => /\[Pasted text/.test(x) || x.includes(t.trim().split('\n')[0].slice(0, 24)))(ls.slice(Math.max(0, ls.findLastIndex(l => /^\s*[│|]?\s*[>❯›]/.test(l)))).join('\n')))(s.screenText(16).split('\n'))
 
 // what's typed into a tab: on an SSH host, with the images and files it names copied there (toHost); never fails
 // the agent variables ({{branch}}…, shared/types.ts AGENT_VARS) in a text going to a tab: an action's, a template's,
@@ -320,7 +321,7 @@ function undelivered(tab: Tab, f: Flight) {
   else lastSent.set(tab.id, first.last)
   const up = sessions.get(tab.id)
   // started again meanwhile (or alive, the write failed): as input's, it goes once it settles (sweepRunning delivers)
-  if (f.menu) void 0 // its turn goes on, or asks: as it is
+  if (f.menu) f.guard === 'words' && r.status === 'running' && (r.status = 'waiting') // its turn goes on, or asks: as it is (an answer in words: send said running)
   else if (!f.stopped && up && !up.exited && !up.killed) r.status = 'running'
   else if (first.began && r.status === 'running') r.status = 'idle' // no turn of its began
   save()

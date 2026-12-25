@@ -108,7 +108,7 @@ no end; an ACP agent that never says one has it dropped at its next words or cal
 `ws.keptBy` is the new bot (`by`: the bot that handed it on, not you), the giver's events, messages' turns and joins there
 are dropped (`keepDrop`, Take back's too), its spec (in a project the new one may use), `waitOn` and `waitNote` are copied
 (`after` isn't). Only a workspace the giver follows now goes, not one archived, hidden by Recording mode, or out of the
-other's projects; a bot's own give never passes on one you gave it (`keptBy` with no `by`); your click does. Those come
+other's projects, and none to a bot that is off (it hears nothing); a bot's own give never passes on one you gave it (`keptBy` with no `by`); your click does. Those come
 back as `stayed: [{ ws, name?, why }]`. The new bot gets one message: the task, each workspace with where it stands. No
 right moves: merge, ship and archive read `fromBot` (ai.ts `mine`).
 

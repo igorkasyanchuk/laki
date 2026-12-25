@@ -10,7 +10,7 @@ import { FIND, HELP, isBasic, PROJECT_FIND, projectHits, SECTIONS } from './sett
 import { type Collision, overlapLines } from './overlap.ts'
 import { diffText } from './diffText.ts'
 import { untestedText } from './lcov.ts'
-import { type Agent, PERMS, PERM_ASKS, withinCeiling, AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, HAND_KEYS, handOp, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
+import { type Agent, agentWords, PERMS, PERM_ASKS, withinCeiling, AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, HAND_KEYS, handOp, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
 import { logSays, type PageLogged } from './pageLog.ts'
 import { atOrThrow, stamp } from './when.ts'
 import { boolTests, parse as parseFlow, WORKFLOW_FORMAT } from './workflow.ts'
@@ -231,7 +231,7 @@ export async function askAgent(rpc: Rpc, target: string, question: string, me = 
   const [wref, tref] = target.split('/')
   const self = mine && (target === mine.id || (!!mine.alias && target.toLowerCase() === `@${mine.alias}`) || (wref === mine.workspace && (tref ? tref === mine.id || tref === mine.name : v0.tabs.find(t => t.workspace === wref && t.kind === 'agent')?.id === mine.id)))
   if (self) throw new Error("that's you: ask another agent (its turn can't start while yours waits)")
-  const text = `A question from ${who}${ws ? `, an agent in Laki's workspace ${ws.name ?? ws.id}` : ''}, sent with laki ask. Answer it in your reply: your reply goes back to it as this turn ends.\n\n${question}`
+  const text = agentWords(`A question from ${who}${ws ? `, an agent in Laki's workspace ${ws.name ?? ws.id}` : ''}, sent with laki ask. Answer it in your reply: your reply goes back to it as this turn ends.\n\n${question}`) // as the send keeps it: looked for by its text below
   // A65: an agent's ask is kept as it waits (one that would close a cycle refused before anything is sent), its end
   // drops it; the target read alone as the view moves (viewTick), not the whole view each second
   if (agent) await rpc('askWait', { target, on: true, minutes }).catch((e: Error) => { if (/^a cycle/.test(e.message)) throw e }) // an older daemon: no map

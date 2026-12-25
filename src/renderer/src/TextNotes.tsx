@@ -102,7 +102,7 @@ export function useTextNotes({ ws, here, path }: Where, on: boolean, onComment?:
     const all = draft?.note.trim() ? [...marks, draft] : marks
     if (!onComment || !all.length || sending) return
     setSending(true)
-    onComment(docNotes(path, here, all)).then(() => (notesDrop(key), setNotes({ marks: [], draft: null }), setEditing(false)), () => {}).finally(() => setSending(false)) // not sent: they stay (the send's own toast says why)
+    onComment(docNotes(path, here, all)).then(() => (notesDrop(key), was.current === key && (setNotes({ marks: [], draft: null }), setEditing(false))) /* another file's shown by now: its own notes stay */, () => {}).finally(() => setSending(false)) // not sent: they stay (the send's own toast says why)
   }
   const words = (m: DocNote) => <span className="art-sel" data-tip={m.quote}>“{m.quote}”</span>
   const list = live && (marks.length > 0 || !!draft) && (

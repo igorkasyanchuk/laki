@@ -972,6 +972,19 @@ test('W57: a step after another on the same files starts from its files, not fro
   const both = await wsOf('m3')
   assert.deepEqual(['a', 'b', 'c'].map(f => readFileSync(join(both.path, 'src', `${f}.txt`), 'utf8')), ['one\n', 'B\n', 'C\n'])
   await rig.rpc('botBatchCancel', { id: bot.id, batch: saved().id })
+
+  // held for a file past its plan, its workspace deleted, then allowed: the next has no files to start from, never the branch's
+  await plan('Gone', [{ prompt: 'hush: b', writeScope: 'src/b.txt' }, { prompt: 'hush: after', writeScope: 'src/b.txt' }])
+  await until(() => step('m1').tabId, 'the first')
+  await new Promise(r => setTimeout(r, 300))
+  const lone = await wsOf('m1')
+  writeFileSync(join(lone.path, 'src/c.txt'), 'past its plan\n')
+  await end('m1', 'b')
+  await until(() => saved().status === 'held', 'held')
+  await rig.rpc('wsRm', { id: lone.id })
+  await rig.rpc('botBatchRetry', { id: bot.id, batch: saved().id, allow: true })
+  await until(() => step('m2').status === 'failed', 'refused')
+  assert.match(step('m2').why, /left no files to start from/)
 })
 
 test('W57: treeMerge names the files two steps conflict in', async t => {

@@ -1089,6 +1089,9 @@ export function stripHidden(s: string): { text: string; removed: number } {
   })
   return { text, removed }
 }
+// #6: another agent's words lose what can't be seen (a paste's do in the box), its colors whole: main.ts send's, and laki
+// ask's own copy of its question, which it looks for in the queue (R155)
+export const agentWords = (s: string) => stripHidden(s.replace(/\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[@-_])/g, '')).text
 export const WHEN_DONE_WAIT = 60_000 // the countdown before it acts, which Cancel stops
 
 // the app's settings (⌘,): editor is an app id (cursor, zed, …, see APPS) or 'custom' (editorCmd + the path)

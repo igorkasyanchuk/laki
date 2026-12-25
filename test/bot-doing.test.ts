@@ -62,6 +62,10 @@ test('U167: waiting: agents it messaged or joined, checks; gone once the tab end
   assert.equal(waitingLine(joined, view({ workspaces: [ws], tabs: [tab('t1', { status: 'idle' })] })), undefined)
   assert.equal(waitingLine(bot(), view({ workspaces: [ws], tabs: [tab('t1', { follows: [{ id: 'f', bot: 'b1', name: 'B', state: 'told', at: 1 }] })] })), undefined)
   assert.equal(waitingLine(bot(), view({ workspaces: [{ ...ws, check: { tab: 't', status: 'checking', steps: [] } as never }] }))?.text, 'Waiting for checks in fix-cart')
+  // whose checks: who follows it now (given on, unfollowed, its Done: said, out of its projects)
+  const checks = (o: object, b: object = {}) => waitingLine(bot(b), view({ workspaces: [{ ...ws, project: 'p', check: { tab: 't', status: 'checking', steps: [] } as never, ...o }] }))?.text
+  assert.equal(checks({ fromBot: { id: 'b0', name: 'A', unfollowed: true }, keptBy: { id: 'b1', name: 'B' } }), 'Waiting for checks in fix-cart', 'given to it after the one that started it was stopped')
+  assert.deepEqual([checks({ keptBy: { id: 'b2', name: 'C' } }), checks({ fromBot: { ...ws.fromBot, unfollowed: true } }), checks({ fromBot: { ...ws.fromBot, stopped: true } }), checks({}, { projects: ['other'] })], [undefined, undefined, undefined, undefined])
   assert.equal(waitingLine(joined, view({ workspaces: [], tabs: [tab('t1')] })), undefined, 'hidden: nothing of it said')
 })
 

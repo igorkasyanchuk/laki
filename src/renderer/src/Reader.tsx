@@ -464,11 +464,11 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     const went = (r?: { queued?: number; steered?: boolean }) => (r?.queued ? drop() : setWay(w => w.map(x => (x.key === key ? { ...x, state: r?.steered ? 'steered' : 'sent' } : x))))
     void (turn ? daemon.call('send', { target: tab.id, text: msg, ...(files.length && { attached: files }), ...turn }) : api.send(tab.id, msg, files)).then(r => went(r as Parameters<typeof went>[0])).catch((e: Error) => (drop(), setDraft(([r, v]) => [r || to, unsentInto(t, v)]), setImgs(x => [...was, ...x]), turn && setTm({ ...turn, open: true, err: e.message })))
   }
-  // Send and next: sent now, or false (nothing to send, a pasted secret's line shown first); App's key asks by
-  // laki-send-next on the box (canceled: stay), the Send menu by api.next
+  // Send and next: sent now, or false (nothing to send, a file still being attached, a pasted secret's line shown first);
+  // App's key asks by laki-send-next on the box (canceled: stay), the Send menu by api.next
   const sendNext = () => {
     let sent = false
-    if (text.trim()) hint.guard(() => ((sent = true), send()))
+    if (text.trim() && !taking) hint.guard(() => ((sent = true), send()))
     return sent
   }
   useEffect(() => {

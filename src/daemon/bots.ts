@@ -1960,12 +1960,15 @@ export function botHandWs(from: Bot, to: Bot, ids: readonly string[], byBot: boo
   for (const id of ids) {
     const ws = state.workspaces.find(w => w.id === id)
     if (!ws) continue
-    const no = phoneHidden(ws) ? 'hidden by Recording mode' : ws.archived ? 'archived' : to.projects?.length && !to.projects.includes(ws.project) ? `not in ${to.name}'s projects` : (o => (o?.id === to.id ? '' : o?.id !== from.id ? `${from.name} doesn't follow it` : byBot && ws.keptBy && !ws.keptBy.by ? `the user gave it to ${from.name}: only they pass it on` : undefined))(ownerOf(ws))
+    const no = phoneHidden(ws) ? 'hidden by Recording mode' : ws.archived ? 'archived' : to.off ? `${to.name} is off` : to.projects?.length && !to.projects.includes(ws.project) ? `not in ${to.name}'s projects` : (o => (o?.id === to.id ? '' : o?.id !== from.id ? `${from.name} doesn't follow it` : byBot && ws.keptBy && !ws.keptBy.by ? `the user gave it to ${from.name}: only they pass it on` : undefined))(ownerOf(ws))
     if (no) stayed.push({ ws: id, ...(!phoneHidden(ws) && { name: wsShown(ws) }), why: no })
     if (no !== undefined) continue // '': the new one follows it already
-    if (ws.fromBot?.id === to.id) delete ws.keptBy, followAnew(ws.fromBot), delete ws.fromBot.unfollowed
+    if (ws.fromBot?.id === to.id) delete ws.keptBy, (ws.fromBot = { ...ws.fromBot }) /* R156: anew */, followAnew(ws.fromBot), delete ws.fromBot.unfollowed
     else ws.keptBy = { id: to.id, name: to.name, by: from.id }
     keepDrop(from.id, ws)
+    // A109: who asked the giver for it hears from the new one: the giver's Done: is no more about it
+    for (const x of from.owes?.filter(x => x.ws === ws.id) ?? []) botOwes(to.id, { bot: x.bot, name: '', ...(x.thread && { thread: x.thread }) }, ws.id)
+    owedDrop(from, x => x.ws === ws.id)
     const its = state.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent')
     const says = standing(ws, its, true)
     said.push(`- ${where(ws)}, workspace ${ws.id}: ${says?.what ?? (its.length ? 'its agent works' : 'no agent in it yet')}${quoteOf(says?.quoted)}`)

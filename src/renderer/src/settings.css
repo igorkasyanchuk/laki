@@ -9,7 +9,6 @@
 .wc-opts > .wo:has(.chips-input) { grid-column: 1 / -1; }
 .wc-tools { display: grid; gap: var(--sp-2); }
 .wc-tool .tag-soft button.link { margin-left: 6px; }
-.button-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-5); padding: var(--sp-2) 0; }
 .two-ways { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); margin: 4px 0 14px; }
 .two-ways > div { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-4) var(--sp-4); border: 1px solid var(--line); border-radius: var(--radius); }
 .two-ways > button.go b { display: flex; align-items: center; gap: var(--sp-2); }

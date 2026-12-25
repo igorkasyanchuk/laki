@@ -1,4 +1,5 @@
 /* E40: out of styles.css (first load), whole and in their order there: only this page draws them. First here: what follows wins a tie, as before */
+.button-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-5); padding: var(--sp-2) 0; }
 .switch-text .set-new { margin-left: 6px; vertical-align: 1px; }
 .set-scope { display: flex; align-items: baseline; gap: var(--sp-4); padding: var(--sp-4) var(--sp-5); border: 1px solid var(--line); border-radius: calc(var(--radius) + var(--r-s)); background: color-mix(in srgb, var(--fg) 4%, transparent); font-size: var(--fs-3); line-height: 1.5; }
 .set-scope > .set-scope-tag { flex: none; color: var(--fg); border-color: var(--line); font-weight: 600; }

@@ -657,6 +657,7 @@ export function pinGo(ev: PinEv) {
   const was = pinned.tab
   const r = pinStep(pinned, ev, Date.now(), askerAfter(floats.items, pinWs, pinned.tab)) // B35
   pinned = r.pin
+  if (dropFor && pinned.tab !== dropFor.tab) dropFor = null // the card went on to another agent (B35): that drop is over
   if (card && !card.isDestroyed()) {
     if (was && !pinned.tab) (pinSent = ''), (dropFor = null), card.setIgnoreMouseEvents(true), card.setFocusable(false), card.hide(), (hover = null)
     if (pinned.tab && pinned.tab !== was) (pinTop = hover?.tab === pinned.tab ? hover.top : pinTop), (hover = null), pinCard()

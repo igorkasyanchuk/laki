@@ -91,4 +91,11 @@ test("laki ask: a question taken out of its target's queue, or changed there, en
   await end('USERS-3')
   await until(async () => (await now()).queue?.length === 1, 'typed in')
   assert.match(await a, /^answer: [\s\S]*hush: and this one\?$/, "its own (the fake agent answers with its prompt), not the user's turn's")
+  // an agent's, with what its send takes out (a zero-width space, a no-break one): still its own question, not one taken out
+  await until(async () => (await now()).status === 'idle', 'free')
+  const by = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  const as = (m: string, q: object) => rig.rpc(m, { ...q, from: { ws: ws.id, tab: by.id } })
+  const b = await askAgent(as as never, tab.id, 'hush: is\u00a0it 10\u202fMB\u200b?', by.id, 1).then(r => r, (e: Error) => `error: ${e.message}`)
+  assert.doesNotMatch(b, /^error: your question/)
+  assert.match(b, /is it 10 MB\?/)
 })

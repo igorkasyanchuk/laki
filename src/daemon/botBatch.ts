@@ -307,6 +307,7 @@ export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean
   const failed = r.status === 'failed' ? [r] : mapsOf(b).filter(x => x.status === 'failed' && (p.step === undefined || x.id === p.step))
   if (r.status === 'failed') p = { ...p, reduce: false } // its maps are in: the reduce itself again
   if (!p.reduce) for (const x of failed) rmSync(x.outputPath, { force: true })
+  if (!p.reduce) for (const x of failed) for (const y of before1(b, x)) if (y.snap === '') delete y.snap // its files kept again: git failed then
   for (const x of failed) Object.assign(x, p.reduce ? { status: 'skipped' } : retryReset()) // reduce: the ones after them left out too, by pump (W57)
   b.status = 'running'
   save(b.bot)
@@ -412,7 +413,7 @@ async function baseOf(b: BotBatch, x: BotPlanStep): Promise<{ at: string; base?:
   const project = state.projects.find(p => p.id === b.project)
   if (project?.host) return void (x.why = `on an SSH host: it starts from the project's branch, not from ${tips.map(y => `“${y.title}”`).join(', ')}`)
   if (tips.some(y => !y.snap)) {
-    if (tips.every(y => y.workspaceId && state.workspaces.find(w => w.id === y.workspaceId)?.kind !== 'worktree')) return
+    if (tips.every(y => (w => (w ? w.kind !== 'worktree' : project?.git === false))(state.workspaces.find(w => w.id === y.workspaceId)))) return // one deleted meanwhile (held, then Allow): refused below
     throw new Error(`${tips.filter(y => !y.snap).map(y => `“${y.title}”`).join(', ')}, which it goes on from, left no files to start from`)
   }
   const ws = state.workspaces.find(w => w.kind === 'worktree' && !w.archived && !w.host && w.project === b.project) // any: the commits are the repo's
@@ -515,11 +516,12 @@ async function start(b: BotBatch, x: BotPlanStep) {
     const from = x.phase === 'map' ? await baseOf(b, x) : undefined // W57
     if (x.status !== 'running') return // cancelled meanwhile
     const ws = await wsNew({ project: b.project, preset: x.preset ?? 'claude', prompt, name: x.title, ...(from && { base: from.at }), ...(x.model && { model: x.model }), ...(x.effort && { effort: x.effort }), ...(perm && { perm }) })
-    if (from) await treeUnder(ws, from.at), from.base && (ws.base = from.base)
+    if (from?.base) ws.base = from.base
     botMade(ws, bot.id, undefined, { thread: b.thread })
     if (ws.fromBot) (ws.fromBot.unfollowed = true), (ws.fromBot.batch = true) // the batch tells the bot, once: not each turn end; still muted for you (phone.ts botQuiet)
     const tab = state.tabs.find(t => t.workspace === ws.id && t.kind === 'agent')
     Object.assign(x, { workspaceId: ws.id, ...(tab && { tabId: tab.id }) })
+    if (from) await treeUnder(ws, from.at) // its tab known already: git refusing it (a lock) stops that agent
     // its map steps' results, beside its own: there before its agent, started this same tick, reads a word
     if (x.phase === 'reduce' && ws.storage) {
       const at = ws.storage
