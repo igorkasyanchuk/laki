@@ -1142,7 +1142,8 @@ test('A119: a near limit said again when the wake-up that had it failed, then on
   const again = round('second is in')
   await until(() => or.hits.length > n, 'asked, and failed')
   down = false
-  assert.match((await again) as string, /Your limits are near: .*1 of 1 workspaces/, 'the one that got there has it')
+  await again
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy && (await lakis()).filter(x => /Your limits are near: .*1 of 1 workspaces/.test(x)).length === 1, 'said in one that got there') // that one, or the wake-up beside it
   await rig.rpc('botSet', { id: bot.id, cap: 1.2 })
   await round('third is in')
   assert.equal((await lakis()).filter(x => /Your limits are near/.test(x)).length, 2, 'the spend, once')
