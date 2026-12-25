@@ -1786,6 +1786,16 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['board-look-back', () => clickText('.seg[aria-label="Look"] button', 'Board'), '.board'],
     // #10: Usage's Custom range: two days of its own, the chart and totals for exactly those
     ['usage-custom', async () => (await key('Escape')(), await link('laki://usage')(), await waitFor(() => hasText('.seg button', 'Custom'), 'Custom'), await clickText('.seg button', 'Custom')), async () => (await js<number>("document.querySelectorAll('.usage-span input[type=date]').length")) === 2],
+    // V105: the chart's numbers as a table: a row a column, its totals the tooltips', in tokens too; Table shows it
+    ['usage-days', async () => {
+      const same = () => js<boolean>("(([rows, cols]) => rows.length > 0 && rows.length === cols.length && rows.every((r, i) => cols[i].dataset.tip.split('\\n')[0] === `${r.cells[0].textContent} · ${r.cells[1].textContent}`))([[...document.querySelectorAll('.usage-days tbody tr')], [...document.querySelectorAll('.usage-col')]])")
+      await clickText('.seg button', '30 days')
+      if (!(await same())) throw new Error('the table is not the chart')
+      await clickText('.seg button', 'Tokens')
+      await waitFor(() => hasText('.usage-days caption', 'Tokens a day by agent'), 'in tokens')
+      if (!(await same())) throw new Error('not in tokens')
+      await click('.usage-as-table')()
+    }, async () => (await has('.usage-days:not(.num-sr)')) && (await js<boolean>("document.querySelector('.usage-days').offsetHeight > 40"))],
     // #4: Phone pushes' What a push says; #6: Simulators' Sleep
     ['push-says', async () => (await key('Escape')(), await link('laki://settings/webhook?spot=What a push says')()), () => js<boolean>("document.querySelectorAll('.seg[aria-label=\"What a push says\"] button').length === 3")],
     ['sim-sleep', link('laki://settings/simulator?spot=Sleep'), async () => (await hasText('.settings-main', 'Sleep')) && (await js<number>("document.querySelectorAll('.settings-main select').length")) >= 2],
