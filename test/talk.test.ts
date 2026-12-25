@@ -859,4 +859,36 @@ test('B37: "tomorrow morning", "ввечері", "щопонеділка", "оп
   for (const t of ['Remind me to plan the evening', 'Remind me about last night', 'Нагадай написати план дня']) assert.match((said(t) as RemindAsk).ask ?? '', /^When\?/, t)
   assert.equal(remindWhen(said('Remind me to call Ann tomorrow') as RemindAsk, 'in the morning', now)?.params.at, at(24, 9))
   assert.equal(remindWhen(said('Remind me to call Ann') as RemindAsk, 'tomorrow evening', now)?.params.at, at(24, 18))
+  // a question with one in it goes to the agent, as ever
+  for (const t of ['Remind me what we did this morning', 'Remind me how the login works tonight', 'Нагадай як ми це робили сьогодні вранці']) assert.equal(said(t), undefined, t)
+  // never guessed: past already today, an hour said that isn't read, a number of the text's, what the text is about
+  const late = new Date(2026, 11, 23, 22, 0).getTime()
+  for (const [t, text, when, now] of [
+    ['Remind me tonight to deploy', 'deploy', 'tonight', late],
+    ['Нагадай сьогодні ввечері подзвонити Ані', 'подзвонити Ані', 'сьогодні ввечері', late],
+    ['Remind me tomorrow morning at half past nine to call Ann', 'at half past nine to call Ann', 'tomorrow morning'],
+    ['Remind me to call Ann around 10 tomorrow morning', 'call Ann around 10', 'tomorrow morning'],
+    ['Нагадай завтра вранці о пів на десяту подзвонити Ані', 'о пів на десяту подзвонити Ані', 'завтра вранці'],
+    ['Remind me to check PR 12 in the morning', 'check PR 12', 'in the morning'],
+    ['Remind me to book a table for Friday night', 'book a table for', 'Friday night'],
+    ['Remind me every morning and evening to take pills', 'and evening to take pills', 'every morning'],
+    ['Remind me every morning except weekends to stretch', 'except weekends to stretch', 'every morning'],
+    ['Нагадай здати звіт до півночі', 'здати звіт до півночі', ''],
+    ['Нагадай про конференцію на півдні', 'конференцію на півдні', ''],
+  ] as [string, string, string, number?][]) assert.deepEqual((({ text, when }) => [text, when])(remindCall(t, now ?? at(23, 12)) as RemindAsk), [text, when], t)
+  // 12 at night is midnight
+  assert.deepEqual((({ at, every }) => [at, every])((said('Remind me every night at 12 to back up') as { params: { at: number; every?: string } }).params), [at(24, 0), 'every day at 12am'])
+  // When?: the part of the day said last; one inside other words is no answer
+  assert.equal(remindWhen(said('Remind me about last night') as RemindAsk, 'tomorrow morning', now)?.params.at, at(24, 9))
+  assert.equal(remindWhen(remindCall('Remind me tonight to deploy', late) as RemindAsk, 'tomorrow morning', late)?.params.at, at(24, 9))
+  assert.equal(remindWhen(said('Remind me to call Ann') as RemindAsk, 'fix the night mode toggle', now), undefined)
+  // the night the clocks go forward (an hour short): still the day after tomorrow
+  const was = process.env.TZ
+  process.env.TZ = 'Europe/Kyiv'
+  try {
+    assert.equal((remindCall('Remind me the day after tomorrow at 9 to call Ann', new Date(2026, 2, 27, 23, 30).getTime()) as { params: { at: number } }).params.at, new Date(2026, 2, 29, 9).getTime())
+  } finally {
+    if (was === undefined) delete process.env.TZ
+    else process.env.TZ = was
+  }
 })

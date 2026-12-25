@@ -131,7 +131,9 @@ quotes (an agent picks the name). A look that failed is `unseen`, *work Laki cou
 nothing. `trashLoses` says what the trash doesn't keep: submodule changes, ignored files, a paused merge or rebase; all of
 it where `wsPeek` has `noTrash` (an SSH host, a codespace, the trash off, its folder not there). Tested in `test/worktrees.test.ts`.
 
-**From a terminal** (A122, `src/cli/answer.ts`): `laki answer <ws>` shows the ask as the view has it (an agent's control characters out) and
-keeps its `askMark` (shared/ask.ts: the question, what it touches, its choices) in `<data>/cli-asks.json`; with a number, `answer { tab, n,
-label, seen, say }`: core refuses when the mark of what's on screen is another. A plan, a secret, a form, several questions, one a rule for
+**From a terminal** (A122, `src/cli/answer.ts`): `laki answer <ws>` shows the ask as the view has it (an agent's control characters out,
+a hidden one by its code) and keeps its `askMark` (shared/ask.ts: the question, what it touches and where, its choices) in `<data>/cli-asks.json`,
+one for each open tab; with a number, `answer { tab, n,
+label, seen, say }`: core refuses when the mark of what's on screen is another. The mark stays after an answer (the same command again never
+answers the next question unseen), and an agent's look doesn't move it. A command cut short or run outside the workspace says so. A plan, a secret, a form, several questions, one a rule for
 the night holds: the window's. Yours only (gates.ts); no MCP tool.

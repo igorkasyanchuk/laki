@@ -306,6 +306,11 @@ test('A122: laki answer: what it asks and its choices, a number picks one, words
   assert.deepEqual([old.code, old.out, /asks something else now: laki answer cart shows it/.test(old.err)], [2, '', true])
   await assert.rejects(rig.rpc('answer', { tab, n: 1, seen: 'nope' }), /asks something else now/)
   assert.equal((await of(tab)).status, 'waiting', 'nothing picked')
+  // an agent's look at it isn't yours: still refused
+  Object.assign(rig.env, { LAKI_WORKSPACE: ws.id, LAKI_TAB: tab })
+  assert.equal((await cli('cart')).code, 0)
+  delete rig.env.LAKI_WORKSPACE, delete rig.env.LAKI_TAB
+  assert.match((await cli('cart', '1')).err, /asks something else now/)
 
   // two ask: named; a tab picked: its question and the answer together
   const two = await open()
@@ -316,6 +321,26 @@ test('A122: laki answer: what it asks and its choices, a number picks one, words
   const yes = await cli(`cart/${two}`, '1')
   assert.equal(yes.code, 0, yes.err)
   assert.match(yes.out, /^claude[^\n]* asks: [^]*\nanswered: /)
+
+  // the same command again never answers the next question unseen
+  await idle(two)
+  await rig.rpc('send', { target: two, text: 'menuno' })
+  await until(async () => (await asks(two)).options.length === 2, 'its next question')
+  assert.match((await cli(`cart/${two}`, '1')).err, /asks something else now/)
+  assert.equal((await cli(`cart/${two}`)).code, 0)
+  assert.equal((await cli(`cart/${two}`, '2')).code, 0)
+  await idle(two)
+
+  // a command longer than what's shown, and where it runs, are said as in the window
+  await rig.rpc('send', { target: two, text: `perm bash :: echo a\u2060b ${'x'.repeat(2100)}; rm -rf build :: ..` })
+  await until(async () => (await asks(two)).cut, 'a long one')
+  const file = join(rig.data, 'cli-asks.json')
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ...Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`gone${i}`, 'x'])) }))
+  const long = await cli(`cart/${two}`)
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(file, 'utf8'))).sort(), [tab, two].sort(), 'an open tab’s mark stays, a closed one’s goes')
+  assert.match(long.out, /echo a<U\+2060>b x/, 'a character you would not see, by its code')
+  assert.match(long.out, /\nCut short: the rest is in its tab, in Laki's window\nIt runs in [^\n]+: outside this workspace\n/)
+  assert.equal((await cli(`cart/${two}`, '3')).code, 0)
 
   // several questions on one card: the window's; an agent can't
   await idle(two)

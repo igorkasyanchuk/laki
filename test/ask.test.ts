@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { needsSorted, nextIn, waitLine } from '../src/renderer/src/text.ts'
-import { type AllowRule, allowRuleOf, botCant, alwaysAskOf, askOf, askScope, bulkGroups, bulkOk, bulkPick, denyOf, groupAsks, hotkeyAnswer, optLabel, risky, ruleFrom, rulePattern, sayable, standing, stepAt, stepsOf, streakOf } from '../src/shared/ask.ts'
+import { type AllowRule, allowRuleOf, botCant, alwaysAskOf, askMark, askOf, askScope, bulkGroups, bulkOk, bulkPick, denyOf, groupAsks, hotkeyAnswer, optLabel, permOf, risky, ruleFrom, rulePattern, sayable, standing, stepAt, stepsOf, streakOf } from '../src/shared/ask.ts'
 
 test('ask: menus of claude, codex and gemini; not an answer’s numbered list', () => {
   const claude = [
@@ -366,4 +366,13 @@ test("botCant: a permission, a plan, a secret, a form, an unread wait are the us
   assert.equal(botCant({ ask: { tool: 'ExitPlanMode', options: [{ n: 1, label: 'Yes' }] } } as never, true), true)
   assert.equal(botCant({ ...choice, secret: true } as never, true), true)
   assert.equal(botCant({}, true), true) // no menu read
+})
+
+test("A122: askMark: the same words in another folder, or an MCP tool's arguments past what's shown, are another ask", () => {
+  const menu = askOf('Do you want to proceed?\n❯ 1. Yes\n  2. No')!
+  const mark = (tool_name: string, tool_input: object, cwd = '/w/a') => askMark({ ...menu, ...permOf({ tool_name, tool_input, cwd }, '/w/a', '/h')! })
+  assert.equal(mark('Bash', { command: 'rm -rf build' }), mark('Bash', { command: 'rm -rf build' }))
+  assert.notEqual(mark('Bash', { command: 'rm -rf build' }), mark('Bash', { command: 'rm -rf build' }, '/etc'))
+  const sql = (s: string) => ({ sql: `${'-- a long note '.repeat(30)}\n${s}` })
+  assert.notEqual(mark('mcp__db__query', sql('select 1')), mark('mcp__db__query', sql('drop table users')))
 })

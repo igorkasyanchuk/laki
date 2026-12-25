@@ -2369,7 +2369,7 @@ export async function answer(p: { tab: string; n?: number; pick?: 'first' | 'las
   answering.add(t.id)
   try {
     await s.flushed()
-    const a = s.ask()
+    const a = s.ask(shellAgents.has(t.id)) // read as the view reads it (tabView): the same words, so label and seen match
     if (!a) throw new Error(`${t.name} isn't asking anything with choices now`)
     if (p.seen !== undefined && askMark({ ...a, ...rtOf(t.id).perm }) !== p.seen) throw new Error(`${t.name} asks something else now`)
     const n = p.n ?? (p.pick === 'last' ? a.options.at(-1)!.n : a.options[0].n)

@@ -1155,7 +1155,7 @@ test('A119: a near limit said again when the wake-up that had it failed, then on
 
 // A120: Laki's own receipt beside the agent's words
 test('A120: what changed is in the line of a clean end, read then: files and what isn’t committed, none; an error has none, nor a folder with no git', async t => {
-  const { rig, bot, as, agent, send, turn, end, hook, heard, lakis } = await world(t)
+  const { rig, p: repo, bot, as, agent, send, turn, end, hook, heard, lakis } = await world(t)
   const { ws, tab } = await agent('claude', 'yours')
   const path = (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws).path
   const task = async (last: string) => (await send(tab, `hush: ${last}`), await turn(tab), await end(tab, last))
@@ -1180,5 +1180,16 @@ test('A120: what changed is in the line of a clean end, read then: files and wha
   await rig.rpc('send', { target: its, text: 'hush: look', mode: 'queue', ...as })
   await turn(its), await end(its, 'Looked.')
   assert.match(await heard(4), /claude ended its turn\. Its last answer:/)
-  assert.equal((await lakis()).length, 4, `${bot.name}: one wake each`)
+  // the project's own folder: a commit of its turn is in HEAD, so "no file changed" isn't said
+  const here = await rig.rpc('wsNew', { project: repo.id, kind: 'local', local: true, preset: 'claude', name: 'here' })
+  const at = (await until(() => rig.tab(here.id), 'its agent')).id
+  await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === at).status === 'idle', 'up')
+  await rig.rpc('send', { target: at, text: 'hush: commit', mode: 'queue', ...as })
+  await turn(at)
+  writeFileSync(join(rig.repo, 'c.txt'), 'c\n')
+  execFileSync('git', ['add', 'c.txt'], { cwd: rig.repo })
+  execFileSync('git', ['commit', '-qm', 'c'], { cwd: rig.repo, env: rig.env })
+  await end(at, 'Committed.')
+  assert.match(await heard(5), /claude ended its turn\. Its last answer:/)
+  assert.equal((await lakis()).length, 5, `${bot.name}: one wake each`)
 })

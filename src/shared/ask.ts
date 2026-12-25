@@ -301,10 +301,11 @@ const NO = /^(no|deny|reject|cancel|don['’]t)\b/i
 const plainNo = (a: Ask) => a.options.findLast(o => NO.test(o.label) && !standing(o.label))
 const yesNo = (a: Ask) => a.options.length >= 2 && YES.test(a.options[0].label) && !standing(a.options[0].label) && NO.test(a.options.at(-1)!.label) && !!plainNo(a)
 // A122: an ask's mark: what was read when it was shown (laki answer's seen), so an answer never lands on the next one. Its
-// standing choices left out: the view hides them after untrusted words (Ask.injected). FNV-1a over what it says
-export function askMark(a: Pick<Ask, 'question' | 'tool' | 'what' | 'cmd' | 'diff' | 'options'>) {
+// standing choices left out: the view hides them after untrusted words (Ask.injected). FNV-1a over what it says, where it
+// runs and an MCP tool's arguments. ponytail: a command's end past CMD_MAX and a new file's text aren't in the ask, so not here
+export function askMark(a: Pick<Ask, 'question' | 'tool' | 'what' | 'cmd' | 'cut' | 'cwd' | 'args' | 'diff' | 'options'>) {
   let h = 0x811c9dc5
-  for (const c of JSON.stringify([a.question, a.tool, a.cmd ?? a.what, a.diff, a.options.filter(o => !standing(o.label))])) h = Math.imul(h ^ c.codePointAt(0)!, 0x01000193) >>> 0
+  for (const c of JSON.stringify([a.question, a.tool, a.cmd ?? a.what, a.cut, a.cwd, a.args, a.diff, a.options.filter(o => !standing(o.label))])) h = Math.imul(h ^ c.codePointAt(0)!, 0x01000193) >>> 0
   return h.toString(16)
 }
 // a wait's kind, its row in Settings › Notifications: a permission (a tool's ask: claude's PermissionRequest, or a yes …

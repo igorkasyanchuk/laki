@@ -39,4 +39,5 @@ states and tries); it goes on any other way: the buttons go (`stillAsks`). Not p
 
 **What changed, in a turn end's line** (A120): bots.ts `changedIn` reads the workspace's diff then (`wsStat` `fresh`, never the last scan's), says it
 (shared/botDone.ts `changedLine`: the branch against its base) after *ended its turn* or its passed Done check, before the quote; the bot's wake-up
-waits for it (`reading`), 2 s at most, then goes without. None on an error, a limit, a failed check or with no git.
+waits for it (`reading`), 2 s at most, then goes without. None on an error, a limit, a failed check or with no git;
+the project's own folder (against HEAD, so a commit isn't seen) never says *no file changed*.

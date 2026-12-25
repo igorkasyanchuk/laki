@@ -1851,4 +1851,6 @@ test('A120: changedLine: the numbers, one file, nothing changed, not known', () 
   assert.equal(changedLine({ add: 0, del: 0, files: 0, dirty: 0 }), 'no file changed')
   assert.equal(changedLine({ add: 0, del: 0, files: 0, dirty: 1 }), 'no file changed against its base, 1 not committed')
   assert.deepEqual([changedLine(undefined), changedLine(null)], [undefined, undefined])
+  // the project's own folder: against HEAD, so what the turn committed isn't seen
+  assert.deepEqual([changedLine({ add: 0, del: 0, files: 0, dirty: 0 }, false), changedLine({ add: 1, del: 0, files: 1, dirty: 1 }, false)], [undefined, '+1 −0 in 1 file, 1 not committed'])
 })

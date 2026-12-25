@@ -1512,7 +1512,7 @@ const reading = new Map<string, number>() // by bot: its reads under way
 async function changedIn(ws: string, reads: [bot: string, e: Ev][], after: string) {
   for (const [bot] of reads) reading.set(bot, (reading.get(bot) ?? 0) + 1)
   const late = new Promise<undefined>(ok => setTimeout(ok, CHANGED_MS))
-  const line = changedLine(await Promise.race([wsStat({ ws, fresh: true }).catch(() => undefined), late])) // gone, or git failed: no line
+  const line = changedLine(await Promise.race([wsStat({ ws, fresh: true }).catch(() => undefined), late]), state.workspaces.find(w => w.id === ws)?.kind === 'worktree') // gone, or git failed: no line
   for (const [bot, e] of reads) {
     if (reading.get(bot) === 1) reading.delete(bot)
     else reading.set(bot, reading.get(bot)! - 1)
