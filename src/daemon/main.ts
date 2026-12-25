@@ -25,7 +25,7 @@ import * as clientLogMod from './clientLog.ts'
 import { HostPty, ptyClose, ptyEarly, ptyGone, ptyOn, ptySent } from './ptyHost.ts'
 import { aiTotals, API, restTill, agentWords, wsShown, isAgent, isHiddenEvent, masked, maskSettings, onlyProjects, type Project, recorded, type Settings, type Tab, type View, type Workspace, unmasked } from '../shared/types.ts'
 import { CAPS, oldName } from '../shared/caps.ts'
-import { VERSION } from '../shared/version.ts'
+import { BUILD, BUILT_FROM, VERSION } from '../shared/version.ts'
 import { meme } from './fun.ts'
 import { itemsKnown, type Sent, viewDiff } from '../shared/viewPatch.ts'
 import { conflictApply, conflictAsk, conflictRead, conflictReopen } from './conflicts.ts'
@@ -359,7 +359,7 @@ type Handler = (p: any, c?: core.Conn) => unknown
 type In<F extends (p: never, ...a: never[]) => unknown> = NonNullable<Parameters<F>[0]> & { from?: unknown } // a handler's params as its function takes them, and what the daemon adds to every call (an agent's from)
 // T14: satisfies, not a type: each method's own name, params and result stay its own (Api, shared/api.ts)
 const api = {
-  ping: (p: { caps?: unknown }) => (p.caps ? { pong: true, api: API, caps: CAPS, version: VERSION } : 'pong'), // plain: 'pong', as every CLI's alive() wants; version: A9's laki --version
+  ping: (p: { caps?: unknown }) => (p.caps ? { pong: true, api: API, caps: CAPS, version: VERSION, build: BUILD, from: BUILT_FROM } : 'pong'), // plain: 'pong', as every CLI's alive() wants; version: A9's laki --version
   state: (p: { byClient?: string; from?: unknown } | undefined, c) => (v => (c && own.get(c)?.() ? v : masked(v)))((v => (p?.byClient && clientsMod.clientWho(p.byClient)?.projects ? onlyProjects(v, clientsMod.clientWho(p.byClient)!.projects!) : v))(core.agentCaller(p?.from) || p?.byClient ? recorded(core.view()) : core.view())), // T1: a trusted client's too, kept to its projects // S7: an agent's, in Recording mode: no private workspace (whoCalls asks who only then); S3: its secrets only to your own window (own)
   projectAdd: async (p: { path: string; desktop?: string; from?: unknown }) => desktopsMod.desktopPut(() => core.projectAdd(p.path, !core.agentCaller(p.from)), core.agentCaller(p.from) ? undefined : p.desktop), // an agent's: never out of the archive; desktop: the window's current one (Desktops)
   projectClone: async (p: { url: string; into?: string; desktop?: string }) => desktopsMod.desktopPut(() => core.projectClone(p.url, p.into), p.desktop), // U7: yours only (FROM, AGENT_NO)

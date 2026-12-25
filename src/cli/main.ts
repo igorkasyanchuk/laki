@@ -21,7 +21,7 @@ import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCre
 import { FLAGS, helpFor, nearest, nearFlag, subsOf, USAGE } from '../shared/usage.ts'
 import { appOf } from '../shared/helper.ts'
 import { hhmm } from '../shared/tray.ts'
-import { VERSION } from '../shared/version.ts'
+import { BUILD, type BuildOf, BUILT_FROM, VERSION } from '../shared/version.ts'
 import { nextRows, nextText } from './next.ts'
 import { mcp } from './mcp.ts'
 import { RECIPE_IDS, RECIPES, recipeOf, recipeText } from '../shared/clientRecipes.ts'
@@ -623,8 +623,8 @@ async function main() {
     }
     case 'version': {
       // A9: this CLI's (no daemon started); a running daemon's too, and a note when it isn't this one
-      const d = (await alive()) ? await rpc<{ version?: string; api?: number }>('ping', { caps: true }).catch(() => undefined) : undefined
-      const v = { cli: VERSION, api: API, ...(d && { daemon: d.version ?? 'older than 0.48', daemonApi: d.api }) }
+      const d = (await alive()) ? await rpc<{ version?: string; api?: number; build?: BuildOf; from?: string }>('ping', { caps: true }).catch(() => undefined) : undefined
+      const v = { cli: VERSION, api: API, ...(d && { daemon: d.version ?? 'older than 0.48', daemonApi: d.api, daemonBuild: d.build, daemonFrom: d.from }), build: BUILD, from: BUILT_FROM }
       return out(v, [`laki ${VERSION} (API ${API})`, d ? `daemon ${d.version ?? 'older than 0.48'} (API ${d.api ?? '?'})${d.version !== VERSION || d.api !== API ? ': not this CLI\'s; restart it from the app\'s status bar (tabs resume)' : ''}` : 'no daemon running'].join('\n'))
     }
   }

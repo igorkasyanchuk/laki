@@ -1649,7 +1649,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_archive',
     title: 'Ask to archive',
     does: 'delete',
-    description: "Ask the user to archive a workspace (they want it closed): its agents and shells stop and its worktree is removed; its branch and uncommitted changes are kept, and Archived in the sidebar restores it. They see Yes / No buttons and Laki archives it on Yes. Several at once (ids): ONE question, a box each; never a call per workspace. A worktree workspace only (a project's own folder can't be). End your turn after it.",
+    description: "Ask the user to archive a workspace (they want it closed): its agents and shells stop and its worktree is removed; its branch and uncommitted changes are kept, and Archived in the sidebar restores it. Laki archives it on their Yes. Several at once (ids): ONE question, a box each; never a call per workspace. A worktree workspace only (a project's own folder can't be). End your turn after it.",
     inputSchema: obj({ id: str('the workspace id, from laki_state'), ids: { type: 'array', items: { type: 'string' }, description: 'several workspace ids at once, instead of id' } }),
     run: async a => (({ left, ...s }) => askedOf(rpc('aiQuestion', { act: { kind: 'archive', ...s } }), left))(several(a)),
   },
@@ -1658,7 +1658,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_delete',
     title: 'Ask to delete a workspace',
     does: 'delete',
-    description: "Ask the user to delete a workspace for good: its worktree, its branch and its uncommitted work go (Laki says what it would lose). They see Yes / No and Laki deletes it on Yes. Several at once (ids): ONE question with what each would lose, a box each; never a call per workspace. Only when they ask to delete; to close one they may want back, laki_archive. End your turn after it.",
+    description: "Ask the user to delete a workspace for good: its worktree, its branch and its uncommitted work go (Laki says what it would lose). Laki deletes it on their Yes. Several at once (ids): ONE question with what each would lose, a box each; never a call per workspace. Only when they ask to delete; to close one they may want back, laki_archive. End your turn after it.",
     inputSchema: obj({ id: str('the workspace id, from laki_state'), ids: { type: 'array', items: { type: 'string' }, description: 'several workspace ids at once, instead of id' } }),
     run: async a => {
       const { id, ids, left } = several(a)

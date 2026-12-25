@@ -145,7 +145,7 @@ function world() {
   const base = join(dir, 'base')
   for (const d of ['scripts', 'src/shared', 'docs', 'eb']) mkdirSync(join(repo, d), { recursive: true })
   mkdirSync(base)
-  for (const f of ['release.sh', 'linux.sh', 'release-run.ts', 'release-gh.ts', 'isolated.ts', 'notes.ts', 'test-stamp.ts']) cpSync(join(root, 'scripts', f), join(repo, 'scripts', f))
+  for (const f of ['release.sh', 'linux.sh', 'release-run.ts', 'release-gh.ts', 'isolated.ts', 'notes.ts', 'release-state.ts', 'test-stamp.ts']) cpSync(join(root, 'scripts', f), join(repo, 'scripts', f))
   for (const f of ['env.ts', 'secrets.ts']) cpSync(join(root, 'src/shared', f), join(repo, 'src/shared', f))
   writeFileSync(join(repo, 'toy.cjs'), TOY)
   writeFileSync(join(repo, 'scripts/pack-smoke.sh'), '#!/bin/bash\nset -e\n[ -t 0 ] && [ -d "$APP" ]\nmkdir -p "$1"\nnode toy.cjs smoke\n')

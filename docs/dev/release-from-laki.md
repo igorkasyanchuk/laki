@@ -70,6 +70,29 @@ That keeps an agent from starting one by mistake, it isn't a wall: one you let r
 once more alone, on macOS and on Linux, in the report and in the tab too). Written whole, by rename, by the lock's holder only. `status --json`
 adds `crashed` and `dir`.
 
+### Where it stands (`state`)
+
+`npm run release:laki -- state [--json]` prints one list, from the merged PRs to Homebrew (`scripts/release-state.ts`, pure;
+`release-run.ts` `factsNow` gathers it): main and the PRs since the last tag, this checkout's `dist` app, the last rehearsal of
+main's very tree, the last real run, its platforms (one left out is named), the GitHub release, the cask, and the Laki that
+runs now with the folder it runs from. A row is ✓ only by its proof:
+
+- A build says its commit and tree itself (`electron.vite.config.ts`' `__BUILD__`: `sha`, `tree`, `dirty`, `at`; the three
+  files a release stamps aside), as does the daemon (`ping`'s `build` and `from`, `laki version --json`). Another tree, or
+  changes not committed: ✗. An older app that doesn't say: `?`.
+- A run is ✓ once each stage it was asked for is done (`missing`; left out on purpose: `--skip`, `--from`, `--no-upload`,
+  `LAKI_SKIP_*`, kept in `run.json`'s `skips`). A release.sh that ends with 0 past a stage that never ran is `failed`: *exit 0,
+  but Memory budget didn't run*.
+- A rehearsal never fills the real run's row. Its folder is a temp one, so the last good one of a tree is kept in
+  `~/.laki-release/rehearsals/<tree>.json`.
+- GitHub or the tap not reached is `?`, never ✓ and never "not there".
+- Once published for real, the worker reads the release back with no sign-in (`readBack`): the page, each download's size, the
+  Apple silicon dmg's checksum; `run.json`'s `checked`, in the report too. Not tried on a real release yet.
+
+What needs you (the sheet's question, the draft to publish, a stage that failed) is one card in Laki's window from the Deploy tab
+(`laki notice`, when `laki` is on its PATH), once per version, stage and try (`told.json` in the run's folder, written first).
+There's no card in a chat for it, and no page of the changes: the report and this list are what there is.
+
 ### Apart from your Laki
 
 Before the window's walk, the sheet, each packaged app's smoke test and the memory budget, `scripts/isolated.ts` prints

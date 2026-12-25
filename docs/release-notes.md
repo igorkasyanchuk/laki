@@ -12,6 +12,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - After *Stop*, what you write to the agent goes to it at once again. A message left in its queue kept every later one waiting until *Resume queue*.
 - A bot with *Never ask me* on asks once for what still needs your Yes (a delete, archiving a workspace it didn't start, words sent as yours): one card in Needs you and the menu bar's Inbox with the whole list, valid for four hours. Before, it could only tell you in its chat that it hadn't done it.
 - A task given to a bot that has spent its budget for the day is kept, not lost: it waits in the bot's *Tasks* with who gave it, why and when it is tried next, goes once after midnight or when you raise the limit, and is left out when what it was about is merged or archived by then. The same for a model's plan limit, said apart from the budget, and for the bot's scheduled tasks, which no longer count as failed.
+- `laki version --json` says which build runs: its commit, whether it had changes not committed, and the app or folder it was started from.
 
 ## 0.111.0 · Dec 25, 2026
 
