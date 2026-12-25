@@ -44,7 +44,9 @@ now* (`scheduleRun`), *Pause* / *Resume* (`scheduleSet` `{ id, on }`), *Edit…*
 
 How a run ended (T1): a run that started an agent is `state: 'running'`; `runOutcomes` (main.ts, as the daemon starts:
 not as the module loads, load-order.test) adds to core's `turnEnds` (1.5 s later: its usage meter is read by then) and
-`turnWaits`; `runEnded` finds the run of that tab (`runOfTab`: its first day, `OUTCOME_MS`) and sets `state` (done,
+`turnWaits`; `runEnded` finds the run of that tab (`runOfTab`: its first day, `OUTCOME_MS`; never one whose message still
+waited, in its window or the tab's queue, as that turn ended, `unsent`, nor one typed in since, `given`: the queue types it in
+before the 1.5 s are over, and it would end with the answer of the turn before) and sets `state` (done,
 waiting, failed: an API error or a limit), `endedAt`, `said` (the answer's or question's first line, 200), `pr`
 (`prOf`), `tokens` and `cost` (`meterView`, with costs on), `diff` (`wsStat`), all at once. Each end again (resumed)
 updates it. A turn Laki goes on with itself (W48: `turnEnds`' `limit`, or `again`: `continueOnError`) isn't an end: the run

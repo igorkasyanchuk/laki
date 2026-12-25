@@ -417,6 +417,29 @@ test("events that come together for one agent's tab: one message, held a moment;
   assert.equal(saved.filter((x: any) => x.gatherId === four[0].gatherId).length, 4)
 })
 
+test("R33: an event that came while its tab worked: its run ends with its own turn, never with the answer of the one before it", async t => {
+  const rig = await fresh(t, { env: { LAKI_GATHER_MS: '100', FAKE_TURN_MS: '2500' } }) // its message is typed in 0.8 s after the turn before it, whose end is read at 1.5 s
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const g = await rig.rpc('hookAdd', { name: 'gh', kind: 'github', project: p.id })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'w' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  const st = async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)
+  await until(async () => (await st()).status === 'idle', 'idle')
+  const a = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: ws.id, name: 'Triage', prompt: 'Triage: look', on: true, trigger: { event: 'webhook', hook: 'gh', hookEvent: 'issues', gap: 0 } })
+  const port = (await until(async () => (x => x.port && x)(await rig.rpc('hookList')), 'its server')).port
+  await rig.rpc('send', { target: tab.id, text: 'first' })
+  const body = JSON.stringify({ id: 'd-1' })
+  assert.equal((await fetch(`http://127.0.0.1:${port}/hook/gh`, { method: 'POST', body, headers: { 'x-github-event': 'issues', 'x-github-delivery': 'd-1', 'x-hub-signature-256': `sha256=${createHmac('sha256', g.secret).update(body).digest('hex')}` } })).status, 202)
+  await until(async () => (await st()).queue?.length === 1, 'queued: it works')
+  const run = await until(async () => ((await rig.rpc('state')).runs ?? []).find((x: any) => x.schedule === a.id && x.state === 'done'), 'its run ends')
+  assert.equal(run.said, 'answer: Triage: look')
+  // a task's prompt that waited in the queue alone, too
+  const b = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: ws.id, name: 'Look', prompt: 'look again', when: 'every day at 2am' })
+  await rig.rpc('send', { target: tab.id, text: 'second' })
+  assert.match((await rig.rpc('scheduleRun', { id: b.id })).what, /^queued for its tab/)
+  assert.equal((await until(async () => ((await rig.rpc('state')).runs ?? []).find((x: any) => x.schedule === b.id && x.state === 'done'), 'its run ends')).said, 'answer: look again')
+})
+
 test('R33: a burst of events stays a message an agent can read: 15 in whole, 24 KB at most, the rest by their words', async t => {
   const rig = await fresh(t, { env: { LAKI_GATHER_MS: '300' } })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
