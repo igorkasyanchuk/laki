@@ -33,6 +33,7 @@ import type { Rpc } from '../shared/tools.ts'
 import { type Agent, BATCH_STEPS, BOT_WIP, type BotBatch, type BotBatchView, type BotPlanStep, EFFORTS, modelOf, MODELS, type Tab, type Workspace } from '../shared/types.ts'
 import { schemaAgain, schemaAsk, schemaCheck, schemaOf, schemaProblems, type Schema } from '../shared/jsonSchema.ts'
 import { recommendModel, type RouteCtx, taskOf } from '../shared/modelRoute.ts'
+import { fenced, untrusted } from '../shared/fence.ts'
 import { globTest } from '../shared/widgetSchema.ts'
 import { scoreDays, scoresOf } from '../shared/scores.ts'
 import { agentModels, modelsKnown, usageWho } from './accounts.ts'
@@ -308,7 +309,7 @@ export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean
   if (r.status === 'failed') p = { ...p, reduce: false } // its maps are in: the reduce itself again
   if (!p.reduce) for (const x of failed) rmSync(x.outputPath, { force: true })
   if (!p.reduce) for (const x of failed) for (const y of before1(b, x)) if (y.snap === '') delete y.snap // its files kept again: git failed then
-  for (const x of failed) Object.assign(x, p.reduce ? { status: 'skipped' } : retryReset()) // reduce: the ones after them left out too, by pump (W57)
+  for (const x of failed) Object.assign(x, p.reduce ? { status: 'skipped' } : { ...retryReset(), tried: { n: (x.tried?.n ?? 0) + 1, why: x.why, ...(x.outside?.length && { outside: x.outside.slice(0, 10) }), workspaceId: x.workspaceId } }) // reduce: the ones after them left out too, by pump (W57)
   b.status = 'running'
   save(b.bot)
   pump(b)
@@ -504,7 +505,13 @@ function promptOf(b: BotBatch, x: BotPlanStep) {
     x.phase === 'map'
       ? `${x.prompt}\n\n[A map step of ${bot.name}'s batch "${b.title}". ${may}${before1(b, x).some(y => y.snap) ? `${before1(b, x).map(y => `"${y.title}"`).join(' and ')} went before you on the same files: their changes are in your worktree already, not committed. Go on from them. ` : ''}${how} to ${to}, then end your turn with a short summary.]`
       : `${x.prompt}\n\n[The reduce step of ${bot.name}'s batch "${b.title}". ${may}Its map steps' results, a file each (read every one):\n${done.map(m => `- ${m.title}: $LAKI_STORAGE_FOLDER/${inputs}/${m.id}.md`).join('\n')}${x.phase === 'reduce' && done.some(m => m.schema) ? `\nThe ones whose result is JSON, in one list [{ "step", "data" }]: $LAKI_STORAGE_FOLDER/${inputs}/results.json${odd.length ? `\nNot in that list, as their result isn't the JSON asked for (read their files above): ${odd.map(j => j.m.title).join(', ')}` : ''}` : ''}\n${x.schema ? how : 'Write the one result'} to ${to}, then end your turn with it.]`
-  return { bot, done, inputs, json, prompt }
+  return { bot, done, inputs, json, prompt: prompt + triedSaid(x) }
+}
+// W63: a step tried again: which try this is and why the last one failed, quoted (an agent's words, its files' names)
+function triedSaid({ tried: t }: BotPlanStep) {
+  if (!t) return ''
+  const why = [t.why, t.outside?.length && `Files it changed that this step may not: ${t.outside.map(f => f.slice(0, 200)).join(', ')}`].filter(Boolean).join('\n')
+  return `\n\n[This is try ${t.n + 1} of this step: the last one failed.${why ? ` ${untrusted('Why, as Laki saw it')}\n${fenced(why)}\n` : ' '}Start from the task, not from that try. If it can't be done within its limits, say so in your result and stop.]`
 }
 // a step's worker: a workspace of the bot's (Created by it, not followed: the batch tells it), its prompt with where its
 // result goes; its agent tab is the one its turn end is heard on
@@ -712,7 +719,7 @@ function cutCheck(x: BotPlanStep) {
 function view(b: BotBatch): BotBatchView {
   const maps = mapsOf(b)
   const n = (st: BotPlanStep['status']) => maps.filter(x => x.status === st).length
-  return { id: b.id, title: b.title, status: b.status, ...(b.status === 'running' && b.waits && { waits: b.waits }), steps: b.steps.map(x => ({ id: x.id, phase: x.phase, title: x.title, ...(b.status === 'proposed' ? { preset: x.preset, model: x.model, effort: x.effort, rec: x.rec } : { status: x.status, why: x.status === 'running' && x.goesOnBy ? `continues after an API error (${x.goesOnWhy})` : x.why, ...((x.status === 'done' || !!x.outside?.length) && { result: true as const }), ...(x.status === 'running' && x.checkingAt && { checking: true as const }), ...(state.workspaces.some(w => w.id === x.workspaceId) && { workspaceId: x.workspaceId }) }) })),
+  return { id: b.id, title: b.title, status: b.status, ...(b.status === 'running' && b.waits && { waits: b.waits }), steps: b.steps.map(x => ({ id: x.id, phase: x.phase, title: x.title, ...(b.status === 'proposed' ? { preset: x.preset, model: x.model, effort: x.effort, rec: x.rec } : { status: x.status, why: x.status === 'running' && x.goesOnBy ? `continues after an API error (${x.goesOnWhy})` : x.why, ...((x.status === 'done' || !!x.outside?.length) && { result: true as const }), ...(x.status === 'running' && x.checkingAt && { checking: true as const }), ...(state.workspaces.some(w => w.id === x.workspaceId) && { workspaceId: x.workspaceId }), ...(state.workspaces.some(w => w.id === x.tried?.workspaceId) && { lastTry: x.tried!.workspaceId }) }) })),
     map: { n: maps.length, done: n('done'), running: n('running'), failed: n('failed'), ...(maps.some(x => x.limitAt) && { paused: maps.filter(x => x.status === 'running' && x.limitAt).length }), ...(k => k && { goesOn: k })(maps.filter(x => x.status === 'running' && x.goesOnBy).length) }, reduce: reduceOf(b).status, scopes: [...new Set(maps.flatMap(x => (x.writeScope ? [x.writeScope] : [])))], ...(b.status === 'held' && (n => n && { outside: n })(b.steps.reduce((n, x) => n + (x.status === 'failed' ? (x.outside?.length ?? 0) : 0), 0))), ...(b.status === 'done' && { result: reduceOf(b).outputPath }) }
 }
 const SHOWN = 3600e3

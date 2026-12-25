@@ -40,6 +40,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A message to several agents goes once to an agent named twice (by its workspace and its tab).
 - Slack has a *Send test* too, a push that fails three times in a row shows in Settings' *Needs attention*, and a test that gets through clears it.
 - Telegram's *On branch* has every free branch, a page at a time, the newest work first; the branch lists in the window go the same way.
+- A bot's batch step you retry is told why its last try failed, and has a link to that try.
 - What you attach to a message to a bot reaches it: a picture, a PDF, a text file or any other is copied into its Artifacts (from/you), so a bot in its sandbox reads it on any turn, hands it on to another bot, and still has it after Laki tidied your pastes. A file that wasn't a picture was dropped, and a sandboxed Codex or Claude couldn't open the pictures.
 
 ## 0.110.0 · Dec 24, 2026

@@ -151,3 +151,7 @@ the same turn added or set (`turnTasks`) has no workspace: the answer's `note` a
 other callers read) has `today` (its dollars, `~` with a guess, of its Spend a day), `atWork` (of Workspaces at once) and
 `tight` (80% of the dollars, none free). A wake-up's text says it only as `tight`, once a day for each of the two, again after a wake-up that failed (`roomLine`);
 its system prompt never has the numbers (they'd break the prompt cache each turn).
+
+**A step tried again** (W63): `botBatchRetry` keeps `tried` on it (how many failed, the last one's `why`, up to 10 files past
+its plan, its workspace) beside `retryReset`, still a pure reset; `promptOf` ends with it (`triedSaid`: the try's number, that
+fenced as data, "say so and stop"), a reduce's and a restart's `retype` too; the view's `lastTry` is the row's *Last try*.

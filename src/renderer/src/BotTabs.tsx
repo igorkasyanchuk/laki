@@ -871,6 +871,7 @@ function BatchSteps({ bot, x, onRetry }: { bot: string; x: BotBatchView; onRetry
             <span className="bot-plan-title">{st.phase === 'reduce' ? 'Reduce: ' : ''}{st.title}</span>
             <span className="muted small">{st.checking ? 'Its Done check runs' : (STEP_SAID[st.status ?? ''] ?? st.status)}</span>
             {st.workspaceId && <button type="button" className="link small" onClick={() => openExternal(wsLink(st.workspaceId!))}>Workspace</button>}
+            {st.lastTry && st.lastTry !== st.workspaceId && <button type="button" className="link small" data-tip="The try before this one, which failed" onClick={() => openExternal(wsLink(st.lastTry!))}>Last try</button>}
             {st.result && <button type="button" className="link small" aria-expanded={open?.id === st.id} onClick={() => read(st)}>Result</button>}
             {st.status === 'failed' && onRetry && <button type="button" className="btn" onClick={() => onRetry(st.id)}>Retry</button>}
           </span>
