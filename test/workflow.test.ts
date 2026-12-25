@@ -2157,7 +2157,18 @@ test('W36: a Show you block compares two files and its form waits, then fills it
   writeFileSync(join(rig.home, 'out.png'), 'x')
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('flowSave', { id: 's', text: SHOW })
+  const pushed: string[] = []
+  const srv = createServer(async (q, r) => {
+    let body = ''
+    for await (const x of q) body += x
+    if (/pick: How big\?/.test(body)) pushed.push(body) // the run's; its window's own push says How big?
+    r.end('ok')
+  })
+  await new Promise<void>(ok => srv.listen(0, '127.0.0.1', ok))
+  t.after(() => srv.close())
+  await rig.rpc('settingsSet', { webhook: { url: `http://127.0.0.1:${(srv.address() as { port: number }).port}/topic`, format: 'json' } })
   const c = await rig.connect()
+  const told = () => c.events.filter((e: any) => e.ev === 'flow' && e.kind === 'waiting').length
   const all = () => c.events.filter((e: any) => e.ev === 'popup' && !e.update)
   const run = await rig.rpc('flowStart', { workflow: 's', project: p.id })
   await until(() => all().length === 2, 'both shown')
@@ -2169,6 +2180,10 @@ test('W36: a Show you block compares two files and its form waits, then fills it
   // closed unanswered: it still waits; shown again, answered
   await rig.rpc('popupAnswer', { id: all()[1].id })
   await until(async () => (await get(run.id)).log.some((l: string) => /went unanswered/.test(l)), 'said')
+  // W67: told then, once, as with no window open: its event and the phone's push
+  await until(() => pushed.length === 1, 'pushed')
+  assert.equal(told(), 1)
+  assert.equal((await get(run.id)).status, 'waiting')
   await rig.rpc('flowAnswer', { id: run.id, n: 0 })
   await until(() => all().length === 3, 'shown again')
   await assert.rejects(rig.rpc('popupAnswer', { id: all()[2].id, values: { size: 'xl' } }))
@@ -2190,6 +2205,8 @@ test('W36: a Show you block compares two files and its form waits, then fills it
   await until(async () => (await rig.rpc('state')).popups?.length === 1, 'up')
   await rig.rpc('flowStop', { id: two.id })
   await until(async () => !(await rig.rpc('state')).popups?.length, 'gone with the run')
+  await sleep(300)
+  assert.deepEqual([told(), pushed.length], [1, 1], 'a form answered, or a run you stopped: nothing')
 
   // a file outside the run's folders: the run asks, nothing shown
   const n = all().length

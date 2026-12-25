@@ -197,6 +197,7 @@ askForm.ts) goes through `showYou`: alerts.ts `popupShow` as Laki's own (no rate
 showWhat.ts checks its files as the run's workspace's own agent's; one it may not show, none or several by that name:
 the run asks you. No form: it goes on at once (no window open: said in the log). A form: the run waits as `stuck` with
 `form` (*Show it again*, *Stop the run*), holding no slot; the window's values are `steps.<id>.json` and its fields
-(`formKept`: yours, so `outsideVar` doesn't fence them); closed, timed out or a restart: it waits on. Its controller in
+(`formKept`: yours, so `outsideVar` doesn't fence them); closed, timed out or a restart: it waits on, told
+as with no window open (its `waiting` event and `flowAsk`'s push: W67; a restart: neither). Its controller in
 `calls` closes the window with the run (`kill0`). Only words: `{ ev: 'flow', kind: 'show' }` as before. Simulated: the
 form's defaults. `test/workflow.test.ts`.

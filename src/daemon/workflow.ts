@@ -1062,7 +1062,8 @@ async function showYou(r: FlowRun, b: Block, vars: Record<string, string>, title
   Object.assign(r, { status: 'waiting' as FlowStatus, wait: w })
   touch()
   freed()
-  if (!up) broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'waiting', name: r.flow.name, text: question }), flowAsk({ id: r.id, name: r.flow.name, ws: r.ws }, question, w.options)
+  const tell = () => (broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'waiting', name: r.flow.name, text: question }), flowAsk({ id: r.id, name: r.flow.name, ws: r.ws }, question, w.options))
+  if (!up) tell()
   toBot(r, 'asks the user to fill in a form', question)
   if (!up) return
   try {
@@ -1070,7 +1071,8 @@ async function showYou(r: FlowRun, b: Block, vars: Record<string, string>, title
     if (!mine()) return
     const no = found(a)
     if (no) throw no
-    if (!('values' in a)) return say(r, `${blockName(b)}: its window went unanswered: Show it again puts it back`), touch()
+    // W67: its window closed or timed out: it waits for you as with none open, so it's told as then
+    if (!('values' in a)) return calls.delete(r.id), say(r, `${blockName(b)}: its window went unanswered: Show it again puts it back`), touch(), void (!wsHidden(ws) && tell())
     calls.delete(r.id)
     Object.assign(r, { status: 'running' as FlowStatus, wait: undefined })
     formKept(r, b, a.values as Record<string, unknown>)

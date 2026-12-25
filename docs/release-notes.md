@@ -40,6 +40,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A tab of your own in a bot batch's workspace that asks something notifies you, instead of being muted with the batch's agents.
 - A bot's batch that stops for you is pushed to your phone, Telegram or Slack, with *Retry failed*, *Reduce with n* and *Cancel*; changes outside its plan are still allowed on the Mac alone.
 - A bot's scheduled task that runs past its time limit ends its own turn only: what you ask the bot in another thread goes on.
+- A workflow's form whose window you closed, or that ran out of time, says that the run still waits: a notification and a phone push, as when no window was open.
 
 ## 0.111.0 · Dec 25, 2026
 
