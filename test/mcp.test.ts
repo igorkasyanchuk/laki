@@ -74,7 +74,7 @@ test('laki mcp tells its client: tools/list_changed as an extension with a tool 
   c.send({ id: 6, method: 'resources/unsubscribe', params: { uri } })
   await c.answer(6)
   const n = c.said('notifications/resources/updated').length
-  await rig.rpc('send', { target: (await agent()).id, text: 'todo! One;Two;Three;Four' })
+  await rig.rpc('send', { target: (await agent()).id, text: 'todo One;Two;Three;Four' }) // not todo!: a list all done goes as its turn ends, 0.3 s on, before a busy Mac looks
   await until(async () => (await agent())?.plan?.items.length === 4, 'the plan changed again')
   await sleep(700)
   assert.equal(c.said('notifications/resources/updated').length, n)

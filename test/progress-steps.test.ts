@@ -41,6 +41,7 @@ test('laki_progress with steps: in the view, updated by a second call, kept past
   // the turn ends: the summary stays; the next prompt clears it (its agent up first: its start would clear it too)
   await until(async () => /> $/m.test(await rig.screen(tab.id)), 'claude up')
   await rig.rpc('hook', { tab: tab.id, state: 'running', payload: {} })
+  await until(async () => (await view()).status === 'running', 'at work') // a view built: its start clears what the turn before said (30 ms on: over a new one, too)
   await rig.rpc('progress', { tab: tab.id, pct: 40, note: 'half' })
   await rig.rpc('hook', { tab: tab.id, state: 'done', payload: {} })
   await until(async () => (await view()).status === 'idle', 'its turn over')

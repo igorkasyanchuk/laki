@@ -171,7 +171,8 @@ test("R69: it came while the agent wasn't running: kept, over a restart too, and
   await until(async () => (await said()).includes('[Laki] the agents in "worker" are done with their turn'), 'told', 30000)
   assert.equal((await tabOf()).wakeOn, undefined)
   await sleep(700)
-  assert.equal((await said()).split('are done with their turn').length - 1, (await said()).includes('answer: [Laki]') ? 2 : 1, 'once')
+  const s = await said() // one look: its answer may come between two
+  assert.equal(s.split('are done with their turn').length - 1, s.includes('answer: [Laki]') ? 2 : 1, 'once')
 })
 
 test('wait-on: every try failed: let go, and its log says so', async t => {
