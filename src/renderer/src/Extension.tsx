@@ -14,6 +14,7 @@ import { ago } from '../../shared/widget'
 import { widgetPrompt } from '../../shared/widgetGuide'
 import { STARTER_KINDS, STARTERS } from '../../shared/widgetStarters'
 import type { UiProblem } from '../../shared/widgetUi'
+import { still } from './motion'
 import { BACKENDS, Message, openAsks, type Picks, Tools, turns, yourMsgs } from './Ai'
 import { chatActs } from './UserMsg'
 import { api as daemon, bridge } from './api'
@@ -574,7 +575,7 @@ function Preview({ w, api, cfg, pick, setPick, spot = 0, field }: { w: WidgetVie
   useEffect(() => {
     const el = form.current
     if (!spot || !el) return
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    el.scrollIntoView({ behavior: still() ? 'auto' : 'smooth', block: 'start' })
     el.classList.remove('spot')
     void el.offsetWidth // the animation again on a second click
     el.classList.add('spot')

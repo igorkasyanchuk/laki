@@ -29,6 +29,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A tool step opened in the Reader grows in the chat itself: its first 12 lines (a failed one's last 12) and *Show all n lines*, no scroll box inside another, opening softly.
 - Each scheduled task's row says how its last run ended and when, with a dot for each of its last five; a click shows its runs alone in the log.
 - The Scheduled tasks page starts at its top again: a short list hung at its bottom.
+- Jumps inside a page (Help's sections, a bot's question, a strip of cards) are at once with *Motion: Off* or macOS's Reduce motion.
 
 ## 0.111.0 · Dec 25, 2026
 

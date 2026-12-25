@@ -633,3 +633,9 @@ test('V99: nothing in a tool run scrolls by itself: no height cap, no overflow o
     assert.doesNotMatch(rule, /max-height|overflow(-[xy])?:/, sel)
   }
 })
+
+test('V104: a scroll made in code asks still() first: a bare behavior: smooth ignores Motion: None and Reduce motion', () => {
+  const dir = new URL('../src/renderer/src/', import.meta.url)
+  const bare = readdirSync(dir).filter(f => /\.tsx?$/.test(f) && /behavior:\s*['"]smooth/.test(readFileSync(new URL(f, dir), 'utf8')))
+  assert.deepEqual(bare, [])
+})

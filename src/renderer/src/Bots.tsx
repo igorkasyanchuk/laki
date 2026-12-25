@@ -8,6 +8,7 @@ import { plainLine } from '../../shared/island'
 import { boardsOf, botLiveWork, botWorkspacesOf, type BotWhy, type LiveItem } from '../../shared/botLive'
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
+import { still } from './motion'
 import { usePageSlot } from './StatusBar'
 import { routeRoom } from '../../shared/roomRoute'
 import { Modal } from './panels'
@@ -1310,7 +1311,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
   const asking = waiting.filter(m => away.has(m.ask!.id))
   const [page, setPage] = useState(0)
   const docked = asking[Math.min(page, asking.length - 1)]
-  const toAsk = (id: string) => document.querySelector(`.ai-thread [data-ask="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  const toAsk = (id: string) => document.querySelector(`.ai-thread [data-ask="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' })
   // F9: the main chat's: a message's Start a thread (over it on hover) and its threads' chips (under it)
   // U19: your message's bar (Copy, Edit, Edit from here, Send again, Delete), Start a thread in it
   const edit = (t: string, imgs?: string[]) => (setText(t), setImages((imgs ?? []).map(path => ({ path }))))

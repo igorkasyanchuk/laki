@@ -10,6 +10,7 @@ import { version } from '../../../package.json'
 import { COPILOT_INSTALL, CURSOR_INSTALL, INSTALL } from '../../shared/install'
 import { type ArtPick, type GitOp, type Schedule, type WorkspaceView, forgeLabel, forgeRefsIn, type Suggestion, GOAL_SAYS, REPO, docUrl, AGENT_NAMES, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, effortsFor, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, modelOf, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
 import { capOf } from '../../shared/agentCaps'
+import { still } from './motion'
 import { api, bridge, fileOf, openExternal } from './api'
 import icon from './icon.svg'
 import { Glyph, rollup } from './Glyph'
@@ -419,7 +420,7 @@ function ThemeRow({ theme, onTheme, auto, onAuto }: { theme: string; onTheme: (i
   useEffect(() => {
     row.current?.querySelector<HTMLElement>('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [theme, light])
-  const page = (d: number) => row.current?.scrollBy({ left: d * row.current.clientWidth * 0.8, behavior: 'smooth' })
+  const page = (d: number) => row.current?.scrollBy({ left: d * row.current.clientWidth * 0.8, behavior: still() ? 'auto' : 'smooth' })
   const step = (d: number) => (i => onTheme(list[Math.max(0, Math.min(list.length - 1, (i < 0 ? 0 : i + d)))].id))(list.findIndex(t => t.id === theme))
   return (
     <div className="ob-step ob-theme">
@@ -1009,7 +1010,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
   useEffect(() => {
     if (!busy) return
     setSecs(0)
-    strip.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) // in sight under an open More
+    strip.current?.scrollIntoView({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' }) // in sight under an open More
     const t = setInterval(() => setSecs(n => n + 1), 1000)
     return () => clearInterval(t)
   }, [busy])

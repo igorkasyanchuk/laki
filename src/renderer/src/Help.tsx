@@ -3,6 +3,7 @@
 // page. Each section and named row has a stable id, `help-<id>` (`window`, `widgets`…), for a laki://help#<id>
 // later. cli: the app's command.
 import { type CSSProperties, Fragment, isValidElement, type ReactNode, useEffect, useRef, useState } from 'react'
+import { still } from './motion'
 import { openExternal } from './api'
 import { Glyph } from './Glyph'
 import { docUrl } from '../../shared/types'
@@ -357,7 +358,7 @@ Specs), opens the same chat over what you're doing (its right click floats it at
     return () => window.removeEventListener('keydown', f, true)
   }, [q, onClose])
 
-  const go = (id: string) => document.getElementById(`help-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const go = (id: string) => document.getElementById(`help-${id}`)?.scrollIntoView({ behavior: still() ? 'auto' : 'smooth', block: 'start' })
   return (
     <div ref={pageEl} className="settings-page" role="dialog" aria-label="Help" style={{ zoom, '--zoomed': zoom } as CSSProperties} onScrollCapture={onScroll}>
       <div className="settings-head edge-blur">

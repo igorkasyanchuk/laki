@@ -10,6 +10,7 @@ import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } fr
 import { giveHeld, type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
 import type { AiMsg, BotBatchView, BotTurnLine, Plan, Preset, ProjectConfig } from '../../shared/types'
 import { fenced } from '../../shared/fence'
+import { still } from './motion'
 import { Modal } from './panels'
 import { PermPick } from './ModelPicker'
 import { api, bridge, openExternal } from './api'
@@ -1178,7 +1179,7 @@ export function BotFind({ b, onThread, onClose }: { b: BotView; onThread: (id?: 
       const els = [...document.querySelectorAll<HTMLElement>('.ai-thread .ai-msg')].filter(e => !!e.closest('.bot-side') === (h.where === 'thread') && !!e.textContent?.toLowerCase().includes(q.trim().toLowerCase()))
       if (els.length <= k && n) return void setTimeout(() => find(n - 1), 300)
       const el = els[els.length - 1 - k] ?? els.at(-1)
-      el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      el?.scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' })
       el?.classList.add('bot-hit')
       setTimeout(() => el?.classList.remove('bot-hit'), 2000)
     }
