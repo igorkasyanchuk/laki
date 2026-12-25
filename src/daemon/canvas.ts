@@ -6,7 +6,7 @@
 // F48: a frame can be a live route of the workspace's dev server instead (path: /checkout, never a host: the window
 // draws it from its localhost port in the Preview's sandbox); edges, arrows between frames; pins, the user's numbered
 // comments on frames (the panel's Comment mode), which laki_canvas comments reads
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { edgeLine } from '../shared/canvasEdge.ts'
@@ -242,17 +242,46 @@ export async function canvasExport(p: { ws: string }) {
 const SHOTS_MAX = 20 << 20 // of base64 in one page; past it, their paths in words
 async function routeShots(ws: string, frames: Frame[]) {
   const shots = new Map<string, string>()
+  if (!frames.length) return shots
   let room = SHOTS_MAX
-  for (const f of frames) {
-    try {
-      const png = readFileSync((await canvasShot({ ws, name: f.name })).path).toString('base64')
-      if ((room -= png.length) < 0) break
-      shots.set(`${f.name} ${f.path}`, png)
-    } catch (e) {
-      if (/needs Laki's window|nothing listens on|didn't answer/.test((e as Error).message)) break // the next would say the same
+  const back = await aside(ws, frames[0].path!)
+  try {
+    for (const f of frames) {
+      try {
+        const { path } = await canvasShot({ ws, name: f.name })
+        let png: string
+        try {
+          png = readFileSync(path).toString('base64')
+        } finally {
+          rmSync(path, { force: true }) // it's in the page: no file of it kept
+        }
+        if ((room -= png.length) < 0) break
+        shots.set(`${f.name} ${f.path}`, png)
+      } catch (e) {
+        if (/needs Laki's window|nothing listens on|didn't answer/.test((e as Error).message)) break // the next would say the same
+      }
     }
+  } finally {
+    await back().catch(e => wsLog({ id: ws }, `canvas: the agent browser wasn't put back: ${(e as Error).message}`))
   }
   return shots
+}
+// R160: the shots are taken in a tab of their own, then the workspace's agent browser is as it was: its tab, page and size.
+// ponytail: an agent that uses it in the same seconds meets the shots' tab; no free tab for them: its page is opened again
+async function aside(ws: string, path: string): Promise<() => Promise<void>> {
+  type Tabs = { tabs?: { n: number; url: string; current?: true }[]; viewport?: string }
+  const was = (await browse({ ws, op: 'tabs' }).catch(() => undefined)) as Tabs | undefined
+  const cur = was?.tabs?.find(t => t.current)
+  if (!was?.tabs || !cur) return async () => {} // no window to ask
+  const own = await browse({ ws, op: 'tabs', act: 'new', url: path }).then(() => true, e => !/at most/.test((e as Error).message)) // one whose page didn't load is there too
+  return async () => {
+    const now = (await browse({ ws, op: 'tabs' })) as Tabs
+    for (let n = now.tabs?.length ?? 0; n > was.tabs!.length; n--) await browse({ ws, op: 'tabs', act: 'close', n })
+    if (was.viewport) await browse({ ws, op: 'viewport', text: was.viewport.replace('×', 'x') })
+    if (!cur.url) await browse({ ws, op: 'tabs', act: 'close', n: cur.n }) // it was blank, and the shots' own
+    else if (own) await browse({ ws, op: 'tabs', act: 'select', n: cur.n })
+    else await browse({ ws, op: 'open', url: cur.url })
+  }
 }
 async function exportNow(ws: { id: string; name?: string }, dir: string, root: string, shots: Map<string, string>) {
   const { frames, edges, pins } = await whole(dir)

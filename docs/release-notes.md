@@ -35,6 +35,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Usage's daily chart is a table too: a row a day, the total and each agent, read out by VoiceOver and shown with *Table*.
 - Two agents of one workspace that end their turns together no longer run its Done check twice at once in the same folder: one goes, the other waits.
 - An HTML artifact's card is a picture 3 seconds after its page loaded: its animations and timers stop, so a strip full of them takes no CPU (8 moving pages: 20% before, 0 now). Of the pages you used, the three newest run on out of sight.
+- *Export* of a canvas with live routes leaves the workspace's agent browser as it was (its tab, page and size) and no pictures behind in Laki's folder.
 
 ## 0.111.0 · Dec 25, 2026
 
