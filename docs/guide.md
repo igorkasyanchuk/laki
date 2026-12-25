@@ -338,7 +338,8 @@ xattr -dr com.apple.quarantine /Applications/Laki.app
 
 ### Linux, and Windows through WSL
 
-Each release has an AppImage for x64 (`Laki-<version>-x86_64.AppImage`) and arm64 (`…-arm64.AppImage`), for Ubuntu
+[Releases](https://github.com/igorkasyanchuk/laki-releases/releases) for Linux (some are for macOS only) have an AppImage for
+x64 (`Laki-<version>-x86_64.AppImage`) and arm64 (`…-arm64.AppImage`), for Ubuntu
 22.04 or later, Debian 12 and Fedora 40 ([install.md](install.md#linux)); `npm run pack:linux` builds one in Docker
 (`ARCH=x64` for x64), then runs the tests and a smoke test against it. To run it on Ubuntu 24.04, or on Windows in
 WSL 2 (its Ubuntu; WSLg shows the window):
