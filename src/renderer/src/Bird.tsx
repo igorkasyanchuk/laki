@@ -3,7 +3,7 @@
 // the page is open). A click opens that tab.
 import { useEffect, useState } from 'react'
 import { rowsOf, type TabView, type View } from '../../shared/types'
-import { Glyph, rollup } from './Glyph'
+import { Glyph, rollup, rowGlyph } from './Glyph'
 import { wsShown } from './text'
 import { colorVar, Icon, Page, TAB_COLORS } from './ui'
 
@@ -98,7 +98,7 @@ export function BirdPage({ view, api, onClose }: { view: View; api: BirdApi; onC
         {shown.map(({ w, tabs }) => (
           <section key={w.id} className="bird-ws" style={colorVar(tint.get(w.id))}>
             <h3>
-              <Glyph s={w.setup ? 'setup' : rollup(tabs)} />
+              <Glyph s={w.setup ? 'setup' : rowGlyph(tabs)} />
               <span className="bird-ws-name">{wsShown(w)}</span>
               <span className="muted">{project(w.project)}</span>
             </h3>

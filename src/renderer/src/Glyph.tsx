@@ -8,6 +8,8 @@ const STATUS_RANK = { waiting: 4, running: 3, done: 2, idle: 1, exited: 0 } as c
 
 
 // a workspace's (or tab's) glyph: ◆ needs you, spinner running, ● finished while you looked away, ◷ limit
+// a workspace whose tabs all ended with code 0: ended fine, no error (U168)
+export const rowGlyph = (tabs: TabView[]) => (s => (s === 'exited' && tabs.length > 0 && tabs.every(t => t.code === 0) ? 'ok' : s))(rollup(tabs))
 export function rollup(tabs: TabView[]) {
   let best: keyof typeof STATUS_RANK = 'exited'
   let limit = false

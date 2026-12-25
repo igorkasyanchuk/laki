@@ -93,7 +93,7 @@ import { askNow, askWait } from './askWaits.ts'
 import { inbox, mailList, mailPut, shared } from './mailbox.ts'
 import { botAgentAnswer } from './botAnswer.ts'
 import * as botKit from './botKit.ts'
-import * as vaultMod from './botVault.ts'
+import * as vaultMod from './botVault.ts'; import { leftoverApi } from './leftovers.ts'
 // a bot's own tools' methods: call() gives them the bot whose chat calls
 const BOT_OWN = new Set(['botKeep', 'botPlan', 'botRemember', 'botAllow', 'botWake', 'botTasks', 'botFocus', 'botSuggest', 'botWorkspaces', 'botMessage', 'botRoutine', 'botNew', 'botFiles', 'botRead', 'botWrite', 'botArtifact', 'botShell', 'botVault', 'botVaultAsk', 'botHttp', 'botAgentAnswer'])
 import { devCapture } from './devCapture.ts'
@@ -406,7 +406,7 @@ const api = {
   botSearch: (p: In<typeof botKit.botSearch>) => botKit.botSearch(p),
   botFileAdd: (p: In<typeof botKit.botFileAdd>) => botKit.botFileAdd(p), // L9, L10: botKit.ts
   botDisk: (p: In<typeof botKit.botDisk>) => botKit.botDisk(p),
-  ...vaultMod.vaultApi, ...fixtureApi, // fixtureApi: a workflow's fixtures (workflow.ts)
+  ...vaultMod.vaultApi, ...leftoverApi, ...fixtureApi, // fixtureApi: a workflow's fixtures (workflow.ts)
   keySweep: () => (left => (core.changed(), { left }))(keySweep()), // keySweep: Settings › Security's Try again
   botCost: async (p: { id: string }) => botsMod.botCost(p.id, await aiUsage(new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()), metersMod.botDays(botsMod.findBot(p.id).id, '')), // Settings › Limits: today's and this month's
   aiMerge: (p: In<typeof aiMerge>) => aiMerge(p), // laki_pr_merge: Laki merges (the status bar's Merge), at the user's own word or one card

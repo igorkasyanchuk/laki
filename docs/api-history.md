@@ -443,3 +443,4 @@ needs no bump: `settingsSet` keeps any field.
 434: `slackTest`: Send test to the people paired on Slack; `health` has the pushes that fail (M40)
 435: `AiMsg.step` on a tool line of a bot's chat: its key, when it ended and how, facts from Laki's state, and who it gave work to with how that ended (U169)
 436: `ScheduleRun.start`: whether a run really began (sent, began, queued behind what, lost), its bot's skip and what Laki saw of its reason, its one second start; `laki_bot_tasks` op `skip` (R173)
+437: the view's `leftovers`, `leftoverRm` and `leftoverBack`; laki ls --json and laki_state (full) list tabs of the workspaces they list, leftovers apart (U168)

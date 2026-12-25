@@ -106,7 +106,7 @@ export const prNum = (w: WorkspaceView) => (n => (n ? `#${n}` : undefined))(w.pr
 
 // App's state and helpers its parts read: a field each, sorted
 // a workspace's state in words, for the sidebar's Extended and Cards rows
-export const STATE_WORDS: Record<string, string> = { waiting: 'needs you', running: 'working', done: 'done', idle: 'idle', exited: 'stopped', limit: 'at its usage limit' }
+export const STATE_WORDS: Record<string, string> = { waiting: 'needs you', running: 'working', done: 'done', idle: 'idle', exited: 'stopped', ok: 'ended', limit: 'at its usage limit' }
 export const clip = (s: string, n = 60) => (t => (t.length > n ? `${t.slice(0, n - 1)}…` : t))(s.replace(/\s+/g, ' ')) // a message on one line
 // a timer's quick lengths, minutes
 export const MINUTES = [1, 5, 10, 15, 25, 30, 45, 60]

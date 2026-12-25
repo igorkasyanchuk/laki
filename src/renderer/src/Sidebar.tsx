@@ -16,7 +16,7 @@ import { bulkAnswer, type NeedsApi, NeedsList } from './Needs'
 import { reviewFileGo } from './reviewFile'
 import { secretLabel } from '../../shared/env'
 import { api, bridge, openExternal } from './api'
-import { rollup, Glyph } from './Glyph'
+import { rollup, rowGlyph, Glyph } from './Glyph'
 import { type Collision, spanText } from '../../shared/overlap'
 import { type CSSProperties, type DragEvent, type KeyboardEvent as ReactKey, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { hiddenNow } from '../../shared/nextStep'
@@ -398,7 +398,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         {...dropLive(w)}
       >
         {sweep && <i className="ws-sweep" aria-hidden />}
-        {w.browser !== undefined ? <Icon name="globe" size={11} /> /* a page: no tabs */ : <Glyph s={w.setup || going[w.id] ? 'running' : w.pending && !wt.length ? 'idle' /* its agent comes later: not ended */ : rollup(wt)} />}
+        {w.browser !== undefined ? <Icon name="globe" size={11} /> /* a page: no tabs */ : <Glyph s={w.setup || going[w.id] ? 'running' : w.pending && !wt.length ? 'idle' /* its agent comes later: not ended */ : rowGlyph(wt)} />}
         {marksAt === 'start' && yes}
         <MidText className="ws-name" text={wsName(w)} floor={{ chars: 10, extra: 8 }} />
         {marksAt === 'name' && yes}
@@ -637,7 +637,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   const peekCard = (w: WorkspaceView) => {
     const wt = view.tabs.filter(t => t.workspace === w.id)
     const agents = wt.filter(t => t.kind === 'agent')
-    const st = w.setup || going[w.id] ? 'running' : rollup(wt)
+    const st = w.setup || going[w.id] ? 'running' : rowGlyph(wt)
     const last = agents.find(t => t.status === 'waiting' && t.ask)?.ask?.options.map(o => o.label).join(' / ') || plainLine(agents.find(t => t.last)?.last, 400)
     const pr = w.pr
     const marks = [
@@ -1077,6 +1077,28 @@ export function Sidebar({ app }: { app: AppCtx }) {
               <span className="project-count">{hiddenWs.length}</span>
             </div>
             <Fold open={hiddenOpen}>{shown => <div className="project-ws" role="group">{shown && hiddenWs.map(w => wsRow(w, true, true))}</div>}</Fold>
+          </div>
+        )}
+        {!find && (!rail || railKind === 'projects') && !!view.leftovers?.length && ( // U168: whose workspace or project is gone; only these have Remove, and nothing removes them by itself
+          <div className="project leftovers">
+            <div className="project-head" role="treeitem" aria-level={1} aria-expanded aria-label={`Leftovers, ${view.leftovers.length}`} tabIndex={-1}>
+              <span className="project-name">Leftovers</span>
+              <span className="project-count">{view.leftovers.length}</span>
+            </div>
+            <div className="project-ws" role="group">
+              {view.leftovers.map(l => (
+                <div key={`${l.kind} ${l.id}`} className="leftover" role="treeitem" aria-level={2} data-tip={`${l.why}. Remove takes only this row away: branches, folders and chats stay`}>
+                  <span className="ws-name">{l.name}</span>
+                  <span className="tag">Leftover</span>
+                  {bridge && (
+                    <button type="button" className="link small" aria-label={`Remove the leftover ${l.name}`} onClick={() => void call('leftoverRm', { kind: l.kind, id: l.id }).then(() => app.done(`Removed the leftover “${l.name}”`, () => void call('leftoverBack', { kind: l.kind, id: l.id }).then(() => {}, () => {})), () => {}) /* a refusal: call's own toast */}>
+                      Remove
+                    </button>
+                  )}
+                  <span className="muted small">{l.why}</span>
+                </div>
+              ))}
+            </div>
           </div>
         )}
         {!listed.length &&

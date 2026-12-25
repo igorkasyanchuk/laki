@@ -159,6 +159,8 @@ export const GATES: Record<string, Gate> = {
   botProcOut: { who: 'from', agent: { no: "read a bot's command's output (the user's Log in its Activity)" }, remote: 'no' },
   botVault: { who: 'from', agent: { no: "a bot's vault (its names; its own tool, laki_bot_vault)" }, remote: 'answer', read: true },
   botVaultSet: { who: 'from', agent: { no: "write a bot's vault (the user does, in Laki's window)" }, remote: 'no' },
+  leftoverRm: { who: 'from', agent: { no: 'remove a leftover row: the user does' }, remote: 'no' }, // U168
+  leftoverBack: { who: 'from', agent: { no: 'bring a leftover row back: the user does' }, remote: 'no' },
   botVaultRm: { who: 'from', agent: { no: "change a bot's vault (the user does, in Laki's window)" }, remote: 'no' },
   botVaultAsk: { who: 'from', agent: { no: "a bot's vault card (its own tool, laki_bot_vault_ask)" }, remote: 'answer' },
   botHttp: { who: 'from', agent: { no: "a bot's request with its vault (its own tool, laki_bot_http)" }, remote: 'answer' },

@@ -649,6 +649,7 @@ async function main() {
           for (const t of tabs) console.log(`    ${t.status === 'exited' && t.code === 0 ? '✓' : (glyph[t.status] ?? ' ')}${t.done ? '●' : ' '} ${t.name} (${t.id})${t.queue?.length ? ` +${t.queue.length} queued` : ''}`)
         }
       }
+      if (v.leftovers?.length) console.log(`Leftovers\n${v.leftovers.map(l => `  ${l.name} (${l.kind} ${l.id})  ${l.why}`).join('\n')}`) // U168: only the user removes one, in the sidebar
       return
     }
     case 'next': {

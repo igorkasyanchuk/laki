@@ -11,7 +11,7 @@ import { hasCap } from '../../shared/caps'
 import { BOARD, type BoardCol, boardCol, popupWaits } from '../../shared/nextStep'
 import type { QueueStatus, Todo, View, WorkspaceView } from '../../shared/types'
 import { Thumbs } from './Ai'
-import { Glyph, rollup } from './Glyph'
+import { Glyph, rowGlyph } from './Glyph'
 import { CiMark, prState } from './Info'
 import { completeOf, FileChip, type Img, PromptInput } from './PromptInput'
 import { wsShown } from './text'
@@ -274,7 +274,7 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
                   // a click anywhere opens it; from the keyboard its name does (a button), its ⋯ is one of its own
                   <div key={w.id} data-flip={w.id} data-flip-in={col} className={`board-card opens ${going[w.id] ? 'busy' : ''}`} {...act(e => api.open(w.id, e.currentTarget))} onContextMenu={e => api.menu(e, w)}>
                     <div className="board-foot">
-                      <Glyph s={w.setup ? 'running' : rollup(tabs)} />
+                      <Glyph s={w.setup ? 'running' : rowGlyph(tabs)} />
                       <button type="button" className="board-name" onClick={e => (e.stopPropagation(), api.open(w.id, e.currentTarget.closest<HTMLElement>('.board-card') ?? undefined))}>
                         {wsShown(w)}
                       </button>

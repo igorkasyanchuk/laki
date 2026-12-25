@@ -1197,6 +1197,12 @@ the bottom, never archived (its agents go on); it's back once its time passes or
 column) starts a workspace on it with the default agent, and the to-do goes. Its trash deletes it, with 8 seconds to *Undo*
 (it comes back as it was, pictures and files too).
 
+*Leftovers*, at the list's end and only when there are any, has the rows with nothing behind them: a tab whose workspace is
+gone, a workspace whose project is. Each says what is missing and has *Remove*: only the row goes, with *Undo*; branches,
+folders and chats stay. Laki never removes one by itself. An ended tab isn't one (its agent's process is over, ⏎ goes on
+with its chat), nor an archived workspace's (Restore brings it back), nor a workspace whose folder is gone (*Recreate*).
+`laki ls` lists them last.
+
 Beside it, a project's chip (*All*, then each project with how many it has; kept) and *Filter* (words in a workspace's
 name, branch or project) narrow the columns, Backlog and the pictures alike. An agent's choice shows on its *Answer*
 card as buttons that answer it right there (a risky command, a secret or a multi-step question: open it).
