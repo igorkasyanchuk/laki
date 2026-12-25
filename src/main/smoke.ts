@@ -608,6 +608,24 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // Watch: the whole window, a tile per workspace at work (the demo's asks first, each read out by its label); Esc leaves
     ['watch', link('laki://watch'), async () => (await js<boolean>("(t => !!t && t.dataset.state === 'asking' && /, asking: /.test(t.getAttribute('aria-label')))(document.querySelector('.watch-tile'))")) && (await js<boolean>("(r => r.width === innerWidth && r.height === innerHeight)(document.querySelector('.watch').getBoundingClientRect())"))],
     ['watch-esc', key('Escape'), async () => !(await has('.watch'))],
+    // V102: a project's page: its head is lit, the workspace under it an edge; Help: Projects not lit on the rail, nothing picked
+    ['side-page', async () => {
+      await key('Escape')()
+      const d = await named('dark-mode')
+      await click(row(d.id))()
+      await waitFor(() => has(`.ws.sel${row(d.id)}`), 'its row picked')
+      await js("[...document.querySelectorAll('.project-head[aria-label=\"shop\"] .project-name')][0].click()")
+      await waitFor(() => has('.project-head.sel[aria-current="page"]'), "the project's head lit")
+      if (await has('.ws.sel') || !(await has(`.ws[data-behind]${row(d.id)}[aria-selected="false"]`))) throw new Error('the workspace under it still picked')
+    }, '.rail .rail-kind.on[aria-label^="Projects"]'],
+    ['side-page-help', async () => {
+      const d = await named('dark-mode')
+      await click(row(d.id))()
+      await waitFor(() => has(`.ws.sel${row(d.id)}`), 'its row picked again')
+      await link('laki://help')()
+      await waitFor(async () => !(await has('.rail .rail-kind.on[aria-label^="Projects"]')), 'Projects not lit over Help')
+    }, async () => !(await has('.project-head.sel')) && !(await has('.ws.sel'))],
+    ['side-page-off', key('Escape'), async () => has('.ws.sel')],
     // its content starts under its title, whatever its length (the scroll edge's own margins once pushed it down the page)
     ['schedule', link('laki://schedules'), async () => (await has('.sched-empty, .sched-row, .ghosts')) && (await js<boolean>("(e => !e || e.getBoundingClientRect().top < 220)(document.querySelector('.page-body > .schedules'))"))],
     // a page's title large, then small in its glass head once scrolled past 40px (ui.tsx usePageTitle): room to scroll

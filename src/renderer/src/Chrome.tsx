@@ -260,7 +260,7 @@ export function chromeOf(r: ChromeIn) {
     // never lit as the open one: its kind's button above is, and the list shows the row; a mouse click lets go of the
     // focus (a key pressed later would ring it, :focus-visible), Enter or Space keeps a keyboard user's place
     return (
-      <button key={`pin:${w.id}`} type="button" className={`rail-kind rail-pin nodrag ${dropOn === w.id ? 'drop-on' : ''}`} {...dropProps(w)} aria-current={ws?.id === w.id && !onPage ? 'true' : undefined} aria-label={tip} data-tip={tip} onClick={e => (e.detail && e.currentTarget.blur(), setDialog(null), setWsId(w.id))} onContextMenu={e => (e.preventDefault(), wsTabMenu(e, wsMenu(w)))}>
+      <button key={`pin:${w.id}`} type="button" className={`rail-kind rail-pin nodrag ${dropOn === w.id ? 'drop-on' : ''}`} {...dropProps(w)} aria-current={ws?.id === w.id && !pageOn ? 'true' : undefined} aria-label={tip} data-tip={tip} onClick={e => (e.detail && e.currentTarget.blur(), setDialog(null), setWsId(w.id))} onContextMenu={e => (e.preventDefault(), wsTabMenu(e, wsMenu(w)))}>
         <span className="rail-icon" style={colorVar(tint(w))}>
           {w.icon ? isIconName(w.icon) ? <Icon name={w.icon} size={18} /> : <span className="rail-emoji">{w.icon}</span> : k === 'projects' ? <span className="rail-mark">{pinMarks[i]}</span> : <Icon name={k === 'shells' ? 'terminal' : 'globe'} size={18} />}
           {k === 'projects' && <ProjectMark p={projOf(w)} size={11} /> /* its project's, at the corner */}
@@ -348,7 +348,10 @@ export function chromeOf(r: ChromeIn) {
   // the tab bar's ⋯: One next step first; on a phone, the top bar's extensions too (no room for their strip), each as
   // its button's click
   const wsMore = (extra: MenuItem[] = []): MenuItem[] => [...(ws ? stepItem(ws) : []), ...extra, ...(narrow && ws?.kind === 'worktree' && !(stepsOn && stepOf(ws)?.id === 'ship') ? [{ label: 'Ship: commit, push, open a PR', icon: 'ship', run: () => setDialog('ship') } as MenuItem] : []), ...(tops => (narrow && tops.length ? [...wsActions, { head: 'Extensions' }, ...tops.map(w => ({ label: w.name, sub: w.label ?? w.badge, run: () => extClick(w, widgetApi) }))] : wsActions))(ownWidgets.filter(w => w.on && placesOf(w).includes('top')))]
-  const onPage = schedulesFor !== undefined || dialog === 'board' || dialog === 'achievements' || (dialog === 'calendar' && calOn) || (dialog === 'desk' && deskOn) || (notesOn && !!notesOf(dialog)) || (todosOn && dialog === 'todos') || (dialog === 'bird' && settings.birdView !== false) || dialog === 'ai' || (botsHere && !!botsOf(dialog)) || !!specsOf(dialog) || !!flowsOf(dialog) || settingsOf(dialog) // the rail's lit button: the page over the main area, else the list's kind
+  // a page over the tabs (V102: every one, Usage's, Help's and an extension's too); onPage: the rail's lit button isn't the list's
+  // kind then, but over a project's own page (Projects stays lit)
+  const pageOn = dialog !== null && isPlace(dialog)
+  const onPage = pageOn && !(typeof dialog === 'object' && 'project' in dialog)
   const listOff = rail && sideOpen && (schedulesFor !== undefined || dialog === 'board' || (calOn && dialog === 'calendar') || (deskOn && dialog === 'desk') || (notesOn && !!notesOf(dialog)) || (todosOn && dialog === 'todos') || dialog === 'ai' || (botsHere && !!botsOf(dialog)) || (specsOn && !!specsOf(dialog)) || (flowsOn && !!flowsOf(dialog))) // the rail's Schedule and Board: a page over all but the rail
   // the list as a strip: a name each, written down it (no filter, a page over it or a phone: the list)
   const strip = rail && sideOpen && !listOff && !find && railKind !== 'projects' ? strips[railKind] : undefined
@@ -365,7 +368,7 @@ export function chromeOf(r: ChromeIn) {
       {order
         .filter(w => kindOf(w) === railKind)
         .map(w => (
-          <button key={w.id} type="button" className={`strip-ws ${w.id === ws?.id && !onPage ? 'sel' : ''}`} style={colorVar(tint(w))} data-tip={wsName(w)} onClick={() => (setDialog(null), setWsId(w.id))} onContextMenu={e => (e.preventDefault(), e.stopPropagation(), wsTabMenu(e, wsMenu(w)))}>
+          <button key={w.id} type="button" className={`strip-ws ${w.id === ws?.id && !pageOn ? 'sel' : ''}`} style={colorVar(tint(w))} data-tip={wsName(w)} onClick={() => (setDialog(null), setWsId(w.id))} onContextMenu={e => (e.preventDefault(), e.stopPropagation(), wsTabMenu(e, wsMenu(w)))}>
             <span className="fr-vert">{wsName(w)}</span>
             {stripNeeds && stripNeeds.has(w.id) && <i role="img" aria-label="needs you" />}
           </button>

@@ -25,6 +25,7 @@ import { RowMarks, rowMarks, TurnChips, WidgetGrid, type WidgetApi } from './Wid
 import { planCount } from '../../shared/todos'
 import { phVars, sideVars, sideAttrs } from './sideLook'
 import { Video, TimerBar, StopwatchBar, stepsOf, OnboardBar } from './panels'
+import { isPlace } from './AppParts'
 import { showPick } from '../../shared/showQueue'
 import { flowWaits, opLeft, popupWaits, opWords, type StepId } from '../../shared/nextStep'
 import { snoozeTimes, usualText } from '../../shared/nextStep'
@@ -369,10 +370,12 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     const heard = w.browser !== undefined ? app.sound[w.id] : undefined // a Browsers page's sound: its speaker
     const at = find?.at === w.id // the filter's pick
     const why = find?.q && sideWhy(find.q, w, wt, proj?.name)
-    const deps = [heard, at, why, w, pin, hid, crew.length, crewSum, settings, proj, wsFlow, wsWidgets.length, ...wsWidgets, narrow, app.sideW >= 220, w.id === ws?.id, picked.includes(w.id), going[w.id], needs, dropOn === w.id && (dropAgent(w)?.name ?? null), isNew, rows.at('ws', w.id), moves, st && JSON.stringify(st), mark('radar') && radarOf(w).length ? radarTip(w) : '', timers.some(t => t.then === 'remind' && t.ws === w.id), wt.length, ...wt]
+    const here = w.id === ws?.id // the open one; behind: a page is over it (V102), a quiet edge, not what's on screen
+    const behind = here && app.dialog !== null && isPlace(app.dialog)
+    const deps = [heard, at, why, behind, w, pin, hid, crew.length, crewSum, settings, proj, wsFlow, wsWidgets.length, ...wsWidgets, narrow, app.sideW >= 220, here, picked.includes(w.id), going[w.id], needs, dropOn === w.id && (dropAgent(w)?.name ?? null), isNew, rows.at('ws', w.id), moves, st && JSON.stringify(st), mark('radar') && radarOf(w).length ? radarTip(w) : '', timers.some(t => t.then === 'remind' && t.ws === w.id), wt.length, ...wt]
     return <Kept key={w.id} deps={deps} render={() => (
       <div data-floor
-        className={`ws ${w.parent && live.some(x => x.id === w.parent) ? 'ws-child' : ''} ${w.id === ws?.id ? 'sel' : ''} ${picked.includes(w.id) ? 'ws-picked' : ''} ${going[w.id] ? 'going' : ''} ${needs ? 'needs' : ''} ${dropOn === w.id ? 'drop-on' : ''} ${simple ? 'ws-simple' : ''} ${isNew ? 'v-new' : ''} ${at ? 'find-at' : ''} ${why ? 'found-by' : ''} ${rows.at('ws', w.id)}`}
+        className={`ws ${w.parent && live.some(x => x.id === w.parent) ? 'ws-child' : ''} ${here && !behind ? 'sel' : ''} ${picked.includes(w.id) ? 'ws-picked' : ''} ${going[w.id] ? 'going' : ''} ${needs ? 'needs' : ''} ${dropOn === w.id ? 'drop-on' : ''} ${simple ? 'ws-simple' : ''} ${isNew ? 'v-new' : ''} ${at ? 'find-at' : ''} ${why ? 'found-by' : ''} ${rows.at('ws', w.id)}`}
         id={L().find ? `side-${w.id}` : undefined /* the filter's aria-activedescendant */}
         style={{ ...colorVar(w.color), ...(pc && ({ '--proj-c': `var(--tc-${pc})` } as CSSProperties)), ...(pct >= 0 && ({ '--p': `${pct}%` } as CSSProperties)) }}
         data-state={status ? (w.setup || going[w.id] ? 'running' : rollup(wt)) : undefined}
@@ -381,7 +384,8 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         data-flip={pin ? undefined : w.id}
         role="treeitem"
         aria-level={2}
-        aria-selected={w.id === ws?.id}
+        data-behind={behind || undefined}
+        aria-selected={here && !behind}
         aria-label={wsName(w)}
         tabIndex={-1}
         data-keys={moves}
@@ -837,6 +841,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
   const hiddenWs = live.filter(w => w.hidden && hid(w))
   const [hiddenOpen, setHiddenOpen] = useState(false)
   const pins = allPins.filter(w => onHere.has(w.project) && !hid(w))
+  const pageOf = dialog && typeof dialog === 'object' && 'project' in dialog ? dialog.project : undefined // V102: the project whose page is open: its head is lit
   const tree = useRef<HTMLDivElement>(null)
   useFlip(tree, '.project-ws, .needs-cards') // V18: a row that changes place glides there, within its project or Needs you
   // a stuck head's collapse: its section's top back in view (not the rows after it)
@@ -845,7 +850,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
   useLayoutEffect(() => {
     const t = tree.current
     if (!t || t.contains(document.activeElement)) return
-    const stop = t.querySelector<HTMLElement>(`.ws.sel${ITEM}`) ?? t.querySelector<HTMLElement>(ITEM)
+    const stop = t.querySelector<HTMLElement>(`.ws:is(.sel, [data-behind])${ITEM}`) ?? t.querySelector<HTMLElement>(ITEM)
     if (stop) rove(t, stop)
   })
   // two fingers across a row (swipe.ts): a Needs you card's or a workspace row's tab that needs you: left Snooze (an
@@ -1003,7 +1008,8 @@ export function Sidebar({ app }: { app: AppCtx }) {
           return (
           <div key={p.id} className={`project ${rows.at('project', p.id)}`} /* a section: its head sticks over its rows */ data-row={`project:${p.id}` /* the whole block: a project dropped anywhere on it */}>
             <div
-              className={`project-head ${p.color && p.color !== 'none' ? 'tinted' : ''}`}
+              className={`project-head ${p.color && p.color !== 'none' ? 'tinted' : ''} ${pageOf === p.id ? 'sel' : ''}`}
+              aria-current={pageOf === p.id ? 'page' : undefined}
               role="treeitem"
               aria-level={1}
               aria-expanded={!shut}
