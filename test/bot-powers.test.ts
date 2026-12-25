@@ -2155,6 +2155,11 @@ test("A117: laki_new_workspace with task: linked and waiting on its agent, done 
   const turn = or.hits.findLast(h => JSON.stringify(h.body.messages).includes('laki_bot_tasks set ws'))
   assert.ok(turn && JSON.stringify(turn.body.messages).includes(`for task ${docs.id}? laki_bot_tasks set ws`), 'asked')
   assert.equal(docs.ws, undefined)
+  // no preset said, and Settings' agent is a shell: no agent to wait on
+  await rig.rpc('settingsSet', { agent: 'shell' })
+  await rig.rpc('botSet', { id: bot.id, wip: 10 })
+  const bare = await rig.rpc('wsNew', { project: p.id, name: 'bare', task: docs.id, ...as })
+  assert.deepEqual((x => [x.ws, x.state, x.waitOn])(await one(docs.id)), [[bare.id], 'open', undefined])
   // the user's call: dropped
   await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'mine', task: b.id })
   assert.equal((await one(b.id)).ws, undefined)

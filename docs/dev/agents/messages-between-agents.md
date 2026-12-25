@@ -60,4 +60,4 @@ Out of its queue and never typed in (taken out, changed there): the ask ends wit
 turn under way; typed in: the answer that isn't the one before it. Moved in the queue, it's the same one.
 
 **One agent named twice** (A124): laki_send's `targets` and laki_run's `tabs` are resolved first; two names of one tab (its
-workspace, `<ws>/<tab>`) are one `send`, its answer said for each (tools.ts `once`).
+workspace, `<ws>/<tab>`, its @name) are one `send`, its answer said for each (tools.ts `once`).

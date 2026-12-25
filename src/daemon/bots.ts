@@ -353,14 +353,15 @@ export function botStarts(b: Bot): { room: number; why?: string } {
   }
   return { room }
 }
-// A119: its own numbers, for laki_bot_workspaces and, when one is near, a wake-up's last line: once for the same ones a day
+// A119: its own numbers, for laki_bot_workspaces and, when one is near, a wake-up's last line: once a day for each
 export const roomOf = (b: Bot) => (s => botRoom({ spent: s.usd, cap: botCapToday(b), guess: s.guess, working: botWorking(b.id), wip: b.wip ?? BOT_WIP }))(botSpendToday(b))
-const roomSaid = new Map<string, string>() // ponytail: in memory, so said again after a restart
+const roomSaid = new Map<string, string[]>() // the last two said, day and which. ponytail: in memory, so said again after a restart
 function roomLine(b: Bot) {
   const r = roomOf(b)
-  const key = `${dayOf(now())} ${r.tight}`
-  if (!r.tight || roomSaid.get(b.id) === key) return ''
-  roomSaid.set(b.id, key)
+  const said = roomSaid.get(b.id) ?? []
+  const near = (r.tight?.split(' and ') ?? []).map(x => `${dayOf(now())} ${x}`).filter(x => !said.includes(x))
+  if (!near.length) return ''
+  roomSaid.set(b.id, [...said, ...near].slice(-2))
   return `\nYour limits are near: ${r.today} spent today, ${r.atWork} workspaces at work (the user sets them, in your Limits).`
 }
 function botWip(b: Bot, more: number) {
@@ -1819,7 +1820,8 @@ export function botsWake() {
     save()
     if (!go.length) continue
     for (const e of go) e.out = true
-    const text = `[Laki] ${go.every(e => e.stand) ? 'Where your workspaces stand' : go.every(e => e.ws) ? `What happened in the workspaces you ${go.some(e => e.with || state.workspaces.find(w => w.id === e.ws)?.keptBy) ? 'work with' : 'started'}` : 'What happened'}. ${untrusted('Quoted text')}\n${go.map(e => e.text).join('\n')}${roomLine(b)}`
+    const limits = roomLine(b)
+    const text = `[Laki] ${go.every(e => e.stand) ? 'Where your workspaces stand' : go.every(e => e.ws) ? `What happened in the workspaces you ${go.some(e => e.with || state.workspaces.find(w => w.id === e.ws)?.keptBy) ? 'work with' : 'started'}` : 'What happened'}. ${untrusted('Quoted text')}\n${go.map(e => e.text).join('\n')}${limits}`
     const ws = state.workspaces.find(w => w.id === go.find(e => e.ws)?.ws) // F10: a line it learns now: from there
     const tries = Math.max(...go.map(e => e.tries ?? 0))
     const last = go.every(e => (e.tries ?? 0) >= RETRY.length) // R58: not again after this one: its failure is said in its chat, as every turn's is (R102: none of its events tried again)
@@ -1864,7 +1866,7 @@ export function botsWake() {
         if (!state.bots?.some(x => x.id === id)) return // deleted meanwhile (botRm): nothing to say, nowhere
         const msg = (e as Error).message
         log(`bot ${b.name}: wake-up${tries ? ` (again, ${tries})` : ''}: ${msg}`)
-        if (!took) roomSaid.delete(id) // A119: it never read the line
+        if (limits) roomSaid.delete(id) // A119: refused, or its model failed: it's asked again with the line
         if (took && msg === 'stopped') return evDone(id, go) // your Stop isn't tried again
         if (!(took && last)) for (const ws of was.keys()) (fb => fb?.id === id && (fb.wakes && fb.wakes--, Object.assign(fb, was.get(ws))))(sameOf(ws)) // no wake spent; R84: nor an idle one; R101: only the ones this wake counted (its own), never another bot's
         save()

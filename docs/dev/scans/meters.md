@@ -176,7 +176,7 @@ subagent and a spawned codex thread (`test/fixtures/transcripts`), a fork's copy
 (opus, sonnet, haiku, fable, gpt, grok, gemini), else of the table. `meterCost`'s `guess`, `usage.costGuess`,
 `todayView`'s `costGuess`, `botToday`'s and a run's `costGuess` carry those dollars beside the cost, never in it; every
 cap and budget (a workspace's, the daily, a bot's Spend a day, the burn cap, a goal's and a workflow's `$`) compares both
-summed and shows it as `~$`. A closed tab's unpriced tokens stay as parts (`Workspace.noneClosed`), so a price set later
+summed and shows it as `~$`. A closed tab's unpriced tokens stay as parts (`Workspace.noneClosed`; R166: a fast answer's second half as dollars), so a price set later
 (`settings.prices`) replaces the guess everywhere at once. `priceTick`: one notice a model, ever (`State.priceTold`), with
 *Set price*. The Usage page and Today keep listing the model as unpriced.
 A workspace's spend cap (`daemon/cap.ts`; `Workspace.cap` as `Cap` `{ usd?, tokens? }`, `{}` none; unset: its first agent

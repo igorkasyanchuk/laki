@@ -742,7 +742,7 @@ export function SettingsPage(p: {
   const [login, setLogin] = useState<boolean | null>(null) // Start Laki at login: the login item (macOS; null: hidden)
   useEffect(() => void bridge?.loginItem?.().then(setLogin, () => {}), [])
   useEffect(() => void bridge?.touchId?.().then(setTouchCan, () => {}), [])
-  const health = useHealth(p.health)
+  const health = useHealth(p.health, p.pushFails)
   const findRef = useRef(findQ)
   findRef.current = findQ
   const findEl = useRef<HTMLInputElement>(null)

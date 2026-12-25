@@ -1,7 +1,7 @@
 // U37: a bot's background work over its chat (shared/botLive.ts botLiveWork)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { botLiveWork, botWorkspacesOf } from '../src/shared/botLive.ts'
+import { boardsOf, botLiveWork, botWorkspacesOf } from '../src/shared/botLive.ts'
 import type { Bot, BotProc, BotTask } from '../src/shared/types.ts'
 
 const bot = (o: { tasks?: Partial<BotTask>[]; procs?: BotProc[] } = {}) => ({ id: 'b1', tasks: (o.tasks ?? []) as Bot['tasks'], procs: o.procs })
@@ -55,6 +55,13 @@ test('botLiveWork: commands running (not the ended), tasks that wait with no age
   assert.deepEqual(l.map(x => x.key), ['k:you', 'p:7:5', 't:a1', 'k:ci', 'k:over'])
   assert.deepEqual(l.map(x => x.status), ['waiting', 'running', 'running', 'held', 'held'], 'only what waits on you is in the waiting color')
   assert.deepEqual([l[1].pid, l[3].on, l[3].since, l[3].last, l[3].task, l[3].quiet, l[4].quiet], [7, 'ci', 20, 'the x64 build', 'ci', undefined, true], 'its agent not at work: said so')
+})
+
+// W55, A114: the task boards the Workspaces tab shows, and mailbox.ts keeps
+test('boardsOf: one a thread, of the workspaces it started and those you gave it; another bot’s none', () => {
+  const kept = (bot: string) => ({ keptBy: { id: bot, name: 'x' } })
+  assert.deepEqual(boardsOf('b1', [ws('a', { thread: 't1' }), ws('b', { thread: 't1' }), ws('c', undefined, kept('b1')), ws('d', undefined, kept('b2')), ws('e')]), ['t1', ''])
+  assert.deepEqual(boardsOf('b2', [ws('a', {}, kept('b2'))]), [''], "another bot's, given to this one")
 })
 
 // A44: where a bot works and why; in one of yours, its own tabs alone

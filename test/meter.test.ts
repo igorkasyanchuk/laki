@@ -1012,6 +1012,24 @@ test('prices (A88): guardPrice is the model’s own, else the dearest of its fam
   }
 })
 
+test('R166: a fast answer of a model with no fast rate counts twice in its workspace’s cap, its tab closed too', async t => {
+  const rig = await fresh(t, { env: { LAKI_METER_MS: '200' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its chat')
+  const spent = async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id).spend?.usd
+  await rig.rpc('wsSet', { id: ws.id, cap: 100 })
+  const dir = join(rig.home, '.claude/projects/-tmp-repo')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'chat-1.jsonl'), line({ type: 'assistant', timestamp: new Date().toISOString(), message: { id: 'a', model: 'claude-sonnet-5-5', usage: { input_tokens: 0, output_tokens: 100_000, speed: 'fast' } } }))
+  await rig.rpc('hook', { tab: tab.id, state: 'start', payload: { session_id: 'chat-1' } })
+  const twice = Math.round(2 * costOf('claude-sonnet-5-5', { out: 100_000 })! * 100) / 100
+  await until(async () => (await spent()) === twice, 'twice its cost')
+  await rig.rpc('tabNew', { ws: ws.id, preset: 'shell' })
+  await rig.rpc('tabClose', { id: tab.id })
+  assert.equal(await spent(), twice, 'closed: the same')
+})
+
 test('A88: an unpriced model trips a workspace cap and the daily one at a guess (~), Usage lists it unpriced; one notice asks its price; a price set replaces the guess, a closed tab’s too', async t => {
   const rig = await fresh(t, { env: { LAKI_METER_MS: '200' } })
   await rig.rpc('settingsSet', { burnCap: 0 })

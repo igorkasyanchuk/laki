@@ -18,7 +18,7 @@ import { type SkillLoad, ymd } from '../shared/skillAudit.ts'
 import { type Outcome, scoreDays, scoresOf } from '../shared/scores.ts'
 import { type Spend, type SpendEntry, spendBreakdown, spendEntries, timeBreakdown, type TimeSpent } from '../shared/spend.ts'
 import { dir, inRig } from './dir.ts'
-import { type BgRead, bgOf, type BgTask, type ByModel, chatOf, dayOf, type Kid, kidOf, daysRows, isOld, type McpCall, type Meter, meterCost, meterNew, meterOf, num, type Owns, type Row, rowCost, rowGuess, rowTokens, partsMax, piDir, type Said, sansThoughts, transcriptOf, type UseRec } from './share.ts'
+import { type BgRead, bgOf, type BgTask, type ByModel, chatOf, dayOf, type Kid, kidOf, daysRows, guessOf, isOld, type McpCall, type Meter, meterCost, meterNew, meterOf, num, type Owns, type Row, rowCost, rowGuess, rowTokens, partsMax, piDir, type Said, sansThoughts, transcriptOf, type UseRec } from './share.ts'
 export type { McpCall }
 import { claudeWindows } from './usage.ts'
 import { acpChat } from './acp.ts'
@@ -590,12 +590,14 @@ export function chatCost(tab: Tab, look = false, guard = false): number | undefi
   const c = r?.file?.endsWith(`${tab.resumeId}.jsonl`) ? meterCost((r.sum ?? r.m).by) : undefined
   return c?.priced || (guard && c?.guess) ? c.cost + (guard ? c.guess : 0) : undefined
 }
-// a tab's tokens of models with no price, by model (core.ts closeTab keeps them for its workspace's cap)
+// a tab's tokens of models with no price, by model (core.ts closeTab keeps them for its workspace's cap); R166: of a priced
+// one, what a cap counts over its cost (a fast answer's second half), as dollars
 export function unpricedOf(tab: Tab): ByModel | undefined {
   const r = meters.get(tab.id)
   const by = r?.file?.endsWith(`${tab.resumeId}.jsonl`) ? (r.sum ?? r.m).by : {}
-  const none = Object.keys(meterCost(by).none)
-  return none.length ? Object.fromEntries(none.map(m => [m, { ...by[m] }])) : undefined
+  const none = meterCost(by).none
+  const kept = Object.entries(by).flatMap(([m, p]): [string, Parts][] => (m in none ? [[m, { ...p }]] : (usd => (usd > 0 ? [[m, { usd }]] : []))(guessOf(m, p))))
+  return kept.length ? Object.fromEntries(kept) : undefined
 }
 // what the chat's lines from before since cost (a forked chat's parent's, copied in; a tab whose transcript wasn't found
 // as its turn began), so a turn counts only its own; its other transcripts' too, and the answers it owns only, as its

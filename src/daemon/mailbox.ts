@@ -20,7 +20,7 @@ import { writeAtomic } from '../shared/conn.ts'
 import { agentTab, broadcast, changed, findWs, log, state, storageOf } from './core.ts'
 import { dir } from './dir.ts'
 import { taskThread } from './bots.ts'
-import { botIn, followOf } from '../shared/botLive.ts'
+import { boardsOf, botIn, followOf } from '../shared/botLive.ts'
 import { hidden } from './phone.ts'
 
 const MAIL_MAX = 500
@@ -146,7 +146,7 @@ export function taskDrop(bot: string, thread?: string) {
   const at = join(dir, 'shared')
   for (const f of existsSync(at) ? readdirSync(at) : []) if (thread === undefined ? f.startsWith(taskKey(bot)) : f === `${taskKey(bot, thread)}.json`) rmSync(join(at, f), { force: true })
 }
-export const taskLeft = (f: Workspace['fromBot']) => void (f && !state.workspaces.some(w => [w.fromBot, w.keptBy].some(x => x?.id === f.id && x.thread === f.thread)) && taskDrop(f.id, f.thread ?? ''))
+export const taskLeft = (f: Workspace['fromBot']) => void (f && !boardsOf(f.id, state.workspaces).includes(f.thread ?? '') && taskDrop(f.id, f.thread ?? ''))
 // laki_shared: get, set, rm or list a workspace's facts (its own, or a worker's it started: rpcGates' own reads), or
 // (scope task) its bot task's
 export function shared(p: { from?: unknown; ws?: unknown; scope?: unknown; task?: unknown /* the window's alone */; byChat?: unknown /* as byBot */; op?: unknown; key?: unknown; value?: unknown; version?: unknown; byBot?: unknown /* main.ts' own word: a bot's call */ }) {

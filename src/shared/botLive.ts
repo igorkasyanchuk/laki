@@ -12,6 +12,9 @@ export const followOf = (w?: Pick<Workspace, 'fromBot' | 'keptBy'>): NonNullable
 // S86: a workspace's project is one of the bot's (its list empty: every one): outside it it hears nothing, whatever it started
 export const botIn = (b: Pick<Bot, 'projects'>, project?: string) => !b.projects?.length || b.projects.includes(project ?? '')
 
+// W55, A114: the bot's task boards that workspaces are on, by thread ('' its main chat): those it started, those you gave it
+export const boardsOf = (bot: string, workspaces: Pick<Workspace, 'fromBot' | 'keptBy'>[]) => [...new Set(workspaces.flatMap(w => [w.fromBot, w.keptBy].flatMap(f => (f?.id === bot ? [f.thread ?? ''] : []))))]
+
 // A119: where a bot stands against its own limits, for itself: today's dollars (~: some a guess) of its Spend a day, its
 // workspaces with an agent at work of Workspaces at once; tight: which of them is near (80% of the dollars, none free)
 export function botRoom(o: { spent: number; cap?: number; guess?: boolean; working: number; wip: number }) {

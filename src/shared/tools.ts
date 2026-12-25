@@ -1451,10 +1451,11 @@ async function promptOf(rpc: Rpc, project: string, prompt: string, template?: st
 export type UpdateDone = { merged?: boolean; rebased?: boolean; already?: boolean; told?: boolean; asked?: string; note?: string /* A114: a card asks you first */ }
 export const updatedLine = (r: UpdateDone) => (r.already ? 'it has its whole base already' : r.merged ? 'its base merged in: push it' : r.rebased ? 'rebased onto its base: push it (its remote branch needs a force)' : 'merging its base conflicts: handed to its agent')
 // A106: who a message goes to: a workspace's one agent at its tab id (several: named, for the model to pick; none: said),
-// a tab as named. One this view hasn't (an @name, one it isn't shown): the daemon's to find, or refuse; never a shell
+// a tab as named (its @name, its number there too: one tab, one send). One this view hasn't (one it isn't shown): the daemon's to find, or refuse; never a shell
 function agentIn(v: View, ref: string): { tab: string } | { error: string } {
   const w = v.workspaces.find(x => x.id === ref) ?? v.workspaces.find(x => !x.archived && x.name === ref)
-  if (!w) return { tab: v.tabs.find(x => `${x.workspace}/${x.id}` === ref || `${x.workspace}/${x.name}` === ref)?.id ?? ref }
+  const [ws, n] = ref.split('/')
+  if (!w) return { tab: (v.tabs.find(x => `${x.workspace}/${x.id}` === ref || `${x.workspace}/${x.name}` === ref || (!!x.alias && `@${x.alias}` === ref.toLowerCase())) ?? v.tabs.filter(x => x.workspace === ws)[Number(n) - 1])?.id ?? ref }
   if (w.archived) return { error: `${ref} is archived: nothing was sent` }
   const live = v.tabs.filter(x => x.workspace === w.id && x.kind === 'agent' && x.status !== 'exited')
   if (live.length === 1) return { tab: live[0].id }

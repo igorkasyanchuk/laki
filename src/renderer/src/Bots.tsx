@@ -5,7 +5,7 @@
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { plainLine } from '../../shared/island'
-import { botLiveWork, botWorkspacesOf, type BotWhy, type LiveItem } from '../../shared/botLive'
+import { boardsOf, botLiveWork, botWorkspacesOf, type BotWhy, type LiveItem } from '../../shared/botLive'
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { usePageSlot } from './StatusBar'
@@ -652,7 +652,7 @@ function BotWork({ b, view }: { b: BotView; view: View }) {
           ))}
       </div>
     )
-  const tasks = hasCap(view, 'shared.task') ? [...new Set(view.workspaces.filter(w => w.fromBot?.id === b.id).map(w => w.fromBot!.thread ?? ''))] : []
+  const tasks = hasCap(view, 'shared.task') ? boardsOf(b.id, view.workspaces) : []
   return (
     <div className="bot-work">
       <p className="muted small bot-work-wip">{`${b.working ?? 0} of ${b.wip ?? BOT_WIP} working`}</p>

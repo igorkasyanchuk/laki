@@ -310,12 +310,14 @@ export function taskFor(bot: string, id: unknown) {
 const turnTasks = new WeakMap<AbortSignal, Set<string>>() // the tasks a turn added or set, by its stop
 const turnOf = (bot: string, chat?: string) => { try { return aiTurn(turnChat(bot, chat)).signal } catch { return undefined } } // no turn at work: none
 const taskSeen = (bot: string, id: string, chat?: string) => (stop => stop && turnTasks.set(stop, (turnTasks.get(stop) ?? new Set()).add(id)))(turnOf(bot, chat))
-function taskMade(bot: string, task: string | undefined, r: unknown, chat: string | undefined, bare: boolean) {
+function taskMade(bot: string, task: string | undefined, r: unknown, chat: string | undefined) {
   const b = mine(bot)
   const x = b.tasks?.find(t => t.id === task)
   if (x) {
-    x.ws = [...new Set([...(x.ws ?? []), ...([r].flat() as { id?: string }[]).flatMap(w => (w?.id ? [w.id] : []))])]
-    if (x.state === 'open' && !bare) Object.assign(x, { state: 'waiting', waitOn: 'agent', waitAt: now(), checkedAt: undefined })
+    const ids = ([r].flat() as { id?: string }[]).flatMap(w => (w?.id ? [w.id] : []))
+    x.ws = [...new Set([...(x.ws ?? []), ...ids])]
+    // an agent in it, or one to start later: by what was made (no preset said: Settings' agent, which may be a shell)
+    if (x.state === 'open' && ids.some(id => state.tabs.some(t => t.workspace === id && t.kind === 'agent') || state.workspaces.find(w => w.id === id)?.pending)) Object.assign(x, { state: 'waiting', waitOn: 'agent', waitAt: now(), checkedAt: undefined })
     return done(r)
   }
   const stop = turnOf(bot, chat)
@@ -777,6 +779,7 @@ export function updateGiven(p: { ws: string; how?: unknown; byBot?: unknown; byC
   const ws = typeof p.byBot === 'string' && p.byBot ? findWs(p.ws) : undefined
   if (!ws || ws.fromBot?.id === p.byBot) return
   if (p.how !== undefined && p.how !== 'rebase') throw new Error(`how: rebase, or nothing (a merge): a paused one of ${wsShown(ws)}'s is the user's`)
+  if (ws.kind !== 'worktree' || !ws.base) return // nothing to update from: wsUpdate says so, no card first
   const chat = String(p.byChat ?? '')
   if (aiTurn(chat).own) return
   const label = wsShown(ws)
@@ -1285,13 +1288,13 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
 
 // main.ts' api: these methods as they are (GATES has each one's row)
 // main.ts' call, once a bot's tool call went: a workspace it started is its own (botMade); a send goes in its Activity
-export function botCalled(bot: string, method: string, params: { target?: unknown; mode?: unknown; preset?: unknown } | undefined, r: unknown, chat?: string, task?: string) {
+export function botCalled(bot: string, method: string, params: { target?: unknown; mode?: unknown } | undefined, r: unknown, chat?: string, task?: string) {
   focusSaw(turnChat(bot, chat), method, r) // A107
   // A109: whose message this turn answers; no turn of it at work: nobody's
   const by = (() => { try { return aiTurn(turnChat(bot, chat)).by } catch { return undefined } })()
   if (method === 'wsNew' || method === 'wsFan') {
     for (const w of [r].flat() as { id?: string }[]) botMade(w, bot, chat), botOwes(bot, by, w?.id)
-    return taskMade(bot, task, r, chat, params?.preset === 'none' || params?.preset === 'shell')
+    return taskMade(bot, task, r, chat)
   }
   if (method === 'tabNew') botOwes(bot, by, (r as { workspace?: string } | undefined)?.workspace)
   if (method !== 'send') return r

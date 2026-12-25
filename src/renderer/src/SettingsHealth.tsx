@@ -1,13 +1,14 @@
 // F63: Settings' Needs attention: what the daemon's health check found (health.ts), each with where it's put right and a
 // dismissal, kept on this Mac until that trouble changes; the nav has a dot by each one's section
 import { useEffect, useState } from 'react'
-import type { HealthRow } from '../../shared/types'
+import type { HealthRow, PushFail } from '../../shared/types'
 import { bridge } from './api'
 import { Group } from './SettingsKit'
 import { Icon, IconButton, keep, load } from './ui'
 
 const OFF = 'laki.healthOff'
-export function useHealth(read?: () => Promise<HealthRow[]>) {
+// fails: the ways pushes fail now (the view's): a push line goes as its Send test gets there, not at the next opening
+export function useHealth(read?: () => Promise<HealthRow[]>, fails?: PushFail[]) {
   const [rows, setRows] = useState<HealthRow[]>([])
   const [off, setOff] = useState(() => load<string[]>(OFF, []))
   useEffect(() => void read?.().then(setRows, e => console.warn('health', e)), []) // as Settings opens
@@ -16,7 +17,7 @@ export function useHealth(read?: () => Promise<HealthRow[]>) {
     keep(OFF, now)
     setOff(now)
   }
-  return { rows: rows.filter(r => !off.includes(r.id)), dismiss }
+  return { rows: rows.filter(r => !off.includes(r.id) && (!r.id.startsWith('push:') || !!fails?.some(f => r.id.startsWith(`push:${f.to}:`)))), dismiss }
 }
 export function NeedsAttention({ rows, dismiss, onFix }: ReturnType<typeof useHealth> & { onFix: (r: HealthRow) => void }) {
   if (!rows.length) return null

@@ -10,7 +10,7 @@ import type { Doc } from '../../daemon/doc'
 import type { Deck } from '../../daemon/slides'
 import type { PdfDoc } from '../../daemon/pdf'
 import { fileOf, openKeptLink } from './api'
-import { agentsOwn, type ArtChip, artPick, artStale, CHIPS, csvHead, lakiRows } from './artChips'
+import { agentsOwn, type ArtChip, artPick, artStale, CHIPS, csvHead, inSight, lakiRows } from './artChips'
 import { recentGroups } from './fold'
 import { Markdown, outlineItems } from './MarkdownView'
 import { Modal, VIEWED } from './panels'
@@ -282,7 +282,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
   const [seen, setSeen] = useState<Record<string, Seen>>({}) // each file's content, by path and time: read once, let go of past 60 (R159)
   const [auto] = useState(autoPages) // U128: a page runs by itself (not on a phone)
   const asked = useRef(new Set<string>()) // the last used last
-  const sight = useRef(new Set<string>()) // the cards in view
+  const sight = useRef(new Map<string, number>()) // the cards in view, by file: the strip's and Larger's
   const api = useRef(a)
   api.current = a
   useEffect(() => void api.current.list().then(f => (setFiles(f), setErr('')), e => setErr(String(e?.message ?? e))), [ws, n])
@@ -335,7 +335,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
   // a preview of one of 2 MB or less (a picture comes whole), read as its card comes in sight (AutoThumb); the rest as they're opened
   // a PDF's read draws its pages (the daemon's pdf.ts): only as it's shown big, its first page the card's picture then
   const peek = (f: Artifact) => void (f.size <= 2 << 20 && !linkOf(f.path) && !PDF.test(f.path) && need(f))
-  const peekOf = (f: Artifact) => (on: boolean) => (on ? (sight.current.add(key(f)), peek(f)) : void sight.current.delete(key(f)))
+  const peekOf = (f: Artifact) => (on: boolean) => (inSight(sight.current, key(f), on), on && peek(f))
   const i = here && big !== null ? here.findIndex(f => f.path === big) : -1
   const at = here && i >= 0 ? here[i] : null
   const step = (d: number) => here?.length && i >= 0 && setBig(here[(i + d + here.length) % here.length].path)
@@ -348,7 +348,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
   useEffect(() => void (at && !linkOf(at.path) && need(at)), [at])
   useEffect(() => {
     if (!files) return
-    const gone = artStale(asked.current, new Set(files.map(key)), new Set([...sight.current, ...(at ? [key(at)] : [])]))
+    const gone = artStale(asked.current, new Set(files.map(key)), new Set([...sight.current.keys(), ...(at ? [key(at)] : [])]))
     if (!gone.length) return
     for (const k of gone) asked.current.delete(k)
     setSeen(s => Object.fromEntries(Object.entries(s).filter(([k]) => !gone.includes(k))))

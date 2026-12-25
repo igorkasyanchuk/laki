@@ -1054,7 +1054,7 @@ test('R156: taken back and given again while the bot still answers its last even
 // A114: a workspace you gave a bot: its branch updated by a card, its artifacts read, its agent on the task's board, all
 // of it only while given
 test('A114: a given workspace whose PR conflicts: the line says it asks you, laki_update_branch is a card, Yes updates it; its files and the task board while given, none after Take back', async t => {
-  const { or, rig, bot, as, agent } = await world(t, { LAKI_QUIET_MS: '200' })
+  const { or, rig, p, bot, as, agent } = await world(t, { LAKI_QUIET_MS: '200' })
   const { ws, tab } = await agent('claude', 'billing')
   const now = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws)
   const from = { ws, tab }
@@ -1109,4 +1109,44 @@ test('A114: a given workspace whose PR conflicts: the line says it asks you, lak
   await assert.rejects(rig.rpc('wsUpdate', { ws, fetch: true, ...as }), /only a workspace you started or were given/)
   await assert.rejects(rig.rpc('botArtifactRead', { id: bot.id, path: file.path }), /only its artifacts/)
   assert.deepEqual((await rig.rpc('botArtifacts', { id: bot.id })).filter((f: any) => f.ws === ws), [])
+  // given again and deleted, the task's last workspace: its board goes with it
+  await rig.rpc('botKeepWs', { id: bot.id, ws })
+  await board({ op: 'set', key: 'port', value: '5174' })
+  await rig.rpc('wsRm', { id: ws, force: true })
+  assert.deepEqual((await rig.rpc('shared', { scope: 'task', op: 'list', task: { bot: bot.id } })).keys, [])
+  // one with no branch of its own to update: said at once, no card
+  const here = await rig.rpc('wsNew', { project: p.id, kind: 'local', local: true, preset: 'none', name: 'here' })
+  await rig.rpc('botKeepWs', { id: bot.id, ws: here.id })
+  await assert.rejects(rig.rpc('wsUpdate', { ws: here.id, fetch: true, ...as }), /has no base branch to update from/)
+})
+
+test('A119: a near limit said again when the wake-up that had it failed, then once a day for each, as the other comes and goes', async t => {
+  let down = false
+  let cost = 1
+  const { or, rig, p, bot, as, turn, end, lakis } = await world(t, { LAKI_QUIET_MS: '200' }, () => (down ? { status: 500, error: { message: 'down' } } : reply({ content: 'Seen.' }, { prompt_tokens: 100, completion_tokens: 10, cost })))
+  const own = async (name: string) => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name, ...as })
+    return (await until(() => rig.tab(ws.id), 'its agent')).id as string
+  }
+  const [one, two] = [await own('one'), await own('two')]
+  const round = async (words: string) => {
+    await turn(one), await end(one, words)
+    return until(async () => !down && !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy && (await lakis()).find(x => x.includes(words)), words)
+  }
+  await round('first is in')
+  cost = 0.01
+  await turn(two)
+  await rig.rpc('botSet', { id: bot.id, wip: 1 })
+  down = true
+  const n = or.hits.length
+  const again = round('second is in')
+  await until(() => or.hits.length > n, 'asked, and failed')
+  down = false
+  assert.match((await again) as string, /Your limits are near: .*1 of 1 workspaces/, 'the one that got there has it')
+  await rig.rpc('botSet', { id: bot.id, cap: 1.2 })
+  await round('third is in')
+  assert.equal((await lakis()).filter(x => /Your limits are near/.test(x)).length, 2, 'the spend, once')
+  await end(two, 'two is in')
+  await until(async () => (await lakis()).some(x => x.includes('two is in')), 'none at work')
+  assert.equal((await lakis()).filter(x => /Your limits are near/.test(x)).length, 2, 'the spend alone: said already')
 })

@@ -149,5 +149,5 @@ the same turn added or set (`turnTasks`) has no workspace: the answer's `note` a
 
 **Its own limits** (A119, shared/botLive.ts `botRoom`): `laki_bot_workspaces` (`botWorkspaces` with `room`; without it the array
 other callers read) has `today` (its dollars, `~` with a guess, of its Spend a day), `atWork` (of Workspaces at once) and
-`tight` (80% of the dollars, none free). A wake-up's text says it only as `tight`, once a day for the same ones (`roomLine`);
+`tight` (80% of the dollars, none free). A wake-up's text says it only as `tight`, once a day for each of the two, again after a wake-up that failed (`roomLine`);
 its system prompt never has the numbers (they'd break the prompt cache each turn).

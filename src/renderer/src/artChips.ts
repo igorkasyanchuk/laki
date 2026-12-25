@@ -38,6 +38,9 @@ export function artStale(asked: Iterable<string>, live: ReadonlySet<string>, kee
   return [...gone, ...left.filter(k => !keep.has(k)).slice(0, Math.max(0, left.length - cap))]
 }
 
+// a card in view, or out of it: how many show each file (the strip's and Larger's over it), so one leaving keeps the other's
+export const inSight = (m: Map<string, number>, k: string, on: boolean) => void (n => (n > 0 ? m.set(k, n) : m.delete(k)))((m.get(k) ?? 0) + (on ? 1 : -1))
+
 // From Laki's rows: proof/<turn>/ (one a turn), briefs/<id>/, flows/*.json, canvas.html
 export function lakiRows(files: File[]) {
   const top = (f: File) => f.path.split('/')
