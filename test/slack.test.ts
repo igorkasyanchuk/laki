@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
+import { BOT_KEY, fresh, openrouter, reply, sleep, turnKept, until } from './helpers.ts'
 
 // X9: a fake Slack on this Mac: its Web API (each call kept) and its Socket Mode socket (envelopes in, acks kept)
 const APP = 'xapp-1-fake-secret-aaaaaaaaaaaaaaaaaaaa'
@@ -217,7 +217,7 @@ test("M12, M14: a held turn's card in Slack has Keep alone, Undo the Mac's; a re
   const of = async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)
   await rig.rpc('settingsSet', { riskHold: ['DROP TABLE'] })
   await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'go' } })
-  await sleep(300)
+  await turnKept(rig, tab.id)
   writeFileSync(join(ws.path, 'clean.ts'), "db.run('DROP TABLE users')\n")
   await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Cleaned.' } })
   const posts = () => s.of('chat.postMessage')

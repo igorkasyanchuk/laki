@@ -9,7 +9,7 @@ import { test, type TestContext } from 'node:test'
 import { followHooks, followStopped, followWhy } from '../src/daemon/botFollow.ts'
 import { orderOf, queueMap } from '../src/shared/queueMap.ts'
 import type { Tab } from '../src/shared/types.ts'
-import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
+import { BOT_KEY, fresh, openrouter, reply, sleep, turnKept, until } from './helpers.ts'
 
 const call = (name: string, args: object) => reply({ content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
 async function world(t: TestContext, env: Record<string, string> = {}, answer?: (body: any) => object) {
@@ -64,7 +64,7 @@ test("R56: a new tab's prompt and a reused tab's are waited on as a send is; thr
   const { or, rig, p, bot, as, agent, send, turn, end, heard, lakis, waits, chatOf } = await world(t)
   const { ws, tab } = await agent('claude', 'yours')
   const made = await rig.rpc('tabNew', { ws, preset: 'claude', prompt: 'look at it', name: 'helper', ...as })
-  assert.match(await heard(1), /claude ended its turn\. Its last answer:\n```text\nanswer: look at it/)
+  assert.match(await heard(1), /claude ended its turn · no file changed\. Its last answer:\n```text\nanswer: look at it/)
   const again = await rig.rpc('tabNew', { ws, preset: 'claude', prompt: 'and again', name: 'helper', reuse: true, ...as })
   assert.deepEqual([again.id, again.reused], [made.id, true])
   assert.match(await heard(2), /answer: and again/)
@@ -140,7 +140,7 @@ test('R49, R56: a held turn is told once you say, a restart between; tell from a
   await rig.rpc('settingsSet', { riskHold: ['DROP TABLE'] })
   await send(tab, 'hush: the migration')
   await turn(tab)
-  await sleep(300)
+  await turnKept(rig, tab)
   writeFileSync(join(path, 'drop.ts'), "db.run('DROP TABLE users')\n")
   await hook(tab, 'idle', { hook_event_name: 'Stop', last_assistant_message: 'Migrated.' })
   const held = await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab).riskHeld, 'held')
@@ -175,7 +175,7 @@ test('R57: an API error Laki continues after, and a usage limit, are told on the
   await send(tab, 'apierror please')
   assert.match(await heard(1), /claude stopped on an API error; Laki sends continue in 1 s/)
   assert.deepEqual(await waits(), [`${tab} armed`])
-  assert.match(await heard(2), /claude ended its turn\. Its last answer:\n```text\nanswer: continue/)
+  assert.match(await heard(2), /claude ended its turn · no file changed\. Its last answer:\n```text\nanswer: continue/)
   assert.deepEqual(await waits(), [])
   await send(tab, 'limit please')
   assert.match(await heard(3), /claude hit its usage limit; Laki goes on with it at \d\d:\d\d/)
@@ -207,7 +207,7 @@ test('R58: what it hears waits behind its question, shown and let through; not b
   await rig.rpc('botAsk', { id: bot.id, text: 'ask me' })
   await task('two')
   await until(async () => (await view()).waits?.n === 1, 'it waits, said')
-  assert.deepEqual((await view()).waits.titles, ['"yours" (repo): claude ended its turn'])
+  await until(async () => (await view()).waits.titles[0] === '"yours" (repo): claude ended its turn · no file changed', 'its title, with what changed')
   assert.equal((await lakis()).length, 1)
   // kept across a restart, in a file of its own
   const file = join(rig.data, 'bots', bot.id, 'events.json')
@@ -240,7 +240,7 @@ test('R58: what it hears waits behind its question, shown and let through; not b
   await rig.rpc('botSet', { id: bot.id, cap: null })
   await rig.rpc('scheduleTick', { now: Date.now() + 61_000 })
   await task('six')
-  assert.match(await heard(n + 1), /five[^]*six/)
+  await until(async () => /five[^]*six/.test((await lakis()).slice(n).join('\n')), 'both heard')
 })
 
 test("A41: a bot reuses only tabs it opened; closes its own done helper with no card, in its Activity with Reopen; one you touched, or at work, still asks; close: gone once read", async t => {
@@ -664,7 +664,7 @@ test('M31: a held turn and a loop in a bot’s workspace are pushed and lift its
   }
   const held = async ({ ws, tab }: { ws: any; tab: string }) => {
     await turn(tab)
-    await sleep(300)
+    await turnKept(rig, tab)
     writeFileSync(join(ws.path, 'drop.ts'), "db.run('DROP TABLE users')\n")
     await hook(tab, 'idle', { hook_event_name: 'Stop', last_assistant_message: 'Migrated.' })
     return (await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab).riskHeld, 'held')).at as number
@@ -1131,7 +1131,8 @@ test('A119: a near limit said again when the wake-up that had it failed, then on
   const [one, two] = [await own('one'), await own('two')]
   const round = async (words: string) => {
     await turn(one), await end(one, words)
-    return until(async () => !down && !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy && (await lakis()).find(x => x.includes(words)), words)
+    // one read: its wake-up may start between two
+    return until(async () => !down && (c => !c.busy && c.chat.some((m: any) => m.laki && m.text.includes(words)))(await rig.rpc('aiState', { chat: `bot:${bot.id}` })), words)
   }
   await round('first is in')
   cost = 0.01
@@ -1150,4 +1151,34 @@ test('A119: a near limit said again when the wake-up that had it failed, then on
   await end(two, 'two is in')
   await until(async () => (await lakis()).some(x => x.includes('two is in')), 'none at work')
   assert.equal((await lakis()).filter(x => /Your limits are near/.test(x)).length, 2, 'the spend alone: said already')
+})
+
+// A120: Laki's own receipt beside the agent's words
+test('A120: what changed is in the line of a clean end, read then: files and what isn’t committed, none; an error has none, nor a folder with no git', async t => {
+  const { rig, bot, as, agent, send, turn, end, hook, heard, lakis } = await world(t)
+  const { ws, tab } = await agent('claude', 'yours')
+  const path = (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws).path
+  const task = async (last: string) => (await send(tab, `hush: ${last}`), await turn(tab), await end(tab, last))
+  await task('All fixed.')
+  assert.match(await heard(1), /claude ended its turn · no file changed\. Its last answer:\n```text\nAll fixed\.\n```/)
+  writeFileSync(join(path, 'a.txt'), 'one\ntwo\n')
+  writeFileSync(join(path, 'b.txt'), 'three\n')
+  execFileSync('git', ['add', 'a.txt'], { cwd: path })
+  execFileSync('git', ['commit', '-qm', 'a'], { cwd: path, env: rig.env })
+  await task('Two files.')
+  assert.match(await heard(2), /claude ended its turn · \+3 −0 in 2 files, 1 not committed\. Its last answer:\n```text\nTwo files\./)
+  await send(tab, 'hush: more'), await turn(tab)
+  await hook(tab, 'failed', { hook_event_name: 'StopFailure', error: 'invalid_request', last_assistant_message: 'API Error: 400' })
+  assert.doesNotMatch(await heard(3), /in 2 files/)
+  // a project that is a plain folder
+  const dir = join(rig.home, 'plain')
+  mkdirSync(dir)
+  const p = await rig.rpc('projectAdd', { path: dir, git: false })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'plain' })
+  const its = (await until(() => rig.tab(w.id), 'its agent')).id
+  await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === its).status === 'idle', 'up')
+  await rig.rpc('send', { target: its, text: 'hush: look', mode: 'queue', ...as })
+  await turn(its), await end(its, 'Looked.')
+  assert.match(await heard(4), /claude ended its turn\. Its last answer:/)
+  assert.equal((await lakis()).length, 4, `${bot.name}: one wake each`)
 })

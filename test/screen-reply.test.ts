@@ -112,7 +112,7 @@ test('A43: 300 KB: its last 20 KB, said; --full all of it, --offset a part; a tu
   const gt = await until(async () => (x => x?.status === 'idle' && x)(await rig.tab(g.id)), 'grok idle', 15000)
   await rig.rpc('send', { target: gt.id, text: 'long 150', mode: 'queue', ...as })
   const said = (await heard(1)) as string
-  assert.match(said, /grok ended its turn\. Its last answer:\n```text\nline 1 of the answer\n[^]*\n\[… \d+ characters …\]\n[^]*line 150 of the answer\n```/)
+  assert.match(said, /grok ended its turn · no file changed\. Its last answer:\n```text\nline 1 of the answer\n[^]*\n\[… \d+ characters …\]\n[^]*line 150 of the answer\n```/)
   assert.ok(!said.includes('> long 150') && !said.includes('line 60 of'), 'its start and its end alone')
   const all = Array.from({ length: 150 }, (_, i) => `line ${i + 1} of the answer`).join('\n')
   assert.equal(readFileSync(file(gt.id), 'utf8'), all)

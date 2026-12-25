@@ -1057,7 +1057,7 @@ test('W57: a step after another on the same files starts from its files, not fro
   assert.deepEqual([readFileSync(join(two.path, 'src/a.txt'), 'utf8'), readFileSync(join(two.path, 'src/new.txt'), 'utf8')], ['one\ntwo\n', 'new\n'])
   assert.equal(two.base, again.base)
   assert.equal(execFileSync('git', ['log', '--format=%s', '-1'], { cwd: two.path, env: rig.env }).toString().trim(), 'files', 'no commit of Laki\'s under it')
-  assert.ok(rig.fakeLog().some((l: any) => l.bin === 'claude' && l.args.some((a: string) => a.includes('hush: then') && a.includes('went before you on the same files'))))
+  await until(() => rig.fakeLog().some((l: any) => l.bin === 'claude' && l.args.some((a: string) => a.includes('hush: then') && a.includes('went before you on the same files'))), 'its claude started, told what went before')
   await until(() => step('m2').was?.includes('src/new.txt'), "the first one's files aren't its own")
   writeFileSync(join(two.path, 'src/a.txt'), 'one\ntwo\nthree\n')
   await end('m2', 'and more')

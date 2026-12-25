@@ -2,7 +2,7 @@
 // model asked: past "Done:", 6 words at least that aren't filler ("task complete", "see above"), not only refs (a SHA,
 // #12), and not the task's own words again (its workspaces' names). One that fails gets one follow-up from Laki
 // (DONE_ASK), its answer taken as it is: never a loop. Pure: test/bots.test.ts
-import type { BotFocus, CheckRun, ProofFacts } from './types.ts'
+import type { BotFocus, CheckRun, ProofFacts, Stat } from './types.ts'
 import { focusFact } from './botFocus.ts'
 
 export const DONE_ASK = '[Laki] Your Done: line says too little. Say what changed and where (a PR, a workspace, or a file), in one line that starts with "Done:".'
@@ -30,6 +30,13 @@ export function doneFacts(list: DoneWs[], focus?: BotFocus): string | undefined 
   return focusFact(focus) // A107: what its chat works on, not all checked
 }
 export const DONE_FACT = (fact: string) => `[Laki] Not done yet: ${fact}. Laki keeps following it; say Done: again once it's so.`
+// A120: Laki's own line on what changed, at a turn's clean end; undefined: not known (no git, not read in time).
+// ponytail: the branch's against its base, what isn't committed too, not that turn's alone: it says no turn did it
+export function changedLine(s?: Pick<Stat, 'add' | 'del' | 'files' | 'dirty'> | null) {
+  if (!s) return
+  if (!s.files) return s.dirty ? `no file changed against its base, ${s.dirty} not committed` : 'no file changed'
+  return `+${s.add} −${s.del} in ${s.files} file${s.files === 1 ? '' : 's'}${s.dirty ? `, ${s.dirty} not committed` : ''}`
+}
 // A108: what a passed Done check left for the bot to weigh: its reviewer's notes, what of the ask isn't in the diff, the
 // tests it passed on weakened. None: undefined. Never against a Done: by itself (doneFacts): the bot decides
 const clip = (s: string) => (s.length > 200 ? `${s.slice(0, 199)}…` : s)

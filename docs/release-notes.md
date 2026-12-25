@@ -46,6 +46,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A Mac under 20% battery with agents at work says so once, in Laki and on your phone, with *Stop all n*.
 - `laki check <ws>` runs a workspace's Done check from a terminal; `--wait` prints each step and ends 0 or 1, and its agent isn't told of a failure unless you add `--tell`.
 - A PR whose failing checks fail on its base branch too says so on *Fix CI*, with *Fix failing CI* off as well.
+- When an agent's turn ends, its bot is told what changed as well as what the agent says: *+120 −8 in 5 files, 2 not committed*, or *no file changed*.
 
 ## 0.111.0 · Dec 25, 2026
 

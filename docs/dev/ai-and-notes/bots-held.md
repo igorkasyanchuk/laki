@@ -36,3 +36,7 @@ yours there that asks is pushed and lifts the workspace's mute in the view; the 
 or hidden workspace or project: none; at the Mac: after pushAfter), with `phoneDo`'s choices (*Retry failed*, *Reduce with n* or *Run reduce
 again*, *Cancel*; never *Allow the changes*). A tap acts while the batch is held as it was pushed (`batchHooks.held`, its steps'
 states and tries); it goes on any other way: the buttons go (`stillAsks`). Not pushed again after a restart.
+
+**What changed, in a turn end's line** (A120): bots.ts `changedIn` reads the workspace's diff then (`wsStat` `fresh`, never the last scan's), says it
+(shared/botDone.ts `changedLine`: the branch against its base) after *ended its turn* or its passed Done check, before the quote; the bot's wake-up
+waits for it (`reading`), 2 s at most, then goes without. None on an error, a limit, a failed check or with no git.
