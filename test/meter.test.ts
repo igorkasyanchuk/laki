@@ -429,9 +429,9 @@ test("meter: Grok's and Antigravity's chats by day and model for the Usage page 
   db.exec('CREATE TABLE steps (idx integer, metadata blob); CREATE TABLE gen_metadata (idx integer, data blob)')
   const sec = Math.floor(Date.now() / 1000)
   const step = (usage?: Uint8Array) => pb([1, pb([1, sec])], ...(usage ? [[9, usage] as [number, Uint8Array]] : []))
+  db.prepare('INSERT INTO gen_metadata VALUES (?, ?)').run(0, pb([1, pb([3, 1532], [19, new TextEncoder().encode('gemini-4-neon')])])) // its model's name first: a scan (every 200 ms) between the two inserts keeps the step under the model's number
   db.prepare('INSERT INTO steps VALUES (?, ?)').run(0, step()) // a step with no model call
   db.prepare('INSERT INTO steps VALUES (?, ?)').run(1, step(pb([1, 1532], [2, 600], [3, 100], [5, 300])))
-  db.prepare('INSERT INTO gen_metadata VALUES (?, ?)').run(0, pb([1, pb([3, 1532], [19, new TextEncoder().encode('gemini-4-neon')])]))
   db.close()
   const d0 = new Date()
   const key = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, '0')}-${String(d0.getDate()).padStart(2, '0')}`

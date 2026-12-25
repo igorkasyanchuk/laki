@@ -1403,6 +1403,7 @@ test('R1, R2: archive stops on uncommitted work outside the app (the CLI, an age
 // (macOS: ~/.Trash, the rig's own HOME; Linux: <data>/trash); one with none goes as before; Keep postpones it
 test("R8: an archived workspace's saved work goes to the trash, not away; told a day before; Keep postpones it; not an agent's", async t => {
   const rig = await fresh(t)
+  const up = Date.now()
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const app = await connect(rig)
   const work = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'work' })
@@ -1416,6 +1417,7 @@ test("R8: an archived workspace's saved work goes to the trash, not away; told a
   writeFileSync(join(store, 'notes.md'), 'kept\n')
   await rig.rpc('wsArchive', { id: work.id, force: true })
   await rig.rpc('wsArchive', { id: bare.id })
+  await sleep(Math.max(0, up + 2500 - Date.now())) // past the daemon's own pass, 2 s after its start and by the real clock: a call below that meets it joins it
   await rig.rpc('settingsSet', { archivedDays: 7, keepStorage: false }) // C5's off: its storage folder to the trash with its changes (on: to the kept artifacts, test/kept-artifacts.test.ts)
   const now = Date.now()
   const has = async (id: string) => (await rig.rpc('state')).workspaces.some((w: any) => w.id === id)

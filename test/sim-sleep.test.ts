@@ -24,7 +24,7 @@ test('#6 simulators: one used through Laki sleeps when unused (not while a build
 b=$(cat "$HOME/booted")
 if [ "$3" = devices ]; then printf '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-0":['; s=; for u in $b; do printf '%s{"udid":"%s","name":"iPhone %s","state":"Booted"}' "$s" "$u" "$u"; s=,; done; printf ']}}\\n'; exit 0; fi
 [ "$2" = boot ] && { echo "$3" >> "$HOME/booted"; exit 0; }
-[ "$2" = shutdown ] && { grep -v "^$3\\$" "$HOME/booted" > "$HOME/b2"; mv "$HOME/b2" "$HOME/booted"; exit 0; }
+[ "$2" = shutdown ] && { grep -v "^$3\\$" "$HOME/booted" > "$HOME/b2.$$"; mv "$HOME/b2.$$" "$HOME/booted"; exit 0; } # a file each: two sweeps at once (150 ms apart) emptied one they shared
 [ "$2" = io ] && { echo '${PNG}' | base64 -d > "$6"; exit 0; }
 exit 1
 `,

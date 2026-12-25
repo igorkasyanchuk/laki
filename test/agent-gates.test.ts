@@ -301,7 +301,7 @@ test("S3: the view's secrets are your window's alone: the CLI's and an agent's s
 
 // WHO refusals: the first per method and port in daemon.log, the repeats one count line a minute (LAKI_WHO_LOG_MS)
 test("a call refused as couldn't tell who's calling three times: one line, then one count line after the tick", async t => {
-  const rig = await fresh(t, { env: { LAKI_WHO_LOG_MS: '300' } })
+  const rig = await fresh(t, { env: { LAKI_WHO_LOG_MS: '2000' } }) // room for three calls, each an lsof and a ps of its own: a tick between two of them on a busy Mac makes two count lines
   const { port, token } = rig.info()
   const node = [process.execPath, '--experimental-strip-types', '--no-warnings']
   const post = `fetch('http://127.0.0.1:${port}/rpc', { method: 'POST', headers: { authorization: 'Bearer ${token}' }, body: ${JSON.stringify(JSON.stringify({ method: 'settingsSet', params: { nextPrompt: true } }))} }).then(r => r.json())`
@@ -318,7 +318,7 @@ test("a call refused as couldn't tell who's calling three times: one line, then 
   assert.equal(lines.length, 2, lines.join('\n'))
   assert.match(lines[0], /settingsSet refused: couldn't tell who's calling: try again \(port \d+\)$/)
   assert.match(lines[1], /settingsSet refused: 2 more in the last minute \(couldn't tell who's calling\)$/)
-  await sleep(500) // nothing more to count: no line
+  await sleep(2500) // a tick with nothing more to count: no line
   assert.equal(rig.out.split('\n').filter(l => l.includes('settingsSet refused')).length, 2)
 })
 

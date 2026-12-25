@@ -23,11 +23,11 @@ const say = (rig: any, id: string, v: object | string) => writeFileSync(join(rig
 const ranOf = (rig: any, id: string) => (f => (existsSync(f) ? readFileSync(f, 'utf8').trim().split('\n') : []))(join(rig.env.HOME, `${id}.ran`))
 
 async function shipRig(t: any, env: Record<string, string> = {}) {
-  const rig = await fresh(t, { env: { LAKI_GATE_MS: '1500', ...env } })
+  const rig = await fresh(t, { env: { LAKI_GATE_MS: '1500', LAKI_PR_SCAN_MS: '3600000', ...env } }) // scans when asked only: the rig's 500 ms timer scans whatever bgRefresh says, and fake gh's #42 would be the gate's pr
   const remote = join(rig.home, 'remote.git')
   execFileSync('git', ['init', '-q', '--bare', remote], { env: rig.env })
   execFileSync('git', ['remote', 'add', 'origin', remote], { cwd: rig.repo, env: rig.env })
-  await rig.rpc('settingsSet', { bgRefresh: false }) // no PR scan meanwhile, nor one begun as the project's added: fake gh's #42 would be the gate's pr (a loaded run's race)
+  await rig.rpc('settingsSet', { bgRefresh: false }) // nor the one 2 s after the daemon's start
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   return { rig, remote, p }
 }
@@ -141,7 +141,7 @@ test('gates: an error or no answer goes ahead for a step you start (logged, a to
 })
 
 test('gates: a no that exits 1 is a no: it holds a ship, a merge and an archive, and laki archive prints why and exits 1', async t => {
-  const { rig, remote, p } = await shipRig(t, { LAKI_PR_SCAN_MS: '3600000' })
+  const { rig, remote, p } = await shipRig(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   make(rig, 'no1', { name: 'No1', actions: { check: { run: `echo '{"ok": false, "why": "x", "fix": "do y"}'; exit 1`, gate: ['ship', 'merge', 'archive'] } } })
