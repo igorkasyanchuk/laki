@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, shared, sleep, until } from './helpers.ts'
 import { reviewMessage } from '../src/daemon/pr.ts'
@@ -1668,4 +1668,26 @@ test('A111: laki pr --checks: a line each, the failed first, its exit code; --lo
   await rig.rpc('prRefresh', { ws: ws.id })
   await listed(1)
   assert.equal((await rig.cli('pr', ws.id, '--checks')).code, 0)
+})
+
+test('F89: an update names the lock file its base brought, merged or rebased; none for other files, or for a merge put back', async t => {
+  const rig = await fresh(t)
+  const g = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const base = g(rig.repo, 'branch', '--show-current').trim()
+  const commit = (cwd: string, file: string, text: string) => (mkdirSync(dirname(join(cwd, file)), { recursive: true }), writeFileSync(join(cwd, file), text), g(cwd, 'add', '.'), g(cwd, 'commit', '-qm', file))
+  const [a, b] = [await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'la', base }), await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'lb', base })]
+  commit(b.path, 'mine.txt', 'x\n')
+  commit(rig.repo, 'other.txt', 'b\n')
+  assert.deepEqual(await rig.rpc('wsUpdate', { ws: a.id }), { merged: true })
+  commit(rig.repo, 'web/package-lock.json', '{}\n')
+  assert.deepEqual(await rig.rpc('wsUpdate', { ws: a.id }), { merged: true, lock: ['web/package-lock.json'] })
+  assert.deepEqual(await rig.rpc('wsUpdate', { ws: b.id, how: 'rebase' }), { rebased: true, lock: ['web/package-lock.json'] })
+  // laki update says it to an agent
+  commit(rig.repo, 'yarn.lock', 'one\n')
+  assert.match((await rig.cli('update', a.id)).out, /push it\. yarn\.lock changed: install the packages again before you test/)
+  // the branch's own lock file against the base's: put back as it was, nothing named
+  commit(a.path, 'yarn.lock', 'mine\n')
+  commit(rig.repo, 'yarn.lock', 'theirs\n')
+  await assert.rejects(rig.rpc('wsUpdate', { ws: a.id, how: 'rebase' }), (e: Error) => /put back as it was/.test(e.message) && !/yarn\.lock changed/.test(e.message))
 })

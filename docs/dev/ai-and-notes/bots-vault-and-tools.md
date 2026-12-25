@@ -83,7 +83,7 @@ as after a push, changes nothing; the first scan after a restart only notes it; 
 conflicts, `autoMerge`, sends it to its agent): a bot's alone, no extension's event. bots.ts says it as work still open;
 `doneFacts` holds a Done: by it after failing checks; `laki_bot_workspaces` and `laki_state` have `conflict: true`.
 `laki_update_branch` and `laki update <ws>` call `wsUpdate` with `fetch` (the remote's base first; `already`: nothing
-new), a bot's only for a workspace it started (`botScope`).
+new; `lock`: the lock files that came with the base, F89, named by `updatedLine` and the window's *Run setup* notice), a bot's only for a workspace it started (`botScope`).
 
 **What you attach to a bot's message** (R163, `botAttach.ts` `botAttached`, called at one place, ai.ts `aiAsk`, before the
 message is queued or said): the box's attachments (`images`, a picture or any file) and Telegram's and Slack's (their path

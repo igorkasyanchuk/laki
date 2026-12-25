@@ -42,6 +42,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's scheduled task that runs past its time limit ends its own turn only: what you ask the bot in another thread goes on.
 - A workflow's form whose window you closed, or that ran out of time, says that the run still waits: a notification and a phone push, as when no window was open.
 - *Needs attention* says a month ahead that a claude account's setup-token (what bots and `laki consult` sign in with) ends, and Settings when it was saved.
+- **Update** says when a lock file came with the base and offers *Run setup*; `laki update` and an agent's own update name it too, so it installs before it tests.
 
 ## 0.111.0 · Dec 25, 2026
 

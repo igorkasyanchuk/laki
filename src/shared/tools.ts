@@ -1452,8 +1452,9 @@ async function promptOf(rpc: Rpc, project: string, prompt: string, template?: st
 }
 
 // W53: what an update of a branch did (laki_update_branch, laki update <ws>)
-export type UpdateDone = { merged?: boolean; rebased?: boolean; already?: boolean; told?: boolean; asked?: string; note?: string /* A114: a card asks you first */ }
-export const updatedLine = (r: UpdateDone) => (r.already ? 'it has its whole base already' : r.merged ? 'its base merged in: push it' : r.rebased ? 'rebased onto its base: push it (its remote branch needs a force)' : 'merging its base conflicts: handed to its agent')
+export type UpdateDone = { merged?: boolean; rebased?: boolean; already?: boolean; told?: boolean; asked?: string; note?: string /* A114: a card asks you first */; lock?: string[] /* F89: the lock files that came with it */ }
+export const updatedLine = (r: UpdateDone) => didLine(r) + (r.lock ? `. ${r.lock.slice(0, 5).join(', ')} changed: install the packages again before you test` : '')
+const didLine = (r: UpdateDone) => (r.already ? 'it has its whole base already' : r.merged ? 'its base merged in: push it' : r.rebased ? 'rebased onto its base: push it (its remote branch needs a force)' : 'merging its base conflicts: handed to its agent')
 // A106: who a message goes to: a workspace's one agent at its tab id (several: named, for the model to pick; none: said),
 // a tab as named (its @name, its number there too: one tab, one send). One this view hasn't (one it isn't shown): the daemon's to find, or refuse; never a shell
 function agentIn(v: View, ref: string): { tab: string } | { error: string } {
