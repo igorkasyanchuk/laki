@@ -470,7 +470,7 @@ button.bot-live-item:hover { background: var(--hover); }
 div.step, .step > summary { display: flex; align-items: baseline; gap: var(--sp-3); min-width: 0; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-s); list-style: none; }
 .step > summary { cursor: pointer; }
 .step > summary:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
-.step-mark { flex: none; width: 14px; text-align: center; }
+.step-mark { position: relative; /* its hidden words stay in the scroller */ flex: none; width: 14px; text-align: center; }
 .step-mark .btn-spin { margin: 0; }
 .step-mark[data-is='ok'] { color: var(--accent-ink); }
 .step-mark[data-is='failed'], .step-failed { color: var(--error); font-weight: 600; }

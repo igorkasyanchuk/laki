@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - A bot's chat shows every step it took, as it goes and after: what it did, when, how it ended and why one failed, and under each the agents, bots and workflows it gave work to, with their files, PR and Done check. It said only *Used 6 tools*.
+- The window no longer slides up when you click into a bot's box: its top was cut off and a grey band stood under the status bar.
 
 ## 0.111.0 · Dec 25, 2026
 

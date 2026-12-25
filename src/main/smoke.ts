@@ -873,6 +873,38 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => js<boolean>("document.querySelectorAll('.bot-live-task').length === 2"), 'both tasks')
     }, async () => (await hasText('.bot-live-head', '2 tasks waiting, not on you')) && (await hasText('.bot-live-task', 'waits on a time: at 11:00')) && !(await has('.bot-live[data-tone="waiting"]'))],
     ['bots-waits-done', () => js("document.querySelector('.bot-live-task [aria-label=\"Mark done\"]').click()"), () => hasText('.bot-live-head', '1 task waiting, not on you')],
+    // U170: a bot's chat with its strip of background work open and the caret in its box, the window made shorter and
+    // taller, under the page a terminal still as tall as before (it fits itself a frame later): the window's frame never
+    // moves (the document was that much taller, so a focus or a scrollIntoView pulled the whole window up)
+    ['bots-live', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      const tasks = async () => (await rpc<View>('state')).bots!.find(b => b.id === helper!.bot)!.tasks ?? []
+      const was = await tasks()
+      for (let i = 0; i < 6; i++) await botSays(helper.bot, `Task ${i} is on the list.`, { name: 'laki_bot_tasks', args: { op: 'add', text: `Task ${i} that waits, a few words long` } })
+      await rpc('botSet', { id: helper.bot, tasks: (await tasks()).map((t, i) => ({ ...t, state: 'waiting', waitOn: i % 3 ? 'you' : 'agent' })) })
+      await clickText('.bots-page .seg button', 'Chat')
+      await waitFor(async () => (await js<number>("document.querySelectorAll('.bot-live-item').length")) >= 6, 'its strip')
+      const moved: string[] = []
+      for (const [width, height] of [[1440, 620], [1000, 700], [1440, 900]]) {
+        await size(width, height)
+        const at = await js<{ up: number; root: number; high: number }>(`(() => {
+          const top = e => Math.round(document.querySelector(e)?.getBoundingClientRect().top ?? 0)
+          const was = top('.status') + top('.rail')
+          const tall = document.createElement('div')
+          tall.style.cssText = 'position: absolute; top: 0; width: 10px; height: calc(100vh + 300px)'
+          document.querySelector('.main > .body')?.append(tall)
+          const box = document.querySelector('.bots-page .ai-composer textarea')
+          box.blur(), box.focus(), box.scrollIntoView({ block: 'start' })
+          const r = { up: Math.max(document.scrollingElement.scrollTop, document.body.scrollTop, document.querySelector('.main').scrollTop, was - top('.status') - top('.rail')), root: document.getElementById('root').getBoundingClientRect().height, high: innerHeight }
+          document.scrollingElement.scrollTop = 0
+          tall.remove()
+          return r
+        })()`)
+        if (at.up || Math.abs(at.root - at.high) > 1) moved.push(`at ${width}×${height} the window moved up by ${at.up}px, its frame ${at.root} of ${at.high}`)
+      }
+      await rpc('botSet', { id: helper.bot, tasks: was })
+      if (moved.length) throw new Error(moved.join('; '))
+    }, async () => (await js<number>("document.querySelectorAll('.bot-live-item').length")) < 6],
     // A107: what its chat works on, over its box: the target and how much is checked; ✕ clears it
     ['bots-focus', async () => {
       if (!helper) throw new Error('bots-work made no bot')
@@ -2751,6 +2783,22 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }
     return [...out].slice(0, 10)
   })()`)
+  // U170: after every step: nothing of the window's frame can scroll (the document, or a box that fills the window and
+  // hides what's past it): a focus or a scrollIntoView then moves the whole window up, a bare band under its status bar
+  const shifts = () => js<string[]>(`(() => {
+    const d = document.scrollingElement
+    const name = e => e === d ? 'the document' : e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/).slice(0, 2).join('.') : '')
+    const big = [...document.querySelectorAll('body, body *')].filter(e => e.scrollHeight > e.clientHeight && e.clientHeight >= innerHeight * 0.6 && e.clientWidth >= innerWidth * 0.4 && /hidden/.test(getComputedStyle(e).overflowY) && !e.closest('.react-flow'))
+    const out = []
+    for (const e of [d, ...big]) {
+      const was = e.scrollTop
+      e.scrollTop = 1e6
+      const by = Math.round(e.scrollTop)
+      e.scrollTop = was
+      if (by > 0 || was > 0) out.push(name(e) + ' scrolls ' + by + 'px' + (e === d ? ' (' + [...document.querySelectorAll('body *')].filter(x => x.getBoundingClientRect().bottom > innerHeight + 1 && x.offsetParent && x.offsetParent.getBoundingClientRect().bottom <= innerHeight + 1 && getComputedStyle(x).position === 'absolute').slice(0, 6).map(x => name(x) + ' in ' + name(x.offsetParent) + ' <' + name(x.parentElement) + '>').join(', ') + ')' : ''))
+    }
+    return out
+  })()`)
   const out: { name: string; ok: boolean; ms: number; why?: string; facts?: { clipped: string[]; over: string[]; layout: string[] } }[] = []
   // E8: the page's start to its first sidebar row painted (main.tsx' mark): what a lazy page saves shows here
   const first = await js<number>("performance.getEntriesByName('laki-sidebar')[0]?.startTime ?? -1").catch(() => -1)
@@ -2780,6 +2828,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     writeFileSync(png, (await w.webContents.capturePage()).toPNG()) // a failed one's too: what it showed
     // one on its way in (a spring, a page half drawn) is where it belongs a moment later
     if (!why && !sheet.length && (await sticks().catch(() => [])).length) await nap(500), (why = (await sticks().catch(() => [])).join('; ') || undefined)
+    if (!why && !sheet.length) why = (await shifts().catch(() => [])).join('; ') || undefined
     out.push({ name, ok: !why, ms: Date.now() - at, ...(why && { why }), ...(sheet.length && { facts: await facts().catch(() => undefined) }) })
     writeFileSync(join(dir, 'result.json'), JSON.stringify(out, null, 2)) // so far: a window killed midway shows where
     if (/(^|-)(palette|palette-setting|get-started|ship-sheet)$/.test(name)) await key('Escape')()

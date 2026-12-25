@@ -597,3 +597,13 @@ test('V92: no class has a rule of its own in two of the first load\'s style shee
   const twice = [...at].filter(([s, l]) => l.size > 1 && !(s in SHARED)).map(([s, l]) => `${s}: ${[...l].join(', ')}`)
   assert.deepEqual(twice, [], 'rename one, or put both in one file; shared on purpose: in SHARED, with why')
 })
+
+// U170: hidden still scrolls when a focus or a scrollIntoView asks: the whole window went up, a bare band under it. The
+// walk (npm run test:ui) tries it on every page; this holds the rules it rests on
+test("U170: the window's frame is clipped, never only hidden", () => {
+  const read = (f: string) => readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8')
+  const css = read('styles.css')
+  assert.match(css, /^html \{ overflow: hidden; \}$/m)
+  assert.match(css, /^body \{ position: relative; overflow: hidden; overflow: clip; \}$/m)
+  for (const f of ['styles.css', 'components.css', 'looks-base.css', 'looks/frosted.css']) for (const m of read(f).matchAll(/^([^{}@/]*(?:\.main|\.app|#root|\.settings-page))\s*\{([^}]*)\}/gm)) assert.ok(!/overflow(-y)?: hidden/.test(m[2]), `${f}: ${m[1].trim()} hides what's past it: clip, so nothing scrolls it`)
+})

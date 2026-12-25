@@ -278,3 +278,10 @@ queue.ts `send` decides: an agent tab not idle, at a limit, with a queue or asle
 reopened tab, Run, a toast's Open, the panel window's Go, the status bar's chips, an extension's text sent to an agent, the
 daemon's `focus`). `selectTab` and `setWsId` alone only move what's under it, for the window's own moves. Under a dialog
 that isn't a page (`isPlace`: ⌘K, a question) the digits and arrows do what they did.
+
+**The window's frame never scrolls** (U170). `body` and the rounded `.main` are `overflow: clip`, never only `hidden`: a
+hidden box still scrolls when a focus or a `scrollIntoView` asks. With anything under a page taller than the window for a
+moment (a terminal not refitted after a resize, a short window's rail) the document was that much taller, and the focus in a
+bot's box pulled the whole window up: its top cut, a bare band under the status bar. `test:ui` tries every page after each
+step (`shifts`), and `bots-live` the case itself, shorter and taller windows with the strip open. An absolute element inside
+a scroller needs a positioned parent in it (`.step-mark`), else it isn't cut by the scroller.
