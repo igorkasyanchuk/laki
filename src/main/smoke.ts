@@ -2506,6 +2506,18 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['bot-rm', async () => (await click('.bot-bar [aria-label^="Group, pins"]')(), await clickText('[role=menu] [role^=menuitem]', 'Delete'), await answer('Delete')), async () => !(await rpc<View>('state')).bots?.length],
     // U23: Bots' rail button again keeps Bots (its aria-current page); Projects' leaves it
     ['bots-again', click('[data-rail="bots"]'), async () => (await has('.bots-page')) && (await has('[data-rail="bots"][aria-current="page"]'))],
+    // V103: a workspace given to it says so in the status bar; its menu takes it back, and who made it is said again
+    ['bots-followed', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      const d = await named('dark-mode')
+      await rpc('botKeepWs', { id: helper.bot, ws: d.id })
+      await click(row(d.id))()
+      await waitFor(() => hasText('.status .created-by', 'Followed by Helper'), 'Followed by')
+      await click('.status .created-by')()
+      await waitFor(() => item("Open Helper's chat"), 'its menu')
+      await clickText('.menu-item', 'Take back from Helper')
+      await waitFor(async () => !(await hasText('.status .created-by', 'Followed by')), 'taken back')
+    }, async () => (await rpc<View>('state')).workspaces.every(w => !w.keptBy)],
     ['bots-off', async () => (await click('[data-rail="projects"]')(), await rpc('settingsSet', { bots: false })), async () => !(await has('[data-rail="bots"]')) && !(await has('.bots-page'))],
     // several questions at once on Needs you's card: where you are and the count, Skip (the first passed: 1 skipped,
     // its Change), Change back to it; its tab closed after

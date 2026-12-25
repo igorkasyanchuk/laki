@@ -24,3 +24,7 @@ as it was given; its sender gone) and gives the rest one by one, `holdNow` befor
 `botHeldDrop` is the user's Cancel (its routine isn't failed by it). A routine's run waits as `running`, its start
 said with the same words (`botHooks.held`); while it does, its next due ones are skipped. A workflow's and a room's
 asks aren't kept: refused as before; so is the user's own message (`botMay`).
+
+**Followed by** (V103): a workspace you gave to a bot says it in the status bar in the place of *Created by*
+(`StatusBar.tsx`, `followedBy` in shared/types.ts: the bot there and on; its follow stopped: muted); its menu has the bot's
+chat, menus.ts' own *Take back* (`botItems`) and the maker. `test/creator.test.ts`.

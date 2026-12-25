@@ -2128,6 +2128,10 @@ export function madeBy(ws: MadeWs, tab: Pick<Tab, 'byBot' | 'parentTab'> | undef
     (ws.client ? { kind: 'client', of: 'workspace', name: ws.client } : undefined)
   )
 }
+// V103: the bot you gave a workspace to, while there and on: the status bar's Followed by, before who made it (stopped: its
+// follow ended). bots: undefined with Bots off
+export const followedBy = (ws: Pick<Workspace, 'keptBy'>, bots?: { id: string; name: string; off?: boolean }[]) =>
+  (k => (b => k && b && !b.off ? { id: b.id, name: b.name, ...(k.thread && { thread: k.thread }), ...(k.stopped && { stopped: true as const }) } : undefined)(bots?.find(x => x.id === k?.id)))(ws.keptBy)
 export type Ask = { injected?: true /* S56: untrusted words were just in its terminal (shared/fence.ts looksInjected): no standing choice offered */; guard?: { id: string; note: string; until: number } /* S60: a rule for the night it hits (daemon/tempGuards.ts guardFor) */; options: { n: number; label: string }[]; at: number; question?: string; tool?: string; what?: string; rule?: string; diff?: string; args?: { name: string; value: string }[]; cmd?: string; cut?: true; cwd?: string; out?: true; secrets?: { kind: string; redacted: string }[] /* X1: ask.ts AskSecret */; steps?: boolean; qs?: { label: string; done?: true }[]; cur?: number } // cmd, cut, cwd, out: a Bash ask's whole command and the folder it runs in (permOf); steps: one of several questions on one card (claude's ← … → tabs over the menu: ←/→ go between them, answers kept), qs: its questions (each tab's name, done: answered), cur: the current one's index (qs.length: Submit; none: unknown); at: the marked option's n; question: the line or two above the menu; tool, what, rule, diff: claude's PermissionRequest (shared/ask.ts permOf): the tool (an MCP tool's server), what it touches in a line, the "don't ask again" rule its menu offers, an Edit's or Write's change (permDiff: ' ', '-', '+' lines)
 // asleep: an idle agent whose process Laki ended to free memory (settings.sleepAfter); a look, a key or a message resumes it
 // progress: the agent's estimate of its task (laki progress), until its turn ends

@@ -2107,7 +2107,8 @@ A workspace an agent started (`laki new`, `/laki:new`, `/laki:orchestrate`) says
 a bot or another agent opened names that one, in a workspace of yours too (Info: *tab by*). A workspace you started
 yourself can join one later: its ⋯ › *Make it a worker of…* picks an agent tab (those with workers first), and that
 agent is told once that it joined; *Detach from its lead* lets it go (`laki worker attach <ws> --lead <tab|@name>`,
-`laki worker detach <ws>`). Not one that has a lead already, nor a lead under its own worker. The tab that started
+`laki worker detach <ws>`). One you gave to a bot says *Followed by Reviewer* there instead: a click opens a menu with the
+bot's chat, *Take back* and who made it. Not one that has a lead already, nor a lead under its own worker. The tab that started
 them shows a workers dock under its terminal: folded, one line (*3 workers · 1 needs you · 1 failed · 1 working*) and
 any worker's question with its buttons; open, a row per worker with its state, its progress and last line, and *Open*.
 A failed one (its agent ended or failed, or its Done check still fails) stays until you clear it with ×. Its head

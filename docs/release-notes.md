@@ -31,6 +31,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The Scheduled tasks page starts at its top again: a short list hung at its bottom.
 - Jumps inside a page (Help's sections, a bot's question, a strip of cards) are at once with *Motion: Off* or macOS's Reduce motion.
 - The sidebar marks what is on screen: a project's page lights its project, and the workspace left under a page is an edge with no fill. The rail no longer lights Projects over Usage, Help or an extension.
+- A workspace you gave to a bot says *Followed by Reviewer* in the status bar; a click opens its chat, takes the workspace back or shows who made it.
 
 ## 0.111.0 · Dec 25, 2026
 

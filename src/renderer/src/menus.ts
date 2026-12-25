@@ -305,5 +305,5 @@ export function menusOf(app: AppBase) {
     // a head or a line with nothing of its own left under it goes too
     return kept.filter((i, n) => (i === null ? n > 0 && kept[n - 1] !== null && n < kept.length - 1 : 'head' in i ? !!kept[n + 1] && !('head' in kept[n + 1]!) : true))
   }
-  return { wsMenu: (w: WorkspaceView) => only(wsMenu(w), true), tabMenu: (ids: string[]) => only(tabMenu(ids)), fileMenu: (w: WorkspaceView, file: string, dir: boolean, page?: boolean) => only(fileMenu(w, file, dir, page)), projectActions: (p: Project, badge?: boolean) => only(projectActions(p, badge)), showItems: () => only(showItems()), cmdMenu: (id: string, run: { cmd: string; out: string }) => only(cmdItems(id, run)), canOverlap, checkOverlaps }
+  return { botItems: (w: WorkspaceView) => only(botItems(w)), wsMenu: (w: WorkspaceView) => only(wsMenu(w), true), tabMenu: (ids: string[]) => only(tabMenu(ids)), fileMenu: (w: WorkspaceView, file: string, dir: boolean, page?: boolean) => only(fileMenu(w, file, dir, page)), projectActions: (p: Project, badge?: boolean) => only(projectActions(p, badge)), showItems: () => only(showItems()), cmdMenu: (id: string, run: { cmd: string; out: string }) => only(cmdItems(id, run)), canOverlap, checkOverlaps }
 }
