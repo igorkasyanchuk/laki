@@ -155,7 +155,7 @@ test('A9: laki --version and laki doctor', async t => {
   assert.equal(r.code, 0, r.err)
   assert.match(r.out, new RegExp(`^laki ${pkg.replace(/\./g, '\\.')} \\(API \\d+\\)\\ndaemon ${pkg.replace(/\./g, '\\.')} \\(API \\d+\\)\\n$`))
   r = await rig.cli('version', '--json')
-  assert.deepEqual(Object.keys(JSON.parse(r.out)), ['cli', 'api', 'daemon', 'daemonApi'])
+  assert.deepEqual(Object.keys(JSON.parse(r.out)), ['cli', 'api', 'daemon', 'daemonApi', 'daemonBuild', 'daemonFrom', 'build', 'from'])
   r = await rig.cli('doctor')
   assert.match(r.out, /^✓ git$/m)
   assert.match(r.out, /claude/)

@@ -38,7 +38,8 @@ export function aboutOver(about: About[] | undefined, from?: Bot): string {
   const over = (about ?? []).map(a => {
     if (a.task) return from?.tasks?.some(t => t.id === a.task && t.state !== 'done') ? '' : `${a.name} is done or gone`
     const w = state.workspaces.find(x => x.id === a.ws)
-    if (a.pr && w) return openPr(w.id) ? '' : `${a.name} is ${prOf(w.id)?.state.toLowerCase() ?? 'gone'}`
+    const pr = a.pr && w ? prOf(w.id) : undefined // none: not scanned yet (a start), so not known over; its workspace says then
+    if (pr) return pr.state === 'OPEN' ? '' : `${a.name} is ${pr.state.toLowerCase()}`
     return !w ? `${a.name} is gone` : w.archived ? `${a.name} is archived` : ''
   })
   return over.length && over.every(Boolean) ? over.join(', ') : ''

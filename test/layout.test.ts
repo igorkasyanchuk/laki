@@ -283,3 +283,10 @@ test('rowStep (U155): ⌘↑ ⌘↓ go by the rows as drawn; from one folded awa
   assert.deepEqual(go(['b', 'd'], 'c', true), ['d', 'b'], 'the filter’s hits: the last, the first')
   assert.deepEqual([go([]), go(['a'], 'a'), go(['a', 'b']), go(['a', 'b'], 'gone')], [[undefined, undefined], [undefined, undefined], ['b', 'a'], ['b', 'a']])
 })
+
+test('foldedAway: with the sidebar hidden ⌘↑ ⌘↓ pass over what a folded project or group holds, a pin never', async () => {
+  const { foldedAway } = await import('../src/renderer/src/fold.ts')
+  const rows = [{ id: 'a', path: '/a' }, { id: 'g' }, { id: 'b', path: '/b' }, { id: 'h' }, { id: 'c', path: '/c' }]
+  const away = (folded: string[], pinned?: string) => ['a', 'b', 'c'].filter(id => foldedAway({ id, project: 'p', ...(id === pinned && { pinned: 1 }) }, rows, x => 'path' in x, folded))
+  assert.deepEqual([away([]), away(['g']), away(['p']), away(['p'], 'b'), away(['g'], 'b')], [[], ['b'], ['a', 'b', 'c'], ['a', 'c'], []])
+})

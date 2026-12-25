@@ -1974,7 +1974,7 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
   if (act && on) act.hash = on.hash // its files as asked about: a Yes needs them still
   // a second ask of the same kind in this turn (a model that calls once per workspace): one question, its list longer
   const at = t.chat.map(m => m.role).lastIndexOf('user')
-  const open = act && MANY.includes(act.kind) ? t.chat.find((m, i) => i > at && m.ask?.picked === undefined && m.ask?.act?.kind === act.kind && m.ask.act.project === act.project) : undefined
+  const open = act && MANY.includes(act.kind) ? t.chat.find((m, i) => i > at && m.ask?.picked === undefined && !m.ask?.inbox /* A130: the Inbox's stays as it was shown */ && m.ask?.act?.kind === act.kind && m.ask.act.project === act.project) : undefined
   if (open?.ask?.act) {
     const was = open.ask.act
     const have = was.items ?? [{ id: was.id, label: itemOf(was, was.id)?.label ?? was.label, ...(was.text !== undefined && { text: was.text }) }]
@@ -2126,8 +2126,8 @@ export async function doItems(t: Thread, m: AiMsg, ticked: AiItem[], rpc: Rpc, a
       i.said = not ? `not ${done}: ${not}` : await doOne(act, i.id, i.text, rpc).then(() => done, e => `not ${done}: ${(e as Error).message}`)
       if (auto && act.kind === 'archive' && i.said === done) botDid(t, { kind: 'archive', ws: i.id, label: bare(i.label), auto: true })
     }
-    const ok = ticked.filter(i => i.said === done)
-    const no = ticked.filter(i => i.said !== done)
+    const ok = items.filter(i => i.said === done) // all of them: inboxBack's ticked are only the ones a restart left
+    const no = items.filter(i => i.said !== done && i.said !== 'kept')
     const kept = items.filter(i => i.said === 'kept').length
     const Done = done[0].toUpperCase() + done.slice(1)
     say(t, 'ai', [ok.length && `${Done} ${ok.length}: ${ok.map(i => i.label).join(', ')}.${act.kind === 'archive' ? ' Archived in the sidebar brings them back.' : ''}`, no.length && `${no.length} ${no.length === 1 ? 'is' : 'are'} still there:\n${no.map(i => `- ${i.label}: ${i.said}`).join('\n')}`, kept && `Kept ${kept}.`].filter(Boolean).join('\n\n'))

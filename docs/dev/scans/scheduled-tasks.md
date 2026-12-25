@@ -45,8 +45,8 @@ now* (`scheduleRun`), *Pause* / *Resume* (`scheduleSet` `{ id, on }`), *Edit…*
 Whether a run began (R173, `daemon/runCheck.ts`, `shared/runStart.ts`): a run given to a tab or a bot has `start`:
 `sentAt`, and `is`, set from facts alone. `turnStarts` in its tab (not while its message is `unsent`) or its bot's ask
 beginning sets `beganAt`: *working*. Five minutes on (`startTick`, from `scheduleTick`; `LAKI_START_CHECK_MS` in tests, and
-by the clock, not the tick's `now`) one that hasn't begun is *queued* (its message waits, its agent asks you, its bot may
-not: `botHooks.may`; looked at again every 10 minutes), *delivered* when its agent says no turns, else *lost*. A bot's ask
+by the clock, not the tick's `now`) one that hasn't begun is *queued* (its message waits, its agent asks you or waits for its
+workspace's setup script, its bot may not: `botHooks.may`; looked at again every 10 minutes, and five more once that's over), *delivered* when its agent says no turns, else *lost*. A bot's ask
 is kept in asks.json till it begins (R103), so it's never lost; a message from bot to bot too (its state is the step that
 sent it: U169). A bot says a run isn't needed by `laki_bot_tasks` op `skip` (why, on: release, pr, workspace, check, time),
 never by its words: `botEnded` then logs *skipped*, not done, and `holds` looks whether that's still so, on the next tick

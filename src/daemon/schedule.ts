@@ -1818,7 +1818,7 @@ function timeTick(now: number) {
     stopped = true
   }
   // a bot's: from its ask's start (waiting for its chat not counted), its ask stopped
-  for (const r of (state.runs ?? []).filter(x => x.bot && x.askAt && x.state === 'running' && now - x.at < OUTCOME_MS)) {
+  for (const r of (state.runs ?? []).filter(x => x.bot && x.askAt && x.state === 'running' && now - x.askAt < OUTCOME_MS)) {
     const max = maxOf(r)
     if (!max || now - r.askAt! < max * 60e3) continue
     Object.assign(r, { state: 'stopped', endedAt: clock(), said: `time limit ${max} min` })
@@ -2155,13 +2155,14 @@ function botEnded(id: string, text?: string, e?: unknown) {
   const r = state.runs?.find(x => x.id === id)
   if (!r || r.state !== 'running') return
   if (!e && skipEnded(r)) return lineNext() // R173: skipped, as its bot said: not done
-  const said = (e ? firstLine(e) : (text?.trim().split('\n')[0] ?? '')).slice(0, 200)
-  Object.assign(r, { state: e ? 'failed' : 'done', endedAt: clock(), ...(said && { said }) })
+  const dropped = !!(e as { dropped?: true } | undefined)?.dropped // A131: you cancelled it as it waited: your stop, no failure
+  const said = dropped ? 'you cancelled it' : (e ? firstLine(e) : (text?.trim().split('\n')[0] ?? '')).slice(0, 200)
+  Object.assign(r, { state: dropped ? 'stopped' : e ? 'failed' : 'done', endedAt: clock(), ...(said && { said }) })
   save()
   changed()
   ranTold(r, 'running', false, text)
   const s = state.schedules?.find(x => x.id === r.schedule)
-  if (s && !r.asked && !(e as { dropped?: true } | undefined)?.dropped) e ? failedRun(s, `its bot's ask failed: ${said}`) : goodRun(s) // A131: dropped: you cancelled it as it waited
+  if (s && !r.asked && !dropped) e ? failedRun(s, `its bot's ask failed: ${said}`) : goodRun(s)
   afterEnded(r)
   lineNext()
 }

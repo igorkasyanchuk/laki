@@ -687,7 +687,7 @@ test('M31: a held turn and a loop in a bot’s workspace are pushed and lift its
   assert.deepEqual(of(a.tab), ['waiting'], "its end stays the bot's")
   await loops(a.tab)
   await until(() => of(a.tab).includes('loop'), 'the loop pushed')
-  assert.equal((await view(a.ws.id)).muted ?? false, false)
+  await until(async () => !(await view(a.ws.id)).muted, 'its mute lifted') // the view may come just after the push
   await hook(a.tab, 'done', { last_assistant_message: 'gave up' })
   await until(async () => (await view(a.ws.id)).mutedBy === 'bot', 'its turn over: muted again')
 

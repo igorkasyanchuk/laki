@@ -172,10 +172,9 @@ test('bots: what happens in a workspace it started wakes it once, as Laki; two w
   await sleep(600)
   assert.equal(or.hits.length, 2)
   assert.equal((await said()).filter((x: string) => /a day/.test(x)).length, 1, 'once a day')
-  await rig.rpc('botSet', { id: bot.id, cap: null })
 
-  // Done: it follows that one no more, until your message
-  await end(tab.id, 'All green.')
+  // the limit raised: what waited wakes it at once (A131). Its Done: it follows that one no more, until your message
+  await rig.rpc('botSet', { id: bot.id, cap: null })
   await until(() => or.hits.length === 3, 'a wake-up')
   await until(async () => (await rig.rpc('state')).bots[0].last === 'Done: the typo in README.md is fixed on its branch, PR #4 open with green checks.', 'its Done:')
   await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === mine.id).fromBot.stopped === true, 'followed no more')

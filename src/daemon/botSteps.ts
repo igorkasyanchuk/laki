@@ -124,7 +124,7 @@ function linked(s: BotStep, chat: string, g: Going, text: string, from: number):
   } else if (kind === 'bot') {
     const k = String(args.to ?? '').trim()
     const b = state.bots?.find(x => x.id === k) ?? state.bots?.find(x => x.name.toLowerCase() === k.toLowerCase())
-    if (b && b.id !== bot) to = [{ kind, bot: b.id, at, ...(/^\s*\{"from":.*"answer":/s.test(text) && { out: { how: 'done' as const, at } }) }] // it waited for the answer
+    if (b && b.id !== bot) to = [{ kind, bot: b.id, at: from /* one waited for worked meanwhile */, ...(/^\s*\{"from":.*"answer":/s.test(text) && { out: { how: 'done' as const, at } }) }] // it waited for the answer
   } else if (kind === 'flow') to = (state.flows ?? []).filter(r => ids.has(r.id) && r.fromBot?.id === bot).map(r => ({ kind, id: r.id, ...(r.ws && { ws: r.ws }), at }))
   else to = [...ids].filter(id => batchIs(bot, id)).map(id => ({ kind, id, at }))
   // over before it was linked (an agent asked and waited for): its end is known already
@@ -137,7 +137,8 @@ const waitsStill = (d: StepTo, bot: string) => !!state.tabs.find(t => t.id === d
 // ---------- how that work ended: once, on the steps that gave it and have no end yet
 const ends = new Map<string, StepOut>() // the last end of each, for a step linked just after
 const ENDS_MAX = 200
-export function workEnds(kind: StepTo['kind'], id: string, chats: Iterable<string>, out: StepOut, waits = 0) {
+// sent: a bot's message, when it was given: with others to it still going (waits), the step it's from alone has this end
+export function workEnds(kind: StepTo['kind'], id: string, chats: Iterable<string>, out: StepOut, waits = 0, sent?: number) {
   const k = `${kind}:${id}`
   ends.delete(k), ends.set(k, out)
   if (ends.size > ENDS_MAX) ends.delete(ends.keys().next().value!)
@@ -145,7 +146,7 @@ export function workEnds(kind: StepTo['kind'], id: string, chats: Iterable<strin
     if (!state.bots?.some(b => b.id === botIdOf(chat))) continue
     const t = thread(chat)
     const open = t.chat.flatMap(m => m.step?.to?.filter(d => !d.out && d.kind === kind && (kind === 'tab' ? d.tab === id || (!d.tab && tabOf(d)?.id === id) : (d.bot ?? d.id) === id)) ?? [])
-    const over = open.slice(0, Math.max(0, open.length - waits)) // the ones whose message still waits in its queue: not yet
+    const over = sent !== undefined && waits ? [open.findLast(d => d.at <= sent) ?? open[0]].filter(Boolean) : open.slice(0, Math.max(0, open.length - waits)) // the ones whose message still waits in its queue: not yet
     for (const d of over) (d.out = { ...out }), kind === 'tab' && (d.tab = id)
     if (over.length) chatChanged(t)
   }

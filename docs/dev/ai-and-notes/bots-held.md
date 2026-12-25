@@ -16,12 +16,12 @@ its turn, so nobody can tell whose it is. `ASKS_ITSELF`: these tools are listed 
 ## A task past its bot's spend or plan (A131)
 
 A131: a kept ask whose bot is past its spend a day, or whose backend's plan is at its limit (`botHold.ts` `holdNow`;
-the plan as the scheduled tasks read it, `planLook`, none for a bot with fallbacks), is `held` in that line
+the plan as the scheduled tasks read it, `planLook`, before any kept ask may start, one back from a restart too; none for a bot with fallbacks), is `held` in that line
 (`holdLine`): first in line, with why and till when, in `BotView.tasksHeld`; `botMessage` answers `held`, and the same
-words from the same sender (`key`) are one. `botsWake` looks again at each turn's end, each tick (`heldTick`) and as
+words from the same sender, with the same files by what's in them (`key`), are one. `botsWake` looks again at each turn's end, each tick (`heldTick`) and as
 the cap is set: past the hold it drops what is over (`aboutOver`: the workspaces, PRs and tasks its text names, open
-as it was given; its sender gone) and gives the rest one by one, `holdNow` before each; no room is reserved.
-`botHeldDrop` is the user's Cancel (its routine isn't failed by it). A routine's run waits as `running`, its start
+as it was given, a PR not scanned yet since a start still open; its sender gone) and gives the rest one by one, `holdNow` before each; no room is reserved.
+`botHeldDrop` is the user's Cancel (its routine's run is stopped, not failed). A routine's run waits as `running`, its start
 said with the same words (`botHooks.held`); while it does, its next due ones are skipped. A workflow's and a room's
 asks aren't kept: refused as before; so is the user's own message (`botMay`).
 

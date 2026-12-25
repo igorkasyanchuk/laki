@@ -12,7 +12,7 @@ import { BUSY } from '../shared/screens.ts'
 import type { ScheduleRun, Tab } from '../shared/types.ts'
 import { alertShow } from './alerts.ts'
 import { capOver } from './cap.ts'
-import { addTab, broadcast, changed, checks, ghCount, log, prOf, rtOf, run, send, sessions, state, tabStatus, tracked, turnStarts } from './core.ts'
+import { addTab, broadcast, changed, checks, ghCount, log, prOf, rtOf, run, send, sessions, settingUp, state, tabStatus, tracked, turnStarts } from './core.ts'
 import { botActsSince } from './botActs.ts'
 import { stepsSince } from './botSteps.ts'
 import { botChat } from './bots.ts'
@@ -52,7 +52,8 @@ function factsOf(r: ScheduleRun): StartFacts {
   if (!tab) return { there: false, known: true }
   const st = tabStatus(tab.id)
   const queued = unsent(r) || !!tab.queue?.length
-  const hold = st === 'waiting' ? 'its agent asks you first' : queued ? (r.ws && capOver(r.ws) ? 'a spend cap' : tab.queueHeld ? 'its queue is held' : st === 'running' ? `behind ${tab.name}’s turn` : 'its message waits in the queue') : undefined
+  const ws = state.workspaces.find(w => w.id === tab.workspace)
+  const hold = st === 'waiting' ? 'its agent asks you first' : ws && settingUp(ws) ? 'its workspace’s setup script runs' /* its agent starts after it, its words with it */ : queued ? (r.ws && capOver(r.ws) ? 'a spend cap' : tab.queueHeld ? 'its queue is held' : st === 'running' ? `behind ${tab.name}’s turn` : 'its message waits in the queue') : undefined
   return { there: true, known: SAYS_START.includes(tab.preset ?? ''), queued, hold }
 }
 const looking = new Set<string>()
@@ -115,7 +116,7 @@ function notice(r: ScheduleRun) {
   r.start!.told = true
   save()
   const s = scheduleOf(r)
-  const text = `“${r.name}” didn’t start${r.start!.again ? ', twice' : ''}: ${r.start!.why ?? 'no turn began'}. Nothing was changed.`
+  const text = `“${r.name}” didn’t start${r.start!.again ? ', twice' : ''}: ${r.start!.why ?? 'no turn began'}.${r.start!.skip ? '' : ' Nothing was changed.'}`
   const GO = 'Start now'
   try {
     void Promise.resolve(alertShow({ title: 'A scheduled task didn’t start', text, ...(r.ws && { to: r.ws }), ...(s && { choices: [GO, 'Leave it'] }) }, 'notice', 'Laki', undefined, [GO]))

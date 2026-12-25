@@ -786,7 +786,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => has('.settings-page'), 'Settings')
       await key('[', true)()
       await waitFor(() => js<boolean>("[...document.querySelectorAll('.bots-page .seg button.on')].some(b => b.textContent.startsWith('Activity'))"), 'back on its Activity')
-      await clickText('.bots-page .seg button', 'Chat')
+      const on = (name: string) => js<boolean>(`[...document.querySelectorAll('.bots-page .seg button.on')].some(b => b.textContent.startsWith('${name}'))`)
+      for (let i = 0; i < 2; i++) { // the same link again after a click on another tab: it goes there again
+        await link(`laki://bots/${helper!.bot}?tab=activity`)()
+        await waitFor(() => on('Activity'), `Activity by its link (${i + 1})`)
+        await clickText('.bots-page .seg button', 'Chat')
+        await waitFor(() => on('Chat'), 'Chat')
+      }
     }, '.bots-page .ai-composer'],
     // X18: a page of its own on a line alone: a card with Run (no frame before it), a click makes its sandboxed frame;
     // the Artifacts tab opens it in the app's modal (never a file:// page in the browser); Esc closes it
@@ -2560,6 +2566,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       for (const want of [b, c]) await key('ArrowDown', true)(), await waitFor(async () => (await sel()) === want, `the row under it (${want})`)
       await key('ArrowUp', true)()
       await waitFor(async () => (await sel()) === b, 'back up')
+      await key('b', true)() // the sidebar hidden: ⌘↓ goes on all the same
+      await waitFor(async () => !(await has('.sidebar')), 'no sidebar')
+      await key('ArrowDown', true)()
+      await nap(300)
+      await key('b', true)()
+      await waitFor(async () => !!(await sel()) && (await sel()) !== b, 'another one picked with the sidebar hidden')
       await rpc('settingsSet', { sideView: null })
     }, '.sidebar .project:not(.recent)'],
     // U154: ⌘W on a page closes that page, never the tab hidden under it

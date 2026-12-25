@@ -107,3 +107,36 @@ test('U169: claude, codex and an ACP agent: a start and its end are one step', a
     assert.deepEqual(s.map((x: BotStep) => [x.key, ['ok', 'unknown'].includes(x.how!)]), [['look', true]], backend)
   }
 })
+
+test('U169: two messages to one bot: each step has its own message\'s end, over a restart too; a waited one is from when it was sent', async t => {
+  const { rig, b, steps, lines } = await world(t, {
+    answer: body => {
+      const said = body.messages.findLast(m => m.role === 'user')!
+      const text = JSON.stringify(said.content)
+      const after = body.messages.slice(body.messages.indexOf(said)).some(m => m.role === 'tool')
+      if (text.includes('spend')) return reply({ content: 'Spent.' }, { ...usage, cost: 0.02 })
+      if (!after && text.includes('WAIT')) return tool(['laki_bot_message', { to: 'Tester', text: 'try it', wait: true }])
+      if (!after && text.includes('TWO')) return tool(['laki_bot_message', { to: 'Tester', text: 'one' }], ['laki_bot_message', { to: 'Tester', text: 'two' }])
+      return reply({ content: 'Seen.' }, usage)
+    },
+  })
+  const other = await rig.rpc('botAdd', { name: 'Tester' })
+  await rig.rpc('botAsk', { id: b.id, text: 'WAIT' })
+  const [line] = await lines()
+  assert.deepEqual([line.step!.to![0].at, line.step!.to![0].out!.how], [line.at, 'done'], 'its own steps are after that')
+
+  await rig.rpc('botSet', { id: other.id, cap: 0.01 })
+  await rig.rpc('botAsk', { id: other.id, text: 'spend' })
+  await rig.rpc('botAsk', { id: b.id, text: 'TWO' })
+  const held = async (): Promise<{ id: string; text: string }[]> => (await rig.rpc('state')).bots.find((x: { id: string }) => x.id === other.id).tasksHeld ?? []
+  assert.deepEqual((await held()).map(k => k.text), ['one', 'two'])
+  const outs = async () => (await steps()).filter(s => s.key === 'bot').slice(1).map(s => s.to![0].out?.how)
+  await rig.rpc('botHeldDrop', { id: other.id, ask: (await held())[1].id })
+  await until(async () => (await outs())[1], 'the second\'s end')
+  assert.deepEqual(await outs(), [undefined, 'failed'], 'the first still waits')
+  await rig.stop()
+  await rig.start()
+  await rig.rpc('botSet', { id: other.id, cap: null })
+  await until(async () => (await outs())[0], 'the first\'s end')
+  assert.deepEqual(await outs(), ['done', 'failed'])
+})

@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { leftoversOf, tabLife } from '../src/shared/leftover.ts'
+import { onlyProjects } from '../src/shared/types.ts'
 import { fresh, until } from './helpers.ts'
 
 test('U168: a row is live, ended, archived or a leftover; a hidden or archived project\'s workspaces and a gone folder are none', () => {
@@ -60,4 +61,10 @@ test('U168: a tab of a workspace that isn\'t there: listed apart, kept over rest
   // the archived one: Restore brings its tab back
   await rig.rpc('wsRestore', { id: old.id })
   assert.ok((await ls()).tabs.some((x: { workspace: string }) => x.workspace === old.id))
+})
+
+test('U168: one kept to some projects sees no leftover, nor the tab or workspace it is', () => {
+  const v = { projects: [{ id: 'p' }, { id: 'q' }], workspaces: [{ id: 'a', project: 'p' }, { id: 'lost', project: 'nope' }], tabs: [{ id: 't1', workspace: 'a' }, { id: 't2', workspace: 'old-import' }, { id: 't3', workspace: 'lost' }], leftovers: [{ kind: 'tab', id: 't2', name: 'claude', why: 'Its workspace old-import is gone' }] }
+  const o = onlyProjects(v as never, ['p'])
+  assert.deepEqual([o.workspaces.map(w => w.id), o.tabs.map(x => x.id), o.leftovers], [['a'], ['t1'], undefined])
 })

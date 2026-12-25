@@ -105,7 +105,7 @@ const saveBot = (name: string, f: unknown, md?: true) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000)
 }
 
-export function BotsPage({ at, board, thread: threadAt, tab: tabAt, onTab, view, onClose, onPick, onBoard, onSpec }: { at: string; board: boolean; thread?: string; tab?: Tab; onTab: (tab: Tab) => void; view: View; onClose: () => void; onPick: (id: string, tab?: Tab) => void; onBoard: (on: boolean) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */ }) {
+export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab, view, onClose, onPick, onBoard, onSpec }: { at: string; board: boolean; thread?: string; tab?: Tab; place: unknown /* App's dialog: a new one each time you're sent here */; onTab: (tab: Tab) => void; view: View; onClose: () => void; onPick: (id: string, tab?: Tab) => void; onBoard: (on: boolean) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */ }) {
   const bots = view.bots ?? []
   const [listWidth, setListWidth] = useState(() => listW(kept('laki.botsListW', LIST_W)))
   const widthTo = (w: number, save = false) => (setListWidth(listW(w)), save && keep('laki.botsListW', listW(w)))
@@ -115,7 +115,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, onTab, view,
   // U157: its tab: the place's (back and forward, a link), else the chat, another bot's too; a click is said to the place
   const placeTab = tabAt && TABS.some(([k]) => k === tabAt) ? tabAt : 'chat'
   const [tab, showTab] = useState<Tab>(placeTab)
-  useEffect(() => showTab(placeTab), [at, placeTab])
+  useEffect(() => showTab(placeTab), [at, placeTab, place]) // place: a link to where you are already, after a click on another tab
   const setTab = (t: Tab) => (showTab(t), onTab(t))
   const [pageAt, setPageAt] = useState<string>() // A22: the page open in Pages (its slug, or a chip's title)
   const [room, setRoom] = useState<string>() // X11: a group's Room, open over the page

@@ -51,7 +51,7 @@ import { PhoneBar, sentToPhone, useDrawerSwipe } from './Phone'
 import { groupsOf, type Layout, move, tabsOf, fillRoles, type Role, rolesIn, type RoleLayout, type RoleTab, type SavedLayout } from '../../shared/layout'
 import { SideHandle, useTabDrag } from './Panes'
 import { edited, type FileList, type PanelTab, PANEL_WIDTH } from './SidePanel'
-import { rowStep } from './fold'
+import { foldedAway, rowStep } from './fold'
 import { clock, hdrOn, limitsCrossed, limitText, mentionsOf, needsSorted, nextIn, PAL_RECENT, said, pendingWords, shortPath, spinsUntil, USAGE_AT, waitLine, withPaths, youtubeEmbed } from './text'
 import { applyTheme, blurred, glassLevelOf, glassWin, paintTheme, type Paint, paintKey, paintOf, setBgImage, THEMES, transparent, userCss } from './themes'
 import type { Cloudflared, TunnelApi } from './Tunnel'
@@ -1168,10 +1168,12 @@ export function App() {
   }
 
   // ⌘↑ ⌘↓: the sidebar's rows as they're drawn, top to bottom, whatever folds, hides or orders them (Recent, Show N more,
-  // Hidden, Workers off, a Desktop's, the filter's hits: U155); the open one is among them, where its fold is
+  // Hidden, Workers off, a Desktop's, the filter's hits: U155); the open one is among them, where its fold is. The sidebar
+  // hidden (⌘B, a phone) draws none: the rows not folded away then, in its order
   const wsAt = (d: number) => {
     const drawn = [...document.querySelectorAll<HTMLElement>('.sidebar [data-row^="ws:"], .sidebar [data-holds]')].flatMap(e => (h => (h === undefined ? [e.dataset.row!.slice(3)] : ws && h.split(' ').includes(ws.id) ? [ws.id] : []))(e.dataset.holds))
-    const id = rowStep(drawn.filter(id => wsById.has(id)), order.map(w => w.id), ws?.id, d, !!find)
+    const rows = document.querySelector('.sidebar') ? drawn.filter(id => wsById.has(id)) : order.filter(w => (w.id === ws?.id || !(p => p && foldedAway(w, rowsOf(p, live), x => 'path' in x, folded))(projOf(w))) && (!rail || kindOf(w) === railKind)).map(w => w.id)
+    const id = rowStep(rows, order.map(w => w.id), ws?.id, d, !!find)
     return id === undefined ? undefined : wsById.get(id)
   }
   const moveWs = (d: number) => (w => w && (isPlace(dialog) ? goWs : setWsId)(w.id))(wsAt(d)) // over a page: it closes; under a dialog: as before

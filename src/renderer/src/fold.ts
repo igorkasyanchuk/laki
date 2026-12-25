@@ -29,6 +29,15 @@ export function foldRows<R>(rows: R[], isWs: (r: R) => boolean, cap: number, mat
   return { rows: cut.filter((x, i) => isWs(x) || under(cut, i) > 0 || under(rows, rows.indexOf(x)) === 0), more }
 }
 
+// a workspace's row is folded away: its project is, or the group it's under; a pin never. rows: its project's, groups too
+export function foldedAway(w: { id: string; project: string; pinned?: unknown }, rows: { id: string }[], isWs: (r: { id: string }) => boolean, folded: string[]): boolean {
+  if (w.pinned) return false
+  if (folded.includes(w.project)) return true
+  let under = false
+  for (const x of rows) if (!isWs(x)) under = folded.includes(x.id)
+    else if (x.id === w.id) return under
+  return false
+}
 // ⌘↑ ⌘↓ (U155): from the open workspace to the row above (-1) or below (1) as the sidebar draws them, round past either
 // end. rows: the drawn ids, one more than once (a pin that's in Recent too) counted where it's first; the open one not
 // drawn (its project folded) steps from where order has it; under a filter, from outside its hits: to the first or last

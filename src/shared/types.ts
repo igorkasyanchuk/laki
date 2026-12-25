@@ -2406,8 +2406,9 @@ const viewWithout = (v: View, off: Set<string>, gone: Set<string>): View => ({ .
 // T1: a trusted client kept to some projects (clients.ts): only those, and their scheduled tasks, runs and archived ones
 export function onlyProjects(v: View, ids: readonly string[]): View {
   const off = new Set(v.projects.filter(p => !ids.includes(p.id)).map(p => p.id))
-  const w = viewWithout(v, off, new Set(v.workspaces.filter(x => off.has(x.project)).map(x => x.id)))
-  return { ...w, popups: w.popups?.filter(p => p.ws) /* of no workspace: a bot's, Laki AI's */, schedules: v.schedules?.filter(s => ids.includes(s.project)), runs: v.runs?.filter(r => !r.project || ids.includes(r.project)), archivedProjects: v.archivedProjects?.filter(p => ids.includes(p.id)) }
+  const w = viewWithout(v, off, new Set(v.workspaces.filter(x => !ids.includes(x.project)).map(x => x.id)))
+  const kept = new Set(w.workspaces.map(x => x.id))
+  return { ...w, tabs: w.tabs.filter(t => kept.has(t.workspace)), leftovers: undefined /* U168: their project is gone, so none of these */, popups: w.popups?.filter(p => p.ws) /* of no workspace: a bot's, Laki AI's */, schedules: v.schedules?.filter(s => ids.includes(s.project)), runs: v.runs?.filter(r => !r.project || ids.includes(r.project)), archivedProjects: v.archivedProjects?.filter(p => ids.includes(p.id)) }
 }
 // S3: the view for anyone but your own window: the CLI and MCP (an agent's too: telling them apart costs a process
 // lookup per call), Laki AI, an agent's connection, remote access's page. No secrets in it: remote access's link (its

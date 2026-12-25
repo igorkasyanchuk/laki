@@ -17,7 +17,7 @@ export function startOf(s: RunStart, ended: boolean, f: StartFacts, now: number,
   if (s.beganAt !== undefined && s.beganAt >= from) return { is: 'working' }
   if (!f.there) return { is: 'lost', why: 'its tab was closed' }
   if (f.queued || f.hold) return { is: 'queued', why: f.hold ?? 'its message waits in the queue', next: now + 2 * check }
-  if (now - from < check) return { is: 'delivered', next: now < from ? now + check : from + check } // a clock set back: five minutes from now
+  if (now - from < check || s.is === 'queued') return { is: 'delivered', next: now < from || s.is === 'queued' ? now + check : from + check } // a clock set back, or what it waited for just over: five minutes from now
   return f.known ? { is: 'lost', why: 'no turn began' } : { is: 'delivered', why: 'its agent doesn’t tell Laki of its turns' }
 }
 // a bot's `on`: "release 1.2.0", "pr 26", "workspace fix-cart", "check fix-cart", "time 23:30"; anything else: not one Laki checks

@@ -39,7 +39,6 @@ import { artFile, artifactList, artifacts, artNo, links } from './artifacts.ts'
 import { fileSafe, freeIn } from './botKit.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
-import { workEnds } from './botSteps.ts'
 import { inboxTick } from './ownerAsk.ts'
 import { planLook } from './botHold.ts'
 import { botSkip } from './runCheck.ts'
@@ -467,6 +466,7 @@ export async function botMessage(o: { bot?: string; botChat?: string; to?: strin
   const to = state.bots?.find(b => b.id === o.to) ?? state.bots?.find(b => b.name.toLowerCase() === k)
   if (!to) throw new Error(`no bot ${String(o.to)}: a bot's name (${(state.bots ?? []).filter(b => b !== from).map(b => b.name).join(', ') || 'none other'})`)
   if (to.id === from.id) throw new Error('not to yourself')
+  await planLook(to) // before the checks: a turn's messages come together, and each counts
   if (from.talk?.to && !from.talk.to.includes(to.id)) throw new Error(`${from.name} may message only ${from.talk.to.map(id => state.bots?.find(b => b.id === id)?.name ?? id).join(', ') || 'no bot'}: its Settings › General`)
   if (to.talk?.closed) throw new Error(`${to.name} takes no messages from other bots: its Settings › General`)
   if (turn.hops >= BOT_HOPS) throw new Error('too many hand-offs: ask the user')
@@ -474,7 +474,6 @@ export async function botMessage(o: { bot?: string; botChat?: string; to?: strin
   const n = from.sent?.day === day ? from.sent.n : 0
   if (n >= BOT_SENDS) throw new Error(`${BOT_SENDS} messages to other bots today: more tomorrow`)
   to.cap === 0 ? botMay(to) : botOn(to) // off: the sender's told why; past its spend a day (A131) it's kept and waits
-  await planLook(to)
   const text = String(o.text ?? '').trim().slice(0, 4000)
   if (!text) throw new Error('what to say (text)')
   const files = filesTo(from, botFrom(to, from), o.files)
@@ -482,13 +481,11 @@ export async function botMessage(o: { bot?: string; botChat?: string; to?: strin
   const o1 = { sender: { bot: from.id, name: from.name, ...(thread && { thread }) }, files }
   const heldNote = (k: { id: string; hold?: { until: number; words: string } }) => ({ held: k.id, until: new Date(k.hold!.until).toISOString(), note: `${to.name} can't start now: ${k.hold!.words}. Your message is kept (${k.id}) and goes to it then, once: don't send it again, nor through another bot. You hear when it's answered, or why it wasn't needed.` })
   const same = heldFor(to, said, o1) // A131: the same words wait already
-  if (same) return heldNote(same)
+  if (same) return files.forEach(f => rmSync(f, { recursive: true, force: true })), heldNote(same) // its copies: the first one's stay
   from.sent = { day, n: n + 1 }
   save()
   const p = botRun(to.id, said, () => {}, { origin: `${from.name} (another bot)`, ...o1, hops: turn.hops + 1, ...(files.some(isPic) && { images: files.filter(isPic) }) }, true) // R103: kept over a restart
   aiBotDid(turnChat(from.id, o.botChat), { kind: 'message', label: to.name })
-  const over = (how: 'done' | 'failed') => () => workEnds('bot', to.id, [botChat(from.id, thread)], { how, at: Date.now() }) // U169
-  p.then(over('done'), over('failed'))
   const later = () =>
     p.then(
       r => botAnswers(from.id, to.name, r, thread, to.id),

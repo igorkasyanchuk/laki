@@ -146,3 +146,44 @@ test('A130: a delete and your words to an agent: Laki’s window alone; the word
   await until(async () => (await rig.screen(tab.id)).includes('slow mind the footer'), 'sent')
   await assert.rejects(rig.rpc('aiAnswer', { chat, id: relay.id, n: 0 }), /answered already/)
 })
+
+test('A130: its own tab asked about in the same turn as another’s: that one isn’t added to the card for the Inbox', async t => {
+  const { rig, bot, cards, view, turn, made } = await world(t)
+  const [own, other] = [await made('own'), await made('other')]
+  for (const w of [own, other]) await until(async () => (await rig.tab(w.id))?.status === 'idle', 'its agent')
+  const [mine, theirs] = [(await rig.tab(own.id)).id, (await rig.tab(other.id)).id]
+  await rig.stop()
+  const file = join(rig.data, 'state.json')
+  const st = JSON.parse(readFileSync(file, 'utf8'))
+  st.workspaces.find((w: any) => w.id === own.id).fromBot = { id: bot.id, stopped: true }
+  writeFileSync(file, JSON.stringify(st))
+  await rig.start()
+  const [one, two] = await turn(call('laki_remove', { kind: 'tab', id: theirs }), call('laki_remove', { kind: 'tab', id: mine }))
+  const [c, ...more] = await cards()
+  assert.equal(more.length, 0)
+  assert.ok(one.includes(c.id) && !two.includes(c.id), two)
+  assert.deepEqual(c.ws, [other.id])
+  await until(async () => !(await view()).tabs.some((x: any) => x.id === mine), 'its own closed as its turn ended')
+  assert.ok((await view()).tabs.some((x: any) => x.id === theirs))
+})
+
+test('A130: a Yes cut by a restart when all of it was done already: what was done is said, never an empty line', async t => {
+  const { or, rig, bot, chat, cards, msgs, turn, made } = await world(t)
+  const w = await made('solo')
+  await turn(call('laki_archive', { id: w.id }))
+  const [c] = await cards()
+  await rig.rpc('wsArchive', { id: w.id })
+  await rig.stop()
+  const file = join(rig.data, 'bots', bot.id, 'chat.json')
+  const j = JSON.parse(readFileSync(file, 'utf8'))
+  const ask = j.chat.find((m: any) => m.ask?.id === c.id).ask
+  ask.picked = ask.options[0]
+  ask.act.items[0].said = '…'
+  writeFileSync(file, JSON.stringify(j))
+  or.answers.push(reply({ content: 'Good.' }))
+  await rig.start()
+  const told = (await until(async () => (await msgs()).find(m => m.laki && m.text.includes(c.id)), 'the bot hears'))!
+  assert.match(told.text, /Archived 1: .*solo/)
+  assert.ok((await msgs()).every(m => m.text), 'no empty line')
+  await until(async () => !(await rig.rpc('aiState', { chat })).busy, 'its turn over')
+})

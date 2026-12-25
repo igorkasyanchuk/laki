@@ -99,6 +99,8 @@ export function stagesOf(was: Stage[], text: string, ended?: number): { stages: 
   if (cur && ended !== undefined) (cur.state = ended ? 'fail' : 'done'), (cur.end = Date.now())
   return { stages, values }
 }
+// the LAKI_SKIP_* a run was started with, and those of each try since (release-state.ts missing: asked not to do)
+export const withSkips = (had: string[] | undefined, env: NodeJS.ProcessEnv = process.env) => (k => (k.length ? k : undefined))([...new Set([...(had ?? []), ...Object.keys(env).filter(x => /^LAKI_SKIP_(UI|SHEET|MEM|AUDIT|EVAL)$/.test(x) && env[x] === '1')])])
 // where a run that stopped goes on: the first stage it didn't get through (none: from the start). Not the preflight or
 // the version, which each try runs: one that ended there (Docker not started) builds and notarizes nothing again
 export const fromOf = (stages: Stage[]) => (s => (s ? (STAGES.find(x => x.id === s.id) as { from?: string }).from : 'upload'))(stages.find(s => s.id !== 'preflight' && s.id !== 'version' && s.state !== 'done' && s.state !== 'skip'))
@@ -626,7 +628,7 @@ async function start(base: string, o: string[]): Promise<number> {
   const inRepo = sh('git', ['worktree', 'list', '--porcelain'], { cwd: here, ok: true }).split('\n').flatMap(x => (x.startsWith('worktree ') ? [real(x.slice(9))] : [])).find(w => under(dir, w))
   if (inRepo) fail(`${dir} is inside the worktree ${inRepo}: a release builds outside of them`)
   mkdirSync(dir, { mode: 0o700 })
-  const run: Run = { v: 1, id, mode: dry ? 'dry' : 'real', job: 'release', status: 'running', args: [...o, ...(dry && !o.includes('--adhoc') ? ['--adhoc'] : [])], repo: here, sha, tries: 1, tree: sh('git', ['rev-parse', `${sha}^{tree}`], { cwd: here, ok: true }), ...((k => k.length && { skips: k })(Object.keys(process.env).filter(x => /^LAKI_SKIP_(UI|SHEET|MEM|AUDIT|EVAL)$/.test(x) && process.env[x] === '1'))), startedAt: Date.now(), updatedAt: Date.now(), stages: newStages(), storage: process.env.LAKI_STORAGE_FOLDER }
+  const run: Run = { v: 1, id, mode: dry ? 'dry' : 'real', job: 'release', status: 'running', args: [...o, ...(dry && !o.includes('--adhoc') ? ['--adhoc'] : [])], repo: here, sha, tries: 1, tree: sh('git', ['rev-parse', `${sha}^{tree}`], { cwd: here, ok: true }), skips: withSkips(undefined), startedAt: Date.now(), updatedAt: Date.now(), stages: newStages(), storage: process.env.LAKI_STORAGE_FOLDER }
   const held = await launch(dir, run)
   if (held) return rmSync(dir, { recursive: true, force: true }), busy(base, held)
   return watch(base, dir)
@@ -702,6 +704,7 @@ async function resume(base: string, dir: string, run: Run): Promise<number> {
   if (alive(l)) return busy(base, l!)
   if (readRun(dir)?.updatedAt !== run.updatedAt) return say('It went on from another tab meanwhile:'), show(dir), 1
   run.job === 'release' && run.tries++
+  run.skips = withSkips(run.skips) // this try's too: release.sh gets them from this environment
   const held = await launch(dir, run)
   return held ? busy(base, held) : watch(base, dir)
 }

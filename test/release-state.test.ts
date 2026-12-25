@@ -5,7 +5,7 @@ import { cpSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { builtHere, readBack, type Stage, type StageId, STAGES, tellOnce } from '../scripts/release-run.ts'
+import { builtHere, readBack, type Stage, type StageId, STAGES, tellOnce, withSkips } from '../scripts/release-run.ts'
 import { type Facts, missing, releaseState, type RunFacts, stateText } from '../scripts/release-state.ts'
 
 const A = 'a'.repeat(40)
@@ -29,6 +29,7 @@ test('a run is ready only when every wanted stage was done; what it was asked to
     assert.deepEqual([row(f, 'real'), releaseState(f).ready], [['bad', 'not ready: verify didn’t run'], false], s)
   }
   assert.equal(releaseState({ main, real: run() }).ready, true)
+  assert.deepEqual([withSkips(undefined, {}), withSkips(undefined, { LAKI_SKIP_UI: '1', LAKI_SKIP_MEM: '0' }), withSkips(['LAKI_SKIP_UI'], { LAKI_SKIP_SHEET: '1', LAKI_SKIP_UI: '1' })], [undefined, ['LAKI_SKIP_UI'], ['LAKI_SKIP_UI', 'LAKI_SKIP_SHEET']], 'a later try\'s too')
 })
 
 test('a stale tree, a dirty build, one that doesn’t say, another workspace’s dist: never ok', () => {

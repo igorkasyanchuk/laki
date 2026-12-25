@@ -11,7 +11,7 @@ import { ROUTES_MAX } from './botRoute.ts'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, sep } from 'node:path'
 import { tmpdir } from 'node:os'
 import { bwrapArgv, wrapProfile } from '../shared/wrap.ts'
 import { argsFile, bwrapRun, realOf, sandboxBin, sbFile, wrapBin } from './wrapBox.ts'
@@ -50,7 +50,8 @@ import { GATES } from './gates.ts'
 import { actsToday, helperClose } from './botActs.ts'
 import { inboxTake, procsDrop, procsView } from './botWork.ts'
 import { doingOf } from './botDoing.ts'
-import { stepsWire } from './botSteps.ts'
+import { stepsWire, workEnds } from './botSteps.ts'
+import type { StepOut } from '../shared/botSteps.ts'
 import { inboxBack, inboxOf } from './ownerAsk.ts'
 import { type About, type Hold, HELD_MAX, hm, midnight } from '../shared/botHold.ts'
 import { aboutOf, aboutOver, holdNow, planLook } from './botHold.ts'
@@ -1219,7 +1220,7 @@ const retryAt = (evs: readonly Ev[]) => {
 const lasts = new Map<string, { last?: string; turn: number }>() // a tab's last answer, held while its Done check runs, and which turn's (W68)
 // scheduled tasks' asks (schedule.ts askBot), by bot, oldest first: each waits for its chat (free, a free one of
 // AI_AT_ONCE, no question of its open), before its events
-type Asked = { k?: KeptAsk; text: string; began: () => void; ok: (r: { text?: string; cost?: number }) => void; no: (e: Error) => void; o: BotFrom }
+type Asked = { k?: KeptAsk; look?: true /* a kept one's: its bot's plan is being read (A131) */; text: string; began: () => void; ok: (r: { text?: string; cost?: number }) => void; no: (e: Error) => void; o: BotFrom }
 const asks = new Map<string, Asked[]>()
 const asked = new Map<string, Asked>() // the one its main chat answers now: an abort stops that turn only, never yours
 // R103: another bot's message and a routine's ask, kept in the bot's folder (asks.json, 0600) from queued to answered,
@@ -1241,22 +1242,28 @@ function asksSave(id: string) {
     log(`bot ${id}: its asks not kept: ${(e as Error).message}`)
   }
 }
+// U169: how a bot's message ended, on the step of its sender's chat that sent it
+function sentOver(id: string, k: KeptAsk, how: StepOut['how'], rest: KeptAsk[] = [] /* asksBack's still to come */) {
+  const by = k.o?.sender
+  if (by) workEnds('bot', id, [botChat(by.bot, by.thread)], { how, at: Date.now() }, [...(keptAsks.get(id) ?? []), ...rest].filter(x => x !== k && x.o?.sender?.bot === by.bot && x.o.sender.thread === by.thread).length, k.at)
+}
 const noMore = (b: Bot, k: KeptAsk) => (from => (b.off ? `${b.name} is off` : k.o?.sender && !from ? 'its sender is gone' : from && from.talk?.to && !from.talk.to.includes(b.id) ? `${from.name} may no longer message ${b.name}` : from && b.talk?.closed ? `${b.name} takes no messages from other bots now` : undefined))(k.o?.sender && state.bots?.find(x => x.id === k.o.sender!.bot))
 function asksBack() {
   for (const b of state.bots ?? []) {
     const l = readJson<KeptAsk[]>(asksFile(b.id))
     if (!Array.isArray(l) || !l.length) continue
     rmSync(asksFile(b.id), { force: true }) // each one asked again is kept anew
-    for (const k of l) {
+    for (const [i, k] of l.entries()) {
       const from = k.o?.sender && state.bots?.find(x => x.id === k.o.sender!.bot)
       const tell = (what: string, quoted?: string) => from && botReport(from.id, what, quoted, k.o.sender?.thread)
-      const fail = (why: string) => (k.run ? askHooks.ended?.(k.run, undefined, new Error(why)) : from || log(`bot ${b.name}: an ask kept over a restart: ${why}`))
+      const fail = (why: string, e = new Error(why)) => (k.run ? askHooks.ended?.(k.run, undefined, e) : from || log(`bot ${b.name}: an ask kept over a restart: ${why}`))
       // no sender and no run to tell (a suggestion's Start, a helper's Done:): its own chat has it
       const own = (what: string, then: string) => k.run || k.o?.sender || wake?.note(botChat(b.id), `[Laki] ${what} “${line(k.text.split('\n')[0].replace(/^\[Laki\] /, ''), 160)}”. ${then}: tell me if you still want it.`)
       if (k.state === 'started') {
         tell(`${b.name} may not have answered your message: Laki restarted while it worked on it.`, k.text)
         fail('Laki restarted while its bot worked on it')
         own('A restart cut my work on', "I don't start it again")
+        sentOver(b.id, k, 'unknown', l.slice(i + 1))
         continue
       }
       const why = noMore(b, k)
@@ -1264,12 +1271,13 @@ function asksBack() {
         tell(`Your message to ${b.name} wasn't sent again after a restart: ${why}.`, k.text)
         fail(why)
         own('After a restart I left out', `Not started (${why})`)
+        sentOver(b.id, k, 'failed', l.slice(i + 1))
         continue
       }
       log(`bot ${b.name}: ${from ? `${from.name}'s message` : k.run ? 'a routine' : 'an ask'} kept over a restart, asked again`)
       botRun(b.id, k.text, () => void (k.run && askHooks.began?.(k.run)), k.o, { run: k.run, was: k }).then(
         r => (from ? botAnswers(from.id, b.name, r, k.o.sender?.thread, b.id) : k.run && askHooks.ended?.(k.run, r.text)),
-        e => (from ? botReport(from.id, `${b.name} didn't answer: ${(e as Error).message}`, undefined, k.o.sender?.thread) : fail((e as Error).message)),
+        e => (from ? botReport(from.id, `${b.name} didn't answer: ${(e as Error).message}`, undefined, k.o.sender?.thread) : fail((e as Error).message, e as Error)), // as it is: dropped, a Cancel's
       )
     }
   }
@@ -1285,7 +1293,7 @@ export function botRun(id: string, text: string, began: () => void, { signal, ..
     const k: KeptAsk | undefined = keep ? { ...(was ?? { id: randomUUID().slice(0, 8), at: now(), ...(o.sender && { key: askKeyOf(text, o) }) }), text, o, state: 'queued', ...(keep !== true && keep.run && { run: keep.run }) } : undefined
     const drop = () => void (k && (keptAsks.set(id, (keptAsks.get(id) ?? []).filter(x => x !== k)), asksSave(id)))
     if (k) keptAsks.set(id, [...(keptAsks.get(id) ?? []), k]), asksSave(id)
-    const a: Asked = { ...(k && { k }), text, began: () => (k && ((k.state = 'started'), asksSave(id)), began()), ok: r => (off(), drop(), ok(r)), no: e => (off(), drop(), no(e)), o }
+    const a: Asked = { ...(k && { k, look: true as const }), text, began: () => (k && ((k.state = 'started'), asksSave(id)), began()), ok: r => (off(), drop(), ok(r), k && sentOver(id, k, 'done')), no: e => (off(), drop(), no(e), k && sentOver(id, k, 'failed')), o }
     const stop = () => {
       const rest = asks.get(id)?.filter(x => x !== a) ?? []
       if (rest.length) asks.set(id, rest)
@@ -1296,11 +1304,14 @@ export function botRun(id: string, text: string, began: () => void, { signal, ..
     const off = () => signal?.removeEventListener('abort', stop)
     signal?.addEventListener('abort', stop)
     asks.set(id, [...(asks.get(id) ?? []), a])
-    if (k) holdLine(findBot(id)) // said at once, not as its turn comes
-    setImmediate(botsWake)
+    if (!k) return void setImmediate(botsWake)
+    holdLine(findBot(id)) // said at once, not as its turn comes
+    void planLook(findBot(id)).then(() => (delete a.look, setImmediate(botsWake))) // a start's, a suggestion's, a first task: not read yet
   })
 }
-const askKeyOf = (text: string, o: Pick<BotFrom, 'sender' | 'files'>) => createHash('sha256').update(JSON.stringify([o.sender?.bot, o.sender?.thread, text, o.files])).digest('hex').slice(0, 16)
+// a file by its name and what's in it: each message has copies of its own (botWork.ts filesTo), their paths in its text too
+const fileKey = (f: string) => [basename(f).replace(/^[0-9a-z]+-/, ''), statSync(f, { throwIfNoEntry: false })?.isFile() ? createHash('sha256').update(readFileSync(f)).digest('hex') : f]
+const askKeyOf = (text: string, o: Pick<BotFrom, 'sender' | 'files'>) => createHash('sha256').update(JSON.stringify([o.sender?.bot, o.sender?.thread, (o.files ?? []).reduce((s, f) => s.replaceAll(f, ''), text), o.files?.map(fileKey)])).digest('hex').slice(0, 16)
 // A131: what waits for it now, first in line first
 export const heldOf = (id: string) => (asks.get(id) ?? []).flatMap(a => (a.k?.state === 'held' ? [a.k] : []))
 // the kept ones in its line, held or let go by its spend and plan as they are now; true: held
@@ -1820,7 +1831,7 @@ export function botsWake() {
     const held = holdLine(rb) // A131: the kept ones wait; a workflow's or a room's goes on and is refused, as before
     for (const x of held ? [] : [...list]) (why => why && dropAsk(id, x, `not needed: ${why}`))(x.k?.about ? noMore(rb, x.k) || aboutOver(x.k.about, state.bots.find(s => s.id === x.k!.o.sender?.bot)) : '')
     const line = asks.get(id) ?? [] // without the dropped ones
-    const next = line.findIndex(x => !held || !x.k)
+    const next = line.findIndex(x => !x.look && (!held || !x.k))
     if (next < 0 || !turnMay(rb, chat) || asksIn(chat)) continue // one turn a bot at once (F9: its threads'), a router's a chat each (F16)
     const [a] = line.splice(next, 1)
     if (!line.length) asks.delete(id)

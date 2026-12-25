@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { leftNothing, type RunStart, skipOn, skipTime, START_CHECK, startOf, startSays } from '../src/shared/runStart.ts'
 import type { ScheduleRun } from '../src/shared/types.ts'
-import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
+import { fresh, openrouter, reply, seen, sleep, until } from './helpers.ts'
 
 const M = 60e3
 const at = (o: Partial<RunStart> = {}): RunStart => ({ sentAt: 100 * M, is: 'delivered', ...o })
@@ -22,6 +22,7 @@ test('R173: a start\'s state is from facts: a turn begun after the hand-over, it
   assert.deepEqual(is(at(), { queued: true, hold: 'behind claude’s turn' }, 105 * M), ['queued', 115 * M])
   assert.deepEqual(is(at(), {}, 105 * M, true), ['finished', undefined])
   assert.deepEqual(is(at(), { known: false }, 105 * M), ['delivered', undefined], 'an agent that says no turns: never called lost')
+  assert.deepEqual(is(at({ is: 'queued' }), {}, 115 * M), ['delivered', 120 * M], 'what it waited for is over: its five minutes from now')
   assert.equal(startOf(at(), false, { there: false, known: true }, 105 * M).why, 'its tab was closed')
   assert.equal(START_CHECK, 5 * M)
 })
@@ -99,10 +100,13 @@ test('R173: a release that\'s still a draft: no second start; a first try that d
   await until(async () => (await w.run()).start!.skip!.checked === 'holds', 'it holds', 20_000)
   assert.equal(await w.asks(), 1)
   const o = await skipping(t, { first: ['laki_bot_run', { cmd: 'true' }] })
+  const app = await o.rig.connect()
   writeFileSync(join(o.gh, 'release-tag.json'), '{"draft":false}')
   await o.tick()
   const r = (await until(async () => (x => (x.start!.told ? x : undefined))(await o.run()), 'its notice', 20_000))!
   assert.match(r.start!.skip!.now!, /not started again: its first try did something/)
+  const said = (await seen(app, (e: any) => e.ev === 'notice' && e.title === 'A scheduled task didn’t start', 'its notice in the window')) as { text: string }
+  assert.ok(/Its first try did something/.test(said.text) && !/Nothing was changed/.test(said.text), said.text)
   assert.equal(await o.asks(), 1)
 })
 
@@ -146,4 +150,23 @@ test('R173: words behind a long turn are queued, saying behind what, then work, 
   await until(async () => (await w.tick(), (await w.run()).start!.is === 'working'), 'its turn', 30_000)
   const done = (await until(async () => (x => (x.endedAt ? x : undefined))(await w.run()), 'its end', 30_000))!
   assert.ok(done.start!.beganAt! >= done.start!.sentAt && !done.start!.again, JSON.stringify(done.start))
+})
+
+test('R173: an agent behind its workspace\'s setup script waits, however long that takes: its words go once', async t => {
+  const rig = await fresh(t, { env: { LAKI_START_CHECK_MS: `${CHECK}` }, config: { setup: 'while [ ! -e "$LAKI_PROJECT_PATH/go" ]; do sleep 0.1; done' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, config: { setup: 'while [ ! -e "$LAKI_PROJECT_PATH/go" ]; do sleep 0.1; done' } })
+  const s = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', prompt: 'Look at it', when: 'every day at 11pm', name: 'Look' })
+  const run = async (): Promise<ScheduleRun> => (await rig.rpc('state')).runs?.find((r: ScheduleRun) => r.schedule === s.id)
+  const tick = () => rig.rpc('scheduleTick', { now: s.next + 1000 })
+  await rig.rpc('scheduleTick', { now: s.next })
+  await until(async () => (await run())?.start, 'handed over', 20_000)
+  await sleep(CHECK + 100) // its look's time, the script still going
+  await tick()
+  const r = await run()
+  assert.deepEqual([r.start!.is, r.start!.why, r.start!.again], ['queued', 'its workspace’s setup script runs', undefined])
+  writeFileSync(join(rig.repo, 'go'), '')
+  await until(async () => (await tick(), (await run()).start!.beganAt), 'its turn', 20_000)
+  assert.equal((await run()).start!.again, undefined)
+  assert.equal((await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === r.tab).queue, undefined, 'its words not queued a second time')
 })
