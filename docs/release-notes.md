@@ -24,6 +24,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A workflow run's page leads to its workflow: its name is in the path over the page, and *Edit this block* opens it at the block the run failed on, asks at or is paused at.
 - The PR description in *Ship* has *Write* and *Preview*: as GitHub will draw it, in a field that grows with its text and a wider column. What a tick adds (*Closes*, *Add what Laki checked*, the reading order) is shown.
 - An HTML artifact opened from the Artifacts strip has the tools the chat's viewer has: Desktop, Tablet and Mobile widths (1, 2, 3), Reload, with a dot once the agent wrote it again, and To Canvas.
+- Headings in an agent's answer are a talk's, not a document's: smaller steps, no lines under them, more room over them. Files, specs and notes look as before.
 
 ## 0.111.0 · Dec 25, 2026
 

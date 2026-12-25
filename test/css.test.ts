@@ -607,3 +607,11 @@ test("U170: the window's frame is clipped, never only hidden", () => {
   assert.match(css, /^body \{ position: relative; overflow: hidden; overflow: clip; \}$/m)
   for (const f of ['styles.css', 'components.css', 'looks-base.css', 'looks/frosted.css']) for (const m of read(f).matchAll(/^([^{}@/]*(?:\.main|\.app|#root|\.settings-page))\s*\{([^}]*)\}/gm)) assert.ok(!/overflow(-y)?: hidden/.test(m[2]), `${f}: ${m[1].trim()} hides what's past it: clip, so nothing scrolls it`)
 })
+
+test('V97: an answer’s headings have a scale of their own, no line and no padding; a page inside one and every other Markdown keep the document’s', () => {
+  const css = sheet('reader.css')
+  const all = String.raw`:is\(\.rd-agent, \.ai-body\) > \.md :is\(h1, h2, h3, h4, h5, h6\):not\(\.md-code-doc \*\)`
+  assert.match(css, new RegExp(`${all} \\{[^}]*padding: 0; border: 0;`))
+  assert.match(css, /> \.md :is\(h4, h5, h6\):not\(\.md-code-doc \*\) \{ color: color-mix\(in srgb, var\(--fg\) 70%, var\(--muted\)\)/, 'between the ink and the muted text, whose contrast every theme is held to')
+  assert.match(sheet('styles.css'), /\n\.md h1 \{ font-size: 1\.7em;[^}]*border-bottom/)
+})

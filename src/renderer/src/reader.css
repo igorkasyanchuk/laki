@@ -51,6 +51,16 @@
 .rd-fold[data-over] { mask-image: linear-gradient(to bottom, #000 55%, transparent); } /* the fade only when it overflows */
 .rd-more { display: block; margin-top: 4px; font-size: var(--fs-2); }
 .rd-agent { overflow-wrap: anywhere; } .rd-agent .md { padding: 0; max-width: none; line-height: 1.55; color: var(--fg); } /* the agent's prose: open and in full ink, apart from its tool runs */ .rd-agent .md > :first-child { margin-top: 0; } .rd-agent .md > :last-child { margin-bottom: 0; }
+/* V97: an answer's headings (the Reader's, Laki AI's and the bots'): a talk's, not a document's: small steps, no lines,
+   the room over them. A Markdown code block's page inside one keeps the document's (.md-code-doc) */
+:is(.rd-agent, .ai-body) > .md :is(h1, h2, h3, h4, h5, h6):not(.md-code-doc *) { margin-block: 1.2em 0.3em; padding: 0; border: 0; font-size: 1em; }
+:is(.rd-agent, .ai-body) > .md :is(h1, h2):not(.md-code-doc *) { margin-block: 1.5em 0.35em; font-size: 1.15em; font-weight: 700; }
+:is(.rd-agent, .ai-body) > .md h1:not(.md-code-doc *) { font-size: 1.3em; letter-spacing: -0.01em; }
+:is(.rd-agent, .ai-body) > .md h3:not(.md-code-doc *) { font-size: 1.05em; }
+:is(.rd-agent, .ai-body) > .md :is(h4, h5, h6):not(.md-code-doc *) { color: color-mix(in srgb, var(--fg) 70%, var(--muted)); }
+:is(.rd-agent, .ai-body) > .md :is(h1, h2, h3, h4, h5, h6) + :is(h1, h2, h3, h4, h5, h6):not(.md-code-doc *) { margin-top: 0.5em; }
+:is(.rd-agent, .ai-body) > .md > :is(h1, h2, h3, h4, h5, h6):first-child:first-child { margin-top: 0; }
+:is(.rd-agent, .ai-body) > .md hr:not(.md-code-doc *) { border-top-color: color-mix(in srgb, var(--line) 50%, transparent); }
 /* an answer's Copy and Reply (UserMsg.tsx): by its last line, past the column's right edge when the pane has room there; on a
    touch screen, where it's always shown, a row under it. The padding is the column's gap (content-visibility clips what's
    painted past it), the margin takes it back: never over the next row. font-size: --rd-measure's ch are the Reader's */
