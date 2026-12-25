@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { listMatch, matchWords, sideWhy, sideWords, stepIn } from '../src/renderer/src/listFilter.ts'
+import { botRows, listMatch, matchWords, sideWhy, sideWords, stepIn } from '../src/renderer/src/listFilter.ts'
 
 const bots = [
   { name: 'Release lead', group: 'Release', state: 'working', projects: ['shop'] },
@@ -48,4 +48,16 @@ test("U143: the sidebar's filter finds a workspace by its ticket, a tab, its pro
   assert.ok(matchWords('#7', sideWords({ id: 'x', prUrl: 'https://github.com/a/b/pull/7' }, [])), "a PR's link alone")
   const why = (q: string) => sideWhy(q, w, tabs, 'shop')
   assert.deepEqual([why('482'), why('cart logs'), why('fix'), why('ann'), why('')], ['PAY-482 Cart total off by a cent', 'server logs @logs', undefined, undefined, undefined])
+})
+
+test('botRows (U153): a pinned lead unfolds its helpers under it, the filter finds a folded one, in the order they’re drawn', () => {
+  const b = (id: string, o: object = {}) => ({ id, ...o }) as { id: string; under?: string; pinned?: number; group?: string }
+  const all = [b('triage'), b('lead', { pinned: 2 }), b('notes', { under: 'lead' }), b('tests', { under: 'lead' }), b('star', { under: 'lead', pinned: 1 }), b('zed', { group: 'Ops' }), b('zed-helper', { under: 'zed' }), b('orphan', { under: 'gone' })]
+  const rows = (o: { unfolded?: string[]; open?: string; q?: string }) => (r => [r.pinned.map(x => x.id).join(' '), r.listed.map(x => x.id).join(' ')])(botRows(all, { unfolded: [], q: '', words: x => [x.id], ...o }))
+  assert.deepEqual(rows({}), ['star lead', 'triage orphan zed'], 'folded; a helper with no lead is a row of its own')
+  assert.deepEqual(rows({ unfolded: ['lead', 'zed'] }), ['star lead notes tests', 'triage orphan zed zed-helper'], 'the pinned helper once')
+  assert.deepEqual(rows({ open: 'tests' }), ['star lead notes tests', 'triage orphan zed'], 'the open one is never hidden')
+  assert.deepEqual(rows({ q: 'notes' }), ['notes', ''], 'a folded helper, its lead not added')
+  assert.deepEqual(rows({ q: 'ZED' }), ['', 'zed zed-helper'])
+  assert.deepEqual(rows({ q: 'nothing' }), ['', ''])
 })

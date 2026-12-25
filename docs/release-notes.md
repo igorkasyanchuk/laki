@@ -19,6 +19,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - ⌘W on a page (the Board, Settings, a bot) closes that page. It asked to close the agent's tab hidden under it.
 - ⌘1…⌘9 go to the tabs you see: helpers folded behind a *+N* chip take no number, so ⌘2 no longer opens and wakes one of them.
 - ⌘↑ and ⌘↓ move through the sidebar as you see it: in Recent by its order, past what's folded, hidden or behind *Show N more*. They went by the projects' order and opened rows that weren't there.
+- A pinned bot's helper bots unfold under it, and the Bots list's filter finds a helper whose lead is folded, saying whose it is.
 
 ## 0.111.0 · Dec 25, 2026
 

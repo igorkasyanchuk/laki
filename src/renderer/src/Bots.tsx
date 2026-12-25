@@ -45,7 +45,7 @@ import { Folded, LoneRefs, Markdown } from './MarkdownView'
 import { isPage, PageCard, PageRuns } from './BotPage'
 import { ask as confirm, askText, BotFace, colorVar, Elapsed, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, ON, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
 import { chatActs } from './UserMsg'
-import { listMatch, stepIn } from './listFilter'
+import { botRows, stepIn } from './listFilter'
 import { closeCard, type Closed, isClosed } from './botCards'
 import './bots.css'
 import { BotLine } from './BotLine'
@@ -207,6 +207,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, onTab, view,
       <BotIcon b={x} size={12} />
       <span className="bot-text">
         <b>{x.name}</b>
+        {!!q.trim() && leadOf(x) && <span className="muted small">under {leadOf(x)!.name}</span>}
         <BotLine b={x} view={view} rest={`☾ ${restWord(x)} till ${x.quietTill}`} />
       </span>
       {/* two lines, as its text's: when and the unread dot, then the chip (a third line made the row jump) */}
@@ -227,11 +228,9 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, onTab, view,
     ))(helpersOf(x))}
     </>
   )
-  // the list's rows: each lead, then its helpers while unfolded (or one of them open), in the lead's group
-  const listed = bots.filter(x => !x.pinned && !x.under).flatMap(x => [x, ...(unfolded.includes(x.id) || helpersOf(x).some(h => h.id === b?.id) ? helpersOf(x).filter(h => !h.pinned) : [])])
   const leadOf = (x: BotView) => (x.under ? bots.find(l => l.id === x.under) : undefined)
-  const pinned = listMatch(bots.filter(x => x.pinned).sort((x, y) => x.pinned! - y.pinned!), q, wordsOf)
-  const matches = [...pinned, ...listMatch(listed, q, wordsOf)]
+  const { pinned, listed } = botRows(bots, { unfolded, open: b?.id, q, words: wordsOf })
+  const matches = [...pinned, ...listed]
   const hiId = matches[hi]?.id
   const filterKey = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') e.preventDefault(), setHi(i => stepIn(i, matches.length, e.key))
@@ -340,7 +339,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, onTab, view,
               ))}
             </div>
           )}
-          <Grouped items={listMatch(listed, q, wordsOf)} keyOf={x => x.id} groupOf={x => (leadOf(x) ?? x).group} onOf={x => !x.off} row={row} store="laki.botGroups" what="bots" groupMenu={g => [{ label: 'Open room', icon: 'users', run: () => setRoom(g) }]} onMove={moveTo} onTurn={(keys, on) => keys.forEach(id => void set(id, { off: !on }))} rowMenu={(k, move) => (x => (x ? botMenu(x, move) : []))(bots.find(x => x.id === k))} />
+          <Grouped items={listed} keyOf={x => x.id} groupOf={x => (leadOf(x) ?? x).group} onOf={x => !x.off} row={row} store="laki.botGroups" what="bots" groupMenu={g => [{ label: 'Open room', icon: 'users', run: () => setRoom(g) }]} onMove={moveTo} onTurn={(keys, on) => keys.forEach(id => void set(id, { off: !on }))} rowMenu={(k, move) => (x => (x ? botMenu(x, move) : []))(bots.find(x => x.id === k))} />
           </div>
           {!slot && (
             <div className="bots-foot">
