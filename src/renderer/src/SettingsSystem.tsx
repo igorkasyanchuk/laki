@@ -249,10 +249,11 @@ export function CliField({ api, onSkill }: { api: CliApi; onSkill?: () => void }
 // B3: Uninstall Laki (daemon uninstall.ts): each piece Laki put outside its app as a row, looked at as it opens; the data
 // only when ticked. Uninstall (a second click confirms) removes them and stops the daemon; the app then asks to go to
 // the Trash (main's uninstalled). A failed row says why, with its command to copy
-export type UninstallApi = (o: { data?: boolean; worktrees?: boolean; scratch?: boolean; run?: boolean; stop?: boolean }) => Promise<{ rows: UninstallRow[] }>
+export type UninstallApi = (o: { data?: boolean; worktrees?: boolean; scratch?: boolean; run?: boolean; stop?: boolean; app?: string }) => Promise<{ rows: UninstallRow[] }>
 const ROW_MARK: Record<UninstallRow['state'], string> = { todo: '○', done: '✓', failed: '✕', none: '–', kept: '–', later: '…' }
 const PICKS = { worktrees: 'the worktrees', data: 'my data', scratch: 'No project files' }
-export function UninstallField({ api }: { api: UninstallApi }) {
+export function UninstallField({ api: ask }: { api: UninstallApi }) {
+  const api: UninstallApi = async o => ask({ ...o, ...(a => a && { app: a })(await bridge?.appDir?.()) }) // S91: the row of the app's own folder
   const [open, setOpen] = useState(false)
   const [rows, setRows] = useState<UninstallRow[] | null>(null)
   const [pick, setPick] = useState({ data: false, worktrees: false, scratch: false }) // what goes only when ticked

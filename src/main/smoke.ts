@@ -3007,6 +3007,20 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       for (const p of (await rpc<View>('state')).projects) await rpc('projectRm', { id: p.id }).catch(() => {})
       await waitFor(() => has('.welcome-checks .check'), 'its checks (each agent asked whether it is signed in)', 20_000)
     }, async () => (await has('.welcome')) && (await hasText('.welcome-checks .check', 'not signed in')) && (await hasText('.welcome-checks button', 'Sign in')) && (await has('.welcome-ready'))],
+    // R197: its page dying twice in a row: at once again, then the plain page that says so, whose Reload brings Laki back. The last step
+    ['window-died', async () => {
+      const crash = async () => {
+        const gone = new Promise(r => w.webContents.once('render-process-gone', r))
+        w.webContents.forcefullyCrashRenderer()
+        await gone
+      }
+      await crash()
+      await waitFor(() => has('.app').catch(() => false), 'back at once')
+      await crash()
+      await waitFor(() => hasText('h1', "Laki's window keeps stopping").catch(() => false), 'the plain page')
+      if (await js<boolean>("!!document.querySelector('script')")) throw new Error('a script in it')
+      await js("[...document.querySelectorAll('a')].find(a => a.textContent === 'Reload').click()")
+    }, () => has('.app').catch(() => false)],
   ]
   // the first run (LAKI_SMOKE_FIRST, ui-smoke.ts' own short launch on an empty data folder, before the demo's): Welcome
   const firstRun: typeof steps = [

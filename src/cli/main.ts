@@ -606,7 +606,7 @@ async function main() {
       // and the daemon stops (an open app quits with it)
       type Row = { id: string; label: string; detail: string; state: string; why?: string; cmd?: string }
       const MARK: Record<string, string> = { todo: '○', done: '✓', failed: '✕', none: '–', kept: '–', later: '…' }
-      const say = (rows: Row[]) => rows.map(r => `  ${MARK[r.state] ?? ' '} ${r.label.padEnd(18)} ${r.detail}${r.why ? ` (${r.why})` : ''}${r.cmd && r.state === 'failed' ? `\n      by hand: ${r.cmd}` : ''}`).join('\n')
+      const say = (rows: Row[]) => rows.map(r => `  ${MARK[r.state] ?? ' '} ${r.label.padEnd(18)} ${r.detail}${r.why ? ` (${r.why})` : ''}${r.cmd && (r.state === 'failed' || r.id === 'app') ? `\n      by hand: ${r.cmd}` : ''}`).join('\n')
       const data = !!flags.data
       const worktrees = !!flags.worktrees
       const scratch = !!flags.scratch

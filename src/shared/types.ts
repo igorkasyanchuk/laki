@@ -2392,7 +2392,7 @@ export type Digest = { since: number; until: number; rows: DigestRow[] }
 export type KeptArts = { dir: string; path: string; id: string; name: string; project?: string; branch?: string; deleted: number; files: { path: string; size: number }[]; n: number; bytes: number }
 // B3: Uninstall Laki's rows (daemon uninstall.ts): todo (a look), done, failed (why, and cmd: what does it by hand),
 // none (nothing there), kept (another Laki's, or data not picked), later (as the daemon stops: Quit Laki)
-export type UninstallRow = { id: 'cli' | 'skills' | 'daemon' | 'worktrees' | 'data' | 'scratch' | 'next'; label: string; detail: string; state: 'todo' | 'done' | 'failed' | 'none' | 'kept' | 'later'; why?: string; cmd?: string }
+export type UninstallRow = { id: 'cli' | 'skills' | 'daemon' | 'worktrees' | 'data' | 'scratch' | 'app' | 'next'; label: string; detail: string; state: 'todo' | 'done' | 'failed' | 'none' | 'kept' | 'later'; why?: string; cmd?: string }
 // newestAt: when newest was published; offerAt: newest is too young for Settings' Update delay, offered then (-1: the
 // registry gave no date, held back); noDelay: its own updater's (or Homebrew's), the delay doesn't apply
 export type AgentCli = { off?: true /* turned off (agentsOff): not looked at */; untested?: true /* its version is newer than Laki was checked with (agentTested.ts) */; newestAt?: number; offerAt?: number; noDelay?: true; id: string; name: string; path?: string; version?: string; newest?: string; how?: string; cmd?: string; running?: number; update?: { tab: string; ws: string; state: 'running' | 'done' | 'failed'; code?: number } }
@@ -2505,7 +2505,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 467
+export const API = 468
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

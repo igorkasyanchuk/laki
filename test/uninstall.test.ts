@@ -102,3 +102,18 @@ test("R190: with scratch picked they go", async t => {
   await until(() => !running(pid), 'the daemon stops')
   await until(() => !existsSync(rig.data) || !readdirSync(rig.data).length, 'all of it goes').catch(e => assert.fail(`${e.message}: ${readdirSync(rig.data)}`))
 })
+
+test("S91: the app's own folder is a row of its own: kept without My data or a window, with its path and command; gone with My data from the app, which removes it as it quits", async t => {
+  const rig = await fresh(t)
+  const app = join(rig.home, process.platform === 'darwin' ? 'Library/Application Support/Laki' : '.config/Laki')
+  const row = async (o: object) => (await rig.rpc('uninstall', o)).rows.find((r: any) => r.id === 'app')
+  assert.equal(await row({}), undefined, 'none there')
+  mkdirSync(app, { recursive: true }), writeFileSync(join(app, 'Cookies'), 'x'.repeat(50_000))
+  assert.deepEqual((({ state, why }) => [state, why])(await row({ app })), ['kept', 'goes with My data'])
+  assert.deepEqual((({ state, detail }) => [state, /Laki, 0\.\d MB/.test(detail)])(await row({ app, data: true })), ['todo', true])
+  const cli = await row({ data: true })
+  assert.deepEqual([cli.state, cli.cmd], ['kept', `rm -r '${app}'`])
+  assert.match((await rig.cli('uninstall', '--data')).out, /Browser sign-ins and app files .*the app removes it[^]*by hand: rm -r/)
+  assert.equal((await rig.rpc('uninstall', { app, data: true, run: true })).rows.find((r: any) => r.id === 'app').state, 'later')
+  assert.ok(existsSync(join(app, 'Cookies')), 'the daemon never touches it')
+})

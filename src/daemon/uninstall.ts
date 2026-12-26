@@ -40,7 +40,7 @@ const scratches = () => {
 // its size by du, 5 s at most: none past that
 const sizeOf = (d: string) => new Promise<string>(r => execFile('du', ['-sk', d], { timeout: 5000 }, (e, out) => r(e || !Number(out.split('\t')[0]) ? '' : `, ${(Number(out.split('\t')[0]) / 1024).toFixed(1)} MB`)))
 
-export async function uninstall(p: { data?: boolean; worktrees?: boolean; scratch?: boolean; run?: boolean; stop?: boolean } = {}, stopNow?: () => void): Promise<{ rows: UninstallRow[] }> {
+export async function uninstall(p: { data?: boolean; worktrees?: boolean; scratch?: boolean; run?: boolean; stop?: boolean; app?: string /* S91: the app's own folder, the window's word: shown, main removes its own only */ } = {}, stopNow?: () => void): Promise<{ rows: UninstallRow[] }> {
   const plain = scratches()
   const size = plain ? await sizeOf(scratchDir()) : ''
   const rows: UninstallRow[] = []
@@ -83,13 +83,17 @@ export async function uninstall(p: { data?: boolean; worktrees?: boolean; scratc
   const storage = typeof state.settings?.storageDir === 'string' && state.settings.storageDir.trim() ? state.settings.storageDir.trim() : ''
   rows.push({ id: 'data', label: 'My data', detail: `${tilde(dir)} (projects, notes, settings, kept chats, shell tabs' last screens${storage ? '' : ', artifacts'})${keychainOn() ? " and Laki AI's keys, the Telegram bot's token and your secret env values in the Keychain" : ''}${storage ? `; artifacts in ${storage} stay` : ''}${!p.worktrees && existsSync(join(dir, 'worktrees')) ? `; ${tilde(join(dir, 'worktrees'))} stays` : ''}${!p.scratch && plain ? `; ${tilde(scratchDir())} stays` : ''}`, state: !p.data ? 'kept' : p.run ? (p.stop ? 'done' : 'later') : 'todo' })
   rows.push({ id: 'scratch', label: 'No project files', detail: plain ? `${plain} folder${plain === 1 ? '' : 's'} of No project workspaces${size}: the only copy of what's in them` : 'none', state: !plain ? 'none' : !p.scratch ? 'kept' : p.run ? (p.stop ? 'done' : 'later') : 'todo' })
+  // S91: Electron's folder (the built-in browser's sign-ins, the version before): the app's to remove, with My data, once it
+  // has quit; asked for with no window: kept, its path and the command said
+  const appDir = typeof p.app === 'string' && p.app.startsWith('/') ? p.app : join(homedir(), process.platform === 'darwin' ? 'Library/Application Support' : '.config', 'Laki')
+  if (existsSync(appDir)) rows.push({ id: 'app', label: 'Browser sign-ins and app files', detail: `${tilde(appDir)}${await sizeOf(appDir)}`, ...(!p.app ? { state: 'kept', why: 'the app removes it: Settings › General › Developer › Uninstall Laki', cmd: `rm -r ${q(appDir)}` } : !p.data ? { state: 'kept', why: 'goes with My data' } : { state: p.run ? 'later' : 'todo' }) })
   const cask = CASKS.some(c => existsSync(c))
   rows.push({ id: 'next', label: 'Then', detail: cask ? 'brew uninstall --cask laki (it was installed with Homebrew)' : 'Quit Laki and move it to the Trash', state: 'todo', ...(cask && { cmd: 'brew uninstall --cask laki' }) })
   if (p.run) {
     const repos = [...new Set(state.workspaces.filter(w => w.kind === 'worktree' && !w.host && !w.imported).map(w => state.projects.find(x => x.id === w.project)?.path).filter((x): x is string => !!x))]
     wiping = { data: !!p.data, scratch: !!p.scratch, worktrees: p.worktrees ? trees : [], repos }
     log(`uninstall: ${rows.map(r => `${r.id} ${r.state}`).join(', ')}`)
-    if (p.stop && stopNow) setTimeout(() => (broadcast({ ev: 'uninstalled', cask }), setTimeout(stopNow, 300)), 200) // after the answer; an open app quits (main's uninstalled)
+    if (p.stop && stopNow) setTimeout(() => (broadcast({ ev: 'uninstalled', cask, ...(p.data && p.app && { app: true }) }), setTimeout(stopNow, 300)), 200) // after the answer; an open app quits (main's uninstalled)
   }
   return { rows }
 }

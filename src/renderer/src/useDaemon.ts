@@ -383,7 +383,7 @@ export function useDaemon(a: DaemonCtx) {
         // the background (away: animations paused): none, not a late one when you're back
         if (viewRef.current?.settings?.aiGlow !== false && !document.documentElement.classList.contains('away')) setGlow({ tab: shownTabs.current.includes(m.tab) ? m.tab : undefined, n: Date.now() })
       } else if (m.ev === 'uninstalled') {
-        bridge?.uninstalled?.(!!m.cask) // B3: the app goes with it (main asks: to the Trash)
+        bridge?.uninstalled?.(!!m.cask, m.app === true) // B3: the app goes with it (main asks: to the Trash)
       } else if (m.ev === 'cookieImport') {
         // #2: laki browser import: yours to allow here first, then main reads and sets them; the counts back to the daemon
         const { req: id, from: browser, profile, sites, to, by } = m

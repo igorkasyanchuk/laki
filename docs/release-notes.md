@@ -78,6 +78,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Your prompt history keeps `••••` in place of a password or a token you typed; the agent still gets it as typed, and what an older Laki kept is masked once.
 - An agent's ask for a secret is still there after Laki restarts: what you type goes to its file as ever, and the agent gets a message with the path.
 - A big `scratch/` in a workspace's Artifacts (a clone, `node_modules`) no longer costs a walk every 5 seconds: Laki doesn't enter it, and reads other folders again only when they changed.
+- Uninstall with *My data* takes the built-in browser's sign-ins and the app's other files too (`~/Library/Application Support/Laki`), once Laki has quit; without it the row says they're kept, and where.
+- A window whose page keeps crashing comes back by itself: a plain page says what happened, with *Reload* and *Copy details*, and Laki tries again in a minute, then every 5; with the window hidden, one notification says so.
 
 ## 0.112.0 · Dec 26, 2026
 
