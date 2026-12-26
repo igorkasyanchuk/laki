@@ -476,7 +476,7 @@ export async function prScanWs(id: string) {
 
 // who approved and who asked for changes: each one's last say (a comment review after an approval keeps it; a
 // dismissed one counts for neither), as GitHub's review decision reads them
-type GhReviewed = { reviews?: { author?: { login?: string }; state?: string; commit?: { oid?: string } }[] }
+type GhReviewed = { reviews?: { submittedAt?: string; authorAssociation?: string; author?: { login?: string }; state?: string; commit?: { oid?: string } }[] }
 // F101: who asked for changes on an older commit than the PR's now, isn't asked already, and has no open thread left on
 // it: Ask <login> again. The threads are read only then, and kept AGAIN_KEEP per commit; not read: no offer
 const AGAIN_KEEP = 5 * 60_000
@@ -493,6 +493,14 @@ async function againOf(at: At, j: GhReviewed & { state?: string; isDraft?: boole
   const open = await read.who.catch(e => void log(`PR #${j.number}: its threads not read: ${(e as Error).message}`))
   const again = open && old.filter(w => !open.has(w))
   return again?.length ? again : undefined
+}
+// A142: the newest review that only comments, of someone an agent may act on (trusted's rule: gh's reviews field has the
+// author's association; a bot by its login alone, prBots'), not the PR's author nor you. GitHub submits no COMMENT review
+// with nothing in it, so one with no words of its own has them on lines (gh doesn't say how many)
+function commentedOn(j: GhReviewed & { author?: { login?: string } }, me: string) {
+  const l = !me ? [] : (j.reviews ?? []).flatMap(r => (r.state === 'COMMENTED' && r.author?.login && ![me, j.author?.login].includes(r.author.login) && Date.parse(r.submittedAt ?? '') && trusted({ author: { login: r.author.login, ...(!/^(OWNER|MEMBER|COLLABORATOR)$/.test(r.authorAssociation ?? '') && { __typename: 'Bot' }) }, authorAssociation: r.authorAssociation, body: '' }) ? [{ by: r.author.login, at: Date.parse(r.submittedAt!) }] : []))
+  const last = l.sort((a, b) => a.at - b.at).at(-1)
+  return last && { commented: last }
 }
 function reviewersOf(j: GhReviewed) {
   const said = new Map<string, string>()
@@ -668,6 +676,7 @@ async function prOfJson(ws: Workspace, j: ReturnType<typeof JSON.parse>) { // as
     ...who,
     ...(again && { again }),
     ...yoursOn(j, me, who.approved),
+    ...commentedOn(j, me),
     conflict: j.mergeable === 'CONFLICTING' ? true : j.mergeable === 'MERGEABLE' ? false : undefined, // UNKNOWN for a while after a push
     ...(j.isCrossRepository && { cross: true }),
     ready: j.mergeStateStatus && j.mergeStateStatus !== 'UNKNOWN' ? j.mergeStateStatus === 'CLEAN' || j.mergeStateStatus === 'HAS_HOOKS' : undefined, // GitHub would merge it now: required checks and reviews in, not behind

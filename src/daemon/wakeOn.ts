@@ -22,7 +22,15 @@ import { safeOn } from './safe.ts'
 export const WAKE_TTL = Number(process.env.LAKI_WAKE_TTL_MS) || 86_400_000
 const SCAN_MS = 60_000 // its PR looked at again while an agent waits on it, the background refresh off or not
 const PR_UNTIL = ['checks', 'merged', 'review'] as const
-const revOf = (pr: PR) => JSON.stringify([pr.approved ?? [], pr.changes ?? []])
+const revOf = (pr: PR) => JSON.stringify([pr.approved ?? [], pr.changes ?? [], pr.commented?.at ?? 0])
+// A142: what changed since a wait's rev; one kept by an older Laki has no comments' time, and is compared by what it had
+function reviewed(pr: PR, rev: string | undefined) {
+  const was = JSON.parse(rev ?? '[]') as unknown[]
+  const now = JSON.parse(revOf(pr)) as unknown[]
+  const talked = was.length > 2 && !!pr.commented && was[2] !== pr.commented.at
+  const moved = JSON.stringify(now.slice(0, 2)) !== JSON.stringify(was.slice(0, 2)) && !!(pr.approved?.length || pr.changes?.length)
+  return talked || moved ? { talked } : undefined
+}
 const NO_CHECKS = Math.min(600_000, WAKE_TTL / 4) // a PR with not one check this long after: it has none
 // a message that couldn't go (its host offline for a moment): tried again after each of these, then given up, and logged
 const RETRY_MS = (process.env.LAKI_WAKE_RETRY_MS ?? '15000,60000,180000').split(',').map(Number)
@@ -39,7 +47,7 @@ export function prCame(w: Pick<WakeOn, 'until' | 'head' | 'rev' | 'at'>, pr: PR 
   const n = `PR #${pr.number}`
   if (/merged/i.test(pr.state)) return { said: `${n} merged` }
   if (/closed/i.test(pr.state)) return { said: `${n} was closed without merging`, bad: true }
-  if (w.until === 'review') return revOf(pr) !== w.rev && (pr.approved?.length || pr.changes?.length) ? { said: `${n} has a new review`, more: [pr.approved?.length && `approved by: ${pr.approved.join(', ')}`, pr.changes?.length && `changes asked by: ${pr.changes.join(', ')}`].filter(Boolean).join('\n') } : undefined
+  if (w.until === 'review') return (r => r && { said: `${n} has a new review`, more: [r.talked && `comments by: ${pr.commented!.by}`, pr.approved?.length && `approved by: ${pr.approved.join(', ')}`, pr.changes?.length && `changes asked by: ${pr.changes.join(', ')}`].filter(Boolean).join('\n') })(reviewed(pr, w.rev))
   if (w.until !== 'checks' || (w.head && pr.head === w.head)) return // the checks of the push before
   if (pr.checks === 'pass') return { said: `${n}'s checks passed` }
   if (!pr.checks && now - w.at > NO_CHECKS) return { said: `${n} has no checks`, bad: true }

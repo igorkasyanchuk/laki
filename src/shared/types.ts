@@ -2105,6 +2105,7 @@ export type PR = {
   review?: string // APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED
   approved?: string[] // the logins whose latest review approves it
   changes?: string[] // and whose asks for changes
+  commented?: { by: string; at: number } // A142: the newest review that only comments, by someone an agent may act on
   again?: string[] // F101: of those, the ones whose review is on an older commit, with no open thread of theirs left: ask them again
   approvedByMe?: boolean // your latest review approves it (someone else's PR)
   commentedByMe?: boolean // you commented on it, or reviewed with comments (someone else's PR)

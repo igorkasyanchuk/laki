@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { prCame } from '../src/daemon/wakeOn.ts'
 import { fresh, sleep, until } from './helpers.ts'
 
 async function world(t: TestContext, env: Record<string, string> = {}) {
@@ -112,6 +113,24 @@ test('wait-on --until merged: a PR closed without merging ends it; one at a time
   await wait({ until: 'review' })
   await gh({ ...check('PENDING'), reviewDecision: 'APPROVED', latestReviews: [{ author: { login: 'ann' }, state: 'APPROVED', submittedAt: '2026-12-17T10:00:00Z' }], reviews: [{ author: { login: 'ann' }, state: 'APPROVED', submittedAt: '2026-12-17T10:00:00Z' }] })
   await until(async () => /PR #17 has a new review: .*approved by: ann/.test(await said()), 'its review')
+  // A142: a review that only comments: not the PR's author's, yours, an outsider's nor one not submitted; a reviewer's, once
+  await until(async () => (await tabOf()).status === 'idle', 'idle')
+  await wait({ until: 'review' })
+  const ann = { author: { login: 'ann' }, state: 'APPROVED', submittedAt: '2026-12-17T10:00:00Z' }
+  const says = (login: string, o: object = {}) => ({ author: { login }, state: 'COMMENTED', authorAssociation: 'MEMBER', submittedAt: '2026-12-17T11:00:00Z', body: '', ...o })
+  const reviews = (...l: object[]) => gh({ ...check('PENDING'), author: { login: 'bob' }, reviews: [ann, ...l] })
+  await reviews(says('bob'), says('me'), says('out', { authorAssociation: 'NONE' }), says('cara', { submittedAt: undefined }))
+  await sleep(700)
+  assert.ok((await tabOf()).wakeOn, 'none of these')
+  await reviews(says('bob'), says('cara', { body: 'Five things' }))
+  await until(async () => /PR #17 has a new review: .*comments by: cara/.test(await said()), 'told whose')
+  assert.doesNotMatch(await said(), /Five things/, 'not its words')
+  await until(async () => (await tabOf()).status === 'idle', 'idle')
+  await wait({ until: 'review' })
+  await sleep(600)
+  assert.ok((await tabOf()).wakeOn, 'the same comments wake none again')
+  await reviews(says('cara'), { ...ann, author: { login: 'cara' }, submittedAt: '2026-12-17T12:00:00Z' })
+  await until(async () => /approved by: ann, cara/.test(await said()), 'an approval after it')
 })
 
 test("wait-on --until ws:<id>: woken as another workspace's agent ends its turn; a day with nothing: timed out, once", async t => {
@@ -223,4 +242,12 @@ test('A79: ws: several: one message once all are done, or as one asks the user; 
   await rig.rpc('wsSet', { id: c.ws.id, private: true })
   await rig.rpc('settingsSet', { recording: true })
   await assert.rejects(wait({ until: `ws:${a.ws.id},${c.ws.id}` }), new RegExp(`no workspace ${c.ws.id}`))
+})
+
+test("A142: a wait an older Laki kept (no comments' time) is compared by what it had", () => {
+  const pr = { number: 17, state: 'OPEN', url: 'x', commented: { by: 'cara', at: 5 } } as any
+  const old = { until: 'review', at: 1, rev: '[["ann"],[]]' }
+  assert.equal(prCame(old, { ...pr, approved: ['ann'] }), undefined)
+  assert.equal(prCame(old, { ...pr, approved: ['ann', 'cara'] })?.more, 'approved by: ann, cara')
+  assert.equal(prCame({ ...old, rev: '[["ann"],[],0]' }, { ...pr, approved: ['ann'] })?.more, 'comments by: cara\napproved by: ann')
 })

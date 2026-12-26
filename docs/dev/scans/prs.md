@@ -189,3 +189,7 @@ Approve hide it (`reviewSent`). gh failing: no rows, one line in the log.
 (`laki_review_reply`, `laki pr . --draft-reply`: `threadDraft`, for its own workspace's PR, an open thread `prThreads` has, 2,000
 characters) and never posts one. `ThreadDrafts.tsx` shows it under the thread (Review, Changes): changed (`threadDraftSet`), sent alone or
 all (`threadDraftsSend`: in order, `fixed` through `prThreadResolve`, a failure stops, one with a newer comment is left out of all).
+
+**A review that only comments** (A142): `PR.commented` ({ by, at }) is the newest `COMMENTED` one in the view's own `reviews` (no request
+more), by someone `trusted` lets an agent act on (`authorAssociation`, or a bot in `prBots` by its login), not the PR's author nor
+`ghLogin`. `wakeOn.ts` revOf has its time; a wait an older Laki kept has none and isn't woken by one. `pr.review` stays as it was.

@@ -54,6 +54,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - In a bot's chat `/remember <text>` keeps a line in its memory exactly as you wrote it, `/goal` shows, sets or clears its goal, and `/cost` says what it spent today and this month: no turn, while it works too.
 - `laki next` lists what else waits for you: a bot that asks, a workflow run that waits for your pick, a window an agent put up. It said *Nothing needs you now* while they waited; `--count` counts them too.
 - A bot that gives up on a workspace (too many wake-ups, or several that changed nothing) asks you instead of falling silent: a card with why and where the PR stands, *Go on* or *Let it go*. Several such workspaces share one card, and it counts among what waits for you.
+- `laki wait-on --until review` (and *Send later*'s review) wakes on a review that only comments too, not only on an approval or changes asked for: by someone with write access or a review bot of yours, never the PR's author or you.
 
 ## 0.112.0 · Dec 26, 2026
 
