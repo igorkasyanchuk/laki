@@ -83,6 +83,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The preview card of a link or a file works fully from the keyboard: *Retry* takes Enter, Tab goes into the card of the link you're on, and a card you read stays when the pointer brushes past it.
 - ⌘Z outside a text field takes back the last archive, delete or dismissed card, and a toast stays while you point at it: a line along its foot shows the time its *Undo* has left.
 - 1 to 9 answer an agent's question from the Reader's card too, as in Needs you; one that would allow something for good only lights up, and Enter presses it.
+- ⌘F on Board, Bots, Workflows, Specs and Notes goes to the page's filter, which names the key.
 
 ## 0.112.0 · Dec 26, 2026
 

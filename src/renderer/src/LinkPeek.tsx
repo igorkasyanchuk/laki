@@ -63,7 +63,7 @@ export function LinkPeek({ root, peek, onEnter, onLeave, onOpen, onFile, says = 
   return createPortal(
     // a click anywhere on it but a link or a button of its own: larger. It ends here: what the card was drawn in (another
     // card, the Reader's pictures) would hear it too, as the card's parent in React
-    <div ref={root} className={`link-peek ${kind}`} style={style} onMouseEnter={onEnter} onMouseLeave={onLeave} {...keys} onClick={e => (e.stopPropagation(), kind !== 'gh' && !(e.target as HTMLElement).closest('a, button') && open())}>
+    <div ref={root} role="group" aria-label="Preview" className={`link-peek ${kind}`} style={style} onMouseEnter={onEnter} onMouseLeave={onLeave} {...keys} onClick={e => (e.stopPropagation(), kind !== 'gh' && !(e.target as HTMLElement).closest('a, button') && open())}>
       {kind === 'gh' ? (
         <>
         <button type="button" className="lp-gh" onClick={() => openExternal(card?.url ?? peek.uri)} data-tip="Open on GitHub">

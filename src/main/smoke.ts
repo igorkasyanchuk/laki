@@ -656,6 +656,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, () => hasText('.out-csv td', 'team')],
     ['spec-mention-off', async () => (await key('Escape')(), specsWas === false && (await rpc('settingsSet', { specs: false }))), async () => (await rpc<View>('state')).settings.specs === specsWas],
     ['board', async () => (await rpc('presetSave', { name: 'yolo', rm: true }).catch(() => {}), await rpc<View>('state').then(v => (v.settings.agent ? rpc('presetSave', { name: v.settings.agent, rm: true }) : undefined)).catch(() => {}), await link('laki://board')()), '.board'],
+    // U181: ⌘F puts the caret in the page's filter; Esc in it, empty, gives the keys back to the page
+    ['board-find', key('f', true), () => js<boolean>("document.activeElement?.className === 'board-q'")],
+    ['board-find-esc', () => js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))"), async () => (await has('.board-q')) && !(await js<boolean>("document.activeElement?.className === 'board-q'"))],
     // behind a rail page the sidebar is hidden but keeps its box (its scroll with it), the main area over it; down to the
     // window's foot as the page (Frosted: it starts under the title row, the page in it)
     ['board-sidebar', null, () => js<boolean>(`(([s, m]) => getComputedStyle(s).visibility === 'hidden' && s.getBoundingClientRect().width > 0 && s.getBoundingClientRect().height > innerHeight / 2 && Math.abs(s.getBoundingClientRect().bottom - m.getBoundingClientRect().bottom) < 2 && m.getBoundingClientRect().left < s.getBoundingClientRect().right)([document.querySelector('.sidebar'), document.querySelector('.main')])`)],

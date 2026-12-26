@@ -29,7 +29,7 @@ import { Modal } from './panels'
 import { type At, atOf, editBlock, navOf, type Sel } from './wfNav'
 export type { Sel } from './wfNav'
 import { DiffRows, lineClass } from './Diff'
-import { Ghosts, ask, choose, Icon, IconButton, keep, load, type MenuItem, Page, Switch, useMenu, ScrollEdge } from './ui'
+import { keyTip, Ghosts, ask, choose, Icon, IconButton, keep, load, type MenuItem, Page, Switch, useMenu, ScrollEdge } from './ui'
 import './stats.css'
 import './workflows.css'
 import './pagetitle.css'
@@ -414,7 +414,7 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
               {((mine?.length ?? 0) > 4 || !!wq || !!wp) && (
                 <span className="list-filters">
                   {wps.length > 1 && [['', 'All'], ...wps.map(p => [p, p === 'yours' ? 'Yours' : pname(p)])].map(([id, label]) => <button key={id} type="button" className={`wf-chip small ${wp === id ? 'on' : ''}`} aria-pressed={wp === id} onClick={() => setWp(id)}>{label}</button>)}
-                  <input type="search" className="list-filter" value={wq} placeholder="Filter" aria-label="Filter workflows: name, group, project or state" onChange={e => (setWq(e.target.value), setWhi(e.target.value.trim() ? 0 : -1))} onKeyDown={findKey} />
+                  <input type="search" data-page-find className="list-filter" value={wq} placeholder={keyTip('Filter', 'find')} aria-label="Filter workflows: name, group, project or state" onChange={e => (setWq(e.target.value), setWhi(e.target.value.trim() ? 0 : -1))} onKeyDown={findKey} />
                 </span>
               )}
             </div>

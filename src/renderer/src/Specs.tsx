@@ -28,7 +28,7 @@ import { normalizeDiagram } from './specmd'
 import { outView } from './shownView'
 import { CsvTable } from './SidePanel'
 import { csvSep, jsonOf, parseCsv, shortPath } from './text'
-import { chooseRows, Edge, Ghosts, ask, Icon, IconButton, keep, load as stored, type MenuItem, Page, ScrollEdge, useMenu } from './ui'
+import { keyTip, chooseRows, Edge, Ghosts, ask, Icon, IconButton, keep, load as stored, type MenuItem, Page, ScrollEdge, useMenu } from './ui'
 
 const JsonView = lazy(() => import('./JsonView')) // F70: with the first .json
 
@@ -190,7 +190,7 @@ export function SpecsPage({ projects, at, api, onNav, onClose }: { projects: Pro
             <p className="muted">{ALL_SAYS}</p>
           </header>
           <div className="plans-bar">
-            <input className="grow" type="search" value={q} placeholder="Filter by title or project" aria-label="Filter" onChange={e => setQ(e.target.value)} />
+            <input className="grow" type="search" data-page-find value={q} placeholder={keyTip('Filter by title or project', 'find')} aria-label="Filter" onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Escape' && q && (e.preventDefault(), e.stopPropagation(), setQ(''))} />
             <select value={project} aria-label="Project" onChange={e => setProject(e.target.value)}>
               <option value="">All projects</option>
               {projects.map(p => (

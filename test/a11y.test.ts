@@ -78,3 +78,10 @@ test('Num exposes its value as a name; its rolling columns are aria-hidden', () 
   assert.match(num, /<span className="num-sr">\{text\}<\/span>/, 'and the value as text')
   assert.match(num, /<span className="num-cols" aria-hidden>/, 'the columns hidden')
 })
+
+test("U181: each page with a filter marks it for ⌘F (keydown.ts), and names the key that's bound", () => {
+  for (const page of ['Board', 'Bots', 'Workflows', 'Specs', 'Notes']) {
+    const src = readFileSync(new URL(`../src/renderer/src/${page}.tsx`, import.meta.url), 'utf8')
+    assert.equal(src.match(/<input[^>]*data-page-find[^>]*placeholder=\{keyTip\(/g)?.length, 1, page)
+  }
+})

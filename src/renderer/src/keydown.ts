@@ -16,9 +16,16 @@ import { closeWhat, digitTab, paneTo } from './roving'
 import { groupTabs, keyTabs } from './toolbar'
 import { paneBeside, tabsOf } from '../../shared/layout'
 
+const pageFind = (dialog: unknown) => {
+  const box = isPlace(dialog as AppCtx['dialog']) && !document.querySelector('dialog[open], .ask-overlay, .overlay') ? [...document.querySelectorAll<HTMLInputElement>('[data-page-find]')].find(x => x.offsetParent) : undefined
+  return !!box && (() => (box.focus(), box.select()))
+}
 export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: boolean) {
   const { byId, canLater, closePage, reopenPage, closePreview, closeTabs, reopenTab, stopAllAsk, dialog, doStep, editor, extOn, extRun, findIn, git, group, groups, hereCtx, hist, historyOn, kb, layoutMenu, moveWs, newTab, newWs, nextNeed, flipWs, openIn, openMenu, openProject, openReview, pickKey, previewed, quickNew, reviewTab, selectGroup, sendLater, setDialog, setFind, setFinds, setPicking, setSideOpen, settings, showInfo, stepOf, stepsOn, tab, toggleArtifacts, toggleFull, togglePanel, toSettings, travel, view, ws, zoom } = app
   if (keyRec.on) return // a hotkey being recorded in Settings
+  // U181: Esc in a page's filter with nothing in it: the page has the keys again (with words in it, the field empties itself first)
+  const pf = e.key === 'Escape' && e.target instanceof HTMLInputElement && 'pageFind' in e.target.dataset ? e.target : undefined
+  if (pf && !pf.value) return void (e.preventDefault(), e.stopPropagation(), pf.blur())
   // development mode's element picker, over anything (a dialog, a page): its hotkey (Settings › General › Development)
   if (!force && settings.devMode === true && pickKey && !e.repeat && keyLabel(e) === pickKey) return void (e.preventDefault(), e.stopPropagation(), setPicking(p => !p))
   const field = (t => !!t && (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'INPUT') && !t.classList.contains('xterm-helper-textarea'))(e.target as HTMLElement | null)
@@ -45,7 +52,8 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
     palette: () => setDialog(d => (d === 'palette' ? null : 'palette')),
     files: () => ws && setDialog(d => (d === 'files' ? null : 'files')),
     searchText: () => ws && setDialog(d => (d === 'search' ? null : 'search')),
-    find: () => dialog || findIn() || (tab && setFinds(m => ({ ...m, [tab.id]: (m[tab.id] ?? 0) + 1 }))), // not over a dialog; a diff's own (findIn) first
+    // U181: a page's own filter (data-page-find), its words selected; a page with none, or Settings' and Help's own ⌘F: the key goes on
+    find: dialog ? pageFind(dialog) : () => findIn() || (tab && setFinds(m => ({ ...m, [tab.id]: (m[tab.id] ?? 0) + 1 }))), // not over a dialog; a diff's own (findIn) first
     // the sidebar's filter: open, its box focused; pressed again in the box: closed
     filter: () => (document.activeElement?.closest('.side-find') ? setFind(null) : (setSideOpen(true), setFind(f => f ?? { q: '' }), requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.side-find input')?.focus()))),
     chatSearch: () => setDialog(d => (d === 'chats' ? null : 'chats')),

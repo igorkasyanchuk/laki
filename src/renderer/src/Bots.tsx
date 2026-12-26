@@ -47,7 +47,7 @@ import { ago } from '../../shared/widget'
 import { Composer, PromptInput, useDraft } from './PromptInput'
 import { Folded, LoneRefs, Markdown } from './MarkdownView'
 import { isPage, PageCard, PageRuns } from './BotPage'
-import { ask as confirm, askText, BotFace, colorVar, Elapsed, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, ON, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
+import { keyTip, ask as confirm, askText, BotFace, colorVar, Elapsed, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, ON, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
 import { chatActs } from './UserMsg'
 import { botRows, stepIn } from './listFilter'
 import { closeCard, type Closed, isClosed } from './botCards'
@@ -328,7 +328,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
           <button className={`ai-new bots-new${at === 'new' ? ' on' : ''}`} aria-current={at === 'new' || undefined} onClick={() => onPick('new')}>
             <Icon name="pencil" size={13} /> New bot
           </button>
-          {(bots.length > 4 || !!q) && <input type="search" className="list-filter" value={q} placeholder="Filter" aria-label="Filter bots: name, group, project or state" onChange={e => (setQ(e.target.value), setHi(e.target.value.trim() ? 0 : -1))} onKeyDown={filterKey} />}
+          {(bots.length > 4 || !!q) && <input type="search" data-page-find className="list-filter" value={q} placeholder={keyTip('Filter', 'find')} aria-label="Filter bots: name, group, project or state" onChange={e => (setQ(e.target.value), setHi(e.target.value.trim() ? 0 : -1))} onKeyDown={filterKey} />}
           {q.trim() && !matches.length && <p className="muted small list-none">No bot matches “{q.trim()}”</p>}
           {pinned.length > 0 && (
             <div className="bots-pinned" aria-label="Pinned">
