@@ -273,6 +273,8 @@ export function wsActionsOf(r: WsActionsIn) {
     if (how === 'abort' && !(await ask(`Abort the ${op.kind}?`, { text: `${opWords(op)} stops: the branch goes back to where it was before it started, and conflicts resolved so far are lost.`, ok: 'Abort', danger: true }))) return
     await call('wsUpdate', { ws: w.id, how }).then(() => toast(how === 'resolve' ? 'Its agent resolves the conflicts' : how === 'abort' ? `The ${op.kind} is aborted` : `The ${op.kind} goes on`), () => {})
   }
+  // F100: its PR's branch has commits it hasn't: pulled in, or its agent asked to when they conflict
+  const pullWs = (w: WorkspaceView) => call<{ pulled?: number }>('wsUpdate', { ws: w.id, how: 'pull' }).then(r => toast(r.pulled ? `Pulled ${r.pulled} commit${r.pulled === 1 ? '' : 's'}` : 'Its agent merges them in and resolves the conflicts'), () => {}) // refused: call said why
   const gitOpItems = (w: WorkspaceView): MenuItem[] => (w.gitOp ? [{ label: `Abort the ${w.gitOp.kind}…`, icon: 'x', danger: true, tip: `${opWords(w.gitOp)}: git ${w.gitOp.kind} --abort, after you confirm`, run: () => void gitOpAct(w, 'abort') }] : [])
-  return { allows, attachable, foldStack, gitOpAct, gitOpItems, stuckItems, ciLog, detachPr, flowMenu, flowsHere, groupMoves, infoOf, labelApi, laterCancel, laterChange, laterNow, prAct, prFix, prMenu, refreshPR, runFlow, setAuto, shortBranch, workerAsks } as const
+  return { pullWs, allows, attachable, foldStack, gitOpAct, gitOpItems, stuckItems, ciLog, detachPr, flowMenu, flowsHere, groupMoves, infoOf, labelApi, laterCancel, laterChange, laterNow, prAct, prFix, prMenu, refreshPR, runFlow, setAuto, shortBranch, workerAsks } as const
 }

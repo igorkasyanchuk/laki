@@ -127,6 +127,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'canvas' && a === '--title') flags.title = argv[++i] ?? '' // laki canvas put's
   else if (!textOnly && args[0] === 'canvas' && (a === '--path' || a === '--edge')) a === '--edge' ? edgeArgs.push(argv[++i] ?? '') : (flags.path = argv[++i] ?? '') // F50: a live route, arrows
   else if (!textOnly && args[0] === 'next' && (a === '--count' || a === '--project')) flags[k] = a === '--count' ? true : (argv[++i] ?? '') // F84: laki next's
+  else if (!textOnly && args[0] === 'update' && a === '--pull') flags.pull = true // F100
   else if (!textOnly && args[0] === 'uninstall' && a === '--scratch') flags.scratch = true // R190
   else if (!textOnly && args[0] === 'check' && (a === '--wait' || a === '--tell')) flags[k] = true // F91: laki check's
   else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
@@ -1565,14 +1566,14 @@ async function main() {
     }
     case 'update': {
       // laki update --when-idle [--off]: Laki updates itself once no agent works or asks (the app first, then its daemon)
-      // laki update <ws|.> [--rebase]: its base, fetched, merged into its branch (W53)
+      // laki update <ws|.> [--rebase]: its base, fetched, merged into its branch (W53); --pull (F100): its PR's branch's newer commits instead
       if (rest[0]) {
         const ws = rest[0] === '.' ? process.env.LAKI_WORKSPACE : rest[0]
         if (!ws) throw new Error('laki update .: only in a Laki tab ($LAKI_WORKSPACE): name the workspace')
-        const r: UpdateDone = await rpc('wsUpdate', { ws, fetch: true, ...(flags.rebase && { how: 'rebase' }), from: caller() }, 180000)
+        const r: UpdateDone = await rpc('wsUpdate', { ws, fetch: true, ...(flags.rebase && { how: 'rebase' }), ...(flags.pull && { how: 'pull' }), from: caller() }, 180000)
         return out(r, updatedLine(r))
       }
-      if (!flags['when-idle']) throw new Error('usage: laki update <ws|.> [--rebase] | --when-idle [--off]')
+      if (!flags['when-idle']) throw new Error('usage: laki update <ws|.> [--rebase | --pull] | --when-idle [--off]')
       const r = await rpc('updateIdle', { on: !flags.off, caller: caller() })
       return out(r, r ? 'Laki updates once no agent works or asks: the app first, then its daemon (tabs resume)' : 'Update when idle: off')
     }

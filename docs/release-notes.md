@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## 0.112.0 · Dec 26, 2026
 
+- When someone else pushes to a workspace's PR, the workspace says so (*↓n* on its row, a strip over the agent's box, *Pull first* in the Ship sheet) and *Pull* brings the commits in, before its agent builds on what's old.
 - A long chat with a bot or Laki AI loses nothing any more: past 600 lines the older ones move behind *n earlier messages* at its top, and the whole chat is under Previous chats once it ends.
 - Writing Laki's state to the disk no longer holds the daemon: it is written beside its work, half the size, and not at all when nothing changed. An answer still means it is on disk. `laki doctor` says how big it is and how long it takes.
 - A bot whose model is at its plan's limit, with no fallback left, waits for the reset: its workspaces' news and its tasks keep (they were tried and lost before), it says so once, with *Run on…* and *Try now*, and goes on by itself. Your own message still asks it at once.

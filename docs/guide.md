@@ -139,6 +139,9 @@ changing it: [AGENTS.md](../AGENTS.md).
   ⋯) drawn by macOS itself, with its look, keys and VoiceOver; a color is a *Color* submenu. Other menus stay Laki's.
 - **Simple row**: Settings › Layout › Sidebar rows › *Simple row* (off by default) makes a workspace's row its name
   and one next-step chip, or the turn's time while its agent works; the other marks show on hover and in its card.
+- **Someone pushed to its PR**: commits its PR's branch on GitHub has and the worktree hasn't (another person's, a bot's, a
+  suggestion committed there) show as *↓n* on its row and a strip over its agent's box, with whose and what; *Pull*
+  (`laki update <ws> --pull`) fast-forwards or merges them in, or asks its agent when they conflict. Never a rebase or a push.
 - **Behind the base**: *↓n* beside the branch in the status bar counts the commits its base has that it hasn't (as
   your clone has the base: no fetch). A click: *Update* merges the base in when that's clean, or hands the conflicts
   to its agent; *Rebase onto …* asks first when the branch has a PR. Laki never pushes it. When merging it in would

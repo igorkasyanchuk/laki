@@ -24,7 +24,7 @@ import { preview, THEMES } from './themes'
 import { Backdrop } from './Backdrop'
 import type { Snap, SnapRow } from './snapshot'
 import { type Complete, Composer, completeOf, type Img, type Inserted, type Inserts, PromptInput, useComplete, withImages } from './PromptInput'
-import { hc, dayClock, clock, leftClock, said as sayFail, setupSaid, draftNewest, draftPut, draftsOf, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, quoteOf, templated, templatesFor, withPaths, branchesLike, branchLine as branchSays } from './text'
+import { aheadWords, hc, dayClock, clock, leftClock, said as sayFail, setupSaid, draftNewest, draftPut, draftsOf, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, quoteOf, templated, templatesFor, withPaths, branchesLike, branchLine as branchSays } from './text'
 import { runsLabel } from '../../shared/modelLabel'
 import { ModelPicker, useAgentModels, useModelMenu } from './ModelPicker'
 import { AcctBadge, AGENT_COLORS, ask, colorVar, copyImage, escapes, layerMoved, Icon, IconButton, type IconName, keep, load, markOf, type MenuItem, ON, Page, ProjectMark, Switch, useMenu, act } from './ui'
@@ -3034,6 +3034,21 @@ export function FollowupStrip({ ws, busy: working, onGo }: { ws: { id: string; b
   )
 }
 // a paused rebase, merge, cherry-pick or revert in its folder (the view's gitOp), over each agent tab's prompt: what,
+// F100: its PR's branch on GitHub has commits it hasn't (someone else pushed there): Pull, before its agent builds on what's old
+export function PullStrip({ ahead, onPull }: { ahead: NonNullable<WorkspaceView['remoteAhead']>; onPull: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false)
+  return (
+    <div className="queue-strip show-strip branch-strip" data-dock="bottom" role="region" aria-label="Commits on its PR's branch not here">
+      <div className="queue-head">
+        <Icon name="gitBranch" size={13} />
+        <span className="queue-what">{aheadWords(ahead)}</span>
+        <button type="button" disabled={busy} data-tip="A fast-forward or a merge, never a rebase or a push; its agent resolves conflicts" onClick={() => (setBusy(true), void onPull().finally(() => setBusy(false)))}>
+          Pull
+        </button>
+      </div>
+    </div>
+  )
+}
 // its conflicts, and the one next step (Resolve: the agent fixes them; Continue once none are left); Abort in the ⋯
 export function GitOpStrip({ ws, onAct, onHand }: { ws: { id: string; gitOp?: GitOp }; onAct: (how: 'resolve' | 'continue') => Promise<unknown>; onHand?: () => void }) {
   const [busy, setBusy] = useState(false)

@@ -145,6 +145,7 @@ import { wsProxyOn, wsProxyUrl } from './wsProxy.ts'
 import { CURSOR_PLUGIN, cursorHooks, OPENCODE_PLUGIN, PI_EXTENSION, STATUS_SH } from './agentScripts.ts'
 import { aliasOf, aliasPermOf, ownArgs, pathFrom } from './loginShell.ts'
 import { cardOf } from './showCards.ts'
+import { aheadOf } from './prAhead.ts'
 import { pathsCheck, sparseAdd, wsDir } from './sparse.ts'
 import { treeCommit } from './stepTree.ts'
 import { branchesOut, branchFree } from './branchTidy.ts'
@@ -825,6 +826,7 @@ function wsView(w: Workspace, c = projectConfig(w), proj = state.projects.find(p
   const ticket = ticketOf(w.id)
   return {
     ...wsOut(w),
+    ...(aheadOf(w.id) && { remoteAhead: aheadOf(w.id) }),
     ...(!w.muted && (proj?.muted ? { muted: true, mutedBy: 'project' as const } : botQuiet(w, wsTabs) && { muted: true, mutedBy: 'bot' as const })), // Mute project, a bot's (phone.ts botQuiet): every check of a workspace's muted holds
     spend: capView(w, wsTabs, proj),
     cost: wsCost(w, wsTabs, proj),

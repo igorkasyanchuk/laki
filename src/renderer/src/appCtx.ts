@@ -308,6 +308,7 @@ export type AppBase = {
   setAuto: (w: WorkspaceView, k: AutoKey, v: boolean) => Promise<void>
   previewed: Opened | null
   prFix: (w: WorkspaceView, what: FixWhat, job?: string) => Promise<boolean>
+  pullWs: (w: WorkspaceView) => Promise<unknown> // F100
   gitOpAct: (w: WorkspaceView, how: 'resolve' | 'continue' | 'abort') => Promise<void> // a paused rebase's (WsActions)
   stuckItems: (w: WorkspaceView) => MenuItem[] // #3: a stuck PR's Nudge reviewers or Open the slow check
   prMenu: (w: WorkspaceView) => MenuItem[]

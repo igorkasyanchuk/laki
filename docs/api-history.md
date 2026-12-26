@@ -451,4 +451,4 @@ needs no bump: `settingsSet` keeps any field.
 442: a tab's `heldWhy` (`failed`): its queue waits since its last turn failed (C46); a bot check-in's `off`: due while the bot was off (A135)
 443: a PR's `again` and `prAct` nudge's `who: 'again'`: the reviewers whose changes are pushed asked again (F101)
 444: a tab's `typing`: words you typed in its box and haven't sent, since your last key: what's queued waits (R184); a batch's `thread` (R179); `state` with `shells: true`: the programs in front of its shell tabs looked at now, a tab's `front` (its name only) and `inDaemon` (R186); `wsFork` with `files: 'commit'`: without its uncommitted files, which come along otherwise (R232); `botShowNow` ends a wait for its plan's limit (Try now), a bot's `limited` without `on` (A181)
-445: `aiEarlier`: what a bot's chat or the AI page's dropped past its newest 600 lines, kept in a file now; aiState's and the `ai` event's `earlier`: how many (A138)
+445: `aiEarlier`: what a bot's chat or the AI page's dropped past its newest 600 lines, kept in a file now; aiState's and the `ai` event's `earlier`: how many (A138); `wsUpdate` `how: 'pull'`, a workspace's `remoteAhead` (F100)

@@ -1,6 +1,7 @@
 // pull requests: branches followed, PR scans (gh), the PR switches' feedback to the agent (failing CI, review comments,
 // conflicts), merge when green, and the side panel's PR calls. core.ts imports it, and its users import it directly.
 
+import { prAhead, pullIn } from './prAhead.ts'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { redact } from './share.ts'
@@ -794,6 +795,7 @@ async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
     prs.set(ws.id, pr)
     changed()
   }
+  void prAhead(ws, pr).catch(e => wsLog(ws, `PR #${pr.number}: ${firstLine(e)}`)) // F100
   const told = pr.stuck && `${pr.number}|${pr.stuck.kind}|${pr.stuck.since}`
   if (told && stuckTold.get(ws.id) !== told) {
     stuckTold.set(ws.id, told)
@@ -1157,6 +1159,7 @@ export async function wsUpdate(o: { ws: string; how?: unknown; fetch?: boolean /
     wsLog(ws, `git ${what}: ${o.how === 'abort' ? 'aborted' : 'continued'}`)
     return { [o.how === 'abort' ? 'aborted' : 'continued']: op.kind }
   }
+  if (o.how === 'pull') return pullIn(ws, o.from?.tab) // F100
   if (ws.kind !== 'worktree' || !ws.base) throw new Error(`${ws.id} has no base branch to update from`)
   gitGuard(ws, 'updated') // a planted rebase todo or submodule config: before its git runs
   noneOpen(ws, 'update')

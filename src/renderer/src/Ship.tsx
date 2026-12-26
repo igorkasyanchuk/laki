@@ -14,7 +14,7 @@ import { lineDiff } from '../../shared/ask'
 import { type Weakened, weakenedLine } from '../../shared/shipTests'
 import { trailersToAdd, withCloses, withoutCloses } from '../../shared/prTemplate'
 import { Modal } from './panels'
-import { dragHeight, flickTo, nearestOf, proofRenewed, type ShipCheck, shipChecks, shipEdited, type ShipFields, shipKept, shipOver, shipPrimary } from './text'
+import { aheadWords, dragHeight, flickTo, nearestOf, proofRenewed, type ShipCheck, shipChecks, shipEdited, type ShipFields, shipKept, shipOver, shipPrimary } from './text'
 import { ChipsInput } from './ChipsInput'
 import { QuickCheck } from './QuickCheck'
 import './ship.css'
@@ -51,7 +51,7 @@ const walkSaved = (): Record<string, true> => {
   }
 }
 
-export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, call, onClose, onShip, onMerge, onLand, onUpdate, onOverlaps }: { ws: WorkspaceView; paused?: ReactNode /* R122: its GitOpStrip (Resolve, Continue), in Ship's place */; title: string; busy?: string; land: boolean; merge: boolean; held: TabView[] /* U50: its tabs whose last turn Risk Hold holds */; onLine: (t: TabView) => void; call: Call; onClose: () => void; onShip: (a: ShipAsk) => Promise<unknown>; onMerge: () => void; onLand: () => void; onUpdate?: () => Promise<unknown>; onOverlaps?: () => void }) {
+export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, call, onClose, onShip, onMerge, onLand, onUpdate, onPull, onOverlaps }: { onPull?: () => Promise<unknown> /* F100 */; ws: WorkspaceView; paused?: ReactNode /* R122: its GitOpStrip (Resolve, Continue), in Ship's place */; title: string; busy?: string; land: boolean; merge: boolean; held: TabView[] /* U50: its tabs whose last turn Risk Hold holds */; onLine: (t: TabView) => void; call: Call; onClose: () => void; onShip: (a: ShipAsk) => Promise<unknown>; onMerge: () => void; onLand: () => void; onUpdate?: () => Promise<unknown>; onOverlaps?: () => void }) {
   const [d, setD] = useState<Draft | null>(null)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
@@ -109,6 +109,7 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
   const viewHook = (path: string) =>
     hookView?.path === path ? setHookView(null) : (setHookView({ path }), call<{ diff: string }>('diff', { ws: ws.id }).then(r => setHookView(v => (v?.path === path ? { path, fd: diffByFile(r.diff).get(path) ?? null } : v)), () => setHookView(v => (v?.path === path ? { path, fd: NO_DIFF } : v))))
   const [updating, setUpdating] = useState(false) // Update from <base> at work: the sheet's buttons wait
+  const [pulling, setPulling] = useState(false)
   const [drafting, setDrafting] = useState(false) // ✨ Draft from diff at work (Laki AI: shipDraftAi)
   const [mine, setMine] = useState<{ msg: string; title: string; body: string } | null>(null) // the words before Laki AI's, for Restore
   const [told, setTold] = useState(false) // it conflicted: its agent was asked to merge (once is enough)
@@ -250,10 +251,11 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
   const splitGo = (shown: SplitLayer[]) => (setSplit('busy'), void call('wsSplitApply', { ws: ws.id, layers: shown.map(l => l.files.map(f => f.path)) }).then(r => (setSplit(null), setSplitWhy(`Made ${r.made.length} stacked workspaces: ${r.made.map(m => m.name).join(', ')}`)), (e: Error) => (setSplit(null), setSplitWhy(e.message))))
   const bodyPeek = () => (setPicking(true), setErr(''), void call('shipBody', { ws: ws.id }).then(r => setPick(r), (e: Error) => setErr(e.message)).finally(() => setPicking(false)))
   const bodyGo = (p: BodyPick) => (setPicking(true), setErr(''), void call('shipBody', { ws: ws.id, body: p.draft, replace: p.edited }).then(() => (setPick(null), setBodyDone("The PR's description is updated"), load(true)), (e: Error) => setErr(e.message)).finally(() => setPicking(false)))
-  const checks = shipChecks({ check: ws.check?.status, overlaps: ws.overlaps?.length ?? 0, behind: ws.stat?.behind ?? 0, base: ws.base, grown: d?.grown, files: (ws.stat?.files ?? 0) > SPLIT_FROM ? ws.stat!.files : undefined })
+  const checks = shipChecks({ remote: ws.remoteAhead?.n, check: ws.check?.status, overlaps: ws.overlaps?.length ?? 0, behind: ws.stat?.behind ?? 0, base: ws.base, grown: d?.grown, files: (ws.stat?.files ?? 0) > SPLIT_FROM ? ws.stat!.files : undefined })
   // a chip's button: what it does, off meanwhile, its tip, at work
   const acts: Record<ShipCheck['key'], { do?: () => void; off?: boolean; tip?: string; busy?: boolean } | undefined> = {
     check: undefined,
+    pull: { do: onPull && (() => (setPulling(true), void onPull().finally(() => setPulling(false)))), off: pulling || !!going, busy: pulling, tip: ws.remoteAhead && `${aheadWords(ws.remoteAhead)} Pull them in before you push` },
     overlaps: { do: onOverlaps, tip: 'The files changed here and in another workspace' },
     base: {
       do: onUpdate && update,

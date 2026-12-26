@@ -114,6 +114,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               PR's checks are done, it merged, it has a review, or that workspace's agents are done (a day at most)
   laki progress <0-100> [what you're on] [--step done:Title]…  in an agent's tab: how far along its task is, or its plan's steps (done, active, todo, skip), shown on the tab
   laki update <ws|.> [--rebase]               its base, fetched, merged into its branch (or rebased onto it), not pushed; conflicts go to its agent
+  laki update <ws|.> --pull                   its PR's branch's newer commits on GitHub, pulled in (someone else pushed there)
   laki update --when-idle [--off]             update Laki once no agent works or asks: the app, then its daemon
   laki secret <what it is> [--field name[:plain]]…   in an agent's tab: the user types a token on a masked card;
                                               prints only the path of a 0600 file that holds it (gone after 24 hours);

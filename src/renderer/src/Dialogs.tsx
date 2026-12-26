@@ -944,6 +944,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
           onMerge={() => void prAct(ws, 'merge')}
           onLand={() => void setAuto(ws, 'autoLand', true)}
           onUpdate={() => updateWs(ws)}
+          onPull={() => app.pullWs(ws)}
           onOverlaps={() => setOverlapsAt({ w: ws.id, list: radarOf(ws) })}
           call={call}
           onClose={() => setDialog(null)}
