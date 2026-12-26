@@ -3,7 +3,7 @@
 // them; the load-time checks that every method is classed (they need api) stay there.
 import * as core from './core.ts'
 import * as phoneMod from './phone.ts'
-import { denyOf } from '../shared/ask.ts'
+import { denyOf, notable } from '../shared/ask.ts'
 import { alertMacOnly } from './alerts.ts'
 import { capRaises } from './cap.ts'
 import { fromTab, type Params } from './agentAsks.ts'
@@ -126,13 +126,14 @@ const sendOk = (p: Params) => {
 // M14: No, and say why, at Answer only (a phone, Telegram, Slack): words to the agent, so only with the no its menu shows now
 // (the choice named: core.answer refuses another by then), SAY_MAX of them, none its shell would run
 export const SAY_MAX = 500
-export function saysNo(p: { tab?: unknown; n?: unknown; label?: unknown; say?: unknown }): string {
+export function saysNo(p: { tab?: unknown; n?: unknown; label?: unknown; say?: unknown; note?: unknown /* C48 */ }): string {
   if (p?.say === undefined || p.say === null || p.say === '') return ''
   if (typeof p.say !== 'string') return 'say: words'
   if (!p.say.trim()) return ''
   const ask = core.sessions.get(String(p.tab ?? ''))?.ask()
   const no = ask && denyOf(ask)
-  if (!no || p.n !== no.n || p.label !== no.label) return 'words go with a no only (anything else is a message to the agent)'
+  const with_ = p.note === true && ask?.options.some(o => o.n === p.n && o.label === p.label && notable(ask, o.label))
+  if (!with_ && (!no || p.n !== no.n || p.label !== no.label)) return 'words go with a no only (anything else is a message to the agent)'
   if (HIDDEN.test(p.say)) return "words with characters nobody would see (a direction, zero-width or control one): type them again" // S49: what the agent reads is what you read
   if (p.say.trim().length > SAY_MAX) return `${SAY_MAX} characters at most`
   return bangLine(p.say) ? "a command (a line that starts with ! is the agent's shell)" : ''

@@ -42,7 +42,7 @@ export type NeedsApi = {
   stop?: (t: TabView) => void // a loop's Stop: its interrupt (stopAll's tab)
   open: (t: TabView, from?: HTMLElement) => void // from: the card clicked (it flies into the tab: ui.tsx cardMorph)
   toast?: (text: string, undo?: () => void) => void // M3: Deck's Skipped, with Undo
-  answer: (t: TabView, n: number, label: string, say?: string) => void // say: No, and say why (Diff.tsx useSayWhy)
+  answer: (t: TabView, n: number, label: string, say?: string, note?: true /* C48 */) => void | Promise<boolean> // false: it didn't go; say: No, and say why (Diff.tsx useSayWhy)
   answerFor?: (t: TabView, n: number, label: string) => Promise<unknown> // a group's choice, one tab at a time: its failure that tab's own
   pick: (t: TabView, pick: 'first' | 'last', say?: string) => void // a permission prompt with no menu read: Allow / Deny (say: why not)
   permission: (t: TabView) => boolean // its last wait said "permission" (the turn event's text)
@@ -656,7 +656,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
   const opts = waiting ? (t.ask?.options ?? []) : []
   const allow = waiting && !opts.length && api.permission(t)
   const stop = (e: MouseEvent) => (e.target as HTMLElement).closest('button') && e.stopPropagation() // a button's own click; the row's room around it opens the tab
-  const why = useSayWhy(waiting ? t.ask : undefined, (n, label, say) => (n ? api.answer(t, n, label, say) : api.pick(t, 'last', say)), allow) // the note button, ⌥-click, a long press or N: No, and say why
+  const why = useSayWhy(waiting ? t.ask : undefined, (n, label, say, note) => (n ? api.answer(t, n, label, say, note) : api.pick(t, 'last', say)), allow, true) // the note button, ⌥-click, a long press or N: No, and say why
   const guard = waiting ? t.ask?.guard : undefined // X32, S60: the daemon's (tempGuards.ts guardFor)
   const no = guard && t.ask && opts.length ? denyOf(t.ask) : undefined
   const x = useExplain(t.id, waiting ? t.ask : undefined, api.explain && (() => api.explain!(t)), t.preset) // ? or E: what its command will do
@@ -664,7 +664,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
     if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return // a button of its own has the key
     if (why.key(e) || x.key(e)) return
     const o = opts.find(o => String(o.n) === e.key)
-    if (o) e.preventDefault(), api.answer(t, o.n, o.label)
+    if (o) e.preventDefault(), why.pick(o)
     else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && waiting && t.ask?.steps && api.keys) e.preventDefault(), api.keys(t, e.key === 'ArrowLeft' ? '\x1b[D' : '\x1b[C') // its other questions
     else if (e.key === 'Enter') e.preventDefault(), api.open(t, e.currentTarget as HTMLElement)
     else if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.altKey && canReply) e.preventDefault(), reply()

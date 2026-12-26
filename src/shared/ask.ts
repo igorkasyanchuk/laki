@@ -338,6 +338,9 @@ export const denyOf = (a: Ask) => a.options.find(o => TELL_WHY.test(o.label)) ??
 // B12: a no's words as a window's IPC hands them on to core's answer (which takes them with a no only): none, the plain no
 export const sayOf = (v: unknown): { say?: string } => (typeof v === 'string' && v.trim() ? { say: v.trim().slice(0, 2000) } : {})
 export const sayable = (label: string) => TELL_WHY.test(label) || NO.test(label)
+// C48: an answer that may carry a note of yours: a no, and any other choice but a standing permission, one that lets a
+// secret through and one that opens a text of its own (Type something, Chat about this, Other)
+export const notable = (ask: { secrets?: AskSecret[] } | undefined, label: string) => sayable(label) || (!standing(label) && !letsSecret(ask, label) && !/^(type something|chat about|other\b|something else|tell )|\balways\b/i.test(label.trim()))
 // what Allow all / Deny all and the global hotkeys send: the first option (a plain yes: never a standing permission) or
 // the last (a no); none when the menu isn't a plain yes … no (then nothing is sent)
 export const bulkPick = (a: Ask, allow: boolean) => (yesNo(a) ? (allow ? a.options[0] : plainNo(a)) : undefined)

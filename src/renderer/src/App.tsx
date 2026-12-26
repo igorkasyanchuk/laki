@@ -1870,7 +1870,7 @@ export function App() {
     ...(!view?.managed?.allowRules && { alwaysAllow: t => void alwaysAllow(t).catch(() => {}) }),
     ...(aiOn(view?.settings) && hasCap(view, 'ask.explain') && { explain: tab => call('askExplain', { tab }) }), // a command ask's ?: Laki AI's words for it
     ...(aiOn(view?.settings) && hasCap(view, 'prompt.improve') && { improve: true as const }), // ✨ in its box: Improve my prompt
-    answer: (tab, n, label, say) => void (allowTap(label), call('answer', { tab, n, label, ...(say && { say }) }).catch(() => {})), // say: No, and say why; label: a menu changed meanwhile (the next of several questions) isn't answered by it (call's toast says so)
+    answer: (tab, n, label, say, note) => (allowTap(label), call('answer', { tab, n, label, ...(say && { say }), ...(note && { note }) }).then(() => true, () => false)), // note: C48; say: No, and say why; label: a menu changed meanwhile (the next of several questions) isn't answered by it (call's toast says so)
     review: () => ((turnNext.on = true), window.dispatchEvent(new CustomEvent('laki-scope', { detail: 'turn' })), showPanel('changes')), // Changes open already: the event; else turnNext as it mounts
     turnFiles: t => api.call<{ diff?: string }>('turnDiff', { tab: t.id }).then(r => r.diff ?? ''), turnFile: (t, path) => ((turnNext.on = true), window.dispatchEvent(new CustomEvent('laki-scope', { detail: 'turn' })), changesFileGo(t.workspace, path), showPanel('changes')), // U136
     undo: t =>

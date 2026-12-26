@@ -19,7 +19,7 @@ import { ELICIT_HOOK_S, elicitDrop, elicitWait } from './elicit.ts'
 import { scriptLog } from './scriptLogs.ts'
 import { subsInit } from './submodules.ts'
 import { teamHold, teamHook, teamSweep } from './team.ts'
-import { type AllowRule, allowRuleOf, alwaysAskOf, askMark, type Perm, permOf, rulePattern, sayable, standing, TELL_WHY, waitKind } from '../shared/ask.ts'
+import { type AllowRule, allowRuleOf, alwaysAskOf, askMark, type Perm, permOf, rulePattern, notable, sayable, standing, TELL_WHY, waitKind } from '../shared/ask.ts'
 import { mcpDeny, mcpHeld } from './mcpRules.ts' // C16
 import { looksInjected } from '../shared/fence.ts'
 import { guardFor } from './tempGuards.ts'
@@ -2389,8 +2389,10 @@ const ANSWER_HOLD = Number(process.env.LAKI_ANSWER_HOLD_MS) || 1000 // a tab hel
 // say ("No, and say why": Needs you, the Reader, the ask bar): with a no only; the agent's tell-why choice gets the words
 // typed into its box once its menu is gone; a plain no (agy's) sends them once it took the answer, into the turn that
 // goes on (laki send --steer: agy's is interrupted for them, so it doesn't work on without them)
+// note (C48; Needs you, the Reader: yours, no agent's or bot's): the words may go with a yes too (shared/ask.ts notable),
+// one message into the turn that goes on, or after it for an agent that takes none
 // seen (A122): the ask's mark as it was shown (shared/ask.ts askMark)
-export async function answer(p: { tab: string; n?: number; pick?: 'first' | 'last'; label?: string; say?: unknown; seen?: unknown }) {
+export async function answer(p: { tab: string; n?: number; pick?: 'first' | 'last'; label?: string; say?: unknown; note?: unknown /* C48 */; seen?: unknown }) {
   const t = findTab(p.tab)
   const s = sessions.get(t.id)
   if (!s || s.exited) throw new Error(`${t.name} isn't running`)
@@ -2407,7 +2409,7 @@ export async function answer(p: { tab: string; n?: number; pick?: 'first' | 'las
     if (p.label !== undefined && a.options.find(o => o.n === n)!.label !== p.label) throw new Error(`${t.name} asks something else now`)
     const picked = a.options.find(o => o.n === n)!.label
     const say = typeof p.say === 'string' ? p.say.trim().slice(0, 8000) : ''
-    if (say && !sayable(picked)) throw new Error(`say goes with a no, not with ${picked}`)
+    if (say && !sayable(picked) && !(p.note === true && notable(a, picked))) throw new Error(`say goes with a no, not with ${picked}`)
     const key = `\x1b${s.appCursor ? 'O' : '['}${n > a.at ? 'B' : 'A'}`
     // one key at a time: a TUI reads a burst as one unknown key
     for (let i = 0; i < Math.abs(n - a.at); i++) input(t.id, key), await new Promise(r => setTimeout(r, 40))
@@ -2425,7 +2427,7 @@ async function sayAfter(t: Tab, s: Session, picked: string, say: string) {
   const plain = !TELL_WHY.test(picked)
   const asks = () => (plain ? rtOf(t.id).status === 'waiting' : !!s.ask()) // its no not heard yet; its menu still up
   for (const end = Date.now() + 3000; Date.now() < end && !s.exited && asks(); ) await new Promise(r => setTimeout(r, 100)) // its box once the menu is gone
-  if (plain) return void (await sendMode({ target: t.id, text: say }, 'steer')) // still asking (another ask): queued, never typed into it
+  if (plain) return void (await sendMode({ target: t.id, text: say }, sayable(picked) || steerable(t) ? 'steer' : 'queue')) // C48: a yes's: its turn isn't stopped for them; still asking (another ask): queued, never typed into it
   if (s.exited || s.ask()) throw new Error('its menu is still up') // typed into a menu, the words would pick for it
   typeInto(s, textFor(t, say))
   if (tracked(t)) rtOf(t.id).status = 'running'

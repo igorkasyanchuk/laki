@@ -249,8 +249,16 @@ test("No, and say why: the tell-why choice, then the words as its next prompt; a
   await ask()
   await assert.rejects(rig.rpc('answer', { tab, n: 1, say: 'go on' }), /say goes with a no/)
   await assert.rejects(rig.rpc('answer', { tab, n: 3, say: 'x', from: { ws: ws.id, tab } }), /an agent can't answer an agent's question/)
+  // C48: a note with a yes, the window's alone (note): the choice picked, then one message with the words
+  await assert.rejects(rig.rpc('answer', { tab, n: 1, label: 'No longer it', say: 'go on', note: true }), /asks something else now/)
   assert.deepEqual(await rig.rpc('answer', { tab, n: 3, say: 'use the trash, not rm' }), { picked: 'No, and tell Claude what to do differently (esc)' })
   await until(async () => /picked: No, and tell Claude[\s\S]*answer: use the trash, not rm/.test(await screen()), 'its answer, then the words as its prompt')
+  await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab)?.status === 'idle', 'its turn done')
+  await rig.rpc('send', { target: tab, text: 'menu' })
+  await ask()
+  assert.match((await until(() => rig.rpc('answer', { tab, n: 1, say: 'but leave the migration', note: true }).catch((e: Error) => (/being answered/.test(e.message) ? undefined : Promise.reject(e))), 'the answer before let go')).picked, /^Yes/)
+  await until(async () => /picked: Yes[\s\S]*answer: but leave the migration/.test(await screen()), 'the yes, then the note')
+  assert.equal((await screen()).split('answer: but leave the migration').length, 2, 'once')
   // a menu with a plain No (another agent's): the words wait for it to take the answer, then go
   await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab)?.status === 'idle', 'its turn done')
   await rig.rpc('send', { target: tab, text: 'menuno' })

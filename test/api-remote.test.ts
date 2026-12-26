@@ -497,6 +497,8 @@ test('D7: answer only: what a phone may do at each level, set on the Mac only, i
   const menu = (await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === agent).ask, 'its ask')) as { options: { n: number; label: string }[] }
   const [yes, no] = [menu.options[0], menu.options.at(-1)!]
   for (const p of [{ ...yes, say: 'and push it' }, { n: no.n, say: 'no label' }, { n: no.n, label: yes.label, say: 'x' }, { ...no, say: '!rm -rf ~' }, { ...no, say: 'ok\n !id' }, { ...no, say: 'x'.repeat(501) }, { ...no, say: 'use \u202Etseti\u202C' }, { ...no, say: 'ok\u200B' }, { ...no, say: ['x'] }]) assert.match((await far('answer', { tab: agent, ...p })).error ?? '', /answer only from here/, JSON.stringify(p).slice(0, 80))
+  // C48: a note with a yes from there: said to be one, on a choice that takes one, short
+  for (const p of [{ ...yes, say: 'x'.repeat(501) }, { ...yes, say: '!id' }, { ...yes, label: no.label, say: 'x' }]) assert.match((await far('answer', { tab: agent, ...p, note: true })).error ?? '', /answer only from here/, JSON.stringify(p))
   assert.equal((await far('answer', { tab: agent, ...no, say: 'use vitest' })).result?.picked, no.label)
   await until(async () => /use vitest/.test(await rig.screen(agent)), 'its agent has the words')
   assert.match((await far('turnUndo', { tab: agent })).error ?? '', /answer only from here/)

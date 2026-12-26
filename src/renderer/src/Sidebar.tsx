@@ -276,7 +276,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     nudge: t => void askText(`Nudge ${t.name}`, { value: `You've run ${t.loop?.cmd ?? 'that command'} ${t.loop?.n ?? 'several'} times with the same error. Stop and say what you think is wrong.`, multi: true, ok: 'Send' }).then(async text => text?.trim() && call('send', { target: t.id, text, steer: true })).catch(() => {}),
     stop: t => void call('stopAll', { tab: t.id }).catch(() => {}),
     open: (t, from) => cardMorph(from, () => (setDialog(null), selectTab(t), narrow && setSideOpen(false)), () => document.querySelector<HTMLElement>('.ask-bar') ?? document.querySelector<HTMLElement>('.tab-list > .tab.sel')),
-    answer: (t, n, label, say) => void api.call('answer', { tab: t.id, n, label, ...(say && { say }) }).catch(() => toast('It asks something else now: open it', () => needsApi.open(t), 'Open')),
+    answer: (t, n, label, say, note) => api.call('answer', { tab: t.id, n, label, ...(say && { say }), ...(note && { note }) }).then(() => true, () => (toast('It asks something else now: open it', () => needsApi.open(t), 'Open'), false)),
     answerFor: (t, n, label) => api.call('answer', { tab: t.id, n, label }),
     pick: (t, pick, say) => void api.call('answer', { tab: t.id, pick, ...(say && { say }) }).catch(e => toast((e as Error).message, () => needsApi.open(t), 'Open', false, true)),
     permission: t => /permission/i.test(waits.current.get(t.id) ?? ''),

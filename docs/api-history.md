@@ -462,3 +462,4 @@ needs no bump: `settingsSet` keeps any field.
 453: `botSlash` knows `/remember`, `/goal` and `/cost` (A123)
 454: a tab's `tool`: the tool its agent runs now, while `settings.sayTools` is on (C41)
 455: `agentModels`' `price`: a model's dollars per million tokens, in and out, yours over the table's (C43)
+456: `answer`'s `note`: the user's words go with a yes too, from Needs you and the Reader (C48)

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { needsSorted, nextIn, waitLine } from '../src/renderer/src/text.ts'
-import { type AllowRule, allowRuleOf, botCant, alwaysAskOf, askMark, askOf, askScope, bulkGroups, bulkOk, bulkPick, denyOf, groupAsks, hotkeyAnswer, optLabel, permOf, risky, ruleFrom, rulePattern, sayable, standing, stepAt, stepsOf, streakOf } from '../src/shared/ask.ts'
+import { notable, type AllowRule, allowRuleOf, botCant, alwaysAskOf, askMark, askOf, askScope, bulkGroups, bulkOk, bulkPick, denyOf, groupAsks, hotkeyAnswer, optLabel, permOf, risky, ruleFrom, rulePattern, sayable, standing, stepAt, stepsOf, streakOf } from '../src/shared/ask.ts'
 
 test('ask: menus of claude, codex and gemini; not an answer’s numbered list', () => {
   const claude = [
@@ -375,4 +375,11 @@ test("A122: askMark: the same words in another folder, or an MCP tool's argument
   assert.notEqual(mark('Bash', { command: 'rm -rf build' }), mark('Bash', { command: 'rm -rf build' }, '/etc'))
   const sql = (s: string) => ({ sql: `${'-- a long note '.repeat(30)}\n${s}` })
   assert.notEqual(mark('mcp__db__query', sql('select 1')), mark('mcp__db__query', sql('drop table users')))
+})
+
+test('C48: notable: a yes, a no and a choice take a note; a standing permission, a secret let through and a text of its own none', () => {
+  for (const l of ['Yes', 'Yes, allow once', 'Postgres', 'No', 'No, and tell Claude what to do differently (esc)']) assert.equal(notable({}, l), true, l)
+  for (const l of ["Yes, and don't ask again for rm commands", 'Always allow', 'Yes, always', 'Type something.', 'Chat about this', 'Other']) assert.equal(notable({}, l), false, l)
+  assert.equal(notable({ secrets: [{}] as any }, 'Yes'), false)
+  assert.equal(notable({ secrets: [{}] as any }, 'No'), true)
 })
