@@ -1,6 +1,7 @@
 // U5: the Ship sheet (a workspace's Ship): on the left what goes in the commit (the uncommitted files, each with a box,
 // its +/− and its diff a click away), on the right the commit's and the PR's words (shipDraft's to start: no model
 // asked) and the PR's switches; a line on top with what to know first (Done check, Collision radar, behind its base)
+import { migrationWords } from '../../shared/overlap'
 import type { Call } from '../../shared/api'
 import { type HTMLAttributes, type PointerEvent, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ShipBody } from './ShipBody'
@@ -259,7 +260,10 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
   const splitGo = (shown: SplitLayer[]) => (setSplit('busy'), void call('wsSplitApply', { ws: ws.id, layers: shown.map(l => l.files.map(f => f.path)) }).then(r => (setSplit(null), setSplitWhy(`Made ${r.made.length} stacked workspaces: ${r.made.map(m => m.name).join(', ')}`)), (e: Error) => (setSplit(null), setSplitWhy(e.message))))
   const bodyPeek = () => (setPicking(true), setErr(''), void call('shipBody', { ws: ws.id }).then(r => setPick(r), (e: Error) => setErr(e.message)).finally(() => setPicking(false)))
   const bodyGo = (p: BodyPick) => (setPicking(true), setErr(''), void call('shipBody', { ws: ws.id, body: p.draft, replace: p.edited }).then(() => (setPick(null), setBodyDone("The PR's description is updated"), load(true)), (e: Error) => setErr(e.message)).finally(() => setPicking(false)))
-  const checks = shipChecks({ remote: ws.remoteAhead?.n, check: ws.check?.status, overlaps: ws.overlaps?.length ?? 0, behind: ws.stat?.behind ?? 0, base: ws.base, grown: d?.grown, files: (ws.stat?.files ?? 0) > SPLIT_FROM ? ws.stat!.files : undefined })
+  // F121: migrations that clash, the radar on or off: looked for once as the sheet opens
+  const [clash, setClash] = useState<string>()
+  useEffect(() => void (ws.kind === 'worktree' && !ws.host && call('overlapCheck', { ws: ws.id }).then(l => (c => c && setClash(migrationWords(c, c.ws ? ' in another workspace' : ` on ${c.base}`)))(l.find(c => c.migration)), () => {})), [ws.id]) // it couldn't: the radar's own words stay
+  const checks = shipChecks({ migration: clash, remote: ws.remoteAhead?.n, check: ws.check?.status, overlaps: ws.overlaps?.length ?? 0, behind: ws.stat?.behind ?? 0, base: ws.base, grown: d?.grown, files: (ws.stat?.files ?? 0) > SPLIT_FROM ? ws.stat!.files : undefined })
   // a chip's button: what it does, off meanwhile, its tip, at work
   const acts: Record<ShipCheck['key'], { do?: () => void; off?: boolean; tip?: string; busy?: boolean } | undefined> = {
     check: undefined,

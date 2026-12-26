@@ -13,7 +13,7 @@ import { readJson, SHARED, writeAtomic } from '../shared/conn.ts'
 import { diffPath } from '../shared/diffPath.ts'
 import { type Coverage, LCOV_MAX, mergeCov, parseLcov } from '../shared/lcov.ts'
 import { LOCK_MAX, type LockDiff, lockDiff } from '../shared/lockDiff.ts'
-import { type Collision, generatedOf, lockReadable, overlaps, RADAR_SKIP, type Ranges, rangesOf } from '../shared/overlap.ts'
+import { type Collision, generatedOf, lockReadable, collisionsOf, RADAR_SKIP, type Ranges, rangesOf } from '../shared/overlap.ts'
 import { importPath, importsIn, type SplitFile, splitPlan as planOf } from '../shared/split.ts'
 import type { Blame, Broken, Conflict, Stat, Workspace } from '../shared/types.ts'
 import { followOf } from '../shared/botLive.ts'
@@ -852,13 +852,13 @@ async function collide(w: Workspace, live: Workspace[], got: Got, cache: Map<str
   const mine = got.get(w.id)
   if (!mine) return []
   const out: Collision[] = []
-  for (const o of live) if (o !== w && o.project === w.project && got.has(o.id)) for (const x of overlaps(mine.r, got.get(o.id)!.r)) out.push({ ...x, ws: o.id })
+  for (const o of live) if (o !== w && o.project === w.project && got.has(o.id)) out.push(...collisionsOf(mine.r, got.get(o.id)!.r, { ws: o.id }))
   const tip = await git(w, 'rev-parse', '--verify', '-q', `${w.base}^{commit}`).catch(() => '')
   if (tip && tip !== mine.from) {
     const key = `${mine.from}..${tip}`
     const b = cache.get(key) ?? baseCache.get(key) ?? rangesOf(await git(w, ...U0, mine.from, tip).catch(() => ''))
     cache.set(key, b)
-    for (const x of overlaps(mine.r, b)) out.push({ ...x, base: w.base })
+    out.push(...collisionsOf(mine.r, b, { base: w.base }))
   }
   return out
 }

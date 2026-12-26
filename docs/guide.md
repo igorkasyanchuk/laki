@@ -3128,7 +3128,10 @@ every worktree: both rows get an orange ⇄ with how many others they meet; hove
 dialog, or a click on the mark: *Open* the other
 workspace, *Tell this one's agent* or *Tell* the other's (it's sent where the other's change is, and `laki diff` reads
 it), or, for a base that moved, *Ask the agent to merge main in*. *Hide until it changes* hides one until either side
-changes those lines (with the radar on). Lockfiles don't count. Not on SSH
+changes those lines (with the radar on). Two migrations clash with no line in common: both new with one number in one
+folder (`0042_discount.sql` here, `0042_coupons.sql` there), or yours sorts before one that landed on the base meanwhile;
+both files are named, and *Tell this one's agent to renumber* asks it to (Rails, Supabase, Prisma, Django, plain numbers;
+not Alembic). Ship's sheet looks for these once with the radar off too. Lockfiles don't count. Not on SSH
 hosts or codespaces; the base is what this clone has (nothing is fetched for it).
 
 ### The agent's plan, live

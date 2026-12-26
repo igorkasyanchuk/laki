@@ -467,3 +467,4 @@ needs no bump: `settingsSet` keeps any field.
 458: a tab's `ended`, the `script` event, `script.done` for extensions, `settings.notifyOn.script`, `webhook.script`, `tabBell` for shells and scripts (F117; cap `script.end`)
 459: a workspace's `envMissing` (names only) and the `envMissing` method: add, skip, copy (F119)
 460: `issueList`'s `q` (words or a number, closed too) and `count` (with how many are open) (F120)
+461: `overlapCheck`'s and `overlaps`' `migration`: two that clash by number or order (F121)

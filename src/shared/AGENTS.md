@@ -75,6 +75,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/todos.ts` | the agent's plan, live: a tab's to-do list from its tools' calls, `planCount`, `planNow`; the nudge's words and what isn't nudged (`nudgeText`, `planWaits`, `asksYou`, `nudgeSaid`) |
 | `src/shared/shipTests.ts` | U3: tests a branch weakened, from a -U0 diff (`findWeakenedTests`: a deleted test file, a skip or only added, assertions gone not moved): Ship's sheet warns, the Proof card counts them |
 | `src/shared/split.ts` | X9: a plan to split one diff into a stack (`laki split --dry`, the daemon's `splitPlan`): `splitKind`, `importsIn`, `importPath`, `splitPlan` (layers by imports, docs and config first, tests last, `SPLIT_MAX`, `SPLIT_MIN`), `splitText`; pure |
+| `src/shared/migrations.ts` | F121: migrations that clash by their paths: one number in one folder (`clash`), before what landed on the base (`late`) |
 | `src/shared/overlap.ts` | Collision radar: a -U0 diff's base lines per file, where two diffs meet |
 | `src/shared/paths.ts` | F6: a project's folders in a monorepo: `pathsOf` (tidied, safe ones only), `inPaths` (Changes' and Review's filter), `inCone` (what git checks out for them) |
 | `src/shared/pageTheme.ts` | V26: a bot's HTML page in the app's colors, pure: `pageQuery` (its frame's address), `themedPage` (each color checked, a `<style>` before the page's own) |

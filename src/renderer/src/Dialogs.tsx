@@ -38,7 +38,7 @@ import { BirdPage } from './Bird'
 import { AchievementsPage } from './Achievements'
 import { clock, nameOf, said, shipDone, youtubeEmbed, mergeActions, parseDuration, templatesFor } from './text'
 import { ComparePage } from './Compare'
-import { spanText, type Collision } from '../../shared/overlap'
+import { migrationAsk, migrationWords, spanText, type Collision } from '../../shared/overlap'
 import { Palette, paletteItems, settingItem } from './Palette'
 import { KeyOverlay } from './KeyOverlay'
 import { ShipSheet } from './Ship'
@@ -856,6 +856,16 @@ export function Dialogs({ app }: { app: AppCtx }) {
       const o = c.ws ? view.workspaces.find(x => x.id === c.ws) : undefined
       const where = `${c.file} (${spanText(c.theirs)} there, ${spanText(c.mine)} here)`
       const hide: MenuItem[] = inDialog ? [] : [{ label: 'Hide until it changes', icon: 'eye', tip: 'Shows again when either side changes those lines', run: () => setRadarHid(h => [...h, radarKey(w, c)]) }]
+      if (c.migration) {
+        const whose = o ? ` in ${wsName(o)}` : ` on ${c.base}`
+        return [
+          ...(i ? [null] : []),
+          { head: migrationWords(c, whose) },
+          { label: "Tell this one's agent to renumber", icon: 'send', sub: c.file, tip: 'Both files named; it regenerates the schema too', run: () => void call('send', { target: w.id, whenIdle: true, soon: true, text: migrationAsk(c, whose) }).then(() => done('Told its agent'), () => {}) },
+          ...(o ? [{ label: `Open ${wsName(o)}`, icon: 'arrowUpRight', sub: c.migration.theirs, run: () => (setWsId(o.id), inDialog && setOverlapsAt(null)) } as MenuItem] : []),
+          ...hide,
+        ]
+      }
       if (!o)
         return [
           ...(i ? [null] : []),

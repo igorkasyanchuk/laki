@@ -271,6 +271,10 @@
   folders; a waiting to-do's stay (an image by its name, a file by its folder). Laki AI never takes a file: `imageOk`
   reads `<data>/images` only.
 
+Migrations (F121, `shared/migrations.ts`): `collisionsOf` (overlap.ts) adds a `Collision` with `migration` for two new files with one number in
+one folder (`same`), or a new one that sorts before what the base gained (`late`); a schema dump both change goes with it. Ship's sheet asks
+`overlapCheck` once as it opens.
+
 **Archive when idle** (`pr.ts` `archiveIdleTick`, 30 min, `settings.archiveIdle` days, `archiveIdleKeepPR`): a worktree on this Mac whose last touch (`usedAt`, a client attached or `lookedAt`, `touchedAt`, `created`) and HEAD's commit are that old, kept for a pin, *Important*, a later start, an open PR, a queue, an agent at work (a terminal's too), a program running in a shell tab (`busyShells`), a dev server, script or port, a live workflow run, unpushed commits (`--not --remotes <base>`) or uncommitted ones; each reason logged once (`idleKept`). F65: one that is unfinished work (unpushed or uncommitted, a queue) is the workspace view's `left` (`idleLeft`: `why`, `days`), till it's touched again or a tick finds it shipped: Needs you's folded *Left unshipped* (Needs.tsx `LeftRow`: Open, Ship, Delete…), counted nowhere and never pushed. `wsArchive` with `by: 'auto'`, so gates hold it; the `archived` event's `idle` is the toast's. `wsRestore` sets `touchedAt`: an Undo counts a full period from there.
 
 #3 PR events (`inbound.ts`): `issueTick`'s issue events feed also gives `pr.labeled`, `pr.unlabeled` and
