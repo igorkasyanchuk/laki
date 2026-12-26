@@ -1078,9 +1078,10 @@ export function lineRange(q: string): { q: string; from?: number; to?: number } 
   const [a, b] = m ? [Number(m[1]), Number(m[2] ?? 0)].filter(Boolean).sort((x, y) => x - y) : []
   return m ? { q: q.slice(0, m.index), ...(a && { from: a, to: b ?? a }) } : undefined
 }
-export function triggerAt(v: string, caret: number, ms?: Pick<Mention, 'label' | 'token'>[]): Trigger | null {
+// files: a box that has files beside its mentions (the Reader's): a file's lines there too
+export function triggerAt(v: string, caret: number, ms?: Pick<Mention, 'label' | 'token'>[], files = !ms): Trigger | null {
   const before = v.slice(0, caret)
-  const m = /(^|\s)([@#])([^\s@#]*)$/.exec(before) ?? (ms ? spaced(before, ms) : /(^|\s)(@)([^\s@#]+#\d*(?:-\d*)?)$/.exec(before))
+  const m = /(^|\s)([@#])([^\s@#]*)$/.exec(before) ?? (ms && spaced(before, ms)) ?? (files ? /(^|\s)(@)([^\s@#]+#\d*(?:-\d*)?)$/.exec(before) : null)
   // T17: not inside `code` or a ``` block (an odd count of backticks before it), where an @ is the text's own
   if (m && m[2] === '@' && (before.match(/`/g)?.length ?? 0) % 2) return null
   if (m) return { ch: m[2] as '@' | '#', q: m[3], from: caret - m[3].length - 1 }

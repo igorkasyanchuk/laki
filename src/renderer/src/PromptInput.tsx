@@ -240,7 +240,7 @@ export function useComplete(box: RefObject<HTMLTextAreaElement | null>, complete
   const look = () => {
     const el = box.current
     if (!complete || !el) return
-    const t = el.selectionStart === el.selectionEnd ? triggerAt(el.value, el.selectionStart, complete.mentions?.()) : null // U21: a name's space keeps @ open
+    const t = el.selectionStart === el.selectionEnd ? triggerAt(el.value, el.selectionStart, complete.mentions?.(), !!complete.files || !complete.mentions) : null // U21: a name's space keeps @ open
     const next = t && source(t) ? t : null
     if (!next) setShut(-1) // a space, or the caret out of it: the next one opens again
     const words = (t: Trigger | null) => t && ((t.ch === '@' && lineRange(t.q)?.q) || t.q) // a line range typed after it: the row lit stays

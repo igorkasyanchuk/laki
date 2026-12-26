@@ -44,6 +44,7 @@ test('a ship’s steps in the view, in order; a failing pre-commit stops at the 
   assert.deepEqual([s.tab, s.step, s.end, s.steps], [tab.id, 'hooks', 'failed', ['hooks', 'commit', 'push', 'pr']])
   assert.match(s.said!, /lint: 2 problems/)
   assert.doesNotMatch(s.said!, /ghp_abc/)
+  assert.doesNotMatch(s.said!, /process exited/)
 
   // in order: a slow hook, then a push that waits for the test
   const seen = new Set<string>()

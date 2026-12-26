@@ -571,6 +571,7 @@ test('prompt completion: @ and # after a space, / at a line\'s start; the rows; 
   assert.deepEqual(['@app#', '@app#4', '@app#4-'].map(v => triggerAt(v, v.length)?.q), ['app#', 'app#4', 'app#4-'])
   assert.equal(triggerAt('@app#x', 6), null)
   assert.equal(triggerAt('@app#4', 6, []), null) // a box of mentions has no files
+  assert.equal(triggerAt('@app#4', 6, [], true)?.q, 'app#4') // the Reader's has both
   const put = (q: string, lines?: Record<string, number>) => (r => [r.value, r.range, r.past])(completions({ ch: '@', q, from: 0 }, { files, lines })[0])
   assert.deepEqual(put('app#'), ['src/app.js', undefined, undefined])
   assert.deepEqual(put('app#42'), ['src/app.js:42', ':42', undefined])

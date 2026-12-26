@@ -467,7 +467,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     setWay(w => [...w, { key, tab: tab.id, text: msg, ...(was.length && { words: withReply(to, words) }), shows: t, pics: was.filter(i => !i.secret), after: (said?.length ?? 0) + earlier, state: 'sending' }])
     const drop = () => setWay(w => w.filter(x => x.key !== key))
     const went = (r?: { queued?: number; steered?: boolean }) => (r?.queued ? drop() : setWay(w => w.map(x => (x.key === key ? { ...x, state: r?.steered ? 'steered' : 'sent' } : x))))
-    void (turn ? daemon.call('send', { target: tab.id, text: msg, ...(files.length && { attached: files }), ...turn }) : api.send(tab.id, msg, files)).then(r => went(r as Parameters<typeof went>[0])).catch((e: Error) => (drop(), setDraft(([r, v]) => [r || to, unsentInto(t, v)]), setImgs(x => [...was, ...x]), turn && setTm({ ...turn, open: true, err: e.message })))
+    void (turn ? daemon.call('send', { target: tab.id, text: msg, whenIdle: true, steer: true /* as api.send: never into a question's menu (U175: the box is there while it asks) */, ...(files.length && { attached: files }), ...turn }) : api.send(tab.id, msg, files)).then(r => went(r as Parameters<typeof went>[0])).catch((e: Error) => (drop(), setDraft(([r, v]) => [r || to, unsentInto(t, v)]), setImgs(x => [...was, ...x]), turn && setTm({ ...turn, open: true, err: e.message })))
   }
   // Send and next: sent now, or false (nothing to send, a file still being attached, a pasted secret's line shown first);
   // App's key asks by laki-send-next on the box (canceled: stay), the Send menu by api.next
@@ -763,7 +763,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
       {tab.planAsk && tab.ask ? (
         <div className="rd-ask muted">It asks you to approve its plan: below, where you can change it too.</div>
       ) : tab.ask && (
-        <div className="rd-ask" ref={askBox} tabIndex={-1} role="group" aria-label={`${tab.name} asks`}>
+        <div className="rd-ask" ref={askBox} tabIndex={-1} role="group" aria-label={`${tab.name} asks`} onKeyDown={e => void (why.key(e) || explain.key(e)) /* N and E, the card focused or a choice of it */}>
           {tab.ask.tool && (
             // claude's permission ask: the tool and what it touches, as written (App's ask bar is hidden in the Reader)
             <span className="rd-perm"><span className="tag">{tab.ask.tool}</span> {!tab.ask.cmd && <span className="mono">{hiddenChips(tab.ask.what ?? '') ?? tab.ask.what}</span>}{explain.button}</span>
@@ -774,7 +774,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           {tab.ask.steps && api.keys && <AskSteps ask={tab.ask} keys={d => api.keys!(tab.id, d)} />}
           {tab.ask.diff && <AskDiff key={tab.ask.what} diff={tab.ask.diff} />}
           <AskSecretStrip ask={tab.ask} />
-          <div className="rd-opts" onKeyDown={e => void (why.key(e) || explain.key(e))}>
+          <div className="rd-opts">
             {tab.ask.options.map(o => why.beside(o,
               <button key={o.n} className={o.n === tab.ask!.options[0].n ? 'primary' : ''} {...choiceProps(optLabel(tab.ask!, o), tab.preset, tab.ask)} {...why.on(o)} {...(why.no?.n === o.n && { 'data-tip': '⌥-click, a long press or N: say why' })}>
                 <Choice text={optLabel(tab.ask!, o)} agent={tab.preset} n={`${o.n}. `} />

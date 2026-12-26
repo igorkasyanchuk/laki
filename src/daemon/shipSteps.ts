@@ -1,5 +1,5 @@
 // V106: where a ship is: its script writes each step's name to a file of Laki's as it starts it ($LAKI_STEP), read here
-// while its tab runs and put on the workspace's view (WorkspaceView.ship). In memory: a restart ends the ship's tab too
+// while its tab runs and put on the workspace's view (WorkspaceView.ship). In memory: gone with a restart (Ship.tsx lost)
 import { existsSync, readFileSync } from 'node:fs'
 import { SHIP_STEPS, type ShipRun, type ShipStep } from '../shared/shipSteps.ts'
 import type { PR, Workspace } from '../shared/types.ts'
@@ -30,10 +30,14 @@ export async function shipEnded(ws: Workspace, tab: string, ok: boolean, file: s
   const run = runs.get(ws.id)
   if (run?.tab !== tab || run.end) return
   stop(ws.id)
+  const s = ok ? undefined : sessions.get(tab)
   await look(ws, run, file)
+  await s?.flushed() // its last words are in the terminal only then
+  if (runs.get(ws.id) !== run) return // shipped again meanwhile: the timer and the file are that one's
   run.end = ok ? 'ok' : 'failed'
-  const said = ok ? '' : (sessions.get(tab)?.screenText(12) ?? '').replace(/\n?\[[^\]\n]*(Deploy runs it|press Enter)[^\]\n]*\]\s*$/, '').trim()
-  if (said) run.said = redact(said).slice(-2000)
+  // whole lines, one the terminal wrapped too (a token cut in two is none redact knows), less the session's own exit line
+  const said = redact((s?.allText() ?? '').replace(/\s*\[process exited[^\]]*\]\s*$/, '').trimEnd()).split('\n').slice(-12).join('\n').trim()
+  if (said) run.said = said.slice(-2000)
   timers.set(ws.id, setTimeout(() => runs.get(ws.id) === run && (stop(ws.id), runs.delete(ws.id), changed()), KEEP).unref())
   void exec(ws, 'rm', ['-f', file]).catch(() => {}) // a leftover: the next one writes over it
   changed()

@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { onlyProjects } from '../src/shared/types.ts'
 
 const home = mkdtempSync(join(tmpdir(), 'laki-burn-'))
 Object.assign(process.env, { HOME: home, LAKI_HOME: join(home, 'data') }) // core reads them as it loads: never yours
@@ -61,4 +62,38 @@ test('a project’s own cap stops its workspaces alone, a bot’s goes before it
   assert.deepEqual([over(), burnView()?.flying], [[], 20])
   spend({ w1: 10 })
   assert.ok(over().includes('w2'))
+  rtOf('t1').status = 'idle'
+})
+
+test('a workspace of a project with its own cap, deleted: its spend stays that project’s, never the global one’s', () => {
+  const now = 1_900_000_000_000
+  burnTick(now, []) // the last test's: over
+  state.projects.find(p => p.id === 'shop')!.burnCap = 100
+  state.workspaces.push({ id: 's3', name: 's3', project: 'shop', kind: 'worktree', path: '/tmp', branch: 's3', base: 'main', created: 0, port: 0 } as never)
+  burnTick(now + 1000, [{ ws: 's3', cost: 0 }])
+  burnTick(now + 2000, [{ ws: 's3', cost: 40 }])
+  state.workspaces = state.workspaces.filter(w => w.id !== 's3')
+  burnTick(now + 3000, [])
+  assert.deepEqual([burnOver(), burnView()], [false, undefined])
+  delete state.projects.find(p => p.id === 'shop')!.burnCap
+})
+
+test('a queue the pause held goes when the project’s own cap is taken away, not only when the pause lifts', () => {
+  const now = 2_000_000_000_000
+  state.projects.find(p => p.id === 'shop')!.burnCap = 5
+  state.workspaces.push({ id: 's4', name: 's4', project: 'shop', kind: 'worktree', path: '/tmp', branch: 's4', base: 'main', created: 0, port: 0 } as never)
+  state.tabs.push({ id: 't2', workspace: 's4', kind: 'agent', preset: 'claude', name: 'claude', queue: ['next'], heldWhy: 'failed' /* a mark: queueResume clears it */ } as never)
+  burnTick(now, [{ ws: 's4', cost: 100 }])
+  burnTick(now + 1000, [{ ws: 's4', cost: 106 }])
+  assert.equal(capOver('s4'), true)
+  assert.equal(state.tabs.find(t => t.id === 't2')!.heldWhy, 'failed', 'held')
+  delete state.projects.find(p => p.id === 'shop')!.burnCap
+  burnTick(now + 2000, [{ ws: 's4', cost: 106 }])
+  assert.equal(capOver('s4'), false)
+  assert.equal(state.tabs.find(t => t.id === 't2')!.heldWhy, undefined, 'its queue was resumed')
+})
+
+test('View.burn for a client kept to some projects: how much, never whose', () => {
+  const v = { projects: [{ id: 'web' }, { id: 'shop' }], workspaces: [], tabs: [], burn: { usd: 6, cap: 5, over: 1, top: [{ name: 'Secret deal', usd: 6 }], of: 'Shop' } }
+  assert.deepEqual(onlyProjects(v as never, ['web']).burn, { usd: 6, cap: 5, over: 1, of: 'a project or a bot' })
 })

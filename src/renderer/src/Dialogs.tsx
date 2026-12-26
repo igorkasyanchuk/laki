@@ -934,6 +934,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
       <KeyOverlay on={settings.keyOverlay !== false && !narrow && !touch && !dialog} keys={settings.keys} rowAt={app.wsAt} />
       {dialog === 'ship' && ws && (
         <ShipSheet
+          key={ws.id /* V106: a running ship's sheet leaves the sidebar usable: another workspace's is its own */}
           ws={ws}
           onShow={shipStays ? id => (t => t && selectTab(t))(view.tabs.find(x => x.id === id)) : undefined}
           title={`Ship ${wsName(ws)}`}

@@ -112,7 +112,7 @@ export const dayOver = () => !!state.capDay?.over && state.capDay.day === today(
 // ponytail: kept in memory: a daemon restart lifts it (and its marks: burnTick)
 export const BURN_MS = 10 * 60e3
 export { BURN_CAP }
-export type Burn = { at: number; usd: number; ws: string; guess?: boolean }
+export type Burn = { at: number; usd: number; ws: string; guess?: boolean; of?: Workspace /* as it was then: deleted since, it's still its bot's or its project's spend */ }
 export const burnOf = (evs: readonly Pick<Burn, 'at' | 'usd'>[], now: number) => Math.round(evs.reduce((n, e) => (e.at > now - BURN_MS && e.at <= now ? n + e.usd : n), 0) * 100) / 100
 export const burnPause = (done: number, all: number, cap: number) => cap > 0 && (done >= cap || all >= cap * 2)
 // who spent it: a bot's workspaces together, else each on its own; the three that spent most
@@ -127,12 +127,13 @@ type Scope = { key: string; cap: number; name?: string; link: string }
 const GLOBAL_LINK = 'laki://settings/notifications?spot=Spend%20cap%20for%2010%20minutes'
 export function burnScope(w?: Pick<Workspace, 'project' | 'fromBot' | 'keptBy'>): Scope {
   const b = state.bots?.find(x => x.id === botIdOf(w as Workspace))
-  if (b?.burnCap) return { key: `bot:${b.id}`, cap: b.burnCap, name: b.name, link: `laki://bots/${encodeURIComponent(b.id)}` }
+  if (b?.burnCap) return { key: `bot:${b.id}`, cap: b.burnCap, name: b.name, link: `laki://bots/${encodeURIComponent(b.id)}?tab=settings` }
   const p = state.projects.find(x => x.id === w?.project)
   if (p?.burnCap) return { key: `project:${p.id}`, cap: p.burnCap, name: hidden({ project: p.id } as Workspace) ? 'a private project' : p.name, link: `laki://settings/${encodeURIComponent(`project:${p.id}`)}?spot=Spend%20cap%20for%2010%20minutes` }
   return { key: '', cap: state.settings?.burnCap ?? BURN_CAP, link: GLOBAL_LINK }
 }
 const wsOf = (id: string) => state.workspaces.find(w => w.id === id)
+const scopeOf = (e: Burn) => burnScope(wsOf(e.ws) ?? e.of)
 const whose = (id: string) => {
   const w = wsOf(id)
   const b = state.bots?.find(x => x.id === botIdOf(w))
@@ -141,6 +142,7 @@ const whose = (id: string) => {
 let burns: Burn[] = []
 const spentWs = new Map<string, number>()
 const burnAt = new Map<string, number>() // by scope: since when it's paused
+const burnHeld = new Set<string>() // the workspaces it held at the last tick, idle ones too: their queues go as it lets go, their scope another since or not
 let burnSeen: View['burn']
 export const burnOver = (ws?: string) => burnAt.size > 0 && burnAt.has(burnScope(ws === undefined ? undefined : wsOf(ws)).key)
 export const burnView = () => burnSeen
@@ -150,14 +152,14 @@ export function burnTick(now = Date.now(), rows: { ws: string; cost: number; cos
   for (const w of rows) {
     const was = spentWs.get(w.ws)
     const usd = w.cost + (w.costGuess ?? 0)
-    if (was !== undefined && usd > was) burns.push({ at: now, usd: usd - was, ws: w.ws, ...(w.costGuess && { guess: true }) })
+    if (was !== undefined && usd > was) burns.push({ at: now, usd: usd - was, ws: w.ws, of: wsOf(w.ws), ...(w.costGuess && { guess: true }) })
     spentWs.set(w.ws, usd)
   }
   burns = burns.filter(e => e.at > now - BURN_MS)
   const flying = new Set(state.workspaces.filter(w => agents(w).some(t => rtOf(t.id).status === 'running')).map(w => w.id))
   const was = JSON.stringify(burnSeen)
   const scopes = new Map<string, Scope & { evs: Burn[] }>([['', { ...burnScope(), evs: [] }]])
-  for (const e of burns) (s => (scopes.get(s.key) ?? (scopes.set(s.key, { ...s, evs: [] }), scopes.get(s.key)!)).evs.push(e))(burnScope(wsOf(e.ws)))
+  for (const e of burns) (s => (scopes.get(s.key) ?? (scopes.set(s.key, { ...s, evs: [] }), scopes.get(s.key)!)).evs.push(e))(scopeOf(e))
   seenNow.clear()
   for (const k of [...burnAt.keys()]) if (!scopes.has(k)) burnLift(k) // its cap taken away, or its records past
   for (const s of scopes.values()) {
@@ -184,20 +186,25 @@ export function burnTick(now = Date.now(), rows: { ws: string; cost: number; cos
       })
       .catch(e => log(`the burn cap's notice: ${(e as Error).message}`))
   }
-  // the view's: the global one's, else a paused one of its own
-  burnSeen = seenNow.get('') ?? [...seenNow.values()].find(x => x.over)
+  burnSeen = seenFirst()
   if (JSON.stringify(burnSeen) !== was) changed()
   for (const w of state.workspaces) {
     const at = burnAt.get(burnScope(w).key)
-    if (w.capBurn && !at) unburn(w) // a restart's left mark, or its scope changed
+    if (at) burnHeld.add(w.id)
+    else if (w.capBurn || burnHeld.has(w.id)) unburn(w) // a restart's left mark, or its scope changed
     if (at && !w.archived && !w.capOver && agents(w).some(t => rtOf(t.id).status === 'running')) (w.capOver = at), (w.capBurn = true), save(), changed()
     if (w.capBurn && w.capOver) stopTurns(w)
   }
 }
+// the view's: the global one's, else a paused one of its own
+const seenFirst = () => seenNow.get('') ?? [...seenNow.values()].find(x => x.over)
 function unburn(w: Workspace) {
-  w.capOver = undefined
-  w.capBurn = undefined
-  for (const t of agents(w)) stopped.delete(t.id)
+  burnHeld.delete(w.id)
+  if (w.capBurn) {
+    w.capOver = undefined
+    w.capBurn = undefined
+    for (const t of agents(w)) stopped.delete(t.id)
+  }
   if (!capOver(w.id)) for (const t of agents(w)) if (t.queue?.length && !t.queueHeld) queueResume(t.id)
   save(), changed()
 }
@@ -205,14 +212,9 @@ function unburn(w: Workspace) {
 function burnLift(key: string, forget = false) {
   burnAt.delete(key)
   seenNow.delete(key)
-  const its = (id: string) => burnScope(wsOf(id)).key === key
-  if (forget) burns = burns.filter(e => !its(e.ws))
-  burnSeen = seenNow.get('')
-  for (const w of state.workspaces) {
-    if (!its(w.id)) continue
-    if (w.capBurn) unburn(w)
-    else if (!capOver(w.id)) for (const t of agents(w)) if (t.queue?.length && !t.queueHeld) queueResume(t.id)
-  }
+  if (forget) burns = burns.filter(e => scopeOf(e).key !== key)
+  burnSeen = seenFirst()
+  for (const w of state.workspaces) if (burnScope(w).key === key) unburn(w)
   log(`the burn cap${key && ` of ${key}`} lifted`)
   save()
   changed()
@@ -329,7 +331,7 @@ export function capTick() {
 const PRICE = 'Set price'
 function priceTick() {
   const s = state.settings
-  if (!((s?.burnCap ?? BURN_CAP) > 0 || s?.dayCap || state.bots?.some(b => b.cap !== undefined) || state.workspaces.some(w => !w.archived && capOf(w)?.usd))) return
+  if (!((s?.burnCap ?? BURN_CAP) > 0 || s?.dayCap || state.projects.some(p => p.burnCap) || state.bots?.some(b => b.cap !== undefined || b.burnCap) || state.workspaces.some(w => !w.archived && capOf(w)?.usd))) return
   for (const { model } of todayView()?.unpriced ?? []) {
     if (!model || model === 'unknown' || state.priceTold?.includes(model)) continue
     state.priceTold = [...(state.priceTold ?? []), model].slice(-200)
