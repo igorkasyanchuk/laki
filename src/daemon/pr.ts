@@ -619,38 +619,60 @@ export async function prList(o: { project: string; who?: 'mine' | 'others' | 'al
 // {repo}: gh's, from the folder's remote; several GitHub remotes: one per repo, each issue with its repo, so #42 of
 // upstream and #42 of origin are two), a minute per project. blocked: how many open issues it waits on (GitHub's issue
 // dependencies; none, or a server without them: not blocked)
-export type IssueItem = { number: number; title: string; url: string; assignees: string[]; prs: { number: number; url: string; state: 'open' | 'draft' | 'merged' | 'closed' }[]; repo?: string; blocked?: number }
-const issuesQ = (deps: boolean) => `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){issues(states:OPEN,first:50,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number title url assignees(first:5){nodes{login}} closedByPullRequestsReferences(first:5,includeClosedPrs:true){nodes{number url state isDraft}}${deps ? ' issueDependenciesSummary{blockedBy}' : ''}}}}}`
-type IssueNode = { number: number; title: string; url: string; assignees?: { nodes?: { login: string }[] }; closedByPullRequestsReferences?: { nodes?: { number: number; url: string; state: string; isDraft?: boolean }[] }; issueDependenciesSummary?: { blockedBy?: number } | null }
-const issues = new Map<string, { at: number; list: Promise<IssueItem[]> }>()
-export function issueList(o: { project: string }) {
-  const p = findProject(o.project)
+export type IssueItem = { number: number; title: string; url: string; assignees: string[]; prs: { number: number; url: string; state: 'open' | 'draft' | 'merged' | 'closed' }[]; repo?: string; blocked?: number; closed?: true /* F120: one found by its number */ }
+// F120: one: that issue, whatever its state; search: GitHub's own search of the open ones, 20 (the query: issueWords)
+const issuesQ = (deps: boolean, how?: 'one' | 'search') => `query(${how === 'search' ? '$q:String!' : `$owner:String!,$name:String!${how ? ',$n:Int!' : ''}`}){${how === 'search' ? 'search(query:$q,type:ISSUE,first:20){nodes{... on Issue{' : `repository(owner:$owner,name:$name){${how ? 'issue(number:$n){state ' : 'issues(states:OPEN,first:50,orderBy:{field:CREATED_AT,direction:DESC}){totalCount nodes{'}`}number title url assignees(first:5){nodes{login}} closedByPullRequestsReferences(first:5,includeClosedPrs:true){nodes{number url state isDraft}}${deps ? ' issueDependenciesSummary{blockedBy}' : ''}${how === 'search' ? '}}}}' : how ? '}}}' : '}}}}'}`
+type IssueNode = { state?: string; number: number; title: string; url: string; assignees?: { nodes?: { login: string }[] }; closedByPullRequestsReferences?: { nodes?: { number: number; url: string; state: string; isDraft?: boolean }[] }; issueDependenciesSummary?: { blockedBy?: number } | null }
+type Issues = { total?: number; list: IssueItem[] } // total: how many are open (GitHub's word; none: not said)
+const issues = new Map<string, { at: number; list: Promise<Issues> }>()
+// q's words as GitHub's search takes them: each quoted, so is:closed or repo:x/y are words, not filters
+export const issueWords = (q: string) => q.replace(/["\\:]/g, ' ').split(/\s+/).filter(Boolean).map(w => `"${w}"`).join(' ')
+// q (2 to 100 characters): every open issue with its words, or one by its number, closed ones too (F120), kept a minute, 30
+// of them. count: the list with how many are open in all, not the list alone
+export async function issueList(o: { project: string; q?: string; count?: boolean }): Promise<IssueItem[] | Issues> {
+  const q = typeof o.q === 'string' ? o.q.trim().replace(/^#/, '') : ''
+  if (q.length > 100) throw new Error('q: 100 characters at most')
+  const r = await issuesOf(o.project, q.length > 1 || /^\d+$/.test(q) ? q : '')
+  return o.count ? r : r.list
+}
+function issuesOf(project: string, q: string): Promise<Issues> {
+  const p = findProject(project)
   if (p.git === false || p.kind) throw new Error(`${p.name} isn't a git repository`)
-  const had = issues.get(p.id)
+  const key = `${p.id}\n${q}`
+  const had = issues.get(key)
   if (had && Date.now() - had.at < 60_000) return had.list
+  let total = 0
+  const one = async (r?: string) => (x => ((total += x.total ?? 0), x.list))(await ghIssues(p, r, q))
   const list = forgeOf(p)
-    .then(async f => (f === 'gitlab' ? glabIssues(p) : (rs => (rs.length > 1 ? eachRepo(rs, r => ghIssues(p, r)) : ghIssues(p)))((await ghRepos(p)).map(r => r.repo))))
-    .catch(e => (issues.delete(p.id), Promise.reject(e))) // a failure: asked again next time
-  issues.set(p.id, { at: Date.now(), list })
+    .then(async f => (f === 'gitlab' ? glabIssues(p, q) : (rs => (rs.length > 1 ? eachRepo(rs, one) : one(q ? rs[0] : undefined)))((await ghRepos(p)).map(r => r.repo))))
+    .then(list => ({ list, ...(total && { total }) }))
+    .catch(e => (issues.delete(key), Promise.reject(e))) // a failure: asked again next time
+  issues.delete(key), issues.set(key, { at: Date.now(), list })
+  for (const k of [...issues.keys()].filter(k => !k.endsWith('\n')).slice(0, -30)) issues.delete(k)
   return list
 }
 // repo: owner/name (-f: a name all digits stays a string); none: gh's {owner} and {repo}. A server that doesn't know
 // issue dependencies (an older GitHub Enterprise) refuses the field: asked again without it
-const ghIssues = (p: At, repo?: string, deps = true): Promise<IssueItem[]> =>
-  exec(p, 'gh', ['api', 'graphql', ...(repo ? ['-f', `owner=${repo.split('/')[0]}`, '-f', `name=${repo.split('/')[1]}`] : ['-F', 'owner={owner}', '-F', 'name={repo}']), '-f', `query=${issuesQ(deps)}`], { timeout: 30000 })
-    .then(r =>
-      ((JSON.parse(r.stdout || '{}').data?.repository?.issues?.nodes ?? []) as IssueNode[]).map(
-        (x): IssueItem => ({
+const ghIssues = async (p: At, repo?: string, q = '', deps = true): Promise<Issues> => {
+  const how = !q ? undefined : /^\d+$/.test(q) ? 'one' : 'search'
+  const at = how === 'search' ? (repo ?? (await exec(p, 'gh', ['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner'], { timeout: 15000 }).catch(e => Promise.reject(new Error(ghSays(e, 'the repo'))))).stdout.trim()) : repo
+  return exec(p, 'gh', ['api', 'graphql', ...(how === 'search' ? ['-f', `q=repo:${at} is:issue is:open in:title,body ${issueWords(q)}`] : repo ? ['-f', `owner=${repo.split('/')[0]}`, '-f', `name=${repo.split('/')[1]}`] : ['-F', 'owner={owner}', '-F', 'name={repo}']), ...(how === 'one' ? ['-F', `n=${q}`] : []), '-f', `query=${issuesQ(deps, how)}`], { timeout: 30000 })
+    .then(r => (d => ({
+      total: d?.repository?.issues?.totalCount as number | undefined,
+      list: ((how === 'one' ? [d?.repository?.issue] : how ? d?.search?.nodes : d?.repository?.issues?.nodes) ?? []).filter((x: IssueNode | null) => x?.number).map(
+        (x: IssueNode): IssueItem => ({
           number: x.number,
           title: x.title,
           url: x.url,
           assignees: (x.assignees?.nodes ?? []).map(a => a.login),
           prs: (x.closedByPullRequestsReferences?.nodes ?? []).map(q => ({ number: q.number, url: q.url, state: q.state === 'MERGED' ? 'merged' : q.state === 'CLOSED' ? 'closed' : q.isDraft ? 'draft' : 'open' })),
           ...((x.issueDependenciesSummary?.blockedBy ?? 0) > 0 && { blocked: x.issueDependenciesSummary!.blockedBy }),
+          ...(x.state === 'CLOSED' && { closed: true as const }),
         }),
       ),
-    )
-    .catch(e => (deps && /issueDependenciesSummary/.test(String((e as { stderr?: unknown })?.stderr ?? (e as Error)?.message)) ? ghIssues(p, repo, false) : Promise.reject(new Error(ghSays(e, repo ?? 'the repo'))))) // gh's failure or an answer that isn't JSON
+    }))(JSON.parse(r.stdout || '{}').data))
+    .catch(e => (how === 'one' && /could not resolve to an? issue/i.test(`${(e as { stderr?: unknown })?.stderr ?? ''}${(e as Error)?.message}`) ? { list: [] } : deps && /issueDependenciesSummary/.test(String((e as { stderr?: unknown })?.stderr ?? (e as Error)?.message)) ? ghIssues(p, repo, q, false) : Promise.reject(new Error(ghSays(e, repo ?? 'the repo'))))) // gh's failure or an answer that isn't JSON
+}
 
 // gh's JSON of one PR (pr view's, or pr list's item: the same fields) made a PR: its checks, who reviewed, stuck, the
 // required checks when one fails, a fork's held runs

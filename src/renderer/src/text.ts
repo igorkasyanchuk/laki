@@ -1088,10 +1088,10 @@ export function triggerAt(v: string, caret: number, ms?: Pick<Mention, 'label' |
   const s = /(^|\n)\/([^\s/]*)$/.exec(before)
   return s ? { ch: '/', q: s[2], from: caret - s[2].length - 1 } : null
 }
-export type Ref = { n: number; title: string; url: string; kind: 'PR' | 'issue'; assignees?: string[]; prs?: { number: number; state: string }[]; repo?: string; blocked?: number } // repo: owner/name, when the project has several GitHub remotes; blocked: the open issues it waits on
+export type Ref = { closed?: true; n: number; title: string; url: string; kind: 'PR' | 'issue'; assignees?: string[]; prs?: { number: number; state: string }[]; repo?: string; blocked?: number } // repo: owner/name, when the project has several GitHub remotes; blocked: the open issues it waits on
 // an issue's row: its repo (several remotes: upstream's #42 isn't origin's), who has it and the PRs that close it (#12
 // draft), so you don't start what someone already does
-const refSub = (r: Ref) => [r.repo, r.kind, r.assignees?.length ? r.assignees.map(a => `@${a}`).join(', ') : '', r.prs?.length ? r.prs.map(q => `#${q.number} ${q.state}`).join(', ') : ''].filter(Boolean).join(' · ')
+const refSub = (r: Ref) => [r.repo, r.kind, r.closed && 'closed', r.assignees?.length ? r.assignees.map(a => `@${a}`).join(', ') : '', r.prs?.length ? r.prs.map(q => `#${q.number} ${q.state}`).join(', ') : ''].filter(Boolean).join(' · ')
 // the rows a trigger offers, 8 at most: files (changed ones first when nothing is typed), refs by number or title words,
 // templates by name
 // U21: a mention's name or handle has the words typed (a space in them: a - in the handle)
@@ -1108,7 +1108,7 @@ function mentionRows(ms: Mention[], q: string, max: number) {
   return hits.filter(m => keep.has(m)).map(m => ({ label: m.label, sub: `${m.sub} · @${m.token}`, value: `@${m.token}`, group: group(m), ...(m.off && { off: m.off }) }))
 }
 export type AgentCommand = { name: string; sub: string; skill?: boolean; plugin?: string; builtin?: boolean } // the daemon's agentCommands: /name (codex's skills $name)
-export function completions(t: Trigger, o: { files?: string[]; changed?: string[]; refs?: Ref[]; templates?: Template[]; commands?: AgentCommand[]; mentions?: Mention[]; secret?: boolean; lines?: Record<string, number> /* files' line counts, the ones read */ }, max = 8): { label: string; hits?: number[]; sub?: string; value: string; template?: Template; group?: string; off?: string; blocked?: number; secret?: true; file?: string /* with a line range: the file's path alone */; range?: string; past?: number /* its lines: the range starts after them, left out */ }[] {
+export function completions(t: Trigger, o: { files?: string[]; changed?: string[]; refs?: Ref[]; older?: Ref[] /* F120: GitHub's search for its words: under the ones already here */; templates?: Template[]; commands?: AgentCommand[]; mentions?: Mention[]; secret?: boolean; lines?: Record<string, number> /* files' line counts, the ones read */ }, max = 8): { label: string; hits?: number[]; sub?: string; value: string; template?: Template; group?: string; off?: string; blocked?: number; secret?: true; file?: string /* with a line range: the file's path alone */; range?: string; past?: number /* its lines: the range starts after them, left out */ }[] {
   const q = t.q.toLowerCase()
   // Reader's: workspaces and projects; a bot's chat's and Laki AI's: bots too. U173: with files, those first (6 at most)
   const named = t.ch === '@' && o.mentions ? mentionRows(o.mentions, q, Math.max(max, 12)) : undefined
@@ -1122,10 +1122,9 @@ export function completions(t: Trigger, o: { files?: string[]; changed?: string[
   }
   if (t.ch === '#') {
     const words = q.replace(/^#/, '').split(/\s+/).filter(Boolean)
-    return (o.refs ?? [])
-      .filter(r => words.every(w => String(r.n).startsWith(w) || r.title.toLowerCase().includes(w) || !!r.repo?.toLowerCase().includes(w))) // its repo's name too: #upstream 42
-      .slice(0, max)
-      .map(r => ({ label: `#${r.n} ${r.title}`, sub: refSub(r), value: r.url, ...(r.blocked && { blocked: r.blocked }) }))
+    const row = (r: Ref) => ({ label: `#${r.n} ${r.title}`, sub: refSub(r), value: r.url, ...(r.blocked && { blocked: r.blocked }) })
+    const here = (o.refs ?? []).filter(r => words.every(w => String(r.n).startsWith(w) || r.title.toLowerCase().includes(w) || !!r.repo?.toLowerCase().includes(w))).slice(0, max) // its repo's name too: #upstream 42
+    return [...here.map(row), ...(o.older ?? []).filter(r => !here.some(h => h.url === r.url)).slice(0, max - here.length).map(r => ({ ...row(r), group: 'Older' }))]
   }
   // #1: Laki's own /secret first (a box that attaches secrets), then your templates, then the agent's own commands and
   // skills (picked: /name as typed for the agent to run)

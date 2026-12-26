@@ -20,7 +20,7 @@ import { DATA_SECRETS } from '../src/daemon/dir.ts'
 import { scanStats, statFiles, stats } from '../src/daemon/files.ts'
 import { state } from '../src/daemon/core.ts'
 import { fillTemplate as fillPrTemplate } from '../src/shared/prTemplate.ts'
-import { bgDoneOf, imageFit, imageSides, movedBlocks, quoteOf, findHits, paletteKey, foldersOf, fuzzyFiles, hunkNext, lastStep, shipPrimary, silentFor, toolSummary, midCut, pickProject, readerShown, retrying, retryText, reviewList, triggerAt } from '../src/renderer/src/text.ts'
+import { completions, bgDoneOf, imageFit, imageSides, movedBlocks, quoteOf, findHits, paletteKey, foldersOf, fuzzyFiles, hunkNext, lastStep, shipPrimary, silentFor, toolSummary, midCut, pickProject, readerShown, retrying, retryText, reviewList, triggerAt } from '../src/renderer/src/text.ts'
 import { FIND, findKey, freshOf } from '../src/shared/settingsMap.ts'
 import { sendIs, setSendKey } from '../src/shared/keys.ts'
 import { repoOf } from '../src/daemon/codespace.ts'
@@ -3056,4 +3056,10 @@ test('C49: queueMerge: all, one up, a /command in the middle, another\'s message
   assert.equal(queueMerge(all, 3, all), undefined, 'nor is one joined to it')
   assert.deepEqual(queueMerge(['a', 'b', 'c'], 'all', ['a', 'c']), undefined, "a bot's between")
   assert.equal(queueMerge(['a'], 'all', ['a']), undefined)
+})
+
+test("F120: #'s rows: what's here first and in place, GitHub's older ones after it, none twice, 8 in all", () => {
+  const ref = (n: number, title: string, o: object = {}) => ({ n, title, url: `u${n}`, kind: 'issue' as const, ...o })
+  const rows = completions({ ch: '#', q: 'login', from: 0 }, { refs: [ref(90, 'Login page'), ref(80, 'Cart')], older: [ref(2, 'Login loops', { closed: true }), ref(90, 'Login page')] })
+  assert.deepEqual(rows.map(r => [r.label, r.sub, r.group]), [['#90 Login page', 'issue', undefined], ['#2 Login loops', 'issue · closed', 'Older']])
 })

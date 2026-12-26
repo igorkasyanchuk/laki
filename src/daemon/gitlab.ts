@@ -123,9 +123,12 @@ export async function glabIssue(at: At, n: string, comments = false) {
   return { number: Number(i.iid), title: String(i.title ?? ''), body: typeof i.description === 'string' ? i.description : '', url: String(i.web_url ?? ''), comments: notes.map(x => ({ author: String(x.author?.username ?? 'ghost'), at: String(x.created_at ?? ''), body: String(x.body ?? ''), ...(/^(project|group)_\d+_bot/.test(x.author?.username ?? '') && { bot: true }) })) }
 }
 // the # list's: open issues, with who is assigned (no MRs that close them: GitHub's only)
-export async function glabIssues(at: At) {
-  const list = JSON.parse((await glab(at, ['issue', 'list', '--output', 'json'], 30000).catch(e => Promise.reject(new Error(glabSays(e, 'the repo'))))) || '[]')
-  return (Array.isArray(list) ? (list as { iid?: unknown; title?: unknown; web_url?: unknown; assignees?: unknown }[]) : []).map(x => ({ number: Number(x.iid), title: String(x.title ?? ''), url: String(x.web_url ?? ''), assignees: (Array.isArray(x.assignees) ? (x.assignees as ({ username?: unknown } | null)[]) : []).map(a => String(a?.username ?? '')), prs: [] as { number: number; url: string; state: 'open' | 'draft' | 'merged' | 'closed' }[] }))
+// q (F120): the open ones with its words, or one by its number, closed too
+export async function glabIssues(at: At, q = '') {
+  const one = /^\d+$/.test(q)
+  const got = JSON.parse((await glab(at, one ? ['issue', 'view', q, '--output', 'json'] : ['issue', 'list', ...(q ? ['--search', q] : []), '--output', 'json'], 30000).catch(e => Promise.reject(new Error(glabSays(e, 'the repo'))))) || '[]')
+  const list = one ? [got] : got
+  return (Array.isArray(list) ? (list as { state?: unknown; iid?: unknown; title?: unknown; web_url?: unknown; assignees?: unknown }[]) : []).map(x => ({ number: Number(x.iid), title: String(x.title ?? ''), url: String(x.web_url ?? ''), assignees: (Array.isArray(x.assignees) ? (x.assignees as ({ username?: unknown } | null)[]) : []).map(a => String(a?.username ?? '')), prs: [] as { number: number; url: string; state: 'open' | 'draft' | 'merged' | 'closed' }[], ...(x.state === 'closed' && { closed: true as const }) }))
 }
 // Ship's last line: the branch's MR, else a new one filled from its commits (and $LAKI_MADE marks it new: ship.ts bodyKeep)
 // into the workspace's base (or the Ship sheet's); its title and description, draft and reviewers when the sheet gave them

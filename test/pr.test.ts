@@ -732,6 +732,18 @@ test('a diff line comment on the PR: gh api with the head commit, a line not in 
   rmSync(join(gh, 'nodeps'))
   writeFileSync(join(gh, 'issues.json'), '{}')
   assert.equal((await rig.rpc('issueList', { project: p.id })).length, 2) // a minute's
+  // F120: an older one, by words (GitHub's search: a filter typed is a word) or by its number, a closed one too; none by
+  // that number: none; the count; a failure leaves the list as it was
+  const seen = (l: any[]) => l.map(x => [x.number, x.closed])
+  writeFileSync(join(gh, 'repo'), 'o/r\n')
+  await assert.rejects(rig.rpc('issueList', { project: p.id, q: 'login' }), /gh: /)
+  writeFileSync(join(gh, 'issuesearch.json'), JSON.stringify({ data: { search: { nodes: [{ number: 2, title: 'Login loops', url: 'https://github.com/o/r/issues/2', state: 'OPEN' }, {}] } } }))
+  assert.deepEqual(seen(await rig.rpc('issueList', { project: p.id, q: 'login is:closed repo:x/y "a' })), [[2, undefined]])
+  assert.match(log(), /-f q=repo:o\/r is:issue is:open in:title,body "login" "is" "closed" "repo" "x\/y" "a" -f/)
+  writeFileSync(join(gh, 'issueone-3.json'), JSON.stringify({ data: { repository: { issue: { number: 3, title: 'Old', url: 'https://github.com/o/r/issues/3', state: 'CLOSED' } } } }))
+  assert.deepEqual(seen(await rig.rpc('issueList', { project: p.id, q: '#3' })), [[3, true]])
+  assert.deepEqual(await rig.rpc('issueList', { project: p.id, q: '99' }), [])
+  assert.equal((await rig.rpc('issueList', { project: p.id, count: true })).list.length, 2)
   assert.match(log(), /gh api graphql -F owner=\{owner\} -F name=\{repo\} -f query=.*closedByPullRequestsReferences/)
   assert.ok((await rig.rpc('files', { project: p.id })).files.includes('README.md'))
 })

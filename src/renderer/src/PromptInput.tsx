@@ -3,6 +3,7 @@
 // a folder dropped in is its path, typed in), and voice: macOS dictation, or Settings › Voice's cloud (voice.ts). Its
 // toolbar, as Claude's: + (images), the mic and its ⌄ (start, the microphone and language, or Voice's settings), then
 // tools (the caller's pickers) on the right. App.tsx passes in how the daemon saves an image and how dictation starts.
+import { hasCap } from '../../shared/caps'
 import { Fragment, lazy, Suspense, type ReactNode, type Ref as ReactRef, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
 import { type ImproveAt, useImprove } from './Improve'
 import { type ActionFile, type ArtPick, stripHidden, type Template, templatesFor, type View } from '../../shared/types'
@@ -214,6 +215,7 @@ export type Complete = {
   files?: () => Promise<{ files: string[]; changed?: string[] }>
   lines?: (path: string) => Promise<number | undefined> // how many lines one of them has (@app.ts#10-25); undefined: not known
   refs?: () => Promise<Ref[]>
+  older?: (q: string) => Promise<Ref[]> // F120: issues past the newest 50, by GitHub's own search
   templates?: () => Template[]
   commands?: () => Promise<AgentCommand[]> // the agent's own commands and skills, under the templates
   agent?: string // whose commands: another agent's are read anew (the files and refs stay)
@@ -259,9 +261,19 @@ export function useComplete(box: RefObject<HTMLTextAreaElement | null>, complete
     setGot(g => ({ ...g, err: undefined, loading: true }))
     ;(k === 'files' ? complete.files!().then(r => put({ files: r.files.slice(0, 20000), changed: r.changed })) /* T17: 20,000 at most */ : k === 'refs' ? complete.refs!().then(refs => put({ refs })) : complete.commands!().then(commands => put({ commands }))).catch(e => ((read.current[rk] = 0), put({ err: String(e?.message ?? e) })))
   }, [trig?.ch, whose, complete?.agent])
+  // F120: few of the refs here have the words: the older issues that do, once typing rests; an answer for other words is dropped
+  const ask = trig?.ch === '#' ? trig.q.replace(/^#/, '').trim() : ''
+  const [older, setOlder] = useState<{ key: string; refs: Ref[] }>()
+  const olderKey = `${whose}\n${ask}`
+  const few = !!ask && !!got.refs && completions(trig!, { refs: got.refs }).length < 3
+  useEffect(() => {
+    if (!few || !complete?.older || (ask.length < 2 && !/^\d+$/.test(ask))) return
+    const t = setTimeout(() => void complete.older!(ask).then(refs => setOlder({ key: olderKey, refs }), () => {}), 300) // it failed: what's here stays
+    return () => clearTimeout(t)
+  }, [few, olderKey])
   useEffect(() => setGot(g => (g.commands ? { ...g, commands: undefined } : g)), [complete?.agent]) // another agent picked: not the last one's
   const shown = trig && trig.from !== shut ? trig : null
-  const rows = shown ? completions(shown, { ...got, mentions: shown.ch === '@' ? complete?.mentions?.() : undefined, templates: shown.ch === '/' ? complete?.templates?.() : undefined, commands: shown.ch === '/' ? got.commands : undefined, secret: !!onSecret }) : []
+  const rows = shown ? completions(shown, { ...got, older: older?.key === olderKey ? older.refs : undefined, mentions: shown.ch === '@' ? complete?.mentions?.() : undefined, templates: shown.ch === '/' ? complete?.templates?.() : undefined, commands: shown.ch === '/' ? got.commands : undefined, secret: !!onSecret }) : []
   // the lit file's lines, once a range is typed after it: one past its end isn't put in
   const lined = rows[Math.min(lit, rows.length - 1)]?.file
   useEffect(() => {
@@ -320,7 +332,8 @@ export function completeOf(view: View | null, o: { ws?: string; project?: string
   const w = o.ws ? view?.workspaces.find(x => x.id === o.ws) : undefined
   const proj = view?.projects.find(x => x.id === (w?.project ?? o.project))
   if (!view || !proj || proj.kind) return undefined
-  type Item = { number: number; title: string; url: string; assignees?: string[]; prs?: { number: number; state: string }[]; repo?: string; blocked?: number } // an issue's: who has it, the PRs that close it, the open issues it waits on; repo: several GitHub remotes'
+  type Item = { number: number; title: string; url: string; assignees?: string[]; prs?: { number: number; state: string }[]; repo?: string; blocked?: number; closed?: true } // an issue's: who has it, the PRs that close it, the open issues it waits on; repo: several GitHub remotes'
+  const issueRef = (x: Item): Ref => ({ n: x.number, title: x.title, url: x.url, kind: 'issue', assignees: x.assignees, prs: x.prs, repo: x.repo, blocked: x.blocked, ...(x.closed && { closed: true }) })
   return {
     key: w?.id ?? proj.id,
     agent: o.agent,
@@ -330,9 +343,10 @@ export function completeOf(view: View | null, o: { ws?: string; project?: string
       proj.git !== false
         ? () =>
             Promise.all([api.call<Item[]>('prList', { project: proj.id, who: 'all' }), api.call<Item[]>('issueList', { project: proj.id }).catch(() => [] as Item[])]).then(([prs, issues]) =>
-              [...prs.map(x => ({ n: x.number, title: x.title, url: x.url, kind: 'PR' as const, repo: x.repo })), ...issues.map(x => ({ n: x.number, title: x.title, url: x.url, kind: 'issue' as const, assignees: x.assignees, prs: x.prs, repo: x.repo, blocked: x.blocked }))].sort((a, b) => b.n - a.n),
+              [...prs.map(x => ({ n: x.number, title: x.title, url: x.url, kind: 'PR' as const, repo: x.repo })), ...issues.map(issueRef)].sort((a, b) => b.n - a.n),
             )
         : undefined,
+    older: proj.git !== false && hasCap(view, 'issues.q') ? q => api.call<Item[]>('issueList', { project: proj.id, q }).then(l => l.map(issueRef)) : undefined,
     templates: () => templatesFor(view.settings?.templates, proj.config?.templates, proj.repoTemplates),
     commands: o.agent ? () => api.call<AgentCommand[]>('agentCommands', { agent: o.agent!, project: proj.id }) : undefined, // none of its own (a shell): []
   }
