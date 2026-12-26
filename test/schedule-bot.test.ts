@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { providerDown } from '../src/daemon/aiRetry.ts'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
 test("schedule: a task for a bot asks its chat at its time, ends with its answer; waits past its spend a day; the user's alone; a report to a bot; its bot gone: off", async t => {
@@ -149,4 +150,121 @@ test('W66: a routine past its time ends its own turn: your thread beside it goes
   await until(() => busy(main), 'the newer one at work')
   await rig.rpc('scheduleTick', { now: (await run()).askAt + 120_000 })
   assert.equal((await next).text, 'Newer.')
+})
+
+test("A139: a routine's ask and another bot's message are asked again when the provider fails before a tool ran, over a restart too; after the last try one failed run that never turns the task off; after a tool call not again", async t => {
+  const down = { status: 529, error: { message: 'Overloaded' } }
+  const next: object[] = [] // what the model says, in turn; none left: Fine.
+  let model: (said: string) => object | undefined = () => undefined
+  const or = await openrouter(t, [], b => model(JSON.stringify(b.messages.at(-1))) ?? next.shift() ?? reply({ content: 'Fine.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_RUN_ENDED_MS: '100', LAKI_BOT_RETRY_MS: '300,300,300', LAKI_AI_RETRY_MS: 'none' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper', projects: [p.id] })
+  const s = await rig.rpc('scheduleSet', { askBot: bot.id, prompt: 'Check my PRs', when: 'every day at 9am', name: 'Sweep' })
+  const runs = async () => ((await rig.rpc('state')).runs ?? []).filter((r: any) => r.schedule === s.id)
+  const chat = async (id = bot.id) => (await rig.rpc('aiState', { chat: `bot:${id}` })).chat
+  let day = s.next
+  const tick = async () => (await rig.rpc('scheduleTick', { now: day }), (day += 86400e3))
+
+  next.push(down)
+  await tick()
+  await until(async () => /waits: .*529|waits: .*Overloaded/.test((await runs())[0]?.what ?? ''), 'its row says why it waits')
+  const done = await until(async () => (await runs()).find((r: any) => r.state === 'done'), 'done')
+  assert.deepEqual([done.said, /waits/.test(done.what)], ['Fine.', false])
+  assert.equal((await chat()).filter((m: any) => m.role === 'user').length, 1, 'one ask, no error left in its chat')
+  assert.ok(!(await chat()).some((m: any) => m.role === 'error'))
+
+  // always down, three days: a failed run each, the task stays on
+  for (let d = 0; d < 3; d++) {
+    next.push(down, down, down, down)
+    const n = or.hits.length
+    await tick()
+    await until(async () => (await runs()).filter((r: any) => r.state === 'failed').length === d + 1, `day ${d}: failed`)
+    assert.equal(or.hits.length - n, 4)
+  }
+  const now = (await rig.rpc('state')).schedules.find((x: any) => x.id === s.id)
+  assert.deepEqual([now.on, now.fails], [true, undefined])
+
+  // after a tool call: not asked again
+  next.push(reply({ content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_state', arguments: '{}' } }] }), down)
+  const n = or.hits.length
+  await tick()
+  await until(async () => (await runs()).filter((r: any) => r.state === 'failed').length === 4, 'failed at once')
+  await sleep(500)
+  assert.equal(or.hits.length - n, 2)
+
+  // a restart while it waits: goes on from there
+  await rig.stop()
+  rig.env.LAKI_BOT_RETRY_MS = '2500,300,300'
+  await rig.start()
+  next.push(down)
+  await tick()
+  await until(async () => (await runs()).some((r: any) => r.state === 'running' && /waits/.test(r.what)), 'waits')
+  await rig.stop()
+  await rig.start()
+  await until(async () => (await runs()).filter((r: any) => r.state === 'done').length === 2, 'done after the restart')
+
+  // another bot's message: answered after one failure, its sender hears once
+  const b2 = await rig.rpc('botAdd', { name: 'Lead' })
+  let asked = 0
+  model = said => (/ask Helper/.test(said) ? reply({ content: '', tool_calls: [{ id: 'c2', type: 'function', function: { name: 'laki_bot_message', arguments: JSON.stringify({ to: 'Helper', text: 'How many PRs?' }) } }] }) : /How many PRs/.test(said) && !/Four are open/.test(said) && !/"role":"tool"/.test(said) ? (asked++ ? reply({ content: 'Four are open.' }) : down) : undefined)
+  await rig.rpc('botAsk', { id: b2.id, text: 'ask Helper' })
+  await until(async () => (await chat(b2.id)).some((m: any) => /Four are open/.test(m.text)), 'the answer', 30000)
+  assert.equal((await chat(b2.id)).filter((m: any) => m.laki && /Four are open/.test(m.text)).length, 1)
+  assert.equal(asked, 2)
+})
+
+test('A139: what counts as the provider down: a 5xx, overloaded, a 429, the network; never a plan limit, a key, a sign-in, a Stop or a number in passing', () => {
+  for (const m of ['API Error: 529 {"type":"overloaded_error"}', 'OpenRouter: HTTP 502', 'error 429', 'fetch failed', 'read ECONNRESET', '503 Service Unavailable']) assert.equal(providerDown(new Error(m)), true, m)
+  for (const m of ["You've hit your limit · resets in 3 seconds", 'no OpenRouter API key', 'stopped', 'Failed to authenticate: OAuth token revoked', '500 files changed', 'exit 1']) assert.equal(providerDown(new Error(m)), false, m)
+})
+
+test("R179: a routine's Done: while an agent of the bot's still runs is asked about once, in the same run; still so: the run failed with why, the task on; a true one is done", async t => {
+  const last = (b: any) => JSON.stringify(b.messages.at(-1))
+  let second = 'Done: all three checks were looked at and every one of them is green now.'
+  const or = await openrouter(t, [], b => reply({ content: last(b).includes('Not done yet') ? second : last(b).includes('Routine') ? 'Done: all three checks were looked at and every one of them is green.' : 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_RUN_ENDED_MS: '100' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper', projects: [p.id] })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'deps', bot: bot.id, botKey: BOT_KEY })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  await until(async () => (await rig.tab(ws.id)).status === 'idle', 'up')
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  const s = await rig.rpc('scheduleSet', { askBot: bot.id, prompt: 'Look at the checks', when: 'every day at 9am', name: 'Checks' })
+  const runs = async () => ((await rig.rpc('state')).runs ?? []).filter((r: any) => r.schedule === s.id)
+  await rig.rpc('scheduleTick', { now: s.next })
+  const [run] = await until(async () => (l => l[0] && l[0].state !== 'running' && l)(await runs()), 'its run over')
+  assert.deepEqual([run.state, run.said], ['failed', "its Done: doesn't hold: claude: x still running (deps)"])
+  assert.equal(or.hits.filter((h: any) => last(h.body).includes('Not done yet')).length, 1, 'asked about once')
+  const now = (await rig.rpc('state')).schedules.find((x: any) => x.id === s.id)
+  assert.deepEqual([now.on, now.fails], [true, undefined])
+  // the second answer takes it back: the run is what it says
+  second = 'Two are green, the third waits on the agent in deps.'
+  await rig.rpc('scheduleTick', { now: s.next + 86400e3 })
+  const done = await until(async () => (await runs()).find((r: any) => r.state === 'done'), 'done')
+  assert.equal(done.said, second)
+})
+
+test("A181: a routine at its bot's plan limit waits for the reset, no failed run, and runs then", async t => {
+  let till = 0
+  const or = await openrouter(t, [], () => (Date.now() < till ? { status: 429, error: { message: `You've hit your usage limit. Try again in ${Math.ceil((till - Date.now()) / 1000)} seconds.` } } : reply({ content: 'All green.' })))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_AI_RETRY_MS: 'none' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const s = await rig.rpc('scheduleSet', { askBot: bot.id, prompt: 'Look at the checks', when: 'every day at 9am', name: 'Checks' })
+  till = Date.now() + 4000
+  await rig.rpc('scheduleTick', { now: s.next })
+  const run = async () => ((await rig.rpc('state')).runs ?? []).find((r: any) => r.schedule === s.id)
+  await until(async () => (await rig.rpc('state')).bots[0].tasksHeld?.length === 1, 'held')
+  assert.match((await rig.rpc('state')).bots[0].tasksHeld[0].words, /plan limit, resets at/)
+  assert.equal((await run()).state, 'running')
+  await until(async () => (await run()).state === 'done', 'run after the reset')
+  assert.equal(or.hits.length, 2)
+  assert.equal((await rig.rpc('state')).schedules[0].fails, undefined)
 })

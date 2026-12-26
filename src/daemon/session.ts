@@ -350,6 +350,19 @@ export class Session {
     return out.join('\n')
   }
 
+  // R184: the same lines without what's drawn dim or under the cursor block (an agent's hint in its empty box: core's
+  // boxEmpty), its prompt mark and borders kept
+  litText(lines: number): string {
+    const b = this.term.buffer.active
+    let end = b.length
+    while (end > 0 && !b.getLine(end - 1)?.translateToString(true).trim()) end--
+    const row = (i: number) => {
+      const l = b.getLine(i)
+      return Array.from({ length: l?.length ?? 0 }, (_, x) => (c => (!c || !c.getWidth() ? '' : (c.isDim() || c.isInverse()) && !/[>❯›│|╰└─━]/.test(c.getChars()) ? ' ' : c.getChars() || ' '))(l!.getCell(x))).join('').trimEnd()
+    }
+    return Array.from({ length: Math.min(lines, end) }, (_, i) => row(Math.max(0, end - lines) + i)).join('\n')
+  }
+
   // A1 (laki screen --reply): the turn of an agent whose chat Laki doesn't read (agy, grok; opencode's while it works),
   // from the Enter that began it (turnMark): on the normal screen the mirror's own lines below that line (a marker, kept
   // in place as the scrollback is trimmed); on the alternate screen (a full-screen TUI keeps only what fits) the rows it

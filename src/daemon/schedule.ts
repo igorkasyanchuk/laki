@@ -1,5 +1,7 @@
 // prompts for later: the board's to-dos, the calendar's reminders and scheduled tasks. core.ts imports it, and its users import it directly.
 
+import { againstErr } from '../shared/botDone.ts'
+import { providerDown } from './aiRetry.ts'
 import { skipEnded, startBegan, startSent, startTick, startWire } from './runCheck.ts'
 import { permClamp, runPerm } from './agentWaits.ts'
 import { TIDY_ACTION } from '../shared/memoryTidy.ts'
@@ -17,12 +19,13 @@ import { accountFor, usageWho } from './accounts.ts'
 import { lockedNotice } from './alerts.ts'
 import { capOver, dayOver } from './cap.ts'
 import { keysLocked, onKeys, wrapping } from './keychain.ts'
-import { addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, modeNow, SAFE_GIT, onGitHub, presetNamed, presetOf, prOf, projectArchived, run, save, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnStarts, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
+import { adopted, runHooks, addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, modeNow, SAFE_GIT, onGitHub, presetNamed, presetOf, prOf, projectArchived, run, save, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnStarts, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
 import { keptEnv } from '../shared/env.ts'
 import { fenced, fillAway, fillEvent, plain, untrusted } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
 import { repoOf } from './inbound.ts'
 import { redact, redactDeep } from './share.ts'
+import { lastKept } from './reply.ts'
 import { lowBattery } from './battery.ts'
 import { dir } from './dir.ts'
 import { usage } from './usage.ts'
@@ -206,7 +209,7 @@ function archiveSet(s: Schedule, on: boolean) {
 // why one can't run now (botMay: Bots off, it's off, its spend a day), its ask (waits for its chat), its Stop, a
 // report's line for it (false: it's gone or off)
 // W7: say, a line of the bot's own in its chat (its routine's events past their most a day)
-export const botHooks: { held?: (id: string, o: { run?: string; schedule?: string }) => string | undefined /* A131: a run that waits for its bot's spend or plan: why, till when */; may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }, keep?: { run: string }) => Promise<{ text?: string }>; stop?: (id: string, run: string) => void; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void; tidy?: (id: string) => Promise<string> /* W5: Tidy memory's run (botWork.ts botTidy) */ } = {}
+export const botHooks: { held?: (id: string, o: { run?: string; schedule?: string }) => string | undefined /* A131: a run that waits for its bot's spend or plan: why, till when */; may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }, keep?: { run: string }) => Promise<{ text?: string; against?: string }>; stop?: (id: string, run: string) => void; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void; tidy?: (id: string) => Promise<string> /* W5: Tidy memory's run (botWork.ts botTidy) */ } = {}
 function botOf(s: { askBot?: string | null }) {
   if (!s.askBot) return void delete (s as Schedule).askBot
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
@@ -1307,7 +1310,7 @@ const deadline = (s: Schedule, now: number) => Math.min(s.next ?? now + 12 * 360
 // work), no open PR, not pinned, no agent working or asking; the rest kept and counted (the row says so). Archive, never
 // delete: the branch stays, Restore brings it back, its log entry still links to it
 const KEEP = 5
-const working = (w: Workspace) => tabsOf(w.id).some(t => t.kind === 'agent' && ['running', 'waiting'].includes(tabStatus(t.id)))
+const working = (w: Workspace) => tabsOf(w.id).some(t => t.kind === 'agent' && (['running', 'waiting'].includes(tabStatus(t.id)) || !!t.queue?.length)) // R183: a message still queued: an archive drops it
 const keeps = (w: Workspace) => !!w.pinned || prOf(w.id)?.state === 'OPEN' || working(w) || !!state.runs?.some(r => r.goesOn && r.ws === w.id)
 const archiveRun = (w: Workspace, why: string) =>
   wsArchive(w.id, { ifClean: true }).then(
@@ -1374,7 +1377,7 @@ export function askBotRun(r: ScheduleRun, b: { id: string }, prompt: string) {
   const s = state.schedules?.find(x => x.id === r.schedule)
   const id = r.id
   botHooks.ask!(b.id, `[Routine: ${s?.name ? stamp(s.name, r.at) : r.name}]\n${prompt}`, () => botRunBegan(id), { origin: r.event ? 'an event' : 'a routine', memo: { kind: 'routine', ref: r.schedule, label: s?.name || r.name } }, { run: id }).then(
-    a => botEnded(id, a.text),
+    a => botEnded(id, a.text, againstErr(a)),
     e => botEnded(id, undefined, e),
   )
 }
@@ -1572,7 +1575,7 @@ async function startRun(s: Schedule, now: number, o: RunOpts): Promise<ScheduleR
         else {
           const text = varsIn(live, prompt)
           const sent = send({ target: live.id, text, whenIdle: tracked(live) })
-          given.set(r.id, { at: Date.now(), ...('queued' in sent && { text }) })
+          r.given = { at: Date.now(), key: textKey(text) } // sent straight too: one put back in the queue (its agent gone, a restart before its Enter) is unsent again
           r.what = 'queued' in sent ? `queued for its tab, ${live.name} (it was working)` : `sent to its tab, ${live.name}`
         }
       } else {
@@ -1582,6 +1585,8 @@ async function startRun(s: Schedule, now: number, o: RunOpts): Promise<ScheduleR
         r.what = `started ${s.fresh ? 'fresh ' : ''}in a new tab, ${t.name}${its.length ? ` (${its[0].name} there has another ${unlike(s, its[0])})` : ''}`
       }
     }
+    // a new tab's prompt that waits in its queue (typed in once its agent is ready): unsent till then
+    if (r.tab && !r.given) (q => q && (r.given = { at: Date.now(), key: textKey(q) }))(state.tabs.find(t => t.id === r.tab)?.queue?.[0])
     // R8: over a spend cap (cap.ts): its prompt is in its tab's queue, typed in as the cap lifts; said first, not a failure
     if (r.tab && r.ws && capOver(r.ws)) r.what = `waits: over ${dayOver() ? "today's spend cap" : "its workspace's spend cap"} (${r.what})`
     if (r.tab && s.maxUsd) r.cost0 = tabCost(r.tab)
@@ -2001,14 +2006,14 @@ export function eventsText(items: Gathered['items']) {
 }
 function gatherTo(tab: Tab, r: ScheduleRun, words: string, prompt: string): string {
   const item = { words, text: varsIn(tab, prompt) } // its {{branch}}… now: a queued message isn't filled in again
-  given.set(r.id, { at: Date.now() }) // now, not as it's typed in: it may join a queued one after the turn before ended
+  r.given = { at: Date.now() } // now, not as it's typed in: it may join a queued one after the turn before ended
   const g = gathered.get(tab.id)
   const at = g?.text ? (tab.queue?.lastIndexOf(g.text) ?? -1) : -1 // still waiting in its queue (not typed in, not taken out)
   if (g && (g.timer || at >= 0)) {
     g.items.push(item)
     g.runs.push(r)
     for (const x of g.runs) x.gatherId = g.runs[0].id
-    if (at >= 0) (tab.queue![at] = g.text = eventsText(g.items)), save(), changed()
+    if (at >= 0) (tab.queue![at] = g.text = eventsText(g.items)), givenAs(g), save(), changed()
     return `with ${g.items.length - 1} other event${g.items.length === 2 ? '' : 's'} in one message to its tab, ${tab.name}${at >= 0 ? ' (queued: it was working)' : ''}`
   }
   const n: Gathered = { items: [item], runs: [r] }
@@ -2017,7 +2022,7 @@ function gatherTo(tab: Tab, r: ScheduleRun, words: string, prompt: string): stri
     delete n.timer
     const text = eventsText(n.items)
     try {
-      if ('queued' in send({ target: tab.id, text, whenIdle: true })) n.text = text
+      if ('queued' in send({ target: tab.id, text, whenIdle: true })) (n.text = text), givenAs(n), save()
       else gathered.delete(tab.id) // typed in: the next ones are a message of their own
     } catch (e) {
       gathered.delete(tab.id)
@@ -2037,18 +2042,22 @@ function gatherTo(tab: Tab, r: ScheduleRun, words: string, prompt: string): stri
   n.timer.unref?.()
   return `to its tab, ${tab.name}, with any events in the next ${GATHER_MS / 1000} s as one message`
 }
+// how a run's message stands in its tab's queue, kept with the run: a restart finds it there (R178). A hash: the words may be
+// an event's, long, and the runs are in every view
+const textKey = (text: string) => createHash('sha1').update(text).digest('hex').slice(0, 12)
+const givenAs = (g: Gathered) => { for (const x of g.runs) if (x.endedAt === undefined) x.given = { at: x.given?.at ?? Date.now(), key: textKey(g.text!) } }
 // a run whose message is still held (a gathered one's window) or waiting in its tab's queue: a turn that ends now isn't its
-const given = new Map<string, { at: number; text?: string }>() // by its run, a prompt given to a tab that was there: when, and as it stands in the queue (a gathered one's: gathered). ponytail: in memory, as gathered
 export const unsent = (r: ScheduleRun) => {
   const g = r.tab ? gathered.get(r.tab) : undefined
   const its = g?.runs.some(x => x.id === r.id) ? g : undefined
   if (its?.timer) return true
   const queue = state.tabs.find(t => t.id === r.tab)?.queue ?? []
   if (its?.text) return queue.includes(its.text)
-  const text = given.get(r.id)?.text
-  const n = text ? queue.filter(t => t === text).length : 0
+  const kept = r.given?.key
+  const n = kept ? queue.filter(t => textKey(t) === kept).length : 0
   // a task's prompt is often the same each time: n of it wait, the newest n runs' (the queue goes oldest first)
-  return n > 0 && state.runs!.filter(x => x.tab === r.tab && given.get(x.id)?.text === text).slice(0, n).some(x => x.id === r.id)
+  const key = (x: ScheduleRun) => x.gatherId ?? x.id // events in one message: one of the queue's
+  return n > 0 && [...new Set(state.runs!.filter(x => x.tab === r.tab && x.given?.key === kept).map(key))].slice(0, n).includes(key(r))
 }
 // the daemon stopping: each message still held goes to its tab's queue (state.json), typed in as it's free after the start
 export function gatherFlush() {
@@ -2057,10 +2066,40 @@ export function gatherFlush() {
     clearTimeout(g.timer)
     delete g.timer
     const tab = state.tabs.find(t => t.id === id)
-    if (tab) tab.queue = [...(tab.queue ?? []), eventsText(g.items)]
+    g.text = eventsText(g.items)
+    if (tab) tab.queue = [...(tab.queue ?? []), g.text]
+    givenAs(g) // R178: theirs still after the start
   }
   gathered.clear()
   save()
+}
+// R178: the runs of tabs that can't finish them any more: archived, deleted or closed by you (stopped), its agent's process
+// gone or Laki restarted (failed): ended with why, told like every end, their places given to ones waiting
+export function runTabGone(tabs: readonly string[], why: string, how: 'stopped' | 'failed' = 'stopped') {
+  const its = (state.runs ?? []).filter(r => r.tab && tabs.includes(r.tab) && underWay(r) && !(how === 'failed' && unsent(r))) // one still in its tab's queue goes as the tab is up again
+  if (!its.length) return
+  const was = new Map(its.map(r => [r.id, r.state]))
+  for (const r of its) {
+    const g = r.goesOn?.on ? undefined : r.goesOn // W48: cut off at a limit or an error, nothing of it begun since: that's what failed it
+    if (r.start?.is === 'working') delete r.start
+    delete r.goesOn, delete r.given, sentText.delete(r.id)
+    Object.assign(r, { state: g ? 'failed' : how, endedAt: clock(), said: g ? `${why} after ${cutBy(g)}` : why })
+  }
+  log(`scheduled run${its.length === 1 ? '' : 's'} ${its.map(r => r.id).join(', ')}: ${how}: ${why}`)
+  save(), changed()
+  for (const r of oneEach(its)) ranTold(r, was.get(r.id)), afterEnded(r)
+  lineNext()
+}
+// as the daemon starts, its tabs restored: a run under way whose tab is gone, archived or came back as a new process with
+// its prompt not waiting there: no turn of its goes on. One in a terminal that lived (adopted) goes on; one whose turn Risk
+// Hold held ends as you say (turns.ts restoreHeldTurns)
+export function runsBack() {
+  const live = (r: ScheduleRun) => {
+    const t = state.tabs.find(x => x.id === r.tab)
+    return !!t && !state.workspaces.find(w => w.id === t.workspace)?.archived && (adopted.has(t.id) || unsent(r) || !!r.goesOn || !!t.riskHeld)
+  }
+  const over = (state.runs ?? []).filter(r => r.tab && !r.flow && underWay(r) && !live(r)).map(r => r.tab!)
+  if (over.length) runTabGone(over, 'Laki restarted during its turn', 'failed')
 }
 const runOfTab = (tab: string, but?: (r: ScheduleRun) => boolean, now = clock()) => state.runs?.find(r => r.tab === tab && r.state !== undefined && recent(r, now) && !unsent(r) && !but?.(r))
 const underWay = (r: ScheduleRun) => r.state === 'running' || r.state === 'waiting'
@@ -2073,6 +2112,7 @@ const oneEach = (runs: ScheduleRun[]) => runs.filter((x, i) => runs.findIndex(y 
 // tab ends; its place goes meanwhile. The tab closed, or nothing begun GOES_LATE after its time: failed (each tick, so
 // through a restart)
 const GOES_LATE = 10 * 60e3
+const cutBy = (g: { why: string }) => (g.why === 'limit' ? 'its plan limit' : 'an API error')
 function goesOnTick(now: number) {
   let some = false
   for (const r of (state.runs ?? []).filter(x => x.goesOn && x.state === 'running')) {
@@ -2088,9 +2128,8 @@ function goesOnTick(now: number) {
     }
     if (!gone && (g.on || now <= g.at + GOES_LATE)) continue
     some = true
-    const what = g.why === 'limit' ? 'its plan limit' : 'an API error'
     const all = [r, ...siblings(r)]
-    for (const x of all) Object.assign(x, { state: 'failed', endedAt: clock(), said: gone ? `its tab closed after ${what}` : `it didn't go on after ${what}` }), delete x.goesOn
+    for (const x of all) Object.assign(x, { state: 'failed', endedAt: clock(), said: gone ? `its tab was closed after ${cutBy(g)}` : `it didn't go on after ${cutBy(g)}` }), delete x.goesOn
     ranTold(r, 'running')
     for (const x of oneEach(all)) {
       const s = state.schedules?.find(y => y.id === x.schedule)
@@ -2121,7 +2160,7 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean, 
   // the runs whose events came in its message: as it, in the same save (told once, by this one)
   const with1 = siblings(r)
   for (const x of with1) Object.assign(x, { state: st, endedAt, ...(said && { said }) })
-  for (const x of [r, ...with1]) if (st !== 'waiting') delete x.goesOn, given.delete(x.id), sentText.delete(x.id)
+  for (const x of [r, ...with1]) if (st !== 'waiting') delete x.goesOn, delete x.given, sentText.delete(x.id)
   else if (x.goesOn) x.goesOn.on = true
   save()
   changed()
@@ -2142,7 +2181,16 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean, 
 }
 // a bot's run ended: its answer (its first line the result), or the ask's failure; stopped at its time limit, it stays so
 // R103: a kept ask's (bots.ts asksBack, after a restart): its run's ask began, or ended
-export const botRunBegan = (id: string) => (run => run && ((run.askAt = clock()), startBegan(run), save()))(state.runs?.find(x => x.id === id))
+export const botRunBegan = (id: string) => (run => run && ((run.askAt = clock()), (run.what = run.what.replace(ASK_WAITS, '')), startBegan(run), save()))(state.runs?.find(x => x.id === id))
+// A139: its provider failed: asked again at `at`; its time limit counts from the try that runs
+const ASK_WAITS = / · waits: [\s\S]*$/
+export function botRunWaits(id: string, why: string, at: number) {
+  const r = state.runs?.find(x => x.id === id)
+  if (!r || r.state !== 'running') return
+  delete r.askAt
+  r.what = `${r.what.replace(ASK_WAITS, '')} · waits: ${why}, tries again at ${new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
+  save()
+}
 export const botRunEnded = (id: string, text?: string, e?: Error) => botEnded(id, text, e)
 function botEnded(id: string, text?: string, e?: unknown) {
   const r = state.runs?.find(x => x.id === id)
@@ -2155,24 +2203,29 @@ function botEnded(id: string, text?: string, e?: unknown) {
   changed()
   ranTold(r, 'running', false, text)
   const s = state.schedules?.find(x => x.id === r.schedule)
-  if (s && !r.asked && !dropped) e ? failedRun(s, `its bot's ask failed: ${said}`) : goodRun(s)
+  const held = !!(e as { against?: true } | undefined)?.against // R179: its Done: didn't hold: failed, but the task isn't to blame
+  if (s && !r.asked && !dropped && !held && !(e && providerDown(e))) e ? failedRun(s, `its bot's ask failed: ${said}`) : goodRun(s) // A139: its provider down is no fault of the task's: never counted to turn it off
   afterEnded(r)
   lineNext()
 }
-// main.ts, as the daemon starts (not as this module loads: core's sets may not be there yet, load-order.test)
+// main.ts, as the daemon starts (not as this module loads: core's sets may not be there yet, load-order.test), before
+// hookSpool: a turn that ended with no daemon to hear it, its terminal kept, ends its run too
 export function runOutcomes() {
   turnStarts.add(costBegins) // C25
   startWire() // R173
+  runHooks.gone = runTabGone // R178
   turnStarts.add(escDrop), turnEnds.add(escDrop) // R127
   const ended = (tab: Tab, but: (r: ScheduleRun) => boolean, st: RunState, last?: string, limit?: boolean, goesOn?: ScheduleRun['goesOn']) => void setTimeout(() => void runEnded(tab, st, last, limit, goesOn, but).catch(e => log(`run ${tab.id}: ${e.message}`)), Number(process.env.LAKI_RUN_ENDED_MS) || 1500).unref?.() // its usage meter is read a second after the end
   turnEnds.add((tab, o) => {
     // the runs this turn isn't: one that waits now (its message is typed in before the 1.5 s are over), one given to the tab since
     const at = Date.now()
     const waits = new Set((state.runs ?? []).filter(r => r.tab === tab.id && unsent(r)).map(r => r.id))
-    const but = (r: ScheduleRun) => waits.has(r.id) || (given.get(r.id)?.at ?? 0) > at
+    const but = (r: ScheduleRun) => waits.has(r.id) || (r.given?.at ?? 0) > at
     unheld(tab, !o.failed && !o.limit, () => ended(tab, but, o.failed || o.limit ? 'failed' : 'done', o.last, !!o.limit && !o.failed, o.limit ? { why: 'limit', at: Math.max(o.limit, clock()) } : o.again ? { why: 'error', at: clock() + o.again } : undefined), () => ended(tab, but, 'stopped', 'you undid its held turn')) // a held one's once you say (Risk Hold)
   })
   turnWaits.add((tab, o) => void runEnded(tab, 'waiting', o.question).catch(e => log(`run ${tab.id}: ${e.message}`)))
+  // held as the last daemon went: before hookSpool, whose own held ends are heard above
+  for (const t of state.tabs) if (t.riskHeld) unheld(t, true, () => void runEnded(t, 'done', lastKept(t.id)).catch(e => log(`run ${t.id}: ${e.message}`)), () => void runEnded(t, 'stopped', 'you undid its held turn').catch(e => log(`run ${t.id}: ${e.message}`)))
 }
 // a workflow's run ended (workflow.ts' end): its task's log entry says how
 export function scheduleFlowEnded(id: string, status: string, why: string) {

@@ -108,7 +108,7 @@ export function wsRemoveOf(r: WsRemoveIn) {
     const kids = view?.workspaces.filter(x => x.parent === w.id && !x.archived) ?? []
     if (kids.length) facts.push({ label: 'On top of it', icon: 'gitBranch', tone: 'warn', value: `${kids.map(wsName).join(', ')}: ${kids.length === 1 ? 'its' : 'their'} base stays ${w.branch} (keep the branch for them)` })
     facts.push({ label: 'Created', icon: 'clock', value: ago(w.created) })
-    const verdict = rmVerdict({ archive, kept: (archive || !!kept) && !w.host && w.codespace === undefined, trash: kept ? trash : undefined, kids: kids.length, cs: stops, worktree: w.kind === 'worktree', dirty: pk.dirty, subs: pk.subs?.length, ignored: pk.ignored?.length, op: pk.op, unseen: pk.unseen, saved: pk.kept, ahead: pk.ahead, unpushed: pk.unpushed, lost: !stops, pr, busy: busy.length, artifacts: w.artifacts ?? 0, keptArts })
+    const verdict = rmVerdict({ archive, kept: (archive || !!kept) && !w.host && w.codespace === undefined, trash: kept ? trash : undefined, kids: kids.length, cs: stops, worktree: w.kind === 'worktree', dirty: pk.dirty, subs: pk.subs?.length, ignored: pk.ignored?.length, op: pk.op, unseen: pk.unseen, saved: pk.kept, ahead: pk.ahead, unpushed: pk.unpushed, lost: !stops, pr, busy: busy.length, queued: tabs.reduce((n, t) => n + (t.queueMine?.length ?? 0), 0), artifacts: w.artifacts ?? 0, keptArts })
     return { facts, verdict }
   }
   // U29: one of several in the sidebar's bulk Delete or Archive: rmFacts' inputs as a row (wsRow.ts) and its RmState

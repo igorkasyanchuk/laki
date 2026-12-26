@@ -30,9 +30,9 @@ type Bridge = {
   conn(): Promise<{ port: number; token: string; refused?: string }> // refused: another Laki's daemon won't take this window (why)
   restartDaemon?(hung?: boolean): Promise<boolean> // main stops the daemon by its pid and starts one from this bundle (one that refused this app's shutdown; hung: one that doesn't answer)
   onDaemonHung?(cb: (hung: boolean) => void): void // main's pings: the daemon hasn't answered 3 in a row (true), or answered again
-  notify(title: string, body: string, tab: string, sound?: string, actions?: NotifyAction[], card?: Card, speak?: string): void
+  notify(title: string, body: string, tab: string, sound?: string, actions?: NotifyAction[], card?: Card, speak?: string, what?: NoteWhat): void
   onSpeak?(cb: (text: string) => void): void // notify's speak, back from main unless the talk key is down ('': stop)
-  asking?(tabs: string[]): void // the tabs that wait (cards on screen)
+  asking?(tabs?: string[], seen?: string[]): void // the tabs that wait (cards on screen, U176: notifications); seen: finishes looked at
   cardGone?(key: string): void // a laki alert over: its card goes
   talkNote?(tab: string, kind: 'done' | 'ask', text: string, alert?: string /* B11: a held turn's card */): void // Q14: an agent's finish or ask to the talk pill's conversation (main's: only while one is open)
   talkOpen?(): Promise<boolean> // Q15: a conversation is open now
@@ -565,15 +565,18 @@ export const openKeptLink = async (url: string) => {
 // card: something you marked important (a workspace, a timer, a reminder) or a laki alert, as a card on screen instead
 // (main's addCard; the app only): ask, a waiting agent's (its diff with it); alert, laki alert's id; tone, the edge's
 // color (ok: a finish, bad: a limit)
+// U176: an agent's notification: its kind (one of a tab replaces its last; an answered ask and a seen finish go), and its
+// workspace, which Notification Center groups it by
+export type NoteWhat = { kind: 'ask' | 'done' | 'other'; ws?: string; name?: string }
 type Card = { image?: string; progress?: { at: number; label?: string }; note?: boolean /* U57: an alert's picture (its name), how far it is, words with its pick */; diff?: string; ask?: boolean; alert?: string; tone?: 'ok' | 'bad' | 'info'; origin?: string; explain?: boolean; secret?: string /* X1: ask.ts secretText */ } // explain: a command ask's ? (Laki AI on)
 // U8: Quiet (the view's dnd, App sets it): nothing is sent, no sound, but an important workspace's ask and a laki alert
 // (their cards: tray.ts quietLets)
 let quiet = false
 export const setQuiet = (on: boolean) => void (quiet = on)
 export { allowTap, setHaptics } from './haptic' // App's, through this import (its lines are counted)
-export function notify(title: string, body: string, tab: string, onClick: () => void, sound?: string, actions?: NotifyAction[], card?: Card, speak?: string) {
+export function notify(title: string, body: string, tab: string, onClick: () => void, sound?: string, actions?: NotifyAction[], card?: Card, speak?: string, what?: NoteWhat) {
   if (quiet && !quietLets(card)) return
-  if (bridge) return bridge.notify(title, body, tab || keepClick(onClick), sound, actions, card, quiet ? undefined : speak)
+  if (bridge) return bridge.notify(title, body, tab || keepClick(onClick), sound, actions, card, quiet ? undefined : speak, what)
   if (!('Notification' in window)) return
   if (Notification.permission === 'default') Notification.requestPermission()
   if (Notification.permission === 'granted') new Notification(title, { body, silent: sound === 'none' }).onclick = onClick

@@ -33,7 +33,7 @@ async function botRig(t: Parameters<typeof fresh>[0]) {
     await until(() => existsSync(file) && JSON.parse(readFileSync(file, 'utf8')).some((x: any) => x.pid === pid && x.lstart), 'kept in procs.json')
     return pid as number
   }
-  return { rig, b, file, start }
+  return { rig, b, file, start, or }
 }
 
 test('R29: a stop ends a bot command that traps SIGTERM (SIGKILL past its grace), procs.json gone', { skip: process.platform !== 'darwin' }, async t => {
@@ -124,4 +124,35 @@ test("S38: a command's card: its folder, that it stays running; Always for it as
   await back
   assert.match(text(or.hits.at(-1)!.body.messages.at(-1)), /The user said no/)
   assert.deepEqual((await rig.rpc('state')).bots.find((x: any) => x.id === b.id).allowTools, ['Bash(echo kept:*)'])
+})
+
+test('A136: a background command that ends by itself is told to its bot once, with its exit code and last lines, secrets masked; one stopped is not; one a restart took back is', { skip: process.platform !== 'darwin' }, async t => {
+  const { rig, b, start, or } = await botRig(t)
+  await rig.rpc('botVaultSet', { id: b.id, name: 'OWN', sites: ['x.example.com'], value: 'fake-vault-value' })
+  const heard = () => or.answers.push(reply({ content: 'Seen.' })) // its wake-up's answer
+  const lines = async () => (await rig.rpc('aiState', { chat: `bot:${b.id}` })).chat.filter((m: any) => m.laki && /background command ended/.test(m.text)).map((m: any) => m.text)
+  await start('sleep 1; echo built; echo fake-vault-value')
+  heard()
+  const [ok] = await until(async () => (l => l.length === 1 && l)(await lines()), 'told')
+  assert.match(ok, /ended after \d+ s with exit 0: sleep 1; echo built/)
+  assert.match(ok, /```text\nbuilt\n/)
+  assert.ok(!ok.includes('fake-vault-value'))
+  await until(async () => (await rig.rpc('aiState', { chat: `bot:${b.id}` })).chat.at(-1)?.text === 'Seen.', 'answered')
+  await start('sleep 1; exit 3')
+  heard()
+  await until(async () => /with exit 3/.test((await lines())[1] ?? ''), 'the failed one too')
+  await until(async () => (await rig.rpc('aiState', { chat: `bot:${b.id}` })).chat.at(-1)?.text === 'Seen.', 'answered')
+  const pid = await start('sleep 30')
+  await rig.rpc('botProcStop', { id: b.id, pid })
+  await until(() => !group(pid), 'stopped')
+  const last = await start('sleep 3; echo gone')
+  const was = rig.info().pid
+  process.kill(was, 'SIGKILL')
+  await until(() => { try { return process.kill(was, 0), false } catch { return true } }, 'the daemon gone')
+  await rig.start()
+  await until(() => !group(last), 'it ended')
+  heard()
+  for (let i = 0; i < 2; i++) await rig.rpc('scheduleTick', {})
+  await until(async () => (await lines()).length === 3, 'told after the restart')
+  assert.match((await lines())[2], /while Laki could not see its exit code: sleep 3; echo gone/)
 })

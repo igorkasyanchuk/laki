@@ -12,7 +12,7 @@ import { Backdrop } from './Backdrop'
 import { BrowserPane } from './Browser'
 import { AgentLive } from './AgentLive'
 import { WakeStrip } from './WakeStrip'
-import { BranchStrip, CheckStrip, FollowupStrip, GitOpStrip, GoalStrip, HookStrip, InstallStrip, LaterStrip, McpStrip, SchedStrip, wsTasks, PlanStrip, QueueStrip, Ready, SecretStrip, SetupStrip, ShowStrip, SignInStrip, SuggestStrip, StarLaki, Welcome, WorkersDock } from './panels'
+import { BranchStrip, CheckStrip, FollowupStrip, GitOpStrip, PullStrip, GoalStrip, HookStrip, InstallStrip, LaterStrip, McpStrip, SchedStrip, wsTasks, PlanStrip, QueueStrip, Ready, SecretStrip, SetupStrip, ShowStrip, SignInStrip, SuggestStrip, StarLaki, Welcome, WorkersDock } from './panels'
 import { Glyph as ExtGlyph, inWs, status as extStatus, WidgetBody, WidgetPanel } from './Widgets'
 import { type DbRows, edited, type FileContent, FilePreview, fileNoteText, type FilesRoot, SidePanel } from './SidePanel'
 import type { ReviewNote } from '../../shared/reviewNotes'
@@ -96,7 +96,7 @@ portrait.addEventListener('change', portraitMark)
 export function bodyOf(app: AppCtx) {
   const { phoneAt } = app
   const { artsIn, attachable, browsed, byId, call, checkHid, ciLog, closeFile, closePreview, closeTabs, copy, detachPr, dialog, done, dropAgent, fail, finds, floated, floatTab, full, git, group, groups, guests, hookHid, infoOf, inReader, kh, kt, label, labelApi, laterCancel, laterChange, laterNow, live, narrow, newTabActions, newWs, noBar, openIn, openProject, ownWidgets, pageSeen, paneDeps, panelApi,
-    panelHost, setNewFor, setNewInit, showNew, panelShown, panelKept, panelTab, panelW, paneNow, prAct, previewed, previewW, prFix, gitOpAct, project, queueRemove, queueSave, quickNew, railKind, readerLive, readSwitch, replyTo, reviewApi, reviewGo, reviewOn, reviewTight, ring, selectTab, setArtsIn, setAuto, setCheckHid, setArtView, artPage, setDialog, setGroups, setHookHid, setOpenFiles, setPanelOpen, setPanelTab, setPanelW, setPreviewW, setReply, setReveal, setReviewTight, setShownFile, setTimer, settings, setWsId, sizeOf, start, statKey, tab, cmdMenu, openMenu, tabMenu, tabsAt, theme, timers, toast, turnLive, view, welcomeRun, widgetApi, workerAsks, ws, wsFiles, wsTabMenu, drag } = app
+    panelHost, setNewFor, setNewInit, showNew, panelShown, panelKept, panelTab, panelW, paneNow, prAct, previewed, previewW, prFix, gitOpAct, pullWs, project, queueRemove, queueSave, quickNew, railKind, readerLive, readSwitch, replyTo, reviewApi, reviewGo, reviewOn, reviewTight, ring, selectTab, setArtsIn, setAuto, setCheckHid, setArtView, artPage, setDialog, setGroups, setHookHid, setOpenFiles, setPanelOpen, setPanelTab, setPanelW, setPreviewW, setReply, setReveal, setReviewTight, setShownFile, setTimer, settings, setWsId, sizeOf, start, statKey, tab, cmdMenu, openMenu, tabMenu, tabsAt, theme, timers, toast, turnLive, view, welcomeRun, widgetApi, workerAsks, ws, wsFiles, wsTabMenu, drag } = app
   // FullReview's head button (and its bar once every file is viewed): this workspace's Ship primary by name (shipPrimary), opening the Ship
   // sheet, whose own primary (⌘↵) knows what's unpushed (its draft's ahead: the view's stat doesn't), so a Merge never
   // leaves a commit behind
@@ -234,6 +234,7 @@ export function bodyOf(app: AppCtx) {
                         <WorkersDock tab={t.id} workers={workerAsks(t.id)} onAnswer={(tab, n, label, say) => (allowTap(label), call('answer', { tab, n, label, ...(say && { say }) }))} onOpen={(w, id) => (setReveal(r => [...r, w]), selectTab({ id, workspace: w }))} onAllow={ts => bulkAnswer(ts, true, { view, toast, done })} onStop={stopWorkers} onArchive={hasCap(view, 'archive.dirty') ? archiveWorkers : undefined /* an older daemon archives whatever is there: no bulk */} />
                         {t.kind === 'agent' && (w => w && <BranchStrip ws={w} onAct={bridge && (act => call('branchCard', { ws: w.id, act }).catch(fail))} />)(view?.workspaces.find(x => x.id === t.workspace))}
                         {t.kind === 'agent' && bridge && hasCap(view, 'ws.followup') && (w => w && w.kind === 'worktree' && !w.archived && !w.host && <FollowupStrip key={w.id} ws={w} busy={(at => (at.includes('running') ? 'running' : at.includes('waiting') ? 'waiting' : undefined))(view.tabs.filter(x => x.workspace === w.id && x.kind === 'agent').map(x => x.status))} onGo={() => call<{ branch: string; carried: number }>('wsFollowup', { ws: w.id }).then(r => done(`On ${r.branch} now${r.carried ? `, ${r.carried} later commit${r.carried === 1 ? '' : 's'} with it` : ''}`), fail)} />)(view?.workspaces.find(x => x.id === t.workspace))}
+                        {t.kind === 'agent' && (w => w?.remoteAhead && <PullStrip ahead={w.remoteAhead} onPull={() => pullWs(w)} />)(view?.workspaces.find(x => x.id === t.workspace))}
                         {t.kind === 'agent' && (w => w && <GitOpStrip ws={w} onAct={how => gitOpAct(w, how)} onHand={bridge && hasCap(view, 'conflicts') ? () => setDialog({ conflicts: w.id }) : undefined} />)(view?.workspaces.find(x => x.id === t.workspace))}
                         <ShowStrip tab={t} onClose={() => void call('showDone', { tab: t.id }).catch(() => {})} onCopy={copy} view={v => (w => !!w && !!artPage(w, v.path, v.wt))(view?.workspaces.find(x => x.id === v.ws)) ? () => setArtView(v) : undefined} />
                         {(w =>
@@ -249,7 +250,7 @@ export function bodyOf(app: AppCtx) {
                         {(noBar || full) && t.kind === 'agent' && settings.turnChanges !== false && <TurnStrip tab={t} api={turnLive(t.workspace)} /> /* the status bar's Turns, when there's none (off, or full screen hides it) */}
                         <PlanStrip tab={t} onAnswer={(n, label, say) => call('answer', { tab: t.id, n, ...(label && { label }), ...(say && { say }) })} onSend={text => void call('send', { target: t.id, text, whenIdle: true, steer: true }).catch(() => {})} />
                         {t.queue?.length ? <QueueStrip tab={t} onSave={(q, was, from) => queueSave(t, q, was, from)} onRemove={i => queueRemove(t, i)} onNow={() => void call('queueNow', { tab: t.id }).catch(() => {})} onAll={hasCap(view, 'queue.all') ? () => void call('queueSendAll', { tab: t.id }).catch((e: Error) => toast(e.message)) : undefined} onResume={() => void call('queueResume', { tab: t.id }).catch(() => {})} onClear={() => queueRemove(t)} /> : null}
-                        {(c => c && c.tab === t.id && !checkHid.includes(`${t.workspace}:${c.at}`) && <CheckStrip tab={t} check={c} onAgain={() => void call('checkAgain', { ws: t.workspace }).catch(() => {})} onStop={() => void call('checkStop', { ws: t.workspace }).catch(() => {})} onSend={text => void call('send', { target: t.id, text, whenIdle: true }).then(() => (setCheckHid(h => [...h, `${t.workspace}:${c.at}`]), toast(`Sent to ${t.name}`)), () => {})} onHide={() => setCheckHid(h => [...h, `${t.workspace}:${c.at}`])} onOpen={(path, line) => (w => w && panelApi(w).preview(path, line))(view.workspaces.find(x => x.id === t.workspace))} />)(view.workspaces.find(x => x.id === t.workspace)?.check)}
+                        {(c => c && c.tab === t.id && !checkHid.includes(`${t.workspace}:${c.at}`) && <CheckStrip tab={t} check={c} onAgain={() => void call('checkAgain', { ws: t.workspace }).catch(() => {})} onStop={() => void call('checkStop', { ws: t.workspace }).catch(() => {})} onSend={text => void call('send', { target: t.id, text, whenIdle: true, soon: true }).then(() => (setCheckHid(h => [...h, `${t.workspace}:${c.at}`]), toast(`Sent to ${t.name}`)), () => {})} onHide={() => setCheckHid(h => [...h, `${t.workspace}:${c.at}`])} onOpen={(path, line) => (w => w && panelApi(w).preview(path, line))(view.workspaces.find(x => x.id === t.workspace))} />)(view.workspaces.find(x => x.id === t.workspace)?.check)}
                         {(a => a && notInstalled(t) && (
                           <InstallStrip
                             agent={a}
@@ -263,7 +264,7 @@ export function bodyOf(app: AppCtx) {
                           tabs={view?.tabs ?? []}
                           onOpen={id => selectTab({ id, workspace: t.workspace })}
                           onAgain={() => void call('run', { ws: t.workspace, script: 'setup' }).catch(fail)}
-                          onTell={text => void call('send', { target: t.id, text, whenIdle: true }).catch(fail)}
+                          onTell={text => void call('send', { target: t.id, text, whenIdle: true, soon: true }).catch(fail)}
                           onDismiss={() => void call('wsSet', { id: t.workspace, setupFail: null }).catch(fail)}
                         />}
                         <SignInStrip tab={t} onAct={act => void call('signIn', { tab: t.id, act }).catch(fail)} />

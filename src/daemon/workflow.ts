@@ -39,6 +39,7 @@ import { isLive, killGroup } from './resources.ts'
 import { linkAdd } from './artifacts.ts'
 import { flowAsk, flowBreakPush, flowPhone, hidden as wsHidden, mutedWs, riskGate, unheld } from './phone.ts'
 import { workEnds } from './botSteps.ts'
+import { againstSaid } from '../shared/botDone.ts'
 import { botChat, botMade, botMay, botPicked, botReport, botRun, botsPaused, botThreadOf } from './bots.ts'
 import { eventHooks, eventWs, HOPS_MAX, widgetEvent, widgetUse } from './widgets.ts'
 import { abortAfter, copyTree, move, readJson, SHARED, writeAtomic } from '../shared/conn.ts'
@@ -1892,6 +1893,7 @@ function botSend(r: FlowRun, b: Block, vars: Record<string, string>): Send {
     const call = async (text: string) => {
       const a = await botRun(bot.id, text, () => {}, { origin: `the workflow ${JSON.stringify(r.flow.name)}'s request`, signal })
       let answer = (a.text ?? '').trim()
+      if (a.against) say(`${bot.name}: ${againstSaid(a)}`, answer)
       if (a.asks) {
         // W61: it asks you: the block waits for your pick in its chat, however long, then for its answer to that
         say(`${bot.name} asks you, in its chat`, a.asks.text)
@@ -2031,7 +2033,7 @@ async function act(r: FlowRun, b: Block) {
     if (no) return held(no)
     const left = a === 'archive' ? (h as { dirty?: number; subs?: string[]; ignored?: string[] } | undefined) : undefined
     if (left?.dirty) throw new Error(`not archived: ${left.subs || left.ignored ? `${unsavedWhy(left)}, in ${ws.name ?? ws.id}` : `${left.dirty} uncommitted path${left.dirty === 1 ? '' : 's'} in ${ws.name ?? ws.id} (commit or ship first)`}`) // R1; R145: a submodule's work or an ignored file named: a commit here doesn't help those
-    leave(r, b, 'ok', a === 'dev' ? 'the dev server runs' : `${a}d`)
+    leave(r, b, 'ok', a === 'dev' ? 'the dev server runs' : (h as { queued?: true } | undefined)?.queued ? "in GitHub's merge queue, not merged yet" /* R231 */ : `${a}d`)
   } catch (e) {
     leave(r, b, 'error', (e as Error).message)
   }

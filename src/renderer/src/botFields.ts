@@ -15,7 +15,7 @@ export const BOT_CARDS = {
   ],
   limits: [
     { title: 'Where it works', fields: { projects: 'Projects' } },
-    { title: 'Spend', fields: { cap: 'Spend a day', cost: 'What it cost' } },
+    { title: 'Spend', fields: { cap: 'Spend a day', burnCap: 'Spend in 10 minutes', cost: 'What it cost' } },
     { title: 'Work at once', fields: { idleMax: 'Idle wake-ups', wip: 'Workspaces at once' } },
     { title: 'Storage', fields: { storage: 'Its files' } },
   ],

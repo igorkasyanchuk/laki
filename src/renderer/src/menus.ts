@@ -46,7 +46,7 @@ export function menusOf(app: AppBase) {
   // to name it from its PR's title and description, else its task and its pictures (#7), through laki rename
   const liveAgent = (w: WorkspaceView) => (ts => ts.find(t => t.id === tabByWs[w.id]) ?? ts[0])((view?.tabs ?? []).filter(t => t.workspace === w.id && t.kind === 'agent' && t.status !== 'exited'))
   const aiRename = (w: WorkspaceView, t: TabView) =>
-    void call<{ sent?: boolean }>('send', { target: t.id, whenIdle: true, text: `Rename this workspace after its task, in 2 to 5 words a person would say: from its pull request's title and description if it has one${w.pr ? ` (#${w.pr.number})` : ' (gh pr view)'}, else from what you're working on here and any pictures you were given (what they show, not their file names). Run \`laki rename . "<the name>"\`, say the new name in one line, and change nothing else.` })
+    void call<{ sent?: boolean }>('send', { target: t.id, whenIdle: true, soon: true, text: `Rename this workspace after its task, in 2 to 5 words a person would say: from its pull request's title and description if it has one${w.pr ? ` (#${w.pr.number})` : ' (gh pr view)'}, else from what you're working on here and any pictures you were given (what they show, not their file names). Run \`laki rename . "<the name>"\`, say the new name in one line, and change nothing else.` })
       .then(r => done(r?.sent ? `Asked ${t.name} to name it` : `${t.name} names it when its turn ends`), fail)
   // its spend cap (the daemon's cap.ts): $5, 2M tokens; empty: none
   const capAsk = async (w: WorkspaceView) => {
@@ -120,7 +120,7 @@ export function menusOf(app: AppBase) {
       : []),
     ...(w.kind === 'worktree'
       ? [
-          { label: 'Fork workspace', icon: 'fork', key: 'f', tip: 'A new worktree off its branch\'s last commit, its agent\'s chat forked too', run: () => forkWs(w) } as MenuItem,
+          { label: 'Fork workspace', icon: 'fork', key: 'f', tip: 'A new worktree with its files as they are now, uncommitted ones too, and its agent\'s chat forked', run: () => forkWs(w) } as MenuItem,
           { label: 'Archive workspace', icon: 'archive', key: 'a', tip: 'Removes its worktree, keeps the branch; restore it from the project\'s menu', run: () => archive(w) } as MenuItem,
         ]
       : []),

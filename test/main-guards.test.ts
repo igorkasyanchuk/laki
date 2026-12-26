@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { otherCopy, allowFrameNavigate, MENU_SYMBOLS, menuSymbolsOn, withSymbols, backAsk, uploadsOk, titleOf, appFile, chooseWindow, linkTarget, appPage, BROWSER, confirmAsk, dockAgents, dockMenu, dragOk, recentOk, showAtLaunch, externalOf, fromApp, handoffUrl, fromTokenPage, local, MENU_DEPTH, MENU_ITEMS, menuModelOk, pageIs, PREVIEW, tokenPage, webviewOk } from '../src/main/guards.ts'
+import { otherCopy, textItems, allowFrameNavigate, MENU_SYMBOLS, menuSymbolsOn, withSymbols, backAsk, uploadsOk, titleOf, appFile, chooseWindow, linkTarget, appPage, BROWSER, confirmAsk, dockAgents, dockMenu, dragOk, recentOk, showAtLaunch, externalOf, fromApp, handoffUrl, fromTokenPage, local, MENU_DEPTH, MENU_ITEMS, menuModelOk, pageIs, PREVIEW, tokenPage, webviewOk, noteOf, noteStep, type NoteAt, type NoteEvent } from '../src/main/guards.ts'
 
 test('main guards: only the app window’s main frame on the app’s own page is the app', () => {
   const page = 'app://laki/index.html'
@@ -488,4 +488,38 @@ test('R171: another copy opened on this profile: its path and API; the same one,
   assert.deepEqual(otherCopy({ path: '/w/Laki.app', api: 427 }, own), { path: '/w/Laki.app', api: 427 }, 'the same API')
   const at = (path: unknown, api: unknown = 432) => otherCopy({ path, api }, own)
   assert.deepEqual([at(own.path), otherCopy(undefined, own), otherCopy(null, own), otherCopy('/w/Laki.app', own), otherCopy({ path: '/w/Laki.app' }, own), at('/w', '432'), at('/w', 1.5), at('/w', 0), at(''), at(`/${'a'.repeat(1024)}`), at('/w\nRunning: /x'), at(7)], Array(12).fill(null))
+})
+
+test('U174: textItems: a text box’s edit items, a misspelled word’s first; a selection’s Look Up, Copy, Speech; a password, a terminal, Broadcast mode, nothing', () => {
+  const editFlags = { canCut: true, canCopy: true, canPaste: true, canSelectAll: true }
+  const of = (o: object, mac = true) => textItems({ isEditable: false, selectionText: '', editFlags, ...o }, mac).map(x => x.label ?? '-')
+  const edit = ['Cut', 'Copy', 'Paste', 'Paste and Match Style', '-', 'Select All']
+  assert.deepEqual(of({ isEditable: true }), edit)
+  assert.deepEqual(of({ isEditable: true, misspelledWord: 'teh', dictionarySuggestions: ['the', 'ten'] }), ['the', 'ten', '-', 'Learn “teh”', '-', ...edit])
+  assert.deepEqual(of({ isEditable: true, misspelledWord: 'zzq', dictionarySuggestions: [] }).slice(0, 2), ['No suggestions', '-'])
+  assert.deepEqual(of({ isEditable: true, formControlType: 'input-password', selectionText: 'x', misspelledWord: 'x' }), ['Paste'])
+  assert.deepEqual(of({ isEditable: true, term: true, selectionText: 'ls' }), ['Copy', 'Paste'])
+  assert.equal(textItems({ isEditable: true, term: true, selectionText: '', editFlags }, true)[0].enabled, false)
+  assert.deepEqual(of({ selectionText: ' a  longer\nselection of some words ' }), ['Look Up “a longer selection of so…”', '-', 'Copy', '-', 'Speech'])
+  assert.deepEqual(of({ selectionText: 'word' }, false), ['Copy'])
+  assert.deepEqual(of({ selectionText: 'word', covered: true }), ['Copy', '-', 'Speech'])
+  assert.deepEqual(of({ selectionText: '  ' }), [])
+})
+
+test('U176: Notification Center keeps what still matters: a tab’s newer one replaces its last, an answered ask and a seen finish go, a quit closes the asks; groups by workspace, a private one in none', () => {
+  let kept: NoteAt[] = []
+  const go = (e: NoteEvent) => (r => ((kept = r.kept), r.close))(noteStep(kept, e))
+  assert.deepEqual(go({ add: { id: 1, tab: 'a', kind: 'ask' } }), [])
+  assert.deepEqual(go({ add: { id: 2, tab: 'b', kind: 'ask' } }), [], 'another tab of its workspace: both stay')
+  assert.deepEqual(go({ add: { id: 3, tab: 'a', kind: 'ask' } }), [1], 'replaced')
+  assert.deepEqual(go({ waiting: ['b'] }), [3], 'answered elsewhere')
+  assert.deepEqual(go({ add: { id: 4, tab: 'a', kind: 'done' } }), [])
+  assert.deepEqual(go({ waiting: ['b'] }), [], 'a finish isn’t an ask')
+  assert.deepEqual(go({ seen: ['b', 'a'] }), [4])
+  assert.deepEqual([go({ gone: 2 }), kept], [[], []], 'closed by you: nothing to close')
+  go({ add: { id: 5, tab: 'a', kind: 'ask' } }), go({ add: { id: 6, tab: 'b', kind: 'done' } })
+  assert.deepEqual([go({ quit: true }), kept.map(n => n.id)], [[5], [6]])
+  assert.deepEqual(noteOf({ kind: 'ask', ws: 'login', name: ' Login ' }), { kind: 'ask', group: { groupId: 'ws:login', groupTitle: 'Login' } })
+  assert.deepEqual(noteOf({ kind: 'ask' }), { kind: 'ask' }, 'a private one in Recording mode: the window sends no workspace')
+  for (const x of [undefined, null, 'ask', { kind: 'alert' }, { ws: '../x', name: 'x' }, { ws: 'x', name: ' ' }]) assert.deepEqual(noteOf(x), {})
 })

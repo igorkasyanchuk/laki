@@ -178,6 +178,17 @@ test("meter: codex's context is its last token_count against its window; tokens 
   near(meterCost(m.by).cost, (1.25 * (30000 - 9000) + 0.125 * 9000 + 10 * 900) / 1e6)
 })
 
+test("R251: meter: a codex rollout read from its middle counts its last request, not everything before it; what follows as it grows", () => {
+  const u = (n: number) => ({ input_tokens: n, cached_input_tokens: 0, output_tokens: 0, total_tokens: n })
+  const tc = (total: number, last: number) => JSON.stringify({ timestamp: '2026-12-26T10:00:00Z', type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: u(total), last_token_usage: u(last) } } })
+  const lines = [tc(100, 100), tc(5_000_000, 200), tc(5_000_300, 300)]
+  const cut = () => Object.assign(meterNew(), { cut: true as const })
+  assert.equal(meterOf('codex', lines.slice(1).join('\n'), cut()).tokens, 500)
+  assert.equal(meterOf('codex', lines[1], meterNew()).tokens, 5_000_000, 'its start read: whole')
+  const m = meterOf('codex', lines[1], cut())
+  assert.equal(meterOf('codex', lines[2], m).tokens, 500, 'read on')
+})
+
 test("meter: R4: codex's plan limits from its token_count's rate_limits, the newest kept", () => {
   const m = meterNew()
   const rl = (used: number, h: number) => line({ type: 'event_msg', timestamp: at(h), payload: { type: 'token_count', info: null, rate_limits: { primary: { used_percent: used, window_minutes: 300, resets_in_seconds: 600 }, secondary: { used_percent: 4, window_minutes: 10080, resets_at: 1794326400 } } } })

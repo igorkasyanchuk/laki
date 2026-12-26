@@ -116,7 +116,7 @@ export function wsActionsOf(r: WsActionsIn) {
       from: from && { id: from.id, name: wsName(from), tab: creatorOf(w, view?.tabs ?? []) },
       tabBy: view && tab?.workspace === w.id ? (by => (by?.of === 'tab' ? by : undefined))(madeBy(w, tab, view)) : undefined,
       started: view?.workspaces.filter(x => x.from === w.id && !x.archived).map(x => ({ id: x.id, name: wsName(x) })),
-      allow: { approve: prAllows(cfg, 'approve'), close: prAllows(cfg, 'close'), merge: prAllows(cfg, 'merge'), land: prAllows(cfg, 'land'), revert: prAllows(cfg, 'revert') && hasCap(view, 'pr.revert'), optional: prAllows(cfg, 'optional') },
+      allow: { approve: prAllows(cfg, 'approve'), close: prAllows(cfg, 'close'), merge: prAllows(cfg, 'merge'), land: prAllows(cfg, 'land'), revert: prAllows(cfg, 'revert') && hasCap(view, 'pr.revert'), optional: prAllows(cfg, 'optional'), askAgain: prAllows(cfg, 'askAgain') },
       method: cfg?.mergeMethod,
       ...(w.fix?.pr === w.pr?.number && { fixTries: w.fix?.tries, mergeTries: w.fix?.merges, fixSaved: w.fix?.saved }), // this PR's counts only
       prScan: settings.prScan || PR_SCAN,
@@ -179,6 +179,7 @@ export function wsActionsOf(r: WsActionsIn) {
     const pr = w.pr
     if (!pr) return
     if (act === 'draft') return prDraft(w)
+    if (act === 'again') return askAgain(w)
     // Re-run: a failed check's run again (check), or every failed one; no confirm (CI runs again, nothing changes)
     if (act === 'rerun')
       return void call<{ runs: number; outside: string[] }>('prRerun', { ws: w.id, ...(check !== undefined && { check }) }).then(
@@ -200,7 +201,7 @@ export function wsActionsOf(r: WsActionsIn) {
       const del = { label: `Delete the branch on ${forgeName(pr)}`, on: true }
       const verb = { squash: 'Squash-merge', merge: 'Merge', rebase: 'Rebase-merge' }[method]
       if ((await choose(`${verb} ${prName(pr)} into ${pr.base ?? 'its base'}?`, pr.title, [{ label: 'Cancel' }, { label: MERGE_WORDS[method], primary: true }], del, undefined, prFacts(w), mergeVerdict(pr))) !== 1) return
-      return gated(w, 'merge', force => call('prAct', { ws: w.id, act, method, deleteBranch: del.on, force }).catch(() => undefined)).then(r => r !== undefined && toast(`Merged ${prName(pr)}`, undefined, undefined, true))
+      return gated(w, 'merge', force => call('prAct', { ws: w.id, act, method, deleteBranch: del.on, force }).catch(() => undefined)).then(r => r !== undefined && toast((r as { queued?: true }).queued ? `${prName(pr)} is in GitHub's queue: it merges there` : `Merged ${prName(pr)}`, undefined, undefined, true))
     }
     if (act === 'ci') {
       if (!(await ask(`Approve and run CI on ${prName(pr)}?`, { text: `${pr.title ?? ''}\nIt's from a fork: its code runs in your CI. GitHub runs ${pr.held === 1 ? 'its held run' : `its ${pr.held} held runs`} now.`.trim(), facts: prFacts(w), ok: 'Approve and run' }))) return
@@ -221,6 +222,9 @@ export function wsActionsOf(r: WsActionsIn) {
   }
   // #3: a stuck PR's (the daemon's pr.stuck): its review asked again of who hasn't answered (prAct nudge, as you), or
   // the check that runs too long, opened; none (a team asked, a check with no link): its clicks open the PR
+  // F101: who asked for changes that are pushed since: asked again (prAct nudge, who again)
+  const askAgain = (w: WorkspaceView) => void call<{ asked: string[] }>('prAct', { ws: w.id, act: 'nudge', who: 'again' }).then(r => toast(`Asked ${r.asked.join(', ')} again`, undefined, undefined, true), () => {})
+  const againItems = (w: WorkspaceView): MenuItem[] => (who => (who?.length ? [{ label: `Ask ${who.join(', ')} again`, icon: 'bell', tip: 'The changes asked for are pushed: a review asked again on GitHub, as you', run: () => askAgain(w) }] : []))(w.pr?.state === 'OPEN' ? w.pr.again : undefined)
   const stuckItems = (w: WorkspaceView): MenuItem[] => {
     const st = w.pr?.state === 'OPEN' ? w.pr.stuck : undefined
     if (!st) return []
@@ -229,7 +233,7 @@ export function wsActionsOf(r: WsActionsIn) {
     return who.length ? [{ label: 'Nudge reviewers', icon: 'bell', tip: `Asks ${who.join(', ')} to review it again on GitHub, as you`, run: () => void call<{ asked: string[] }>('prAct', { ws: w.id, act: 'nudge' }).then(r => toast(`Asked ${r.asked.join(', ')} again`, undefined, undefined, true), () => {}) }] : []
   }
   const prMenu = (w: WorkspaceView, F = forgeName(w.pr), K = w.pr?.forge === 'gitlab' ? 'MR' : 'PR'): MenuItem[] => [ // F, K: GitHub's PR or GitLab's MR
-    ...(s => (s.length ? [...s, null] : []))(stuckItems(w)),
+    ...(s => (s.length ? [...s, null] : []))([...againItems(w), ...stuckItems(w)]),
     { label: `Refresh from ${F}`, icon: 'refresh', key: 'r', tip: 'Reads its checks, reviews and state again now', run: refreshPR },
     ...(w.pr
       ? [
@@ -269,6 +273,8 @@ export function wsActionsOf(r: WsActionsIn) {
     if (how === 'abort' && !(await ask(`Abort the ${op.kind}?`, { text: `${opWords(op)} stops: the branch goes back to where it was before it started, and conflicts resolved so far are lost.`, ok: 'Abort', danger: true }))) return
     await call('wsUpdate', { ws: w.id, how }).then(() => toast(how === 'resolve' ? 'Its agent resolves the conflicts' : how === 'abort' ? `The ${op.kind} is aborted` : `The ${op.kind} goes on`), () => {})
   }
+  // F100: its PR's branch has commits it hasn't: pulled in, or its agent asked to when they conflict
+  const pullWs = (w: WorkspaceView) => call<{ pulled?: number }>('wsUpdate', { ws: w.id, how: 'pull' }).then(r => toast(r.pulled ? `Pulled ${r.pulled} commit${r.pulled === 1 ? '' : 's'}` : 'Its agent merges them in and resolves the conflicts'), () => {}) // refused: call said why
   const gitOpItems = (w: WorkspaceView): MenuItem[] => (w.gitOp ? [{ label: `Abort the ${w.gitOp.kind}…`, icon: 'x', danger: true, tip: `${opWords(w.gitOp)}: git ${w.gitOp.kind} --abort, after you confirm`, run: () => void gitOpAct(w, 'abort') }] : [])
-  return { allows, attachable, foldStack, gitOpAct, gitOpItems, stuckItems, ciLog, detachPr, flowMenu, flowsHere, groupMoves, infoOf, labelApi, laterCancel, laterChange, laterNow, prAct, prFix, prMenu, refreshPR, runFlow, setAuto, shortBranch, workerAsks } as const
+  return { pullWs, allows, attachable, foldStack, gitOpAct, gitOpItems, stuckItems, ciLog, detachPr, flowMenu, flowsHere, groupMoves, infoOf, labelApi, laterCancel, laterChange, laterNow, prAct, prFix, prMenu, refreshPR, runFlow, setAuto, shortBranch, workerAsks } as const
 }

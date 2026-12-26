@@ -164,7 +164,7 @@ name (`shared/icons.ts`).
 **Its own work** (`daemon/botWork.ts`; each tool its own chat's: main.ts `BOT_OWN` gives call()'s `bot`, none refused
 "only in a bot's chat"; GATES keeps agents out). **Check-ins** (`laki_bot_wake { in | at, note, cancel }`, `Bot.wakes`,
 `BOT_WAKES`): `schedule.ts` `scheduleTick` calls `botHooks.tick` (`botsTick`), which puts each due one in its chat as
-Laki's line (`botReport`, "Your check-in: …") and drops done tasks past 30 days. Op `skip` (R173) isn't the list's: it says this routine's run is skipped, why and on what (scans' scheduled-tasks.md). **Tasks** (`laki_bot_tasks`,
+Laki's line (`botReport`, "Your check-in: …"; A135: one due while its bot is off stays, `off`, and is told as it's on, with how late) and drops done tasks past 30 days. Op `skip` (R173) isn't the list's: it says this routine's run is skipped, why and on what (scans' scheduled-tasks.md). **Tasks** (`laki_bot_tasks`,
 `Bot.tasks`, `BOT_TASKS`: A101: that many not done (`taskRoom`: an add, a give, a done one opened again) and that
 many done (`tasksTidy`, the oldest goes); botSet `tasks` from the Tasks tab, `wakes` its Cancel: the ids kept). R12: a task's `waitAt`
 (as it starts waiting, gone as it leaves); `botsTick` wakes the bot once (`checkedAt`) for one waiting `WAIT_CHECK` (3
@@ -188,6 +188,10 @@ user's word; `hops` travel with it (`BOT_HOPS`: past it "too many hand-offs: ask
 A109: a workspace that turn starts or messages (`botCalled`, the turn's sender: `aiTurn`'s `by`) is kept as owed to the asker and
 its thread (`Bot.owes`, state.json): its accepted Done: is told there once (`doneUp`, not twice to a lead), or that nothing more comes
 (`owesTick`: archived, off, followed no more; `botRm`); the first answer says the work goes on.
+A139: one whose provider failed (`aiRetry.ts` `providerDown`: a 5xx, a 429 with no plan behind it, the network) before any tool ran
+is first in line again after `RETRY`'s 1, 5 and 15 minutes (`tries`, `next` in asks.json; `askLater`), its chat with no trace of the
+failure till the last try; a routine's row says *waits: …, tries again at …* (`botRunWaits`), and such a failure never counts to
+turn the task off.
 R103: each such message and each routine's ask is kept in the recipient's folder (`asks.json`, 0600, `botRun`'s
 `keep`) from queued to answered or failed; after a restart `asksBack` asks a queued one again (its sender still may
 message it, else told why), and one cut mid-turn is said to its sender once and its run ended (`askHooks`: schedule.ts
@@ -219,7 +223,7 @@ line takes its first's place, `was` its lines) or drops it at the No. `Bot.never
 `/`, Laki's data folder or one holding it): `laki_bot_files` (list; search: `folderFind`, A104: `more`, `skipped`; delete and move a card, `botFileAct` at the
 Yes, a delete to the Trash), `laki_bot_read` (A96: whole lines `from` a line, -n the last n, up to 19,000 characters of JSON; `lines`, `next`: `linesFrom`; A93: or from a byte, `offset`), `laki_bot_write` (Read & write ones only; A93, over a file there: its copy to the Trash first, renamed over it with its mode, an Activity row with Undo, `botFileUndo`; no empty text; over 256 KB only once it read all of it, `readTo`); `pathIn` realpaths
 every path inside its folders or its own artifacts, never its `.vault`. **Artifacts** (`laki_bot_artifact`, into
-`<bot>/artifacts`; `botArtifacts`: its own newest first, then its workspaces' `artifactList`; `botArtifactRead`,
+`<bot>/artifacts` (A137: over one of the same name as `laki_bot_write` over a file: `writeOver`, Undo in its Activity; the same bytes: `same`); `botArtifacts`: its own newest first, then its workspaces' `artifactList`; `botArtifactRead`,
 `botArtifactRm` its own only, to the Trash). X18: **its pages** (an `.html` of its artifacts) open in the app, never as a
 file:// page: `botPage { id, path }` (the window's alone: GATES no agent, client or phone) gives the page's address with
 its key (`urlKey('bot-page:<id>')`) and `web` (a text check: an http(s) URL in a src or an href; `ponytail:` not a report
@@ -244,36 +248,7 @@ its own), or the window's (call() refuses anyone else's). `ponytail:` its pages 
 editor inside its page comes later; they have no plan chat.
 A131: past its spend a day or its plan's limit such an ask waits in the line: bots-held.md.
 
-**Fallbacks** (R16, `Bot.fallbacks`, `BOT_FALLBACKS`; botSet checks each as its own backend, profile and effort): a
-turn whose error says a plan's limit (`limits.ts` `limitHit`) goes on the next one `fallbackWhy` passes (not its own,
-ready, and for Ask me not codex exec, which can't ask per action), each skipped one a Laki line; `Bot.limited` (its
-backend, the reset `limitReset` read, else an hour, the fallback's index) starts later turns there (`runsOn`) till the
-reset, then a line and back. The call log's row names the backend that ran (`runWith` sets it). A new list or backend
-clears `limited`.
-
-**Levels** (`Bot.level`: Laki only unless set; Settings › Permissions; Full needs botSet's `confirm: 'FULL'`). At Ask me
-and Full its CLI runs under `sandbox-exec` (`bots.ts` `botBox`, `shared/wrap.ts` `wrapProfile`; S18: on Linux under bubblewrap, `bwrapArgv`'s same rules, its net list by the proxy's env only; the profile or bwrap's arguments in a 0600 file of `run/`, never argv, removed by `BoxRun.done` as it ends): cwd and writes its
-work folder (`<bot>/work`) and Read & write folders (and its account's), reads its artifacts and the call's own files
-in Laki's data folder, none of the rest of it nor `SECRET_HOME`; the network all, or `Bot.net`'s sites through Laki's
-proxy (`proxyFor('bot-<id>')`, wrapBox.ts' list). It can't read daemon.json there, so its `laki mcp` runs outside
-(`ai.ts` `mcpBridge`: this turn's unix socket in the temp folder, `nc -U` its command, the profile's `sockets`).
-claude: no `--tools Read`, `--add-dir` for its folders and projects, Full `--permission-mode bypassPermissions`;
-codex: `sandbox_mode="danger-full-access"` inside Laki's (a seatbelt can't nest), so Ask me is Full there; ACP: grok's
-profile without `tools:`, opencode's permission `allow` at Full, a permission at Full allowed unasked. `aiPermission`
-for a bot: Allow once, **Always: …** (`Bot.allowTools`, S37, `permCard.ts` `toolKey`, its words on the button
-`toolKeyLabel`: a tool; A54, an MCP tool with one of `MCP_ARGS` (repo, owner, project, path, url…) as a short string: `server__tool(<arg>:<pattern>)`, its value up to its last `/` then `*` (*create_pull_request · repo acme/\**), matched by `toolOk` as a glob, another value asked again; `Bash(<program> <subcommand>:*)`; or `Bash(<the command>)`, word for word, for an `EXACT`
-program (`rm`, `node`, `curl`…) or an option as the second word; `BashBackground(…)` for one left running, S38; a
-chained or redirected one, or one with a secret in it, has no Always and is asked each time; an entry too broad for
-that, kept before, is asked again), Deny; an Edit or Write outside its writable folders is denied unasked. OpenRouter's and
-Your endpoint's shell: `laki_bot_run { cmd, cwd }` (`botShell`: under the same box, in its work folder, a folder of its
-or a project's; Ask me asks first, the card with its folder; 5 minutes, a plain env, Stop ends it). `background: true`: its pid back at once,
-`ps`, `stop`; R29: a stop of the daemon awaits `procsStopAll` (SIGTERM to each group, SIGKILL past the grace), any other
-exit SIGKILLs them; those at work are in `<bot>/procs.json` (0600, with ps' `lstart`), so a daemon killed outright
-leaves them and the next takes back each whose pid runs with the same start time (`procsAdopt`, `adopted` in the view;
-Stop works), dropping the rest. Its Activity's *Log* is `botProcOut { id, pid }` (the window's alone; botWork.ts): the last
-32 KB it printed, through `modelParse.ts` `printed` (colors and overwritten lines out) and scrubbed, asked again every
-2 s while it works. U83: the live strip over its chat box (Bots.tsx `BotLiveStrip`) has a Stop for each command still at
-work too (`botProcStop`, as Activity's; a failure said under it).
+**Fallbacks, Levels** (what a bot's CLI runs on and in, its permission mode and background commands): [bots-running.md](bots-running.md).
 
 **Laki's own tools** (L1, `shared/tools.ts` `LAKI_TOOLS`, `aiOnly`: Laki AI's and bots', never an agent's laki mcp; their
 group `laki`): `laki_usage` (`usageDays` summed by `spendOf`, `prCosts`, `wsSpend`), `laki_health` (`doctor`,

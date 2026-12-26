@@ -215,6 +215,10 @@ Both run in `<data>/ai` with `MCP_TOOL_TIMEOUT` 5 minutes (a `wsNew` takes a whi
 `presetOf`), that preset's env over it, its model and effort unless the chat sets them (an account of
 its own; its args are a tab's, not used); `resume` is kept per `sessionKey` (the agent and the preset). Each tool call is a `tool`
 message, shown in the conversation. `<data>/ai-chat.json` keeps the conversation (200 messages) and the CLI agents'
+R251: a codex ask counts its own turn (codexTurn.ts): `turn.completed` says the thread's running total, so it's the rollout's last
+`token_count` total after the turn less the one before (`codexHome`: the home that run used), `AiCall.turn`; `lastIn` is its last request's input. Asks
+logged before that counted a resumed chat whole again each time: never rewritten, marked (`high`: Usage's Bots, laki_usage's `aiTooHigh`). A
+rollout over `SHARE_READ` begun in its middle counts only the first request it sees (`Meter.cut`).
 sessions; `<data>/ai-calls.jsonl` a line per ask (`AiCall`: tokens, `cachedIn` (of them, read from the prompt cache: usage's `prompt_tokens_details.cached_tokens`, the Calls tab's and `laki ai log`'s *cached*), cost, tools, ms, ok, error, `from`: what made it, `AI_FROM`'s (a chat by its thread: the AI page's, a spec's, an agent's
 `agent:`, an extension's `widget:`; `aiComplete`'s `from`, workflows' blocks and `aiDecide`; else `aiFromOf` by the ask's
 words: `extension `, `Compact …memory`, `next prompt: `, `side chat: `, `check review: `, *Ask me first*, *Explain an ask*), which the
@@ -234,6 +238,13 @@ Laki AI*: main's `aiWin`, `?window=ai`, `NewWindow.tsx` `AiWindow`: `AiPage` `co
 (`.ai-win-head`, the drag region: New chat, ✕; Esc closes) over the chat alone, no Calls, Info, cost or foot) and Settings › AI (`AiSection`: on, backend, model, the key, *Pasted images*: `imageDays`, steps, spending). The CLI's `laki ai`. Tested in
 `test/ai.test.ts` (a fake OpenRouter; the fake claude's `-p` and codex's `exec`, which call `laki mcp` through
 `test/fakes/mcp.cjs`).
+
+**What a chat drops** (A138, chatKeep.ts): past `KEEP`, 600 lines, `chatCut` takes 100 or more from its start, up to where a turn starts (so
+once in many turns), and writes them first to one file for that chat (`Thread.earlier`, in the chat's file: its name and count): a
+bot's under `<bot>/chats` (Previous chats, its Search), the AI page's under `ai-chats` (not listed while the chat goes on). An open
+question or Inbox card stays. The chat's end (a fresh one, New chat) writes the rest there: one whole chat. A bot's
+newest 30 stay, by when each closed (`aiRotate`), and never one an open thread still adds to. *n earlier messages* over
+the chat (`EarlierLine`, aiState's and the `ai` event's `earlier`) shows them read only. A spec's and an extension's keep the plain cut.
 
 #V9 Your words (`voice.words`: `vocab.ts` `yourWords`): its terms go first in `voiceVocab` (Cloud's prompt, the
 spoken-form fix) and to Laki Speech as contextual strings (main's `talk-listen` asks `voiceWords`, a second at most; the

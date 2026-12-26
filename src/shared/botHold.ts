@@ -2,6 +2,22 @@
 // limit (till its reset), or both (till the later). Pure: test/bot-hold.test.ts; kept and delivered by daemon/bots.ts
 export type Hold = { why: 'budget' | 'plan' | 'both'; until: number; words: string }
 export type HoldFacts = { spent: number; cap?: number; guess?: boolean; plan?: { name: string; until: number } }
+// A181: its backend at its plan's limit with nothing to go on with (Bot.limited, no on): till when what comes waits
+type Limited = { backend: string; until: number; on?: number }
+export const limitedTill = (l: Limited | undefined, own: string, now: number) => (l && l.on === undefined && l.backend === own && l.until > now ? l.until : undefined)
+export const limitWords = (l: Limited | undefined, name: (backend: string) => string, now: number) => (l && l.on === undefined && l.until > now ? `${name(l.backend)} is at its limit: goes on at ${hm(l.until, now)}` : '')
+const HOUR = 3600e3
+// marked as its turn hits one: the soonest reset of the backends it tried (one said to the minute: a minute later, or one
+// asked in that minute would say the next day's), else an hour, then twice as long each time, 6 hours at most. The same
+// limit as before is told once (said)
+export function limitedNext<L extends Limited & { n?: number; said?: true }>(was: L | undefined, own: L['backend'], resets: (number | undefined)[], now: number) {
+  const known = resets.filter((x): x is number => x !== undefined)
+  const held = was && was.on === undefined ? was : undefined
+  const n = known.length ? undefined : (held?.n ?? 0) + 1
+  const until = n ? now + Math.min(HOUR * 2 ** (n - 1), 6 * HOUR) : Math.max(now + 1000, Math.min(...known.map(t => (t % 60_000 ? t : t + 60_000))))
+  const same = !!held?.said && (n ? n > 1 : Math.abs(until - held.until) < 5 * 60_000)
+  return { backend: own, until, ...(n && { n }), ...(same && { said: true as const }) }
+}
 export const HELD_MAX = 20 // waiting at once, a bot
 
 // the next local midnight, whatever the night's length (a day the clocks change)

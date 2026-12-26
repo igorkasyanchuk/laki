@@ -308,6 +308,7 @@ export type AppBase = {
   setAuto: (w: WorkspaceView, k: AutoKey, v: boolean) => Promise<void>
   previewed: Opened | null
   prFix: (w: WorkspaceView, what: FixWhat, job?: string) => Promise<boolean>
+  pullWs: (w: WorkspaceView) => Promise<unknown> // F100
   gitOpAct: (w: WorkspaceView, how: 'resolve' | 'continue' | 'abort') => Promise<void> // a paused rebase's (WsActions)
   stuckItems: (w: WorkspaceView) => MenuItem[] // #3: a stuck PR's Nudge reviewers or Open the slow check
   prMenu: (w: WorkspaceView) => MenuItem[]
@@ -434,6 +435,7 @@ export type AppBase = {
   toSettings: () => void
   touch: boolean
   travel: (j: number) => void
+  leaveSettings: () => void // U172: out of Settings, to where it was opened from
   video: { src: string; play?: boolean | undefined; at?: number | undefined; min?: boolean | undefined } | null
   view: View
   waits: RefObject<Map<string, string>>
@@ -530,4 +532,4 @@ export type AppBase = {
 // and what the parts App builds first give the ones after: the menus (menusOf), the Layout menu (layoutOf)
 export type AppCtx = AppBase & ReturnType<typeof menusOf> & ReturnType<typeof layoutOf> & ReturnType<typeof sideOf>
 
-export const STEP_ICON: Record<StepId, IconName> = { continue: 'run', signin: 'lock', setup: 'terminal', answer: 'bell', plan: 'clipboardCheck', check: 'alertCircle', restack: 'gitBranch', opResolve: 'conflict', opContinue: 'gitBranch', conflict: 'conflict', ci: 'ciFail', review: 'pr', merge: 'gitMerge', archive: 'archive', look: 'changes', ship: 'ship', working: 'pr', wait: 'pr' } // One next step's button
+export const STEP_ICON: Record<StepId, IconName> = { again: 'bell', continue: 'run', signin: 'lock', setup: 'terminal', answer: 'bell', plan: 'clipboardCheck', check: 'alertCircle', restack: 'gitBranch', opResolve: 'conflict', opContinue: 'gitBranch', conflict: 'conflict', ci: 'ciFail', review: 'pr', merge: 'gitMerge', archive: 'archive', look: 'changes', ship: 'ship', working: 'pr', wait: 'pr' } // One next step's button

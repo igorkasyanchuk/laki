@@ -20,7 +20,7 @@ import { type PeekText, peekText } from './peek'
 import { designTraits, FONT_SIZE, PAGE_ZOOMS } from './settingsBase' // E8: not the Settings page, which loads as it opens
 import { PICKER_KEY } from './Picker'
 import { ANSWER_KEYS, isKeyId, type KeyId, keyMap, keyShow, setSendKey } from '../../shared/keys'
-import { aiCompleteOf, keepFile, VoiceBar } from './PromptInput'
+import { aiCompleteOf, completeOf, keepFile, VoiceBar } from './PromptInput'
 import { ACHIEVEMENTS, earnedBy, pageEarns, upsOf, wentUp } from '../../shared/achievements'
 import { hasCap } from '../../shared/caps'
 import { opinionAgent } from '../../shared/opinion'
@@ -52,7 +52,7 @@ import { groupsOf, type Layout, move, tabsOf, fillRoles, type Role, rolesIn, typ
 import { SideHandle, useTabDrag } from './Panes'
 import { edited, type FileList, type PanelTab, PANEL_WIDTH } from './SidePanel'
 import { foldedAway, rowStep } from './fold'
-import { clock, hdrOn, limitsCrossed, limitText, mentionsOf, needsSorted, nextIn, PAL_RECENT, said, pendingWords, shortPath, spinsUntil, USAGE_AT, waitLine, withPaths, youtubeEmbed } from './text'
+import { clock, hdrOn, limitsCrossed, limitText, mentionsOf, needsSorted, settingsBack, nextIn, PAL_RECENT, said, pendingWords, shortPath, spinsUntil, USAGE_AT, waitLine, withPaths, youtubeEmbed } from './text'
 import { applyTheme, blurred, glassLevelOf, glassWin, paintTheme, type Paint, paintKey, paintOf, setBgImage, THEMES, transparent, userCss } from './themes'
 import type { Cloudflared, TunnelApi } from './Tunnel'
 import { useNotices } from './Shown'
@@ -472,16 +472,18 @@ export function App() {
     h.i = h.at.length - 1
     histDrawn(n => n + 1)
   }, [hereKey, historyOn])
+  const placeGone = (p: Place) => {
+    const s = view?.settings ?? {}
+    const off = (d: Dialog) => (d === 'desk' && s.desk === false) || (d === 'calendar' && s.calendar === false) || (d === 'bird' && s.birdView === false) || (d === 'ai' && !aiOn(s)) || (!!notesOf(d) && s.notes === false) || (d === 'todos' && s.todoList === false) || (!!specsOf(d) && !specsOnIn(s)) || (!!flowsOf(d) && !flowsOnIn(s)) || (!!botsOf(d) && !botsOn(s))
+    const noBot = (id?: string) => !!id && id !== 'new' && !view?.bots?.some(b => b.id === id)
+    return off(p.d) || noBot(botsOf(p.d)?.bots) || (p.d === null && !!p.ws && !live.some(w => w.id === p.ws))
+  }
   // to the place at j: its workspace selected again (one gone since: the one you're in; the workspace view of one gone,
   // a deleted bot, or a page turned off since: skipped)
   const travel = (j: number) => {
     const h = hist.current
     const by = j < h.i ? -1 : 1
-    const s = view?.settings ?? {}
-    const off = (d: Dialog) => (d === 'desk' && s.desk === false) || (d === 'calendar' && s.calendar === false) || (d === 'bird' && s.birdView === false) || (d === 'ai' && !aiOn(s)) || (!!notesOf(d) && s.notes === false) || (d === 'todos' && s.todoList === false) || (!!specsOf(d) && !specsOnIn(s)) || (!!flowsOf(d) && !flowsOnIn(s)) || (!!botsOf(d) && !botsOn(s))
-    const noBot = (id?: string) => !!id && id !== 'new' && !view?.bots?.some(b => b.id === id)
-    const gone = (p: Place) => off(p.d) || noBot(botsOf(p.d)?.bots) || (p.d === null && !!p.ws && !live.some(w => w.id === p.ws))
-    while (h.at[j] && gone(h.at[j])) j += by
+    while (h.at[j] && placeGone(h.at[j])) j += by
     const p = h.at[j]
     if (!p || j === h.i) return
     const to: Place = { d: p.d, ws: p.ws && live.some(w => w.id === p.ws) ? p.ws : (ws?.id ?? null) }
@@ -495,6 +497,18 @@ export function App() {
       setDialogNow(to.d)
       histDrawn(n => n + 1)
     }, by < 0 ? 'back' : 'forward')
+  }
+  // U172: out of Settings to where it was opened from, as it was left: a step back in the history; with that off, the last
+  // place kept for it
+  const beforeSettings = useRef<Place>(undefined)
+  useEffect(() => void (isPlace(dialog) && !settingsOf(dialog) && (beforeSettings.current = { d: hereD, ws: ws?.id ?? null })), [hereKey])
+  const leaveSettings = () => {
+    const j = historyOn ? settingsBack(hist.current.at, hist.current.i, placeGone) : -1
+    if (j >= 0) return travel(j)
+    const p = historyOn ? undefined : beforeSettings.current
+    if (!p || placeGone(p)) return setDialog(null)
+    if (p.ws && live.some(w => w.id === p.ws)) setWsId(p.ws)
+    setDialog(p.d)
   }
   const projOf = (w?: { project: string } | null) => (w ? view?.projects.find(p => p.id === w.project) : undefined)
   const tint = (w: WorkspaceView) => (w.color && w.color !== 'none' ? w.color : projOf(w)?.color) // its own color, else its project's
@@ -728,7 +742,7 @@ export function App() {
     const asks = t.status === 'waiting' ? waits.current.get(t.id) || t.ask?.options.map(o => o.label).join(' / ') || 'waiting for you' : 'finished'
     return { tab: t.id, label: `${w ? wsName(w) : t.workspace} · ${t.name}: ${asks.replace(/\s+/g, ' ').slice(0, 60)}` }
   })
-  const trayItems = [...(view?.burn ? [{ tab: '', label: `${view.burn.over ? 'Paused: ' : ''}agents spent $${view.burn.usd.toFixed(2)} in 10 minutes${view.burn.flying ? `, $${view.burn.flying.toFixed(2)} of it a running turn's` : ''}` }] : []) /* X48 */, ...trayTabs(countedNow.filter(t => t.status === 'waiting')), ...(view ? popupWaits(view) : []).map(p => ({ tab: `${POPUP}${p.id}`, label: `${p.title.slice(0, 50)} · ${p.name}` })), ...askingRuns.map(r => ({ tab: '', label: `Workflow ${r.name}: ${(r.wait && 'question' in r.wait ? r.wait.question : '').replace(/\s+/g, ' ').slice(0, 60)}` })), ...trayTabs(countedNow.filter(t => t.status !== 'waiting'))]
+  const trayItems = [...(view?.burn ? [{ tab: '', label: `${view.burn.over ? 'Paused: ' : ''}${view.burn.of ? `${view.burn.of}'s` : 'all'} agents spent $${view.burn.usd.toFixed(2)} in 10 minutes, cap $${view.burn.cap}${view.burn.top?.[0] ? ` (most: ${view.burn.top[0].name} $${view.burn.top[0].usd.toFixed(2)})` : ''}${view.burn.flying ? `, $${view.burn.flying.toFixed(2)} of it a running turn's` : ''}` }] : []) /* X48 */, ...trayTabs(countedNow.filter(t => t.status === 'waiting')), ...(view ? popupWaits(view) : []).map(p => ({ tab: `${POPUP}${p.id}`, label: `${p.title.slice(0, 50)} · ${p.name}` })), ...askingRuns.map(r => ({ tab: '', label: `Workflow ${r.name}: ${(r.wait && 'question' in r.wait ? r.wait.question : '').replace(/\s+/g, ' ').slice(0, 60)}` })), ...trayTabs(countedNow.filter(t => t.status !== 'waiting'))]
   // Q8: what the menu bar's icon shows (Settings › General › Menu bar's Show state, on unless off): idle, working,
   // waiting, blocked (the view as drawn: Recording mode's private workspaces out of it, as out of the count)
   const trayInfo = view && view.settings.trayState !== false ? (i => (view.settings.recording ? { ...i, who: undefined } : i))(stateOf(view)) : undefined // B19: Recording mode: no tab's name beside the icon
@@ -1229,7 +1243,11 @@ export function App() {
   // claude's and codex's accounts by name (Settings › Agents & profiles): the agent's own sign-in first
   const accountsOf = (agent?: string) => (isAccountAgent(agent) ? [{ id: HOME_ACCOUNT, name: 'Default sign-in' }, ...(view?.settings.accounts ?? []).filter(a => a.agent === agent)] : [])
   const showNew = (id: string, ...more: string[]) => (setReveal(r => [...r, ...(wsId ? [wsId] : []), id, ...more]), setWsId(id))
-  const forkWs = (w: WorkspaceView) => call<WorkspaceView>('wsFork', { id: w.id }).then(x => showNew(x.id), () => {})
+  // R232: an agent mid-edit there: its files as they are, or its last commit, asked once
+  const forkWs = async (w: WorkspaceView) => {
+    const at = !w.host && view?.tabs.some(t => t.workspace === w.id && t.kind === 'agent' && t.status === 'running') ? await choose(`Fork ${wsName(w)}`, 'Its agent is at work, so its files may be half edited.', [{ label: 'Files as they are now', primary: true }, { label: 'Its last commit' }, { label: 'Cancel' }]) : 0
+    if (at === 0 || at === 1) await call<WorkspaceView>('wsFork', { id: w.id, ...(at === 1 && { files: 'commit' }) }).then(x => (showNew(x.id), w.host && toast(`Forked from its last commit: uncommitted files on ${w.host} stay there`)), () => {})
+  }
 
   const run = async () => ws && goTab(await call<TabView>('run', { ws: ws.id }))
   // the side panel in a window of its own (panelWin.ts): what it shows there, its asks for what only App does (this
@@ -1836,6 +1854,7 @@ export function App() {
     run: (t, text, same) => runIn(t.workspace, text, same),
     local: t => !viewRef.current?.workspaces.find(w => w.id === t.workspace)?.host,
     mentions: t => mentionsOf(viewRef.current, t.workspace), // @ in its box: your other workspaces, your projects
+    complete: t => ({ ...completeOf(viewRef.current, { ws: t.workspace, files: true, agent: t.preset }), key: t.id, mentions: () => mentionsOf(viewRef.current, t.workspace) }), // U173
     proof: t => (p => (p?.tab === t.id ? p : undefined))(view?.workspaces.find(w => w.id === t.workspace)?.proof), // the Proof card: its last checked turn's
     openProof: (t, path) => openFile({ ws: t.workspace, path, storage: true }),
     proofImage: (t, path) => call<{ image?: string }>('fileRead', { ws: t.workspace, path, storage: true }).then(r => r.image),
@@ -2122,7 +2141,7 @@ export function App() {
     : [
         ...(tab ? [{ label: 'Split right', icon: 'splitRight', tip: 'A new pane beside this one, in the same tab', run: () => split('right') } as Action, { label: 'Split down', icon: 'splitDown', tip: 'A new pane under this one, in the same tab', run: () => split('bottom') } as Action] : []),
         ...(ws.kind === 'worktree'
-          ? [{ label: 'Fork workspace', icon: 'fork', key: 'f', tip: 'A new worktree off its branch\'s last commit, its agent\'s chat forked too', run: () => forkWs(ws) } as Action, { label: 'Archive workspace', icon: 'archive', key: 'a', tip: 'Removes its worktree, keeps the branch; restore it from the project\'s menu', run: () => archive(ws) } as Action]
+          ? [{ label: 'Fork workspace', icon: 'fork', key: 'f', tip: 'A new worktree with its files as they are now, uncommitted ones too, and its agent\'s chat forked', run: () => forkWs(ws) } as Action, { label: 'Archive workspace', icon: 'archive', key: 'a', tip: 'Removes its worktree, keeps the branch; restore it from the project\'s menu', run: () => archive(ws) } as Action]
           : []),
         ...(ws.kind === 'worktree' && hasCap(view, 'stack.fold') && view?.workspaces.some(x => x.parent === ws.id && !x.archived) ? [{ label: 'Fold the stack into this workspace…', icon: 'gitMerge', tip: 'The workspaces stacked on it: their commits onto its branch, their PRs closed, they archived; a conflict moves nothing', run: () => void foldStack(ws) } as Action] : []),
         ...(canLater ? [{ label: 'Send a message later…', icon: 'timer', key: 'l', hint: kh('later'), tip: 'Types a message into an agent at a time you pick, or once its turn ends', run: () => sendLater() } as Action] : []),
@@ -2153,7 +2172,7 @@ export function App() {
   // a workspace's actions and its PR's (WsActions.tsx); after fold: only functions, so nothing runs sooner or later
   const {
     allows, attachable, foldStack, ciLog, detachPr, flowMenu, flowsHere, groupMoves, infoOf, labelApi, laterCancel,
-    laterChange, laterNow, prAct, prFix, prMenu, refreshPR, runFlow, setAuto, shortBranch, workerAsks, gitOpAct, gitOpItems, stuckItems,
+    laterChange, laterNow, prAct, prFix, prMenu, refreshPR, runFlow, setAuto, shortBranch, workerAsks, gitOpAct, pullWs, gitOpItems, stuckItems,
   } = wsActionsOf({
     call, checking, copy, done, flowItems, flowsOn, fold, folded, gated, rawKind, setDialog, settings, tab, toast, view, viewNow: () => viewRef.current,
   })
@@ -2198,13 +2217,13 @@ export function App() {
     kindOf, kt, live, narrow, needing, needsYou, openMenu, order, picking, pickKey, placeName, prAct, prFix, gitOpAct, gitOpItems,
     project, projOf, projWords, quickNew, radarHid, rail, railKind, railOf, railTo, railW, railWords, rawKind,
     runsSeen, goTab, setDialog, setPicking, setSideOpen, setStrip, settings, setWsId, showPanel, sideOpen,
-    sideOpens, specsOn, startMenu, strips, tab, tabs, timers, tint, toast, travel, video, view, watches, widgetApi,
+    sideOpens, specsOn, startMenu, strips, tab, tabs, timers, tint, toast, travel, leaveSettings, video, view, watches, widgetApi,
     widgetsNow, ws, wsActions, wsHere, wsMenu: (...a: Parameters<typeof wsMenu>) => wsMenu(...a), wsTabMenu,
   })
 
   // what App's parts read (appCtx.ts), built after everything in it is
   const appBase: AppBase = {
-    budgetSaid, accountsOf, achAll, achHidden, achKept, achN, achRef, achSet, addTimer, aiDock, aiNames, allows, anchor, apps,
+    budgetSaid, pullWs, accountsOf, achAll, achHidden, achKept, achN, achRef, achSet, addTimer, aiDock, aiNames, allows, anchor, apps,
     archive, artMenu, artPage, artView, asFile, attachable, bgUrl, busyWith, byId, call, calOn, canLater, cfgSheet,
     checking, closePage, reopenPage, keptPages, closePreview, closeTabs, reopenTab, stopAllAsk, copy, copyTab, costsOn, ctxLook, ctxOn, deskOn, devRunning, devTab,
     dialog, dock, done, doStep, dropAgent, dropOn, dropProps, earn, editLayout, editor, editorName, editScripts, extCfg,
@@ -2226,7 +2245,7 @@ export function App() {
     setTimers, settings, settingsKey, setVideo, setWatch, setWsId, sharing, shotKey, showInfo, showQ, showNew,
     shownWidgets, showPanel, sideOpen, sideW, sortedRows, lastAt, sortItems, specsOn, split, stale, staleMin, start, statKey,
     stepItem, stepOf, stepsOn, strip, tab, tabByWs, tabsAt, targets, termIn, termsOk, termWhere, timers, tint, toast,
-    todosOn, toggleArtifacts, toggleFull, togglePanel, toSettings, touch, travel, video, view, waits, watches,
+    todosOn, toggleArtifacts, toggleFull, togglePanel, toSettings, touch, travel, leaveSettings, video, view, waits, watches,
     termFocus, whereNow, wideBar, widgetApi, ws, wsActions, phoneAt, wsAt, wsHere, wsMore, zoom, cur,
     AI_TIP, achMore, aiFab, aiFloat, behindMenu, branchFull, connected, fly, infoOf, limits, noBar, pageBar, portStop, portUp, ports, problem, readerApi, setBranchFull, shortBranch, toAi, tracked, tunnelApi, turnApi, upd,
     artsIn, browsed, checkHid, ciLog, closeFile, detachPr, finds, guests, sound, muteWs, hookHid, label, labelApi, pageSeen, paneDeps, paneNow, previewW, queueRemove, queueSave, readerLive, reviewApi, reviewTight, setCheckHid, setHookHid, setOpenFiles, setPreviewW, setReviewTight, setShownFile, sizeOf, theme, turnLive, welcomeRun, workerAsks, wsFiles,

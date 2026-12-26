@@ -105,7 +105,7 @@ export async function trashKeep(ws: Workspace, o: { allowLose?: boolean } = {}):
 }
 
 // a tab's own settings, its queue and draft (TrashedTab): as it had them
-const kept = (t: Tab) => ({ ...(t.model && { model: t.model }), ...(t.effort && { effort: t.effort }), ...(t.perm !== undefined && { perm: t.perm }), ...(t.sandbox !== undefined && { sandbox: t.sandbox }), ...(t.fast !== undefined && { fast: t.fast }), ...(t.subagents && { subagents: t.subagents }), ...(t.queue?.length && { queue: [...t.queue], ...(t.queueMine && { queueMine: [...t.queueMine] }) }), ...(t.draft && { draft: t.draft }) })
+const kept = (t: Tab) => ({ ...(t.model && { model: t.model }), ...(t.effort && { effort: t.effort }), ...(t.perm !== undefined && { perm: t.perm }), ...(t.sandbox !== undefined && { sandbox: t.sandbox }), ...(t.fast !== undefined && { fast: t.fast }), ...(t.subagents && { subagents: t.subagents }), ...(t.queue?.length && { queue: [...t.queue], ...(t.queueMine && { queueMine: [...t.queueMine] }), ...(t.queueSoon && { queueSoon: [...t.queueSoon] }) }), ...(t.draft && { draft: t.draft }) })
 
 // a delete that failed after trashKeep, its worktree still whole: its record and ref go again. R121: once its folder began
 // to go (or it's gone from Laki), they stay: the only copy
@@ -154,7 +154,7 @@ async function fromTrash(r: WsTrashed) {
     const gone = !!k.resumeId && !!agent && !transcriptOf(agent, accountNamed(account)?.dir ?? homeDir(agent), k.resumeId)
     if (gone) wsLog(ws, `restore: ${k.name}'s chat (${k.resumeId}) is gone: it starts a new one`)
     // its own usedAt: an old one stays asleep through a restart too (restoreAll), as the tab would have
-    const t: Tab = { id: randomUUID().slice(0, 8), workspace: ws.id, name: k.name, kind: 'agent', ...(k.preset && { preset: k.preset }), ...(k.profile && presetNamed(k.profile) && { profile: k.profile }), ...(account && { account }), ...(!gone && k.resumeId && { resumeId: k.resumeId }), usedAt: k.usedAt ?? Date.now(), ...(k.model && { model: k.model }), ...(k.effort && { effort: k.effort }), ...(k.perm !== undefined && { perm: k.perm }), ...(k.sandbox !== undefined && { sandbox: k.sandbox }), ...(k.fast !== undefined && { fast: k.fast }), ...(k.subagents && { subagents: k.subagents }), ...(k.queue?.length && { queue: [...k.queue], ...(k.queueMine && { queueMine: [...k.queueMine] }), queueHeld: true }), ...(k.draft && { draft: k.draft }) }
+    const t: Tab = { id: randomUUID().slice(0, 8), workspace: ws.id, name: k.name, kind: 'agent', ...(k.preset && { preset: k.preset }), ...(k.profile && presetNamed(k.profile) && { profile: k.profile }), ...(account && { account }), ...(!gone && k.resumeId && { resumeId: k.resumeId }), usedAt: k.usedAt ?? Date.now(), ...(k.model && { model: k.model }), ...(k.effort && { effort: k.effort }), ...(k.perm !== undefined && { perm: k.perm }), ...(k.sandbox !== undefined && { sandbox: k.sandbox }), ...(k.fast !== undefined && { fast: k.fast }), ...(k.subagents && { subagents: k.subagents }), ...(k.queue?.length && { queue: [...k.queue], ...(k.queueMine && { queueMine: [...k.queueMine] }), ...(k.queueSoon && { queueSoon: [...k.queueSoon] }), queueHeld: true }), ...(k.draft && { draft: k.draft }) }
     state.tabs.push(t)
     queued.add(t.id), asleep.add(t.id), dormant.add(t.id) // restoreAll's unused one: restoreNow starts it, resumed
   }

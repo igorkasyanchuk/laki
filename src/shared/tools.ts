@@ -10,7 +10,7 @@ import { FIND, HELP, isBasic, PROJECT_FIND, projectHits, SECTIONS } from './sett
 import { type Collision, overlapLines } from './overlap.ts'
 import { diffText } from './diffText.ts'
 import { untestedText } from './lcov.ts'
-import { type Agent, agentWords, PERMS, PERM_ASKS, withinCeiling, AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, HAND_KEYS, handOp, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
+import { BURN_CAP, type Agent, agentWords, PERMS, PERM_ASKS, withinCeiling, AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, HAND_KEYS, handOp, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
 import { logSays, type PageLogged } from './pageLog.ts'
 import { atOrThrow, stamp } from './when.ts'
 import { boolTests, parse as parseFlow, WORKFLOW_FORMAT } from './workflow.ts'
@@ -96,7 +96,7 @@ export const specRan = (r: { item: string; done: number; total: number; ran: { l
 const dayKey = (t: number) => new Date(t).toLocaleDateString('sv-SE')
 const usd = (n: number) => Math.round(n * 100) / 100
 type UseRow = { day: string; agent: string; model: string; ws: string; bot?: string; tokens: number; cost: number; priced: boolean }
-type AiUse = { day: string; from: string; model: string; tokens: number; cost: number; bot?: string }
+type AiUse = { day: string; from: string; model: string; tokens: number; cost: number; bot?: string; high?: true }
 // laki_usage's default: the ledger's rows since first, summed by day, project, agent, model and workspace (the costliest),
 // and Laki AI's own calls (each bot's apart)
 export function spendOf(u: { rows: UseRow[]; ai?: AiUse[] }, v: Pick<View, 'workspaces' | 'projects' | 'bots'>, first: string) {
@@ -115,18 +115,19 @@ export function spendOf(u: { rows: UseRow[]; ai?: AiUse[] }, v: Pick<View, 'work
   const calls = (u.ai ?? []).filter(r => r.day >= first)
   for (const r of calls) add(ai, r.bot ? `bot ${v.bots?.find(b => b.id === r.bot)?.name ?? r.bot}` : 'Laki AI', r)
   const sum = (xs: { cost: number }[]) => usd(xs.reduce((n, r) => n + r.cost, 0))
-  return { from: first, agents: sum(rows), lakiAi: sum(calls), ...(rows.some(r => !r.priced) && { unpriced: "a model with no price counts $0: its tokens are there" }), byDay: [...day].sort().map(([d, x]) => ({ day: d, cost: usd(x.cost) })), byProject: top(project), byAgent: top(agent), byModel: top(model), costliest: top(ws), ai: top(ai) }
+  const high = calls.filter(r => r.high).map(r => r.day).sort().at(-1)
+  return { from: first, to: dayKey(Date.now()), ...(high && { aiTooHigh: `bots on Codex, up to ${high}: each ask counted its whole chat again` }), agents: sum(rows), lakiAi: sum(calls), ...(rows.some(r => !r.priced) && { unpriced: "a model with no price counts $0: its tokens are there" }), byDay: [...day].sort().map(([d, x]) => ({ day: d, cost: usd(x.cost) })), byProject: top(project), byAgent: top(agent), byModel: top(model), costliest: top(ws), ai: top(ai) }
 }
 // #4: what a send did, in words (laki send, laki_send)
 // A66: an agent's message names its id, which a reply's re names (laki_inbox)
 export const sentLine = (r: Parameters<typeof sentSaid>[0] & { id?: string }) => (w => (r.id ? `${w} (message ${r.id})` : w))(sentSaid(r))
-function sentSaid(r: { sent?: boolean; steered?: boolean; interrupted?: boolean; queued?: number; over?: boolean }) {
+function sentSaid(r: { sent?: boolean; steered?: boolean; interrupted?: boolean; queued?: number; over?: boolean; why?: string }) {
   if (r.over) return `queued (${r.queued} waiting): its workspace is over its spend cap, so it waits till you raise or remove it`
   if (r.interrupted) return r.sent ? 'interrupted its turn, then sent' : `interrupted its turn; queued (${r.queued} waiting): sent as its turn's end is seen`
   if (r.steered) return 'joined its running turn'
   if (r.sent) return 'sent'
   const ahead = (r.queued ?? 1) - 1
-  return `queued, ${ahead ? `${ahead} ahead` : 'next'}: sent when its turn ends`
+  return `queued, ${ahead ? `${ahead} ahead` : 'next'}: ${r.why && !/turn ends/.test(r.why) ? `${r.why}, sent once it can take it` : 'sent when its turn ends'}`
 }
 // laki browser batch and laki_browser's batch: browse's ops in order in one call, STEPS_MAX at most; the first that
 // fails stops them (its number, op and error), each one before said as it says alone
@@ -259,7 +260,7 @@ export async function askAgent(rpc: Rpc, target: string, question: string, me = 
       else if (t.status === 'exited') throw new Error(`${target} ended before it answered`)
       else if (ran || t.last !== was) {
         // an agent with no end-of-turn hook (grok, agy) keeps its last answer: never hand that back as this one's
-        const said = t.last !== was ? (t.last ?? '') : `(no reply text came back: laki screen ${target} shows it)`
+        const said = t.last && t.last !== was ? t.last : `(no reply text came back: laki screen ${target} shows it)`
         return t.limit ? `(${target} hit its usage limit) ${said}`.trim() : said
       }
     }
@@ -543,7 +544,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_send',
     title: 'Message an agent',
     does: 'write', world: true,
-    description: "Type a message into one or several agents' tabs and press Enter; an agent's arrives signed, with an id. mode: queue (default: after its turn, now when idle), steer (into its running turn where it reads messages as it works; else the turn is stopped first) or interrupt (stopped, then sent). Agents only, never into a question one asks the user. Another workspace's tab: the user is asked first.",
+    description: "Type a message into one or several agents' tabs and press Enter; an agent's arrives signed, with an id. No mode: into a running turn that takes it (Claude Code, Codex), else after. mode: queue (after its turn), steer (now: one that takes none is stopped first) or interrupt (stopped, then sent). Agents only, never into a question one asks the user. Another workspace's tab: the user is asked first.",
     inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), targets: { type: 'array', items: { type: 'string' }, description: '12 at most' }, text: str('the message'), mode: { type: 'string', enum: ['queue', 'steer', 'interrupt'] }, files: { type: 'array', items: { type: 'string' }, description: "a bot's: files of its folders or artifacts" } }, ['text']),
     run: async a => {
       const refs: string[] = [...new Set<string>((Array.isArray(a.targets) && a.targets.length ? a.targets : [a.target]).map((x: unknown) => String(x ?? '').trim()).filter(Boolean))]
@@ -552,7 +553,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       const v = await rpc<View>('state')
       const to = refs.map(ref => agentIn(v, ref)) // every one found before anything is typed
       // A124: two names of one agent (its workspace, its tab): sent once, said for each
-      const one = once((tab: string) => rpc<Parameters<typeof sentLine>[0]>('send', { target: tab, text: a.text, mode: ['steer', 'interrupt'].includes(String(a.mode)) ? a.mode : 'queue', agent: true, ...(Array.isArray(a.files) && a.files.length && { files: a.files }) }, 150000)) // another workspace's: the user is asked first
+      const one = once((tab: string) => rpc<Parameters<typeof sentLine>[0]>('send', { target: tab, text: a.text, mode: ['queue', 'steer', 'interrupt'].includes(String(a.mode)) ? a.mode : 'soon', agent: true, ...(Array.isArray(a.files) && a.files.length && { files: a.files }) }, 150000)) // another workspace's: the user is asked first
       if (refs.length === 1) return 'error' in to[0] ? Promise.reject(new Error(to[0].error)) : sentLine(await one(to[0].tab))
       const did = await Promise.all(to.map(async (t, i) => ('error' in t ? { target: refs[i], error: t.error } : one(t.tab).then(r => ({ target: refs[i], tab: t.tab, did: sentLine(r) }), (e: Error) => ({ target: refs[i], tab: t.tab, error: e.message })))))
       const no = did.filter(x => 'error' in x)
@@ -635,7 +636,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     run: async a => {
       if (a.re === undefined) return mailSaid(await rpc<{ messages: { fromName: string; text: string }[]; total: number }>('inbox', { all: a.all === true }))
       const m = await rpc<{ msg: { from: string } }>('inbox', { id: a.re })
-      return rpc('send', { target: m.msg.from, text: a.text, re: a.re, whenIdle: true, agent: true }, 150000)
+      return rpc('send', { target: m.msg.from, text: a.text, re: a.re, whenIdle: true, soon: true, agent: true }, 150000)
     },
   },
   {
@@ -1452,9 +1453,9 @@ async function promptOf(rpc: Rpc, project: string, prompt: string, template?: st
 }
 
 // W53: what an update of a branch did (laki_update_branch, laki update <ws>)
-export type UpdateDone = { merged?: boolean; rebased?: boolean; already?: boolean; told?: boolean; asked?: string; note?: string /* A114: a card asks you first */; lock?: string[] /* F89: the lock files that came with it */ }
+export type UpdateDone = { pulled?: number /* F100: its PR's branch's own newer commits */; merged?: boolean; rebased?: boolean; already?: boolean; told?: boolean; asked?: string; note?: string /* A114: a card asks you first */; lock?: string[] /* F89: the lock files that came with it */ }
 export const updatedLine = (r: UpdateDone) => didLine(r) + (r.lock ? `. ${r.lock.slice(0, 5).join(', ')} changed: install the packages again before you test` : '')
-const didLine = (r: UpdateDone) => (r.already ? 'it has its whole base already' : r.merged ? 'its base merged in: push it' : r.rebased ? 'rebased onto its base: push it (its remote branch needs a force)' : 'merging its base conflicts: handed to its agent')
+const didLine = (r: UpdateDone) => (r.pulled ? `${r.pulled} commit${r.pulled === 1 ? '' : 's'} pulled from its PR's branch` : r.already ? 'it has its whole base already' : r.merged ? 'its base merged in: push it' : r.rebased ? 'rebased onto its base: push it (its remote branch needs a force)' : 'merging its base conflicts: handed to its agent')
 // A106: who a message goes to: a workspace's one agent at its tab id (several: named, for the model to pick; none: said),
 // a tab as named (its @name, its number there too: one tab, one send). One this view hasn't (one it isn't shown): the daemon's to find, or refuse; never a shell
 function agentIn(v: View, ref: string): { tab: string } | { error: string } {
@@ -2022,6 +2023,9 @@ export const skillTools = (rpc: Rpc): Tool[] => [
       const v: View = await rpc('state')
       const named = words.filter(w => !/^(on|off|is|it|to|in|of|at|do|my|me|be|the|and|how|set|now|where|what|turn|change)$/.test(w)) // a key's words, not the question's
       const values = Object.fromEntries(Object.entries(v.settings ?? {}).filter(([k, val]) => said(k, val) && named.some(w => k.toLowerCase().includes(w))))
+      // U241: the spend caps say how they are though never set
+      for (const [title, k, unset] of [['Spend cap for 10 minutes', 'burnCap', `$${BURN_CAP}, the default`], ['Daily spend cap', 'dayCap', 'none'], ['Spend cap for a workspace with none', 'cap', 'none']] as const)
+        if (hits.some(h => h.title === title)) values[k] = ((v.settings ?? {}) as Record<string, unknown>)[k] ?? unset
       // F62: a project's own cards: the project it names, or the one asked from, first; the few that fit best
       const here = v.workspaces?.find(w => w.id === process.env.LAKI_WORKSPACE)?.project
       const mine = named.filter(w => PROJECT_FIND.some(([t, more]) => `${t} ${more}`.toLowerCase().includes(w)))

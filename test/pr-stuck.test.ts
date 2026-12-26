@@ -2,7 +2,7 @@
 // past prStuckReview (the request's time from GraphQL, only for a candidate); told once in the dev log; prAct nudge asks
 // the reviewers again (gh pr edit --remove-reviewer, then --add-reviewer), never for an agent
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh } from './helpers.ts'
@@ -72,6 +72,62 @@ test('stuck PRs: a slow check, a review waiting a day (its request time read onc
   await rig.rpc('settingsSet', { prStuckReview: 0 })
   pr({ reviewRequests: [{ __typename: 'User', login: 'ana' }] })
   assert.equal((await prOf()).stuck, undefined)
+})
+
+// F101: what a reviewer asked for is pushed and no thread of theirs is open: ask them again, as you; the project's own
+// switch does it once per commit, its checks passed
+test('F101: a reviewer whose changes are pushed: Ask again (added, never taken off), not while a thread of theirs is open; the project can ask by itself, once a commit', async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '3600000' } })
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const url = 'https://github.com/o/r/pull/7'
+  const rev = (login: string, state: string, oid: string) => ({ author: { login }, state, commit: { oid }, submittedAt: '2026-12-20T10:00:00Z' })
+  const pr = (head: string, o: object = {}) => writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 7, state: 'OPEN', url, headRefOid: head, author: { login: 'me' }, reviewDecision: 'CHANGES_REQUESTED', statusCheckRollup: [], reviews: [rev('ana', 'CHANGES_REQUESTED', 'aaa'), rev('bo', 'APPROVED', 'aaa')], ...o }))
+  const threads = (...open: string[]) => writeFileSync(join(gh, 'graphql.json'), JSON.stringify({ data: { viewer: { login: 'me' }, repository: { pullRequest: { reviewThreads: { nodes: [['ana', !open.includes('ana')], ['bo', !open.includes('bo')]].map(([login, isResolved], i) => ({ id: `t${i}`, isResolved, path: 'a', line: 1, comments: { totalCount: 1, nodes: [{ id: `c${i}`, body: 'x', author: { login, __typename: 'User' }, authorAssociation: 'MEMBER', createdAt: '2026-12-20T10:00:00Z' }] } })), pageInfo: {} } } } } }))
+  const prOf = async () => (await rig.rpc('prRefresh'), (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).pr)
+  const edits = () => (existsSync(rig.env.FAKE_LOG) ? readFileSync(rig.env.FAKE_LOG, 'utf8') : '').split('\n').filter(l => l.startsWith('gh pr edit'))
+  threads()
+  pr('aaa')
+  assert.equal((await prOf()).again, undefined, 'the review is on the commit it has now')
+  threads('ana')
+  pr('bbb')
+  assert.equal((await prOf()).again, undefined, 'a thread of theirs is open')
+  await assert.rejects(rig.rpc('prAct', { ws: ws.id, act: 'nudge', who: 'again' }), /no reviewer to ask again/)
+  threads('bo')
+  pr('ccc')
+  assert.deepEqual((await prOf()).again, ['ana'])
+  const other = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'agent' })
+  await assert.rejects(rig.rpc('prAct', { ws: ws.id, act: 'nudge', who: 'again', from: { ws: other.id, tab: (await rig.tab(other.id)).id } }), /ask reviewers again as you/)
+  assert.deepEqual(await rig.rpc('prAct', { ws: ws.id, act: 'nudge', who: 'again' }), { asked: ['ana'] })
+  assert.deepEqual(edits(), [`gh pr edit ${url} --add-reviewer ana`])
+  assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).pr.again, undefined)
+  // asked and not answered yet: not again
+  pr('ddd', { reviewRequests: [{ __typename: 'User', login: 'ana' }] })
+  assert.equal((await prOf()).again, undefined)
+  // by itself: only once the checks pass, once a commit
+  await rig.rpc('projectSet', { id: p.id, config: { pr: { askAgain: true } } })
+  const check = (conclusion: string) => ({ statusCheckRollup: [{ __typename: 'CheckRun', name: 'unit', status: 'COMPLETED', conclusion }] })
+  pr('eee', check('FAILURE'))
+  assert.deepEqual((await prOf()).again, ['ana'])
+  assert.equal(edits().length, 1, 'a check fails')
+  pr('eee')
+  await prOf()
+  assert.equal(edits().length, 1, 'none reported yet: they may only not have started')
+  pr('eee', check('SUCCESS'))
+  await prOf()
+  await prOf()
+  assert.equal(edits().length, 2)
+  // gh failed: asked again with the next scan, not given up for that commit
+  pr('fff', check('SUCCESS'))
+  writeFileSync(join(gh, 'refuse'), 'error connecting to api.github.com')
+  await prOf()
+  assert.equal(edits().length, 3)
+  rmSync(join(gh, 'refuse'))
+  await prOf()
+  await prOf()
+  assert.equal(edits().length, 4, 'once it works')
 })
 
 // X49: a plan limit in a workspace you opened yourself (no lead): still told (its stuck, the phone's push), and its

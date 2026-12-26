@@ -440,6 +440,7 @@ export function turnsAdopt() {
   })
 }
 async function turnEnded(tab: Tab, ws: Workspace): Promise<RiskLine | undefined> {
+  const ended = rtOf(tab.id).endAt ?? Date.now() // R187: when it did, not when Laki heard of it
   const c = cutOf(tab.id)
   const start = c.start
   // this turn's start and prompt, read now: its next turn may start (a queued prompt, sent as it goes idle) while the
@@ -455,10 +456,10 @@ async function turnEnded(tab: Tab, ws: Workspace): Promise<RiskLine | undefined>
     const r = rtOf(tab.id)
     const files = before && before !== after ? await filesOf(ws, before, after) : []
     c.turn = files.length ? { before: before!, after, files } : undefined
-    const kept = files.length ? await turnKeep(ws, { tab: tab.id, name: tab.name, prompt: asked, started: at, before: before!, after, files, cost: costOf(tab) }).catch(e => said(ws, e)) : undefined // kept before the view says the turn changed: the strip under the tab asks then (E3's flow caught it missing)
+    const kept = files.length ? await turnKeep(ws, { tab: tab.id, name: tab.name, prompt: asked, started: at, ended, before: before!, after, files, cost: costOf(tab) }).catch(e => said(ws, e)) : undefined // kept before the view says the turn changed: the strip under the tab asks then (E3's flow caught it missing)
     // the Review tab's comments sent to this tab: changed here or not, by this turn's diff (-U0: the lines it touched)
     if (before) await reviewNotesTurn(ws, tab.id, at, paths => (files.some(f => paths.includes(f.path)) ? g(ws, ['diff', '--no-color', '--no-ext-diff', '--no-renames', '-U0', '--src-prefix=a/', '--dst-prefix=b/', before, after, '--', ...paths]) : Promise.resolve('')), kept?.n).catch(e => said(ws, e))
-    r.changes = files.length ? { at: Date.now(), add: files.reduce((n, f) => n + f.add, 0), del: files.reduce((n, f) => n + f.del, 0), n: files.length, files: files.slice(0, TURN_FILES) } : undefined
+    r.changes = files.length ? { at: ended, add: files.reduce((n, f) => n + f.add, 0), del: files.reduce((n, f) => n + f.del, 0), n: files.length, files: files.slice(0, TURN_FILES) } : undefined
     changed()
     // B1: its riskiest line, once it's read: the card and its Undo don't wait for it, nor does it land on the next turn's
     const mine = r.changes
@@ -540,7 +541,7 @@ async function pin(ws: Workspace, ref: string, tree: string, head: string, msg: 
 }
 const unpin = (ws: Workspace, n: number) => Promise.all((['before', 'after'] as const).map(s => g(ws, ['update-ref', '-d', refOf(ws.id, n, s)]).catch(() => {})))
 // must: a rewind's (what was there is kept whatever the setting, or it couldn't be undone)
-async function turnKeep(ws: Workspace, o: Omit<TurnKept, 'n' | 'ended' | 'add' | 'del' | 'count'>, must = false) {
+async function turnKeep(ws: Workspace, o: Omit<TurnKept, 'n' | 'ended' | 'add' | 'del' | 'count'> & { ended?: number }, must = false) {
   const max = Math.max(keepN(), must ? 1 : 0)
   if (!max) return
   return inLine(ws.id, async () => {
@@ -549,7 +550,7 @@ async function turnKeep(ws: Workspace, o: Omit<TurnKept, 'n' | 'ended' | 'add' |
     const head = await g(ws, ['rev-parse', '-q', '--verify', 'HEAD']).then(s => s.trim(), () => '')
     await pin(ws, refOf(ws.id, n, 'before'), o.before, head, `Laki: ${ws.id} before turn ${n}`)
     await pin(ws, refOf(ws.id, n, 'after'), o.after, head, `Laki: ${ws.id}, turn ${n}${o.prompt ? `: ${o.prompt}` : ''}`)
-    const t: TurnKept = { ...o, n, ended: Date.now(), add: o.files.reduce((s, f) => s + f.add, 0), del: o.files.reduce((s, f) => s + f.del, 0), count: o.files.length, files: o.files.slice(0, TURN_FILES) }
+    const t: TurnKept = { ...o, n, ended: o.ended ?? Date.now(), add: o.files.reduce((s, f) => s + f.add, 0), del: o.files.reduce((s, f) => s + f.del, 0), count: o.files.length, files: o.files.slice(0, TURN_FILES) }
     k.turns.push(JSON.parse(JSON.stringify(t)))
     const old = Date.now() - KEEP_DAYS * 86400_000
     const gone = k.turns.filter((x, i) => x.ended < old || i < k.turns.length - max)
@@ -640,8 +641,7 @@ export async function turnFork(o: { ws?: string; tab?: string; n?: number }) {
   const t = keptTurn(src, o.n)
   const at = (await g(src, ['rev-parse', '-q', '--verify', `${refOf(src.id, t.n, 'after')}^{commit}`])).trim()
   const tab = state.tabs.find(x => x.id === t.tab)
-  const made = await wsNew({ project: src.project, base: at, name: `${src.id}-turn-${t.n}`, preset: tab?.profile ?? tab?.preset ?? undefined })
-  await g(made, ['reset', '-q', `${at}^`]).catch(() => {})
+  const made = await wsNew({ project: src.project, base: at, snap: at, name: `${src.id}-turn-${t.n}`, preset: tab?.profile ?? tab?.preset ?? undefined })
   if (src.base) (made.base = src.base), save()
   changed()
   return made

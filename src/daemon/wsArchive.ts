@@ -2,13 +2,14 @@
 // its worktree removed (teardown), its uncommitted files kept for Restore (files.ts archiveKeep). Out of core.ts
 // (test/docs.test.ts CORE_MAX); core re-exports it. In core's cycle: nothing here reads another module's binding as it
 // loads (test/load-order.test.ts).
+import { followsLeft } from './botFollow.ts'
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { ARCHIVE_FAILED, type DetachedKept, type GateHeld, type Project, RAIL_PINS, type Tab, type Unrestored, type Workspace } from '../shared/types.ts'
 import { alertShow } from './alerts.ts'
 import { branchGone } from './branchTidy.ts'
 import * as cs from './codespace.ts'
-import { allocPort, callerAgent, causeEv, causeRun, changed, childEnv, dropWs, excludeWs, exec, findProject, findWs, gated, type GateOpts, git, hasRef, lakiEnv, log, projectConfig, prs, q, railTaken, save, scratchOf, sessions, setupMarker, shell, spawnTab, state, tabsOf, worktreeDo, wsLog } from './core.ts'
+import { allocPort, callerAgent, causeEv, causeRun, changed, childEnv, dropWs, excludeWs, exec, findProject, findWs, gated, type GateOpts, git, hasRef, lakiEnv, runHooks, log, projectConfig, prs, q, railTaken, save, scratchOf, sessions, setupMarker, shell, spawnTab, state, tabsOf, worktreeDo, wsLog } from './core.ts'
 import { archiveBack, archivedHead, archivedRef, archiveHas, archiveHead, archiveKeep, brokenOf, gitWhy } from './files.ts'
 import { SAFE_GIT, worktreeLock } from './gitFence.ts'
 import { pruneSafe } from './gitTidy.ts'
@@ -207,6 +208,8 @@ async function archive(ws: Workspace, o: { ifClean?: boolean; allowLose?: boolea
   if (r.detached || r.left) return r
 }
 function archivedNow(ws: Workspace, o: GateOpts) {
+  runHooks.gone?.(state.tabs.filter(t => t.workspace === ws.id).map(t => t.id), 'its workspace was archived') // R178
+  followsLeft(ws, 'archived') // R183
   ws.archived = true
   ws.archivedAt = Date.now()
   for (const c of ws.closed ?? []) turnDrop(ws.storage, c.tab); delete ws.closed // ⇧⌘T's: gone with it (R93: their long-turn files too)

@@ -17,6 +17,9 @@ export const FIND: [string, string, string?][] = [
   ['git', 'Sync the base branch', 'fetch pull origin main master up to date latest fast-forward worktree'],
   ['notifications', 'macOS notifications', 'notify waiting done limit mute'],
   ['notifications', 'Sound', 'notification'],
+  ['notifications', 'Spend cap for 10 minutes', 'global cap burn limit spend money 10 ten minutes all agents stopped paused stop pause new turns'],
+  ['notifications', 'Daily spend cap', 'global cap limit a day today spend money all agents stopped paused'],
+  ['notifications', 'Spend cap for a workspace with none', 'default cap limit spend money workspace agents stopped paused'],
   ['notifications', 'Bounce the Dock icon', 'dock bounce jump attention waiting notification'],
   ['notifications', 'Quiet', 'do not disturb dnd focus silence mute notifications pause snooze summary until 9'],
   ['notifications', 'An agent waits for you', 'waiting permission question notify macos phone push table'],
@@ -364,6 +367,7 @@ export const PROJECT_FIND: [string, string][] = [
   ['Worktrees', 'worktree folder where path submodules location'],
   ['Branch prefix', 'git branch name feature'],
   ['Cost warning', 'cost spend money dollars budget limit cap'],
+  ['Spend cap for 10 minutes', 'burn global own spend money limit agents stopped paused'],
   ['Kept secrets', 'secret password token key forget'],
 ]
 // the cards a search finds in each project (its name and "project" count as words too, but one of them alone finds the

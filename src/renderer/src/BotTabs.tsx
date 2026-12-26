@@ -4,6 +4,7 @@
 // parts of its Settings: Folders (each Read or Read & write) and Permissions (what it may do itself: Laki only, Ask me,
 // Full behind a typed FULL; its sites; Always for this bot)
 import type { Call } from '../../shared/api'
+import { ReadChat } from './EarlierChat'
 import { TIDY_ACTION } from '../../shared/memoryTidy'
 import type { PdfDoc } from '../../daemon/pdf'
 import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react'
@@ -152,7 +153,10 @@ export function BotTasks({ b, bots, onSpec, onLimit }: { b: BotView; bots: BotVi
           {b.wakes.map(w => (
             <li key={w.id} className="bot-task">
               <span className="muted small">{dayClock(w.at)}</span>
-              <span className="grow">{w.note}</span>
+              <span className="grow">
+                {w.note}
+                {w.off && <span className="muted small"> · due, waits: the bot was off</span>}
+              </span>
               <button type="button" className="small" onClick={() => void set(b, { wakes: b.wakes!.filter(x => x.id !== w.id).map(x => x.id) }, setErr)}>
                 Cancel
               </button>
@@ -1213,22 +1217,8 @@ export function BotFind({ b, onThread, onClose }: { b: BotView; onThread: (id?: 
 // U80: a previous chat (Settings › General › Previous chats) read only, its k-th message with the words (from the end)
 // scrolled to and marked
 function PrevChat({ b, chat, k, q, at, onClose }: { b: BotView; chat: AiMsg[]; k: number; q: string; at: number; onClose: () => void }) {
-  const msgs = chat.filter(m => m.role === 'user' || m.role === 'ai')
-  const has = msgs.flatMap((m, i) => (m.text?.toLowerCase().includes(q.toLowerCase()) ? [i] : []))
-  const hit = has[has.length - 1 - k] ?? has.at(-1)
-  const mark = useRef<HTMLParagraphElement>(null)
-  useEffect(() => void mark.current?.scrollIntoView({ block: 'center' }), [hit])
-  return (
-    <Modal title={`${b.name}'s chat of ${dayClock(at)}`} onClose={onClose}>
-      <div className="bot-prev-chat bot-prev-whole" aria-label="A previous chat, read only">
-        {msgs.map((m, i) => (
-          <p key={i} ref={i === hit ? mark : undefined} className={i === hit ? 'bot-hit' : undefined}>
-            <b>{m.role === 'ai' ? b.name : m.laki ? 'Laki' : m.from ? m.from.name : 'You'}:</b> {m.text}
-          </p>
-        ))}
-      </div>
-    </Modal>
-  )
+  const has = chat.filter(m => m.role === 'user' || m.role === 'ai').flatMap((m, i) => (m.text?.toLowerCase().includes(q.toLowerCase()) ? [i] : []))
+  return <ReadChat title={`${b.name}'s chat of ${dayClock(at)}`} chat={chat} who={b.name} hit={has[has.length - 1 - k] ?? has.at(-1)} onClose={onClose} />
 }
 
 // K4: Quick prompts (its Settings › General): a label and what it sends; chips over its box

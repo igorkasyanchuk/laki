@@ -25,7 +25,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki new <project|.> [--base b | --on <workspace>] [--branch b] [--preset claude|codex|gemini|grok|opencode|pi|cursor|shell|none] (gemini: Antigravity CLI, agy; cursor: cursor-agent) [--cmd c] [--prompt text|-] [--name n] [--local]
             [--model opus|sonnet|…] [--effort low|medium|high|xhigh|max (claude), minimal…xhigh (codex), off…xhigh (pi: its thinking)]
                                     opencode's: provider/model as \`opencode models\` lists it (an unknown one is refused); pi's: provider/id
-            [--perm <mode>] [--fast]  its permission mode (auto, acceptEdits, plan, bypassPermissions: claude, codex) and fast mode;
+            [--perm <mode>] [--fast]  its permission mode (auto, acceptEdits, plan, bypassPermissions: claude, codex, grok) and fast mode;
                                     from an agent's tab, no --perm: the agent's own mode now (never one that never asks)
             [--subagents <n>]       the most subagents it runs at once (claude, codex), over its profile's and Settings'
             [--sandbox|--no-sandbox]  the agent's own sandbox on or off over its profile's (claude, codex)
@@ -33,7 +33,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
             [--template <name>]     the prompt through one of your prompt templates
             [--action <name>]       an agent action of yours (Run ▾) as its prompt, the prompt after it
             [--group <name>]        under that group of the project in the sidebar (its template, agent, where, model, effort and mode too)
-            [--issue <url|number>]  a GitHub or GitLab (glab) issue's title and text as the prompt
+            [--issue <url|number> [--no-comments]]  a GitHub or GitLab (glab) issue's title, text and comments as the prompt
             [--branch <name>]       a local branch you have, checked out as it is (its commits and upstream), not a new
                                     one off --base; refused while another worktree has it
             [--pr <url|number>]     a GitHub PR's branch (gh pr checkout, forks too), named pr-<n>-<title>
@@ -82,7 +82,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               a new tab; with a prompt, its agent starts on it; an agent's --cmd: asked in the app first
   laki tab <tab id|ws[/tab]|@name> --session   its chat's session ID, and the command that goes on with it in a plain terminal (claude --resume …)
   laki send <ws>[/<tab>]|@name [--queue|--steer|--interrupt] <text>|-
-                                              type text into an agent: after its turn (--queue, --when-idle), into it, or stopping it; -: stdin's
+                                              type text into an agent, into its turn where it takes that; after it (--queue, --when-idle), or stopping it; -: stdin's
   laki send --to <ws>,<ws>… [--queue|--steer|--interrupt] <text>|-
                                               the same text to each workspace's agent, a line each
   laki suggest <title> --prompt <task> [--why <why>] [--ws <ws>] | --withdraw <id>
@@ -114,6 +114,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               PR's checks are done, it merged, it has a review, or that workspace's agents are done (a day at most)
   laki progress <0-100> [what you're on] [--step done:Title]…  in an agent's tab: how far along its task is, or its plan's steps (done, active, todo, skip), shown on the tab
   laki update <ws|.> [--rebase]               its base, fetched, merged into its branch (or rebased onto it), not pushed; conflicts go to its agent
+  laki update <ws|.> --pull                   its PR's branch's newer commits on GitHub, pulled in (someone else pushed there)
   laki update --when-idle [--off]             update Laki once no agent works or asks: the app, then its daemon
   laki secret <what it is> [--field name[:plain]]…   in an agent's tab: the user types a token on a masked card;
                                               prints only the path of a 0600 file that holds it (gone after 24 hours);
@@ -267,11 +268,12 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki completion zsh|bash|fish               a completion script for your shell: eval it from your rc file (docs/guide.md)
   laki mcp [--all]                            Laki as an MCP server (stdio): claude mcp add laki -- laki mcp; its core
                                               tools listed, laki_more adds a group (--all, LAKI_MCP_ALL=1: every one)
-  laki daemon | stop [--keep]                 run the daemon in the foreground | stop it (--keep: the pty host's terminals go on)
+  laki daemon | stop [--keep] [--yes]         run the daemon in the foreground | stop it (--keep: the pty host's terminals go on);
+                                              on a terminal it says what that ends and asks (--yes: it doesn't)
   laki backup <file.tgz> [--artifacts] [--dry-run]
                                               your data in one file: projects, settings, notes, specs, workflows and their
                                               history, extensions and their data, bots, browser recordings, Laki AI's chats,
-                                              prompts, review comments, shared facts (no keys, tokens, sign-ins or logs; kept turns, Undo
+                                              prompts, review comments, shared facts, No project files (no keys, tokens, sign-ins or logs; kept turns, Undo
                                               and rewind history, stay on this Mac); --artifacts: the workspaces' artifacts
                                               too; --dry-run: only how much they'd add
   laki restore <file.tgz> [--dry-run] [--force]
@@ -280,9 +282,10 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki skills audit [--project <name>] [--json]
                                               the skills every agent loads (~/.claude/skills, ~/.codex/skills, Antigravity's,
                                               Grok's, OpenCode's, a project's): size, ~tokens, large ones, ones only one agent has
-  laki uninstall [--yes] [--data] [--worktrees] [--json]
+  laki uninstall [--yes] [--data] [--worktrees] [--scratch] [--json]
                                               what Laki put outside its app (the laki command, agent skills, the daemon);
-                                              --yes removes them and stops the daemon; --data: your data too, --worktrees: the worktrees Laki made
+                                              --yes removes them and stops the daemon; --data: your data too, --worktrees: the worktrees Laki made,
+                                              --scratch: No project workspaces' files (the only copy)
   laki serve --tailscale [--pin | --funnel] | --domain [name] | --cloudflare --mail <you@x.com> | --cloudflare --pin | --cloudflare --open --hours <n ≤ 24>  [--hours n]
                                               headless: the daemon and remote access, until stopped (docs/headless.md);
                                               --domain: at <name>.<your named tunnel's domain> (laki.…), a stable address, with a PIN;
@@ -401,9 +404,9 @@ script (laki run <ws> setup runs it later). --at starts its agent later, --after
   laki new shop --group Reviews --template review --prompt "#118"   under Reviews, through your review template
   laki new shop --action "PR+audit" --prompt "the login page"        your agent action's prompt, then these words`,
   send: `Types text into a tab and presses Enter. <ws> alone is its first agent tab; <ws>/<tab> by the tab's id, name or
-number. To an agent at work: --queue (the default; --when-idle the same) waits for its turn to end, --steer puts it
-into the running turn (Claude Code and Codex read what's typed while they work; others are stopped first) and
---interrupt stops the turn (Esc), then sends. An idle agent gets it at once. The reply says which happened: sent,
+number. An agent at work gets it in its running turn where it reads what's typed while it works (Claude Code, Codex), else
+as the turn ends. --queue (--when-idle the same) waits for the turn's end, --steer is for now (one that takes nothing
+mid-turn is stopped first) and --interrupt stops the turn (Esc), then sends. An idle agent gets it at once. The reply says which happened: sent,
 queued (how many ahead), joined its running turn, interrupted. An agent that asks something (status waiting: a
 permission prompt) is never typed into or stopped: it's queued. Options go before the text; a text that starts with
 -- goes after --: laki send a1b2 -- --flag is the text. From an agent's tab, a tab in another workspace: the user is
@@ -693,10 +696,11 @@ version, counts), then projects, workspaces and settings (state.json, without th
 To-dos, specs and brainstorms, workflows and their history, extensions' folders and the data they keep, bots (their
 chats, Activity and artifacts), your browser recordings, Laki AI's chats, the prompt history and the Review tab's
 unsent comments. Not in it unless you say --artifacts: the rest of the workspaces' storage folders (reports,
-screenshots, what agents kept for you); their size is said first. Never in it: the worktrees themselves, daemon.json's
+screenshots, what agents kept for you); their size is said first. No project workspaces' files go in, the newest first,
+200 MB at most without --artifacts (what's left out is said), but for node_modules and .git. Never in it: the worktrees themselves, daemon.json's
 token, Laki AI's keys, extensions' and bots' secrets, the phone's key, accounts and sign-ins, logs, temp files, the
 trash. Restored, what an older backup has none of (bots, extensions' data, workflows' history) stays as it is here, and
-workspaces' files go beside the ones there. Kept turns (Undo and rewind history) stay on this Mac: their history is in each repo. It holds your
+workspaces' files go beside the ones there (a No project workspace's never over a newer one). Kept turns (Undo and rewind history) stay on this Mac: their history is in each repo. It holds your
 settings' env values and webhook: keep it as you would a password file (it's written 0600). Refuses a file already
 there. The user's only: refused in an agent's tab.
 
@@ -720,7 +724,8 @@ Examples:
   laki skills audit --project shop --json`,
   uninstall: `Lists what Laki put outside its app, a line each: the laki command on PATH, the agent skills in each
 agent's folder, the background daemon and the terminals it kept, the worktrees Laki made (only with --worktrees: their
-uncommitted changes go too), your data (only with --data). A launcher or skill that drives another Laki's data folder
+uncommitted changes go too), your data (only with --data), and No project workspaces' files (only with --scratch: Laki
+has the only copy). A launcher or skill that drives another Laki's data folder
 (a dev build) is kept. On a terminal it asks before it removes anything; --yes removes them without asking and stops
 the daemon (an open app quits). Your repos stay. Then move Laki to the Trash (a Homebrew install: brew uninstall
 --cask laki).

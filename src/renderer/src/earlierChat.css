@@ -1,0 +1,5 @@
+/* EarlierChat.tsx: a chat read only in a dialog, and the line over a chat that opens what it dropped (lazy pages' only) */
+.read-chat { max-height: 60vh; overflow: auto; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-m); background: var(--well, var(--hover)); }
+.read-chat > p { margin: 0 0 var(--sp-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.read-chat > p.hit { outline: 2px solid var(--accent); outline-offset: var(--sp-1); border-radius: var(--r-s); }
+.earlier-line { text-align: center; }

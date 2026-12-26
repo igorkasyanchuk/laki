@@ -1187,3 +1187,103 @@ test('W63: a PR named in why the last try failed is not linked to the next one; 
   assert.match(at('m1').tried.why, /pull\/7/)
   assert.deepEqual([await pr('m1'), await pr('m2')], [undefined, 'https://github.com/o/repo/pull/3'])
 })
+
+test("R182: a step's turn ends with more in its queue: not done, its check comes after the last turn; a check that couldn't run holds the batch with why", async t => {
+  const { rig, p, saved, at, up, end } = await seeded(t, { env: { LAKI_QUIET_MS: '30000' }, config: { test: 'exit 1', check: { steps: ['test'] } }, batches: CHECKED })
+  const m = await up('m1')
+  const dir = join(await wsPath(rig, m.workspaceId), 'docs')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'a.md'), 'one\n')
+  const hook = (state: string, payload: object) => rig.rpc('hook', { tab: m.tabId, state, payload })
+  await hook('running', { hook_event_name: 'UserPromptSubmit', prompt: 'x' })
+  await rig.rpc('send', { target: m.tabId, text: 'hush: and this too', whenIdle: true })
+  await end(m.tabId, 'the first answer')
+  await sleep(1500)
+  assert.deepEqual([at('m1').status, at('r').status], ['running', 'waiting'], 'the step is not done')
+  const check = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === m.workspaceId).check
+  assert.equal(await check(), undefined, 'not checked yet')
+  // the last turn's: its reviewer can't run: held, with why
+  writeFileSync(join(rig.home, 'review-fails'), '')
+  await rig.rpc('projectSet', { id: p.id, config: { check: { steps: [], review: 'claude' } } })
+  await hook('running', { hook_event_name: 'UserPromptSubmit', prompt: 'x' })
+  await end(m.tabId, 'the last answer')
+  await until(() => at('m1').status === 'failed', 'held')
+  assert.match(at('m1').why, /its Done check didn't run: claude couldn't review it/)
+  assert.notEqual(saved().status, 'done')
+})
+
+// R180: after any restart each running step goes on, is typed again where that is safe, or fails at once with a reason
+test("R180: a restart that kept the terminals: a step's prompt is never typed twice; one whose turn ended meanwhile ends", async t => {
+  const { rig, at, up } = await seeded(t, { env: { LAKI_QUIET_MS: '30000' }, batches: [{ id: 'kept', steps: [{}, {}, {}] }] })
+  const [one, two] = [await up('m1'), await up('m2')]
+  await rig.rpc('hook', { tab: two.tabId, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await until(() => at('m2').began === true, 'the second begun')
+  const pty = () => JSON.parse(readFileSync(join(rig.data, 'pty.json'), 'utf8'))
+  const key = pty()[two.tabId].hook
+  assert.equal((await rig.cli('stop', '--keep')).code, 0)
+  await until(() => !existsSync(join(rig.data, 'daemon.json')), 'stopped')
+  // the first: its start not heard; the second's turn ended while no daemon ran
+  const file = join(rig.data, 'bots', JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).bots[0].id, 'batches.json')
+  const list = JSON.parse(readFileSync(file, 'utf8'))
+  delete list[0].steps.find((x: any) => x.id === 'm1').began
+  writeFileSync(file, JSON.stringify(list))
+  mkdirSync(join(rig.data, 'hooks-late', two.tabId), { recursive: true })
+  writeFileSync(join(rig.data, 'hooks-late', two.tabId, 'events.jsonl'), `${JSON.stringify({ tab: two.tabId, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'ended alone' }, key, at: Date.now() })}\n`)
+  await rig.start()
+  await until(() => at('m2').status === 'done', 'its end heard')
+  assert.equal(readFileSync(at('m2').outputPath, 'utf8').trim(), 'ended alone')
+  await sleep(1500)
+  assert.doesNotMatch(rig.out, /its prompt typed again/)
+  assert.deepEqual([(await rig.tab(one.workspaceId))?.queue, at('m1').status], [undefined, 'running'])
+})
+
+test('R180: a restart that ended the terminals: a codex step fails at once, held for Retry; a check cut on a tab left asleep runs and ends its step', async t => {
+  const { rig, at, up, end } = await seeded(t, { env: { FAKE_TURN_MS: '200' }, config: { test: 'sleep 2', check: { steps: ['test'] } }, batches: [{ id: 'cut', steps: [{ preset: 'codex' }, { writeScope: 'docs' }, {}, {}] }] })
+  const two = await up('m2')
+  // a claude whose turn had begun: gone with its terminal too
+  await rig.rpc('hook', { tab: (await up('m3')).tabId, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await until(() => at('m3').began === true, 'begun')
+  await until(async () => at('m1').tabId && (await rig.tab(at('m1').workspaceId))?.id, 'codex up')
+  const dir = join(await wsPath(rig, two.workspaceId), 'docs')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'a.md'), 'x\n')
+  await end(two.tabId, 'the answer it had')
+  await until(() => at('m2').checkingAt, 'its check runs')
+  await rig.stop()
+  // codex at work as it stopped; the other unused for long: it stays asleep
+  const st = JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8'))
+  const file = join(rig.data, 'bots', st.bots[0].id, 'batches.json')
+  const list = JSON.parse(readFileSync(file, 'utf8'))
+  const m1 = list[0].steps.find((x: any) => x.id === 'm1')
+  Object.assign(m1, { status: 'running' }), delete m1.end, delete m1.why
+  writeFileSync(file, JSON.stringify(list))
+  for (const x of st.tabs) if (x.id === two.tabId) x.usedAt = 1
+  writeFileSync(join(rig.data, 'state.json'), JSON.stringify({ ...st, settings: { ...st.settings, sleepAfter: 5 } }))
+  await rig.start()
+  await until(() => at('m1').status === 'failed', 'codex: failed')
+  assert.equal(at('m1').why, 'its agent ended in a restart')
+  assert.deepEqual([at('m3').status, at('m3').why], ['failed', 'its agent ended in a restart'])
+  await until(() => at('m2').status === 'done', 'its check ended it')
+  assert.equal(readFileSync(at('m2').outputPath, 'utf8').trim(), 'the answer it had')
+  assert.equal((await rig.rpc('state')).tabs.find((x: any) => x.id === two.tabId).asleep, true, 'nobody woke it')
+})
+
+test("R180: a step's result asked for again waits behind a message of yours: that turn's end is not its answer", async t => {
+  const schema = { type: 'object', properties: { n: { type: 'number' } }, required: ['n'] }
+  const { rig, at, up, end } = await seeded(t, { env: { LAKI_QUIET_MS: '30000' }, batches: [{ id: 'sch', steps: [{ schema }, {}] }] })
+  const m = await up('m1')
+  const queue = async () => (await rig.tab(m.workspaceId))?.queue ?? []
+  await rig.rpc('hook', { tab: m.tabId, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('send', { target: m.tabId, text: 'hush: yours', whenIdle: true })
+  await end(m.tabId, 'no json')
+  await until(async () => at('m1').fixed && (await queue()).some((q: string) => q.includes('over what is there')), 'asked again, behind yours')
+  await until(async () => (await queue()).length === 1, 'yours typed')
+  await sleep(500) // its Enter
+  await end(m.tabId, 'an answer to you')
+  await sleep(800)
+  assert.equal(at('m1').status, 'running')
+  await until(async () => !(await queue()).length, 'its turn')
+  await sleep(500)
+  await end(m.tabId, '{"n": 3}')
+  await until(() => at('m1').status === 'done', 'done')
+})

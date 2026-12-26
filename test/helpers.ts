@@ -16,6 +16,7 @@ import { type Channel, channel, keyOf, PAGE } from '../src/daemon/e2e.ts'
 export const CURSOR_APP = ['Cursor', 'Grok Build'].find(n => existsSync(`/Applications/${n}.app`)) ?? 'Cursor'
 import '../scripts/leave-tab.ts'
 import { STARTER_ENV } from '../src/shared/env.ts'
+import { stopAllMark } from '../src/shared/conn.ts'
 import { historyPaths } from '../scripts/test-report.ts'
 
 // what started the tests (a terminal's GIT_CONFIG_PARAMETERS, GIT_DIR, npm's npm_*) never reaches a test's own git:
@@ -244,11 +245,17 @@ export async function fresh(t: TestContext, o: { setup?: string; config?: object
       rig.app = '' // that daemon's: a CLI's autostart gives none (S1)
       if (d.exitCode !== null || d.signalCode !== null) return // it stopped by itself (laki uninstall's)
       const gone = new Promise(r => d.once('exit', r))
+      stopAllMark(d.pid!, env.LAKI_HOME) // R176: its terminals too
       d.kill('SIGTERM')
       await gone
     },
     info: () => JSON.parse(readFileSync(join(env.LAKI_HOME, 'daemon.json'), 'utf8')) as { port: number; token: string; pid: number },
-    async rpc(method: string, params: object = {}): Promise<any> {
+    rpc(method: string, params: object = {}): Promise<any> {
+      const r = rig.sendRpc(method, params)
+      r.catch(() => {}) // a refusal awaited only after the call that answered its card isn't an unhandled one: a call answers once its change is on disk (E81), so the refusal may come first
+      return r
+    },
+    async sendRpc(method: string, params: object): Promise<any> {
       const { port, token } = rig.info()
       // the app's token; a daemon the CLI started (no fd 3) or a stopped one's: daemon.json's
       const ask = (t: string) => fetch(`http://127.0.0.1:${port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${t}` }, body: JSON.stringify({ method, params }) })
@@ -304,6 +311,7 @@ export async function fresh(t: TestContext, o: { setup?: string; config?: object
     if (existsSync(join(env.LAKI_HOME, 'daemon.json'))) {
       const { pid } = rig.info()
       try {
+        stopAllMark(pid, env.LAKI_HOME)
         process.kill(pid, 'SIGTERM')
         await until(() => !running(pid), 'autostarted daemon gone').catch(() => {})
       } catch {}

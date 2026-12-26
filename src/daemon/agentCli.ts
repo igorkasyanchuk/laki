@@ -43,12 +43,13 @@ const realOk = (p: string) => {
 // daemon's start wait on; what asks before an answer gets the last one this command gave, else no. An answer is kept as long
 // as the binary; one that failed or ran out of time is asked again a minute later (a slow first start of the Mac)
 const PROBE_AGAIN = Number(process.env.LAKI_PROBE_AGAIN_MS) || 60_000
-const PROBES: Record<'claude' | 'codex' | 'codex-help' | 'cursor-agent', { bin?: string; args: string[]; read: (out: string) => Set<string> }> = {
+const PROBES: Record<'claude' | 'codex' | 'codex-help' | 'cursor-agent' | 'grok', { bin?: string; args: string[]; read: (out: string) => Set<string> }> = {
   claude: { args: ['--help'], read: (out: string) => new Set(/--append-system-prompt(-file|\[-file\])/.test(out) ? ['note-file'] : []) },
   codex: { args: ['features', 'list'], read: (out: string) => new Set([...out.matchAll(/^([a-z0-9_]+)\s{2,}/gm)].map(m => m[1])) },
   // A86: codex 0.179 calls -c deprecated: the dedicated flags its --help has (--enable, --disable, --add-dir) go instead
   'codex-help': { bin: 'codex', args: ['--help'], read: (out: string) => new Set(['enable', 'disable', 'add-dir'].filter(f => new RegExp(`--${f} <`).test(out))) },
   'cursor-agent': { args: ['--help'], read: (out: string) => new Set(cursorReady(out) ? ['plugin-dir'] : []) },
+  grok: { args: ['--help'], read: (out: string) => new Set(/--permission-mode </.test(out) ? ['permission-mode'] : []) }, // A166
 }
 type Probe = { key: string; value: Set<string>; ok: boolean; at: number; asking?: Promise<void> }
 const probes = new Map<string, Probe>()
@@ -77,12 +78,14 @@ function probe(cmd: keyof typeof PROBES): Probe | undefined {
   return p
 }
 // once each has answered, or had its 5 s: before an agent starts where that can wait (a tab, a workspace, a call of Laki AI)
-export const probesReady = async () => void (await Promise.all([probe('claude')?.asking, probe('codex')?.asking, probe('codex-help')?.asking, probe('cursor-agent')?.asking]))
+export const probesReady = async () => void (await Promise.all([probe('claude')?.asking, probe('codex')?.asking, probe('codex-help')?.asking, probe('cursor-agent')?.asking, probe('grok')?.asking]))
 // A86: whether this Mac's codex has a dedicated flag (--enable, --disable, --add-dir) in place of a -c key: an older one
 // keeps -c
 export const codexFlag = (name: 'enable' | 'disable' | 'add-dir'): boolean => !!probe('codex-help')?.value.has(name)
 // a cursor-agent too old for Laki's flags (--trust, --plugin-dir): only once its --help answered without them
 export const cursorTooOld = (): boolean => (p => !!p?.ok && !p.value.has('plugin-dir'))(probe('cursor-agent'))
+// A166: a grok whose --help answered without --permission-mode: started without a mode of Laki's (said in the tab's log)
+export const grokModes = (): boolean => (p => !p?.ok || p.value.has('permission-mode'))(probe('grok'))
 export const claudeNoteFile = (): boolean => !!probe('claude')?.value.has('note-file')
 // whether this Mac's codex lists a feature (`codex features list`: its name, stage and whether it's on), asked as
 // claudeNoteFile's: a `-c features.<name>` it doesn't know stops it with an error, so one it doesn't list is never

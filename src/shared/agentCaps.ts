@@ -27,11 +27,10 @@ export const AGENT_CAPS: Record<Agent, Record<AgentCap, true | string>> = {
     subagents: "Antigravity's chat doesn't say which subagents it started",
   },
   grok: {
-    ...{ start: true, resume: true, cost: true, skills: true, usageScan: true, limits: true },
+    ...{ start: true, resume: true, cost: true, skills: true, usageScan: true, limits: true, permissionModes: true },
     context: "Grok's chat says what each answer used, not how full its context is",
     hooks: 'Grok has no hooks: its screen and title say its state',
     loop: 'Grok has no hooks: nothing says a command failed',
-    permissionModes: 'Grok has no permission mode Laki sets: its own flags or settings decide',
     steer: 'Not checked: whether Grok takes a message while it works',
     subagents: "Grok's chat doesn't say which subagents it started",
   },

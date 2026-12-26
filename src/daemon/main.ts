@@ -16,10 +16,10 @@ import { basename, join } from 'node:path'
 import { WebSocketServer } from 'ws'
 import { chatImport, chatList } from './chats.ts'
 import { chatCtx } from '../shared/promptHistory.ts'
-import { aiAllow, aiRewind, aiMerge, aiRelay, aiShip, aiBackends, aiBackendTest, aiHooks, aiResume, aiWake, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats } from './ai.ts'
+import { aiAllow, aiEarlier, aiRewind, aiMerge, aiRelay, aiShip, aiBackends, aiBackendTest, aiHooks, aiResume, aiWake, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats } from './ai.ts'
 import { voiceLiveChunk, voiceModels, voiceSpend, voiceSuggest, voiceText, voiceWords } from './voice.ts'
 import { planChat, specPrompt } from '../shared/plans.ts'
-import { keepAsked, rotateLog, writeAtomic } from '../shared/conn.ts'
+import { allAsked, rotateLog, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
 import * as clientLogMod from './clientLog.ts'
 import { HostPty, ptyClose, ptyEarly, ptyGone, ptyOn, ptySent } from './ptyHost.ts'
@@ -307,10 +307,10 @@ alertsLoad(), core.copySaid() // the notices kept, and what waited as the last d
 policyTick() // a managed policy: before any tab starts again (spawnTab checks it), then every 5 minutes
 core.writeHooks()
 ptyEarly(earlyHost)
-await core.ptyAdopt(); turnsAdopt(); restoreHeldTurns(); core.hookSpool(); void botWork.procsAdopt() // R18: hooks kept while it was down, at once; R6: terminals that outlived the last daemon (settings.ptyHost), before the rest start again; R3: their turns' starts
+await core.ptyAdopt(); core.flyBack(); turnsAdopt(); restoreHeldTurns(); scheduleMod.runOutcomes(); core.hookSpool(); void botWork.procsAdopt() // R18: hooks kept while it was down, at once; R6: terminals that outlived the last daemon (settings.ptyHost), before the rest start again; R3: their turns' starts; T1: a scheduled run's end, from its tab's turns
 tabKeysTidy(new Set(core.state.tabs.map(t => t.id))) // a closed tab's keys a crash left (wrapBox.ts)
 await core.netProxyUp().catch((e: Error) => log(`wrapper sandbox's network proxy: ${e.message}`)) // its port and passwords: a kept terminal's go on
-turnBackStart(), core.restoreAll()
+turnBackStart(), core.restoreAll(), scheduleMod.runsBack() // R178: runs whose turn went with the last daemon
 flowResume() // workflow runs back at their blocks (safe mode: once you leave it, flowTick's)
 scanWidgets()
 try {
@@ -360,7 +360,7 @@ type In<F extends (p: never, ...a: never[]) => unknown> = NonNullable<Parameters
 // T14: satisfies, not a type: each method's own name, params and result stay its own (Api, shared/api.ts)
 const api = {
   ping: (p: { caps?: unknown }) => (p.caps ? { pong: true, api: API, caps: CAPS, version: VERSION, build: BUILD, from: BUILT_FROM } : 'pong'), // plain: 'pong', as every CLI's alive() wants; version: A9's laki --version
-  state: (p: { byClient?: string; from?: unknown } | undefined, c) => (v => (c && own.get(c)?.() ? v : masked(v)))((v => (p?.byClient && clientsMod.clientWho(p.byClient)?.projects ? onlyProjects(v, clientsMod.clientWho(p.byClient)!.projects!) : v))(core.agentCaller(p?.from) || p?.byClient ? recorded(core.view()) : core.view())), // T1: a trusted client's too, kept to its projects // S7: an agent's, in Recording mode: no private workspace (whoCalls asks who only then); S3: its secrets only to your own window (own)
+  state: async (p: { byClient?: string; shells?: true /* R186: the programs in front looked at now */; from?: unknown } | undefined, c) => (await (p?.shells && core.shellTick(true)), (v => (c && own.get(c)?.() ? v : masked(v)))((v => (p?.byClient && clientsMod.clientWho(p.byClient)?.projects ? onlyProjects(v, clientsMod.clientWho(p.byClient)!.projects!) : v))(core.agentCaller(p?.from) || p?.byClient ? recorded(core.view()) : core.view()))), // T1: a trusted client's too, kept to its projects // S7: an agent's, in Recording mode: no private workspace (whoCalls asks who only then); S3: its secrets only to your own window (own)
   projectAdd: async (p: { path: string; desktop?: string; from?: unknown }) => desktopsMod.desktopPut(() => core.projectAdd(p.path, !core.agentCaller(p.from)), core.agentCaller(p.from) ? undefined : p.desktop), // an agent's: never out of the archive; desktop: the window's current one (Desktops)
   projectClone: async (p: { url: string; into?: string; desktop?: string }) => desktopsMod.desktopPut(() => core.projectClone(p.url, p.into), p.desktop), // U7: yours only (FROM, AGENT_NO)
   projectNew: async (p: { name: string; into?: string; desktop?: string }) => desktopsMod.desktopPut(() => core.projectNew(p.name, p.into), p.desktop), // #10: yours only, as projectClone
@@ -495,7 +495,7 @@ const api = {
   timer: (p: In<typeof core.timer>) => core.timer(p),
   browseDone: (p: In<typeof core.browseDone>) => core.browseDone(p), browserFlowSave: (p: In<typeof core.browserFlowSave>) => core.browserFlowSave(p), // A7: Record in Take over's flow
   wsRestore: async (p: { id: string; from?: unknown; caller?: string }) => (await restoreAsk(p), core.wsRestore(p.id).then(core.wsOut)), // an agent's: a worker's it started, else asked
-  wsFork: (p: { id: string }) => core.wsFork(p.id),
+  wsFork: (p: { id: string; files?: 'now' | 'commit' }) => core.wsFork(p.id, p.files === 'commit' ? 'commit' : 'now'),
   tabNew: async ({ caller, from, run: _run, hops: _hops, cwd: _cwd, cwdOf, byBot: ofBot, follow, close, ...p }: Parameters<typeof core.addTab>[1] & { close?: unknown; ws: string; follow?: Follower; caller?: Who; from?: unknown; run?: unknown; hops?: unknown; cwdOf?: unknown; byBot?: unknown; beside?: string | null; edge?: Parameters<typeof core.layoutPlace>[2]; agent?: unknown; reuse?: boolean }) => { // run, hops: a workflow run's (core.Cause), never an RPC's; cwd: only cwdOf's shell's
     await agentCliMod.probesReady()
     const by = core.agentCaller(caller) ?? core.saidFrom(from) // as wsNew's (byCaller)
@@ -690,6 +690,7 @@ const api = {
   aiAnswer: (p: In<typeof aiAnswer>, c) => (botsMod.botIdOf(p?.chat ?? '') && botsMod.botHeard(botsMod.botIdOf(p.chat!)!, p.chat), aiAnswer(p, aiRpcOf(c))), // a bot's: your answer is your message (botHeard) // the AI page's buttons: a removal is done here, on Yes
   aiNew: ({ from, ...p }: In<typeof aiNew> & { from?: Who }) => aiNew(core.agentCaller(from) ? { chat: agentChat(String(from?.tab)) } : p), // an agent's: its own chat; the AI page's: the chat it ends kept among the earlier ones (aiChats)
   aiChats: () => aiChats(),
+  aiEarlier: (p: In<typeof aiEarlier>) => aiEarlier(p), // A138: what this chat dropped past its newest 600 lines
   aiOpen: (p: In<typeof aiOpen>) => aiOpen(p),
   aiChatRm: (p: In<typeof aiChatRm>) => aiChatRm(p),
   aiImage: (p: In<typeof aiImage>) => aiImage(p), // a message's pasted image as a data URL
@@ -718,7 +719,7 @@ const api = {
     const mail = by ? mailPut(to.id, by, p.text, p.re) : undefined // A66: its id (and what it answers) in its head, kept for laki_inbox once it went
     const mid = mail?.id
     if (by) p.text = fromAgent(by.alias ? `@${by.alias}` : by.name, (w => (w ? wsShown(w) : by.workspace))(core.state.workspaces.find(x => x.id === by.workspace)), p.text, mid, typeof p.re === 'string' ? p.re : undefined)
-    const mode = p.mode as (typeof core.SEND_MODES)[number] | undefined // #4: laki send --queue/--steer/--interrupt
+    const mode = p.mode as (typeof core.SEND_MODES)[number] | undefined // #4: laki send --queue/--steer/--interrupt; soon (R165): none of them said
     if (mode !== undefined && !core.SEND_MODES.includes(mode)) throw new Error(`mode: ${core.SEND_MODES.join(', ')}`)
     agentSend(p)
     await crossAsk(p, 'send')
@@ -780,7 +781,7 @@ const api = {
   prComment: (p: In<typeof prMod.prComment>) => prMod.prComment(p),
   prReview: (p: In<typeof prMod.prReview>) => prMod.prReview(p),
   issueList: (p: In<typeof prMod.issueList>) => prMod.issueList(p),
-  prAct: (p: In<typeof prMod.prAct>) => prMod.prAct({ ws: p.ws, act: p.act, method: p.method, deleteBranch: p.deleteBranch, head: p.head, force: p.force === true, from: p.from }),
+  prAct: (p: In<typeof prMod.prAct>) => prMod.prAct({ ws: p.ws, act: p.act, who: p.who, method: p.method, deleteBranch: p.deleteBranch, head: p.head, force: p.force === true, from: p.from }),
   mergeQueueStart: (p: In<typeof prMod.mergeQueueStart>) => prMod.mergeQueueStart({ wss: p.wss }), // the user's only (gates.ts AGENT_NO): each PR's project allows merging, its merge gates apply
   mergeQueueStop: (p: In<typeof prMod.mergeQueueStop>) => prMod.mergeQueueStop({ project: p.project }),
   usageDays: async () => (usageScan(true), void hostScan(), (async u => ({ ...u, ai: await aiUsage(Date.now() - u.keep * 864e5) }))(metersMod.usageDays())), // the Usage page: tokens and $ by day, agent, model and workspace (every chat on this Mac: the machine scan, kept as it is now, a new one when due), and Laki AI's by what made each call
@@ -1109,12 +1110,14 @@ const api = {
     core.changed()
   },
   saveRetry: () => ({ saved: core.saveNow(), ...(core.saveErrNow() && { error: core.saveErrNow() }), ...(core.diskFullNow() && { diskFull: core.diskFullNow() }) }), // the window's Retry save: state.json now
-  saveBurst: async (p: { n?: number }) => { // a test's: n saves in a row, the writes they made (stateSave.ts' debounce)
+  saveBurst: async (p: { n?: number; same?: boolean }) => { // a test's: n saves in a row (same: nothing changed), the writes they made (stateSave.ts' debounce), the thread's longest hold meanwhile
     if (!inRig()) throw new Error("a test's daemon only")
     const was = saveWrites()
+    if (!p.same) Object.assign(core.state, { burst: performance.now() })
     for (let i = 0; i < Math.min(Number(p.n) || 100, 10_000); i++) core.save()
-    await new Promise(r => setTimeout(r, SAVE_MS * 3))
-    return saveWrites() - was
+    let held = 0
+    for (let t = performance.now(), end = t + SAVE_MS * 3; t < end; ) await new Promise(r => setTimeout(r, 2)), (held = Math.max(held, performance.now() - t)), (t = performance.now())
+    return { writes: saveWrites() - was, held }
   },
   flowHistory: (p: In<typeof flowHistory>) => flowHistory(p), // the editor's History…: its versions, or one's text (at)
   flowRevert: ({ caller, ...p }: In<typeof flowRevert> & { caller?: { ws?: unknown; tab?: unknown } }) => flowRevert(core.agentCaller(caller) ? { ...p, by: 'agent' } : p), // #14: an agent's is its save: marked, never trusted
@@ -1661,7 +1664,7 @@ for (const k of Object.keys(TELEGRAM_OK)) if (!Object.hasOwn(api, k)) throw new 
 // report and acted on with the rights of the run's agent, not yours (asAgent); once that tab is gone (an empty run's
 // workspace archived) each call is refused: a gone tab's call would be no agent's, so the user's
 // Bots' scheduled tasks (schedule.ts askBot, reportTo 'bot:<id>')
-planHooks.reset = scheduleMod.planReset; Object.assign(botsMod.askHooks, { began: scheduleMod.botRunBegan, ended: scheduleMod.botRunEnded }) // R103: a routine's ask kept over a restart
+planHooks.reset = scheduleMod.planReset; Object.assign(botsMod.askHooks, { began: scheduleMod.botRunBegan, waits: scheduleMod.botRunWaits, ended: scheduleMod.botRunEnded }) // R103: a routine's ask kept over a restart
 Object.assign(scheduleMod.botHooks, {
   may: (id: string) => { if (botsMod.botsPaused()) return 'bots are paused'; try { const b = botsMod.findBot(id); const q = restTill(b, clockNow()); if (q) return `${b.snooze && b.snooze > clockNow() ? 'snoozed' : 'its quiet hours'}, till ${q}`; b.cap === 0 ? botsMod.botMay(b) : botsMod.botOn(b) } catch (e) { return (e as Error).message } }, held: botsMod.runHeld, // K5; A131: past its spend its ask waits, not refused
   ask: async (id, ...rest) => (await planLook(botsMod.findBot(id)), botsMod.botRun(id, ...rest)), // A131: its plan's limit as it is now
@@ -1931,13 +1934,6 @@ async function once(c: core.Conn | undefined, cid: string, run: () => Promise<un
 // the busy calls that only touch the view's own state (an agent's hooks, keys, what you looked at, a pane's size): their
 // save waits its SAVE_MS with the rest (stateSave.ts); any other call's answer comes once what it changed is written
 const SAVE_LATER = new Set(['hook', 'input', 'resize', 'seen', 'unread', 'tabFocus', 'layoutSet', 'layoutMove', 'progress', 'view', 'detach', 'ping', 'presence', 'chatRead', 'chatStep', 'widgetLogs', 'diff', 'termHeld', 'widgetRender', 'widgetRuns', 'usage', 'usageDays', 'resources', 'alerts', 'aiState'])
-const flushSave = () => {
-  try {
-    core.saveFlush()
-  } catch (e) {
-    log('state not saved', e) // the call itself went through: its answer stands, the next save tries again
-  }
-}
 async function call(method: string, params: any, c?: core.Conn, remote = !!c?.remote, sock = c && local.get(c), known?: Tab, app = !!c && apps.has(c), client?: clientsMod.Client, ai = botWork.isAiMade(params)) {
   method = oldName(method) // note.list → noteList, before every check keyed by the name: an alias passes the same ones
   if (params && typeof params === 'object' && 'byClient' in params) params = { ...params, byClient: undefined } // T1: the daemon's to say (clientCalls)
@@ -2017,7 +2013,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (params?.byClient) clientLine(method, params, e)
     throw e
   }
-  if (!SAVE_LATER.has(method)) flushSave() // what it changed is on disk as it answers (stateSave.ts)
+  if (!SAVE_LATER.has(method)) await core.saveFlush() // what it changed is on disk as it answers (stateSave.ts: never throws; one that couldn't is said in the view, and tried again)
   agentLine(method, params)
   toolTally(method, params, known, 'ok')
   if (params?.byClient) clientLine(method, params)
@@ -2488,7 +2484,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('hookTick', 30000, () => core.hookTick(), { idle: 'slow' }) // hooks not heard: a tab's strip says so
   ticks.register('wsHide', 2000, () => hideTick(), { idle: 'keep' }) // C8: a hidden workspace back once its time passed or a tab of it asks
   ticks.register('warmCompact', 20000, () => warmTick()) // C4: a big idle Claude chat compacted before its cache goes cold (settings.warmCompact)
-  ticks.register('shellTick', 2000, core.shellTick, { idle: 'pause' })
+  ticks.register('shellTick', 2000, () => core.shellTick(), { idle: 'pause' })
   ticks.register('shellCwds', Number(process.env.LAKI_SHELL_CWDS_MS) || 60_000, shellsMod.shellCwds, { idle: 'pause' }) // a crash's next start: each shell in its folder (none moves while you're away)
   ticks.register('sleepTick', 60000, () => resourcesMod.sleepTick(), { idle: 'slow' })
   ticks.register('wakeTick', Number(process.env.LAKI_WAKE_MS) || 5000, () => wakeTick()) // A36
@@ -2504,7 +2500,6 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('remoteTick', 15000, () => (remoteMod.remoteTick(), idleLock()))
   ticks.register('shareTick', 15000, () => remoteMod.shareTick())
   ticks.register('tunnelTick', 15000, () => remoteMod.tunnelTick())
-  scheduleMod.runOutcomes() // T1: a scheduled run's end, from its tab's turns
   ticks.register('scheduleTick', 30000, () => scheduleMod.scheduleTick())
   ticks.register('eventTick', Number(process.env.LAKI_EVENT_TICK_MS || 180000), () => scheduleMod.eventTick(), { idle: 'slow' }) // T4: GitHub's events for tasks on them
   ticks.register('pendingTick', 30000, () => scheduleMod.pendingTick())
@@ -2553,6 +2548,7 @@ function shutdown(keep: unknown = false) {
   remoteMod.remoteDown() // kept in state.json too (D2)
   flowStopAll() // a run block's command
   scheduleMod.gatherFlush() // events held for one message: into their tabs' queues
+  core.flightsStop() // R177
   aiStop({ quit: true }) // its claude -p or codex would go on, and their laki mcp start a daemon again; what waits is kept for the next start
   hostsMod.stopHosts()
   widgetsStop() // dev mode's watchers
@@ -2588,7 +2584,7 @@ function shutdown(keep: unknown = false) {
   for (const o of [process.stdout, process.stderr]) ends.push(new Promise(r => o.write('', r)))
   void Promise.race([Promise.all(ends), new Promise(r => setTimeout(r, grace))]).then(() => (uninstallMod.wipe(), backupMod.apply(), restoring && rmSync(lockPath, { force: true }), process.exit(0))) // B3: the data folder too, when Uninstall Laki said so; a restore's data moved in
 }
-process.on('SIGTERM', () => shutdown(keepAsked())) // conn.ts stopDaemon: the app's Restart over a daemon that refuses its call keeps the terminals
+process.on('SIGTERM', () => shutdown(!allAsked())) // R176: a stray one leaves the pty host's terminals running; conn.ts stopAllMark (Quit Laki Completely, laki serve's) ends them too
 process.on('SIGINT', shutdown)
 if (inRig()) process.on('SIGUSR2', () => ptyClose(true)) // a test's daemon only (test/ptyhost.test.ts): its pty host connection dropped, as a bad frame drops it
 // a stdout or stderr whose reader is gone (a test's rig ended, laki serve | head): its lines dropped. Unheard, the EPIPE is an

@@ -96,6 +96,7 @@ export type ChromeIn = {
   tint: (w: WorkspaceView) => string | undefined
   toast: (text: string, undo?: () => void, label?: string, ok?: boolean, err?: boolean, ms?: number) => void
   travel: (j: number) => void
+  leaveSettings: () => void // U172
   video: { src: string; play?: boolean; at?: number; min?: boolean; } | null
   view: View
   watches: Watch[]
@@ -161,7 +162,7 @@ export function chromeOf(r: ChromeIn) {
     if (s.id === 'opResolve' || s.id === 'opContinue') return void gitOpAct(w, s.id === 'opResolve' ? 'resolve' : 'continue')
     if (s.id === 'setup') return void call<TabView>('run', { ws: w.id, script: 'setup' }).then(goTab, () => {})
     if (s.id === 'conflict' || s.id === 'ci' || s.id === 'review') return void prFix(w, s.id)
-    if (s.id === 'merge') return void prAct(w, 'merge')
+    if (s.id === 'merge' || s.id === 'again') return void prAct(w, s.id)
     if (s.id === 'restack' && s.stack) return void moveStack(w)
     if (s.id === 'restack') return void call<{ base?: string; toAgent?: string; held?: string }>('wsRestack', { ws: w.id }).then(r => toast(r?.toAgent ? 'It conflicts: sent to its agent' : `Moved onto ${r?.base?.replace(/^origin\//, '')}${r?.held ? `, ${r.held}` : ''}`), () => {})
     if (s.id === 'archive') return void archive(w)
@@ -211,7 +212,7 @@ export function chromeOf(r: ChromeIn) {
   const botsPaused = !!view?.settings?.botsPaused // R15: Pause all
   const botsMark = botsHere && botsPaused ? <span className="rail-dot rail-paused" /> : botsHere && (botsAsk || view?.bots?.some(b => b.unread)) ? <span className={`rail-dot${botsAsk ? ' bad' : ''}`} /> : undefined
   const BOTS_TIP = `Bots: your assistants${botsPaused ? ' · paused' : ''}${botsAsk ? ` · ${botsAsk} ${botsAsk === 1 ? 'asks' : 'ask'} you` : ''}`
-  const toSettings = toggle('settings')
+  const toSettings = () => (settingsOf(dialog) ? r.leaveSettings() : setDialog('settings'))
   const BOARD_TIP = 'Board: every workspace by where it is, and to-dos'
   const achHidden = achKept.hidden ?? []
   const achAll = ACHIEVEMENTS.filter(a => !achHidden.includes(a.id))

@@ -65,10 +65,11 @@ import { busyLoad, worked } from './worked.ts'
 import { copiedOf } from './copied.ts'
 import { envRestore, envRetry, envUnread } from './envKeys.ts'
 import { keysHeld, keysLeft, keysLocked, keysWhere, onKeys, setHeadless } from './keychain.ts'
+import { fromIssue } from './issueStart.ts'
+import * as ptyDiedMod from './ptyDied.ts'
 import * as screensMod from './screens.ts'
 import { STATE_V } from '../shared/update.ts'
 import * as cs from './codespace.ts'
-import * as gitlab from './gitlab.ts'
 import { type Client, scrollbackSet, Session } from './session.ts'
 import { HostPty, ptyForget, ptyGone, ptyHooks, ptyList, ptyLost, ptyOn, ptyPid, ptyTakes, ptyUp, ptyVersion, ptyWake, ptyWhy } from './ptyHost.ts'
 import { AcpPty } from './acp.ts'
@@ -91,12 +92,14 @@ import { setupTold, stuck, stuckScan } from './stuck.ts'
 import { wakeOffered, wakeScan } from './wakeOffer.ts'
 import { bgHold, bgHoldScan } from './bgHold.ts'
 import { nudgeHold, nudgeTaken } from './nudge.ts'
-import { followGone, followStopped } from './botFollow.ts'
+import type { CheckEnd } from './checkTurn.ts'
+import { shipNow } from './shipSteps.ts'
+import { followGone, followsLeft, followStopped } from './botFollow.ts'
 import { mcpShareStop, mcpShareWhere } from './mcpShare.ts'
 import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView, unpricedOf } from './meters.ts'
 import { scanNow } from './usageScan.ts'
 import { resetsSeen } from './usage.ts'
-import { burnView, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, promptWaits, wsCost } from './cap.ts'
+import { burnParse, burnView, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, promptWaits, wsCost } from './cap.ts'
 import { reviewDrop, undoDrop, archiveDrop, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, limitUp, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
 import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostTab, hostTabGone, hostUp, readHostCfg, readHostCfgs, slot, sshOpts } from './hosts.ts'
@@ -118,10 +121,10 @@ import { ASKS, BUSY, busyPhase, CHAT_GONE, CURSOR_ASKS, escEnded } from '../shar
 import { guardsLive } from '../shared/talk.ts'
 import { newerThanTested, TESTED } from '../shared/agentTested.ts'
 import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrapBin, wrapped, wrapSeen } from './wrapBox.ts'
-import { backups, backupToday, diskFullNow, lastSaved, newestCopy, readState, rescueLook, save, saveErrNow, saveFlush, saveNow, saveStop, scrubCopies } from './stateSave.ts'
+import { backups, backupToday, diskFullNow, lastSaved, newestCopy, readState, rescueLook, save, saveSaid, saveErrNow, saveFlush, saveNow, saveStop, scrubCopies } from './stateSave.ts'
 import { agentCmd, cursorHookOf, mcpOf, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
-import { checkLimit, deliver, dndNote, dndOn, fallback, joinTurn, send, sendMode, sessionEnded, steerable, textFor, typeInto, varsIn } from './queue.ts'
+import { checkLimit, deliver, dndNote, dndOn, failHold, fallback, joinTurn, send, sendMode, sessionEnded, steerable, textFor, typeInto, varsIn } from './queue.ts'
 import { noPics, picBranch, picShort, titleFrom } from './naming.ts' // a workspace's and a tab's names from prompts, #7's pictures
 import { copyIncludes, spareDrop, spareMake, spareTake } from './worktreeOps.ts'
 import { soonList, wsRm } from './wsArchive.ts'
@@ -144,7 +147,9 @@ import { wsProxyOn, wsProxyUrl } from './wsProxy.ts'
 import { CURSOR_PLUGIN, cursorHooks, OPENCODE_PLUGIN, PI_EXTENSION, STATUS_SH } from './agentScripts.ts'
 import { aliasOf, aliasPermOf, ownArgs, pathFrom } from './loginShell.ts'
 import { cardOf } from './showCards.ts'
+import { aheadOf } from './prAhead.ts'
 import { pathsCheck, sparseAdd, wsDir } from './sparse.ts'
+import { treeCommit } from './stepTree.ts'
 import { branchesOut, branchFree } from './branchTidy.ts'
 import { lsofName } from './shells.ts'
 import { noKeys } from '../shared/queueText.ts'
@@ -270,14 +275,14 @@ export const annotAt = new Map<string, number>() // and when its extensions' not
 // a path in a storage folder's proof/: Laki's own (the Proof card's), never another method's to write
 export const proofIn = (root: string, path: string) => relative(root, path).split(sep)[0] === 'proof'
 export const gitTidyMod: { loose?: (p: Project) => Promise<number> } = {} // B8: gitTidy.ts' (core doesn't import it)
-export const checkHooks: { will?: (tab: Tab) => boolean; again?: (tab: Tab) => boolean /* W56: its check now, forced; false: there's none */; prompt?: (tab: Tab, prompt: unknown) => void } = {} // verify.ts': a check follows this turn's end (the app waits for it to notify); A1b: a prompt the agent took (yours pauses Laki's goal)
+export const checkHooks: { will?: (tab: Tab) => boolean; again?: (tab: Tab) => boolean /* W56: its check now, forced; false: there's none */; later?: (tab: Tab) => boolean /* R182: what's queued goes first, its check after that turn */; prompt?: (tab: Tab, prompt: unknown) => void } = {} // verify.ts': a check follows this turn's end (the app waits for it to notify); A1b: a prompt the agent took (yours pauses Laki's goal)
 // each turn's start (claude's UserPromptSubmit: its first hook, before any edit) and end
 export const turnStarts = new Set<(tab: Tab) => void>()
 export const turnEnds = new Set<(tab: Tab, o: { last?: string; limit?: number; failed: boolean; again?: number /* an API error: Laki sends continue in so many ms */ }) => void>()
 // and each turn that stops to ask (a moment after its hook: the menu it draws, askOf's options; none read: none)
 export const turnWaits = new Set<(tab: Tab, o: { question: string; options: { n: number; label: string }[] }) => void>()
-// and each Done check's end (verify.ts say), each change of a workspace's PR (pr.ts prEvents: the pr.* events): Bots' wake-ups
-export const checkEnds = new Set<(ws: Workspace, tab: Tab, status: 'skipped' | 'passed' | 'failed' | 'over', text: string, turn?: number /* W68: verify.ts checkTurn */) => void>()
+// and each Done check's end (verify.ts say; R182: skipped: nothing to check; unchecked: it couldn't run, text says why; red: the workspace's check fails, by another tab's turn), each change of a workspace's PR (pr.ts prEvents: the pr.* events): Bots' wake-ups
+export const checkEnds = new Set<(ws: Workspace, tab: Tab, status: CheckEnd, text: string, turn?: number /* W68: verify.ts checkTurn */) => void>()
 export const prChanges = new Set<(ws: Workspace, ev: string, pr: PR, extra: Record<string, unknown>) => void>()
 export type Conn = Client & { patch?: readonly ItemKey[] /* P2: it takes patches: these by item */; sent?: Sent /* P2: what it got last, the next patch's base */; remote?: boolean; device?: string /* D3: remote access's paired device, by its id */; locked?: boolean /* D6: a passkey device's page before its unlock: only UNLOCK's calls, nothing sent but LOCK_EVS */; held?: boolean /* a quick tunnel's page before the Mac allows it (main.ts' quickAsk): locked, and no call at all */; at?: number /* D6: its last call */; asked?: Set<unknown> /* D6: the calls it made while locked, the only answers it gets */; ip?: string /* D6: the address its tunnel reported (a wrong PIN's log) */; view?: { tab: string | null; tabs?: string[]; focused: boolean; browse?: boolean; shown?: boolean; ws?: string | null } } // browse: the app's window, which has the agent browser; shown: its page is visible (a closed window is only hidden); ws: its selected workspace (null: a page over them, the Board's)
 export const clients = new Set<Conn>()
@@ -754,7 +759,7 @@ export function tabView(t: Tab, status: Status): TabView {
   const share = shareLink(t.id)
   const hookless = deafOf(t.id) // hooks not heard (hookTick)
   return { // its record, less what's the daemon's own
-    ...t,
+    ...t, flying: undefined, asked: undefined,
     ...(u && { usual: u }),
     usedAt: undefined,
     bgTold: undefined,
@@ -771,7 +776,8 @@ export function tabView(t: Tab, status: Status): TabView {
     ...(r.failed && idle && !r.signedOut && { failed: r.failed }),
     ...(wakeOffered(t.id) && { woke: true as const }), // a turn left quiet by the Mac's sleep: Continue offered (wakeOffer.ts)
     ...(r.unresumed && { failed: `Didn't resume after the restart: ${r.unresumed}` }), // a Needs you card, exited as it is
-    ...(steerable(t) && { steers: true }), // a message sent mid-turn goes into it (send's steer), not the queue: the Reader's Send says which
+    ...(busyShells.get(t.id) && { front: busyShells.get(t.id) }), ...(state.settings?.ptyHost && sessions.has(t.id) && !(sessions.get(t.id)!.pty instanceof HostPty) && { inDaemon: true as const }),
+    ...(tracked(t) && half.has(t.id) && { typing: halfTyped(t.id) }), ...(steerable(t) && { steers: true }), // a message sent mid-turn goes into it (send's steer), not the queue: the Reader's Send says which
     ...(r.stuck && { stuck: r.stuck }), ...(r.bgHold && { bgHold: r.bgHold.at }), ...(r.askedFiles && { askedFiles: r.askedFiles }),
     ...(looping && { loop: looping }),
     ...(r.boxed && (waiting || idle) && { boxed: r.boxed }), ...(r.aliasPerm && status !== 'exited' && { aliasPerm: r.aliasPerm }),
@@ -822,6 +828,8 @@ function wsView(w: Workspace, c = projectConfig(w), proj = state.projects.find(p
   const ticket = ticketOf(w.id)
   return {
     ...wsOut(w),
+    ...(aheadOf(w.id) && { remoteAhead: aheadOf(w.id) }),
+    ...(s => s && { ship: s })(shipNow(w.id)), // V106
     ...(!w.muted && (proj?.muted ? { muted: true, mutedBy: 'project' as const } : botQuiet(w, wsTabs) && { muted: true, mutedBy: 'bot' as const })), // Mute project, a bot's (phone.ts botQuiet): every check of a workspace's muted holds
     spend: capView(w, wsTabs, proj),
     cost: wsCost(w, wsTabs, proj),
@@ -1406,7 +1414,7 @@ function slugActions(first?: RunAction[]) {
 
 // a group's own model, effort, permission mode and base (Edit group): short words, a branch's characters
 const sepWords = (x: Sep) => Object.fromEntries((['perm', 'model', 'effort', 'base'] as const).flatMap(k => (typeof x[k] === 'string' && (k === 'perm' || x[k]!.trim()) && /^[\w./:@[\]-]{0,120}$/.test(x[k]!.trim()) ? [[k, x[k]!.trim()]] : [])))
-type ProjectPatch = { teamMessages?: unknown; keepRunning?: boolean; paths?: unknown; muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }
+type ProjectPatch = { burnCap?: unknown; teamMessages?: unknown; keepRunning?: boolean; paths?: unknown; muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }
 // S26: the project as the patch leaves it, on a copy: refused whole, or nothing of it changed yet (main.ts asks it before
 // a secret is stored). then: what else it does, once it's taken
 function projectDraft(ref: string, o: ProjectPatch) {
@@ -1414,6 +1422,7 @@ function projectDraft(ref: string, o: ProjectPatch) {
   const then: (() => void)[] = []
   // Commit trailers: up to five Token: value lines (shared/prTemplate.ts TRAILER), else the whole set refused
   const trailers = o.config ? trailersOk(o.config.trailers) : undefined
+  if (o.burnCap !== undefined) p.burnCap = burnParse(o.burnCap) // U241
   if (o.costWarn !== undefined) p.costWarn = costWarnParse(o.costWarn) // #3: its own amounts over Settings' (cap.ts costWarnOf); null: Settings'
   if (o.keepRunning !== undefined && p.host) p.keepRunning = o.keepRunning === true || undefined // #2 (hosts.ts keepOn)
   if (o.teamMessages !== undefined) p.teamMessages = o.teamMessages === 'ask' ? 'ask' : undefined // A64: a family's messages ask first too (unset: they don't)
@@ -1532,7 +1541,7 @@ export function projectSet(ref: string, o: ProjectPatch) {
 // a project's PR switches: only the ones turned from their default (prAllows)
 function prAllowOk(a: unknown): PRAllow | undefined {
   if (!a || typeof a !== 'object') return undefined
-  const r = Object.fromEntries((['approve', 'close', 'merge', 'land', 'revert', 'optional'] as const).filter(k => typeof (a as PRAllow)[k] === 'boolean' && (a as PRAllow)[k] !== !PR_OFF.includes(k)).map(k => [k, (a as PRAllow)[k]]))
+  const r = Object.fromEntries((['approve', 'close', 'merge', 'land', 'revert', 'optional', 'askAgain'] as const).filter(k => typeof (a as PRAllow)[k] === 'boolean' && (a as PRAllow)[k] !== !PR_OFF.includes(k)).map(k => [k, (a as PRAllow)[k]]))
   return Object.keys(r).length ? r : undefined
 }
 
@@ -1993,7 +2002,9 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
     argEnv = a?.env
     args = [tab.preset === 'acp' ? '-lc' : '-lic', wait + (o.cmd ?? a?.cmd ?? (tab.cmd || 'true'))] // an ACP agent's stdout is its protocol: no interactive shell's
   }
-  sessions.get(tab.id)?.kill()
+  const old = sessions.get(tab.id)
+  old?.kill()
+  if (old && tab.kind === 'agent' && !asleep.has(tab.id) && !tab.flying && ['running', 'waiting'].includes(rtOf(tab.id).status)) runHooks.gone?.([tab.id], 'its agent was started again during its turn', 'failed') // R178: that turn went with it (flying: a message on its way goes in again)
   asleep.delete(tab.id)
   // its account (claude, codex on this Mac): kept from its first start, so a restart or a resume stays on it
   const account = ws.host ? undefined : accountFor(tab, presetOf(tab)?.account)
@@ -2006,10 +2017,11 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   const from = o.cwd ?? (tab.kind === 'shell' && !o.adopt ? tab.again?.cwd : undefined) // R161: the folder it was last in, when its start failed before
   const there = !!from && !!statSync(from, { throwIfNoEntry: false })?.isDirectory()
   const s = new Session(tab.id, file, args, { cwd: ws.host ? dir : there ? from! : at, env: childEnv(ws, tab, { ...o.env, ...argEnv, ...(file !== shell && !ws.host && { SHELL: file }) /* a picked shell's own: what it starts ($SHELL) is it too */, ...(!ws.host && tabKeysPut(tab.id, hookKey, tabToken)) }), ...lastSize, ...(o.adopt ? { cols: o.adopt.cols, rows: o.adopt.rows, pty: () => o.adopt!.pty } : tab.preset === 'acp' ? { pty: p => new AcpPty(tab.id, p, o.resume ? undefined : o.prompt, !!o.resume) } : viaHost && { pty: p => new HostPty(ptyId, p) }) })
+  if (!o.adopt) typedBy.delete(tab.id) // S89: a new process: what an agent typed into the old one is gone
   // R6: in the pty host, its start's keys are kept (pty.json, 0600) for the daemon that finds it there after this one
   if (s.pty instanceof HostPty) {
     const id = s.pty.id
-    ptyKept[tab.id] = { id, hook: hookKey, token: tabToken }
+    ptyKept[tab.id] = { id, hook: hookKey, token: tabToken, v: 1, ...(typedBy.has(tab.id) && { agent: true }) }
     ptySave()
     s.pty.onExit(() => ptyKept[tab.id]?.id === id && !ptyLost(id) && (delete ptyKept[tab.id], ptySave())) // told gone for a lost connection: kept, to take it back (ptyBack)
   }
@@ -2017,6 +2029,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   Object.assign(s, { hookKey, tabToken, agent: tab.kind === 'agent' })
   s.onProgram = () => programSeen(tab, s)
   sessions.set(tab.id, s)
+  half.delete(tab.id) // a new process, an empty box
   if (from && !there && !ws.host) setImmediate(() => s.output(`\x1b[90m[${noKeys(from).slice(0, 300)} isn't there any more: started in the workspace's folder]\x1b[0m\r\n`)) // R161: under its last screen (restoreNow's prelude)
   if ((rtOf(tab.id).aliasPerm = tab.kind === 'agent' && !ws.host && o.cmd === undefined ? aliasPermOf(tab.preset) : undefined) && !o.adopt) s.output(`\x1b[33m[your shell's alias for ${agentBin(tab.preset as Agent)} sets its mode, not Laki: ${rtOf(tab.id).aliasPerm}]`.slice(0, 125) + '\x1b[0m\r\n')
   const born = Date.now()
@@ -2053,7 +2066,9 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   r.done = false
   s.onExit = code => {
     if (sessions.get(tab.id) === s) sessionEnded(tab, s) // R118: what was being typed into it, in its queue again
-    if (sessions.get(tab.id) === s && tab.kind === 'agent' && rtOf(tab.id).status === 'running' && !asleep.has(tab.id)) stuck(tab, 'exited', { code }) // #3: died mid-turn (one we ended isn't in sessions)
+    const died = s.pty instanceof HostPty && ptyDiedMod.comesBack(tab) ? s.pty.died : undefined // R175: with its host: it comes back, or stays ended
+    if (sessions.get(tab.id) === s && tab.kind === 'agent' && rtOf(tab.id).status === 'running' && !asleep.has(tab.id) && died !== 'back') stuck(tab, 'exited', { code }) // #3: died mid-turn (one we ended isn't in sessions)
+    if (sessions.get(tab.id) === s && tab.kind === 'agent' && ['running', 'waiting'].includes(rtOf(tab.id).status) && !asleep.has(tab.id)) setTimeout(() => (died === 'back' || sessions.get(tab.id) === s) && runHooks.gone?.([tab.id], died ? "the terminals' process stopped during its turn" : `its agent ended (code ${code})`, 'failed'), died ? 0 : RUN_GONE_MS).unref() // R178: its turn's own end may still be on its way
     if (tab.kind === 'setup' && sessions.get(tab.id) === s && code !== 0) s.term.write('', () => setupFailed(ws, tab, code, s.screenText(6)))
     if (tab.kind === 'setup') rmSync(setupMarker(ws), { force: true }), s.term.write('', () => scriptLog(ws, 'setup', tab.cmd ?? '', born, code, s.allText().replace(/\s*\[process exited[^\]]*\]\s*$/, ''))) // less the session's own exit line
     // one we ended (close, restart, wake, archive, shutdown) is no longer in sessions: not this tab's end any more
@@ -2061,9 +2076,10 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
     if (asleep.has(tab.id)) return changed() // put to sleep (sleepTick): it stays, and says so
     // `exit` closes a shell's tab, a clean exit a command's. An AI agent's stays, any exit: its last screen (the chat id
     // it printed) is there, and Enter resumes it. A host's shell that lost its connection (ssh's 255) stays too
-    if (((tab.kind === 'shell' && (!ws.host || code !== 255)) || (tab.kind === 'agent' && code === 0 && !tracked(tab))) && state.tabs.includes(tab)) return closeTab(tab.id), void termGone(ws.id).catch(() => {})
+    if (!died && ((tab.kind === 'shell' && (!ws.host || code !== 255)) || (tab.kind === 'agent' && code === 0 && !tracked(tab))) && state.tabs.includes(tab)) return closeTab(tab.id), void termGone(ws.id).catch(() => {})
     changed()
-    if (tab.kind !== 'agent' && tab.kind !== 'dev' && tab.kind !== 'script' && !(ws.host && tab.kind === 'shell')) return
+    if (died === 'back') return void s.output("\x1b[90m[the terminals' process stopped: this one comes back]\x1b[0m\r\n")
+    if (tab.kind !== 'agent' && tab.kind !== 'dev' && tab.kind !== 'script' && !((ws.host || died) && tab.kind === 'shell')) return
     s.term.write('', () => {
       wsLog(ws, () => `${tab.name}: ended with code ${code} after ${Math.round((Date.now() - born) / 1000)} s: ${s.screenText(4).trim().slice(-300)}`) // why a chat didn't come back (development mode)
       if (code !== 0 && restoredAt.has(tab.id) && Date.now() - born < RESUME_WATCH()) unresumedAdd(tab, `ended with code ${code} after ${Math.round((Date.now() - born) / 1000)} s: ${s.screenText(4).trim().split('\n').at(-1)?.slice(-200) ?? ''}`)
@@ -2092,8 +2108,11 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
 // its Session back, the mirror drawn from the host's buffer; the rest are ended. restoreAll leaves those tabs alone.
 // A turn under way (running, or waiting on the user) is kept too (status, turnAt: changed()'s ptyTurns, written only as
 // it changes), so an adopted agent mid-turn reads so until its Stop hook: its queue waits, workflows don't send
-type PtyKept = Record<string, { id: string; hook: string; token: string; status?: 'running' | 'waiting'; turnAt?: number }>
+// agent (S89): an agent typed into it (typedBy), so its laki calls stay the agent's under the next daemon; v: an entry that
+// can say so (one from before 0.113 can't)
+type PtyKept = Record<string, { id: string; hook: string; token: string; v?: 1; agent?: true; status?: 'running' | 'waiting'; turnAt?: number }>
 const ptyFile = join(dir, 'pty.json')
+export const adopted = new Set<string>() // R187: tabs whose terminal this daemon found running: a turn's end kept meanwhile counts at any age (hookSpool.ts)
 let ptyKept: PtyKept = {}
 const ptySave = () => writeAtomic(ptyFile, JSON.stringify(ptyKept), 0o600)
 function ptyTurns() {
@@ -2133,9 +2152,11 @@ async function adoptPty(p: { id: string; pid: number; cols: number; rows: number
     const hp = new HostPty(p.id)
     hp.pid = p.pid
     const d = await hp.attach() // throws only when the host says it isn't there
+    if (k.agent || (!k.v && tab.kind === 'shell' && (state.tabs.some(t => t.workspace === ws.id && t.kind === 'agent') || ws.closed?.some(c => c.kind === 'agent')))) typedBy.add(tab.id) // S89: till you type there; not known (an older Laki's), beside an agent: taken as its
     const s = spawnTab(tab, { adopt: { pty: hp, cols: p.cols, rows: p.rows, hook: k.hook, token: k.token } })
     if (hp.waiting) hp.onLate = (d, cut) => s.replay(d, cut) // R42: no answer yet: its tab is here, its output comes as the host answers
     else s.replay(d, hp.cutOff)
+    adopted.add(tab.id)
     if (k.status) Object.assign(rtOf(tab.id), { status: k.status, ...(k.turnAt && { turnFrom: k.turnAt }) }) // mid-turn: till its hooks say otherwise
     hp.flow() // what it printed meanwhile: after its buffer
     tab.again = undefined // keepShells' (a stop that kept it): it still runs, nothing to bring back at a later start
@@ -2150,7 +2171,7 @@ async function adoptPty(p: { id: string; pid: number; cols: number; rows: number
 // orphans: never ended): taken back as a restart's is; ended there when its tab started another meanwhile
 const ptyHeld = () => new Set(Object.entries(ptyKept).flatMap(([t, v]) => (state.tabs.some(x => x.id === t) ? [v.id] : [])))
 const ptyBack = async (p: { id: string; pid: number; cols: number; rows: number; exit?: number }) => ((s => s && !s.exited)(sessions.get(Object.entries(ptyKept).find(([, v]) => v.id === p.id)![0])) ? ptyForget(p.id) : adoptPty(p, ptyKept, 'came back with its host')) // its tab started another meanwhile (in Laki: the host was away): this one ends
-ptyHooks({ changed, on: () => !!state.settings?.ptyHost, keep: ptyHeld, regained: () => void ptyList().then(async l => { for (const p of l) if (ptyLost(p.id) && ptyHeld().has(p.id)) await ptyBack(p) }).catch(e => log(`pty host: ${(e as Error).message}`)) })
+ptyHooks({ changed, quitting: ptyDiedMod.keptNow, died: ptyDiedMod.died, on: () => !!state.settings?.ptyHost, keep: ptyHeld, regained: () => void ptyList().then(async l => { for (const p of l) if (ptyLost(p.id) && ptyHeld().has(p.id)) await ptyBack(p) }).catch(e => log(`pty host: ${(e as Error).message}`)) })
 
 const RESUME_FAIL = 30000 // ms: a resume of a chat that isn't there fails at once
 // CHAT_GONE (shared/screens.ts): what claude --resume / codex resume print for a chat id they don't have
@@ -2725,8 +2746,11 @@ export async function termGone(id: string) {
 
 export const CLOSED_MAX = 10
 // keep: a tab you closed (tabClose), kept for ⇧⌘T; not one that exited, nor a Run ▾ tab's or a workflow's cleanup
+const RUN_GONE_MS = 3000
+export const runHooks: { gone?: (tabs: readonly string[], why: string, how?: 'stopped' | 'failed') => void } = {} // schedule.ts (R178): a run whose tab can't finish it
 export function closeTab(id: string, keep?: { cwd?: string }) {
   const t = findTab(id)
+  runHooks.gone?.([id], 'its tab was closed')
   const spent = t.kind === 'agent' ? meterView(t).usage?.cost : undefined // its chat's cost stays in its workspace's cap (cap.ts)
   const host = spent && state.workspaces.find(w => w.id === t.workspace)
   if (host) host.spentClosed = Math.round(((host.spentClosed ?? 0) + spent) * 1e4) / 1e4
@@ -2950,9 +2974,9 @@ export function onGitHub(path: string): string { // its owner/name, '' when not 
 
 // another: a local workspace beside the one the folder has (a scheduled task's new session each run: a row of its own)
 // place: where the sidebar shows it, 'top' (first in its project) or a sep's id (first under it); none: last
-export type NewWs = { caller?: { ws?: string; tab?: string }; project: string; noProject?: boolean /* No project's: project aside (scratchProject) */; base?: string; branch?: string /* an existing local branch, checked out as it is */; preset?: string; cmd?: string; prompt?: string; name?: string;
+export type NewWs = { snap?: string /* R232: a commit of files on the one it starts from: they come uncommitted (wsFork, turnFork), before setup and the agent; never an RPC's */; caller?: { ws?: string; tab?: string }; project: string; noProject?: boolean /* No project's: project aside (scratchProject) */; base?: string; branch?: string /* an existing local branch, checked out as it is */; preset?: string; cmd?: string; prompt?: string; name?: string;
   local?: boolean; another?: boolean; browser?: string; forkOf?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean;
-  race?: string; issue?: string; issued?: Workspace['issue']; pr?: string; fork?: boolean; place?: string; linked?: string; guessed?: boolean; link?: string;
+  race?: string; issue?: string; issueParts?: { comments?: boolean; pictures?: boolean } /* F105: false: that part left out (issueStart.ts) */; issued?: Workspace['issue']; pr?: string; fork?: boolean; place?: string; linked?: string; guessed?: boolean; link?: string;
   from?: string; fromTab?: string; named?: boolean; vars?: boolean; flow?: string; hops?: number; agent?: string; noSetup?: boolean; codespace?: string; mcp?: Record<string, boolean>; skillsOff?: string[];
   startAt?: number | 'limit'; outside?: boolean; byClient?: string; cap?: unknown } // cap: its spend cap (cap.ts capParse: $5, 2M tokens); outside: its prompt quotes an outsider's text (a scheduled task's event): no PR guessed
   // from it (prIn); startAt: its agent later (ws.pending), at that time or as its plan limit resets; hops: the run's (flow) events' (Cause);codespace: a cloud
@@ -2983,26 +3007,6 @@ export async function prHead(proj: Project, ref: string): Promise<PRHead> {
     throw new Error(ghSays(e, `PR ${ref}`))
   })
   return JSON.parse(stdout)
-}
-
-// --issue: a GitHub issue (its URL, or its number in the project's repo) through gh: the workspace's name, and its
-// title, body and link ahead of the prompt
-async function fromIssue(proj: Project, o: NewWs): Promise<NewWs> {
-  if (!o.issue?.trim() || o.issued) return o
-  const lab = (await gitlab.forgeOf(proj)) === 'gitlab' // a GitLab project's, through glab
-  const i = lab
-    ? await gitlab.glabIssue(proj, o.issue.trim().replace(/^#/, ''))
-    : (JSON.parse(
-        (
-          await exec(proj, 'gh', ['issue', 'view', '--json', 'number,title,body,url', '--', o.issue.trim()], { timeout: 20000 }).catch(e => {
-            throw new Error(`gh issue view ${o.issue}: ${String(e.stderr || e.message).trim().split('\n')[0]}`)
-          })
-        ).stdout,
-      ) as { number: number; title: string; body?: string; url: string })
-  const body = (i.body ?? '').trim()
-  const site = lab ? 'GitLab' : 'GitHub'
-  const prompt = [`Work on ${site} issue #${i.number}: ${i.title}`, i.url, body.length > 8000 ? `${body.slice(0, 8000)}\n… (cut: the rest is on ${site})` : body, o.prompt?.trim()].filter(Boolean).join('\n\n')
-  return { ...o, prompt, name: o.name || `issue-${i.number}-${slug(i.title).slice(0, 24)}`.replace(/-+$/, ''), issued: { number: i.number, url: i.url, title: i.title, ...(body && { body: body.slice(0, 4000) }) } }
 }
 
 // a prompt that names a GitHub PR (prIn: "review https://github.com/o/r/pull/12"; not --pr, which checks it out): the
@@ -3088,7 +3092,7 @@ async function synced(proj: Project, base: string, step: (text: string) => void)
 // N14: the caller main.ts found by its process wins over what the RPC says; a from it says (MCP's $LAKI_WORKSPACE) is
 // kept only as a non-blank string ('' would skip every agent check: agentNoCmd, cloudCheck, the agent's mark)
 export const saidFrom = (v: unknown) => (typeof v === 'string' && v.trim()) || undefined
-export const byCaller = <T extends NewWs>({ caller, flow: _, hops: __, fromTab: ___, ...o }: T): T => ({ ...o, from: agentCaller(caller) ?? saidFrom(o.from), fromTab: agentTab(caller)?.id, agent: callerAgent(caller) ?? agentIn(o.agent) }) as T // an RPC's: never a run's mark; its caller's agent over what it says
+export const byCaller = <T extends NewWs>({ caller, flow: _, hops: __, fromTab: ___, snap: ____, ...o }: T): T => ({ ...o, from: agentCaller(caller) ?? saidFrom(o.from), fromTab: agentTab(caller)?.id, agent: callerAgent(caller) ?? agentIn(o.agent) }) as T // an RPC's: never a run's mark; its caller's agent over what it says
 export async function wsNew(o: NewWs): Promise<Workspace> {
   await agentCliMod.probesReady()
   if (o.cap !== undefined) capParse(o.cap) // its error before anything is made
@@ -3207,14 +3211,20 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
       base = `origin/${base}`
     }
     const paths = proj.host ? undefined : proj.paths // F6: only these folders of it (sparse.ts)
-    const add = pr ? [path, '--detach'] : reuse ? [path, reuse] : [path, '-b', branch, ...(base.startsWith('origin/') ? ['--no-track'] : []), base] // --no-track: a push never goes to origin's base
-    if (!pr && !reuse && (await spareTake(proj, path, branch, base, base.startsWith('origin/')))) step(`the spare worktree, moved to ${path} and switched to ${branch} off ${base}`)
+    const add = pr ? [path, '--detach'] : reuse ? [path, reuse] : [path, '-b', branch, ...(base.startsWith('origin/') ? ['--no-track'] : []), o.snap ?? base] // --no-track: a push never goes to origin's base
+    if (!pr && !reuse && !o.snap && (await spareTake(proj, path, branch, base, base.startsWith('origin/')))) step(`the spare worktree, moved to ${path} and switched to ${branch} off ${base}`)
     else {
       step(`git worktree add ${add.join(' ')} (in ${proj.path})${paths ? `, only ${paths.join(', ')}` : ''}`)
       await sparseAdd(proj, paths, path, ...add.slice(1)).catch(e => {
         throw new Error(`git worktree add failed: ${String(e.stderr || e.message).trim()}`)
       })
     }
+    if (o.snap && !pr && !reuse)
+      await git(at, 'reset', '-q', `${o.snap}^`).catch(async e => { // half way: no worktree left
+        await worktreeDo(proj, () => git(proj, 'worktree', 'remove', '--force', path)).catch(() => {})
+        await git(proj, 'branch', '-D', branch).catch(() => {})
+        throw new Error(`its files didn't come along: ${String(e.stderr || e.message).trim()}`)
+      })
     if (!proj.host) setTimeout(() => void spareMake(proj), inRig() ? 0 : 5000).unref() // the next one's, once this one is on its way
     if (pr) {
       // gh pr checkout makes the branch (from a fork too, with its remote) where the worktree is; by URL: a number
@@ -3347,6 +3357,8 @@ export function dropWs(ws: Workspace) {
   if (ws.reviewed && !ws.host) reviewDrop(state.projects.find(p => p.id === ws.project)?.path ?? '', ws.id) // R11
   for (const m of [prSeen, saidTried]) m.delete(ws.id)
   widgetsGone(ws.id) // its extensions' instances
+  runHooks.gone?.(tabsOf(ws.id).map(t => t.id), 'its workspace was deleted')
+  followsLeft(ws, 'deleted') // R183
   if (state.layouts?.[ws.id]) delete state.layouts[ws.id]
   stopTunnels(ws.id)
   stopShares({ ws: ws.id })
@@ -3374,9 +3386,14 @@ export function dropWs(ws: Workspace) {
 
 // wsFork: a new workspace from this one's branch, its Claude chat forked (--fork-session).
 export const forkAgent = (id: string) => tabsOf(id).find(t => t.preset === 'claude' && t.resumeId) // what a fork goes on with (main.ts boxNo's too)
-export async function wsFork(ref: string) {
+export async function wsFork(ref: string, files: 'now' | 'commit' = 'now') {
   const src = findWs(ref), agent = forkAgent(src.id)
-  return wsNew({ project: src.project, base: src.branch, name: `${src.id}-fork`, preset: agent ? (presetNamed(agent.profile) ? agent.profile : 'claude') : 'shell', forkOf: agent?.resumeId, model: agent?.model, effort: agent?.effort, perm: agent?.perm, fast: agent?.fast, subagents: agent?.subagents, sandbox: agent?.sandbox, fork: src.fork })
+  // R232: its uncommitted files too, as its chat remembers them (stepTree.ts treeCommit: a commit on its HEAD, on no branch)
+  const snap = files === 'commit' || src.host || !src.branch || !existsSync(src.path) /* archived: its branch alone is left */ ? undefined : await treeCommit(src, `Laki: ${src.id} as it is`)
+  const n = snap ? (await git(src, 'diff', '--no-renames', '--name-only', '-z', `${snap}^`, snap)).split('\0').filter(Boolean).length : 0
+  const ws = await wsNew({ project: src.project, base: src.branch, ...(n && { snap }), name: `${src.id}-fork`, preset: agent ? (presetNamed(agent.profile) ? agent.profile : 'claude') : 'shell', forkOf: agent?.resumeId, model: agent?.model, effort: agent?.effort, perm: agent?.perm, fast: agent?.fast, subagents: agent?.subagents, sandbox: agent?.sandbox, fork: src.fork })
+  wsLog(ws, `fork: from ${src.id}, ${n ? `with ${n} uncommitted file${n === 1 ? '' : 's'}` : src.host ? "its last commit (a host's uncommitted files stay there)" : 'its last commit'}`)
+  return ws
 }
 
 // restoreAll brings back every tab of every live workspace after a daemon restart: agents resume their chat, shells come
@@ -3406,6 +3423,20 @@ export function restoreAll() {
   save()
   if (queued.size) void agentCliMod.probesReady().then(nextRestore)
   else nextRestore()
+}
+// R175: tabs whose terminals went with the pty host (ptyDied.ts), brought back the same way: queued, shown as asleep,
+// none started while held (no new host yet), then in turn
+let held = false
+export function restoreHold(ts: Tab[]) {
+  held = true
+  for (const t of ts) if (state.tabs.includes(t) && sessions.get(t.id)?.exited) queued.add(t.id), asleep.add(t.id)
+  changed()
+}
+export function restoreLost(ts: Tab[]) {
+  held = false
+  unresumed ??= new Map()
+  if (!RESTORE_GAP) for (const t of ts) restoreNow(t.id)
+  nextRestore()
 }
 function nextRestore() {
   const t = state.tabs.find(x => queued.has(x.id) && !dormant.has(x.id)) // the oldest first
@@ -3454,6 +3485,7 @@ export function unresumedTell() {
 // a queued tab now (its `again` kept until then: a shutdown meanwhile keeps it for the next start). An agent's counts
 // as woken (wake: what's sent waits for its turn)
 export function restoreNow(id: string) {
+  if (held) return false
   dormant.delete(id)
   if (!queued.delete(id)) return false
   asleep.delete(id)
@@ -3462,7 +3494,8 @@ export function restoreNow(id: string) {
   if (!t || !ws) return false
   const a = t.again
   const taken = () => a && ((t.again = undefined), save())
-  if (ws.archived || sessions.has(id)) return taken(), changed(), false // archived meanwhile: what it ran then isn't for a later start
+  const was = sessions.get(id)
+  if (ws.archived || (was && !(was.exited && was.pty instanceof HostPty && was.pty.died))) return taken(), changed(), false // archived meanwhile: what it ran then isn't for a later start
   let ok = true
   try {
     const s = spawnTab(t, { resume: true, cwd: a?.cwd })
@@ -3471,6 +3504,7 @@ export function restoreNow(id: string) {
     restoredAt.set(t.id, Date.now())
     if (a?.cmd) bringBack(s, a.cmd, !!a.run)
     bgTell(t, s, 'restart') // what its chat still ran as the daemon went
+    if (t.queue?.length && tracked(t)) whenPrompt(s, () => void deliver(t.id)) // R177: no turn's end to come: it goes at its prompt, by deliver's rules (held, a limit, a cap)
   } catch (e) {
     ok = false // shown as ended: Enter tries again
     console.error(`restore ${t.id}:`, (e as Error).message)
@@ -3622,7 +3656,7 @@ function continueLater(tab: Tab, r: Runtime) {
   const said = r.failed
   setTimeout(() => {
     // S11: nor over what you're typing there (a draft, keys in the last minute): its Enter would send your half line
-    if (r.failed !== said || r.status !== 'idle' || tab.queue?.length || !state.tabs.includes(tab) || tab.draft || Date.now() - (keysAt.get(tab.id) ?? 0) < 60000) return
+    if (r.failed !== said || r.status !== 'idle' || (tab.queue?.length && tab.heldWhy !== 'failed') || !state.tabs.includes(tab) || tab.draft || Date.now() - (keysAt.get(tab.id) ?? 0) < 60000) return
     r.contSent = true
     try {
       send({ target: tab.id, text: 'continue' })
@@ -3818,7 +3852,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       const last = pl.last_assistant_message ?? pl['last-assistant-message'] // claude's, codex's
       if (last) lastKeep(tab.id, (r.last = String(last)))
       const err = pl.error_details ?? pl.error ?? '' // a message as it is: quoted, a limit notice isn't read
-      if (p.state === 'failed' || tab.preset !== 'claude') checkLimit(tab, p.state === 'failed' ? `${last ?? ''}\n${typeof err === 'string' ? err : JSON.stringify(err)}` : '')
+      if (p.state === 'failed' || tab.preset !== 'claude') checkLimit(tab, p.state === 'failed' ? `${last ?? ''}\n${typeof err === 'string' ? err : JSON.stringify(err)}` : '', Date.now() - now)
       // a model the installed claude is too old for (the API's claude_code_version_too_old): kept, said in words
       const refused = p.state === 'failed' && tab.preset === 'claude' ? modelRefused(tab.model || presetOf(tab)?.model?.trim(), `${last ?? ''}\n${typeof err === 'string' ? err : JSON.stringify(err)}`) : undefined
       if (refused) r.last = refused
@@ -3829,6 +3863,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       // an API error's end (overloaded, a 500, the connection): not a limit, a refused model, signed out or your Esc
       r.failed = p.state === 'failed' && !r.limit && !refused && !out && !r.escAt ? failLine(err, last) : undefined
       const goesOn = !!state.settings?.continueOnError && !r.autoContinued && !tab.flow // continueLater's: Laki sends continue itself
+      if (r.failed || (p.state !== 'failed' && !r.limit && !out)) failHold(tab, !!r.failed) // C46
       if (r.failed) continueLater(tab, r)
       else if (p.state !== 'failed' && !out) r.autoContinued = false // a clean end: an agent with no prompt hook (opencode) has only this
       r.endAt = now
@@ -3838,9 +3873,10 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       const clean = !r.limit && !out && p.state !== 'failed' && !checking
       bgHold(tab, r, clean, () => riskTold(tab, clean, () => { // told now, or as its background work ends (settings.bgHold: bgHold.ts); X26: or once you keep it
         if (!viewed(tab.id)) r.done = true
+        const ago = Date.now() - now > 5 * 60_000 ? `Ended at ${new Date(now).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}: ` : '' // R187: told late (kept while no daemon ran)
         const bell = !checking && ring(tab) // a check follows: its end rings it (verify.ts say)
-        broadcast({ ev: 'turn', tab: tab.id, ws: tab.workspace, kind: r.limit ? 'limit' : out && r.signedOut ? 'signedout' : 'done', text: out && r.signedOut ? `Signed out: sign in to ${tab.preset === 'codex' ? 'Codex' : 'Claude Code'}, and your message goes` : out ? (r.last ?? '') : goalEnd && goalEnd !== 'cleared' ? `Goal ${GOAL_SAYS[goalEnd]}: ${goalOf(tab)?.text ?? ''}` : (r.last ?? ''), ...(p.state === 'failed' && !r.limit && !(out && r.signedOut) && { failed: r.escAt ? 'you' : r.failed && goesOn ? 'again' : 'error' }) /* C34: stopped by you, Laki goes on by itself, or over */, ...(checking && { checking }), ...(bell && { bell }) })
-        if (!r.limit || bell) phone(tab, 'done', r.limit ? 'hit a usage limit' : out && r.signedOut ? 'is signed out' : out ? (r.last ?? '') : goalEnd && goalEnd !== 'cleared' ? `goal ${GOAL_SAYS[goalEnd]}` : (r.last ?? ''), bell)
+        broadcast({ ev: 'turn', tab: tab.id, ws: tab.workspace, kind: r.limit ? 'limit' : out && r.signedOut ? 'signedout' : 'done', text: ago + (out && r.signedOut ? `Signed out: sign in to ${tab.preset === 'codex' ? 'Codex' : 'Claude Code'}, and your message goes` : out ? (r.last ?? '') : goalEnd && goalEnd !== 'cleared' ? `Goal ${GOAL_SAYS[goalEnd]}: ${goalOf(tab)?.text ?? ''}` : (r.last ?? '')), ...(p.state === 'failed' && !r.limit && !(out && r.signedOut) && { failed: r.escAt ? 'you' : r.failed && goesOn ? 'again' : 'error' }) /* C34: stopped by you, Laki goes on by itself, or over */, ...(checking && { checking }), ...(bell && { bell }) })
+        if (!r.limit || bell) phone(tab, 'done', ago + (r.limit ? 'hit a usage limit' : out && r.signedOut ? 'is signed out' : out ? (r.last ?? '') : goalEnd && goalEnd !== 'cleared' ? `goal ${GOAL_SAYS[goalEnd]}` : (r.last ?? '')), bell)
       }), pl.background_tasks)
       if (!r.limit && !out && p.state !== 'failed' && took !== undefined) turnTook(tab, took / 1000) // a clean end's
       if (r.limit || out || p.state === 'failed') widgetEvent('turn.failed', { error: (typeof err === 'string' ? err : JSON.stringify(err)).slice(0, 4000) || undefined, limit: r.limit }, tab.workspace, tab)
@@ -3928,11 +3964,12 @@ const REPORTS = /^(?:\x1b\[[IO]|\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[M[\s\S]{3})+$/
 
 export function input(id: string, data: string, c?: Client) {
   if (asleep.has(id) && REPORTS.test(data)) return // a look's focus or a mouse over it isn't asking it to wake
-  if (wake(id)) return // the key is dropped: it was asleep
+  if (wake(id)) return void half.delete(id) // the key is dropped: it was asleep
   const s = sessions.get(id)
   if (!s) return
   if (c) s.follow(c)
   const tab = state.tabs.find(t => t.id === id)
+  if (s.exited && tab && s.pty instanceof HostPty && s.pty.died && ptyDiedMod.comesBack(tab) && /[\r\n]/.test(data)) return queued.add(id), asleep.add(id), void wake(id) // R175: as a restart brings it back
   if (s.exited && tab && (againOnEnter(tab) || (tab.kind === 'shell' && state.workspaces.find(w => w.id === tab.workspace)?.host)) && /[\r\n]/.test(data)) {
     spawnTab(tab, { resume: true }) // Enter on an ended agent, dev server or script (or a host's shell) starts it again
     if (tracked(tab) && tab.queue?.length) rtOf(id).status = 'running' // what waits for it goes once it's up (sweepRunning)
@@ -3994,7 +4031,8 @@ export function sweepRunning(now = Date.now()) {
   for (const t of state.tabs) {
     const s = sessions.get(t.id)
     const r = rt.get(t.id)
-    if (t.queueMine) joinTurn(t.id) // R165: yours that waited, once they can go
+    halfScan(t, s, now)
+    if (t.queueMine || t.queueSoon) joinTurn(t.id) // R165: yours (and the soon ones) that waited, once they can go
     if (t.starred && r?.status !== 'waiting') (t.starred = undefined), save(), changed() // U67: a star lasts while it waits
     if (r && t.kind === 'agent') stuckScan(t, now), bgHoldScan(t, r, now), wakeScan(t, now) // wakeOffer.ts: a turn left hanging by the Mac's sleep; bgHold.ts: a held done told; #3: a worker silent, retrying, or past its turn with a background task
     // ⇧⇥ in its terminal too; a menu over its footer says nothing, nor a screen without it (S9: the last one seen stays, marked)
@@ -4119,7 +4157,7 @@ export const agentRuns = (args: string): Agent | undefined => {
 // An agent typed there (claude, codex…) has no hooks: its status is read off its screen, as an agent tab's would be
 // (a menu: waiting; what BUSY says it shows while it works: running; else idle, ● done if you weren't looking)
 // ponytail: no notifications or turn timers for it; start the agent in its own tab for those
-export const busyShells = new Set<string>()
+export const busyShells = new Map<string, string>() // the program in front, its name only
 export const shellAgents = new Map<string, { agent: Agent; status: Status }>()
 // who runs a laki command: the tab main.ts finds its process in (tabOfPeer), else what its $LAKI_WORKSPACE and
 // $LAKI_TAB say (the CLI passes them): an agent when that tab is an agent's, or a shell tab running one (shellAgents: the
@@ -4151,20 +4189,42 @@ export async function treeAgent(tab?: Tab) {
 }
 // #1: a terminal of its own workspace an agent typed into (main.ts' send and input) runs what it typed: a laki command
 // there is the agent's until you type there yourself (keys with no escape: a terminal's answers to queries and focus or
-// mouse reports start with one). ponytail: in memory; a restart forgets it
+// mouse reports start with one). S89: kept beside its keys in pty.json, as the pty host's terminal outlives this daemon
 const typedBy = new Set<string>()
-export const agentTyped = (tab: string) => typedBy.add(tab)
+const typedKeep = (tab: string) => (k => k && !!k.agent !== typedBy.has(tab) && (typedBy.has(tab) ? (k.agent = true) : delete k.agent, ptySave()))(ptyKept[tab])
+export const agentTyped = (tab: string) => (typedBy.add(tab), typedKeep(tab))
 // keys: typed in the terminal (input), not a send: its prompt is the one claude's UserPromptSubmit records (promptKeep)
 export const youTyped = (tab: string, data: string, keys = false, sent = true) => { // sent: a send's Enter with it
-  if (keys ? /(?:^|[^\x1b])[\r\x03\x15]$/.test(data) : sent) (half.delete(tab) || !keys) && !/[\x03\x15]$/.test(data) && sentAt.set(tab, Date.now()) // sent, or its box emptied (⌃C, ⌃U); ⌥⏎ (Esc, Enter) is a new line
-  else if (!keys || rtOf(tab).status !== 'waiting' && (data.includes('\x1b') ? data.includes('\x1b[200~') : /[^\x00-\x1f\x7f]/.test(data))) half.add(tab) // not a key to its ask; a paste comes bracketed
-  if (!data.includes('\x1b')) keys && keysAt.set(tab, Date.now()), typedBy.delete(tab)
+  if (keys ? /(?:^|[^\x1b])[\r\x03\x15]$/.test(data) : sent) ((keys && halfDone(tab)) || !keys) && !/[\x03\x15]$/.test(data) && sentAt.set(tab, Date.now()) // sent, or its box emptied (⌃C, ⌃U); ⌥⏎ (Esc, Enter) is a new line
+  else if (!half.has(tab) && (!keys || rtOf(tab).status !== 'waiting' && (data.includes('\x1b') ? data.includes('\x1b[200~') : /[^\x00-\x1f\x7f]/.test(data)))) half.add(tab), !keys && keysAt.set(tab, Date.now()), changed() // not a key to its ask; a paste comes bracketed
+  if (keys && (!data.includes('\x1b') || data.includes('\x1b[200~'))) keysAt.set(tab, Date.now()) // a paste is typing too
+  if (!data.includes('\x1b')) typedBy.delete(tab) && typedKeep(tab)
 }
 const keysAt = new Map<string, number>() // when you last typed into a tab: its next prompt (claude's UserPromptSubmit) is yours
-// words you typed there and haven't sent: what Laki typed now would join them. ponytail: ones deleted a key at a time
-// still count, till the next Enter
+// words you typed there and haven't sent: what Laki typed now would join them, so it waits in the queue (R184: queue.ts
+// deliver, send). Ones deleted a key at a time still count, till the next Enter, or while something waits, till its box is
+// seen empty (halfScan). since: your last key there
 const half = new Set<string>()
-export const halfTyped = (tab: string) => half.has(tab)
+export const halfTyped = (tab: string) => (half.has(tab) ? keysAt.get(tab) || 1 : 0)
+export function halfDone(tab: string) {
+  if (!half.delete(tab)) return false
+  if (state.tabs.find(t => t.id === tab)?.queue?.length) setTimeout(() => deliver(tab), 800) // ⏎ began a turn: it waits for its end
+  changed()
+  return true
+}
+// its box empty on the screen: the last line with its prompt mark has nothing after it, nor the next (a border at most);
+// an agent's hint there is drawn dim (session.ts litText leaves it out)
+export const boxEmpty = (screen: string) => (ls => (i => i >= 0 && /^\s*[│|]?\s*[>❯›]\s*[│|]?\s*$/.test(ls[i]) && /^[\s│|]*$|^\s*[╰└─━]/.test(ls[i + 1] ?? ''))(ls.findLastIndex(l => /^\s*[│|]?\s*[>❯›](\s|$)/.test(l))))(screen.split('\n'))
+// an adopted terminal's box with words after its prompt mark: a line half typed before the restart (half is in memory only)
+export function halfBack(id: string) {
+  const line = sessions.get(id)?.litText(16).split('\n').findLast(l => /^\s*[│|]?\s*[>❯›](\s|$)/.test(l))
+  if (!line || !/[\p{L}\p{N}]/u.test(line)) return false
+  half.add(id), changed()
+  return true
+}
+function halfScan(t: Tab, s: Session | undefined, now: number) {
+  if (t.queue?.length && half.has(t.id) && s && !s.exited && now - (keysAt.get(t.id) ?? 0) > 1500 && boxEmpty(s.litText(16))) halfDone(t.id)
+}
 const sentAt = new Map<string, number>() // when your last message went, sent or typed there
 export const sentSince = (tab: string, from: number) => (sentAt.get(tab) ?? 0) >= from
 
@@ -4237,18 +4297,11 @@ export async function shellAgentNow(t: Tab) {
   const fg = pid ? Number(await ps('tpgid=', pid)) : 0
   return fg > 0 && fg !== pid && !!agentRuns(await ps('args=', fg))
 }
-let shellTicking = false // a tick waits on ps and screens: the next one doesn't start meanwhile
-export async function shellTick() {
-  if (shellTicking) return
-  shellTicking = true
-  try {
-    await shellScan()
-  } finally {
-    shellTicking = false
-  }
-}
-async function shellScan() {
-  if (!clients.size) return // no one sees the spinner (the next tick after one connects does)
+let shellTicking: Promise<void> | undefined // a tick waits on ps and screens: the next one doesn't start meanwhile
+// asked: for (R186: what a stop would end), a window there or not
+export const shellTick = (asked = false) => (shellTicking ??= shellScan(asked).finally(() => (shellTicking = undefined)))
+async function shellScan(asked: boolean) {
+  if (!clients.size && !asked) return // no one sees the spinner (the next tick after one connects does)
   const live = state.tabs.flatMap(t => {
     const s = sessions.get(t.id)
     return t.kind === 'shell' && s && !s.exited && !state.workspaces.find(w => w.id === t.workspace)?.host ? [[t.id, s.pty.pid] as const] : []
@@ -4262,10 +4315,12 @@ async function shellScan() {
     }
   }
   let busy = live.filter(([, pid]) => (fg.get(pid) ?? 0) > 0 && fg.get(pid) !== pid)
+  let names = new Map<number, string>() // R186: argv[0]'s, never an argument (a token)
   if (busy.length) {
     // an agent started in a shell (claude typed there) works on its own clock: no spinner for it
     const { stdout } = await run('ps', ['-o', 'pid=,args=', '-p', busy.map(([, pid]) => fg.get(pid)).join(',')]).catch(e => ({ stdout: String(e?.stdout ?? '') }))
     const cmd = psRows(stdout)
+    names = new Map([...cmd].map(([pid, args]) => [pid, basename(args.trim().split(/\s+/)[0]).slice(0, 40)]))
     let moved = false
     const agents = new Set<string>()
     for (const [id, pid] of busy) {
@@ -4285,10 +4340,10 @@ async function shellScan() {
     busy = busy.filter(([id]) => !agents.has(id))
     if (moved) changed()
   } else if (shellAgents.size) (shellAgents.clear(), changed())
-  const now = new Set(busy.map(([id]) => id))
-  if (now.size === busyShells.size && [...now].every(id => busyShells.has(id))) return
+  const now = new Map(busy.map(([id, pid]) => [id, names.get(fg.get(pid)!) ?? '']))
+  if (now.size === busyShells.size && [...now].every(([id, name]) => busyShells.get(id) === name)) return
   busyShells.clear()
-  for (const id of now) busyShells.add(id)
+  for (const [id, name] of now) busyShells.set(id, name)
   changed()
 }
 
@@ -4391,7 +4446,8 @@ export async function doctor(): Promise<Doctor> {
   )
   const loose = (await Promise.all(state.projects.map(async p => ({ project: p.name, loose: (await gitTidyMod.loose?.(p)) ?? 0 })))).filter(x => x.loose > 0) // B8: over gitTidy.ts' LOOSE_MANY; count-objects only (no du)
   const bare = state.projects.filter(p => !p.host && !p.kind && !p.archived && bareSet(p.path)).map(p => p.name) // R5
-  return { logs: summarizeLog(logTail(join(dir, 'daemon.log'), 1e5), Date.now()), ...(bare.length && { bare }), ...(loose.length && { loose }), ...(keysLeft().length && { keysLeft: keysLeft() }), git: onPath('git'), gh, ...(gh === 'in' && { ghCodespace: /Token scopes:.*\bcodespace\b/.test(String(said)) }), cloudflared: onPath('cloudflared'), idb: onPath('idb'), agents, path: pathFrom, hooks: await hooksRun(), hookFiles: hookFilesOk(), secrets: { on: !!state.settings?.hideSecrets, held: envSplit(plainEnv(), envAllowOf('claude', presetNamed('claude')?.envAllow)).held.length }, ...(STARTER_DROPPED.length && { starterEnv: STARTER_DROPPED }), backup: { tm: !!state.settings?.tmExclude, spotlight: !!state.settings?.spotlightExclude, ...(spotWhy.size && { skipped: [...spotWhy.values()] }) } }
+  const saves = saveSaid()
+  return { ...(saves && { saves }), logs: summarizeLog(logTail(join(dir, 'daemon.log'), 1e5), Date.now()), ...(bare.length && { bare }), ...(loose.length && { loose }), ...(keysLeft().length && { keysLeft: keysLeft() }), git: onPath('git'), gh, ...(gh === 'in' && { ghCodespace: /Token scopes:.*\bcodespace\b/.test(String(said)) }), cloudflared: onPath('cloudflared'), idb: onPath('idb'), agents, path: pathFrom, hooks: await hooksRun(), hookFiles: hookFilesOk(), secrets: { on: !!state.settings?.hideSecrets, held: envSplit(plainEnv(), envAllowOf('claude', presetNamed('claude')?.envAllow)).held.length }, ...(STARTER_DROPPED.length && { starterEnv: STARTER_DROPPED }), backup: { tm: !!state.settings?.tmExclude, spotlight: !!state.settings?.spotlightExclude, ...(spotWhy.size && { skipped: [...spotWhy.values()] }) } }
 }
 // R6: what a bug report needs, as text (laki doctor --bundle, Copy diagnostics): versions, the doctor, each agent's
 // version, counts, the Labs on, the logs' last lines; redacted (diagRedact)

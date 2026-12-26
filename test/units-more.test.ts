@@ -2388,6 +2388,7 @@ test("sendQueues: the Reader's Send reads Queue when a follow-up would wait, as 
   const t = { kind: 'agent' as const, status: 'running' as const }
   assert.equal(sendQueues({ ...t, steers: true }), false, 'claude or codex mid-turn: into the turn')
   assert.equal(sendQueues(t), true, "an agent that doesn't read what's typed mid-turn: after it")
+  assert.equal(sendQueues({ ...t, steers: true, status: 'waiting' }), true, 'U175: it asks you something: after your answer')
   assert.equal(sendQueues({ ...t, steers: true, queue: ['first'], queueMine: ['first'] }), true, 'one of yours waits: after it')
   assert.equal(sendQueues({ ...t, steers: true, queue: ['first'] }), false, "R165: Laki's own or another agent's there: it doesn't hold yours")
   assert.deepEqual([sendQueues({ ...t, steers: true, queue: ['first'], queueMine: ['first'], queueHeld: true }), sendQueues({ ...t, status: 'idle', queue: ['first'], queueHeld: true })], [false, false], 'a queue you held with Stop holds nothing you write since')
@@ -2552,6 +2553,27 @@ test('botsPlace: what the Bots page shows, as back and forward keep it: the Boar
       const at = botsPlace({ bots: '' }, had, last)
       for (const now of [{ board: true, id: 'a' }, { board: false, id: 'a' }]) assert.deepEqual(botsPlace(at, bots, now), at)
     }
+})
+
+test('U172: settingsBack: out of Settings to the last place that is still there, never another section, else the workspace', async () => {
+  const { settingsBack } = await import('../src/renderer/src/text.ts')
+  const at = [{ d: null, ws: 'a' }, { d: { bots: 'b1', tab: 'tasks' as const }, ws: 'a' }, { d: 'settings' as const, ws: 'a' }, { d: { section: 'voice' }, ws: 'a' }]
+  const none = () => false
+  assert.equal(settingsBack(at, 3, none), 1, 'opened twice, two sections: the bot')
+  assert.equal(settingsBack(at, 3, p => typeof p.d === 'object' && !!p.d && 'bots' in p.d), 0, 'the bot deleted: what was before it')
+  assert.equal(settingsBack(at.slice(2), 1, none), -1, 'Settings first (a reload): none')
+  assert.equal(settingsBack([{ d: 'board' as const, ws: 'a' }, { d: { settings: 'p1' }, ws: 'a' }], 1, p => p.d === 'board'), -1, 'a page turned off')
+})
+
+test('U172: chatLeft: back to where a chat was scrolled, once, unless something new was said or it was at its end', async () => {
+  const { chatBack, chatLast, chatLeft } = await import('../src/renderer/src/chatLeft.ts')
+  const last = chatLast([{ text: 'hi' }, { text: 'yes' }])
+  chatLeft('bot:x', last, 420)
+  assert.deepEqual([chatBack('bot:x', last), chatBack('bot:x', last)], [420, undefined])
+  chatLeft('bot:x', last, 420)
+  assert.equal(chatBack('bot:x', chatLast([{ text: 'hi' }, { text: 'yes' }, { text: 'new' }])), undefined)
+  chatLeft('bot:x', last, undefined)
+  assert.equal(chatBack('bot:x', last), undefined)
 })
 
 test('railPage (U23): a rail page on already stays as it is; Projects leaves; pageToggle (the foot, ⌘,) still closes', async () => {
@@ -3014,4 +3036,13 @@ test('U154: ⌘W closes the topmost in sight: a page, nothing under another dial
   const { closeWhat } = await import('../src/renderer/src/roving.ts')
   const all = { dialog: false, place: true, browser: false, preview: false, tab: true }
   assert.deepEqual([closeWhat({ ...all, dialog: true, preview: true, browser: true }), closeWhat({ ...all, dialog: true, place: false }), closeWhat({ ...all, browser: true, preview: true }), closeWhat({ ...all, preview: true }), closeWhat(all), closeWhat({ ...all, tab: false })], ['page', undefined, 'browser', 'preview', 'tab', undefined])
+})
+
+test('U171: a mouse’s wheel zooms a big picture, a trackpad’s two fingers move it, ⌘-scroll always zooms; 100% is a pixel to a pixel', async () => {
+  const { wheelZooms, fullZoom, zoomPercent } = await import('../src/renderer/src/zoom.ts')
+  const e = (o: object) => ({ ctrlKey: false, metaKey: false, deltaMode: 0, deltaX: 0, deltaY: 0, ...o })
+  assert.deepEqual([e({ deltaY: 120 }), e({ deltaY: -40 }), e({ deltaMode: 1, deltaY: 3 }), e({ metaKey: true, deltaY: 2.5 }), e({ ctrlKey: true, deltaY: 0.4 })].map(wheelZooms), [true, true, true, true, true])
+  assert.deepEqual([e({ deltaY: 4 }), e({ deltaY: 61.5 }), e({ deltaX: 3, deltaY: 80 })].map(wheelZooms), [false, false, false])
+  assert.deepEqual([fullZoom(3000, 1000), fullZoom(200, 200), fullZoom(1000, 1000), fullZoom(20_000, 1000), fullZoom(0, 0)], [3, 1, 1, 8, 1])
+  assert.deepEqual([zoomPercent(1, 3000, 1000), zoomPercent(3, 3000, 1000), zoomPercent(1, 200, 200)], [33, 100, 100])
 })

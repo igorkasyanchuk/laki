@@ -14,7 +14,9 @@ import { lineDiff } from '../../shared/ask'
 import { type Weakened, weakenedLine } from '../../shared/shipTests'
 import { trailersToAdd, withCloses, withoutCloses } from '../../shared/prTemplate'
 import { Modal } from './panels'
-import { dragHeight, flickTo, nearestOf, proofRenewed, type ShipCheck, shipChecks, shipEdited, type ShipFields, shipKept, shipOver, shipPrimary } from './text'
+import { ShipSteps } from './ShipSteps'
+import type { ShipRun } from '../../shared/shipSteps'
+import { aheadWords, dragHeight, flickTo, nearestOf, proofRenewed, type ShipCheck, shipChecks, shipEdited, type ShipFields, shipKept, shipOver, shipPrimary } from './text'
 import { ChipsInput } from './ChipsInput'
 import { QuickCheck } from './QuickCheck'
 import './ship.css'
@@ -51,7 +53,12 @@ const walkSaved = (): Record<string, true> => {
   }
 }
 
-export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, call, onClose, onShip, onMerge, onLand, onUpdate, onOverlaps }: { ws: WorkspaceView; paused?: ReactNode /* R122: its GitOpStrip (Resolve, Continue), in Ship's place */; title: string; busy?: string; land: boolean; merge: boolean; held: TabView[] /* U50: its tabs whose last turn Risk Hold holds */; onLine: (t: TabView) => void; call: Call; onClose: () => void; onShip: (a: ShipAsk) => Promise<unknown>; onMerge: () => void; onLand: () => void; onUpdate?: () => Promise<unknown>; onOverlaps?: () => void }) {
+export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, call, onClose, onShip, onMerge, onLand, onUpdate, onPull, onOverlaps, onShow }: { onShow?: (tab: string) => void /* V106: it stays and shows the ship's steps; this shows its terminal. None (a phone): it closes, the terminal in front */; onPull?: () => Promise<unknown> /* F100 */; ws: WorkspaceView; paused?: ReactNode /* R122: its GitOpStrip (Resolve, Continue), in Ship's place */; title: string; busy?: string; land: boolean; merge: boolean; held: TabView[] /* U50: its tabs whose last turn Risk Hold holds */; onLine: (t: TabView) => void; call: Call; onClose: () => void; onShip: (a: ShipAsk) => Promise<unknown>; onMerge: () => void; onLand: () => void; onUpdate?: () => Promise<unknown>; onOverlaps?: () => void }) {
+  const [runs, setRuns] = useState(() => (ws.ship && !ws.ship.end ? ws.ship.tab : undefined)) // V106: the ship on screen: one at work as it opens too
+  const seen = useRef<ShipRun>(undefined) // that ship as last seen: the view drops it 10 minutes after its end
+  if (ws.ship && ws.ship.tab === runs) seen.current = ws.ship
+  const run = seen.current?.tab === runs ? seen.current : undefined
+  const lost = !!run && !run.end && ws.ship?.tab !== runs // the daemon started again, or another ship took its place: no end will come
   const [d, setD] = useState<Draft | null>(null)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
@@ -109,6 +116,7 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
   const viewHook = (path: string) =>
     hookView?.path === path ? setHookView(null) : (setHookView({ path }), call<{ diff: string }>('diff', { ws: ws.id }).then(r => setHookView(v => (v?.path === path ? { path, fd: diffByFile(r.diff).get(path) ?? null } : v)), () => setHookView(v => (v?.path === path ? { path, fd: NO_DIFF } : v))))
   const [updating, setUpdating] = useState(false) // Update from <base> at work: the sheet's buttons wait
+  const [pulling, setPulling] = useState(false)
   const [drafting, setDrafting] = useState(false) // ✨ Draft from diff at work (Laki AI: shipDraftAi)
   const [mine, setMine] = useState<{ msg: string; title: string; body: string } | null>(null) // the words before Laki AI's, for Restore
   const [told, setTold] = useState(false) // it conflicted: its agent was asked to merge (once is enough)
@@ -229,6 +237,7 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
       const again = (r as { secrets?: SecretFound[] } | undefined)?.secrets
       if (again) setFound(again)
       const tab = (r as { id?: string } | undefined)?.id
+      if (tab && onShow) setRuns(tab)
       if (tab && shipKept.has(ws.id)) shipKept.set(ws.id, { ...shipKept.get(ws.id)!, tab }) // until it went well: a hook or a push that fails keeps your words
       const hk = (r as { hooks?: string[] } | undefined)?.hooks
       if (hk) setHooks(hk), setDet('full')
@@ -250,10 +259,11 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
   const splitGo = (shown: SplitLayer[]) => (setSplit('busy'), void call('wsSplitApply', { ws: ws.id, layers: shown.map(l => l.files.map(f => f.path)) }).then(r => (setSplit(null), setSplitWhy(`Made ${r.made.length} stacked workspaces: ${r.made.map(m => m.name).join(', ')}`)), (e: Error) => (setSplit(null), setSplitWhy(e.message))))
   const bodyPeek = () => (setPicking(true), setErr(''), void call('shipBody', { ws: ws.id }).then(r => setPick(r), (e: Error) => setErr(e.message)).finally(() => setPicking(false)))
   const bodyGo = (p: BodyPick) => (setPicking(true), setErr(''), void call('shipBody', { ws: ws.id, body: p.draft, replace: p.edited }).then(() => (setPick(null), setBodyDone("The PR's description is updated"), load(true)), (e: Error) => setErr(e.message)).finally(() => setPicking(false)))
-  const checks = shipChecks({ check: ws.check?.status, overlaps: ws.overlaps?.length ?? 0, behind: ws.stat?.behind ?? 0, base: ws.base, grown: d?.grown, files: (ws.stat?.files ?? 0) > SPLIT_FROM ? ws.stat!.files : undefined })
+  const checks = shipChecks({ remote: ws.remoteAhead?.n, check: ws.check?.status, overlaps: ws.overlaps?.length ?? 0, behind: ws.stat?.behind ?? 0, base: ws.base, grown: d?.grown, files: (ws.stat?.files ?? 0) > SPLIT_FROM ? ws.stat!.files : undefined })
   // a chip's button: what it does, off meanwhile, its tip, at work
   const acts: Record<ShipCheck['key'], { do?: () => void; off?: boolean; tip?: string; busy?: boolean } | undefined> = {
     check: undefined,
+    pull: { do: onPull && (() => (setPulling(true), void onPull().finally(() => setPulling(false)))), off: pulling || !!going, busy: pulling, tip: ws.remoteAhead && `${aheadWords(ws.remoteAhead)} Pull them in before you push` },
     overlaps: { do: onOverlaps, tip: 'The files changed here and in another workspace' },
     base: {
       do: onUpdate && update,
@@ -264,6 +274,12 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
     body: { do: bodyPeek, off: picking, busy: picking },
     split: { do: splitPeek, off: split === 'busy', busy: split === 'busy' },
   }
+  if (runs && onShow && !lost)
+    return (
+      <Modal title={title} onClose={onClose} wide sheet modeless className="ship-sheet ship-peek">
+        <ShipSteps run={run} lab={ws.pr?.forge === 'gitlab'} onShow={() => (onClose(), onShow(runs))} onBack={() => (setRuns(undefined), load(true))} onClose={onClose} />
+      </Modal>
+    )
   return (
     <Modal title={title} onClose={onClose} wide sheet modeless={det === 'peek'} className={`ship-sheet ship-${det}`}>
       <div className="ship" onKeyDown={e => (e.key === 'Enter' && (e.metaKey || e.ctrlKey) ? (e.preventDefault(), !primaryOff && primary()) : e.altKey && /^Arrow(Up|Down)$/.test(e.key) && !(e.target as HTMLElement).closest('textarea, input') && (e.preventDefault(), stepDet(e.key === 'ArrowUp' ? 1 : -1)))}>
@@ -432,7 +448,7 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
               </div>
             ))}
             <div className="row small">
-              <button type="button" className="ghost" onClick={() => void call('send', { target: ws.id, whenIdle: true, text: `Laki's Ship check found tests on this branch that look weakened:\n${d.weakened!.map(w => `- ${weakenedLine(w)}`).join('\n')}\nIf a test was skipped, deleted or lost assertions only to pass, put it back and fix the code instead; if the change is right, say why.` }).then(() => setErr(''), (e: Error) => setErr(e.message))}>
+              <button type="button" className="ghost" onClick={() => void call('send', { target: ws.id, whenIdle: true, soon: true, text: `Laki's Ship check found tests on this branch that look weakened:\n${d.weakened!.map(w => `- ${weakenedLine(w)}`).join('\n')}\nIf a test was skipped, deleted or lost assertions only to pass, put it back and fix the code instead; if the change is right, say why.` }).then(() => setErr(''), (e: Error) => setErr(e.message))}>
                 Send to agent
               </button>
             </div>

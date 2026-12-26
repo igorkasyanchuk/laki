@@ -11,7 +11,7 @@ import type { DetachedKept, WorkspaceView, GateHeld, Stat, Project, Sep, TabView
 import { aiOn, capSpent, tallyOf, capText, costWords, FOLD_AFTER, GOAL_SAYS, HOME_ACCOUNT, TRASH_FAILED } from '../../shared/types'
 import { Fold, Num, ask, askText, badgesShown, cardMorph, choose, chooseRows, type IconName, type MenuItem, TAB_COLORS, colorVar, Icon, TurnTime, IconButton, Elapsed, ProjectMark, act, ScrollEdge, MidText, useFlip, Kept } from './ui'
 import { type AppBase, type AppCtx, clip, type Find, STEP_ICON, MINUTES, ONLY, span, STATE_WORDS, type Timer, TIMER_THEN, wsName , quickKind } from './appCtx'
-import { bulkRisk, suggestedIn, detachedSaid, leftSaid, ciBreak, ciShort, hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject, said, hiddenBadge } from './text'
+import { aheadWords, bulkRisk, suggestedIn, detachedSaid, leftSaid, ciBreak, ciShort, hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject, said, hiddenBadge } from './text'
 import { bulkAnswer, type NeedsApi, NeedsList } from './Needs'
 import { reviewFileGo } from './reviewFile'
 import { secretLabel } from '../../shared/env'
@@ -451,6 +451,11 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
             {n}
           </span>
         ))(new Set(radarOf(w).map(c => c.ws ?? `base:${c.base}`)).size)}
+        {w.remoteAhead && ( // F100: its PR's branch has commits it hasn't
+          <span className="ws-mark" data-tip={`${aheadWords(w.remoteAhead)} Click: pull them in`} onPointerDown={e => e.stopPropagation()} {...act(e => (e.stopPropagation(), void L().pullWs(w)))}>
+            ↓{w.remoteAhead.n}
+          </span>
+        )}
         {w.pr?.state === 'OPEN' && w.pr.stuck && ( // #3: its PR just sits
           <span className="ws-mark" data-tip={stuckTip(w.pr.stuck, w.pr.asked)} onPointerDown={e => e.stopPropagation()} {...act(e => (e.stopPropagation(), (it => (it.length ? L().openMenu(e as React.MouseEvent, it) : openExternal(w.pr!.url)))(L().stuckItems(w))))}>
             <Icon name="hourglass" size={11} />
@@ -568,7 +573,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         )}
         {marksAt === 'end' && yes}
         {!words && w.pr && mark('pr') && (
-          <span className={`ws-pr ${prState(w.pr)}${w.pr.asOf ? ' stale' : ''}`} role="img" aria-label={`PR #${w.pr.number}: ${prState(w.pr)}${w.pr.asOf ? `, ${prStale(w.pr)}` : ''}`} data-tip={prStale(w.pr) || undefined} /* failing checks: their own mark, before it; red here is a closed PR. U11: its shape says the state too: merged a merge, closed an ×, a draft dashed */>
+          <span className={`ws-pr ${prState(w.pr)}${w.pr.asOf ? ' stale' : ''}`} role="img" aria-label={`PR #${w.pr.number}: ${prState(w.pr)}${w.pr.queued ? ", in GitHub's queue" : ''}${w.pr.asOf ? `, ${prStale(w.pr)}` : ''}`} data-tip={prStale(w.pr) || (w.pr.queued && "In GitHub's queue") || undefined} /* failing checks: their own mark, before it; red here is a closed PR. U11: its shape says the state too: merged a merge, closed an ×, a draft dashed */>
             {mark('author') && (!w.pr.mine || settings.ownAvatar !== false) && <Avatar login={w.pr.author} size={16} />}
             <Icon name={w.pr.state === 'MERGED' ? 'gitMerge' : w.pr.state === 'CLOSED' ? 'xCircle' : 'github'} size={11} />
           </span>

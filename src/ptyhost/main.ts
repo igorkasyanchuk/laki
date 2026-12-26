@@ -9,9 +9,11 @@
 // at its first line break or escape in its first 4 KB (never inside a sequence), with a reset before it (pre): the
 // daemon then has a full-screen agent draw itself again (session.ts redraw)
 import pty from '@lydell/node-pty'
+import { execFile } from 'node:child_process'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { chmodSync, rmSync } from 'node:fs'
 import { connect, createServer, type Socket } from 'node:net'
+import { basename } from 'node:path'
 import { writeAtomic } from '../shared/conn.ts'
 import { frame, PTY_PROTO, ptySecret, ptySock, reader } from './proto.ts'
 
@@ -53,17 +55,28 @@ function signal(p: P, sig: string) {
     p.pty.kill(sig)
   } catch {}
 }
-function quit(why: string) {
+// told: not the daemon's own ask (a signal): it hears `quitting` first and lets go once it has kept the shells' screens
+// and folders (R175, daemon/ptyDied.ts), LEAVE at most; one that knows no such event keeps the connection, and waits it out
+const LEAVE = 2000
+let leaving: (() => void) | undefined
+function quit(why: string, told = false) {
+  if (leaving) return
   log(`quitting: ${why}`)
-  for (const p of live()) signal(p, 'SIGHUP')
   server.close()
   rmSync(path, { force: true })
   if (wrote) rmSync(ptySecret(), { force: true })
-  setTimeout(() => process.exit(0), 200)
+  leaving = () => {
+    leaving = () => {}
+    for (const p of live()) signal(p, 'SIGHUP')
+    setTimeout(() => process.exit(0), 200)
+  }
+  if (!told || !socks.size || !live().length) return leaving()
+  for (const s of socks) send(s, { ev: 'quitting', why })
+  setTimeout(() => leaving!(), LEAVE)
 }
 
 const ops: Record<string, (s: Socket, m: any) => void> = {
-  hello: (s, m) => send(s, { re: m.re, ev: 'hello', version: VERSION, pid: process.pid }),
+  hello: (s, m) => send(s, { re: m.re, ev: 'hello', version: VERSION, pid: process.pid, ...(!process.env.LAKI_PTY_MUTE && { tells: true }) }),
   list: (s, m) => send(s, { re: m.re, ev: 'list', ptys: [...ptys.values()].map(p => ({ id: p.id, pid: p.pty.pid, cols: p.cols, rows: p.rows, exit: p.exit, start: p.start, end: p.start + p.size, last: p.last })) }),
   spawn(s, m) {
     const id = String(m.id)
@@ -190,6 +203,7 @@ const server = createServer(s => {
     if (!socks.delete(s)) return
     quiet = alone = Date.now()
     for (const p of ptys.values()) p.subs.delete(s)
+    leaving?.()
   })
 })
 server.on('error', (e: NodeJS.ErrnoException) => {
@@ -223,5 +237,22 @@ setInterval(() => {
   if (!socks.size && !live().length && Date.now() - quiet > IDLE) quit('no terminal and no daemon')
   else if (!socks.size && Date.now() - alone > ORPHAN) quit('no daemon for too long')
 }, Math.min(IDLE, 2000))
-process.on('SIGTERM', () => quit('SIGTERM'))
+// R176: a stray SIGTERM (25 Dec: one ended 8 terminals, nobody knew whose) with terminals at work isn't taken: logged,
+// with who may have sent it; a second within TWICE ends it, as before. The daemon's own stop is `quit`
+const TWICE = 10_000
+let stray = 0
+process.on('SIGTERM', () => {
+  if (process.env.LAKI_PTY_MUTE) return quit('SIGTERM') // tests' host from before R175, which says nothing
+  const n = live().length
+  if (!n) return quit('SIGTERM')
+  if (Date.now() - stray < TWICE) return quit('SIGTERM twice', true)
+  stray = Date.now()
+  log(`SIGTERM: not taken, ${n} terminal${n === 1 ? '' : 's'} at work (laki stop ends them; so does a second one within ${TWICE / 1000} s)`)
+  // a signal says no sender: what runs now that sends them, and its parent, by pid and name only (never arguments)
+  execFile('ps', ['-axo', 'pid=,ppid=,comm='], { timeout: 1000, maxBuffer: 4 << 20 }, (e, out) => {
+    const rows = new Map(String(out).split('\n').flatMap(l => (m => (m ? [[m[1], { ppid: m[2], name: basename(m[3]) }] as const] : []))(/^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(l))))
+    const from = [...rows].filter(([, r]) => /^(kill|pkill|killall|launchctl)$/.test(r.name)).map(([pid, r]) => `${r.name} (${pid}) of ${rows.get(r.ppid)?.name ?? '?'} (${r.ppid})`)
+    log(e ? `its sender not looked for: ${e.message.split('\n')[0]}` : from.length ? `its sender may be ${from.join(', ')}` : 'its sender not seen: no kill, pkill, killall or launchctl runs now')
+  })
+})
 process.on('uncaughtException', e => log('uncaught', e))

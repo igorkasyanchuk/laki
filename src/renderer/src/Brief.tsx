@@ -96,7 +96,7 @@ export default function BriefPage({ ws, id, agent, api: b, onClose }: { ws: stri
     try {
       await made()
       const again = !!sent.current?.changed
-      const r = await b.call<{ queued?: number }>('send', { target: agent.id, text: briefMessage(titleRef.current, at.current.path!, again), whenIdle: true })
+      const r = await b.call<{ queued?: number }>('send', { target: agent.id, text: briefMessage(titleRef.current, at.current.path!, again), whenIdle: true, soon: true })
       const s = await b.call<BriefItem>('briefSent', { ws, id: at.current.id, tab: agent.id })
       sent.current = s.sent && { at: s.sent.at, changed: false }
       void briefsLoad(ws).catch(shown) // the tab bar's count (sent last) at once

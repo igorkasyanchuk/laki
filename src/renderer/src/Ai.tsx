@@ -16,6 +16,7 @@ import { linkWorkspaces, wsLink } from './links'
 import { ChatMedia, FileRefs, Markdown, UiBlocks } from './MarkdownView'
 import { markdown, mediaNamed } from '../../shared/markdown'
 import { MediaBig, MediaRow } from './ChatMedia'
+import { EarlierLine } from './EarlierChat'
 import { type ChatUi, UiBlock } from './UiBlock'
 import { uiCap } from '../../shared/uiBlock'
 import type { Complete, Inserts } from './PromptInput'
@@ -28,7 +29,7 @@ import { bulkRisk, clock, dayClock, said, withBotMentions, withQuote } from './t
 import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { chatActs } from './UserMsg'
 
-type AiData = { chat: AiMsg[]; busy: boolean; queue?: string[]; seenFrom?: number; key: boolean; calls: AiCall[]; totals: AiTotals; partial?: PartEv } // queue: what you sent while it answered, the next ask as it ends; seenFrom: A8, the first message the model still sees (its at), when older ones are left out
+type AiData = { chat: AiMsg[]; busy: boolean; queue?: string[]; seenFrom?: number; earlier?: number; key: boolean; calls: AiCall[]; totals: AiTotals; partial?: PartEv } // queue: what you sent while it answered, the next ask as it ends; seenFrom: A8, the first message the model still sees (its at), when older ones are left out
 
 // what it can do, as you'd say it: a click puts it in the box
 const EXAMPLES = [
@@ -141,7 +142,7 @@ export function AiPage({
       if (state) return void (setD(state), state.partial && feed(state.partial))
       part.current = partClear(part.current)
       setPartial('')
-      setD(x => x && { ...x, chat: n.chat, busy: n.busy, queue: n.queue, seenFrom: n.seenFrom })
+      setD(x => x && { ...x, chat: n.chat, busy: n.busy, queue: n.queue, seenFrom: n.seenFrom, earlier: n.earlier })
       if (!n.chat.length) loadPast() // New chat (here, the AI window, laki ai new): the one it ended is in the list
       if (!n.busy) load.current() // the call just logged
     }, e => setErr(e.message), { who: 'Laki AI', el: threadEl })
@@ -275,7 +276,10 @@ export function AiPage({
                     </div>
                   </div>
                 ) : (
-                  column
+                  <>
+                    <EarlierLine n={d?.earlier} who="Laki AI" onErr={e => setErr(e.message)} />
+                    {column}
+                  </>
                 )}
                 {d?.busy && partial && <Message m={{ role: 'ai', text: partial, at: 0 }} link={link} busy onPick={pick} />}
                 {d?.busy && (

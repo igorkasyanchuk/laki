@@ -518,7 +518,7 @@ export function PanelWindow() {
     close: () => {},
     action: (id, action, arg, label, at) =>
       api.call<{ ok: boolean; error?: string; fail?: { hint?: string }; open?: string; send?: string; toast?: string }>('widgetAction', { id, action, arg, ws: at }).then(
-        r => (!r.ok ? (toast(`${label || action} failed: ${r.fail?.hint ?? r.error}`), false as const) : (r.open && extApi.open(r.open), r.send && void api.call('send', { target: agentTabs[0]?.id ?? ws, text: r.send, whenIdle: true }), r.toast && done(r.toast), undefined)),
+        r => (!r.ok ? (toast(`${label || action} failed: ${r.fail?.hint ?? r.error}`), false as const) : (r.open && extApi.open(r.open), r.send && void api.call('send', { target: agentTabs[0]?.id ?? ws, text: r.send, whenIdle: true, soon: true }), r.toast && done(r.toast), undefined)),
         e => (toast(`${label || action} failed: ${(e as Error).message}`), false as const),
       ),
     say: (_id, s) => void (s.toast && done(s.toast)),

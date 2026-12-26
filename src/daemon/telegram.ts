@@ -768,8 +768,8 @@ async function nav(q: Tap, gap: boolean) {
     // two steps: what it merges, then Merge #n; a stale confirm (another PR since) is refused above
     if (kind === 'm1') return void (ans(), edit(`Merge <b>#${pr.number}</b> ${esc(cut(pr.title ?? '', 120))} into <code>${esc(pr.base ?? 'its base')}</code>?\nIts checks passed and GitHub would merge it now. It can't be undone from here.`, [[btn(`✅ Merge #${pr.number}`, `nav:m2:${a}:${pr.number}`)], [btn('Cancel', `nav:w:${a}`)]]))
     ans('Merging…')
-    const r = await act<{ held?: { name?: string; why?: string }[] } | undefined>('prAct', { ws: w, act: 'merge' }).then(
-      h => (h?.held?.length ? `Not merged: ${esc(h.held.map(x => [x.name, x.why].filter(Boolean).join(': ')).join('; ') || 'an extension holds it')}` : `Merged <b>#${pr.number}</b> in <b>${esc(wsName(w))}</b>.`), // an extension's gate held it: not merged
+    const r = await act<{ held?: { name?: string; why?: string }[]; queued?: true } | undefined>('prAct', { ws: w, act: 'merge' }).then(
+      h => (h?.held?.length ? `Not merged: ${esc(h.held.map(x => [x.name, x.why].filter(Boolean).join(': ')).join('; ') || 'an extension holds it')}` : h?.queued ? `<b>#${pr.number}</b> is in GitHub's merge queue: not merged yet.` : `Merged <b>#${pr.number}</b> in <b>${esc(wsName(w))}</b>.`), // an extension's gate held it: not merged
       e => `Not merged: ${esc(scrub((e as Error).message))}`,
     )
     return void edit(r, [[btn('⬅ Back', `nav:w:${a}`)]])

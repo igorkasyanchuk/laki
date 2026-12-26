@@ -12,7 +12,7 @@ import { changed, presets, state } from './core.ts'
 import { scheduleSet } from './schedule.ts'
 
 // what a file carries, as botSet takes it
-const KEYS = ['name', 'icon', 'face', 'color', 'about', 'instructions', 'goal', 'group', 'backend', 'preset', 'model', 'effort', 'wakeModel', 'cap', 'wip', 'rotate', 'router', 'routes', 'inbox', 'alerts', 'prompts', 'quiet', 'notify'] as const // not never (Never ask me): set in the app, as its level is
+const KEYS = ['name', 'icon', 'face', 'color', 'about', 'instructions', 'goal', 'group', 'backend', 'preset', 'model', 'effort', 'wakeModel', 'cap', 'burnCap', 'wip', 'rotate', 'router', 'routes', 'inbox', 'alerts', 'prompts', 'quiet', 'notify'] as const // not never (Never ask me): set in the app, as its level is
 
 export function botExport(o: { id: string; memory?: boolean }): BotFile {
   const b = findBot(o.id)

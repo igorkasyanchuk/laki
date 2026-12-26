@@ -7,7 +7,7 @@ import { planNow } from './todos.ts'
 import { type GitOp, type PopupView, type TabView, type View, veiled, type WorkspaceView } from './types.ts'
 import type { FlowView } from './workflow.ts'
 
-export type StepId = 'continue' | 'signin' | 'setup' | 'answer' | 'plan' | 'check' | 'restack' | 'opResolve' | 'opContinue' | 'conflict' | 'ci' | 'review' | 'merge' | 'archive' | 'look' | 'ship' | 'working' | 'wait'
+export type StepId = 'continue' | 'signin' | 'setup' | 'answer' | 'plan' | 'check' | 'restack' | 'opResolve' | 'opContinue' | 'conflict' | 'ci' | 'review' | 'again' | 'merge' | 'archive' | 'look' | 'ship' | 'working' | 'wait'
 export type Step = { id: StepId; label: string; tip?: string; tab?: string; busy?: boolean; tone?: 'ask' | 'bad' | 'go'; stack?: number } // stack: Move stack's n
 
 // the live workspaces stacked on this one, at any depth (by parent): Move stack (n)'s n, it included
@@ -65,7 +65,9 @@ export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
   if (pr?.checks === 'fail' && pr.baseRed && w.autoFix) return { id: 'wait', label: `Red on ${pr.base ?? 'its base'} too`, tip: `#${pr.number}: ${pr.baseRed.names.join(', ')} fail${pr.baseRed.names.length === 1 ? 's' : ''} there as well: Fix failing CI waits until that passes`, busy: true }
   if (pr?.checks === 'fail' && pr.baseRed) return { id: 'ci', label: 'Fix CI', tip: `Fails on ${pr.base ?? 'its base'} too: ${pr.baseRed.names.join(', ')}. Not this branch's, it seems: a click still sends #${pr.number}'s to the agent`, tone: 'ask' } // F98
   if (pr?.checks === 'fail') return { id: 'ci', label: 'Fix CI', tip: `#${pr.number}'s failing checks, sent to the agent`, tone: 'bad' }
+  if (pr?.review === 'CHANGES_REQUESTED' && pr.changes?.length && pr.changes.every(x => pr.again?.includes(x))) return { id: 'again', label: `Ask ${pr.again!.length === 1 ? pr.again![0] : 'them'} again`, tip: `What ${pr.again!.join(', ')} asked for on #${pr.number} is pushed: a review asked again on GitHub, as you`, tone: 'go' } // F101
   if (pr?.review === 'CHANGES_REQUESTED') return { id: 'review', label: 'Address the review', tip: `Changes asked for on #${pr.number}${pr.changes?.length ? ` by ${pr.changes.join(', ')}` : ''}: its comments, sent to the agent`, tone: 'bad' }
+  if (pr?.queued) return { id: 'wait', label: "In GitHub's queue", tip: `#${pr.number}${pr.queued.position ? ` is number ${pr.queued.position}` : ' waits'} in GitHub's merge queue: it merges there`, busy: true }
   if (pr?.held) return { id: 'wait', label: 'CI waits for approval', tip: `#${pr.number} is from a fork: GitHub holds its ${pr.held === 1 ? 'run' : `${pr.held} runs`} until you approve (Info › Approve and run)`, tone: 'ask' } // yours to do, not a wait
   if (pr?.checks === 'pending') return { id: 'wait', label: 'CI runs', tip: `#${pr.number}'s checks are running`, busy: true }
   if (pr?.checks === 'cancelled') return { id: 'wait', label: 'Checks cancelled', tip: `#${pr.number}: run them again on ${pr.forge === 'gitlab' ? 'GitLab' : 'GitHub'}, or push`, busy: true }

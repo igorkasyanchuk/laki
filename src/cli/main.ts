@@ -10,7 +10,7 @@ import { StringDecoder } from 'node:string_decoder'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { snoozeOf } from '../shared/botSlash.ts'
-import { alive, daemonScript, dataDir, ensureDaemon, inTab, logTail, NO_START, rpc, rpcAny } from '../shared/conn.ts'
+import { alive, daemonScript, dataDir, ensureDaemon, inTab, logTail, NO_START, rpc, rpcAny, stopAllMark } from '../shared/conn.ts'
 import { diagRedact } from '../shared/secrets.ts'
 import { fenced, oneLine, untrusted } from '../shared/fence.ts'
 import { type Collision, overlapLines } from '../shared/overlap.ts'
@@ -18,6 +18,7 @@ import { statText } from '../shared/diffText.ts'
 import { untestedText } from '../shared/lcov.ts'
 import { AI_BACKENDS, type BotTask, type BotView, type PrArtifact, jobOf, tallyOf, WS_TRASH_DAYS, type WsTrashed } from '../shared/types.ts'
 import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiBackendRow, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, handOp, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type OmniHit, type OmniKind, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
+import { stopCount, stopLines, stopsWhat } from '../shared/stopsWhat.ts'
 import { FLAGS, helpFor, nearest, nearFlag, subsOf, USAGE } from '../shared/usage.ts'
 import { appOf } from '../shared/helper.ts'
 import { hhmm } from '../shared/tray.ts'
@@ -61,7 +62,7 @@ const wsRefs: string[] = [] // laki events' --ws, again and again
 const subagentsFlag = (v: unknown) => (v === undefined ? undefined : Number(v))
 const VALUED = new Set(['log' /* pr (A111) */, 'subagents', 'schema', 'about', 'instructions', 'goal', 'backend', 'profile', 'icon', 'on', 'away', 'report-to', 'bot', 'mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs', 'offset'])
 const list = (v: unknown) => (typeof v === 'string' ? v.split(',').map(x => x.trim()).filter(Boolean) : []) // a flag's comma list (laki new --mcp a,b)
-const BOOL = new Set(['session', 'today' /* usage (U90) */, 'no-project', 'quiet', 'reuse', 'update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'artifacts', 'checks' /* pr (A111) */, 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'stat', 'untested', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'allow-hooks', 'no-hooks', 'disk', 'proof', 'no-proof', 'no-close', 'undo', 'walk', 'no-secrets', 'fix', 'time', 'summarize'])
+const BOOL = new Set(['session', 'no-comments', 'today' /* usage (U90) */, 'no-project', 'quiet', 'reuse', 'update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'artifacts', 'checks' /* pr (A111) */, 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'stat', 'untested', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'allow-hooks', 'no-hooks', 'disk', 'proof', 'no-proof', 'no-close', 'undo', 'walk', 'no-secrets', 'fix', 'time', 'summarize'])
 // A4: an option the command doesn't have (USAGE's lines: usage.ts FLAGS) is refused with the nearest it has, before any
 // daemon call: \`laki new app --promt x\` would start an agent with no prompt. A command whose words are free text takes
 // options before its text only (TEXT_AFTER: the words before it); after "--" everything is text
@@ -126,6 +127,8 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'canvas' && a === '--title') flags.title = argv[++i] ?? '' // laki canvas put's
   else if (!textOnly && args[0] === 'canvas' && (a === '--path' || a === '--edge')) a === '--edge' ? edgeArgs.push(argv[++i] ?? '') : (flags.path = argv[++i] ?? '') // F50: a live route, arrows
   else if (!textOnly && args[0] === 'next' && (a === '--count' || a === '--project')) flags[k] = a === '--count' ? true : (argv[++i] ?? '') // F84: laki next's
+  else if (!textOnly && args[0] === 'update' && a === '--pull') flags.pull = true // F100
+  else if (!textOnly && args[0] === 'uninstall' && a === '--scratch') flags.scratch = true // R190
   else if (!textOnly && args[0] === 'check' && (a === '--wait' || a === '--tell')) flags[k] = true // F91: laki check's
   else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
   else if (!textOnly && args[0] === 'bot' && a === '--fresh') flags.fresh = argv[++i] ?? '' // laki bot set's (R11): when, not laki tab's --fresh
@@ -439,6 +442,7 @@ async function serve(a: string[]) {
   if (!running) {
     await import(pathToFileURL(daemonScript()).href) // the daemon: in this process, so Ctrl-C or a service manager stops both
     for (let i = 0; i < 100 && !(await alive()); i++) await new Promise(r => setTimeout(r, 100))
+    stopAllMark(process.pid) // R176: a service manager's SIGTERM ends its terminals too
   }
   let r: Remote | undefined
   try {
@@ -551,6 +555,19 @@ async function main() {
       }
     }
     case 'stop':
+      // R186: on a terminal of yours, what it cuts off first, then y (--yes: none asked); a script's goes on as it did
+      // its output elsewhere (> /dev/null): nobody would see the question. --keep keeps nothing with no pty host
+      if (!flags.yes && !json && process.stdin.isTTY && process.stdout.isTTY) {
+        const v = await rpc<View>('state', { shells: true, from: caller() }).catch(() => undefined)
+        const rows = v ? stopsWhat(v).filter(r => !flags.keep || !v.settings.ptyHost || r.ends) : []
+        if (rows.length) {
+          console.log(`Stopping ends ${stopCount(rows)}:\n${stopLines(rows).map(l => `  ${l}`).join('\n')}\n`)
+          const rl = (await import('node:readline')).createInterface({ input: process.stdin, output: process.stdout })
+          const yes = /^y(es)?$/i.test((await new Promise<string>(ok => rl.question(`Stop them?${flags.keep || !v?.settings.ptyHost || v.ptyHostOff ? '' : ' (--keep: the terminals go on)'} [y/N] `, ok))).trim())
+          rl.close()
+          if (!yes) return console.log('Nothing stopped.')
+        }
+      }
       return rpc('shutdown', { from: caller(), ...(flags.keep && { keep: true }) }).catch(e => (e instanceof TypeError || /daemon not running/.test((e as Error).message) ? undefined : Promise.reject(e))) // none running, or gone before it answered: fine; a refusal (an agent's) or no answer says so
     case 'skills': {
       // the skills every agent loads, by size, with what to look at: large ones, ones only one agent has (read only)
@@ -570,8 +587,8 @@ async function main() {
         if (flags['dry-run']) return out(a, `${said}${artifacts ? '' : ' (--artifacts adds them)'}. Nothing written.`)
         if (!flags.json) console.error(`With ${said}…`)
       }
-      const r = await rpc<{ file: string; bytes: number; manifest: { counts: Record<string, number> } }>('dataBackup', { file: resolve(rest[0]), ...(artifacts && { artifacts }), from: caller() }, artifacts ? 3600_000 : 600_000) // as long as the daemon's tar may take
-      return out(r, `Backed up to ${r.file} (${(r.bytes / 1e6).toFixed(1)} MB): ${Object.entries(r.manifest.counts).map(([k, n]) => `${n} ${k}`).join(', ')}`)
+      const r = await rpc<{ file: string; bytes: number; manifest: { counts: Record<string, number> }; left?: { files: number; bytes: number } }>('dataBackup', { file: resolve(rest[0]), ...(artifacts && { artifacts }), from: caller() }, artifacts ? 3600_000 : 600_000) // as long as the daemon's tar may take
+      return out(r, `Backed up to ${r.file} (${(r.bytes / 1e6).toFixed(1)} MB): ${Object.entries(r.manifest.counts).map(([k, n]) => `${n} ${k === 'scratch' ? "of No project workspaces' files" : k}`).join(', ')}${r.left ? `\nLeft out: ${r.left.files} file${r.left.files === 1 ? '' : 's'} of No project workspaces, ${(r.left.bytes / 1e6).toFixed(1)} MB (200 MB at most, none it can't read; --artifacts takes the rest)` : ''}`)
     }
     case 'uninstall': {
       // B3: the pieces Laki put outside its app, a line each; on a terminal it asks, --yes doesn't; then they're removed
@@ -581,16 +598,18 @@ async function main() {
       const say = (rows: Row[]) => rows.map(r => `  ${MARK[r.state] ?? ' '} ${r.label.padEnd(18)} ${r.detail}${r.why ? ` (${r.why})` : ''}${r.cmd && r.state === 'failed' ? `\n      by hand: ${r.cmd}` : ''}`).join('\n')
       const data = !!flags.data
       const worktrees = !!flags.worktrees
-      const look = await rpc<{ rows: Row[] }>('uninstall', { data, worktrees, from: caller() })
+      const scratch = !!flags.scratch
+      const look = await rpc<{ rows: Row[] }>('uninstall', { data, worktrees, scratch, from: caller() })
+      const plain = look.rows.some(r => r.id === 'scratch' && r.state !== 'none')
       let yes = !!flags.yes
       if (!yes && !json && process.stdin.isTTY) {
         console.log(`Uninstall Laki\n${say(look.rows)}\n`)
         const rl = (await import('node:readline')).createInterface({ input: process.stdin, output: process.stdout })
-        yes = /^y(es)?$/i.test((await new Promise<string>(ok => rl.question(`Remove them${data ? ' and delete your data' : ''}${worktrees ? ' and the worktrees' : ''}? [y/N] `, ok))).trim())
+        yes = /^y(es)?$/i.test((await new Promise<string>(ok => rl.question(`Remove them${data ? ' and delete your data' : ''}${worktrees ? ' and the worktrees' : ''}${plain && scratch ? " and No project workspaces' files" : ''}? [y/N] `, ok))).trim())
         rl.close()
         if (!yes) return console.log('Nothing removed.')
-      } else if (!yes) return out(look, `Uninstall Laki\n${say(look.rows)}\n\nlaki uninstall --yes removes them${data ? ' and your data' : ' (--data: your data too)'}${worktrees ? ' and the worktrees' : ' (--worktrees: the worktrees Laki made too)'}`)
-      const r = await rpc<{ rows: Row[] }>('uninstall', { data, worktrees, run: true, stop: true, from: caller() })
+      } else if (!yes) return out(look, `Uninstall Laki\n${say(look.rows)}\n\nlaki uninstall --yes removes them${data ? ' and your data' : ' (--data: your data too)'}${worktrees ? ' and the worktrees' : ' (--worktrees: the worktrees Laki made too)'}${!plain ? '' : scratch ? " and No project workspaces' files" : " (--scratch: No project workspaces' files too)"}`)
+      const r = await rpc<{ rows: Row[] }>('uninstall', { data, worktrees, scratch, run: true, stop: true, from: caller() })
       return out(r, `Uninstalled\n${say(r.rows)}`)
     }
     case 'serve':
@@ -836,6 +855,7 @@ async function main() {
         place: k.place,
         vars: k.vars,
         issue: str('issue'),
+        ...(flags['no-comments'] && { issueParts: { comments: false } }), // F105
         pr: str('pr'),
         link: str('link'), // the PR it's about (a review), not checked out: its primary
         noSetup: !!flags['no-setup'] || undefined, // a worktree without the project's setup script
@@ -1350,11 +1370,12 @@ async function main() {
       const many = flags.to !== undefined ? String(flags.to).split(',').map(x => x.trim()).filter(Boolean) : undefined
       if (many && !many.length) throw new Error('usage: laki send --to <ws>,<ws>… <text>')
       const [target, ...words] = many ? ['', ...rest] : rest
-      // #4: --queue (the default; --when-idle the same), --steer or --interrupt; the reply says which happened
+      // #4: --queue (--when-idle the same), --steer or --interrupt; none (R165): now, into a running turn that takes it, else
+      // queued; the reply says which happened
       const modes = (['queue', 'steer', 'interrupt'] as const).filter(m => flags[m] || (m === 'queue' && flags['when-idle']))
       if (modes.length > 1) throw new Error('one of --queue, --steer, --interrupt')
       const text = words.length === 1 && words[0] === '-' ? await dashText('laki send …', 'nothing to send') : words.join(' ') // -: stdin's
-      const sendTo = (to: string) => rpc('send', { target: to, text, mode: modes[0] ?? 'queue', ...(modes[0] === 'queue' && { whenIdle: true }) }, 150000)
+      const sendTo = (to: string) => rpc('send', { target: to, text, mode: modes[0] ?? 'soon', ...(modes[0] === 'queue' && { whenIdle: true }) }, 150000)
       if (many) {
         const res: ({ to: string; error: string } | ({ to: string } & Awaited<ReturnType<typeof sendTo>>))[] = []
         for (const to of [...new Set(many)]) res.push(await sendTo(to).then(r => ({ to, ...r }), (e: Error) => ({ to, error: e.message })))
@@ -1371,7 +1392,7 @@ async function main() {
         const text = words.length === 1 && words[0] === '-' ? await dashText('laki inbox reply …', 'nothing to send') : words.join(' ')
         if (!id || !text) throw new Error('usage: laki inbox reply <id> <text>')
         const m = await rpc<{ msg: { from: string } }>('inbox', { id, from: caller() })
-        const r = await rpc('send', { target: m.msg.from, text, re: id, whenIdle: true, agent: true, from: caller() }, 150000)
+        const r = await rpc('send', { target: m.msg.from, text, re: id, whenIdle: true, soon: true, agent: true, from: caller() }, 150000)
         return out(r, sentLine(r))
       }
       if (sub) unknown('inbox', sub)
@@ -1545,14 +1566,14 @@ async function main() {
     }
     case 'update': {
       // laki update --when-idle [--off]: Laki updates itself once no agent works or asks (the app first, then its daemon)
-      // laki update <ws|.> [--rebase]: its base, fetched, merged into its branch (W53)
+      // laki update <ws|.> [--rebase]: its base, fetched, merged into its branch (W53); --pull (F100): its PR's branch's newer commits instead
       if (rest[0]) {
         const ws = rest[0] === '.' ? process.env.LAKI_WORKSPACE : rest[0]
         if (!ws) throw new Error('laki update .: only in a Laki tab ($LAKI_WORKSPACE): name the workspace')
-        const r: UpdateDone = await rpc('wsUpdate', { ws, fetch: true, ...(flags.rebase && { how: 'rebase' }), from: caller() }, 180000)
+        const r: UpdateDone = await rpc('wsUpdate', { ws, fetch: true, ...(flags.rebase && { how: 'rebase' }), ...(flags.pull && { how: 'pull' }), from: caller() }, 180000)
         return out(r, updatedLine(r))
       }
-      if (!flags['when-idle']) throw new Error('usage: laki update <ws|.> [--rebase] | --when-idle [--off]')
+      if (!flags['when-idle']) throw new Error('usage: laki update <ws|.> [--rebase | --pull] | --when-idle [--off]')
       const r = await rpc('updateIdle', { on: !flags.off, caller: caller() })
       return out(r, r ? 'Laki updates once no agent works or asks: the app first, then its daemon (tabs resume)' : 'Update when idle: off')
     }

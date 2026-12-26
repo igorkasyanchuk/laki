@@ -11,6 +11,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { autoColor, badgeLetters, faceOf, type Face, inAim, liftAt, menuKeys, midCut, rollCols, snap, stackOrder, tipDelay, tipParts } from './text'
 import { keyShow, type KeyId } from '../../shared/keys'
 import { overUsual } from '../../shared/nextStep'
+import { fullZoom, wheelZooms, zoomPercent } from './zoom'
 import { morphOk, moving, namer, still } from './motion'
 
 // localStorage, per viewer: what's there may be gone, blocked or not JSON; keep(key, undefined) removes it
@@ -222,7 +223,7 @@ export function closeTo(close: () => void) {
 }
 
 // a picture's zoom, 1× (as it fits) to 8×: ⌘-scroll or a trackpad's pinch (a wheel with ctrlKey) about the pointer, a
-// touch screen's two-finger pinch about their middle; zoomed, a drag moves it (pan: a plain scroll too); a double click
+// touch screen's two-finger pinch about their middle; zoomed, a drag moves it (pan: a trackpad's scroll too, and a mouse's wheel zooms: zoom.ts); a double click
 // zooms in there, or fits it again; its corner's + − Fit about its center. The Markdown view's charts (MarkdownView:
 // .mermaid, a plain scroll the page's) and the pictures shown big (.zoom-pic, pan: the artifacts' viewer, the Reader's,
 // Laki AI's, a terminal link's card). ponytail: a pan isn't held inside the box; Fit or a double click brings it back
@@ -233,6 +234,7 @@ export function ZoomPic({ src, alt, w, className, pan, tip }: { src: string; alt
   const z = useRef(1) // the wheel's listener: whether there's anything to pan
   z.current = v.z
   const pts = useRef(new Map<number, [number, number]>()) // the pointers down on it, where each was last
+  const [w0, setW0] = useState<[number, number]>([0, 0]) // its own width and as it fits. ponytail: as it loaded, not after the window is resized
   // by f about (x, y) in the box: that point stays where it is
   const zoomAt = (x: number, y: number, f: number) => {
     const qx = x - (pic.current?.offsetLeft ?? 0) // from the picture's own corner (its untransformed place)
@@ -245,10 +247,13 @@ export function ZoomPic({ src, alt, w, className, pan, tip }: { src: string; alt
   useEffect(() => {
     const el = box.current
     if (!el) return
+    let [zooms, at] = [false, 0] // told by a gesture's first step: a trackpad's flick has steps of 40 px and more further on
     const wheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.metaKey) {
+      if (e.timeStamp - at > 200) zooms = wheelZooms(e)
+      at = e.timeStamp
+      if (e.ctrlKey || e.metaKey || (pan && zooms)) {
         e.preventDefault()
-        zoomAt(...inBox(e.clientX, e.clientY), Math.exp(-Math.max(-50, Math.min(50, e.deltaY)) / 100))
+        zoomAt(...inBox(e.clientX, e.clientY), Math.exp(-Math.max(-50, Math.min(50, e.deltaMode ? e.deltaY * 16 : e.deltaY)) / 100))
       } else if (pan && z.current > 1) {
         e.preventDefault()
         setV(o => ({ ...o, x: o.x - e.deltaX, y: o.y - e.deltaY }))
@@ -275,17 +280,23 @@ export function ZoomPic({ src, alt, w, className, pan, tip }: { src: string; alt
   const up = (e: PE<HTMLDivElement>) => void pts.current.delete(e.pointerId)
   return (
     <div ref={box} className={`${className} ${v.z > 1 ? 'zoomed' : ''}`} data-tip={tip} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={e => (v.z > 1 ? fit() : zoomAt(...inBox(e.clientX, e.clientY), 2))}>
-      <img ref={pic} src={src} width={w} alt={alt} draggable={false} style={v.z > 1 ? { transform: `translate(${v.x}px, ${v.y}px) scale(${v.z})` } : undefined} />
+      <img ref={pic} src={src} width={w} alt={alt} draggable={false} onLoad={e => pan && setW0([e.currentTarget.naturalWidth, e.currentTarget.offsetWidth])} style={v.z > 1 ? { transform: `translate(${v.x}px, ${v.y}px) scale(${v.z})` } : undefined} />
       <div className="zoom-ctl" role="group" aria-label="Zoom" onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
         <button type="button" className="icon small" aria-label="Zoom in" data-tip="Zoom in" disabled={v.z >= 8} onClick={() => step(1.5)}>+</button>
         <button type="button" className="icon small" aria-label="Zoom out" data-tip="Zoom out" disabled={v.z <= 1} onClick={() => step(1 / 1.5)}>−</button>
         <button type="button" className="icon small" aria-label="Fit" data-tip="Fit" onClick={fit}>Fit</button>
+        {pan && w0[0] > 0 && (
+          <>
+            <button type="button" className="icon small" aria-label="Actual size" data-tip="Actual size: a pixel of it to a pixel here" onClick={() => step(fullZoom(...w0) / v.z)}>100%</button>
+            <span role="status" className="zoom-at muted">{zoomPercent(v.z, ...w0)}%</span>
+          </>
+        )}
       </div>
     </div>
   )
 }
 // a picture shown big (a [data-zoom] viewer's): ZoomPic with a plain scroll that pans
-export const BigPic = ({ src, alt }: { src: string; alt: string }) => <ZoomPic src={src} alt={alt} className="zoom-pic" pan tip="Pinch or ⌘-scroll: zoom · drag or scroll: move · double click: zoom in, or fit" />
+export const BigPic = ({ src, alt }: { src: string; alt: string }) => <ZoomPic src={src} alt={alt} className="zoom-pic" pan tip="Pinch, wheel or ⌘-scroll: zoom · drag or scroll: move · double click: zoom in, or fit" />
 
 // a workspace's row that moved to another group (Pinned and back): a name each (only those), so it slides there
 export function rowsMorph(ids: string[], fn: () => void) {

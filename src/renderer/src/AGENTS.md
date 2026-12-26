@@ -75,6 +75,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/scrolls.d.ts` | scroll calls typed as Chromium has them (a Promise back), so the typecheck refuses an effect that returns one |
 | `src/renderer/src/selectWidth.ts` | Frosted's customizable selects (appearance: base-select) as wide as their widest option: `--sel-w` per select whose width is its words', measured as options change (a MutationObserver, a frame at most every 100 ms); one sized by its CSS left alone; `data-own-w` when its width is `auto`, so its row keeps room for it; replaces frosted.css' hand list of selects kept native |
 | `src/renderer/src/color.ts` | P3 colors: hex ↔ OKLCH, `inP3`, `p3Boost` (themes.ts' `p3Sheet`) |
+| `src/renderer/src/zoom.ts` | U171: a big picture's wheel (`wheelZooms`: a mouse's zooms, a trackpad's pans) and its scale in its own pixels (`fullZoom`, `zoomPercent`) |
 | `src/renderer/src/keydown.ts` | `onKey`: App's keys in the capture phase (Settings › Keys' `bound`, an extension action's key, the fixed `act` map: ⌘1…⌘9, ⌘↑ ⌘↓, ⌘O, ⌘E, ⌘D, zoom); App's listener calls it once there's a view |
 | `src/renderer/src/Palette.tsx` | ⌘K: the palette (`Palette`, from panels.tsx) and App's items for it (`paletteItems`, built only while it shows) |
 | `src/renderer/src/TurnStrip.tsx` | a tab's kept turns (F1): the status bar's Turns for the focused agent tab (`TurnButton`, a list newest first), or a dot each under its pane with the status bar off (`TurnStrip`); changes, rewind, a workspace from one |
@@ -108,6 +109,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/Dialogs.tsx` | the pages and dialogs App's `dialog` opens: `Pages` in the main area (Settings, Help, the AI page, the board, New workspace, the lazy ones: Specs, Workflows, Notes, To-dos) and `Dialogs` over everything (Ship, Check overlaps, the timers', renames, a project's notes, the palette), each reading AppCtx |
 | `src/renderer/src/QuickCheck.tsx` | X31: Ship's Quick check button and its notes |
 | `src/renderer/src/Ship.tsx` | the Ship sheet (U5): the uncommitted files with boxes and their diffs, the commit's and the PR's words (`shipDraft`'s), base, reviewers, Draft, Merge when green, Send CI failures; Commit only, Push, Open PR (⌘↵) |
+| `src/renderer/src/ShipSteps.tsx` | V106: the Ship sheet while its ship runs: its steps, its PR or what failed |
 | `src/renderer/src/ShipBody.tsx` | U150: the Ship sheet's PR description: Write or Preview, what a check box added shown |
 | `src/renderer/src/ExtCfg.tsx` | `extCfgOf(r)`: what Settings › Extensions and the Extension page call (`WidgetsApi`): each extension's settings, page, folder, logs, its repo's sheet; computed inline in App's render (`ExtCfgIn`) |
 | `src/renderer/src/Extension.tsx` | an extension's page, the one place to make, change and set one up: its preview (live or its sample), settings, the inspector, Laki AI's chat (starters, Undo to here), Undo, Try it live, Turn on; New extension |
@@ -128,6 +130,8 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/drafts.ts` | The Reader box's unsent text per tab (`keepDraft`, `flushDraft`), and `carryDraft`: New session and Trim and fork take it to the new tab; `chatDraftRows`: the bots' and Laki AI's boxes' (PromptInput.tsx `useDraft`) for ⌘K's Drafts |
 | `src/renderer/src/RemoteServers.tsx` | X10 (a spike): other Lakis, read only: `ServersSide` (the sidebar: projects, workspaces, asks with Open) |
 | `src/renderer/src/SettingsServers.tsx` | X10: `ServersSection` (Settings › Remote access › Servers), out of the window's load |
+| `src/renderer/src/chatLeft.ts` | U172: a bot's chat as you left it: its scroll when not at the end, its box's caret (`chatLeft`, `chatBack`, `useCaretBack`) |
+| `src/renderer/src/EarlierChat.tsx` | A138, U80: a chat read only in a dialog (`ReadChat`: a bot's previous one from Search, what a chat dropped past 600 lines) and the line over a chat that opens it (`EarlierLine`: `aiEarlier`); `earlierChat.css` |
 | `src/renderer/src/ChatMedia.tsx` | V22: pictures, GIFs and videos an answer points at, from what its chat may show (aiMedia): `MediaRow`, `MediaBig` (Thumbs' big view too) |
 | `src/renderer/src/UiBlock.tsx` | F15: a laki-ui block drawn with the UI kit in a shadow root: the Reader's, and Laki AI's and a bot's chat (`ChatUi`: send or fill) |
 | `src/renderer/src/UserMsg.tsx` | U19: a message you sent, its bar on hover (`UserMsgActions`: Copy, Edit, Edit from here, Send again, Delete) and `chatActs` (a Laki AI chat's: Laki AI, a bot's, a spec's, the studio's; Edit from here and Delete through `aiRewind`, asked first when answers follow); the Reader's and Side chat's take Copy, Edit and Send again |

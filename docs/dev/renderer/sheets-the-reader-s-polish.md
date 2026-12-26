@@ -84,3 +84,9 @@ goes without it, the strip staying for the next message.
   Settings*. A project's own cards (F62): settingsMap.ts `PROJECT_FIND`, found by `projectHits` in Settings' Find (the
   project you're in first) and by `laki_settings_find` (`projects`, `laki://settings/project:<id>?spot=<card>`); a new card on
   a project's page gets its row there. A setting that asks first (Touch ID, bypass) isn't in DEFAULTS, so it only opens.
+
+**A ship's steps** (V106): the ship's script writes each step's name to `$LAKI_STEP` as it starts it (`stp`, ship.ts); shipSteps.ts reads it
+while the tab runs (400 ms; an SSH host's 2 s), puts it on the view (`WorkspaceView.ship`) and, as it fails, the terminal's last 12 lines,
+redacted. The sheet stays (peek, modeless) and draws ShipSteps.tsx: closing it stops nothing, opening Ship again while one runs shows it,
+one that went well closes after 6 s, not under the mouse; *Show output* is the ship's tab, *Back to the form* keeps the words (`shipKept`).
+A phone and an older daemon: the ship's tab in front, as before. The Dock's bar uses the steps (`shipPart`, tray.ts).

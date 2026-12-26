@@ -101,6 +101,30 @@ test("a codex bot's asks count toward its Spend a day, priced from its tokens; o
   await assert.rejects(rig.rpc('botAsk', { id: bot.id, text: 'more' }), /Coder spent \$1\.15 of its \$1 a day/)
 })
 
+test("R251: a codex bot's resumed turns count each its own tokens, not the thread's running total again: over a restart and a failed turn too", async t => {
+  const rig = await fresh(t, { env: { FAKE_CODEX_USAGE: JSON.stringify({ input_tokens: 1000, cached_input_tokens: 400, output_tokens: 100 }) } })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Coder' })
+  await rig.rpc('botSet', { id: bot.id, backend: 'codex' })
+  const ask = async (text: string) => (await rig.rpc('botAsk', { id: bot.id, text }), until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, `${text}: ended`))
+  const calls = () => readFileSync(join(rig.data, 'ai-calls.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(c => c.bot === bot.id)
+  for (const x of ['one', 'two', 'three']) await ask(x)
+  assert.deepEqual(calls().map(c => [c.in, c.cachedIn, c.out, c.turn]), [1, 2, 3].map(() => [1000, 400, 100, true]))
+  await rig.stop()
+  await rig.start()
+  await ask('four')
+  await assert.rejects(ask('fail spent'), /it broke/) // its requests before it failed: spent
+  assert.deepEqual(calls().slice(3).map(c => [c.in, c.out, c.ok]), [[1000, 100, true], [1000, 100, false]])
+  const ai = (await rig.rpc('usageDays')).ai.filter((r: any) => r.bot === bot.id)
+  assert.equal(ai.reduce((n: number, r: any) => n + r.tokens, 0), 5500)
+  assert.ok(!ai.some((r: any) => r.high))
+  // $5, $0.50 cached and $30 a million: 5 turns of 600, 400 and 100
+  assert.ok(Math.abs((await rig.rpc('botCost', { id: bot.id })).spent - (5 * (600 * 5 + 400 * 0.5 + 100 * 30)) / 1e6) < 0.006)
+  // days from before are marked
+  appendFileSync(join(rig.data, 'ai-calls.jsonl'), `${JSON.stringify({ at: Date.now(), backend: 'codex', model: 'codex', in: 9e6, out: 1, ms: 1, tools: 0, ok: true, ask: 'old', from: 'bots', bot: bot.id, plan: true })}\n`)
+  assert.ok((await rig.rpc('usageDays')).ai.some((r: any) => r.bot === bot.id && r.high))
+})
+
 test("a bot's vault: the value to no AI, chat, log or file of Laki's; laki_bot_http fills it in for its sites only and scrubs the answer; the window alone writes it; deleting the bot drops it", async t => {
   const SECRET = 'ghp_fakeVaultValue1234567890abcdefABCDEF'
   const or = await openrouter(t, [])

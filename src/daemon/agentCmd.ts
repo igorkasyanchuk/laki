@@ -10,7 +10,7 @@ import { writeAtomic } from '../shared/conn.ts'
 import { claudeMcpConfig, codexMcpArgs, type McpServer, mcpAll, mcpFor, mcpHomed, openCodeMcp, skillsOffArgs } from '../shared/mcp.ts'
 import { type Agent, agentOffSaid, agentOn, EFFORTS, isAgent, FAST, SUBAGENTS, subagentsOk, type Net, netList, permArgs, permInArgs, type Tab } from '../shared/types.ts'
 import * as agentCliMod from './agentCli.ts'
-import { claudeFile, cliArgv, cliEnv, codexOwn, gitWrites, LAKI_NOTE, localHooks, memoryParts, memoryRoot, ownArgs, presetOf, PROGRESS_NOTE, projectConfig, rtOf, sandboxed, save, shell, state } from './core.ts'
+import { claudeFile, cliArgv, cliEnv, codexOwn, gitWrites, LAKI_NOTE, localHooks, memoryParts, memoryRoot, ownArgs, presetOf, PROGRESS_NOTE, projectConfig, rtOf, sandboxed, save, shell, state, wsLog } from './core.ts'
 import { PIC_NOTE } from './naming.ts'
 import { dir } from './dir.ts'
 import { sharedFor } from './mcpShare.ts'
@@ -176,7 +176,9 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
     const ownMcp = o.mcp && typeof o.mcp === 'object' && !Array.isArray(o.mcp) ? o.mcp : {}
     env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...o, ...(model && { model }), ...(ocNote && { instructions: [...(Array.isArray(o.instructions) ? o.instructions : []), ocNote] }), ...(mcp.length && { mcp: { ...ownMcp, ...openCodeMcp(mcp) } }) }) // #6: its MCP servers too (env: its environment, never argv)
   }
-  const flags = [...(model && tab.preset !== 'opencode' ? [tab.preset === 'claude' || tab.preset === 'gemini' || tab.preset === 'pi' || tab.preset === 'cursor' ? '--model' : '-m', model] : []), ...(effort ? (tab.preset === 'claude' || tab.preset === 'gemini' ? ['--effort', effort] : tab.preset === 'pi' ? ['--thinking', effort] : ['-c', `model_reasoning_effort=${JSON.stringify(effort)}`]) : []), ...permArgs(tab.preset, perm), ...(fast && tab.preset === 'codex' ? ['-c', 'service_tier="fast"'] : []), ...(sandbox && tab.preset === 'codex' ? codexBox(perm, pr?.args, [...gitDirs, ...beside], pr?.net) : [])] // claude's fast and sandbox: its settings file
+  const noModes = tab.preset === 'grok' && !!perm && h === localHooks && !agentCliMod.grokModes()
+  if (noModes) wsLog({ id: tab.workspace }, `${tab.name}: this grok has no --permission-mode: started without ${perm} (update it: grok update)`)
+  const flags = [...(model && tab.preset !== 'opencode' ? [tab.preset === 'claude' || tab.preset === 'gemini' || tab.preset === 'pi' || tab.preset === 'cursor' ? '--model' : '-m', model] : []), ...(effort ? (tab.preset === 'claude' || tab.preset === 'gemini' ? ['--effort', effort] : tab.preset === 'pi' ? ['--thinking', effort] : ['-c', `model_reasoning_effort=${JSON.stringify(effort)}`]) : []), ...(noModes ? [] : permArgs(tab.preset, perm)), ...(fast && tab.preset === 'codex' ? ['-c', 'service_tier="fast"'] : []), ...(sandbox && tab.preset === 'codex' ? codexBox(perm, pr?.args, [...gitDirs, ...beside], pr?.net) : [])] // claude's fast and sandbox: its settings file
   // the most subagents at once: the tab's, its profile's, else Settings'; claude's in its env (a profile's own env var of
   // that name wins over Settings'), codex's a key (its flags' own stay last). Neither says: the CLI's own limit
   const own = (tab.preset === 'claude' && pr?.env?.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS) || (tab.preset === 'codex' && /\bmax_(concurrent_)?threads/.test(pr?.args ?? ''))

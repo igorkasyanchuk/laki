@@ -875,6 +875,7 @@ export function prPill(pr: PR): { text: string; tone: RowTone | 'merged' } {
   if (pr.state === 'MERGED') return { text: `${n} merged`, tone: 'merged' }
   if (pr.state !== 'OPEN') return { text: `${n} closed`, tone: 'muted' }
   if (pr.draft) return { text: `${n} draft`, tone: 'muted' }
+  if (pr.queued) return { text: `${n} queued`, tone: 'running' } // R231: GitHub's own
   if (pr.conflict) return { text: `${n} ⚠`, tone: 'error' }
   if (pr.checks === 'fail') return pr.failedOptional ? { text: `${n} !`, tone: 'waiting' } : { text: `${n} ✕`, tone: 'error' }
   if (pr.checks === 'pass') return { text: `${n} ✓`, tone: 'done' }
@@ -1077,9 +1078,10 @@ export function lineRange(q: string): { q: string; from?: number; to?: number } 
   const [a, b] = m ? [Number(m[1]), Number(m[2] ?? 0)].filter(Boolean).sort((x, y) => x - y) : []
   return m ? { q: q.slice(0, m.index), ...(a && { from: a, to: b ?? a }) } : undefined
 }
-export function triggerAt(v: string, caret: number, ms?: Pick<Mention, 'label' | 'token'>[]): Trigger | null {
+// files: a box that has files beside its mentions (the Reader's): a file's lines there too
+export function triggerAt(v: string, caret: number, ms?: Pick<Mention, 'label' | 'token'>[], files = !ms): Trigger | null {
   const before = v.slice(0, caret)
-  const m = /(^|\s)([@#])([^\s@#]*)$/.exec(before) ?? (ms ? spaced(before, ms) : /(^|\s)(@)([^\s@#]+#\d*(?:-\d*)?)$/.exec(before))
+  const m = /(^|\s)([@#])([^\s@#]*)$/.exec(before) ?? (ms && spaced(before, ms)) ?? (files ? /(^|\s)(@)([^\s@#]+#\d*(?:-\d*)?)$/.exec(before) : null)
   // T17: not inside `code` or a ``` block (an odd count of backticks before it), where an @ is the text's own
   if (m && m[2] === '@' && (before.match(/`/g)?.length ?? 0) % 2) return null
   if (m) return { ch: m[2] as '@' | '#', q: m[3], from: caret - m[3].length - 1 }
@@ -1108,12 +1110,15 @@ function mentionRows(ms: Mention[], q: string, max: number) {
 export type AgentCommand = { name: string; sub: string; skill?: boolean; plugin?: string; builtin?: boolean } // the daemon's agentCommands: /name (codex's skills $name)
 export function completions(t: Trigger, o: { files?: string[]; changed?: string[]; refs?: Ref[]; templates?: Template[]; commands?: AgentCommand[]; mentions?: Mention[]; secret?: boolean; lines?: Record<string, number> /* files' line counts, the ones read */ }, max = 8): { label: string; hits?: number[]; sub?: string; value: string; template?: Template; group?: string; off?: string; blocked?: number; secret?: true; file?: string /* with a line range: the file's path alone */; range?: string; past?: number /* its lines: the range starts after them, left out */ }[] {
   const q = t.q.toLowerCase()
-  if (t.ch === '@' && o.mentions) return mentionRows(o.mentions, q, Math.max(max, 12)) // Reader's: workspaces and projects; a bot's chat's and Laki AI's: bots too
+  // Reader's: workspaces and projects; a bot's chat's and Laki AI's: bots too. U173: with files, those first (6 at most)
+  const named = t.ch === '@' && o.mentions ? mentionRows(o.mentions, q, Math.max(max, 12)) : undefined
+  if (named && !o.files && !o.changed) return named
   if (t.ch === '@') {
     const changed = new Set(o.changed ?? [])
     const at = lineRange(q)
     const all = [...(o.changed ?? []).filter(f => (o.files ?? []).includes(f) || !o.files), ...(o.files ?? []).filter(f => !changed.has(f)), ...(q && !at ? foldersOf(o.files ?? []) : [])] // T17: folders too, once something's typed (a folder has no lines)
-    return findFiles(at?.q ?? q, all, max, 50).map(f => ({ hits: f.hits.filter(h => h >= f.path.slice(0, -1).lastIndexOf('/') + 1).map(h => h - f.path.slice(0, -1).lastIndexOf('/') - 1), label: f.path.slice(f.path.slice(0, -1).lastIndexOf('/') + 1), sub: `${f.path.slice(0, -1).includes('/') ? f.path.slice(0, f.path.slice(0, -1).lastIndexOf('/')) : ''}${changed.has(f.path) ? (f.path.includes('/') ? ' · changed' : 'changed') : ''}`, value: f.path, ...(at?.from && inLines(f.path, at.from, at.to!, o.lines?.[f.path])) }))
+    const rows = findFiles(at?.q ?? q, all, named ? 6 : max, 50).map(f => ({ hits: f.hits.filter(h => h >= f.path.slice(0, -1).lastIndexOf('/') + 1).map(h => h - f.path.slice(0, -1).lastIndexOf('/') - 1), label: f.path.slice(f.path.slice(0, -1).lastIndexOf('/') + 1), sub: `${f.path.slice(0, -1).includes('/') ? f.path.slice(0, f.path.slice(0, -1).lastIndexOf('/')) : ''}${changed.has(f.path) ? (f.path.includes('/') ? ' · changed' : 'changed') : ''}`, value: f.path, ...(at?.from && inLines(f.path, at.from, at.to!, o.lines?.[f.path])) }))
+    return named ? [...rows.map(r => ({ ...r, group: 'Files' })), ...named] : rows
   }
   if (t.ch === '#') {
     const words = q.replace(/^#/, '').split(/\s+/).filter(Boolean)
@@ -1166,7 +1171,7 @@ export function menuKeys(acts: { key?: string; label: string }[]) {
 // a merged PR's worktree included (its uncommitted files weren't counted); unseen (R145): wsPeek couldn't look, or was too
 // slow, so never Safe. saved: an archived one with files Archive kept (the trash keeps those on, when it's on)
 // cs: a codespace archived (stopped: its files stay until GitHub deletes it, after its retention period)
-export type RmState = { archive?: boolean; kids?: number /* stacked workspaces on top of it */; trash?: number /* delete: days its files are kept to undo (wsTrash.ts) */; cs?: boolean; worktree: boolean; dirty?: number; subs?: number; ignored?: number; op?: string /* R128: a merge or a rebase paused in it: an archive refuses, a delete loses it */; unseen?: boolean; saved?: boolean; ahead?: number; unpushed?: number; lost?: boolean; kept?: boolean; pr?: { number: number; state: string }; busy: number; artifacts: number; keptArts: boolean } // kept: an archive that keeps uncommitted files for Restore (R2: a local worktree's)
+export type RmState = { queued?: number /* R183: your messages still in its agents' queues */; archive?: boolean; kids?: number /* stacked workspaces on top of it */; trash?: number /* delete: days its files are kept to undo (wsTrash.ts) */; cs?: boolean; worktree: boolean; dirty?: number; subs?: number; ignored?: number; op?: string /* R128: a merge or a rebase paused in it: an archive refuses, a delete loses it */; unseen?: boolean; saved?: boolean; ahead?: number; unpushed?: number; lost?: boolean; kept?: boolean; pr?: { number: number; state: string }; busy: number; artifacts: number; keptArts: boolean } // kept: an archive that keeps uncommitted files for Restore (R2: a local worktree's)
 const blind = (s: RmState) => s.worktree && s.lost && s.unseen
 export function rmVerdict(s: RmState): { tone: 'ok' | 'warn' | 'bad'; text: string } | undefined {
   const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`
@@ -1184,6 +1189,7 @@ export function rmVerdict(s: RmState): { tone: 'ok' | 'warn' | 'bad'; text: stri
     open && `PR #${s.pr!.number} isn't merged yet`,
     s.kids && `${n(s.kids, 'workspace')} ${s.kids === 1 ? 'is' : 'are'} on top of it`,
     s.busy && `${n(s.busy, 'agent')} at work ${s.busy === 1 ? 'stops' : 'stop'}`,
+    s.queued && `${n(s.queued, 'message')} of yours still in a queue ${s.queued === 1 ? "isn't" : "aren't"} sent`,
     s.artifacts && !s.keptArts && `${n(s.artifacts, 'artifact')} ${s.artifacts === 1 ? 'goes' : 'go'}`,
   ].filter(Boolean) as string[]
   if (lost.length) return { tone: 'bad', text: `Check first: ${[...lost, ...mind].join('; ')}` }
@@ -1636,9 +1642,10 @@ export const seedOf = (sel?: string) => (s => (s && s.length <= 1000 && !/[\n\r]
 // allowed: Merge (App's prAct, as ⌘K's); checks running and Merge when green allowed and off: Merge when green (its
 // switch); else Push to PR (nothing to push: off). Pure: test/units-more.test.ts
 export type ShipPrimary = { label: string; act: 'pr' | 'push' | 'merge' | 'land' }
-export function shipPrimary(pr: Pick<PR, 'state' | 'checks' | 'draft' | 'conflict' | 'ready'> | undefined, todo: boolean, can: { merge: boolean; land: boolean }, landOn = false): ShipPrimary {
+export function shipPrimary(pr: Pick<PR, 'state' | 'checks' | 'draft' | 'conflict' | 'ready' | 'queued'> | undefined, todo: boolean, can: { merge: boolean; land: boolean }, landOn = false): ShipPrimary {
   if (!pr || pr.state !== 'OPEN') return { label: 'Open PR', act: 'pr' }
   if (todo) return { label: 'Push to PR', act: 'push' }
+  if (pr.queued) return { label: 'Push to PR', act: 'push' } // R231: in GitHub's queue already
   if (!pr.draft && !pr.conflict && (pr.checks === 'pass' || (pr.checks === '' && pr.ready === true)) && pr.ready !== false && can.merge) return { label: 'Merge', act: 'merge' } // no checks at all (a repo without CI): GitHub's ready says
   if (!pr.draft && !pr.conflict && pr.checks === 'pending' && can.land && !landOn) return { label: 'Merge when green', act: 'land' }
   return { label: 'Push to PR', act: 'push' }
@@ -1842,6 +1849,9 @@ export const PAGES: Record<PageKey, [on: (d: Dialog) => boolean, open: Dialog]> 
   settings: [d => d === 'settings' || holds(d, 'settings') || holds(d, 'section'), 'settings'],
 }
 export const railPage = (d: Dialog, to: PageKey | 'projects'): Dialog => (to === 'projects' ? null : PAGES[to][0](d) ? d : PAGES[to][1])
+// U172: Escape, × and ⌘, in Settings: the last place before it in the window's history (at, i: where it is now) that isn't
+// Settings and is still there; -1: none, the workspace. Pure
+export const settingsBack = <P extends { d: Dialog }>(at: readonly P[], i: number, gone: (p: P) => boolean) => at.slice(0, i).findLastIndex(p => !PAGES.settings[0](p.d) && !gone(p))
 export const pageToggle = (d: Dialog, to: PageKey): Dialog => (PAGES[to][0](d) ? null : PAGES[to][1])
 
 // the Bots page as it opens, so that back and forward (App's hist) go to what was on screen: the Board (asked for, or
@@ -1957,14 +1967,15 @@ export function keepHow(f: { type: string; size: number; dir?: boolean }, o: { f
 }
 
 // what the Ship sheet says first (V94), a chip each: what's in the way, what still runs, what's fine; act: the button in it
-export type ShipCheck = { key: 'check' | 'overlaps' | 'base' | 'body' | 'split'; tone: 'bad' | 'warn' | 'run' | 'plain' | 'ok'; text: string; act?: string }
+export type ShipCheck = { key: 'check' | 'overlaps' | 'pull' | 'base' | 'body' | 'split'; tone: 'bad' | 'warn' | 'run' | 'plain' | 'ok'; text: string; act?: string }
 const TONES = ['bad', 'warn', 'run', 'plain', 'ok']
-export function shipChecks(o: { check?: string; overlaps: number; behind: number; base: string; grown?: { was: { files: number; lines: number }; now: { files: number; lines: number } }; files?: number /* set: enough of them to split */ }): ShipCheck[] {
+export function shipChecks(o: { remote?: number /* F100 */; check?: string; overlaps: number; behind: number; base: string; grown?: { was: { files: number; lines: number }; now: { files: number; lines: number } }; files?: number /* set: enough of them to split */ }): ShipCheck[] {
   const { check: c, grown: g } = o
   const s = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
   const all: ShipCheck[] = [
-    ...(c ? [{ key: 'check', ...(c === 'passed' ? { tone: 'ok', text: 'Done check passed' } : c === 'checking' ? { tone: 'run', text: 'Done check running' } : { tone: 'bad', text: 'Done check failed' }) } as ShipCheck] : []),
+    ...(c ? [{ key: 'check', ...(c === 'passed' ? { tone: 'ok', text: 'Done check passed' } : c === 'checking' ? { tone: 'run', text: 'Done check running' } : c === 'unchecked' ? { tone: 'warn', text: "Done check didn't run" } : { tone: 'bad', text: 'Done check failed' }) } as ShipCheck] : []),
     o.overlaps ? { key: 'overlaps', tone: 'warn', text: `${s(o.overlaps, 'overlap')} with other work`, act: 'See them' } : { key: 'overlaps', tone: 'ok', text: 'No overlaps' },
+    ...(o.remote ? [{ key: 'pull', tone: 'warn', text: `${s(o.remote, 'commit')} on its PR's branch not here`, act: 'Pull first' } as ShipCheck] : []),
     o.behind ? { key: 'base', tone: 'warn', text: `${s(o.behind, 'commit')} behind ${o.base}`, act: `Update from ${o.base}` } : { key: 'base', tone: 'ok', text: `Up to date with ${o.base}` },
     ...(g ? [{ key: 'body', tone: 'warn', text: `PR description written at ${s(g.was.files, 'file')}, ${s(g.was.lines, 'line')}; now ${g.now.files}, ${g.now.lines}`, act: 'Update description' } as ShipCheck] : []),
     ...(o.files ? [{ key: 'split', tone: 'plain', text: `${o.files} files in one PR`, act: 'Split into stack…' } as ShipCheck] : []),
@@ -1972,6 +1983,8 @@ export function shipChecks(o: { check?: string; overlaps: number; behind: number
   return all.sort((a, b) => TONES.indexOf(a.tone) - TONES.indexOf(b.tone))
 }
 
+// F100: what its PR's branch on GitHub has and the worktree hasn't
+export const aheadWords = (a: { n: number; by: string; subject: string }) => `${a.n} commit${a.n === 1 ? '' : 's'} on its PR's branch ${a.n === 1 ? "isn't" : "aren't"} here: “${plainLine(a.subject, 80)}”, by ${plainLine(a.by, 40)}.`
 // how soon a run is: in 5 min, in 3 h, in 2 days
 export const soon = (t: number, now = Date.now()) => {
   const m = Math.max(0, Math.round((t - now) / 60000))

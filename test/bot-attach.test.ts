@@ -42,12 +42,13 @@ test('R163: a picture, a JPEG, a PDF, a text file and a binary reach the bot as 
   assert.match(JSON.stringify(or.hits.at(-1)!.body.messages.at(-1)), /the notes/)
   // handed on: the other bot has copies of its own, the picture for its model too; not one of the first's other files
   writeFileSync(join(rig.data, 'bots', bot.id, 'artifacts', 'mine.txt'), 'private')
+  const n = or.hits.length
   next.push(tool('laki_bot_message', { to: 'Other', text: 'what is in it?', files: copies.slice(0, 1) }))
   await rig.rpc('botAsk', { id: bot.id, text: 'ask Other' })
   const theirs = await until(() => chat(other.id), 'it came')
   assert.ok(theirs.images.length === 1 && theirs.images[0].startsWith(join(rig.data, 'bots', other.id, 'artifacts', 'from', 'Helper')), JSON.stringify(theirs.images))
   assert.deepEqual(readFileSync(theirs.images[0]), png)
-  await until(() => or.hits.at(-1)!.body.messages.some((m: any) => Array.isArray(m.content) && m.content.some((x: any) => x.type === 'image_url')), 'as a picture')
+  await until(() => or.hits.slice(n).some(h => h.body.messages.some((m: any) => Array.isArray(m.content) && m.content.some((x: any) => x.type === 'image_url'))), 'as a picture') // either bot's ask may be the last
   next.push(tool('laki_bot_read', { path: join(rig.data, 'bots', bot.id, 'artifacts', 'mine.txt') }))
   await until(() => rig.rpc('botAsk', { id: other.id, text: 'read this one' }).then(() => true, () => false), 'asked')
   assert.ok(!JSON.stringify(or.hits.at(-1)!.body.messages).includes('private'))

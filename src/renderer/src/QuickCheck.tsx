@@ -27,7 +27,7 @@ export function QuickCheck({ call, ws, left, fp, onFile }: { call: Call; ws: str
     call('preShip', { ws, left }).then(r => (setNotes(r.notes), setRan(now), setSent(new Set())), (e: Error) => setErr(e.message)).finally(() => setBusy(false))
   }
   const stale = !!ran && quickStale(ran, quickRan(left, fp))
-  const send = (ns: PreShipNote[]) => call('send', { target: ws, whenIdle: true, text: quickAsk(ns) }).then(() => (setErr(''), setSent(s => new Set([...s, ...ns]))), (e: Error) => setErr(e.message))
+  const send = (ns: PreShipNote[]) => call('send', { target: ws, whenIdle: true, soon: true, text: quickAsk(ns) }).then(() => (setErr(''), setSent(s => new Set([...s, ...ns]))), (e: Error) => setErr(e.message))
   const unsent = (notes ?? []).filter(n => !sent.has(n))
   return (
     <div className="ship-quick small">

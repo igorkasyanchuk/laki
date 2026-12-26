@@ -8,7 +8,7 @@ import { BOT_CARDS } from '../src/renderer/src/botFields.ts'
 const WAS = {
   general: ['about', 'alerts', 'answerAgents', 'color', 'goal', 'group', 'inbox', 'instructions', 'muteWs', 'name', 'never', 'notify', 'prompts', 'quiet', 'rotate', 'router', 'talk', 'tasks'],
   runs: ['claudeToken', 'fallbacks', 'model', 'wakeModel'],
-  limits: ['cap', 'cost', 'idleMax', 'projects', 'storage', 'wip'],
+  limits: ['burnCap', 'cap', 'cost', 'idleMax', 'projects', 'storage', 'wip'],
 }
 
 test('a bot’s Settings: every field it had, each in one card, with a name', () => {

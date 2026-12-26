@@ -88,6 +88,18 @@ export function place(l: Layout, box: Box = { x: 0, y: 0, w: 1, h: 1 }, path = '
   return out
 }
 
+// U177: the pane beside a tab's: among those that touch that side, the one that overlaps it most; none there: undefined
+export function paneBeside(l: Layout, tab: string, dir: 'left' | 'right' | 'up' | 'down'): string | undefined {
+  const { panes } = place(l)
+  const me = panes.find(p => p.tab === tab)?.box
+  if (!me) return
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6
+  const across = (b: Box) => (dir === 'left' || dir === 'right' ? Math.min(me.y + me.h, b.y + b.h) - Math.max(me.y, b.y) : Math.min(me.x + me.w, b.x + b.w) - Math.max(me.x, b.x))
+  const touches = (b: Box) => (dir === 'left' ? near(b.x + b.w, me.x) : dir === 'right' ? near(b.x, me.x + me.w) : dir === 'up' ? near(b.y + b.h, me.y) : near(b.y, me.y + me.h))
+  const by = panes.filter(p => p.tab !== tab && touches(p.box) && across(p.box) > 1e-6)
+  return by.sort((a, b) => across(b.box) - across(a.box))[0]?.tab
+}
+
 // a tab in words, for Laki AI and the CLI: a | b side by side, a / b stacked (a above), nested in parentheses
 export function describe(l: Layout, name: (tab: string) => string = t => t): string {
   if ('tab' in l) return name(l.tab)

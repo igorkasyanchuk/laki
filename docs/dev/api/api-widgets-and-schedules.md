@@ -66,7 +66,7 @@ refuses an off one's `open`, `copy` and `say` with a toast), `widgetRm` (Setting
   conversation, `busy`, `ended`, `key`: one is saved, the last 100 calls,
   `totals`), `aiNew`, `aiStop` (none: any chat's ask), `aiKey` (`key`; empty removes it); each takes `chat` (a spec's or
   brainstorm's, `planChat`; none: the AI page's), and `aiContinue` (an ended chat taken up again), `aiTick` (`now`: tests
-  move the clock; every 10 minutes); the AI page's earlier chats: `aiChats`, `aiOpen` (`id`), `aiChatRm` (`id`); `aiImage`
+  move the clock; every 10 minutes); the AI page's earlier chats: `aiChats`, `aiOpen` (`id`), `aiChatRm` (`id`); `aiEarlier` (`chat?`; A138: what that chat dropped past its newest 600 lines); `aiImage`
   (`path`: a message's pasted image, `imageOk`'s only, as a data URL);
 - Laki AI's skill: `prList` (`project`, `who` mine/others/all: `gh pr list --state open` in the project, `ghLogin`
   for mine, each with the workspace that has it by `prUrl` or branch; several GitHub remotes (pr.ts `ghRepos`: `git

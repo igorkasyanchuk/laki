@@ -6,12 +6,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { rescueLook } from '../src/daemon/stateSave.ts'
-import { fresh, running, until } from './helpers.ts'
+import { fresh, running, sleep, until } from './helpers.ts'
 
 test('100 saves in a row are at most 2 writes; a change an RPC answered is there after a kill -9', async t => {
   const rig = await fresh(t)
-  assert.ok((await rig.rpc('saveBurst', { n: 100 })) <= 2)
-  assert.equal(await rig.rpc('saveBurst', { n: 1 }), 1, 'one alone is written too')
+  assert.ok((await rig.rpc('saveBurst', { n: 100 })).writes <= 2)
+  assert.equal((await rig.rpc('saveBurst', { n: 1 })).writes, 1, 'one alone is written too')
+  assert.equal((await rig.rpc('saveBurst', { n: 5, same: true })).writes, 0, 'nothing changed: no write')
   await rig.rpc('settingsSet', { nextPrompt: true })
   assert.equal(JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).settings.nextPrompt, true, 'on disk as it answered')
   const { pid } = rig.info()
@@ -139,4 +140,63 @@ test('R117: state.json gone: the newest daily copy that reads is loaded, saved a
   await rig.stop()
   await rig.start()
   assert.deepEqual((await rig.rpc('state')).projects.map((x: any) => x.id), [p.id])
+})
+
+// E81: the write's disk work is off the daemon's thread, with the same promises
+test('E81: a slow disk holds only the call that waits for it, never the daemon; the answer still means it is on disk; the last write wins, a stop during one too', async t => {
+  const rig = await fresh(t, { env: { LAKI_TEST_SLOW_DISK: '400' } })
+  const file = join(rig.data, 'state.json')
+  const disk = () => JSON.parse(readFileSync(file, 'utf8')).settings ?? {}
+  const t0 = Date.now()
+  const slow = rig.rpc('settingsSet', { nextPrompt: true })
+  await sleep(100)
+  const t1 = Date.now()
+  await rig.rpc('ping') // answered meanwhile (SAVE_LATER: it waits for no write)
+  assert.ok(Date.now() - t1 < 250, `${Date.now() - t1} ms`)
+  await slow
+  assert.ok(Date.now() - t0 >= 400)
+  assert.equal(disk().nextPrompt, true, 'on disk as it answered')
+  const { held } = await rig.rpc('saveBurst', { n: 3 })
+  assert.ok(held < 100, `held ${held} ms`) // 20 ms on a quiet Mac; the tests' load
+  // several at once: each answer has its own change on disk
+  await Promise.all([1, 2, 3, 4].map(async n => {
+    await rig.rpc('settingsSet', { fontSize: 10 + n, [`keep${n}`]: undefined })
+    assert.ok(disk().fontSize >= 11)
+  }))
+  assert.equal(disk().fontSize, (await rig.rpc('state')).settings.fontSize)
+  assert.match((await rig.cli('doctor')).out, /state\.json: 0\.0 MB, \d+ ms to make and \d+ ms on the disk/)
+  // stopped with one under way: the stop's own is the last
+  void rig.rpc('settingsSet', { nextPrompt: false }).catch(() => {})
+  await sleep(50)
+  await rig.stop()
+  assert.equal(disk().nextPrompt, false)
+  assert.deepEqual(readdirSync(rig.data).filter(f => /^state\.json\..*\.tmp$/.test(f)).length <= 1, true)
+  await rig.start()
+  assert.equal((await rig.rpc('state')).settings.nextPrompt, false)
+  assert.deepEqual(readdirSync(rig.data).filter(f => /^state\.json\..*\.tmp$/.test(f)), [], 'its temp file gone')
+})
+
+test('E81: a full disk during a write off the thread: said, kept, and written once there is room', async t => {
+  const rig = await fresh(t)
+  writeFileSync(join(rig.data, 'test-disk-full'), '')
+  await rig.rpc('settingsSet', { nextPrompt: true })
+  assert.ok((await rig.rpc('state')).diskFull)
+  rmSync(join(rig.data, 'test-disk-full'))
+  await rig.rpc('settingsSet', { fontSize: 15 })
+  assert.equal((await rig.rpc('state')).diskFull, undefined)
+  assert.equal(JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).settings.nextPrompt, true)
+})
+
+test('E81: killed at random moments of its writes, state.json always reads', async t => {
+  const rig = await fresh(t)
+  await rig.rpc('settingsSet', { fontSize: 13 }) // its first write done: before it there is no file
+  for (let i = 0; i < 12; i++) {
+    const { pid } = rig.info()
+    for (let n = 0; n < 20; n++) void rig.rpc('settingsSet', { fontSize: 10 + (n % 10) }).catch(() => {})
+    await sleep(5 + Math.random() * 60)
+    process.kill(pid, 'SIGKILL')
+    await until(() => !running(pid), 'killed')
+    assert.ok(JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).v)
+    await rig.start()
+  }
 })

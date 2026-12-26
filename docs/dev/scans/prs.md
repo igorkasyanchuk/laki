@@ -88,6 +88,13 @@ From scans.md (pr.ts): how a workspace's PR is found and kept current, what each
   gives way to its branch's own once the branch is on a remote (`onRemote`, `git for-each-ref refs/remotes/*/<branch>`:
   no gh call for a branch nobody pushed), then `gh pr view <branch>`: that one is followed, the other `related` (the
   same PR, as `gh pr checkout` gives: unlinked). Not a local workspace's: the folder's branch isn't its own.
+- **Ask again** (F101, `againOf`): `PR.again`, the logins whose last review asks for changes on an older commit than the
+  head (`reviews[].commit.oid`), not asked already and with no open thread they began (`reviewThreads`, read only when
+  there is such a login, kept 5 minutes a commit). *Ask <login> again*: the PR menu, Info's reviewers and `nextStep`
+  (`again`) once it's all of them; `prAct` nudge with `who: 'again'`: `gh pr edit --add-reviewer` alone, as you. The
+  project's *Ask reviewers again by itself* (`pr.askAgain`, off): your own PR, once a commit, no check failing or running; with none
+  reported yet, two minutes after that commit was seen (`NO_CHECKS`: they may only not have started);
+  one gh failed at is asked again with the next scan.
 - `autoLand` (merge when green, `wsSet` refuses it where `prAllows(…, 'land')` is false): in `autoPR`, an open PR
   that isn't a draft, `checks` pass, `conflict` false, `review` none or APPROVED, `ready` not false and no agent tab running or with a queue is merged (`merge()`, the
   project's `mergeMethod` or squash, the branch deleted) once per head (`fix.land`; `wsSet` turning it on again clears it
@@ -157,3 +164,16 @@ text (an HTML page's `htmlText`: scripts, styles and tags out) fenced as data un
 C21: a review message (pr.ts `reviewMessage`, automatic or Fix › Review) ends with the issue its workspace was started from (`ws.issue`: its title and, since C21, its words, kept cut to 4,000 characters at `laki new --issue`), fenced as data; a workspace from no issue gets the message as before.
 
 R106: *Continue on a fresh branch* (followup.ts) never switches under an agent at work or waiting, and looks again after its fetches. R105: it cherry-picks no merges, so each merge in the range is made again (`git merge-tree --write-tree` of its two parents) and must be the same tree; another (an edit in the merge, a resolved conflict), more parents, or a git without it refuses before any switch: [prompts-pdfs-and-follow-ups.md](../renderer/prompts-pdfs-and-follow-ups.md).
+
+**Commits on its PR's branch it hasn't** (F100, prAhead.ts): after a scan, an open PR of the workspace's own branch on this Mac (not a fork's,
+nor linked) whose `head` isn't in HEAD (`merge-base --is-ancestor`; not here: `refs/pull/<n>/head` fetched, once a head, 10 minutes later again when that failed) nor in the
+branch's reflog (its own, amended or rebased here since): `remoteAhead` in the view (how many, by patch; the newest's author and
+subject; its sha), in memory, while that PR is the workspace's still. A strip over its agent's box, ↓n on its row, *Pull first* in the Ship sheet, `laki update <ws> --pull`: `wsUpdate`
+`how: 'pull'` (`pullIn`): Update's guards, a fast-forward, a merge that is clean, else its agent is told. Never a rebase, never a push.
+
+**GitHub's own merge queue** (R231, `ghQueue.ts`): `merge()` asks first whether the PR's base has one (`hasQueue`: GraphQL's
+`mergeQueue(branch)`, kept 10 minutes; a server that refuses the fields: none). It has: gh gets no method and no `--delete-branch` (gh refuses
+that there), `--match-head-commit` stays, and `merge()` says `{ queued: true }`: nobody tells it as merged. A scan reads the PR's place
+(`queueLook`, `PR.queued`) only for one Laki put there or whose base is known to have a queue; one that left unmerged says why (`queueOut`,
+GitHub's `RemovedFromMergeQueueEvent`), with a minute's grace just after it's put there. Laki's own queue keeps its item `queued` until a scan says
+MERGED, and stops with that reason; Merge when green doesn't ask twice. The fake gh reads `mq-<number>.json`; not tried on a real queue.

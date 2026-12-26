@@ -17,11 +17,12 @@ import { appOf, helperBin } from '../shared/helper.ts'
 import { DROP_IMG, DROP_NO, DROP_TEXT_MAX, type DropFile, dropPayload, plainText } from '../shared/talk.ts'
 import { keyFor } from '../shared/keys.ts'
 import { veiled, type View } from '../shared/types.ts'
+import { quitAsk, stopsWhat } from '../shared/stopsWhat.ts'
 import { bulkPick, hotkeyAnswer } from '../shared/ask.ts'
 import { CLICK } from '../shared/island.ts'
 import { hhmm } from '../shared/tray.ts'
 import { CONFIRM, type ConfirmWhat } from '../shared/confirm.ts'
-import { otherCopy, allowFrameNavigate, AGENT_BROWSER, certAsk, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, glassPlan, hapticOf, nativeGlass, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
+import { otherCopy, textItems, allowFrameNavigate, AGENT_BROWSER, certAsk, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, glassPlan, hapticOf, nativeGlass, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
 import { signed, updater } from './update.ts'
 import { backTidy } from './back.ts'
 import { certRefused } from './agentBrowser.ts' // its IPC (browse): registered as it loads
@@ -396,21 +397,16 @@ function pageMenu(g: Electron.WebContents, p: Electron.ContextMenuParams, app: E
   items.push({ label: 'Inspect Element', click: () => g.inspectElement(p.x, p.y) })
   return Menu.buildFromTemplate(symbols(items))
 }
-// a misspelled word right-clicked in the app's own windows (a spec, a note, any text box; Chromium's checker in macOS's
-// languages): its suggestions, Learn, then the edit ones. Any other right click is the renderer's (its menus prevent it)
-function spellMenu(wc: Electron.WebContents) {
-  wc.on('context-menu', (_e, p) => {
-    if (!p.isEditable || !p.misspelledWord) return
-    const fix = p.dictionarySuggestions.slice(0, 6).map((w): MenuItemConstructorOptions => ({ label: w, click: () => wc.replaceMisspelling(w) }))
-    Menu.buildFromTemplate([
-      ...(fix.length ? fix : [{ label: 'No suggestions', enabled: false }]),
-      { type: 'separator' },
-      { label: `Learn “${p.misspelledWord}”`, click: () => wc.session.addWordToSpellCheckerDictionary(p.misspelledWord) },
-      { type: 'separator' },
-      { label: 'Cut', role: 'cut', enabled: p.editFlags.canCut },
-      { label: 'Copy', role: 'copy', enabled: p.editFlags.canCopy },
-      { label: 'Paste', role: 'paste', enabled: p.editFlags.canPaste },
-    ]).once('menu-will-show', fnCut).popup({ window: BrowserWindow.fromWebContents(wc) ?? undefined })
+// text right-clicked in the app's own windows: guards.ts textItems (U174), a menu of the system's, so macOS adds its Writing
+// Tools and Services (popup's frame). Any other right click is the renderer's (its menus prevent it)
+const TEXT_AT = `({ term: !!document.activeElement?.classList.contains('xterm-helper-textarea'), covered: document.documentElement.classList.contains('broadcast') })`
+function textMenu(wc: Electron.WebContents) {
+  wc.on('context-menu', async (_e, p) => {
+    if (!textItems(p, mac).length) return
+    const at: { term?: boolean; covered?: boolean } = await wc.executeJavaScript(TEXT_AT).catch(() => ({})) // a terminal's own box under the pointer (xterm's); Broadcast mode
+    const does = { fix: (w: string) => wc.replaceMisspelling(w), learn: (w: string) => void wc.session.addWordToSpellCheckerDictionary(w), lookUp: () => wc.showDefinitionForSelection() }
+    const items = textItems({ ...p, ...at }, mac).map(({ act, word, ...x }): MenuItemConstructorOptions => ({ ...x, ...(act && { click: () => does[act](word ?? '') }) }))
+    if (items.length && !wc.isDestroyed()) Menu.buildFromTemplate(items).once('menu-will-show', fnCut).popup({ window: BrowserWindow.fromWebContents(wc) ?? undefined, frame: p.frame ?? undefined })
   })
 }
 // Electron grants a page every permission by default: the preview (which links can take anywhere) gets none of the
@@ -581,7 +577,7 @@ function pageOnly(w: BrowserWindow) {
     return { action: 'deny' }
   })
   w.webContents.on('will-navigate', e => e.preventDefault())
-  spellMenu(w.webContents)
+  textMenu(w.webContents)
   // a trackpad's swipe (macOS: Swipe between pages, three fingers): left is back, right forward, as ⌘[ and ⌘] (App's)
   if (process.platform === 'darwin') w.on('swipe', (_e, dir: string) => (dir === 'left' || dir === 'right') && w.webContents.send('swipe', dir))
 }
@@ -1342,7 +1338,7 @@ function panelOpen() {
   if (mac) (trackGlass(w, { on: true, panel: 'sidebar' }), applyGlass(w))
   w.webContents.setWindowOpenHandler(({ url }) => (typeof url === 'string' && /^(https?:\/\/|mailto:)/i.test(url) && shell.openExternal(url), { action: 'deny' }))
   w.webContents.on('will-navigate', e => e.preventDefault())
-  spellMenu(w.webContents)
+  textMenu(w.webContents)
   let keep: ReturnType<typeof setTimeout> | undefined
   for (const ev of ['resize', 'move'] as const) w.on(ev as 'resize', () => (clearTimeout(keep), (keep = setTimeout(() => panelW === w && panelSave(true), 500))))
   w.on('close', () => (clearTimeout(keep), panelSave(quitting))) // at quit: open again at the next start
@@ -1394,7 +1390,7 @@ function panelWin(query: Record<string, string>, width: number, height: number, 
   })
   if (glassy) (trackGlass(w, { on: true, panel: 'popover' }), applyGlass(w))
   pin(w)
-  spellMenu(w.webContents) // the new-workspace and AI windows' prompts
+  textMenu(w.webContents) // the new-workspace and AI windows' prompts
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   w.webContents.on('will-navigate', e => e.preventDefault()) // a dropped file would load in place, bridge and all
   w.once('ready-to-show', () => (w.show(), w.focus()))
@@ -1554,24 +1550,16 @@ ipcMain.on('uninstalled', async (e, cask: unknown) => {
 
 // Quit Completely: the daemon too, so every agent stops (they resume when the app opens again)
 export async function quitCompletely() {
-  const v = await rpc<View>('state', {}, 3000).catch(() => null)
-  const n = v?.tabs.filter(t => t.status === 'running' && t.kind === 'agent').length ?? 0 // a shell's command isn't a turn
-  if (n) {
-    const r = await dialog.showMessageBox({
-      type: 'question',
-      message: `Quit ${app.name} completely?`,
-      detail: `${n === 1 ? 'An agent is' : `${n} agents are`} working: stopping the daemon cuts the turn off. Agents resume when ${app.name} opens again.`,
-      buttons: ['Quit Completely', 'Cancel'],
-      defaultId: 0,
-      cancelId: 1,
-    })
-    if (r.response !== 0) return
-  }
-  quitting = true
+  const v = await rpc<View>('state', { shells: true }, 3000).catch(() => null)
   const pid = daemonInfo()?.pid
-  const asked = await rpc('shutdown', {}, 10000).then(() => true, () => false) // the daemon first asks who calls (lsof, ps): a busy Mac takes a while, and a call given up is refused
+  const { does, ...ask } = (v || (pid && running(pid)) ? quitAsk(app.name, v ? stopsWhat(v) : undefined, !!v?.settings.ptyHost && !v.ptyHostOff) : undefined) ?? { does: [] } // R186; no daemon: nothing to end
+  const go = 'message' in ask ? does[(await dialog.showMessageBox({ type: 'question', ...ask, defaultId: 0, cancelId: does.length - 1 })).response] : 'stop'
+  if (!go) return
+  const keep = go === 'keep' && { keep: true }
+  quitting = true
+  const asked = await rpc('shutdown', { ...keep }, 10000).then(() => true, () => false) // the daemon first asks who calls (lsof, ps): a busy Mac takes a while, and a call given up is refused
   for (let i = 0; asked && pid && i < 40 && running(pid); i++) await new Promise(r => setTimeout(r, 250))
-  if (pid && running(pid)) await stopDaemon(pid, false, false) // refused (another Laki, or the app before an update, started it): as the Restart button stops it
+  if (pid && running(pid)) await stopDaemon(pid, false, !!keep) // refused (another Laki, or the app before an update, started it): as the Restart button stops it
   app.quit()
 }
 

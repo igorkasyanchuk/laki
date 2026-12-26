@@ -6,7 +6,7 @@ import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { type TestContext, test } from 'node:test'
-import { sandboxStop } from '../src/shared/types.ts'
+import { neverAsks, permInArgs, permOfArgs, sandboxStop } from '../src/shared/types.ts'
 import { connect as connectApp, fresh, shared, sleep, until } from './helpers.ts'
 
 const world = shared() // one daemon for this file's plain tests (helpers.ts shared); the ones with an env or a restart take fresh
@@ -251,7 +251,7 @@ test("a permission mode and fast mode go into the agent's flags, kept for restar
   const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await assert.rejects(rig.rpc('wsNew', { project: p.id, name: 'm', preset: 'claude', perm: 'yolo' }), /permission mode yolo\? auto, acceptEdits, plan, bypassPermissions/)
-  await assert.rejects(rig.rpc('wsNew', { project: p.id, name: 'm', preset: 'grok', perm: 'auto' }), /grok has no permission modes/)
+  await assert.rejects(rig.rpc('wsNew', { project: p.id, name: 'm', preset: 'pi', perm: 'auto' }), /pi has no permission modes/)
   await assert.rejects(rig.rpc('wsNew', { project: p.id, name: 'm', preset: 'gemini', fast: true }), /gemini has no fast mode/)
   assert.equal(execFileSync('git', ['branch', '--list', 'laki/m'], { cwd: rig.repo, encoding: 'utf8' }), '')
   // agy's: --mode, --model, --effort
@@ -879,6 +879,26 @@ test("grok: the user's memory in a 0600 file its --rules names, never on argv", 
   assert.ok(run.noteFile.text.includes(MARK))
   await rig.rpc('tabClose', { id: run.tab })
   await until(() => !existsSync(file), 'its memory file gone with the tab')
+})
+
+test("A166: Grok's permission mode on its argv; a profile's own flag wins; one whose --help has none starts without; the ceiling holds", async t => {
+  assert.deepEqual([permOfArgs('grok', '--always-approve'), permOfArgs('grok', '--permission-mode=plan'), permInArgs('grok', '--always-approve'), neverAsks('grok', undefined, '--always-approve')], ['bypassPermissions', 'plan', true, true])
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { presets: [{ name: 'claude', agent: 'claude' }, { name: 'grok', agent: 'grok' }, { name: 'gk', agent: 'grok', args: '--permission-mode acceptEdits' }], agentPermMax: 'acceptEdits' })
+  const args = async (preset: string, perm: string) => {
+    const w = await rig.rpc('wsNew', { project: p.id, preset, perm, name: `${preset}-${perm}` })
+    const tab = (await until(() => rig.tab(w.id), 'its tab')).id
+    return [(await until(() => existsSync(rig.env.FAKE_LOG) && rig.fakeLog().find(l => l.bin === 'grok' && l.tab === tab), 'grok up')).args.filter((x: string, i: number, l: string[]) => x === '--permission-mode' || l[i - 1] === '--permission-mode'), w, tab] as const
+  }
+  const [plan, w, tab] = await args('grok', 'plan')
+  assert.deepEqual(plan, ['--permission-mode', 'plan'])
+  assert.deepEqual((await args('gk', 'plan'))[0], ['--permission-mode', 'acceptEdits'], 'its own flag wins')
+  await assert.rejects(rig.rpc('wsNew', { project: p.id, preset: 'grok', perm: 'bypassPermissions', prompt: 'x', from: { ws: w.id, tab } }), /bypass|ceiling|never asks|Accept edits/i)
+  await rig.stop()
+  rig.env.FAKE_OLD_CLI = '1'
+  await rig.start()
+  assert.deepEqual((await args('grok', 'auto'))[0], [], 'an old one')
 })
 
 // settings.promptTyped: a new chat's first prompt typed in once claude is ready (its queue), never on its argv (ps)

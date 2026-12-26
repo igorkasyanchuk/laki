@@ -4,9 +4,11 @@
 // tabs (Chat: Laki AI's thread for its chat 'bot:<id>', aiState, the ai event, botAsk; Workspaces: the ones it started
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
+import { EarlierLine } from './EarlierChat'
 import { plainLine } from '../../shared/island'
 import { boardsOf, botLiveWork, botWorkspacesOf, type BotWhy, type LiveItem } from '../../shared/botLive'
-import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { chatBack, chatLast, chatLeft, useCaretBack } from './chatLeft'
+import { Fragment, type KeyboardEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { still } from './motion'
 import { usePageSlot } from './StatusBar'
@@ -16,6 +18,7 @@ import { type AiSettings, askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_PROMPTS, BOT
 import { hasCap } from '../../shared/caps'
 import { parseSlash, SLASH, slashNo } from '../../shared/botSlash'
 import { focusDone, focusOf } from '../../shared/botFocus'
+import { hm, limitWords } from '../../shared/botHold'
 import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotFocus, BotNext, BotProcOut, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { batchMay } from '../../shared/batchCard'
@@ -52,7 +55,7 @@ import './bots.css'
 import { BotLine } from './BotLine'
 import { BotSteps, stepActive } from './BotSteps'
 
-type ChatData = { chat: AiMsg[]; busy: boolean; queue?: string[] }
+type ChatData = { chat: AiMsg[]; busy: boolean; queue?: string[]; earlier?: number }
 const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
 // A44: where it works: what it started, and its part of yours
 const worksIn = (view: View, b: BotView) => botWorkspacesOf(b, view.workspaces.filter(w => !w.archived), view.tabs)
@@ -389,6 +392,11 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
                 {!!b.threads?.length && (
                   <button type="button" className="link small bot-threads" data-tip="Its side threads: open ones, then closed ones" onClick={e => openMenu(e, (b.threads ?? []).toSorted((x, y) => Number(!!x.archived) - Number(!!y.archived) || y.at - x.at).map(t => ({ label: t.title, icon: t.archived ? 'archive' : 'messages', hint: t.archived ? 'closed' : `${t.n ?? 0}`, run: () => (setTab('chat'), setThread(t.id)) })))}>
                     Threads {b.threads.filter(t => !t.archived).length || ''}
+                  </button>
+                )}
+                {limitWords(b.limited, x => BACKENDS[x as AiBackend] ?? x, Date.now()) && ( // A181
+                  <button type="button" className="bot-rest" data-tip={`${limitWords(b.limited, x => BACKENDS[x as AiBackend] ?? x, Date.now())}. What its workspaces do waits till then. Click: try now (a fallback: its Settings › Runs with)`} onClick={() => api.call('botShowNow', { id: b.id }).catch(fail(setErr))}>
+                    At its limit till {hm(b.limited!.until, Date.now())}
                   </button>
                 )}
                 {b.quietTill && (
@@ -1222,12 +1230,24 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
   const threadEl = useRef<HTMLDivElement>(null)
   const [saving, setSaving] = useState(false)
   const end = useRef<HTMLDivElement>(null)
-  useEffect(() => followChat(chat, r => setD({ chat: r.chat, busy: r.busy, queue: r.queue }), fail(setErr), { who: b.name, el: threadEl }).off, [chat])
+  useEffect(() => followChat(chat, r => setD({ chat: r.chat, busy: r.busy, queue: r.queue, earlier: r.earlier }), fail(setErr), { who: b.name, el: threadEl }).off, [chat])
   // the thread to its very end (scrollIntoView stopped short of its bottom padding), and kept there while what's drawn
   // late grows it (a page's card, a picture, a long answer's markdown), unless you've scrolled up
   const stuck = useRef(true)
   const down = () => void (el => el && (el.scrollTop = el.scrollHeight))(end.current?.closest<HTMLElement>('.ai-thread'))
-  useEffect(() => ((stuck.current = true), down()), [d?.chat.length, d?.busy, chat])
+  const last = d ? chatLast(d.chat) : ''
+  const lastNow = useRef(last)
+  lastNow.current = last
+  useEffect(() => {
+    const top = d && chatBack(chat, last) // U172: as you left it
+    if (top === undefined) return void ((stuck.current = true), down())
+    stuck.current = false
+    const to = () => (el => el && (el.scrollTop = top))(end.current?.closest<HTMLElement>('.ai-thread'))
+    to(), requestAnimationFrame(to)
+  }, [d?.chat.length, d?.busy, chat])
+  const composer = useRef<HTMLDivElement>(null)
+  const boxRef = useCallback((el: HTMLDivElement | null) => (lift(el), void (composer.current = el)), [lift])
+  useCaretBack(chat, composer)
   useEffect(() => {
     const el = end.current?.closest<HTMLElement>('.ai-thread')
     const col = end.current?.parentElement
@@ -1238,6 +1258,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
       if (el.scrollTop < top - 1) stuck.current = false
       else if (el.scrollHeight - el.scrollTop - el.clientHeight < 32) stuck.current = true
       top = el.scrollTop
+      if (lastNow.current) chatLeft(chat, lastNow.current, stuck.current ? undefined : top)
     }
     const ro = new ResizeObserver(() => void (stuck.current && down()))
     el.addEventListener('scroll', onScroll, { passive: true })
@@ -1401,7 +1422,10 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
               <p className="muted">{thread ? `A side thread: what's said here stays out of ${b.name}'s main chat. It knows the message it started from, and its memory and tasks are the same.` : b.about.split('\n')[0] || 'It starts workspaces, messages their agents and follows the work.'}</p>
             </div>
           ) : (
-            column
+            <>
+              <EarlierLine n={d?.earlier} of={chat} who={b.name} onErr={fail(setErr)} />
+              {column}
+            </>
           )}
           {d?.busy && (
             <div className="ai-working">
@@ -1474,7 +1498,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
         {b.claudeToken === 'needed' && <BotSignIn b={b} compact />}
         {b.goal && <BotGoal b={b} onErr={setErr} />}
         {(f => f && <BotFocusLine b={b} f={f} thread={thread?.id} onErr={setErr} />)(focusOf(b, thread?.id))}
-        <Composer ref={lift} running={!!d?.busy} className={`ai-composer ${b.off ? 'off' : ''}`}>
+        <Composer ref={boxRef} running={!!d?.busy} className={`ai-composer ${b.off ? 'off' : ''}`}>
           <BotLiveStrip b={b} view={view} thread={thread?.id} onTasks={onTasks} onErr={setErr} />
           {!!named.length && (
             <div className="bot-mentions">
@@ -1737,6 +1761,15 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
         )}
       </BotField>
     ),
+    burnCap: name => (
+      <BotField name={name} says="Past it, its workspaces' agents pause, and only they: their spend is out of the global cap. Empty: in the global one.">
+        {by => (
+          <span className="bot-cap">
+            $<input {...by} type="number" min={1} max={10000} step={1} defaultValue={b.burnCap ?? ''} placeholder="none" onBlur={num('burnCap', b.burnCap)} />
+          </span>
+        )}
+      </BotField>
+    ),
     cost: name => (
       <BotField name={name}>
         <BotCost b={b} />
@@ -1800,7 +1833,7 @@ function BotFallbacks({ b, set, name }: { b: BotView; set: (o: object) => Promis
   const fs = b.fallbacks ?? []
   const put = (next: BotFallback[]) => void set({ fallbacks: next.length ? next : null })
   const at = (i: number, f: BotFallback) => put(fs.map((x, j) => (j === i ? f : x)))
-  const on = b.limited && b.fallbacks?.[b.limited.on]
+  const on = b.limited?.on === undefined ? undefined : b.fallbacks?.[b.limited.on]
   const says = on
     ? `On ${BACKENDS[on.backend]} until ${new Date(b.limited!.until).toLocaleString([], { ...(b.limited!.until - Date.now() > 20 * 3600e3 && { weekday: 'short' }), hour: 'numeric', minute: '2-digit' })}: its own is at its limit.`
     : "When its backend is at its plan's limit, a turn goes on the next one here, then back."

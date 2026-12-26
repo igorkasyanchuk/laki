@@ -3,6 +3,49 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- When the process that keeps your terminals stops or is killed, its tabs come back by themselves: a shell in its folder under its old text, an agent in its chat with its queue, a Run tab that ran. One notice says how many and why. Shell tabs closed for good with their screens, and every agent waited for Enter.
+- A message waiting in an agent's queue goes exactly once whatever restarts in between: it used to stay there after a restart, or be lost when Laki stopped as it was being typed.
+- Ship stays in its sheet and shows its steps (your hooks, the commit, the push, the PR), with the terminal a click away; a step that fails says so with its last lines, and Back to the form keeps your words.
+- Escape, × and ⌘, in Settings go back to where you opened it from, as you left it: the same bot, its tab, its chat where you had scrolled and the caret in its box.
+- The 10-minute spend cap says it's the global one, who spent most and where to change it (Settings find, the guide and its notice's Change the cap), and a project or a bot can have a cap of its own, which stops only its agents.
+- An agent's question in the Reader comes over the box and no longer takes it away: what you were typing stays, with its caret, and Send reads Queue till you've answered.
+- The Reader's box completes @ files, # pull requests and issues, and / templates and the agent's own commands, as the other prompt boxes do.
+- Notification Center keeps only what still matters: an ask answered anywhere and a finish you've looked at go by themselves, a tab has one at most, and they're grouped by workspace.
+- A bot or chat on Codex counts each ask's own tokens: before, every ask counted its whole chat again, so its tokens and its Spend a day read many times too high. Usage marks the days from before.
+- Laki knows GitHub's own merge queue: a PR put in it says In GitHub's queue, with its place, and counts as merged only once GitHub merged it; one GitHub takes out says why.
+- Webhooks you exposed to the internet stay exposed after Laki restarts and when their tunnel ends by itself, on the same port; if the address changes, Laki says so once.
+- After a restart every running step of a batch goes on, is typed again only where that's safe, or fails at once with why, for Retry; before, one whose agent was gone could read as running for an hour, or get its prompt twice.
+- A Done check that couldn't run is said as not checked, with why and Check again, never as a pass: a reviewer that fails is asked once more, a turn that ends during the setup script waits for it, and a batch's step with more in its queue is checked after its last turn.
+- A bot that waits on an agent hears it when the workspace is archived or deleted, or when another bot stops that turn, with what of its messages never went; before, it waited for good, and a restored workspace could type old messages.
+- A scheduled run whose workspace is archived or deleted, whose tab is closed, or whose agent dies or is cut off by a restart ends at once, with why, and gives its place to the next; it used to read as running for hours and block the others.
+- When someone else pushes to a workspace's PR, the workspace says so (*↓n* on its row, a strip over the agent's box, *Pull first* in the Ship sheet) and *Pull* brings the commits in, before its agent builds on what's old.
+- A long chat with a bot or Laki AI loses nothing any more: past 600 lines the older ones move behind *n earlier messages* at its top, and the whole chat is under Previous chats once it ends.
+- Writing Laki's state to the disk no longer holds the daemon: it is written beside its work, half the size, and not at all when nothing changed. An answer still means it is on disk. `laki doctor` says how big it is and how long it takes.
+- A bot whose model is at its plan's limit, with no fallback left, waits for the reset: its workspaces' news and its tasks keep (they were tried and lost before), it says so once, with *Run on…* and *Try now*, and goes on by itself. Your own message still asks it at once.
+- A click on an attached picture shows it big before you send it, in a bot's chat and an agent's session: zoom with the wheel or a pinch, *100%*, ← → for the others; Esc, and your words, caret and pictures are as they were.
+- A right click on text in Laki's windows opens the menu macOS users expect: Cut, Copy, Paste, Select All in a text box, Look Up, Copy and Speech on selected text, Copy and Paste in a terminal, with Writing Tools and Services.
+- ⌃⌘ and an arrow move the focus between a split tab's panes, the one you land on lit for a moment (Settings › Keys changes them; ⌘K has them too).
+- *Fork workspace* (and `laki fork`) brings the workspace's uncommitted files too, still uncommitted, so the forked chat finds what it remembers; with an agent at work there it asks: the files as they are, or the last commit.
+- Quit Laki Completely and `laki stop` list what they would end (agents, commands left running, scripts, bots, workflows) and ask only when there is something; with terminals kept apart from the daemon you can quit and keep them running. `laki stop --yes` doesn't ask, nor does a script's.
+- No project workspaces' files, of which Laki has the only copy, are in a backup now (200 MB at most without *With artifacts*; what's left out is said), and Uninstall Laki names them on a row of their own: they stay unless you tick it (`laki uninstall --scratch`), even when your data goes.
+- A turn that ended while Laki was away for hours (its terminal kept) or on a very busy Mac is told once Laki hears of it, with the time it ended. It was dropped after half an hour, and nothing followed.
+- A terminal an agent typed into stays the agent's when Laki restarts: what runs there keeps the agent's limits until you type in it yourself.
+- Nothing Laki types joins a line you have half typed in an agent's terminal: a queued message, a PR fix or a bot's message waits until you send or clear it, and the queue says so.
+- A bot's *Done:* no longer passes while its workspace says otherwise: a failed turn, a plan limit, a spend cap, messages not read, a setup that failed, a PR closed without a merge. That holds for its scheduled tasks and other bots' messages too: it is asked once more, and a run that still can't stand by it ends failed, with why.
+- A stray SIGTERM (a script's `pkill`, a cleanup tool) no longer ends your terminals: they go on, and Laki's log says who may have sent it. *Quit Laki Completely* and `laki stop` end them, as before.
+- A workspace started from an issue (`laki new --issue`) gets its discussion too: the comments people wrote and up to five pictures, marked as outside text. Bots' and hidden comments stay out; `--no-comments` leaves them all.
+- Once the changes a reviewer asked for are pushed and their threads resolved, *Ask <reviewer> again* is the workspace's next step, in the PR's menu and in Info. A project can have Laki ask by itself (its settings' *Pull requests*, off).
+- When an agent's turn fails (an API error), what you had queued waits for *Resume queue* instead of being typed over the unfinished work. It goes on by itself once a turn ends well.
+- Grok starts in the permission mode you pick: Auto, Accept edits, Plan or Bypass permissions, in its profile, New workspace, a schedule or a workflow (`--permission-mode`). A grok too old for it starts without, and its tab's log says so.
+- A bot's routine, another bot's message and a helper's *Done* are tried again after 1, 5 and 15 minutes when the model's provider is down, as wake-ups were. A routine is no longer turned off because of it, and *Runs* says why it waits.
+- An artifact a bot saves over one of the same name can be undone: the old one goes to the Trash, and its Activity has *Undo*.
+- A bot hears when a command it left running in the background ends: after how long, its exit code and its last lines, in the thread it was started from.
+- A bot's check-in that comes due while the bot is off waits, and is told once it's on again, with how late it is. It was dropped without a word.
+- A bot that goes on in another agent (its plan's limit, a new profile, a lost session) knows the chat so far. It began with nothing but your last message, and asked again what you had told it.
+- What another agent or a bot sends to a working Claude Code or Codex, and what Laki writes when you press a button (*Fix CI*, a conflict, a check's output, a question's answer), goes into the turn under way, not after it. It still waits for a question on screen and behind your own words, and `laki send --queue` keeps the turn's end.
+
 ## 0.112.0 · Dec 26, 2026
 
 - A bot's chat shows every step it took, as it goes and after: what it did, when, how it ended and why one failed, and under each the agents, bots and workflows it gave work to, with their files, PR and Done check. It said only *Used 6 tools*.

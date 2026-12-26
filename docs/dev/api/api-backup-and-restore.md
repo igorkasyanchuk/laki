@@ -145,9 +145,11 @@
   `answer` (`tab`, `n` or `pick` first/last: a waiting agent's menu, below; `label`: refused unless choice `n` still says that; `say`: *No, and say why*, with a no only (`shared/ask.ts` `sayable`): the tell-why choice (`TELL_WHY`) gets the words typed into the agent's box once its menu is gone (3 s; still up: never typed, the workspace's log says why), a plain no sends them with `send`'s `whenIdle` (the queue: after it took the no), core's `sayAfter`; at remote access's answer level 500 characters, with the no its menu shows only (rpcGates.ts `saysNo`, M14); the renderer's `useSayWhy` (Diff.tsx: the note button beside the no, ⌥-click, a long press, N; `bare`: a card of only *Allow* and *Deny* has it too) in Needs you, the Reader and the ask bar), `unread` (its ● again: `done`, until a look clears it);
 - a race (`wsFan`: the `NewWs` fields and 2–6 `presets`, agents only, worktrees only): `wsNew` per preset, one after
   another, named `<name>-<preset>`, sharing a random `race` id (the sidebar's flag; the renderer's `Compare.tsx`);
-- an issue (`wsNew`/`wsFan` `issue`: a URL or number): `fromIssue` runs `gh issue view <ref> --json number,title,body,url`
-  in the project; the prompt is "Work on GitHub issue #n: title", the URL, the body (8,000 characters at most) and the
-  prompt given, the name `issue-<n>-<slug>`; the workspace keeps `issue`;
+- an issue (`wsNew`/`wsFan` `issue`: a URL or number): `fromIssue` (issueStart.ts) runs `gh issue view <ref> --json number,title,body,url`
+  in the project; the prompt is the one given, then "Work on GitHub issue #n: title URL", then, fenced as outside text (F105), the body
+  (8,000 characters at most) and its comments (pr.ts `issueRead`, the Issue tab's query; a GitLab's `glab issue view --comments`): no
+  bot's nor hidden one's, the oldest 3 and the newest up to 12,000 characters, the rest counted; up to 5 pictures (GitHub's hosts, 5 MB
+  each) in `images/`, their paths after it; `issueParts: { comments: false, pictures: false }` (`--no-comments`) leaves one out. The name `issue-<n>-<slug>`; the workspace keeps `issue`;
 - a PR (`wsNew` `pr`: a URL or number; not local, not a race): `prHead` (`gh pr view <ref> --json …`; `ghSays` turns gh's
   failures into a line: not installed, signed out, not found), then `worktree add --detach` and `gh pr checkout <url>
   --branch <b>` in it, its git fenced as `SAFE_GIT` is (`gitFence.ts` `safeGitEnv`: `GIT_CONFIG_COUNT`, through `env` on an
@@ -242,3 +244,8 @@
 F88: `state.claudeTokenAt` (claudeSignIn.ts `claudeToken`) has when each account's setup-token was saved, never the token; `tokenEnds`
 is a year on. `tokensEnding`: health.ts' row from 30 days before (its id has the week), main.ts `clientExpiring`'s daily line from
 7. Saved before 0.112: no date, so no warning, and Settings says *saved earlier*.
+- No project's files (R190): each `scratch` workspace's plain files as `scratch/<id>/…` (dir.ts' `BACKUP_PART`), archived ones' too, the newest
+  first, 200 MB in all unless `artifacts`, none it can't read (`left`: how many and how much stayed out; one that goes while tar reads fails nothing: `changedOnly`; the manifest's `counts.scratch`), without links,
+  node_modules and .git (without its objects it's no repo). A restore puts each beside what's there: the same date is left, an older one
+  goes aside, a newer one stays (said after the restart); the project's and workspaces' paths become this data folder's. Uninstall has a
+  row of its own (`scratch`, deleted workspaces' folders too): kept unless picked, with `data` too.

@@ -35,10 +35,12 @@ export const DATA_SECRETS = ['screens', 'mail.json' /* A78: agents' mail */, 'da
 // DATA_SECRETS only so an agent's Read can't see them). Not turns: their refs are in each repo, an index without them
 // would offer rewinds that fail
 export const BACKUP_KEEP = ['state.json', 'notes', 'todo-list.json', 'plans', 'workflows', 'workflow-history', 'widgets', 'widget-data', 'ai-chats', 'ai-chat.json', 'prompts.json', 'flow-trust', 'review-notes', 'usage-days.json', 'tool-days.json', 'bots', 'shared'] // shared: R90, each workspace's board of facts (mailbox.ts); widget-data: extensions' data and chats, never their logs, kept copies nor widget-secrets.json; bots: each one's chat, Activity and artifacts, never its .vault (dataBackup.ts)
+// in a backup by rules of its own (dataBackup.ts): R190, No project's workspaces, a folder each: the only copy of their files
+export const BACKUP_PART = ['scratch']
 // E21: the data folder's other names, neither an agent's secret nor in a backup: what Laki makes for itself (temp and
 // trash folders, caches, flags, agents' config folders, what agents may read: images, files, storage, worktrees).
 // test/docs.test.ts holds every name src/daemon joins to dir to one of the three lists
-export const DATA_PLAIN = ['.backup-*', '.restore-*', 'backup-before-restore-*', 'browser-gate.json', 'check', 'children.json', 'claude-plugin', 'cloudflared', 'files', 'gh-shim', 'images', 'login-path', 'models-cache.json', 'net', 'opencode', 'pi', 'run', 'scratch', 'shared-skills', 'stop-keep' /* conn.ts stopDaemon */, 'skill-loads.json', 'statusline', 'statusline.sh', 'storage', 'test-disk-full', 'test-disk-low', 'test-load', 'tool-gates', 'trash', 'uploads', 'usage-hosts-v1.json', 'usage-scan-v1.json', 'usage-today.json', 'widget-trash', 'workflow-trash', 'worktrees']
+export const DATA_PLAIN = ['.backup-*', '.restore-*', 'backup-before-restore-*', 'browser-gate.json', 'check', 'children.json', 'claude-plugin', 'cloudflared', 'files', 'gh-shim', 'images', 'login-path', 'models-cache.json', 'net', 'opencode', 'pi', 'run', 'shared-skills', 'stop-all', 'stop-keep' /* conn.ts stopDaemon */, 'skill-loads.json', 'statusline', 'statusline.sh', 'storage', 'test-disk-full', 'test-disk-low', 'test-load', 'tool-gates', 'trash', 'uploads', 'usage-hosts-v1.json', 'usage-scan-v1.json', 'usage-today.json', 'widget-trash', 'workflow-trash', 'worktrees']
 // R13: a workspace's Walk throughs (ai.ts reviewSteps), out of its agents' reach (the storage folder is theirs to write)
 export const walkFile = (ws: string) => (/^[\w.-]+$/.test(ws) ? join(dir, 'review-walks', `${ws}.json`) : undefined)
 // a project workflow's text as you allowed it (workflow.ts' trust), beside its hash in state.flowTrust: the trust

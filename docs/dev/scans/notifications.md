@@ -15,6 +15,12 @@ each change goes to the app window (`notify-blocked`), which asks for it as it l
 window says it once a run (App.tsx `blockedTold`: a toast with *Open System Settings*, main's `notify-settings`), and
 Settings › Notifications under its macOS switch while it holds. Linux: libnotify says nothing, never set.
 
+Delivered ones are removed as they stop mattering (U176): main keeps each agent's notification by its tab and kind (`noteStep`, guards.ts:
+ask, done, other), and closes a tab's last as its next comes, an ask as its tab waits no more (`asking`, answered anywhere), a finish once
+you've looked at it (`asking`'s second list, `seen`: the tab's `done` gone), and the asks as Laki quits. An alert's, a reminder's and a timer's
+have no kind: they stay. `noteOf` gives macOS the workspace as the group (`groupId`, `groupTitle`); in Recording mode a private one's is
+never sent (`noteWhat`, useDaemon.ts).
+
 The renderer posts them (`turn` events, App.tsx): off when `settings.notify === false`, per kind
 `settings.notifyOn[waiting|done|limit] === false`, or a muted workspace or tab (`muted`, ⋯ and right-click menus).
 Mute project (`project.muted`, projectSet's, the user's: AGENT_NO): core's `wsView` gives each of its workspaces

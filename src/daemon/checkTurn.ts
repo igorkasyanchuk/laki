@@ -8,3 +8,7 @@ export const checkTurnNext = (tab: Pick<Tab, 'id'>) => void turnNo.set(tab.id, c
 // a check over for a turn before the newest one: that one's own check tells its end. A failed one is told as it was: it
 // went back to the agent, and the newer turn's check isn't run (verify.ts check's finally)
 export const checkOld = (status: string, turn: number | undefined, newest: number | undefined) => status !== 'failed' && turn !== undefined && turn < (newest ?? 0)
+// R182: how a check ends: each told as it was, only passed (and skipped: nothing to check) as good. clean: its agent's turn
+// ended well and doesn't go on, whatever became of the check (Risk Hold may hold it)
+export type CheckEnd = 'skipped' | 'passed' | 'failed' | 'over' | 'unchecked' | 'red'
+export const checkClean = (status: string) => status !== 'failed' && status !== 'over'

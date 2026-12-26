@@ -7,7 +7,7 @@ import { isPic } from './botAttach.ts'
 import type { ChildProcess } from 'node:child_process'
 import { execFile, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { chmodSync, closeSync, constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, type Stats, statSync, writeFileSync } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -23,7 +23,7 @@ import { giveHeld, type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SENDS, BOT_WA
 import { keptEnv } from '../shared/env.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { ctxKnown, ctxWindow, sizeNamed } from '../shared/ctxWindow.ts'
-import { checkSays, DONE_ASK } from '../shared/botDone.ts'
+import { checkSays, DONE_ASK, doneFacts } from '../shared/botDone.ts'
 import { printed } from '../shared/modelParse.ts'
 import { themedPage } from '../shared/pageTheme.ts'
 import { scrub } from './botVault.ts'
@@ -42,7 +42,7 @@ import { urlKey, urlKeyOk } from './widgets.ts'
 import { inboxTick } from './ownerAsk.ts'
 import { planLook } from './botHold.ts'
 import { botSkip } from './runCheck.ts'
-import { botHeldDrop, botOn, heldFor, heldTick, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
+import { standsOf, botHeldDrop, botOn, heldFor, heldTick, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
 import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActFile, botActs } from './botActs.ts'
 import { capOver } from './cap.ts'
@@ -77,6 +77,7 @@ export function botOfCall(p: { bot?: unknown; botKey?: unknown; botChat?: unknow
   }
 }
 const done = <T>(r: T) => (save(), changed(), r)
+const ageOf = (ms: number) => (m => (m < 90 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`))(Math.round(ms / 60_000))
 const line = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
 const dayOf = (t: number) => (d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`)(new Date(t))
 // the bot whose chat calls (main.ts gives it); none: an agent's or the window's call, refused
@@ -116,14 +117,16 @@ export function botsTick(t = now()) {
   joinTick(t) // A42
   inboxTick(t) // A130
   heldTick() // A131
+  for (const [id, l] of procs) if (l.some(x => x.adopted && x.exit === undefined)) procsSeen(id) // A136
   for (const b of state.bots ?? []) {
     const due = b.wakes?.filter(w => w.at <= t) ?? []
-    if (due.length) {
-      b.wakes = b.wakes!.filter(w => w.at > t)
-      if (!b.wakes.length) delete b.wakes
-      for (const w of due) botReport(b.id, `Your check-in: ${w.note}`, undefined, w.thread)
-      moved = true
+    // A135: one due while its bot is off (or Bots are, in Settings) stays, and is told once it's on again
+    for (const w of due) {
+      const late = t - w.at > 5 * 60_000 ? `, ${ageOf(t - w.at)} late${w.off ? ' (you were off)' : ''}` : ''
+      if (botReport(b.id, `Your check-in${late}: ${w.note}`, undefined, w.thread)) b.wakes = b.wakes!.filter(x => x !== w), (moved = true)
+      else if (!w.off) (w.off = true), (moved = true)
     }
+    if (b.wakes && !b.wakes.length) delete b.wakes
     // R12: a task waiting WAIT_CHECK with nothing to bring it back (no check-in about it, no workspace of its it follows):
     // asked once (checkedAt) to set a check-in, open it again or close it; a bot off, paused or past its spend skipped
     const stuck = b.tasks?.filter(x => x.state === 'waiting' && !x.checkedAt && t - (x.waitAt ?? x.at) >= WAIT_CHECK && !checkIn(b, x) && !botWorkspacesOf(b, state.workspaces.filter(w => !w.archived && x.ws?.includes(w.id)), state.tabs).some(({ ws, why }) => (why === 'started' ? !ws.fromBot!.stopped && !ws.fromBot!.unfollowed : state.tabs.some(y => y.workspace === ws.id && y.follows?.some(f => f.bot === b.id && f.state !== 'told'))))) ?? []
@@ -237,6 +240,8 @@ function notDone(b: Bot, x: BotTask) {
     if (busy) return `its agent in ${wsShown(w)} is ${rtOf(busy.id).status === 'waiting' ? 'asking you something' : 'still working'}`
     const pr = prOf(id)
     if (pr?.state === 'OPEN') return `${wsShown(w)}'s PR #${pr.number} is still open`
+    const fact = doneFacts([standsOf(w)]) // R179: the same facts as a Done: is weighed by
+    if (fact) return fact
   }
   const w = checkIn(b, x)
   if (w) return `your check-in for ${new Date(w.at).toLocaleString()} is about it`
@@ -713,6 +718,13 @@ export function botWrite(o: { bot?: string; botChat?: string; path?: string; tex
   const seen = readTo.get(`${b.id} ${p}`)
   const got = seen?.size === was.size && seen.mtimeMs === was.mtimeMs ? seen.to : 0
   if (was.size > READ_MAX && got < was.size) throw new Error(`${o.path} has ${kb(was.size)} and you read ${got ? `its first ${kb(got)}` : 'none of it as it is now'}: read it all first (laki_bot_read, from next), or write another file`)
+  const replaced = writeOver(b, o.botChat, p, was, text)
+  readMark(b, p, [0, Buffer.byteLength(text)])
+  return { wrote: p, bytes: Buffer.byteLength(text), ...(replaced && { replaced }) }
+}
+// a file of a bot's written over (its folders', its artifacts': art): a copy of the old one in the Trash first (none:
+// nothing written), whole or not at all, a line in its Activity that botFileUndo reads. What it replaced, in words
+function writeOver(b: Bot, chat: string | undefined, p: string, was: Stats, data: string | Buffer, art?: true) {
   let copy = ''
   if (was.size) {
     try {
@@ -724,20 +736,18 @@ export function botWrite(o: { bot?: string; botChat?: string; path?: string; tex
     }
   }
   const mode = was.mode & 0o7777
-  writeAtomic(p, text, mode)
-  readMark(b, p, [0, Buffer.byteLength(text)])
-  if (copy) {
-    const own = (() => { try { return aiTurn(turnChat(b.id, o.botChat)).own } catch { return false } })()
-    botAct(b.id, { kind: 'file', label: `${line(basename(p), 60)} replaced, ${kb(was.size)} by ${kb(Buffer.byteLength(text))}`, origin: own ? 'your message' : 'on its own', file: { path: p, copy, mode, hash: hashOf(text) } })
-  }
-  return { wrote: p, bytes: Buffer.byteLength(text), ...(copy && { replaced: `${kb(was.size)}: the old one is in the Trash` }) }
+  writeAtomic(p, data, mode)
+  if (!copy) return undefined
+  const own = (() => { try { return aiTurn(turnChat(b.id, chat)).own } catch { return false } })()
+  botAct(b.id, { kind: 'file', label: `${line(basename(p), 60)} replaced, ${kb(was.size)} by ${kb(Buffer.byteLength(data))}`, origin: own ? 'your message' : 'on its own', file: { path: p, copy, mode, hash: hashOf(data), ...(art && { art }) } })
+  return `${kb(was.size)}: the old one is in the Trash`
 }
 // its Activity's Undo (the user's): the old file back, only while the one it wrote is as it was
 export function botFileUndo(o: { id?: string; at?: number }) {
   const b = findBot(o.id)
   const f = botActFile(b.id, Number(o.at))
   if (!f) throw new Error('nothing to undo there')
-  const p = pathIn(b, f.path, { write: true })
+  const p = f.art && dirname(f.path) === artDir(b.id) && !lstatSync(f.path, { throwIfNoEntry: false })?.isSymbolicLink() ? f.path : pathIn(b, f.path, { write: true }) // art: A137, straight in its artifacts, never its inbox
   if (!existsSync(f.copy)) throw new Error(`the old ${basename(p)} isn't in the Trash any more`)
   if (!existsSync(p) || hashOf(readFileSync(p)) !== f.hash) throw new Error(`${basename(p)} changed since: not undone (the old one is ${f.copy})`)
   writeAtomic(p, readFileSync(f.copy), f.mode)
@@ -764,7 +774,7 @@ export function botFileAct(o: { id?: string; op?: string; path?: string; to?: st
 // ---------- artifacts: the files a bot keeps (<its folder>/artifacts), from text or a file of its folders or artifacts;
 // files another bot sent it under from/<sender>/<day>/
 export const artDir = (id: string) => join(botDir(id), 'artifacts')
-export function botArtifact(o: { bot?: string; name?: string; text?: string; path?: string }) {
+export function botArtifact(o: { bot?: string; botChat?: string; name?: string; text?: string; path?: string }) {
   const b = mine(o.bot)
   const asked = basename(String(o.name ?? o.path ?? '')).normalize('NFC')
   const name = fileSafe(asked)
@@ -772,17 +782,22 @@ export function botArtifact(o: { bot?: string; name?: string; text?: string; pat
   if (name.toLowerCase() === 'inbox') throw new Error('not its inbox: another name') // A25
   mkdirSync(artDir(b.id), { recursive: true, mode: 0o700 })
   const to = name === asked ? join(artDir(b.id), name) : freeIn(artDir(b.id), name) // A95: the same name again replaces it; one cleaned to another's never does
+  let data: Buffer
   if (o.path !== undefined) {
     const from = pathIn(b, o.path, { own: true })
     if (statSync(from).size > FILE_MAX) throw new Error(`over ${FILE_MAX >> 20} MB`)
-    copyFileSync(from, to)
+    data = readFileSync(from)
   } else {
-    const text = String(o.text ?? '')
-    if (!text) throw new Error('what to save (text, or a path)')
-    if (Buffer.byteLength(text) > FILE_MAX) throw new Error(`over ${FILE_MAX >> 20} MB`)
-    writeFileSync(to, text)
+    data = Buffer.from(String(o.text ?? ''))
+    if (!data.length) throw new Error('what to save (text, or a path)')
+    if (data.length > FILE_MAX) throw new Error(`over ${FILE_MAX >> 20} MB`)
   }
-  return done({ saved: to })
+  const was = lstatSync(to, { throwIfNoEntry: false })
+  if (!was) return writeFileSync(to, data), done({ saved: to })
+  if (!was.isFile()) throw new Error(`${name} is a ${was.isDirectory() ? 'folder' : 'link'} there: another name`)
+  if (was.size === data.length && readFileSync(to).equals(data)) return { saved: to, same: true }
+  const replaced = writeOver(b, o.botChat, to, was, data, true) // A137: as recoverable as laki_bot_write's
+  return done({ saved: to, ...(replaced && { replaced }) })
 }
 // whose storage folders it reads: the workspaces it started, and the ones you gave it (A114: while given, none Recording mode hides)
 const storesOf = (b: Bot) => state.workspaces.filter(w => w.storage && (w.fromBot?.id === b.id || (w.keptBy?.id === b.id && !hidden(w))))
@@ -1164,7 +1179,7 @@ const RUN_OUT = 64 << 10
 // dropped. ponytail: an adopted one's end is seen by its pid (procsView), not a close
 const PROCS_AT = 8
 const PROCS_KEPT = 10
-type Proc = { pid: number; cmd: string; cwd: string; at: number; out: string; exit?: number | string; end?: number; c?: ChildProcess; lstart?: string; adopted?: true }
+type Proc = { pid: number; cmd: string; cwd: string; at: number; out: string; exit?: number | string; end?: number; c?: ChildProcess; lstart?: string; adopted?: true; thread?: string /* A136: the thread it was started in: its end is told there */ }
 const procs = new Map<string, Proc[]>() // bot id → its background commands, oldest first
 const procOut = (x: Proc, n = 2048) => x.out.slice(-n)
 const alive = (pid: number) => {
@@ -1186,15 +1201,22 @@ function procsSave(bot: string) {
   const on = (procs.get(bot) ?? []).filter(x => x.exit === undefined && x.lstart)
   try {
     if (!on.length) rmSync(procsFile(bot), { force: true })
-    else writeAtomic(procsFile(bot), JSON.stringify(on.map(({ pid, cmd, cwd, at, lstart }) => ({ pid, cmd, cwd, at, lstart }))), 0o600)
+    else writeAtomic(procsFile(bot), JSON.stringify(on.map(({ pid, cmd, cwd, at, lstart, thread }) => ({ pid, cmd, cwd, at, lstart, thread }))), 0o600)
   } catch (e) {
     log(`bot ${bot}: its commands not kept`, e)
   }
 }
+// A136: one ended by itself (not stopped by you, by its bot, or as the daemon stops): its bot hears it, in its thread
+function procTold(bot: string, x: Proc) {
+  const b = state.bots?.find(y => y.id === bot)
+  if (!b) return
+  const [shown, ms] = [(t: string) => redact(scrub(b, printed(t))), x.end! - x.at]
+  botReport(bot, `Your background command ended after ${ms < 90_000 ? `${Math.round(ms / 1000)} s` : ageOf(ms)}${x.adopted ? ' while Laki could not see its exit code' : ` with exit ${x.exit}`}: ${line(shown(x.cmd), 160)}`, procOut({ ...x, out: shown(x.out) }) || undefined, x.thread)
+}
 // an adopted one that ended (no close to hear): ended, its file without it
 function procsSeen(bot: string) {
   const gone = (procs.get(bot) ?? []).filter(x => x.adopted && x.exit === undefined && !alive(-x.pid))
-  for (const x of gone) (x.exit = 'ended'), (x.end = Date.now())
+  for (const x of gone) (x.exit = 'ended'), (x.end = Date.now()), setImmediate(() => procTold(bot, x)) // the view may be asking
   if (gone.length) procsSave(bot)
 }
 export const procsView = (bot: string): BotProc[] | undefined => (procsSeen(bot), (l => (l?.length ? l.map(x => ({ pid: x.pid, cmd: x.cmd.slice(0, 200), at: x.at, ...(x.exit !== undefined && { exit: x.exit, end: x.end }), ...(x.adopted && { adopted: true as const }) })) : undefined))(procs.get(bot)))
@@ -1249,7 +1271,7 @@ export async function procsAdopt() {
     const back: Proc[] = []
     for (const k of Array.isArray(kept) ? (kept as Partial<Proc>[]) : [])
       if (Number.isInteger(k.pid) && k.pid! > 1 && typeof k.lstart === 'string' && k.lstart && alive(k.pid!) && (await lstartOf(k.pid!)) === k.lstart)
-        back.push({ pid: k.pid!, cmd: String(k.cmd ?? ''), cwd: String(k.cwd ?? ''), at: Number(k.at) || Date.now(), out: '', lstart: k.lstart, adopted: true })
+        back.push({ pid: k.pid!, cmd: String(k.cmd ?? ''), cwd: String(k.cwd ?? ''), at: Number(k.at) || Date.now(), out: '', lstart: k.lstart, adopted: true, ...(typeof k.thread === 'string' && { thread: k.thread }) })
     if (back.length) procs.set(b.id, [...(procs.get(b.id) ?? []), ...back])
     procsSave(b.id)
   }
@@ -1281,15 +1303,21 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
   if (o.background) {
     const c = spawn(run.cmd, run.args, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
     if (!c.pid) return run.done(), await new Promise((_, no) => c.once('error', no))
-    const x: Proc = { pid: c.pid, cmd, cwd, at: Date.now(), out: '', c }
+    const thread = botThreadOf(turnChat(b.id, o.botChat))
+    const x: Proc = { pid: c.pid, cmd, cwd, at: Date.now(), out: '', c, ...(thread && { thread }) }
     const take = (d: string) => void (x.out = (x.out + d).slice(-RUN_OUT))
     for (const r of [c.stdout!, c.stderr!]) r.setEncoding('utf8'), r.on('data', take) // a character split across chunks kept whole
-    c.once('close', code => ((x.exit ??= code ?? 1), (x.end = Date.now()), run.done(), procsSave(b.id), changed()))
+    c.once('close', code => {
+      const itself = x.exit === undefined
+      ;(x.exit ??= code ?? 1), (x.end = Date.now()), run.done(), procsSave(b.id)
+      if (itself) procTold(b.id, x)
+      changed()
+    })
     own(c, `${b.name}: ${cmd.slice(0, 60)}`)
     procs.set(b.id, [...mineNow.filter(p => p.exit === undefined), ...mineNow.filter(p => p.exit !== undefined).slice(-PROCS_KEPT + 1), x])
     void lstartOf(x.pid).then(l => l && x.exit === undefined && ((x.lstart = l), procsSave(b.id))) // R29: kept for a restart
     changed()
-    return { pid: x.pid, running: true, note: 'laki_bot_run ps: its output so far; stop with its pid' }
+    return { pid: x.pid, running: true, note: 'you are told when it ends; laki_bot_run ps: its output so far; stop with its pid' }
   }
   return new Promise(resolve =>
     execGroup(run.cmd, run.args, { cwd, env, timeout: 300e3, maxBuffer: MAX_TEXT, signal: turn.signal }, (e, out, err) => (

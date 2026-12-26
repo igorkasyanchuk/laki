@@ -1,14 +1,14 @@
 // A131: whether a bot may take a task now (shared/botHold.ts, from its spend and its backend's plan), and what a task it
 // waits with was about: the workspaces, pull requests and tasks its text names, open as it was given
-import { type About, type Hold, holdOf, names } from '../shared/botHold.ts'
+import { type About, type Hold, holdOf, limitedTill, names } from '../shared/botHold.ts'
 import { now } from '../shared/clock.ts'
-import { AGENT_NAMES, type Agent, type Bot, LIMIT_AGENTS } from '../shared/types.ts'
+import { AGENT_NAMES, type Agent, AI_BACKENDS, type Bot, LIMIT_AGENTS } from '../shared/types.ts'
 import { botCapToday, botSpendToday } from './cap.ts'
 import { prOf, state } from './core.ts'
 
 export const planHooks: { reset?: (preset: string, now: number) => Promise<number | undefined> } = {} // schedule.ts' reading (main.ts)
 let plans: Record<string, number | undefined> = {} // bot → its plan's reset, as last read
-const onOf = (b: Bot) => b.backend ?? state.settings?.ai?.backend
+const onOf = (b: Bot) => b.backend ?? state.settings?.ai?.backend ?? 'openrouter'
 // read before it's asked (a message, a routine) and each tick while something waits; one with fallbacks goes on them itself
 export async function planLook(b: Bot) {
   const on = onOf(b)
@@ -16,11 +16,12 @@ export async function planLook(b: Bot) {
   const at = on && preset && LIMIT_AGENTS.includes(on) && !b.fallbacks?.length ? await planHooks.reset?.(preset, now()).catch(() => undefined) : undefined
   plans = { ...plans, [b.id]: at }
 }
+export const limitOf = (b: Bot) => limitedTill(b.limited, onOf(b), now()) // A181
 export function holdNow(b: Bot): Hold | undefined {
   const { usd: spent, guess } = botSpendToday(b)
-  const until = plans[b.id]
+  const until = limitOf(b) ?? plans[b.id]
   const on = onOf(b)
-  return holdOf({ spent, cap: botCapToday(b), guess: !!guess, ...(until && on && { plan: { name: (AGENT_NAMES[on as Agent] ?? on).split(' ')[0], until } }) }, now())
+  return holdOf({ spent, cap: botCapToday(b), guess: !!guess, ...(until && on && { plan: { name: (AGENT_NAMES[on as Agent] ?? AI_BACKENDS[on] ?? on).split(' ')[0], until } }) }, now())
 }
 const openPr = (ws: string) => (pr => (pr?.state === 'OPEN' ? pr : undefined))(prOf(ws))
 export function aboutOf(text: string, from?: Bot): About[] {

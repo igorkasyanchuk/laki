@@ -405,7 +405,7 @@ export type Owns = (key: string, day: string, model: string, p: Parts) => boolea
 export type UseRec = { chat: string; agent: string; key: string; day: string; model: string; p?: Parts; own?: { tokens: number; cost?: number }; cwd?: string }
 // part by part the larger of two readings of one answer
 export const partsMax = (a: Parts, b: Parts): Parts => { const out = { ...a }; for (const [k, v] of Object.entries(b)) if (v > (out[k] ?? 0)) out[k] = v; return out }
-export type Meter = { limits?: { windows: UsageWindow[]; at: number } /* R4: codex's rate_limits, its last */; used?: number; side?: ByModel /* C23: by's part that subagents' lines in this file are (isSidechain) */; last?: CtxLast /* its last answer: when, by which model, whether it wrote the hour's cache (C4: Cache went cold) */; max?: number; model?: string; tokens: number; by: ByModel; days?: Record<string, ByModel>; seen?: Map<string, Spent>; total?: Record<string, number>; plan?: TabPlan; retry?: Retry; skills?: SkillUse[]; goal?: Goal } // goal (A1): its /goal, the last said (goalIn); skills (B7): the skills the chat loaded, in that order (skillsIn); retry: claude's last API error it waits out (api_error), until an answer comes; seen: what claude's last 50 messages counted, by id; total: codex's last running totals; plan: codex's update_plan (claude's comes by its hooks)
+export type Meter = { cut?: true /* R251: a file over meters.ts' SHARE_READ, begun in its middle */; limits?: { windows: UsageWindow[]; at: number } /* R4: codex's rate_limits, its last */; used?: number; side?: ByModel /* C23: by's part that subagents' lines in this file are (isSidechain) */; last?: CtxLast /* its last answer: when, by which model, whether it wrote the hour's cache (C4: Cache went cold) */; max?: number; model?: string; tokens: number; by: ByModel; days?: Record<string, ByModel>; seen?: Map<string, Spent>; total?: Record<string, number>; plan?: TabPlan; retry?: Retry; skills?: SkillUse[]; goal?: Goal } // goal (A1): its /goal, the last said (goalIn); skills (B7): the skills the chat loaded, in that order (skillsIn); retry: claude's last API error it waits out (api_error), until an answer comes; seen: what claude's last 50 messages counted, by id; total: codex's last running totals; plan: codex's update_plan (claude's comes by its hooks)
 // claude's usage as parts: its cache writes split by how long they're kept (cache_creation's ephemeral_1h_input_tokens:
 // an hour, the rest 5 minutes; no split said: all 5 minutes), fast mode by usage.speed
 export function usageParts(model: string | undefined, u: Record<string, any>): Parts {
@@ -575,7 +575,10 @@ export function meterOf(agent: string, jsonl: string, m: Meter, now = Date.now()
       const all = i.total_token_usage
       if (!all) continue
       // its running totals: what grew since the last (smaller: counted anew)
-      const was = m.total && (all.total_tokens ?? 0) >= (m.total.total_tokens ?? 0) ? m.total : {}
+      // R251: read from its middle, none before it: only its last request's, the rest is older
+      const last = i.last_token_usage
+      const older = m.cut && !m.total && last && (all.total_tokens ?? 0) > (last.total_tokens ?? 0) ? Object.fromEntries(Object.keys(all).map(k => [k, (all[k] ?? 0) - (last[k] ?? 0)])) : undefined
+      const was: Record<string, number> = older ?? (m.total && (all.total_tokens ?? 0) >= (m.total.total_tokens ?? 0) ? m.total : {})
       const d = (k: string) => (all[k] ?? 0) - (was[k] ?? 0)
       m.total = all
       if (!d('total_tokens')) continue // a rate limit's update: the same totals

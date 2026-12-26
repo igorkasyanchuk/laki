@@ -2,7 +2,7 @@
 // week old (LAKI_BACKUP_MS: the tick and the week, a test's), the newest four of its own kept, nothing else in the
 // folder touched; a folder that isn't there: one notice, not one a tick; offered once after your first backup
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -340,7 +340,70 @@ case "$1" in -czf) [ "$LC_ALL" = C ] || exit 9; [ -f '${says}' ] || exit 0; tail
     await assert.rejects(make(n, code, ...lines), /tar: /, `${code} ${lines.join(' · ')}`)
     assert.deepEqual(readdirSync(rig.home).filter(f => f.startsWith(`b${n}.tgz`)), [], 'no file left')
   }
+  // R190: a workspace's file gone since it was listed, in bsdtar's words and GNU's
+  const went = 'tar: scratch/plain/a.db-journal: Cannot stat: No such file or directory'
+  await make(6, 1, went, 'tar: Error exit delayed from previous errors.')
+  await make(7, 2, went, 'tar: Exiting with failure status due to previous errors')
+  await assert.rejects(make(8, 1, went.replace('scratch/plain/a.db-journal', 'state.json')), /tar: /)
   rmSync(says)
   const r = await rig.rpc('dataRestore', { file: file(1), dryRun: true })
   assert.equal(r.manifest.counts.projects, 1)
+})
+
+test("R190: No project's files are in a backup, 200 MB in all unless --artifacts; restored beside what's there, never over a newer one", async t => {
+  const a = await fresh(t, { env: { LAKI_BACKUP_SCRATCH: '2000' } })
+  const ws = await a.rpc('wsNew', { noProject: true, preset: 'shell', name: 'plain' })
+  const put = (f: string, text: string, at: number) => (mkdirSync(dirname(join(ws.path, f)), { recursive: true }), writeFileSync(join(ws.path, f), text), utimesSync(join(ws.path, f), at, at))
+  put('plan.md', 'the plan', 1_700_000_000)
+  put('src/a.txt', 'a', 1_700_000_000)
+  put('node_modules/x/index.js', 'x', 1_700_000_000)
+  put('.git/HEAD', 'ref', 1_700_000_000)
+  put('old.bin', 'o'.repeat(3000), 1_600_000_000) // past what it takes
+  symlinkSync('/etc/hosts', join(ws.path, 'link'))
+  const file = join(a.home, 'b.tgz')
+  const r = await a.rpc('dataBackup', { file })
+  assert.equal(r.manifest.counts.scratch, 2)
+  assert.deepEqual(r.left, { files: 1, bytes: 3000 })
+  const names = (f: string) => execFileSync('tar', ['-tzf', f], { encoding: 'utf8' }).split('\n').filter(n => n.startsWith('scratch/')).sort()
+  assert.deepEqual(names(file), [`scratch/${ws.id}/plan.md`, `scratch/${ws.id}/src/a.txt`])
+  const said = await a.cli('backup', join(a.home, 'all.tgz'), '--artifacts')
+  assert.ok(names(join(a.home, 'all.tgz')).includes(`scratch/${ws.id}/old.bin`), said.err)
+  assert.match(said.out, /3 of No project workspaces' files/)
+
+  // one it can't read (a container's) stays out, said; the backup is made
+  put('locked.db', 'x', 1_700_000_000)
+  chmodSync(join(ws.path, 'locked.db'), 0)
+  assert.deepEqual((await a.rpc('dataBackup', { file: join(a.home, 'c.tgz') })).left, { files: 2, bytes: 3001 })
+  assert.deepEqual(names(join(a.home, 'c.tgz')), names(file))
+  rmSync(join(ws.path, 'locked.db'), { force: true })
+
+  // another Mac: a newer file of the same name stays, an older one goes aside
+  const b = await fresh(t)
+  const there = join(b.data, 'scratch', ws.id)
+  mkdirSync(there, { recursive: true })
+  writeFileSync(join(there, 'plan.md'), 'newer here')
+  mkdirSync(join(there, 'src'))
+  writeFileSync(join(there, 'src/a.txt'), 'older here')
+  utimesSync(join(there, 'src/a.txt'), 1_600_000_000, 1_600_000_000)
+  const look = await b.cli('restore', file, '--dry-run')
+  assert.equal(look.code, 0, look.err)
+  assert.equal(readFileSync(join(there, 'plan.md'), 'utf8'), 'newer here')
+  const { pid } = b.info()
+  const { aside } = await b.rpc('dataRestore', { file })
+  await until(() => { try { return process.kill(pid, 0) && false } catch { return true } }, 'it stops')
+  await until(() => readFileSync(join(there, 'src/a.txt'), 'utf8') === 'a', 'put back')
+  assert.equal(readFileSync(join(there, 'plan.md'), 'utf8'), 'newer here')
+  assert.equal(readFileSync(join(aside, 'scratch', ws.id, 'src/a.txt'), 'utf8'), 'older here')
+  const s = JSON.parse(readFileSync(join(b.data, 'state.json'), 'utf8'))
+  assert.equal(s.workspaces.find((w: any) => w.id === ws.id).path, there, "this Mac's folder")
+  assert.equal(s.projects.find((p: any) => p.kind === 'scratch').path, join(b.data, 'scratch'))
+  assert.match(s.restoreSkipped?.first?.[0] ?? '', /plan\.md: newer there/)
+
+  // a path out of it is refused before anything is unpacked
+  const bad = join(a.home, 'bad')
+  mkdirSync(join(bad, 'scratch'), { recursive: true })
+  writeFileSync(join(bad, 'manifest.json'), '{}')
+  writeFileSync(join(a.home, 'out.txt'), 'x')
+  execFileSync('tar', ['-czPf', join(a.home, 'bad.tgz'), '-C', bad, 'manifest.json', 'scratch/../../out.txt'])
+  await assert.rejects(a.rpc('dataRestore', { file: join(a.home, 'bad.tgz') }), /not a Laki backup: it has scratch\/\.\.\//)
 })

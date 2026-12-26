@@ -73,6 +73,7 @@ async function firstRun(): Promise<{ steps: Step[]; shots: string }> {
     // is ended by its pid, or every run leaves one; only while it's there (a pid gone may be another process's by now)
     if (await gone(pid)) {
       try {
+        writeFileSync(join(at, 'data/stop-all'), String(pid)) // R176: its terminals too (conn.ts stopAllMark)
         process.kill(pid, 'SIGTERM')
       } catch {}
       await gone(pid)

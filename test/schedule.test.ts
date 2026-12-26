@@ -1027,9 +1027,9 @@ test('A85: the permission ceiling: a scheduled codex under it, agents refused ab
   const bt = await rig.rpc('botAdd', { name: 'Ceiling' })
   await assert.rejects(rig.rpc('tabNew', { ws: ws.id, preset: 'claude', perm: 'auto', prompt: 'x', bot: bt.id, botKey: BOT_KEY }), /a bot can't start an agent above the permission ceiling/)
   await assert.rejects(rig.rpc('wsFan', { project: p.id, presets: ['codex', 'claude'], perm: 'auto', prompt: 'x', bot: bt.id, botKey: BOT_KEY }), /a bot can't start an agent above the permission ceiling/, 'a race too')
-  // its own mode goes only to an agent that has it: Grok, none, starts with its own
+  // its own mode goes only to an agent that has it: Pi, none, starts with its own
   await win.call('botSet', { id: bt.id, perm: 'acceptEdits' })
-  const g = await rig.rpc('tabNew', { ws: ws.id, preset: 'grok', prompt: 'x', bot: bt.id, botKey: BOT_KEY })
+  const g = await rig.rpc('tabNew', { ws: ws.id, preset: 'pi', prompt: 'x', bot: bt.id, botKey: BOT_KEY })
   assert.equal((await rig.rpc('state')).tabs.find((x: any) => x.id === g.id).perm, undefined)
   await assert.rejects(rig.rpc('tabNew', { ws: ws.id, preset: 'claude', perm: 'bypassPermissions', prompt: 'x', from }), /above the permission ceiling/)
   // a scheduled task's mode: the window's; its codex at acceptEdits

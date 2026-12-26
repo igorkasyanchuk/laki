@@ -12,6 +12,7 @@ import { CLICK } from '../shared/island.ts'
 import type { Peek } from '../shared/tray.ts'
 import { answerCall, changedPath, inboxCards } from '../shared/tray.ts'
 import { bulkOk, bulkPick, OPEN_TAB } from '../shared/ask.ts'
+import { type NoteAt, type NoteEvent, noteOf, noteStep } from './guards.ts'
 import { from, fromApp, isMore, mac, notifyLog, openLink, pageURL, quickWin, show, win } from './index.ts'
 import { shareLook, shareOn, tray } from './menu.ts'
 
@@ -25,6 +26,24 @@ export const heldAlerts = new Set<string>()
 export const heldTell = () => talkW && !talkW.isDestroyed() && talkW.webContents.send('talk-held', [...heldAlerts].at(-1) ?? '')
 type NoteAction = { text: string; scope?: string /* a standing permission's choice in full: the card draws its rule */; reply?: boolean; stop?: boolean; n?: number; label?: string; pick?: 'first' | 'last'; flow?: { id: string; n: number; q: string } /* B8: a workflow run's choice */; tool?: { req: string; allow: string }; alert?: { id: string; choice: string } } // tool: an extension's tool call, answered (widgetToolAnswer); alert: laki alert's choice (alertAnswer)
 const notes = new Set<Notification>()
+// U176: the ones that go by themselves (guards.ts noteStep), each by its number
+let noteN = 0
+let noted: NoteAt[] = []
+const live = new Map<number, Notification>()
+function noteDo(e: NoteEvent) {
+  const { kept, close } = noteStep(noted, e)
+  noted = kept
+  for (const id of 'gone' in e ? [e.gone] : close) {
+    const n = live.get(id)
+    live.delete(id)
+    if (!n || 'gone' in e) continue
+    notes.delete(n)
+    try {
+      n.close()
+    } catch {} // closed already, or macOS dropped it
+  }
+}
+app.on('will-quit', () => noteDo({ quit: true }))
 // macOS showing none of Laki's notifications (turned off in System Settings › Notifications): a notification's
 // 'failed', till one shows again; the window hears each change (notify-blocked: Settings › Notifications' line, a toast
 // once a run) and asks as it loads. Linux: libnotify says nothing, never set
@@ -40,7 +59,7 @@ ipcMain.on('notify-settings', e => from(e) && mac && void shell.openExternal('x-
 // ask, a waiting agent's (its change's diff with it); alert, laki alert's id (its choices answer it, its × too); tone,
 // its edge's color
 type CardOpts = { image?: unknown /* U57: an alert's picture's name */; progress?: unknown; note?: unknown /* words may come with its pick */; held?: unknown /* B11: a held turn's alert */; diff?: unknown; ask?: unknown; alert?: unknown; tone?: unknown; origin?: unknown; explain?: unknown; secret?: unknown }
-ipcMain.on('notify', (e, title: string, body: string, to: string, sound?: string, actions?: NoteAction[], card?: CardOpts, speak?: unknown) => {
+ipcMain.on('notify', (e, title: string, body: string, to: string, sound?: string, actions?: NoteAction[], card?: CardOpts, speak?: unknown, what?: unknown) => {
   if (!fromApp(e) || isMore(e.sender)) return // a New Window's: the first window's notifications are the ones
   const click = typeof to === 'string' && to.startsWith(CLICK) ? to : undefined // U138: no tab of its own: what its click does, in the window
   const tab = click ? '' : to
@@ -69,8 +88,10 @@ ipcMain.on('notify', (e, title: string, body: string, to: string, sound?: string
   // typed in the window would be (the daemon's send: its rules, Recording mode, the policy), then its card on screen goes
   const reply = mac && !!tab && typeof tab === 'string' && buttons.some(a => a.reply)
   const shown = buttons.filter(a => !a.reply)
-  const n = new Notification({ title, body, silent: sound === 'none', ...(named && { sound }), actions: shown.map(a => ({ type: 'button' as const, text: a.text.slice(0, 60) })), ...(reply && { hasReply: true, replyPlaceholder: 'Your answer' }) })
-  const done = () => notes.delete(n)
+  const { kind, group } = noteOf(what) // U176
+  const id = ++noteN
+  const n = new Notification({ title, body, ...(mac && group), silent: sound === 'none', ...(named && { sound }), actions: shown.map(a => ({ type: 'button' as const, text: a.text.slice(0, 60) })), ...(reply && { hasReply: true, replyPlaceholder: 'Your answer' }) })
+  const done = () => (notes.delete(n), noteDo({ gone: id }))
   n.on('click', () => (done(), show(click ?? tab)))
   n.on('reply', (_ev, text) => {
     done()
@@ -92,6 +113,7 @@ ipcMain.on('notify', (e, title: string, body: string, to: string, sound?: string
   n.on('show', () => blockedSay(false))
   n.on('failed', () => (done(), blockedSay(true))) // macOS refused it: Laki's notifications are off there
   notes.add(n)
+  if (kind && tab && typeof tab === 'string') noteDo({ add: { id, tab, kind } }), live.set(id, n)
   if (notes.size > 50) notes.delete(notes.values().next().value!) // ponytail: the oldest go; Notification Center keeps them for days
   n.show()
 })
@@ -351,7 +373,12 @@ ipcMain.on('card-gone', (e, key: unknown) => {
   dropCards(c => c.key !== key)
 })
 // the app window's tabs that wait: an agent's ask whose tab no longer does goes
-ipcMain.on('asking', (e, tabs: unknown) => e.sender === win?.webContents && Array.isArray(tabs) && dropCards(c => !c.ask || tabs.includes(c.tab)))
+// U176: their notifications too, and the finishes you've seen (seen: tabs)
+ipcMain.on('asking', (e, tabs: unknown, seen: unknown) => {
+  if (e.sender !== win?.webContents) return
+  if (Array.isArray(tabs)) dropCards(c => !c.ask || tabs.includes(c.tab)), noteDo({ waiting: tabs })
+  if (Array.isArray(seen) && seen.length) noteDo({ seen })
+})
 
 // a timer's end with its dialog (Settings › Notifications › A timer ended): one of macOS's sounds, whatever notifications say
 ipcMain.on('sound', (e, name: string) => {

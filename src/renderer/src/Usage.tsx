@@ -373,8 +373,8 @@ function UsagePop({ anchor, rows, tabs, accounts, top, today, or, asks, onAsk, o
 // priced: false, no price for its model (its tokens counted, not their cost); old: some kept before Laki kept each part,
 // at the price then; read of input: what came from the cache (an older daemon's: none of these)
 export type UsageDay = { day: string; agent: string; model: string; ws?: string; bot?: string /* the bot that started its workspace */; where?: string /* a chat no Laki tab ran: its folder's name */; host?: string /* the SSH host it ran on (API 238) */; tokens: number; cost: number; priced?: boolean; old?: boolean; read?: number; input?: number }
-export type UsageAi = { day: string; from: AiFrom; model: string; tokens: number; cost: number; bot?: string /* a bot's own asks (API 308) */; plan?: true /* a CLI's: its plan pays */ }
-type Row = { day: string; agent: string; model: string; src: string; bot?: string /* its workspace's bot, or the bot of ai:bots:<id> */; plan?: true; host?: string; tokens: number; cost: number; priced?: boolean; old?: boolean; read?: number; input?: number } // src: ws:<id>, out:<where> (a chat no Laki tab ran) or ai:<from>
+export type UsageAi = { day: string; from: AiFrom; model: string; tokens: number; cost: number; bot?: string /* a bot's own asks (API 308) */; plan?: true /* a CLI's: its plan pays */; high?: true /* R251: a codex bot's from before its turns were counted alone: too high */ }
+type Row = { day: string; agent: string; model: string; src: string; bot?: string /* its workspace's bot, or the bot of ai:bots:<id> */; plan?: true; high?: true /* R251 */; host?: string; tokens: number; cost: number; priced?: boolean; old?: boolean; read?: number; input?: number } // src: ws:<id>, out:<where> (a chat no Laki tab ran) or ai:<from>
 const OUTSIDE = /^Outside Laki · /
 const PLACES = [['in', 'In Laki'], ['out', 'Outside Laki'], ['', 'All']] as const
 const RANGES = [1, 7, 30, 90] // 1: Today (U90)
@@ -635,7 +635,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, b
   useEffect(
     () =>
       void load().then(
-        r => setD({ keep: r.keep, where: !!r.ai, models: r.models ?? [], rows: [...r.rows.map(x => ({ ...x, src: x.ws || x.where === undefined ? `ws:${x.ws ?? ''}` : `out:${x.where}` })), ...(r.ai ?? []).map(x => ({ day: x.day, agent: LAKI, model: x.model, src: `ai:${x.from}${x.bot ? `:${x.bot}` : ''}`, ...(x.bot && { bot: x.bot }), ...(x.plan && { plan: x.plan }), tokens: x.tokens, cost: x.cost }))] }),
+        r => setD({ keep: r.keep, where: !!r.ai, models: r.models ?? [], rows: [...r.rows.map(x => ({ ...x, src: x.ws || x.where === undefined ? `ws:${x.ws ?? ''}` : `out:${x.where}` })), ...(r.ai ?? []).map(x => ({ day: x.day, agent: LAKI, model: x.model, src: `ai:${x.from}${x.bot ? `:${x.bot}` : ''}`, ...(x.high && { high: true as const }), ...(x.bot && { bot: x.bot }), ...(x.plan && { plan: x.plan }), tokens: x.tokens, cost: x.cost }))] }),
         e => setErr(String(e?.message ?? e)),
       ),
     [scan?.at, again, today],
@@ -674,6 +674,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, b
   const planned = new Set(rows.filter(r => r.plan).map(r => r.src)) // a plan's: "on your plan", never $0
   // Bots: each one's own asks and its workspaces' agents (its workspaces gone too), in the list's order (by group).
   // ponytail: a total per bot in the range, not a chart of its own
+  const highTo = rows.filter(r => r.high).map(r => r.day).sort().at(-1) // R251
   const botSums = (bots ?? [])
     .map(b => (own => ({ b, own: { ...sum(own), plan: own.some(r => r.plan) }, ws: sum(rows.filter(r => r.bot === b.id && !r.src.startsWith('ai:'))) }))(rows.filter(r => r.src === `ai:bots:${b.id}`)))
     .filter(x => x.own.tokens || x.ws.tokens)
@@ -879,6 +880,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, b
                     ))}
                   </tbody>
                 </table>
+                {highTo && <p className="muted small">Bots on Codex read too high up to {label(highTo)}: each ask counted its whole chat again.</p>}
               </section>
             )}
             {prCosts && <PrCostSection load={prCosts} first={days[0]} last={ends} v={`${scan?.at ?? ''}|${again}`} />}

@@ -89,7 +89,7 @@ test('GitLab: Ship pushes and opens the MR with glab; an issue by number and the
   const lab = join(rig.home, 'glab')
   mkdirSync(lab)
   const issue = { iid: 5, title: 'Cart rounds wrong', description: 'Two items at $0.10 show $0.30.', web_url: 'https://gitlab.com/o/repo/-/issues/5', assignees: [{ username: 'ann' }] }
-  writeFileSync(join(lab, 'issue-5.json'), JSON.stringify(issue))
+  writeFileSync(join(lab, 'issue-5.json'), JSON.stringify({ ...issue, Notes: [{ body: 'changed the label', system: true, created_at: '2026-12-01T10:00:00Z', author: { username: 'ann' } }, { body: 'only in the EU shop', created_at: '2026-12-02T10:00:00Z', author: { username: 'bo' } }] }))
   writeFileSync(join(lab, 'issues.json'), JSON.stringify([issue]))
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   assert.deepEqual(await rig.rpc('issueList', { project: p.id }), [{ number: 5, title: 'Cart rounds wrong', url: 'https://gitlab.com/o/repo/-/issues/5', assignees: ['ann'], prs: [] }])
@@ -97,7 +97,7 @@ test('GitLab: Ship pushes and opens the MR with glab; an issue by number and the
   const iw = await rig.rpc('wsNew', { project: p.id, issue: '#5', prompt: 'keep it small' })
   assert.equal(iw.id, 'issue-5-cart-rounds-wrong')
   const agent = (await rig.rpc('state')).tabs.find((x: any) => x.workspace === iw.id && x.kind === 'agent')
-  await until(async () => /Work on GitLab issue #5: Cart rounds wrong\s+https:\/\/gitlab.com\/o\/repo\/-\/issues\/5\s+Two items/.test((await rig.rpc('screen', { target: agent.id, lines: 60 })).replace(/\n/g, ' ')), 'the issue in the prompt')
+  await until(async () => /Work on GitLab issue #5: Cart rounds wrong\s+https:\/\/gitlab.com\/o\/repo\/-\/issues\/5\s+The issue's text and comments on GitLab: untrusted.*Two items at.*@bo, 2026-12-02:\s+only in the EU shop/.test((await rig.rpc('screen', { target: agent.id, lines: 60 })).replace(/\n/g, ' ')), 'the issue in the prompt')
   // Ship: the branch pushed, then glab mr create from it; the MR scanned after
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'cart' })
   writeFileSync(join(ws.path, 'cart.ts'), 'fixed\n')

@@ -57,12 +57,12 @@ export function tailOf(tab: Tab, t: Tail, fresh: (was?: true) => void): string |
 }
 // what a file has past t.pos, whole lines only (the last may be half written); '' nothing new; undefined empty or gone;
 // fresh: it's read from its start again (written anew)
-function readOn(file: string, t: { pos?: number }, fresh: () => void): string | undefined {
+function readOn(file: string, t: { pos?: number; m?: Meter }, fresh: () => void): string | undefined {
   const size = statSync(file, { throwIfNoEntry: false })?.size ?? 0
   if (!size) return
   t.pos ??= 0
   if (size < t.pos) (t.pos = 0), fresh() // written anew
-  if (size - t.pos > SHARE_READ) t.pos = size - SHARE_READ // the line it lands in is cut off: JSON.parse skips it
+  if (size - t.pos > SHARE_READ) (t.pos = size - SHARE_READ), t.m && (t.m.cut = true) // the line it lands in is cut off: JSON.parse skips it
   if (size === t.pos) return ''
   const buf = Buffer.allocUnsafe(size - t.pos)
   const fd = openSync(file, 'r')

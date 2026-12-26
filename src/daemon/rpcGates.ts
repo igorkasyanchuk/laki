@@ -93,7 +93,7 @@ function boxNo(method: string, p: Params) {
 }
 // a new tab's or workspace's agent: its profile's, else what it names; none: wsNew's default agent, tabNew's a shell (tabSpec)
 const agentOf = (p: Params, tab: boolean) => (name => (name ? core.presetNamed(name)?.agent ?? name : ''))(typeof p?.preset === 'string' && p.preset ? p.preset : tab ? '' : core.state.settings?.agent || 'claude')
-const NEW_KEYS = new Set(['caller', 'from', 'fromTab', 'project', 'ws', 'preset', 'cmd', 'prompt', 'name', 'base', 'branch', 'on', 'local', 'another', 'model', 'effort', 'perm', 'fast', 'subagents', 'sandbox', 'issue', 'pr', 'place', 'named', 'guessed', 'link', 'linked', 'vars', 'startAt', 'beside', 'edge', 'focus', 'agent', 'noSetup', 'task'])  // agent: who started it, as said (Laki AI's laki_new_workspace); noSetup: its setup script skipped; task: a bot's task's id (A117), anyone else's dropped
+const NEW_KEYS = new Set(['caller', 'from', 'fromTab', 'project', 'ws', 'preset', 'cmd', 'prompt', 'name', 'base', 'branch', 'on', 'local', 'another', 'model', 'effort', 'perm', 'fast', 'subagents', 'sandbox', 'issue', 'issueParts', 'pr', 'place', 'named', 'guessed', 'link', 'linked', 'vars', 'startAt', 'beside', 'edge', 'focus', 'agent', 'noSetup', 'task'])  // agent: who started it, as said (Laki AI's laki_new_workspace); noSetup: its setup script skipped; task: a bot's task's id (A117), anyone else's dropped
 const newOk = (tab: boolean) => (p: Params) => {
   const extra = Object.keys(p ?? {}).find(k => !NEW_KEYS.has(k))
   if (extra) return extra
@@ -314,7 +314,7 @@ export const yours = <T extends { from?: string; agent?: string; prompt?: string
 export function agentSend(p: Params) {
   const tab = core.resolveTarget(String(p.target ?? ''))
   const by = core.agentCaller(p.from)
-  if (by) delete p.steer // into a running turn is your follow-ups' only: an agent's waits its turn (an Enter typed now could answer a menu just drawn)
+  if (by) delete p.steer // your own words only; an agent's goes into a running turn as soon (R165): never past one of yours, never as yours, and looked at for a menu before its paste and its Enter
   if (p.byClient) {
     // T1: a client's too (vars: agent variables are Laki's own sends', never an RPC's); to an agent it's an agent's message,
     // so core.send refuses a tab that asks as it types (no gap after a check); a terminal (cmd) not while its agent asks

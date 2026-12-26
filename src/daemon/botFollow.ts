@@ -14,7 +14,7 @@ export type Follower = { bot: string; name: string; thread?: string } // thread:
 export type FollowEnd = 'done' | 'working' // done: nothing more comes of it; working: told, still waited on
 const FOLLOWS_MAX = 20 // a tab's: the oldest go
 // bots.ts': tell: an event for who waits on this tab; on: a bot waits on it, or it's in a workspace one started
-export const followHooks: { tell?: (tab: Tab, what: string, quoted: string | undefined, end: FollowEnd, only?: string[]) => void; on?: (tab: Tab) => boolean; setup?: (ws: Workspace, f: SetupFail) => void /* A128: its setup script failed */; over?: (tab: Tab, how: 'gone' | 'stopped') => void /* U169: its work's end in a bot's steps (botSteps.ts) */ } = {}
+export const followHooks: { tell?: (tab: Tab, what: string, quoted: string | undefined, end: FollowEnd, only?: string[]) => void; left?: (ws: Workspace, tab: Tab, how: 'archived' | 'deleted', to: { bot: string; thread?: string; lost: string[] }) => void /* R183 */; on?: (tab: Tab) => boolean; setup?: (ws: Workspace, f: SetupFail) => void /* A128: its setup script failed */; over?: (tab: Tab, how: 'gone' | 'stopped') => void /* U169: its work's end in a bot's steps (botSteps.ts) */ } = {}
 const keyOf = (text: string) => createHash('sha1').update(text).digest('hex').slice(0, 12)
 
 // a bot's message on its way: queued as text in the tab's queue (woke: the tab was asleep), or typed now (no text). Two
@@ -35,10 +35,12 @@ export const followNew = (tab: Tab, by: Follower | undefined, prompt?: string) =
 // deliver types it: its turn starts now, and the id of the wait it armed (queue.ts' flight keeps it); back: it never got
 // there (its session ended, Stop all), so that one waits again, its message the first of those alike; by: one that took
 // an armed wait along (or whose own is over by now) gets one of its own
-export function followTyped(tab: Tab, text: string) {
+// nth: which of those alike went (R183: yours, out of a bot's own words)
+export const followAt = (tab: Tab, text: string, nth: number) => !!tab.follows?.some(x => x.state === 'queued' && x.msg === keyOf(text) && (x.nth ?? 0) === nth)
+export function followTyped(tab: Tab, text: string, nth = 0) {
   const same = tab.follows?.filter(x => x.state === 'queued' && x.msg === keyOf(text)) ?? []
-  const f = same.find(x => !x.nth) // none: the first of them was yours, the bot's comes after
-  for (const x of same) if (x.nth) x.nth > 1 ? x.nth-- : delete x.nth
+  const f = same.find(x => (x.nth ?? 0) === nth) // none: that one of them was yours, the bot's is another
+  for (const x of same) if (x.nth && x.nth > nth) x.nth > 1 ? x.nth-- : delete x.nth
   if (f) (f.state = 'armed'), delete f.woke
   if (same.length) save()
   return f?.id
@@ -82,8 +84,8 @@ const drop = (tab: Tab, is: (f: BotFollow) => boolean) => {
 export const followsRead = (ids: readonly string[]) => void (ids.length && state.tabs.forEach(t => drop(t, f => ids.includes(f.id))))
 export const followsOff = (bot: string, tab?: string, thread?: string) => void state.tabs.forEach(t => (!tab || t.id === tab) && drop(t, f => f.bot === bot && (!thread || f.thread === thread)))
 // its own Esc before its next message (laki_send's interrupt): the turn it stops is told to nobody
-const ownEsc = new Map<string, number>()
-export const followInterrupt = (tab: Tab, by?: Follower) => void (by && (ownEsc.set(tab.id, Date.now()), drop(tab, f => f.bot === by.bot && f.state === 'armed')))
+const ownEsc = new Map<string, { bot: string; at: number }>()
+export const followInterrupt = (tab: Tab, by?: Follower) => void (by && (ownEsc.set(tab.id, { bot: by.bot, at: Date.now() }), drop(tab, f => f.bot === by.bot && f.state === 'armed')))
 // the tab closed, or its turn stopped (Esc, ⌃C), while a bot waits on it
 const waits = (tab: Tab) => !!tab.follows?.some(f => f.state !== 'told')
 export function followGone(tab: Tab, at: string | undefined) {
@@ -100,10 +102,31 @@ export function followStopped(tab?: Tab) {
   if (!tab) return
   followHooks.over?.(tab, 'stopped')
   const late = Date.now() - 15_000
-  const own = (ownEsc.get(tab.id) ?? 0) > late
+  const own = (e => (e && e.at > late ? e.bot : undefined))(ownEsc.get(tab.id))
   const why = whys.get(tab.id)
   ownEsc.delete(tab.id), whys.delete(tab.id)
-  if (own) return
+  if (own) { // R183: the other bots that wait on that turn hear it, not the answer to its next message
+    const them = tab.follows?.filter(f => f.state === 'armed' && f.bot !== own).map(f => f.id) ?? []
+    return void (them.length && followHooks.tell?.(tab, 'was stopped by another bot, for a message of its own, before it finished', undefined, 'done', them))
+  }
   if (why && why.at > late) followHooks.tell?.(tab, why.words, undefined, 'working')
   else followHooks.tell?.(tab, 'was stopped (Esc) before it finished', undefined, 'done')
+}
+// R183: its workspace archived or deleted: each bot that still waits on one of its tabs hears it, with what of its never
+// went; then nothing of them waits there any more (a restore starts its agents again, with no one's old words)
+export function followsLeft(ws: Workspace, how: 'archived' | 'deleted') {
+  for (const tab of state.tabs) {
+    if (tab.workspace !== ws.id || tab.kind !== 'agent') continue
+    const by = new Map<string, { bot: string; thread?: string; lost: string[] }>()
+    for (const f of tab.follows ?? []) {
+      if (f.state === 'told') continue
+      const k = `${f.bot} ${f.thread ?? ''}`
+      const x = by.get(k) ?? { bot: f.bot, ...(f.thread && { thread: f.thread }), lost: [] }
+      by.set(k, x)
+      const text = f.state === 'queued' ? tab.queue?.filter(t => keyOf(t) === f.msg)[f.nth ?? 0] : undefined
+      if (text) x.lost.push(text.trim().split('\n')[0].slice(0, 200))
+    }
+    for (const x of by.values()) followHooks.left?.(ws, tab, how, x)
+    for (const k of ['queue', 'queueMine', 'queueSoon', 'queueHeld', 'heldWhy', 'flying', 'follows', 'asked'] as const) delete tab[k]
+  }
 }

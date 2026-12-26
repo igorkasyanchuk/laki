@@ -105,3 +105,8 @@ test('Allow / Deny the newest ask: suggested keys clash with nothing; one of Lak
   assert.equal(hotkeyClash('⌘Q', d), 'Quit')
   assert.equal(hotkeyClash('', d), '') // none set
 })
+
+test('U177: the panes’ keys: ⌃⌘ and an arrow, none taken by another default or a fixed key', () => {
+  const m = keyMap({})
+  for (const id of ['paneLeft', 'paneRight', 'paneUp', 'paneDown'] as const) assert.deepEqual([keyShow(m[id]).replace(/^⌃⌘./, ''), keyClash(id, m)], ['', ''], id)
+})

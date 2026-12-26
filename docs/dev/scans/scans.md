@@ -97,6 +97,11 @@
   R168: `check` takes the workspace (`running`, 'start') before its first await and gives it back in one finally: a Stop
   meanwhile runs no script. R151: a turn that ends while the workspace's check runs is kept by its tab (`again`) and checked after, each tab's by
   itself: the same tree is *skipped*, so every tab's end is told once (`checkEnds`).
+  R182: a check that didn't run is never told as a pass. `checkEnds` say how it ended (checkTurn.ts `CheckEnd`): `skipped`: nothing to
+  check; `unchecked`: it couldn't run (its reviewer failed twice, `check` threw), `CheckRun.why`, no try spent, Check again; `red`: the tree is
+  as another tab's failed check left it: told so, sent nothing, no try. A turn that ends during the setup script waits for it (`setupWait`);
+  one with more in its queue is checked after the last (`checkHooks.later`). A batch's step: `unchecked` holds the batch with why, `red` waits
+  for that check's next end (botBatch.ts `reds`), or runs its own once nobody works on it.
 - Flaky tests (F29, `daemon/flaky.ts`; `check.retryFlaky`): a failed `test` step whose output `testFails` read (not one past its
   time, nor stopped) runs once more when `treeOf` is the check's own tree, before and after: passing, the step passes with
   `flaky` (the names), the first run is in the proof with `flaky` (no failure: `failedNeed`, proofMd), no try is spent and
@@ -152,9 +157,9 @@
   `chatOf` as shares read, `v` moving with it, the newest 400; `{ none }` without a transcript): Reader.tsx over the
   pane's `Term` (still attached; its `active` off meanwhile), `readable` (claude, codex), read again as the daemon's `chat` event says it grew (A5: meters.ts `chatTold`, its transcript watched once read, 250 ms apart at most; the window's focus and the tab's status too; every 1.5 s while chatRead says its file isn't watched, `live` false: a /clear's chat not written yet, an older daemon);
   App's `readMode` (`laki.reader`: `reader` or `term` per tab, unset: `narrow`'s Reader), `.reader-switch`, the tab
-  menu's item; its box is `send` `whenIdle`, its ask `answer`, with Diff.tsx' `AskDiff` over its buttons for an ask's
-  `diff` (App's ask bar: `AskWrap`'s chip; Needs.tsx' card; floater.ts' `diffEl` on the notch's); `@` in its box: PromptInput's `useComplete` with
-  `mentions` (text.ts `mentionsOf`, App's `readerApi`), a line each at send (`withMentions`); your long messages
+  menu's item; its box is `send` `whenIdle`, its ask `answer` (U175: over the box, `.rd-ask`, half the pane at most; the box stays, with its focus, and queues), with Diff.tsx' `AskDiff` over its buttons for an ask's
+  `diff` (App's ask bar: `AskWrap`'s chip; Needs.tsx' card; floater.ts' `diffEl` on the notch's); `@`, `#` and `/` in its box: PromptInput's `useComplete` with
+  the api's `complete` (U173: `completeOf` for its workspace and agent: files first, six at most, then `mentions`: text.ts `mentionsOf`, App's `readerApi`), a line each at send (`withMentions`); your long messages
   fold under `.rd-fold` when they overflow its 10 lines (`You`: measured in a layout effect, scrollHeight past clientHeight, again when the pane's width changes: fabOver's ResizeObserver, `paneW`; under 200 characters and 10 lines never measured), the fade only then (`data-over`). Tested in `test/reader.test.ts`.
   - What it shows (a turn starts at `startsTurn`: your line but one typed into a running turn, `mid`) (`settings.readerTools`: text.ts `readerShown`; unset: `fold`, V90: a finished turn's hidden run is a
     `.rd-work` capsule (readerTurns.ts `workOf`, `workWords`), its lines in ui.tsx' `Fold` by a click, or as they were when
@@ -287,4 +292,4 @@ carries `counts`, its own tally, for LinkPeek.
 
 R91: the artifacts scan reads a storage folder's links file (`.laki-links.json`), its `.url` files and `.canvas/canvas.json` as Laki's own (storageIO.ts `readStorage`): a plain file only, never through a link, a FIFO or a device, 1 MB at most for JSON and 8 KB for a `.url`; one refused is skipped, said once in daemon.log (a `.url` stays a file). The canvas count's fallback lists `.canvas` only when it's a real folder.
 
-E21: each name in the data folder is classified in dir.ts: DATA_SECRETS (a sandboxed agent's Read is denied it, there yet or not), BACKUP_KEEP (`laki backup` carries it) or DATA_PLAIN (neither: temp and trash folders, caches, flags, agents' config folders, and what agents may read: images, files, storage, worktrees). test/docs.test.ts fails on a `join(dir, '<name>')` in src/daemon that's in none of them.
+E21: each name in the data folder is classified in dir.ts: DATA_SECRETS (a sandboxed agent's Read is denied it, there yet or not), BACKUP_KEEP (`laki backup` carries it), BACKUP_PART (by rules of its own: No project's files) or DATA_PLAIN (neither: temp and trash folders, caches, flags, agents' config folders, and what agents may read: images, files, storage, worktrees). test/docs.test.ts fails on a `join(dir, '<name>')` in src/daemon that's in none of them.

@@ -235,25 +235,26 @@ export function CliField({ api, onSkill }: { api: CliApi; onSkill?: () => void }
 // B3: Uninstall Laki (daemon uninstall.ts): each piece Laki put outside its app as a row, looked at as it opens; the data
 // only when ticked. Uninstall (a second click confirms) removes them and stops the daemon; the app then asks to go to
 // the Trash (main's uninstalled). A failed row says why, with its command to copy
-export type UninstallApi = (o: { data?: boolean; worktrees?: boolean; run?: boolean; stop?: boolean }) => Promise<{ rows: UninstallRow[] }>
+export type UninstallApi = (o: { data?: boolean; worktrees?: boolean; scratch?: boolean; run?: boolean; stop?: boolean }) => Promise<{ rows: UninstallRow[] }>
 const ROW_MARK: Record<UninstallRow['state'], string> = { todo: '○', done: '✓', failed: '✕', none: '–', kept: '–', later: '…' }
+const PICKS = { worktrees: 'the worktrees', data: 'my data', scratch: 'No project files' }
 export function UninstallField({ api }: { api: UninstallApi }) {
   const [open, setOpen] = useState(false)
   const [rows, setRows] = useState<UninstallRow[] | null>(null)
-  const [data, setData] = useState(false)
-  const [trees, setTrees] = useState(false)
+  const [pick, setPick] = useState({ data: false, worktrees: false, scratch: false }) // what goes only when ticked
   const [sure, setSure] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const look = (d: boolean, w: boolean) => api({ data: d, worktrees: w }).then(r => (setRows(r.rows), setErr('')), e => setErr((e as Error).message))
+  const look = (o: typeof pick) => api(o).then(r => (setRows(r.rows), setErr('')), e => setErr((e as Error).message))
   const done = rows?.some(r => r.state === 'done')
-  const go = () => (setBusy(true), api({ data, worktrees: trees, run: true, stop: true }).then(r => setRows(r.rows), e => setErr((e as Error).message)).finally(() => setBusy(false)))
+  const go = () => (setBusy(true), api({ ...pick, run: true, stop: true }).then(r => setRows(r.rows), e => setErr((e as Error).message)).finally(() => setBusy(false)))
+  const picked = (Object.keys(PICKS) as (keyof typeof PICKS)[]).filter(k => pick[k]).map(k => PICKS[k])
   if (!open)
     return (
       <div className="row cli-row">
-        <Says title="Uninstall Laki" hint="Removes what Laki put outside its app: the laki command, the agent skills, the background daemon; your repos and worktrees stay" />
+        <Says title="Uninstall Laki" hint="Removes what Laki put outside its app: the laki command, the agent skills, the background daemon; your repos, worktrees and No project files stay" />
         <span className="grow" />
-        <button type="button" onClick={() => (setOpen(true), void look(false, false))}>
+        <button type="button" onClick={() => (setOpen(true), void look(pick))}>
           Uninstall Laki…
         </button>
       </div>
@@ -267,13 +268,9 @@ export function UninstallField({ api }: { api: UninstallApi }) {
           <span className="uninstall-mark" aria-label={r.state}>
             {busy && r.state === 'todo' ? <span className="glyph spin" /> : ROW_MARK[r.state]}
           </span>
-          {r.id === 'data' && !done ? (
+          {r.id in PICKS && r.state !== 'none' && !done ? (
             <label className="grow check">
-              <input type="checkbox" checked={data} disabled={busy} onChange={e => (setData(e.target.checked), setSure(false), void look(e.target.checked, trees))} /> Also delete my data <span className="muted small">{r.detail}</span>
-            </label>
-          ) : r.id === 'worktrees' && r.state !== 'none' && !done ? (
-            <label className="grow check">
-              <input type="checkbox" checked={trees} disabled={busy} onChange={e => (setTrees(e.target.checked), setSure(false), void look(data, e.target.checked))} /> Also delete the worktrees <span className="muted small">{r.detail}</span>
+              <input type="checkbox" checked={pick[r.id as keyof typeof PICKS]} disabled={busy} onChange={e => (p => (setPick(p), setSure(false), void look(p)))({ ...pick, [r.id]: e.target.checked })} /> Also delete {PICKS[r.id as keyof typeof PICKS]} <span className="muted small">{r.detail}</span>
             </label>
           ) : (
             <span className="grow">
@@ -291,7 +288,7 @@ export function UninstallField({ api }: { api: UninstallApi }) {
       {rows && !done && (
         <div className="row-buttons">
           <button type="button" className="danger" disabled={busy} onClick={() => (sure ? void go() : setSure(true))}>
-            {busy ? 'Uninstalling…' : sure ? `Really uninstall${[data && 'my data', trees && 'the worktrees'].filter(Boolean).length ? ` and delete ${[data && 'my data', trees && 'the worktrees'].filter(Boolean).join(' and ')}` : ''}?` : 'Uninstall'}
+            {busy ? 'Uninstalling…' : sure ? `Really uninstall${picked.length ? ` and delete ${picked.join(' and ')}` : ''}?` : 'Uninstall'}
           </button>
           <button type="button" disabled={busy} onClick={() => (setOpen(false), setSure(false), setRows(null))}>
             Cancel
@@ -306,8 +303,8 @@ export function UninstallField({ api }: { api: UninstallApi }) {
 // laki backup / laki restore (daemon dataBackup.ts): Back up… writes laki-backup-<time>.tgz into a folder you pick;
 // Restore… takes a .tgz, says what changes (a dry run), and its Restore restores it (what's here goes aside; Laki restarts)
 type Restore = { dryRun?: boolean; manifest: { laki: string; made: number }; rows: { what: string; now: number; backup: number }[]; dropped: number; aside: string }
-export type BackupApi = { make: (file: string, artifacts?: boolean) => Promise<{ file: string; bytes: number }>; size: () => Promise<{ artifacts: { files: number; bytes: number } }>; restore: (o: { file: string; dryRun?: boolean }) => Promise<Restore> }
-const KINDS: Record<string, string> = { projects: 'Projects', workspaces: 'Workspaces', notes: 'Notes', specs: 'Specs & brainstorms', workflows: 'Workflows', extensions: 'Extensions', aiChats: 'Laki AI chats', prompts: 'Prompts', reviewComments: 'Review comments', bots: 'Bots', recordings: 'Browser recordings', artifacts: 'Artifact files' }
+export type BackupApi = { make: (file: string, artifacts?: boolean) => Promise<{ file: string; bytes: number; left?: { files: number; bytes: number } }>; size: () => Promise<{ artifacts: { files: number; bytes: number } }>; restore: (o: { file: string; dryRun?: boolean }) => Promise<Restore> }
+const KINDS: Record<string, string> = { projects: 'Projects', workspaces: 'Workspaces', notes: 'Notes', specs: 'Specs & brainstorms', workflows: 'Workflows', extensions: 'Extensions', aiChats: 'Laki AI chats', prompts: 'Prompts', reviewComments: 'Review comments', bots: 'Bots', recordings: 'Browser recordings', scratch: 'No project files', artifacts: 'Artifact files' }
 const stampOf = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}`
 export function BackupField({ api }: { api: BackupApi }) {
   const [said, setSaid] = useState('')
@@ -324,7 +321,7 @@ export function BackupField({ api }: { api: BackupApi }) {
       const at = await bridge?.pickFolder()
       if (!at) return
       const r = await api.make(`${at}/laki-backup-${stampOf()}.tgz`, art)
-      setSaid(`Saved ${r.file} (${(r.bytes / 1e6).toFixed(1)} MB)`)
+      setSaid(`Saved ${r.file} (${(r.bytes / 1e6).toFixed(1)} MB)${r.left ? `. Left out: ${r.left.files} files of No project workspaces, ${(r.left.bytes / 1e6).toFixed(1)} MB (200 MB at most, none it can't read; With artifacts takes the rest)` : ''}`)
     })
   const chosen = (f?: File) => {
     const file = f && bridge?.pathOf?.(f)
@@ -334,7 +331,7 @@ export function BackupField({ api }: { api: BackupApi }) {
   return (
     <>
       <div className="row cli-row">
-        <Says title="Back up or restore" hint="Your projects, settings, notes, specs, workflows and their history, extensions and their data, bots, browser recordings, Laki AI chats and review comments in one .tgz. Not in it: keys, sign-ins, extensions' and bots' secrets, logs, worktrees, and the workspaces' artifacts unless you tick them. Kept turns (Undo and rewind history) stay on this Mac. It holds your settings' env values: keep it safe" />
+        <Says title="Back up or restore" hint="Your projects, settings, notes, specs, workflows and their history, extensions and their data, bots, browser recordings, No project files, Laki AI chats and review comments in one .tgz. Not in it: keys, sign-ins, extensions' and bots' secrets, logs, worktrees, and the workspaces' artifacts unless you tick them. Kept turns (Undo and rewind history) stay on this Mac. It holds your settings' env values: keep it safe" />
         <span className="grow" />
         <label className="small" data-tip="What agents kept in the workspaces' storage folders: reports, screenshots, files">
           <input type="checkbox" checked={art} disabled={busy} onChange={e => setArt(e.target.checked)} /> With artifacts{art && <span className="muted"> ({size || 'counting…'})</span>}

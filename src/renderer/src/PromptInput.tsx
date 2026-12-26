@@ -3,7 +3,7 @@
 // a folder dropped in is its path, typed in), and voice: macOS dictation, or Settings › Voice's cloud (voice.ts). Its
 // toolbar, as Claude's: + (images), the mic and its ⌄ (start, the microphone and language, or Voice's settings), then
 // tools (the caller's pickers) on the right. App.tsx passes in how the daemon saves an image and how dictation starts.
-import { Fragment, type ReactNode, type Ref as ReactRef, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
+import { Fragment, lazy, Suspense, type ReactNode, type Ref as ReactRef, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
 import { type ImproveAt, useImprove } from './Improve'
 import { type ActionFile, type ArtPick, stripHidden, type Template, templatesFor, type View } from '../../shared/types'
 import { ArtPicker } from './ArtPick'
@@ -17,7 +17,7 @@ import { mentionText, useRefDrop } from './refDrop'
 import { type AgentCommand, botMentionsOf, completeInto, lineRange, type Mention, completions, keepHow, pathText, type Ref, said, secretName, type Trigger, triggerAt, withPaths } from './text'
 import type { PromptMode, PromptRec, PromptScope } from '../../shared/promptHistory'
 import { promptModes, promptsIn, withRecent } from '../../shared/promptHistory'
-import { askText, Icon, keep, load, type MenuItem, useMenu } from './ui'
+import { askText, closeTo, Icon, keep, load, type MenuItem, openFrom, useMenu } from './ui'
 import { useSecretHint } from './secretHint'
 import { liveUsd } from '../../shared/talk'
 import { cloudVoice, fnOn, historyOpen, liveSet, voiceLive, voiceLiveBy, voiceLiveHere, useHistory, useLevel, useVoice, voiceAgain, voiceAgents, voiceCopy, voiceSendTo, voiceIn, voiceSends, voiceStart, voiceStop } from './voice'
@@ -86,10 +86,28 @@ export function Composer({ size, running, className, ref, children }: { size?: '
     </div>
   )
 }
-// a pasted or dropped picture's thumbnail: × takes it off, the pencil draws on it (the app's screenshot editor); neither: sent
-export const Thumb = ({ i, onRemove, onDraw }: { i: Img; onRemove?: () => void; onDraw?: () => void }) => (
+const MediaBig = lazy(() => import('./ChatMedia').then(m => ({ default: m.MediaBig }))) // out of the first load
+// U171: a box's attached pictures shown big, ← → between them; the box keeps its text, caret and chips (its modal gives
+// the focus back), nothing is sent. One taken off meanwhile closes it
+export function useBig(imgs: Img[]) {
+  const [big, setBig] = useState<string>()
+  const pics = imgs.filter(i => i.url && !i.secret)
+  const at = pics.findIndex(i => i.path === big)
+  return {
+    open: (i: Img) => (el: Element) => openFrom(el, () => setBig(i.path)),
+    view: at >= 0 && (
+      <Suspense fallback={null}>
+        <MediaBig items={pics.map(i => ({ src: i.url!, name: i.path.split('/').pop() ?? 'picture', path: i.path }))} at={at} onClose={() => closeTo(() => setBig(undefined))} />
+      </Suspense>
+    ),
+  }
+}
+// a pasted or dropped picture's thumbnail: a click shows it big (its mousedown leaves the caret where it is), × takes it
+// off, the pencil draws on it (the app's screenshot editor); none of them: sent
+export const Thumb = ({ i, onOpen, onRemove, onDraw }: { i: Img; onOpen?: (el: Element) => void; onRemove?: () => void; onDraw?: () => void }) => (
   <div className="prompt-image" data-tip={i.path}>
     <img src={i.url} alt="" />
+    {onOpen && <button type="button" className="prompt-open" aria-label={`Show ${i.path.split('/').pop()} big`} onMouseDown={e => e.preventDefault()} onClick={e => onOpen(e.currentTarget.parentElement!)} />}
     {onRemove && (
       <button type="button" aria-label="Remove" onClick={onRemove}>
         ×
@@ -199,7 +217,7 @@ export type Complete = {
   templates?: () => Template[]
   commands?: () => Promise<AgentCommand[]> // the agent's own commands and skills, under the templates
   agent?: string // whose commands: another agent's are read anew (the files and refs stay)
-  mentions?: () => Mention[] // @: your workspaces and projects instead of files (Reader's box)
+  mentions?: () => Mention[] // @: your workspaces and projects (bots too in a bot's chat), after the files where it has both (Reader's box)
 }
 
 // @ # / for a text box (PromptInput's, Send later's): the trigger the caret is in (one Esc closed stays closed: shut,
@@ -218,11 +236,11 @@ export function useComplete(box: RefObject<HTMLTextAreaElement | null>, complete
   const agentNow = useRef(complete?.agent) // likewise for the commands: another agent picked meanwhile drops the answer
   agentNow.current = complete?.agent
   useEffect(() => ((read.current = {}), setGot({})), [whose]) // another project or agent picked: not the last one's
-  const source = (t: Trigger | null) => t && (t.ch === '@' ? (complete?.mentions ?? complete?.files) : t.ch === '#' ? complete?.refs : complete?.templates ?? complete?.commands)
+  const source = (t: Trigger | null) => t && (t.ch === '@' ? (complete?.files ?? complete?.mentions) : t.ch === '#' ? complete?.refs : complete?.templates ?? complete?.commands)
   const look = () => {
     const el = box.current
     if (!complete || !el) return
-    const t = el.selectionStart === el.selectionEnd ? triggerAt(el.value, el.selectionStart, complete.mentions?.()) : null // U21: a name's space keeps @ open
+    const t = el.selectionStart === el.selectionEnd ? triggerAt(el.value, el.selectionStart, complete.mentions?.(), !!complete.files || !complete.mentions) : null // U21: a name's space keeps @ open
     const next = t && source(t) ? t : null
     if (!next) setShut(-1) // a space, or the caret out of it: the next one opens again
     const words = (t: Trigger | null) => t && ((t.ch === '@' && lineRange(t.q)?.q) || t.q) // a line range typed after it: the row lit stays
@@ -230,7 +248,7 @@ export function useComplete(box: RefObject<HTMLTextAreaElement | null>, complete
     setTrig(next)
   }
   useEffect(() => {
-    const k = trig?.ch === '@' && complete?.files && !complete.mentions ? 'files' : trig?.ch === '#' ? 'refs' : trig?.ch === '/' && complete?.commands ? 'commands' : ''
+    const k = trig?.ch === '@' && complete?.files ? 'files' : trig?.ch === '#' ? 'refs' : trig?.ch === '/' && complete?.commands ? 'commands' : ''
     const rk = k === 'commands' ? `commands:${complete?.agent ?? ''}` : k // per agent
     if (!k || !complete || Date.now() - (read.current[rk] ?? 0) < 60_000) return
     read.current[rk] = Date.now()
@@ -394,6 +412,7 @@ export function PromptInput(p: {
   local?: boolean // its agent runs on this Mac (not an SSH host's or a codespace's): a file too big to attach goes as its path (keepFile)
   history?: HistScope // U18: where its ↑ history looks first (usePromptHistory)
 }) {
+  const bigOf = useBig(p.images)
   const box = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => {
     const el = box.current!
@@ -631,13 +650,14 @@ export function PromptInput(p: {
       {imp.pill}
       {cmp.menu}
       {histMenu}
+      {bigOf.view}
       {p.images.length > 0 && (
         <div className="prompt-images">
           {p.images.map(i =>
             i.secret ? (
               <SecretChip key={i.path} name={i.secret} onRemove={() => unchip(i)} />
             ) : i.url ? (
-              <Thumb key={i.path} i={i} onRemove={() => unchip(i)} onDraw={() => void drawOn(i)} />
+              <Thumb key={i.path} i={i} onOpen={bigOf.open(i)} onRemove={() => unchip(i)} onDraw={() => void drawOn(i)} />
             ) : (
               <FileChip key={i.path} path={i.path} size={i.size} far={i.far} lines={i.text === undefined ? undefined : linesOf(i.text)} onOpen={i.text === undefined ? undefined : () => pasteOpen(i)} onRemove={() => unchip(i)} />
             ),

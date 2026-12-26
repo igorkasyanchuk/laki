@@ -96,7 +96,7 @@ export async function wsRestack(o: { ws: string; from?: { tab?: string } }, was?
     const agent = tabsOf(ws.id).find(t => t.kind === 'agent' && tracked(t))
     if (!agent) throw new Error(`moving onto ${onto} conflicts (put back as it was): ${why}`)
     const cmd = merges ? `git merge ${target}` : `git rebase --onto ${target} ${tip}`
-    send({ target: agent.id, whenIdle: true, text: follow ? `This branch is on top of ${onto}, which was just moved onto ${parent!.base}. Move it onto ${onto} as it is now (${cmd}), resolve the conflicts keeping what both sides mean, run the tests, then say what you changed. Don't push.` : `This branch was on top of ${parent?.branch ?? 'another branch'}, whose PR is merged into ${onto} now. Move it onto ${onto} (${cmd}), resolve the conflicts keeping what both sides mean, run the tests, then say what you changed. Don't push.` })
+    send({ target: agent.id, whenIdle: true, ...(!follow && { soon: true }), text: follow ? `This branch is on top of ${onto}, which was just moved onto ${parent!.base}. Move it onto ${onto} as it is now (${cmd}), resolve the conflicts keeping what both sides mean, run the tests, then say what you changed. Don't push.` : `This branch was on top of ${parent?.branch ?? 'another branch'}, whose PR is merged into ${onto} now. Move it onto ${onto} (${cmd}), resolve the conflicts keeping what both sides mean, run the tests, then say what you changed. Don't push.` })
     wsLog(ws, `restack: conflicts, over to ${agent.name}: ${why}`)
     return { toAgent: agent.id }
   }

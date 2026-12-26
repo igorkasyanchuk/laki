@@ -6,7 +6,7 @@ A macOS app for running coding agents (Claude Code, Codex, Antigravity, Grok, Op
 git worktree. You get a sidebar of projects and workspaces, tabs per workspace, real terminals you can split
 into panes, and live agent status (running, waiting for you, finished). It also has a follow-up queue, a
 side panel (files, changes, review), a Run button, dev servers, listening ports, PRs and ship. Agents keep running when you quit the app;
-*Laki › Quit Laki Completely* stops them too (they resume next time).
+*Laki › Quit Laki Completely* stops them too (they resume next time): it lists what that ends (agents, commands, scripts, bots, workflows) and asks, only when something runs. With terminals in the pty host it also offers *Quit, Keep Terminals Running*.
 
 Electron + a terminal-host daemon (node-pty + @xterm/headless) + React + xterm.js, the same shape as Superset.
 
@@ -95,6 +95,13 @@ changing it: [AGENTS.md](../AGENTS.md).
   *Leave it stopped* or *Remove the cap*. What you send meanwhile waits in the queue. Agents can lower a cap, never raise
   it; a workflow's own budget holds too, whichever comes first. With no meter for its agents the cap says *not measured*.
   A tab you close keeps counting: what its chat cost stays in the workspace's spend.
+- **Global spend cap** (all agents paused): Settings › Notifications › *Spend cap for 10 minutes*, $15 unless you change it. It counts
+  what every agent on this Mac spent in the last 10 minutes, all workspaces together, at API prices. Past it, new turns
+  are paused everywhere, running ones stop as their tool call ends, what you send waits, and one notice says who spent
+  most: *Go on* lets them run (the 10 minutes count from zero), *Change the cap* opens the setting. A long turn that
+  still runs pauses the rest only at twice the cap. It lifts by itself as the last 10 minutes come under it. A project
+  (Settings › its name › *Spend cap for 10 minutes*) or a bot (its Settings › Limits) can have its own: then its agents
+  count apart, and past it only they stop. *Daily spend cap*, beside it, holds everyone till tomorrow. Only you set these.
 - **Cost warning**: Settings › Notifications › *A workspace costs over $5, then $20* (off until you turn it on; the
   amounts are yours). A workspace whose agents' chats pass the first amount (at API prices, its tabs together) shows its
   cost in the status bar in yellow and a yellow `$` on its row; past the second, red. Laki tells you once at each amount,
@@ -109,7 +116,8 @@ changing it: [AGENTS.md](../AGENTS.md).
   `~/code` (else beside your last project), `git init` with a README as its first commit, added as a project, its
   new-workspace page open. An empty folder already there is taken; one with files in it is refused.
 - **Stop all agents**: ⌘K › *Stop all agents* (File menu too; give it a key in Settings › Keys) names the turns under
-  way, asks once and interrupts each (Esc; nothing is closed). A queue it held shows *Resume queue*.
+  way, asks once and interrupts each (Esc; nothing is closed). A queue it held shows *Resume queue*. So does one
+  behind a turn that failed (an API error): what you wrote waits, till you resume it or a turn ends well.
 - **Recent actions**: ⌘K › *Recent actions* has the last half hour's *Undo* (an archive, a revert, a removed template) and
   the errors whose message you missed, after it went.
 - **Drafts**: ⌘K › *Drafts* lists what's typed in each tab's box and not sent (*This workspace* or *All*): its workspace,
@@ -138,6 +146,9 @@ changing it: [AGENTS.md](../AGENTS.md).
   ⋯) drawn by macOS itself, with its look, keys and VoiceOver; a color is a *Color* submenu. Other menus stay Laki's.
 - **Simple row**: Settings › Layout › Sidebar rows › *Simple row* (off by default) makes a workspace's row its name
   and one next-step chip, or the turn's time while its agent works; the other marks show on hover and in its card.
+- **Someone pushed to its PR**: commits its PR's branch on GitHub has and the worktree hasn't (another person's, a bot's, a
+  suggestion committed there) show as *↓n* on its row and a strip over its agent's box, with whose and what; *Pull*
+  (`laki update <ws> --pull`) fast-forwards or merges them in, or asks its agent when they conflict. Never a rebase or a push.
 - **Behind the base**: *↓n* beside the branch in the status bar counts the commits its base has that it hasn't (as
   your clone has the base: no fetch). A click: *Update* merges the base in when that's clean, or hands the conflicts
   to its agent; *Rebase onto …* asks first when the branch has a PR. Laki never pushes it. When merging it in would
@@ -1325,7 +1336,8 @@ and who uses it (Laki AI, Telegram, each bot); *Test* asks it to say OK and show
 no MCP, so it can't use Laki's tools. A bot's *Runs with* picks from the same list. Its *At its limit* list (three at
 most, in order) is where a turn goes when that backend says it's at its plan's limit: the next one that can (one that
 can't keep the bot's level, as codex exec for Ask me, is skipped, said why), a line in its chat, then back on its own
-once the limit resets.
+once the limit resets. With none left it waits: its workspaces' news and what it's given keep till the reset (none said: an hour,
+then longer), said once in its chat and a notice (*Run on…*, *Try now*); your own message still asks it at once.
 
 *Steps* (unset: 20) caps the rounds of tool calls one ask may make. *Keep pasted images* (Settings › AI › *Pasted
 images*: 30 days unless changed) is how long Laki keeps what you paste into its chats and new workspaces' prompts, files you attach too. *Show costs ($)* (Settings › AI › Spending, on by
@@ -1890,7 +1902,7 @@ refuses it.
 *Archive workspace when its PR merges* (Settings › *Git & worktrees*, off by default): the next check after a merge
 archives the workspace, if it's clean: nothing uncommitted (in a submodule too, nor a commit there not pushed), no ignored file of its own (a `.env`
 your checkout hasn't got the same, in a submodule too; `node_modules`, `dist` and other folders a setup makes again don't count), no commit
-the PR doesn't have, no agent at work. Once per PR: *Undo* in the message brings it back for good. One that can't go
+the PR doesn't have, no agent at work, no message still queued for one. Once per PR: *Undo* in the message brings it back for good. One that can't go
 says *merged* in the sidebar, and its log says why. Archiving by hand lists the same before you confirm.
 
 *Archive workspaces untouched for* (the same section, off by default; 3, 7, 14 or 30 days): a worktree with no prompt, no
@@ -1950,7 +1962,7 @@ never the last prompt.
 In a plain folder (or without a worktree), whose own workspace is there already, an agent or a prompt makes another
 session beside it, in the same folder, named after the prompt; *No agent* gives the folder's own back. A new
 workspace is never hidden: a folded project or group holding it, or the one you were on, opens. The prompt:
-- paste a screenshot (⌘V), drop image files on it, or pick them with ＋; each shows as a thumbnail, and its path
+- paste a screenshot (⌘V), drop image files on it, or pick them with ＋; each shows as a thumbnail (a click shows it big before you send: ← → the others, the wheel or a pinch zooms, *100%*; Esc, and the box is as it was), and its path
   goes after your text. Any other file (a PDF, a log, a zip; up to 25 MB) goes the same way, as a chip with its name and
   size (✕ takes it off): Laki keeps a copy for the agent to open, for as long as pasted images (Settings › AI); a path
   with a space goes in quotes. A file over 25 MB (a picture over 20 MB) goes as its own path when the agent is on this
@@ -2415,7 +2427,7 @@ when it changed and how many of its checklist's steps are ticked (*3/7 steps*: a
 opens one alone, the page's whole width, with the way back as breadcrumbs at the top (*Specs & Brainstorms › the
 spec*). The ⤢ at the top (⌘⇧⏎) puts the
 page alone in the window, without the sidebar; the width button beside it goes normal, wide, full. It saves as you type,
-⌘S at once; Esc doesn't close it (the ✕ or another page does). A misspelled word's right click offers fixes. In a
+⌘S at once; Esc doesn't close it (the ✕ or another page does). A right click on text (here and anywhere in Laki's windows) has macOS's own menu: a misspelled word's fixes, Cut, Copy, Paste, Paste and Match Style, Select All; on selected text Look Up, Copy and Speech; its Writing Tools and Services too. In a terminal: Copy and Paste. In a
 diagram's editor Esc does nothing, ⌘S saves, and *Close* asks before dropping changes. Each is a folder outside your repo and its worktrees,
 `<data>/plans/<project>/specs|brainstorms/<name>/`: `spec.json` (the editor's), `README.md` (the same as Markdown,
 written on each save: what agents read; a diagram is its nodes and edges, with its picture in `files/`) and the files
@@ -3058,7 +3070,7 @@ anything else, or a picture on the web, stays a link.
 ### One next step
 
 The first item of a workspace's ⋯ menus (the toolbar's, its row's, its right click) is the one thing it needs from you now: *Answer claude* or *Approve the plan*
-while an agent waits, *Fix the failing check*, *Resolve conflicts*, *Fix CI*, *Address the review*,
+while an agent waits, *Fix the failing check*, *Resolve conflicts*, *Fix CI*, *Address the review*, *Ask <reviewer> again*,
 *Merge #42* once checks pass, *Review changes* when the agent is done, *Ship* when there's something to ship, *Archive*
 once its PR is merged or closed (Archive asks first). To go on working there instead, a card above its agents' prompts
 says *PR #148 merged. The next message can start on laki/login-followup, from main*: *Continue on a fresh branch* makes
@@ -3414,7 +3426,7 @@ folders, sites, vault, tools and Never ask me are set in the app.
 **Easier day to day:**
 
 - **Commands**: `/` in its box lists them, with your prompt templates: `/task <text>` adds a task, `/tasks` opens its
-  Tasks, `/fresh` starts a fresh chat (the old one under *Previous chats*; not while it asks you something or a message
+  Tasks, a long chat keeps its newest 600 lines here and the older ones behind *n earlier messages* at its top, `/fresh` starts a fresh chat (the old one, whole, under *Previous chats*; not while it asks you something or a message
   waits), `/snooze 30m`, `2h` or `off`, `/stop`. Laki runs them: no turn, no cost, while it works too.
 - **Quick prompts** (Settings › General): up to 8 chips over its box; a click sends one, ⌥-click puts it in the box
   first. Each starter comes with two.
@@ -3697,6 +3709,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | ⌃Tab | the workspace you were in before; Tab again with ⌃ held goes further back |
 | ⌘J | the next that needs you, across workspaces: a tab, a window an agent put up, a bot or a workflow run that asks, then the tabs done unseen |
 | ⌥⌘⏎ | Send and next: in the Reader's box it sends, in an agent's terminal it presses ⏎ for you; then the next tab that needs you, never the one you just answered (none left: "That was the last one"). The Reader's Send ▾ has it too |
+| ⌃⌘← → ↑ ↓ | In a split tab: the focus to the pane on that side, its edge lit a moment (none there, or a page over the panes: the keys go to what has the focus) |
 | ↑ ↓ ← → Home End (the sidebar's list focused) | move between projects, groups and workspaces; → opens a folded one, ← folds it or goes up; Enter opens, Space picks, ⇧F10 or the Menu key its menu (one Tab stop: the selected row) |
 | ⇧A (a Needs you card focused) | Allow all (it lists each first) |
 | ⌘G | the workspace's next step (first in its ⋯) |
@@ -4762,7 +4775,7 @@ laki new app --preset codex --base develop --name dark
 laki new app --on dark --name dark-tests              # stacked: on the workspace dark's branch; once its PR merges, Move onto its base (⋯ › Fold the stack into this workspace… on dark: the ones on it, their commits onto its branch, their PRs closed as folded, they archived; a conflict, uncommitted changes in any of them, or new files in one on it, moves nothing)
 laki restack dark-tests --all                          # dark merged: dark-tests onto its base, then the ones stacked on it, each onto the one below; an open PR's branch pushed again unless it has a secret or changed a git hook (then: ship it)
 laki new app --model opus --effort high --prompt "…"   # the agent's model and effort
-laki new app --issue https://github.com/o/app/issues/12 # a GitHub issue as the prompt (gh; a GitLab project's: --issue 12, glab)
+laki new app --issue https://github.com/o/app/issues/12 # a GitHub issue, its text and comments, as the prompt (gh; a GitLab project's: --issue 12, glab); --no-comments: its text alone
 laki new app --pr 57 --prompt "address the review"     # a worktree on PR #57's branch (gh pr checkout, forks too)
 laki new app --link 57 --prompt "review it"            # about PR #57 without its branch: its status, checks and author
 laki new app --fan claude,codex --prompt "…"            # a race: a worktree each, Compare in the app
@@ -4787,8 +4800,9 @@ laki spend <ws> [--time] [--json]          # where a workspace's tokens went: fi
 laki events [--json] [--ws <ref>]... [--type a,b] [--once] [--timeout <s>]   # Laki's events as they happen, a line each (extensions' events; never starts Laki; exit 3: --timeout passed)
 laki watch [ws] [--json] [--events turn,ask,pr,ship]   # a workspace's (or every one's) turns, asks (turn.waiting) and PRs as they happen, a timed line each, or NDJSON with --json; Ctrl-C ends it (exit 0); never starts Laki
 laki can <agent|phone|telegram|client> [method] [--json]   # what that caller may call of Laki's API, in groups (an agent: as it is, its own workspace or tab only, never, each with why); with a method, its one line; read from the daemon's own table, no daemon needed
-laki send fix-the-login "now add tests"                 # queued while it works (--queue, the default); typed in when the turn ends
-laki send fix-the-login --steer "skip the e2e tests"    # into its running turn (Claude Code, Codex); others are stopped first
+laki send fix-the-login "now add tests"                 # into its running turn (Claude Code, Codex), others as the turn ends
+laki send fix-the-login --queue "then the changelog"    # waits for the turn's end
+laki send fix-the-login --steer "skip the e2e tests"    # now: an agent that takes nothing mid-turn is stopped first
 laki send fix-the-login --interrupt "stop: rebase first" # its turn stopped (Esc), then sent; the reply says which happened
 laki send --to fix-the-login,api-cache "rebase on main"  # the same to each workspace's agent: a line each, exit 1 if any wasn't sent
 npm test 2>&1 | laki send fix-the-login -               # -: the text from stdin (1 MB at most); laki new --prompt - too
@@ -4917,12 +4931,12 @@ laki open src/app.ts:42                                 # that file in Laki's pr
 laki version                                            # this CLI's version; with the daemon running, its version and API too
 laki mcp                                                # an MCP server on stdio (below); --all: every tool listed
 laki completion zsh                                     # tab completion: eval "$(laki completion zsh)" in ~/.zshrc
-laki stop [--keep]                                      # stop the daemon (agents resume when it starts again); --keep: terminals in the pty host go on
-laki backup <file.tgz> [--artifacts] [--dry-run]        # your data in one file: projects, settings, notes, specs, workflows and their history, extensions and their data, bots, browser recordings, Laki AI chats, review comments, each workspace's shared facts; --artifacts: the workspaces' artifacts too, their size said first (no keys, secrets, sign-ins or logs; kept turns stay on this Mac)
+laki stop [--keep] [--yes]                              # stop the daemon (agents resume when it starts again); --keep: terminals in the pty host go on; on a terminal it says what that ends and asks (--yes: it doesn't)
+laki backup <file.tgz> [--artifacts] [--dry-run]        # your data in one file: projects, settings, notes, specs, workflows and their history, extensions and their data, bots, browser recordings, No project workspaces' files (200 MB at most without --artifacts), Laki AI chats, review comments, each workspace's shared facts; --artifacts: the workspaces' artifacts too, their size said first (no keys, secrets, sign-ins or logs; kept turns stay on this Mac)
 laki restore <file.tgz> [--dry-run] [--force]           # put a backup back (what's here goes aside first; Laki restarts); --dry-run: what would change
 laki sync [status] | now|pull|push [--send]             # settings, workflows and extensions with your other Mac, through a private git repo; pull: only bring in, push: only send; --send: past the secret check
 laki sync connect <repo> [--first merge|theirs] | create <name> | finish | undo | stop   # connect (owner/name or a git URL) or make one on GitHub; after a conflict: finish or undo
-laki uninstall [--yes] [--data] [--worktrees]           # remove what Laki put outside its app (the laki command, agent skills, the daemon); asks first
+laki uninstall [--yes] [--data] [--worktrees] [--scratch]   # remove what Laki put outside its app (the laki command, agent skills, the daemon); asks first; --scratch: No project workspaces' files too (Laki has the only copy: kept otherwise, even with --data)
 laki daemon                                             # run the daemon in the foreground
 laki serve --tailscale                                  # headless: the daemon and remote access (headless.md)
 laki remote | remote stop                               # remote access's link (and PIN) | stop it
@@ -5199,7 +5213,7 @@ laki tab fix-login --cmd "npm test -- --watch"
 # a second agent in a workspace that exists, on its own prompt (--name, --model, --effort, --perm, --fast, --sandbox|--no-sandbox)
 laki tab fix-login --preset codex --name "codex review" --prompt "Review what claude changed here"
 
-# try another approach without losing this one: a new branch with the same chat
+# try another approach without losing this one: a new branch with the same chat and files, uncommitted ones too
 laki fork fix-login
 
 # a nightly agent in a fresh worktree, named by its date
