@@ -58,7 +58,7 @@ import { CRASH_N, safeCrash, safeLeave, safeOn, safeStart, safeStop, stopGrace }
 import * as scheduleMod from './schedule.ts'
 import * as hostsMod from './hosts.ts'
 import * as prMod from './pr.ts'
-import { copiedKeys, copiedTick, copiedUpdate } from './copied.ts'
+import { copiedKeys, copiedTick, copiedUpdate, envAct } from './copied.ts'
 import * as filesMod from './files.ts'
 import * as remoteMod from './remote.ts'
 import * as e2e from './e2e.ts'
@@ -791,6 +791,7 @@ const api = {
   commits: (p: { ws: string }) => filesMod.commits(p.ws), // the side panel's Commits: what the branch adds, each pushed or not
   commitDiff: (p: { ws: string; sha: string }) => filesMod.commitDiff(p.ws, p.sha),
   copiedUpdate: (p: In<typeof copiedUpdate>) => copiedUpdate(p), // { ws, files? } | { project }: copied files the checkout changed, copied again (copied.ts)
+  envMissing: (p: In<typeof envAct>) => envAct(p), // F119: { ws, act: add, skip or copy, file, key, value? }: a key the workspace's .env lacks (yours: the value goes to its file only)
   copiedKeys: (p: In<typeof copiedKeys>) => copiedKeys(p), // { ws, file }: an .env's keys that differ, by name
   prRerun: (p: In<typeof prMod.prRerun>) => prMod.prRerun({ ws: p.ws, ...(typeof p.check === 'string' && { check: p.check }) }), // { ws, check? }: a failed check's run again (none: every failed one)
   prDraft: (p: In<typeof prMod.prDraft>) => prMod.prDraft({ ws: p.ws, draft: p.draft === true }), // { ws, draft }: Convert to draft / Ready for review
@@ -1103,9 +1104,7 @@ const api = {
     for (const t of [...core.state.tabs])
       try {
         core.closeTab(t.id)
-      } catch (e) {
-        log(`testReset ${t.id}: ${(e as Error).message}`)
-      }
+      } catch (e) { log(`testReset ${t.id}: ${(e as Error).message}`) }
     for (const w of core.state.workspaces.filter(w => w.kind === 'worktree')) await core.wsRm(w.id).catch(e => log(`testReset ${w.id}: ${(e as Error).message}`))
     for (const k of Object.keys(core.state)) delete (core.state as Record<string, unknown>)[k]
     Object.assign(core.state, structuredClone(BORN))
@@ -1754,9 +1753,7 @@ async function runAsk(p: Params, what: 'stop' | 'delete') {
   const ws = core.state.workspaces.find(w => w.id === (r.ws ?? r.pick))
   try {
     if (ws && ownWs(me, ws, '')) return
-  } catch {
-    throw new Error(`no workflow run ${r.id}`)
-  }
+  } catch { throw new Error(`no workflow run ${r.id}`) }
   await rmAsk(p, `${what} the workflow run ${r.id} (${String(r.flow.name ?? r.workflow).slice(0, 80)})`, what === 'stop' ? 'Its agents stay as they are, in their tabs.' : 'It goes off the list; its workspace and tabs stay.')
 }
 // an agent's restore of an archived workspace: its tabs start again as they were (their profiles, terminals, its .env
@@ -2084,9 +2081,7 @@ const server = createServer(async (req, res) => {
       const { cookie, ...out } = remoteMod.remotePin(JSON.parse(body) ?? {}, { cookie: req.headers.cookie, ua: String(req.headers['user-agent'] ?? '').slice(0, 400), ip: ipOf(req) })
       if (cookie) res.setHeader('set-cookie', cookie) // HttpOnly: the page never reads it
       return reply(200, out)
-    } catch (e) {
-      return reply(200, { error: (e as Error).message })
-    }
+    } catch (e) { return reply(200, { error: (e as Error).message }) }
   }
   // M4: a paired device's notification's taps (/tap: nonce:n:sig, as ntfy's), and its Web Push from a page before
   // pushSub (/push: pushSub's params in clear): from the page's origin, with the device's cookie (remoteMod.deviceOf: a
@@ -2105,9 +2100,7 @@ const server = createServer(async (req, res) => {
     if (req.url === '/tap') return phoneMod.tapIn(body).then(() => reply(200, { ok: true }), e => reply(400, { error: (e as Error).message }))
     try {
       return reply(200, pushSub(id, JSON.parse(body || '{}') ?? {}))
-    } catch (e) {
-      return reply(400, { error: (e as Error).message })
-    }
+    } catch (e) { return reply(400, { error: (e as Error).message }) }
   }
   if (req.method !== 'POST' || req.url !== '/rpc') return reply(404, { error: 'not found' })
   // S12: a tab's own token (LAKI_TAB_TOKEN, this start's: core's spawnTab) is as good as ours, and an agent tab's says
@@ -2162,9 +2155,7 @@ const server = createServer(async (req, res) => {
     if (method === 'appPair') return reply(200, !far && !mine && !client && !app && (await core.appPeer(req.socket.remotePort ?? 0)) ? { result: { token: appToken } } : { error: "only Laki's app gets its token" })
     // remote access's: a Conn of its own (no socket to look up), its device's for D7's level
     reply2(200, { result: (await (far ? call(method, params, { id: 0, remote: true, ...(device && { device }), send: () => {} }) : call(method, params, undefined, false, req.socket, mine?.kind === 'agent' ? mine : undefined, app, client))) ?? null })
-  } catch (e) {
-    reply2(200, { error: (e as Error).message })
-  }
+  } catch (e) { reply2(200, { error: (e as Error).message }) }
 })
 // R61: no limit of node's on a whole request (a consult's answer takes 10 minutes): its headers still have 30 s, its body
 // BODY_MS, and a handler its caller's own time
@@ -2349,9 +2340,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
         const answer = !!c.remote && remoteMod.levelOf(c.device) === 'answer'
         try {
           if (sock) await crossAsk(await whoCalls(sock, 'attach', { target: m.params?.tab }, undefined, apps.has(c)), 'screen') // another workspace's terminal: asked, as a screen read
-        } catch (e) {
-          return c.send({ id: m.id, error: (e as Error).message })
-        }
+        } catch (e) { return c.send({ id: m.id, error: (e as Error).message }) }
         try {
           if (!answer) resourcesMod.wake(m.params?.tab) // a look wakes an agent put to sleep
         } catch (e) {
@@ -2372,9 +2361,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
       try {
         const result = await call(m.method, m.params, c)
         if (m.id !== undefined) c.send({ id: m.id, result: result ?? null })
-      } catch (e) {
-        if (m.id !== undefined) c.send({ id: m.id, error: (e as Error).message })
-      }
+      } catch (e) { if (m.id !== undefined) c.send({ id: m.id, error: (e as Error).message }) }
     })
     ws.on('close', () => {
       core.clients.delete(c)
@@ -2566,9 +2553,7 @@ function shutdown(keep: unknown = false) {
   safeStop() // a clean stop: no crash (safe.ts)
   try {
     screensMod.screensSave(true) // #S1: each shell tab's screen, for the next start
-  } catch (e) {
-    log('keeping screens', e)
-  }
+  } catch (e) { log('keeping screens', e) }
   const ends: Promise<unknown>[] = [] // what the exit waits for (stopGrace): the terminals' ends, the host's frames written out, the last log lines
   for (const s of core.sessions.values()) if (!kept || !(s.pty instanceof HostPty)) (s.exited || ends.push(new Promise(r => s.pty.onExit(r))), s.kill())
   if (botWork.procsLive()) ends.push(botWork.procsStopAll(stopGrace(1) - 100)) // R29: bots' background commands, SIGKILL past it
@@ -2578,9 +2563,7 @@ function shutdown(keep: unknown = false) {
   core.sessions.clear() // their exits aren't ones to act on (onExit)
   try {
     core.saveStop() // what's waiting written now, nothing after: a restore's staged state.json moves in as it ends (backupMod.apply)
-  } catch (e) {
-    log('state not saved', e)
-  }
+  } catch (e) { log('state not saved', e) }
   rmSync(join(dir, 'daemon.json'), { force: true })
   const restoring = backupMod.restoring() // the lock kept until it's moved in: a daemon started meanwhile stops at once
   if (!restoring && lockNow()?.pid === process.pid) rmSync(lockPath, { force: true }) // ours only: another daemon's (one that took it) stays

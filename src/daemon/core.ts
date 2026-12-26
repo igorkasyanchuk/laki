@@ -64,7 +64,7 @@ import { mailDrop, taskLeft } from './mailbox.ts'; import { turnDrop } from './t
 import { diagRedact as redactDiag } from '../shared/secrets.ts'
 import { agentLogDrop } from './agentLog.ts'
 import { busyLoad, worked } from './worked.ts'
-import { copiedOf } from './copied.ts'
+import { copiedOf, envMissingOf } from './copied.ts'
 import { envRestore, envRetry, envUnread } from './envKeys.ts'
 import { keysHeld, keysLeft, keysLocked, keysWhere, onKeys, setHeadless } from './keychain.ts'
 import { fromIssue } from './issueStart.ts'
@@ -857,7 +857,7 @@ function wsView(w: Workspace, c = projectConfig(w), proj = state.projects.find(p
     overlaps: collisions.get(w.id),
     check: checks.get(w.id),
     proof: proofs.get(w.id),
-    annotAt: annotAt.get(w.id), copied: copiedOf(w.id), // copied.ts: copied files the checkout changed since
+    annotAt: annotAt.get(w.id), envMissing: envMissingOf(w.id) /* F119 */, copied: copiedOf(w.id), // copied.ts: copied files the checkout changed since
     // its storage folder's files and links, the viewer's keys
     artifacts: artifacts.get(w.id),
     links: links.get(w.id), canvas: canvases.get(w.id), // #8: its canvas's frames

@@ -15,6 +15,7 @@ import { agentOf, type At, broadcast, busyShells, changed, prChanges, exec, find
 import { agentSaid } from './worked.ts'
 import { FLOW_ENDED } from '../shared/workflow.ts'
 import { fenced } from '../shared/fence.ts'
+import { envScan } from './envMissing.ts'
 import { diff, genMark, inside, MAX_TEXT, mergeCheck, mergeClean, scanStats, textOf } from './files.ts'
 import { ghRepo } from './codespace.ts'
 import { away, csRefresh, HERE, readHostCfgs, slot } from './hosts.ts'
@@ -1199,7 +1200,7 @@ export async function wsUpdate(o: { ws: string; how?: unknown; fetch?: boolean /
   const locks = async (did: string) => {
     const lock = was ? (await git(ws, 'diff', '--name-only', '-z', was, 'HEAD').catch(() => '')).split('\0').filter(f => LOCKFILE.test(f) && !outOfCone(ws, f)).map(pathShown) : []
     wsLog(ws, `update: ${did}${lock.length ? `; changed: ${lock.slice(0, 5).join(', ')}` : ''}`)
-    void scanStats(ws.id)
+    void scanStats(ws.id), void envScan(ws).catch(() => {}) // F119
     return lock.length ? { lock } : {}
   }
   if (o.how === 'rebase') {

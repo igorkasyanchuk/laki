@@ -12,6 +12,7 @@ import { Backdrop } from './Backdrop'
 import { BrowserPane } from './Browser'
 import { AgentLive } from './AgentLive'
 import { WakeStrip } from './WakeStrip'
+import { EnvStrip } from './EnvStrip'
 import { BranchStrip, CheckStrip, FollowupStrip, GitOpStrip, PullStrip, GoalStrip, HookStrip, InstallStrip, LaterStrip, McpStrip, SchedStrip, wsTasks, PlanStrip, QueueStrip, Ready, SecretStrip, SetupStrip, ShowStrip, SignInStrip, SuggestStrip, StarLaki, Welcome, WorkersDock } from './panels'
 import { Glyph as ExtGlyph, inWs, status as extStatus, WidgetBody, WidgetPanel } from './Widgets'
 import { type DbRows, edited, type FileContent, FilePreview, fileNoteText, type FilesRoot, SidePanel } from './SidePanel'
@@ -235,6 +236,7 @@ export function bodyOf(app: AppCtx) {
                         {t.kind === 'agent' && (w => w && <BranchStrip ws={w} onAct={bridge && (act => call('branchCard', { ws: w.id, act }).catch(fail))} />)(view?.workspaces.find(x => x.id === t.workspace))}
                         {t.kind === 'agent' && bridge && hasCap(view, 'ws.followup') && (w => w && w.kind === 'worktree' && !w.archived && !w.host && <FollowupStrip key={w.id} ws={w} busy={(at => (at.includes('running') ? 'running' : at.includes('waiting') ? 'waiting' : undefined))(view.tabs.filter(x => x.workspace === w.id && x.kind === 'agent').map(x => x.status))} onGo={() => call<{ branch: string; carried: number }>('wsFollowup', { ws: w.id }).then(r => done(`On ${r.branch} now${r.carried ? `, ${r.carried} later commit${r.carried === 1 ? '' : 's'} with it` : ''}`), fail)} />)(view?.workspaces.find(x => x.id === t.workspace))}
                         {t.kind === 'agent' && (w => w?.remoteAhead && <PullStrip ahead={w.remoteAhead} onPull={() => pullWs(w)} />)(view?.workspaces.find(x => x.id === t.workspace))}
+                        {t.kind === 'agent' && !api.answerOnly && (w => w?.envMissing && <EnvStrip list={w.envMissing} act={o => api.call('envMissing', { ws: w.id, ...o })} />)(view?.workspaces.find(x => x.id === t.workspace))}
                         {t.kind === 'agent' && (w => w && <GitOpStrip ws={w} onAct={how => gitOpAct(w, how)} onHand={bridge && hasCap(view, 'conflicts') ? () => setDialog({ conflicts: w.id }) : undefined} />)(view?.workspaces.find(x => x.id === t.workspace))}
                         <ShowStrip tab={t} onClose={() => void call('showDone', { tab: t.id }).catch(() => {})} onCopy={copy} view={v => (w => !!w && !!artPage(w, v.path, v.wt))(view?.workspaces.find(x => x.id === v.ws)) ? () => setArtView(v) : undefined} />
                         {(w =>

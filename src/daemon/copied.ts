@@ -11,6 +11,8 @@ import { dirname, join } from 'node:path'
 import type { Project, Workspace } from '../shared/types.ts'
 import { writeAtomic } from '../shared/conn.ts'
 import { changed, findWs, state, within, wsLog } from './core.ts'
+import { envScan, envTick } from './envMissing.ts'
+export { envAct, envMissingOf } from './envMissing.ts'
 import { storageOf } from './storage.ts'
 import { readStorage } from './storageIO.ts'
 
@@ -41,6 +43,7 @@ function keep(ws: Workspace, r: Record<string, Rec>) {
 // copyIncludes' end: what the worktree has of the list now, as the checkout has it (copied now, or before: a spare's, a
 // restore's), kept. The spare worktree keeps nothing: its workspace, once taken, does
 export function copiedKeep(proj: Project, ws: Workspace, rels: Iterable<string>) {
+  void setTimeout(() => void envScan(ws).catch(() => {}), 500).unref() // F119: once its first files are in; the tick says a failure
   if (proj.host || ws.codespace !== undefined || ws.id.endsWith('.spare')) return
   const r: Record<string, Rec> = {}
   const was = recsOf(ws)
@@ -56,6 +59,7 @@ export function copiedKeep(proj: Project, ws: Workspace, rels: Iterable<string>)
 
 // each minute (main.ts' ticks): every live local worktree's copied files against its checkout's
 export function copiedTick() {
+  envTick()
   let moved = false
   for (const ws of state.workspaces) {
     const p = state.projects.find(x => x.id === ws.project)

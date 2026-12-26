@@ -465,3 +465,5 @@ needs no bump: `settingsSet` keeps any field.
 456: `answer`'s `note`: the user's words go with a yes too, from Needs you and the Reader (C48)
 457: `queueSet`'s `places`: several old places for a merged message (C49)
 458: a tab's `ended`, the `script` event, `script.done` for extensions, `settings.notifyOn.script`, `webhook.script`, `tabBell` for shells and scripts (F117; cap `script.end`)
+459: a workspace's `envMissing` (names only) and the `envMissing` method: add, skip, copy (F119)
+460: `issueList`'s `q` (words or a number, closed too) and `count` (with how many are open) (F120)

@@ -39,7 +39,7 @@ changing it: [AGENTS.md](../AGENTS.md).
   `$PORT` alone: a server on any other port isn't found, shown or stopped. Each also has an
   address of its own for its `$PORT`, `http://<workspace>.<project>.localhost:5254` (in every tab as `$LAKI_URL`; the
   Preview and the status bar's globe open it), so two workspaces' sign-ins and storage never mix; the plain
-  `localhost:$PORT` still works (Settings › Terminal › *Workspace addresses* turns them off). Files git ignores that a worktree needs (`.env`…) are copied in (`.worktreeinclude`); when the checkout's copy changes later, Info says the workspace's is behind, with *Update* (the project's page: *Update all n*), and one changed in both is overwritten only after you say so (an `.env`'s *Keys* lists the keys that differ, never their values), and a repo's submodules are checked out before setup (Project settings › Worktrees to turn it off).
+  `localhost:$PORT` still works (Settings › Terminal › *Workspace addresses* turns them off). Files git ignores that a worktree needs (`.env`…) are copied in (`.worktreeinclude`); when the checkout's copy changes later, Info says the workspace's is behind, with *Update* (the project's page: *Update all n*), and one changed in both is overwritten only after you say so (an `.env`'s *Keys* lists the keys that differ, never their values), a key the repo's `.env.example` asks for that the workspace's `.env` lacks is said over the box (*Add…*, masked, or *Not needed*), and a repo's submodules are checked out before setup (Project settings › Worktrees to turn it off).
 - **Agents**: Claude Code, Codex, Antigravity (Google's `agy`, Gemini CLI's successor), Grok, OpenCode, Pi, Cursor (`cursor-agent`) or any command, started from presets (args, env). Live status per tab and
   workspace; notifications and a count on the Dock icon and in the menu bar; pushes to your phone; a follow-up queue; resume after a restart; usage limits wait
   and continue; a model and effort per workspace; turn timers (off by default); ⌘J jumps to the next that
@@ -1976,7 +1976,7 @@ workspace is never hidden: a folded project or group holding it, or the one you 
   Mac, a chip with its size the agent reads from disk; for an SSH host or a codespace it's refused. A folder dropped in is its path, typed where the cursor is. A workspace's row dragged from the sidebar onto the Reader's box (or a bot's) puts in its `@` mention, as the `@` list does; the box lights up under it. A PR's chip dragged in puts its URL, an artifact's card its file. Laki AI takes images only;
 - `@` (at the start or after a space) finds a file of the project, the changed ones first, and puts its path in; a line or lines after it, `@app#42` or
   `@app#10-25`, point the agent at just those (`src/app.ts:10-25` goes in, no further than the file's end); `#` an
-  open PR or issue of its repo (`#42 Fix cart total · PR`; an issue's row also says who is assigned and the PRs that
+  open PR or issue of its repo, an issue past the newest 50 too (looked up on GitHub or GitLab as you type, under *Older*; a closed one by its number) (`#42 Fix cart total · PR`; an issue's row also says who is assigned and the PRs that
   close it, `issue · @ann · #45 draft`), by number or words, and puts its link in (a fork with `origin` and `upstream`:
   both repos' PRs and issues, each row starting with its `owner/repo`, which you can type too: `#upstream 42`); `/` at the start
   of a line, a prompt template, its text in place with the cursor where its `{{prompt}}` was, then the agent's own:

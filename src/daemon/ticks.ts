@@ -65,7 +65,7 @@
 //   warmCompact    20 s   keep   a big idle Claude chat compacted before its cache goes cold (warmCompact.ts)
 //   shellCwds      60 s   pause  each shell's folder, for a crash's next start (shells.ts)
 //   health         24 h   keep   the daemon's own health check, and once a minute after its start
-//   copied         60 s   keep   copied files the checkout changed (copied.ts)
+//   copied         60 s   keep   copied files the checkout changed (copied.ts), keys an .env lacks (envMissing.ts)
 //   usageScan      15 min keep   every agent chat on this Mac, and on its SSH hosts hourly (usageScan.ts)
 //   gitTidyTick    1 h    keep   each project's git, tidied weekly (gitTidy.ts)
 //   botBatches     5 s    keep   bots' batches of tasks (botBatch.ts)

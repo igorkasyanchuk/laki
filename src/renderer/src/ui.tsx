@@ -634,6 +634,13 @@ export const askText = (title: string, o: { text?: string; ok?: string; placehol
     if (!asker) return done(null)
     asker({ title, text: o.text, field, buttons: [{ label: o.ok ?? 'OK', primary: true }, { label: 'Cancel' }], done: i => done(i === 0 ? field.value : null) })
   })
+// the same with a second yes (or: its label): which one, with the words
+export const askTextOr = (title: string, o: { text?: string; ok: string; or: string; placeholder?: string; secret?: boolean }) =>
+  new Promise<{ value: string; or: boolean } | null>(done => {
+    const field: Field = { value: '', placeholder: o.placeholder, secret: o.secret }
+    if (!asker) return done(null)
+    asker({ title, text: o.text, field, buttons: [{ label: o.ok, primary: true }, { label: o.or }, { label: 'Cancel' }], done: i => done(i === 0 || i === 1 ? { value: field.value, or: i === 1 } : null) })
+  })
 // one of a few from a dropdown in the app's own dialog (where a deleted desktop's projects go): its value, or null for
 // Cancel, Esc or outside
 export const askPick = (title: string, o: { text?: string; ok?: string; options: { value: string; label: string }[] }) =>

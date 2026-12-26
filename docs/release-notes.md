@@ -63,6 +63,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - For developers: the tests remove the temp folders they make, and a run clears what older ones left (gigabytes, on a busy Mac).
 - For developers: docs/dev/helper.md names functions, not lines, and `ticks.ts` lists every loop of the daemon; a test keeps both true.
 - A script or a long command that ends while you look elsewhere says so: a dot on its tab and a notification (*test failed in cart-ui · exit 1 · 2 min*); a dev server that stopped by itself always. Settings › Notifications has its row, the phone off. *Tell me when it finishes* works for terminals and scripts too, and *Send its end to the agent…* takes its last lines.
+- A workspace whose `.env` lacks a key of the repo's example file says which one, over the box: *Add…* takes its value (masked; into the file only, the checkout's too if you say so), *Not needed* never says it again for the project.
+- Typing `#login` finds an issue of any age: past the newest 50, GitHub's (or GitLab's) own search adds the rest under *Older*, a number finds a closed one too. Laki AI and bots search them all, and say how many are open.
 
 ## 0.112.0 · Dec 26, 2026
 
