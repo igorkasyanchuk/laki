@@ -7,6 +7,7 @@
 // It follows the work (botsWire): what happens in a workspace it started wakes it, as one message from Laki; the end of
 // the turn its message starts on any tab (botFollow.ts), once; that agent may tell it something itself (botTell: laki_tell_bot, laki bot tell)
 import { UI_LINES, uiWords } from '../shared/uiBlock.ts'
+import { providerDown } from './aiRetry.ts'
 import { ROUTES_MAX } from './botRoute.ts'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
@@ -1104,7 +1105,7 @@ const QUOTE_HEAD = 200, QUOTE_TAIL = 600 // A43: what it set out to say, and how
 const quoteOf = (text?: string) => (t => t && `\n${fenced(t.length > QUOTE_HEAD + QUOTE_TAIL ? `${t.slice(0, QUOTE_HEAD)}\n[… ${t.length - QUOTE_HEAD - QUOTE_TAIL} characters …]\n${t.slice(-QUOTE_TAIL)}` : t)}`)(redact(text ?? '').trim())
 // asks (W61): its turn ended with a question to the user, open in that chat: no answer yet (botPicked waits for it)
 export type BotSaid = { text?: string; cost?: number; asks?: { chat: string; id: string; text: string } }
-export type BotFrom = { origin?: string; sender?: { bot: string; name: string; thread?: string /* U94: the sender's thread its answer goes back to */ }; hops?: number; files?: string[]; images?: string[] /* R163: the pictures among them, for its model */; yours?: true /* A98: the user's own act (a suggestion's Start, their room message): botHeard, as their message */; memo?: MemoryFrom /* F10: what a line it learns came from */; signal?: AbortSignal /* W10: whoever asked gave up (a workflow stopped, its block's timeout): botRun's */; took?: () => void /* R58: it's in a turn now */; again?: true /* R58: a failure leaves no trace in the chat, unless a tool ran: it's tried again */ }
+export type BotFrom = { origin?: string; sender?: { bot: string; name: string; thread?: string /* U94: the sender's thread its answer goes back to */ }; hops?: number; files?: string[]; images?: string[] /* R163: the pictures among them, for its model */; yours?: true /* A98: the user's own act (a suggestion's Start, their room message): botHeard, as their message */; memo?: MemoryFrom /* F10: what a line it learns came from */; signal?: AbortSignal /* W10: whoever asked gave up (a workflow stopped, its block's timeout): botRun's */; took?: () => void /* R58: it's in a turn now */; again?: true | ((e: unknown) => boolean) /* R58: a failure leaves no trace in the chat, unless a tool ran: it's tried again */ }
 export type BotWake = { stop: (chat: string) => void /* W10: that chat's turn alone (aiStop's takes a main chat's threads too) */; ask: (chat: string, text: string, o?: BotFrom) => Promise<BotSaid>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; turns: (id: string) => number /* F16: its chats at work */; room: () => number /* free ones of AI_AT_ONCE */; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
 let wake: BotWake | undefined
 // F9: the chat of a bot's at work now (its main one or a thread: one at a time, ai.ts aiAsk), else its main one: where its
@@ -1232,10 +1233,10 @@ const asked = new Map<string, Asked>() // the one its main chat answers now: an 
 // and a helper's Done: too; the ones with no sender say a cut in the bot's own chat. Ended: schedule.ts' run (main.ts wires them)
 // A131: held: past its spend a day or its plan's limit as its turn came: it stays first in line, with why and till when; key: the
 // same words from the same sender are one; about: what its text names, open then: over since, it isn't delivered
-type KeptAsk = { id: string; text: string; o: Omit<BotFrom, 'signal'>; state: 'queued' | 'held' | 'started'; run?: string; at: number; hold?: Hold; key?: string; about?: About[] }
+type KeptAsk = { id: string; text: string; o: Omit<BotFrom, 'signal'>; state: 'queued' | 'held' | 'started'; run?: string; at: number; hold?: Hold; key?: string; about?: About[]; tries?: number; next?: number /* A139: its provider failed so often: asked again then */ }
 const keptAsks = new Map<string, KeptAsk[]>()
 const asksFile = (id: string) => join(botDir(id), 'asks.json')
-export const askHooks: { began?: (run: string) => void; ended?: (run: string, text?: string, e?: Error) => void } = {}
+export const askHooks: { began?: (run: string) => void; waits?: (run: string, why: string, at: number) => void; ended?: (run: string, text?: string, e?: Error) => void } = {}
 function asksSave(id: string) {
   const l = keptAsks.get(id) ?? []
   try {
@@ -1285,6 +1286,20 @@ function asksBack() {
     }
   }
 }
+// A139: a kept ask whose provider failed (aiRetry.ts providerDown) before any tool ran: first in line again, at RETRY's
+// waits, over a restart too (tries, next); its last try's failure is said as any is. True: it waits
+function askLater(id: string, a: Asked, e: Error & { calls?: number }) {
+  const k = a.k
+  const t = k?.tries ?? 0
+  if (!k || e.calls || t >= RETRY.length || !providerDown(e) || !state.bots?.some(b => b.id === id)) return false
+  Object.assign(k, { state: 'queued', tries: t + 1, next: Date.now() + RETRY[t] })
+  asks.set(id, [a, ...(asks.get(id) ?? [])])
+  if (k.run) askHooks.waits?.(k.run, line(e.message, 120), k.next!)
+  log(`bot ${id}: its ask failed (${line(e.message, 160)}): again in ${Math.round(RETRY[t] / 1000)} s`)
+  asksSave(id), changed(), askTimer(k)
+  return true
+}
+const askTimer = (k: KeptAsk) => void (k.next && setTimeout(botsWake, Math.max(50, k.next - Date.now() + 50)).unref())
 // o: another bot's message (botWork.ts botMessage: its sender, the hand-offs), else a routine's. Its signal aborted: one
 // still waiting never goes, one being answered stops (its chat says by whom); refused with the signal's reason at once.
 // keep (R103): kept over a restart (run: a scheduled run's)
@@ -1295,7 +1310,7 @@ export function botRun(id: string, text: string, began: () => void, { signal, ..
     const was = keep === true ? undefined : keep?.was
     const k: KeptAsk | undefined = keep ? { ...(was ?? { id: randomUUID().slice(0, 8), at: now(), ...(o.sender && { key: askKeyOf(text, o) }) }), text, o, state: 'queued', ...(keep !== true && keep.run && { run: keep.run }) } : undefined
     const drop = () => void (k && (keptAsks.set(id, (keptAsks.get(id) ?? []).filter(x => x !== k)), asksSave(id)))
-    if (k) keptAsks.set(id, [...(keptAsks.get(id) ?? []), k]), asksSave(id)
+    if (k) keptAsks.set(id, [...(keptAsks.get(id) ?? []), k]), asksSave(id), askTimer(k)
     const a: Asked = { ...(k && { k, look: true as const }), text, began: () => (k && ((k.state = 'started'), asksSave(id)), began()), ok: r => (off(), drop(), ok(r), k && sentOver(id, k, 'done')), no: e => (off(), drop(), no(e), k && sentOver(id, k, 'failed')), o }
     const stop = () => {
       const rest = asks.get(id)?.filter(x => x !== a) ?? []
@@ -1856,7 +1871,7 @@ export function botsWake() {
     const held = holdLine(rb) // A131: the kept ones wait; a workflow's or a room's goes on and is refused, as before
     for (const x of held ? [] : [...list]) (why => why && dropAsk(id, x, `not needed: ${why}`))(x.k?.about ? noMore(rb, x.k) || aboutOver(x.k.about, state.bots.find(s => s.id === x.k!.o.sender?.bot)) : '')
     const line = asks.get(id) ?? [] // without the dropped ones
-    const next = line.findIndex(x => !x.look && (!held || !x.k))
+    const next = line.findIndex(x => !x.look && (!held || !x.k) && !((x.k?.next ?? 0) > Date.now()))
     if (next < 0 || !turnMay(rb, chat) || asksIn(chat)) continue // one turn a bot at once (F9: its threads'), a router's a chat each (F16)
     const [a] = line.splice(next, 1)
     if (!line.length) asks.delete(id)
@@ -1864,7 +1879,8 @@ export function botsWake() {
     else if (asksYou(id)) botsCatchUp(id) // what waited behind its open question goes after it
     a.began()
     asked.set(id, a)
-    wake.ask(chat, a.text, a.o).finally(() => asked.get(id) === a && asked.delete(id)).then(r => (a.o.origin === 'a routine' || a.o.origin === 'an event' ? botOut(id, r.text) : undefined, a.ok(r)), a.no) // M28: a routine's answer to its messenger chat too
+    const quiet = a.k && (a.k.tries ?? 0) < RETRY.length // A139: its failure leaves no trace but on the last try
+    wake.ask(chat, a.text, { ...a.o, ...(quiet && { again: providerDown }) }).finally(() => asked.get(id) === a && asked.delete(id)).then(r => (a.o.origin === 'a routine' || a.o.origin === 'an event' ? botOut(id, r.text) : undefined, a.ok(r)), (e: Error) => askLater(id, a, e) || a.no(e)) // M28: a routine's answer to its messenger chat too
   }
   for (const [id, list] of pending) {
     const b = state.bots?.find(x => x.id === id)

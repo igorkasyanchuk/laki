@@ -1,5 +1,6 @@
 // prompts for later: the board's to-dos, the calendar's reminders and scheduled tasks. core.ts imports it, and its users import it directly.
 
+import { providerDown } from './aiRetry.ts'
 import { skipEnded, startBegan, startSent, startTick, startWire } from './runCheck.ts'
 import { permClamp, runPerm } from './agentWaits.ts'
 import { TIDY_ACTION } from '../shared/memoryTidy.ts'
@@ -2142,7 +2143,16 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean, 
 }
 // a bot's run ended: its answer (its first line the result), or the ask's failure; stopped at its time limit, it stays so
 // R103: a kept ask's (bots.ts asksBack, after a restart): its run's ask began, or ended
-export const botRunBegan = (id: string) => (run => run && ((run.askAt = clock()), startBegan(run), save()))(state.runs?.find(x => x.id === id))
+export const botRunBegan = (id: string) => (run => run && ((run.askAt = clock()), (run.what = run.what.replace(ASK_WAITS, '')), startBegan(run), save()))(state.runs?.find(x => x.id === id))
+// A139: its provider failed: asked again at `at`; its time limit counts from the try that runs
+const ASK_WAITS = / · waits: [\s\S]*$/
+export function botRunWaits(id: string, why: string, at: number) {
+  const r = state.runs?.find(x => x.id === id)
+  if (!r || r.state !== 'running') return
+  delete r.askAt
+  r.what = `${r.what.replace(ASK_WAITS, '')} · waits: ${why}, tries again at ${new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
+  save()
+}
 export const botRunEnded = (id: string, text?: string, e?: Error) => botEnded(id, text, e)
 function botEnded(id: string, text?: string, e?: unknown) {
   const r = state.runs?.find(x => x.id === id)
@@ -2155,7 +2165,7 @@ function botEnded(id: string, text?: string, e?: unknown) {
   changed()
   ranTold(r, 'running', false, text)
   const s = state.schedules?.find(x => x.id === r.schedule)
-  if (s && !r.asked && !dropped) e ? failedRun(s, `its bot's ask failed: ${said}`) : goodRun(s)
+  if (s && !r.asked && !dropped && !(e && providerDown(e))) e ? failedRun(s, `its bot's ask failed: ${said}`) : goodRun(s) // A139: its provider down is no fault of the task's: never counted to turn it off
   afterEnded(r)
   lineNext()
 }

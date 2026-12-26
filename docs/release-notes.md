@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## 0.112.0 · Dec 26, 2026
 
+- A bot's routine, another bot's message and a helper's *Done* are tried again after 1, 5 and 15 minutes when the model's provider is down, as wake-ups were. A routine is no longer turned off because of it, and *Runs* says why it waits.
 - An artifact a bot saves over one of the same name can be undone: the old one goes to the Trash, and its Activity has *Undo*.
 - A bot hears when a command it left running in the background ends: after how long, its exit code and its last lines, in the thread it was started from.
 - A bot's check-in that comes due while the bot is off waits, and is told once it's on again, with how late it is. It was dropped without a word.

@@ -188,6 +188,10 @@ user's word; `hops` travel with it (`BOT_HOPS`: past it "too many hand-offs: ask
 A109: a workspace that turn starts or messages (`botCalled`, the turn's sender: `aiTurn`'s `by`) is kept as owed to the asker and
 its thread (`Bot.owes`, state.json): its accepted Done: is told there once (`doneUp`, not twice to a lead), or that nothing more comes
 (`owesTick`: archived, off, followed no more; `botRm`); the first answer says the work goes on.
+A139: one whose provider failed (`aiRetry.ts` `providerDown`: a 5xx, a 429 with no plan behind it, the network) before any tool ran
+is first in line again after `RETRY`'s 1, 5 and 15 minutes (`tries`, `next` in asks.json; `askLater`), its chat with no trace of the
+failure till the last try; a routine's row says *waits: …, tries again at …* (`botRunWaits`), and such a failure never counts to
+turn the task off.
 R103: each such message and each routine's ask is kept in the recipient's folder (`asks.json`, 0600, `botRun`'s
 `keep`) from queued to answered or failed; after a restart `asksBack` asks a queued one again (its sender still may
 message it, else told why), and one cut mid-turn is said to its sender once and its run ended (`askHooks`: schedule.ts
