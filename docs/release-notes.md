@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.112.0 · Dec 26, 2026
 
 - A bot's chat shows every step it took, as it goes and after: what it did, when, how it ended and why one failed, and under each the agents, bots and workflows it gave work to, with their files, PR and Done check. It said only *Used 6 tools*.
 - A scheduled task says whether its run really began: *Runs* tells sent, queued (and behind what), working and skipped apart, five minutes after it was handed over. One that was lost, or that its bot skipped over a release, a PR or a check that's over by then, starts again by itself, once, and only when its first try left nothing behind; after that one notice asks you.
