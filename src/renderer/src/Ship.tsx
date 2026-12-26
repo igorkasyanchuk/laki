@@ -14,6 +14,7 @@ import { lineDiff } from '../../shared/ask'
 import { type Weakened, weakenedLine } from '../../shared/shipTests'
 import { trailersToAdd, withCloses, withoutCloses } from '../../shared/prTemplate'
 import { Modal } from './panels'
+import { ShipSteps } from './ShipSteps'
 import { aheadWords, dragHeight, flickTo, nearestOf, proofRenewed, type ShipCheck, shipChecks, shipEdited, type ShipFields, shipKept, shipOver, shipPrimary } from './text'
 import { ChipsInput } from './ChipsInput'
 import { QuickCheck } from './QuickCheck'
@@ -51,7 +52,8 @@ const walkSaved = (): Record<string, true> => {
   }
 }
 
-export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, call, onClose, onShip, onMerge, onLand, onUpdate, onPull, onOverlaps }: { onPull?: () => Promise<unknown> /* F100 */; ws: WorkspaceView; paused?: ReactNode /* R122: its GitOpStrip (Resolve, Continue), in Ship's place */; title: string; busy?: string; land: boolean; merge: boolean; held: TabView[] /* U50: its tabs whose last turn Risk Hold holds */; onLine: (t: TabView) => void; call: Call; onClose: () => void; onShip: (a: ShipAsk) => Promise<unknown>; onMerge: () => void; onLand: () => void; onUpdate?: () => Promise<unknown>; onOverlaps?: () => void }) {
+export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, call, onClose, onShip, onMerge, onLand, onUpdate, onPull, onOverlaps, onShow }: { onShow?: (tab: string) => void /* V106: it stays and shows the ship's steps; this shows its terminal. None (a phone): it closes, the terminal in front */; onPull?: () => Promise<unknown> /* F100 */; ws: WorkspaceView; paused?: ReactNode /* R122: its GitOpStrip (Resolve, Continue), in Ship's place */; title: string; busy?: string; land: boolean; merge: boolean; held: TabView[] /* U50: its tabs whose last turn Risk Hold holds */; onLine: (t: TabView) => void; call: Call; onClose: () => void; onShip: (a: ShipAsk) => Promise<unknown>; onMerge: () => void; onLand: () => void; onUpdate?: () => Promise<unknown>; onOverlaps?: () => void }) {
+  const [runs, setRuns] = useState(() => (ws.ship && !ws.ship.end ? ws.ship.tab : undefined)) // V106: the ship on screen: one at work as it opens too
   const [d, setD] = useState<Draft | null>(null)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
@@ -230,6 +232,7 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
       const again = (r as { secrets?: SecretFound[] } | undefined)?.secrets
       if (again) setFound(again)
       const tab = (r as { id?: string } | undefined)?.id
+      if (tab && onShow) setRuns(tab)
       if (tab && shipKept.has(ws.id)) shipKept.set(ws.id, { ...shipKept.get(ws.id)!, tab }) // until it went well: a hook or a push that fails keeps your words
       const hk = (r as { hooks?: string[] } | undefined)?.hooks
       if (hk) setHooks(hk), setDet('full')
@@ -266,6 +269,12 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
     body: { do: bodyPeek, off: picking, busy: picking },
     split: { do: splitPeek, off: split === 'busy', busy: split === 'busy' },
   }
+  if (runs && onShow)
+    return (
+      <Modal title={title} onClose={onClose} wide sheet modeless className="ship-sheet ship-peek">
+        <ShipSteps run={ws.ship?.tab === runs ? ws.ship : undefined} lab={ws.pr?.forge === 'gitlab'} onShow={() => (onClose(), onShow(runs))} onBack={() => (setRuns(undefined), load(true))} onClose={onClose} />
+      </Modal>
+    )
   return (
     <Modal title={title} onClose={onClose} wide sheet modeless={det === 'peek'} className={`ship-sheet ship-${det}`}>
       <div className="ship" onKeyDown={e => (e.key === 'Enter' && (e.metaKey || e.ctrlKey) ? (e.preventDefault(), !primaryOff && primary()) : e.altKey && /^Arrow(Up|Down)$/.test(e.key) && !(e.target as HTMLElement).closest('textarea, input') && (e.preventDefault(), stepDet(e.key === 'ArrowUp' ? 1 : -1)))}>

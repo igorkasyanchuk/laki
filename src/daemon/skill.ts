@@ -108,8 +108,8 @@ prompts are the user's prompt templates (read-only), each variable an argument.
    Another agent in a workspace that exists: \`laki tab <ws> --preset codex --prompt "<task>"\`.
 3. Check on it: \`laki screen <ws>\` (the agent's screen), \`laki ls --json\` (running, waiting for a
    permission, idle).
-4. Follow up: \`laki send <ws> "<text>"\`: into the running turn of an agent that reads as it works (Claude Code, Codex), else
-   queued till it ends; \`--queue\`: after the turn, \`--interrupt\`: the turn stopped first. The reply says which happened (sent, queued n ahead, joined its
+4. Follow up: \`laki send <ws> "<text>"\`: into its running turn (Claude Code, Codex), else queued till that ends; \`--queue\`: after
+   it, \`--interrupt\`: stops it first. The reply says which happened (sent, queued n ahead, joined its
    turn, interrupted): trust it, don't send again.
 5. Talk to other agents by name: \`laki name <name>\` names you (others reach you as \`@<name>\`), \`laki agents\`
    lists the named ones, \`laki ask @<name> "<question>"\` asks one and prints its reply, \`laki send @<name> "<text>"\`
@@ -151,7 +151,7 @@ Unset: don't.
   preset): the user starts commands. \`send\` or \`screen\` on a tab of another workspace asks the user in the app first; a
   message within your family (your lead and the workers it started) goes without asking, unless the project says ask.
 - \`<ws>\` is a workspace id; \`<ws>/<tab>\` picks a tab (by default the agent's).
-- Don't interrupt a busy agent unless asked: plain \`send\` stops nothing; \`--queue\` for what can wait till its turn ends.
+- Don't interrupt a busy agent unless asked: plain \`send\` stops nothing.
 - Work you notice outside your task (a flaky test, a bug next door) goes to \`laki suggest "<title>" --why "…" --prompt
   "…"\`: a card the user starts or dismisses. Only work the user asked for goes to \`laki new\`.
 - The CLI talks to the Laki daemon over localhost. In a sandbox that blocks that, ask to run it outside.

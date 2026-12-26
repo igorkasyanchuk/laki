@@ -1,6 +1,7 @@
 // Q8: the menu bar icon's state, and its four pictures. Pure (no electron): main wraps a bitmap in a template image
 // (macOS tints it for a light or dark menu bar and for the highlight from its alpha alone: no color), test/tray.test.ts
 // draws all four to PNGs. The renderer works out the state from its view (stateOf) and sends it with the badge.
+import { shipPart, type ShipRun } from './shipSteps.ts'
 import { askScope, bulkOk, bulkPick, denyOf, optLabel, sayOf, secretText } from './ask.ts'
 import { FLOW_WHY, flowAsks, flowAsksOk, POPUP } from './island.ts'
 import { popupTaps } from './popupTaps.ts'
@@ -35,10 +36,10 @@ export function stateOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows' | 'popu
 // taken keeps it under 1; an older daemon's run, no steps: unknown). -1: none; 2: unknown (macOS's indeterminate bar);
 // else their mean, 0 to 1
 type Run = { status: string; visits: Record<string, number>; steps?: number }
-export function dockProgress(view: Pick<View, 'tabs' | 'mergeQueues'> & { flows?: Run[] }): number {
+export function dockProgress(view: Pick<View, 'tabs' | 'mergeQueues'> & { flows?: Run[]; workspaces?: { ship?: ShipRun }[] }): number {
   const parts = [
     ...(view.mergeQueues ?? []).filter(q => !q.stopped && !q.done).map(q => Math.min(q.items.filter(i => i.status === 'merged').length / q.items.length, 0.99)), // a merge queue at work: its merged share
-    ...view.tabs.filter(t => t.kind === 'ship' && t.status === 'running').map(t => (t.progress ? Math.max(0, Math.min(1, t.progress.pct / 100)) : NaN)),
+    ...view.tabs.filter(t => t.kind === 'ship' && t.status === 'running').map(t => (s => (s ? shipPart(s) : t.progress ? Math.max(0, Math.min(1, t.progress.pct / 100)) : NaN))(view.workspaces?.find(w => w.ship?.tab === t.id)?.ship)),
     ...(view.flows ?? []).filter(f => f.status === 'running').map(f => (f.steps ? Math.min(Object.keys(f.visits).length / f.steps, 0.99) : NaN)),
   ]
   if (!parts.length) return -1

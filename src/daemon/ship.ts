@@ -2,6 +2,8 @@
 // ship tab, and the gitlinks a sandboxed agent may have swapped in. Moved out of core.ts as it was (test/docs.test.ts
 // CORE_MAX). In core's cycle (it imports core, pr.ts and files.ts): nothing here reads another module's binding as it
 // loads (test/load-order.test.ts).
+import { shipStepsOf } from '../shared/shipSteps.ts'
+import { shipBegan, shipEnded, shipPr } from './shipSteps.ts'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, rmSync, statSync } from 'node:fs'
@@ -556,6 +558,7 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
     // worktree's index (the agent's to write while this runs). Your hooks run as git commit runs them, pre-commit on
     // an index of Laki's holding that tree (one that changes it stops the ship: ship again to check that); the branch
     // moves only from $LAKI_PARENT (update-ref's old value), else nothing is committed
+    'stp() { { printf "%s\\n" "$1" > "$LAKI_STEP"; } 2>/dev/null || :; }', // V106: where it is, for the sheet
     'hook() { chk; h=$(git rev-parse --git-path "hooks/$1") && shift && if [ -x "$h" ]; then "$h" "$@"; fi; }',
     'trap \'rm -f "$LAKI_INDEX.c" "$LAKI_INDEX.msg" "$LAKI_INDEX.sums"; rm -rf "$LAKI_INDEX.hooks"\' EXIT',
     'w="$LAKI_PARENT"', // what's pushed: the commit checked (or made on it), never what HEAD is by then
@@ -563,25 +566,25 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
     '  m="$LAKI_INDEX.msg"; printf "%s\\n" "$LAKI_MSG" | git stripspace > "$m"',
     '  export GIT_INDEX_FILE="$LAKI_INDEX.c"; git read-tree "$LAKI_TREE"',
     '  if [ "$(git config --type=bool core.sparseCheckout || true)" = true ]; then git ls-files -z -d | git update-index -z --skip-worktree --stdin; fi', // F6: a file outside its folders isn't a deleted one to a hook
-    '  hook pre-commit',
+    '  stp hooks; hook pre-commit',
     '  [ "$(git write-tree)" = "$LAKI_TREE" ] || { echo "Ship: your pre-commit hook changed what goes in the commit: ship again to check and send that"; exit 1; }',
     '  unset GIT_INDEX_FILE',
     '  hook prepare-commit-msg "$m" message',
     '  hook commit-msg "$m"',
-    '  s=; if [ "$(git config --bool commit.gpgsign || true)" = true ]; then s=-S; fi', // signed as git commit signs (commit-tree doesn't read commit.gpgsign)
+    '  stp commit; s=; if [ "$(git config --bool commit.gpgsign || true)" = true ]; then s=-S; fi', // signed as git commit signs (commit-tree doesn't read commit.gpgsign)
     '  c=$(git commit-tree $s "$LAKI_TREE" -p "$LAKI_PARENT" -F "$m")',
     '  git update-ref -m "commit: $(head -n 1 "$m")" HEAD "$c" "$LAKI_PARENT" || { echo "Ship: the branch moved since Laki checked it (a commit of the agent\'s?): ship again"; exit 1; }',
     '  git read-tree --reset HEAD || echo "Ship: the worktree\'s index is busy: git status may look off until its next add"', // the worktree's index as committed, as git commit leaves it
     '  w="$c"',
     '  hook post-commit || true',
     'fi',
-    ...(mode === 'commit' ? [] : ['chk', 'git push origin "${w}:refs/heads/${LAKI_BRANCH}"', 'git branch -q -u "origin/$LAKI_BRANCH" "$LAKI_BRANCH" 2>/dev/null || true']),
+    ...(mode === 'commit' ? [] : ['chk', 'stp push', 'git push origin "${w}:refs/heads/${LAKI_BRANCH}"', 'git branch -q -u "origin/$LAKI_BRANCH" "$LAKI_BRANCH" 2>/dev/null || true']),
     ...(mode !== 'pr'
       ? []
       : [
           // the worktree's index is the agent's to write, still running: a gitlink it puts back after read-tree would send a
           // git status of gh's or glab's in. Theirs reads Laki's instead (turnsTidy clears it), its stat data kept
-          'export GIT_INDEX_FILE="$LAKI_INDEX"',
+          'stp pr; export GIT_INDEX_FILE="$LAKI_INDEX"',
           // a PR made now (not the branch's one already there) leaves $LAKI_MADE: bodyKeep keeps what its body was
           lab ? gitlab.shipMr({ title: !!prTitle, draft: o.draft, reviewers: !!reviewers.length }) : `gh pr view "$LAKI_BRANCH"${R} --json url -q .url 2>/dev/null || { gh pr create ${prTitle ? '--title "$LAKI_TITLE" --body "$LAKI_BODY"' : '--fill'}${o.draft ? ' --draft' : ''}${reviewers.length ? ' --reviewer "$LAKI_REVIEWERS"' : ''}${R} --head "$LAKI_HEAD"${B} && : > "$LAKI_MADE"; }`,
         ]),
@@ -589,14 +592,18 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   const agent = callerAgent(o.from) ?? o.agent
   const words: Record<string, string> = prTitle ? { LAKI_TITLE: prTitle, LAKI_BODY: body ?? '' } : {}
   const made = `${index}.made`
-  await exec(ws, 'rm', ['-f', made]).catch(() => {}) // a ship's before that never got to its scan
+  const stepAt = `${index}.step`
+  await exec(ws, 'rm', ['-f', made, stepAt]).catch(() => {}) // a ship's before that never got to its scan
   // R162: POSIX sh, run by sh: your login shell (zsh and fish don't read it the same) only gives it its PATH
-  const tab = replaceTab(ws.id, 'ship', `exec /bin/sh -c ${q(script)}`, { LAKI_MSG: withTrailers(message, trailersOf(ws)), LAKI_BRANCH: ws.branch, LAKI_TREE: tree, LAKI_PARENT: parent, LAKI_INDEX: index, LAKI_MADE: made, ...(snap && { LAKI_HOOKS: snap }), ...(sums && { LAKI_SUMS: sums }), ...words, ...(reviewers.length && { LAKI_REVIEWERS: reviewers.join(',') }), ...(lab ? { LAKI_BASE: base } : { LAKI_HEAD: head, ...(B && { LAKI_BASE: base }) }), ...(repo && { LAKI_REPO: repo }) }, undefined, agent, o)
+  const tab = replaceTab(ws.id, 'ship', `exec /bin/sh -c ${q(script)}`, { LAKI_MSG: withTrailers(message, trailersOf(ws)), LAKI_BRANCH: ws.branch, LAKI_TREE: tree, LAKI_PARENT: parent, LAKI_INDEX: index, LAKI_STEP: stepAt, LAKI_MADE: made, ...(snap && { LAKI_HOOKS: snap }), ...(sums && { LAKI_SUMS: sums }), ...words, ...(reviewers.length && { LAKI_REVIEWERS: reviewers.join(',') }), ...(lab ? { LAKI_BASE: base } : { LAKI_HEAD: head, ...(B && { LAKI_BASE: base }) }), ...(repo && { LAKI_REPO: repo }) }, undefined, agent, o)
+  shipBegan(ws, tab.id, shipStepsOf(mode), stepAt)
   sessions.get(tab.id)!.onExit = code => {
     changed()
+    const over = shipEnded(ws, tab.id, code === 0, stepAt)
     pushedMaybe(ws.id) // pushed: the timer's scans ask gh for its PR again
     void scanPRs(false, undefined, 'ship').finally(() => {
       const pr = prs.get(ws.id)
+      if (mode === 'pr') void over.then(() => shipPr(ws.id, tab.id, pr))
       if (code === 0 && pr) void bodyKeep(ws, pr, made)
       else void exec(ws, 'rm', ['-f', made]).catch(() => {}) // no PR to keep a body of: the mark goes
       widgetEvent('ship.done', { ok: code === 0, exit: code, ...(pr && { pr: { url: pr.url, number: pr.number } }), ...causeRun(o) }, ws.id, tab, causeEv(agent, o))

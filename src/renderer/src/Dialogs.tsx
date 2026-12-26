@@ -823,6 +823,7 @@ export function Pages({ app }: { app: AppCtx }) {
 // the dialogs over everything (and the keys overlay, between them as it always was)
 export function Dialogs({ app }: { app: AppCtx }) {
   const { addTimer, byId, call, notesOn, specsOn, reviewGo, checking, copy, dialog, done, earn, extInserts, gated, prAct, setAuto, hereCtx, live, narrow, newTab, newWs, overlapsAt, panelApi, prFix, projOf, radarKey, radarOf, restart, selectTab, setDialog, setOverlapsAt, setRadarHid, setSideOpen, setTimer, settings, setVideo, setShows, setWsId, showNew, tab, timers, toast, touch, view, ws, setRead, restore, updateWs } = app
+  const shipStays = !app.narrow && hasCap(view, 'ship.steps') // V106: the sheet shows its steps
   useBriefs(ws?.id, dialog === 'palette' && briefsHere(view, ws)) // ⌘K's Briefs: <title>, read as it opens
   useDesktopSync(view, ws) // Desktops (Labs): a new project's desktop, the open workspace's followed
   useBotAsks(view, id => setDialog({ bots: id })) // Bots (Labs): one that asks you, a notification
@@ -934,6 +935,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
       {dialog === 'ship' && ws && (
         <ShipSheet
           ws={ws}
+          onShow={shipStays ? id => (t => t && selectTab(t))(view.tabs.find(x => x.id === id)) : undefined}
           title={`Ship ${wsName(ws)}`}
           busy={checking === `ship:${ws.id}` ? 'Checking…' : undefined}
           land={prAllows(projOf(ws)?.config, 'land')}
@@ -953,8 +955,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
             if (!t || !('id' in t)) return t // the secret check's finds: the sheet shows them
             // the PR's switches as the sheet left them (a PR the ship opens takes them)
             if (a.mode === 'pr') for (const [k, v] of [['autoLand', autoLand], ['autoFix', autoFix]] as const) if (!!ws[k] !== v) call('wsSet', { id: ws.id, [k]: v }).catch(() => {})
-            setDialog(null)
-            selectTab(t)
+            if (!shipStays) setDialog(null), selectTab(t)
             return t
           }}
         />

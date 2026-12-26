@@ -93,6 +93,7 @@ import { wakeOffered, wakeScan } from './wakeOffer.ts'
 import { bgHold, bgHoldScan } from './bgHold.ts'
 import { nudgeHold, nudgeTaken } from './nudge.ts'
 import type { CheckEnd } from './checkTurn.ts'
+import { shipNow } from './shipSteps.ts'
 import { followGone, followsLeft, followStopped } from './botFollow.ts'
 import { mcpShareStop, mcpShareWhere } from './mcpShare.ts'
 import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView, unpricedOf } from './meters.ts'
@@ -828,6 +829,7 @@ function wsView(w: Workspace, c = projectConfig(w), proj = state.projects.find(p
   return {
     ...wsOut(w),
     ...(aheadOf(w.id) && { remoteAhead: aheadOf(w.id) }),
+    ...(s => s && { ship: s })(shipNow(w.id)), // V106
     ...(!w.muted && (proj?.muted ? { muted: true, mutedBy: 'project' as const } : botQuiet(w, wsTabs) && { muted: true, mutedBy: 'bot' as const })), // Mute project, a bot's (phone.ts botQuiet): every check of a workspace's muted holds
     spend: capView(w, wsTabs, proj),
     cost: wsCost(w, wsTabs, proj),
