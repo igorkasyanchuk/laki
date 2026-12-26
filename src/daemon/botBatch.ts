@@ -42,11 +42,12 @@ import { usage } from './usage.ts'
 import { aiCard, aiCardDone, aiCardNow, aiWake } from './ai.ts'
 import { workEnds } from './botSteps.ts'
 import { botChat, botDir, botMade, botReport, botThreadOf, chatFor, botStarts, botStepAsk, findBot, setBatchesOf, turnChat } from './bots.ts'
-import { changed, checkEnds, checkHooks, checks, exec, findProject, firstLine, input, log, modelCheck, presetNamed, presets, rtOf, send, sessions, settingUp, startsAskless, state, turnEnds, turnStarts, turnWaits, wsNew } from './core.ts'
+import { adopted, spawnTab, changed, checkEnds, checkHooks, checks, exec, findProject, firstLine, input, log, modelCheck, presetNamed, presets, rtOf, send, sessions, settingUp, startsAskless, state, turnEnds, turnStarts, turnWaits, wsNew } from './core.ts'
 import { sleptIn } from './flowSleep.ts'
 import { SILENT_MS, stuckHooks } from './stuck.ts'
 import { batchHooks, phoneBatchHeld, unheld } from './phone.ts'
 import { capOver } from './cap.ts'
+import { asleep } from './resources.ts'
 import { checkClean, checkOld, checkTurn } from './checkTurn.ts'
 import { treeCommit, treeMerge, treeUnder } from './stepTree.ts'
 import { register } from './ticks.ts'
@@ -716,6 +717,8 @@ function onTurnEnd(tab: Tab, o: { last?: string; limit?: number; failed: boolean
       const why = `its agent stopped on an error${err ? `: ${err}` : ''}`
       if (x && o.failed && o.again !== undefined) return void (Object.assign(x, { goesOnBy: Date.now() + o.again + GOES_ON_MS, goesOnWhy: why.slice(0, 300) }), save(b.bot))
       if (x) cut.delete(x), reds.delete(x)
+      // R180: its result is asked for again (typed) behind a message of yours: that one's end isn't its
+      if (x?.fixed && !o.failed && tab.queue?.some(q => q.includes(`${ownFile(b, x)} too, over what is there.`))) return
       if (x && !o.failed && checkHooks.will?.(tab) && tab.goalRun?.state !== 'working') return void (Object.assign(x, { checkingAt: Date.now(), last: o.last }), checkFor.set(x, turn), save(b.bot))
       // R182: more is queued for it: the step goes on, its check after the last turn; taken out of the queue: now (cutCheck)
       if (x && !o.failed && checkHooks.later?.(tab)) return void (Object.assign(x, { checkingAt: Date.now(), last: o.last }), checkFor.set(x, turn), cut.add(x), save(b.bot))
@@ -767,7 +770,10 @@ const cut = new Set<BotPlanStep>()
 function cutCheck(x: BotPlanStep) {
   const tab = state.tabs.find(t => t.id === x.tabId)
   if (!x.checkingAt || x.status !== 'running') return void cut.delete(x)
-  if (!tab || sessions.get(tab.id)?.exited !== false || rtOf(tab.id).status !== 'idle' || (tab.queue?.length && !tab.queueHeld) || tab.flying) return
+  // R180: a tab asleep (unused past sleepAfter as Laki started) or ended: without it, as the check reads the worktree; a
+  // failure sent there wakes it
+  const live = !!tab && !asleep.has(tab.id) && sessions.get(tab.id)?.exited === false
+  if (!tab || (live && (rtOf(tab.id).status !== 'idle' || (tab.queue?.length && !tab.queueHeld) || tab.flying))) return
   cut.delete(x)
   if (!checkHooks.again?.(tab)) onCheckEnd(tab, 'skipped')
 }
@@ -783,14 +789,38 @@ const viewOf = (bot: string) => (l => (l.length ? l.map(view) : undefined))((all
 
 // R76: its turn never started before the restart: its prompt typed again once it's idle, once (began: no more after).
 // Only an agent whose prompt says so (UserPromptSubmit: claude's, cursor's); codex and the hookless ones never do, so
-// one of theirs is left as it is (it may be mid-turn)
+// typing one of theirs again is a guess
 const PROMPT_HOOKED = ['claude', 'cursor']
+// R180: a running step after a restart. Its terminal lived (adopted): nothing is typed, its turn goes on; one that ended
+// with no daemon to hear it ends the step now. Its tab came back as a new process: a prompt never begun is typed again
+// where that's known, another agent's turn is gone: failed, for Retry
+function stepBack(b: BotBatch, x: BotPlanStep) {
+  const tab = state.tabs.find(t => t.id === x.tabId)
+  if (x.checkingAt) return void cut.add(x)
+  if (!tab) return // the sweep says so
+  const r = rtOf(tab.id)
+  const hooked = PROMPT_HOOKED.includes(presets().find(q => q.name === (x.preset ?? 'claude'))?.agent ?? '')
+  const dead = adopted.has(tab.id) && sessions.get(tab.id)?.exited !== false
+  if (adopted.has(tab.id) && r.last && !['running', 'waiting'].includes(r.status) && (x.began || !hooked)) {
+    if (r.limit) return
+    onTurnEnd(tab, { last: r.last, failed: !!r.failed }, checkTurn(tab))
+    if (x.checkingAt) cut.add(x) // its check may have begun, or ended, before this was here to hear it
+    return
+  }
+  if (adopted.has(tab.id) && !dead) return
+  if (waitsThere(b, x)) return void log(`batch ${b.id} ${x.id}: its prompt waits in its tab's queue`)
+  if (x.limitAt || x.goesOnBy) return // Laki's continue as a limit resets, and goesOnLate's
+  if (!hooked || (dead && x.began)) return ended1(b, x, false, 'its agent ended in a restart')
+  if (!x.began) retype(b, x)
+}
+// R157: its prompt is in the tab's queue still (Settings' prompt typed in once the agent is ready): that one goes, first as it is
+const waitsThere = (b: BotBatch, x: BotPlanStep) => !!state.tabs.find(t => t.id === x.tabId)?.queue?.some(q => q.includes(x.prompt) && q.includes(`batch "${b.title}"`))
 function retype(b: BotBatch, x: BotPlanStep) {
-  // R157: it's in the tab's queue still (Settings' prompt typed in once the agent is ready): that one goes, first as it is
-  if (state.tabs.find(t => t.id === x.tabId)?.queue?.some(q => q.includes(x.prompt) && q.includes(`batch "${b.title}"`))) return void log(`batch ${b.id} ${x.id}: its prompt waits in its tab's queue`)
   x.began = true
   save(b.bot)
   try {
+    const tab = state.tabs.find(t => t.id === x.tabId)
+    if (tab && !asleep.has(tab.id) && sessions.get(tab.id)?.exited !== false) spawnTab(tab, { resume: true }) // R180: ended: started once
     send({ target: x.tabId!, text: promptOf(b, x).prompt, whenIdle: true })
     log(`batch ${b.id} ${x.id}: its prompt typed again (its turn never started)`)
   } catch (e) {
@@ -831,10 +861,9 @@ export function batchesWire() {
       const lost = (x: BotPlanStep) => !x.tabId || (!!x.workspaceId && !state.workspaces.some(w => w.id === x.workspaceId) && !state.wsGone?.some(g => g.id === x.workspaceId) && !state.wsTrash?.some(g => g.id === x.workspaceId))
       const pairs = all.get(id)!.flatMap(b => b.steps.filter(x => x.status === 'running').map(x => [b, x] as const))
       const gone = pairs.filter(([, x]) => lost(x))
-      const again = pairs.filter(([b, x]) => !x.began && x.tabId && !lost(x) && (b.status === 'running' || b.status === 'reducing') && PROMPT_HOOKED.includes(presets().find(q => q.name === (x.preset ?? 'claude'))?.agent ?? ''))
+      const back = pairs.filter(([b, x]) => !lost(x) && (b.status === 'running' || b.status === 'reducing'))
       for (const [b, x] of gone) ended1(b, x, false, 'its worker was gone after a restart')
-      for (const [b, x] of again) if (x.status === 'running') retype(b, x)
-      for (const [, x] of pairs) if (x.status === 'running' && x.checkingAt) cut.add(x)
+      for (const [b, x] of back) if (x.status === 'running') stepBack(b, x)
       log(`bot ${id}: ${all.get(id)!.filter(b => !ended(b)).length} batch(es) back`)
     }
   } finally {

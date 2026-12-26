@@ -156,6 +156,10 @@ a new one), so an answer to an event of the assignment before neither stops the 
 
 **A step's prompt after a restart** (R157): `retype` types a prompt no turn was heard of again (R76), but not one still in its
 tab's queue (`promptTyped`: it waits there for the agent): that one goes, once, in its place, and `began` is set as its turn starts.
+R180 (`stepBack`, for each running step as `batchesWire` loads them): its terminal lived (core's `adopted`): nothing is typed, and a turn that
+ended with no daemon to hear it ends the step now; its tab came back as a new process: claude's and cursor's never begun is typed again (an
+ended tab started once first), any other agent's fails, `its agent ended in a restart`, for Retry; a check cut runs again, on a tab asleep or
+ended too (it reads the worktree). A result asked for again (`typed`) behind a message of yours: that one's end isn't its answer.
 
 **A workspace you gave it** (A114, `keptBy`), while given: `laki_update_branch` there (botWork.ts `updateGiven`, before
 pr.ts' `wsUpdate`) goes at once at your own message, else as a card (`AiAct` `update`; never ask refuses it, as a merge),
