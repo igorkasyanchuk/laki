@@ -8,7 +8,7 @@ import { now as clock } from '../shared/clock.ts'
 import { shellKind, shellWord } from '../shared/shells.ts'
 import type { Session } from './session.ts'
 import type { Runtime } from './core.ts'
-import { HOOKED, changed, checkHooks, tabDraft, findWs, input, log, prOf, presetOf, prompted, prs, q, resolveTarget, rt, rtOf, sessions, shell, state, tabAccount, tracked, whenPrompt, wsLog } from './core.ts'
+import { HOOKED, changed, halfDone, halfTyped, checkHooks, tabDraft, findWs, input, log, prOf, presetOf, prompted, prs, q, resolveTarget, rt, rtOf, sessions, shell, state, tabAccount, tracked, whenPrompt, wsLog } from './core.ts'
 import { titleFrom } from './naming.ts'
 import { accountFor, accountIds, accounts } from './accounts.ts'
 import { asleep, wake } from './resources.ts'
@@ -142,8 +142,9 @@ export function send(p: { target: string; text: string; whenIdle?: boolean; ente
     changed()
     return { tab: tab.id, queued: tab.queue!.length, over: true }
   }
+  const typing = tracked(tab) && !!halfTyped(tab.id) && r.status !== 'waiting' // R184: half a line of yours in its box: never joined
   const words = p.words && p.steer && r.status === 'waiting' && !r.perm && !s?.ask() // B31: nothing on screen a key would pick
-  if ((p.whenIdle && !words) || woke || (p.agent && riskGate.held?.(tab.id))) { // an agent's to a held turn: never past you
+  if ((p.whenIdle && !words) || woke || typing || (p.agent && riskGate.held?.(tab.id))) { // an agent's to a held turn: never past you
     if (!tracked(tab)) throw new Error(`${tab.name} doesn't report when it's done (agents do): send it now`)
     // Send at once (steerable: its agent reads what's typed while it works): typed now, unless it asks something, hit a limit,
     // is waking, or has words of yours in its queue (those go first, in order; Laki's and other agents' there hold nothing,
@@ -154,13 +155,13 @@ export function send(p: { target: string; text: string; whenIdle?: boolean; ente
       changed()
       return { tab: tab.id, sent: true, steered: true }
     }
-    if (r.status !== 'idle' || r.limit || (tab.queue?.length && !(p.steer && tab.queueHeld)) || (!p.steer && riskGate.held?.(tab.id))) { // a held turn (Risk Hold): only your own message goes on from it
+    if (r.status !== 'idle' || r.limit || (tab.queue?.length && !(p.steer && tab.queueHeld)) || typing || (!p.steer && riskGate.held?.(tab.id))) { // a held turn (Risk Hold): only your own message goes on from it
       if (!tab.queue?.length) unheld(tab) // a new queue: not held by an old Stop all
       queueIn(tab, p.text, p.steer ? 'mine' : p.soon && 'soon')
       followOn(tab, p.follow, p.text, woke)
       save()
       changed()
-      return { tab: tab.id, queued: tab.queue!.length, ...((p.steer || p.soon) && { why: queueWhy({ status: r.status, limit: r.limit, asleep: woke || asleep.has(tab.id), queueHeld: tab.queueHeld, heldWhy: tab.heldWhy, steers: steerable(tab), menu: !!s && screenMenu(s, tab.preset) }) }) }
+      return { tab: tab.id, queued: tab.queue!.length, ...((p.steer || p.soon || typing) && { why: queueWhy({ typing: halfTyped(tab.id), status: r.status, limit: r.limit, asleep: woke || asleep.has(tab.id), queueHeld: tab.queueHeld, heldWhy: tab.heldWhy, steers: steerable(tab), menu: !!s && screenMenu(s, tab.preset) }) }) }
     }
   }
   // woken ones are running: queued above. A shell's: typed or not, never kept: a command must not run later by surprise
@@ -194,7 +195,7 @@ export const steerable = (tab: Tab) => !!tab.preset && Object.hasOwn(AGENT_CAPS,
 // a turn under way that takes yours now: never a tab still starting (woken, running till it's up: nothing typed in its
 // session yet and no turn of its own seen), nor one with a menu on screen its hook hasn't said yet
 const joins = (tab: Tab, r: Runtime, s?: Session): s is Session =>
-  !!s && !s.exited && r.status === 'running' && !r.limit && steerable(tab) && !screenMenu(s, tab.preset) &&
+  !!s && !s.exited && r.status === 'running' && !r.limit && !halfTyped(tab.id) && steerable(tab) && !screenMenu(s, tab.preset) &&
   (prompted.has(s) || inFlight.has(tab.id) || (r.turnFrom ?? 0) > s.born || !!BUSY[tab.preset!]?.test(s.screenText(15)))
 // R165: which of tab.queue are the user's own words (steer), by their text: they go into the running turn as soon as
 // they can (joinTurn), as do the soon ones (queueSoon: another agent's, what Laki wrote on your click), none ahead of one
@@ -298,11 +299,12 @@ function flyIn(tab: Tab, s: Session, msgs: Flying[], began: boolean, guard?: Fli
   void typeInto(s, textFor(tab, noteFirst(tab, withSiblings(tab, msgs.map(m => m.text).join('\n\n')))), true, f).then(ok => ok || undelivered(tab, f))
 }
 const fromQueue = (tab: Tab, msgs: string[]): Flying[] => msgs.map(text => ({ text, ...(mineIn(tab, text) && { mine: true as const }), ...(soonIn(tab, text) && { soon: true as const }), follow: followTyped(tab, text) }))
-export function deliver(id: string) {
+// now: Send now's, over a half-typed line of yours too (R184): it asked for that
+export function deliver(id: string, now = false) {
   const tab = state.tabs.find(t => t.id === id)
   const s = sessions.get(id)
   const r = rt.get(id)
-  if (!tab?.queue?.length || tab.queueHeld || !s || s.exited || r?.status !== 'idle' || r.limit || capOver(tab.workspace) || inFlight.has(id) || riskGate.held?.(id)) return false // held: Risk Hold's Keep delivers (turns.ts)
+  if (!tab?.queue?.length || tab.queueHeld || !s || s.exited || r?.status !== 'idle' || r.limit || (!now && halfTyped(id)) || capOver(tab.workspace) || inFlight.has(id) || riskGate.held?.(id)) return false // held: Risk Hold's Keep delivers (turns.ts)
   const msg = tab.queue.shift()!
   if (!tab.queue.length) delete tab.queue
   wsLog({ id: tab.workspace }, `to ${tab.name}: a queued message typed in${tab.queue?.length ? ` (${tab.queue.length} more waiting)` : ''}: ${msg.split('\n')[0].slice(0, 120)}`)
@@ -490,7 +492,8 @@ export async function queueNow(target: string) {
     for (let i = 0; i < 50 && rtOf(tab.id).status === 'running'; i++) await new Promise(ok => setTimeout(ok, 100))
     if (rtOf(tab.id).status !== 'idle') throw new Error(`${tab.name} didn't stop: try again, or wait for its turn to end`)
   }
-  if (!deliver(tab.id)) throw new Error(`${tab.name} isn't ready for it: try again in a moment`)
+  if (!deliver(tab.id, true)) throw new Error(`${tab.name} isn't ready for it: try again in a moment`)
+  halfDone(tab.id) // its Enter sent that too
   return { tab: tab.id, sent: true, queued: tab.queue?.length ?? 0 }
 }
 

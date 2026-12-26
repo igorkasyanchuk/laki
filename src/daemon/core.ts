@@ -772,7 +772,7 @@ export function tabView(t: Tab, status: Status): TabView {
     ...(r.failed && idle && !r.signedOut && { failed: r.failed }),
     ...(wakeOffered(t.id) && { woke: true as const }), // a turn left quiet by the Mac's sleep: Continue offered (wakeOffer.ts)
     ...(r.unresumed && { failed: `Didn't resume after the restart: ${r.unresumed}` }), // a Needs you card, exited as it is
-    ...(steerable(t) && { steers: true }), // a message sent mid-turn goes into it (send's steer), not the queue: the Reader's Send says which
+    ...(tracked(t) && half.has(t.id) && { typing: halfTyped(t.id) }), ...(steerable(t) && { steers: true }), // a message sent mid-turn goes into it (send's steer), not the queue: the Reader's Send says which
     ...(r.stuck && { stuck: r.stuck }), ...(r.bgHold && { bgHold: r.bgHold.at }), ...(r.askedFiles && { askedFiles: r.askedFiles }),
     ...(looping && { loop: looping }),
     ...(r.boxed && (waiting || idle) && { boxed: r.boxed }), ...(r.aliasPerm && status !== 'exited' && { aliasPerm: r.aliasPerm }),
@@ -2018,6 +2018,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   Object.assign(s, { hookKey, tabToken, agent: tab.kind === 'agent' })
   s.onProgram = () => programSeen(tab, s)
   sessions.set(tab.id, s)
+  half.delete(tab.id) // a new process, an empty box
   if (from && !there && !ws.host) setImmediate(() => s.output(`\x1b[90m[${noKeys(from).slice(0, 300)} isn't there any more: started in the workspace's folder]\x1b[0m\r\n`)) // R161: under its last screen (restoreNow's prelude)
   if ((rtOf(tab.id).aliasPerm = tab.kind === 'agent' && !ws.host && o.cmd === undefined ? aliasPermOf(tab.preset) : undefined) && !o.adopt) s.output(`\x1b[33m[your shell's alias for ${agentBin(tab.preset as Agent)} sets its mode, not Laki: ${rtOf(tab.id).aliasPerm}]`.slice(0, 125) + '\x1b[0m\r\n')
   const born = Date.now()
@@ -3928,7 +3929,7 @@ const REPORTS = /^(?:\x1b\[[IO]|\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[M[\s\S]{3})+$/
 
 export function input(id: string, data: string, c?: Client) {
   if (asleep.has(id) && REPORTS.test(data)) return // a look's focus or a mouse over it isn't asking it to wake
-  if (wake(id)) return // the key is dropped: it was asleep
+  if (wake(id)) return void half.delete(id) // the key is dropped: it was asleep
   const s = sessions.get(id)
   if (!s) return
   if (c) s.follow(c)
@@ -3995,6 +3996,7 @@ export function sweepRunning(now = Date.now()) {
   for (const t of state.tabs) {
     const s = sessions.get(t.id)
     const r = rt.get(t.id)
+    halfScan(t, s, now)
     if (t.queueMine || t.queueSoon) joinTurn(t.id) // R165: yours (and the soon ones) that waited, once they can go
     if (t.starred && r?.status !== 'waiting') (t.starred = undefined), save(), changed() // U67: a star lasts while it waits
     if (r && t.kind === 'agent') stuckScan(t, now), bgHoldScan(t, r, now), wakeScan(t, now) // wakeOffer.ts: a turn left hanging by the Mac's sleep; bgHold.ts: a held done told; #3: a worker silent, retrying, or past its turn with a background task
@@ -4157,15 +4159,28 @@ const typedBy = new Set<string>()
 export const agentTyped = (tab: string) => typedBy.add(tab)
 // keys: typed in the terminal (input), not a send: its prompt is the one claude's UserPromptSubmit records (promptKeep)
 export const youTyped = (tab: string, data: string, keys = false, sent = true) => { // sent: a send's Enter with it
-  if (keys ? /(?:^|[^\x1b])[\r\x03\x15]$/.test(data) : sent) (half.delete(tab) || !keys) && !/[\x03\x15]$/.test(data) && sentAt.set(tab, Date.now()) // sent, or its box emptied (⌃C, ⌃U); ⌥⏎ (Esc, Enter) is a new line
-  else if (!keys || rtOf(tab).status !== 'waiting' && (data.includes('\x1b') ? data.includes('\x1b[200~') : /[^\x00-\x1f\x7f]/.test(data))) half.add(tab) // not a key to its ask; a paste comes bracketed
+  if (keys ? /(?:^|[^\x1b])[\r\x03\x15]$/.test(data) : sent) ((keys && halfDone(tab)) || !keys) && !/[\x03\x15]$/.test(data) && sentAt.set(tab, Date.now()) // sent, or its box emptied (⌃C, ⌃U); ⌥⏎ (Esc, Enter) is a new line
+  else if (!half.has(tab) && (!keys || rtOf(tab).status !== 'waiting' && (data.includes('\x1b') ? data.includes('\x1b[200~') : /[^\x00-\x1f\x7f]/.test(data)))) half.add(tab), !keys && keysAt.set(tab, Date.now()), changed() // not a key to its ask; a paste comes bracketed
   if (!data.includes('\x1b')) keys && keysAt.set(tab, Date.now()), typedBy.delete(tab)
 }
 const keysAt = new Map<string, number>() // when you last typed into a tab: its next prompt (claude's UserPromptSubmit) is yours
-// words you typed there and haven't sent: what Laki typed now would join them. ponytail: ones deleted a key at a time
-// still count, till the next Enter
+// words you typed there and haven't sent: what Laki typed now would join them, so it waits in the queue (R184: queue.ts
+// deliver, send). Ones deleted a key at a time still count, till the next Enter, or while something waits, till its box is
+// seen empty (halfScan). since: your last key there
 const half = new Set<string>()
-export const halfTyped = (tab: string) => half.has(tab)
+export const halfTyped = (tab: string) => (half.has(tab) ? keysAt.get(tab) || 1 : 0)
+export function halfDone(tab: string) {
+  if (!half.delete(tab)) return false
+  if (state.tabs.find(t => t.id === tab)?.queue?.length) setTimeout(() => deliver(tab), 800) // ⏎ began a turn: it waits for its end
+  changed()
+  return true
+}
+// its box empty on the screen: the last line with its prompt mark has nothing after it, nor the next (a border at most);
+// an agent's hint there is drawn dim (session.ts litText leaves it out)
+export const boxEmpty = (screen: string) => (ls => (i => i >= 0 && /^\s*[│|]?\s*[>❯›]\s*[│|]?\s*$/.test(ls[i]) && /^[\s│|]*$|^\s*[╰└─━]/.test(ls[i + 1] ?? ''))(ls.findLastIndex(l => /^\s*[│|]?\s*[>❯›](\s|$)/.test(l))))(screen.split('\n'))
+function halfScan(t: Tab, s: Session | undefined, now: number) {
+  if (t.queue?.length && half.has(t.id) && s && !s.exited && now - (keysAt.get(t.id) ?? 0) > 1500 && boxEmpty(s.litText(16))) halfDone(t.id)
+}
 const sentAt = new Map<string, number>() // when your last message went, sent or typed there
 export const sentSince = (tab: string, from: number) => (sentAt.get(tab) ?? 0) >= from
 

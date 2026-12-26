@@ -372,6 +372,7 @@ process.stdin.on('data', d => {
     if (ch === '\r') { process.stdout.write('\r\n'); const t = line; line = ''; if (t === 'exit') process.exit(0); if (!(busy && slow)) turn(t) }
     else if (ch === '\x03') process.exit(130)
     else if (ch === '\x1b' && busy) { busy = slow = false; clearInterval(ticker); process.stdout.write('\r\n  ⎿  Interrupted · What should Claude do instead?\r\n> ') }
+    else if (ch === '\x7f' || ch === '\x15') { const n = ch === '\x15' ? line.length : Math.min(1, line.length); line = line.slice(0, line.length - n); process.stdout.write('\b \b'.repeat(n)) } // ⌫, ⌃U: the box's
     else { line += ch; process.stdout.write(ch) }
   }
 })

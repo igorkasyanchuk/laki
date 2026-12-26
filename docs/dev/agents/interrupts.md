@@ -36,6 +36,12 @@ yours (by text, state.json), so one of Laki's or another agent's waiting for the
 yours that waited keeps the turn's end, and yours after it. `send`'s reply says `why` one waits (`queueWhy`,
 shared/queueText.ts: the strip's, the button's and the toasts' words too, `sentWords`).
 
+**Half a line of yours** (R184): words you typed in its box and haven't sent (`half`, core.ts `youTyped`: keys, or an insert)
+hold what Laki would type there: `deliver`, `joins` and any `send` to it wait in the queue (`why`: *you are typing in its
+box*, the tab's `typing`), so neither goes with the other. ⏎, ⌃C, ⌃U, a new process, or its box seen empty (`halfScan` each
+sweep while something waits: `boxEmpty` of `litText`, an agent's dim hint left out) lets them go 0.8 s later. After 10
+minutes with no key the strip says how long. *Send now* goes all the same.
+
 A menu gets no key: right before its paste, and again before its Enter, such a message is checked (`barred`: the tab
 waiting, `Session.ask` with no working line under it, `menuUp`); it and the ones after it go back to the queue once, in
 order. One whose text is in the box already (`leftIn`) gets its Enter alone later.
