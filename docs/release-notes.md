@@ -46,6 +46,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot that goes on in another agent (its plan's limit, a new profile, a lost session) knows the chat so far. It began with nothing but your last message, and asked again what you had told it.
 - What another agent or a bot sends to a working Claude Code or Codex, and what Laki writes when you press a button (*Fix CI*, a conflict, a check's output, a question's answer), goes into the turn under way, not after it. It still waits for a question on screen and behind your own words, and `laki send --queue` keeps the turn's end.
 - A bot's turn whose agent has gone silent (a hung network, a tool that never answers) says so after 10 minutes, in its chat and on your phone, with *Stop and go on* and *Keep waiting*. One Laki started itself is ended after 20, and what it was told comes again; your own turn is never ended.
+- *Needs you* lists the PRs that wait for your review (*Reviews for you*: who asks, its size and age), in your projects' repositories. *Review* opens one in a workspace on its branch, with no agent; once your review is sent, its next step is Archive. *Hide this one* keeps a PR away till its next commit.
 
 ## 0.112.0 · Dec 26, 2026
 

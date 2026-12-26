@@ -454,3 +454,4 @@ needs no bump: `settingsSet` keeps any field.
 445: `aiEarlier`: what a bot's chat or the AI page's dropped past its newest 600 lines, kept in a file now; aiState's and the `ai` event's `earlier`: how many (A138); `wsUpdate` `how: 'pull'`, a workspace's `remoteAhead` (F100)
 446: a workspace's `ship`: its last ship's steps (hooks, commit, push, pr), the one it's at, how it ended, its PR, a failed one's last lines (V106); a project's and a bot's `burnCap`, `View.burn`'s `top` and `of` (U241)
 447: `botKeepWaiting`; a bot's `silent` (its turns with nothing from their agent for 10 minutes: the chat, since when) and `behind` (A134)
+448: `reviewStart` and `reviewHide`; the view's `reviews`: the PRs in your projects' repositories that ask for your review; a workspace's `reviewOf` (F103)

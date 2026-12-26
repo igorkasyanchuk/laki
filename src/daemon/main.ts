@@ -116,7 +116,7 @@ import { popupFile, showAgain, showsRecent } from './showWhat.ts'
 import { phoneSend } from './phoneFile.ts'
 import { guardAdd, guardRm } from './tempGuards.ts'
 import { handoff, limitGoOn, limitPair } from './handoff.ts'
-import { SILENT_TICK, silentTick, silentWire } from './botSilent.ts'
+import * as reviewsMod from './reviewsFor.ts'; import { SILENT_TICK, silentTick, silentWire } from './botSilent.ts'
 import { stuckHooks } from './stuck.ts'
 import { prArtifacts } from './prArtifacts.ts'
 import { contextParts } from './contextParts.ts'
@@ -408,7 +408,7 @@ const api = {
   botSearch: (p: In<typeof botKit.botSearch>) => botKit.botSearch(p),
   botFileAdd: (p: In<typeof botKit.botFileAdd>) => botKit.botFileAdd(p), // L9, L10: botKit.ts
   botDisk: (p: In<typeof botKit.botDisk>) => botKit.botDisk(p),
-  ...vaultMod.vaultApi, ...leftoverApi, ...fixtureApi, // fixtureApi: a workflow's fixtures (workflow.ts)
+  ...vaultMod.vaultApi, ...leftoverApi, ...reviewsMod.reviewsApi, ...fixtureApi, // fixtureApi: a workflow's fixtures (workflow.ts)
   keySweep: () => (left => (core.changed(), { left }))(keySweep()), // keySweep: Settings › Security's Try again
   botCost: async (p: { id: string }) => botsMod.botCost(p.id, await aiUsage(new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()), metersMod.botDays(botsMod.findBot(p.id).id, '')), // Settings › Limits: today's and this month's
   aiMerge: (p: In<typeof aiMerge>) => aiMerge(p), // laki_pr_merge: Laki merges (the status bar's Merge), at the user's own word or one card
@@ -781,9 +781,9 @@ const api = {
   agentCommands: (p: In<typeof agentCommands>) => agentCommands(p), // the prompt boxes' / menu
   skillSet: (p: In<typeof skillSet>) => skillSet(p),
   prComment: (p: In<typeof prMod.prComment>) => prMod.prComment(p),
-  prReview: (p: In<typeof prMod.prReview>) => prMod.prReview(p),
+  prReview: (p: In<typeof prMod.prReview>) => prMod.prReview(p).then(r => (reviewsMod.reviewSent(p.ws), r)),
   issueList: (p: In<typeof prMod.issueList>) => prMod.issueList(p),
-  prAct: (p: In<typeof prMod.prAct>) => prMod.prAct({ ws: p.ws, act: p.act, who: p.who, method: p.method, deleteBranch: p.deleteBranch, head: p.head, force: p.force === true, from: p.from }),
+  prAct: (p: In<typeof prMod.prAct>) => prMod.prAct({ ws: p.ws, act: p.act, who: p.who, method: p.method, deleteBranch: p.deleteBranch, head: p.head, force: p.force === true, from: p.from }).then(r => (p.act === 'approve' && reviewsMod.reviewSent(p.ws), r)),
   mergeQueueStart: (p: In<typeof prMod.mergeQueueStart>) => prMod.mergeQueueStart({ wss: p.wss }), // the user's only (gates.ts AGENT_NO): each PR's project allows merging, its merge gates apply
   mergeQueueStop: (p: In<typeof prMod.mergeQueueStop>) => prMod.mergeQueueStop({ project: p.project }),
   usageDays: async () => (usageScan(true), void hostScan(), (async u => ({ ...u, ai: await aiUsage(Date.now() - u.keep * 864e5) }))(metersMod.usageDays())), // the Usage page: tokens and $ by day, agent, model and workspace (every chat on this Mac: the machine scan, kept as it is now, a new one when due), and Laki AI's by what made each call
@@ -2496,7 +2496,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('scanStats', Number(process.env.LAKI_STAT_SCAN_MS || 10000), () => filesMod.scanStats(), { idle: 'slow' })
   ticks.register('scanOverlaps', Number(process.env.LAKI_OVERLAP_MS || 15000), filesMod.scanOverlaps, { idle: 'slow' }) // Collision radar
   ticks.register('meterTick', Number(process.env.LAKI_METER_MS || 10000), () => (metersMod.meterTick(), capTick()), { idle: 'slow' }) // claude's and codex's transcripts: the tabs' context and usage
-  silentWire(core.changed), ticks.register('silentTick', SILENT_TICK, () => silentTick({ ...aiWake, push: phoneMod.botPhone })) // A134
+  reviewsMod.reviewsWire(), silentWire(core.changed), ticks.register('silentTick', SILENT_TICK, () => silentTick({ ...aiWake, push: phoneMod.botPhone })) // A134
   ticks.register('watchLimits', 30000, () => core.watchLimits())
   ticks.register('copied', Number(process.env.LAKI_COPIED_MS || 60_000), copiedTick, { unref: true }) // copied files the checkout changed (copied.ts; the env: tests')
   ticks.register('usageScan', Number(process.env.LAKI_SCAN_MS || 15 * 60_000), () => (usageScan(), void hostScan()), { unref: true }) // every agent chat on this Mac (settings.usageAll), and on its SSH hosts (hourly)

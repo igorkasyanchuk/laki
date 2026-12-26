@@ -248,6 +248,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     cold: settings.coldHint !== false,
     left: { open: w => (setDialog(null), setWsId(w.id), narrow && setSideOpen(false)), ship: w => (setWsId(w.id), setDialog('ship')), rm: w => void rmWs(w) }, // F65
     suggest: api.answerOnly ? undefined : (w, s, act) => call<{ made?: string }>('suggestAnswer', { ws: w.id, id: s.id, act }).then(r => r.made && (setDialog(null), setWsId(r.made), narrow && setSideOpen(false)), () => {}), // F73: call says why
+    reviewAsk: api.answerOnly ? undefined : (r, act) => (act === 'hide' ? call('reviewHide', { url: r.url }) : call<{ id: string }>('reviewStart', { url: r.url }).then(w => (reviewGo(w), narrow && setSideOpen(false)))).then(() => {}, () => {}), // F103: call says why
     unanswered: (id, o) => call('unanswered', { id, ...o }), // Needs you › Unanswered (unanswered.ts)
     flowOn: f => call('flowPause', { id: f.id, source: f.source, project: f.project, on: true }).catch(e => toast((e as Error).message)), // a paused workflow's card: on again, it leaves
     flowAnswer: flowsOn ? (r, n) => api.call('flowAnswer', { id: r.id, n, ...(r.wait && 'question' in r.wait && { q: r.wait.question }) }).catch(e => toast((e as Error).message)) : undefined, // M9
@@ -972,7 +973,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         <ScrollEdge glass />
         {find && !found && <div className="empty-side muted">No workspace matches.</div>}
         {!find && (!rail || railKind === 'projects') && settings.needsList !== false && (
-          <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} flows={flowWaits(view)} bots={view.bots?.filter(b => b.state === 'asks')} popups={popupWaits(view)} waiting={secretWaits(view)} gone={view.workspaces.filter(w => w.archived && w.csSoon)} left={live.filter(w => w.left)} suggested={suggestedIn(live)} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
+          <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} flows={flowWaits(view)} bots={view.bots?.filter(b => b.state === 'asks')} popups={popupWaits(view)} waiting={secretWaits(view)} gone={view.workspaces.filter(w => w.archived && w.csSoon)} left={live.filter(w => w.left)} suggested={suggestedIn(live)} reviews={view.reviews} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
         )}
         {!find && (!rail || railKind === 'projects') && !!view.servers?.length && <ServersSide servers={view.servers} />}
         {pins.length > 0 && (

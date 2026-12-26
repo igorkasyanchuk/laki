@@ -279,7 +279,7 @@ export type AppBase = {
   openPort: (port: number, url?: string) => void | Window | null
   openProject: () => Promise<void>
   openReview: () => void | null
-  reviewGo: (w: WorkspaceView) => void // another workspace's Review tab (its Next bar, ⌘K's Review next)
+  reviewGo: (w: Pick<WorkspaceView, 'id'>) => void // another workspace's Review tab (its Next bar, ⌘K's Review next)
   order: WorkspaceView[]
   overlapsAt: { w: string; list?: Collision[] | undefined; err?: string | undefined } | null
   own: number

@@ -275,6 +275,9 @@ export function NotifySection({ s, set, quiet, cli, openSec }: { s: AppSettings;
         <Switch className="switch-row" on={s.edgeGlow === true} onChange={v => set({ edgeGlow: v })}>
           <Says title="Glow the window's edge when an agent waits" hint="While an agent in another tab waits for you and Laki is in use. A thin line instead with reduced motion; none in a flat look or on a phone." />
         </Switch>
+        <Switch className="switch-row" on={s.reviewsCount === true} onChange={v => set({ reviewsCount: v })}>
+          <Says title="Count reviews asked of you" hint="The PRs under Needs you › Reviews for you count on the Dock's icon and in the menu bar too." />
+        </Switch>
         {bridge?.bounce && (
           <Switch className="switch-row" on={s.dockBounce !== false} onChange={v => set({ dockBounce: v })}>
             <Says title="Bounce the Dock icon" hint="Once, when a workspace starts waiting on you and Laki isn't in front. Not for a muted workspace, nor while quiet unless it's important." />

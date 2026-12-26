@@ -8,7 +8,7 @@
 // 1–9 answer and Enter opens.
 import { haptic } from './haptic'
 import { useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
-import type { Ask, AskExplained, BotView, PopupView, Schedule, Suggestion, TabView, Unanswered, View, WorkspaceView } from '../../shared/types'
+import type { Ask, AskExplained, BotView, PopupView, ReviewAsk, Schedule, Suggestion, TabView, Unanswered, View, WorkspaceView } from '../../shared/types'
 import { cacheLeft, capSpent, capText } from '../../shared/types'
 import type { FlowView, PausedFlow } from '../../shared/workflow'
 import { FLOW_WHY } from '../../shared/island'
@@ -86,6 +86,7 @@ export type NeedsApi = {
   botOpen?: (id: string, thread?: string) => void // Bots (Labs): a bot that asks you, its chat
   cold?: boolean // F66: a waiting card says when its cache goes cold (settings.coldHint)
   suggest?: (w: WorkspaceView, s: Suggestion, act: 'start' | 'dismiss') => Promise<unknown> // F73: Suggested's (none at Answer only)
+  reviewAsk?: (r: ReviewAsk, act: 'start' | 'hide') => Promise<unknown> // F103: Reviews for you's
   left?: { open: (w: WorkspaceView) => void; ship: (w: WorkspaceView) => void; rm: (w: WorkspaceView) => void } // F65: Left unshipped's
 }
 
@@ -135,7 +136,7 @@ export async function bulkAnswer(ts: TabView[], allow: boolean, o: { view: View;
   else o.done(`${word} ${ts.length}`)
 }
 
-export function NeedsList({ items: given, unanswered = [], paused = [], flows: asking = [], waiting = [], gone = [], left = [], suggested = [], bots = [], popups = [], shut, onFold, api, next, staleAfter = STALE_AFTER }: { items: Need[]; unanswered?: (Unanswered & { w: WorkspaceView })[]; bots?: BotView[]; popups?: PopupView[]; suggested?: Suggested[]; paused?: PausedFlow[]; flows?: FlowView[]; waiting?: Schedule[]; gone?: WorkspaceView[]; left?: WorkspaceView[] /* F65: idle, kept from archiving by unfinished work */; shut: boolean; onFold: () => void; api: NeedsApi; next?: string; staleAfter?: number }) {
+export function NeedsList({ items: given, unanswered = [], paused = [], flows: asking = [], waiting = [], gone = [], left = [], suggested = [], reviews = [], bots = [], popups = [], shut, onFold, api, next, staleAfter = STALE_AFTER }: { items: Need[]; unanswered?: (Unanswered & { w: WorkspaceView })[]; bots?: BotView[]; popups?: PopupView[]; suggested?: Suggested[]; reviews?: ReviewAsk[]; paused?: PausedFlow[]; flows?: FlowView[]; waiting?: Schedule[]; gone?: WorkspaceView[]; left?: WorkspaceView[] /* F65: idle, kept from archiving by unfinished work */; shut: boolean; onFold: () => void; api: NeedsApi; next?: string; staleAfter?: number }) {
   const [early, setEarly] = useState(unfolded)
   const [one, setOne] = useState('') // a phone's finished row tapped open (its tab and since when)
   const [apart, setApart] = useState<Set<string>>(new Set()) // groups shown Separately (by their asks and tabs: one that changes groups again)
@@ -143,6 +144,8 @@ export function NeedsList({ items: given, unanswered = [], paused = [], flows: a
   const [errs, setErrs] = useState<Map<string, string>>(new Map()) // a group's answer that failed for a tab (its id and wait): its own card, with why
   const [unOpen, setUnOpen] = useState(true) // Unanswered unfolded
   const [sugOpen, setSugOpen] = useState(true) // Suggested unfolded
+  const [revOpen, setRevOpen] = useState(true) // Reviews for you unfolded
+  const [revAll, setRevAll] = useState(false) // and past its first 3
   const [leftOpen, setLeftOpen] = useState(false) // Left unshipped unfolded
   // a phone's Deck (2 or more asks): the front ask alone, its card at the bottom of the list over the phone's bar, its
   // buttons thumb-sized; answered, the next one springs in. Taps on its labeled choices only: no swipe answers an ask.
@@ -151,7 +154,7 @@ export function NeedsList({ items: given, unanswered = [], paused = [], flows: a
   const [later, setLater] = useState<string[]>([]) // the asks moved to the back (their tabs), in order
   const drag = useRef<{ x: number; y: number; id: number }>(undefined)
   const runs = api.flowAnswer ? asking : []
-  if (!given.length && !unanswered.length && !paused.length && !runs.length && !waiting.length && !gone.length && !left.length && !suggested.length && !bots.length && !popups.length) return null
+  if (!given.length && !unanswered.length && !paused.length && !runs.length && !waiting.length && !gone.length && !left.length && !suggested.length && !reviews.length && !bots.length && !popups.length) return null
   const g = phoneGroups(given)
   const items = api.phone ? [...g.asks, ...g.fails, ...g.done] : given
   const all: { id: string; x?: Need; r?: FlowView }[] = [...runs.map(r => ({ id: r.id, r })), ...g.asks.map(x => ({ id: x.t.id, x }))] // M9: a run's question too
@@ -271,6 +274,16 @@ export function NeedsList({ items: given, unanswered = [], paused = [], flows: a
             </div>
           )}
           {sugOpen && suggested.map(x => <SuggestedRow key={`${x.w.id}:${x.s.id}`} {...x} api={api} />)}
+          {reviews.length > 0 && api.reviewAsk && (
+            <div className="need-earlier">
+              <button type="button" className="need-earlier-head" aria-expanded={revOpen} onClick={() => setRevOpen(!revOpen)} data-tip="PRs on GitHub that ask for your review, in your projects' repositories; not counted here">
+                <span className={`fold-chev${revOpen ? '' : ' shut'}`}><Icon name="chevron" size={12} /></span>
+                Reviews for you · {reviews.length}
+              </button>
+              {revOpen && reviews.length > 3 && <button type="button" className="need-all" onClick={() => setRevAll(!revAll)}>{revAll ? 'First 3' : 'Show all'}</button>}
+            </div>
+          )}
+          {revOpen && api.reviewAsk && reviews.slice(0, revAll ? undefined : 3).map(r => <ReviewRow key={r.url} r={r} api={api} />)}
           {left.length > 0 && api.left && (
             <div className="need-earlier">
               <button type="button" className="need-earlier-head" aria-expanded={leftOpen} onClick={() => setLeftOpen(!leftOpen)} data-tip="Untouched long enough to archive, kept for work that isn't shipped; counted nowhere">
@@ -491,6 +504,25 @@ function LeftRow({ w, api }: { w: WorkspaceView; api: NeedsApi }) {
         <button type="button" onClick={() => api.left!.open(w)}>Open</button>
         <button type="button" onClick={() => api.left!.ship(w)}>Ship</button>
         <button type="button" className="ghost" onClick={() => api.left!.rm(w)}>Delete…</button>
+      </div>
+    </div>
+  )
+}
+
+// F103: a PR that asks for your review: Review makes a workspace on its branch, no agent, its Review tab open. Its title and
+// author are anyone's text: shown as text
+function ReviewRow({ r, api }: { r: ReviewAsk; api: NeedsApi }) {
+  const [busy, setBusy] = useState(false)
+  const go = (act: 'start' | 'hide') => (setBusy(true), void api.reviewAsk!(r, act).finally(() => setBusy(false)))
+  return (
+    <div className="need-unans" data-review={r.url} aria-busy={busy || undefined}>
+      <div className="need-unans-q">{r.title || `#${r.number}`}</div>
+      <div className="muted small">
+        #{r.number} by {r.author || 'someone'} · +{r.add} −{r.del} · {ago(r.at)}
+      </div>
+      <div className="need-unans-acts">
+        <button type="button" disabled={busy} data-tip="A workspace on its branch, with no agent: its diff opens in Review" onClick={() => go('start')}>Review</button>
+        <button type="button" className="ghost" disabled={busy} data-tip="Until the PR gets a new commit" onClick={() => go('hide')}>Hide this one</button>
       </div>
     </div>
   )

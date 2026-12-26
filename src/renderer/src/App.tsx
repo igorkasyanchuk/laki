@@ -742,7 +742,7 @@ export function App() {
     const asks = t.status === 'waiting' ? waits.current.get(t.id) || t.ask?.options.map(o => o.label).join(' / ') || 'waiting for you' : 'finished'
     return { tab: t.id, label: `${w ? wsName(w) : t.workspace} · ${t.name}: ${asks.replace(/\s+/g, ' ').slice(0, 60)}` }
   })
-  const trayItems = [...(view?.burn ? [{ tab: '', label: `${view.burn.over ? 'Paused: ' : ''}${view.burn.of ? `${view.burn.of}'s` : 'all'} agents spent $${view.burn.usd.toFixed(2)} in 10 minutes, cap $${view.burn.cap}${view.burn.top?.[0] ? ` (most: ${view.burn.top[0].name} $${view.burn.top[0].usd.toFixed(2)})` : ''}${view.burn.flying ? `, $${view.burn.flying.toFixed(2)} of it a running turn's` : ''}` }] : []) /* X48 */, ...trayTabs(countedNow.filter(t => t.status === 'waiting')), ...(view ? popupWaits(view) : []).map(p => ({ tab: `${POPUP}${p.id}`, label: `${p.title.slice(0, 50)} · ${p.name}` })), ...askingRuns.map(r => ({ tab: '', label: `Workflow ${r.name}: ${(r.wait && 'question' in r.wait ? r.wait.question : '').replace(/\s+/g, ' ').slice(0, 60)}` })), ...trayTabs(countedNow.filter(t => t.status !== 'waiting'))]
+  const trayItems = [...(view?.burn ? [{ tab: '', label: `${view.burn.over ? 'Paused: ' : ''}${view.burn.of ? `${view.burn.of}'s` : 'all'} agents spent $${view.burn.usd.toFixed(2)} in 10 minutes, cap $${view.burn.cap}${view.burn.top?.[0] ? ` (most: ${view.burn.top[0].name} $${view.burn.top[0].usd.toFixed(2)})` : ''}${view.burn.flying ? `, $${view.burn.flying.toFixed(2)} of it a running turn's` : ''}` }] : []) /* X48 */, ...trayTabs(countedNow.filter(t => t.status === 'waiting')), ...(view ? popupWaits(view) : []).map(p => ({ tab: `${POPUP}${p.id}`, label: `${p.title.slice(0, 50)} · ${p.name}` })), ...askingRuns.map(r => ({ tab: '', label: `Workflow ${r.name}: ${(r.wait && 'question' in r.wait ? r.wait.question : '').replace(/\s+/g, ' ').slice(0, 60)}` })), ...trayTabs(countedNow.filter(t => t.status !== 'waiting')), ...(view?.settings.reviewsCount ? view.reviews ?? [] : []).map(r => ({ tab: '', label: `Review #${r.number}: ${r.title.replace(/\s+/g, ' ').slice(0, 60)}` }))]
   // Q8: what the menu bar's icon shows (Settings › General › Menu bar's Show state, on unless off): idle, working,
   // waiting, blocked (the view as drawn: Recording mode's private workspaces out of it, as out of the count)
   const trayInfo = view && view.settings.trayState !== false ? (i => (view.settings.recording ? { ...i, who: undefined } : i))(stateOf(view)) : undefined // B19: Recording mode: no tab's name beside the icon
@@ -1634,7 +1634,7 @@ export function App() {
   const panelKept = useKept(panelShown && !(reviewOn && reviewTight) && !!ws, 160) // the side panel's close: drawn a moment more as it slides out (styles.css data-leaving)
   const openReview = () => ws && setReviewing(m => ({ ...m, [ws.id]: true }))
   // the Review tab's Next (shared/nextStep.ts reviewQueue): another workspace's Review tab, from its bar (⌘⏎) or ⌘K
-  const reviewGo = (w: WorkspaceView) => (setDialog(null), setReviewing(m => ({ ...m, [w.id]: true })), setWsId(w.id))
+  const reviewGo = (w: Pick<WorkspaceView, 'id'>) => (setDialog(null), setReviewing(m => ({ ...m, [w.id]: true })), setWsId(w.id))
   useEffect(() => void (reviewOn && ws && setReviewSeen(m => (m[ws.id] === statKey ? m : { ...m, [ws.id]: statKey }))), [reviewOn, ws?.id, statKey])
   const lastIn = useRef<Partial<Record<RailKind, string>>>({}) // each kind's last workspace: its rail button goes back there
   useEffect(() => {

@@ -337,6 +337,7 @@ const FLOOR = 1000
 const noneAt = new Map<string, { at: number; head: string }>()
 const quietAt = new Map<string, number>()
 let limitedAt = 0
+export const ghRests = (now = Date.now()) => now - limitedAt < LIMITED || quota.low > now // F103: gh said rate limit, or its quota is low
 // P1: a worktree's branch on no remote (never pushed) has no PR to find: the timer's scans skip gh (and glab) for it,
 // asking anyway every UNPUSHED_EVERY (a PR opened for it from another machine); a push seen (onRemote), a branch move,
 // Ship and a turn's end (pushedMaybe) clear it. onRemote is one local git; an SSH host's answer is kept HOST_FRESH and

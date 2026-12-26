@@ -202,7 +202,7 @@ export type AppSettings = Paint & {
   toolbarSeen?: string[] | null
   projectLook?: ProjectLook // the sidebar's project names
   sideLook?: SideLook // the sidebar's lines, rows and button labels
-  notifyOn?: Partial<Record<NotifyKind, boolean>> // which turns notify (unset: all)
+  reviewsCount?: boolean /* F103 */; notifyOn?: Partial<Record<NotifyKind, boolean>> // which turns notify (unset: all)
   waitRows?: Partial<Record<WaitKind, { mac?: boolean; sound?: string }>> // shared/types.ts Settings': a wait's row by its kind
   dockBounce?: boolean // U15: the Dock icon bounces as a workspace starts waiting (unset: on)
   edgeGlow?: boolean // the window's edge glows while an ask waits in another tab (on only if true)
