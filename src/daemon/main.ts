@@ -135,7 +135,7 @@ import { gatedBrowse, gateLog } from './browserGate.ts'
 import { type Follower, followNew, followsOff } from './botFollow.ts'
 import { wakeOn, wakeTick } from './wakeOn.ts'
 import { scriptLogs } from './scriptLogs.ts'
-import { keptNames, secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
+import { keptNames, secretsBack, secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
 import { fixtureApi, flowAnswer, flowEvent, flowTrace, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowSlept, flowPreAnswer, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave, flowStep, flowBreak, flowVarSet } from './workflow.ts'
 import { eventsWait, factsTick, scanWidgets, stopAgents, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
 import { memoryCompact, memoryCompactLog, memoryTick } from './memory.ts'
@@ -313,7 +313,7 @@ ptyEarly(earlyHost)
 await core.ptyAdopt(); core.flyBack(); turnsAdopt(); restoreHeldTurns(); scheduleMod.runOutcomes(); core.hookSpool(); void botWork.procsAdopt() // R18: hooks kept while it was down, at once; R6: terminals that outlived the last daemon (settings.ptyHost), before the rest start again; R3: their turns' starts; T1: a scheduled run's end, from its tab's turns
 tabKeysTidy(new Set(core.state.tabs.map(t => t.id))) // a closed tab's keys a crash left (wrapBox.ts)
 await core.netProxyUp().catch((e: Error) => log(`wrapper sandbox's network proxy: ${e.message}`)) // its port and passwords: a kept terminal's go on
-turnBackStart(), core.restoreAll(), scheduleMod.runsBack() // R178: runs whose turn went with the last daemon
+turnBackStart(), core.restoreAll(), secretsBack(), scheduleMod.runsBack() // R178: runs whose turn went with the last daemon
 flowResume() // workflow runs back at their blocks (safe mode: once you leave it, flowTick's)
 scanWidgets()
 try {

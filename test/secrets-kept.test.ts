@@ -2,7 +2,7 @@
 // 0600 file of Laki's data, only its name in the view; the next ask of the same name shows it saved, one click gives it;
 // the project's wins over the global one; Remove forgets it; an agent can't.
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, readFileSync, statSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until, shared } from './helpers.ts'
@@ -190,3 +190,56 @@ test('R132: a kept secret with blanks at its ends, or of several lines, is given
     assert.equal(readFileSync((await asked).path, 'utf8'), value, `${label}, after the restart`)
   }
 })
+
+for (const keep of [true, false])
+  test(`R193: an ask for a secret is there after a restart, ${keep ? 'its terminal kept' : 'its agent started again'}: given, one message with its file; refused, one; the value nowhere else`, async t => {
+    const rig = await fresh(t)
+    if (keep) await rig.rpc('settingsSet', { ptyHost: true })
+    const p = await rig.rpc('projectAdd', { path: rig.repo })
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+    const id = (await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'claude up')).id
+    const its = async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === id)
+    const again = async () => {
+      if (keep) await rig.cli('stop', '--keep')
+      else process.kill(rig.info().pid, 'SIGTERM')
+      await until(() => !existsSync(join(rig.data, 'daemon.json')), 'stopped')
+      await rig.start()
+      return until(async () => (await its()).secret, 'its card again')
+    }
+    const file = join(rig.data, 'secret-asks.json')
+    rig.rpc('secretAsk', { label: 'Stripe key', from: { tab: id } }).catch(() => {})
+    await until(async () => (await its()).secret, 'the card')
+    assert.equal(statSync(file).mode & 0o777, 0o600)
+    const card = await again()
+    assert.deepEqual([card.label, card.restarted], ['Stripe key', true])
+    await until(async () => (await its()).status === 'idle', 'idle')
+    await rig.rpc('secretGive', { id: card.id, value: 'fake-secret-r193' })
+    const said = /The user gave .Stripe key.*?in (\S+) \(read/
+    const got = await until(async () => said.exec((await rig.screen(id)).replace(/\n/g, '')), 'its message')
+    assert.equal(readFileSync(got![1], 'utf8'), 'fake-secret-r193')
+    assert.equal(statSync(got![1]).mode & 0o777, 0o600)
+    assert.equal(existsSync(file), false, 'nothing open')
+    for (const f of ['state.json', 'daemon.log', 'prompts.json']) if (existsSync(join(rig.data, f))) assert.ok(!readFileSync(join(rig.data, f), 'utf8').includes('fake-secret-r193'), f)
+    assert.ok(!JSON.stringify(await rig.rpc('state')).includes('fake-secret-r193'))
+    // refused: said once too; asked again since the restart: the new card alone
+    rig.rpc('secretAsk', { label: 'GitHub token', from: { tab: id } }).catch(() => {})
+    await until(async () => (await its()).secret, 'another')
+    const two = await again()
+    const live = rig.rpc('secretAsk', { label: 'github token', from: { tab: id } })
+    live.catch(() => {})
+    const three = await until(async () => (s => s && s.id !== two.id && s)((await its()).secret), 'asked again')
+    assert.equal(three.restarted, undefined)
+    await rig.rpc('secretGive', { id: three.id, refuse: true })
+    await assert.rejects(live, /refused/)
+    // past its time, or its tab gone: no card
+    rig.rpc('secretAsk', { label: 'Old', from: { tab: id } }).catch(() => {})
+    await until(async () => (await its()).secret, 'a third')
+    process.kill(rig.info().pid, 'SIGTERM')
+    await until(() => !existsSync(join(rig.data, 'daemon.json')), 'stopped')
+    const l = JSON.parse(readFileSync(file, 'utf8'))
+    writeFileSync(file, JSON.stringify([{ ...l[0], at: Date.now() - 16 * 60_000 }, { ...l[0], id: 'x', tab: 'gone' }]))
+    await rig.start()
+    await until(async () => !!(await its()), 'back')
+    assert.equal((await its()).secret, undefined)
+    assert.equal(existsSync(file), false)
+  })

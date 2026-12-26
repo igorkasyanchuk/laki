@@ -150,3 +150,8 @@ in it each choice that may carry them (`shared/ask.ts` `notable`: not a standing
 a text of its own) sends them with `answer { say, note: true }`. A yes's go as `sayAfter` sends a plain no's: one message once the ask is
 gone, into the running turn, or queued for an agent that takes none (never stopped for it). Without `note` (the CLI, the bubbles, the
 island, Slack, Telegram, a bot, a rule) words go with a no only. A question that changed meanwhile: refused, the words stay in the box.
+
+An ask for a secret over a restart (R193, `secrets.ts`): each open one is in `<data>/secret-asks.json` (0600: names and which fields are plain,
+never a value); `secretsBack`, after the tabs are back, shows its card again (`restarted`) for what's left of SECRET_WAIT, if its tab
+runs. Its `laki secret` is gone, so the answer (or the refusal) is one message queued to the agent, with the file's path; asked again under the same
+name, the new card takes its place. `test/secrets-kept.test.ts`.

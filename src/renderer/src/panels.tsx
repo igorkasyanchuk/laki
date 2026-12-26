@@ -2550,7 +2550,7 @@ export function SecretStrip({ tab, onGive, kept = true }: { tab: TabView; onGive
         <div className="queue-head">
           <Icon name="lock" size={13} />
           <span className="queue-what">
-            <b>{tab.name}</b> asks for <b>{s.label}</b>
+            <b>{tab.name}</b> asks for <b>{s.label}</b>{s.restarted && <span className="muted"> (before Laki restarted)</span>}
           </span>
         </div>
         {s.fields.map((f, i) => (
@@ -2578,7 +2578,7 @@ export function SecretStrip({ tab, onGive, kept = true }: { tab: TabView; onGive
       <div className="queue-head">
         <Icon name="lock" size={13} />
         <span className="queue-what">
-          <b>{tab.name}</b> asks for <b>{s.label}</b>
+          <b>{tab.name}</b> asks for <b>{s.label}</b>{s.restarted && <span className="muted"> (before Laki restarted)</span>}
         </span>
       </div>
       {saved ? (

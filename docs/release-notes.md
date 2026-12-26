@@ -76,6 +76,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - What you sent to a bot before Laki restarted goes on by itself, in its chat and its threads, with no window open; a bot that waited for your pick still tells the bot that asked it, and messages from a phone or Telegram that a restart drops are said.
 - A chat, a bot's events or your prompt history that can't be saved (a full disk, no rights) is said over the tabs with *Retry*, saved as soon as it can be, and kept in a copy if Laki stops first.
 - Your prompt history keeps `••••` in place of a password or a token you typed; the agent still gets it as typed, and what an older Laki kept is masked once.
+- An agent's ask for a secret is still there after Laki restarts: what you type goes to its file as ever, and the agent gets a message with the path.
 
 ## 0.112.0 · Dec 26, 2026
 
