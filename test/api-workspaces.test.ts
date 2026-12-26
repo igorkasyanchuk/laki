@@ -19,7 +19,8 @@ test('projects: a second folder of the same name, branches, removal takes local 
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   mkdirSync(join(rig.repo, 'sub'))
-  assert.deepEqual(await rig.rpc('projectAdd', { path: join(rig.repo, 'sub') }), p) // inside the repo: the same project
+  const noRoot = ({ root: _, ...x }: Record<string, unknown>) => x // its repo's root, read a moment later: on either answer or not
+  assert.deepEqual(noRoot(await rig.rpc('projectAdd', { path: join(rig.repo, 'sub') })), noRoot(p)) // inside the repo: the same project
   const other = join(rig.home, 'b', 'repo')
   mkdirSync(other, { recursive: true })
   assert.equal((await rig.rpc('projectAdd', { path: other })).id, 'repo-2')
