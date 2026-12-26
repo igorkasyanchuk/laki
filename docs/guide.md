@@ -3698,6 +3698,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | ⌃Tab | the workspace you were in before; Tab again with ⌃ held goes further back |
 | ⌘J | the next that needs you, across workspaces: a tab, a window an agent put up, a bot or a workflow run that asks, then the tabs done unseen |
 | ⌥⌘⏎ | Send and next: in the Reader's box it sends, in an agent's terminal it presses ⏎ for you; then the next tab that needs you, never the one you just answered (none left: "That was the last one"). The Reader's Send ▾ has it too |
+| ⌃⌘← → ↑ ↓ | In a split tab: the focus to the pane on that side, its edge lit a moment (none there, or a page over the panes: the keys go to what has the focus) |
 | ↑ ↓ ← → Home End (the sidebar's list focused) | move between projects, groups and workspaces; → opens a folded one, ← folds it or goes up; Enter opens, Space picks, ⇧F10 or the Menu key its menu (one Tab stop: the selected row) |
 | ⇧A (a Needs you card focused) | Allow all (it lists each first) |
 | ⌘G | the workspace's next step (first in its ⋯) |

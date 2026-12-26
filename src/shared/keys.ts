@@ -34,6 +34,10 @@ export const KEYS = [
   { id: 'history', label: 'Prompt history (in a prompt box; ↑ in an empty one too)', key: '⌥ArrowUp' },
   { id: 'artifacts', label: 'Show / hide artifacts', key: '⇧⌘A' },
   { id: 'full', label: 'Full screen: just the tab', key: '⇧⌘Enter' },
+  { id: 'paneLeft', label: 'The pane to the left (a split tab)', key: '⌃⌘ArrowLeft' }, // U177: keydown.ts
+  { id: 'paneRight', label: 'The pane to the right', key: '⌃⌘ArrowRight' },
+  { id: 'paneUp', label: 'The pane above', key: '⌃⌘ArrowUp' },
+  { id: 'paneDown', label: 'The pane below', key: '⌃⌘ArrowDown' },
   { id: 'back', label: 'Back', key: '⌘[' },
   { id: 'forward', label: 'Forward', key: '⌘]' },
   { id: 'settings', label: 'Settings', key: '⌘,' },

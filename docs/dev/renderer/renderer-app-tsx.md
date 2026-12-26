@@ -41,6 +41,8 @@
     `minmax(0, 1fr)` row); on a phone the files sit over the words, scrolling as one. The secret check's finds (the
     draft's `secrets`, then a stopped ship's) over the columns, a ticked file's only: *Untick*, or *Not a secret* (its
     hash in the next ship's `allowSecrets`; the last one of a stopped ship ships it again at once).
+  - Panes by key (U177): ⌃⌘ and an arrow (`paneLeft`…): `paneBeside` (shared/layout.ts: the box that touches that side and overlaps most), then `paneTo` (roving.ts:
+    `selectTab`, a Reader's box focused, the pane's `data-lit` ring for 400 ms). False with no pane there, under a page or on a phone, so the keys go on; ⌘K lists the ones there are.
   - ⌘K commands' keys: `shared/keys.ts` `COMMANDS`, `settings.cmdKeys`; `keydown.ts` builds `paletteItems` only when a press matches and runs the item with that `id` (one that doesn't apply now lets the key go on).
   - Keys are handled in a capture-phase `keydown`; xterm never sees ⌘ keys. Settings › Keys' (`shared/keys.ts` `KEYS`:
     17 actions, an id, words and a default each; `settings.keys` over them, `keyMap`: '' none, one `keyOk` refuses (no

@@ -14,3 +14,15 @@ export const digitTab = (key: string, n: number) => (/^[1-9]$/.test(key) && Numb
 // U154: what ⌘W closes, the topmost in sight: a page over the tabs, nothing under a dialog that isn't one (Esc is its key),
 // then a Browsers page, the file in the preview, the tab. place: the dialog is a page (AppParts.tsx isPlace)
 export const closeWhat = (o: { dialog: boolean; place: boolean; browser: boolean; preview: boolean; tab: boolean }) => (o.dialog ? (o.place ? 'page' : undefined) : o.browser ? 'browser' : o.preview ? 'preview' : o.tab ? 'tab' : undefined)
+
+// U177: the focus to a split's other pane, as a click in it: its terminal takes it as it's the active one, a Reader's box
+// here; its edge lit a moment
+export function paneTo(app: { selectTab: (id: string) => void }, id: string) {
+  app.selectTab(id)
+  requestAnimationFrame(() => {
+    const el = document.querySelector<HTMLElement>(`[data-pane="${CSS.escape(id)}"]`)
+    el?.querySelector<HTMLElement>('textarea[data-send-next]')?.focus()
+    el?.setAttribute('data-lit', '')
+    setTimeout(() => el?.removeAttribute('data-lit'), 400)
+  })
+}

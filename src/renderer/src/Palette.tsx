@@ -21,7 +21,8 @@ const LAB_PAGES = [['calendar', 'Calendar', 'calendar'], ['todoList', 'To-dos', 
 import { cmdMap, keyShow } from '../../shared/keys'
 import { opLeft, opWords, reviewQueue } from '../../shared/nextStep'
 import { hasCap } from '../../shared/caps'
-import { LAYOUT_PRESETS } from '../../shared/layout'
+import { LAYOUT_PRESETS, paneBeside } from '../../shared/layout'
+import { paneTo } from './roving'
 import { quietChoices } from '../../shared/tray'
 import { neverAsk } from '../../shared/talk'
 import { api, bridge, openExternal } from './api'
@@ -240,7 +241,7 @@ export function settingItem({ call, toast, setDialog }: AppCtx, r: SettingRow): 
 
 // ⌘K's items: for the workspace you're in first, then every workspace, tab and action
 export function paletteItems(app: AppCtx): PaletteItem[] {
-  const { reviewGo, accountsOf, achKept, aiDock, allows, call, canOverlap, checkOverlaps, closePreview, closeTabs, copyTab, devRunning, devTab, dock, done, fail, editLayout, editor, editScripts, extMenus, extRun, find, floated, floatTab, flowItems, flowMenu, flowsHere, flowsOn, full, gallery, git, gitOpAct, hereCtx, keyText, kh, layoutMenu, live, needing, needsYou, newTabActions, newWs, nextNeed, openIn, openPort, openProject, order, panelHost, prAct, previewed, prFix, project, projOf, quickNew, restore, run, runFlow, runScript, selectTab, sendLater, setDialog, setFind, setFolded, setOnboard, setSharing, setSideOpen, setTimers, settings, setVideo, setWsId, showInfo, showPanel, sideOpen, specsOn, staleMin, tab, tabMenu, targets, timers, toast, toggleArtifacts, toggleFull, video, view, ws, wsActions, wsMenu } = app
+  const { reviewGo, group, accountsOf, achKept, aiDock, allows, call, canOverlap, checkOverlaps, closePreview, closeTabs, copyTab, devRunning, devTab, dock, done, fail, editLayout, editor, editScripts, extMenus, extRun, find, floated, floatTab, flowItems, flowMenu, flowsHere, flowsOn, full, gallery, git, gitOpAct, hereCtx, keyText, kh, layoutMenu, live, needing, needsYou, newTabActions, newWs, nextNeed, openIn, openPort, openProject, order, panelHost, prAct, previewed, prFix, project, projOf, quickNew, restore, run, runFlow, runScript, selectTab, sendLater, setDialog, setFind, setFolded, setOnboard, setSharing, setSideOpen, setTimers, settings, setVideo, setWsId, showInfo, showPanel, sideOpen, specsOn, staleMin, tab, tabMenu, targets, timers, toast, toggleArtifacts, toggleFull, video, view, ws, wsActions, wsMenu } = app
   const items: PaletteItem[] = []
   const cmds = cmdMap(settings.cmdKeys)
   const a = (x: Action & { id?: string; on?: string }) => items.push({ ...x, hint: (x.id && cmds[x.id] && keyShow(cmds[x.id])) || (x.hint ?? 'action') }) // id: a key can be given it (Settings › Keys)
@@ -300,6 +301,7 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
   a({ label: 'Recent actions', icon: 'history', tip: 'Undo what you did in the last 30 minutes, and read an error again', run: () => setDialog('recent') })
   if (hasCap(view, 'drafts')) a({ label: 'Drafts: every unsent message', icon: 'pencil', tip: 'What is typed in each tab\'s box and not sent: edit, send or delete them', run: () => setDialog('drafts') })
   for (const { w, m } of extMenus('palette', ws)) a({ label: `${w.name}: ${m.title}`, icon: 'panel', hint: m.key ? keyText(m.key) : 'extension', run: () => void extRun(w, m, hereCtx()) })
+  if (group && tab && !('tab' in group)) for (const [dir, id, word] of [['left', 'paneLeft', 'to the left'], ['right', 'paneRight', 'to the right'], ['up', 'paneUp', 'above'], ['down', 'paneDown', 'below']] as const) (to => to && a({ label: `The pane ${word}`, icon: 'splitRight', hint: kh(id), run: () => (setDialog(null), paneTo(app, to)) }))(paneBeside(group, tab.id, dir)) // U177
   a({ label: full ? 'Exit full screen' : 'Full screen: just this tab', icon: full ? 'minimize' : 'maximize', hint: kh('full'), run: () => toggleFull() })
   if (aiOn(settings)) a({ id: 'aiLater', label: 'Ask Laki AI later…', icon: 'timer', run: () => sendLater('ai') })
   if (aiOn(settings) && settings.ai?.float !== false && aiDock) a({ label: 'Float the Laki AI button again', icon: 'popOut', run: () => dock(false) }) // minimized: where no status bar shows it too

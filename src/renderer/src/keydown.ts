@@ -11,9 +11,9 @@ import { pressOf } from '../../shared/widgetSchema'
 import { promptJump } from './Reader'
 import { api } from './api'
 import { cmdsIn } from './termCmds'
-import { closeWhat, digitTab } from './roving'
+import { closeWhat, digitTab, paneTo } from './roving'
 import { groupTabs, keyTabs } from './toolbar'
-import { tabsOf } from '../../shared/layout'
+import { paneBeside, tabsOf } from '../../shared/layout'
 
 export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: boolean) {
   const { byId, canLater, closePage, reopenPage, closePreview, closeTabs, reopenTab, stopAllAsk, dialog, doStep, editor, extOn, extRun, findIn, git, group, groups, hereCtx, hist, historyOn, kb, layoutMenu, moveWs, newTab, newWs, nextNeed, flipWs, openIn, openMenu, openProject, openReview, pickKey, previewed, quickNew, reviewTab, selectGroup, sendLater, setDialog, setFind, setFinds, setPicking, setSideOpen, settings, showInfo, stepOf, stepsOn, tab, toggleArtifacts, toggleFull, togglePanel, toSettings, travel, view, ws, zoom } = app
@@ -24,7 +24,12 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
   // a page's or a chat's message box (.composer) keeps what you typed as a draft: ⌘[ and ⌘] go on from it, as from no field
   const stay = field && !(isPlace(dialog) && (e.target as HTMLElement).closest('.composer'))
   // Settings › Keys' (kb): false where one doesn't apply now, so its keys go on (⌘[ in another text field: an indent)
+  const beside = (dir: 'left' | 'right' | 'up' | 'down') => (to => !!to && (() => paneTo(app, to)))(!dialog && !app.narrow && group && tab ? paneBeside(group, tab.id, dir) : undefined) // U177: no pane there, a page over them, a phone: the keys go on
   const bound: Record<KeyId, false | (() => unknown)> = {
+    paneLeft: beside('left'),
+    paneRight: beside('right'),
+    paneUp: beside('up'),
+    paneDown: beside('down'),
     newWs: () => newWs(ws?.project),
     newTab: () => (ws?.browser !== undefined ? quickNew('browsers') : newTab('shell')), // a browser's: another browser
     // never what's hidden under a page: that page closes (U154); one with no × (Bots) too, Back is there again

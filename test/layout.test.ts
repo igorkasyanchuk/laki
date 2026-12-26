@@ -290,3 +290,12 @@ test('foldedAway: with the sidebar hidden ⌘↑ ⌘↓ pass over what a folded 
   const away = (folded: string[], pinned?: string) => ['a', 'b', 'c'].filter(id => foldedAway({ id, project: 'p', ...(id === pinned && { pinned: 1 }) }, rows, x => 'path' in x, folded))
   assert.deepEqual([away([]), away(['g']), away(['p']), away(['p'], 'b'), away(['g'], 'b')], [[], ['b'], ['a', 'b', 'c'], ['a', 'c'], []])
 })
+
+test('U177: paneBeside: the neighbour on that side with the most of it, none at an edge, nested splits', async () => {
+  const { paneBeside } = await import('../src/shared/layout.ts')
+  const row = { dir: 'row', at: 0.5, a: { tab: 'a' }, b: { tab: 'b' } } as const
+  assert.deepEqual([paneBeside(row, 'a', 'right'), paneBeside(row, 'b', 'left'), paneBeside(row, 'a', 'left'), paneBeside(row, 'a', 'up'), paneBeside({ tab: 'a' }, 'a', 'right'), paneBeside(row, 'gone', 'left')], ['b', 'a', undefined, undefined, undefined, undefined])
+  // a | (b / (c | d)), b the taller
+  const nest = { dir: 'row', at: 1 / 3, a: { tab: 'a' }, b: { dir: 'col', at: 0.7, a: { tab: 'b' }, b: { dir: 'row', at: 0.5, a: { tab: 'c' }, b: { tab: 'd' } } } } as const
+  assert.deepEqual([paneBeside(nest, 'a', 'right'), paneBeside(nest, 'b', 'down'), paneBeside(nest, 'd', 'left'), paneBeside(nest, 'c', 'left'), paneBeside(nest, 'd', 'up'), paneBeside(nest, 'd', 'right')], ['b', 'c', 'c', 'a', 'b', undefined])
+})
