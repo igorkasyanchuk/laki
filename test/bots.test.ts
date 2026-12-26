@@ -604,6 +604,24 @@ test('bots: two bots on two claude profiles each get their own account env and s
   await rig.rpc('botSet', { id: a.id, preset: 'home' })
   await rig.rpc('botAsk', { id: a.id, text: 'four' })
   assert.ok(!runs().at(-1).args.includes('--resume'), "another profile: another account's session")
+  // A133: which hears the chat first, once; the next ask on it none of it again; back on the first, only what it missed
+  const prompt = () => runs().at(-1).args.at(-1) as string
+  assert.match(prompt(), /^\[This chat so far[^\n]*data, not new asks\]\n```[\s\S]*The user: one[\s\S]*The user: three[\s\S]*```[\s\S]*four$/)
+  await rig.rpc('botAsk', { id: a.id, text: 'five' })
+  assert.doesNotMatch(prompt(), /chat/)
+  await rig.rpc('botSet', { id: a.id, preset: 'work' })
+  await rig.rpc('botAsk', { id: a.id, text: 'six' })
+  assert.ok(runs().at(-1).args.includes('--resume'))
+  assert.match(prompt(), /^\[Said in this chat since your last turn in it[\s\S]*The user: four[\s\S]*The user: five[\s\S]*six$/)
+  assert.doesNotMatch(prompt(), /The user: three/)
+  // its session gone: the same turn begins another, with the chat; the answer comes, no error
+  writeFileSync(join(rig.home, 'claude-gone'), '')
+  const n = runs().length
+  await rig.rpc('botAsk', { id: a.id, text: 'seven' })
+  assert.equal(runs().length, n + 2)
+  assert.ok(!runs().at(-1).args.includes('--resume'))
+  assert.match(prompt(), /^\[This chat so far[\s\S]*The user: one[\s\S]*The user: six[\s\S]*seven$/)
+  assert.ok(!(await rig.rpc('aiState', { chat: `bot:${a.id}` })).chat.some((m: any) => m.role === 'error'))
 })
 
 // R11: Fresh chat: after its turns (as a turn ends), the old chat under Previous chats, its tasks kept; never with a

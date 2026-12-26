@@ -60,6 +60,7 @@ import { acting, botKeyDrop, botTurnEnd, botChat, findBot, turnMay, type BoxRun,
 import type { BotWake } from './bots.ts'
 import { clientBotTurn } from './clientBots.ts'
 import { batchPick } from './botBatch.ts'
+import { missing, seenAll } from './aiSeen.ts'
 import { dispatch, heard, retold, routePick, type RouteInner } from './botRoute.ts'
 import { botAct, helperClose } from './botActs.ts'
 import { turnRec } from './botTurns.ts'
@@ -299,7 +300,7 @@ export function aiMayAlert(chat?: string) {
 // resume: claude's session, codex's thread, by sessionKey: the next ask goes on with it. at: the last message.
 // ended: a spec's or brainstorm's chat unused PLAN_CHAT_IDLE: the next ask starts it again, empty
 type Thread = { id: string; file: string; chat: AiMsg[];
-  memo?: MemoryFrom /* F10: its turn's ask's source (bots.ts botRemember) */; resume: Record<string, string | undefined>; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; autoYes?: string[] /* Never ask: its cards, Yes once the turn ends */; signal?: AbortSignal /* its turn's: Stop (laki_bot_run's command ends with it) */; shots?: string[]; queue?: Queued[];
+  memo?: MemoryFrom /* F10: its turn's ask's source (bots.ts botRemember) */; resume: Record<string, string | undefined>; seen?: Record<string, number> /* A133: aiSeen.ts */; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; autoYes?: string[] /* Never ask: its cards, Yes once the turn ends */; signal?: AbortSignal /* its turn's: Stop (laki_bot_run's command ends with it) */; shots?: string[]; queue?: Queued[];
   going?: Queued[] /* R43: out of the queue, its ask not in the chat yet */; rec?: ReturnType<typeof turnRec> /* F45: a bot's turn, recorded (botTurns.ts) */; trace?: AiTrace[] /* A62: this turn's tools, for its answer */; turnAt?: number /* its start: Activity's Open turn */; own?: boolean; by?: BotFrom['sender'] /* A109: the bot whose message its turn answers */; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number; origin?: string /* Bots' Activity: where a turn not the user's own came from */; lastIn?: number; lastModel?: string /* its last ask's input tokens: R11's context */ } // hops: the hand-offs this turn came through (another bot's, an agent's, Telegram's below Control) // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
 const threads = new Map<string, Thread>()
 // what you send while it answers (aiAsk queue): the next ask as the answer ends (any end, Stop too); aiUnqueue drops one
@@ -331,8 +332,8 @@ export function thread(id = ''): Thread {
   const file = !id ? chatPath : id.startsWith('widget:') ? widgetChatFile(id) : AGENT_CHAT.test(id) ? join(dir, `ai-agent-${id.slice(6)}.json`) : botIdOf(id) ? botChatFile(botIdOf(id)!, botThreadOf(id)) : planOfChat(id).file // a spec's gone, or off: that says so, each time
   const known = threads.get(id)
   if (known) return known
-  const j = readJson<{ chat?: unknown; resume?: Thread['resume']; at?: unknown; ended?: number; queued?: unknown; sum?: Partial<Sum> }>(file) ?? {}
-  const t: Thread = { id, file, chat: Array.isArray(j.chat) ? j.chat : [], resume: j.resume ?? {}, at: Number(j.at) || Date.now(), ended: j.ended, ...(typeof j.sum?.text === 'string' && Number.isFinite(j.sum.upTo) && { sum: { upTo: j.sum.upTo!, text: j.sum.text } }) }
+  const j = readJson<{ chat?: unknown; resume?: Thread['resume']; seen?: Thread['seen']; at?: unknown; ended?: number; queued?: unknown; sum?: Partial<Sum> }>(file) ?? {}
+  const t: Thread = { id, file, chat: Array.isArray(j.chat) ? j.chat : [], resume: j.resume ?? {}, seen: j.seen, at: Number(j.at) || Date.now(), ended: j.ended, ...(typeof j.sum?.text === 'string' && Number.isFinite(j.sum.upTo) && { sum: { upTo: j.sum.upTo!, text: j.sum.text } }) }
   const local = aiHooks.local
   const kept = Array.isArray(j.queued) ? (j.queued as Partial<Queued>[]).filter(q => q && typeof q.text === 'string').slice(0, 2 * QUEUE_MAX) : [] // the queue, and what had just left it (going)
   if (local && kept.length) t.queue = kept.map(q => ({ text: q.text!, images: (Array.isArray(q.images) ? q.images : []).filter((x): x is string => typeof x === 'string' && imageOk(x)), ...(typeof q.context === 'string' && { context: q.context }), ...(typeof q.target === 'string' && { target: q.target }), ...(typeof q.origin === 'string' && { origin: q.origin }), ...(q.laki === true && { laki: true }), rpc: local }))
@@ -350,7 +351,7 @@ export function changed(t: Thread) {
   if (threads.get(t.id) !== t) return; t.chat = [...t.chat.slice(0, -KEEP).filter(m => m.ask?.inbox && askOpen(m)), ...t.chat.slice(-KEEP)] // R169: deleted (aiForget) while its turn ran: its last words go nowhere, its file stays gone
   const queued = [...(t.going ?? []), ...(t.queue ?? [])].filter(q => q.rpc === aiHooks.local).map(({ rpc: _, at: __, ...q }) => q)
   try {
-    if (!botIdOf(t.id) || botOf(t.id)) writeAtomic(t.file, JSON.stringify({ chat: t.chat, resume: t.resume, at: t.at, ended: t.ended, ...(t.sum && { sum: t.sum }), ...(queued.length && { queued }) }), 0o600) // R7: whole or not at all; a deleted bot's: its folder is in the Trash
+    if (!botIdOf(t.id) || botOf(t.id)) writeAtomic(t.file, JSON.stringify({ chat: t.chat, resume: t.resume, seen: t.seen, at: t.at, ended: t.ended, ...(t.sum && { sum: t.sum }), ...(queued.length && { queued }) }), 0o600) // R7: whole or not at all; a deleted bot's: its folder is in the Trash
   } catch {}
   if (botThreadOf(t.id)) botThreadSaid(t.id, t.chat.filter(m => m.role !== 'tool').length) // F9: its chip's count, its tool lines aside
   if (parts.has(t.id)) parts.get(t.id)!.sent = undefined // the windows clear their partial (aiPartial.ts partClear): the next one whole
@@ -375,7 +376,7 @@ const partOf = (t: Thread) => (p => (busy.has(t.id) && p?.sent !== undefined ? {
 const queueOf = (t: Thread) => t.queue?.map(q => q.text || `(${q.images.length} image${q.images.length === 1 ? '' : 's'})`) ?? []
 const say = (t: Thread, role: AiMsg['role'], text: string, images?: string[], laki?: boolean) => (role === 'user' && (t.going = undefined), t.chat.push({ role, text, at: (t.at = Date.now()), ...(images?.length && { images }), ...(laki && { laki: true as const }), ...(role === 'tool' && stepTake(t.id)) /* U169 */ }), changed(t))
 const unsay = (t: Thread, m: AiMsg) => void (t.chat = t.chat.filter(x => x !== m)) // R43: said again at the chat's end, or queued
-const fresh = (t: Thread) => ((t.chat = []), (t.resume = {}), (t.ended = undefined), (t.at = Date.now()), (t.allowed = undefined), (t.sum = undefined))
+const fresh = (t: Thread) => ((t.chat = []), (t.resume = {}), (t.seen = undefined), (t.ended = undefined), (t.at = Date.now()), (t.allowed = undefined), (t.sum = undefined))
 
 // R11: a bot's chat as botRotate weighs it; aiRotate: the chat it ends kept in <bot>/chats/<when>.json (Previous chats),
 // then a fresh one that starts with seed (its own line: Laki's words of what's left); the newest 30 kept
@@ -412,7 +413,7 @@ export function aiNew(p: { chat?: string } = {}) {
 function shelve(t: Thread) {
   if (!t.chat.some(m => m.role === 'user')) return
   mkdirSync(pastDir, { recursive: true })
-  writeAtomic(join(pastDir, `${t.at}-${randomBytes(3).toString('hex')}.json`), JSON.stringify({ chat: t.chat, resume: t.resume, at: t.at }), 0o600)
+  writeAtomic(join(pastDir, `${t.at}-${randomBytes(3).toString('hex')}.json`), JSON.stringify({ chat: t.chat, resume: t.resume, seen: t.seen, at: t.at }), 0o600)
   const all = pastFiles().sort((a, b) => parseInt(a) - parseInt(b))
   for (const f of all.slice(0, Math.max(0, all.length - PAST_MAX))) rmSync(join(pastDir, f), { force: true })
 }
@@ -423,11 +424,11 @@ const pastFiles = () => {
     return []
   }
 }
-const readPast = (id: string): { chat: AiMsg[]; resume: Record<string, string | undefined>; at: number } | null => {
+const readPast = (id: string): Pick<Thread, 'chat' | 'resume' | 'seen' | 'at'> | null => {
   if (!PAST_ID.test(String(id))) return null
   try {
     const j = JSON.parse(readFileSync(join(pastDir, `${id}.json`), 'utf8'))
-    return { chat: Array.isArray(j.chat) ? j.chat : [], resume: j.resume && typeof j.resume === 'object' ? j.resume : {}, at: Number(j.at) || 0 }
+    return { chat: Array.isArray(j.chat) ? j.chat : [], resume: j.resume && typeof j.resume === 'object' ? j.resume : {}, seen: j.seen, at: Number(j.at) || 0 }
   } catch {
     return null
   }
@@ -459,7 +460,7 @@ export function aiOpen(p: { id: string }) {
   if (!j) throw new Error('that chat is gone')
   shelve(t)
   rmSync(join(pastDir, `${p.id}.json`), { force: true })
-  Object.assign(t, { chat: j.chat, resume: j.resume, at: j.at || Date.now(), ended: undefined, allowed: undefined, sum: undefined }) // Always in this chat: that chat's, not this one's
+  Object.assign(t, { chat: j.chat, resume: j.resume, seen: j.seen, at: j.at || Date.now(), ended: undefined, allowed: undefined, sum: undefined }) // Always in this chat: that chat's, not this one's
   changed(t)
   return { ok: true }
 }
@@ -549,7 +550,7 @@ export function aiState(p: { chat?: string } = {}) {
 
 type Run = { cont?: true /* R74: it stopped at its rounds' ceiling: its summary gets a Continue chip */; text: string; model: string; calls: number; in: number; out: number; cached?: number; cost?: number; est?: true /* A4: its cost guessed from its words */; last?: number /* R11: the last request's prompt (cached in it): the context botRotate weighs */ }
 // r: what the ask spent so far, kept when it fails too
-type Opts = { t: Thread; ask: string; images: string[]; rpc: Rpc; signal: AbortSignal; spawned: (c: ChildProcess) => void; r: Run; backend: AiBackend; preset?: Preset; model?: string; effort?: string; signIn?: SignInWay /* how its claude signed in (claudeSignIn.ts) */ } // preset: the chat's profile (a bot's, else Settings › AI's); model, effort: the bot's, else the profile's, else Settings › AI's (choiceOf)
+type Opts = { t: Thread; ask: string; lost?: string /* A133: aiAcp.ts' */; images: string[]; rpc: Rpc; signal: AbortSignal; spawned: (c: ChildProcess) => void; r: Run; backend: AiBackend; preset?: Preset; model?: string; effort?: string; signIn?: SignInWay /* how its claude signed in (claudeSignIn.ts) */ } // preset: the chat's profile (a bot's, else Settings › AI's); model, effort: the bot's, else the profile's, else Settings › AI's (choiceOf)
 const runOnce = (o: Opts) => (o.backend === 'claude' ? claude(o) : o.backend === 'codex' ? codex(o) : isAcp(o.backend) ? acp(o) : openrouter(o)) // openrouter: Your endpoint's too
 // R16: a bot's Runs with fallbacks (Bot.fallbacks): its backend at its plan's limit (limits.ts limitHit), the turn goes
 // on the next one that can (fallbackWhy, each one skipped said why), Laki's line in its chat; meanwhile its turns start
@@ -575,11 +576,17 @@ function runsOn(b: Bot, t: Thread, own: AiBackend) {
   if (f) lakiNote(t, why ? `Left ${AI_BACKENDS[f.backend]}: ${why}. Back on ${AI_BACKENDS[own]}.` : `${AI_BACKENDS[own]}'s limit has reset: back on it.`)
 }
 async function runWith(o: Opts, b: Bot | undefined, call: AiCall) {
-  for (;;) {
+  const [ask, before] = [o.ask, o.t.chat.slice(0, -1)]
+  for (let again = false; ; ) {
+    const [sk, cli] = [sessionKey(o), AI_CLIS.includes(o.backend)]
+    const had = !!o.t.resume[sk]
+    o.ask = (cli ? missing(o.t, sk, before) : '') + ask // A133: what its session hasn't heard of this chat
+    o.lost = had ? retold(earlier(before)) + ask : undefined
     try {
       return await runOnce(o)
     } catch (e) {
       const msg = (e as Error).message
+      if (cli && had && !again && !o.t.resume[sk] && !o.r.calls && !o.signal.aborted && !limitHit(msg)) { again = true; continue } // its session is gone and nothing was done: once more at once, retold
       const fs = b?.fallbacks
       if (!b || !fs?.length || o.signal.aborted || !limitHit(msg)) throw e
       const own = b.backend ?? state.settings?.ai?.backend ?? 'openrouter'
@@ -590,7 +597,7 @@ async function runWith(o: Opts, b: Bot | undefined, call: AiCall) {
       b.limited = { backend: own, until: b.limited?.until ?? reset ?? clockNow() + 3600e3, on: i } // ponytail: no reset said: its own tried again in an hour
       save()
       const f = fs[i]
-      lakiNote(o.t, `${AI_BACKENDS[o.backend]} is at its limit${reset ? ` until ${whenOf(reset)}` : ''}. Continuing on ${AI_BACKENDS[f.backend]}.`)
+      lakiNote(o.t, `${AI_BACKENDS[o.backend]} is at its limit${reset ? ` until ${whenOf(reset)}` : ''}. Continuing on ${AI_BACKENDS[f.backend]}, with this chat.`)
       const pre = presetOf(f.preset, f.backend)
       const model = f.model || pre?.model?.trim() || (f.backend === 'endpoint' ? undefined : state.settings?.ai?.models?.[f.backend]) || undefined
       Object.assign(o, { backend: f.backend, preset: pre, model, effort: f.effort || pre?.effort || undefined })
@@ -698,7 +705,6 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   const quote = bot && heard(t.chat).filter(m => m.role === 'user').length === 1 ? bot.threads?.find(x => x.id === botThreadOf(t.id))?.quote : undefined
   const said = bot ? `${from ? `[This is not the user's message: it is from ${from}.]` : "[This message is the user's own.]"}\n${quote ? `[A side thread of your chat with the user, started from this message of your main chat:]\n${fenced(quote)}\n\n` : ''}${ask}` : ask
   const o: Opts = { backend, t, ask: where ? `${said || 'See the image.'}\n\n[Where the user is in Laki as they ask this: ${where}]` : said, images, rpc, signal: ctl.signal, spawned: c => (child = c), r, preset: pre, model, effort: (on ? on.effort : bot?.effort) || pre?.effort || undefined }
-  if (AI_CLIS.includes(backend) && !t.resume[sessionKey(o)] && t.chat.some(m => m.contextReset)) o.ask = retold(earlier(t.chat.slice(0, -1))) + o.ask // U31
   Object.assign(t, { trace: undefined, turnAt: bot ? t0 : undefined, rec: bot ? turnRec(bot.id, t0, { origin: t.origin ?? (from || (t.own ? 'you' : undefined)), text: ask }) : undefined }) // F45: its record
   const call: AiCall = { at: t0, backend, model: r.model, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: ask.slice(0, 120), from: t.id.startsWith('widget:') ? 'extensions' : AGENT_CHAT.test(t.id) ? 'agents' : bot ? 'bots' : t.id ? 'specs' : 'chat', ...(bot && { bot: bot.id }), ...(AI_CLIS.includes(backend) && { plan: true as const }) }
   try {
@@ -708,6 +714,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     // changes nothing it said (Nothing new) draws no answer, its tool lines only
     const said = !t.asked && !(from && /^\s*nothing new\b/i.test(r.text))
     void (said && say(t, 'ai', r.text || '(no answer)'), (said || t.asked) && keepTrace(t.chat, t.trace)) // A62: on its answer or its question, for the next turn's history
+    seenAll(t, sessionKey(o)), changed(t)
     if (said && r.cont) (t.chat.at(-1)!.ask = { id: randomBytes(6).toString('hex'), options: ['Continue'], cont: true }), changed(t) // R74: its summary at the ceiling: Continue goes on
     if (bot) clientBotTurn(t.id, r.text, t.asked ? t.chat.findLast(m => m.ask)?.ask : undefined, p.client) // X12: a client that asked it hears back (its webhook)
     if (bot) botTurnEnd(t.id, r.text, !!t.asked, { own: !!t.own, tg, hops: t.hops ?? 0, by: p.sender?.bot, woken: !!p.laki && !!onAccepted }) // F16: a lane's Done: or ask, a line in the main chat; A107: your turn's Done: looked at; A112: a helper's to its lead once nothing says otherwise
@@ -844,7 +851,7 @@ async function runTool(t: Thread, list: Tool[], name: string, args: unknown, sig
 // extension studio chat keeps what was decided; once SUM_EVERY of them are, Laki AI's summary of them (leftNote)
 const HISTORY_CHARS = 60_000
 const LEFT_MAX = 1500
-function earlier(chat: AiMsg[], room = HISTORY_CHARS) {
+export function earlier(chat: AiMsg[], room = HISTORY_CHARS) {
   const msgs = heard(chat)
   let from = msgs.length
   for (let i = msgs.length - 1, used = 0; i >= 0; ) {
@@ -1878,6 +1885,7 @@ async function acp(o: Opts) {
     mcp: box?.bridge.server ?? mcpServer(o.t.id),
     tools: box?.tools,
     session: resume[sk],
+    lost: o.lost,
     model: o.model,
     effort: o.effort,
     signal: o.signal,

@@ -164,7 +164,7 @@ name (`shared/icons.ts`).
 **Its own work** (`daemon/botWork.ts`; each tool its own chat's: main.ts `BOT_OWN` gives call()'s `bot`, none refused
 "only in a bot's chat"; GATES keeps agents out). **Check-ins** (`laki_bot_wake { in | at, note, cancel }`, `Bot.wakes`,
 `BOT_WAKES`): `schedule.ts` `scheduleTick` calls `botHooks.tick` (`botsTick`), which puts each due one in its chat as
-Laki's line (`botReport`, "Your check-in: …") and drops done tasks past 30 days. Op `skip` (R173) isn't the list's: it says this routine's run is skipped, why and on what (scans' scheduled-tasks.md). **Tasks** (`laki_bot_tasks`,
+Laki's line (`botReport`, "Your check-in: …"; A135: one due while its bot is off stays, `off`, and is told as it's on, with how late) and drops done tasks past 30 days. Op `skip` (R173) isn't the list's: it says this routine's run is skipped, why and on what (scans' scheduled-tasks.md). **Tasks** (`laki_bot_tasks`,
 `Bot.tasks`, `BOT_TASKS`: A101: that many not done (`taskRoom`: an add, a give, a done one opened again) and that
 many done (`tasksTidy`, the oldest goes); botSet `tasks` from the Tasks tab, `wakes` its Cancel: the ids kept). R12: a task's `waitAt`
 (as it starts waiting, gone as it leaves); `botsTick` wakes the bot once (`checkedAt`) for one waiting `WAIT_CHECK` (3
@@ -248,7 +248,9 @@ A131: past its spend a day or its plan's limit such an ask waits in the line: bo
 turn whose error says a plan's limit (`limits.ts` `limitHit`) goes on the next one `fallbackWhy` passes (not its own,
 ready, and for Ask me not codex exec, which can't ask per action), each skipped one a Laki line; `Bot.limited` (its
 backend, the reset `limitReset` read, else an hour, the fallback's index) starts later turns there (`runsOn`) till the
-reset, then a line and back. The call log's row names the backend that ran (`runWith` sets it). A new list or backend
+reset, then a line and back. A CLI's session (`resume`, by backend and profile) hears what it missed (A133, `aiSeen.ts`): the
+whole chat (`earlier`) when it has none there, else what was said after its last turn on it (`seen`, in the chat's
+file), as data before the ask; one that's gone begins again in the same turn, unless a tool ran. The call log's row names the backend that ran (`runWith` sets it). A new list or backend
 clears `limited`.
 
 **Levels** (`Bot.level`: Laki only unless set; Settings › Permissions; Full needs botSet's `confirm: 'FULL'`). At Ask me

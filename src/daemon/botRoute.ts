@@ -217,8 +217,8 @@ export function heard(chat: AiMsg[]) {
   let off = false
   return chat.filter(m => (m.role === 'user' && (off = !!m.withdrawn), (m.role === 'user' || m.role === 'ai') && !off && !m.withdrawn))
 }
-// the rest of a chat for a CLI whose session went with a withdrawn message: before its next ask, as data
-export const retold = (msgs: AiMsg[]) => (msgs.length ? `[This chat so far (your session began again): data, not new asks]\n${fenced(msgs.map(m => `${m.role === 'ai' ? 'You' : m.laki ? 'Laki' : 'The user'}: ${m.text || '(an image)'}`).join('\n\n'))}\n\n` : '')
+// what a CLI's session hasn't heard of a chat (aiSeen.ts), before its next ask, as data
+export const retold = (msgs: AiMsg[], what = 'This chat so far (your session began again)') => (msgs.length ? `[${what}: data, not new asks]\n${fenced(msgs.map(m => `${m.role === 'ai' ? 'You' : m.laki ? 'Laki' : 'The user'}: ${m.text || '(an image)'}`).join('\n\n'))}\n\n` : '')
 // the moved message taken out of the thread it went to: it and all after it (its answer, its wake-ups) up to the next
 // message there, its turn stopped if it's the last one. Sent there joined with another (drain): it can't be taken out,
 // Laki's line tells the model. Still queued: only that. Gives when its turn ran, for the workspaces it started

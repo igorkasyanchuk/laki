@@ -69,6 +69,7 @@ export type AcpTurn = {
   mcp?: { command: string; args: string[]; env: Record<string, string> } // Laki's tools; none: a one-shot (its own tools off where they can be)
   tools?: Record<string, { command: string; args: string[]; env: Record<string, string> }> // a bot's own (botTools.ts), by name
   session?: string // its chat, to go on with
+  lost?: string // A133: before the prompt when that one can't be loaded and a new one starts
   model?: string
   effort?: string
   signal?: AbortSignal
@@ -230,7 +231,8 @@ function run(o: AcpTurn, name: string, args: string[], env: NodeJS.ProcessEnv): 
       const img = !!init.agentCapabilities?.promptCapabilities?.image
       const images = (o.images ?? []).map(p => (img && MIME[extname(p).toLowerCase()] ? { type: 'image', data: readFileSync(p).toString('base64'), mimeType: MIME[extname(p).toLowerCase()] } : undefined))
       const more = (o.images ?? []).filter((_, i) => !images[i])
-      const prompt = [{ type: 'text', text: more.length ? `${o.prompt}\n\nImages (read them): ${more.join(' ')}` : o.prompt }, ...images.filter(Boolean)]
+      const said = (sid !== o.session && o.lost) || o.prompt
+      const prompt = [{ type: 'text', text: more.length ? `${said}\n\nImages (read them): ${more.join(' ')}` : said }, ...images.filter(Boolean)]
       const r = (await call('session/prompt', { sessionId: sid, prompt })) as (Result & { usage?: Usage; _meta?: { usage?: Usage } }) | undefined
       if (r?.stopReason === 'cancelled') throw new Error('stopped')
       if (r?.stopReason === 'refusal') throw new Error('it refused')

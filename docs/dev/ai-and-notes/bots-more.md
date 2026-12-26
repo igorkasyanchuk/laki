@@ -218,7 +218,7 @@ of the main chat as its ask is taken; refused, it stays where it went, with `AiM
 `drain` keeps what it takes out of a queue in the chat's file (`going`) until its ask is in the chat. U31:
 `withdraw` takes its queued copy back, stops its turn, and marks it and all up to the user's next message there
 `AiMsg.withdrawn`: no API model's history has them (`heard`, in ai.ts' `earlier`), a CLI's session is dropped
-(`contextReset`; the next ask tells a new one the rest, `retold`). Sent there joined with another message it can't be
+(`contextReset`; the next ask tells a new one the rest, aiSeen.ts `retold`). Sent there joined with another message it can't be
 taken out: `seenByModel`, and Laki's line says it. The workspaces started between it and that next message: their
 agents ended (`halt`), followed no more (`botFollow`), and a card in the old thread, act `archive` with them as items
 (*Archive them*, *Keep*: `answerMany`, as `laki_remove`'s); `botRouteMove` gives them as `stopped`. ai.ts' `routeInner` is its way into
