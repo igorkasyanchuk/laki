@@ -22,6 +22,9 @@ test('stopsWhat: a row for each kind, none for idle ones; a private workspace un
   assert.deepEqual(stopsWhat({ ...v, settings: { recording: true } } as typeof v)[3], { kind: 'server', what: 'A script', where: 'a private workspace' })
   assert.equal(stopLines(rows, true)[2], 'rake (command, login): ends either way')
   assert.equal(stopLines([...rows, ...rows]).at(-1), 'and 4 more')
+  // a Run tab, a setup and Ship's read idle while they run (statusOf); an ended one, or one not started yet, isn't cut off
+  const scripts = [tab({ kind: 'dev', name: 'run' }), tab({ kind: 'setup', name: 'setup' }), tab({ kind: 'ship', name: 'ship' }), tab({ kind: 'dev', status: 'exited' }), tab({ kind: 'dev', asleep: true })]
+  assert.deepEqual(stopsWhat(view({ tabs: scripts })).map(r => [r.kind, r.what]), [['server', 'run'], ['server', 'setup'], ['server', 'ship']])
 })
 
 test("quitAsk: nothing cut off: no question; the terminals kept is an answer only with the pty host; no answer from the daemon: it says so", () => {
@@ -39,9 +42,10 @@ test('laki stop: on a terminal it says what it ends, the program without its arg
   const sh = await until(async () => (await rig.rpc('state')).tabs.find((t: any) => t.workspace === w.id), 'its shell') as any
   await rig.rpc('input', { tab: sh.id, data: 'sleep 300 # --token=fake-secret\r' })
   await until(async () => (await rig.rpc('state', { shells: true })).tabs.find((t: any) => t.id === sh.id).front === 'sleep', 'the view says what runs')
-  const stop = async (say?: string) => {
+  const cli = [process.execPath, '--experimental-strip-types', '--no-warnings', fileURLToPath(new URL('../src/cli/main.ts', import.meta.url))]
+  const stop = async (say?: string, args = 'stop') => {
     let out = ''
-    const p = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', fileURLToPath(new URL('../src/cli/main.ts', import.meta.url)), 'stop'], { env: { ...Object.fromEntries(Object.entries(rig.env).filter(([k]) => !/^LAKI_(TAB|WORKSPACE)/.test(k))), ...(rig.app && { LAKI_APP_TOKEN: rig.app }) } as Record<string, string>, cols: 120, rows: 30 })
+    const p = spawn('/bin/sh', ['-c', `"$0" "$@" ${args}`, ...cli], { env: { ...Object.fromEntries(Object.entries(rig.env).filter(([k]) => !/^LAKI_(TAB|WORKSPACE)/.test(k))), ...(rig.app && { LAKI_APP_TOKEN: rig.app }) } as Record<string, string>, cols: 120, rows: 30 })
     p.onData(d => (out += d))
     const code = new Promise<number>(r => p.onExit(e => r(e.exitCode)))
     if (say) await until(() => out.includes('[y/N]'), 'it asks').catch(e => assert.fail(`${e.message}: ${out}`)), p.write(`${say}\r`)
@@ -52,7 +56,15 @@ test('laki stop: on a terminal it says what it ends, the program without its arg
   assert.ok(!no.out.includes('fake-secret'))
   assert.match(no.out, /Nothing stopped/)
   assert.ok(await rig.rpc('state'), 'still up')
-  const { pid } = rig.info()
+  // --keep with no pty host keeps nothing: asked all the same
+  await rig.rpc('settingsSet', { ptyHost: false })
+  assert.match((await stop('n', 'stop --keep')).out, /Stopping ends 1 command:/)
+  let { pid } = rig.info()
+  // its output elsewhere: a question nobody would see isn't asked
+  assert.equal((await stop(undefined, 'stop > /dev/null 2>&1')).code, 0)
+  await until(() => { try { return process.kill(pid, 0) && false } catch { return true } }, 'stopped, unasked')
+  await rig.start()
+  ;({ pid } = rig.info())
   assert.equal((await rig.cli('stop')).code, 0)
   await until(() => { try { return process.kill(pid, 0) && false } catch { return true } }, 'a script stops it at once')
 })

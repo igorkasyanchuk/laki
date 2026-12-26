@@ -555,9 +555,10 @@ async function main() {
     }
     case 'stop':
       // R186: on a terminal of yours, what it cuts off first, then y (--yes: none asked); a script's goes on as it did
-      if (!flags.yes && !json && process.stdin.isTTY) {
+      // its output elsewhere (> /dev/null): nobody would see the question. --keep keeps nothing with no pty host
+      if (!flags.yes && !json && process.stdin.isTTY && process.stdout.isTTY) {
         const v = await rpc<View>('state', { shells: true, from: caller() }).catch(() => undefined)
-        const rows = v ? stopsWhat(v).filter(r => !flags.keep || r.ends) : []
+        const rows = v ? stopsWhat(v).filter(r => !flags.keep || !v.settings.ptyHost || r.ends) : []
         if (rows.length) {
           console.log(`Stopping ends ${stopCount(rows)}:\n${stopLines(rows).map(l => `  ${l}`).join('\n')}\n`)
           const rl = (await import('node:readline')).createInterface({ input: process.stdin, output: process.stdout })
@@ -586,7 +587,7 @@ async function main() {
         if (!flags.json) console.error(`With ${said}…`)
       }
       const r = await rpc<{ file: string; bytes: number; manifest: { counts: Record<string, number> }; left?: { files: number; bytes: number } }>('dataBackup', { file: resolve(rest[0]), ...(artifacts && { artifacts }), from: caller() }, artifacts ? 3600_000 : 600_000) // as long as the daemon's tar may take
-      return out(r, `Backed up to ${r.file} (${(r.bytes / 1e6).toFixed(1)} MB): ${Object.entries(r.manifest.counts).map(([k, n]) => `${n} ${k === 'scratch' ? "of No project workspaces' files" : k}`).join(', ')}${r.left ? `\nLeft out: ${r.left.files} file${r.left.files === 1 ? '' : 's'} of No project workspaces, ${(r.left.bytes / 1e6).toFixed(1)} MB (200 MB at most; --artifacts takes them all)` : ''}`)
+      return out(r, `Backed up to ${r.file} (${(r.bytes / 1e6).toFixed(1)} MB): ${Object.entries(r.manifest.counts).map(([k, n]) => `${n} ${k === 'scratch' ? "of No project workspaces' files" : k}`).join(', ')}${r.left ? `\nLeft out: ${r.left.files} file${r.left.files === 1 ? '' : 's'} of No project workspaces, ${(r.left.bytes / 1e6).toFixed(1)} MB (200 MB at most, none it can't read; --artifacts takes the rest)` : ''}`)
     }
     case 'uninstall': {
       // B3: the pieces Laki put outside its app, a line each; on a terminal it asks, --yes doesn't; then they're removed

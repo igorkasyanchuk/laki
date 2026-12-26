@@ -92,7 +92,9 @@ From scans.md (pr.ts): how a workspace's PR is found and kept current, what each
   head (`reviews[].commit.oid`), not asked already and with no open thread they began (`reviewThreads`, read only when
   there is such a login, kept 5 minutes a commit). *Ask <login> again*: the PR menu, Info's reviewers and `nextStep`
   (`again`) once it's all of them; `prAct` nudge with `who: 'again'`: `gh pr edit --add-reviewer` alone, as you. The
-  project's *Ask reviewers again by itself* (`pr.askAgain`, off): your own PR, once a commit, no check failing or running.
+  project's *Ask reviewers again by itself* (`pr.askAgain`, off): your own PR, once a commit, no check failing or running; with none
+  reported yet, two minutes after that commit was seen (`NO_CHECKS`: they may only not have started);
+  one gh failed at is asked again with the next scan.
 - `autoLand` (merge when green, `wsSet` refuses it where `prAllows(…, 'land')` is false): in `autoPR`, an open PR
   that isn't a draft, `checks` pass, `conflict` false, `review` none or APPROVED, `ready` not false and no agent tab running or with a queue is merged (`merge()`, the
   project's `mergeMethod` or squash, the branch deleted) once per head (`fix.land`; `wsSet` turning it on again clears it

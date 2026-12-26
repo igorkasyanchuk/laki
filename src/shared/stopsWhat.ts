@@ -7,6 +7,9 @@ export type StopRow = { kind: 'agent' | 'command' | 'server' | 'bot' | 'flow'; w
 type Seen = Pick<View, 'tabs' | 'workspaces' | 'projects' | 'settings' | 'bots' | 'flows'>
 const KIND: Record<StopRow['kind'], [string, string]> = { agent: ['agent', 'agents'], command: ['command', 'commands'], server: ['script', 'scripts'], bot: ['bot', 'bots'], flow: ['workflow', 'workflows'] }
 
+// a Run tab, a setup, Ship's: the view calls them idle for as long as they run (core.ts statusOf)
+const SCRIPTS = ['script', 'dev', 'setup', 'ship']
+
 export function stopsWhat(v: Seen): StopRow[] {
   const quiet = (ws?: string, project?: string) => {
     const w = v.workspaces.find(x => x.id === ws)
@@ -14,9 +17,9 @@ export function stopsWhat(v: Seen): StopRow[] {
   }
   const at = (ws?: string, project?: string) => (quiet(ws, project) ? 'a private workspace' : (w => w && wsShown(w))(v.workspaces.find(x => x.id === ws)) || undefined)
   const rows: StopRow[] = v.tabs
-    .filter(t => t.status === 'running')
+    .filter(t => t.status === 'running' || (SCRIPTS.includes(t.kind) && t.status !== 'exited' && !t.asleep))
     .map(t => {
-      const kind = t.kind === 'agent' || t.runs ? 'agent' : t.kind === 'script' ? 'server' : 'command'
+      const kind = t.kind === 'agent' || t.runs ? 'agent' : SCRIPTS.includes(t.kind) ? 'server' : 'command'
       const what = kind === 'command' ? t.front || 'a command' : quiet(t.workspace) ? (kind === 'agent' ? 'An agent' : 'A script') : t.name
       return { kind, what, where: at(t.workspace), ...(t.runAt && { since: t.runAt }), ...(t.inDaemon && { ends: true as const }) }
     })

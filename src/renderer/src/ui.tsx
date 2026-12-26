@@ -247,8 +247,11 @@ export function ZoomPic({ src, alt, w, className, pan, tip }: { src: string; alt
   useEffect(() => {
     const el = box.current
     if (!el) return
+    let [zooms, at] = [false, 0] // told by a gesture's first step: a trackpad's flick has steps of 40 px and more further on
     const wheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.metaKey || (pan && wheelZooms(e))) {
+      if (e.timeStamp - at > 200) zooms = wheelZooms(e)
+      at = e.timeStamp
+      if (e.ctrlKey || e.metaKey || (pan && zooms)) {
         e.preventDefault()
         zoomAt(...inBox(e.clientX, e.clientY), Math.exp(-Math.max(-50, Math.min(50, e.deltaMode ? e.deltaY * 16 : e.deltaY)) / 100))
       } else if (pan && z.current > 1) {

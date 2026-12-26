@@ -304,6 +304,22 @@ test("R141: a remote that isn't a GitHub host: said in its workspace alone, no s
   assert.deepEqual(await whys(), [false, false])
 })
 
+test("R165: a PR's own fix round waits for the turn's end; the same fix on your click goes into it", async t => {
+  const rig = await world(t)
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 9, state: 'OPEN', url: 'https://example.invalid/pr/9', headRefOid: 'c1', statusCheckRollup: [{ __typename: 'CheckRun', name: 'test', status: 'COMPLETED', conclusion: 'FAILURE' }] }))
+  writeFileSync(join(gh, 'checks.json'), JSON.stringify([{ name: 'test', bucket: 'fail', link: '' }]))
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'slow one', noSetup: true })
+  const tab = () => rig.tab(ws.id, 'claude')
+  await until(async () => (await tab())?.status === 'running', 'at work')
+  await rig.rpc('wsSet', { id: ws.id, autoFix: true })
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id).fix?.ci === 'c1', 'sent')
+  assert.deepEqual([(await tab()).queue?.length, (await tab()).queueSoon], [1, undefined], 'after its turn')
+  assert.equal((await rig.rpc('prFix', { ws: ws.id, what: 'ci' })).steered, true, 'yours: now')
+})
+
 test('autoFix and autoReview: they wait for an agent; CI goes over to you after 3 fixes in a row; a pass starts over', async t => {
   const rig = await world(t)
   const gh = rig.env.FAKE_GH

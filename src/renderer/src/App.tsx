@@ -1231,8 +1231,8 @@ export function App() {
   const showNew = (id: string, ...more: string[]) => (setReveal(r => [...r, ...(wsId ? [wsId] : []), id, ...more]), setWsId(id))
   // R232: an agent mid-edit there: its files as they are, or its last commit, asked once
   const forkWs = async (w: WorkspaceView) => {
-    const at = view?.tabs.some(t => t.workspace === w.id && t.kind === 'agent' && t.status === 'running') ? await choose(`Fork ${wsName(w)}`, 'Its agent is at work, so its files may be half edited.', [{ label: 'Files as they are now', primary: true }, { label: 'Its last commit' }, { label: 'Cancel' }]) : 0
-    if (at === 0 || at === 1) await call<WorkspaceView>('wsFork', { id: w.id, ...(at === 1 && { files: 'commit' }) }).then(x => showNew(x.id), () => {})
+    const at = !w.host && view?.tabs.some(t => t.workspace === w.id && t.kind === 'agent' && t.status === 'running') ? await choose(`Fork ${wsName(w)}`, 'Its agent is at work, so its files may be half edited.', [{ label: 'Files as they are now', primary: true }, { label: 'Its last commit' }, { label: 'Cancel' }]) : 0
+    if (at === 0 || at === 1) await call<WorkspaceView>('wsFork', { id: w.id, ...(at === 1 && { files: 'commit' }) }).then(x => (showNew(x.id), w.host && toast(`Forked from its last commit: uncommitted files on ${w.host} stay there`)), () => {})
   }
 
   const run = async () => ws && goTab(await call<TabView>('run', { ws: ws.id }))

@@ -12,7 +12,7 @@
 // restarts (main.ts shutdown calls apply as it stops: nothing else writes the folder by then). The user's alone:
 // gates.ts' AGENT_NO, REMOTE_NO and ANSWER_NO
 import { spawn } from 'node:child_process'
-import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { accessSync, closeSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { homedir } from 'node:os'
 import { VERSION } from '../shared/version.ts'
@@ -96,15 +96,23 @@ function artifactsOf(from = folders(), ws = false, seen = new Set<string>()) {
 }
 const sum = (l: Found[]) => l.reduce((n, f) => n + f.bytes, 0)
 // R190: No project's workspaces, archived ones too: their folders under scratch/ hold the only copy of their files. The
-// newest go first, SCRATCH_MAX in all unless --artifacts; left: what didn't fit, said with its size. A folder that is a
+// newest go first, SCRATCH_MAX in all unless --artifacts; left: what didn't fit or can't be read (a container's: tar would
+// fail the whole backup over it), said with its size. A folder that is a
 // link (an agent's) leads out of it: not read. ponytail: a .git there stays out (without its objects it's no repo)
 const SCRATCH_MAX = Number(process.env.LAKI_BACKUP_SCRATCH) || 200 << 20
 const scratches = () => state.workspaces.filter(w => scratchOf(w) && dirname(w.path) === scratchDir() && lstatSync(w.path, { throwIfNoEntry: false })?.isDirectory()).map(w => w.path)
+const readable = (f: Found) => {
+  try {
+    return accessSync(join(f.folder, f.file), constants.R_OK), true
+  } catch {
+    return false
+  }
+}
 function scratchFiles(all: boolean, seen?: Set<string>) {
   const { files } = artifactsOf(scratches(), true, seen)
   let room = all ? Infinity : SCRATCH_MAX
   const [into, left]: Found[][] = [[], []]
-  for (const f of files.sort((a, b) => b.at - a.at)) f.bytes <= room ? ((room -= f.bytes), into.push(f)) : left.push(f)
+  for (const f of files.sort((a, b) => b.at - a.at)) f.bytes <= room && readable(f) ? ((room -= f.bytes), into.push(f)) : left.push(f)
   return { files: into, left: left.length ? { files: left.length, bytes: sum(left) } : undefined }
 }
 
@@ -121,11 +129,13 @@ function tar(args: string[], ms = 10 * 60_000, env: NodeJS.ProcessEnv = {}): Pro
   })
 }
 // R119: GNU tar exits 1 when a file was written to (a bot's log) or went while it read it, the archive whole: how many,
-// when that's all it said (LC_ALL=C: in English); undefined: another reason
+// when that's all it said (LC_ALL=C: in English); undefined: another reason. R190: a file of a workspace's folder that went
+// since it was listed (its agent is at work there) is no failure either: both tars' words, GNU's exit 2
+const WENT = /: (?:scratch|storage)\/.*: Cannot stat: No such file or directory$/
 export function changedOnly(e: { code?: unknown; stderr?: unknown }): number | undefined {
   const said = String(e.stderr ?? '').split('\n').filter(l => l.trim())
-  const files = said.filter(l => /: (?:file changed as we read it|File removed before we read it)$/.test(l))
-  if (e.code === 1 && files.length && said.every(l => files.includes(l) || /: Exiting with failure status due to previous errors$/.test(l))) return files.length
+  const files = said.filter(l => WENT.test(l) || /: (?:file changed as we read it|File removed before we read it)$/.test(l))
+  if ((e.code === 1 || (e.code === 2 && files.some(l => WENT.test(l)))) && files.length && said.every(l => files.includes(l) || /: (?:Exiting with failure status due to previous errors|Error exit delayed from previous errors\.)$/.test(l))) return files.length
 }
 const fileIn = (file: unknown) => {
   if (typeof file !== 'string' || !isAbsolute(file)) throw new Error('give the archive as a full path (laki backup resolves it)')
@@ -173,10 +183,10 @@ export async function dataBackup(p: { file?: unknown; artifacts?: unknown; dryRu
       if (!n) throw e
       const names = (await tar(['-tzf', part])).split('\n') // whole: read to its end
       if (!['manifest.json', 'state.json'].every(f => names.includes(f))) throw e
-      log(`backup: ${n} file${n === 1 ? '' : 's'} changed while it was made: each is in as it was read`)
+      log(`backup: ${n} file${n === 1 ? '' : 's'} changed while it was made: each is in as it was read, one that went isn't`)
     })
     renameSync(part, file)
-    log(`backup: ${file}${plain.left ? `; ${plain.left.files} files of No project workspaces left out (${gb(plain.left.bytes)}: over ${gb(SCRATCH_MAX)} in all)` : ''}`)
+    log(`backup: ${file}${plain.left ? `; ${plain.left.files} files of No project workspaces left out (${gb(plain.left.bytes)}: over ${gb(SCRATCH_MAX)} in all, or not readable)` : ''}`)
     return { file, bytes: statSync(file).size, manifest, ...(plain.left && { left: plain.left }) }
   } catch (e) {
     rmSync(part, { force: true })

@@ -52,6 +52,13 @@ test('half a line of yours in its box: a queued message, a send of yours and one
   await rig.rpc('queueNow', { target: tab, tab })
   await until(async () => (await rig.screen(tab)).includes('now'), 'typed')
   assert.equal((await at()).queue, undefined)
+
+  // a paste is typing too: since now, not since 1970
+  await until(async () => (await at()).status === 'idle', 'idle')
+  const before = Date.now()
+  await key('\x1b[200~pasted words\x1b[201~')
+  assert.ok((await at()).typing >= before)
+  assert.equal((await send('after a paste')).why, 'you are typing in its box')
 })
 
 test('boxEmpty: the last prompt line and the one under it; queueWhy names an old half line', () => {

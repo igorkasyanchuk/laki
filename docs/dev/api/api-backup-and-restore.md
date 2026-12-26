@@ -245,7 +245,7 @@ F88: `state.claudeTokenAt` (claudeSignIn.ts `claudeToken`) has when each account
 is a year on. `tokensEnding`: health.ts' row from 30 days before (its id has the week), main.ts `clientExpiring`'s daily line from
 7. Saved before 0.112: no date, so no warning, and Settings says *saved earlier*.
 - No project's files (R190): each `scratch` workspace's plain files as `scratch/<id>/…` (dir.ts' `BACKUP_PART`), archived ones' too, the newest
-  first, 200 MB in all unless `artifacts` (`left`: how many and how much stayed out; the manifest's `counts.scratch`), without links,
+  first, 200 MB in all unless `artifacts`, none it can't read (`left`: how many and how much stayed out; one that goes while tar reads fails nothing: `changedOnly`; the manifest's `counts.scratch`), without links,
   node_modules and .git (without its objects it's no repo). A restore puts each beside what's there: the same date is left, an older one
   goes aside, a newer one stays (said after the restart); the project's and workspaces' paths become this data folder's. Uninstall has a
   row of its own (`scratch`, deleted workspaces' folders too): kept unless picked, with `data` too.

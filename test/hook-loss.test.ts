@@ -144,6 +144,26 @@ test('R187: a turn that ended hours ago with no daemon ends once as the next one
   assert.ok(!/an earlier turn|not its key/.test(JSON.stringify(v)))
 })
 
+test('R187: a plan limit heard hours late counts from when it was said: one that has reset since lets the agent go on, one still ahead keeps its time', async t => {
+  for (const [said, ahead] of [['resets in 2 hours', false], ['resets in 6 hours', true]] as const) {
+    const rig = await fresh(t)
+    const { ws, tab } = await working(rig)
+    const key = JSON.parse(readFileSync(join(rig.data, 'pty.json'), 'utf8'))[tab.id].hook
+    assert.equal((await rig.cli('stop', '--keep')).code, 0)
+    await until(() => !existsSync(join(rig.data, 'daemon.json')), 'the daemon stopped')
+    const ago = (h: number) => Date.now() - h * 3600_000
+    const pty = JSON.parse(readFileSync(join(rig.data, 'pty.json'), 'utf8'))
+    pty[tab.id].turnAt = ago(6)
+    writeFileSync(join(rig.data, 'pty.json'), JSON.stringify(pty), { mode: 0o600 })
+    mkdirSync(join(rig.data, 'hooks-late', tab.id), { recursive: true })
+    writeFileSync(join(rig.data, 'hooks-late', tab.id, 'events.jsonl'), `${JSON.stringify({ tab: tab.id, state: 'failed', payload: { hook_event_name: 'StopFailure', error: 'rate_limit', last_assistant_message: `You've hit your limit · ${said}` }, key, at: ago(5) })}\n`)
+    await rig.start()
+    const v = await until(async () => (x => x.status === 'idle' && x)(await rig.tab(ws.id)), 'its turn ended') as any
+    const min = Math.round((v.limit - Date.now()) / 60_000)
+    assert.ok(ahead ? min > 55 && min <= 60 : min <= 0, `${said}: ${min} min from now`)
+  }
+})
+
 test('R187: laki hook under a daemon that never answers and a slow stdin: gone in about a second, its turn end kept once', async t => {
   const rig = await fresh(t)
   const { tab } = await working(rig)

@@ -526,16 +526,18 @@ export function queueSendAll(target: string) {
 
 // ---------- usage limits (Claude's StopFailure, codex's screen): continue after the reset
 
-export function checkLimit(tab: Tab, text: string) {
+// late: ms since it was said (R187: a turn's end heard hours later): its time is read as of then
+export function checkLimit(tab: Tab, text: string, late = 0) {
   const s = sessions.get(tab.id)
   const r = rtOf(tab.id)
-  const now = new Date(clock()) // the rig's LAKI_NOW too
+  const now = new Date(clock() - late) // the rig's LAKI_NOW too
   let t = limitReset(text, now)
   // codex, grok, agy, opencode: a notice at the bottom of its screen, below the one handled already
   if (!t && tab.preset !== 'claude' && s && (t = limitReset(s.screenText(8, r.seen), now))) r.seen = s.lineCount()
   // a time gone by: "9am" at noon is tomorrow's, but "3pm" read at 15:00:01 has just reset
   if (t && t <= now) t = now.getTime() - t.getTime() < 5 * 60e3 ? now : new Date(new Date(t).setDate(t.getDate() + 1)) // the next day's same time: 23 or 25 hours on a DST night
   if (!t) return
+  if (late > 60_000 && t.getTime() <= clock()) return void (r.limit = clock()) // it has reset meanwhile: goes on in a minute (watchLimits), on no other account
   // limit.hit once per limit: a turn's end clears r.limit first, and "in 2 hours" read again is the same one
   const key = `${tab.id}:${tab.account ?? ''}` // by account: the one it fell back to may reset at the same time
   const fresh = Math.abs((limitSent.get(key) ?? 0) - t.getTime()) > 60_000

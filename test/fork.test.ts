@@ -43,6 +43,15 @@ test('a fork has the source’s modified, new, deleted and renamed files, uncomm
   assert.deepEqual(status(named.path).filter(l => !l.includes('setup-saw')), [])
 })
 
+test('a fork of an archived workspace: off its branch, as its folder is gone', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'src' })
+  await rig.rpc('wsArchive', { id: ws.id })
+  const fork = await rig.rpc('wsFork', { id: ws.id })
+  assert.equal(g(fork.path, 'rev-parse', 'HEAD'), g(rig.repo, 'rev-parse', ws.branch))
+})
+
 test('a fork whose files cannot be put there: said, with no worktree or branch left', async t => {
   // a git whose reset fails in a new worktree
   const bin = mkdtempSync(join(tmpdir(), 'laki-git-'))

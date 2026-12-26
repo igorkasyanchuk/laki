@@ -2,7 +2,7 @@
 // past prStuckReview (the request's time from GraphQL, only for a candidate); told once in the dev log; prAct nudge asks
 // the reviewers again (gh pr edit --remove-reviewer, then --add-reviewer), never for an agent
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh } from './helpers.ts'
@@ -112,10 +112,22 @@ test('F101: a reviewer whose changes are pushed: Ask again (added, never taken o
   pr('eee', check('FAILURE'))
   assert.deepEqual((await prOf()).again, ['ana'])
   assert.equal(edits().length, 1, 'a check fails')
+  pr('eee')
+  await prOf()
+  assert.equal(edits().length, 1, 'none reported yet: they may only not have started')
   pr('eee', check('SUCCESS'))
   await prOf()
   await prOf()
   assert.equal(edits().length, 2)
+  // gh failed: asked again with the next scan, not given up for that commit
+  pr('fff', check('SUCCESS'))
+  writeFileSync(join(gh, 'refuse'), 'error connecting to api.github.com')
+  await prOf()
+  assert.equal(edits().length, 3)
+  rmSync(join(gh, 'refuse'))
+  await prOf()
+  await prOf()
+  assert.equal(edits().length, 4, 'once it works')
 })
 
 // X49: a plan limit in a workspace you opened yourself (no lead): still told (its stuck, the phone's push), and its

@@ -321,7 +321,7 @@ export function BackupField({ api }: { api: BackupApi }) {
       const at = await bridge?.pickFolder()
       if (!at) return
       const r = await api.make(`${at}/laki-backup-${stampOf()}.tgz`, art)
-      setSaid(`Saved ${r.file} (${(r.bytes / 1e6).toFixed(1)} MB)${r.left ? `. Left out: ${r.left.files} files of No project workspaces, ${(r.left.bytes / 1e6).toFixed(1)} MB (With artifacts takes them all)` : ''}`)
+      setSaid(`Saved ${r.file} (${(r.bytes / 1e6).toFixed(1)} MB)${r.left ? `. Left out: ${r.left.files} files of No project workspaces, ${(r.left.bytes / 1e6).toFixed(1)} MB (200 MB at most, none it can't read; With artifacts takes the rest)` : ''}`)
     })
   const chosen = (f?: File) => {
     const file = f && bridge?.pathOf?.(f)

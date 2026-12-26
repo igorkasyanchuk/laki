@@ -1670,6 +1670,10 @@ test('A181: your own message asks at once and an answer ends the wait; Try now a
   await assert.rejects(rig.rpc('botAsk', { id: bot.id, text: 'again' }), /hit your usage limit/)
   await rig.rpc('botSet', { id: bot.id, fallbacks: [{ backend: 'codex' }] })
   assert.equal(await its(), undefined, 'a fallback')
+  await rig.rpc('botSet', { id: bot.id, fallbacks: null })
+  await assert.rejects(rig.rpc('botAsk', { id: bot.id, text: 'again' }), /hit your usage limit/)
+  await rig.rpc('botSet', { id: bot.id, preset: null })
+  assert.equal(await its(), undefined, 'another profile: maybe another account')
 })
 
 // U82: a bot's Activity chips (text.ts actIn): All, Answers, PRs, Requests, Tasks by kind

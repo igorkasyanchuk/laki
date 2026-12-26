@@ -2,7 +2,7 @@
 // week old (LAKI_BACKUP_MS: the tick and the week, a test's), the newest four of its own kept, nothing else in the
 // folder touched; a folder that isn't there: one notice, not one a tick; offered once after your first backup
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -340,6 +340,11 @@ case "$1" in -czf) [ "$LC_ALL" = C ] || exit 9; [ -f '${says}' ] || exit 0; tail
     await assert.rejects(make(n, code, ...lines), /tar: /, `${code} ${lines.join(' · ')}`)
     assert.deepEqual(readdirSync(rig.home).filter(f => f.startsWith(`b${n}.tgz`)), [], 'no file left')
   }
+  // R190: a workspace's file gone since it was listed, in bsdtar's words and GNU's
+  const went = 'tar: scratch/plain/a.db-journal: Cannot stat: No such file or directory'
+  await make(6, 1, went, 'tar: Error exit delayed from previous errors.')
+  await make(7, 2, went, 'tar: Exiting with failure status due to previous errors')
+  await assert.rejects(make(8, 1, went.replace('scratch/plain/a.db-journal', 'state.json')), /tar: /)
   rmSync(says)
   const r = await rig.rpc('dataRestore', { file: file(1), dryRun: true })
   assert.equal(r.manifest.counts.projects, 1)
@@ -364,6 +369,13 @@ test("R190: No project's files are in a backup, 200 MB in all unless --artifacts
   const said = await a.cli('backup', join(a.home, 'all.tgz'), '--artifacts')
   assert.ok(names(join(a.home, 'all.tgz')).includes(`scratch/${ws.id}/old.bin`), said.err)
   assert.match(said.out, /3 of No project workspaces' files/)
+
+  // one it can't read (a container's) stays out, said; the backup is made
+  put('locked.db', 'x', 1_700_000_000)
+  chmodSync(join(ws.path, 'locked.db'), 0)
+  assert.deepEqual((await a.rpc('dataBackup', { file: join(a.home, 'c.tgz') })).left, { files: 2, bytes: 3001 })
+  assert.deepEqual(names(join(a.home, 'c.tgz')), names(file))
+  rmSync(join(ws.path, 'locked.db'), { force: true })
 
   // another Mac: a newer file of the same name stays, an older one goes aside
   const b = await fresh(t)

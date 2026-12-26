@@ -346,7 +346,7 @@ function patch(b: Bot, o: Record<string, unknown>) {
     b.fallbacks = fs.length ? fs : undefined
     b.limited = undefined
   }
-  if (o.backend !== undefined) b.limited = undefined
+  if (o.backend !== undefined || o.preset !== undefined) b.limited = undefined // another profile may be another account
 }
 // R14: Workspaces at once (Bot.wip, BOT_WIP when unset): its own workspaces (fromBot) with an agent at work or asking.
 // A wsNew or wsFan past it is refused, never queued (a check-in waits for one); the user's own workspaces never count

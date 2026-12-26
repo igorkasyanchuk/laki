@@ -3375,7 +3375,7 @@ export const forkAgent = (id: string) => tabsOf(id).find(t => t.preset === 'clau
 export async function wsFork(ref: string, files: 'now' | 'commit' = 'now') {
   const src = findWs(ref), agent = forkAgent(src.id)
   // R232: its uncommitted files too, as its chat remembers them (stepTree.ts treeCommit: a commit on its HEAD, on no branch)
-  const snap = files === 'commit' || src.host || !src.branch ? undefined : await treeCommit(src, `Laki: ${src.id} as it is`)
+  const snap = files === 'commit' || src.host || !src.branch || !existsSync(src.path) /* archived: its branch alone is left */ ? undefined : await treeCommit(src, `Laki: ${src.id} as it is`)
   const n = snap ? (await git(src, 'diff', '--no-renames', '--name-only', '-z', `${snap}^`, snap)).split('\0').filter(Boolean).length : 0
   const ws = await wsNew({ project: src.project, base: src.branch, ...(n && { snap }), name: `${src.id}-fork`, preset: agent ? (presetNamed(agent.profile) ? agent.profile : 'claude') : 'shell', forkOf: agent?.resumeId, model: agent?.model, effort: agent?.effort, perm: agent?.perm, fast: agent?.fast, subagents: agent?.subagents, sandbox: agent?.sandbox, fork: src.fork })
   wsLog(ws, `fork: from ${src.id}, ${n ? `with ${n} uncommitted file${n === 1 ? '' : 's'}` : src.host ? "its last commit (a host's uncommitted files stay there)" : 'its last commit'}`)
@@ -3837,7 +3837,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       const last = pl.last_assistant_message ?? pl['last-assistant-message'] // claude's, codex's
       if (last) lastKeep(tab.id, (r.last = String(last)))
       const err = pl.error_details ?? pl.error ?? '' // a message as it is: quoted, a limit notice isn't read
-      if (p.state === 'failed' || tab.preset !== 'claude') checkLimit(tab, p.state === 'failed' ? `${last ?? ''}\n${typeof err === 'string' ? err : JSON.stringify(err)}` : '')
+      if (p.state === 'failed' || tab.preset !== 'claude') checkLimit(tab, p.state === 'failed' ? `${last ?? ''}\n${typeof err === 'string' ? err : JSON.stringify(err)}` : '', Date.now() - now)
       // a model the installed claude is too old for (the API's claude_code_version_too_old): kept, said in words
       const refused = p.state === 'failed' && tab.preset === 'claude' ? modelRefused(tab.model || presetOf(tab)?.model?.trim(), `${last ?? ''}\n${typeof err === 'string' ? err : JSON.stringify(err)}`) : undefined
       if (refused) r.last = refused
@@ -4182,7 +4182,8 @@ export const agentTyped = (tab: string) => (typedBy.add(tab), typedKeep(tab))
 export const youTyped = (tab: string, data: string, keys = false, sent = true) => { // sent: a send's Enter with it
   if (keys ? /(?:^|[^\x1b])[\r\x03\x15]$/.test(data) : sent) ((keys && halfDone(tab)) || !keys) && !/[\x03\x15]$/.test(data) && sentAt.set(tab, Date.now()) // sent, or its box emptied (⌃C, ⌃U); ⌥⏎ (Esc, Enter) is a new line
   else if (!half.has(tab) && (!keys || rtOf(tab).status !== 'waiting' && (data.includes('\x1b') ? data.includes('\x1b[200~') : /[^\x00-\x1f\x7f]/.test(data)))) half.add(tab), !keys && keysAt.set(tab, Date.now()), changed() // not a key to its ask; a paste comes bracketed
-  if (!data.includes('\x1b')) keys && keysAt.set(tab, Date.now()), typedBy.delete(tab) && typedKeep(tab)
+  if (keys && (!data.includes('\x1b') || data.includes('\x1b[200~'))) keysAt.set(tab, Date.now()) // a paste is typing too
+  if (!data.includes('\x1b')) typedBy.delete(tab) && typedKeep(tab)
 }
 const keysAt = new Map<string, number>() // when you last typed into a tab: its next prompt (claude's UserPromptSubmit) is yours
 // words you typed there and haven't sent: what Laki typed now would join them, so it waits in the queue (R184: queue.ts
