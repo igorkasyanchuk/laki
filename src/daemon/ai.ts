@@ -24,7 +24,7 @@ import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, tool
 import { agentOffSaid, agentOn, AI_AT_ONCE, codexCost, isAgent } from '../shared/types.ts'
 import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
-import { limitHit, limitReset } from './limits.ts'
+import { limitHit, limitTill } from './limits.ts'
 import type { BotFallback, MemoryFrom, Workspace, AiTrace } from '../shared/types.ts'
 import { consultBox } from './wrapBox.ts'
 import { APPLE_WHY, appleBin, appleOnce, appleState } from './appleModel.ts'
@@ -56,7 +56,7 @@ import { inBatches } from '../shared/batch.ts'
 import { retried } from './aiRetry.ts'
 import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
-import { acting, botKeyDrop, botTurnEnd, botChat, findBot, turnMay, type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botsWake, type BotFrom } from './bots.ts'
+import { acting, botLimited, botUnlimited, botKeyDrop, botTurnEnd, botChat, findBot, turnMay, type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botsWake, type BotFrom } from './bots.ts'
 import type { BotWake } from './bots.ts'
 import { clientBotTurn } from './clientBots.ts'
 import { batchPick } from './botBatch.ts'
@@ -567,7 +567,7 @@ function fallbackWhy(b: Bot, f: BotFallback, own: AiBackend) {
 }
 function runsOn(b: Bot, t: Thread, own: AiBackend) {
   const l = b.limited
-  if (!l) return undefined
+  if (!l || l.on === undefined) return undefined // A181: nothing it goes on with: its own is asked
   const f = l.backend === own ? b.fallbacks?.[l.on] : undefined
   const why = f && clockNow() < l.until ? fallbackWhy(b, f, own) : undefined // one refused since (its level, a key gone): back on its own, whose limit tries the list again
   if (f && clockNow() < l.until && !why) return f
@@ -577,24 +577,26 @@ function runsOn(b: Bot, t: Thread, own: AiBackend) {
 }
 async function runWith(o: Opts, b: Bot | undefined, call: AiCall) {
   const [ask, before] = [o.ask, o.t.chat.slice(0, -1)]
+  const resets = b?.limited?.on !== undefined ? [b.limited.until] : [] as (number | undefined)[]
   for (let again = false; ; ) {
     const [sk, cli] = [sessionKey(o), AI_CLIS.includes(o.backend)]
     const had = !!o.t.resume[sk]
     o.ask = (cli ? missing(o.t, sk, before) : '') + ask // A133: what its session hasn't heard of this chat
     o.lost = had ? retold(earlier(before)) + ask : undefined
     try {
-      return await runOnce(o)
+      return await runOnce(o).then(r => (b?.limited && b.limited.on === undefined && botUnlimited(b), r)) // A181
     } catch (e) {
       const msg = (e as Error).message
       if (cli && had && !again && !o.t.resume[sk] && !o.r.calls && !o.signal.aborted && !limitHit(msg)) { again = true; continue } // its session is gone and nothing was done: once more at once, retold
-      const fs = b?.fallbacks
-      if (!b || !fs?.length || o.signal.aborted || !limitHit(msg)) throw e
+      const fs = b?.fallbacks ?? []
+      if (!b || o.signal.aborted || !limitHit(msg)) throw e
       const own = b.backend ?? state.settings?.ai?.backend ?? 'openrouter'
-      let i = b.limited ? b.limited.on + 1 : 0
+      const reset = limitTill(msg, new Date(clockNow()))
+      resets.push(reset)
+      let i = (b.limited?.on ?? -1) + 1
       for (let why; i < fs.length && (why = fallbackWhy(b, fs[i], own)); i++) lakiNote(o.t, `Skipped ${AI_BACKENDS[fs[i].backend]}: ${why}.`)
-      if (i >= fs.length) throw e
-      const reset = limitReset(msg, new Date(clockNow()))?.getTime()
-      b.limited = { backend: own, until: b.limited?.until ?? reset ?? clockNow() + 3600e3, on: i } // ponytail: no reset said: its own tried again in an hour
+      if (i >= fs.length) throw (botLimited(b, o.t.id, own, resets), e) // A181: what comes waits for the soonest
+      b.limited = { backend: own, until: (b.limited?.on === undefined ? undefined : b.limited.until) ?? reset ?? clockNow() + 3600e3, on: i } // ponytail: no reset said: its own tried again in an hour
       save()
       const f = fs[i]
       lakiNote(o.t, `${AI_BACKENDS[o.backend]} is at its limit${reset ? ` until ${whenOf(reset)}` : ''}. Continuing on ${AI_BACKENDS[f.backend]}, with this chat.`)

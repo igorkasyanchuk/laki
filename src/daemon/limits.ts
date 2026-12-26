@@ -7,8 +7,11 @@ const durRe = /(\d+)\s*(days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)
 const timeRe = /^(?:([a-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})?,?\s+)?(\d{1,2})(?::(\d{2}))?\s*([ap]m)?$/i
 const MONTHS = 'janfebmaraprmayjunjulaugsepoctnovdec'
 
-// R16: a plan's limit said anywhere in text (a bot's failed turn: ai.ts runWith), its reset known or not
-export const limitHit = (text: string) => text.split('\n').some(l => lineRe.test(l))
+// R16: a plan's limit said anywhere in text (a bot's failed turn: ai.ts runWith), its reset known or not. A181: after the
+// backend's own prefix too (codex: You've…); never so on an agent's screen (limitReset), where an answer may quote one
+const bare = (l: string) => l.replace(/^(?:[\w .-]{1,24}:\s+){1,2}/, '')
+export const limitHit = (text: string) => text.split('\n').some(l => lineRe.test(l) || lineRe.test(bare(l)))
+export const limitTill = (text: string, now: Date) => limitReset(text.split('\n').map(l => (lineRe.test(l) ? l : bare(l))).join('\n'), now)?.getTime()
 export function limitReset(text: string, now: Date): Date | null {
   const lines = text.split('\n')
   for (let i = lines.length - 1; i >= 0; i--) {

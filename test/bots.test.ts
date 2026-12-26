@@ -1610,6 +1610,68 @@ test('R84: three failed wake-ups (502) on an unchanged workspace leave its idle 
   assert.deepEqual([after.idle, after.stopped, after.wakes], [before.idle, undefined, before.wakes], 'nothing spent')
 })
 
+// A181: its backend at its plan's limit with no fallback: a wait, not tries
+test("A181: five events while its backend is at its limit: one call, said once, no wake spent; a restart between; past the reset one wake-up has all five, once each", async t => {
+  let till = 0
+  const or = await openrouter(t, [], () => (Date.now() < till ? { status: 429, error: { message: `You've hit your usage limit. Upgrade your plan, or try again in ${Math.ceil((till - Date.now()) / 1000)} seconds.` } } : reply({ content: 'Looking.' })))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_BOT_RETRY_MS: '100,100,100', LAKI_AI_RETRY_MS: 'none' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Patient' })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'still', bot: bot.id, botKey: BOT_KEY })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  const its = async () => (await rig.rpc('state')).bots[0]
+  const wakes = async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id).fromBot.wakes ?? 0
+  const end = async (last: string) => {
+    await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+    await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: last } })
+  }
+  till = Date.now() + 9000
+  await end('turn 1 over')
+  await until(async () => (await its()).limited, 'it waits')
+  for (const n of [2, 3]) await end(`turn ${n} over`), await sleep(150)
+  assert.equal(await wakes(), 0, 'no wake spent')
+  await rig.stop()
+  await rig.start()
+  for (const n of [4, 5]) await end(`turn ${n} over`), await sleep(150)
+  assert.equal(or.hits.length, 1, 'one call')
+  assert.ok((await its()).limited.until > Date.now())
+  const said = async () => JSON.stringify((await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat)
+  assert.equal((await said()).split('is at its limit: goes on at').length - 1, 1, 'said once')
+  assert.ok(!(await said()).includes('hit your usage limit'), 'no error lines')
+  await until(() => or.hits.length === 2, 'its wake-up after the reset', 20_000)
+  const text = JSON.stringify(or.hits[1].body.messages.at(-1))
+  for (const n of [1, 2, 3, 4, 5]) assert.equal(text.split(`turn ${n} over`).length - 1, 1, `turn ${n}, once`)
+  await until(async () => !(await its()).limited, 'over')
+  assert.equal(await wakes(), 1)
+})
+
+test('A181: your own message asks at once and an answer ends the wait; Try now and a fallback added do too', async t => {
+  let down = true
+  const or = await openrouter(t, [], () => (down ? { status: 429, error: { message: "You've hit your usage limit." } } : reply({ content: 'Here.' })))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_AI_RETRY_MS: 'none' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Patient' })
+  const its = async () => (await rig.rpc('state')).bots[0].limited
+  await assert.rejects(rig.rpc('botAsk', { id: bot.id, text: 'hello' }), /hit your usage limit/)
+  const l = await its()
+  assert.deepEqual([l.n, l.on, l.said, Math.round((l.until - Date.now()) / 60_000)], [1, undefined, true, 60], 'no reset said: an hour')
+  await assert.rejects(rig.rpc('botAsk', { id: bot.id, text: 'and now?' }), /hit your usage limit/)
+  assert.equal(Math.round(((await its()).until - Date.now()) / 60_000), 120, 'then two')
+  down = false
+  await rig.rpc('botAsk', { id: bot.id, text: 'now?' })
+  assert.equal(await its(), undefined)
+  down = true
+  await assert.rejects(rig.rpc('botAsk', { id: bot.id, text: 'again' }), /hit your usage limit/)
+  assert.deepEqual(await rig.rpc('botShowNow', { id: bot.id }), { ok: true })
+  assert.equal(await its(), undefined, 'Try now')
+  await assert.rejects(rig.rpc('botAsk', { id: bot.id, text: 'again' }), /hit your usage limit/)
+  await rig.rpc('botSet', { id: bot.id, fallbacks: [{ backend: 'codex' }] })
+  assert.equal(await its(), undefined, 'a fallback')
+})
+
 // U82: a bot's Activity chips (text.ts actIn): All, Answers, PRs, Requests, Tasks by kind
 test('U82: actIn: each kind under its chip, every one under All, the rest under All only', async () => {
   const { actIn, ACT_CHIPS } = await import('../src/renderer/src/text.ts')

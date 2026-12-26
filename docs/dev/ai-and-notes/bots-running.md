@@ -9,6 +9,14 @@ whole chat (`earlier`) when it has none there, else what was said after its last
 file), as data before the ask; one that's gone begins again in the same turn, unless a tool ran. The call log's row names the backend that ran (`runWith` sets it). A new list or backend
 clears `limited`.
 
+**At its limit, nothing to go on with** (A181): `runWith` leaves `Bot.limited` without `on` (`limitedNext`: the soonest reset of those it
+tried; none said: 1, 2, 4, then 6 hours), and `limitOf` (botHold.ts) is the one reason both its events (`botsWake`) and what it's
+given (`holdNow`) wait: the failed wake-up is no try (events as they were, its workspace's wake given back, no error line), a
+kept ask is held as A131's. Said once a limit (`said`, kept with it): a line in its chat and a notice (*Run on…*, *Try now*). An
+answer of its model ends it (`botUnlimited`), your own message asks at once, as do *Try now* (`botShowNow`), another backend and a
+fallback added; else the timer at the reset (`limitTimer`, set again as the daemon starts). `limitHit` reads a backend's own prefix
+(*codex exec: You've hit…*); `limitReset`, an agent's screen's, doesn't.
+
 **Levels** (`Bot.level`: Laki only unless set; Settings › Permissions; Full needs botSet's `confirm: 'FULL'`). At Ask me
 and Full its CLI runs under `sandbox-exec` (`bots.ts` `botBox`, `shared/wrap.ts` `wrapProfile`; S18: on Linux under bubblewrap, `bwrapArgv`'s same rules, its net list by the proxy's env only; the profile or bwrap's arguments in a 0600 file of `run/`, never argv, removed by `BoxRun.done` as it ends): cwd and writes its
 work folder (`<bot>/work`) and Read & write folders (and its account's), reads its artifacts and the call's own files

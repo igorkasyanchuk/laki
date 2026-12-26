@@ -4,7 +4,8 @@
 // daemon keeps the records (daemon/botDoing.ts). Pure: test/bot-doing.test.ts
 import { botIn, botLiveWork, followOf } from './botLive.ts'
 import { maskSecrets } from './secrets.ts'
-import type { BotView, TabView, WorkspaceView } from './types.ts'
+import { limitWords } from './botHold.ts'
+import { AI_BACKENDS, type BotView, type TabView, type WorkspaceView } from './types.ts'
 
 export type DoingRec = { key: string; ws?: string; thread?: string; at: number; end?: number; failed?: true }
 export type BotDoing = { now?: DoingRec[] /* the newest at each of its chats at work, newest first */; last?: DoingRec[] /* 3 at most, the newest first */ }
@@ -117,6 +118,8 @@ export function botLine(b: Lined, view: DoingView, plain: (s: string) => string,
   const last = plain(b.last ?? '')
   if (b.state === 'asks') return { kind: 'asks', text: last || 'asks you' }
   if (b.state === 'working') return workingLine(b, view) ?? { kind: 'working', text: 'Working…' }
+  const limit = limitWords(b.limited, x => AI_BACKENDS[x as keyof typeof AI_BACKENDS] ?? x, Date.now()) // A181
+  if (limit) return { kind: 'waiting', text: limit }
   if (b.failed) return { kind: 'failed', text: `failed: ${last}` }
   const wait = b.unread ? undefined : waitingLine(b, view)
   return wait ? { kind: 'waiting', ...wait } : { kind: 'text', text: last || plain(b.about.split('\n')[0]) || 'no task yet' }

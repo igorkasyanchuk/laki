@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { limitReset } from '../src/daemon/limits.ts'
+import { limitReset, limitHit } from '../src/daemon/limits.ts'
 
 const now = new Date('2026-10-03T10:00:00Z')
 const iso = (d: Date | null) => d?.toISOString()
@@ -38,4 +38,13 @@ test('limit notices: durations, dates, zones, and what is not a time', () => {
   // a notice without a time, or with one that isn't
   for (const s of ["You've hit your limit", "You've hit your limit · resets 25:00 (UTC)", "You've hit your limit · resets Foo 5, 9am (UTC)", "You've hit your limit · resets Anf 5, 9am (UTC)", "You've hit your limit · resets soon"])
     assert.equal(limitReset(s, now), null, s)
+})
+
+test('A181: a backend’s own words: a prefix before them, a date, no time; an answer that quotes one is no limit on a screen', async () => {
+  const { limitTill } = await import('../src/daemon/limits.ts')
+  const now = new Date(2026, 11, 26, 14, 0)
+  const said = "You've hit your usage limit. Upgrade to Pro (https://openai.com/chatgpt/pricing) or try again at Dec 27th 9:41 PM."
+  for (const text of [said, `codex exec: ${said}`, `OpenRouter: Error: ${said}`]) assert.deepEqual([limitHit(text), limitTill(text, now)], [true, new Date(2026, 11, 27, 21, 41).getTime()], text)
+  assert.deepEqual([limitHit("codex exec: You've hit your usage limit."), limitTill("codex exec: You've hit your usage limit.", now)], [true, undefined])
+  assert.equal(limitReset(`Note: ${said}`, now), null)
 })

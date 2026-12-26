@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## 0.112.0 · Dec 26, 2026
 
+- A bot whose model is at its plan's limit, with no fallback left, waits for the reset: its workspaces' news and its tasks keep (they were tried and lost before), it says so once, with *Run on…* and *Try now*, and goes on by itself. Your own message still asks it at once.
 - A click on an attached picture shows it big before you send it, in a bot's chat and an agent's session: zoom with the wheel or a pinch, *100%*, ← → for the others; Esc, and your words, caret and pictures are as they were.
 - A right click on text in Laki's windows opens the menu macOS users expect: Cut, Copy, Paste, Select All in a text box, Look Up, Copy and Speech on selected text, Copy and Paste in a terminal, with Writing Tools and Services.
 - ⌃⌘ and an arrow move the focus between a split tab's panes, the one you land on lit for a moment (Settings › Keys changes them; ⌘K has them too).

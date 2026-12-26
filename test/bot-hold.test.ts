@@ -245,3 +245,20 @@ test('A131: a run that waited for days has its time limit from its start', async
   await rig.rpc('scheduleTick', { now: (await run()).askAt + 61_000 })
   assert.deepEqual([(await run()).state, (await run()).said], ['stopped', 'time limit 1 min'])
 })
+
+test('A181: limitedNext: the soonest reset of those tried; none said: 1, 2, 4, then 6 hours; the same limit is told once', async () => {
+  const { limitedNext, limitedTill, limitWords } = await import('../src/shared/botHold.ts')
+  const [now, H] = [1_800_000_000_000 + 12_345, 3600e3]
+  const a = limitedNext(undefined, 'codex', [now + 5 * H, undefined, now + 2 * H], now)
+  assert.deepEqual(a, { backend: 'codex', until: now + 2 * H })
+  assert.equal(limitedNext(undefined, 'codex', [1_800_003_600_000], now).until, 1_800_003_660_000, 'said to the minute: a minute later')
+  const hours = []
+  let l: any
+  for (let i = 0; i < 5; i++) (l = { ...limitedNext(l, 'codex', [undefined], now), said: true }), hours.push((l.until - now) / H)
+  assert.deepEqual(hours, [1, 2, 4, 6, 6])
+  assert.equal(limitedNext(l, 'codex', [undefined], now).said, true)
+  assert.equal(limitedNext({ ...a, said: true }, 'codex', [a.until + 60_000], now).said, true, 'the same reset')
+  assert.equal(limitedNext({ ...a, said: true }, 'codex', [now + 9 * H], now).said, undefined, 'another')
+  assert.deepEqual([limitedTill(a, 'codex', now), limitedTill(a, 'claude', now), limitedTill({ ...a, on: 0 }, 'codex', now), limitedTill(a, 'codex', a.until)], [a.until, undefined, undefined, undefined])
+  assert.match(limitWords(a, x => x.toUpperCase(), now), /^CODEX is at its limit: goes on at \d\d:\d\d$/)
+})

@@ -1703,7 +1703,7 @@ export type Bot = { focus?: BotFocus /* A107: its main chat's (a thread's: BotTh
   rotatedAt?: number // its last fresh chat
   wip?: number // R14: Workspaces at once (1 to 10; unset: BOT_WIP): its own with an agent at work or asking (bots.ts botWip)
   fallbacks?: BotFallback[] // R16: Runs with's next ones, in order (BOT_FALLBACKS at most), for when its backend is at its plan's limit (ai.ts runWith)
-  limited?: { backend: AiBackend; until: number; on: number } // R16: its backend at its limit until then; on: the fallback it runs on meanwhile
+  limited?: { backend: AiBackend; until: number; on?: number; n?: number; said?: true } // R16: its backend at its limit until then; on: the fallback it runs on meanwhile; A181: none: nothing runs till then (what comes waits); n: no reset said, how many tries in a row; said: you were told
 }
 // an address (https; http for this Mac) or a command and its arguments; token: a secret of its vault by name, never a value
 // pass: this Mac's variables its command gets past env.ts' few, by name. toolPolicy (A29, botTools.ts toolGate): each of

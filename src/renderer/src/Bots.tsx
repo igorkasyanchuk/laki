@@ -16,6 +16,7 @@ import { type AiSettings, askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_PROMPTS, BOT
 import { hasCap } from '../../shared/caps'
 import { parseSlash, SLASH, slashNo } from '../../shared/botSlash'
 import { focusDone, focusOf } from '../../shared/botFocus'
+import { hm, limitWords } from '../../shared/botHold'
 import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotFocus, BotNext, BotProcOut, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { batchMay } from '../../shared/batchCard'
@@ -389,6 +390,11 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
                 {!!b.threads?.length && (
                   <button type="button" className="link small bot-threads" data-tip="Its side threads: open ones, then closed ones" onClick={e => openMenu(e, (b.threads ?? []).toSorted((x, y) => Number(!!x.archived) - Number(!!y.archived) || y.at - x.at).map(t => ({ label: t.title, icon: t.archived ? 'archive' : 'messages', hint: t.archived ? 'closed' : `${t.n ?? 0}`, run: () => (setTab('chat'), setThread(t.id)) })))}>
                     Threads {b.threads.filter(t => !t.archived).length || ''}
+                  </button>
+                )}
+                {limitWords(b.limited, x => BACKENDS[x as AiBackend] ?? x, Date.now()) && ( // A181
+                  <button type="button" className="bot-rest" data-tip={`${limitWords(b.limited, x => BACKENDS[x as AiBackend] ?? x, Date.now())}. What its workspaces do waits till then. Click: try now (a fallback: its Settings › Runs with)`} onClick={() => api.call('botShowNow', { id: b.id }).catch(fail(setErr))}>
+                    At its limit till {hm(b.limited!.until, Date.now())}
                   </button>
                 )}
                 {b.quietTill && (
@@ -1800,7 +1806,7 @@ function BotFallbacks({ b, set, name }: { b: BotView; set: (o: object) => Promis
   const fs = b.fallbacks ?? []
   const put = (next: BotFallback[]) => void set({ fallbacks: next.length ? next : null })
   const at = (i: number, f: BotFallback) => put(fs.map((x, j) => (j === i ? f : x)))
-  const on = b.limited && b.fallbacks?.[b.limited.on]
+  const on = b.limited?.on === undefined ? undefined : b.fallbacks?.[b.limited.on]
   const says = on
     ? `On ${BACKENDS[on.backend]} until ${new Date(b.limited!.until).toLocaleString([], { ...(b.limited!.until - Date.now() > 20 * 3600e3 && { weekday: 'short' }), hour: 'numeric', minute: '2-digit' })}: its own is at its limit.`
     : "When its backend is at its plan's limit, a turn goes on the next one here, then back."

@@ -248,3 +248,23 @@ test("R179: a routine's Done: while an agent of the bot's still runs is asked ab
   const done = await until(async () => (await runs()).find((r: any) => r.state === 'done'), 'done')
   assert.equal(done.said, second)
 })
+
+test("A181: a routine at its bot's plan limit waits for the reset, no failed run, and runs then", async t => {
+  let till = 0
+  const or = await openrouter(t, [], () => (Date.now() < till ? { status: 429, error: { message: `You've hit your usage limit. Try again in ${Math.ceil((till - Date.now()) / 1000)} seconds.` } } : reply({ content: 'All green.' })))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_AI_RETRY_MS: 'none' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const s = await rig.rpc('scheduleSet', { askBot: bot.id, prompt: 'Look at the checks', when: 'every day at 9am', name: 'Checks' })
+  till = Date.now() + 4000
+  await rig.rpc('scheduleTick', { now: s.next })
+  const run = async () => ((await rig.rpc('state')).runs ?? []).find((r: any) => r.schedule === s.id)
+  await until(async () => (await rig.rpc('state')).bots[0].tasksHeld?.length === 1, 'held')
+  assert.match((await rig.rpc('state')).bots[0].tasksHeld[0].words, /plan limit, resets at/)
+  assert.equal((await run()).state, 'running')
+  await until(async () => (await run()).state === 'done', 'run after the reset')
+  assert.equal(or.hits.length, 2)
+  assert.equal((await rig.rpc('state')).schedules[0].fails, undefined)
+})

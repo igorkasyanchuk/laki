@@ -41,7 +41,7 @@ import { tgWsGone } from './telegram.ts'
 import { type FollowEnd, type Follower, followHooks, followOn, followsOff, followsRead, followWhy } from './botFollow.ts'
 import { hhmm } from './schedule.ts'
 import type { Runtime } from './core.ts'
-import { agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, onGitHub, prChanges, prOf, presets, proofs, railTaken, resolveTarget, rtOf, save, sessions, state, tracked, turnEnds, turnStarts, turnWaits, wsRm } from './core.ts'
+import { broadcast, agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, onGitHub, prChanges, prOf, presets, proofs, railTaken, resolveTarget, rtOf, save, sessions, state, tracked, turnEnds, turnStarts, turnWaits, wsRm } from './core.ts'
 import { restoredAt } from './resources.ts'
 import { chatRead } from './meters.ts'
 import { botCapToday, botSpendToday, botSpent } from './cap.ts'
@@ -56,8 +56,10 @@ import { doingOf } from './botDoing.ts'
 import { stepsWire, workEnds } from './botSteps.ts'
 import type { StepOut } from '../shared/botSteps.ts'
 import { inboxBack, inboxOf } from './ownerAsk.ts'
-import { type About, type Hold, HELD_MAX, hm, midnight } from '../shared/botHold.ts'
-import { aboutOf, aboutOver, holdNow, planLook } from './botHold.ts'
+import { type About, type Hold, HELD_MAX, limitedNext, limitWords, hm, midnight } from '../shared/botHold.ts'
+import { aboutOf, aboutOver, holdNow, limitOf, planLook } from './botHold.ts'
+import { alertShow } from './alerts.ts'
+import { limitHit } from './limits.ts'
 import { planBrief } from './plans.ts'
 import { artifacts } from './artifacts.ts'
 import { accountUsed, effortsSaid } from './accounts.ts'
@@ -606,6 +608,7 @@ export function botSet(o: { id: string; name?: string; about?: string; instructi
   const next = { ...b }
   const was = b.tasks?.map(t => ({ ...t })) ?? []
   const rested = !!restTill(b, now())
+  const lim = limitOf(b) // A181: a fallback added, another backend: what waited goes on it
   patch(next, o) // all or nothing: one bad value changes none
   if (o.tools !== undefined) next.tools = toolsOf(next, o.tools) // A13
   const out = o.projects === undefined ? [] : state.workspaces.filter(w => botIn(b, w.project) && !botIn(next, w.project))
@@ -617,7 +620,7 @@ export function botSet(o: { id: string; name?: string; about?: string; instructi
     keepDrop(b.id, w)
   }
   if (kept.length) wake?.note(botChat(b.id), `[Laki] Its projects changed: it no longer looks after ${kept.map(w => wsShown(w)).join(', ')}`)
-  if (rested && !restTill(b, now())) queueMicrotask(botsWake) // L7: woken (or quiet hours off): what waited goes now, not at the next tick
+  if ((rested && !restTill(b, now())) || (lim && !limitOf(b))) queueMicrotask(botsWake) // L7: woken (or quiet hours off): what waited goes now, not at the next tick
   if (o.tasks !== undefined) for (const t of unblocked(was, b.tasks ?? [])) botReport(b.id, `Unblocked: “${t.text}” (${t.id}): what it waited on is done or gone`) // W6
   for (const k of Object.keys(b) as (keyof Bot)[]) if (b[k] === undefined) delete b[k]
   batchHooks.free?.() // W58
@@ -1224,6 +1227,7 @@ function evLoad() {
     if (ok.length) pending.set(b.id, [...notes, ...ok.filter(e => !notes.includes(e)).slice(-EVENTS_MAX)]), retryAt(ok)
     if (lost.length) evSave(b.id)
   }
+  for (const b of state.bots ?? []) limitTimer(b)
   const told = new Set([...pending.values()].flatMap(l => l.flatMap(e => e.follow ?? [])))
   for (const t of state.tabs) for (const f of t.follows ?? []) if (f.state === 'told' && !told.has(f.id)) f.state = 'armed'
   // before R56 a workspace had one wait, for the bot that messaged it last
@@ -1320,6 +1324,14 @@ function asksBack() {
 function askLater(id: string, a: Asked, e: Error & { calls?: number }) {
   const k = a.k
   const t = k?.tries ?? 0
+  const b = state.bots?.find(x => x.id === id)
+  if (k && b && !e.calls && limitHit(e.message) && limitOf(b)) { // A181: no try of its own: held till the limit's reset (holdLine)
+    k.state = 'queued'
+    asks.set(id, [a, ...(asks.get(id) ?? [])])
+    if (k.run) askHooks.waits?.(k.run, limitWords(b.limited, backendName, now()), limitOf(b)!)
+    asksSave(id), changed(), queueMicrotask(botsWake)
+    return true
+  }
   if (!k || e.calls || t >= RETRY.length || !providerDown(e) || !state.bots?.some(b => b.id === id)) return false
   Object.assign(k, { state: 'queued', tries: t + 1, next: Date.now() + RETRY[t] })
   asks.set(id, [a, ...(asks.get(id) ?? [])])
@@ -1908,8 +1920,8 @@ export function botsWake() {
     else if (asksYou(id)) botsCatchUp(id) // what waited behind its open question goes after it
     a.began()
     asked.set(id, a)
-    const quiet = a.k && (a.k.tries ?? 0) < RETRY.length // A139: its failure leaves no trace but on the last try
-    wake.ask(chat, a.text, { ...a.o, ...(quiet && { again: providerDown }) }).then(r => doneHeld(rb, chat, r, a.o)).finally(() => asked.get(id) === a && asked.delete(id)).then(r => (a.o.origin === 'a routine' || a.o.origin === 'an event' ? botOut(id, r.text) : undefined, a.ok(r)), (e: Error) => askLater(id, a, e) || a.no(e)) // M28: a routine's answer to its messenger chat too
+    const quiet = a.k && (a.k.tries ?? 0) < RETRY.length // A139: its failure leaves no trace but on the last try; A181: a limit never does
+    wake.ask(chat, a.text, { ...a.o, ...(a.k && { again: (e: unknown) => limitHit((e as Error).message) || (!!quiet && providerDown(e)) }) }).then(r => doneHeld(rb, chat, r, a.o)).finally(() => asked.get(id) === a && asked.delete(id)).then(r => (a.o.origin === 'a routine' || a.o.origin === 'an event' ? botOut(id, r.text) : undefined, a.ok(r)), (e: Error) => askLater(id, a, e) || a.no(e)) // M28: a routine's answer to its messenger chat too
   }
   for (const [id, list] of pending) {
     const b = state.bots?.find(x => x.id === id)
@@ -1923,7 +1935,7 @@ export function botsWake() {
     if (past.length) evDone(id, past)
     const may = (e: Ev) => !e.out && !e.hold && !askOver(e) && !(e.next && e.next > Date.now())
     let all = list.filter(may)
-    if (!all.length || (restTill(b, now()) && !shown.has(id))) continue
+    if (!all.length || (restTill(b, now()) && !shown.has(id)) || limitOf(b)) continue // A181: its backend at its limit: they wait for the reset
     if (all.some(e => e.lost)) botsCatchUp(id), (all = (pending.get(id) ?? []).filter(may)) // R75: where they stand now // K5, L7: its quiet hours: its wake-ups wait till they end (botsTick); you, other bots and workflows still reach it
     // F16: the chat of its oldest event that may take a turn now, with that chat's others; the rest after it. One with a
     // question of its open waits for your answer, or your Show now (botShowNow)
@@ -1978,7 +1990,7 @@ export function botsWake() {
     // which a late answer to this neither stops nor gives its wake back to
     const sameOf = (from => (id: string) => (fb => (fb && fb === from.get(id) ? fb : undefined))(followOf(state.workspaces.find(w => w.id === id))))(new Map([...go.map(e => e.ws), ...was.keys()].map(id => [id, followOf(state.workspaces.find(w => w.id === id))] as const)))
     let took = false // it asked: a failure from then on is its model's or the network's
-    wake.ask(chat, text, { ...(ws && { memo: { kind: 'workspace' as const, ref: ws.id, label: wsShown(ws) } }), ...(hops && { hops }), took: () => (took = true), ...(!last && { again: true as const }) }).then(
+    wake.ask(chat, text, { ...(ws && { memo: { kind: 'workspace' as const, ref: ws.id, label: wsShown(ws) } }), ...(hops && { hops }), took: () => (took = true), again: last ? (e: unknown) => limitHit((e as Error).message) : (true as const) }).then(
       r => {
         evDone(id, go)
         lostNow() // R75: it works again: each bot's line that didn't reach it goes now
@@ -2017,8 +2029,10 @@ export function botsWake() {
         log(`bot ${b.name}: wake-up${tries ? ` (again, ${tries})` : ''}: ${msg}`)
         if (limits) roomSaid.delete(id) // A119: refused, or its model failed: it's asked again with the line
         if (took && msg === 'stopped') return evDone(id, go) // your Stop isn't tried again
-        if (!(took && last)) for (const ws of was.keys()) (fb => fb?.id === id && (fb.wakes && fb.wakes--, Object.assign(fb, was.get(ws))))(sameOf(ws)) // no wake spent; R84: nor an idle one; R101: only the ones this wake counted (its own), never another bot's
+        const held = limitHit(msg) && !!limitOf(b) // A181: no try of theirs: they wait, as they were, for its reset
+        if (!(took && last) || held) for (const ws of was.keys()) (fb => fb?.id === id && (fb.wakes && fb.wakes--, Object.assign(fb, was.get(ws))))(sameOf(ws)) // no wake spent; R84: nor an idle one; R101: only the ones this wake counted (its own), never another bot's
         save()
+        if (held) return go.forEach(e => void delete e.out), evSave(id), changed()
         // R102: each event by its own tries: one at its last lost (its chat says it failed (took), or the line below),
         // the rest again, each at its own next
         const { lost, again } = retrySplit(go)
@@ -2029,6 +2043,26 @@ export function botsWake() {
     )
   }
 }
+// A181: its turn hit its plan's limit and nothing is left to go on with (ai.ts runWith): its events and what's given to it
+// wait for the reset (limitOf), said once a limit, in its chat and a notice; any answer of its model ends it
+const backendName = (x: string) => AI_BACKENDS[x as AiBackend] ?? x
+export function botLimited(b: Bot, chat: string, own: AiBackend, resets: (number | undefined)[]) {
+  const l = (b.limited = limitedNext(b.limited, own, resets, now()) as NonNullable<Bot['limited']>)
+  const words = limitWords(l, backendName, now())
+  if (!l.said) setTimeout(() => { // after the failed turn's own lines went
+    wake?.say(chat, `${words}. What my workspaces do and what I'm given waits till then; your own message still asks it now.`)
+    void Promise.resolve(alertShow({ title: `${b.name} waits`, text: `${words}. Nothing is lost: it goes on by itself.`, choices: ['Run on…', 'Try now', 'OK'] }, 'notice', 'Laki'))
+      .then(a => (c => (c === 'Run on…' ? broadcast({ ev: 'ui', do: 'link', link: `laki://bots/${encodeURIComponent(b.id)}?tab=settings` }) : c === 'Try now' && state.bots?.includes(b) && limitOf(b) && botUnlimited(b)))((a as { choice?: string }).choice))
+      .catch(e => log(`bot ${b.name}: its limit's notice: ${(e as Error).message}`))
+  }, 0)
+  l.said = true
+  save(), changed(), limitTimer(b)
+}
+export function botUnlimited(b: Bot) {
+  delete b.limited
+  save(), changed(), setTimeout(botsWake, 0)
+}
+const limitTimer = (b: Bot) => (at => at && void setTimeout(botsWake, Math.min(2 ** 31 - 1, at - now() + 50)).unref())(limitOf(b))
 // R58: its next message from Laki, over its open question (the banner's Show now): once
 const shown = new Set<string>()
 export function botShowNow(o: { id?: string; join?: string /* A42: Wake now */ }) {
@@ -2038,6 +2072,7 @@ export function botShowNow(o: { id?: string; join?: string /* A42: Wake now */ }
     if (!j) throw new Error('that wait is over')
     joinOver(b, j, 'now')
   }
+  if (limitOf(b)) return botUnlimited(b), { ok: true } // A181: Try now
   if (!pending.get(b.id)?.length) throw new Error('nothing waits')
   shown.add(b.id)
   for (const e of pending.get(b.id)!) delete e.next
