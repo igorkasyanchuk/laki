@@ -61,6 +61,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An answer to an agent's question can carry a note, a yes as well as a no: *Add a note* under the choices (Needs you, the Reader), then pick one, and it gets your words right after, in the same turn. A standing permission takes none.
 - Messages waiting in an agent's queue can become one: *Merge all*, or *Merge with the one above* on a row, so one thought is one turn. Undo puts them back; a /command or a ! line still goes on its own.
 - For developers: the tests remove the temp folders they make, and a run clears what older ones left (gigabytes, on a busy Mac).
+- For developers: docs/dev/helper.md names functions, not lines, and `ticks.ts` lists every loop of the daemon; a test keeps both true.
 
 ## 0.112.0 · Dec 26, 2026
 

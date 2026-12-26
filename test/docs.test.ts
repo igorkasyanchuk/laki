@@ -387,6 +387,25 @@ test("docs: the theme and look counts features.md and the guide state are themes
 })
 
 
+// E48: what the docs say about where code is: no line numbers (they move), helper.md's `path` `symbol` pairs in their files,
+// ticks.ts' header the loops there are
+const lineRefs = (text: string) => text.match(/\b[\w-]+\.tsx?:\d+/g) ?? []
+const lostPairs = (text: string, file: (p: string) => string) => [...text.matchAll(/`(src\/[\w./-]+\.tsx?)` `(\w+)`/g)].filter(m => !new RegExp(`\\b(?:function|const|let|class) ${m[2]}\\b`).test(file(m[1]))).map(m => `${m[1]} ${m[2]}`)
+const loopsSaid = (header: string) => [...header.matchAll(/^\/\/ {3}(\w+) +\d+ (?:s|min|h) +(?:pause|slow|keep) /gm)].map(m => m[1]).sort()
+test('docs/dev and AGENTS.md: no file.ts:123; helper.md names what is there; ticks.ts lists every loop', () => {
+  const root = new URL('..', import.meta.url).pathname
+  const pages = [...(readdirSync(join(root, 'docs/dev'), { recursive: true }) as string[]).filter(f => f.endsWith('.md')).map(f => `docs/dev/${f}`), ...['AGENTS.md', ...['bin', 'build', 'scripts', 'test', 'src/cli', 'src/daemon', 'src/main', 'src/preload', 'src/ptyhost', 'src/renderer/src', 'src/shared'].map(d => `${d}/AGENTS.md`)].filter(f => existsSync(join(root, f)))]
+  assert.deepEqual(pages.flatMap(f => lineRefs(read(f)).map(x => `${f}: ${x}`)), [], 'name the function instead: lines move')
+  assert.deepEqual(lostPairs(read('docs/dev/helper.md'), read), [], "docs/dev/helper.md: not in that file now")
+  const files = (readdirSync(join(root, 'src/daemon')) as string[]).filter(f => f.endsWith('.ts'))
+  const loops = files.flatMap(f => [...read(`src/daemon/${f}`).matchAll(/\bregister\('(\w+)'/g)].map(m => m[1])).sort()
+  assert.deepEqual(loopsSaid(read('src/daemon/ticks.ts')), [...new Set(loops)], "ticks.ts' header: a line for each register(), none for one that's gone")
+  // the checks themselves
+  assert.deepEqual(lineRefs('see core.ts:285 and `core.ts` `x`'), ['core.ts:285'])
+  assert.deepEqual(lostPairs('`src/a.ts` `up`, `src/a.ts` `gone`', () => 'async function up() {}'), ['src/a.ts gone'])
+  assert.deepEqual(loopsSaid('//   aTick  2 s    pause  x\n//   bTick 6 h slow   y\n// Not here: z'), ['aTick', 'bTick'])
+})
+
 // docs/dev: what an agent reads before changing a part, a page per part, each split by topic into a folder of its own
 // (docs/dev/<part>/): no file over 40 KB, and every topic's file linked from its part's page, the index
 test('docs/dev: no file over 40 KB; every topic file linked from its index', () => {

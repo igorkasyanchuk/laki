@@ -54,6 +54,22 @@
 //   ghHour         1 h    keep   Laki's own gh calls in its log
 //   tidy           1 h    keep   old pasted images, storage files, archived workspaces, trash
 //   agentVersionsTick 6 h slow   the agent CLIs' newest versions, npm's registry (agentCli.ts: a dot on Settings)
+//   snoozeTick     60 s   keep   Needs you's snoozes back on time; a lent Browsers tab past its 30 minutes
+//   laterTick      30 s   keep   Send later: its due messages (later.ts)
+//   loadTick       30 s   slow   this Mac short on memory or overloaded (resources.ts)
+//   dndTick        20 s   keep   Do not disturb's end, its digest shown
+//   screensSave    5 min  slow   shell tabs' screens whose output changed, kept for a restart (screens.ts)
+//   backupTick     1 h    keep   the weekly backup, when it's due (backup.ts)
+//   turnBackTick   2 s    keep   a model or effort picked for one turn, back after it
+//   wsHide         2 s    keep   a hidden workspace back once its time passed or a tab of it asks
+//   warmCompact    20 s   keep   a big idle Claude chat compacted before its cache goes cold (warmCompact.ts)
+//   shellCwds      60 s   pause  each shell's folder, for a crash's next start (shells.ts)
+//   health         24 h   keep   the daemon's own health check, and once a minute after its start
+//   copied         60 s   keep   copied files the checkout changed (copied.ts)
+//   usageScan      15 min keep   every agent chat on this Mac, and on its SSH hosts hourly (usageScan.ts)
+//   gitTidyTick    1 h    keep   each project's git, tidied weekly (gitTidy.ts)
+//   botBatches     5 s    keep   bots' batches of tasks (botBatch.ts)
+//   saltsCompact   10 min keep   the workspaces' salts file, compacted (wsGuard.ts)
 // Not here: one-shot waits (core.ts whenPrompt, workflow.ts esc), each a few seconds.
 export type Idle = 'pause' | 'slow' | 'keep'
 type Loop = { name: string; ms: number; idle: Idle; timer: NodeJS.Timeout; n: number }
