@@ -5,6 +5,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## 0.112.0 · Dec 26, 2026
 
+- When the process that keeps your terminals stops or is killed, its tabs come back by themselves: a shell in its folder under its old text, an agent in its chat with its queue, a Run tab that ran. One notice says how many and why. Shell tabs closed for good with their screens, and every agent waited for Enter.
+- A message waiting in an agent's queue goes exactly once whatever restarts in between: it used to stay there after a restart, or be lost when Laki stopped as it was being typed.
 - Ship stays in its sheet and shows its steps (your hooks, the commit, the push, the PR), with the terminal a click away; a step that fails says so with its last lines, and Back to the form keeps your words.
 - Escape, × and ⌘, in Settings go back to where you opened it from, as you left it: the same bot, its tab, its chat where you had scrolled and the caret in its box.
 - The 10-minute spend cap says it's the global one, who spent most and where to change it (Settings find, the guide and its notice's Change the cap), and a project or a bot can have a cap of its own, which stops only its agents.
@@ -18,7 +20,6 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A Done check that couldn't run is said as not checked, with why and Check again, never as a pass: a reviewer that fails is asked once more, a turn that ends during the setup script waits for it, and a batch's step with more in its queue is checked after its last turn.
 - A bot that waits on an agent hears it when the workspace is archived or deleted, or when another bot stops that turn, with what of its messages never went; before, it waited for good, and a restored workspace could type old messages.
 - A scheduled run whose workspace is archived or deleted, whose tab is closed, or whose agent dies or is cut off by a restart ends at once, with why, and gives its place to the next; it used to read as running for hours and block the others.
-- A message waiting in an agent's queue goes exactly once whatever restarts in between: it used to stay there after a restart, or be lost when Laki stopped as it was being typed.
 - When someone else pushes to a workspace's PR, the workspace says so (*↓n* on its row, a strip over the agent's box, *Pull first* in the Ship sheet) and *Pull* brings the commits in, before its agent builds on what's old.
 - A long chat with a bot or Laki AI loses nothing any more: past 600 lines the older ones move behind *n earlier messages* at its top, and the whole chat is under Previous chats once it ends.
 - Writing Laki's state to the disk no longer holds the daemon: it is written beside its work, half the size, and not at all when nothing changed. An answer still means it is on disk. `laki doctor` says how big it is and how long it takes.
@@ -44,7 +45,6 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's check-in that comes due while the bot is off waits, and is told once it's on again, with how late it is. It was dropped without a word.
 - A bot that goes on in another agent (its plan's limit, a new profile, a lost session) knows the chat so far. It began with nothing but your last message, and asked again what you had told it.
 - What another agent or a bot sends to a working Claude Code or Codex, and what Laki writes when you press a button (*Fix CI*, a conflict, a check's output, a question's answer), goes into the turn under way, not after it. It still waits for a question on screen and behind your own words, and `laki send --queue` keeps the turn's end.
-- When the process that keeps your terminals stops or is killed, its tabs come back by themselves: a shell in its folder under its old text, an agent in its chat with its queue, a Run tab that ran. One notice says how many and why. Shell tabs closed for good with their screens, and every agent waited for Enter.
 - A bot's chat shows every step it took, as it goes and after: what it did, when, how it ended and why one failed, and under each the agents, bots and workflows it gave work to, with their files, PR and Done check. It said only *Used 6 tools*.
 - A scheduled task says whether its run really began: *Runs* tells sent, queued (and behind what), working and skipped apart, five minutes after it was handed over. One that was lost, or that its bot skipped over a release, a PR or a check that's over by then, starts again by itself, once, and only when its first try left nothing behind; after that one notice asks you.
 - A bot with *Never ask me* on asks once for what still needs your Yes (a delete, archiving a workspace it didn't start, words sent as yours): one card in Needs you and the menu bar's Inbox with the whole list, valid for four hours. Before, it could only tell you in its chat that it hadn't done it.
