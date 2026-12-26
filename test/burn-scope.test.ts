@@ -10,12 +10,13 @@ import { onlyProjects } from '../src/shared/types.ts'
 const home = mkdtempSync(join(tmpdir(), 'laki-burn-'))
 Object.assign(process.env, { HOME: home, LAKI_HOME: join(home, 'data') }) // core reads them as it loads: never yours
 mkdirSync(join(home, 'data'))
+const later = globalThis.setTimeout // each notice waits 30 minutes for its answer: the test's end doesn't
+globalThis.setTimeout = ((f: () => void, ms?: number, ...a: []) => (t => ((ms ?? 0) > 60e3 && t.unref(), t))(later(f, ms, ...a))) as typeof setTimeout
 const core = await import('../src/daemon/core.ts')
 core.load()
 const { rtOf, state } = core
 const { burnOver, burnTick, burnView, capOver, topOf } = await import('../src/daemon/cap.ts')
 process.on('exit', () => rmSync(home, { recursive: true, force: true }))
-test.after(() => void setTimeout(() => process.exit(), 300).unref()) // each notice waits 30 minutes for its answer
 
 test('topOf: by bot where a workspace has one, three at most, only the last 10 minutes', () => {
   const now = 1_800_000_000_000

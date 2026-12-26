@@ -189,6 +189,7 @@ test('E81: a full disk during a write off the thread: said, kept, and written on
 
 test('E81: killed at random moments of its writes, state.json always reads', async t => {
   const rig = await fresh(t)
+  await rig.rpc('settingsSet', { fontSize: 13 }) // its first write done: before it there is no file
   for (let i = 0; i < 12; i++) {
     const { pid } = rig.info()
     for (let n = 0; n < 20; n++) void rig.rpc('settingsSet', { fontSize: 10 + (n % 10) }).catch(() => {})
