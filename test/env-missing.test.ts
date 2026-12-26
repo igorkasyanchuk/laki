@@ -55,4 +55,12 @@ test('F119: a key only the example has is said; Add writes it once, its mode kep
   await until(async () => (await said())?.[0].none, 'no .env')
   assert.deepEqual(await rig.rpc('envMissing', { ws: ws.id, act: 'copy', file: '.env' }), { left: [] }, 'its keys are there now, for you to fill in')
   assert.equal(statSync(join(ws.path, '.env')).mode & 0o777, 0o600)
+
+  // only one git follows beside it (.env.test): never where a value goes; a copy of the example is
+  rmSync(join(ws.path, '.env'))
+  writeFileSync(join(ws.path, '.env.test'), 'PORT=1\n')
+  execFileSync('git', ['add', '-f', '.env.test'], { cwd: ws.path, env: rig.env })
+  assert.deepEqual((await until(async () => (l => l?.[0].keys.includes('STRIPE_WEBHOOK_KEY') && l)(await said()), 'none of its own')).map((x: any) => [x.file, x.none]), [['.env', true]])
+  await assert.rejects(add({ file: '.env.test' }), /not missing/)
+  assert.equal(readFileSync(join(ws.path, '.env.test'), 'utf8'), 'PORT=1\n')
 })

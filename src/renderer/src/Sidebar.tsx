@@ -17,7 +17,7 @@ import { reviewFileGo } from './reviewFile'
 import { secretLabel } from '../../shared/env'
 import { api, bridge, openExternal } from './api'
 import { rollup, rowGlyph, Glyph } from './Glyph'
-import { type Collision, spanText } from '../../shared/overlap'
+import { type Collision, migrationWords, spanText } from '../../shared/overlap'
 import { type CSSProperties, type DragEvent, type KeyboardEvent as ReactKey, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { hiddenNow } from '../../shared/nextStep'
 import { short, prStale, prState, Avatar, PrCard, stuckTip } from './Info'
@@ -348,7 +348,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     onDrop: (e: DragEvent) => (springOff(), L().dropProps(w).onDrop(e)),
   })
   const widgetLive = new Proxy({} as WidgetApi, { get: (_, k) => (L().widgetApi as Record<string | symbol, unknown>)[k] })
-  const radarTip = (w: WorkspaceView) => radarOf(w).map(c => `${c.file}: ${c.ws ? `${radarWhose(c)} changes it too` : `${c.base} changed it since this branched`} (${spanText(c.theirs)}; here ${spanText(c.mine)})`).join('\n')
+  const radarTip = (w: WorkspaceView) => radarOf(w).map(c => c.migration ? migrationWords(c, c.ws ? ` in ${radarWhose(c)}` : ` on ${c.base}`) : `${c.file}: ${c.ws ? `${radarWhose(c)} changes it too` : `${c.base} changed it since this branched`} (${spanText(c.theirs)}; here ${spanText(c.mine)})`).join('\n')
   const wsRow = (w: WorkspaceView, pin = false, hid = false /* U88: in the Hidden group: its badge and Unhide */) => {
     const wt = tabsByWs.get(w.id) ?? []
     const proj = projById.get(w.project)

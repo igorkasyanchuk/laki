@@ -49,10 +49,23 @@ test('F102: drafts of replies: an agent’s for its own PR only; nothing reaches
   const no = await rig.rpc('threadDraftsSend', { ws: ws.id })
   assert.deepEqual([no.sent, no.failed.thread, no.stale], [[], 'T_1', 1])
   rmSync(join(gh, 'refuse'))
-  const before = posts().length
+  // resolved, then its reply failed: open again, its draft kept for the next Send
+  writeFileSync(join(gh, 'refusereply'), 'no')
+  const half = posts().length
+  assert.equal((await rig.rpc('threadDraftsSend', { ws: ws.id, thread: 'T_1' })).failed.thread, 'T_1')
+  assert.deepEqual(posts().slice(half).map(l => /addPull|unresolve|resolve/.exec(l)?.[0]), ['resolve', 'addPull', 'unresolve'])
+  rmSync(join(gh, 'refusereply'))
+  // seen: only the words you read go: one changed since, or written since, stays a draft
+  const said = { T_1: { text: 'Done: it checks null first.', state: 'fixed' } }
+  const none = posts().length
+  for (const seen of [{ T_1: { ...said.T_1, text: 'Other words.' } }, { T_1: { ...said.T_1, state: 'wont' } }, {}]) await assert.rejects(rig.rpc('threadDraftsSend', { ws: ws.id, seen }), /its agent changed that since you read it/)
+  assert.equal(posts().length, none)
+  assert.deepEqual((await rig.rpc('threadDraftsSend', { ws: ws.id, seen: said })).sent, ['T_1'])
+  await draft('T_1', 'Done: it checks null first.', 'fixed', { commit: 'abc1234def' })
+  rmSync(rig.env.FAKE_LOG)
   const r = await rig.rpc('threadDraftsSend', { ws: ws.id })
-  assert.deepEqual(r, { sent: ['T_1', 'T_3', 'T_4'], stale: 1 })
-  assert.deepEqual(posts().slice(before).map(l => [/T_\d/.exec(l)?.[0], /addPull/.test(l) ? 'reply' : 'resolve']), [['T_1', 'resolve'], ['T_1', 'reply'], ['T_3', 'reply'], ['T_4', 'resolve'], ['T_4', 'reply']])
+  assert.deepEqual(r, { sent: ['T_3', 'T_4', 'T_1'], stale: 1 })
+  assert.deepEqual(posts().map(l => [/T_\d/.exec(l)?.[0], /addPull/.test(l) ? 'reply' : 'resolve']), [['T_3', 'reply'], ['T_4', 'resolve'], ['T_4', 'reply'], ['T_1', 'resolve'], ['T_1', 'reply']])
   assert.match(readFileSync(rig.env.FAKE_LOG, 'utf8'), /Which of the two\?/)
   assert.deepEqual((await rig.rpc('threadDrafts', { ws: ws.id })).map((d: any) => d.thread), ['T_2'])
   await assert.rejects(rig.rpc('threadDraftsSend', { ws: ws.id }), /nothing to send/)

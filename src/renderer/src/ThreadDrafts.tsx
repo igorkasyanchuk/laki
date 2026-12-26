@@ -11,7 +11,7 @@ type T = { id?: string; resolved: boolean; path: string; line?: number; comments
 const asked = new Map<string, Promise<ThreadDraft[]>>() // one read for every card of a workspace's list, as it is now
 function useDrafts(a?: DraftsAt) {
   const [l, setL] = useState<ThreadDraft[]>([])
-  const key = a?.at ? `${a.ws}\0${a.at}` : ''
+  const key = a ? `${a.ws}\0${a.at ?? ''}` : '' // no at: none changed since the daemon started, but there may be some from before
   useEffect(() => {
     if (!key || !a) return setL([])
     let on = true
@@ -34,7 +34,7 @@ export function DraftReply({ t, at, done }: { t: T; at?: DraftsAt; done?: () => 
   const set = (o: object) => api.call('threadDraftSet', { ws: at.ws, thread: d.thread, ...o })
   const send = async () => {
     if (text !== undefined && text !== d.text) await set({ text })
-    const r = await api.call<{ failed?: { why: string } }>('threadDraftsSend', { ws: at.ws, thread: d.thread })
+    const r = await api.call<{ failed?: { why: string } }>('threadDraftsSend', { ws: at.ws, thread: d.thread, seen: { [d.thread]: { text: text ?? d.text, state: d.state } } })
     if (r.failed) throw new Error(r.failed.why)
     at.toast(`Replied on ${at.on}${d.state === 'fixed' ? ' and resolved' : ''}`)
     done?.()
@@ -73,7 +73,7 @@ export function SendDrafts({ threads, at, done }: { threads: T[]; at?: DraftsAt;
     const lines = go.map(({ d, t }) => `${t.path}${t.line ? `:${t.line}` : ''} (${STATE[d.state]}${d.state === 'fixed' ? ', resolves it' : ''}): ${plainLine(d.text, 100)}`)
     if (!(await ask(`Send ${go.length} repl${go.length === 1 ? 'y' : 'ies'} on ${at.on} as you?`, { text: `${lines.join('\n')}${mine.length > go.length ? `\n\nLeft out: ${mine.length - go.length} with a newer comment.` : ''}`, ok: 'Send all' }))) return
     setBusy(true), setErr('')
-    await api.call<{ sent: string[]; failed?: { thread: string; why: string } }>('threadDraftsSend', { ws: at.ws }).then(r => {
+    await api.call<{ sent: string[]; failed?: { thread: string; why: string } }>('threadDraftsSend', { ws: at.ws, seen: Object.fromEntries(go.map(({ d }) => [d.thread, { text: d.text, state: d.state }])) }).then(r => {
       if (r.failed) setErr(`${r.sent.length} sent, then stopped: ${r.failed.why}. The rest are still drafts.`)
       else at.toast(`${r.sent.length} replies on ${at.on}`)
       done?.()

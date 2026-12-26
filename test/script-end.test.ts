@@ -1,7 +1,7 @@
 // F117: a script, a dev server or a long shell command that ended while nobody looked (daemon/scriptEnd.ts)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { endWords, endWorth } from '../src/daemon/scriptEnd.ts'
+import { endWords, endWorth, progOf } from '../src/daemon/scriptEnd.ts'
 import { fresh, sleep, until } from './helpers.ts'
 
 test('F117: what is worth telling, and its words', () => {
@@ -10,6 +10,7 @@ test('F117: what is worth telling, and its words', () => {
   assert.deepEqual([worth('dev', 0, 1), worth('dev', 1, 1), worth('dev', 143, 90)], [true, true, false], 'one ended by hand')
   assert.deepEqual([worth('shell', undefined, 31), worth('shell', undefined, 61), worth('shell', 2, 1)], [false, true, true])
   assert.equal(endWords('Test', 'cart-ui', { kind: 'script', code: 1, ms: 118_000 }), 'Test failed in cart-ui · exit 1 · 2 min')
+  assert.deepEqual(['npm run build', 'DEPLOY_PASS=hunter2 ./deploy prod', `A='x y' B="z" C= make`, 'PIN=4821', ''].map(progOf), ['npm', './deploy', 'make', '', ''], 'never a value set before it')
   assert.equal(endWords('Dev', 'cart-ui', { kind: 'dev', code: 0, ms: 4_000 }), 'Dev stopped in cart-ui · 4 s')
 })
 

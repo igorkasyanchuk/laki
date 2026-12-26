@@ -24,7 +24,7 @@ export async function reviewsTick(now = Date.now()) {
   let got: ReviewAsk[] = []
   if (of.size)
     try {
-      const { stdout } = await exec(projects[0], 'gh', ['api', 'graphql', '--hostname', 'github.com', '-f', `query=${QUERY}`, '-f', 'q=is:open is:pr review-requested:@me archived:false draft:false sort:updated-desc'], { timeout: 20_000, why: 'reviews' })
+      const { stdout } = await exec(projects.find(p => p.id === of.values().next().value)! /* one whose folder is there */, 'gh', ['api', 'graphql', '--hostname', 'github.com', '-f', `query=${QUERY}`, '-f', 'q=is:open is:pr review-requested:@me archived:false draft:false sort:updated-desc'], { timeout: 20_000, why: 'reviews' })
       const nodes = (JSON.parse(stdout) as { data?: { search?: { nodes?: (Node | null)[] } } }).data?.search?.nodes ?? []
       got = nodes.flatMap(n => {
         const project = of.get(n?.repository?.nameWithOwner?.toLowerCase() ?? '')

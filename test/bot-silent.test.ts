@@ -58,6 +58,45 @@ test("A134: a silent turn is said once; a wake-up is ended and its event comes a
   await until(async () => (await chatOf(rig, bot)).chat.some(m => m.role === 'ai' && /asked: .*all built/s.test(m.text)), 'its event read')
 })
 
+test("A134: a routine's ask ended for its silence is asked again, as the provider's own failure is", async t => {
+  const rig = await fresh(t, { env: { LAKI_BOT_SILENT_MS: '500,1000,60000', LAKI_BOT_RETRY_MS: '300,300,300', LAKI_RUN_ENDED_MS: '100' } })
+  hangs(rig.home)
+  const hang = join(rig.home, 'hang')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Sweeper', backend: 'claude', projects: [p.id] })
+  const s = await rig.rpc('scheduleSet', { askBot: bot.id, prompt: 'Check my PRs', when: 'every day at 9am', name: 'Sweep' })
+  const run = async () => ((await rig.rpc('state')).runs ?? []).find((r: any) => r.schedule === s.id)
+  writeFileSync(hang, '')
+  await rig.rpc('scheduleTick', { now: s.next })
+  await until(async () => (await lines(rig, bot, /Stopped after .* of silence/)) >= 1, 'ended')
+  rmSync(hang)
+  assert.match((await until(async () => (r => r?.state !== 'running' && r)(await run()), 'its run ended')).said, /asked: .*from a routine/)
+  assert.equal((await run()).state, 'done')
+})
+
+test("A134: a command of codex's own at work is no silence", async t => {
+  const rig = await fresh(t, { env: { LAKI_BOT_SILENT_MS: '2000,4000,60000' } })
+  mkdirSync(join(rig.home, 'bin'), { recursive: true })
+  writeFileSync(join(rig.home, 'bin', 'codex'), `#!/usr/bin/env node
+if (process.argv[2] !== 'exec') process.exit(0)
+console.log(JSON.stringify({ type: 'thread.started', thread_id: 'th-1' }))
+console.log(JSON.stringify({ type: 'item.started', item: { id: 'item_1', type: 'command_execution', command: 'make' } }))
+setTimeout(() => console.log(JSON.stringify({ type: 'item.completed', item: { id: 'item_1', type: 'command_execution', exit_code: 0 } })), 6000)
+setInterval(() => {}, 1000)
+`)
+  chmodSync(join(rig.home, 'bin', 'codex'), 0o755)
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Builder', backend: 'codex' })
+  const ask = rig.rpc('botAsk', { id: bot.id, text: 'build it' }).catch((e: Error) => e.message)
+  await until(async () => (await chatOf(rig, bot)).busy, 'at work')
+  await sleep(4500) // past the silence a codex slow to start may have
+  assert.equal(await lines(rig, bot, /Nothing from/), 0)
+  await until(async () => (await lines(rig, bot, /Nothing from Codex/)) === 1, 'silent once it ended')
+  await rig.rpc('aiStop', { chat: `bot:${bot.id}` })
+  await ask
+})
+
 test('A134: an ACP agent that went silent is said once too', async t => {
   const rig = await fresh(t, { env: { LAKI_BOT_SILENT_MS: '500,1000,60000' } })
   await rig.rpc('settingsSet', { bots: true })

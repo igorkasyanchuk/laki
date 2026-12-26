@@ -86,7 +86,7 @@ reload.
 **The data before an update** (R188, `daemon/beforeUpdate.ts`): the daemon's first start as another version (`<data>/last-version`),
 its lock taken and nothing read yet, clones `BACKUP_KEEP`'s names into `<data>/before-<old version>` (`earlier`: a Laki before that
 file; `COPYFILE_FICLONE`: APFS, btrfs, XFS; no links, dataBackup.ts' `SKIP` left out, 0700, a `.part` until whole, removed at the
-next start). 10 s at most, else `beforeLate` runs laki backup into it once Laki is up; under 1 GB free: none, one log line. The
+next start). 5 s at most, else `beforeLate` runs laki backup into it once Laki is up; under 1 GB free: none, one log line. The
 newest two stay. `dataRestore { file: 'before-…' }` stages one through the usual `pending` and `moveIn`; Go back's dialog
 (`beforeCopies`, a dry run's rows) asks with `hold: true`: it moves in as `stopForBack` stops the daemon, or `restoreDrop` if the
 swap was refused. No agent reads one (`DATA_SECRETS`: with `.backup-*`, `.restore-*`, `backup-before-restore-*`).

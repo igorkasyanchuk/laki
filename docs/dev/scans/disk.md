@@ -121,4 +121,5 @@ for a catch-up run too. Tests: `<home>/test-battery`.
 by git) at its root and in its project's folders (5 at most) against every other `.env*` beside them, Settings' and the project's env, and
 the project's `envSkip` (Not needed): a key with no value or a placeholder there that nobody set (`shared/envFile.ts`). After the copy of a
 new or restored workspace, an Update, and with `copiedTick`, only when a file's size or mtime moved; not while its setup runs. The view's
-`envMissing` has names only; `EnvStrip.tsx` shows them; `envAct` adds a value (the user's: `gates.ts`), never through a link, in no log.
+`envMissing` has names only; `EnvStrip.tsx` shows them; `envAct` adds a value (the user's: `gates.ts`), never through a link, in no log: to `.env`, else to one
+git doesn't track (never a tracked `.env.test`; none: the example's copy is offered).

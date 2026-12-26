@@ -269,7 +269,7 @@ export function weeklyOffer(r: { file: string; bytes: number; work?: WorkDone })
   const st = state.settings
   if (st?.backupOffered || st?.backupEvery !== undefined) {
     // R189: its work too, offered once, after a backup without it
-    if (r.work || st.backupWork !== undefined || st.backupWorkOffered || !state.projects.some(x => !x.host && !x.kind && x.git !== false)) return
+    if (r.work || st.backupEvery !== 'weekly' /* nothing would carry it */ || st.backupWork !== undefined || st.backupWorkOffered || !state.projects.some(x => !x.host && !x.kind && x.git !== false)) return
     settingsSet({ backupWorkOffered: true })
     return void Promise.resolve(alertShow({ title: 'Back up unpushed work too?', text: "Commits on no server and uncommitted files of your workspaces aren't in the backup. Laki can add them to the weekly one: as big as they are, ignored files (.env) never.", choices: ['Add it', 'No'] }, 'notice', 'Laki', undefined, ['Add it']))
       .then(a => (a as { choice?: string }).choice === 'Add it' && settingsSet({ backupWork: true }))

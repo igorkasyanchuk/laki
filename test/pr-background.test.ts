@@ -323,6 +323,15 @@ test('F86: with Archive when idle off, a week-old commit on no remote is still l
   git('commit', '-q', '--allow-empty', '-m', 'one more')
   await tick()
   assert.deepEqual((await it()).left, { why: 'unpushed commits', days: 8, up: true }, 'its branch is there: Push')
+  // its PR merged at that commit (squashed, its remote branch pruned): shipped; a commit after it isn't
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 9, state: 'MERGED', url: 'https://example.invalid/pr/9', headRefOid: git('rev-parse', 'HEAD').trim(), statusCheckRollup: [] }))
+  await until(async () => (await rig.rpc('prRefresh', { ws: ws.id }), (await it()).pr?.state === 'MERGED'), 'its PR merged')
+  await tick()
+  assert.equal((await it()).left, undefined, 'merged')
+  git('commit', '-q', '--allow-empty', '-m', 'after it')
+  await tick()
+  assert.equal((await it()).left?.why, 'unpushed commits')
 })
 
 // P1: a branch on no remote has no PR to find: the timer's (bg) scans ask gh nothing for it till it's pushed, or once

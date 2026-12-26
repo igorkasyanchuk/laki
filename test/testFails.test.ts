@@ -226,6 +226,13 @@ test('testFails: one sample per runner', () => {
   assert.deepEqual(fails(GO), { failed: 1, total: 2, tests: [{ name: 'TestDiscount', file: 'cart_test.go', line: 21 }] })
 })
 
+test('F122: names as the runner has them: TAP escapes # and \\, a pytest parameter has spaces, brackets or a dash', () => {
+  const one = (out: string) => (f => [f.tests[0].name, testCmd(f.runner, { ...f.tests[0], file: 'a.test.ts' })])(testFails(out)!)
+  assert.deepEqual(one("not ok 1 - \\#12: a\\\\b\n  ---\n  location: '/x/a.test.ts:2:1'\n  ...\n"), ['#12: a\\b', "node --test --test-name-pattern='#12: a\\\\b$' a.test.ts"])
+  const py = (l: string) => testFails(`FAILED tests/test_a.py::${l}\n`)!.tests[0].name
+  assert.deepEqual(['test_x', 'test_x - assert [1] == [2]', 'TestA::test_x[1-a b] - assert [1] == [2]', 'test_x[a - b]', 'test_x[a::b c] - no'].map(py), ['test_x', 'test_x', 'TestA::test_x[1-a b]', 'test_x[a - b]', 'test_x[a::b c]'])
+})
+
 test('testFails: colors stripped, none recognized, capped at 20, the line for the agent', () => {
   assert.equal(testFails('\x1b[31mError: tsc found 3 errors\x1b[0m\nexit 2'), undefined)
   assert.equal(testFails(''), undefined)

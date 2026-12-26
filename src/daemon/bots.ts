@@ -1336,7 +1336,7 @@ function askLater(id: string, a: Asked, e: Error & { calls?: number }) {
     asksSave(id), changed(), queueMicrotask(botsWake)
     return true
   }
-  if (!k || e.calls || t >= RETRY.length || !providerDown(e) || !state.bots?.some(b => b.id === id)) return false
+  if (!k || e.calls || t >= RETRY.length || !(providerDown(e) || e.message === silentWhy) /* A134: ended for its silence: a hung provider's */ || !state.bots?.some(b => b.id === id)) return false
   Object.assign(k, { state: 'queued', tries: t + 1, next: Date.now() + RETRY[t] })
   asks.set(id, [a, ...(asks.get(id) ?? [])])
   if (k.run) askHooks.waits?.(k.run, line(e.message, 120), k.next!)

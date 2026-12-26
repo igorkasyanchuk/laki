@@ -20,6 +20,10 @@ test("F103: Reviews for you: a project's repo only, no draft, none a workspace i
   execFileSync('git', ['branch', 'faster', 'main'], { cwd: bare, env: rig.env })
   execFileSync('git', ['remote', 'add', 'origin', bare], { cwd: rig.repo, env: rig.env })
   execFileSync('git', ['remote', 'add', 'upstream', 'https://github.com/Acme/Shop.git'], { cwd: rig.repo, env: rig.env })
+  const gone = join(rig.home, 'gone') // a project first in the list, its folder moved since: the others' reviews show all the same
+  execFileSync('git', ['clone', '-q', bare, gone], { env: rig.env })
+  await rig.rpc('projectAdd', { path: gone })
+  rmSync(gone, { recursive: true })
   await rig.rpc('projectAdd', { path: rig.repo })
   const ns = async () => ((await rig.rpc('state')).reviews ?? []).map((r: any) => r.number)
   await new Promise(r => setTimeout(r, 500)) // a few ticks with no window

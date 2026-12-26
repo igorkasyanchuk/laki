@@ -681,11 +681,11 @@ export function useSayWhy(ask: Ask | undefined, answer: (n: number, label: strin
   useEffect(() => clear, [])
   const which = ask && `${bare}\n${ask.question ?? ''}\n${ask.what ?? ''}\n${ask.options.map(o => o.label).join('\n')}`
   const words = notes && open ? text.trim() : ''
-  useEffect(() => void (words || (setOpen(false), setText(''))), [which]) // another question now: a no's words were for the last one
+  useEffect(() => void ((words && open === 'note') || (setOpen(false), setText(''))), [which]) // another question now: a no's words were for the last one, and ⏎ would send them with its no
   const send = (n: number, label: string, say?: string) => {
-    const [at, had] = [open, text]
+    const had = text
     setOpen(false), setText('')
-    void Promise.resolve(answer(n, label, say || undefined, say && notes ? true : undefined)).then(ok => ok === false && say && (setText(had), setOpen(at || 'note')))
+    void Promise.resolve(answer(n, label, say || undefined, say && notes ? true : undefined)).then(ok => ok === false && say && (setText(had), setOpen('note'))) // didn't go: kept as a note, which ⏎ sends nowhere
   }
   const may = (o: { label: string }) => !words || notable(ask, o.label)
   const on = (o: { n: number; label: string }) => ({

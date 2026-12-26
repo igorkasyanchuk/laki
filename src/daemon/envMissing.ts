@@ -27,7 +27,7 @@ export async function envScan(ws: Workspace) {
     try {
       const names = readdirSync(join(ws.path, d)).filter(n => n.startsWith('.env') && readable(join(ws.path, d, n)))
       const example = EXAMPLES.find(e => names.includes(e))
-      return example ? [{ d, example, envs: names.filter(n => !EXAMPLES.includes(n)).sort() }] : []
+      return example ? [{ d, example, envs: names.filter(n => !/\.(example|sample|template|dist)$/.test(n)).sort() }] : []
     } catch { return [] } // not checked out
   }).slice(0, FILES)
   const given = [...Object.keys(state.settings?.env ?? {}), ...Object.keys(projectConfig(ws).env ?? {}), ...(p.envSkip ?? [])]
@@ -36,10 +36,13 @@ export async function envScan(ws: Workspace) {
   const out: EnvMissing[] = []
   for (const { d, example, envs } of at) {
     const file = join(d, example)
-    if (!(await git(ws, 'ls-files', '--', file).catch(() => '')).trim()) continue // somebody's own
+    const tracked = new Set((await git(ws, 'ls-files', '-z', '--', ...[example, ...envs].map(n => join(d, n))).catch(() => '')).split('\0'))
+    if (!tracked.has(file)) continue // somebody's own
     const read = (n: string) => readFileSync(join(ws.path, d, n), 'utf8')
     const keys = envMissing(read(example), [...given, ...envs.flatMap(n => [...envPairs(read(n)).keys()])])
-    if (keys.length) out.push({ file: join(d, envs.includes('.env') ? '.env' : (envs[0] ?? '.env')), example: file, keys: keys.slice(0, 50), ...(!envs.length && { none: true as const }) })
+    // where Add writes: its .env, else one git ignores (a value put in a tracked .env.test would be committed; .envrc is a script)
+    const own = envs.includes('.env') ? '.env' : envs.find(n => n !== '.envrc' && !tracked.has(join(d, n)))
+    if (keys.length) out.push({ file: join(d, own ?? '.env'), example: file, keys: keys.slice(0, 50), ...(!own && { none: true as const }) })
   }
   seen.set(ws.id, sig)
   if (JSON.stringify(found.get(ws.id) ?? []) === JSON.stringify(out)) return

@@ -136,6 +136,9 @@ export async function workStart(p: { id?: unknown }) {
   const proj = k && (await homeOf(k))
   if (!e || !proj) throw new Error(`no restored work ${String(p.id)}: laki restore --work lists it`)
   const ref = await git(proj, ['rev-parse', '--verify', `${refOf(e)}^{commit}`]).catch(() => { throw new Error('laki restore --work first: it isn\'t in the repository yet') })
-  const ws = await wsNew({ project: proj.id, name: `${e.name}-restored`.replace(/[^\w.-]+/g, '-').slice(0, 40), preset: 'shell', ...(e.kind === 'branch' ? { base: ref } : { snap: ref }) })
+  // a branch: an empty commit on it, which snap takes off again: started there, but against the project's base (its own
+  // tip as its base would show no change, and leave Ship nothing to ship)
+  const snap = e.kind === 'branch' ? await git(proj, ['-c', 'user.name=Laki', '-c', 'user.email=laki@localhost', 'commit-tree', '--no-gpg-sign', '-p', ref, '-m', 'Laki: a restored branch', `${ref}^{tree}`]) : ref
+  const ws = await wsNew({ project: proj.id, name: `${e.name}-restored`.replace(/[^\w.-]+/g, '-').slice(0, 40), preset: 'shell', snap })
   return { id: ws.id, branch: ws.branch, path: ws.path }
 }

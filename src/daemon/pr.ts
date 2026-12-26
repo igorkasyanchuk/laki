@@ -972,7 +972,9 @@ export async function archiveIdleTick(now = Date.now()) {
       continue
     }
     const ahead = await git(ws, 'rev-list', '--count', 'HEAD', '--not', '--remotes', ws.base).catch(() => '?')
-    if (ahead !== '0') {
+    const pr = prs.get(ws.id)
+    const merged = watch && pr?.state === 'MERGED' && pr.head === (await git(ws, 'rev-parse', 'HEAD').catch(() => '')) // squashed in, its remote branch pruned: shipped, not left
+    if (ahead !== '0' && !merged) {
       kept(ws, 'unpushed commits', seen, ahead !== '?', ahead !== '?' && !!(await git(ws, 'rev-parse', '--abbrev-ref', '@{u}').catch(() => ''))) // or git can't tell
       continue
     }

@@ -16,11 +16,14 @@ export const endWorth = (e: End, long = LONG()) => (e.code !== undefined && BY_H
 const spanOf = (ms: number) => (s => (s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`))(Math.max(1, Math.round(ms / 1000)))
 export const endWords = (name: string, ws: string, e: End) => `${name} ${e.kind === 'dev' ? 'stopped' : e.code ? 'failed' : 'finished'} in ${ws}${e.code ? ` · exit ${e.code}` : ''} · ${spanOf(e.ms)}`
 
+// a command line's program: never a variable set before it (TOKEN=… ./deploy), whose value may be a secret
+export const progOf = (cmd = '') => cmd.trim().replace(/^(?:\w+=(?:"[^"]*"|'[^']*'|\\.|[^\s"'\\])*(?:\s+|$))+/, '').split(/\s/)[0]
+
 export function ended(tab: Tab, e: End, cmd?: string) {
   const ws = state.workspaces.find(w => w.id === tab.workspace)
   if (!ws || ws.archived) return
   const worth = endWorth(e)
-  if (e.kind !== 'shell' || worth) widgetEvent('script.done', { script: tab.script ?? (cmd?.split(/\s/)[0] || tab.name), ...(e.code !== undefined && { code: e.code }), secs: Math.round(e.ms / 1000) }, tab.workspace, tab)
+  if (e.kind !== 'shell' || worth) widgetEvent('script.done', { script: tab.script ?? (progOf(cmd) || tab.name), ...(e.code !== undefined && { code: e.code }), secs: Math.round(e.ms / 1000) }, tab.workspace, tab)
   if (viewed(tab.id) || (!worth && !tab.bell)) return
   const bell = ring(tab)
   if (!worth && !bell) return // Do not disturb holds the bell
@@ -30,7 +33,7 @@ export function ended(tab: Tab, e: End, cmd?: string) {
   const say = (name: string) => endWords(name, ws.name || ws.id, e)
   // after the view that has its dot, as a loop's (M31)
   setTimeout(() => broadcast({ ev: 'script', tab: tab.id, ws: tab.workspace, text: say(line ? (line.length > 60 ? `${line.slice(0, 59)}…` : line) : tab.name), ...(e.code && { failed: true }), ...(bell && { bell }) }), 60)
-  if (!dndOn() && (bell || state.settings?.webhook?.script === true)) phoneLong(tab, say(line?.split(/\s/)[0] || tab.name), 'script', undefined, bell) // the program's name only: a command may say more than a lock screen should
+  if (!dndOn() && (bell || state.settings?.webhook?.script === true)) phoneLong(tab, say(progOf(line) || tab.name), 'script', undefined, bell) // the program's name only: a command may say more than a lock screen should
 }
 
 // a shell without marks: what it ran in front, since when (core's shellTick, every 2 s); over once it's back at its prompt

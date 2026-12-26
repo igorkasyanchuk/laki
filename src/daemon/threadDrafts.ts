@@ -67,8 +67,10 @@ export function threadDraftSet(p: { ws?: unknown; thread?: unknown; text?: unkno
   write(ws.id, l)
 }
 const sending = new Set<string>()
-// posts them as the user: thread: that one, stale or not; else every one that isn't stale, in the order they were drafted
-export async function threadDraftsSend(p: { ws?: unknown; thread?: unknown }): Promise<{ sent: string[]; stale: number; failed?: { thread: string; why: string } }> {
+// posts them as the user: thread: that one, stale or not; else every one that isn't stale, in the order they were drafted.
+// seen (the window's): each one's words and state as you read them, by its thread: one its agent wrote or changed since
+// (Send all's confirm was open meanwhile) isn't posted as you
+export async function threadDraftsSend(p: { ws?: unknown; thread?: unknown; seen?: Record<string, { text?: unknown; state?: unknown }> }): Promise<{ sent: string[]; stale: number; failed?: { thread: string; why: string } }> {
   const ws = findWs(String(p.ws))
   if (sending.has(ws.id)) throw new Error('they are being sent already')
   sending.add(ws.id)
@@ -78,8 +80,10 @@ export async function threadDraftsSend(p: { ws?: unknown; thread?: unknown }): P
     const gone = all.filter(d => (t => !t || t.resolved)(threads.get(d.thread))) // resolved meanwhile, by hand or by its reviewer
     const live = all.filter(d => !gone.includes(d))
     const stale = (d: ThreadDraft) => (threads.get(d.thread)?.comments ?? []).some(c => Date.parse(String(c.at)) > d.at)
-    const go = p.thread === undefined ? live.filter(d => !stale(d)) : live.filter(d => d.thread === p.thread)
+    const may = p.thread === undefined ? live.filter(d => !stale(d)) : live.filter(d => d.thread === p.thread)
+    const go = p.seen === undefined ? may : may.filter(d => (s => !!s && clean(s.text) === d.text && s.state === d.state)(p.seen?.[d.thread]))
     if (gone.length) write(ws.id, live)
+    if (may.length && !go.length) throw new Error('its agent changed that since you read it: read it again, then send')
     if (!go.length) throw new Error(p.thread === undefined ? 'nothing to send' : 'that thread is resolved, or its draft is gone')
     const sent: string[] = []
     for (const d of go) {
@@ -88,6 +92,7 @@ export async function threadDraftsSend(p: { ws?: unknown; thread?: unknown }): P
         if (d.state === 'fixed') await prThreadResolve({ ws: ws.id, thread: d.thread, resolved: true, body })
         else await prThreadReply({ ws: ws.id, thread: d.thread, body })
       } catch (e) {
+        if (d.state === 'fixed') await prThreadResolve({ ws: ws.id, thread: d.thread, resolved: false }).catch(() => {}) // resolved, then its reply failed: open again, or the next Send takes its draft for done and drops it
         return { sent, stale: live.filter(stale).length, failed: { thread: d.thread, why: (e as Error).message } }
       }
       sent.push(d.thread)

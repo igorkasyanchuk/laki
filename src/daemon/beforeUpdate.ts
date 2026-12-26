@@ -14,7 +14,7 @@ export const SKIP = ['*.tmp', '*.broken-*', '*.unread-*', '._*', 'bots/*/.vault'
 const SKIPPED = new RegExp(`^(?:${SKIP.map(p => `(?:.*/)?${p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}`).join('|')})$`)
 const NAME = /^before-[\w.+-]+$/
 const KEPT = 2
-const LIMIT_MS = 10_000
+const LIMIT_MS = 5_000 // the app gives a daemon 10 s to come up (conn.ts ensureDaemon), this among them
 const FREE = 1 << 30
 const log = (s: string) => console.log(new Date().toISOString(), s) // core's isn't there yet
 export type BeforeCopy = { name: string; from: string; made: number; tgz?: true }

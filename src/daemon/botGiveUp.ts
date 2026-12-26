@@ -11,6 +11,9 @@ import { prOf, state } from './core.ts'
 
 const GO = ['Go on', 'Let it go']
 const cards = (chat: string) => aiWake.msgs(chat).filter(m => askOpen(m) && m.ask!.act?.kind === 'follow')
+// a pick on one is that card's alone, no message to the bot: botHeard would follow every other one again, and close their
+// cards (main.ts aiAnswer)
+export const giveUpCard = (chat: string, id: unknown) => cards(chat).some(m => m.ask!.id === id)
 const prWords = (pr?: PR) => {
   if (!pr) return 'no PR yet'
   const red = (pr.list ?? []).filter(c => c.state === 'fail').map(c => plainLine(c.name, 40))
@@ -31,7 +34,7 @@ export function gaveUp(b: Bot, chat: string, w: Workspace, why: string) {
 // its pick (ai.ts aiAnswer), through rpc, its caller's (a phone's at its level: S85): what's said in the chat
 export async function giveUpPick(bot: string, ids: string[], n: number, rpc: (method: string, params: unknown) => Promise<unknown>) {
   const there = ids.flatMap(id => state.workspaces.find(w => w.id === id && !w.archived) ?? [])
-  if (!there.length) await rpc('botFollow', { id: bot, ws: ids[0], on: n === 0 }) // gone: its refusal says so
+  if (!there.length) return 'Nothing to follow there any more: archived or deleted since.' // either pick closes it
   const names = there.map(w => wsShown(w)).join(', ')
   for (const w of there) await rpc('botFollow', { id: bot, ws: w.id, on: n === 0 })
   if (n !== 0) return `Left ${names} alone.`

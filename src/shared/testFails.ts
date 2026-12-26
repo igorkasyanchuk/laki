@@ -39,7 +39,7 @@ function nodeTest(lines: string[], text: string) {
       const yaml = lines.slice(i + 1, end > i ? end : i + 30)
       if (yaml.some(x => /failureType: 'subtestsFailed'/.test(x))) return
       const at = (loc => loc && SRC.exec(loc))(yaml.find(x => /^\s*location:/.test(x)))
-      tests.push({ name: m[2], ...(at && { file: at[1], line: lineNo(at[2]) }) })
+      tests.push({ name: m[2].replace(/\\([\\#])/g, '$1') /* TAP's escapes: testOne.ts matches the test's own name, and node passes when none has it */, ...(at && { file: at[1], line: lineNo(at[2]) }) })
     })
   } else {
     for (let i = spec + 1; i < lines.length; i++) {
@@ -95,7 +95,7 @@ function pytest(lines: string[], text: string) {
     if (at && cur && !lineOf.has(cur)) lineOf.set(cur, Number(at[2]))
   }
   const tests = failed.map(l => {
-    const [path, ...rest] = /^FAILED (\S+)/.exec(l)![1].split('::')
+    const [path, ...rest] = (/^FAILED (\S+?\.py::.+?(?:\[.*?\])?)(?: - .*)?$/.exec(l)?.[1] ?? l.slice(7)).split('::') // a parameter's id may have spaces
     const name = rest.join('::')
     const line = lineOf.get(name.replace(/::/g, '.')) ?? lineOf.get(rest.at(-1) ?? '')
     return { name, file: path, ...(line && { line }) }

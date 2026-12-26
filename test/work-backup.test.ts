@@ -59,6 +59,11 @@ test('R189: a commit on no remote and an uncommitted file come back in a fresh c
   assert.equal(readFileSync(join(made.path, 'draft.txt'), 'utf8'), 'not committed\n')
   assert.equal(existsSync(join(made.path, '.env')), false)
   assert.match(git(made.path, 'status', '--porcelain'), /\?\? draft\.txt/)
+  // the branch alone: at its commit, nothing uncommitted, and against the project's base: its commit is there to ship
+  const alone = JSON.parse((await rig2.cli('restore', '--work', got.entries[1].id, '--json')).out)
+  assert.deepEqual([git(alone.path, 'rev-parse', 'HEAD'), git(alone.path, 'status', '--porcelain')], [sha, ''])
+  const peek = await rig2.rpc('wsPeek', { id: alone.id })
+  assert.deepEqual([peek.dirty, peek.ahead, peek.unpushed], [0, 1, 1])
 })
 
 test('R189: a project that fails is named, the backup goes on, and no ref of its stays', async t => {
