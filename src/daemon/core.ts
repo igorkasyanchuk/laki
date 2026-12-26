@@ -4215,6 +4215,13 @@ export function halfDone(tab: string) {
 // its box empty on the screen: the last line with its prompt mark has nothing after it, nor the next (a border at most);
 // an agent's hint there is drawn dim (session.ts litText leaves it out)
 export const boxEmpty = (screen: string) => (ls => (i => i >= 0 && /^\s*[│|]?\s*[>❯›]\s*[│|]?\s*$/.test(ls[i]) && /^[\s│|]*$|^\s*[╰└─━]/.test(ls[i + 1] ?? ''))(ls.findLastIndex(l => /^\s*[│|]?\s*[>❯›](\s|$)/.test(l))))(screen.split('\n'))
+// an adopted terminal's box with words after its prompt mark: a line half typed before the restart (half is in memory only)
+export function halfBack(id: string) {
+  const line = sessions.get(id)?.litText(16).split('\n').findLast(l => /^\s*[│|]?\s*[>❯›](\s|$)/.test(l))
+  if (!line || !/[\p{L}\p{N}]/u.test(line)) return false
+  half.add(id), changed()
+  return true
+}
 function halfScan(t: Tab, s: Session | undefined, now: number) {
   if (t.queue?.length && half.has(t.id) && s && !s.exited && now - (keysAt.get(t.id) ?? 0) > 1500 && boxEmpty(s.litText(16))) halfDone(t.id)
 }

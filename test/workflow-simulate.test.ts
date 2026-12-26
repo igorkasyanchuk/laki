@@ -130,7 +130,7 @@ test('W7: a recorded run replays to the same end; a simulation takes no place in
   await until(async () => (await rig.rpc('flowGet', { id: parked.id })).status === 'waiting', 'it asks at probe')
   assert.equal((await rig.rpc('flowGet', { id: parked.id })).cur, 'probe')
   const real = await rig.rpc('flowStart', { workflow: 'replay', project: p.id, task: 'go' })
-  assert.equal(real.status, 'running', 'not queued behind a simulation')
+  assert.notEqual(real.status, 'queued', 'not queued behind a simulation') // running, or done by the time the call answered
   const done = await until(async () => (x => x.status === 'done' && x)(await rig.rpc('flowGet', { id: real.id })), 'the real run done')
   const ways = (x: any) => x.decisions.map((d: any) => `${d.block}:${d.exit}`)
   assert.deepEqual(ways(done), ['start:next', 'probe:ok', 'count:fail', 'which:Yes'])

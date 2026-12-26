@@ -250,7 +250,12 @@ export async function fresh(t: TestContext, o: { setup?: string; config?: object
       await gone
     },
     info: () => JSON.parse(readFileSync(join(env.LAKI_HOME, 'daemon.json'), 'utf8')) as { port: number; token: string; pid: number },
-    async rpc(method: string, params: object = {}): Promise<any> {
+    rpc(method: string, params: object = {}): Promise<any> {
+      const r = rig.sendRpc(method, params)
+      r.catch(() => {}) // a refusal awaited only after the call that answered its card isn't an unhandled one: a call answers once its change is on disk (E81), so the refusal may come first
+      return r
+    },
+    async sendRpc(method: string, params: object): Promise<any> {
       const { port, token } = rig.info()
       // the app's token; a daemon the CLI started (no fd 3) or a stopped one's: daemon.json's
       const ask = (t: string) => fetch(`http://127.0.0.1:${port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${t}` }, body: JSON.stringify({ method, params }) })

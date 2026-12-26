@@ -11,7 +11,7 @@ import { now as clock } from '../shared/clock.ts'
 import { shellKind, shellWord } from '../shared/shells.ts'
 import type { Session } from './session.ts'
 import type { Runtime } from './core.ts'
-import { HOOKED, saveFlush, changed, halfDone, halfTyped, checkHooks, tabDraft, findWs, input, log, prOf, presetOf, prompted, prs, q, resolveTarget, rt, rtOf, sessions, shell, state, tabAccount, tracked, whenPrompt, wsLog } from './core.ts'
+import { HOOKED, saveFlush, changed, halfBack, halfDone, halfTyped, checkHooks, tabDraft, findWs, input, log, prOf, presetOf, prompted, prs, q, resolveTarget, rt, rtOf, sessions, shell, state, tabAccount, tracked, whenPrompt, wsLog } from './core.ts'
 import { titleFrom } from './naming.ts'
 import { accountFor, accountIds, accounts } from './accounts.ts'
 import { asleep, wake } from './resources.ts'
@@ -322,6 +322,12 @@ export function flyBack() {
     if (s && l[0].typed) leftIn.set(s, { msg: l[0].msgs.length === 1 ? l[0].msgs[0].text : undefined, typed: l[0].typed }) // its terminal lived: the text is in its box, its Enter alone is due
     wsLog({ id: tab.workspace }, `${tab.name}: ${msgs.length > 1 ? `${msgs.length} messages` : 'a message'} on the way as Laki stopped: first in its queue again: ${msgs[0].text.split('\n')[0].slice(0, 120)}`)
     save()
+  }
+  // an adopted agent known as idle (its state is kept a moment after the queue's) has no turn's end to come: by deliver's
+  // rules, at once, but for a line of yours left in its box (R184). The ones that start again: restoreAll's, at their prompt
+  for (const { id, queue } of state.tabs) {
+    const s = sessions.get(id)
+    if (queue?.length && s) setTimeout(() => sessions.get(id) === s && rtOf(id).status === 'idle' && (leftIn.has(s) || !halfBack(id)) && deliver(id), 800)
   }
 }
 // main.ts' shutdown, before the last save: none gets its Enter now

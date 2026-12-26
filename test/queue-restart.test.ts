@@ -63,3 +63,18 @@ for (const [how, keep] of [['with no pty host', false], ['its terminal kept', tr
     assert.equal((await its()).queue, undefined)
     assert.equal((await its()).flying, undefined)
   })
+
+test('its terminal kept, your line half typed in its box: what is queued still waits after the restart, then goes alone', async t => {
+  const { rig, id, tab, send } = await world(t)
+  await rig.rpc('input', { tab: id, data: 'half a li' })
+  await until(async () => (await rig.screen(id)).includes('half a li'), 'typed')
+  await send('queued one')
+  await sleep(500)
+  process.kill(rig.info().pid, 'SIGTERM')
+  await until(() => !existsSync(join(rig.data, 'daemon.json')), 'stopped')
+  await rig.start()
+  await until(async () => (await tab()).typing > 0, 'seen in its box')
+  assert.deepEqual((await tab()).queue, ['queued one'])
+  await rig.rpc('input', { tab: id, data: 'ne\r' })
+  await until(async () => (await answers(rig, id, 'half a line')) === 1 && (await answers(rig, id, 'queued one')) === 1, 'each alone')
+})
