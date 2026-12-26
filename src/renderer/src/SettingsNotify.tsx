@@ -137,7 +137,7 @@ export function NotifySection({ s, set, quiet, cli, openSec }: { s: AppSettings;
         const mac = s.notify !== false
         const push = !!(s.webhook?.url || s.webhook?.format === 'webpush')
         const kind = (k: NotifyKind, what: string) => <Switch on={s.notifyOn?.[k] !== false} disabled={!mac} tip={`${what}: macOS`} onChange={v => set({ notifyOn: { ...s.notifyOn, [k]: v } })} />
-        const phone = (k: 'waiting' | 'done', on: boolean, what: string) => <Switch on={on} disabled={!push} tip={push ? `${what}: Phone` : 'Set up Phone pushes first'} onChange={v => set({ webhook: { ...s.webhook, [k]: v } })} />
+        const phone = (k: 'waiting' | 'done' | 'script', on: boolean, what: string) => <Switch on={on} disabled={!push} tip={push ? `${what}: Phone` : 'Set up Phone pushes first'} onChange={v => set({ webhook: { ...s.webhook, [k]: v } })} />
         // an agent waiting for you, a row per kind (shared/ask.ts waitKind): each unset as An agent waits for you was
         const waitOn = s.notifyOn?.waiting !== false
         const waitRow = (k: WaitKind, what: string, tip: string): [ReactNode, ReactNode?, ReactNode?, ReactNode?, ReactNode?] => {
@@ -166,6 +166,7 @@ export function NotifySection({ s, set, quiet, cli, openSec }: { s: AppSettings;
           [<span data-tip="The same switch as An agent waits">CI keeps failing</span>, waitRow('wait', 'CI keeps failing', '')[1]],
           [<span data-tip="A review asked for with no answer, or a check that runs too long (Pull requests › Checks says how long)">A PR is stuck</span>, kind('prStuck', 'A PR is stuck')],
           ['A plan limit is hit', kind('limit', 'A plan limit is hit')],
+          [<span data-tip="A script that failed or ran past 30 seconds, a dev server that stopped by itself, a long command in a terminal; not one you stopped or watch">A script or long command ended</span>, kind('script', 'A script or long command ended'), undefined, phone('script', s.webhook?.script === true, 'A script or long command ended')],
           [<span data-tip="The same command failing with the same error 3 times in a row, or 5 times in one turn (Claude Code's hooks say so). Needs you shows it either way. Off: no phone push for it either">An agent loops</span>, <Switch on={s.notifyOn?.loop !== false} tip="Tell me when an agent loops: macOS, and the phone when you're away" onChange={v => set({ notifyOn: { ...s.notifyOn, loop: v } })} /* not kind's: it holds the phone's push too, macOS notifications off or not */ />],
           [
             <span className="nt-when">

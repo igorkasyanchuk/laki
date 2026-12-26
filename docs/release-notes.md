@@ -62,6 +62,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Messages waiting in an agent's queue can become one: *Merge all*, or *Merge with the one above* on a row, so one thought is one turn. Undo puts them back; a /command or a ! line still goes on its own.
 - For developers: the tests remove the temp folders they make, and a run clears what older ones left (gigabytes, on a busy Mac).
 - For developers: docs/dev/helper.md names functions, not lines, and `ticks.ts` lists every loop of the daemon; a test keeps both true.
+- A script or a long command that ends while you look elsewhere says so: a dot on its tab and a notification (*test failed in cart-ui · exit 1 · 2 min*); a dev server that stopped by itself always. Settings › Notifications has its row, the phone off. *Tell me when it finishes* works for terminals and scripts too, and *Send its end to the agent…* takes its last lines.
 
 ## 0.112.0 · Dec 26, 2026
 

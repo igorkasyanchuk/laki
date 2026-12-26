@@ -464,3 +464,4 @@ needs no bump: `settingsSet` keeps any field.
 455: `agentModels`' `price`: a model's dollars per million tokens, in and out, yours over the table's (C43)
 456: `answer`'s `note`: the user's words go with a yes too, from Needs you and the Reader (C48)
 457: `queueSet`'s `places`: several old places for a merged message (C49)
+458: a tab's `ended`, the `script` event, `script.done` for extensions, `settings.notifyOn.script`, `webhook.script`, `tabBell` for shells and scripts (F117; cap `script.end`)

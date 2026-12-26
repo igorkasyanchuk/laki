@@ -252,6 +252,12 @@ uncommitted or unpushed work in a submodule, ignored files of its own: `unsaved`
 PR (`autoArchived`: an Undo stays). It broadcasts `archived`, which App toasts with Undo (`wsRestore`); a merged PR's
 row says *merged* while the setting is on.
 
+A script or a long command over (F117, `scriptEnd.ts`): core's `onExit` for a script or dev tab, `Session.onCmd` for a shell that marks its
+commands (OSC 133: C to D, its code; none that took the whole screen), `shellsBusy` for one that doesn't (`busyShells`, past a minute, no
+code). Told when it failed or ran past 30 s (`LAKI_SCRIPT_LONG_MS`), a dev server's end always; never one ended by hand (129, 130, 137, 143)
+or whose tab a focused window shows. `TabView.ended` is its dot (`seen` or a look clears it, not in Needs you), the `script` event the
+notification (`notifyOn.script`), `phoneLong` the phone's (`webhook.script`, off unless on), `script.done` the extensions'.
+
 A turn running long (`turns.ts` `longTurnTick`, 60 s, `settings.longTurn` minutes): only ticks where the tab is `running` and not at a limit add up, each at most `LONG_GAP` (a Mac asleep); once per turn the `long` event (Open, Stop: main's `stop` action, `longStop`: its Esc through `input`, only while that turn runs and asks nothing), `phoneLong` (no Stop on a phone; Do not disturb holds it, as it does a workflow's pushes: `phone.ts` `quiet`, only an important workspace's ask goes) and `turn.long`.
 
 How long a turn usually takes (`core.ts` `turnTook`, `shared/nextStep.ts` `usual`): `turn` times each turn by its hooks'

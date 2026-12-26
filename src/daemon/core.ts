@@ -126,6 +126,7 @@ import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrap
 import { backups, backupToday, diskFullNow, lastSaved, newestCopy, readState, rescueLook, save, saveSaid, saveErrNow, saveFlush, saveNow, saveStop, scrubCopies } from './stateSave.ts'
 import { agentCmd, cursorHookOf, mcpOf, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
+import { ended as scriptEnded, shellsBusy } from './scriptEnd.ts'
 import { checkLimit, deliver, dndNote, dndOn, failHold, fallback, joinTurn, send, sendMode, sessionEnded, steerable, textFor, typeInto, varsIn } from './queue.ts'
 import { noPics, picBranch, picShort, titleFrom } from './naming.ts' // a workspace's and a tab's names from prompts, #7's pictures
 import { copyIncludes, spareDrop, spareMake, spareTake } from './worktreeOps.ts'
@@ -250,6 +251,7 @@ export let state: State = { projects: [], workspaces: [], tabs: [] }
 priceYours.of = () => state.settings?.prices // your model prices (Settings › Usage) over Laki's, wherever priceOf runs in the daemon
 export const sessions = new Map<string, Session>()
 export type Runtime = {
+  ended?: true // F117: its script or command ended while nobody looked: a dot, till it's looked at
   tool?: string // C41: the tool its agent runs, for screen readers
   staleSecrets?: true /* started before the Keychain gave a secret its env has (envAgain): Restart tab */; stuck?: TabStuck /* #3: why this worker can't go on (stuck.ts) */; bgHold?: { at: number; tell: () => void } /* a done held for its background work (bgHold.ts) */; nudged?: number /* sent its open to-dos (nudge.ts), when */; nudgeTaken?: boolean; stretchAt?: number /* its turn's start, kept past its end (stuck's key) */; retryFrom?: number /* retrying an API error since */; endAt?: number /* its last turn's end */; loopSeen?: LoopSeen; loop?: TabLoop; loopLet?: boolean /* the same command failing (shared/loop.ts): this turn's failures, its mark, Let it work's (none till the turn ends) */; inTool?: number /* claude's PreToolUse to its PostToolUse: a tool call under way (cap.ts waits for its end) */; held?: string /* F15: the always-ask glob its ask touches (no rule answers it) */; goalEnd?: GoalState | 'cleared' /* A1: the goal that
   stopped, for its held turn end's words (goalTick) */; signedOut?: SignedOut /* A2, C6: signin.ts */; mcpAuth?: McpAuth /* an MCP server that needs a sign-in (mcpAuth.ts) */; boxed?: Boxed /* a command its sandbox stopped this turn
@@ -781,6 +783,7 @@ export function tabView(t: Tab, status: Status): TabView {
     ...(wakeOffered(t.id) && { woke: true as const }), // a turn left quiet by the Mac's sleep: Continue offered (wakeOffer.ts)
     ...(r.unresumed && { failed: `Didn't resume after the restart: ${r.unresumed}` }), // a Needs you card, exited as it is
     ...(busyShells.get(t.id) && { front: busyShells.get(t.id) }), ...(state.settings?.ptyHost && sessions.has(t.id) && !(sessions.get(t.id)!.pty instanceof HostPty) && { inDaemon: true as const }),
+    ...(rt.get(t.id)?.ended && { ended: true as const }), // F117
     ...(state.settings?.sayTools === 'on' && rtOf(t.id).status === 'running' && rtOf(t.id).inTool && rtOf(t.id).tool && { tool: rtOf(t.id).tool }), // C41
     ...(tracked(t) && half.has(t.id) && { typing: halfTyped(t.id) }), ...(steerable(t) && { steers: true }), // a message sent mid-turn goes into it (send's steer), not the queue: the Reader's Send says which
     ...(r.stuck && { stuck: r.stuck }), ...(r.bgHold && { bgHold: r.bgHold.at }), ...(r.askedFiles && { askedFiles: r.askedFiles }),
@@ -1097,7 +1100,7 @@ function whenDone(agents: boolean) {
 
 // tabs: every pane on screen; tab: the focused one (older clients send only that)
 export const shown = (v: { tab: string | null; tabs?: string[] }) => v.tabs ?? (v.tab ? [v.tab] : [])
-const viewed = (tab: string) => [...clients].some(c => c.view?.focused && shown(c.view).includes(tab))
+export const viewed = (tab: string) => [...clients].some(c => c.view?.focused && shown(c.view).includes(tab))
 
 export function setView(c: Conn, v: { tab: string | null; tabs?: string[]; focused: boolean; browse?: boolean; shown?: boolean; ws?: string | null }) {
   const hidden = c.view?.shown === false
@@ -1113,8 +1116,8 @@ export function setView(c: Conn, v: { tab: string | null; tabs?: string[]; focus
   if (!v.focused) return
   for (const id of shown(v)) {
     const r = rt.get(id)
-    if (r?.done) {
-      r.done = false
+    if (r?.done || r?.ended) {
+      r.done = false, delete r.ended
       changed()
     }
   }
@@ -2070,6 +2073,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   if (o.prompt && !o.resume) prompted.set(s, born) // hookTick: a prompt it was given
   r.since = undefined // a turn started by a prompt, not by Enter (input): it always notifies
   r.done = false
+  delete r.ended, (s.onCmd = (cmd, code, ms) => tab.kind === 'shell' && !shellAgents.has(tab.id) && scriptEnded(tab, { kind: 'shell', code, ms }, cmd)) // F117
   s.onExit = code => {
     if (sessions.get(tab.id) === s) sessionEnded(tab, s) // R118: what was being typed into it, in its queue again
     const died = s.pty instanceof HostPty && ptyDiedMod.comesBack(tab) ? s.pty.died : undefined // R175: with its host: it comes back, or stays ended
@@ -2085,6 +2089,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
     if (!died && ((tab.kind === 'shell' && (!ws.host || code !== 255)) || (tab.kind === 'agent' && code === 0 && !tracked(tab))) && state.tabs.includes(tab)) return closeTab(tab.id), void termGone(ws.id).catch(() => {})
     changed()
     if (died === 'back') return void s.output("\x1b[90m[the terminals' process stopped: this one comes back]\x1b[0m\r\n")
+    if ((tab.kind === 'script' || tab.kind === 'dev') && !died) scriptEnded(tab, { kind: tab.kind, code, ms: Date.now() - born }) // F117
     if (tab.kind !== 'agent' && tab.kind !== 'dev' && tab.kind !== 'script' && !((ws.host || died) && tab.kind === 'shell')) return
     s.term.write('', () => {
       wsLog(ws, () => `${tab.name}: ended with code ${code} after ${Math.round((Date.now() - born) / 1000)} s: ${s.screenText(4).trim().slice(-300)}`) // why a chat didn't come back (development mode)
@@ -2463,7 +2468,7 @@ export function snoozeTick(now = Date.now()) {
 }
 export function seen(id: string) {
   findTab(id)
-  rtOf(id).done = false
+  rtOf(id).done = false, delete rtOf(id).ended
   changed()
 }
 
@@ -2511,7 +2516,7 @@ export function tabBell(o: { id?: string; ws?: string; on?: unknown }) {
   const all = one ? [resolveTarget(ref)] : tabsOf(findWs(ref).id).filter(t => t.kind === 'agent')
   const busy = all.filter(t => ['running', 'waiting'].includes(tabStatus(t.id)))
   const tabs = one || !on ? all : busy.length ? busy : all.slice(0, 1)
-  if (!tabs.length || tabs.some(t => t.kind !== 'agent')) throw new Error('a bell is for an agent tab')
+  if (!tabs.length || tabs.some(t => t.kind === 'setup')) throw new Error('a bell is for an agent, a script or a terminal')
   for (const t of tabs) t.bell = on || undefined
   save()
   changed()
@@ -4349,6 +4354,7 @@ async function shellScan(asked: boolean) {
     if (moved) changed()
   } else if (shellAgents.size) (shellAgents.clear(), changed())
   const now = new Map(busy.map(([id, pid]) => [id, names.get(fg.get(pid)!) ?? '']))
+  shellsBusy(now, (id, from) => (s => !s || s.marks || s.altAt >= from || shellAgents.has(id))(sessions.get(id)))
   if (now.size === busyShells.size && [...now].every(([id, name]) => busyShells.get(id) === name)) return
   busyShells.clear()
   for (const [id, name] of now) busyShells.set(id, name)

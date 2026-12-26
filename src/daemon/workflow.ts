@@ -2774,6 +2774,7 @@ const SAMPLE_EVENTS: Record<string, Record<string, unknown>> = {
   'turn.done': { last: 'Done: the redirect goes back to the page you were on; tests pass.', seconds: 95 },
   'turn.failed': { error: 'API Error: 500', limit: false },
   'turn.long': { minutes: 130 },
+  'script.done': { script: 'test', code: 1, secs: 128 },
   'turn.waiting': { question: 'Claude needs your permission to use Bash', options: ['Yes', 'Yes, and don’t ask again', 'No'] },
   'pr.opened': { pr: SAMPLE_PR },
   'pr.checks.failed': { pr: SAMPLE_PR, failing: [{ name: 'test', url: 'https://github.com/acme/web/actions/runs/1/job/2' }] },
@@ -2801,7 +2802,7 @@ const SAMPLE_EVENTS: Record<string, Record<string, unknown>> = {
   'pr.new_commits': { project: { id: 'web', name: 'web' }, number: 64, title: 'Faster cart', url: 'https://github.com/acme/web/pull/64', branch: 'faster-cart', sha: '3f2c1a9', by: 'octocat' },
   webhook: { name: 'deploys', event: 'deployment_status', body: { deployment_status: { state: 'failure' } } },
 }
-const SAMPLE_TAB = ['turn.done', 'turn.failed', 'turn.long', 'turn.waiting', 'limit.hit', 'tab.new'] // a tab's events: event.tab too
+const SAMPLE_TAB = ['turn.done', 'turn.failed', 'turn.long', 'turn.waiting', 'script.done', 'limit.hit', 'tab.new'] // a tab's events: event.tab too
 function sampleOf(name: string): Record<string, unknown> {
   const ws = { id: 'sample', name: 'fix-login', project: 'web', branch: 'fix-login', pr: SAMPLE_PR.url }
   return { event: name, at: Date.now(), ws, ...(SAMPLE_TAB.includes(name) && { tab: { id: 'sample', name: 'claude', agent: 'claude' } }), ...(name.startsWith('custom.') && { data: { text: 'hello' } }), ...SAMPLE_EVENTS[name] }

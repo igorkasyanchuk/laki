@@ -28,7 +28,7 @@ import type { RiskLine } from '../../shared/walk'
 import { convoNote, type Heard, heldSpoken, isLong, personalOutput, readLevel, spokenNote } from '../../shared/speak'
 import { outputLabel, sayInit } from './say'
 import { toolLine, toolOn } from './AppParts'
-const QUIET = new Set(['turn', 'long', 'loop', 'check', 'reminder', 'started', 'archived', 'tunnel', 'peek', 'flow'])
+const QUIET = new Set(['turn', 'long', 'loop', 'script', 'check', 'reminder', 'started', 'archived', 'tunnel', 'peek', 'flow'])
 
 type St<T> = Dispatch<SetStateAction<T>>
 export type DaemonCtx = {
@@ -347,6 +347,15 @@ export function useDaemon(a: DaemonCtx) {
         const t = v?.tabs.find(x => x.id === m.tab)
         const shown = document.hasFocus() && shownTabs.current.includes(m.tab)
         if (t && !shown && !t.muted && !v?.workspaces.find(w => w.id === t.workspace)?.muted && v?.settings.notify !== false && v?.settings.notifyOn?.loop !== false) notify('Laki', String(m.text), m.tab, () => (setDialog(null), selectTab(m.tab)), v?.settings.notifySound)
+      } else if (m.ev === 'script') {
+        // F117: a script, dev server or long command that ended unseen; bell: asked for, so mutes and the switch aside
+        const v = viewRef.current
+        const t = v?.tabs.find(x => x.id === m.tab)
+        const open = () => (setDialog(null), selectTab(m.tab))
+        if (t && !(document.hasFocus() && shownTabs.current.includes(m.tab)) && (m.bell || (!t.muted && !v?.workspaces.find(w => w.id === t.workspace)?.muted && v?.settings.notifyOn?.script !== false))) {
+          if (m.bell || v?.settings.notify !== false) notify('Laki', String(m.text), m.tab, open)
+          if (document.hasFocus()) toast(String(m.text), open, 'Open')
+        }
       } else if (m.ev === 'focus') {
         setDialog(null), selectTab(m.tab) // Laki AI's "show me": that tab, in its workspace
       } else if (m.ev === 'ui') {

@@ -214,5 +214,6 @@ test('T16: a bell tells once, finish notifications off; the next end is silent; 
   const off = await rig.cli('bell', ws.id, '--off')
   assert.equal(off.code, 0, off.err)
   assert.equal((await rig.tab(ws.id))?.bell, undefined)
-  await assert.rejects(rig.rpc('tabBell', { id: (await rig.rpc('tabNew', { ws: ws.id, preset: 'shell' })).id }), /a bell is for an agent tab/)
+  const sh = (await rig.rpc('tabNew', { ws: ws.id, preset: 'shell' })).id // F117: a terminal's too
+  assert.deepEqual(await rig.rpc('tabBell', { id: sh }), { tabs: [sh], on: true })
 })

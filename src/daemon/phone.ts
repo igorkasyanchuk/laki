@@ -295,11 +295,11 @@ export function phoneOver(tab: Tab, text: string, bell: boolean, still: () => bo
 
 // a turn running too long (turns.ts longTurnTick), or an agent failing the same command (loop: core's loopCount, held
 // at the Mac as a turn's end is): told, nothing to tap (Stop is the Mac's: a stray tap ends no turn)
-export function phoneLong(tab: Tab, text: string, event: 'long' | 'loop' = 'long', question?: string) {
+export function phoneLong(tab: Tab, text: string, event: 'long' | 'loop' | 'script' = 'long', question?: string, bell = false) {
   const ws = state.workspaces.find(x => x.id === tab.workspace)
   const t = { ...to('any'), sl: slackOn() } // M30: Slack too, no buttons
-  if ((!t.hook && !t.tg && !t.sl) || tab.muted || mutedWs(ws, tab.id) || hidden(ws) || quiet(ws)) return
-  if (event === 'loop' && holding()) return void log(`push held: ${tab.name} loops, you're at the Mac`)
+  if ((!t.hook && !t.tg && !t.sl) || (!bell && (tab.muted || mutedWs(ws, tab.id))) || hidden(ws) || quiet(ws)) return
+  if (event !== 'long' && !bell && holding()) return void log(`push held: ${event === 'loop' ? `${tab.name} loops` : text}, you're at the Mac`)
   send(t, { event, workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, title: text, ...(question && { question }) }, undefined, { slTaps: false }) // question: a loop's command (titles only drops it)
 }
 

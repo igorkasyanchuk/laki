@@ -10,7 +10,7 @@ import headless from '@xterm/headless'
 import type { IMarker } from '@xterm/headless'
 import serializeAddon from '@xterm/addon-serialize'
 import { askOf, STEPS, stepAt } from '../shared/ask.ts'
-import { CmdMarks, cmdText, type CmdSent, osc133 } from '../shared/osc133.ts'
+import { type Cmd, CmdMarks, cmdText, type CmdSent, osc133 } from '../shared/osc133.ts'
 import { type Ask, SCROLLBACK, scrollbackOf } from '../shared/types.ts'
 import { PROGRAM_REPLY, ProgramRecords } from './program.ts'
 import { join } from 'node:path'
@@ -124,6 +124,19 @@ export class Session {
   tabToken = '' // S12: this start's token, LAKI_TAB_TOKEN in its env: a call with it is this tab's (core.ts tabOfToken)
   hookKey = '' // this start's key, LAKI_HOOK in its env: what its hooks carry (core.ts spawnTab, hookOk)
   private storage?: string // C14: its workspace's storage folder ($LAKI_STORAGE_FOLDER): a long turn's whole text goes there (turnKeep.ts)
+  // F117: a shell's command that ended, by its marks: its line, its exit code when they say it, how long it ran; none that
+  // drew over the whole screen (a pager, an editor)
+  onCmd: (cmd: string, code: number | undefined, ms: number) => void = () => {}
+  marks = false // its shell marks its commands
+  altAt = 0 // when a program last took the whole screen
+  private cmdFrom = 0
+  private ran(c?: Cmd<IMarker>) {
+    if (!c) return
+    if (!c.end) return void (this.cmdFrom = Date.now())
+    const from = this.cmdFrom
+    this.cmdFrom = 0
+    if (from && !this.muted && this.altAt < from) this.onCmd(this.lastRun?.cmd ?? '', c.exit, Date.now() - from)
+  }
   private cmds = new CmdMarks<IMarker>() // U43: its shell's commands, by their OSC 133 marks (an agent's tab: none)
   // C1: the last one that ended: its line and what it printed. ponytail: 64 KB of it, the scrollback's lines only
   get lastRun(): { cmd: string; out: string } | undefined {
@@ -146,9 +159,11 @@ export class Session {
     this.term.parser.registerOscHandler(133, d => {
       const o = osc133(d)
       if (o?.k === 'A') this.program.prompt() // a new prompt
-      if (o && !this.agent && this.term.buffer.active.type === 'normal') this.cmds.take(o, n => this.term.registerMarker(n), this.term.buffer.active.cursorX)
+      if (o) this.marks = true
+      if (o && !this.agent && this.term.buffer.active.type === 'normal') this.ran(this.cmds.take(o, n => this.term.registerMarker(n), this.term.buffer.active.cursorX))
       return false
     })
+    this.term.buffer.onBufferChange(b => b.type === 'alternate' && (this.altAt = Date.now()))
     this.term.parser.registerEscHandler({ final: 'c' }, () => (this.program.clear(), false)) // RIS
     this.term.onWriteParsed(() => this.turn?.alt && this.term.buffer.active.type === 'alternate' && this.turnSnap())
     // headless replies go to the PTY only while no client answers instead
