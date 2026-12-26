@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { until, shared } from './helpers.ts'
+import { sleep, until, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
@@ -45,6 +45,40 @@ test("send into the running turn: the user's own follow-up types in now, Laki's 
   await rig.rpc('settingsSet', { steer: null })
   await mine(false)
   assert.equal(await goes('off for this profile'), false)
+})
+
+test("R165: another agent's message (laki_send with no mode) and what Laki writes on your click go into the running turn, in order, never as yours; queue waits; an agent that takes none is not stopped", async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'slow one', noSetup: true })
+  const tab = await until(async () => ((x: any) => x?.status === 'running' && x)(await rig.tab(w.id, 'claude')), 'at work')
+  const other = await rig.rpc('tabNew', { ws: w.id, preset: 'claude' })
+  const from = { tab: other.id }
+  const says = async (text: string, mode?: string, o = {}) => (({ id: _, ...r }) => r)(await rig.rpc('send', { target: tab.id, text, mode: mode ?? 'soon', from, ...o }))
+  for (const x of ['one', 'two', 'three']) assert.deepEqual(await says(`part ${x}.`), { tab: tab.id, sent: true, steered: true })
+  assert.deepEqual(await rig.rpc('send', { target: tab.id, text: 'the CI log', whenIdle: true, soon: true }), { tab: tab.id, sent: true, steered: true }, "Laki's words on your click")
+  await until(async () => (await rig.screen(tab.id)).includes('the CI log'), 'all typed in', 15000)
+  assert.deepEqual([...(await rig.screen(tab.id)).matchAll(/part (\w+)\./g)].map(m => m[1]), ['one', 'two', 'three'])
+  assert.deepEqual(await says('later', 'queue'), { tab: tab.id, queued: 1 }, 'queue waits')
+  assert.equal((await rig.tab(w.id, 'claude')).queueSoon, undefined)
+  await sleep(500) // the CI log's Enter, 150 ms after its paste
+  // an ask: it waits, and goes in once that's answered; one of yours that waited first stays first
+  await rig.rpc('hook', { tab: tab.id, state: 'waiting', payload: { hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'ls' } } })
+  assert.equal((await rig.rpc('send', { target: tab.id, text: 'mine first', whenIdle: true, steer: true })).queued, 2)
+  assert.deepEqual(await says('then the agent'), { tab: tab.id, queued: 3, why: 'it asks you something' })
+  const q = await rig.tab(w.id, 'claude')
+  assert.deepEqual([q.queueMine, q.queueSoon.map((x: string) => x.includes('then the agent'))], [['mine first'], [true]])
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'ls' } } })
+  await until(async () => (await rig.tab(w.id, 'claude')).queue?.length === 1, 'both in')
+  const s = await until(async () => (x => x.includes('then the agent') && x)(await rig.screen(tab.id)), 'typed') as string
+  assert.ok(s.lastIndexOf('mine first') < s.lastIndexOf('then the agent'), s)
+  await rig.rpc('queueClear', { target: tab.id })
+  // the switch off: queued, and says why
+  await rig.rpc('settingsSet', { steer: false })
+  assert.deepEqual(await says('off'), { tab: tab.id, queued: 1, why: 'it goes as this turn ends' })
+  await rig.rpc('settingsSet', { steer: null })
+  await rig.rpc('queueClear', { target: tab.id })
+  assert.ok(!(await rig.screen(tab.id)).includes('Interrupted'))
 })
 
 test('Applicable for Workflows: a project setting the app keeps, off unless true', async t => {

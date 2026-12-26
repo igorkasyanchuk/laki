@@ -139,7 +139,7 @@ function toTab(tab: string, a: Answer, ev: Ev) {
   const { id: _, ...said } = a
   const text = `[Laki] The user's answer to your ${ev.ev === 'popup' ? 'window' : 'card'} ${ev.id} ("${ev.title}")${a.open ? ', still open: laki_show with its id changes or closes it' : ''}:\n${fenced(JSON.stringify(said))}`
   try {
-    send({ target: tab, text, whenIdle: true, agent: true })
+    send({ target: tab, text, whenIdle: true, soon: true, agent: true })
   } catch (e) {
     log(`${String(ev.ev)} ${ev.id}: its answer didn't reach ${tab}: ${(e as Error).message}`)
   }

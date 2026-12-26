@@ -718,7 +718,7 @@ const api = {
     const mail = by ? mailPut(to.id, by, p.text, p.re) : undefined // A66: its id (and what it answers) in its head, kept for laki_inbox once it went
     const mid = mail?.id
     if (by) p.text = fromAgent(by.alias ? `@${by.alias}` : by.name, (w => (w ? wsShown(w) : by.workspace))(core.state.workspaces.find(x => x.id === by.workspace)), p.text, mid, typeof p.re === 'string' ? p.re : undefined)
-    const mode = p.mode as (typeof core.SEND_MODES)[number] | undefined // #4: laki send --queue/--steer/--interrupt
+    const mode = p.mode as (typeof core.SEND_MODES)[number] | undefined // #4: laki send --queue/--steer/--interrupt; soon (R165): none of them said
     if (mode !== undefined && !core.SEND_MODES.includes(mode)) throw new Error(`mode: ${core.SEND_MODES.join(', ')}`)
     agentSend(p)
     await crossAsk(p, 'send')

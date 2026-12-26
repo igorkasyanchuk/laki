@@ -180,7 +180,7 @@ export function widgetsOf(r: WidgetsIn) {
     if (c.do === 'send') {
       if (!here || view?.projects.find(x => x.id === here.project)?.kind) return toast(`${w.name}: select a workspace with an agent to send it to`)
       if (!(await ask(`Send this to ${here.name}’s agent?`, { text: `${by}: ${shown(prompt)}`, ok: 'Send' }))) return
-      const r = await call<{ queued?: number }>('send', { target: here.id, text: prompt, whenIdle: true, agent: true }).catch(() => null)
+      const r = await call<{ queued?: number }>('send', { target: here.id, text: prompt, whenIdle: true, soon: true, agent: true }).catch(() => null)
       if (r) done(r.queued ? `Queued for ${here.name}’s agent` : `Sent to ${here.name}’s agent`)
       return !!r
     }

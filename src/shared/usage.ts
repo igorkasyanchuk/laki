@@ -82,7 +82,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               a new tab; with a prompt, its agent starts on it; an agent's --cmd: asked in the app first
   laki tab <tab id|ws[/tab]|@name> --session   its chat's session ID, and the command that goes on with it in a plain terminal (claude --resume …)
   laki send <ws>[/<tab>]|@name [--queue|--steer|--interrupt] <text>|-
-                                              type text into an agent: after its turn (--queue, --when-idle), into it, or stopping it; -: stdin's
+                                              type text into an agent, into its turn where it takes that; after it (--queue, --when-idle), or stopping it; -: stdin's
   laki send --to <ws>,<ws>… [--queue|--steer|--interrupt] <text>|-
                                               the same text to each workspace's agent, a line each
   laki suggest <title> --prompt <task> [--why <why>] [--ws <ws>] | --withdraw <id>
@@ -401,9 +401,9 @@ script (laki run <ws> setup runs it later). --at starts its agent later, --after
   laki new shop --group Reviews --template review --prompt "#118"   under Reviews, through your review template
   laki new shop --action "PR+audit" --prompt "the login page"        your agent action's prompt, then these words`,
   send: `Types text into a tab and presses Enter. <ws> alone is its first agent tab; <ws>/<tab> by the tab's id, name or
-number. To an agent at work: --queue (the default; --when-idle the same) waits for its turn to end, --steer puts it
-into the running turn (Claude Code and Codex read what's typed while they work; others are stopped first) and
---interrupt stops the turn (Esc), then sends. An idle agent gets it at once. The reply says which happened: sent,
+number. An agent at work gets it in its running turn where it reads what's typed while it works (Claude Code, Codex), else
+as the turn ends. --queue (--when-idle the same) waits for the turn's end, --steer is for now (one that takes nothing
+mid-turn is stopped first) and --interrupt stops the turn (Esc), then sends. An idle agent gets it at once. The reply says which happened: sent,
 queued (how many ahead), joined its running turn, interrupted. An agent that asks something (status waiting: a
 permission prompt) is never typed into or stopped: it's queued. Options go before the text; a text that starts with
 -- goes after --: laki send a1b2 -- --flag is the text. From an agent's tab, a tab in another workspace: the user is

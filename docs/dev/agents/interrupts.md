@@ -13,15 +13,20 @@ An Esc typed before its turn began (a prompt still on its way): that turn's firs
 
 `send`'s `mode` (#4, core's `sendMode`; `laki send --queue|--steer|--interrupt`, MCP's `laki_send` `mode`): to an agent
 at work (running, no limit, awake, under its cap) `queue` is `whenIdle`, `steer` is `send`'s own `steer` where the
-tab's agent reads what's typed while it works (`steerable`: below; one of yours queued ahead of it still queues it), else it's interrupted: Esc (`input`), up to 5 s for `idle`, then typed ahead of the
+tab's agent reads what's typed while it works (`steerable`: below; one of yours queued ahead of it still queues it; an agent's is `soon`, never yours), else it's interrupted: Esc (`input`), up to 5 s for `idle`, then typed ahead of the
 queue (deliver waits 800 ms after a turn's end, and finds it running). An idle agent gets it now; one that asks
-something, is at a limit, asleep or over its cap is never stopped (`send`'s rules queue it); a terminal: now.
+something, is at a limit, asleep or over its cap is never stopped (`send`'s rules queue it); a terminal: now. `soon`
+(R165) is what `laki send`, `laki_send` and a reply (`laki_inbox`) send when no mode is said: `steer` with nothing ever interrupted.
 
 **Send at once** (R165, queue.ts): your own words (`send`'s `steer`: the Reader, the voice window and the talk pill, a file
 dropped on the floating card, the quick bar, Needs you's reply, drafts, a side chat, a review, saved actions, Slack,
 Telegram) go into the running turn, past Laki's queue, where `steerable` says so: `AGENT_CAPS`' `steer` true, and the
-switch on (the profile's own `steer`, else `settings.steer`, on unless false). Laki's own sends, other agents' and
-clients' never. What keeps yours in `tab.queue`: an ask, a plan limit, sleep or a start (`joins`: nothing typed in that
+switch on (the profile's own `steer`, else `settings.steer`, on unless false). `send`'s `soon` goes the same way and is
+never yours: another agent's, bot's or client's message (still signed and fenced), and what Laki writes on your click
+(*Ask the agent to fix CI*, a conflict, a check's output, Ship's and the quick check's findings, an extension's prompt,
+an alert's answer: the renderer's `send` with `soon`, pr.ts `tellAgent`). It waits behind one of yours or another soon
+one (`tab.queueSoon`), a held queue and a held turn; `joinTurn` types it in with yours, in the order they came. Laki's
+own automatic ones (a PR's fix rounds, workflows, schedules, `laki ask`, a goal, a lead's news) keep the turn's end. What keeps yours in `tab.queue`: an ask, a plan limit, sleep or a start (`joins`: nothing typed in that
 session yet), the spend cap, Risk Hold, an older one of yours there. A queue you held (Stop, Stop all, a turn undone:
 `queueHeld`) holds none of what you write since: it goes, idle or mid-turn, and the held ones stay till Resume queue. `tab.queueMine` says which are
 yours (by text, state.json), so one of Laki's or another agent's waiting for the turn's end holds none of yours back;

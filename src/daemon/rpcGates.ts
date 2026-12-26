@@ -314,7 +314,7 @@ export const yours = <T extends { from?: string; agent?: string; prompt?: string
 export function agentSend(p: Params) {
   const tab = core.resolveTarget(String(p.target ?? ''))
   const by = core.agentCaller(p.from)
-  if (by) delete p.steer // into a running turn is your follow-ups' only: an agent's waits its turn (an Enter typed now could answer a menu just drawn)
+  if (by) delete p.steer // your own words only; an agent's goes into a running turn as soon (R165): never past one of yours, never as yours, and looked at for a menu before its paste and its Enter
   if (p.byClient) {
     // T1: a client's too (vars: agent variables are Laki's own sends', never an RPC's); to an agent it's an agent's message,
     // so core.send refuses a tab that asks as it types (no gap after a check); a terminal (cmd) not while its agent asks

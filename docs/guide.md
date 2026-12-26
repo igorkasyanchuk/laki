@@ -4787,8 +4787,9 @@ laki spend <ws> [--time] [--json]          # where a workspace's tokens went: fi
 laki events [--json] [--ws <ref>]... [--type a,b] [--once] [--timeout <s>]   # Laki's events as they happen, a line each (extensions' events; never starts Laki; exit 3: --timeout passed)
 laki watch [ws] [--json] [--events turn,ask,pr,ship]   # a workspace's (or every one's) turns, asks (turn.waiting) and PRs as they happen, a timed line each, or NDJSON with --json; Ctrl-C ends it (exit 0); never starts Laki
 laki can <agent|phone|telegram|client> [method] [--json]   # what that caller may call of Laki's API, in groups (an agent: as it is, its own workspace or tab only, never, each with why); with a method, its one line; read from the daemon's own table, no daemon needed
-laki send fix-the-login "now add tests"                 # queued while it works (--queue, the default); typed in when the turn ends
-laki send fix-the-login --steer "skip the e2e tests"    # into its running turn (Claude Code, Codex); others are stopped first
+laki send fix-the-login "now add tests"                 # into its running turn (Claude Code, Codex), others as the turn ends
+laki send fix-the-login --queue "then the changelog"    # waits for the turn's end
+laki send fix-the-login --steer "skip the e2e tests"    # now: an agent that takes nothing mid-turn is stopped first
 laki send fix-the-login --interrupt "stop: rebase first" # its turn stopped (Esc), then sent; the reply says which happened
 laki send --to fix-the-login,api-cache "rebase on main"  # the same to each workspace's agent: a line each, exit 1 if any wasn't sent
 npm test 2>&1 | laki send fix-the-login -               # -: the text from stdin (1 MB at most); laki new --prompt - too

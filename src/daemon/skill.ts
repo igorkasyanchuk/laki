@@ -108,8 +108,8 @@ prompts are the user's prompt templates (read-only), each variable an argument.
    Another agent in a workspace that exists: \`laki tab <ws> --preset codex --prompt "<task>"\`.
 3. Check on it: \`laki screen <ws>\` (the agent's screen), \`laki ls --json\` (running, waiting for a
    permission, idle).
-4. Follow up: \`laki send <ws> "<text>"\`: queued while the agent works (\`--queue\`, the default), \`--steer\` into its
-   running turn, \`--interrupt\` to stop the turn first. The reply says which happened (sent, queued n ahead, joined its
+4. Follow up: \`laki send <ws> "<text>"\`: into the running turn of an agent that reads as it works (Claude Code, Codex), else
+   queued till it ends; \`--queue\`: after the turn, \`--interrupt\`: the turn stopped first. The reply says which happened (sent, queued n ahead, joined its
    turn, interrupted): trust it, don't send again.
 5. Talk to other agents by name: \`laki name <name>\` names you (others reach you as \`@<name>\`), \`laki agents\`
    lists the named ones, \`laki ask @<name> "<question>"\` asks one and prints its reply, \`laki send @<name> "<text>"\`
@@ -151,7 +151,7 @@ Unset: don't.
   preset): the user starts commands. \`send\` or \`screen\` on a tab of another workspace asks the user in the app first; a
   message within your family (your lead and the workers it started) goes without asking, unless the project says ask.
 - \`<ws>\` is a workspace id; \`<ws>/<tab>\` picks a tab (by default the agent's).
-- Don't steer or interrupt a busy agent unless asked: plain \`send\` queues it for its turn's end.
+- Don't interrupt a busy agent unless asked: plain \`send\` stops nothing; \`--queue\` for what can wait till its turn ends.
 - Work you notice outside your task (a flaky test, a bug next door) goes to \`laki suggest "<title>" --why "…" --prompt
   "…"\`: a card the user starts or dismisses. Only work the user asked for goes to \`laki new\`.
 - The CLI talks to the Laki daemon over localhost. In a sandbox that blocks that, ask to run it outside.
@@ -584,7 +584,7 @@ own the plan, the order and what counts as done. ${run} Below, \`laki\` stands f
     laki tab <ws> --cmd 'npm run dev'                     # a command in a terminal tab of it (the user allows yours in the app, each time)
     laki screen <ws>[/<tab>] --lines 200                  # read what an agent shows, nothing typed
     laki wait <ws>… [--timeout 10m]                       # until none of them works: a line each, idle (its answer's start), waiting (what it asks) or stuck (why, the next step); exit 0, 2 (one waits or is stuck), 3 (timed out)
-    laki send <ws>[/<tab>] '…'                            # a follow-up, queued until its turn ends (--steer: into the turn; --interrupt: stop it, then send)
+    laki send <ws>[/<tab>] '…'                            # a follow-up, into its turn or queued till it ends (--queue: after it; --interrupt: stop it, then send)
     laki diff <ws> [--uncommitted]                        # what it changed (--stat: its files first, when it's big; -- <file>: one file's)
     laki diff . --untested                                # (your own) the added lines no test ran, from the coverage report (LCOV): before you say done
     laki overlaps .                                       # (a worker's own) who else edits the same lines now: before a wide edit, and before it says done

@@ -115,9 +115,11 @@ export function textFor(tab: Tab, text: string): string | Promise<string> {
 // agent: only an agent's tab, and not typed into a question it asks (MCP's laki_send, Laki AI's: a model steered by
 // what it reads must not run a shell command or answer a permission prompt)
 // steer: the user's own words, from wherever they write to it (the Reader, the voice window, the quick bar, Needs you, a
-// draft, a review, Telegram…): with Send at once (steerable) they go into the running turn now; Laki's own sends (PR
-// fixes, workflows, laki ask, schedules) keep turn boundaries: queued. Queued all the same, the reply says why
-export function send(p: { target: string; text: string; whenIdle?: boolean; enter?: boolean; agent?: boolean; vars?: boolean; steer?: boolean; words?: boolean /* with steer: your reply to a notification's question in words (no menu on screen): typed as its answer */; follow?: Follower /* a bot's: told of its turn's end (botFollow.ts) */ }) {
+// draft, a review, Telegram…): with Send at once (steerable) they go into the running turn now. soon: another agent's
+// laki send, and what Laki writes on your click (Ask the agent to fix CI): into the turn too, never as yours: behind
+// what waits there of yours, and none past a held queue or turn. Laki's own sends (automatic PR fixes, workflows, laki
+// ask, schedules) keep turn boundaries: queued. Queued all the same, the reply says why
+export function send(p: { target: string; text: string; whenIdle?: boolean; enter?: boolean; agent?: boolean; vars?: boolean; steer?: boolean; soon?: boolean; words?: boolean /* with steer: your reply to a notification's question in words (no menu on screen): typed as its answer */; follow?: Follower /* a bot's: told of its turn's end (botFollow.ts) */ }) {
   const tab = resolveTarget(p.target)
   if (p.enter !== false && tab.draft?.startsWith(HANDOFF)) tabDraft({ tab: tab.id, text: '' }) // X40: given its task (a brief's, a send): the handoff draft is moot
   if (p.vars) p = { ...p, text: varsIn(tab, p.text) } // an action's: its {{branch}}… now, queued or not
@@ -134,7 +136,7 @@ export function send(p: { target: string; text: string; whenIdle?: boolean; ente
   }
   if (tracked(tab) && capOver(tab.workspace)) {
     // over its workspace's spend cap (cap.ts): it waits in the queue until you add to the cap or remove it
-    queueIn(tab, p.text, p.steer)
+    queueIn(tab, p.text, p.steer ? 'mine' : p.soon && 'soon')
     followOn(tab, p.follow, p.text, woke)
     save()
     changed()
@@ -146,22 +148,23 @@ export function send(p: { target: string; text: string; whenIdle?: boolean; ente
     // Send at once (steerable: its agent reads what's typed while it works): typed now, unless it asks something, hit a limit,
     // is waking, or has words of yours in its queue (those go first, in order; Laki's and other agents' there hold nothing,
     // nor does a queue you held with Stop all: what you write since goes, that stays till Resume queue)
-    if (p.steer && !woke && (tab.queueHeld || !tab.queue?.some(t => mineIn(tab, t))) && joins(tab, r, s)) {
-      flyIn(tab, s!, [{ text: p.text, mine: true, follow: followOn(tab, p.follow), by: p.follow }], false, 'turn') // not woke: its live session
+    const free = p.steer ? tab.queueHeld || !tab.queue?.some(t => mineIn(tab, t)) : p.soon && !tab.queueHeld && !riskGate.held?.(tab.id) && !tab.queue?.some(t => mineIn(tab, t) || soonIn(tab, t))
+    if (free && !woke && joins(tab, r, s)) {
+      flyIn(tab, s!, [{ text: p.text, ...(p.steer ? { mine: true as const } : { soon: true as const }), follow: followOn(tab, p.follow), by: p.follow }], false, 'turn') // not woke: its live session
       changed()
       return { tab: tab.id, sent: true, steered: true }
     }
     if (r.status !== 'idle' || r.limit || (tab.queue?.length && !(p.steer && tab.queueHeld)) || (!p.steer && riskGate.held?.(tab.id))) { // a held turn (Risk Hold): only your own message goes on from it
       if (!tab.queue?.length) delete tab.queueHeld // a new queue: not held by an old Stop all
-      queueIn(tab, p.text, p.steer)
+      queueIn(tab, p.text, p.steer ? 'mine' : p.soon && 'soon')
       followOn(tab, p.follow, p.text, woke)
       save()
       changed()
-      return { tab: tab.id, queued: tab.queue!.length, ...(p.steer && { why: queueWhy({ status: r.status, limit: r.limit, asleep: woke || asleep.has(tab.id), queueHeld: tab.queueHeld, steers: steerable(tab), menu: !!s && screenMenu(s, tab.preset) }) }) }
+      return { tab: tab.id, queued: tab.queue!.length, ...((p.steer || p.soon) && { why: queueWhy({ status: r.status, limit: r.limit, asleep: woke || asleep.has(tab.id), queueHeld: tab.queueHeld, steers: steerable(tab), menu: !!s && screenMenu(s, tab.preset) }) }) }
     }
   }
   // woken ones are running: queued above. A shell's: typed or not, never kept: a command must not run later by surprise
-  if (tracked(tab)) flyIn(tab, s!, [{ text: p.text, ...(p.steer && { mine: true as const }), follow: followOn(tab, p.follow), by: p.follow }], r.status !== 'running' && r.status !== 'waiting', words ? 'words' : undefined)
+  if (tracked(tab)) flyIn(tab, s!, [{ text: p.text, ...(p.steer ? { mine: true as const } : p.soon && { soon: true as const }), follow: followOn(tab, p.follow), by: p.follow }], r.status !== 'running' && r.status !== 'waiting', words ? 'words' : undefined)
   else typeInto(s!, textFor(tab, p.text)), followOn(tab, p.follow)
   promptTyped(tab, p.text)
   if (tracked(tab)) r.status = 'running'
@@ -194,31 +197,35 @@ const joins = (tab: Tab, r: Runtime, s?: Session): s is Session =>
   !!s && !s.exited && r.status === 'running' && !r.limit && steerable(tab) && !screenMenu(s, tab.preset) &&
   (prompted.has(s) || inFlight.has(tab.id) || (r.turnFrom ?? 0) > s.born || !!BUSY[tab.preset!]?.test(s.screenText(15)))
 // R165: which of tab.queue are the user's own words (steer), by their text: they go into the running turn as soon as
-// they can (joinTurn), Laki's and other agents' wait for its end. ponytail: two alike, yours and Laki's, are both yours
+// they can (joinTurn), as do the soon ones (queueSoon: another agent's, what Laki wrote on your click), none ahead of one
+// of yours that waits before it; the rest wait for its end. ponytail: two alike, yours and Laki's, are both yours
 const mineIn = (tab: Tab, text: string) => !!tab.queueMine?.includes(text)
-const mineSet = (tab: Tab, mine: string[]) => {
-  const left = [...new Set(mine)].filter(t => tab.queue?.includes(t))
-  if (left.length) tab.queueMine = left
-  else delete tab.queueMine
+const soonIn = (tab: Tab, text: string) => !!tab.queueSoon?.includes(text)
+const marksSet = (tab: Tab, mine = tab.queueMine ?? [], soon = tab.queueSoon ?? []) => {
+  for (const [k, l] of [['queueMine', mine], ['queueSoon', soon]] as const) {
+    const left = [...new Set(l)].filter(t => tab.queue?.includes(t))
+    if (left.length) tab[k] = left
+    else delete tab[k]
+  }
 }
-function queueIn(tab: Tab, text: string, mine?: boolean) {
+function queueIn(tab: Tab, text: string, as?: 'mine' | 'soon' | false) {
   tab.queue = [...(tab.queue ?? []), text]
-  mineSet(tab, [...(tab.queueMine ?? []), ...(mine ? [text] : [])])
+  marksSet(tab, [...(tab.queueMine ?? []), ...(as === 'mine' ? [text] : [])], [...(tab.queueSoon ?? []), ...(as === 'soon' ? [text] : [])])
 }
-// yours that waited (a permission prompt, a limit, a start), into the turn now under way, in order: as an ask is answered
+// yours (and the soon ones) that waited (a permission prompt, a limit, a start), into the turn now under way, in order: as an ask is answered
 // (core's turn) and every 2 s (sweepRunning). A /command or ! line of yours keeps the turn's end, and holds yours after it
 export function joinTurn(id: string) {
   const tab = state.tabs.find(t => t.id === id)
   const s = sessions.get(id)
   const r = rt.get(id)
-  if (!tab?.queueMine?.length || tab.queueHeld || !r || inFlight.has(id) || capOver(tab.workspace) || riskGate.held?.(id) || !joins(tab, r, s)) return
+  if (!(tab?.queueMine?.length || tab?.queueSoon?.length) || tab.queueHeld || !r || inFlight.has(id) || capOver(tab.workspace) || riskGate.held?.(id) || !joins(tab, r, s)) return
   for (;;) {
-    const i = tab.queue?.findIndex(t => mineIn(tab, t)) ?? -1
+    const i = tab.queue?.findIndex(t => mineIn(tab, t) || soonIn(tab, t)) ?? -1
     if (i < 0 || sendsAlone(tab.queue![i])) return
     const msgs = fromQueue(tab, tab.queue!.splice(i, 1))
     if (!tab.queue!.length) delete tab.queue
-    mineSet(tab, tab.queueMine ?? [])
-    wsLog({ id: tab.workspace }, `to ${tab.name}: your queued message goes into its turn: ${msgs[0].text.split('\n')[0].slice(0, 120)}`)
+    marksSet(tab)
+    wsLog({ id: tab.workspace }, `to ${tab.name}: ${msgs[0].mine ? 'your' : 'a'} queued message goes into its turn: ${msgs[0].text.split('\n')[0].slice(0, 120)}`)
     flyIn(tab, s, msgs, false, 'turn')
     changed()
   }
@@ -228,15 +235,19 @@ export function joinTurn(id: string) {
 // profile's Send into the running turn is off; else interrupted), interrupt (the turn stopped with Esc, as queueNow's,
 // then typed, ahead of its queue). One that asks the user something, is at a limit, asleep or over its spend cap is
 // never stopped: send's own rules queue it. A terminal has no turns: now
-export const SEND_MODES = ['queue', 'steer', 'interrupt'] as const
+// soon (R165: laki_send's and laki send's own default): as steer where the agent takes it, else queued: nothing interrupted
+export const SEND_MODES = ['queue', 'soon', 'steer', 'interrupt'] as const
 export async function sendMode(p: Parameters<typeof send>[0], mode: (typeof SEND_MODES)[number]) {
   const tab = resolveTarget(p.target)
   if (!tracked(tab)) return send(p) // its whenIdle as said (--queue, --when-idle): refused, a terminal has no turns
   const r = rtOf(tab.id)
   const s = sessions.get(tab.id)
   const busy = r.status === 'running' && !r.limit && !asleep.has(tab.id) && !!s && !s.exited && !capOver(tab.workspace)
-  if (mode === 'queue' || !busy) return send({ ...p, whenIdle: true })
-  if (mode === 'steer' && steerable(tab)) return send({ ...p, whenIdle: true, steer: true }) // a queue ahead of it: queued after it, as it says
+  if (mode === 'queue') return send({ ...p, whenIdle: true })
+  const now = p.agent || mode === 'soon' ? { soon: true } : { steer: true } // an agent's is never taken for your words
+  if (mode === 'soon' || (!busy && mode === 'steer')) return send({ ...p, whenIdle: true, ...now })
+  if (!busy) return send({ ...p, whenIdle: true })
+  if (mode === 'steer' && steerable(tab)) return send({ ...p, whenIdle: true, ...now }) // a queue ahead of it: queued after it, as it says
   followInterrupt(tab, p.follow)
   input(tab.id, '\x1b')
   for (let i = 0; i < 50 && rtOf(tab.id).status === 'running'; i++) await new Promise(ok => setTimeout(ok, 100))
@@ -267,7 +278,7 @@ function promptTyped(tab: Tab, text: string) {
 // not one more for the turn under way. A tab's in order: one of its queue at a time, but two sent straight may overlap
 // guard (R165): into a turn under way, or a question's answer in words: a menu that came up since gets no key (menu: it
 // did, so it and the ones after it are back in the queue)
-type Flying = { text: string; mine?: true; follow?: string; by?: Follower }
+type Flying = { text: string; mine?: true; soon?: true; follow?: string; by?: Follower }
 type Flight = { msgs: Flying[]; s: Session; began: boolean; guard?: 'turn' | 'words'; note?: string; last?: number; pasted?: true; stopped?: true; menu?: boolean }
 const inFlight = new Map<string, Flight[]>()
 const landed = (id: string, f: Flight) => {
@@ -286,7 +297,7 @@ function flyIn(tab: Tab, s: Session, msgs: Flying[], began: boolean, guard?: Fli
   save()
   void typeInto(s, textFor(tab, noteFirst(tab, withSiblings(tab, msgs.map(m => m.text).join('\n\n')))), true, f).then(ok => ok || undelivered(tab, f))
 }
-const fromQueue = (tab: Tab, msgs: string[]): Flying[] => msgs.map(text => ({ text, ...(mineIn(tab, text) && { mine: true as const }), follow: followTyped(tab, text) }))
+const fromQueue = (tab: Tab, msgs: string[]): Flying[] => msgs.map(text => ({ text, ...(mineIn(tab, text) && { mine: true as const }), ...(soonIn(tab, text) && { soon: true as const }), follow: followTyped(tab, text) }))
 export function deliver(id: string) {
   const tab = state.tabs.find(t => t.id === id)
   const s = sessions.get(id)
@@ -296,7 +307,7 @@ export function deliver(id: string) {
   if (!tab.queue.length) delete tab.queue
   wsLog({ id: tab.workspace }, `to ${tab.name}: a queued message typed in${tab.queue?.length ? ` (${tab.queue.length} more waiting)` : ''}: ${msg.split('\n')[0].slice(0, 120)}`)
   flyIn(tab, s, fromQueue(tab, [msg]), true)
-  mineSet(tab, tab.queueMine ?? [])
+  marksSet(tab)
   promptTyped(tab, msg)
   r.status = 'running'
   changed()
@@ -313,7 +324,7 @@ function undelivered(tab: Tab, f: Flight) {
   went.set(tab, (went.get(tab) ?? []).filter(x => !back.includes(x.f)))
   const msgs = back.flatMap(x => x.msgs)
   for (const m of msgs.toReversed()) (tab.queue = [m.text, ...(tab.queue ?? [])]), followBack(tab, m.text, m.follow, m.by)
-  mineSet(tab, [...(tab.queueMine ?? []), ...msgs.flatMap(m => (m.mine ? [m.text] : []))])
+  marksSet(tab, [...(tab.queueMine ?? []), ...msgs.flatMap(m => (m.mine ? [m.text] : []))], [...(tab.queueSoon ?? []), ...msgs.flatMap(m => (m.soon ? [m.text] : []))])
   const r = rtOf(tab.id)
   const [first] = back
   const note = back.find(x => x.note)?.note
@@ -418,7 +429,7 @@ export function clearQueue(target: string) {
   const tab = resolveTarget(target)
   const was = tab.queue ?? []
   delete tab.queue
-  delete tab.queueMine
+  delete tab.queueMine, delete tab.queueSoon
   followQueue(tab, was, [])
   delete tab.queueHeld
   save()
@@ -438,10 +449,11 @@ export function queueSet(p: { tab: string; queue: unknown; was: unknown; places?
   const q = next.filter(t => t.trim())
   if (q.length && !tracked(tab)) throw new Error(`${tab.name} doesn't report when it's done (agents do): send it now`)
   const from = q.length === next.length && Array.isArray(p.places) ? p.places.map(Number) : undefined
-  const mine = queueMap(was, q, from).flatMap((j, i) => (j >= 0 && mineIn(tab, was[i]) ? [q[j]] : [])) // an edited or moved one of yours is still yours
+  const still = (is: typeof mineIn) => queueMap(was, q, from).flatMap((j, i) => (j >= 0 && is(tab, was[i]) ? [q[j]] : [])) // an edited or moved one of yours is still yours
+  const [mine, soon] = [still(mineIn), still(soonIn)]
   if (q.length) tab.queue = q
   else delete tab.queue
-  mineSet(tab, mine)
+  marksSet(tab, mine, soon)
   followQueue(tab, was, q, from)
   save()
   changed()
@@ -491,7 +503,7 @@ export function queueSendAll(target: string) {
   if (screenMenu(s, tab.preset)) throw new Error(`${tab.name} is asking you something: answer it first`)
   const all = fromQueue(tab, msgs)
   delete tab.queue
-  delete tab.queueMine
+  delete tab.queueMine, delete tab.queueSoon
   wsLog({ id: tab.workspace }, `to ${tab.name}: ${msgs.length} queued message${msgs.length === 1 ? '' : 's'} sent into its turn: ${msgs[0].split('\n')[0].slice(0, 120)}`)
   flyIn(tab, s, all, false, 'turn')
   changed()

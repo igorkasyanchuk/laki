@@ -436,6 +436,7 @@ test('A69: a wait: false alert: its id at once, and the pick still reaches the t
   const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'asks' })
   const tab = (await until(() => rig.tab(w.id), 'its agent')).id
   await until(async () => /> $/m.test(await rig.rpc('screen', { target: tab })), 'the fake claude up')
+  await rig.rpc('settingsSet', { steer: false }) // its answer in the queue, to read whole (R165: else into the turn)
   await rig.rpc('send', { target: tab, text: 'slow' }) // at work: what comes next is queued
   await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab)?.status === 'running', 'it works')
   const r = await rig.rpc('alertShow', { text: 'Ship it?', choices: ['Ship', 'Wait'], wait: false, from: { ws: w.id, tab } })

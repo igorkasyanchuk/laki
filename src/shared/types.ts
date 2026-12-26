@@ -930,6 +930,7 @@ export type Tab = {
   forkOf?: string // claude session to fork on first start
   queue?: string[] // follow-ups for when the agent is idle
   queueMine?: string[] // R165: the ones in it that are your own words, by their text (queue.ts mineIn)
+  queueSoon?: string[] // R165: the ones that go into its running turn as soon as they can and aren't yours: another agent's, what Laki wrote on your click
   goalRun?: TabGoal // A1b: the goal Laki runs for it (an agent with no /goal of its own)
   queueHeld?: boolean // U8: Stop all agents stopped its turn: its queue waits for Resume queue (queueResume)
   color?: string // a tab color's name (red, blue, …); 'none' turns the agent's default off
@@ -2037,7 +2038,7 @@ export type Unrestored = { ref: string; why: string; at: number } // where git k
 export type WsTrashed = { unrestored?: Unrestored; id: string; name?: string; project: string; branch: string; base: string; path: string; deletedAt: number; dirty?: number; unpushed?: number; tabs?: TrashedTab[] /* its agent tabs, made again asleep on Restore */; madeBranch?: true; imported?: true; paths?: string[]; prMerged?: true /* the workspace's, for its branch once dropped (branchTidy.ts branchGone) */ }
 // its model, effort, mode (perm), sandbox and fast as the tab had them; its queue held (queueHeld) when it comes back, so
 // nothing sends on its own as it wakes; its Reader draft
-export type TrashedTab = { kind: 'agent'; name: string; preset?: string; profile?: string; account?: string; resumeId?: string; usedAt?: number; model?: string; effort?: string; perm?: string; sandbox?: boolean; fast?: boolean; subagents?: number; queue?: string[]; queueMine?: string[]; draft?: string }
+export type TrashedTab = { kind: 'agent'; name: string; preset?: string; profile?: string; account?: string; resumeId?: string; usedAt?: number; model?: string; effort?: string; perm?: string; sandbox?: boolean; fast?: boolean; subagents?: number; queue?: string[]; queueMine?: string[]; queueSoon?: string[]; draft?: string }
 // Needs you › Unanswered (daemon/unanswered.ts): a question an agent moved past before you answered, kept for a late answer
 export const UNANSWERED_DAYS = 14 // its project card's default
 export type Unanswered = { id: string; project: string; ws: string; tab: string; question: string; options: string[]; at: number }
@@ -2470,7 +2471,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 440
+export const API = 441
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

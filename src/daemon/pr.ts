@@ -1015,7 +1015,7 @@ async function autoPR(ws: Workspace, pr: PR) {
     if (t && k !== null && newReview(k, f.review))
       try {
         const msg = reviewMessage(pr, newReview(reviewKey(t.threads, t.me, mine), f.review) ? t.threads : [], notes, ws.issue)
-        if (msg) tellAgent(ws, msg)
+        if (msg) tellAgent(ws, msg, true)
         f.review = k
       } catch (e) {
         log(`fix review ${ws.id}: ${(e as Error).message}`)
@@ -1060,11 +1060,12 @@ function overToYou(ws: Workspace, text: string) {
   phone(tab, 'waiting', text)
 }
 
-// tellAgent types text into the workspace's agent, now or when its turn ends
-export function tellAgent(ws: Workspace, text: string) {
+// tellAgent types text into the workspace's agent: on your click (R165) into its running turn where it takes that; not
+// auto (a PR's own fix rounds): when its turn ends
+export function tellAgent(ws: Workspace, text: string, auto = false) {
   const tab = agentOf(ws)
   if (!tab) throw new Error(`${ws.id} has no running agent`)
-  const r = send({ target: tab.id, text, whenIdle: true })
+  const r = send({ target: tab.id, text, whenIdle: true, ...(!auto && { soon: true }) })
   wsLog(ws, `to ${tab.name}: ${'queued' in r ? `queued (${r.queued} waiting): it's ${rtOf(tab.id).status}${rtOf(tab.id).limit ? ', at its usage limit' : ''}` : 'typed in'}: ${text.split('\n')[0].slice(0, 120)}`)
   return r
 }

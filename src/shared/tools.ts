@@ -120,13 +120,13 @@ export function spendOf(u: { rows: UseRow[]; ai?: AiUse[] }, v: Pick<View, 'work
 // #4: what a send did, in words (laki send, laki_send)
 // A66: an agent's message names its id, which a reply's re names (laki_inbox)
 export const sentLine = (r: Parameters<typeof sentSaid>[0] & { id?: string }) => (w => (r.id ? `${w} (message ${r.id})` : w))(sentSaid(r))
-function sentSaid(r: { sent?: boolean; steered?: boolean; interrupted?: boolean; queued?: number; over?: boolean }) {
+function sentSaid(r: { sent?: boolean; steered?: boolean; interrupted?: boolean; queued?: number; over?: boolean; why?: string }) {
   if (r.over) return `queued (${r.queued} waiting): its workspace is over its spend cap, so it waits till you raise or remove it`
   if (r.interrupted) return r.sent ? 'interrupted its turn, then sent' : `interrupted its turn; queued (${r.queued} waiting): sent as its turn's end is seen`
   if (r.steered) return 'joined its running turn'
   if (r.sent) return 'sent'
   const ahead = (r.queued ?? 1) - 1
-  return `queued, ${ahead ? `${ahead} ahead` : 'next'}: sent when its turn ends`
+  return `queued, ${ahead ? `${ahead} ahead` : 'next'}: ${r.why && !/turn ends/.test(r.why) ? `${r.why}, sent once it can take it` : 'sent when its turn ends'}`
 }
 // laki browser batch and laki_browser's batch: browse's ops in order in one call, STEPS_MAX at most; the first that
 // fails stops them (its number, op and error), each one before said as it says alone
@@ -543,7 +543,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_send',
     title: 'Message an agent',
     does: 'write', world: true,
-    description: "Type a message into one or several agents' tabs and press Enter; an agent's arrives signed, with an id. mode: queue (default: after its turn, now when idle), steer (into its running turn where it reads messages as it works; else the turn is stopped first) or interrupt (stopped, then sent). Agents only, never into a question one asks the user. Another workspace's tab: the user is asked first.",
+    description: "Type a message into one or several agents' tabs and press Enter; an agent's arrives signed, with an id. With no mode it goes now: into its running turn where it reads messages as it works (Claude Code, Codex), else after the turn. mode: queue (after its turn), steer (now, a turn that takes none is stopped first) or interrupt (stopped, then sent). Agents only, never into a question one asks the user. Another workspace's tab: the user is asked first.",
     inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), targets: { type: 'array', items: { type: 'string' }, description: '12 at most' }, text: str('the message'), mode: { type: 'string', enum: ['queue', 'steer', 'interrupt'] }, files: { type: 'array', items: { type: 'string' }, description: "a bot's: files of its folders or artifacts" } }, ['text']),
     run: async a => {
       const refs: string[] = [...new Set<string>((Array.isArray(a.targets) && a.targets.length ? a.targets : [a.target]).map((x: unknown) => String(x ?? '').trim()).filter(Boolean))]
@@ -552,7 +552,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       const v = await rpc<View>('state')
       const to = refs.map(ref => agentIn(v, ref)) // every one found before anything is typed
       // A124: two names of one agent (its workspace, its tab): sent once, said for each
-      const one = once((tab: string) => rpc<Parameters<typeof sentLine>[0]>('send', { target: tab, text: a.text, mode: ['steer', 'interrupt'].includes(String(a.mode)) ? a.mode : 'queue', agent: true, ...(Array.isArray(a.files) && a.files.length && { files: a.files }) }, 150000)) // another workspace's: the user is asked first
+      const one = once((tab: string) => rpc<Parameters<typeof sentLine>[0]>('send', { target: tab, text: a.text, mode: ['queue', 'steer', 'interrupt'].includes(String(a.mode)) ? a.mode : 'soon', agent: true, ...(Array.isArray(a.files) && a.files.length && { files: a.files }) }, 150000)) // another workspace's: the user is asked first
       if (refs.length === 1) return 'error' in to[0] ? Promise.reject(new Error(to[0].error)) : sentLine(await one(to[0].tab))
       const did = await Promise.all(to.map(async (t, i) => ('error' in t ? { target: refs[i], error: t.error } : one(t.tab).then(r => ({ target: refs[i], tab: t.tab, did: sentLine(r) }), (e: Error) => ({ target: refs[i], tab: t.tab, error: e.message })))))
       const no = did.filter(x => 'error' in x)
@@ -635,7 +635,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     run: async a => {
       if (a.re === undefined) return mailSaid(await rpc<{ messages: { fromName: string; text: string }[]; total: number }>('inbox', { all: a.all === true }))
       const m = await rpc<{ msg: { from: string } }>('inbox', { id: a.re })
-      return rpc('send', { target: m.msg.from, text: a.text, re: a.re, whenIdle: true, agent: true }, 150000)
+      return rpc('send', { target: m.msg.from, text: a.text, re: a.re, whenIdle: true, soon: true, agent: true }, 150000)
     },
   },
   {

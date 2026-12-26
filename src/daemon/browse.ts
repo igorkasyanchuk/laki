@@ -147,7 +147,7 @@ export function browserFlowSave(p: { ws: string; steps: unknown; name?: unknown 
   const command = `laki browser batch < ${q(file)}`
   const secrets = slotsIn(steps)
   const tab = state.tabs.findLast(t => t.workspace === ws.id && t.kind === 'agent')
-  if (tab) send({ target: tab.id, text: `[Laki] The user recorded what they did in the agent browser as a flow, ${steps.length} steps${secrets ? ` (${secrets} with a secret left out: they fill it)` : ''}; run it again with: ${command}`, whenIdle: true })
+  if (tab) send({ target: tab.id, text: `[Laki] The user recorded what they did in the agent browser as a flow, ${steps.length} steps${secrets ? ` (${secrets} with a secret left out: they fill it)` : ''}; run it again with: ${command}`, whenIdle: true, soon: true })
   return { path: file, command, steps: steps.length, secrets, told: !!tab }
 }
 

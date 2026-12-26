@@ -46,6 +46,9 @@ never takes it for the user's. The queue (`tab.queue`) keeps it signed. The Read
 the sender's: *From <tab> in <workspace>* over its words. laki ask's `askAgent` finds its own question in a queue signed
 or not. The user's own sends, a bot's (`byBot`) and a trusted client's go as they are.
 
+R165: with no mode said an agent's message goes into the running turn of an agent that takes one (`soon`, [interrupts.md](interrupts.md)),
+else it's queued; the answer says *joined its running turn*, or queued and why. `mode: "queue"` waits for the turn's end.
+
 A106: `laki_send` takes `targets` too (12 at most): each found from one `laki_state` read before anything is typed
 (shared/tools.ts `agentIn`: a workspace's one live agent; several are named for the model to pick, none is said), then a
 `send` each to its tab id with `agent: true`, never a shell nor a new tab; the ones that got nothing first in the answer.

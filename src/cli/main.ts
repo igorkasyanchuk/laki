@@ -1350,11 +1350,12 @@ async function main() {
       const many = flags.to !== undefined ? String(flags.to).split(',').map(x => x.trim()).filter(Boolean) : undefined
       if (many && !many.length) throw new Error('usage: laki send --to <ws>,<ws>… <text>')
       const [target, ...words] = many ? ['', ...rest] : rest
-      // #4: --queue (the default; --when-idle the same), --steer or --interrupt; the reply says which happened
+      // #4: --queue (--when-idle the same), --steer or --interrupt; none (R165): now, into a running turn that takes it, else
+      // queued; the reply says which happened
       const modes = (['queue', 'steer', 'interrupt'] as const).filter(m => flags[m] || (m === 'queue' && flags['when-idle']))
       if (modes.length > 1) throw new Error('one of --queue, --steer, --interrupt')
       const text = words.length === 1 && words[0] === '-' ? await dashText('laki send …', 'nothing to send') : words.join(' ') // -: stdin's
-      const sendTo = (to: string) => rpc('send', { target: to, text, mode: modes[0] ?? 'queue', ...(modes[0] === 'queue' && { whenIdle: true }) }, 150000)
+      const sendTo = (to: string) => rpc('send', { target: to, text, mode: modes[0] ?? 'soon', ...(modes[0] === 'queue' && { whenIdle: true }) }, 150000)
       if (many) {
         const res: ({ to: string; error: string } | ({ to: string } & Awaited<ReturnType<typeof sendTo>>))[] = []
         for (const to of [...new Set(many)]) res.push(await sendTo(to).then(r => ({ to, ...r }), (e: Error) => ({ to, error: e.message })))
@@ -1371,7 +1372,7 @@ async function main() {
         const text = words.length === 1 && words[0] === '-' ? await dashText('laki inbox reply …', 'nothing to send') : words.join(' ')
         if (!id || !text) throw new Error('usage: laki inbox reply <id> <text>')
         const m = await rpc<{ msg: { from: string } }>('inbox', { id, from: caller() })
-        const r = await rpc('send', { target: m.msg.from, text, re: id, whenIdle: true, agent: true, from: caller() }, 150000)
+        const r = await rpc('send', { target: m.msg.from, text, re: id, whenIdle: true, soon: true, agent: true, from: caller() }, 150000)
         return out(r, sentLine(r))
       }
       if (sub) unknown('inbox', sub)

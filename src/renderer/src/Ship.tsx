@@ -432,7 +432,7 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
               </div>
             ))}
             <div className="row small">
-              <button type="button" className="ghost" onClick={() => void call('send', { target: ws.id, whenIdle: true, text: `Laki's Ship check found tests on this branch that look weakened:\n${d.weakened!.map(w => `- ${weakenedLine(w)}`).join('\n')}\nIf a test was skipped, deleted or lost assertions only to pass, put it back and fix the code instead; if the change is right, say why.` }).then(() => setErr(''), (e: Error) => setErr(e.message))}>
+              <button type="button" className="ghost" onClick={() => void call('send', { target: ws.id, whenIdle: true, soon: true, text: `Laki's Ship check found tests on this branch that look weakened:\n${d.weakened!.map(w => `- ${weakenedLine(w)}`).join('\n')}\nIf a test was skipped, deleted or lost assertions only to pass, put it back and fix the code instead; if the change is right, say why.` }).then(() => setErr(''), (e: Error) => setErr(e.message))}>
                 Send to agent
               </button>
             </div>
