@@ -299,7 +299,7 @@ test('V39: the strips in a composer have no glass of their own; one that waits l
     postcss.parse(read(f)).walkRules(r => r.selector === sel && r.walkDecls(d => assert.ok(!/^(backdrop-filter|box-shadow)$/.test(d.prop) && !(d.prop === 'background' && d.value !== 'none'), `${sel} { ${d.prop}: ${d.value} }: the composer's glass is its`)))
   assert.match(read('styles.css'), /\.composer > :is\(\.rd-pulse, \.bot-live\)\[data-tone='waiting'\]::before \{[^}]*var\(--waiting\)/)
   assert.match(read('Reader.tsx'), /<form className="rd-box composer capsule"[\s\S]{0,400}\{tab\.status === 'idle' && pulse/)
-  assert.match(read('Bots.tsx'), /<Composer ref=\{lift\}[^\n]*\n\s*<BotLiveStrip /)
+  assert.match(read('Bots.tsx'), /<Composer ref=\{(?:lift|boxRef)\}[^\n]*\n\s*<BotLiveStrip /)
 })
 
 const sheet = (f: string) => readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8')

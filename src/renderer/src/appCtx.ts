@@ -435,6 +435,7 @@ export type AppBase = {
   toSettings: () => void
   touch: boolean
   travel: (j: number) => void
+  leaveSettings: () => void // U172: out of Settings, to where it was opened from
   video: { src: string; play?: boolean | undefined; at?: number | undefined; min?: boolean | undefined } | null
   view: View
   waits: RefObject<Map<string, string>>

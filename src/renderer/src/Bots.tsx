@@ -7,7 +7,8 @@
 import { EarlierLine } from './EarlierChat'
 import { plainLine } from '../../shared/island'
 import { boardsOf, botLiveWork, botWorkspacesOf, type BotWhy, type LiveItem } from '../../shared/botLive'
-import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { chatBack, chatLast, chatLeft, useCaretBack } from './chatLeft'
+import { Fragment, type KeyboardEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { still } from './motion'
 import { usePageSlot } from './StatusBar'
@@ -1234,7 +1235,19 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
   // late grows it (a page's card, a picture, a long answer's markdown), unless you've scrolled up
   const stuck = useRef(true)
   const down = () => void (el => el && (el.scrollTop = el.scrollHeight))(end.current?.closest<HTMLElement>('.ai-thread'))
-  useEffect(() => ((stuck.current = true), down()), [d?.chat.length, d?.busy, chat])
+  const last = d ? chatLast(d.chat) : ''
+  const lastNow = useRef(last)
+  lastNow.current = last
+  useEffect(() => {
+    const top = d && chatBack(chat, last) // U172: as you left it
+    if (top === undefined) return void ((stuck.current = true), down())
+    stuck.current = false
+    const to = () => (el => el && (el.scrollTop = top))(end.current?.closest<HTMLElement>('.ai-thread'))
+    to(), requestAnimationFrame(to)
+  }, [d?.chat.length, d?.busy, chat])
+  const composer = useRef<HTMLDivElement>(null)
+  const boxRef = useCallback((el: HTMLDivElement | null) => (lift(el), void (composer.current = el)), [lift])
+  useCaretBack(chat, composer)
   useEffect(() => {
     const el = end.current?.closest<HTMLElement>('.ai-thread')
     const col = end.current?.parentElement
@@ -1245,6 +1258,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
       if (el.scrollTop < top - 1) stuck.current = false
       else if (el.scrollHeight - el.scrollTop - el.clientHeight < 32) stuck.current = true
       top = el.scrollTop
+      if (lastNow.current) chatLeft(chat, lastNow.current, stuck.current ? undefined : top)
     }
     const ro = new ResizeObserver(() => void (stuck.current && down()))
     el.addEventListener('scroll', onScroll, { passive: true })
@@ -1484,7 +1498,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
         {b.claudeToken === 'needed' && <BotSignIn b={b} compact />}
         {b.goal && <BotGoal b={b} onErr={setErr} />}
         {(f => f && <BotFocusLine b={b} f={f} thread={thread?.id} onErr={setErr} />)(focusOf(b, thread?.id))}
-        <Composer ref={lift} running={!!d?.busy} className={`ai-composer ${b.off ? 'off' : ''}`}>
+        <Composer ref={boxRef} running={!!d?.busy} className={`ai-composer ${b.off ? 'off' : ''}`}>
           <BotLiveStrip b={b} view={view} thread={thread?.id} onTasks={onTasks} onErr={setErr} />
           {!!named.length && (
             <div className="bot-mentions">

@@ -274,7 +274,7 @@ export function Pages({ app }: { app: AppCtx }) {
           done={done}
           quiet={{ until: view.dnd?.until, set: o => void call('dndSet', o).catch(() => {}) }}
           apps={apps}
-          onClose={() => setDialog(null)}
+          onClose={app.leaveSettings}
           onSection={id => {
             keepHere(d => d === 'settings' || (!!d && typeof d === 'object' && ('section' in d || 'settings' in d)), { section: id })
             setSeenSecs(l => (l.includes(id) ? l : [...l, id]))

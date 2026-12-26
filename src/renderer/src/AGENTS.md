@@ -129,6 +129,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/drafts.ts` | The Reader box's unsent text per tab (`keepDraft`, `flushDraft`), and `carryDraft`: New session and Trim and fork take it to the new tab; `chatDraftRows`: the bots' and Laki AI's boxes' (PromptInput.tsx `useDraft`) for ⌘K's Drafts |
 | `src/renderer/src/RemoteServers.tsx` | X10 (a spike): other Lakis, read only: `ServersSide` (the sidebar: projects, workspaces, asks with Open) |
 | `src/renderer/src/SettingsServers.tsx` | X10: `ServersSection` (Settings › Remote access › Servers), out of the window's load |
+| `src/renderer/src/chatLeft.ts` | U172: a bot's chat as you left it: its scroll when not at the end, its box's caret (`chatLeft`, `chatBack`, `useCaretBack`) |
 | `src/renderer/src/EarlierChat.tsx` | A138, U80: a chat read only in a dialog (`ReadChat`: a bot's previous one from Search, what a chat dropped past 600 lines) and the line over a chat that opens it (`EarlierLine`: `aiEarlier`); `earlierChat.css` |
 | `src/renderer/src/ChatMedia.tsx` | V22: pictures, GIFs and videos an answer points at, from what its chat may show (aiMedia): `MediaRow`, `MediaBig` (Thumbs' big view too) |
 | `src/renderer/src/UiBlock.tsx` | F15: a laki-ui block drawn with the UI kit in a shadow root: the Reader's, and Laki AI's and a bot's chat (`ChatUi`: send or fill) |

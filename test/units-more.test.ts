@@ -2555,6 +2555,27 @@ test('botsPlace: what the Bots page shows, as back and forward keep it: the Boar
     }
 })
 
+test('U172: settingsBack: out of Settings to the last place that is still there, never another section, else the workspace', async () => {
+  const { settingsBack } = await import('../src/renderer/src/text.ts')
+  const at = [{ d: null, ws: 'a' }, { d: { bots: 'b1', tab: 'tasks' as const }, ws: 'a' }, { d: 'settings' as const, ws: 'a' }, { d: { section: 'voice' }, ws: 'a' }]
+  const none = () => false
+  assert.equal(settingsBack(at, 3, none), 1, 'opened twice, two sections: the bot')
+  assert.equal(settingsBack(at, 3, p => typeof p.d === 'object' && !!p.d && 'bots' in p.d), 0, 'the bot deleted: what was before it')
+  assert.equal(settingsBack(at.slice(2), 1, none), -1, 'Settings first (a reload): none')
+  assert.equal(settingsBack([{ d: 'board' as const, ws: 'a' }, { d: { settings: 'p1' }, ws: 'a' }], 1, p => p.d === 'board'), -1, 'a page turned off')
+})
+
+test('U172: chatLeft: back to where a chat was scrolled, once, unless something new was said or it was at its end', async () => {
+  const { chatBack, chatLast, chatLeft } = await import('../src/renderer/src/chatLeft.ts')
+  const last = chatLast([{ text: 'hi' }, { text: 'yes' }])
+  chatLeft('bot:x', last, 420)
+  assert.deepEqual([chatBack('bot:x', last), chatBack('bot:x', last)], [420, undefined])
+  chatLeft('bot:x', last, 420)
+  assert.equal(chatBack('bot:x', chatLast([{ text: 'hi' }, { text: 'yes' }, { text: 'new' }])), undefined)
+  chatLeft('bot:x', last, undefined)
+  assert.equal(chatBack('bot:x', last), undefined)
+})
+
 test('railPage (U23): a rail page on already stays as it is; Projects leaves; pageToggle (the foot, ⌘,) still closes', async () => {
   const { railPage, pageToggle, PAGES } = await import('../src/renderer/src/text.ts')
   const on = [['bots', { bots: 'b1' }], ['board', 'board'], ['specs', { specs: 'p1', kind: 'spec', slug: 's' }], ['workflows', { workflows: 'w' }], ['ai', 'ai'], ['settings', { section: 'voice' }], ['settings', 'settings'], ['schedules', { schedules: 'p' }], ['notes', { note: 'n1' }]] as const

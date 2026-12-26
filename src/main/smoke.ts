@@ -2662,6 +2662,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, async () => (await rpc('settingsSet', { broadcast: false }), await js(`(e => (e.select(), document.execCommand('delete')))(document.querySelector('.bots-page .ai-composer textarea'))`), await js<boolean>("document.querySelector('.bots-page .ai-composer textarea').value === '' && !document.querySelector('.bc-mirror')"))],
     ['bot-pins', async () => (botAi?.close(), await rpc('botSet', { id: (await rpc<View>('state')).bots![0].id, pinned: true, railPin: true }), await waitFor(() => has('.rail-pin[aria-label^="Reviewer"]'), 'its rail pin')), () => js<boolean>("!!document.querySelector('.bots-pinned .bot-row .glyph') && !document.querySelector('.settings-page[aria-label=\"Bots\"] > .settings-head [aria-label^=\"Close\"]') && document.querySelector('.main')?.dataset.flush === ''")],
     ['bot-memory', () => clickText('.bot-bar [role=tab]', 'Memory'), () => has('.bot-mem-tab .mem-new textarea')],
+    // U172: Settings from a bot's tab, two sections, Escape: that bot, that tab
+    ['settings-back', async () => {
+      await link('laki://settings')()
+      await waitFor(() => has('.settings-page .settings-nav'), 'Settings')
+      await clickText('.settings-nav > button', 'Voice')
+      await key('Escape')()
+    }, async () => !(await has('.settings-page .settings-nav')) && (await has('.bot-mem-tab .mem-new textarea'))],
     ['bot-settings', async () => {
       if (!(await has('.bot-bar'))) { // test:sheet's page: no walk before it
         const id = (await rpc<View>('state')).bots?.[0]?.id ?? (await rpc<{ id: string }>('botAdd', { name: 'Reviewer', about: 'Reads the open PRs and says what is risky.' })).id

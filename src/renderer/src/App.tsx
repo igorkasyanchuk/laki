@@ -52,7 +52,7 @@ import { groupsOf, type Layout, move, tabsOf, fillRoles, type Role, rolesIn, typ
 import { SideHandle, useTabDrag } from './Panes'
 import { edited, type FileList, type PanelTab, PANEL_WIDTH } from './SidePanel'
 import { foldedAway, rowStep } from './fold'
-import { clock, hdrOn, limitsCrossed, limitText, mentionsOf, needsSorted, nextIn, PAL_RECENT, said, pendingWords, shortPath, spinsUntil, USAGE_AT, waitLine, withPaths, youtubeEmbed } from './text'
+import { clock, hdrOn, limitsCrossed, limitText, mentionsOf, needsSorted, settingsBack, nextIn, PAL_RECENT, said, pendingWords, shortPath, spinsUntil, USAGE_AT, waitLine, withPaths, youtubeEmbed } from './text'
 import { applyTheme, blurred, glassLevelOf, glassWin, paintTheme, type Paint, paintKey, paintOf, setBgImage, THEMES, transparent, userCss } from './themes'
 import type { Cloudflared, TunnelApi } from './Tunnel'
 import { useNotices } from './Shown'
@@ -472,16 +472,18 @@ export function App() {
     h.i = h.at.length - 1
     histDrawn(n => n + 1)
   }, [hereKey, historyOn])
+  const placeGone = (p: Place) => {
+    const s = view?.settings ?? {}
+    const off = (d: Dialog) => (d === 'desk' && s.desk === false) || (d === 'calendar' && s.calendar === false) || (d === 'bird' && s.birdView === false) || (d === 'ai' && !aiOn(s)) || (!!notesOf(d) && s.notes === false) || (d === 'todos' && s.todoList === false) || (!!specsOf(d) && !specsOnIn(s)) || (!!flowsOf(d) && !flowsOnIn(s)) || (!!botsOf(d) && !botsOn(s))
+    const noBot = (id?: string) => !!id && id !== 'new' && !view?.bots?.some(b => b.id === id)
+    return off(p.d) || noBot(botsOf(p.d)?.bots) || (p.d === null && !!p.ws && !live.some(w => w.id === p.ws))
+  }
   // to the place at j: its workspace selected again (one gone since: the one you're in; the workspace view of one gone,
   // a deleted bot, or a page turned off since: skipped)
   const travel = (j: number) => {
     const h = hist.current
     const by = j < h.i ? -1 : 1
-    const s = view?.settings ?? {}
-    const off = (d: Dialog) => (d === 'desk' && s.desk === false) || (d === 'calendar' && s.calendar === false) || (d === 'bird' && s.birdView === false) || (d === 'ai' && !aiOn(s)) || (!!notesOf(d) && s.notes === false) || (d === 'todos' && s.todoList === false) || (!!specsOf(d) && !specsOnIn(s)) || (!!flowsOf(d) && !flowsOnIn(s)) || (!!botsOf(d) && !botsOn(s))
-    const noBot = (id?: string) => !!id && id !== 'new' && !view?.bots?.some(b => b.id === id)
-    const gone = (p: Place) => off(p.d) || noBot(botsOf(p.d)?.bots) || (p.d === null && !!p.ws && !live.some(w => w.id === p.ws))
-    while (h.at[j] && gone(h.at[j])) j += by
+    while (h.at[j] && placeGone(h.at[j])) j += by
     const p = h.at[j]
     if (!p || j === h.i) return
     const to: Place = { d: p.d, ws: p.ws && live.some(w => w.id === p.ws) ? p.ws : (ws?.id ?? null) }
@@ -495,6 +497,18 @@ export function App() {
       setDialogNow(to.d)
       histDrawn(n => n + 1)
     }, by < 0 ? 'back' : 'forward')
+  }
+  // U172: out of Settings to where it was opened from, as it was left: a step back in the history; with that off, the last
+  // place kept for it
+  const beforeSettings = useRef<Place>(undefined)
+  useEffect(() => void (isPlace(dialog) && !settingsOf(dialog) && (beforeSettings.current = { d: hereD, ws: ws?.id ?? null })), [hereKey])
+  const leaveSettings = () => {
+    const j = historyOn ? settingsBack(hist.current.at, hist.current.i, placeGone) : -1
+    if (j >= 0) return travel(j)
+    const p = historyOn ? undefined : beforeSettings.current
+    if (!p || placeGone(p)) return setDialog(null)
+    if (p.ws && live.some(w => w.id === p.ws)) setWsId(p.ws)
+    setDialog(p.d)
   }
   const projOf = (w?: { project: string } | null) => (w ? view?.projects.find(p => p.id === w.project) : undefined)
   const tint = (w: WorkspaceView) => (w.color && w.color !== 'none' ? w.color : projOf(w)?.color) // its own color, else its project's
@@ -2203,7 +2217,7 @@ export function App() {
     kindOf, kt, live, narrow, needing, needsYou, openMenu, order, picking, pickKey, placeName, prAct, prFix, gitOpAct, gitOpItems,
     project, projOf, projWords, quickNew, radarHid, rail, railKind, railOf, railTo, railW, railWords, rawKind,
     runsSeen, goTab, setDialog, setPicking, setSideOpen, setStrip, settings, setWsId, showPanel, sideOpen,
-    sideOpens, specsOn, startMenu, strips, tab, tabs, timers, tint, toast, travel, video, view, watches, widgetApi,
+    sideOpens, specsOn, startMenu, strips, tab, tabs, timers, tint, toast, travel, leaveSettings, video, view, watches, widgetApi,
     widgetsNow, ws, wsActions, wsHere, wsMenu: (...a: Parameters<typeof wsMenu>) => wsMenu(...a), wsTabMenu,
   })
 
@@ -2231,7 +2245,7 @@ export function App() {
     setTimers, settings, settingsKey, setVideo, setWatch, setWsId, sharing, shotKey, showInfo, showQ, showNew,
     shownWidgets, showPanel, sideOpen, sideW, sortedRows, lastAt, sortItems, specsOn, split, stale, staleMin, start, statKey,
     stepItem, stepOf, stepsOn, strip, tab, tabByWs, tabsAt, targets, termIn, termsOk, termWhere, timers, tint, toast,
-    todosOn, toggleArtifacts, toggleFull, togglePanel, toSettings, touch, travel, video, view, waits, watches,
+    todosOn, toggleArtifacts, toggleFull, togglePanel, toSettings, touch, travel, leaveSettings, video, view, waits, watches,
     termFocus, whereNow, wideBar, widgetApi, ws, wsActions, phoneAt, wsAt, wsHere, wsMore, zoom, cur,
     AI_TIP, achMore, aiFab, aiFloat, behindMenu, branchFull, connected, fly, infoOf, limits, noBar, pageBar, portStop, portUp, ports, problem, readerApi, setBranchFull, shortBranch, toAi, tracked, tunnelApi, turnApi, upd,
     artsIn, browsed, checkHid, ciLog, closeFile, detachPr, finds, guests, sound, muteWs, hookHid, label, labelApi, pageSeen, paneDeps, paneNow, previewW, queueRemove, queueSave, readerLive, reviewApi, reviewTight, setCheckHid, setHookHid, setOpenFiles, setPreviewW, setReviewTight, setShownFile, sizeOf, theme, turnLive, welcomeRun, workerAsks, wsFiles,

@@ -15,6 +15,9 @@
     A page's own levels: Workflows' and Specs' (`onNav`: the list, each spec or brainstorm open, its templates; the
     dialog's `of`, `kind`, `slug`, `templates`) are places; Settings' section and an extension page's tab only rewrite
     the place they're at (Dialogs.tsx' `keepHere`, a microtask after the effects), so Back comes to where you left it.
+  - Out of Settings (U172: Escape, ×, ⌘, again): `leaveSettings` steps back in `hist` to the last place that isn't Settings and is still there
+    (`settingsBack`, text.ts; `placeGone`), with its bot's tab; none: the workspace; the history off: `beforeSettings`. A bot's chat comes back where
+    it was scrolled, its box's caret too (chatLeft.ts), unless something new was said.
   - The window's title (winTitle.ts `useWinTitle`: `document.title` and the bridge's `title`, main's `win-title` setting
     it on the sender's own window, both cleaned by shared/title.ts `titleOf`: control characters out, 120 at most,
     `Laki` when empty, Recording mode's private names (`hiddenNames`) as `Laki`; Mission Control, the Window menu, Stage

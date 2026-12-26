@@ -1848,6 +1848,9 @@ export const PAGES: Record<PageKey, [on: (d: Dialog) => boolean, open: Dialog]> 
   settings: [d => d === 'settings' || holds(d, 'settings') || holds(d, 'section'), 'settings'],
 }
 export const railPage = (d: Dialog, to: PageKey | 'projects'): Dialog => (to === 'projects' ? null : PAGES[to][0](d) ? d : PAGES[to][1])
+// U172: Escape, × and ⌘, in Settings: the last place before it in the window's history (at, i: where it is now) that isn't
+// Settings and is still there; -1: none, the workspace. Pure
+export const settingsBack = <P extends { d: Dialog }>(at: readonly P[], i: number, gone: (p: P) => boolean) => at.slice(0, i).findLastIndex(p => !PAGES.settings[0](p.d) && !gone(p))
 export const pageToggle = (d: Dialog, to: PageKey): Dialog => (PAGES[to][0](d) ? null : PAGES[to][1])
 
 // the Bots page as it opens, so that back and forward (App's hist) go to what was on screen: the Board (asked for, or
