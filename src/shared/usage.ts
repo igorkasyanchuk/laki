@@ -267,7 +267,8 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki completion zsh|bash|fish               a completion script for your shell: eval it from your rc file (docs/guide.md)
   laki mcp [--all]                            Laki as an MCP server (stdio): claude mcp add laki -- laki mcp; its core
                                               tools listed, laki_more adds a group (--all, LAKI_MCP_ALL=1: every one)
-  laki daemon | stop [--keep]                 run the daemon in the foreground | stop it (--keep: the pty host's terminals go on)
+  laki daemon | stop [--keep] [--yes]         run the daemon in the foreground | stop it (--keep: the pty host's terminals go on);
+                                              on a terminal it says what that ends and asks (--yes: it doesn't)
   laki backup <file.tgz> [--artifacts] [--dry-run]
                                               your data in one file: projects, settings, notes, specs, workflows and their
                                               history, extensions and their data, bots, browser recordings, Laki AI's chats,

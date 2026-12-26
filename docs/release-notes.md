@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## 0.112.0 · Dec 26, 2026
 
+- Quit Laki Completely and `laki stop` list what they would end (agents, commands left running, scripts, bots, workflows) and ask only when there is something; with terminals kept apart from the daemon you can quit and keep them running. `laki stop --yes` doesn't ask, nor does a script's.
 - No project workspaces' files, of which Laki has the only copy, are in a backup now (200 MB at most without *With artifacts*; what's left out is said), and Uninstall Laki names them on a row of their own: they stay unless you tick it (`laki uninstall --scratch`), even when your data goes.
 - A turn that ended while Laki was away for hours (its terminal kept) or on a very busy Mac is told once Laki hears of it, with the time it ended. It was dropped after half an hour, and nothing followed.
 - A terminal an agent typed into stays the agent's when Laki restarts: what runs there keeps the agent's limits until you type in it yourself.

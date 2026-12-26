@@ -6,7 +6,7 @@ A macOS app for running coding agents (Claude Code, Codex, Antigravity, Grok, Op
 git worktree. You get a sidebar of projects and workspaces, tabs per workspace, real terminals you can split
 into panes, and live agent status (running, waiting for you, finished). It also has a follow-up queue, a
 side panel (files, changes, review), a Run button, dev servers, listening ports, PRs and ship. Agents keep running when you quit the app;
-*Laki › Quit Laki Completely* stops them too (they resume next time).
+*Laki › Quit Laki Completely* stops them too (they resume next time): it lists what that ends (agents, commands, scripts, bots, workflows) and asks, only when something runs. With terminals in the pty host it also offers *Quit, Keep Terminals Running*.
 
 Electron + a terminal-host daemon (node-pty + @xterm/headless) + React + xterm.js, the same shape as Superset.
 
@@ -4919,7 +4919,7 @@ laki open src/app.ts:42                                 # that file in Laki's pr
 laki version                                            # this CLI's version; with the daemon running, its version and API too
 laki mcp                                                # an MCP server on stdio (below); --all: every tool listed
 laki completion zsh                                     # tab completion: eval "$(laki completion zsh)" in ~/.zshrc
-laki stop [--keep]                                      # stop the daemon (agents resume when it starts again); --keep: terminals in the pty host go on
+laki stop [--keep] [--yes]                              # stop the daemon (agents resume when it starts again); --keep: terminals in the pty host go on; on a terminal it says what that ends and asks (--yes: it doesn't)
 laki backup <file.tgz> [--artifacts] [--dry-run]        # your data in one file: projects, settings, notes, specs, workflows and their history, extensions and their data, bots, browser recordings, No project workspaces' files (200 MB at most without --artifacts), Laki AI chats, review comments, each workspace's shared facts; --artifacts: the workspaces' artifacts too, their size said first (no keys, secrets, sign-ins or logs; kept turns stay on this Mac)
 laki restore <file.tgz> [--dry-run] [--force]           # put a backup back (what's here goes aside first; Laki restarts); --dry-run: what would change
 laki sync [status] | now|pull|push [--send]             # settings, workflows and extensions with your other Mac, through a private git repo; pull: only bring in, push: only send; --send: past the secret check

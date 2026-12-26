@@ -772,6 +772,7 @@ export function tabView(t: Tab, status: Status): TabView {
     ...(r.failed && idle && !r.signedOut && { failed: r.failed }),
     ...(wakeOffered(t.id) && { woke: true as const }), // a turn left quiet by the Mac's sleep: Continue offered (wakeOffer.ts)
     ...(r.unresumed && { failed: `Didn't resume after the restart: ${r.unresumed}` }), // a Needs you card, exited as it is
+    ...(busyShells.get(t.id) && { front: busyShells.get(t.id) }), ...(state.settings?.ptyHost && sessions.has(t.id) && !(sessions.get(t.id)!.pty instanceof HostPty) && { inDaemon: true as const }),
     ...(tracked(t) && half.has(t.id) && { typing: halfTyped(t.id) }), ...(steerable(t) && { steers: true }), // a message sent mid-turn goes into it (send's steer), not the queue: the Reader's Send says which
     ...(r.stuck && { stuck: r.stuck }), ...(r.bgHold && { bgHold: r.bgHold.at }), ...(r.askedFiles && { askedFiles: r.askedFiles }),
     ...(looping && { loop: looping }),
@@ -4129,7 +4130,7 @@ export const agentRuns = (args: string): Agent | undefined => {
 // An agent typed there (claude, codex…) has no hooks: its status is read off its screen, as an agent tab's would be
 // (a menu: waiting; what BUSY says it shows while it works: running; else idle, ● done if you weren't looking)
 // ponytail: no notifications or turn timers for it; start the agent in its own tab for those
-export const busyShells = new Set<string>()
+export const busyShells = new Map<string, string>() // the program in front, its name only
 export const shellAgents = new Map<string, { agent: Agent; status: Status }>()
 // who runs a laki command: the tab main.ts finds its process in (tabOfPeer), else what its $LAKI_WORKSPACE and
 // $LAKI_TAB say (the CLI passes them): an agent when that tab is an agent's, or a shell tab running one (shellAgents: the
@@ -4261,18 +4262,11 @@ export async function shellAgentNow(t: Tab) {
   const fg = pid ? Number(await ps('tpgid=', pid)) : 0
   return fg > 0 && fg !== pid && !!agentRuns(await ps('args=', fg))
 }
-let shellTicking = false // a tick waits on ps and screens: the next one doesn't start meanwhile
-export async function shellTick() {
-  if (shellTicking) return
-  shellTicking = true
-  try {
-    await shellScan()
-  } finally {
-    shellTicking = false
-  }
-}
-async function shellScan() {
-  if (!clients.size) return // no one sees the spinner (the next tick after one connects does)
+let shellTicking: Promise<void> | undefined // a tick waits on ps and screens: the next one doesn't start meanwhile
+// asked: for (R186: what a stop would end), a window there or not
+export const shellTick = (asked = false) => (shellTicking ??= shellScan(asked).finally(() => (shellTicking = undefined)))
+async function shellScan(asked: boolean) {
+  if (!clients.size && !asked) return // no one sees the spinner (the next tick after one connects does)
   const live = state.tabs.flatMap(t => {
     const s = sessions.get(t.id)
     return t.kind === 'shell' && s && !s.exited && !state.workspaces.find(w => w.id === t.workspace)?.host ? [[t.id, s.pty.pid] as const] : []
@@ -4286,10 +4280,12 @@ async function shellScan() {
     }
   }
   let busy = live.filter(([, pid]) => (fg.get(pid) ?? 0) > 0 && fg.get(pid) !== pid)
+  let names = new Map<number, string>() // R186: argv[0]'s, never an argument (a token)
   if (busy.length) {
     // an agent started in a shell (claude typed there) works on its own clock: no spinner for it
     const { stdout } = await run('ps', ['-o', 'pid=,args=', '-p', busy.map(([, pid]) => fg.get(pid)).join(',')]).catch(e => ({ stdout: String(e?.stdout ?? '') }))
     const cmd = psRows(stdout)
+    names = new Map([...cmd].map(([pid, args]) => [pid, basename(args.trim().split(/\s+/)[0]).slice(0, 40)]))
     let moved = false
     const agents = new Set<string>()
     for (const [id, pid] of busy) {
@@ -4309,10 +4305,10 @@ async function shellScan() {
     busy = busy.filter(([id]) => !agents.has(id))
     if (moved) changed()
   } else if (shellAgents.size) (shellAgents.clear(), changed())
-  const now = new Set(busy.map(([id]) => id))
-  if (now.size === busyShells.size && [...now].every(id => busyShells.has(id))) return
+  const now = new Map(busy.map(([id, pid]) => [id, names.get(fg.get(pid)!) ?? '']))
+  if (now.size === busyShells.size && [...now].every(([id, name]) => busyShells.get(id) === name)) return
   busyShells.clear()
-  for (const id of now) busyShells.add(id)
+  for (const [id, name] of now) busyShells.set(id, name)
   changed()
 }
 

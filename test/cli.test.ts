@@ -131,7 +131,7 @@ test('cli: help, usage errors, open', async t => {
   h = await rig.cli('help', 'archive') // an alternative on another command's line
   assert.match(h.out, /^  laki rm <ws> \[--force\] \[--keep-artifacts \| --delete-artifacts\] \| archive <ws>/)
   h = await rig.cli('help', 'stop')
-  assert.equal(h.out.trim().split('\n').length, 1, 'not the lines whose words say "stop it"')
+  assert.equal(h.out.trim().split('\n').length, 2, 'not the lines whose words say "stop it"')
   h = await rig.cli('send', 'nope', '--', '--help') // after --: text to send, not a help request
   assert.match(h.err, /no workspace nope/)
   assert.doesNotMatch(h.out, /laki send /)

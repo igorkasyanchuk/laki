@@ -17,6 +17,7 @@ import { appOf, helperBin } from '../shared/helper.ts'
 import { DROP_IMG, DROP_NO, DROP_TEXT_MAX, type DropFile, dropPayload, plainText } from '../shared/talk.ts'
 import { keyFor } from '../shared/keys.ts'
 import { veiled, type View } from '../shared/types.ts'
+import { quitAsk, stopsWhat } from '../shared/stopsWhat.ts'
 import { bulkPick, hotkeyAnswer } from '../shared/ask.ts'
 import { CLICK } from '../shared/island.ts'
 import { hhmm } from '../shared/tray.ts'
@@ -1554,24 +1555,16 @@ ipcMain.on('uninstalled', async (e, cask: unknown) => {
 
 // Quit Completely: the daemon too, so every agent stops (they resume when the app opens again)
 export async function quitCompletely() {
-  const v = await rpc<View>('state', {}, 3000).catch(() => null)
-  const n = v?.tabs.filter(t => t.status === 'running' && t.kind === 'agent').length ?? 0 // a shell's command isn't a turn
-  if (n) {
-    const r = await dialog.showMessageBox({
-      type: 'question',
-      message: `Quit ${app.name} completely?`,
-      detail: `${n === 1 ? 'An agent is' : `${n} agents are`} working: stopping the daemon cuts the turn off. Agents resume when ${app.name} opens again.`,
-      buttons: ['Quit Completely', 'Cancel'],
-      defaultId: 0,
-      cancelId: 1,
-    })
-    if (r.response !== 0) return
-  }
-  quitting = true
+  const v = await rpc<View>('state', { shells: true }, 3000).catch(() => null)
   const pid = daemonInfo()?.pid
-  const asked = await rpc('shutdown', {}, 10000).then(() => true, () => false) // the daemon first asks who calls (lsof, ps): a busy Mac takes a while, and a call given up is refused
+  const { does, ...ask } = (v || (pid && running(pid)) ? quitAsk(app.name, v ? stopsWhat(v) : undefined, !!v?.settings.ptyHost && !v.ptyHostOff) : undefined) ?? { does: [] } // R186; no daemon: nothing to end
+  const go = 'message' in ask ? does[(await dialog.showMessageBox({ type: 'question', ...ask, defaultId: 0, cancelId: does.length - 1 })).response] : 'stop'
+  if (!go) return
+  const keep = go === 'keep' && { keep: true }
+  quitting = true
+  const asked = await rpc('shutdown', { ...keep }, 10000).then(() => true, () => false) // the daemon first asks who calls (lsof, ps): a busy Mac takes a while, and a call given up is refused
   for (let i = 0; asked && pid && i < 40 && running(pid); i++) await new Promise(r => setTimeout(r, 250))
-  if (pid && running(pid)) await stopDaemon(pid, false, false) // refused (another Laki, or the app before an update, started it): as the Restart button stops it
+  if (pid && running(pid)) await stopDaemon(pid, false, !!keep) // refused (another Laki, or the app before an update, started it): as the Restart button stops it
   app.quit()
 }
 
