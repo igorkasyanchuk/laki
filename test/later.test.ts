@@ -124,3 +124,28 @@ test('send later --when: checks pass: sent, over a restart; they fail: kept with
   await seen({ state: 'CLOSED' }, x => x.state === 'CLOSED')
   await until(async () => (await laters()).find((l: any) => l.id === d.id)?.failed === 'PR #17 was closed without merging', 'why')
 })
+
+test('F92: laki send --at keeps a message for a time, --later lists it, --cancel takes it back; a past time, --steer beside it and an agent are refused', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'api-cache' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  const cli = (args: string[]) => rig.cli(...args)
+  const t0 = Date.now()
+  const said = await cli(['send', ws.id, '--at', 'in 2h', 'Rebase on main'])
+  const kept = (await rig.rpc('state')).laters
+  assert.deepEqual(kept.map((l: any) => [l.tab, l.text]), [[tab.id, 'Rebase on main']])
+  assert.ok(Math.abs(kept[0].at - t0 - 2 * 3600e3) < 60_000)
+  assert.match(said.out, new RegExp(`^sends \\w{3}, \\w{3} \\d+, \\d\\d:\\d\\d to api-cache/.+ \\(${kept[0].id}\\)$`, 'm'))
+  assert.match((await cli(['send', '--later'])).out, new RegExp(`^${kept[0].id}  .* api-cache/.+  Rebase on main$`, 'm'))
+  assert.equal(JSON.parse((await cli(['send', '--later', '--json'])).out)[0].id, kept[0].id)
+  for (const [args, why] of [[['--at', 'in 1h', '--steer', 'x'], /--at goes without/], [['--at', '2020-01-01 10:00', 'x'], /has passed/], [['--at', 'blue', 'x'], /At what time\?/], [['--at', 'in 1h', ' '], /nothing to send/]] as const) {
+    const r = await cli(['send', ws.id, ...args])
+    assert.equal(r.code, 1, args.join(' ')), assert.match(r.err, why)
+  }
+  assert.equal((await rig.rpc('state')).laters.length, 1)
+  assert.match((await cli(['send', '--to', `${ws.id},nope`, '--at', 'in 1h', 'both'])).out, /^sends .*\nnope: not kept: /m)
+  assert.equal((await cli(['send', '--cancel', kept[0].id])).out.trim(), 'cancelled')
+  assert.deepEqual((await rig.rpc('state')).laters.map((l: any) => l.text), ['both'])
+  await assert.rejects(rig.rpc('laterAdd', { target: ws.id, text: 'x', at: Date.now() + 1e6, from: { ws: ws.id, tab: tab.id } }), /agent/)
+})

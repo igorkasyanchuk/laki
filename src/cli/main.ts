@@ -125,6 +125,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'alert' && ['--image', '--progress', '--note'].includes(a)) flags[k] = a === '--note' ? true : (argv[++i] ?? '') // U57: laki alert's only
   else if (!textOnly && (args[0] === 'notice' || args[0] === 'send') && a === '--to') flags.to = argv[++i] ?? '' // laki notice's, and laki send's workspaces
   else if (!textOnly && args[0] === 'send' && a === '--when') flags.when = argv[++i] ?? '' // F106
+  else if (!textOnly && args[0] === 'send' && args.length === 1 && (a === '--later' || a === '--cancel')) flags[k] = a === '--later' ? true : (argv[++i] ?? '') // F92: with no target: later on they're words
   else if (!textOnly && (args[0] === 'backup' || args[0] === 'restore') && a === '--work') flags.work = true // R189
   else if (!textOnly && args[0] === 'secret' && a === '--field') fieldArgs.push(argv[++i] ?? '') // laki secret's only
   else if (!textOnly && args[0] === 'canvas' && a === '--title') flags.title = argv[++i] ?? '' // laki canvas put's
@@ -227,6 +228,9 @@ async function logs() {
   await new Promise(() => {}) // until Ctrl-C
 }
 
+// F92: a message for later's moment and tab, as you'd name them
+const dayTime = (at: number) => new Date(at).toLocaleString('en', { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+const tabRef = (v: View, id: string) => (t => (t ? `${(w => w?.name ?? w?.id)(v.workspaces.find(w => w.id === t.workspace)) ?? t.workspace}/${t.name}` : id))(v.tabs.find(t => t.id === id))
 // laki search <words> [--in chats,notes,specs,diffs,artifacts]: Search everywhere (the daemon's omniSearch), a line a hit: its
 // kind, where, when or file:line, a few of its words, and a laki:// link where one opens it (a chat's tab, a diff's
 // workspace). A kind cut by time is asked once more with the longer wait, as the window does. The user's: from an
@@ -1395,7 +1399,24 @@ async function main() {
       // queued; the reply says which happened
       const modes = (['queue', 'steer', 'interrupt'] as const).filter(m => flags[m] || (m === 'queue' && flags['when-idle']))
       if (modes.length > 1) throw new Error('one of --queue, --steer, --interrupt')
+      // F92: messages kept for later (daemon/later.ts), those with --at or --when and the window's: the list, one taken back
+      if (flags.later || flags.cancel !== undefined) {
+        if (rest.length) throw new Error('usage: laki send --later | laki send --cancel <id>')
+        if (flags.cancel !== undefined) return out(await rpc('laterRm', { id: String(flags.cancel) }), 'cancelled')
+        const v: View = await rpc('state')
+        return out(v.laters ?? [], (v.laters ?? []).map(l => `${l.id}  ${l.when ? `once ${laterWords(l.when)}` : dayTime(l.at)}  ${tabRef(v, l.tab)}  ${l.text.split('\n')[0].slice(0, 80)}${l.failed ? `  (not sent: ${l.failed})` : ''}`).join('\n') || 'nothing waits to be sent')
+      }
       const text = words.length === 1 && words[0] === '-' ? await dashText('laki send …', 'nothing to send') : words.join(' ') // -: stdin's
+      if (flags.at !== undefined) {
+        if (modes.length || flags.when !== undefined) throw new Error('--at goes without --when, --queue, --steer and --interrupt: a message for later waits for its tab as a queued one')
+        const at = atOrThrow(flags.at)
+        if (at <= Date.now()) throw new Error(`${String(flags.at)}: that time has passed`)
+        const kept: ({ to: string; error: string } | Later)[] = []
+        for (const to of many ? [...new Set(many)] : [target]) kept.push(await rpc<Later>('laterAdd', { target: to, text, at }).catch((e: Error) => (many ? { to, error: e.message } : Promise.reject(e))))
+        if (kept.some(k => 'error' in k)) process.exitCode = 1
+        const v: View = await rpc('state')
+        return out(many ? kept : kept[0], kept.map(k => ('error' in k ? `${k.to}: not kept: ${k.error}` : `sends ${dayTime(k.at)} to ${tabRef(v, k.tab)} (${k.id})`)).join('\n'))
+      }
       if (flags.when !== undefined) { // F106: once its event comes (daemon/later.ts), not now
         if (many || modes.length) throw new Error('--when goes to one tab, without --to, --queue, --steer or --interrupt')
         const l = await rpc<Later & { sent?: true }>('laterAdd', { target, text, when: flags.when }, 60000)

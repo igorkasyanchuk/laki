@@ -85,6 +85,9 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki tab <tab id|ws[/tab]|@name> --session   its chat's session ID, and the command that goes on with it in a plain terminal (claude --resume …)
   laki send <ws>[/<tab>]|@name [--queue|--steer|--interrupt] <text>|-
                                               type text into an agent, into its turn where it takes that; after it (--queue, --when-idle), or stopping it; -: stdin's
+  laki send <ws>[/<tab>] --at "tomorrow 9:00" <text>|-
+                                    kept in Laki till then, over a restart; --later: what waits; --cancel <id>: one back
+  laki send --later | --cancel <id>
   laki send <ws>[/<tab>] --when checks|merged|review|ws:<ws>[,<ws>…] <text>
                                               yours: sent once its PR's checks pass, it merges, it gets a review, or those workspaces are done
   laki send --to <ws>,<ws>… [--queue|--steer|--interrupt] <text>|-
@@ -427,6 +430,7 @@ day: Laki asks whether to go on.
   laki send --to fix-login,api-cache "Rebase on main and run the tests again"
   laki send a1b2/codex --steer "Skip the e2e tests, they're broken on main"
   laki send a1b2 --when checks "CI is green: update the PR's description"
+  laki send api-cache --at "tomorrow 9:00" "Rebase on main and run the tests"
   laki send @backend --interrupt "Stop: the API changed, rebase on main first"`,
   suggest: `A task you noticed outside your own (a flaky test, a bug next door), for the user to start: a card under your
 tab in Laki with its title, --why and the --prompt (what an agent of its own would get), and a mark on the workspace's
