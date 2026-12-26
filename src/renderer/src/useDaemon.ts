@@ -192,6 +192,7 @@ export function useDaemon(a: DaemonCtx) {
         if (m.kind === 'waiting') held.current.set(m.tab, { at: Date.now(), old: viewRef.current?.tabs.find(t => t.id === m.tab)?.status === 'waiting', tell: () => (post(), tell(), buzzed(), said('ask')) }), setTimeout(tellDue, ASK_MS + 10)
         else held.current.delete(m.tab)
         if (m.kind === 'waiting') return
+        if (!m.bell && m.kind !== 'signedout' && viewRef.current?.tabs.find(t => t.id === m.tab)?.delegated) return // A132: its bot's to hear
         if (m.kind === 'limit' || m.kind === 'signedout' || m.failed === 'error') said('stopped', m.kind === 'limit' ? 'usage limit' : m.kind === 'signedout' ? 'signed out' : 'an error')
         else if (m.kind === 'done' && !m.failed) said('done')
         if (m.kind !== 'waiting' && !m.checking) (post(), m.kind === 'done' && offerCheck(m.ws), tell()) // a check follows: its result notifies (the check event)
@@ -203,6 +204,7 @@ export function useDaemon(a: DaemonCtx) {
         const t = viewRef.current?.tabs.find(t => t.id === m.tab)
         const s = viewRef.current?.settings
         const w = viewRef.current?.workspaces.find(w => w.id === m.ws)
+        if (t?.delegated && !m.bell && m.status !== 'over') return // A132
         if (t && m.status !== 'failed') convoTell(viewRef.current, 'done', t, m.status === 'skipped' ? t.last || '' : String(m.text ?? ''))
         if (!t || m.status === 'failed' || (!m.bell && (s?.notify === false || t.muted || w?.muted))) return
         if (m.status !== 'over' && ((!m.bell && s?.notifyOn?.done === false) || (document.hasFocus() && shownTabs.current.includes(m.tab)))) return

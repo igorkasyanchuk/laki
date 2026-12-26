@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { needsSorted } from '../src/renderer/src/text.ts'
-import { nextStep, boardCol, needsTab, overUsual, probablyDone, reviewQueue, signedOutNow, usual, usualText, waitsElsewhere } from '../src/shared/nextStep.ts'
+import { nextStep, boardCol, counted, needsTab, overUsual, probablyDone, reviewQueue, signedOutNow, usual, usualText, waitsElsewhere } from '../src/shared/nextStep.ts'
 import type { TabView, WorkspaceView } from '../src/shared/types.ts'
 
 const ws = (o: object = {}) => ({ id: 'w', kind: 'worktree', ...o }) as unknown as WorkspaceView
@@ -47,6 +47,16 @@ test('One next step: Continue for a turn that ended on an API error, after an as
   const failed = { id: 't', workspace: 'w', kind: 'agent', status: 'idle', name: 'claude', failed: 'API Error: 500' } as unknown as TabView
   assert.equal(id({ id: 'w', kind: 'worktree' } as WorkspaceView, [failed]), 'continue')
   assert.equal(id({ id: 'w', kind: 'worktree' } as WorkspaceView, [failed, { ...failed, id: 'u', failed: undefined, status: 'waiting' } as TabView]), 'answer')
+})
+
+test('A132: a bot’s helper: a finish and an API error are its bot’s; what only you can do is yours; touched, it is any tab', () => {
+  const his = (o = {}) => tab({ byBot: 'b1', delegated: true, needAt: 1, ...o })
+  const yours = (t: TabView) => [needsTab(t), counted(t, 2), boardCol(ws(), [t]) === 'answer']
+  assert.deepEqual(yours(his({ done: true })), [false, false, false], 'even from a daemon that says done')
+  assert.deepEqual(yours(his({ failed: 'API Error: 500' })), [false, false, false])
+  assert.deepEqual(yours(his({ failed: "Didn't resume after the restart", status: 'exited' })), [true, true, true], 'its bot heard nothing of it')
+  for (const o of [{ status: 'waiting' }, { secret: { label: 'KEY' } }, { riskHeld: { at: 1, reason: 'DROP TABLE', file: 'a.sql' } }, { loop: { cmd: 'npm test', n: 3, since: 1 }, status: 'running' }, { signedOut: { agent: 'claude', step: 'out', at: 1 } }]) assert.deepEqual(yours(his(o)), [true, true, true], JSON.stringify(o))
+  assert.equal(needsTab(tab({ byBot: 'b1', userTouched: true, done: true, needAt: 1 })), true)
 })
 
 test('U121: a signed-out agent waits for your sign-in: not finished, not a review; an MCP server that wants one is no stop', () => {

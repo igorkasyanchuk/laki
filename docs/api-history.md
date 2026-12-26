@@ -446,3 +446,4 @@ needs no bump: `settingsSet` keeps any field.
 437: the view's `leftovers`, `leftoverRm` and `leftoverBack`; laki ls --json and laki_state (full) list tabs of the workspaces they list, leftovers apart (U168)
 438: a bot's `tasksHeld` and `botHeldDrop`: what waits for its spend a day or its plan's limit; laki_bot_message answers `held` with its id and time (A131)
 439: `wsUpdate` answers `lock`: the lock files its base brought (F89)
+440: a tab's `delegated`: a bot opened it (`byBot`), you haven't touched it, and that bot hears its turns' ends: no `done` on it, no card, count or notification of yours for a finish (A132)

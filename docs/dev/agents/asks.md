@@ -101,6 +101,11 @@ A67: a bot may answer an ask of its own agent (daemon/botAnswer.ts `botAgentAnsw
 `fromBot` is that bot, and a choice question only (shared/ask.ts `waitKind` 'ask', not ExitPlanMode's plan, a secret or
 a form); `core.answer` with the option's label checked. A permission stays the user's.
 
+A132: a tab a bot opened (`byBot`), in any workspace, is its bot's to hear till you touch or promote it (phone.ts `delegated`; not once
+the bot is off, deleted or out of that project): its turn's end or API error sets no `done` in the view (`TabView.delegated` says why),
+no push, no Quiet log line, and the window tells nothing (useDaemon.ts), so no card, count, Inbox row or notification. An ask, a secret, a
+sign-in, a loop, Risk Hold's Keep, a Done check that's over to you and a bell you set on it still come. A question its bot may answer waits as in *its workspace*, below.
+
 A workspace a bot started is muted for the user (daemon/phone.ts `botQuiet`, through `mutedWs` and wsView's `muted`,
 `mutedBy: 'bot'`): while its bot follows it (`fromBot` not stopped or unfollowed, a batch step's (`batch`) while its batch runs (`batchHooks`); the bot not off; Bots and Laki AI on), the bot's
 `muteWs` isn't false and its `muted` is unset (Unmute stores `false`, wsSet). Not while one of its agents waits on what

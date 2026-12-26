@@ -81,7 +81,7 @@ import { helperBin } from '../shared/helper.ts'
 import { type GateBy, toolGate, toolGateOn, urlKey, scanWidgets, widgetEvent, widgetGates, widgetHome, widgetsGone, widgetsOff, widgetsView, widgetTick, widgetTools, toolsKey, toolResult } from './widgets.ts'
 import { artifacts, canvases, keepPublished, links, type Published, publishedBy } from './artifacts.ts'
 import { asleep, behind, isLive, restoredAt, sleepNow, wake } from './resources.ts'
-import { botQuiet, phone, phoneLong, prune, pushed, pushFails, riskTold } from './phone.ts'
+import { botQuiet, delegated, phone, phoneLong, prune, pushed, pushFails, riskTold } from './phone.ts'
 import { lastKeep, screenSaid } from './reply.ts'
 import { tgMigrate, tgView, tgWsGone } from './telegram.ts'
 import { slackView } from './slack.ts'
@@ -745,7 +745,9 @@ export function tabView(t: Tab, status: Status): TabView {
   const u = status === 'running' && tracked(t) ? usual(state.turnTimes?.[turnKey(t)] ?? []) : undefined
   const planOn = state.settings?.livePlan !== false
   const looping = status === 'running' ? r.loop : undefined // the same command failing: Needs you's while it runs
-  const needAt = waiting ? r.waitAt : idle && t.riskHeld ? t.riskHeld.at : r.done && idle ? r.idleAt : looping?.since
+  const its = delegated(t) // A132: its bot hears its turns' ends: not finished for you
+  const done = r.done && !its
+  const needAt = waiting ? r.waitAt : idle && t.riskHeld ? t.riskHeld.at : done && idle ? r.idleAt : looping?.since
   const signedOut = signedOutView(r)
   const mcpAuth = (a => a?.names.length ? { names: a.names, ...(a.login && { login: a.login.name }) } : undefined)(r?.mcpAuth) // the servers waiting, the one whose login runs (mcpAuth.ts)
   const card = cardOf(t.id)
@@ -783,7 +785,8 @@ export function tabView(t: Tab, status: Status): TabView {
     // its status and turn
     status,
     code: s?.exited && !sleeping ? s.exitCode : undefined,
-    done: r.done,
+    done,
+    ...(its && { delegated: true as const }),
     limit: r.limit,
     ...(r.limit && !!t.preset && RESET_AGENTS.includes(t.preset) && !state.workspaces.find(w => w.id === t.workspace)?.host && (n => n && { resets: n })(resetsSeen(t.preset, accountNamed(accountFor(t, presetOf(t)?.account))?.dir))), // this Mac's account: a host's tab signs in there
     last: r.last,
@@ -3918,7 +3921,7 @@ export function progress(o: { tab?: string; pct?: number | string; note?: string
   return { ok: true, ...p, ...(plan && { steps: plan.items.length }) }
 }
 
-turnEnds.add((tab, o) => void (o.limit || dndNote(tab, 'done', o.failed ? `stopped: ${o.last ?? ''}` : (o.last ?? ''))))
+turnEnds.add((tab, o) => void (o.limit || (delegated(tab) && !rtOf(tab.id).signedOut) || dndNote(tab, 'done', o.failed ? `stopped: ${o.last ?? ''}` : (o.last ?? ''))))
 // input from a client's keyboard. Agents but claude don't say when a turn starts: Enter does.
 // what xterm sends on its own, not a key: focus in/out and mouse reports (modes the agent left on)
 const REPORTS = /^(?:\x1b\[[IO]|\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[M[\s\S]{3})+$/

@@ -139,7 +139,9 @@ export function popupWaits(v: Pick<View, 'popups' | 'workspaces'>): PopupView[] 
 }
 // U5: the Board's columns, from the same rules: what the sidebar's Needs you counts (needsTab) is always in Answer, Review
 // or Fix, never in Working, Merge or Done. setup: its setup script runs
-export const needsTab = (t: TabView) => (t.status === 'waiting' || !!t.secret || !!t.riskHeld || !!t.failed || signedOutNow(t) || !!t.loop || (!!t.done && t.status === 'idle')) && !snoozedNow(t)
+// A132: a bot's helper (delegated): what it finished or failed is its bot's, which is told; what only you can do stays yours
+export const failedYours = (t: TabView) => !!t.failed && !(t.delegated && t.status === 'idle')
+export const needsTab = (t: TabView) => (t.status === 'waiting' || !!t.secret || !!t.riskHeld || failedYours(t) || signedOutNow(t) || !!t.loop || (!!t.done && t.status === 'idle' && !t.delegated)) && !snoozedNow(t)
 // Needs you's ✕ and Snooze (core.ts tabSnooze): out of the list and every count till then. Probably done: a finished
 // turn nobody opened for a day, folded under Needs you's Probably done, counted nowhere (counted: the Dock's, the menu
 // bar's, the rail's, the page's badge)
@@ -167,7 +169,7 @@ export function boardCol(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
   if (o.asks) return 'answer'
   const mine = tabs.filter(t => t.workspace === w.id)
   if (w.waitingOn) return 'waiting' // Waiting on…: its line on the card; a new ask or turn clears it
-  if (mine.some(t => t.status === 'waiting' || t.secret || t.failed || signedOutNow(t) || t.loop || t.riskHeld)) return 'answer' // loop: an agent failing the same command; riskHeld: Risk Hold's Keep or Undo
+  if (mine.some(t => t.status === 'waiting' || t.secret || failedYours(t) || signedOutNow(t) || t.loop || t.riskHeld)) return 'answer' // loop: an agent failing the same command; riskHeld: Risk Hold's Keep or Undo
   const needs = mine.some(needsTab) // a finish you haven't looked at
   const st = nextStep(w, tabs, o)
   if (!needs && (w.setup || st?.id === 'working')) return 'working'

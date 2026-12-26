@@ -123,7 +123,7 @@ export const limitGo: { fn?: (tab: string) => Promise<{ preset: string }>; pair?
 export function limitPhone(tab: Tab, reset?: number) {
   const ws = state.workspaces.find(x => x.id === tab.workspace)
   const t = to('waiting', false, tab.workspace)
-  if ((!t.hook && !t.tg && !t.sl) || quiet(ws, false) || tab.muted || mutedWs(ws, tab.id) || hidden(ws)) return
+  if ((!t.hook && !t.tg && !t.sl) || quiet(ws, false) || tab.muted || delegated(tab) /* A132: its bot is told, and Laki goes on as it resets */ || mutedWs(ws, tab.id) || hidden(ws)) return
   if (holding()) return void log(`push held: ${tab.name} is at its plan limit, you're at the Mac`)
   const pair = limitGo.pair?.(tab)
   const when = reset ? ` until ${new Date(reset).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''
@@ -167,6 +167,15 @@ export function botQuiet(ws: Workspace, tabs?: readonly TabView[], of?: string) 
   return !waits.some(t => yours(t.id) ? !of /* asked of a step's own tab: still its bot's */ : (tool => (tool ? tool !== 'AskUserQuestion' || !answers || unread(t) : botCant(t, answers)))(rtOf(t.id).perm?.tool))
 }
 const MENU_MS = Number(process.env.LAKI_MENU_MS) || 5000 // the env: tests'
+// A132: a tab a bot opened (laki_new_tab), till you touch or promote it: its turn's end is that bot's to hear, not yours, in
+// any workspace: no done of yours (tabView), no push, no notification (the view's delegated). Kept for it while it's paused
+// or resting; not once it's off, deleted or no longer works in that project: nobody hears it then but you
+export function delegated(t: Tab) {
+  if (!t.byBot || t.userTouched || t.helper === false || !botsOn(state.settings)) return false
+  const b = state.bots?.find(x => x.id === t.byBot && !x.off)
+  const ws = b && state.workspaces.find(w => w.id === t.workspace)
+  return !!ws && botIn(b!, ws.project)
+}
 // A90: the asks a bot's mute kept from the phone (tab: its words and the wait's start, noted as the view has it): one whose bot stops hearing while it
 // still waits is pushed then, once (looked at with each view: prune). ponytail: in memory, a restart forgets them
 const quietAsks = new Map<string, { text: string; at?: number }>()
@@ -202,6 +211,7 @@ export const riskTold = (tab: Tab, may: boolean, tell: () => void) => unheld(tab
 const riskSays = (r?: RiskLine) => (r ? redact(`${r.reason} · ${r.file}: ${r.line.trim()}`).replace(/\s+/g, ' ').slice(0, 240) : '')
 export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = false) {
   const ws = state.workspaces.find(x => x.id === tab.workspace)
+  if (kind === 'done' && !bell && delegated(tab) && !rtOf(tab.id).signedOut) return // A132: its bot's to hear; signed out: only you can sign in
   if (quiet(ws, kind === 'waiting')) return // U8: Do not disturb: an important workspace's ask only
   const t = to(kind, bell, tab.workspace)
   if (kind === 'waiting' && !bell && ws && !ownMute(ws) && botQuiet(ws, undefined, tab.id)) {

@@ -4,7 +4,7 @@
 import { askScope, bulkOk, bulkPick, denyOf, optLabel, sayOf, secretText } from './ask.ts'
 import { FLOW_WHY, flowAsks, flowAsksOk, POPUP } from './island.ts'
 import { popupTaps } from './popupTaps.ts'
-import { botCards, counted, flowWaits, heard, popupWaits, signedOutNow } from './nextStep.ts'
+import { botCards, counted, failedYours, flowWaits, heard, popupWaits, signedOutNow } from './nextStep.ts'
 import type { Card } from '../main/cards.ts'
 import type { FlowAsk } from './island.ts'
 import type { DigestRow, TabView, TurnChanges, View, WorkspaceView } from './types.ts'
@@ -24,7 +24,7 @@ export function stateOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows' | 'popu
   const agents = tabs.filter(t => t.kind === 'agent')
   const needs = tabs.filter(t => counted(t, now)).length + flowWaits(view).length + popupWaits(view).length + botCards(view).length // M9: the workflow runs that ask too; B16: an agent's windows that wait
   const working = agents.filter(t => t.status === 'running').length
-  const blocked = agents.filter(t => (!!t.limit && t.limit > now) || !!t.failed || signedOutNow(t)).length
+  const blocked = agents.filter(t => (!!t.limit && t.limit > now) || failedYours(t) || signedOutNow(t)).length
   const thinking = agents.filter(t => t.status === 'running' && t.phase === 'thinking').length // its picture stays working's: a template image has four
   const who = working === 1 ? agents.find(t => t.status === 'running')?.name : undefined
   return { state: blocked ? 'blocked' : needs ? 'waiting' : working ? 'working' : 'idle', needs, working, blocked, ...(thinking && { thinking }), ...(who && { who }) }

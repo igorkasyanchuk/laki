@@ -1164,6 +1164,22 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       for (const [tab, words] of [[his.id, 'Created by Helper'], [its.id, `Created by ${lead.alias ? `@${lead.alias}` : lead.name}`], [his.id, 'Created by Helper']]) await link(`laki://ws/${cw.id}?tab=${tab}`)(), await waitFor(by(words), words)
       await link(`laki://ws/${cw.id}?tab=${lead.id}`)()
       await waitFor(async () => !(await has('.status .created-by')), 'no Created by on your own tab')
+      // A132: both end a turn: the agent's helper has its card and notification, the bot's has none
+      const got: string[] = []
+      const on = (_e: unknown, _title: string, _body: string, to: string) => void got.push(to)
+      const notifyOn = (await rpc<View>('state')).settings.notifyOn ?? {} // the demo's: a finish's off
+      await rpc('settingsSet', { notifyOn: { ...notifyOn, done: true } })
+      ipcMain.on('notify', on)
+      try {
+        await nap(300)
+        for (const id of [his.id, its.id]) for (const [state, payload] of [['running', { hook_event_name: 'UserPromptSubmit', prompt: 'look' }], ['done', { hook_event_name: 'Stop', last_assistant_message: 'Looked.' }]] as const) await rpc('hook', { tab: id, state, payload })
+        await waitFor(async () => got.includes(its.id) && (await has(`.need[data-swipe-tab="${its.id}"]`)), "the agent's helper told")
+        await nap(500)
+        if (got.includes(his.id) || (await has(`.need[data-swipe-tab="${his.id}"]`))) throw new Error("the bot's helper is told to you too")
+      } finally {
+        ipcMain.off('notify', on)
+        await rpc('settingsSet', { notifyOn })
+      }
       for (const id of [his.id, its.id]) await rpc('tabClose', { id })
       await link(`laki://bots/${helper.bot}`)()
     }, '.bots-page .ai-composer'],
