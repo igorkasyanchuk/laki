@@ -219,7 +219,7 @@ line takes its first's place, `was` its lines) or drops it at the No. `Bot.never
 `/`, Laki's data folder or one holding it): `laki_bot_files` (list; search: `folderFind`, A104: `more`, `skipped`; delete and move a card, `botFileAct` at the
 Yes, a delete to the Trash), `laki_bot_read` (A96: whole lines `from` a line, -n the last n, up to 19,000 characters of JSON; `lines`, `next`: `linesFrom`; A93: or from a byte, `offset`), `laki_bot_write` (Read & write ones only; A93, over a file there: its copy to the Trash first, renamed over it with its mode, an Activity row with Undo, `botFileUndo`; no empty text; over 256 KB only once it read all of it, `readTo`); `pathIn` realpaths
 every path inside its folders or its own artifacts, never its `.vault`. **Artifacts** (`laki_bot_artifact`, into
-`<bot>/artifacts`; `botArtifacts`: its own newest first, then its workspaces' `artifactList`; `botArtifactRead`,
+`<bot>/artifacts` (A137: over one of the same name as `laki_bot_write` over a file: `writeOver`, Undo in its Activity; the same bytes: `same`); `botArtifacts`: its own newest first, then its workspaces' `artifactList`; `botArtifactRead`,
 `botArtifactRm` its own only, to the Trash). X18: **its pages** (an `.html` of its artifacts) open in the app, never as a
 file:// page: `botPage { id, path }` (the window's alone: GATES no agent, client or phone) gives the page's address with
 its key (`urlKey('bot-page:<id>')`) and `web` (a text check: an http(s) URL in a src or an href; `ponytail:` not a report

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -405,6 +405,39 @@ test('A96 linesFrom: one very long line cut and said; a character over a read\'s
   assert.deepEqual(read('a\n\nb\n'), { lines: '1-3 of 3', text: 'a\n\nb' })
   assert.deepEqual(read('a\nb', -9), { lines: '1-2 of 2', text: 'a\nb' })
   assert.ok(JSON.stringify(read('"\\\t\u0001'.repeat(20_000), 1, 1000)).length < 1100, 'as JSON has it')
+})
+
+test("A137: an artifact saved over another: the old one in the Trash, Undo while nothing changed it; the same bytes nothing; a link, a folder and the inbox refused", async t => {
+  const rig = await fresh(t)
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const a = await rig.rpc('botAdd', { name: 'Alpha' })
+  const A = (args: object) => rig.rpc('botArtifact', { ...args, bot: a.id, botKey: BOT_KEY })
+  const acts = async () => (await rig.rpc('botActs', { id: a.id })).acts.filter((x: any) => x.kind === 'file')
+  const one = await A({ name: 'week.md', text: 'first week' })
+  assert.deepEqual(one, { saved: one.saved })
+  assert.deepEqual(await A({ name: 'week.md', text: 'first week' }), { saved: one.saved, same: true })
+  assert.equal((await acts()).length, 0)
+  const two = await A({ name: 'week.md', text: 'second' })
+  assert.match(two.replaced, /^10 B: the old one is in the Trash$/)
+  const row = (await acts())[0]
+  assert.deepEqual([row.label, row.undo, row.file], ['week.md replaced, 10 B by 6 B', true, undefined])
+  writeFileSync(one.saved, 'yours')
+  await assert.rejects(rig.rpc('botFileUndo', { id: a.id, at: row.at }), /changed since/)
+  writeFileSync(one.saved, 'second')
+  await rig.rpc('botFileUndo', { id: a.id, at: row.at })
+  assert.equal(readFileSync(one.saved, 'utf8'), 'first week')
+  // a binary one, from a file of its own
+  const bytes = Buffer.from([0, 255, 254, 13, 10, 0])
+  writeFileSync(join(dirname(one.saved), 'pic.bin'), bytes)
+  await A({ name: 'week.md', path: join(dirname(one.saved), 'pic.bin') })
+  assert.ok(readFileSync(one.saved).equals(bytes))
+  symlinkSync(join(rig.home, 'elsewhere'), join(dirname(one.saved), 'link.md'))
+  await assert.rejects(A({ name: 'link.md', text: 'x' }), /is a link there/)
+  mkdirSync(join(dirname(one.saved), 'dir.md'))
+  await assert.rejects(A({ name: 'dir.md', text: 'x' }), /is a folder there/)
+  await assert.rejects(A({ name: 'inbox', text: 'x' }), /not its inbox/)
+  assert.ok(!existsSync(join(rig.home, 'elsewhere')))
 })
 
 // A93: a bot's write over a file is as recoverable as its delete

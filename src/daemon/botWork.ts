@@ -7,7 +7,7 @@ import { isPic } from './botAttach.ts'
 import type { ChildProcess } from 'node:child_process'
 import { execFile, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { chmodSync, closeSync, constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, type Stats, statSync, writeFileSync } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -716,6 +716,13 @@ export function botWrite(o: { bot?: string; botChat?: string; path?: string; tex
   const seen = readTo.get(`${b.id} ${p}`)
   const got = seen?.size === was.size && seen.mtimeMs === was.mtimeMs ? seen.to : 0
   if (was.size > READ_MAX && got < was.size) throw new Error(`${o.path} has ${kb(was.size)} and you read ${got ? `its first ${kb(got)}` : 'none of it as it is now'}: read it all first (laki_bot_read, from next), or write another file`)
+  const replaced = writeOver(b, o.botChat, p, was, text)
+  readMark(b, p, [0, Buffer.byteLength(text)])
+  return { wrote: p, bytes: Buffer.byteLength(text), ...(replaced && { replaced }) }
+}
+// a file of a bot's written over (its folders', its artifacts': art): a copy of the old one in the Trash first (none:
+// nothing written), whole or not at all, a line in its Activity that botFileUndo reads. What it replaced, in words
+function writeOver(b: Bot, chat: string | undefined, p: string, was: Stats, data: string | Buffer, art?: true) {
   let copy = ''
   if (was.size) {
     try {
@@ -727,20 +734,18 @@ export function botWrite(o: { bot?: string; botChat?: string; path?: string; tex
     }
   }
   const mode = was.mode & 0o7777
-  writeAtomic(p, text, mode)
-  readMark(b, p, [0, Buffer.byteLength(text)])
-  if (copy) {
-    const own = (() => { try { return aiTurn(turnChat(b.id, o.botChat)).own } catch { return false } })()
-    botAct(b.id, { kind: 'file', label: `${line(basename(p), 60)} replaced, ${kb(was.size)} by ${kb(Buffer.byteLength(text))}`, origin: own ? 'your message' : 'on its own', file: { path: p, copy, mode, hash: hashOf(text) } })
-  }
-  return { wrote: p, bytes: Buffer.byteLength(text), ...(copy && { replaced: `${kb(was.size)}: the old one is in the Trash` }) }
+  writeAtomic(p, data, mode)
+  if (!copy) return undefined
+  const own = (() => { try { return aiTurn(turnChat(b.id, chat)).own } catch { return false } })()
+  botAct(b.id, { kind: 'file', label: `${line(basename(p), 60)} replaced, ${kb(was.size)} by ${kb(Buffer.byteLength(data))}`, origin: own ? 'your message' : 'on its own', file: { path: p, copy, mode, hash: hashOf(data), ...(art && { art }) } })
+  return `${kb(was.size)}: the old one is in the Trash`
 }
 // its Activity's Undo (the user's): the old file back, only while the one it wrote is as it was
 export function botFileUndo(o: { id?: string; at?: number }) {
   const b = findBot(o.id)
   const f = botActFile(b.id, Number(o.at))
   if (!f) throw new Error('nothing to undo there')
-  const p = pathIn(b, f.path, { write: true })
+  const p = f.art && dirname(f.path) === artDir(b.id) && !lstatSync(f.path, { throwIfNoEntry: false })?.isSymbolicLink() ? f.path : pathIn(b, f.path, { write: true }) // art: A137, straight in its artifacts, never its inbox
   if (!existsSync(f.copy)) throw new Error(`the old ${basename(p)} isn't in the Trash any more`)
   if (!existsSync(p) || hashOf(readFileSync(p)) !== f.hash) throw new Error(`${basename(p)} changed since: not undone (the old one is ${f.copy})`)
   writeAtomic(p, readFileSync(f.copy), f.mode)
@@ -767,7 +772,7 @@ export function botFileAct(o: { id?: string; op?: string; path?: string; to?: st
 // ---------- artifacts: the files a bot keeps (<its folder>/artifacts), from text or a file of its folders or artifacts;
 // files another bot sent it under from/<sender>/<day>/
 export const artDir = (id: string) => join(botDir(id), 'artifacts')
-export function botArtifact(o: { bot?: string; name?: string; text?: string; path?: string }) {
+export function botArtifact(o: { bot?: string; botChat?: string; name?: string; text?: string; path?: string }) {
   const b = mine(o.bot)
   const asked = basename(String(o.name ?? o.path ?? '')).normalize('NFC')
   const name = fileSafe(asked)
@@ -775,17 +780,22 @@ export function botArtifact(o: { bot?: string; name?: string; text?: string; pat
   if (name.toLowerCase() === 'inbox') throw new Error('not its inbox: another name') // A25
   mkdirSync(artDir(b.id), { recursive: true, mode: 0o700 })
   const to = name === asked ? join(artDir(b.id), name) : freeIn(artDir(b.id), name) // A95: the same name again replaces it; one cleaned to another's never does
+  let data: Buffer
   if (o.path !== undefined) {
     const from = pathIn(b, o.path, { own: true })
     if (statSync(from).size > FILE_MAX) throw new Error(`over ${FILE_MAX >> 20} MB`)
-    copyFileSync(from, to)
+    data = readFileSync(from)
   } else {
-    const text = String(o.text ?? '')
-    if (!text) throw new Error('what to save (text, or a path)')
-    if (Buffer.byteLength(text) > FILE_MAX) throw new Error(`over ${FILE_MAX >> 20} MB`)
-    writeFileSync(to, text)
+    data = Buffer.from(String(o.text ?? ''))
+    if (!data.length) throw new Error('what to save (text, or a path)')
+    if (data.length > FILE_MAX) throw new Error(`over ${FILE_MAX >> 20} MB`)
   }
-  return done({ saved: to })
+  const was = lstatSync(to, { throwIfNoEntry: false })
+  if (!was) return writeFileSync(to, data), done({ saved: to })
+  if (!was.isFile()) throw new Error(`${name} is a ${was.isDirectory() ? 'folder' : 'link'} there: another name`)
+  if (was.size === data.length && readFileSync(to).equals(data)) return { saved: to, same: true }
+  const replaced = writeOver(b, o.botChat, to, was, data, true) // A137: as recoverable as laki_bot_write's
+  return done({ saved: to, ...(replaced && { replaced }) })
 }
 // whose storage folders it reads: the workspaces it started, and the ones you gave it (A114: while given, none Recording mode hides)
 const storesOf = (b: Bot) => state.workspaces.filter(w => w.storage && (w.fromBot?.id === b.id || (w.keptBy?.id === b.id && !hidden(w))))
