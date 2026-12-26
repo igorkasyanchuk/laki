@@ -2,11 +2,12 @@
 // each kind alone; Recording mode leaves a private workspace's out; an agent can't call it (gates.ts)
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { diffHits } from '../src/daemon/omni.ts'
 import { fresh, until } from './helpers.ts'
+import { docx } from './office.ts'
 
 test("diffHits: a changed line with its line in the new file, a line taken out, a path; a file's /dev/null side never", () => {
   const d = ['diff --git a/src/cart.ts b/src/cart.ts', '--- a/src/cart.ts', '+++ b/src/cart.ts', '@@ -3 +3,2 @@', '-const ROUNDING = 1', '+const rounding = 2', '+// rounding again', 'diff --git a/rounding.md b/rounding.md', '--- /dev/null', '+++ b/rounding.md', '@@ -0,0 +1 @@', '+notes'].join('\n')
@@ -76,4 +77,41 @@ test("omniSearch: a new (untracked) file's lines are found at their line; a bina
   assert.deepEqual(r.hits.map((h: any) => [h.path, h.line, h.text]).sort(), [['notes.txt', 2, 'the quokkaline lives here'], ['odd "name".txt', 1, 'a quokkaline in an odd name']])
   // a path still matches, binary or not
   assert.deepEqual((await rig.rpc('omniSearch', { q: 'blob.bin', kinds: ['diff'] })).hits.map((h: any) => h.path), ['blob.bin'])
+})
+
+test('F124: artifacts: a Markdown and a Word file by their words, a file by its name; a link, a FIFO and scratch/ never; a private workspace\'s hidden; a deleted one\'s kept; 300 files in time, then let go', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'audit' })
+  const dir: string = await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).storage, 'its storage folder')
+  for (const d of ['reports', 'scratch', 'chats']) mkdirSync(join(dir, d), { recursive: true })
+  writeFileSync(join(dir, 'reports/audit.md'), '# Audit\n\nThe quokka cache is stale, key sk-ant-api03-fakefakefakefakefakefakefakefake\n')
+  writeFileSync(join(dir, 'reports/page.html'), '<style>quokka</style><h1>Wombat <b>notes</b></h1>')
+  writeFileSync(join(dir, 'reports/note.docx'), docx('# Plan', 'Numbats ship it.'))
+  writeFileSync(join(dir, 'scratch/a.md'), 'quokka')
+  writeFileSync(join(dir, 'chats/a.md'), 'quokka')
+  writeFileSync(join(rig.home, 'out.md'), 'quokka')
+  symlinkSync(join(rig.home, 'out.md'), join(dir, 'reports/link.md'))
+  execFileSync('mkfifo', [join(dir, 'reports/pipe.md')])
+  const find = async (q: string) => (await rig.rpc('omniSearch', { q, kinds: ['artifact'], wait: 3000 })).hits
+  const hits = await find('quokka CACHE')
+  assert.deepEqual(hits.map((h: any) => [h.kind, h.ws, h.path, h.line]), [['artifact', ws.id, 'reports/audit.md', 3]])
+  assert.ok(!hits[0].text.includes('fakefakefake'), 'a key masked')
+  assert.deepEqual((await find('quokka')).map((h: any) => h.path), ['reports/audit.md'])
+  assert.deepEqual((await find('wombat notes')).map((h: any) => [h.path, h.line]), [['reports/page.html', undefined]])
+  assert.deepEqual((await find('numbats ship')).map((h: any) => h.path), ['reports/note.docx'])
+  assert.deepEqual((await find('page.html')).map((h: any) => [h.path, h.text]), [['reports/page.html', '']])
+  await rig.rpc('wsSet', { id: ws.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  assert.deepEqual(await find('quokka'), [])
+  await rig.rpc('settingsSet', { recording: false })
+  for (let i = 0; i < 300; i++) writeFileSync(join(dir, `reports/n${i}.md`), `${'words '.repeat(2000)}\nneedle${i}\n`)
+  const t0 = Date.now()
+  const r = await rig.rpc('omniSearch', { q: 'needle299', kinds: ['artifact'] })
+  assert.ok(Date.now() - t0 < 1500, `${Date.now() - t0} ms`)
+  assert.ok(r.hits.length === 1 || r.late?.includes('artifact'), 'found, or said to be cut by time')
+  for (let i = 0; i < 300; i++) rmSync(join(dir, `reports/n${i}.md`))
+  await rig.rpc('wsRm', { id: ws.id, force: true })
+  const kept = await until(async () => (l => l.length && l)(await find('quokka')), 'the kept one')
+  assert.deepEqual(kept.map((h: any) => [h.path, h.name, !!h.dir]), [['reports/audit.md', 'audit', true]])
 })

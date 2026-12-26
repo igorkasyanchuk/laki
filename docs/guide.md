@@ -2774,7 +2774,8 @@ Settings › Keys.
 
 Its pills search more than chats: *All* looks everywhere at once, *Specs & Notes* your specs' and brainstorms' text and
 your notes (with those Labs on), *Diffs* every live workspace's changes against its base (a file's path, or a line it
-adds or takes out; Enter opens its Review at that file). ←→ on an empty box (⌥←→ otherwise) picks a pill; what isn't
+adds or takes out; Enter opens its Review at that file), *Artifacts* the Markdown, HTML, text, CSV, JSON and Word files agents left
+in Artifacts, archived and deleted workspaces' kept ones too (Enter opens the file at that line; the newest 300, up to 1 MB each). ←→ on an empty box (⌥←→ otherwise) picks a pill; what isn't
 back in 200 ms is left out, said as *More…*.
 
 Each Claude Code, Codex and Pi tab has a *Terminal | Reader* switch: in the tab bar, or in a split pane's header (never over the terminal). Reader shows its chat as a

@@ -12,9 +12,10 @@ const PILLS: [string, OmniKind[] | undefined][] = [
   ['Chats', ['chat']],
   ['Specs & Notes', ['spec', 'note']],
   ['Diffs', ['diff']],
+  ['Artifacts', ['artifact']],
 ]
 // the hits' places: a workspace (a chat's or a diff's), Notes, Specs & Brainstorms; in the order their first hit came
-const placeOf = (h: OmniHit) => (h.kind === 'chat' ? `ws:${h.chat.ws}` : h.kind === 'diff' ? `diff:${h.ws}` : h.kind)
+const placeOf = (h: OmniHit) => (h.kind === 'chat' ? `ws:${h.chat.ws}` : h.kind === 'diff' ? `diff:${h.ws}` : h.kind === 'artifact' ? `art:${h.dir ? 'deleted ' : ''}${h.name}` : h.kind)
 // the hits by place, in the order shown; flatOf: the rows the arrows walk
 const groupsOf = (hits: OmniHit[]) => [...new Set(hits.map(placeOf))].map(place => ({ place, hits: hits.filter(h => placeOf(h) === place) }))
 const flatOf = (hits: OmniHit[]) => groupsOf(hits).flatMap(g => g.hits)
@@ -23,8 +24,8 @@ const flatOf = (hits: OmniHit[]) => groupsOf(hits).flatMap(g => g.hits)
 // more with LONG_MS), diffs (the worktrees whose diff came back, of those searched)
 type Found = { hits: OmniHit[]; more?: OmniKind[]; late?: OmniKind[]; diffs?: { searched: number; of: number } }
 const LONG_MS = 3000 // omni.ts OMNI_WAIT
-const KIND_WORD: Record<OmniKind, string> = { chat: 'chats', note: 'notes', spec: 'specs', diff: 'changes' }
-const ORDER: OmniKind[] = ['chat', 'note', 'spec', 'diff']
+const KIND_WORD: Record<OmniKind, string> = { chat: 'chats', note: 'notes', spec: 'specs', diff: 'changes', artifact: 'artifacts' }
+const ORDER: OmniKind[] = ['chat', 'note', 'spec', 'diff', 'artifact']
 
 export function ChatSearch(p: {
   search: (q: string, kinds?: OmniKind[], wait?: number) => Promise<Found>
@@ -35,6 +36,7 @@ export function ChatSearch(p: {
   onNote?: (id: string) => void
   onSpec?: (h: Extract<OmniHit, { kind: 'spec' }>) => void
   onDiff?: (ws: string, path: string) => void
+  onArtifact?: (h: Extract<OmniHit, { kind: 'artifact' }>) => void // F124
   onClose: () => void
 }) {
   const [q, setQ] = useState('')
@@ -85,11 +87,12 @@ export function ChatSearch(p: {
     if (h.kind === 'chat') return !p.archived(h.chat.ws) && close(() => p.onOpen(h.chat))
     if (h.kind === 'note') return p.onNote && close(() => p.onNote!(h.id))
     if (h.kind === 'spec') return p.onSpec && close(() => p.onSpec!(h))
+    if (h.kind === 'artifact') return p.onArtifact && close(() => p.onArtifact!(h))
     return p.onDiff && close(() => p.onDiff!(h.ws, h.path))
   }
   const when = (at?: number) => (at ? new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...hc() }) : '')
-  const head = (place: string) => (place.startsWith('ws:') ? p.wsName(place.slice(3)) : place.startsWith('diff:') ? `${p.wsName(place.slice(5))} · its changes` : place === 'note' ? 'Notes' : 'Specs & Brainstorms')
-  const lb = useListbox(flat.length, i, 'Search chats, specs, notes and changes')
+  const head = (place: string) => (place.startsWith('ws:') ? p.wsName(place.slice(3)) : place.startsWith('diff:') ? `${p.wsName(place.slice(5))} · its changes` : place.startsWith('art:') ? `${place.slice(4).replace(/^deleted (.*)/, '$1, deleted')} · its artifacts` : place === 'note' ? 'Notes' : 'Specs & Brainstorms')
+  const lb = useListbox(flat.length, i, 'Search chats, specs, notes, changes and artifacts')
   let k = -1
   return (
     <div className="overlay top" onMouseDown={e => e.target === e.currentTarget && p.onClose()}>
@@ -98,7 +101,7 @@ export function ChatSearch(p: {
           autoFocus
           value={q}
           {...lb.box}
-          placeholder="Search chats, specs, notes and changes"
+          placeholder="Search chats, specs, notes, changes and artifacts"
           spellCheck={false}
           onChange={e => setQ(e.target.value)}
           onKeyDown={e => {
@@ -138,8 +141,8 @@ export function ChatSearch(p: {
                   return (
                     <div key={`${g.place}${n}`} className={sel} onMouseEnter={() => setI(n)} {...lb.row(n, () => open(h))}>
                       <Icon name={h.kind === 'note' ? 'note' : h.kind === 'spec' ? 'spec' : 'file'} />
-                      <span className="cs-text">{h.kind === 'diff' ? h.text || h.path : `${h.title}${h.text ? ` · ${h.text}` : ''}`}</span>
-                      <span className="cs-where small muted">{h.kind === 'diff' ? `${h.path}${h.line ? `:${h.line}` : ''}${h.gone ? ' (taken out)' : ''}` : when(h.at)}</span>
+                      <span className="cs-text">{h.kind === 'diff' || h.kind === 'artifact' ? h.text || h.path : `${h.title}${h.text ? ` · ${h.text}` : ''}`}</span>
+                      <span className="cs-where small muted">{h.kind === 'diff' ? `${h.path}${h.line ? `:${h.line}` : ''}${h.gone ? ' (taken out)' : ''}` : h.kind === 'artifact' ? `${h.path}${h.line ? `:${h.line}` : ''} · ${when(h.at)}` : when(h.at)}</span>
                     </div>
                   )
                 const c = h.chat

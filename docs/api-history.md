@@ -469,3 +469,4 @@ needs no bump: `settingsSet` keeps any field.
 460: `issueList`'s `q` (words or a number, closed too) and `count` (with how many are open) (F120)
 461: `overlapCheck`'s and `overlaps`' `migration`: two that clash by number or order (F121)
 462: `checkOne`: a test the last Done check found failing, run alone; `fails.tests`' `cmd` and `now` (F122)
+463: `omniSearch`'s `artifact` kind (F124; cap `omni.artifact`)

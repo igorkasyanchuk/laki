@@ -67,6 +67,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Typing `#login` finds an issue of any age: past the newest 50, GitHub's (or GitLab's) own search adds the rest under *Older*, a number finds a closed one too. Laki AI and bots search them all, and say how many are open.
 - Two agents that add a migration with the same number, or one that sorts before what landed on the base, are told while both still work: the overlap radar, *Check overlaps*, `laki overlaps` and Ship's sheet name both files, and one click asks the agent to renumber.
 - A failed test runs alone from the Done check's card (▶, or *Run these 3*), without the whole suite: Laki knows the command for node:test, Jest, Vitest, pytest, RSpec and Go, or takes your project's (`testOne` in `.laki.json`). Its agent is told the same command.
+- Search everywhere (⌥⌘F) finds what agents wrote in Artifacts too: Markdown, HTML, text, CSV, JSON and Word files of live, archived and deleted workspaces, opened at the line. `laki search --in artifacts`, Laki AI and bots as well.
+- A bot can start a workspace or a tab with files (a screenshot, a table, another agent's report): the agent has them from its first turn, instead of asking where they are.
 
 ## 0.112.0 · Dec 26, 2026
 

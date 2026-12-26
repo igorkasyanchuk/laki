@@ -149,7 +149,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               run: the run script (a dev server), or that script in a tab of its own
   laki overlaps [<ws>|.] [--json]              who else edits the same lines of a file now (another worktree of the project, or its base since), and how to tell them
   laki path <ws|.> [--storage] [--json]       the workspace's folder (--storage: its storage folder), one line: cd "$(laki path fix-login)"
-  laki search <words> [--in chats,notes,specs,diffs] [--json]   Search everywhere: a line a hit (where, when or file:line, its words) and its laki:// link
+  laki search <words> [--in chats,notes,specs,diffs,artifacts] [--json]   Search everywhere: a line a hit (where, when or file:line, its words) and its laki:// link
   laki logs [-n 100] [-f] [--app] [--grep <word>]   the end of the daemon's log (--app: the app's), redacted; -f follows it (no daemon needed; yours only)
   laki browser [<ws>] open [url|/path] | screenshot [<css>] [--full] | click <css> | fill <css> <text> | text [--expect-url <url|/path>]
   laki browser [<ws>] hover <css> | press <key> | scroll [<css>] [--by <px>] [--to top|bottom] | select <css> <option> | check <css> [--off] | drag <css> <css>

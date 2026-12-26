@@ -579,11 +579,12 @@ export const usageRow = (rows: AgentUsage[] | undefined, agent?: string, account
 // Search chats' hit (meters.ts chatSearch): its workspace and tab (none: a closed tab's chat), the tab's name and agent,
 // when it was said, who said it, 160 characters around the words, the transcript line's id (claude's uuid, else L<n>)
 // Search everywhere (daemon/omni.ts): a chat's line, a note, a spec or brainstorm, a line or a file of a live diff
-export type OmniKind = 'chat' | 'note' | 'spec' | 'diff'
+export type OmniKind = 'chat' | 'note' | 'spec' | 'diff' | 'artifact'
 export type OmniHit =
   | { kind: 'chat'; chat: ChatHit }
   | { kind: 'note'; id: string; title: string; text: string; at: number }
   | { kind: 'spec'; project: string; planKind: PlanKind; slug: string; title: string; text: string; at: number }
+  | { kind: 'artifact'; ws: string; name: string; dir?: string; path: string; text: string; line?: number; at: number } // F124: dir: a deleted workspace's kept folder (name: whose)
   | { kind: 'diff'; ws: string; path: string; text: string; line?: number; gone?: true } // gone: a line it takes out
 export type ChatHit = { ws: string; tab?: string; name: string; agent: string; at?: number; who: 'you' | 'agent' | 'tool'; text: string; id: string }
 export type SetupFail = { code: number; tab: string; at: number; lines: string[] } // F82: its setup script ended so, in that tab, its last lines (redacted)
@@ -2503,7 +2504,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 462
+export const API = 463
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

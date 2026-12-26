@@ -227,16 +227,16 @@ async function logs() {
   await new Promise(() => {}) // until Ctrl-C
 }
 
-// laki search <words> [--in chats,notes,specs,diffs]: Search everywhere (the daemon's omniSearch), a line a hit: its
+// laki search <words> [--in chats,notes,specs,diffs,artifacts]: Search everywhere (the daemon's omniSearch), a line a hit: its
 // kind, where, when or file:line, a few of its words, and a laki:// link where one opens it (a chat's tab, a diff's
 // workspace). A kind cut by time is asked once more with the longer wait, as the window does. The user's: from an
 // agent's tab the daemon refuses it (gates.ts), and that's said
 async function search(q: string) {
-  if (!q.trim()) throw new Error('usage: laki search <words> [--in chats,notes,specs,diffs] [--json]')
-  const KINDS: Record<string, OmniKind> = { chats: 'chat', chat: 'chat', notes: 'note', note: 'note', specs: 'spec', spec: 'spec', diffs: 'diff', diff: 'diff' }
+  if (!q.trim()) throw new Error('usage: laki search <words> [--in chats,notes,specs,diffs,artifacts] [--json]')
+  const KINDS: Record<string, OmniKind> = { chats: 'chat', chat: 'chat', notes: 'note', note: 'note', specs: 'spec', spec: 'spec', diffs: 'diff', diff: 'diff', artifacts: 'artifact', artifact: 'artifact' }
   const asked = list(flags.in)
   const bad = asked.filter(k => !KINDS[k])
-  if (bad.length) throw new Error(`--in ${bad.join(',')}? chats, notes, specs or diffs`)
+  if (bad.length) throw new Error(`--in ${bad.join(',')}? chats, notes, specs, diffs or artifacts`)
   const kinds = asked.length ? [...new Set(asked.map(k => KINDS[k]))] : undefined
   let r = await rpc('omniSearch', { q, ...(kinds && { kinds }), from: caller() })
   if (r.late?.length) {
@@ -255,6 +255,8 @@ async function search(q: string) {
         ? [`note  ${h.title}  ${day(h.at)}  ${h.text}`]
         : h.kind === 'spec'
           ? [`spec  ${v.projects.find(p => p.id === h.project)?.name ?? h.project} › ${h.title}  ${day(h.at)}  ${h.text}`]
+          : h.kind === 'artifact'
+            ? [`artifact  ${h.name}${h.dir ? ' (deleted)' : ''}  ${h.path}${h.line ? `:${h.line}` : ''}  ${h.text}`, ...(h.dir ? [] : [`laki://ws/${encodeURIComponent(h.ws)}`])]
           : [`diff  ${wsName(h.ws)}  ${h.path}${h.line ? `:${h.line}` : ''}${h.gone ? ' (taken out)' : ''}  ${h.text}`, `laki://ws/${encodeURIComponent(h.ws)}`]
   if (!r.hits.length) return console.log(`nothing found for ${q}`)
   console.log(r.hits.map(h => line(h).map((x, i) => (i ? `  ${x}` : x.trimEnd())).join('\n')).join('\n'))

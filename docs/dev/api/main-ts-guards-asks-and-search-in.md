@@ -12,7 +12,7 @@
   (`windowAsk`), a command in a new terminal tab (`cmdAsk`: no hidden characters, short enough to show whole). Each is a
   card in Laki's window (widgets.ts `answered`); no window, no answer or a no: refused. A call with no agent caller (yours)
   never asks.
-- `omni.ts`: `omniSearch` (⌥⌘F's All): the chats (meters.ts `chatSearch`), Notes, Specs & Brainstorms (their README.md)
+- `omni.ts`: `omniSearch` (⌥⌘F's All): the chats (meters.ts `chatSearch`), Notes, Specs & Brainstorms (their README.md), Artifacts (`omniArt.ts` `artHits`: storage folders' text and Word files, live, archived and kept; the newest 300, 16 MB of text kept 5 minutes)
   and each live worktree's diff against its base (a path, or a line it adds or takes out; `diffHits`), `OMNI_EACH` (20) of
   each at most (`more`: a kind with more), the whole within `OMNI_MS` (200 ms) or the `wait` asked for, up to `OMNI_WAIT`
   (3 s): a kind cut by time comes back `late`, with what it had by then (the window asks those once more, longer). Recording mode:

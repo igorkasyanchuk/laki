@@ -822,7 +822,7 @@ export function Pages({ app }: { app: AppCtx }) {
 
 // the dialogs over everything (and the keys overlay, between them as it always was)
 export function Dialogs({ app }: { app: AppCtx }) {
-  const { addTimer, byId, call, notesOn, specsOn, reviewGo, checking, copy, dialog, done, earn, extInserts, gated, prAct, setAuto, hereCtx, live, narrow, newTab, newWs, overlapsAt, panelApi, prFix, projOf, radarKey, radarOf, restart, selectTab, setDialog, setOverlapsAt, setRadarHid, setSideOpen, setTimer, settings, setVideo, setShows, setWsId, showNew, tab, timers, toast, touch, view, ws, setRead, restore, updateWs } = app
+  const { addTimer, byId, call, notesOn, specsOn, reviewGo, checking, copy, dialog, done, earn, extInserts, gated, prAct, setAuto, hereCtx, live, narrow, newTab, newWs, overlapsAt, panelApi, prFix, projOf, radarKey, radarOf, restart, selectTab, setDialog, setOverlapsAt, setRadarHid, setSideOpen, setTimer, settings, setVideo, setShows, setWsId, showNew, tab, timers, toast, touch, view, ws, setRead, restore, updateWs, inBrowser, inViewer, openFile, setArtView, showPanel } = app
   const shipStays = !app.narrow && hasCap(view, 'ship.steps') // V106: the sheet shows its steps
   useBriefs(ws?.id, dialog === 'palette' && briefsHere(view, ws)) // ⌘K's Briefs: <title>, read as it opens
   useDesktopSync(view, ws) // Desktops (Labs): a new project's desktop, the open workspace's followed
@@ -899,13 +899,20 @@ export function Dialogs({ app }: { app: AppCtx }) {
         chats={q => call('chatSearch', { q })} onChat={openHit} {...(notesOn && { notes: (q: string) => call('noteList', { q }), onNote: (note: string) => setDialog({ note }) })} memory={[...(view.projects.find(x => x.id === ws.project)?.memory ?? []).map(m => ({ text: m.text, project: ws.project })), ...(settings.memory ?? []).map(m => ({ text: m.text }))]} onMemory={proj => setDialog(proj ? { project: proj, tab: 'memory' } : { section: 'memory' })} />}
       {dialog === 'chats' && (
         <ChatSearch
-          search={(q, kinds, wait) => call<{ hits: OmniHit[]; more?: OmniKind[]; late?: OmniKind[]; diffs?: { searched: number; of: number } }>('omniSearch', { q, ...(wait && { wait }), kinds: kinds ?? [...(['chat', 'diff'] as OmniKind[]), ...(notesOn ? (['note'] as OmniKind[]) : []), ...(specsOn ? (['spec'] as OmniKind[]) : [])] })}
+          search={(q, kinds, wait) => call<{ hits: OmniHit[]; more?: OmniKind[]; late?: OmniKind[]; diffs?: { searched: number; of: number } }>('omniSearch', { q, ...(wait && { wait }), kinds: kinds ?? [...(['chat', 'diff', ...(hasCap(view, 'omni.artifact') ? ['artifact'] : [])] as OmniKind[]), ...(notesOn ? (['note'] as OmniKind[]) : []), ...(specsOn ? (['spec'] as OmniKind[]) : [])] })}
           wsName={id => (w => (w ? wsName(w) : id))(view.workspaces.find(w => w.id === id))}
           archived={id => !!view.workspaces.find(w => w.id === id)?.archived}
           onOpen={openHit}
           onNote={notesOn ? note => setDialog({ note }) : undefined}
           onSpec={specsOn ? h => setDialog({ specs: h.project, kind: h.planKind, slug: h.slug }) : undefined}
           onDiff={(id, path) => (w => w && (reviewGo(w), reviewFileGo(id, path)))(view.workspaces.find(w => w.id === id))}
+          onArtifact={h => {
+            // at its line in the side panel; a page, a Word file and an archived workspace's in the viewer; a deleted one's where they're kept
+            const w = h.dir ? undefined : view.workspaces.find(w => w.id === h.ws)
+            if (!w) return setDialog({ section: 'resources' })
+            if (w.archived || !h.line) return inViewer(h.path) ? setArtView({ ws: w.id, path: h.path }) : inBrowser(w, h.path)
+            setWsId(w.id), openFile({ ws: w.id, path: h.path, storage: true, line: h.line }), showPanel('files')
+          }}
           onRestore={h => void restore(h.ws).then(() => openHit(h))}
           onClose={() => setDialog(null)}
         />
