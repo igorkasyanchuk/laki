@@ -43,6 +43,8 @@ export async function endLeft(home: string, ms = 10_000) {
   const was = left(home)
   signal(was, 'SIGTERM')
   let now = was
+  await new Promise(r => setTimeout(r, 1000))
+  signal((now = left(home)), 'SIGTERM') // R176: a pty host with terminals takes the second one
   for (const till = Date.now() + ms; now.length && Date.now() < till; now = left(home)) await new Promise(r => setTimeout(r, 250))
   signal(now, 'SIGKILL')
   for (let i = 0; now.length && i < 20; i++, now = left(home)) await new Promise(r => setTimeout(r, 250))

@@ -207,6 +207,7 @@ async function main() {
     // its daemon (this temp world's: daemon.json's pid) stops as on a SIGTERM, its pty host and agents with it
     if (daemonPid)
       try {
+        writeFileSync(join(data, 'stop-all'), String(daemonPid)) // R176: its terminals too (conn.ts stopAllMark)
         process.kill(daemonPid, 'SIGTERM')
         await until(
           () => {

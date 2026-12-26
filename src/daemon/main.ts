@@ -19,7 +19,7 @@ import { chatCtx } from '../shared/promptHistory.ts'
 import { aiAllow, aiRewind, aiMerge, aiRelay, aiShip, aiBackends, aiBackendTest, aiHooks, aiResume, aiWake, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats } from './ai.ts'
 import { voiceLiveChunk, voiceModels, voiceSpend, voiceSuggest, voiceText, voiceWords } from './voice.ts'
 import { planChat, specPrompt } from '../shared/plans.ts'
-import { keepAsked, rotateLog, writeAtomic } from '../shared/conn.ts'
+import { allAsked, rotateLog, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
 import * as clientLogMod from './clientLog.ts'
 import { HostPty, ptyClose, ptyEarly, ptyGone, ptyOn, ptySent } from './ptyHost.ts'
@@ -2588,7 +2588,7 @@ function shutdown(keep: unknown = false) {
   for (const o of [process.stdout, process.stderr]) ends.push(new Promise(r => o.write('', r)))
   void Promise.race([Promise.all(ends), new Promise(r => setTimeout(r, grace))]).then(() => (uninstallMod.wipe(), backupMod.apply(), restoring && rmSync(lockPath, { force: true }), process.exit(0))) // B3: the data folder too, when Uninstall Laki said so; a restore's data moved in
 }
-process.on('SIGTERM', () => shutdown(keepAsked())) // conn.ts stopDaemon: the app's Restart over a daemon that refuses its call keeps the terminals
+process.on('SIGTERM', () => shutdown(!allAsked())) // R176: a stray one leaves the pty host's terminals running; conn.ts stopAllMark (Quit Laki Completely, laki serve's) ends them too
 process.on('SIGINT', shutdown)
 if (inRig()) process.on('SIGUSR2', () => ptyClose(true)) // a test's daemon only (test/ptyhost.test.ts): its pty host connection dropped, as a bad frame drops it
 // a stdout or stderr whose reader is gone (a test's rig ended, laki serve | head): its lines dropped. Unheard, the EPIPE is an

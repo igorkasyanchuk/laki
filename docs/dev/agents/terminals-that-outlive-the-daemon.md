@@ -45,7 +45,7 @@ node-pty's children belong to the daemon (session.ts), so a crash or a restart e
   third (`slow`); a connection dropped again leaves them to the next `regain`. What's told gone for a lost connection is
   never sent `forget`. While it's down, new tabs' terminals run in the daemon (`ptyTakes`). A test's
   daemon drops it on SIGUSR2 (main.ts, `inRig` only; test/ptyhost.test.ts).
-- **The host dies** (R175, `daemon/ptyDied.ts`): a SIGTERM (it says `quitting`, then waits up to 2 s, `LEAVE`, for the
+- **The host dies** (R175, `daemon/ptyDied.ts`): a SIGTERM taken (R176: the second; it says `quitting`, then waits up to 2 s, `LEAVE`, for the
   daemon to let go: `shellCwds` reads the shells' folders while they run) or a connection closed with its process gone
   (`regain`; the folders are then the last minute's). `gone(dead)` calls the `died` hook before any tab is told: the
   shells' screens saved, then each `HostPty.died` is `back` or `stays`, which core's `onExit` reads: no `closeTab`, no
@@ -66,11 +66,15 @@ node-pty's children belong to the daemon (session.ts), so a crash or a restart e
   `<data>/pty.json` (0600) keeps them by tab with the host's id, so hooks and `laki` calls stay the tab's own, and a
   turn under way (`status` running or waiting, `turnAt`: `ptyTurns` in changed()'s flush, written only as it changes),
   so an adopted agent mid-turn reads so (its queue waits for its Stop, workflows don't send) instead of idle.
-- **Stops.** A crash, a kill, and `shutdown { keep: true }` (`laki stop --keep`, the app's restart of an older daemon
-  after an update) leave the host's terminals running. So does `stopDaemon` (conn.ts: the SIGTERM of an app whose
-  `shutdown` the daemon refuses, another copy of Laki's): a signal can't say keep, so `<data>/stop-keep` does, with the
-  daemon's pid (`keepAsked`; removed once the daemon is gone). A plain `laki stop`, *Quit Laki Completely* and any other
-  SIGTERM end them and the host.
+- **Stops.** A crash, a kill, `shutdown { keep: true }` (`laki stop --keep`, the app's restart of an older daemon after an
+  update) and any plain SIGTERM (R176: a stray one, a logout) leave the host's terminals running. A signal can't say
+  which stop it is, so the ones that end them say it apart: `shutdown` without `keep` (`laki stop`, *Quit Laki
+  Completely*), SIGINT, and a SIGTERM after `<data>/stop-all` with the daemon's pid (`stopAllMark`, read once by `allAsked`:
+  `stopDaemon` with `keep` false, `laki serve`'s under a service manager, the tests' rig). `stopDaemon` still writes
+  `stop-keep` for a daemon of 0.112 or older, which ends them without it.
+  The host itself doesn't take one SIGTERM while terminals are at work: `ptyhost.log` has how many, and which `kill`,
+  `pkill`, `killall` or `launchctl` ran then with its parent (pid and name, never arguments); a second within 10 s ends it
+  (R175's way). The log is rotated as a daemon starts a host (`rotateLog`).
 - **Versions.** `PTY_PROTO` changes only when an older host can't serve a newer daemon (ops are added, never changed).
   A host of another version is quit and started again only when it holds no live terminal; until then it keeps the
   terminals it has, and new ones run in the daemon (R9: `ptyTakes`, the host's own protocol only). One started anew

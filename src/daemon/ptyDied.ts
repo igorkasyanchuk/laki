@@ -70,7 +70,7 @@ function tell(why: string, ts: Tab[], text: string) {
   try {
     void Promise.resolve(alertShow({ title: TITLE, text, choices: ['Details'], notify: true }, 'notice', 'Laki')).then(a => {
       if (a && 'choice' in a && a.choice === 'Details')
-        popupShow({ title: TITLE, body: `${why === 'SIGTERM' ? 'Something told it to stop (SIGTERM).' : `Why: ${plain(why)}.`} \`ptyhost.log\` in Laki's data folder has more.\n\n${ts.map(t => `- **${plain(where(t))} · ${plain(t.name)}**`).join('\n')}`, mode: 'modal' }, 'Laki').catch(e => log(`popup: ${(e as Error).message}`))
+        popupShow({ title: TITLE, body: `${why.startsWith('SIGTERM') ? `Something told it to stop (${plain(why)}).` : `Why: ${plain(why)}.`} \`ptyhost.log\` in Laki's data folder has more.\n\n${ts.map(t => `- **${plain(where(t))} · ${plain(t.name)}**`).join('\n')}`, mode: 'modal' }, 'Laki').catch(e => log(`popup: ${(e as Error).message}`))
     })
   } catch (e) {
     log(`its notice: ${(e as Error).message}`)

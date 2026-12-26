@@ -16,6 +16,7 @@ import { type Channel, channel, keyOf, PAGE } from '../src/daemon/e2e.ts'
 export const CURSOR_APP = ['Cursor', 'Grok Build'].find(n => existsSync(`/Applications/${n}.app`)) ?? 'Cursor'
 import '../scripts/leave-tab.ts'
 import { STARTER_ENV } from '../src/shared/env.ts'
+import { stopAllMark } from '../src/shared/conn.ts'
 import { historyPaths } from '../scripts/test-report.ts'
 
 // what started the tests (a terminal's GIT_CONFIG_PARAMETERS, GIT_DIR, npm's npm_*) never reaches a test's own git:
@@ -244,6 +245,7 @@ export async function fresh(t: TestContext, o: { setup?: string; config?: object
       rig.app = '' // that daemon's: a CLI's autostart gives none (S1)
       if (d.exitCode !== null || d.signalCode !== null) return // it stopped by itself (laki uninstall's)
       const gone = new Promise(r => d.once('exit', r))
+      stopAllMark(d.pid!, env.LAKI_HOME) // R176: its terminals too
       d.kill('SIGTERM')
       await gone
     },
@@ -304,6 +306,7 @@ export async function fresh(t: TestContext, o: { setup?: string; config?: object
     if (existsSync(join(env.LAKI_HOME, 'daemon.json'))) {
       const { pid } = rig.info()
       try {
+        stopAllMark(pid, env.LAKI_HOME)
         process.kill(pid, 'SIGTERM')
         await until(() => !running(pid), 'autostarted daemon gone').catch(() => {})
       } catch {}

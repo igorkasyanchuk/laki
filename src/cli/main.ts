@@ -10,7 +10,7 @@ import { StringDecoder } from 'node:string_decoder'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { snoozeOf } from '../shared/botSlash.ts'
-import { alive, daemonScript, dataDir, ensureDaemon, inTab, logTail, NO_START, rpc, rpcAny } from '../shared/conn.ts'
+import { alive, daemonScript, dataDir, ensureDaemon, inTab, logTail, NO_START, rpc, rpcAny, stopAllMark } from '../shared/conn.ts'
 import { diagRedact } from '../shared/secrets.ts'
 import { fenced, oneLine, untrusted } from '../shared/fence.ts'
 import { type Collision, overlapLines } from '../shared/overlap.ts'
@@ -439,6 +439,7 @@ async function serve(a: string[]) {
   if (!running) {
     await import(pathToFileURL(daemonScript()).href) // the daemon: in this process, so Ctrl-C or a service manager stops both
     for (let i = 0; i < 100 && !(await alive()); i++) await new Promise(r => setTimeout(r, 100))
+    stopAllMark(process.pid) // R176: a service manager's SIGTERM ends its terminals too
   }
   let r: Remote | undefined
   try {
