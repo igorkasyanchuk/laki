@@ -45,6 +45,27 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   })()`)
   const heardIn = () => js<boolean>('window.liveIn === true')
   const link = (url: string) => async () => w.webContents.send('deep-link', url)
+  // U171: in a box with `has` pictures already: one more, words, the caret at 3, the last picture big, 100%, Esc
+  const picsBig = async (at: string, box: string, had = 0) => {
+    const el = `document.querySelector(${JSON.stringify(box)})`
+    const pics = `document.querySelectorAll('${at} .prompt-image').length`
+    const said = await js<number>(`document.querySelectorAll('${at} :is(.rd-you, .ai-you)').length`)
+    for (let n = had; n < 2; n++) {
+      await js(`(async e => { const c = document.createElement('canvas'); c.width = 3000; c.height = 40 + ${n}; c.getContext('2d').fillRect(0, 0, 3000, 40); const d = new DataTransfer(); d.items.add(new File([await new Promise(ok => c.toBlob(ok))], 'pic${n}.png', { type: 'image/png' })); e.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })) })(${el})`)
+      await waitFor(() => js<boolean>(`${pics} === ${n + 1}`), `picture ${n + 1}`)
+    }
+    await js(`(e => { e.focus(); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, 'look closely'); e.dispatchEvent(new Event('input', { bubbles: true })); e.setSelectionRange(3, 3) })(${el})`)
+    await js(`document.querySelectorAll('${at} .prompt-image .prompt-open')[1].click()`)
+    await waitFor(() => js<boolean>("/ · 2 of 2$/.test(document.querySelector('.modal .modal-title')?.textContent ?? '') && !!document.querySelector('.modal .zoom-at')"), 'the second one big')
+    await js("[...document.querySelectorAll('.modal .zoom-ctl button')].find(b => b.textContent === '100%').click()")
+    await waitFor(() => js<boolean>("document.querySelector('.modal .zoom-at').textContent === '100%'"), 'its actual size')
+    await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))")
+    await waitFor(() => js<boolean>("!document.querySelector('.modal')"), 'it closed')
+    const now = await js<unknown[]>(`(e => [e.value, e.selectionStart, document.activeElement === e, ${pics}, document.querySelectorAll('${at} :is(.rd-you, .ai-you)').length])(${el})`)
+    if (JSON.stringify(now) !== JSON.stringify(['look closely', 3, true, 2, said])) throw new Error(`after it closed: ${JSON.stringify(now)}`)
+    for (let n = 2; n > 0; n--) await js(`document.querySelector('${at} .prompt-image button[aria-label="Remove"]').click()`), await waitFor(() => js<boolean>(`${pics} === ${n - 1}`), 'one taken off')
+    await js(`(e => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, ''); e.dispatchEvent(new Event('input', { bubbles: true })) })(${el})`)
+  }
   const key = (k: string, meta = false) => () => js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, metaKey: ${meta}, bubbles: true, cancelable: true }))`)
   // E3's flows: what you'd do, by its words (a menu's item, a dialog's button), a right click where you'd make one
   const q = JSON.stringify
@@ -1143,7 +1164,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await framed('scrolled by force'), await kept('scrolled by force')
       await js("document.getElementById('tall')?.remove()"), await w.webContents.removeInsertedCSS(css)
       await framed('its clip back')
-      await js(`document.querySelector('.bots-page .prompt-image button')?.click(), (e => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, ''); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector(${q(box)}))`)
+      await picsBig('.bots-page', box, 1)
+      await js(`document.querySelector('.bots-page .prompt-image button[aria-label="Remove"]')?.click(), (e => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, ''); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector(${q(box)}))`)
     }, () => js<boolean>("document.querySelector('.bots-page .ai-composer textarea')?.value === ''")],
     // A107: what its chat works on, over its box: the target and how much is checked; ✕ clears it
     ['bots-focus', async () => {
@@ -2189,6 +2211,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await nap(300)
     }, () => js<boolean>("(s => s.scrollHeight - s.scrollTop - s.clientHeight < 2)(document.querySelector('.reader-scroll'))")],
     ['reader-grow-off', () => js("(t => (Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ''), t.dispatchEvent(new Event('input', { bubbles: true })), t.blur()))(document.querySelector('.reader .rd-box textarea'))"), '.reader .rd-box textarea'],
+    // U171: two pictures attached, words typed, the caret mid-word: the second shown big, zoomed, Esc: all as it was, nothing sent
+    ['reader-pic', () => picsBig('.reader', '.reader .rd-box textarea'), async () => !(await has('.reader .rd-images'))],
     // U135: a file dropped on the box: a chip, nothing added as a project, no toast; ✕ takes it off
     ['reader-file', async () => {
       await js(`(d => (d.items.add(new File(['%PDF-1.4 small'], 'plan.pdf', { type: 'application/pdf' })), ['dragover', 'drop'].map(k => document.querySelector('.reader .rd-box').dispatchEvent(new DragEvent(k, { bubbles: true, cancelable: true, dataTransfer: d })))))(new DataTransfer()), 0`)

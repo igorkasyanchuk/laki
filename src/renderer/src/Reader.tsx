@@ -33,7 +33,7 @@ import { UiBlock } from './UiBlock'
 import { drafts, draftsDue, keepDraft, takeDraftPics } from './drafts'
 export { carryDraft, flushDraft } from './drafts' // App's, with the Reader's other names
 import type { Img } from './PromptInput'
-import { askSecret, FileChip, historyKey, keepFile, linesOf, longPaste, pastedFile, plainKey, richPaste, redrawn, SECRET_CMD, SecretChip, Thumb, useComplete, useHiddenPaste, usePromptHistory, withImages } from './PromptInput'
+import { askSecret, FileChip, historyKey, keepFile, linesOf, longPaste, pastedFile, plainKey, richPaste, redrawn, SECRET_CMD, SecretChip, Thumb, useBig, useComplete, useHiddenPaste, usePromptHistory, withImages } from './PromptInput'
 import { useSecretHint } from './secretHint'
 import { useImprove } from './Improve'
 import { OpinionButton } from './Opinion'
@@ -392,6 +392,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   // V20: pictures pasted or dropped in (imageSave, to its workspace's storage), thumbnails over the box, their paths
   // after the words as a prompt box's
   const [imgs, setImgs] = useState<Img[]>([])
+  const bigOf = useBig(imgs)
   const [imgErr, setImgErr] = useState('')
   useEffect(() => {
     // F38: one drawn on in a window this agent showed: here, not sent
@@ -822,10 +823,11 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
         {hidden.line}
         {imgErr && <p className="warn small rd-img-err">{imgErr}</p>}
         {taking > 0 && <p role="status" className="muted small rd-img-err">Attaching…</p>}
+        {bigOf.view}
         {imgs.length > 0 && (
           <div className="prompt-images rd-images">
             {imgs.map(i => i.secret ? <SecretChip key={i.path} name={i.secret} onRemove={() => setImgs(x => x.filter(y => y !== i))} /> : !i.url ? <FileChip key={i.path} path={i.path} size={i.size} far={i.far} onRemove={() => setImgs(x => x.filter(y => y !== i))} />
-              : <Thumb key={i.path} i={i} onRemove={() => setImgs(x => x.filter(y => y !== i))} onDraw={() => void redrawn(i, saveImg).then(k => k && setImgs(x => x.map(y => (y === i ? k : y))), (e: Error) => setImgErr(e.message))} />)}
+              : <Thumb key={i.path} i={i} onOpen={bigOf.open(i)} onRemove={() => setImgs(x => x.filter(y => y !== i))} onDraw={() => void redrawn(i, saveImg).then(k => k && setImgs(x => x.map(y => (y === i ? k : y))), (e: Error) => setImgErr(e.message))} />)}
           </div>
         )}
         {api.composer?.(tab)}

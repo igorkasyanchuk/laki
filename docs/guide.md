@@ -1951,7 +1951,7 @@ never the last prompt.
 In a plain folder (or without a worktree), whose own workspace is there already, an agent or a prompt makes another
 session beside it, in the same folder, named after the prompt; *No agent* gives the folder's own back. A new
 workspace is never hidden: a folded project or group holding it, or the one you were on, opens. The prompt:
-- paste a screenshot (⌘V), drop image files on it, or pick them with ＋; each shows as a thumbnail, and its path
+- paste a screenshot (⌘V), drop image files on it, or pick them with ＋; each shows as a thumbnail (a click shows it big before you send: ← → the others, the wheel or a pinch zooms, *100%*; Esc, and the box is as it was), and its path
   goes after your text. Any other file (a PDF, a log, a zip; up to 25 MB) goes the same way, as a chip with its name and
   size (✕ takes it off): Laki keeps a copy for the agent to open, for as long as pasted images (Settings › AI); a path
   with a space goes in quotes. A file over 25 MB (a picture over 20 MB) goes as its own path when the agent is on this

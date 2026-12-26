@@ -75,6 +75,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/scrolls.d.ts` | scroll calls typed as Chromium has them (a Promise back), so the typecheck refuses an effect that returns one |
 | `src/renderer/src/selectWidth.ts` | Frosted's customizable selects (appearance: base-select) as wide as their widest option: `--sel-w` per select whose width is its words', measured as options change (a MutationObserver, a frame at most every 100 ms); one sized by its CSS left alone; `data-own-w` when its width is `auto`, so its row keeps room for it; replaces frosted.css' hand list of selects kept native |
 | `src/renderer/src/color.ts` | P3 colors: hex ↔ OKLCH, `inP3`, `p3Boost` (themes.ts' `p3Sheet`) |
+| `src/renderer/src/zoom.ts` | U171: a big picture's wheel (`wheelZooms`: a mouse's zooms, a trackpad's pans) and its scale in its own pixels (`fullZoom`, `zoomPercent`) |
 | `src/renderer/src/keydown.ts` | `onKey`: App's keys in the capture phase (Settings › Keys' `bound`, an extension action's key, the fixed `act` map: ⌘1…⌘9, ⌘↑ ⌘↓, ⌘O, ⌘E, ⌘D, zoom); App's listener calls it once there's a view |
 | `src/renderer/src/Palette.tsx` | ⌘K: the palette (`Palette`, from panels.tsx) and App's items for it (`paletteItems`, built only while it shows) |
 | `src/renderer/src/TurnStrip.tsx` | a tab's kept turns (F1): the status bar's Turns for the focused agent tab (`TurnButton`, a list newest first), or a dot each under its pane with the status bar off (`TurnStrip`); changes, rewind, a workspace from one |

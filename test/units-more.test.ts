@@ -3015,3 +3015,12 @@ test('U154: ⌘W closes the topmost in sight: a page, nothing under another dial
   const all = { dialog: false, place: true, browser: false, preview: false, tab: true }
   assert.deepEqual([closeWhat({ ...all, dialog: true, preview: true, browser: true }), closeWhat({ ...all, dialog: true, place: false }), closeWhat({ ...all, browser: true, preview: true }), closeWhat({ ...all, preview: true }), closeWhat(all), closeWhat({ ...all, tab: false })], ['page', undefined, 'browser', 'preview', 'tab', undefined])
 })
+
+test('U171: a mouse’s wheel zooms a big picture, a trackpad’s two fingers move it, ⌘-scroll always zooms; 100% is a pixel to a pixel', async () => {
+  const { wheelZooms, fullZoom, zoomPercent } = await import('../src/renderer/src/zoom.ts')
+  const e = (o: object) => ({ ctrlKey: false, metaKey: false, deltaMode: 0, deltaX: 0, deltaY: 0, ...o })
+  assert.deepEqual([e({ deltaY: 120 }), e({ deltaY: -40 }), e({ deltaMode: 1, deltaY: 3 }), e({ metaKey: true, deltaY: 2.5 }), e({ ctrlKey: true, deltaY: 0.4 })].map(wheelZooms), [true, true, true, true, true])
+  assert.deepEqual([e({ deltaY: 4 }), e({ deltaY: 61.5 }), e({ deltaX: 3, deltaY: 80 })].map(wheelZooms), [false, false, false])
+  assert.deepEqual([fullZoom(3000, 1000), fullZoom(200, 200), fullZoom(1000, 1000), fullZoom(20_000, 1000), fullZoom(0, 0)], [3, 1, 1, 8, 1])
+  assert.deepEqual([zoomPercent(1, 3000, 1000), zoomPercent(3, 3000, 1000), zoomPercent(1, 200, 200)], [33, 100, 100])
+})
