@@ -717,3 +717,16 @@ test("#8: the Reader's list of your prompts: newest first, each its time and the
   assert.deepEqual(promptsOf(said, 'BUILD slow').map(r => r.i), [6])
   assert.deepEqual(promptsOf(said, 'nothing'), [])
 })
+
+test('U173: the Reader’s @ has the files first, six at most, the changed ones on top, then its workspaces and projects; a picked file names nobody', () => {
+  const ms = [{ token: 'fix-cart', label: 'Fix cart', sub: 'workspace · Shop', line: '@fix-cart is a workspace' }]
+  const files = ['src/a.ts', 'src/cart.ts', 'src/card.ts', 'src/cat.ts', 'src/call.ts', 'src/cap.ts', 'src/car.ts', 'src/case.ts']
+  const at = (q: string, o = {}) => completions({ ch: '@', q, from: 0 }, { files, changed: ['src/case.ts'], mentions: ms, ...o })
+  const rows = at('ca')
+  assert.deepEqual([rows.filter(r => r.group === 'Files').length, rows.at(-1)!.value, rows.findIndex(r => r.group !== 'Files')], [6, '@fix-cart', 6])
+  assert.equal(at('')[0].value, 'src/case.ts')
+  assert.equal(withMentions('look at src/cart.ts', ms), 'look at src/cart.ts')
+  // one or the other alone: as before
+  assert.deepEqual(completions({ ch: '@', q: 'ca', from: 0 }, { mentions: ms }).map(r => r.value), ['@fix-cart'])
+  assert.ok(completions({ ch: '@', q: 'ca', from: 0 }, { files }).every(r => !('group' in r)))
+})

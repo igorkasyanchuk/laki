@@ -20,7 +20,7 @@ import { type PeekText, peekText } from './peek'
 import { designTraits, FONT_SIZE, PAGE_ZOOMS } from './settingsBase' // E8: not the Settings page, which loads as it opens
 import { PICKER_KEY } from './Picker'
 import { ANSWER_KEYS, isKeyId, type KeyId, keyMap, keyShow, setSendKey } from '../../shared/keys'
-import { aiCompleteOf, keepFile, VoiceBar } from './PromptInput'
+import { aiCompleteOf, completeOf, keepFile, VoiceBar } from './PromptInput'
 import { ACHIEVEMENTS, earnedBy, pageEarns, upsOf, wentUp } from '../../shared/achievements'
 import { hasCap } from '../../shared/caps'
 import { opinionAgent } from '../../shared/opinion'
@@ -1840,6 +1840,7 @@ export function App() {
     run: (t, text, same) => runIn(t.workspace, text, same),
     local: t => !viewRef.current?.workspaces.find(w => w.id === t.workspace)?.host,
     mentions: t => mentionsOf(viewRef.current, t.workspace), // @ in its box: your other workspaces, your projects
+    complete: t => ({ ...completeOf(viewRef.current, { ws: t.workspace, files: true, agent: t.preset }), key: t.id, mentions: () => mentionsOf(viewRef.current, t.workspace) }), // U173
     proof: t => (p => (p?.tab === t.id ? p : undefined))(view?.workspaces.find(w => w.id === t.workspace)?.proof), // the Proof card: its last checked turn's
     openProof: (t, path) => openFile({ ws: t.workspace, path, storage: true }),
     proofImage: (t, path) => call<{ image?: string }>('fileRead', { ws: t.workspace, path, storage: true }).then(r => r.image),

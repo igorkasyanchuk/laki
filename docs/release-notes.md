@@ -5,6 +5,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## 0.112.0 · Dec 26, 2026
 
+- An agent's question in the Reader comes over the box and no longer takes it away: what you were typing stays, with its caret, and Send reads Queue till you've answered.
+- The Reader's box completes @ files, # pull requests and issues, and / templates and the agent's own commands, as the other prompt boxes do.
 - Notification Center keeps only what still matters: an ask answered anywhere and a finish you've looked at go by themselves, a tab has one at most, and they're grouped by workspace.
 - A bot or chat on Codex counts each ask's own tokens: before, every ask counted its whole chat again, so its tokens and its Spend a day read many times too high. Usage marks the days from before.
 - Laki knows GitHub's own merge queue: a PR put in it says In GitHub's queue, with its place, and counts as merged only once GitHub merged it; one GitHub takes out says why.

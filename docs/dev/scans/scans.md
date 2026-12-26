@@ -157,9 +157,9 @@
   `chatOf` as shares read, `v` moving with it, the newest 400; `{ none }` without a transcript): Reader.tsx over the
   pane's `Term` (still attached; its `active` off meanwhile), `readable` (claude, codex), read again as the daemon's `chat` event says it grew (A5: meters.ts `chatTold`, its transcript watched once read, 250 ms apart at most; the window's focus and the tab's status too; every 1.5 s while chatRead says its file isn't watched, `live` false: a /clear's chat not written yet, an older daemon);
   App's `readMode` (`laki.reader`: `reader` or `term` per tab, unset: `narrow`'s Reader), `.reader-switch`, the tab
-  menu's item; its box is `send` `whenIdle`, its ask `answer`, with Diff.tsx' `AskDiff` over its buttons for an ask's
-  `diff` (App's ask bar: `AskWrap`'s chip; Needs.tsx' card; floater.ts' `diffEl` on the notch's); `@` in its box: PromptInput's `useComplete` with
-  `mentions` (text.ts `mentionsOf`, App's `readerApi`), a line each at send (`withMentions`); your long messages
+  menu's item; its box is `send` `whenIdle`, its ask `answer` (U175: over the box, `.rd-ask`, half the pane at most; the box stays, with its focus, and queues), with Diff.tsx' `AskDiff` over its buttons for an ask's
+  `diff` (App's ask bar: `AskWrap`'s chip; Needs.tsx' card; floater.ts' `diffEl` on the notch's); `@`, `#` and `/` in its box: PromptInput's `useComplete` with
+  the api's `complete` (U173: `completeOf` for its workspace and agent: files first, six at most, then `mentions`: text.ts `mentionsOf`, App's `readerApi`), a line each at send (`withMentions`); your long messages
   fold under `.rd-fold` when they overflow its 10 lines (`You`: measured in a layout effect, scrollHeight past clientHeight, again when the pane's width changes: fabOver's ResizeObserver, `paneW`; under 200 characters and 10 lines never measured), the fade only then (`data-over`). Tested in `test/reader.test.ts`.
   - What it shows (a turn starts at `startsTurn`: your line but one typed into a running turn, `mid`) (`settings.readerTools`: text.ts `readerShown`; unset: `fold`, V90: a finished turn's hidden run is a
     `.rd-work` capsule (readerTurns.ts `workOf`, `workWords`), its lines in ui.tsx' `Fold` by a click, or as they were when

@@ -217,7 +217,7 @@ export type Complete = {
   templates?: () => Template[]
   commands?: () => Promise<AgentCommand[]> // the agent's own commands and skills, under the templates
   agent?: string // whose commands: another agent's are read anew (the files and refs stay)
-  mentions?: () => Mention[] // @: your workspaces and projects instead of files (Reader's box)
+  mentions?: () => Mention[] // @: your workspaces and projects (bots too in a bot's chat), after the files where it has both (Reader's box)
 }
 
 // @ # / for a text box (PromptInput's, Send later's): the trigger the caret is in (one Esc closed stays closed: shut,
@@ -236,7 +236,7 @@ export function useComplete(box: RefObject<HTMLTextAreaElement | null>, complete
   const agentNow = useRef(complete?.agent) // likewise for the commands: another agent picked meanwhile drops the answer
   agentNow.current = complete?.agent
   useEffect(() => ((read.current = {}), setGot({})), [whose]) // another project or agent picked: not the last one's
-  const source = (t: Trigger | null) => t && (t.ch === '@' ? (complete?.mentions ?? complete?.files) : t.ch === '#' ? complete?.refs : complete?.templates ?? complete?.commands)
+  const source = (t: Trigger | null) => t && (t.ch === '@' ? (complete?.files ?? complete?.mentions) : t.ch === '#' ? complete?.refs : complete?.templates ?? complete?.commands)
   const look = () => {
     const el = box.current
     if (!complete || !el) return
@@ -248,7 +248,7 @@ export function useComplete(box: RefObject<HTMLTextAreaElement | null>, complete
     setTrig(next)
   }
   useEffect(() => {
-    const k = trig?.ch === '@' && complete?.files && !complete.mentions ? 'files' : trig?.ch === '#' ? 'refs' : trig?.ch === '/' && complete?.commands ? 'commands' : ''
+    const k = trig?.ch === '@' && complete?.files ? 'files' : trig?.ch === '#' ? 'refs' : trig?.ch === '/' && complete?.commands ? 'commands' : ''
     const rk = k === 'commands' ? `commands:${complete?.agent ?? ''}` : k // per agent
     if (!k || !complete || Date.now() - (read.current[rk] ?? 0) < 60_000) return
     read.current[rk] = Date.now()

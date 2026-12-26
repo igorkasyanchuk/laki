@@ -1109,12 +1109,15 @@ function mentionRows(ms: Mention[], q: string, max: number) {
 export type AgentCommand = { name: string; sub: string; skill?: boolean; plugin?: string; builtin?: boolean } // the daemon's agentCommands: /name (codex's skills $name)
 export function completions(t: Trigger, o: { files?: string[]; changed?: string[]; refs?: Ref[]; templates?: Template[]; commands?: AgentCommand[]; mentions?: Mention[]; secret?: boolean; lines?: Record<string, number> /* files' line counts, the ones read */ }, max = 8): { label: string; hits?: number[]; sub?: string; value: string; template?: Template; group?: string; off?: string; blocked?: number; secret?: true; file?: string /* with a line range: the file's path alone */; range?: string; past?: number /* its lines: the range starts after them, left out */ }[] {
   const q = t.q.toLowerCase()
-  if (t.ch === '@' && o.mentions) return mentionRows(o.mentions, q, Math.max(max, 12)) // Reader's: workspaces and projects; a bot's chat's and Laki AI's: bots too
+  // Reader's: workspaces and projects; a bot's chat's and Laki AI's: bots too. U173: with files, those first (6 at most)
+  const named = t.ch === '@' && o.mentions ? mentionRows(o.mentions, q, Math.max(max, 12)) : undefined
+  if (named && !o.files && !o.changed) return named
   if (t.ch === '@') {
     const changed = new Set(o.changed ?? [])
     const at = lineRange(q)
     const all = [...(o.changed ?? []).filter(f => (o.files ?? []).includes(f) || !o.files), ...(o.files ?? []).filter(f => !changed.has(f)), ...(q && !at ? foldersOf(o.files ?? []) : [])] // T17: folders too, once something's typed (a folder has no lines)
-    return findFiles(at?.q ?? q, all, max, 50).map(f => ({ hits: f.hits.filter(h => h >= f.path.slice(0, -1).lastIndexOf('/') + 1).map(h => h - f.path.slice(0, -1).lastIndexOf('/') - 1), label: f.path.slice(f.path.slice(0, -1).lastIndexOf('/') + 1), sub: `${f.path.slice(0, -1).includes('/') ? f.path.slice(0, f.path.slice(0, -1).lastIndexOf('/')) : ''}${changed.has(f.path) ? (f.path.includes('/') ? ' · changed' : 'changed') : ''}`, value: f.path, ...(at?.from && inLines(f.path, at.from, at.to!, o.lines?.[f.path])) }))
+    const rows = findFiles(at?.q ?? q, all, named ? 6 : max, 50).map(f => ({ hits: f.hits.filter(h => h >= f.path.slice(0, -1).lastIndexOf('/') + 1).map(h => h - f.path.slice(0, -1).lastIndexOf('/') - 1), label: f.path.slice(f.path.slice(0, -1).lastIndexOf('/') + 1), sub: `${f.path.slice(0, -1).includes('/') ? f.path.slice(0, f.path.slice(0, -1).lastIndexOf('/')) : ''}${changed.has(f.path) ? (f.path.includes('/') ? ' · changed' : 'changed') : ''}`, value: f.path, ...(at?.from && inLines(f.path, at.from, at.to!, o.lines?.[f.path])) }))
+    return named ? [...rows.map(r => ({ ...r, group: 'Files' })), ...named] : rows
   }
   if (t.ch === '#') {
     const words = q.replace(/^#/, '').split(/\s+/).filter(Boolean)

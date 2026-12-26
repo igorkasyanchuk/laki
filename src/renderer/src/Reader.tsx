@@ -32,7 +32,7 @@ import { cloudVoice, useVoice, voiceStart, voiceStop } from './voice'
 import { UiBlock } from './UiBlock'
 import { drafts, draftsDue, keepDraft, takeDraftPics } from './drafts'
 export { carryDraft, flushDraft } from './drafts' // App's, with the Reader's other names
-import type { Img } from './PromptInput'
+import type { Complete, Img } from './PromptInput'
 import { askSecret, FileChip, historyKey, keepFile, linesOf, longPaste, pastedFile, plainKey, richPaste, redrawn, SECRET_CMD, SecretChip, Thumb, useBig, useComplete, useHiddenPaste, usePromptHistory, withImages } from './PromptInput'
 import { useSecretHint } from './secretHint'
 import { useImprove } from './Improve'
@@ -73,7 +73,7 @@ export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the 
   v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean; earlier?: number; live?: boolean }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; step?: (tab: string, id: string) => Promise<StepOut> /* C31: a tool step's output */; onChat?: (tab: string, f: () => void) => () => void /* A5: the daemon's chat event */; appCall?: (tab: string,
   id: string, name: string, args: unknown) => Promise<unknown>; send: (tab: string, text: string, files?: string[]) => Promise<unknown>; answer: (tab: string, n: number,
   label: string, say?: string) => void; alwaysAllow?: (tab: TabView) => void; review: (tab: TabView) => void; turnFiles?: (tab: TabView) => Promise<string> /* U136: its last turn's diff */; turnFile?: (tab: TabView, path: string) => void /* that file in Changes' This turn */; undo: (tab: TabView) => void;
-  local?: (tab: TabView) => boolean /* its agent is on this Mac: a file's own path is one it can read */; mentions?: (tab: TabView) => Mention[]; run?: (tab: TabView, text: string, same?: boolean) => unknown; proof?: (tab: TabView) => Proof | undefined;
+  local?: (tab: TabView) => boolean /* its agent is on this Mac: a file's own path is one it can read */; mentions?: (tab: TabView) => Mention[]; complete?: (tab: TabView) => Complete | undefined /* U173: its box's @ # / */; run?: (tab: TabView, text: string, same?: boolean) => unknown; proof?: (tab: TabView) => Proof | undefined;
   openProof?: (tab: TabView, path: string) => void; proofImage?: (tab: TabView, path: string) => Promise<string | undefined>; spend?: (tab: TabView) => Promise<SpendView>; composer?: (tab: TabView) => ReactNode /* C13: the extensions placed over its prompt box (Widgets.tsx ComposerMarks) */; turnChips?: (tab: TabView,
   marks: TurnMark[]) => React.ReactNode; drag?: (tab: TabView, path: string) => void; files?: (tab: TabView) => Promise<{ files: string[]; root?: string; at?: string /* F6: the folder of it the agent starts in */ }>;
   openAt?: (tab: TabView, path: string, line?: number, editor?: boolean) => void; peek?: (tab: TabView, path: string, kind: PeekKind) => Promise<PeekText | undefined | null> /* U165 */; next?: (sent: string) => void /* Send and next's jump (App's nextNeed) */; nextKey?: string;
@@ -181,7 +181,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   const box = useRef<HTMLTextAreaElement>(null)
   const hidden = useHiddenPaste(box, text) // #6: a paste's hidden characters
   const [histMenu, history] = usePromptHistory(box, setText, { ws: tab.workspace, project, here: 'This workspace' }) // ↑ in the empty box: your prompts (U18: this workspace's first)
-  const at = useComplete(box, api.mentions && { key: tab.id, mentions: () => api.mentions!(tab) }, setText) // @ a workspace or project
+  const at = useComplete(box, api.complete?.(tab), setText) // @ a file, workspace or project; # a PR or issue; / a template or its agent's command
   // a workspace's sidebar row dropped on the box (refDrop.ts): its @ mention at the cursor, as the @ list puts it in
   useRefDrop(box, api.mentions && (id => (t => t && (box.current?.focus(), document.execCommand('insertText', false, t)))(mentionText(id, api.mentions!(tab)))))
   // the mic, as the prompt box's (PromptInput): Voice's cloud records into this box (a click starts, the next writes it
@@ -353,8 +353,12 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     if (s) anchor.current = s.scrollHeight - s.scrollTop
     setWider({ tab: tab.id, n: (said?.length ?? 0) + 200 })
   }
+  const askBox = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (active && !tab.ask) box.current?.focus({ preventScroll: true })
+    if (!active) return
+    if (!tab.ask) return box.current?.focus({ preventScroll: true })
+    // U175: you type: the box keeps it; nobody does: its card, whose keys work then
+    if (!document.activeElement || document.activeElement === document.body) askBox.current?.focus({ preventScroll: true })
   }, [active, !!tab.ask])
   // several questions on its card (claude's tabs over the menu): ←/→ outside a text field go between them, as in its
   // terminal; one a card took already (Needs you's, focused) isn't sent again
@@ -755,10 +759,11 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
       {outBox}
       {chips}
       {menu}
+      {/* U175: over the box, which stays with what you type: a message goes in the queue meanwhile, never into its menu */}
       {tab.planAsk && tab.ask ? (
         <div className="rd-ask muted">It asks you to approve its plan: below, where you can change it too.</div>
-      ) : tab.ask ? (
-        <div className="rd-ask">
+      ) : tab.ask && (
+        <div className="rd-ask" ref={askBox} tabIndex={-1} role="group" aria-label={`${tab.name} asks`}>
           {tab.ask.tool && (
             // claude's permission ask: the tool and what it touches, as written (App's ask bar is hidden in the Reader)
             <span className="rd-perm"><span className="tag">{tab.ask.tool}</span> {!tab.ask.cmd && <span className="mono">{hiddenChips(tab.ask.what ?? '') ?? tab.ask.what}</span>}{explain.button}</span>
@@ -785,8 +790,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           </div>
           {why.box}
         </div>
-      ) : (
-        <>
+      )}
         {hint.line}
         {text.startsWith(HANDOFF) && (
           // X40: the agent before's work, as a draft: yours to send, change or clear
@@ -795,7 +799,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           </div>
         )}
         {imp.pill}
-        {phone && !text.trim() && (q => (q.length > 0 || mine.length > 0) && (
+        {phone && !tab.ask && !text.trim() && (q => (q.length > 0 || mine.length > 0) && (
           <div className="rd-quick" role="group" aria-label="Quick replies">
             {/* yours: on the words selected in an answer, else the text alone; in the box, to send */}
             {mine.map((r, i) => <button key={`m${i}`} type="button" className="rd-chip" onPointerDown={e => e.preventDefault() /* the selection stays */} onClick={() => quickReply((s => (s?.tab === tab.id ? s.text : ''))(readerSel()), r.text, false)}>{r.icon} {r.text.length > 24 ? `${r.text.slice(0, 23)}…` : r.text}</button>)}
@@ -856,7 +860,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
             value={text}
             rows={Math.min(6, text.split('\n').length)} // no field-sizing (reader.css): its own lines only
             className={ghost ? 'rd-ghost' : undefined}
-            placeholder={fileOver ? 'Drop to attach' : ghost ?? (tab.status === 'running' ? `Message ${tab.name}: ${tab.steers ? 'it goes into this turn' : 'it goes as this turn ends'}` : `Message ${tab.name}`)}
+            placeholder={fileOver ? 'Drop to attach' : ghost ?? (tab.ask ? `Message ${tab.name}: it goes once you've answered` : tab.status === 'running' ? `Message ${tab.name}: ${tab.steers ? 'it goes into this turn' : 'it goes as this turn ends'}` : `Message ${tab.name}`)}
             data-tip={ghost ? 'Laki AI\'s guess at your next message · Tab takes it, Esc hides it' : undefined}
             data-history
             data-send-next={tab.id} // App's Send and next key: laki-send-next
@@ -884,6 +888,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
               if (ghost && e.key === 'Tab' && !e.shiftKey) return void (e.preventDefault(), setText(ghost))
               if (ghost && e.key === 'Escape') return void (e.preventDefault(), e.stopPropagation(), setHid(ghost))
               if (re && e.key === 'Escape') return void (e.preventDefault(), e.stopPropagation(), setRe('')) // its strip first
+              if (tab.ask && e.key === 'Escape') return void e.stopPropagation() // U175: not the ask's No
               if (silent && e.key === 'Escape' && !text && api.keys) return void (e.preventDefault(), e.stopPropagation(), stopTurn()) // #23's Stop
               if (shellNow && e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'b') return void (e.preventDefault(), toBackground()) // Run in background
               if (historyKey(e, !text)) return void (e.preventDefault(), history()) // your prompts
@@ -929,8 +934,6 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           {at.menu}
         </form>
         {!running && (tab.warmed ? <div className="rd-cold muted small">Compacted at {clock(tab.warmed)} to keep the cache warm</div> : look.cold !== false && <ColdLine tab={tab} api={api} />)}
-        </>
-      )}
       {big && (
         <Modal title={big.alt || 'Image'} onClose={() => closeTo(() => setBig(null))} loose>
           <div className="art-big" data-zoom>
