@@ -307,7 +307,7 @@ alertsLoad(), core.copySaid() // the notices kept, and what waited as the last d
 policyTick() // a managed policy: before any tab starts again (spawnTab checks it), then every 5 minutes
 core.writeHooks()
 ptyEarly(earlyHost)
-await core.ptyAdopt(); turnsAdopt(); restoreHeldTurns(); core.hookSpool(); void botWork.procsAdopt() // R18: hooks kept while it was down, at once; R6: terminals that outlived the last daemon (settings.ptyHost), before the rest start again; R3: their turns' starts
+await core.ptyAdopt(); core.flyBack(); turnsAdopt(); restoreHeldTurns(); core.hookSpool(); void botWork.procsAdopt() // R18: hooks kept while it was down, at once; R6: terminals that outlived the last daemon (settings.ptyHost), before the rest start again; R3: their turns' starts
 tabKeysTidy(new Set(core.state.tabs.map(t => t.id))) // a closed tab's keys a crash left (wrapBox.ts)
 await core.netProxyUp().catch((e: Error) => log(`wrapper sandbox's network proxy: ${e.message}`)) // its port and passwords: a kept terminal's go on
 turnBackStart(), core.restoreAll()
@@ -2549,6 +2549,7 @@ function shutdown(keep: unknown = false) {
   remoteMod.remoteDown() // kept in state.json too (D2)
   flowStopAll() // a run block's command
   scheduleMod.gatherFlush() // events held for one message: into their tabs' queues
+  core.flightsStop() // R177
   aiStop({ quit: true }) // its claude -p or codex would go on, and their laki mcp start a daemon again; what waits is kept for the next start
   hostsMod.stopHosts()
   widgetsStop() // dev mode's watchers

@@ -41,7 +41,8 @@ async function world(t: TestContext, env: Record<string, string> = {}, answer?: 
   const hook = (tab: string, state: string, payload: object) => rig.rpc('hook', { tab, state, payload })
   const turn = (tab: string) => hook(tab, 'running', { hook_event_name: 'UserPromptSubmit', prompt: 'x' })
   const end = (tab: string, last: string) => hook(tab, 'done', { last_assistant_message: last })
-  const send = (target: string, text: string, more = {}) => rig.rpc('send', { target, text, mode: 'queue', ...as, ...more })
+  // its Enter goes 150 ms after its paste: a turn told before it, then a stop, would put it back in the queue (R177)
+  const send = (target: string, text: string, more = {}) => rig.rpc('send', { target, text, mode: 'queue', ...as, ...more }).then(async (r: { queued?: number }) => (r.queued || (await sleep(200)), r))
   return { or, rig, p, bot, as, tabs, chatOf, lakis, heard, waits, agent, hook, turn, end, send }
 }
 

@@ -124,6 +124,7 @@ export class HostPty {
     this.typedBytes += d.length
     return true
   }
+  unsent = () => this.typed.length > 0 // what's typed waits for the connection (R177)
   resize(cols: number, rows: number) {
     if (lost() || this.waiting) return void (this.size = [cols, rows]) // the last one, sent once it's back
     post({ op: 'resize', id: this.id, cols, rows })

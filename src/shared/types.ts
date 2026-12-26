@@ -936,6 +936,7 @@ export type Tab = {
   forkOf?: string // claude session to fork on first start
   queue?: string[] // follow-ups for when the agent is idle
   queueMine?: string[] // R165: the ones in it that are your own words, by their text (queue.ts mineIn)
+  flying?: { msgs: { text: string; mine?: true; soon?: true; follow?: string; by?: { bot: string; name: string; thread?: string } }[]; typed?: string }[] // R177: what's on its way into it from its queue or a send, no Enter yet: put back first by the next daemon (queue.ts flyBack); typed: its text is in the box already. Never in the view
   queueSoon?: string[] // R165: the ones that go into its running turn as soon as they can and aren't yours: another agent's, what Laki wrote on your click
   goalRun?: TabGoal // A1b: the goal Laki runs for it (an agent with no /goal of its own)
   queueHeld?: boolean // U8: Stop all agents stopped its turn: its queue waits for Resume queue (queueResume)

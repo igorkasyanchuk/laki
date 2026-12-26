@@ -757,7 +757,7 @@ export function tabView(t: Tab, status: Status): TabView {
   const share = shareLink(t.id)
   const hookless = deafOf(t.id) // hooks not heard (hookTick)
   return { // its record, less what's the daemon's own
-    ...t,
+    ...t, flying: undefined,
     ...(u && { usual: u }),
     usedAt: undefined,
     bgTold: undefined,
@@ -3492,6 +3492,7 @@ export function restoreNow(id: string) {
     restoredAt.set(t.id, Date.now())
     if (a?.cmd) bringBack(s, a.cmd, !!a.run)
     bgTell(t, s, 'restart') // what its chat still ran as the daemon went
+    if (t.queue?.length && tracked(t)) whenPrompt(s, () => void deliver(t.id)) // R177: no turn's end to come: it goes at its prompt, by deliver's rules (held, a limit, a cap)
   } catch (e) {
     ok = false // shown as ended: Enter tries again
     console.error(`restore ${t.id}:`, (e as Error).message)

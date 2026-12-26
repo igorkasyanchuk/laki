@@ -1,6 +1,7 @@
 // Typing into agents, send and its modes, the queue, Quiet, and a usage limit's continue after the reset, out of core.ts (test/docs.test.ts
 // CORE_MAX); core re-exports what other modules import from it. In core's cycle: nothing here reads another module's
 // binding as it loads (test/load-order.test.ts).
+import { HostPty } from './ptyHost.ts'
 import { join } from 'node:path'
 import type { Agent, DigestRow, State, Tab, Workspace } from '../shared/types.ts'
 import { agentVars, fillVars, isAccountAgent } from '../shared/types.ts'
@@ -8,7 +9,7 @@ import { now as clock } from '../shared/clock.ts'
 import { shellKind, shellWord } from '../shared/shells.ts'
 import type { Session } from './session.ts'
 import type { Runtime } from './core.ts'
-import { HOOKED, changed, halfDone, halfTyped, checkHooks, tabDraft, findWs, input, log, prOf, presetOf, prompted, prs, q, resolveTarget, rt, rtOf, sessions, shell, state, tabAccount, tracked, whenPrompt, wsLog } from './core.ts'
+import { HOOKED, saveFlush, changed, halfDone, halfTyped, checkHooks, tabDraft, findWs, input, log, prOf, presetOf, prompted, prs, q, resolveTarget, rt, rtOf, sessions, shell, state, tabAccount, tracked, whenPrompt, wsLog } from './core.ts'
 import { titleFrom } from './naming.ts'
 import { accountFor, accountIds, accounts } from './accounts.ts'
 import { asleep, wake } from './resources.ts'
@@ -60,13 +61,18 @@ export function typeInto(s: Session, text: string | Promise<string>, enter = tru
     if (fly) fly.pasted = true
     if (ended() || !same && !s.write(s.term.modes.bracketedPasteMode ? `\x1b[200~${t}\x1b[201~` : enter ? t : t.replace(/[\r\n]+/g, ' '))) return false
     if (!enter) return true
+    if (fly) (fly.typed = t), flyKeep(s.tab)
     await new Promise(r => setTimeout(r, 150))
     if (ended() || fly?.stopped) return false
     if (fly && (await barred(s, fly))) return leftIn.set(s, { msg: fly.msgs.length === 1 ? fly.msgs[0].text : undefined, typed: t }), false
     if (ended() || fly?.stopped) return false
     if (!CHATS.has(state.tabs.find(t => t.id === s.tab)?.preset ?? '')) s.turnMark() // A1: a message sent: its turn's lines from here (reply.ts: agents whose chat Laki doesn't read)
     if (!s.write('\r')) return false // as a separate key, so it isn't part of the paste
-    if (fly) landed(s.tab, fly) // sent: nothing of it to stop or put back
+    while (fly && s.pty instanceof HostPty && s.pty.unsent()) { // R177: the pty host's connection is down: it's sent once that is back, or the host is gone (sessionEnded puts it back)
+      await new Promise(r => setTimeout(r, 50))
+      if (ended()) return false
+    }
+    if (fly) landed(s.tab, fly), void saveFlush() // sent: nothing of it to stop or put back
     if (!prompted.has(s)) prompted.set(s, Date.now())
     await new Promise(r => setTimeout(r, 50))
     return true
@@ -280,12 +286,46 @@ function promptTyped(tab: Tab, text: string) {
 // guard (R165): into a turn under way, or a question's answer in words: a menu that came up since gets no key (menu: it
 // did, so it and the ones after it are back in the queue)
 type Flying = { text: string; mine?: true; soon?: true; follow?: string; by?: Follower }
-type Flight = { msgs: Flying[]; s: Session; began: boolean; guard?: 'turn' | 'words'; note?: string; last?: number; pasted?: true; stopped?: true; menu?: boolean }
+type Flight = { msgs: Flying[]; s: Session; began: boolean; guard?: 'turn' | 'words'; note?: string; last?: number; pasted?: true; stopped?: true; menu?: boolean; typed?: string }
 const inFlight = new Map<string, Flight[]>()
 const landed = (id: string, f: Flight) => {
   const left = inFlight.get(id)?.filter(x => x !== f) ?? []
   if (left.length) inFlight.set(id, left)
   else inFlight.delete(id)
+  flyKeep(id)
+}
+// R177: kept with its tab till its Enter is written, so a daemon that ends in between (a stop, a kill) loses none of it
+// and types none twice. ponytail: a kill -9 in the few ms between the Enter and the save of it types that one again
+function flyKeep(id: string) {
+  const tab = state.tabs.find(t => t.id === id)
+  if (!tab) return
+  const l = inFlight.get(id)?.map(f => ({ msgs: f.msgs, ...(f.typed && { typed: f.typed }) }))
+  if (l) tab.flying = l
+  else if (tab.flying) delete tab.flying
+  else return
+  save()
+}
+// main.ts, right after ptyAdopt: the last daemon's, first in their queues again, as they were given (undelivered's way)
+export function flyBack() {
+  for (const tab of state.tabs) {
+    const l = tab.flying
+    if (!l) continue
+    delete tab.flying
+    const msgs = l.flatMap(f => f.msgs)
+    for (const m of msgs.toReversed()) (tab.queue = [m.text, ...(tab.queue ?? [])]), followBack(tab, m.text, m.follow, m.by)
+    marksSet(tab, [...(tab.queueMine ?? []), ...msgs.flatMap(m => (m.mine ? [m.text] : []))], [...(tab.queueSoon ?? []), ...msgs.flatMap(m => (m.soon ? [m.text] : []))])
+    const s = sessions.get(tab.id)
+    if (s && l[0].typed) leftIn.set(s, { msg: l[0].msgs.length === 1 ? l[0].msgs[0].text : undefined, typed: l[0].typed }) // its terminal lived: the text is in its box, its Enter alone is due
+    wsLog({ id: tab.workspace }, `${tab.name}: ${msgs.length > 1 ? `${msgs.length} messages` : 'a message'} on the way as Laki stopped: first in its queue again: ${msgs[0].text.split('\n')[0].slice(0, 120)}`)
+    save()
+  }
+}
+// main.ts' shutdown, before the last save: none gets its Enter now
+export function flightsStop() {
+  for (const [id, fs] of inFlight) {
+    for (const f of fs) f.stopped = true
+    flyKeep(id)
+  }
 }
 // R155: the last messages typed into a tab, when, and its last answer by then: laki ask (askWaits.ts askNow) tells its
 // question's turn from the one under way as it waited, and one taken out of the queue from one its agent got
@@ -294,6 +334,7 @@ export const wentIn = (tab: Tab, is: (text: string) => boolean, after = 0) => we
 function flyIn(tab: Tab, s: Session, msgs: Flying[], began: boolean, guard?: Flight['guard']) {
   const f: Flight = { msgs, s, began, guard, note: rtOf(tab.id).noteDue, last: lastSent.get(tab.id) }
   inFlight.set(tab.id, [...(inFlight.get(tab.id) ?? []), f])
+  flyKeep(tab.id)
   went.set(tab, [...(went.get(tab) ?? []), { f, at: Date.now(), last: rtOf(tab.id).last }].slice(-20))
   save()
   void typeInto(s, textFor(tab, noteFirst(tab, withSiblings(tab, msgs.map(m => m.text).join('\n\n')))), true, f).then(ok => ok || undelivered(tab, f))

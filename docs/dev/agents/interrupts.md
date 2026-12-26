@@ -36,6 +36,12 @@ yours (by text, state.json), so one of Laki's or another agent's waiting for the
 yours that waited keeps the turn's end, and yours after it. `send`'s reply says `why` one waits (`queueWhy`,
 shared/queueText.ts: the strip's, the button's and the toasts' words too, `sentWords`).
 
+**What's on its way** (R177): a message that left the queue, or was sent straight, is a flight till its Enter is written; its tab keeps
+it (`flying`, never in the view) from the paste to that Enter, which only counts once the pty host's connection took it (`unsent`). A
+stop ends every flight before its Enter (`flightsStop`), a crash just leaves them: `flyBack`, as the next daemon has adopted its
+terminals, puts them first in the queue as they were (whose, its follow), its text already in a living terminal's box: the Enter alone
+(`leftIn`). A resumed agent's queue goes once its prompt is up (`restoreNow`, `deliver`'s rules), as no turn's end is to come.
+
 **Half a line of yours** (R184): words you typed in its box and haven't sent (`half`, core.ts `youTyped`: keys, or an insert)
 hold what Laki would type there: `deliver`, `joins` and any `send` to it wait in the queue (`why`: *you are typing in its
 box*, the tab's `typing`), so neither goes with the other. ⏎, ⌃C, ⌃U, a new process, or its box seen empty (`halfScan` each
