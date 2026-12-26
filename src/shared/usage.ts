@@ -14,7 +14,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki drafts [--all] | send|delete <tab>…    what's typed in tabs' boxes and not sent: list, send (queued behind a turn) or delete (it prints what it was)
   laki sync [status] | now|pull|push [--send] | connect <repo> [--first merge|theirs] | create <name> | finish|undo|stop    settings, workflows and extensions through a private git repo, between your Macs
   laki ls [--json]                            projects, workspaces, tabs and their status
-  laki next [--project <name>] [--count] [--json]   what needs you now, over every workspace: questions, what broke, what can move on (--count: how many)
+  laki next [--project <name>] [--count] [--json]   what needs you now: questions (a bot's, a workflow run's, a window's too), what broke, what can move on (--count: how many)
   laki limits [--agent claude] [--json]       how much of each agent's plan is used, and when it resets
   laki limits --use-reset [account]           spend one of a Codex account's plan-limit resets, after your yes on Laki's card
   laki usage [--today | --from <day>] [--to <day>] [--json]   tokens and ≈ API price by agent and model for those days (YYYY-MM-DD; the last 30 unless said; --today: this Mac's day), and by bot

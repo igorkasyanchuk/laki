@@ -4800,7 +4800,7 @@ laki new app --at "tomorrow 9am" --prompt "…"            # made now, its agent
 laki new app --after-limit --prompt "…"                 # its agent once the plan limit resets (claude, codex)
 laki new . --preset codex --prompt "…"                  # in a Laki tab: . is its own project (an agent's /laki:new)
 laki ls [--json]
-laki next [--project app] [--count] [--json] # what needs you now, over every workspace: questions, what broke, what can move on
+laki next [--project app] [--count] [--json] # what needs you now, over every workspace: questions (a bot's, a waiting workflow run's and a window's too), what broke, what can move on
 laki limits [--agent claude] [--json]      # each plan's use and when it resets (agents: laki_limits over MCP)
 laki limits --use-reset [account]          # spend one of a Codex account's plan-limit resets, after your yes on Laki's card
 laki load [--json]                         # the Mac's memory pressure and load: agents ask before a heavy build or test run
