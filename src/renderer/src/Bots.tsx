@@ -1747,6 +1747,15 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
         )}
       </BotField>
     ),
+    burnCap: name => (
+      <BotField name={name} says="Past it, its workspaces' agents pause, and only they: their spend is out of the global cap. Empty: in the global one.">
+        {by => (
+          <span className="bot-cap">
+            $<input {...by} type="number" min={1} max={10000} step={1} defaultValue={b.burnCap ?? ''} placeholder="none" onBlur={num('burnCap', b.burnCap)} />
+          </span>
+        )}
+      </BotField>
+    ),
     cost: name => (
       <BotField name={name}>
         <BotCost b={b} />

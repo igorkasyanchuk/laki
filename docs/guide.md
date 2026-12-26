@@ -95,6 +95,13 @@ changing it: [AGENTS.md](../AGENTS.md).
   *Leave it stopped* or *Remove the cap*. What you send meanwhile waits in the queue. Agents can lower a cap, never raise
   it; a workflow's own budget holds too, whichever comes first. With no meter for its agents the cap says *not measured*.
   A tab you close keeps counting: what its chat cost stays in the workspace's spend.
+- **Global spend cap** (all agents paused): Settings › Notifications › *Spend cap for 10 minutes*, $15 unless you change it. It counts
+  what every agent on this Mac spent in the last 10 minutes, all workspaces together, at API prices. Past it, new turns
+  are paused everywhere, running ones stop as their tool call ends, what you send waits, and one notice says who spent
+  most: *Go on* lets them run (the 10 minutes count from zero), *Change the cap* opens the setting. A long turn that
+  still runs pauses the rest only at twice the cap. It lifts by itself as the last 10 minutes come under it. A project
+  (Settings › its name › *Spend cap for 10 minutes*) or a bot (its Settings › Limits) can have its own: then its agents
+  count apart, and past it only they stop. *Daily spend cap*, beside it, holds everyone till tomorrow. Only you set these.
 - **Cost warning**: Settings › Notifications › *A workspace costs over $5, then $20* (off until you turn it on; the
   amounts are yours). A workspace whose agents' chats pass the first amount (at API prices, its tabs together) shows its
   cost in the status bar in yellow and a yellow `$` on its row; past the second, red. Laki tells you once at each amount,

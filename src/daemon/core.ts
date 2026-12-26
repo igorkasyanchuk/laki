@@ -98,7 +98,7 @@ import { mcpShareStop, mcpShareWhere } from './mcpShare.ts'
 import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView, unpricedOf } from './meters.ts'
 import { scanNow } from './usageScan.ts'
 import { resetsSeen } from './usage.ts'
-import { burnView, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, promptWaits, wsCost } from './cap.ts'
+import { burnParse, burnView, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, promptWaits, wsCost } from './cap.ts'
 import { reviewDrop, undoDrop, archiveDrop, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, limitUp, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
 import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostTab, hostTabGone, hostUp, readHostCfg, readHostCfgs, slot, sshOpts } from './hosts.ts'
@@ -1412,7 +1412,7 @@ function slugActions(first?: RunAction[]) {
 
 // a group's own model, effort, permission mode and base (Edit group): short words, a branch's characters
 const sepWords = (x: Sep) => Object.fromEntries((['perm', 'model', 'effort', 'base'] as const).flatMap(k => (typeof x[k] === 'string' && (k === 'perm' || x[k]!.trim()) && /^[\w./:@[\]-]{0,120}$/.test(x[k]!.trim()) ? [[k, x[k]!.trim()]] : [])))
-type ProjectPatch = { teamMessages?: unknown; keepRunning?: boolean; paths?: unknown; muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }
+type ProjectPatch = { burnCap?: unknown; teamMessages?: unknown; keepRunning?: boolean; paths?: unknown; muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }
 // S26: the project as the patch leaves it, on a copy: refused whole, or nothing of it changed yet (main.ts asks it before
 // a secret is stored). then: what else it does, once it's taken
 function projectDraft(ref: string, o: ProjectPatch) {
@@ -1420,6 +1420,7 @@ function projectDraft(ref: string, o: ProjectPatch) {
   const then: (() => void)[] = []
   // Commit trailers: up to five Token: value lines (shared/prTemplate.ts TRAILER), else the whole set refused
   const trailers = o.config ? trailersOk(o.config.trailers) : undefined
+  if (o.burnCap !== undefined) p.burnCap = burnParse(o.burnCap) // U241
   if (o.costWarn !== undefined) p.costWarn = costWarnParse(o.costWarn) // #3: its own amounts over Settings' (cap.ts costWarnOf); null: Settings'
   if (o.keepRunning !== undefined && p.host) p.keepRunning = o.keepRunning === true || undefined // #2 (hosts.ts keepOn)
   if (o.teamMessages !== undefined) p.teamMessages = o.teamMessages === 'ask' ? 'ask' : undefined // A64: a family's messages ask first too (unset: they don't)

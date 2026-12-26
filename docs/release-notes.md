@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## 0.112.0 · Dec 26, 2026
 
+- The 10-minute spend cap says it's the global one, who spent most and where to change it (Settings find, the guide and its notice's Change the cap), and a project or a bot can have a cap of its own, which stops only its agents.
 - An agent's question in the Reader comes over the box and no longer takes it away: what you were typing stays, with its caret, and Send reads Queue till you've answered.
 - The Reader's box completes @ files, # pull requests and issues, and / templates and the agent's own commands, as the other prompt boxes do.
 - Notification Center keeps only what still matters: an ask answered anywhere and a finish you've looked at go by themselves, a tab has one at most, and they're grouped by workspace.

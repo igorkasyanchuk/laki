@@ -239,6 +239,10 @@ on unless false, Settings › Appearance; `contextMeter` `line` (unset, true), `
 along the tab's bottom edge; a split's fullest), or Usage.tsx' `Ring` there, and tooltip lines, the status bar's `.sb-ctx` (the focused tab's,
 `.usage-bar`), `UsageButton`'s `today` (*Today*, *≈ API price*); `Usage.tsx` `level` (amber past 70, red past 90),
 `ctxText`, `usageText`. Tested in `test/meter.test.ts`.
+U241: scopes (`burnScope`): a workspace is in its bot's own cap (`Bot.burnCap`), else its project's (`Project.burnCap`), else the global one ('');
+each is summed and paused apart (`burnAt` by scope), `burnOver(ws)` asks its own. Both are the user's alone (AGENT_PROJECT_NO; botSet). `topOf`: who
+spent it, a bot's workspaces together, three at most, a private one unnamed in Recording mode: the notice's, the push's, `whichCap`'s and
+View.burn's words. `burnTick(now, rows)`: rows are a test's (test/burn-scope.test.ts).
 
 Where it went (`wsSpend { ws }`, API 197, cap `ws.spend`): `meters.ts` reads each claude and codex tab's transcript of the
 workspace whole (its last 64 MB, `SPEND_READ`) and its subagents' and spawned threads' (`extraFiles`), kept by file and size

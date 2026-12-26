@@ -181,7 +181,7 @@ function FlakyTests({ project, flakes }: { project: string; flakes?: Flake[] }) 
 }
 
 const unansweredFail = (e: Error) => void ask("That didn't work", { text: e.message, ok: 'OK' }) // Questions an agent moved past: the switch snaps back, this says why
-export type ProjectInfo = { teamMessages?: 'ask' /* A64 */; flakes?: Flake[] /* F33: its flaky tests (flaky.ts) */; skills?: SkillProfile /* its new workspaces' skills (wsTools.ts) */; unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; mcpRules?: { act: 'deny' | 'ask'; rule: string }[] /* C16 */; alwaysAsk?: string[]; paths?: string[]; costWarn?: CostWarn; gone?: boolean; hasSubmodules?: boolean }
+export type ProjectInfo = { burnCap?: number /* U241 */; teamMessages?: 'ask' /* A64 */; flakes?: Flake[] /* F33: its flaky tests (flaky.ts) */; skills?: SkillProfile /* its new workspaces' skills (wsTools.ts) */; unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; mcpRules?: { act: 'deny' | 'ask'; rule: string }[] /* C16 */; alwaysAsk?: string[]; paths?: string[]; costWarn?: CostWarn; gone?: boolean; hasSubmodules?: boolean }
 
 // a project's MCP servers (shared/mcp.ts): each a name, a command (its args one per line) or a URL, its env, and the
 // profiles it's on for (all when none is picked); Claude Code and Codex take them by flags as a tab starts, the others
@@ -809,7 +809,7 @@ export function ProjectSection(p: {
   onAllow?: (allow: AllowRule[]) => Promise<unknown> // F14: its auto-answer rules, the whole list (refused: the daemon says why)
   onAlwaysAsk?: (globs: string[]) => Promise<unknown> // F15: its Always ask for, the whole list
   onPaths?: (paths: string[]) => Promise<unknown> // F6: its folders in a monorepo, the whole list
-  onSave: (o: { name?: string; config: ProjectConfig; notes?: string; color?: string; icon?: string; costWarn?: CostWarn | null; keepRunning?: boolean }) => unknown // color, icon, costWarn, keepRunning: saved as they're picked
+  onSave: (o: { name?: string; config: ProjectConfig; notes?: string; color?: string; icon?: string; costWarn?: CostWarn | null; burnCap?: number | null; keepRunning?: boolean }) => unknown // color, icon, costWarn, keepRunning: saved as they're picked
   kept?: { list: SecretKept[]; forget: (k: SecretKept) => Promise<unknown> } // the secrets kept for this project (laki secret's Keep)
   mcpShare?: McpShare // its shared MCP servers' Logs, status and Restart
 }) {
@@ -888,6 +888,11 @@ export function ProjectSection(p: {
         </Group>
       )}
       <CostWarnField value={p.project.costWarn} all={p.global?.costWarn} link={globalLink('notifications', 'Settings › Notifications', 'Cost warning')} onSave={costWarn => p.onSave({ config: sent(c), costWarn })} />
+      <Group title="Spend cap for 10 minutes" hint="Past it, this project's agents pause, and only they: their spend is out of the global cap. Empty: in the global one" act={
+          <span className="nt-when">$ <input type="number" min={1} max={10000} step={1} style={{ width: 64 }} aria-label="Spend cap for 10 minutes" placeholder="none" defaultValue={p.project.burnCap ?? ''} onBlur={e => (n => n !== (p.project.burnCap ?? null) && p.onSave({ config: sent(c), burnCap: n }))(Number(e.target.value) > 0 ? Number(e.target.value) : null)} /></span>
+        }>
+        <p className="hint">The global one: {globalLink('notifications', 'Settings › Notifications', 'Spend cap for 10 minutes')}</p>
+      </Group>
       {p.project.host && (
         // #2 (daemon/hosts.ts keepOn)
         <Group title="Connection">
