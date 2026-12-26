@@ -141,7 +141,7 @@ const WS_SET = new Set(['id', 'name', 'color', 'pinned', 'railPin', 'from', 'ask
 // what some say, checked (the rest of gates.ts' ANSWER_OK as they are)
 export const ANSWER_SAYS: Record<string, (p: Params) => string> = {
   send: sendOk,
-  laterAdd: p => sendOk({ target: p?.tab, text: p?.text }), // a send's, later
+  laterAdd: p => sendOk({ target: p?.target ?? p?.tab, text: p?.text }), // a send's, later
   laterSet: p => (l => (l ? sendOk({ target: p?.tab ?? l.tab, text: p?.text ?? l.text }) : ''))(core.state.laters?.find(x => x.id === p?.id)),
   answer: saysNo, // M14
   wsNew: newOk(false),

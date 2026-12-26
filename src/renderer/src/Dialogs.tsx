@@ -15,7 +15,7 @@ import { FONT_SIZE } from './settingsBase'
 import { allowTap, api, bridge, openExternal } from './api'
 import { useBotAsks } from './botAsks'
 import type { OwnWork } from '../../shared/types'
-import { NO_PROJECT, profileOn, type WsTrashed, AGENT_NAMES, type ChatHit, type OmniHit, type OmniKind, type Schedule, type AccountView, type Account, type WorkspaceView, aiOn, botsOn, prAllows, type ProjectConfig, type Doctor, type Resources, type ScriptRun, type LogLine, type CompactLogLine, type DiskTidyWhat, type DiskUsage, type MergedBranch, type KeptArts, type GateHeld, type Project, prIn, type SecretFound, type Sep, rowsOf, type TabView } from '../../shared/types'
+import { laterWords, NO_PROJECT, profileOn, type WsTrashed, AGENT_NAMES, type ChatHit, type OmniHit, type OmniKind, type Schedule, type AccountView, type Account, type WorkspaceView, aiOn, botsOn, prAllows, type ProjectConfig, type Doctor, type Resources, type ScriptRun, type LogLine, type CompactLogLine, type DiskTidyWhat, type DiskUsage, type MergedBranch, type KeptArts, type GateHeld, type Project, prIn, type SecretFound, type Sep, rowsOf, type TabView } from '../../shared/types'
 import { type AgentUsage, UsagePage, type UsageAi, type UsageDay } from './Usage'
 import type { ScoreDay } from '../../shared/scores'
 import { ask, type MenuItem, Icon } from './ui'
@@ -1071,11 +1071,14 @@ export function Dialogs({ app }: { app: AppCtx }) {
             inserts={to => (t => extInserts(to === 'ai' ? hereCtx() : { ws: t?.workspace, tab: t?.id }))(view.tabs.find(x => x.id === to))}
             complete={to => (to === 'ai' ? completeOf(view, { project: w?.project }) : (t => completeOf(view, { ws: t?.workspace, agent: t?.kind === 'agent' ? t.preset : undefined }))(view.tabs.find(x => x.id === to)))}
             onClose={() => setDialog(dialog.back ?? null)}
+            on={old?.when?.until}
+            pr={w?.pr?.state === 'OPEN' ? w.pr.number : undefined}
+            others={live.filter(x => x.id !== w?.id && !x.archived && view.tabs.some(t => t.workspace === x.id && t.kind === 'agent')).map(x => ({ id: x.id, name: wsName(x) }))}
             onPick={o => {
-              if (old) setTimer(old.id, x => ({ ...x, tab: o.tab, text: o.text, end: Date.now() + o.ms, ms: o.ms }))
-              else addTimer(o.ms, { then: 'send', ws: dialog.sendLater, tab: o.tab, text: o.text })
+              if (old) setTimer(old.id, x => ({ ...x, tab: o.tab, text: o.text, ...(o.on ? { on: o.on } : { when: undefined, end: Date.now() + o.ms, ms: o.ms }) }))
+              else addTimer(o.ms, { then: 'send', ws: dialog.sendLater, tab: o.tab, text: o.text, on: o.on })
               setDialog(dialog.back ?? null) // from the AI page: back there
-              done(`It goes to ${agents.find(t => t.id === o.tab)?.name ?? 'the agent'} at ${clock(Date.now() + o.ms)}`)
+              done(`It goes to ${agents.find(t => t.id === o.tab)?.name ?? 'the agent'} ${o.on ? `once ${laterWords({ until: o.on, pr: w?.pr?.number }, id => (x => (x ? wsName(x) : id))(live.find(x => x.id === id)))}` : `at ${clock(Date.now() + o.ms)}`}`)
             }}
           />
         )

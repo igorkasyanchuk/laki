@@ -704,6 +704,10 @@ selected workspace's PR is in the status bar.
   answers). One for an agent goes with Laki's window closed too, and after a restart (within half a minute of its
   time); its tab closed by then, it stays with *Not sent* and why, for *Try again now* or *Cancel it*. One for Laki AI
   needs the window: due while it was closed, it isn't sent, and a message says so as it opens.
+  Instead of a time, *When…*: the workspace's PR's checks pass, it merges, it gets a review, or another workspace is done
+  (`laki send <ws> --when checks "…"`). The strip says what that does now. Checks that fail, or a PR closed without merging:
+  the message isn't sent, and Needs you says why, with *Go on waiting*, *Send now* and *Drop it*. Nothing in a day: it asks
+  whether to wait another.
 - The funnel at the top filters the workspaces: words in a name, branch, ticket, tab, project, PR title, author or the PR's number (`14466`
   or `#14466`; ⌘K finds a workspace by it too), and *Needs
   you*, *Working* or *With a PR*; the projects with none hide, groups too. Under them a chip per project: a click keeps

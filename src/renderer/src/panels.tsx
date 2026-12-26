@@ -8,7 +8,7 @@ import { hasCap } from '../../shared/caps'
 import { queueWhy, sendsAlone } from '../../shared/queueText'
 import { version } from '../../../package.json'
 import { COPILOT_INSTALL, CURSOR_INSTALL, INSTALL } from '../../shared/install'
-import { type ArtPick, type GitOp, type Schedule, type WorkspaceView, forgeLabel, forgeRefsIn, type Suggestion, GOAL_SAYS, REPO, docUrl, AGENT_NAMES, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, effortsFor, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, modelOf, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
+import { laterWords, type LaterWhen, type ArtPick, type GitOp, type Schedule, type WorkspaceView, forgeLabel, forgeRefsIn, type Suggestion, GOAL_SAYS, REPO, docUrl, AGENT_NAMES, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, effortsFor, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, modelOf, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
 import { capOf } from '../../shared/agentCaps'
 import { still } from './motion'
 import { api, bridge, fileOf, openExternal } from './api'
@@ -322,7 +322,7 @@ export function Video({ src, min, onMin, onChange, onClose }: { src: string; min
 
 // a running timer, a bar over the sidebar's foot like the minimized video: the time left, ticking, and what it was set
 // for; its menu changes it (more time, a new length, what happens as it ends)
-export function TimerBar({ end, left, label, tip, failed, onMenu, onPause, onStop }: { end: number; left?: number; label: string; tip?: string; failed?: string; onMenu: (e: MouseEvent<HTMLElement>) => void; onPause?: () => void; onStop: () => void }) {
+export function TimerBar({ end, left, label, tip, failed, wait, onMenu, onPause, onStop }: { end: number; left?: number; label: string; tip?: string; failed?: string; wait?: string /* F106: an event's words, no clock */; onMenu: (e: MouseEvent<HTMLElement>) => void; onPause?: () => void; onStop: () => void }) {
   const [, tick] = useState(0)
   useEffect(() => {
     if (left !== undefined) return // paused: nothing moves
@@ -332,7 +332,7 @@ export function TimerBar({ end, left, label, tip, failed, onMenu, onPause, onSto
   return (
     <div className={`timer-bar ${left !== undefined ? 'paused' : ''}`} onContextMenu={onMenu} data-tip={tip}>
       <Icon name="timer" size={13} />
-      <span className={`timer-left${failed ? ' warn-soft' : ''}`}>{failed ? 'Not sent' : leftClock(left ?? end - Date.now())}</span>
+      <span className={`timer-left${failed ? ' warn-soft' : ''}`}>{failed ? 'Not sent' : wait ?? leftClock(left ?? end - Date.now())}</span>
       <span className="muted small timer-what">{failed ? `${label}: ${failed}` : left !== undefined ? `${label}, paused` : label}</span>
       <span className="spacer" />
       {onPause && <IconButton icon={left !== undefined ? 'run' : 'pause'} title={left !== undefined ? 'Go on' : 'Pause'} onClick={onPause} />}
@@ -1975,7 +1975,7 @@ export function RemindDialog({ name, onClose, onPick }: { name: string; onClose:
 // workspace's agents, or Laki AI (id 'ai'), at a time; a timer in the sidebar until then (edit: its message, agent and
 // time again). picks: Run ▾'s agent actions, a click puts one's text in; inserts: extensions' actions for the agent
 // picked (its workspace and tab), what one prints goes in at the cursor, its files as paths
-export function SendLaterDialog(p: { agents: { id: string; name: string }[]; tab?: string; text?: string; at?: number; picks?: { name: string; text: string }[]; inserts?: (tab: string) => Inserts; complete?: (tab: string) => Complete | undefined; onClose: () => void; onPick: (o: { tab: string; text: string; ms: number }) => void }) {
+export function SendLaterDialog(p: { agents: { id: string; name: string }[]; tab?: string; text?: string; at?: number; on?: string /* F106: an edit's event */; pr?: number; others?: { id: string; name: string }[]; picks?: { name: string; text: string }[]; inserts?: (tab: string) => Inserts; complete?: (tab: string) => Complete | undefined; onClose: () => void; onPick: (o: { tab: string; text: string; ms: number; on?: string }) => void }) {
   const [to, setTo] = useState(p.agents.some(a => a.id === p.tab) ? p.tab! : (p.agents[0]?.id ?? ''))
   const [text, setText] = useState(p.text ?? '')
   const [menu, openMenu] = useMenu()
@@ -1987,13 +1987,16 @@ export function SendLaterDialog(p: { agents: { id: string; name: string }[]; tab
     const el = box.current
     setText(s => (el ? s.slice(0, el.selectionStart) + add + s.slice(el.selectionEnd) : s + add))
   }
-  const [when, setWhen] = useState(() => (p.at ? laterText(p.at) : '')) // an edit: its time again
-  const ms = parseLater(when)
+  const [when, setWhen] = useState(() => (p.at && !p.on ? laterText(p.at) : '')) // an edit: its time again
+  const [ev, setEv] = useState(p.on ?? '') // F106: an event instead: checks, merged, review, ws:<id>; Laki AI's take a time alone
+  const on = to === 'ai' ? '' : ev
+  const events = p.pr ? (['checks', 'merged', 'review'] as const).map(until => [until as string, laterWords({ until, pr: p.pr })] as const) : []
+  const ms = on ? 86_400_000 : parseLater(when)
   const ok = !!(to && text.trim() && ms)
   const time = (ms: number) => clock(Date.now() + ms)
   return (
     <Modal title={p.text ? 'Change the message for later' : 'Send a message later'} onClose={p.onClose} sheet>
-      <form className="form" onSubmit={e => (e.preventDefault(), ok && p.onPick({ tab: to, text: text.trim(), ms: ms! }))}>
+      <form className="form" onSubmit={e => (e.preventDefault(), ok && p.onPick({ tab: to, text: text.trim(), ms: ms!, ...(on && { on }) }))}>
         <label>
           To
           <select value={to} onChange={e => setTo(e.target.value)}>
@@ -2030,17 +2033,37 @@ export function SendLaterDialog(p: { agents: { id: string; name: string }[]; tab
         )}
         <label>
           When
-          <input value={when} placeholder="in 10m · 2h · 1h 30m · at 15:30 · 3pm" onChange={e => setWhen(e.target.value)} />
+          <input value={when} placeholder="in 10m · 2h · 1h 30m · at 15:30 · 3pm" onChange={e => (setWhen(e.target.value), setEv(''))} />
         </label>
         <div className="remind-quick">
           {['15m', '30m', '1h', '2h'].map(q => (
-            <button key={q} type="button" className={when === q ? 'on' : ''} onClick={() => setWhen(q)}>
+            <button key={q} type="button" className={!on && when === q ? 'on' : ''} onClick={() => (setWhen(q), setEv(''))}>
               In {q.replace('m', ' min').replace('h', ' h')}
             </button>
           ))}
         </div>
+        {to !== 'ai' && (events.length > 0 || !!p.others?.length) && (
+          <div className="remind-quick" role="group" aria-label="Or when">
+            {events.map(([k, label]) => (
+              <button key={k} type="button" className={on === k ? 'on' : ''} aria-pressed={on === k} onClick={() => (setEv(on === k ? '' : k), setWhen(''))}>
+                When {label}
+              </button>
+            ))}
+            {!!p.others?.length && (
+              <select aria-label="When a workspace is done" value={on.startsWith('ws:') ? on : ''} onChange={e => (setEv(e.target.value), setWhen(''))}>
+                <option value="">When a workspace is done…</option>
+                {on.startsWith('ws:') && !p.others.some(w => on === `ws:${w.id}`) && <option value={on}>When {laterWords({ until: on }, id => p.others!.find(w => w.id === id)?.name ?? id)}</option>}
+                {p.others.map(w => (
+                  <option key={w.id} value={`ws:${w.id}`}>
+                    When {w.name} is done
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
         <div className="muted small">
-          {when.trim() && !ms
+          {on ? 'Sent as that comes, with Laki’s window closed too. If it can’t come any more (checks fail, the PR closes) it stays here with why; nothing in a day: Laki asks whether to go on.' : when.trim() && !ms
             ? 'A length (10m, 2h, 1h 30m) or a time (15:30, 3pm), within a day.'
             : `${ms ? `Sends at ${time(ms)}. ` : ''}${to === 'ai' ? 'Asked when Laki AI is free.' : 'Queued if the agent is busy then.'} Laki must be running: one due while it was closed isn't sent.`}
         </div>
@@ -3325,7 +3348,7 @@ export function SchedStrip({ tasks, menu, onRun, onOn, onEdit }: { tasks: Schedu
 
 // Send later's messages for a tab (App's timers with then 'send'), at its foot like the queue: each one's time left
 // and text; Send now, Edit, Cancel as its timer bar's menu has them
-export function LaterStrip({ tab, later, onNow, onEdit, onCancel }: { tab: TabView; later: { id: string; end: number; left?: number; text?: string; failed?: string }[]; onNow: (id: string) => void; onEdit: (id: string) => void; onCancel: (id: string) => void }) {
+export function LaterStrip({ tab, later, wsNamed, onNow, onEdit, onCancel }: { tab: TabView; wsNamed: (id: string) => string; later: { id: string; end: number; left?: number; text?: string; failed?: string; when?: LaterWhen; now?: string }[]; onNow: (id: string) => void; onEdit: (id: string) => void; onCancel: (id: string) => void }) {
   const [, tick] = useState(0)
   const any = later.length > 0
   useEffect(() => {
@@ -3346,8 +3369,8 @@ export function LaterStrip({ tab, later, onNow, onEdit, onCancel }: { tab: TabVi
       <ol className="queue-list">
         {[...later].sort((a, b) => a.end - b.end).map(t => (
           <li key={t.id}>
-            <span className={`queue-n later-left${t.failed ? ' warn-soft' : ''}`} data-tip={t.failed ? `Not sent: ${t.failed}` : t.left !== undefined ? 'Paused' : `At ${at(t.end)}`}>
-              {t.failed ? 'Not sent' : leftClock(t.left ?? t.end - Date.now())}
+            <span className={`queue-n later-left${t.failed ? ' warn-soft' : ''}`} data-tip={t.failed ? `Not sent: ${t.failed}` : t.when ? `Sent once ${laterWords(t.when, wsNamed)}. Now: ${t.now ?? 'not known yet'}` : t.left !== undefined ? 'Paused' : `At ${at(t.end)}`}>
+              {t.failed ? 'Not sent' : t.when ? `When ${laterWords(t.when, wsNamed)}${t.now ? ` (${t.now})` : ''}` : leftClock(t.left ?? t.end - Date.now())}
             </span>
             <span className="queue-text" data-tip={(t.text ?? '').slice(0, 2000)} onDoubleClick={() => onEdit(t.id)}>
               {(t.text ?? '').split('\n')[0]}

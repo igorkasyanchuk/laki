@@ -8,7 +8,7 @@ import { desktopElsewhere, desktopMenu, useDesktop } from './desktops'
 import { PwaBar } from './pwa'
 import type { menusOf } from './menus'
 import type { DetachedKept, WorkspaceView, GateHeld, Stat, Project, Sep, TabView, PR, View } from '../../shared/types'
-import { aiOn, capSpent, tallyOf, capText, costWords, FOLD_AFTER, GOAL_SAYS, HOME_ACCOUNT, TRASH_FAILED } from '../../shared/types'
+import { laterWords, aiOn, capSpent, tallyOf, capText, costWords, FOLD_AFTER, GOAL_SAYS, HOME_ACCOUNT, TRASH_FAILED } from '../../shared/types'
 import { Fold, Num, ask, askText, badgesShown, cardMorph, choose, chooseRows, type IconName, type MenuItem, TAB_COLORS, colorVar, Icon, TurnTime, IconButton, Elapsed, ProjectMark, act, ScrollEdge, MidText, useFlip, Kept } from './ui'
 import { type AppBase, type AppCtx, clip, type Find, STEP_ICON, MINUTES, ONLY, span, STATE_WORDS, type Timer, TIMER_THEN, wsName , quickKind } from './appCtx'
 import { aheadWords, bulkRisk, suggestedIn, detachedSaid, leftSaid, ciBreak, ciShort, hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject, said, hiddenBadge } from './text'
@@ -194,8 +194,11 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   // a timer's own (its bar): more time, a new length, what happens as it ends, or stop it
   const reminder = (t: Timer, w = live.find(x => x.id === t.ws)) => `Remind me about ${w ? wsName(w) : 'a gone workspace'}`
   const sendTo = (t: Timer) => (t.tab === 'ai' ? 'Laki AI' : (view?.tabs.find(x => x.id === t.tab)?.name ?? 'a gone tab'))
+  const onceOf = (t: Pick<Timer, 'when'>) => laterWords(t.when!, id => (x => (x ? wsName(x) : id))(live.find(x => x.id === id)))
+  const laterAgain = (t: Pick<Timer, 'id' | 'when'>) => void call('laterSet', { id: t.id, when: t.when!.until }).then(() => {}, () => {}) // F106: call says why
   const timerMenu = (t: Timer): MenuItem[] => t.then === 'send' ? [
-    { head: `Sends to ${sendTo(t)} at ${clock(t.end)}` },
+    { head: `Sends to ${sendTo(t)} ${t.when ? `once ${onceOf(t)}` : `at ${clock(t.end)}`}` },
+    ...(t.when && t.failed ? [{ label: t.over ? 'Wait another day' : 'Go on waiting', icon: 'timer', key: 'w', run: () => laterAgain(t) } as MenuItem] : []),
     { label: 'Send now', icon: 'arrowRight', key: 's', run: () => ring(t.id) },
     { label: 'Edit…', icon: 'pencil', key: 'e', run: () => setDialog({ sendLater: t.ws ?? '', edit: t.id }) },
     null,
@@ -248,6 +251,8 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     cold: settings.coldHint !== false,
     left: { open: w => (setDialog(null), setWsId(w.id), narrow && setSideOpen(false)), ship: w => (setWsId(w.id), setDialog('ship')), rm: w => void rmWs(w) }, // F65
     suggest: api.answerOnly ? undefined : (w, s, act) => call<{ made?: string }>('suggestAnswer', { ws: w.id, id: s.id, act }).then(r => r.made && (setDialog(null), setWsId(r.made), narrow && setSideOpen(false)), () => {}), // F73: call says why
+    laterDo: (l, act) => (act === 'again' ? laterAgain(l) : void (act === 'rm' ? call('laterRm', { id: l.id }) : call('laterSet', { id: l.id, at: Date.now() })).then(() => {}, () => {})), // F106: call says why
+    laterOnce: onceOf,
     reviewAsk: api.answerOnly ? undefined : (r, act) => (act === 'hide' ? call('reviewHide', { url: r.url }) : call<{ id: string }>('reviewStart', { url: r.url }).then(w => (reviewGo(w), narrow && setSideOpen(false)))).then(() => {}, () => {}), // F103: call says why
     unanswered: (id, o) => call('unanswered', { id, ...o }), // Needs you › Unanswered (unanswered.ts)
     flowOn: f => call('flowPause', { id: f.id, source: f.source, project: f.project, on: true }).catch(e => toast((e as Error).message)), // a paused workflow's card: on again, it leaves
@@ -973,7 +978,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         <ScrollEdge glass />
         {find && !found && <div className="empty-side muted">No workspace matches.</div>}
         {!find && (!rail || railKind === 'projects') && settings.needsList !== false && (
-          <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} flows={flowWaits(view)} bots={view.bots?.filter(b => b.state === 'asks')} popups={popupWaits(view)} waiting={secretWaits(view)} gone={view.workspaces.filter(w => w.archived && w.csSoon)} left={live.filter(w => w.left)} suggested={suggestedIn(live)} reviews={view.reviews} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
+          <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} flows={flowWaits(view)} bots={view.bots?.filter(b => b.state === 'asks')} popups={popupWaits(view)} waiting={secretWaits(view)} gone={view.workspaces.filter(w => w.archived && w.csSoon)} left={live.filter(w => w.left)} suggested={suggestedIn(live)} reviews={view.reviews} notSent={view.laters?.filter(l => l.failed && l.when)} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
         )}
         {!find && (!rail || railKind === 'projects') && !!view.servers?.length && <ServersSide servers={view.servers} />}
         {pins.length > 0 && (
@@ -1132,7 +1137,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         />
       )}
       {timers.map(t => (
-        <TimerBar key={t.id} end={t.end} failed={t.failed} tip={t.then === 'send' ? `To ${sendTo(t)}: ${t.text}` : undefined} label={t.then === 'send' ? `To ${sendTo(t)}: ${clip(t.text ?? '', 80)}` : t.then === 'remind' ? reminder(t) : `${t.important ? 'Important · ' : ''}${t.note ? `${t.note} · ` : ''}${span(t.ms)}${t.then === 'notify' ? '' : t.then === 'command' ? `, then ${t.cmd}` : `, then ${TIMER_THEN.find(x => x[0] === t.then)![1].toLowerCase().replace(' the video', '')}`}`} onMenu={e => openMenu(e, timerMenu(t))} left={t.left} onPause={t.then === 'send' || t.then === 'remind' ? undefined : () => pause(t.id)} onStop={() => setTimer(t.id, () => null)} />
+        <TimerBar key={t.id} end={t.end} failed={t.failed} wait={t.when && 'Waits'} tip={t.then === 'send' ? `To ${sendTo(t)}: ${t.text}` : undefined} label={t.then === 'send' ? `${t.when ? `Once ${needsApi.laterOnce!(t)}, to` : 'To'} ${sendTo(t)}: ${clip(t.text ?? '', 80)}` : t.then === 'remind' ? reminder(t) : `${t.important ? 'Important · ' : ''}${t.note ? `${t.note} · ` : ''}${span(t.ms)}${t.then === 'notify' ? '' : t.then === 'command' ? `, then ${t.cmd}` : `, then ${TIMER_THEN.find(x => x[0] === t.then)![1].toLowerCase().replace(' the video', '')}`}`} onMenu={e => openMenu(e, timerMenu(t))} left={t.left} onPause={t.then === 'send' || t.then === 'remind' ? undefined : () => pause(t.id)} onStop={() => setTimer(t.id, () => null)} />
       ))}
       {watches.map(w => (
         <StopwatchBar

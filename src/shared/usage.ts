@@ -83,6 +83,8 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki tab <tab id|ws[/tab]|@name> --session   its chat's session ID, and the command that goes on with it in a plain terminal (claude --resume …)
   laki send <ws>[/<tab>]|@name [--queue|--steer|--interrupt] <text>|-
                                               type text into an agent, into its turn where it takes that; after it (--queue, --when-idle), or stopping it; -: stdin's
+  laki send <ws>[/<tab>] --when checks|merged|review|ws:<ws>[,<ws>…] <text>
+                                              yours: sent once its PR's checks pass, it merges, it gets a review, or those workspaces are done
   laki send --to <ws>,<ws>… [--queue|--steer|--interrupt] <text>|-
                                               the same text to each workspace's agent, a line each
   laki suggest <title> --prompt <task> [--why <why>] [--ws <ws>] | --withdraw <id>
@@ -412,11 +414,16 @@ permission prompt) is never typed into or stopped: it's queued. Options go befor
 -- goes after --: laki send a1b2 -- --flag is the text. From an agent's tab, a tab in another workspace: the user is
 asked in the app first. --to ws1,ws2 sends the same text to each workspace's agent, one after another: a line each
 (sent, queued, or not sent and why), and exit 1 if any wasn't. A text of - alone is stdin's (1 MB at most).
+--when keeps it (Send later's, yours to use, not an agent's: that has laki wait-on --until) till its workspace's PR's
+checks pass, it merges or gets a review, or other workspaces' agents are done: ws:api,web. It goes with Laki's window
+closed and after a restart. Checks that fail, or a PR closed: it stays, not sent, in Needs you with why; nothing in a
+day: Laki asks whether to go on.
 
   laki send a1b2 "Now add tests for it"
   npm test 2>&1 | laki send a1b2 -
   laki send --to fix-login,api-cache "Rebase on main and run the tests again"
   laki send a1b2/codex --steer "Skip the e2e tests, they're broken on main"
+  laki send a1b2 --when checks "CI is green: update the PR's description"
   laki send @backend --interrupt "Stop: the API changed, rebase on main first"`,
   suggest: `A task you noticed outside your own (a flaky test, a bug next door), for the user to start: a card under your
 tab in Laki with its title, --why and the --prompt (what an agent of its own would get), and a mark on the workspace's

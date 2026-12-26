@@ -8,7 +8,7 @@ import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
 import type { ExtTab } from './Extension'
 import type { DeskAsk } from './Desk'
 import type { ProjectTab } from './Project'
-import type { Account, AchievementsKept, Gate, MergeMethod, PlanKind, PlanPin, Project, ProjectConfig, RunScript, Sep, Settings, Stat, TabView, View, WidgetCtx, WidgetMenu, WidgetView, WorkspaceView, WsSort } from '../../shared/types'
+import type { Account, AchievementsKept, Gate, LaterWhen, MergeMethod, PlanKind, PlanPin, Project, ProjectConfig, RunScript, Sep, Settings, Stat, TabView, View, WidgetCtx, WidgetMenu, WidgetView, WorkspaceView, WsSort } from '../../shared/types'
 import type { FlowStartAt, Sel as FlowSel } from './Workflows'
 import type { Edit, PanelApi, PanelTab } from './SidePanel'
 import { AGENT_COLORS, load, type IconName, type MenuItem, type useRowDrag } from './ui'
@@ -87,7 +87,7 @@ export const TIMER_THEN = [
 ] as const
 export type Then = (typeof TIMER_THEN)[number][0]
 export type Watch = { id: string; ms: number; from?: number } // a stopwatch
-export type Timer = { id: string; end: number; ms: number; then: Then | 'remind' | 'send'; cmd?: string; ws?: string; tab?: string; text?: string; left?: number; note?: string; important?: boolean; kept?: true; failed?: string } // kept: the daemon's (Send later to an agent tab: view.laters), failed: why it wasn't sent; important: its end a card on screen (main's addCard), not the dialog; cmd: then's command, run in ws; remind: a notification about ws; send: text to the agent tab (Send later); left: paused, the ms it has left (end means nothing then); note: what it's for (Go out), on its bar and as it ends
+export type Timer = { id: string; end: number; ms: number; then: Then | 'remind' | 'send'; cmd?: string; ws?: string; tab?: string; text?: string; left?: number; note?: string; important?: boolean; kept?: true; failed?: string; when?: LaterWhen; now?: string; over?: true /* F106: an event it waits for, what that does now, a day gone by */ } // kept: the daemon's (Send later to an agent tab: view.laters), failed: why it wasn't sent; important: its end a card on screen (main's addCard), not the dialog; cmd: then's command, run in ws; remind: a notification about ws; send: text to the agent tab (Send later); left: paused, the ms it has left (end means nothing then); note: what it's for (Go out), on its bar and as it ends
 
 // an action the ⋯ menus and the palette both show
 export type Action = { label: string; icon: IconName; hint?: string; key?: string; danger?: boolean; sub?: string; tip?: string; run: () => void; cmd?: () => void }
@@ -142,7 +142,7 @@ export type AppBase = {
   achN: number
   achRef: RefObject<AchievementsKept>
   achSet: (o: AchievementsKept) => Promise<any>
-  addTimer: (ms: number, more?: Partial<Timer>) => void
+  addTimer: (ms: number, more?: Partial<Timer> & { on?: string }) => void
   aiDock: boolean
   aiNames: { id: string; name: string }[]
   allows: (w: WorkspaceView, k: 'approve' | 'close' | 'merge' | 'land') => boolean
@@ -388,7 +388,7 @@ export type AppBase = {
   setShows: Dispatch<SetStateAction<Shows>>
   setSideOpen: (v: boolean | ((o: boolean) => boolean)) => void
   setStrip: (k: RailKind, at?: 'left' | 'right') => void
-  setTimer: (id: string, f: (t: Timer) => Timer | null) => void
+  setTimer: (id: string, f: (t: Timer) => (Timer & { on?: string }) | null) => void
   setTimers: Dispatch<SetStateAction<Timer[]>>
   settings: Settings
   settingsKey: number

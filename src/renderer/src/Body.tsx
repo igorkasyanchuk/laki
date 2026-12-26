@@ -282,7 +282,7 @@ export function bodyOf(app: AppCtx) {
                             onEdit={bridge && (s => setDialog({ schedules: s.project, edit: s.id }))}
                           />
                         )}
-                        <LaterStrip tab={t} later={timers.filter(x => x.then === 'send' && x.tab === t.id)} onNow={ring} onEdit={x => setDialog({ sendLater: t.workspace, edit: x })} onCancel={x => setTimer(x, () => null)} />
+                        <LaterStrip tab={t} later={timers.filter(x => x.then === 'send' && x.tab === t.id)} onNow={ring} onEdit={x => setDialog({ sendLater: t.workspace, edit: x })} onCancel={x => setTimer(x, () => null)} wsNamed={id => (x => (x ? wsName(x) : id))(view.workspaces.find(x => x.id === id))} />
                       </>
                     ))(byId(id))
                 }

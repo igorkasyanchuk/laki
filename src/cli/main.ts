@@ -16,7 +16,7 @@ import { fenced, oneLine, untrusted } from '../shared/fence.ts'
 import { type Collision, overlapLines } from '../shared/overlap.ts'
 import { statText } from '../shared/diffText.ts'
 import { untestedText } from '../shared/lcov.ts'
-import { AI_BACKENDS, type BotTask, type BotView, type PrArtifact, jobOf, tallyOf, WS_TRASH_DAYS, type WsTrashed } from '../shared/types.ts'
+import { type Later, laterWords, AI_BACKENDS, type BotTask, type BotView, type PrArtifact, jobOf, tallyOf, WS_TRASH_DAYS, type WsTrashed } from '../shared/types.ts'
 import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiBackendRow, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, handOp, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type OmniHit, type OmniKind, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
 import { stopCount, stopLines, stopsWhat } from '../shared/stopsWhat.ts'
 import { FLAGS, helpFor, nearest, nearFlag, subsOf, USAGE } from '../shared/usage.ts'
@@ -123,6 +123,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && ['alert', 'notice'].includes(args[0]) && (a === '--choice' || a === '--title')) a === '--choice' ? choices.push(argv[++i] ?? '') : (flags.title = argv[++i] ?? '') // laki alert's and notice's only
   else if (!textOnly && args[0] === 'alert' && ['--image', '--progress', '--note'].includes(a)) flags[k] = a === '--note' ? true : (argv[++i] ?? '') // U57: laki alert's only
   else if (!textOnly && (args[0] === 'notice' || args[0] === 'send') && a === '--to') flags.to = argv[++i] ?? '' // laki notice's, and laki send's workspaces
+  else if (!textOnly && args[0] === 'send' && a === '--when') flags.when = argv[++i] ?? '' // F106
   else if (!textOnly && args[0] === 'secret' && a === '--field') fieldArgs.push(argv[++i] ?? '') // laki secret's only
   else if (!textOnly && args[0] === 'canvas' && a === '--title') flags.title = argv[++i] ?? '' // laki canvas put's
   else if (!textOnly && args[0] === 'canvas' && (a === '--path' || a === '--edge')) a === '--edge' ? edgeArgs.push(argv[++i] ?? '') : (flags.path = argv[++i] ?? '') // F50: a live route, arrows
@@ -1375,6 +1376,11 @@ async function main() {
       const modes = (['queue', 'steer', 'interrupt'] as const).filter(m => flags[m] || (m === 'queue' && flags['when-idle']))
       if (modes.length > 1) throw new Error('one of --queue, --steer, --interrupt')
       const text = words.length === 1 && words[0] === '-' ? await dashText('laki send …', 'nothing to send') : words.join(' ') // -: stdin's
+      if (flags.when !== undefined) { // F106: once its event comes (daemon/later.ts), not now
+        if (many || modes.length) throw new Error('--when goes to one tab, without --to, --queue, --steer or --interrupt')
+        const l = await rpc<Later & { sent?: true }>('laterAdd', { target, text, when: flags.when }, 60000)
+        return out(l, l.failed ? `not sent: ${l.failed}` : !l.sent ? `waits: sent once ${laterWords(l.when!)}${l.now ? ` (now: ${l.now})` : ''}` : 'sent')
+      }
       const sendTo = (to: string) => rpc('send', { target: to, text, mode: modes[0] ?? 'soon', ...(modes[0] === 'queue' && { whenIdle: true }) }, 150000)
       if (many) {
         const res: ({ to: string; error: string } | ({ to: string } & Awaited<ReturnType<typeof sendTo>>))[] = []

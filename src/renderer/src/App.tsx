@@ -607,7 +607,7 @@ export function App() {
   useEffect(() => void localStorage.setItem('laki.timers', JSON.stringify(ownTimers)), [ownTimers])
   // Send later's for agent tabs: the daemon's (view.laters, later.ts), drawn and listed as timers; kept: theirs.
   // ponytail: Laki AI's (tab 'ai') stay in this window (askLater's retries); move them once aiAsk can queue an ask
-  const timers = useMemo(() => [...ownTimers, ...(view?.laters ?? []).map((l): Timer => ({ id: l.id, end: l.at, ms: l.ms ?? 0, then: 'send', ws: l.ws, tab: l.tab, text: l.text, kept: true, ...(l.failed && { failed: l.failed }) }))], [ownTimers, view?.laters])
+  const timers = useMemo(() => [...ownTimers, ...(view?.laters ?? []).map((l): Timer => ({ id: l.id, end: l.at, ms: l.ms ?? 0, then: 'send', ws: l.ws, tab: l.tab, text: l.text, kept: true, ...(l.failed && { failed: l.failed }), ...(l.when && { when: l.when, now: l.now, over: l.over }) }))], [ownTimers, view?.laters])
   const viewIn = !!view
   useEffect(() => {
     if (!viewIn || !moving.current.length) return
@@ -642,16 +642,16 @@ export function App() {
     setTimers(l => [...l, { id, end: Date.now() + m.ms, ms: m.ms, then: 'notify', ...then, ...(m.note && { note: m.note }), ...(m.important === true && m.act === 'timer' && { important: true }) }])
     return { id, rings: clock(Date.now() + m.ms) }
   }
-  const addTimer = (ms: number, more: Partial<Timer> = {}) => {
+  const addTimer = (ms: number, more: Partial<Timer> & { on?: string } = {}) => {
     if (more.then !== 'remind') earn(more.then === 'send' ? 'later' : 'timer')
-    if (more.then === 'send' && more.tab !== 'ai') return void call('laterAdd', { tab: more.tab ?? '', text: more.text ?? '', at: Date.now() + ms, ms }).catch(() => {}) // the daemon's: sent with no window too
+    if (more.then === 'send' && more.tab !== 'ai') return void call('laterAdd', { tab: more.tab ?? '', text: more.text ?? '', ...(more.on ? { when: more.on } : { at: Date.now() + ms, ms }) }).catch(() => {}) // the daemon's: sent with no window too
     setTimers(l => [...l, { id: Math.random().toString(36).slice(2, 10), end: Date.now() + ms, ms, then: 'notify', ...more }])
   }
-  const setTimer = (id: string, f: (t: Timer) => Timer | null) => {
+  const setTimer = (id: string, f: (t: Timer) => (Timer & { on?: string }) | null) => {
     const kept = timersRef.current.find(t => t.id === id && t.kept) // the daemon's: changed or removed there
     if (!kept) return setTimers(l => l.map(t => (t.id === id ? f(t) : t)).filter((t): t is Timer => !!t)) // null: gone
     const n = f(kept)
-    void (n ? call('laterSet', { id, tab: n.tab, text: n.text, at: n.end, ms: n.ms }) : call('laterRm', { id })).catch(() => {})
+    void (n ? call('laterSet', { id, tab: n.tab, text: n.text, ...(n.on ? { when: n.on } : n.when && n.end === kept.end ? {} : { at: n.end, ms: n.ms }) }) : call('laterRm', { id })).catch(() => {})
   }
   const restart = (id: string, ms: number) => setTimer(id, x => ({ ...x, end: Date.now() + ms, ms, left: undefined })) // a new length, running
   // one ends: what was picked, then a notification (it's what you asked for: muting doesn't apply) and a message
