@@ -235,6 +235,12 @@ Laki AI*: main's `aiWin`, `?window=ai`, `NewWindow.tsx` `AiWindow`: `AiPage` `co
 `test/ai.test.ts` (a fake OpenRouter; the fake claude's `-p` and codex's `exec`, which call `laki mcp` through
 `test/fakes/mcp.cjs`).
 
+**What a chat drops** (A138, chatKeep.ts): past `KEEP`, 600 lines, `chatCut` takes 100 or more from its start, up to where a turn starts (so
+once in many turns), and writes them first to one file for that chat (`Thread.earlier`, in the chat's file: its name and count): a
+bot's under `<bot>/chats` (Previous chats, its Search), the AI page's under `ai-chats` (not listed while the chat goes on). An open
+question or Inbox card stays. The chat's end (a fresh one, New chat) writes the rest there: one whole chat. *n earlier messages* over
+the chat (`EarlierLine`, aiState's and the `ai` event's `earlier`) shows them read only. A spec's and an extension's keep the plain cut.
+
 #V9 Your words (`voice.words`: `vocab.ts` `yourWords`): its terms go first in `voiceVocab` (Cloud's prompt, the
 spoken-form fix) and to Laki Speech as contextual strings (main's `talk-listen` asks `voiceWords`, a second at most; the
 Swift engine's arguments after the locale); its `term = heard as` lines join the word fixes. `voiceSuggest`: project

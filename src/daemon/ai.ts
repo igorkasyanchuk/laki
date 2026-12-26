@@ -24,11 +24,12 @@ import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, tool
 import { agentOffSaid, agentOn, AI_AT_ONCE, codexCost, isAgent } from '../shared/types.ts'
 import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
+import { chatCut, chatIn, type Earlier, keepLines, pastDir, pastList, pastName, pastRm, pastThere, readPast, shelve } from './chatKeep.ts'
 import { limitHit, limitTill } from './limits.ts'
 import type { BotFallback, MemoryFrom, Workspace, AiTrace } from '../shared/types.ts'
 import { consultBox } from './wrapBox.ts'
 import { APPLE_WHY, appleBin, appleOnce, appleState } from './appleModel.ts'
-import { APPLE_NAME, type AskExplained, AI_CLIS, aiOnPlan, askOpen, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_ASK, VOICE_PIECE, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
+import { APPLE_NAME, type AskExplained, AI_CLIS, aiOnPlan, askOpen, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_ASK, VOICE_PIECE, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
 import { broadcast, changed as viewChanged, cliArgv, exec, findWs, save, memoryOf, modelCheck, onPath, presets, prs, rt, sessions, state, toolStop, wsPeek } from './core.ts'
 import { guardFor } from './tempGuards.ts'
@@ -78,9 +79,6 @@ const chatPath = join(dir, 'ai-chat.json')
 // an ask of yours, which acts as you. ponytail: its file stays after the tab closes (a few KB; it ends as a spec's does)
 export const agentChat = (tab: string) => `agent:${tab}`
 const AGENT_CHAT = /^agent:[\w.-]{1,80}$/
-const pastDir = join(dir, 'ai-chats') // the AI page's earlier chats: <at>-<hex>.json each, as ai-chat.json
-const PAST_MAX = 100 // ponytail: the newest kept; older ones go as a new one is kept
-const PAST_ID = /^\d+-[0-9a-f]{6}$/
 const callsPath = join(dir, 'ai-calls.jsonl')
 export const logCall = (call: AiCall) => (rotateLog(callsPath), appendFileSync(callsPath, JSON.stringify({ ...call, from: aiFromOf(call) }) + '\n', { mode: 0o600 })) // R7: past 10 MB, the older ones in .1
 const home = join(dir, 'ai') // the CLI agents' folder: no repo, no project's CLAUDE.md or AGENTS.md
@@ -300,7 +298,7 @@ export function aiMayAlert(chat?: string) {
 // resume: claude's session, codex's thread, by sessionKey: the next ask goes on with it. at: the last message.
 // ended: a spec's or brainstorm's chat unused PLAN_CHAT_IDLE: the next ask starts it again, empty
 type Thread = { id: string; file: string; chat: AiMsg[];
-  memo?: MemoryFrom /* F10: its turn's ask's source (bots.ts botRemember) */; resume: Record<string, string | undefined>; seen?: Record<string, number> /* A133: aiSeen.ts */; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; autoYes?: string[] /* Never ask: its cards, Yes once the turn ends */; signal?: AbortSignal /* its turn's: Stop (laki_bot_run's command ends with it) */; shots?: string[]; queue?: Queued[];
+  memo?: MemoryFrom /* F10: its turn's ask's source (bots.ts botRemember) */; resume: Record<string, string | undefined>; earlier?: Earlier /* A138: what it dropped past KEEP: chatKeep.ts */; seen?: Record<string, number> /* A133: aiSeen.ts */; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; autoYes?: string[] /* Never ask: its cards, Yes once the turn ends */; signal?: AbortSignal /* its turn's: Stop (laki_bot_run's command ends with it) */; shots?: string[]; queue?: Queued[];
   going?: Queued[] /* R43: out of the queue, its ask not in the chat yet */; rec?: ReturnType<typeof turnRec> /* F45: a bot's turn, recorded (botTurns.ts) */; trace?: AiTrace[] /* A62: this turn's tools, for its answer */; turnAt?: number /* its start: Activity's Open turn */; own?: boolean; by?: BotFrom['sender'] /* A109: the bot whose message its turn answers */; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number; origin?: string /* Bots' Activity: where a turn not the user's own came from */; lastIn?: number; lastModel?: string /* its last ask's input tokens: R11's context */ } // hops: the hand-offs this turn came through (another bot's, an agent's, Telegram's below Control) // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
 const threads = new Map<string, Thread>()
 // what you send while it answers (aiAsk queue): the next ask as the answer ends (any end, Stop too); aiUnqueue drops one
@@ -332,8 +330,8 @@ export function thread(id = ''): Thread {
   const file = !id ? chatPath : id.startsWith('widget:') ? widgetChatFile(id) : AGENT_CHAT.test(id) ? join(dir, `ai-agent-${id.slice(6)}.json`) : botIdOf(id) ? botChatFile(botIdOf(id)!, botThreadOf(id)) : planOfChat(id).file // a spec's gone, or off: that says so, each time
   const known = threads.get(id)
   if (known) return known
-  const j = readJson<{ chat?: unknown; resume?: Thread['resume']; seen?: Thread['seen']; at?: unknown; ended?: number; queued?: unknown; sum?: Partial<Sum> }>(file) ?? {}
-  const t: Thread = { id, file, chat: Array.isArray(j.chat) ? j.chat : [], resume: j.resume ?? {}, seen: j.seen, at: Number(j.at) || Date.now(), ended: j.ended, ...(typeof j.sum?.text === 'string' && Number.isFinite(j.sum.upTo) && { sum: { upTo: j.sum.upTo!, text: j.sum.text } }) }
+  const j = readJson<{ chat?: unknown; resume?: Thread['resume']; seen?: Thread['seen']; earlier?: Earlier; at?: unknown; ended?: number; queued?: unknown; sum?: Partial<Sum> }>(file) ?? {}
+  const t: Thread = { id, file, chat: Array.isArray(j.chat) ? j.chat : [], resume: j.resume ?? {}, seen: j.seen, earlier: j.earlier?.name ? j.earlier : undefined, at: Number(j.at) || Date.now(), ended: j.ended, ...(typeof j.sum?.text === 'string' && Number.isFinite(j.sum.upTo) && { sum: { upTo: j.sum.upTo!, text: j.sum.text } }) }
   const local = aiHooks.local
   const kept = Array.isArray(j.queued) ? (j.queued as Partial<Queued>[]).filter(q => q && typeof q.text === 'string').slice(0, 2 * QUEUE_MAX) : [] // the queue, and what had just left it (going)
   if (local && kept.length) t.queue = kept.map(q => ({ text: q.text!, images: (Array.isArray(q.images) ? q.images : []).filter((x): x is string => typeof x === 'string' && imageOk(x)), ...(typeof q.context === 'string' && { context: q.context }), ...(typeof q.target === 'string' && { target: q.target }), ...(typeof q.origin === 'string' && { origin: q.origin }), ...(q.laki === true && { laki: true }), rpc: local }))
@@ -348,14 +346,14 @@ export function thread(id = ''): Thread {
 // the AI page's chat as the daemon starts: what was waiting in it goes (main.ts)
 export const aiResume = () => void (Array.isArray(readJson<{ queued?: unknown }>(chatPath)?.queued) && thread('')) // only with something queued: else it loads as it's first asked for
 export function changed(t: Thread) {
-  if (threads.get(t.id) !== t) return; t.chat = [...t.chat.slice(0, -KEEP).filter(m => m.ask?.inbox && askOpen(m)), ...t.chat.slice(-KEEP)] // R169: deleted (aiForget) while its turn ran: its last words go nowhere, its file stays gone
+  if (threads.get(t.id) !== t) return; Object.assign(t, chatCut(t.chat, KEEP, keptAt(t))) // R169: deleted (aiForget) while its turn ran: its last words go nowhere, its file stays gone
   const queued = [...(t.going ?? []), ...(t.queue ?? [])].filter(q => q.rpc === aiHooks.local).map(({ rpc: _, at: __, ...q }) => q)
   try {
-    if (!botIdOf(t.id) || botOf(t.id)) writeAtomic(t.file, JSON.stringify({ chat: t.chat, resume: t.resume, seen: t.seen, at: t.at, ended: t.ended, ...(t.sum && { sum: t.sum }), ...(queued.length && { queued }) }), 0o600) // R7: whole or not at all; a deleted bot's: its folder is in the Trash
+    if (!botIdOf(t.id) || botOf(t.id)) writeAtomic(t.file, JSON.stringify({ chat: t.chat, resume: t.resume, seen: t.seen, at: t.at, ended: t.ended, earlier: t.earlier, ...(t.sum && { sum: t.sum }), ...(queued.length && { queued }) }), 0o600) // R7: whole or not at all; a deleted bot's: its folder is in the Trash
   } catch {}
   if (botThreadOf(t.id)) botThreadSaid(t.id, t.chat.filter(m => m.role !== 'tool').length) // F9: its chip's count, its tool lines aside
   if (parts.has(t.id)) parts.get(t.id)!.sent = undefined // the windows clear their partial (aiPartial.ts partClear): the next one whole
-  broadcast({ ev: 'ai', of: t.id, ...chatEv(t), busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t) })
+  broadcast({ ev: 'ai', of: t.id, ...chatEv(t), busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t), earlier: earlierOf(t)?.n })
   botFact(t.id, busy.has(t.id), t.chat) // a bot's: its state and last line in the view (bots.ts)
 }
 // A7: a streaming answer's text to the windows: whole ({ seq, partial }: its first, every 50th, the first after its chat
@@ -376,7 +374,7 @@ const partOf = (t: Thread) => (p => (busy.has(t.id) && p?.sent !== undefined ? {
 const queueOf = (t: Thread) => t.queue?.map(q => q.text || `(${q.images.length} image${q.images.length === 1 ? '' : 's'})`) ?? []
 const say = (t: Thread, role: AiMsg['role'], text: string, images?: string[], laki?: boolean) => (role === 'user' && (t.going = undefined), t.chat.push({ role, text, at: (t.at = Date.now()), ...(images?.length && { images }), ...(laki && { laki: true as const }), ...(role === 'tool' && stepTake(t.id)) /* U169 */ }), changed(t))
 const unsay = (t: Thread, m: AiMsg) => void (t.chat = t.chat.filter(x => x !== m)) // R43: said again at the chat's end, or queued
-const fresh = (t: Thread) => ((t.chat = []), (t.resume = {}), (t.seen = undefined), (t.ended = undefined), (t.at = Date.now()), (t.allowed = undefined), (t.sum = undefined))
+const fresh = (t: Thread) => ((t.chat = []), (t.resume = {}), (t.seen = undefined), (t.earlier = undefined), (t.ended = undefined), (t.at = Date.now()), (t.allowed = undefined), (t.sum = undefined))
 
 // R11: a bot's chat as botRotate weighs it; aiRotate: the chat it ends kept in <bot>/chats/<when>.json (Previous chats),
 // then a fresh one that starts with seed (its own line: Laki's words of what's left); the newest 30 kept
@@ -389,9 +387,8 @@ const CHATS_KEEP = 30
 export function aiRotate(chat: string, seed: string) {
   const t = thread(chat)
   if (busy.has(t.id) || t.queue?.length || !t.chat.length) return false
-  const d = join(dirname(t.file), 'chats')
-  mkdirSync(d, { recursive: true, mode: 0o700 })
-  writeAtomic(join(d, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`), JSON.stringify({ chat: t.chat, at: t.at }), 0o600)
+  const { dir: d, name } = keptAt(t)!
+  keepLines(d, t.earlier?.name ?? name(), t.chat, t.at)
   for (const f of readdirSync(d).filter(f => /^[\dTZ-]{10,40}\.json$/.test(f)).sort().slice(0, -CHATS_KEEP)) rmSync(join(d, f), { force: true }) // R17: the newest 30
   fresh(t)
   t.lastIn = t.lastModel = undefined
@@ -407,68 +404,31 @@ export function aiNew(p: { chat?: string } = {}) {
   changed(t)
 }
 
-// ---------- the AI page's earlier chats (its sidebar): New chat keeps the one it ends; a click takes one up again
-
-// the AI page's chat kept among the earlier ones, once something was asked in it
-function shelve(t: Thread) {
-  if (!t.chat.some(m => m.role === 'user')) return
-  mkdirSync(pastDir, { recursive: true })
-  writeAtomic(join(pastDir, `${t.at}-${randomBytes(3).toString('hex')}.json`), JSON.stringify({ chat: t.chat, resume: t.resume, seen: t.seen, at: t.at }), 0o600)
-  const all = pastFiles().sort((a, b) => parseInt(a) - parseInt(b))
-  for (const f of all.slice(0, Math.max(0, all.length - PAST_MAX))) rmSync(join(pastDir, f), { force: true })
-}
-const pastFiles = () => {
-  try {
-    return readdirSync(pastDir).filter(f => PAST_ID.test(f.slice(0, -5)) && f.endsWith('.json'))
-  } catch {
-    return []
-  }
-}
-const readPast = (id: string): Pick<Thread, 'chat' | 'resume' | 'seen' | 'at'> | null => {
-  if (!PAST_ID.test(String(id))) return null
-  try {
-    const j = JSON.parse(readFileSync(join(pastDir, `${id}.json`), 'utf8'))
-    return { chat: Array.isArray(j.chat) ? j.chat : [], resume: j.resume && typeof j.resume === 'object' ? j.resume : {}, seen: j.seen, at: Number(j.at) || 0 }
-  } catch {
-    return null
-  }
-}
-// the list, newest first: each one's first ask as its title
-// ponytail: each file read once (they don't change once kept), its row kept here; a gone one drops out
-const pastRows = new Map<string, AiPast>()
-export function aiChats(): AiPast[] {
-  const files = pastFiles()
-  for (const id of pastRows.keys()) if (!files.includes(`${id}.json`)) pastRows.delete(id)
-  return files
-    .map(f => {
-      const id = f.slice(0, -5)
-      let row = pastRows.get(id)
-      if (!row) {
-        const j = readPast(id)
-        const first = j?.chat.find(m => m.role === 'user')
-        pastRows.set(id, (row = { id, title: first?.text.trim().split('\n')[0].slice(0, 100) || (first?.images?.length ? 'An image' : 'A chat'), at: j?.at || parseInt(id), n: j?.chat.length ?? 0 }))
-      }
-      return row
-    })
-    .sort((a, b) => b.at - a.at)
+// ---------- the AI page's earlier chats (its sidebar: chatKeep.ts): New chat keeps the one it ends; a click takes one up again
+export const aiChats = () => pastList(thread('').earlier?.name)
+// A138: where a chat's dropped lines go: a bot's chats' under its Previous chats, the AI page's among its earlier ones, no other's
+const keptAt = (t: Thread) => ((b, name) => (b ? { dir: join(botDir(b), 'chats'), name, had: t.earlier } : t.id ? undefined : { dir: pastDir, name: () => pastName(t.at), had: t.earlier }))(botIdOf(t.id), () => `${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
+const earlierOf = (t: Thread) => (at => at && pastThere(at.dir, t.earlier))(keptAt(t))
+// its "n earlier messages": those lines, read only
+export function aiEarlier(p: { chat?: string }) {
+  const t = thread(p.chat)
+  const e = earlierOf(t)
+  if (!e) throw new Error('its earlier messages were deleted')
+  return { chat: chatIn(join(keptAt(t)!.dir, e.name)) }
 }
 // one taken up again: it's the AI page's chat (its sessions go on), the one there kept among the earlier ones
 export function aiOpen(p: { id: string }) {
   const t = thread('')
   if (busy.has(t.id)) throw new Error('the AI is at work: stop it first')
-  const j = readPast(p.id)
+  const j = `${p.id}.json` === t.earlier?.name ? null : readPast(p.id) // its own first lines: nothing to take up
   if (!j) throw new Error('that chat is gone')
   shelve(t)
   rmSync(join(pastDir, `${p.id}.json`), { force: true })
-  Object.assign(t, { chat: j.chat, resume: j.resume, seen: j.seen, at: j.at || Date.now(), ended: undefined, allowed: undefined, sum: undefined }) // Always in this chat: that chat's, not this one's
+  Object.assign(t, { earlier: undefined, chat: j.chat, resume: j.resume, seen: j.seen, at: j.at || Date.now(), ended: undefined, allowed: undefined, sum: undefined }) // Always in this chat: that chat's, not this one's
   changed(t)
   return { ok: true }
 }
-export function aiChatRm(p: { id: string }) {
-  if (!PAST_ID.test(String(p.id))) throw new Error('no such chat')
-  rmSync(join(pastDir, `${p.id}.json`), { force: true })
-  return { ok: true }
-}
+export const aiChatRm = (p: { id: string }) => (pastRm(p.id), { ok: true })
 // the extension pages' chats (widget:<id>), newest first (STUDIO_MAX): the app shows the ones with no extension made
 // of them yet, and the one at work, so a page closed mid-build is where you left it
 const STUDIO_MAX = 30
@@ -543,7 +503,7 @@ export function aiForget(id: string) {
 export function aiState(p: { chat?: string } = {}) {
   const t = thread(p.chat)
   const calls = readCalls()
-  return { chat: t.chat, chatSeq: chatsSent.get(t.id)?.seq ?? 0, busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t), partial: partOf(t), key: hasKey(), endpointKey: !!readEndpointKey(), calls: calls.filter(c => c.ask !== VOICE_PIECE).slice(-100).reverse(), totals: aiTotals(calls) }
+  return { chat: t.chat, chatSeq: chatsSent.get(t.id)?.seq ?? 0, busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t), earlier: earlierOf(t)?.n, partial: partOf(t), key: hasKey(), endpointKey: !!readEndpointKey(), calls: calls.filter(c => c.ask !== VOICE_PIECE).slice(-100).reverse(), totals: aiTotals(calls) }
 }
 
 // ---------- asking

@@ -4,6 +4,7 @@
 // tabs (Chat: Laki AI's thread for its chat 'bot:<id>', aiState, the ai event, botAsk; Workspaces: the ones it started
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
+import { EarlierLine } from './EarlierChat'
 import { plainLine } from '../../shared/island'
 import { boardsOf, botLiveWork, botWorkspacesOf, type BotWhy, type LiveItem } from '../../shared/botLive'
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -53,7 +54,7 @@ import './bots.css'
 import { BotLine } from './BotLine'
 import { BotSteps, stepActive } from './BotSteps'
 
-type ChatData = { chat: AiMsg[]; busy: boolean; queue?: string[] }
+type ChatData = { chat: AiMsg[]; busy: boolean; queue?: string[]; earlier?: number }
 const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
 // A44: where it works: what it started, and its part of yours
 const worksIn = (view: View, b: BotView) => botWorkspacesOf(b, view.workspaces.filter(w => !w.archived), view.tabs)
@@ -1228,7 +1229,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
   const threadEl = useRef<HTMLDivElement>(null)
   const [saving, setSaving] = useState(false)
   const end = useRef<HTMLDivElement>(null)
-  useEffect(() => followChat(chat, r => setD({ chat: r.chat, busy: r.busy, queue: r.queue }), fail(setErr), { who: b.name, el: threadEl }).off, [chat])
+  useEffect(() => followChat(chat, r => setD({ chat: r.chat, busy: r.busy, queue: r.queue, earlier: r.earlier }), fail(setErr), { who: b.name, el: threadEl }).off, [chat])
   // the thread to its very end (scrollIntoView stopped short of its bottom padding), and kept there while what's drawn
   // late grows it (a page's card, a picture, a long answer's markdown), unless you've scrolled up
   const stuck = useRef(true)
@@ -1407,7 +1408,10 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
               <p className="muted">{thread ? `A side thread: what's said here stays out of ${b.name}'s main chat. It knows the message it started from, and its memory and tasks are the same.` : b.about.split('\n')[0] || 'It starts workspaces, messages their agents and follows the work.'}</p>
             </div>
           ) : (
-            column
+            <>
+              <EarlierLine n={d?.earlier} of={chat} who={b.name} onErr={fail(setErr)} />
+              {column}
+            </>
           )}
           {d?.busy && (
             <div className="ai-working">

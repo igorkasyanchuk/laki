@@ -2044,11 +2044,11 @@ test("ai: Stop ends a read tool's commands at once (laki_diff's git, SIGTERM), n
   writeFileSync(join(rig.home, 'bin', 'git'), `#!/bin/sh\ncase " $* " in *" --no-ext-diff "*" -M "*) if [ -f "$HOME/slow" ]; then trap 'echo > "$HOME/git-stopped"; exit 1' TERM; echo > "$HOME/git-started"; sleep 20 & wait $!; fi;; esac\nexec /usr/bin/git "$@"\n`, { mode: 0o755 })
   writeFileSync(join(rig.home, 'slow'), '')
   or.answers.push(reply({ content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_diff', arguments: JSON.stringify({ ws: ws.id }) } }] }))
-  const asking = rig.rpc('aiAsk', { text: 'what changed?' })
+  const asking = assert.rejects(rig.rpc('aiAsk', { text: 'what changed?' }), /stopped/)
   await until(async () => (await rig.rpc('aiState')).chat.some((m: any) => m.role === 'tool' && /laki_diff/.test(m.text)), 'the tool under way')
   await until(() => existsSync(join(rig.home, 'git-started')), 'its git started, its TERM trap set') // not a fixed wait: under load it starts later
   assert.deepEqual(await rig.rpc('aiStop'), { stopped: true })
-  await assert.rejects(asking, /stopped/)
+  await asking
   await until(() => existsSync(join(rig.home, 'git-stopped')), "its git ended by the Stop, not 20 s later", 3000)
   rmSync(join(rig.home, 'slow'))
   // Fast model: Improve prompt (and Explain, Read out, Prompt blame) on it; Laki AI's own asks keep Model
